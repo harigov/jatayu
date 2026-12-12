@@ -47,7 +47,11 @@
 //! that [`Source::Web`] scrapes an HTML results page, which is the one part
 //! of this file that can be broken by somebody else's redesign —
 //! [`parse_duckduckgo`] is written to return nothing rather than nonsense
-//! when that happens.
+//! when that happens — and the one that can be refused: DuckDuckGo turns
+//! away what it takes for a robot, for days at a time. That is said plainly
+//! when it happens (see [`is_challenge`]), and [`engine`] is the way out of
+//! it: Brave Search or Exa, with a key of the person's own, for the open web
+//! alone. Nothing here needs one.
 //!
 //! It is also why the obvious names are missing. The best film database on
 //! the internet is TMDB and the best games database is RAWG, and both are a
@@ -64,7 +68,9 @@
 //! A query string, to one host, when you press the button. There is no
 //! background enrichment, nothing is looked up as you type unless you ask,
 //! and no identifier of yours is sent — see [`Source::request`], which builds
-//! every URL in this file and adds nothing to them.
+//! every URL in this file and adds nothing to them. The exception is the
+//! one somebody asks for: a search through [`engine`] goes with their key,
+//! which is to say under their account.
 
 use crate::error::{Error, Result};
 use crate::library::{ExternalRating, FieldType, Item, Kind, Link};
@@ -74,13 +80,14 @@ use crate::timestamped::Timestamped;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+pub mod engine;
 pub mod images;
 mod sources;
 
 pub use sources::crossref::doi_of;
 pub(crate) use sources::crossref::join_authors;
 use sources::crossref::{SELECT as CROSSREF_SELECT, parse_crossref, path_of};
-pub use sources::duckduckgo::parse_duckduckgo;
+pub use sources::duckduckgo::{is_challenge, parse_duckduckgo};
 use sources::itunes::parse_itunes;
 use sources::musicbrainz::parse_musicbrainz;
 use sources::nominatim::parse_nominatim;
@@ -362,6 +369,9 @@ impl Source {
     /// Turn a response body into results. Never panics on malformed input.
     pub fn parse(self, body: &str) -> Result<Vec<SearchResult>> {
         match self {
+            Source::Web if is_challenge(body) => {
+                Err(Error::Invalid("DuckDuckGo asked for proof that a person was searching".into()))
+            }
             Source::Web => Ok(parse_duckduckgo(body)),
             Source::Wikipedia => parse_wikipedia(body),
             Source::OpenLibrary => parse_open_library(body),

@@ -72,6 +72,7 @@ import type {
   PurposeMinutes,
   Area,
   AreaEventMinutes,
+  SearchEngine,
   SearchRequest,
   SearchResult,
   SourceInfo,
@@ -115,6 +116,7 @@ import type {
   WeatherCurrent,
   WeatherDay,
   WeatherReport,
+  WebSearchInfo,
   OnScreen,
   Shown,
   ConsumedQuery,
@@ -1340,6 +1342,34 @@ function libraryStats(): LibraryStats {
       open: k.open,
       active: items.filter((i) => i.kindId === k.id && i.status === 'active').length,
     })),
+  }
+}
+
+/** Which engine the web is searched with, and the keys, for this visit. */
+let searchEngine: SearchEngine = 'duckduckgo'
+let searchKeys = { brave: '', exa: '' }
+
+/** What `args` would leave the two above as: `WebSearchSetup::changed`. */
+function searchWith(args: Record<string, unknown>) {
+  const keys = { ...searchKeys }
+  if (args.braveKey != null) keys.brave = str(args.braveKey).trim()
+  if (args.exaKey != null) keys.exa = str(args.exaKey).trim()
+  let engine = (args.engine ?? searchEngine) as SearchEngine
+  if (engine !== 'duckduckgo' && !keys[engine]) {
+    if (args.engine != null) throw new VaultError('invalid', 'That engine needs a key first')
+    engine = 'duckduckgo'
+  }
+  return { engine, keys }
+}
+
+function webSearchInfo(): WebSearchInfo {
+  const hint = (key: string) => (key.length > 8 ? key.slice(-4) : '')
+  return {
+    engine: searchEngine,
+    braveKeySet: searchKeys.brave !== '',
+    braveKeyHint: hint(searchKeys.brave),
+    exaKeySet: searchKeys.exa !== '',
+    exaKeyHint: hint(searchKeys.exa),
   }
 }
 
@@ -8036,6 +8066,30 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       const request = (args.request ?? {}) as SearchRequest
       return fakeResults(request.query, request.limit || 8) as T
+    }
+
+    case 'web_search_info':
+      requireUnlocked()
+      return webSearchInfo() as T
+
+    case 'save_web_search':
+      requireUnlocked()
+      ;({ engine: searchEngine, keys: searchKeys } = searchWith(args))
+      return webSearchInfo() as T
+
+    // A key with "bad" in it is one the engine refuses, so that the pane's
+    // two endings can both be seen.
+    case 'check_web_search': {
+      requireUnlocked()
+      const { engine, keys } = searchWith(args)
+      if (engine !== 'duckduckgo' && keys[engine].includes('bad')) {
+        throw new VaultError(
+          'network',
+          `${engine === 'brave' ? 'Brave Search' : 'Exa'} refused the key. Check it in ` +
+            'Settings → Assistant → Web and computer.',
+        )
+      }
+      return 3 as T
     }
 
     case 'lookup_metadata': {

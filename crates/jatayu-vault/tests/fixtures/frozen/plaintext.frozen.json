@@ -4118,6 +4118,15 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "web_search",
+    "record": {
+      "braveKey": "",
+      "engine": "duckduckgo",
+      "exaKey": ""
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-00000000002a",
     "kind": "writing_assist",
     "record": {

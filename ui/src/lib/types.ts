@@ -4048,6 +4048,19 @@ export type SearchSource =
   | 'nominatim'
   | 'crossref'
 
+/** Who answers a plain web search (`Engine` in `jatayu_core::websearch::engine`). */
+export type SearchEngine = 'duckduckgo' | 'brave' | 'exa'
+
+/** Which engine a vault searches with and what it has for it. Never a key. */
+export interface WebSearchInfo {
+  engine: SearchEngine
+  braveKeySet: boolean
+  /** Its last four characters, or nothing for one too short to show them. */
+  braveKeyHint: string
+  exaKeySet: boolean
+  exaKeyHint: string
+}
+
 /** A category of thing you keep track of. Data, not a variant. */
 export interface Kind {
   id: KindId

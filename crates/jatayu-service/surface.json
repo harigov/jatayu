@@ -1480,6 +1480,33 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "engine",
+          "required": false,
+          "type": "SearchEngine | null"
+        },
+        {
+          "name": "braveKey",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "exaKey",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "check_web_search",
+      "orScope": null,
+      "returns": "number",
+      "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": {
         "kind": "settings",
@@ -10587,6 +10614,36 @@
     {
       "args": [
         {
+          "name": "engine",
+          "required": false,
+          "type": "SearchEngine | null"
+        },
+        {
+          "name": "braveKey",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "exaKey",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_web_search",
+      "orScope": null,
+      "returns": "WebSearchInfo",
+      "scope": "all",
+      "sensitive": true,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "workout",
           "required": true,
           "type": "Workout"
@@ -13079,6 +13136,17 @@
       "name": "web_search",
       "orScope": null,
       "returns": "SearchResult[]",
+      "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "web_search_info",
+      "orScope": null,
+      "returns": "WebSearchInfo",
       "scope": "web",
       "sensitive": false,
       "streams": false

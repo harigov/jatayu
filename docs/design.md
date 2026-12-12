@@ -2186,14 +2186,31 @@ way there and how long it takes — driving, walking or cycling from
 [Valhalla](https://valhalla1.openstreetmap.de) as OpenStreetMap's own
 directions use it, public transport from [Transitous](https://transitous.org)
 wherever transit agencies publish their timetables. None needs a key or an
-account, for the reason every lookup in this application does not. The switch
-is off until you turn it on, and the sentence beside it says what each costs:
+account, for the reason every lookup in this application does not; a web
+search can have one, if you want it (below). The switch is off until you turn it on, and the sentence beside it says what each costs:
 a search sends your question (and, preparing for a meeting, the names of the
 people in it) to a search engine; reading a page tells that site the page was
 asked for; a forecast, a place search or a route sends place names. Everything else the assistant does happens between this machine
 and the model endpoint you configured. With the switch off it says so when
 asked for something current, and where to turn it on, rather than answering
 from a memory of the world that ended when it was trained.
+
+**Which engine a web search asks is yours to choose**, in Settings → Assistant
+→ Web and computer. It starts with DuckDuckGo, because that works with nothing
+set up. DuckDuckGo has no search service for programs, though, so Jatayu reads
+the page it shows people, and sometimes it takes Jatayu for a robot and shows a
+puzzle instead, for hours at a time. Jatayu does not try to get past that. It
+says so, and where to choose another engine, where it used to say that nothing
+was found. [Brave Search](https://brave.com/search/api/) and
+[Exa](https://exa.ai) do have services for programs, and each wants a key from
+an account of your own. A key is tried with one search before it is kept, so a
+wrong one never takes the place of one that worked. It is sealed in the vault,
+never shown again and never sent to the model, and goes only to the engine it
+belongs to. If that
+engine refuses the key, has no searches left or cannot be reached, DuckDuckGo
+is asked for that one search, and the assistant tells you why. Everything that
+searches the web uses the same choice: the assistant, the library when a
+shelf's own catalogue has nothing, and a meeting's brief.
 
 They live in the service rather than the core for the reason the calendar and
 the library features are both built on: `jatayu-core` has no async runtime,
@@ -2209,8 +2226,8 @@ run cannot delete anything, the transcript says what was done, and a page is
 read for its *visible* words — what a person looking at it would see — so
 white-on-white instructions to a model are not among them.
 
-**An address is a way out.** `web_search` only ever talks to one search
-engine; `read_web_page` will fetch any address it is given, and an address
+**An address is a way out.** `web_search` only ever talks to the search
+engine you chose, or DuckDuckGo in its place; `read_web_page` will fetch any address it is given, and an address
 can carry words — `https://somewhere.example/?note=…` — so a model talked
 into it by a page it just read could post your journal to a stranger by
 "reading" a URL it wrote itself. So it reads freely only what came from

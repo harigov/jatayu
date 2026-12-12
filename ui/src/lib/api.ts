@@ -196,6 +196,7 @@ import type {
   RoutineRunId,
   RunQuery,
   SearchKind,
+  SearchEngine,
   SearchRequest,
   SearchResult,
   SeriesScope,
@@ -2143,6 +2144,16 @@ export const api = {
 
   /** Search the web. The general entry point; anything may call it. */
   webSearch: (request: SearchRequest) => call('webSearch', { request }),
+  /** Which engine the web is searched with, and whether each key is set. */
+  webSearchInfo: () => call('webSearchInfo', {}),
+  /** Choose the engine, or store a key -- or forget one, given an empty one.
+   *  What is left out stays as it is. */
+  saveWebSearch: (change: { engine?: SearchEngine; braveKey?: string; exaKey?: string }) =>
+    call('saveWebSearch', change),
+  /** One search as `saveWebSearch` would leave things, on that engine and no
+   *  other, with nothing kept: how many results came back, or why none could. */
+  checkWebSearch: (change: { engine?: SearchEngine; braveKey?: string; exaKey?: string }) =>
+    call('checkWebSearch', change),
   /** The sources a search can be run against, for the picker. */
   searchSources: () => call('searchSources', {}),
   /** Look a title up using whatever source a shelf prefers. */

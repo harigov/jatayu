@@ -1190,6 +1190,13 @@ async fn every_offline_write_announces_what_was_written_down() {
     run(
         &svc,
         &h,
+        "save_web_search",
+        json!({ "engine": "brave", "braveKey": "key-for-the-snapshot-1234" }),
+    )
+    .await;
+    run(
+        &svc,
+        &h,
         "add_health_reading",
         json!({ "reading": { "metric": "weight", "at": health_now, "value": 80.5, "unit": "kg" } }),
     )

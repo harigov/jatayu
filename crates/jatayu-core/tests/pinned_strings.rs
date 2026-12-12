@@ -275,6 +275,14 @@ fn health_key_label_and_secret_owner_are_pinned() {
     assert_eq!(jatayu_core::health::HEALTH_KEYS_OWNER_KIND, "health-keys");
 }
 
+/// The owner the web search keys are sealed for. A change orphans them.
+#[test]
+fn web_search_secret_owner_is_pinned() {
+    use jatayu_core::websearch::engine;
+    assert_eq!(engine::WEB_SEARCH_OWNER_KIND, "web-search");
+    assert_eq!(engine::WEB_SEARCH_OWNER_ID, "vault");
+}
+
 // ---- mail -----------------------------------------------------------------
 
 #[test]

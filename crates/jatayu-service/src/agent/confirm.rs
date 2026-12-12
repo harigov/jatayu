@@ -630,11 +630,11 @@ pub(super) fn together_subject(kind: &str, asked: &[(String, Value, String)]) ->
 ///
 /// A search is never asked about, mail read or not. It used to be, once mail
 /// had been read, on the grounds that words from the mail would leave the
-/// machine -- but they leave for the search service (DuckDuckGo, the
-/// catalogues, the map), which whoever wrote the mail cannot read, and the
-/// person who asked a question that wants searching has asked for exactly
-/// that. Asking every time turned a question into a string of yeses. What
-/// can carry something to a stranger is an address, and that is
+/// machine -- but they leave for the search service (the person's search
+/// engine, the catalogues, the map), which whoever wrote the mail cannot
+/// read, and the person who asked a question that wants searching has asked
+/// for exactly that. Asking every time turned a question into a string of
+/// yeses. What can carry something to a stranger is an address, and that is
 /// [`must_confirm_fetch`]'s.
 /// How many transactions one money write may change, after a stranger's
 /// words were read this turn, before it asks. A handful is a person's

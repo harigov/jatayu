@@ -21,8 +21,8 @@
   // another they made a column several windows tall, with the Save somewhere
   // past the bottom of the last. The draft is this component's, so moving
   // between tabs keeps what was typed, and the one Save at the foot saves every
-  // tab. The safe websites are the exception, as they always were: they save on
-  // their own.
+  // tab. The safe websites are the exception, as they always were, and the
+  // search engine is another: they save on their own.
 
   import { onDestroy } from 'svelte'
   import { providerLabel } from '../lib/accounts'
@@ -66,6 +66,7 @@
   import type { Applied } from './interview/apply'
   import Loading from './Loading.svelte'
   import MailActionsList from './MailActionsList.svelte'
+  import SearchEngineSettings from './SearchEngineSettings.svelte'
   import SubTabs from './SubTabs.svelte'
 
   // Edited on a copy. The pane has a Save, so a half-typed base URL must not
@@ -814,6 +815,8 @@
           </div>
         {/if}
       </section>
+
+      <SearchEngineSettings />
 
       <!-- Not under the web switch: opening a link in your own browser, and the
            volume, are not the assistant reaching out to anywhere. It is on

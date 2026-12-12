@@ -78,6 +78,7 @@ pub mod touched;
 mod trackers;
 mod trash;
 pub mod upnext_entry;
+mod websearch;
 mod writing;
 
 pub use backup::{AtRestStaged, BACKUP_STAGING_DIRNAME};

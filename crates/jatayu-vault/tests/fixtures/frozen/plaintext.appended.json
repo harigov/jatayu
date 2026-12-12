@@ -7315,6 +7315,15 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "web_search",
+    "record": {
+      "braveKey": "fixture-brave-key-f4240",
+      "engine": "exa",
+      "exaKey": "fixture-exa-key-f4240"
+    }
+  },
+  {
     "id": "00000000-0000-0000-0000-00000000002a",
     "kind": "writing_assist",
     "record": {

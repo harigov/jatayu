@@ -374,6 +374,31 @@ pub fn unsubscribe_client() -> CommandResult<&'static reqwest::Client> {
         .map_err(|e| CommandError::new(codes::NETWORK, format!("could not start the fetcher: {e}")))
 }
 
+/// The client for an API this application names the host of and sends one of
+/// the person's keys to, in a header of that API's own.
+///
+/// [`client`], but no redirect is followed: the fetcher takes an
+/// `Authorization` header off before a hop to another host, and knows nothing
+/// of an `X-Subscription-Token`, so one answer pointing elsewhere would carry
+/// the key there. https only, for the same key's sake.
+pub fn keyed_client() -> CommandResult<&'static reqwest::Client> {
+    static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .timeout(FETCH_TIMEOUT)
+                .connect_timeout(CONNECT_TIMEOUT)
+                .redirect(reqwest::redirect::Policy::none())
+                // Only a test's own server, on this machine, speaks http.
+                .https_only(!cfg!(test))
+                .user_agent(USER_AGENT)
+                .build()
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| CommandError::new(codes::NETWORK, format!("could not start the fetcher: {e}")))
+}
+
 /// Which schemes a redirect hop may move to, for [`public_redirect_policy`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RedirectSchemes {

@@ -871,7 +871,7 @@ mod tests {
             .collect();
         let catalogue_core = core.iter().map(|(_, size)| size).sum::<usize>();
         for tool in [
-            super::super::web_search_tool(),
+            super::super::web_search_tool(vault.clone()),
             super::super::read_web_page_tool(),
             super::super::get_weather_tool("Lisbon".into()),
             super::super::update_plan_tool(),

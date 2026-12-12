@@ -568,7 +568,7 @@ pub(super) fn build(
     // excepted: see `may_reach_out`.
     let web = may_reach_out && settings.web;
     if web {
-        offered.push(web_search_tool());
+        offered.push(web_search_tool(vault.clone()));
         offered.push(read_web_page_tool());
         offered.push(get_weather_tool(home.clone()));
         // Searching and weather are the core's; looking an item up for the

@@ -132,6 +132,7 @@ use jatayu_core::tracker::{Period, Target, TrackerSource};
 use jatayu_core::trash::agent::TrashedSkill;
 use jatayu_core::trash::notes::TrashedTemplate;
 use jatayu_core::trash::{TrashEntry, TrashKind, TrashSummary, Trashed};
+use jatayu_core::websearch::engine::{Engine, WebSearchChange};
 use jatayu_core::writing::{WritingAction, WritingAssist, WritingOutcome};
 
 /// Fixed test password for the encrypted fixture vault. Not a secret worth
@@ -2703,9 +2704,18 @@ impl More<'_> {
 
 impl More<'_> {
     /// Connections (an MCP client's list, its learned tools, its sealed
-    /// secret) and the backup settings, status and keys.
+    /// secret), the backup settings, status and keys, and the web search
+    /// engine with its keys.
     fn secrets_and_connections(&mut self) {
         let (vault, tag) = (self.vault, self.tag);
+
+        vault
+            .change_web_search(&WebSearchChange {
+                engine: Some(Engine::Exa),
+                brave_key: Some(format!("fixture-brave-key-{tag}")),
+                exa_key: Some(format!("fixture-exa-key-{tag}")),
+            })
+            .unwrap();
 
         // Straight through the store: `Vault::save_connection` stamps the
         // wall clock on every save.

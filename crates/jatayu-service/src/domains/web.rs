@@ -15,6 +15,7 @@ use crate::websearch;
 use jatayu_core::ItemId;
 use jatayu_core::KindId;
 use jatayu_core::library::Item;
+use jatayu_core::websearch::engine::{Engine, WebSearchChange, WebSearchInfo};
 use jatayu_core::websearch::images::{DEFAULT_IMAGES, ImageResult};
 use jatayu_core::websearch::{SearchRequest, SearchResult, Source};
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,25 @@ impl SourceInfo {
 #[serde(rename_all = "camelCase")]
 pub struct Search {
     pub request: SearchRequest,
+}
+
+/// A change to which engine searches the web, or to a key: to keep, or to
+/// try. What is left out is left alone; an empty key is one to forget.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeWebSearch {
+    #[serde(default)]
+    pub engine: Option<Engine>,
+    #[serde(default)]
+    pub brave_key: Option<String>,
+    #[serde(default)]
+    pub exa_key: Option<String>,
+}
+
+impl From<ChangeWebSearch> for WebSearchChange {
+    fn from(args: ChangeWebSearch) -> Self {
+        Self { engine: args.engine, brave_key: args.brave_key, exa_key: args.exa_key }
+    }
 }
 
 #[derive(Deserialize)]
@@ -90,8 +110,41 @@ async fn web_search(
     // A locked vault is not a technical obstacle to a search -- nothing here
     // touches storage -- but it is the wrong moment for one. The lock screen
     // must not be a place from which requests leave the machine.
-    let _ = svc.require_unlocked()?;
-    websearch::search(&args.request).await
+    let vault = svc.require_unlocked()?;
+    websearch::search(&vault, &args.request).await
+}
+
+/// Which engine searches the web, and whether each key is set. Never a key.
+async fn web_search_info(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<WebSearchInfo> {
+    svc.on_vault(|vault| vault.web_search_info()).await
+}
+
+/// Choose the engine, or store or forget a key. What is left out stays as it
+/// is, and a key is never answered.
+async fn save_web_search(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ChangeWebSearch,
+) -> CommandResult<WebSearchInfo> {
+    let change = WebSearchChange::from(args);
+    svc.on_vault(move |vault| vault.change_web_search(&change)).await
+}
+
+/// Make one search as `save_web_search` would leave things, with no other
+/// engine to fall back on, and answer how many results came back. Nothing is
+/// kept: a key just pasted is known to work, or why it does not, before it
+/// takes the place of one that did.
+async fn check_web_search(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ChangeWebSearch,
+) -> CommandResult<usize> {
+    let vault = svc.require_unlocked()?;
+    websearch::check(&vault, &args.into()).await
 }
 
 /// The sources a search can be run against, for the picker.
@@ -116,8 +169,8 @@ async fn lookup_metadata(
         let vault = vault.clone();
         blocking(move || Ok(vault.kind(kind_id)?)).await?
     };
-    websearch::lookup(args.query.trim(), &kind, args.limit.unwrap_or(websearch::DEFAULT_LIMIT))
-        .await
+    let limit = args.limit.unwrap_or(websearch::DEFAULT_LIMIT);
+    Ok(websearch::lookup(&vault, args.query.trim(), &kind, limit).await?.hits)
 }
 
 /// Apply a chosen result to an item, downloading its cover on the way.
@@ -194,6 +247,36 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Search, returns: "SearchResult[]",
         signature: &[("request", "SearchRequest", true)],
         run: web_search,
+    },
+    // Setting the engine or a key needs the whole vault, not `web` alone: a
+    // client narrowed to searching could otherwise put its own key in, and
+    // read every search the person makes in that account's history.
+    command! {
+        name: "web_search_info", scope: Web, effect: Read,
+        args: Nothing, returns: "WebSearchInfo", signature: &[],
+        run: web_search_info,
+    },
+    command! {
+        name: "save_web_search", scope: All, effect: Write,
+        change: Settings / Updated,
+        sensitive: true,
+        args: ChangeWebSearch, returns: "WebSearchInfo",
+        signature: &[
+            ("engine", "SearchEngine | null", false),
+            ("braveKey", "string | null", false),
+            ("exaKey", "string | null", false),
+        ],
+        run: save_web_search,
+    },
+    command! {
+        name: "check_web_search", scope: Web, effect: Read,
+        args: ChangeWebSearch, returns: "number",
+        signature: &[
+            ("engine", "SearchEngine | null", false),
+            ("braveKey", "string | null", false),
+            ("exaKey", "string | null", false),
+        ],
+        run: check_web_search,
     },
     command! {
         name: "search_sources", scope: Web, effect: Read,

@@ -339,8 +339,9 @@ async fn quick_item_fields(
     ctx: Ctx,
     args: ItemRef,
 ) -> CommandResult<quick::FieldsAnswer> {
+    let vault = svc.require()?;
     let (item, kind) = {
-        let vault = svc.require()?;
+        let vault = vault.clone();
         blocking(move || {
             let item = vault.item(args.item_id)?;
             let kind = vault.kind(item.kind_id)?;
@@ -352,7 +353,8 @@ async fn quick_item_fields(
     // its own scope. Doing it here rather than making the interface pass the
     // results in keeps the two requests one command from the interface's
     // point of view, which is what lets it draw one spinner.
-    let results = crate::websearch::lookup(&item.title, &kind, 3).await.unwrap_or_default();
+    let found = crate::websearch::lookup(&vault, &item.title, &kind, 3).await;
+    let results = found.map(|found| found.hits).unwrap_or_default();
     if results.is_empty() {
         return Ok(quick::FieldsAnswer::default());
     }

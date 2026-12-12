@@ -18,6 +18,13 @@
 //! which is a deliberate constraint and not a coincidence: see
 //! [`Source`](jatayu_core::websearch::Source).
 //!
+//! The open web is the one with a choice in it. A search of it goes to
+//! DuckDuckGo unless the person picked Brave Search or Exa, which are asked
+//! with a key of their own and so know whose search it is -- see
+//! [`jatayu_core::websearch::engine`]. When the one they picked fails, the
+//! search still has an answer: DuckDuckGo is asked, and [`Found::note`] says
+//! so.
+//!
 //! And, once something is picked from a plain web search or an address is
 //! pasted, one request to that page, to read what it says about itself --
 //! a recipe's ingredients, an article's picture. It goes through
@@ -41,13 +48,18 @@
 //! policy allows images from `'self'` and `jatayu:` and from nowhere else,
 //! which is the check that survives somebody later forgetting the reason.
 
+use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use jatayu_core::id::BlobId;
+use jatayu_core::websearch::engine::{
+    Engine, EngineRequest, WHERE, WebSearchChange, WebSearchSetup,
+};
 use jatayu_core::websearch::images::{ImageResult, ImageSource, MAX_IMAGES};
 use jatayu_core::websearch::{
     MAX_IMAGE_BYTES, MAX_RESPONSE_BYTES, Request, SearchRequest, SearchResult, Source, http_url,
+    is_challenge,
 };
 use jatayu_core::{Item, Kind, Vault};
 
@@ -90,23 +102,198 @@ async fn crossref_turn() -> Turn {
     Turn(last)
 }
 
-/// Run one search: build the request in the core, fetch it here, parse it in
-/// the core.
-pub async fn search(request: &SearchRequest) -> CommandResult<Vec<SearchResult>> {
+/// How long the engine the person chose has to answer before DuckDuckGo is
+/// asked in its place.
+///
+/// Much less than the fetcher's own limit, because somebody is waiting for
+/// the other one: a meeting's brief gives the whole search ten seconds, and
+/// an engine that hung would otherwise spend them all.
+const ENGINE_TIMEOUT: Duration = Duration::from_secs(6);
+
+/// What a search came back with.
+#[derive(Debug, Default)]
+pub struct Found {
+    pub hits: Vec<SearchResult>,
+    /// Why the engine the person chose is not the one that answered, in a
+    /// sentence, when it is not. For whoever can pass it on: the results look
+    /// like any others, and a key that has stopped working is worth knowing
+    /// about.
+    pub note: Option<String>,
+}
+
+/// Run one search, on whichever engine this vault searches the web with when
+/// the web is what is being searched.
+pub async fn search(
+    vault: &Arc<Vault>,
+    request: &SearchRequest,
+) -> CommandResult<Vec<SearchResult>> {
+    Ok(find(vault, request).await?.hits)
+}
+
+/// [`search`], and what there is to say about how it went.
+pub async fn find(vault: &Arc<Vault>, request: &SearchRequest) -> CommandResult<Found> {
+    if request.source != Source::Web {
+        return Ok(Found { hits: ask_source(request).await?, note: None });
+    }
+    let setup = setup_of(vault).await;
+    if !setup.engine.needs_key() {
+        return Ok(Found { hits: ask_source(request).await?, note: None });
+    }
+    or_duckduckgo(ask_engine(&setup, request).await, ask_source(request)).await
+}
+
+/// Ask the engine `change` would leave this vault with, and nobody else if it
+/// fails: what tells somebody whether the key they have just pasted works,
+/// with nothing kept. Answers how many results came back.
+pub async fn check(vault: &Arc<Vault>, change: &WebSearchChange) -> CommandResult<usize> {
+    let setup = setup_of(vault).await.changed(change)?;
+    // Words that find something on any engine and say nothing about anybody.
+    let request = SearchRequest::new("wikipedia").limit(3);
+    let hits = if setup.engine.needs_key() {
+        ask_engine(&setup, &request).await?
+    } else {
+        ask_source(&request).await?
+    };
+    Ok(hits.len())
+}
+
+/// The engine and the keys, off the runtime's threads. A record that will not
+/// read is a search made without one, not a search refused.
+async fn setup_of(vault: &Arc<Vault>) -> WebSearchSetup {
+    let vault = vault.clone();
+    match tokio::task::spawn_blocking(move || vault.web_search_setup()).await {
+        Ok(Ok(setup)) => setup,
+        Ok(Err(e)) => {
+            tracing::warn!(error = %e, "could not read which engine to search with");
+            WebSearchSetup::default()
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "reading which engine to search with panicked");
+            WebSearchSetup::default()
+        }
+    }
+}
+
+/// What the chosen engine `asked` came to or, when it failed, what
+/// DuckDuckGo says `instead`.
+///
+/// Not when the *search* was at fault -- an empty one is empty anywhere. And
+/// when neither answers, both reasons are given, the chosen engine's first:
+/// it is the one the person can do something about.
+async fn or_duckduckgo(
+    asked: CommandResult<Vec<SearchResult>>,
+    instead: impl Future<Output = CommandResult<Vec<SearchResult>>>,
+) -> CommandResult<Found> {
+    let failed = match asked {
+        Ok(hits) => return Ok(Found { hits, note: None }),
+        Err(e) if e.code == codes::INVALID => return Err(e),
+        Err(e) => e,
+    };
+    tracing::warn!(error = %failed, "the chosen search engine failed; asking DuckDuckGo");
+    match instead.await {
+        Ok(hits) => Ok(Found {
+            hits,
+            note: Some(format!(
+                "{} These results are DuckDuckGo's instead.",
+                sentence(&failed.message)
+            )),
+        }),
+        Err(also) => Err(CommandError::new(
+            &failed.code,
+            format!("{} {}", sentence(&failed.message), sentence(&also.message)),
+        )),
+    }
+}
+
+/// `message` as a whole sentence, for another to stand beside it.
+fn sentence(message: &str) -> String {
+    let mut letters = message.trim_end_matches('.').chars();
+    let first = letters.next().map(|c| c.to_uppercase().to_string()).unwrap_or_default();
+    format!("{first}{}.", letters.as_str())
+}
+
+/// One search of one of the sources that want no key: build the request in
+/// the core, fetch it here, parse it in the core.
+async fn ask_source(request: &SearchRequest) -> CommandResult<Vec<SearchResult>> {
     let built = request.source.request(request)?;
     let body = get(&built).await?;
-    let mut hits = request.source.parse(&body).map_err(|e| {
+    read_hits(request, request.source.label(), request.source.parse(&body))
+}
+
+/// One search of the open web on the engine `setup` names, with its key.
+async fn ask_engine(
+    setup: &WebSearchSetup,
+    request: &SearchRequest,
+) -> CommandResult<Vec<SearchResult>> {
+    let engine = setup.engine;
+    let (Some(built), Some(key)) = (engine.request(request)?, setup.key(engine)) else {
+        return Err(CommandError::new(
+            codes::INVALID,
+            format!("{} needs a key. Add one in {WHERE}.", engine.label()),
+        ));
+    };
+    let body = send(engine, &built, key).await?;
+    read_hits(request, engine.label(), engine.parse(&body))
+}
+
+/// The results, no more than were asked for -- or, of a reply that would not
+/// read, that it would not.
+fn read_hits(
+    request: &SearchRequest,
+    who: &str,
+    parsed: jatayu_core::Result<Vec<SearchResult>>,
+) -> CommandResult<Vec<SearchResult>> {
+    let mut hits = parsed.map_err(|e| {
         // A parse failure is a source that changed its mind about its own
         // format, which is not the person's fault and not something they can
         // act on. Say what happened rather than quoting a serde error.
-        tracing::warn!(source = request.source.slug(), error = %e, "could not read the results");
+        tracing::warn!(who, error = %e, "could not read the results");
         CommandError::new(
             codes::UNREADABLE,
-            format!("{} answered with something this app could not read", request.source.label()),
+            format!("{who} answered with something this app could not read"),
         )
     })?;
     hits.truncate(request.limit.clamp(1, 50) as usize);
     Ok(hits)
+}
+
+/// Make an engine's request with `key`, and return the body as text.
+///
+/// The key is marked sensitive, so that nothing which prints a request prints
+/// it, and no error here quotes the reply: see [`Engine::refusal`].
+async fn send(engine: Engine, built: &EngineRequest, key: &str) -> CommandResult<String> {
+    let who = engine.label();
+    let mut key = reqwest::header::HeaderValue::from_str(key)
+        .map_err(|_| CommandError::new(codes::INVALID, format!("that is not a key for {who}")))?;
+    key.set_sensitive(true);
+
+    let client = http::keyed_client()?;
+    let asked = match &built.body {
+        Some(body) => client
+            .post(&built.url)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body.clone()),
+        None => client.get(&built.url),
+    };
+    let response = asked
+        .timeout(ENGINE_TIMEOUT)
+        .header(built.key_header, key)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(|e| describe_to(&e, who))?;
+
+    let status = response.status();
+    let body = http::read_capped(response, MAX_RESPONSE_BYTES, || {
+        format!("{who} sent more than this app will read")
+    })
+    .await;
+    if !status.is_success() {
+        // A refusal is worth reading if it can be, and is a refusal anyway.
+        let said = body.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        return Err(CommandError::new(codes::NETWORK, engine.refusal(status.as_u16(), &said)));
+    }
+    Ok(String::from_utf8_lossy(&body?).into_owned())
 }
 
 /// Look something up on behalf of a shelf, trying the sources the core says
@@ -118,11 +305,16 @@ pub async fn search(request: &SearchRequest) -> CommandResult<Vec<SearchResult>>
 /// so this function and the core's synchronous
 /// [`WebSearch`](jatayu_core::websearch::WebSearch) cannot drift apart on
 /// the policy. All this adds is the `await`.
-pub async fn lookup(query: &str, kind: &Kind, limit: u32) -> CommandResult<Vec<SearchResult>> {
+pub async fn lookup(
+    vault: &Arc<Vault>,
+    query: &str,
+    kind: &Kind,
+    limit: u32,
+) -> CommandResult<Found> {
     // A shelf that never looks anything up -- people -- sends nothing, even
     // when a client asks it to.
     if !kind.looks_things_up() {
-        return Ok(Vec::new());
+        return Ok(Found::default());
     }
     let request = SearchRequest::for_kind(query, kind).limit(limit);
     // A pasted address is answered with itself, and nothing is searched for
@@ -132,13 +324,14 @@ pub async fn lookup(query: &str, kind: &Kind, limit: u32) -> CommandResult<Vec<S
     if request.source != Source::Crossref
         && let Some(page) = SearchResult::for_address(query)
     {
-        return Ok(vec![page]);
+        return Ok(Found { hits: vec![page], note: None });
     }
     let mut last: Option<CommandError> = None;
+    let mut note = None;
     for attempt in request.attempts() {
-        match search(&attempt).await {
-            Ok(hits) if !hits.is_empty() => return Ok(hits),
-            Ok(_) => {}
+        match find(vault, &attempt).await {
+            Ok(found) if !found.hits.is_empty() => return Ok(found),
+            Ok(found) => note = found.note.or(note),
             // A source that is down must not stop the fallback from running.
             // The error is kept in case *every* attempt fails, because "no
             // results" and "the network is off" are different things to be
@@ -148,7 +341,7 @@ pub async fn lookup(query: &str, kind: &Kind, limit: u32) -> CommandResult<Vec<S
     }
     match last {
         Some(e) => Err(e),
-        None => Ok(Vec::new()),
+        None => Ok(Found { hits: Vec::new(), note }),
     }
 }
 
@@ -163,7 +356,7 @@ pub async fn lookup(query: &str, kind: &Kind, limit: u32) -> CommandResult<Vec<S
 /// Crossref's turn.
 pub(crate) async fn lookup_doi(doi: &str) -> CommandResult<Option<SearchResult>> {
     let request = SearchRequest::new(doi).on(Source::Crossref).limit(1);
-    Ok(search(&request).await?.into_iter().next())
+    Ok(ask_source(&request).await?.into_iter().next())
 }
 
 /// GET one prepared request and return the body as text.
@@ -191,7 +384,28 @@ async fn get(request: &Request) -> CommandResult<String> {
     .await?;
     // Not every endpoint is scrupulous about its encoding. Lossy rather than
     // fatal: one mangled character in a blurb beats refusing the lookup.
-    Ok(String::from_utf8_lossy(&body).into_owned())
+    let body = String::from_utf8_lossy(&body).into_owned();
+    if request.source == Source::Web && turned_away(status, &body) {
+        tracing::warn!(%status, "DuckDuckGo asked for proof of a person");
+        return Err(CommandError::new(
+            codes::NETWORK,
+            format!(
+                "DuckDuckGo is turning away searches from this network for now, because it takes \
+                 them for a robot's. Try again later, or search with Brave Search or Exa instead: \
+                 {WHERE}."
+            ),
+        ));
+    }
+    Ok(body)
+}
+
+/// Whether DuckDuckGo's answer was a puzzle rather than results.
+///
+/// Its page says so, and so does its status: 202, which is a success and is
+/// never what a page of results comes with, so a puzzle drawn some other way
+/// next year is still one.
+fn turned_away(status: reqwest::StatusCode, body: &str) -> bool {
+    status == reqwest::StatusCode::ACCEPTED || is_challenge(body)
 }
 
 /// Fetch a cover and return the bytes, having checked that they are a
@@ -363,7 +577,10 @@ fn explain_status(status: reqwest::StatusCode, request: &Request) -> String {
 }
 
 fn describe(e: &reqwest::Error, request: &Request) -> CommandError {
-    let who = request.source.label();
+    describe_to(e, request.source.label())
+}
+
+fn describe_to(e: &reqwest::Error, who: &str) -> CommandError {
     let message = if e.is_timeout() {
         format!("{who} did not answer in time.")
     } else if e.is_connect() {
@@ -610,6 +827,144 @@ mod tests {
         vault.seed_library().unwrap();
         (Arc::new(vault), dir)
     }
+
+    // ---- the engines ----------------------------------------------------
+
+    const KEY: &str = "a-key-nobody-should-see-9876";
+
+    /// What a fake engine was asked: the key's header, the body, and how
+    /// often.
+    type Asked = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+    /// An engine on this machine that answers everything with `status` and
+    /// `body`, and a request pointed at it.
+    async fn engine_at(
+        engine: Engine,
+        status: u16,
+        body: &'static str,
+        location: Option<String>,
+    ) -> (EngineRequest, Asked) {
+        use axum::http::{HeaderMap, Response};
+        let mut built = engine.request(&SearchRequest::new("dune").limit(2)).unwrap().unwrap();
+        let (asked, header) = (Asked::default(), built.key_header);
+        let seen = asked.clone();
+        let answer = move |headers: HeaderMap, sent: String| async move {
+            let key = headers.get(header).map(|v| v.to_str().unwrap().to_string());
+            seen.lock().unwrap().push((key.unwrap_or_default(), sent));
+            let mut reply = Response::builder().status(status);
+            if let Some(location) = location {
+                reply = reply.header("location", location);
+            }
+            reply.body(axum::body::Body::from(body)).unwrap()
+        };
+        let app = axum::Router::new().fallback(answer);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let path = built.url.split_once("://").unwrap().1.split_once('/').unwrap().1.to_string();
+        built.url = format!("http://{}/{path}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (built, asked)
+    }
+
+    fn hit(title: &str) -> SearchResult {
+        SearchResult { title: title.into(), ..Default::default() }
+    }
+
+    fn failure(message: &str) -> CommandError {
+        CommandError::new(codes::NETWORK, message)
+    }
+
+    #[tokio::test]
+    async fn each_engine_is_sent_its_key_and_its_search() {
+        let (brave, asked) = engine_at(Engine::Brave, 200, r#"{"web":{"results":[]}}"#, None).await;
+        let body = send(Engine::Brave, &brave, KEY).await.unwrap();
+        assert!(Engine::Brave.parse(&body).unwrap().is_empty());
+        assert_eq!(*asked.lock().unwrap(), [(KEY.to_string(), String::new())]);
+
+        let (exa, asked) = engine_at(Engine::Exa, 200, r#"{"results":[]}"#, None).await;
+        send(Engine::Exa, &exa, KEY).await.unwrap();
+        let (key, sent) = asked.lock().unwrap()[0].clone();
+        assert_eq!(key, KEY);
+        assert!(sent.contains(r#""query":"dune""#), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_is_explained_without_the_key() {
+        let body =
+            r#"{"error":"a-key-nobody-should-see-9876 is not valid","tag":"INVALID_API_KEY"}"#;
+        let (exa, _) = engine_at(Engine::Exa, 401, body, None).await;
+        let e = send(Engine::Exa, &exa, KEY).await.unwrap_err();
+        assert!(e.message.contains("Exa refused the key"), "{e:?}");
+        assert!(!format!("{e:?}").contains("9876"), "{e:?}");
+    }
+
+    #[tokio::test]
+    async fn a_key_is_not_carried_to_where_an_answer_points() {
+        let (elsewhere, asked) = engine_at(Engine::Brave, 200, "{}", None).await;
+        let (brave, _) = engine_at(Engine::Brave, 307, "", Some(elsewhere.url)).await;
+        assert!(send(Engine::Brave, &brave, KEY).await.is_err());
+        assert!(asked.lock().unwrap().is_empty(), "the redirect was followed");
+    }
+
+    #[tokio::test]
+    async fn duckduckgo_answers_when_the_chosen_engine_cannot_and_it_is_said() {
+        let refused = || Err(failure("Brave Search has no searches left for that key."));
+
+        let found = or_duckduckgo(Ok(vec![hit("theirs")]), async { panic!("not asked") });
+        assert!(found.await.unwrap().note.is_none());
+
+        let found = or_duckduckgo(refused(), async { Ok(vec![hit("instead")]) }).await.unwrap();
+        assert_eq!(found.hits[0].title, "instead");
+        let note = found.note.unwrap();
+        assert!(note.contains("no searches left") && note.contains("DuckDuckGo"), "{note}");
+
+        // Neither: both reasons, the one they can act on first.
+        let e = or_duckduckgo(refused(), async { Err(failure("could not reach the web")) });
+        let e = e.await.unwrap_err().message;
+        assert_eq!(e, "Brave Search has no searches left for that key. Could not reach the web.");
+
+        // A search nobody could answer is not asked twice.
+        let empty = CommandError::new(codes::INVALID, "a search needs something to search for");
+        let e = or_duckduckgo(Err(empty), async { panic!("not asked") }).await.unwrap_err();
+        assert_eq!(e.code, codes::INVALID);
+    }
+
+    #[tokio::test]
+    async fn an_engine_with_no_key_is_never_asked() {
+        let setup = WebSearchSetup { engine: Engine::Exa, ..Default::default() };
+        let e = ask_engine(&setup, &SearchRequest::new("dune")).await.unwrap_err();
+        assert!(e.message.contains("Exa needs a key"), "{e:?}");
+    }
+
+    #[test]
+    fn an_engine_that_hangs_leaves_a_brief_time_to_ask_duckduckgo() {
+        let left = crate::meeting::brief::WEB_TIMEOUT.saturating_sub(ENGINE_TIMEOUT);
+        assert!(left >= Duration::from_secs(3), "{left:?}");
+    }
+
+    #[tokio::test]
+    async fn a_key_is_tried_without_being_kept() {
+        let (vault, _dir) = test_vault();
+        // Refused before anything is sent, as saving it would be.
+        for key in ["", "two words"] {
+            let change = WebSearchChange {
+                engine: Some(Engine::Exa),
+                exa_key: Some(key.into()),
+                ..Default::default()
+            };
+            assert_eq!(check(&vault, &change).await.unwrap_err().code, codes::INVALID, "{key:?}");
+        }
+        assert_eq!(vault.web_search_setup().unwrap(), WebSearchSetup::default());
+    }
+
+    #[test]
+    fn a_puzzle_is_not_an_empty_page_of_results() {
+        use reqwest::StatusCode;
+        assert!(turned_away(StatusCode::ACCEPTED, "<html></html>"), "202 alone is enough");
+        assert!(turned_away(StatusCode::OK, r#"<div class="anomaly-modal__mask">"#));
+        assert!(!turned_away(StatusCode::OK, "<div class=\"no-results\">"));
+    }
+
+    // ---- covers ---------------------------------------------------------
 
     fn a_book(vault: &Vault, cover_url: &str) -> Item {
         let shelf = vault.kinds().unwrap().into_iter().find(|k| k.slug == "book").unwrap();

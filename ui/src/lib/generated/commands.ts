@@ -355,6 +355,7 @@ import type {
   ScreenReport,
   ScreenTimeSettings,
   ScreenTimeline,
+  SearchEngine,
   SearchHit,
   SearchKind,
   SearchMailResult,
@@ -431,6 +432,7 @@ import type {
   VoiceprintId,
   VoiceprintInfo,
   WeatherReport,
+  WebSearchInfo,
   WorkItem,
   Workout,
   WorkoutDetail,
@@ -584,6 +586,10 @@ export interface Commands {
   checkConnection: { args: { id: ConnectionId }; result: ConnectionView }
   checkDraft: { args: { id: DraftId }; result: DraftCheckReport }
   checkSending: { args: { id: AccountId }; result: void }
+  checkWebSearch: {
+    args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
+    result: number
+  }
   clearBackupKeys: { args: Record<string, never>; result: BackupView }
   clearHealthKeys: { args: Record<string, never>; result: void }
   clearModelKey: { args: { tier: ModelSlot }; result: ModelSettingsView }
@@ -1248,6 +1254,10 @@ export interface Commands {
   saveTemplate: { args: { template: Template }; result: void }
   saveTracker: { args: { tracker: Tracker }; result: void }
   saveVoiceLearning: { args: { notes: string }; result: VoiceLearningView }
+  saveWebSearch: {
+    args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
+    result: WebSearchInfo
+  }
   saveWorkout: { args: { workout: Workout }; result: Workout }
   scheduledSends: { args: { account?: AccountId | null }; result: ScheduledSend[] }
   screenTimeCollector: { args: Record<string, never>; result: CollectorConfig }
@@ -1433,6 +1443,7 @@ export interface Commands {
   voiceSample: { args: { voice?: VoiceConfig | null }; result: VoiceSample }
   weather: { args: { place?: string | null }; result: WeatherReport }
   webSearch: { args: { request: SearchRequest }; result: SearchResult[] }
+  webSearchInfo: { args: Record<string, never>; result: WebSearchInfo }
   writeArticle: { args: { id: StoryId }; result: void }
   writeImport: { args: { handle: string; offset: number; data: string }; result: ImportProgress }
 }
@@ -1507,6 +1518,7 @@ export const COMMAND_NAMES = {
   checkConnection: 'check_connection',
   checkDraft: 'check_draft',
   checkSending: 'check_sending',
+  checkWebSearch: 'check_web_search',
   clearBackupKeys: 'clear_backup_keys',
   clearHealthKeys: 'clear_health_keys',
   clearModelKey: 'clear_model_key',
@@ -1977,6 +1989,7 @@ export const COMMAND_NAMES = {
   saveTemplate: 'save_template',
   saveTracker: 'save_tracker',
   saveVoiceLearning: 'save_voice_learning',
+  saveWebSearch: 'save_web_search',
   saveWorkout: 'save_workout',
   scheduledSends: 'scheduled_sends',
   screenTimeCollector: 'screen_time_collector',
@@ -2098,6 +2111,7 @@ export const COMMAND_NAMES = {
   voiceSample: 'voice_sample',
   weather: 'weather',
   webSearch: 'web_search',
+  webSearchInfo: 'web_search_info',
   writeArticle: 'write_article',
   writeImport: 'write_import',
 } as const
@@ -2182,6 +2196,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'check_connection',
   'check_draft',
   'check_sending',
+  'check_web_search',
   'clear_backup_keys',
   'clear_health_keys',
   'clear_model_key',
@@ -2652,6 +2667,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_template',
   'save_tracker',
   'save_voice_learning',
+  'save_web_search',
   'save_workout',
   'scheduled_sends',
   'screen_time_collector',
@@ -2772,6 +2788,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'voice_sample',
   'weather',
   'web_search',
+  'web_search_info',
   'write_article',
   'write_import',
 ])
@@ -3076,6 +3093,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_template',
   'save_tracker',
   'save_voice_learning',
+  'save_web_search',
   'save_workout',
   'seed_areas',
   'send_draft',
@@ -3406,6 +3424,7 @@ export const CHANGE_KINDS = {
   save_template: 'template',
   save_tracker: 'tracker',
   save_voice_learning: 'settings',
+  save_web_search: 'settings',
   save_workout: 'workout',
   seed_areas: 'area',
   send_draft: 'draft',

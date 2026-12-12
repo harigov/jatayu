@@ -790,7 +790,8 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   buckets; library look-ups (iTunes, TVMaze, MusicBrainz, Steam, Wikipedia,
   DuckDuckGo, Open Library); weather and air quality (Open-Meteo); maps
   (OpenStreetMap services), Hacker News search, podcast directories, food
-  databases and Plaid; the assistant's web search and pages, when switched
+  databases and Plaid; the assistant's web search (DuckDuckGo, or Brave
+  Search or Exa with a key of your own) and the pages it reads, when switched
   on; your Matrix homeserver and its LiveKit SFU; and the MCP servers you
   connected.
 - **At rest.** Your password goes through Argon2id (64 MiB, 3 passes, 4

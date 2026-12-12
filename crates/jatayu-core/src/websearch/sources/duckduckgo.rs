@@ -62,6 +62,23 @@ pub fn parse_duckduckgo(html: &str) -> Vec<SearchResult> {
     out
 }
 
+/// Whether `html` is DuckDuckGo turning the search away rather than
+/// answering it.
+///
+/// "Unfortunately, bots use DuckDuckGo too", and a puzzle to solve. It comes
+/// with status 202, which is a success, and with no results on it, so read as
+/// an answer it is a search that found nothing -- which is what everybody was
+/// told, for as long as it lasted. Told apart by the form the puzzle posts
+/// to and the class it is drawn with, either being enough, and never when
+/// there is a result on the page: somebody's page may well be *about* this.
+/// Each with the quote that opens its attribute, which a search for these
+/// words, repeated in the page's own search box, cannot have.
+pub fn is_challenge(html: &str) -> bool {
+    !html.contains(RESULT_LINK)
+        && (html.contains("class=\"anomaly-modal")
+            || html.contains("action=\"//duckduckgo.com/anomaly.js"))
+}
+
 /// The class every result's title link carries.
 const RESULT_LINK: &str = "class=\"result__a\"";
 /// The words inside the element whose opening tag `after` is part-way
@@ -146,6 +163,28 @@ pub(crate) mod tests {
         let hits = parse_duckduckgo(page);
         assert_eq!(hits.len(), 1, "got {hits:?}");
         assert_eq!(hits[0].url, "https://example.org/lasagne");
+    }
+
+    #[test]
+    fn being_turned_away_is_not_the_same_as_finding_nothing() {
+        // As it was served on 2026-12-12, cut down.
+        let page = r#"<html><body>
+          <form id="img-form" action="//duckduckgo.com/anomaly.js?sv=html&cc=sre" method="POST">
+            <div class="anomaly-modal__mask"><div class="anomaly-modal__modal">
+              <div class="anomaly-modal__title">Unfortunately, bots use DuckDuckGo too.</div>
+              <div class="anomaly-modal__description">Please complete the following challenge to
+                confirm this search was made by a human.</div>
+            </div></div></form></body></html>"#;
+        assert!(is_challenge(page));
+        assert!(Source::Web.parse(page).is_err());
+
+        assert!(!is_challenge(DDG));
+        assert!(!is_challenge("<html><body><div class=\"no-results\"></div></body></html>"));
+        let asked_for_it = r#"<form action="/html/"><input name="q"
+            value="class=&quot;anomaly-modal //duckduckgo.com/anomaly.js"></form>"#;
+        assert!(!is_challenge(asked_for_it), "finding nothing about it is finding nothing");
+        let about_it = format!("{DDG}<a class=\"result__snippet\">What is anomaly.js?</a>");
+        assert!(!is_challenge(&about_it), "a page about the challenge is a result");
     }
 
     #[test]

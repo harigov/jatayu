@@ -504,6 +504,7 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     // ---- health ----------------------------------------------------------------------
     let (from, to) = whole_span();
     rows.push(("health_settings", "singleton".into(), value(&vault.health_settings().unwrap())));
+    rows.push(("web_search", "singleton".into(), value(&vault.web_search_setup().unwrap())));
     rows.push(("health_keys", "singleton".into(), value(&vault.health_keys_access().unwrap())));
     for s in vault.health_sources().unwrap() {
         rows.push(("health_source", s.id.to_string(), value(&s)));

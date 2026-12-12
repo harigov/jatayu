@@ -125,7 +125,7 @@ const MAX_ATTEMPTS: u8 = 3;
 /// How long a web search for an organisation may take before the brief goes
 /// without it. A brief arriving at ten to is worth more than a brief with a
 /// company's blurb at ten past.
-const WEB_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const WEB_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long the model may take to write a brief. Generous: nobody is waiting
 /// on it, and a model told to think takes a while.
@@ -181,13 +181,16 @@ pub(crate) trait Outside: Send + Sync {
 }
 
 /// The internet and the person's own model.
-pub(crate) struct Live;
+pub(crate) struct Live {
+    /// Says which engine to search with, and holds the key for it.
+    vault: Arc<Vault>,
+}
 
 impl Outside for Live {
     fn search<'a>(&'a self, organisation: &'a str) -> Fut<'a, Result<Vec<SearchResult>, String>> {
         Box::pin(async move {
             let request = SearchRequest::new(organisation).on(Source::Web).limit(5);
-            crate::websearch::search(&request).await.map_err(|e| e.message)
+            crate::websearch::search(&self.vault, &request).await.map_err(|e| e.message)
         })
     }
 
@@ -407,7 +410,7 @@ pub struct ForAssistant {
 /// is its own -- and let go of those whose meeting is over. Returns once the work is started; the
 /// writing goes on in tasks of their own and is raised when done.
 pub async fn tick(svc: &Arc<Service>, vault: &Arc<Vault>) {
-    tick_with(svc, vault, Arc::new(Live)).await;
+    tick_with(svc, vault, Arc::new(Live { vault: vault.clone() })).await;
 }
 
 /// [`tick`] over `outside`, which is the internet and a model unless a test
@@ -606,7 +609,8 @@ fn fresh_points(
 /// Prepare the brief for `event` now, whether or not one is in memory, keep
 /// it -- as that occurrence's, by its own start -- and answer with it.
 pub async fn prepare(svc: &Arc<Service>, event: EventId) -> CommandResult<MeetingBrief> {
-    prepare_with(svc, event, &Live).await
+    let vault = svc.require_unlocked()?;
+    prepare_with(svc, event, &Live { vault }).await
 }
 
 pub(crate) async fn prepare_with(
@@ -673,7 +677,7 @@ pub async fn for_assistant(
     };
     match held {
         Some(held) => Ok(ForAssistant { brief: held.brief, mail_read_for: held.mail_read_for }),
-        None => prepare_event(svc, &vault, event, &Live).await,
+        None => prepare_event(svc, &vault, event, &Live { vault: vault.clone() }).await,
     }
 }
 
