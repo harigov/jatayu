@@ -6,7 +6,7 @@ mod wayland;
 use enigo::Key;
 use tauri::{AppHandle, WebviewWindow};
 
-use super::{Captured, desktop, on_main, wayland_session};
+use super::{Captured, desktop, load_config, on_main, save_config, wayland_session};
 
 /// What the popup says to press to paste by hand.
 pub const PASTE_KEY: &str = "Ctrl+V";
@@ -90,9 +90,44 @@ pub async fn show_focused(app: &AppHandle, window: &WebviewWindow) -> Result<(),
     Ok(())
 }
 
+/// The text in the PRIMARY selection (`primary`) or on the clipboard,
+/// through GTK, on either display server. An error only when it could not be
+/// read in time; `None` when there is no text there.
+///
+/// `primary` is a flag rather than the atom itself because an atom cannot
+/// cross threads.
+async fn read_selection(app: &AppHandle, primary: bool) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let atom =
+            if primary { gtk::gdk::SELECTION_PRIMARY } else { gtk::gdk::SELECTION_CLIPBOARD };
+        gtk::Clipboard::get(&atom).request_text(move |_, text| {
+            let _ = tx.send(text.map(str::to_string));
+        });
+    })
+    .map_err(|e| e.to_string())?;
+    tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+        .await
+        .map_err(|_| "the selection could not be read in time".to_string())?
+        .map_err(|_| "the main thread went away".to_string())
+}
+
+/// Remember the RemoteDesktop portal's latest restore token.
+pub(crate) fn remember_restore_token(token: Option<String>) {
+    let mut config = load_config();
+    if config.restore_token == token {
+        return;
+    }
+    config.restore_token = token;
+    if let Err(e) = save_config(&config) {
+        tracing::warn!(error = %e, "could not keep the paste permission's restore token");
+    }
+}
+
 pub mod clipboard {
+    use super::read_selection;
     use crate::writing::desktop::Saved;
-    use crate::writing::{on_main, read_selection};
+    use crate::writing::on_main;
     use tauri::AppHandle;
 
     /// The text selected right now, wherever it is. Nothing is pressed, so

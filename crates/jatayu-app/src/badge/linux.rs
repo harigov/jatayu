@@ -1,5 +1,5 @@
 //! The Linux badge: the `com.canonical.Unity.LauncherEntry` signal, sent
-//! straight to the session bus. See [`super::desktop_ids`].
+//! straight to the session bus. See [`super::launcher::desktop_ids`].
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use tauri::AppHandle;
 use zbus::zvariant::Value;
 
-use super::desktop_ids;
+use super::launcher::desktop_ids;
 
 const LAUNCHER_PATH: &str = "/app/jatayu/LauncherEntry";
 const LAUNCHER_INTERFACE: &str = "com.canonical.Unity.LauncherEntry";

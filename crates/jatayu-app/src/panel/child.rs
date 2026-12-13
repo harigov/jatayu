@@ -610,7 +610,7 @@ fn obey(app: AppHandle) {
         let Ok(line) = line else { break };
         let Ok(order) = serde_json::from_str::<ToChild>(&line) else { continue };
         match order {
-            ToChild::Panels(stack) => super::replace_all(&app, stack),
+            ToChild::Panels(stack) => replace_all(&app, stack),
             ToChild::Level { id, level } => super::level(&app, &id, level),
             ToChild::Theme(theme) => super::set_theme(&app, theme),
             ToChild::ResetPlace => super::window::reset_place(&app),
@@ -634,7 +634,7 @@ fn finish(app: &AppHandle) {
         app.exit(0);
         return;
     }
-    super::replace_all(app, Vec::new());
+    replace_all(app, Vec::new());
     let quit = app.clone();
     let _ = app.run_on_main_thread(move || {
         use gtk::prelude::*;
@@ -652,10 +652,38 @@ fn finish(app: &AppHandle) {
     app.exit(0);
 }
 
+/// Make `stack` what the app sent, whole. True if it is not what it was.
+fn replace(stack: &mut Vec<Panel>, new: Vec<Panel>) -> bool {
+    if *stack == new {
+        return false;
+    }
+    *stack = new;
+    true
+}
+
+/// Draw `stack`, which the app sent, in place of what is up.
+fn replace_all(app: &AppHandle, stack: Vec<Panel>) {
+    if super::panels(app).with(|cards| replace(cards, stack)) {
+        super::publish(app);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::panel::{Kind, Owner};
+
+    #[test]
+    fn the_childs_stack_is_replaced_whole() {
+        let card = |id: &str| Panel::new(id, Owner::Talk, Kind::Assistant, "Assistant", "Hi");
+        let ids = |stack: &[Panel]| stack.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        let mut stack = vec![card("a"), card("b")];
+        assert!(!replace(&mut stack, vec![card("a"), card("b")]), "the same: nothing to draw");
+        assert!(replace(&mut stack, vec![card("b"), card("c")]));
+        assert_eq!(ids(&stack), ["b", "c"], "in the order the app sent");
+        assert!(replace(&mut stack, Vec::new()));
+        assert!(stack.is_empty());
+    }
 
     #[test]
     fn what_the_app_says_reads_back_as_it_was_said() {

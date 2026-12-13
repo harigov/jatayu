@@ -38,17 +38,19 @@
 //! macOS has the real thing, `NSDockTile`'s badge, and Tauri's
 //! `set_badge_count` drives it. Windows gives a desktop application no count
 //! at all, only an overlay icon on its taskbar button, so the number is drawn
-//! here into a small image ([`overlay_rgba`]) -- the way chat clients on
-//! Windows do it. Linux has the `com.canonical.Unity.LauncherEntry` D-Bus
-//! signal, which Ubuntu's dock, Dash to Dock, KDE Plasma's task manager and
-//! Plank listen for; see [`desktop_ids`] for why this sends it itself rather
-//! than through Tauri.
+//! here into a small image (`overlay_icon`) -- the way chat clients on Windows
+//! do it. Linux has the `com.canonical.Unity.LauncherEntry` D-Bus signal,
+//! which Ubuntu's dock, Dash to Dock, KDE Plasma's task manager and Plank
+//! listen for; see `launcher` for why this sends it itself rather than through
+//! Tauri.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{AppHandle, Manager};
 
+#[cfg(any(target_os = "linux", test))]
+mod launcher;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -57,6 +59,8 @@ use linux as platform;
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as platform;
+#[cfg(any(target_os = "windows", test))]
+mod overlay_icon;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
@@ -189,130 +193,6 @@ fn count(state: &crate::state::AppState, sources: BadgeSources) -> Option<u64> {
 /// How long a recount waits for the vault's answer.
 const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
-// ---- Linux: the LauncherEntry signal ---------------------------------------
-
-/// The desktop file ids this process might be known to a dock by. All of
-/// them are told: a dock ignores an id it has no icon for.
-///
-/// There are three ways Jatayu gets onto a desktop, and each names its
-/// desktop file differently: whatever launched it, if the launcher said so
-/// (`GIO_LAUNCHED_DESKTOP_FILE`, which GLib sets for anything started through
-/// a `GDesktopAppInfo` -- GNOME Shell's launchers among them); the `.deb`,
-/// whose file `tauri-bundler` names after the product (`Jatayu.desktop`);
-/// and `make desktop-entry`, which names it after the binary
-/// (`jatayu-app.desktop`) for a build run from the checkout.
-///
-/// Tauri's own `set_badge_count` names only the second, which is one reason
-/// this sends the signal itself. The other is that Tauri sends it through
-/// libunity, loaded at run time, which few distributions besides Ubuntu
-/// install. The signal needs neither: it is one D-Bus message.
-#[cfg(any(target_os = "linux", test))]
-fn desktop_ids(launched: Option<&str>, product: &str, binary: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    if let Some(name) =
-        launched.and_then(|path| std::path::Path::new(path).file_name()).and_then(|n| n.to_str())
-        && name.ends_with(".desktop")
-    {
-        ids.push(name.to_string());
-    }
-    for id in [format!("{product}.desktop"), format!("{binary}.desktop")] {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
-    ids
-}
-
-// ---- Windows: drawing the number --------------------------------------------
-
-/// The side of the overlay image, in pixels. Windows shows an overlay at 16
-/// logical pixels; drawing at twice that keeps it sharp on a high-density
-/// screen, and the glyphs below are bold enough to survive being halved.
-#[cfg(any(target_os = "windows", test))]
-const OVERLAY_SIZE: u32 = 32;
-
-/// `--accent` from `ui/src/styles/theme.css`, the app bar badge's own
-/// colour, so the taskbar's badge is the same as the one inside the window.
-#[cfg(any(target_os = "windows", test))]
-const BADGE_RGB: [u8; 3] = [0xb4, 0x53, 0x0f];
-
-/// The text an overlay carries: the count up to nine, then "9+" -- the app
-/// bar's own rule (`AppBar.svelte`), and all a 16-pixel disc has room for.
-#[cfg(any(target_os = "windows", test))]
-fn label(count: u64) -> Option<String> {
-    match count {
-        0 => None,
-        1..=9 => Some(count.to_string()),
-        _ => Some("9+".into()),
-    }
-}
-
-/// Digits and "+" on a 3x5 grid, one row per byte, leftmost pixel in the
-/// highest of the three bits. Drawn at a whole multiple of a pixel, so every
-/// stroke stays a solid square however far it is scaled.
-#[cfg(any(target_os = "windows", test))]
-fn glyph(c: char) -> Option<[u8; 5]> {
-    Some(match c {
-        '0' => [0b111, 0b101, 0b101, 0b101, 0b111],
-        '1' => [0b010, 0b110, 0b010, 0b010, 0b111],
-        '2' => [0b111, 0b001, 0b111, 0b100, 0b111],
-        '3' => [0b111, 0b001, 0b111, 0b001, 0b111],
-        '4' => [0b101, 0b101, 0b111, 0b001, 0b001],
-        '5' => [0b111, 0b100, 0b111, 0b001, 0b111],
-        '6' => [0b111, 0b100, 0b111, 0b101, 0b111],
-        '7' => [0b111, 0b001, 0b001, 0b001, 0b001],
-        '8' => [0b111, 0b101, 0b111, 0b101, 0b111],
-        '9' => [0b111, 0b101, 0b111, 0b001, 0b111],
-        '+' => [0b000, 0b010, 0b111, 0b010, 0b000],
-        _ => return None,
-    })
-}
-
-/// `text` in white on an accent-coloured disc, as [`OVERLAY_SIZE`]-square
-/// straight (not premultiplied) RGBA -- what `tauri::image::Image` takes.
-#[cfg(any(target_os = "windows", test))]
-fn overlay_rgba(text: &str) -> Vec<u8> {
-    let size = OVERLAY_SIZE as usize;
-    let mut px = vec![0u8; size * size * 4];
-
-    // The disc, its edge anti-aliased by how much of each pixel it covers.
-    let radius = OVERLAY_SIZE as f32 / 2.0;
-    for y in 0..size {
-        for x in 0..size {
-            let dx = x as f32 + 0.5 - radius;
-            let dy = y as f32 + 0.5 - radius;
-            let cover = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
-            let i = (y * size + x) * 4;
-            px[i..i + 3].copy_from_slice(&BADGE_RGB);
-            px[i + 3] = (cover * 255.0).round() as u8;
-        }
-    }
-
-    // The text, centred. Larger for one character than for two, which have
-    // to share the disc; one font pixel of space between characters.
-    let glyphs: Vec<[u8; 5]> = text.chars().filter_map(glyph).collect();
-    let scale = if glyphs.len() > 1 { 3 } else { 4 };
-    let advance = 4 * scale;
-    let width = (glyphs.len() * advance).saturating_sub(scale);
-    let left = size.saturating_sub(width) / 2;
-    let top = size.saturating_sub(5 * scale) / 2;
-    for (n, rows) in glyphs.iter().enumerate() {
-        for (row, bits) in rows.iter().enumerate() {
-            for col in (0..3).filter(|col| bits & (0b100 >> col) != 0) {
-                let x0 = left + n * advance + col * scale;
-                let y0 = top + row * scale;
-                for y in y0..(y0 + scale).min(size) {
-                    for x in x0..(x0 + scale).min(size) {
-                        let i = (y * size + x) * 4;
-                        px[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
-                    }
-                }
-            }
-        }
-    }
-    px
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -332,88 +212,5 @@ mod tests {
             serde_json::from_str(r#"{"tasks":"due","mail":true,"assistant":false}"#).unwrap();
         assert_eq!(sources, BadgeSources { tasks: TaskCount::Due, mail: true, assistant: false });
         assert!(sources.any());
-    }
-
-    #[test]
-    fn both_installed_names_are_told_when_the_launcher_said_nothing() {
-        assert_eq!(
-            desktop_ids(None, "Jatayu", "jatayu-app"),
-            ["Jatayu.desktop", "jatayu-app.desktop"],
-        );
-    }
-
-    #[test]
-    fn the_launching_desktop_file_comes_first_and_is_not_repeated() {
-        assert_eq!(
-            desktop_ids(Some("/usr/share/applications/Jatayu.desktop"), "Jatayu", "jatayu-app"),
-            ["Jatayu.desktop", "jatayu-app.desktop"],
-        );
-        assert_eq!(
-            desktop_ids(
-                Some("/home/sam/.local/share/applications/my-jatayu.desktop"),
-                "Jatayu",
-                "jatayu-app"
-            ),
-            ["my-jatayu.desktop", "Jatayu.desktop", "jatayu-app.desktop"],
-        );
-    }
-
-    #[test]
-    fn a_launch_path_that_is_not_a_desktop_file_is_ignored() {
-        assert_eq!(
-            desktop_ids(Some("/usr/bin/jatayu-app"), "Jatayu", "jatayu-app"),
-            ["Jatayu.desktop", "jatayu-app.desktop"],
-        );
-    }
-
-    // ---- Windows's drawn overlay ----------------------------------------------
-
-    #[test]
-    fn the_label_stops_at_nine_like_the_app_bar() {
-        assert_eq!(label(0), None);
-        assert_eq!(label(1).as_deref(), Some("1"));
-        assert_eq!(label(9).as_deref(), Some("9"));
-        assert_eq!(label(10).as_deref(), Some("9+"));
-        assert_eq!(label(u64::MAX).as_deref(), Some("9+"));
-    }
-
-    fn alpha(px: &[u8], x: usize, y: usize) -> u8 {
-        px[(y * OVERLAY_SIZE as usize + x) * 4 + 3]
-    }
-
-    fn white(px: &[u8]) -> Vec<(usize, usize)> {
-        let size = OVERLAY_SIZE as usize;
-        (0..size * size)
-            .filter(|i| px[i * 4..i * 4 + 4] == [255, 255, 255, 255])
-            .map(|i| (i % size, i / size))
-            .collect()
-    }
-
-    #[test]
-    fn the_overlay_is_a_disc_in_a_transparent_square() {
-        let px = overlay_rgba("1");
-        let size = OVERLAY_SIZE as usize;
-        assert_eq!(px.len(), size * size * 4);
-        assert_eq!(alpha(&px, 0, 0), 0);
-        assert_eq!(alpha(&px, size - 1, size - 1), 0);
-        assert_eq!(alpha(&px, size / 2, size / 2), 255);
-    }
-
-    #[test]
-    fn a_single_digit_is_drawn_at_four_times_its_grid() {
-        // "1" has eight pixels set on its 3x5 grid, each drawn 4x4.
-        assert_eq!(white(&overlay_rgba("1")).len(), 8 * 16);
-    }
-
-    #[test]
-    fn two_characters_stay_inside_the_disc() {
-        let radius = OVERLAY_SIZE as f32 / 2.0;
-        let drawn = white(&overlay_rgba("9+"));
-        // "9" has twelve pixels set and "+" five, each drawn 3x3.
-        assert_eq!(drawn.len(), (12 + 5) * 9);
-        for (x, y) in drawn {
-            let (dx, dy) = (x as f32 + 0.5 - radius, y as f32 + 0.5 - radius);
-            assert!((dx * dx + dy * dy).sqrt() < radius - 1.0, "({x}, {y}) spills off the disc");
-        }
     }
 }

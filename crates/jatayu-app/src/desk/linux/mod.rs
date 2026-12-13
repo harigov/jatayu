@@ -38,6 +38,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use super::environment::{self, Change};
+
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use jatayu_service::desk::{
@@ -132,18 +134,30 @@ fn session_bus_present(
 /// (a `PATH`)? Not asking a shell, which would take it from a different
 /// `PATH` than the one a program started from here is given.
 pub(super) fn on_path(program: &str, search: &OsStr) -> bool {
-    std::env::split_paths(search).any(|dir| is_executable(&dir.join(program)))
+    std::env::split_paths(search).any(|dir| jatayu_os::file::is_executable(&dir.join(program)))
 }
 
-#[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+/// This process's own environment, as [`environment::changes`] takes it. A variable that
+/// is not text is not one anything here is named by, so it is passed over.
+pub(super) fn current() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .collect()
 }
 
-#[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
-    path.is_file()
+/// Make a command start without what [`environment::changes`] takes out of this process's
+/// environment.
+pub(crate) fn clean(command: &mut std::process::Command) {
+    for change in environment::changes(current()) {
+        match change {
+            Change::Unset(name) => {
+                command.env_remove(name);
+            }
+            Change::Set(name, value) => {
+                command.env(name, value);
+            }
+        }
+    }
 }
 
 /// What a finished program printed.
@@ -167,7 +181,7 @@ const TOOL_TIME: Duration = Duration::from_secs(5);
 pub(super) fn run(program: &str, args: &[&str]) -> Result<Ran, String> {
     let mut command = Command::new(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    super::environment::clean(&mut command);
+    clean(&mut command);
     let mut child = command.spawn().map_err(|e| format!("{program} could not be started: {e}"))?;
 
     let started = Instant::now();

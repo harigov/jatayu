@@ -39,7 +39,8 @@ use std::time::Duration;
 use gtk::prelude::*;
 use tauri::{AppHandle, WebviewWindow};
 
-use crate::writing::{Captured, Mode, on_main, read_selection};
+use super::{read_selection, remember_restore_token};
+use crate::writing::{Captured, Mode, on_main};
 
 /// How long to wait for the desktop to give the overlay the keyboard. The
 /// PRIMARY selection is offered to the focused window only.
@@ -184,6 +185,6 @@ pub(super) async fn paste(
 
     let restore = crate::writing::load_config().restore_token;
     let token = crate::portal::paste(restore, SETTLE).await?;
-    crate::writing::remember_restore_token(token);
+    remember_restore_token(token);
     Ok(())
 }

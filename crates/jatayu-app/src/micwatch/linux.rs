@@ -15,7 +15,8 @@ use pipewire::main_loop::MainLoopRc;
 use pipewire::node::{Node, NodeListener};
 use pipewire::types::ObjectType;
 
-use super::{MicUser, MicWatch, Shared, mic_user, spawn_policy};
+use super::sound_server::mic_user;
+use super::{MicUser, Shared};
 
 /// How long the Linux backend waits before it tries PipeWire again, after
 /// failing to connect or after losing the connection. A sound server that
@@ -27,16 +28,13 @@ const RETRY: Duration = Duration::from_secs(30);
 /// audio, not merely open.
 const PW_NODE_STATE_RUNNING: i32 = 3;
 
-/// Start watching: the sound server's thread, and the policy thread that reads
-/// what it finds.
-pub(super) fn start(app: &tauri::AppHandle) {
-    use tauri::Manager;
-    let shared = app.state::<MicWatch>().shared.clone();
-    spawn(shared.clone());
-    spawn_policy(app.clone(), shared);
+/// Start watching: the sound server's thread.
+pub(super) fn watch(_app: &tauri::AppHandle, shared: Arc<Shared>) -> bool {
+    spawn(shared);
+    true
 }
 
-pub fn spawn(shared: Arc<Shared>) {
+fn spawn(shared: Arc<Shared>) {
     let spawned =
         std::thread::Builder::new().name("micwatch-pipewire".into()).spawn(move || run(shared));
     if let Err(e) = spawned {

@@ -1,9 +1,9 @@
 //! The Windows badge: an overlay icon on the taskbar button, with the number
-//! drawn into it by [`super::overlay_rgba`].
+//! drawn into it by [`overlay_rgba`].
 
 use tauri::{AppHandle, Manager};
 
-use super::{OVERLAY_SIZE, label, overlay_rgba};
+use super::overlay_icon::{OVERLAY_SIZE, label, overlay_rgba};
 
 /// Nothing is kept: the taskbar holds the overlay.
 #[derive(Default)]
