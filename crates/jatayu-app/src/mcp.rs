@@ -21,7 +21,7 @@
 //! service, and both may be on together. Neither module reaches into the
 //! other's state: `start`, `stop_and_remember` and `set_destructive` below
 //! only start and stop this listener, and it is
-//! [`crate::state::AppState::recompose_events`] -- called by `commands.rs`
+//! [`crate::state::AppState::recompose_events`] -- called by `serving.rs`
 //! right after any of them returns -- that asks both switches for their
 //! current sink and folds them together through [`crate::fanout::compose`].
 //! See that module's doc for what a call site forgetting to do this used to
@@ -48,7 +48,7 @@
 //! the same *device list* -- a paired phone and an issued MCP token are
 //! rows in the one `devices.json`. `start` and `issue_token` below both
 //! take an `&Registry` or `Arc<Registry>` from their caller rather than
-//! opening the file themselves; `commands.rs` gets that handle from
+//! opening the file themselves; `serving.rs` gets that handle from
 //! [`crate::state::AppState::registry`], which opens it once for the whole
 //! process. See [`jatayu_server::Registry`]'s own doc for why a second
 //! `Registry::open` of the same file is a bug and not just untidiness.
@@ -125,7 +125,7 @@ impl Mcp {
     /// [`Registry`] over `devices.json` -- see this module's doc's "One
     /// registry, handed in" -- and is handed straight to
     /// [`jatayu_server::mcp::start`] rather than opened again here. The
-    /// caller -- `commands.rs` -- points the service's events at the window
+    /// caller -- `serving.rs` -- points the service's events at the window
     /// and every other listener once this returns, by calling
     /// [`crate::state::AppState::recompose_events`]; see the module doc's
     /// "Composing with sharing".

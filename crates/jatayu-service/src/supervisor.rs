@@ -250,7 +250,7 @@ impl Supervisor {
     /// `Service::set_events` calls this every time it is called, which is
     /// more often than once: `jatayu-app` composes a fresh fanout every
     /// time a paired device or an MCP client connects or disconnects (see
-    /// `recompose_events` in `jatayu-app/src/state.rs`), and a supervisor
+    /// `recompose_events` in `jatayu-app/src/state/desktop.rs`), and a supervisor
     /// that had kept the sink it was constructed with would quietly stop
     /// reaching either the moment either first turned on. Kept in its own
     /// `Mutex` rather than folded into `tasks`' -- a task announcing its own

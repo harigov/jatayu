@@ -536,18 +536,23 @@ fn owner(name: &std::ffi::OsStr) -> Option<u32> {
 
 /// Whether a staging folder belongs to a backup still going. By whether the
 /// process that made it is alive -- a backup's first copy up a slow line can
-/// take a day, and must not be swept away from under it. Where that cannot be
-/// asked, by age: younger than two days.
+/// take a day, and must not be swept away from under it -- and for two weeks
+/// at most: a system gives a process's id to another once it has gone, and a
+/// server in a container has the same one every time it starts. Where that
+/// cannot be asked, by age alone: younger than two days.
 fn in_use(entry: &std::fs::DirEntry) -> bool {
-    if let Some(alive) = owner(&entry.file_name()).and_then(jatayu_os::process::is_running) {
-        return alive;
-    }
+    const DAY: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+    let most = match owner(&entry.file_name()).and_then(jatayu_os::process::is_running) {
+        Some(false) => return false,
+        Some(true) => 14 * DAY,
+        None => 2 * DAY,
+    };
     entry
         .metadata()
         .and_then(|m| m.modified())
         .ok()
         .and_then(|m| m.elapsed().ok())
-        .is_some_and(|age| age < std::time::Duration::from_secs(2 * 24 * 60 * 60))
+        .is_some_and(|age| age < most)
 }
 
 #[cfg(test)]

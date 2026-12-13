@@ -746,7 +746,6 @@ pub async fn resume(id: &str) -> CommandResult<RemoteClient> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::id::FileId;
 
     /// Phase 9.3's pinning step for the fifth schedule, fixed here before
     /// `reconnect_delay` was rewritten to go through a shared `RetryPolicy`
@@ -864,7 +863,7 @@ mod tests {
         unsafe {
             std::env::set_var("XDG_CACHE_HOME", cache.path());
         }
-        let id = FileId::new();
+        let id = jatayu_core::id::FileId::new();
         let a = copies::fresh_dir("conn-a", id).unwrap();
         let b = copies::fresh_dir("../conn-b", id).unwrap();
         assert!(a.starts_with(cache.path()) && b.starts_with(cache.path()));

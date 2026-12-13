@@ -39,10 +39,16 @@ pub fn restrict(path: &Path) -> io::Result<()> {
     platform::restrict(path)
 }
 
+/// Who may read, write and run what `meta` is of, as `chmod` writes it in
+/// octal. `None` where a system has no modes.
+pub fn mode(meta: &Metadata) -> Option<u32> {
+    platform::mode(meta)
+}
+
 /// Whether anybody but the owner can read, write or enter what `meta` is of.
 /// `false` where a system has no modes to go by.
 pub fn open_to_others(meta: &Metadata) -> bool {
-    platform::open_to_others(meta)
+    mode(meta).is_some_and(|mode| mode & 0o077 != 0)
 }
 
 /// Whether `path` is a file this user could run: one with a permission to,

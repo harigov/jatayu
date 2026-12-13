@@ -25,7 +25,7 @@
 //! moment it is created rather than once the secret is already in it.
 
 use crate::error::{Error, Result};
-use jatayu_os::file::{open_to_others, owner_only, owner_only_dirs};
+use jatayu_os::file::{mode, open_to_others, owner_only, owner_only_dirs};
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -98,10 +98,14 @@ fn open_private(tmp: &Path) -> Result<File> {
 
     // A filesystem mounted without unix permissions accepts the mode and
     // reports whatever its mount options say instead.
-    if open_to_others(&f.metadata().map_err(|e| Error::io(tmp, e))?) {
+    let meta = f.metadata().map_err(|e| Error::io(tmp, e))?;
+    if open_to_others(&meta) {
         return Err(Error::io(
             tmp,
-            std::io::Error::other("could not make this file readable by its owner alone"),
+            std::io::Error::other(format!(
+                "could not make this file readable by its owner alone (mode {:o})",
+                mode(&meta).unwrap_or_default()
+            )),
         ));
     }
     Ok(f)

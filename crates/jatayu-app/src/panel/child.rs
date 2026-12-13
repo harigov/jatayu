@@ -587,7 +587,7 @@ pub fn run_child() -> ! {
                 _ => {}
             }
         })
-        .build(crate::context());
+        .build(crate::desktop::context());
     match built {
         Ok(app) => app.run(|_, event| {
             // The window is only ever hidden; but should it go, the child

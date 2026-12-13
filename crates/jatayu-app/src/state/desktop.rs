@@ -165,13 +165,13 @@ impl AppState {
     /// The one place this is decided. Before this existed, every call site
     /// that started or stopped either listener had to ask the *other* one
     /// for its current sink and fold the two together itself -- seven
-    /// places in `commands.rs` doing the same three lines -- and forgetting
+    /// places in `serving.rs` doing the same three lines -- and forgetting
     /// the other listener's sink at any one of them silently dropped its
     /// stream rather than failing loudly: a phone that stopped hearing
     /// about writes, or an MCP client that stopped hearing that the vault
     /// had unlocked, with nothing in a log to say why. Now `Sharing` and
     /// `Mcp` only start and stop their own listener, and every caller in
-    /// `commands.rs` that does either calls this afterwards and nothing
+    /// `serving.rs` that does either calls this afterwards and nothing
     /// else touches `service.set_events`.
     ///
     /// A no-op before the window has a sink to give -- the earliest moment

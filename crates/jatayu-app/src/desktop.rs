@@ -56,7 +56,7 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // through. This is the earliest moment that handle exists.
     app.state::<AppState>().set_sink(std::sync::Arc::new(events::WindowSink::new(handle.clone())));
     #[cfg(feature = "drive")]
-    drive::start(&handle);
+    crate::drive::start(&handle);
     // The OS-wide key to the palette. A desktop that refuses it is the
     // ordinary case on Wayland, so this is not a failure to report:
     // the settings pane says whether it was granted, and the tray is

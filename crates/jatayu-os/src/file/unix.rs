@@ -18,8 +18,8 @@ pub fn restrict(path: &Path) -> io::Result<()> {
     std::fs::set_permissions(path, Permissions::from_mode(mode))
 }
 
-pub fn open_to_others(meta: &Metadata) -> bool {
-    meta.permissions().mode() & 0o077 != 0
+pub fn mode(meta: &Metadata) -> Option<u32> {
+    Some(meta.permissions().mode() & 0o777)
 }
 
 pub fn is_executable(path: &Path) -> bool {
@@ -54,6 +54,7 @@ pub fn user_cache(dir: &dyn Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::file::open_to_others;
 
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777

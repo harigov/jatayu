@@ -16,8 +16,8 @@ pub fn restrict(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn open_to_others(_meta: &Metadata) -> bool {
-    false
+pub fn mode(_meta: &Metadata) -> Option<u32> {
+    None
 }
 
 pub fn is_executable(path: &Path) -> bool {

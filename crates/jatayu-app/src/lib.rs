@@ -175,9 +175,9 @@ use mobile as shell;
 // The desktop shell's own, under the names the rest of the crate and its
 // tests know them by.
 #[cfg(desktop)]
-pub use desktop::SAVE_AND_CLOSE;
+pub(crate) use desktop::CLOSE_GRACE;
 #[cfg(desktop)]
-pub(crate) use desktop::{CLOSE_GRACE, context};
+pub use desktop::SAVE_AND_CLOSE;
 
 /// The main window's label, from `tauri.conf.json`: the desktop's main window
 /// and the phone's one window alike (`windows::MAIN`, `mobile::MAIN`), so the
