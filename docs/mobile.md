@@ -727,8 +727,9 @@ for `tauri`, `tauri-plugin-*`, `jatayu-phone` and `jatayu-apple-speech`, so
 their build scripts run again; not `cargo clean --target`, which takes the
 whole of `target/` with it.
 
-**To TestFlight.** Every `draft` or `publish` run of the release workflow
-builds, signs and uploads it, as does its `testflight` input on its own (see that job's comment for the secrets: an App Store Connect
+**To TestFlight.** Every `publish` run of the release workflow builds,
+signs and uploads it, as does its `testflight` input on its own (a `draft`
+run does not) (see that job's comment for the secrets: an App Store Connect
 key with the Admin role). By hand, on a Mac signed into Xcode with the
 team's account:
 

@@ -42,7 +42,7 @@ on:
         type: string
         default: ""
       testflight:
-        description: "Upload the iPhone app to TestFlight even without a Release (a draft or published Release always does)"
+        description: "Upload the iPhone app to TestFlight even without publishing (a published Release always does)"
         type: boolean
         default: false
 
@@ -407,6 +407,26 @@ jobs:
       # certificate is only there for the second: compiling runs the build
       # scripts of some hundreds of crates, and packing runs none. `tauri
       # bundle` looks for the program where the `release` profile puts it.
+      # The Mac app's build number (CFBundleVersion), which macOS uses to tell
+      # one copy from a newer one: this run's number, so that every build is
+      # numbered past the last without anybody raising it, and never below
+      # `bundle.macOS.bundleVersion` in tauri.conf.json. Written into the
+      # runner's copy only. Updates themselves go by the version, not this.
+      - name: Number the Mac build
+        if: matrix.name == 'macos'
+        working-directory: crates/jatayu-app
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs"), f = "tauri.conf.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            const n = String(Math.max(Number(c.bundle.macOS.bundleVersion), Number(process.argv[1])));
+            c.bundle.macOS.bundleVersion = n;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+            console.log(`Build number ${n}`);
+          ' "$RUN"
+
       - name: Build the Mac app
         if: matrix.name == 'macos'
         working-directory: crates/jatayu-app
@@ -641,7 +661,8 @@ jobs:
   #   APP_STORE_CONNECT_ISSUER_ID   the issuer ID above the list of keys
   #   APP_STORE_CONNECT_KEY         the whole AuthKey_<id>.p8 file
   #
-  # Runs with every draft or published Release, and on its own when the
+  # Runs with a published Release -- not a draft, which is for trying the
+  # desktop bundles before anybody gets them -- and on its own when the
   # `testflight` box is ticked.
   #
   # Each upload needs a build number App Store Connect has not seen for the
@@ -653,7 +674,7 @@ jobs:
   testflight:
     name: TestFlight
     needs: plan
-    if: ${{ inputs.testflight || inputs.release != 'none' }}
+    if: ${{ inputs.testflight || inputs.release == 'publish' }}
     runs-on: macos-26
     timeout-minutes: 120
     env:
