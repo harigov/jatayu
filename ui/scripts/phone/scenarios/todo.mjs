@@ -16,7 +16,7 @@
 // screen for screen, and a scenario that cannot reach the screen shows the
 // app's home instead.
 
-import { back, barAction, menuRow, press } from '../helpers.mjs'
+import { back, barAction, drag, menuRow, middle, press } from '../helpers.mjs'
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
@@ -292,9 +292,38 @@ const scenarios = [
           .first()
           .click({ button: 'right' })
       } else {
-        await press(page.getByRole('button', { name: 'More actions' }).first())
+        // The row has no button on a phone: a long press raises the menu, which
+        // is the contextmenu event, at the finger.
+        const box = await page.locator('[data-row]').first().boundingBox()
+        await page
+          .locator('[data-row]')
+          .first()
+          .dispatchEvent('contextmenu', {
+            clientX: box.x + box.width / 2,
+            clientY: box.y + box.height / 2,
+            bubbles: true,
+          })
       }
       await settle()
+    },
+  },
+
+  // A row half way through a swipe to the left: Today or Tomorrow showing
+  // behind it, the finger still down.
+  {
+    name: 'swipe-half',
+    moving: true,
+    run: async ({ page }) => {
+      if (desktop()) return
+      const y = await middle(page.locator('[data-row]'))
+      await drag(
+        page,
+        [
+          { x: 330, y },
+          { x: 200, y },
+        ],
+        { hold: true },
+      )
     },
   },
 

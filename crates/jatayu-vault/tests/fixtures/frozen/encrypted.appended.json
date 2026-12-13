@@ -4306,6 +4306,7 @@
     "kind": "mail_message",
     "record": {
       "accountId": "00000000-0000-0000-0000-0000000f424e",
+      "authenticated": true,
       "bcc": [
         {
           "email": "bcc-f4240@example.com",
@@ -4573,6 +4574,7 @@
     "id": "singleton",
     "kind": "mail_remote_images",
     "record": {
+      "automatic": true,
       "domains": [
         "images-f4240.example"
       ],
@@ -7314,6 +7316,31 @@
       "name": "Fixture voice f4240",
       "samples": 1,
       "updatedAt": "2027-01-15T08:00:38Z"
+    }
+  },
+  {
+    "id": "singleton",
+    "kind": "vouch_book",
+    "record": {
+      "pages": {
+        "site-f4240.example": {
+          "at": "2025-06-15T15:06:40Z",
+          "by": "model",
+          "trusted": false
+        }
+      },
+      "senders": {
+        "company-f4240.example": {
+          "at": "2025-06-15T15:06:40Z",
+          "by": "model",
+          "trusted": true
+        },
+        "refused-f4240.example": {
+          "at": "2025-06-15T15:06:40Z",
+          "by": "person",
+          "trusted": false
+        }
+      }
     }
   },
   {

@@ -248,7 +248,7 @@
 
       <div class="tiles">
         {#each tiles as t (t.key)}
-          <StatTile label={t.label} value={t.value} note={t.note} />
+          <StatTile units aligned label={t.label} value={t.value} note={t.note} />
         {/each}
       </div>
 
@@ -363,11 +363,14 @@
     font-size: var(--text-sm);
   }
 
+  /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
+     labels, which are narrower than capitals. */
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--sp-4) var(--sp-8);
+    --tile-label-case: none;
+    --tile-label-track: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: var(--sp-4) var(--sp-5);
   }
 
   .card {
@@ -408,7 +411,7 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     margin: 0;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .swatch {
@@ -443,5 +446,10 @@
   }
   :global([data-phone]) .actions .btn {
     flex: 1 1 8em;
+  }
+
+  :global([data-phone]) .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
   }
 </style>

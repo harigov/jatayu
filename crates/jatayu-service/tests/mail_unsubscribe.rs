@@ -96,6 +96,7 @@ fn message(
         gmail: None,
         invite: None,
         unsubscribe,
+        authenticated: None,
     }
 }
 

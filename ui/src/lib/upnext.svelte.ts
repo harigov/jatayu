@@ -1017,6 +1017,11 @@ class UpNext {
     this.#recommendedProgress = next
   }
 
+  /** The story `id` as Recommended holds it, to read or to change in place. */
+  recommendedStory(id: StoryId): Story | undefined {
+    return this.recommended.find((r) => r.story.id === id)?.story
+  }
+
   /** Whether `rec` is the story `what` names. */
   #isStory(what: ContentRef, rec: Recommendation): boolean {
     return what.type === 'story' && rec.story.id === what.id

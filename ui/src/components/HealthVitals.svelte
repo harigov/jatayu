@@ -22,6 +22,7 @@
   // phone cannot send that deletion back.
 
   import { health } from '../lib/health.svelte'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { dayInstants } from '../lib/health'
   import { plural, relativeTime } from '../lib/format'
   import { details, phone } from '../lib/phone.svelte'
@@ -30,6 +31,7 @@
   import type { Latest, Metric, MetricEntry, MetricGroup, SeriesResult } from '../lib/types'
   import HealthLine from './HealthLine.svelte'
   import Icon from './Icon.svelte'
+  import Figure from './Figure.svelte'
   import StatTile from './StatTile.svelte'
 
   /** The Health app's own colour: every line here is a reading of the body. */
@@ -259,7 +261,7 @@
   }
 </script>
 
-<div class="vitals scroll">
+<div class="vitals scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
   <div class="page">
     {#if groups.length === 0}
       <section class="card page-card">
@@ -288,7 +290,7 @@
                 >
                   <span class="mname">{r.name}</span>
                   <span class="mval">
-                    {r.value}
+                    <Figure text={r.value} />
                     {#if r.mark}<span class="mark" title={r.words}
                         >{r.mark}<span class="sr-only"> {r.words}</span></span
                       >{/if}
@@ -325,26 +327,43 @@
             {/if}
 
             <div class="tiles">
-              <StatTile label="Latest" value={latest ? valueText(latest) : '—'} note={latestNote} />
+              <StatTile
+                units
+                aligned
+                label="Latest"
+                value={latest ? valueText(latest) : '—'}
+                note={latestNote}
+              />
               {#if stats}
                 {#if isPressure && statsSecond}
                   <StatTile
+                    units
+                    aligned
                     label="Average"
                     value={pressure(stats.mean, statsSecond.mean)}
                     note="Of the daily values"
                   />
                 {:else if !isPressure}
                   <StatTile
+                    units
+                    aligned
                     label="Average"
                     value={health.display(metric, stats.mean)}
                     note="Of the daily values"
                   />
                 {/if}
                 {#if !isPressure}
-                  <StatTile label="Lowest" value={health.display(metric, stats.lo)} />
-                  <StatTile label="Highest" value={health.display(metric, stats.hi)} />
+                  <StatTile units aligned label="Lowest" value={health.display(metric, stats.lo)} />
+                  <StatTile
+                    units
+                    aligned
+                    label="Highest"
+                    value={health.display(metric, stats.hi)}
+                  />
                 {/if}
                 <StatTile
+                  units
+                  aligned
                   label="Readings"
                   value={String(stats.readings)}
                   note={health.rangeLabel}
@@ -490,6 +509,7 @@
     white-space: nowrap;
   }
   .mval {
+    --unit-size: 0.85em;
     color: var(--fg-muted);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -500,7 +520,7 @@
   }
   .mwhen {
     justify-self: end;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
   }
   .metric.sel .mname {
@@ -527,11 +547,14 @@
     gap: var(--sp-2);
   }
 
+  /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
+     labels, which are narrower than capitals. */
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--sp-4) var(--sp-8);
+    --tile-label-case: none;
+    --tile-label-track: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: var(--sp-4) var(--sp-5);
   }
 
   .card {
@@ -550,7 +573,7 @@
   .foot {
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .removal {
@@ -570,5 +593,10 @@
   }
   :global([data-phone]) .metric {
     min-height: 56px;
+  }
+
+  :global([data-phone]) .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
   }
 </style>

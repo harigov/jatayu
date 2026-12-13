@@ -3,6 +3,7 @@
 //! index, everything but the socket.
 
 mod arrivals;
+mod authentication_header;
 mod categorisation;
 mod compaction;
 mod fixtures;

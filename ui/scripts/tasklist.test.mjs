@@ -379,8 +379,8 @@ check(
 // and a year boundary: whole days, not 23-hour ones rounded the wrong way.
 check('across a clock change', daysLate(task('x', { dueDate: '2026-03-28' }), '2026-03-30'), 2)
 check('across a year', daysLate(task('x', { dueDate: '2025-12-30' }), '2026-01-02'), 3)
-check('one day is singular', lateLabel(1), 'Delayed by 1 day')
-check('more are plural', lateLabel(2), 'Delayed by 2 days')
+check('one day is singular', lateLabel(1), '1 day late')
+check('more are plural', lateLabel(2), '2 days late')
 
 // ── reminders: the same rule as `Task::next_reminder` in the core ─────
 const AT = '2026-09-14T17:00:00Z'

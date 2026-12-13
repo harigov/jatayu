@@ -438,6 +438,7 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
         "singleton".into(),
         value(&vault.remote_image_settings().unwrap()),
     ));
+    rows.push(("vouch_book", "singleton".into(), value(&vault.vouch_book().unwrap())));
     rows.push(("mail_sorting", "singleton".into(), value(&vault.mail_sorting().unwrap())));
     rows.push(("mail_writing", "singleton".into(), value(&vault.mail_writing().unwrap())));
     rows.push(("mail_voice_learning", "singleton".into(), value(&vault.voice_learning().unwrap())));

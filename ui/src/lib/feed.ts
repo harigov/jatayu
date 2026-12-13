@@ -767,6 +767,32 @@ export function bylineParts(story: Pick<Story, 'author'>, sourceName: string): s
   return parts
 }
 
+/**
+ * How long ago a story came out, in as few characters as will say it: "12m",
+ * "2h", "Yesterday", "3d", "2w", and a date once it is over a month. A phone's
+ * list has the room for this at the end of a line and not for "3 hours ago".
+ */
+export function shortAge(iso: string, now: number = Date.now()): string {
+  const then = Date.parse(iso)
+  if (!Number.isFinite(then)) return ''
+  const minutes = Math.floor((now - then) / 60_000)
+  if (minutes < 1) return 'Now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return `${days}d`
+  if (days < 30) return `${Math.floor(days / 7)}w`
+  const at = new Date(then)
+  const sameYear = at.getFullYear() === new Date(now).getFullYear()
+  return at.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  })
+}
+
 // ── Also on ──────────────────────────────────────────────────────────────
 
 /** One other place a story was found, ready to draw. */

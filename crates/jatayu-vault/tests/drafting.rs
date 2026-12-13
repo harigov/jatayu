@@ -89,6 +89,7 @@ fn seed_message(v: &Vault, account: AccountId, mailbox: MailboxId) -> MailMessag
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     v.ingest_mail(account, vec![IngestMessage { message, mailbox, uid: 1 }]).unwrap();
     message_id

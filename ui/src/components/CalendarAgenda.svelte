@@ -16,6 +16,7 @@
   // a row has no panel of its own, a tap -- raises the same menus the grids
   // do. Dragging to another time is the desktop's; the editor moves things.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { calendar, type DayItem } from '../lib/calendar.svelte'
   import { dateFormat, formatMinutes, friendlyDate, timeOfDay } from '../lib/format'
   import { menu } from '../lib/menu.svelte'
@@ -188,7 +189,11 @@
   })
 </script>
 
-<div class="agenda scroll" bind:this={box}>
+<div
+  class="agenda scroll"
+  bind:this={box}
+  use:pullToRefresh={{ refresh: () => calendar.syncAll() }}
+>
   {#each days as iso (iso)}
     {@const rows = rowsOn(iso)}
     {@const booked = calendar.minutesOn(iso)}

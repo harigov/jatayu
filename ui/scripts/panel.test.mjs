@@ -964,5 +964,39 @@ check('no cards: nothing said, and forgotten', told, { last: null, send: null })
 told = m.reportHeight(told.last, 230)
 check('the next stack is sent even if it is as tall as the last', told, { last: 230, send: 230 })
 
+// ── a message's context ──────────────────────────────────────────────────
+
+check(
+  'a line to a paragraph',
+  m.contextMarkup('It rains.\nIt is $40.\n\nBook it.'),
+  'It rains.\n\nIt is $40.\n\nBook it.',
+)
+check(
+  'a plan on one line is a list under its label',
+  m.contextMarkup('Day: museum 10:00–12:00 · bike 12:45 · filing 14:00'),
+  '**Day**\n\n- museum 10:00–12:00\n- bike 12:45\n- filing 14:00',
+)
+check(
+  'two parts are prose, not a plan',
+  m.contextMarkup('Day: museum 10:00 · bike 12:45'),
+  'Day: museum 10:00 · bike 12:45',
+)
+check(
+  'a long label is prose',
+  m.contextMarkup('The harbour’s winter lights are the same: a · b · c'),
+  'The harbour’s winter lights are the same: a · b · c',
+)
+check(
+  'a list stays one list',
+  m.contextMarkup('Options:\n- one\n- two\nPick.'),
+  'Options:\n\n- one\n- two\n\nPick.',
+)
+check('a code fence is left as written', m.contextMarkup('```\na\nb\n```'), '```\na\nb\n```')
+check(
+  'a table stays one table, and apart from what follows it',
+  m.contextMarkup('| a | b |\n| - | - |\n| 1 | 2 |\nPick.'),
+  '| a | b |\n| - | - |\n| 1 | 2 |\n\nPick.',
+)
+
 await close()
 finish('panel')

@@ -600,6 +600,7 @@ fn thread_from(svc: &Arc<Service>, account: AccountId, from: &str, subject: &str
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(

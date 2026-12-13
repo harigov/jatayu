@@ -28,7 +28,7 @@ use jatayu_core::store::mail::{
     CategoryCount, IngestMessage, LocalChange, MailStore, ThreadFilter, ThreadPage, body_aad,
     category_rules_aad, contacts_aad, draft_aad, draft_blob_refs_of, mail_sorting_aad,
     mail_writing_aad, mailbox_aad, message_aad, op_aad, remote_image_settings_aad,
-    voice_learning_aad,
+    voice_learning_aad, vouch_book_aad,
 };
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -1176,6 +1176,26 @@ impl MailStore for SqlStore {
         let data = self.seal(&remote_image_settings_aad(), settings)?;
         self.write().execute(
             "INSERT INTO mail_remote_image_settings (id, data) VALUES (1, ?1)
+             ON CONFLICT (id) DO UPDATE SET data = ?1",
+            &vals![data],
+        )?;
+        Ok(())
+    }
+
+    // ---- what a model said about a name -----------------------------------------
+
+    fn vouch_book(&self) -> Result<jatayu_core::vouch::VouchBook> {
+        let sealed = self.read().sealed("SELECT data FROM vouch_book WHERE id = 1", &[])?;
+        match sealed {
+            Some(sealed) => self.unseal(&vouch_book_aad(), &sealed),
+            None => Ok(jatayu_core::vouch::VouchBook::default()),
+        }
+    }
+
+    fn put_vouch_book(&self, book: &jatayu_core::vouch::VouchBook) -> Result<()> {
+        let data = self.seal(&vouch_book_aad(), book)?;
+        self.write().execute(
+            "INSERT INTO vouch_book (id, data) VALUES (1, ?1)
              ON CONFLICT (id) DO UPDATE SET data = ?1",
             &vals![data],
         )?;

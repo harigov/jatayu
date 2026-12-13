@@ -169,6 +169,13 @@ pub fn resolve_header(
             })
             .unwrap_or_default(),
     );
+    // What the receiving server found about the sender, read from the same
+    // header block for the same reason: nothing fetches it again. `None` when
+    // it said nothing, which is not a failure -- see `Message::authenticated`.
+    let authenticated = parsed.authentication_results.as_deref().and_then(|results| {
+        let from = parsed.from.first()?.email.as_deref()?;
+        jatayu_mail::authentication::authenticated(results, from.rsplit_once('@')?.1)
+    });
 
     if let Some(id) = &parsed.message_id {
         // Which existing row this `Message-ID` names, from whichever of the
@@ -227,6 +234,9 @@ pub fn resolve_header(
             // stores this row whole, so what is set here is what is kept.
             if existing.unsubscribe.is_none() {
                 existing.unsubscribe = unsubscribe;
+            }
+            if existing.authenticated.is_none() {
+                existing.authenticated = authenticated;
             }
             threads.remember(id, existing.thread_id);
             threads.seen_by_message_id.insert(id.clone(), existing.id);
@@ -304,6 +314,7 @@ pub fn resolve_header(
         // see `unsubscribe` above. The bodies pass re-reads this row before
         // it writes its own fields, so what is set here survives it.
         unsubscribe,
+        authenticated,
     };
     threads.seen_by_message_id.insert(message.message_id_header.clone(), message.id);
     Ok(HeaderIngest {
@@ -739,6 +750,7 @@ mod tests {
             gmail: None,
             invite: None,
             unsubscribe: None,
+            authenticated: None,
         }
     }
 

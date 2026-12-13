@@ -37,6 +37,7 @@
   } from '../lib/podcast'
   import { app } from '../lib/state.svelte'
   import type { ConsumeMode, QueueEntryId, QueueItem } from '../lib/types'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { upnext } from '../lib/upnext.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import EmptyState from './EmptyState.svelte'
@@ -123,7 +124,8 @@
     if (progress) out.push(progress.label)
     else if (length) out.push(formatSpan(length))
     // What was made of it in Files: its words written down, an article's voice.
-    if (item.story?.files?.transcript) out.push('Has a transcript')
+    // A phone's line is short: the transcript is in the entry's menu.
+    if (item.story?.files?.transcript && !phone.on) out.push('Has a transcript')
     if (item.story && !item.story.media && item.story.files?.audio) out.push('Saved as audio')
     if (item.entry.addedBy !== 'person') out.push(addedByLabel(item.entry.addedBy))
     return out
@@ -363,7 +365,7 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <div class="scroll body">
+    <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.load() }}>
       <ol
         class="queue"
         aria-label="Up Next, in order"
@@ -450,6 +452,7 @@
               <button
                 class="round"
                 class:go={!needsDownload(item) && modeOf(item) !== 'read'}
+                class:now
                 title={primaryLabel(item)}
                 aria-label={primaryLabel(item)}
                 onclick={() => primary(item)}
@@ -763,6 +766,13 @@
     width: 44px;
     height: 44px;
     margin-right: 0;
+  }
+  /* Filled only for the one playing: a column of filled discs is the loudest
+     thing on the screen. */
+  :global([data-phone]) .round.go:not(.now) {
+    border-color: var(--border-strong);
+    background: transparent;
+    color: var(--fg-muted);
   }
   :global([data-phone]) .small.more {
     width: 44px;

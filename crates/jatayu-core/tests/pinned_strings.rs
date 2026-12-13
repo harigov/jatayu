@@ -323,6 +323,7 @@ fn mail_domain_aad_labels_are_pinned() {
     assert_eq!(store::mail::mail_sorting_aad(), b"jatayu.mail_sorting.v1".to_vec());
     assert_eq!(store::mail::mail_writing_aad(), b"jatayu.mail_writing.v1".to_vec());
     assert_eq!(store::mail::voice_learning_aad(), b"jatayu.mail_voice_learning.v1".to_vec());
+    assert_eq!(store::mail::vouch_book_aad(), b"jatayu.vouch_book.v1".to_vec());
 }
 
 // ---- notes ------------------------------------------------------------

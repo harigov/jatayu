@@ -579,12 +579,16 @@
         {:else}
           <div class="tiles">
             <StatTile
+              units
+              aligned
               label="Time in range"
               value="{Math.round(g.inRange * 100)} %"
               note="{rangeText('70 to 180')} {glucoseUnit}"
             />
             {#if g.gmi != null}
               <StatTile
+                units
+                aligned
                 label="Glucose management indicator"
                 value="{g.gmi.toFixed(1)} %"
                 note="An estimate of A1c from the average"
@@ -592,6 +596,8 @@
             {/if}
             {#if g.mean != null}
               <StatTile
+                units
+                aligned
                 label="Average"
                 value={health.display('blood_glucose', g.mean)}
                 note="Across {g.readings.toLocaleString()} readings"
@@ -599,12 +605,16 @@
             {/if}
             {#if g.cv != null}
               <StatTile
+                units
+                aligned
                 label="Variability"
                 value="{Math.round(g.cv)} %"
                 note="How much it swings around the average"
               />
             {/if}
             <StatTile
+              units
+              aligned
               label="Sensor coverage"
               value="{Math.round(g.coverage * 100)} %"
               note={provisional
@@ -961,14 +971,15 @@
   }
 
   /* Glucose */
+  /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
+     labels, which are narrower than capitals. */
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-4) var(--sp-8);
+    --tile-label-case: none;
+    --tile-label-track: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: var(--sp-4) var(--sp-5);
     padding: var(--sp-1) 0;
-  }
-  .tiles > :global(*) {
-    max-width: 16rem;
   }
 
   /* A real width for the segments' flex shares to resolve against. */
@@ -1104,9 +1115,6 @@
   :global([data-phone]) .med-meter {
     width: 100%;
   }
-  :global([data-phone]) .tiles > :global(*) {
-    max-width: none;
-  }
   :global([data-phone]) .tir-key li {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     row-gap: 0;
@@ -1142,5 +1150,10 @@
   :global([data-phone]) .plot-head {
     flex-wrap: wrap;
     gap: 0 var(--sp-3);
+  }
+
+  :global([data-phone]) .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
   }
 </style>

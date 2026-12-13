@@ -7,6 +7,7 @@
   // they only ever search. The list is one keystroke away for when a shelf has
   // grown past the point where pictures help.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { untrack } from 'svelte'
   import { files } from '../lib/files.svelte'
   import { keysLabel } from '../lib/keys'
@@ -604,6 +605,7 @@
     <div
       class="scroll body"
       bind:this={bodyEl}
+      use:pullToRefresh={{ refresh: () => library.refresh() }}
       oncontextmenu={(e) => menu.show(e, shelfMenu())}
       onfocusin={focusIn}
       onfocusout={focusOut}

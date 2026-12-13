@@ -56,6 +56,7 @@ fn synthetic_message(account: AccountId, i: usize, base: jiff::Timestamp) -> Mes
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     }
 }
 

@@ -608,6 +608,7 @@ pub fn build(vault: &Vault, base: u128, ts_base: i64) -> Vec<u8> {
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(
@@ -1344,6 +1345,7 @@ impl More<'_> {
                 one_click: true,
                 asked_at: Some(self.clock.next()),
             }),
+            authenticated: Some(true),
         };
         vault
             .ingest_mail(
@@ -1495,6 +1497,17 @@ impl More<'_> {
             .save_remote_image_settings(&RemoteImageSettings {
                 senders: vec![format!("images-{tag}@example.com")],
                 domains: vec![format!("images-{tag}.example")],
+                automatic: true,
+            })
+            .unwrap();
+        vault
+            .update_vouch_book(|book| {
+                use jatayu_core::vouch::Purpose;
+                // Not the clock's: taking a tick here would move every time after it.
+                let at = jiff::Timestamp::from_second(1_750_000_000).unwrap();
+                book.record_model(Purpose::Sender, &format!("company-{tag}.example"), true, at);
+                book.record_model(Purpose::Page, &format!("site-{tag}.example"), false, at);
+                book.record_person(Purpose::Sender, &format!("refused-{tag}.example"), false, at);
             })
             .unwrap();
         let mut sorting = MailSorting { window_days: 45, ..MailSorting::default() };

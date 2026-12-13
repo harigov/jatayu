@@ -26,6 +26,8 @@
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { sidebar } from '../lib/sidebar.svelte'
   import { menu } from '../lib/menu.svelte'
+  import { canSendByMail } from '../lib/send-by-mail'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { inTopBar } from '../lib/topbar.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { KINDS_BY_APP } from '../lib/trash.svelte'
@@ -258,6 +260,11 @@
         icon: 'compass',
         items: purposeItems(note.purpose, (next) => notes.setPurposeById(note.id, next)),
       },
+      canSendByMail() && {
+        label: 'Send by email…',
+        icon: 'mail',
+        run: () => void notes.sendByMail(note.id),
+      },
       SEP,
       {
         label: 'Delete note…',
@@ -275,6 +282,11 @@
     if (row) return noteMenu(row)
     return tidyMenu([
       { label: 'Open', icon: 'quote', run: () => void open(hit.id) },
+      canSendByMail() && {
+        label: 'Send by email…',
+        icon: 'mail',
+        run: () => void notes.sendByMail(hit.id),
+      },
       SEP,
       {
         label: 'Delete note…',
@@ -452,6 +464,7 @@
   bind:this={scroller}
   onscroll={phoneHome ? () => scroller && (memory.top = scroller.scrollTop) : undefined}
   oncontextmenu={(e) => menu.show(e, navMenu())}
+  use:pullToRefresh={{ refresh: () => notes.refresh(), disabled: searching }}
 >
   {#if !phoneHome}
     <div class="side-head">

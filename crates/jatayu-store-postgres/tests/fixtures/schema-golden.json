@@ -4920,6 +4920,37 @@
           "CREATE UNIQUE INDEX voiceprints_pkey ON <schema>.voiceprints USING btree (id)"
         ]
       },
+      "vouch_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX vouch_book_pkey ON <schema>.vouch_book USING btree (id)"
+        ]
+      },
       "writing_assists": {
         "columns": [
           {

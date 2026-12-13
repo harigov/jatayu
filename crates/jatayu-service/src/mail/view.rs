@@ -47,8 +47,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use jatayu_core::Vault;
 use jatayu_core::id::{BlobId, MailMessageId};
-use jatayu_core::mail::{Body, PartRef, RemoteImageSettings};
+use jatayu_core::mail::{Body, PartRef};
 use jatayu_core::media;
+use jatayu_core::vouch::Purpose;
 
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
@@ -579,11 +580,18 @@ fn find_part<'a>(body: &'a Body, identifier: &str) -> Option<&'a PartRef> {
 
 // ---- remote images ------------------------------------------------------
 
-/// Is `message_id` allowed to load its remote images right now -- the
-/// standing allow-list, or a one-off grant the caller already knows about
-/// for this session (`Service::remote_images_allowed_once`, kept in memory
-/// rather than in this function, because it is session state and this
-/// module has no session of its own).
+/// Is `message_id` allowed to load its remote images right now -- a one-off
+/// grant the caller already knows about for this session
+/// (`Service::remote_images_allowed_once`, kept in memory rather than in this
+/// function, because it is session state and this module has no session of
+/// its own), the standing allow-list, or the sender being an established
+/// company a model recognised ([`crate::vouch`]) with the person's switch on.
+///
+/// The last needs the book's verdict and three more things, none of which
+/// asks a model: the message's own mail server did not say it failed
+/// authentication ([`Message::authenticated`] -- a forged message in a
+/// company's name is the one that must not tell its sender it was read), it is
+/// not in Junk or Spam, and a person has not said no to the company.
 ///
 /// Called by a transport before [`body_document`] (to decide
 /// `allow_remote`) and, independently, inside [`remote_image`] itself for
@@ -601,7 +609,76 @@ pub fn remote_images_allowed(
     }
     let message = vault.mail_message(message_id)?;
     let settings = vault.remote_image_settings()?;
-    Ok(settings.allows(&message.from.email))
+    if settings.allows(&message.from.email) {
+        return Ok(true);
+    }
+    if !settings.automatic
+        || message.authenticated == Some(false)
+        || !crate::vouch::sender_trusted(vault, &message.from.email)
+    {
+        return Ok(false);
+    }
+    Ok(!filed_as_spam(vault, message_id)?)
+}
+
+/// Whether any copy of the message is filed in Junk or Spam.
+fn filed_as_spam(vault: &Vault, message_id: MailMessageId) -> CommandResult<bool> {
+    for (mailbox, _) in vault.mail_message_locations(message_id)? {
+        if vault.mailbox(mailbox)?.role == jatayu_core::mail::MailboxRole::Spam {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the pictures of `message_id` may load now, judging the sender's
+/// company first if nobody has: what the interface asks when a message
+/// opened with its pictures hidden.
+///
+/// Quiet about every way of not knowing: the person's switch off, a message
+/// that failed authentication or sits in Junk, a sender that is a free mail
+/// provider, a model the person's mail settings do not let read mail, or no
+/// model at all, all answer `false` and nothing more.
+pub async fn vouch_for_sender(
+    vault: &Arc<Vault>,
+    message_id: MailMessageId,
+    one_off_allowed: bool,
+) -> CommandResult<bool> {
+    let v = vault.clone();
+    let look = blocking(move || {
+        if remote_images_allowed(&v, message_id, one_off_allowed)? {
+            return Ok(Look::Allowed);
+        }
+        let message = v.mail_message(message_id)?;
+        let eligible = v.remote_image_settings()?.automatic
+            && message.authenticated != Some(false)
+            && !crate::vouch::sender_judged(&v, &message.from.email)
+            && !filed_as_spam(&v, message_id)?;
+        if !eligible {
+            return Ok(Look::Refused);
+        }
+        let account = v.account(message.account_id)?;
+        Ok(Look::Ask(Box::new((account, message.from.email))))
+    })
+    .await?;
+    let (account, address) = match look {
+        Look::Allowed => return Ok(true),
+        Look::Refused => return Ok(false),
+        Look::Ask(ask) => *ask,
+    };
+    if crate::vouch::sender(vault, &account, &address).await != Some(true) {
+        return Ok(false);
+    }
+    let v = vault.clone();
+    blocking(move || remote_images_allowed(&v, message_id, one_off_allowed)).await
+}
+
+/// What [`vouch_for_sender`] found it could settle without a model.
+enum Look {
+    Allowed,
+    Refused,
+    /// Needs a model's word on this sender, for this account.
+    Ask(Box<(jatayu_core::account::Account, String)>),
 }
 
 /// Largest remote image fetched. Generous for a photograph in a newsletter,
@@ -1054,6 +1131,9 @@ async fn resolve_and_check(host: &str, port: u16, allow_loopback: bool) -> Comma
 /// also express is deliberately not here: it lives in memory, on
 /// [`crate::service::Service`], because it must not outlive the session
 /// that granted it.
+///
+/// Allowing a domain also takes back a "no" the person once said to that
+/// company, since this is them saying yes.
 pub fn allow_remote_images(
     vault: &Vault,
     sender: Option<&str>,
@@ -1065,15 +1145,48 @@ pub fn allow_remote_images(
     }
     if let Some(domain) = domain {
         settings.allow_domain(domain);
+        let company = company_of(domain);
+        vault.update_vouch_book(|book| book.clear_person(Purpose::Sender, &company))?;
     }
     vault.save_remote_image_settings(&settings)?;
     Ok(())
 }
 
-pub fn list_remote_image_allowances(vault: &Vault) -> CommandResult<RemoteImageSettings> {
-    Ok(vault.remote_image_settings()?)
+/// What the person has allowed pictures from, and the companies a model
+/// recognised for them. The companies are not in the stored record: they are
+/// the book's trusted sender domains, which the person may take back one by
+/// one.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteImageAllowances {
+    pub senders: Vec<String>,
+    pub domains: Vec<String>,
+    /// Whether pictures from established companies load without asking.
+    pub automatic: bool,
+    /// Registered domains a model recognised as established companies and the
+    /// person has not refused, sorted.
+    pub companies: Vec<String>,
 }
 
+pub fn list_remote_image_allowances(vault: &Vault) -> CommandResult<RemoteImageAllowances> {
+    let settings = vault.remote_image_settings()?;
+    let companies = vault.vouch_book()?.trusted(Purpose::Sender, jiff::Timestamp::now());
+    Ok(RemoteImageAllowances {
+        senders: settings.senders,
+        domains: settings.domains,
+        automatic: settings.automatic,
+        companies,
+    })
+}
+
+/// The registered domain a book entry for `domain` is kept under.
+fn company_of(domain: &str) -> String {
+    jatayu_core::screentime::domain::registrable(domain)
+}
+
+/// Takes back an allowance. A domain is taken off the standing list and
+/// becomes the person's "no" in the book of verdicts, so that no model brings
+/// the company back; allowing the domain again clears it.
 pub fn revoke_remote_image_allowance(
     vault: &Vault,
     sender: Option<&str>,
@@ -1082,6 +1195,22 @@ pub fn revoke_remote_image_allowance(
     let mut settings = vault.remote_image_settings()?;
     settings.revoke(sender, domain);
     vault.save_remote_image_settings(&settings)?;
+    if let Some(domain) = domain {
+        let company = company_of(domain);
+        let now = jiff::Timestamp::now();
+        vault
+            .update_vouch_book(|book| book.record_person(Purpose::Sender, &company, false, now))?;
+    }
+    Ok(())
+}
+
+/// Turns pictures from established companies on or off.
+pub fn set_automatic_remote_images(vault: &Vault, on: bool) -> CommandResult<()> {
+    let mut settings = vault.remote_image_settings()?;
+    if settings.automatic != on {
+        settings.automatic = on;
+        vault.save_remote_image_settings(&settings)?;
+    }
     Ok(())
 }
 
@@ -1158,6 +1287,7 @@ mod tests {
             gmail: None,
             invite: None,
             unsubscribe: None,
+            authenticated: None,
         }
     }
 
@@ -1574,7 +1704,7 @@ mod tests {
 
     #[test]
     fn remote_image_settings_allows_by_sender_and_by_domain() {
-        let mut settings = RemoteImageSettings::default();
+        let mut settings = jatayu_core::mail::RemoteImageSettings::default();
         settings.allow_sender("Newsletter@Example.com");
         settings.allow_domain("trusted.example");
         assert!(settings.allows("newsletter@example.com"));
@@ -1838,5 +1968,125 @@ mod tests {
             }
         });
         TestServer { addr, hits }
+    }
+
+    // ---- pictures from established companies ----------------------------------
+
+    /// A message from `from` filed in a mailbox of `role`, on an account the
+    /// vault holds, with the server's verdict on its sender.
+    fn filed_in(
+        vault: &Vault,
+        role: MailboxRole,
+        from: &str,
+        authenticated: Option<bool>,
+    ) -> MailMessageId {
+        let account = jatayu_core::account::Account::new(
+            jatayu_core::account::Provider::Custom,
+            "me@mine.example",
+        );
+        vault.save_account(&account).unwrap();
+        let mailbox = Mailbox::new(account.id, "Box", role);
+        vault.save_mailbox(&mailbox).unwrap();
+        let mut message = fresh_message(account.id, from);
+        message.authenticated = authenticated;
+        vault
+            .ingest_mail(
+                account.id,
+                vec![IngestMessage { message: message.clone(), mailbox: mailbox.id, uid: 1 }],
+            )
+            .unwrap();
+        message.id
+    }
+
+    fn vouch_sender(vault: &Vault, domain: &str, trusted: bool) {
+        vault
+            .update_vouch_book(|book| {
+                book.record_model(Purpose::Sender, domain, trusted, Timestamp::now())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_company_a_model_recognised_loads_its_pictures_unless_something_says_otherwise() {
+        let (_dir, vault) = test_vault();
+        let inbox = filed_in(&vault, MailboxRole::Inbox, "orders@mail.shop.example", None);
+        assert!(!remote_images_allowed(&vault, inbox, false).unwrap(), "nobody has judged it");
+
+        vouch_sender(&vault, "shop.example", true);
+        assert!(remote_images_allowed(&vault, inbox, false).unwrap(), "the company, any address");
+
+        let passed = filed_in(&vault, MailboxRole::Inbox, "a@shop.example", Some(true));
+        assert!(remote_images_allowed(&vault, passed, false).unwrap());
+
+        let forged = filed_in(&vault, MailboxRole::Inbox, "a@shop.example", Some(false));
+        assert!(!remote_images_allowed(&vault, forged, false).unwrap(), "failed authentication");
+        assert!(remote_images_allowed(&vault, forged, true).unwrap(), "unless the person asks");
+
+        let junk = filed_in(&vault, MailboxRole::Spam, "a@shop.example", None);
+        assert!(!remote_images_allowed(&vault, junk, false).unwrap(), "in Junk");
+
+        let doubted = filed_in(&vault, MailboxRole::Inbox, "a@odd.example", None);
+        vouch_sender(&vault, "odd.example", false);
+        assert!(!remote_images_allowed(&vault, doubted, false).unwrap());
+    }
+
+    #[test]
+    fn the_switch_off_brings_the_old_ways_back_and_a_persons_no_stays() {
+        let (_dir, vault) = test_vault();
+        let id = filed_in(&vault, MailboxRole::Inbox, "a@shop.example", None);
+        vouch_sender(&vault, "shop.example", true);
+        assert!(remote_images_allowed(&vault, id, false).unwrap());
+
+        set_automatic_remote_images(&vault, false).unwrap();
+        assert!(!remote_images_allowed(&vault, id, false).unwrap(), "the switch is off");
+        assert!(!list_remote_image_allowances(&vault).unwrap().automatic);
+        set_automatic_remote_images(&vault, true).unwrap();
+        assert!(remote_images_allowed(&vault, id, false).unwrap());
+
+        let listed = list_remote_image_allowances(&vault).unwrap();
+        assert_eq!(listed.companies, ["shop.example"]);
+        revoke_remote_image_allowance(&vault, None, Some("shop.example")).unwrap();
+        assert!(!remote_images_allowed(&vault, id, false).unwrap(), "the person said no");
+        assert!(list_remote_image_allowances(&vault).unwrap().companies.is_empty());
+        let now = Timestamp::now();
+        assert!(
+            !vault
+                .update_vouch_book(|b| b.record_model(Purpose::Sender, "shop.example", true, now))
+                .unwrap(),
+            "no model brings it back"
+        );
+        assert!(!remote_images_allowed(&vault, id, false).unwrap());
+
+        allow_remote_images(&vault, None, Some("shop.example")).unwrap();
+        assert!(remote_images_allowed(&vault, id, false).unwrap(), "the person's yes, now");
+        assert_eq!(vault.vouch_book().unwrap().person_said(Purpose::Sender, "shop.example"), None);
+    }
+
+    #[tokio::test]
+    async fn opening_a_message_judges_its_sender_once_and_only_when_nothing_forbids_it() {
+        let (dir, vault) = test_vault();
+        let vault = Arc::new(vault);
+        let id = filed_in(&vault, MailboxRole::Inbox, "news@mail.shop.example", None);
+        crate::vouch::testing::set(Ok(true));
+        assert!(vouch_for_sender(&vault, id, false).await.unwrap());
+        assert!(remote_images_allowed(&vault, id, false).unwrap());
+        assert!(vouch_for_sender(&vault, id, false).await.unwrap());
+        assert_eq!(crate::vouch::testing::asked(), ["shop.example"], "judged once");
+        drop(dir);
+
+        let (_dir, vault) = test_vault();
+        let vault = Arc::new(vault);
+        let forged = filed_in(&vault, MailboxRole::Inbox, "a@other.example", Some(false));
+        let junk = filed_in(&vault, MailboxRole::Spam, "a@third.example", None);
+        let free = filed_in(&vault, MailboxRole::Inbox, "a@gmail.com", None);
+        for id in [forged, junk, free] {
+            assert!(!vouch_for_sender(&vault, id, false).await.unwrap());
+        }
+        assert_eq!(crate::vouch::testing::asked(), ["shop.example"], "nobody else was asked");
+
+        set_automatic_remote_images(&vault, false).unwrap();
+        let plain = filed_in(&vault, MailboxRole::Inbox, "a@fourth.example", None);
+        assert!(!vouch_for_sender(&vault, plain, false).await.unwrap());
+        assert_eq!(crate::vouch::testing::asked(), ["shop.example"], "the switch is off");
     }
 }

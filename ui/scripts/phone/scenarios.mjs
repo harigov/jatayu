@@ -13,7 +13,9 @@
 // `section` on a scenario opens a different app first (the frame's
 // scenarios use it); `query` adds the mock's switches to the address
 // (`ios`, `applock&applockdenied&unlocked`). `run` gets the Playwright page and `settle(ms)`, which
-// waits for loads and transitions to finish. Use the helpers in
+// waits for loads and transitions to finish. `moving: true` is a screen caught
+// with a finger still down (`drag(..., { hold: true })`), which is drawn and
+// looked at but not measured. Use the helpers in
 // `helpers.mjs` -- `tap`, not click, for anything a finger presses.
 //
 // Prefer selectors a person would recognise -- roles, labels, text -- over

@@ -247,11 +247,10 @@
                     >
                       {#if fixed}<Icon name="hourglass" size={10} weight={1.8} />{/if}
                       <Icon name="calendar" size={10} weight={1.8} />
-                      {friendlyDate(task.dueDate)}
+                      {friendlyDate(task.dueDate)}{todo.daysLate(task) > 0
+                        ? ` · ${lateLabel(todo.daysLate(task))}`
+                        : ''}
                     </span>
-                  {/if}
-                  {#if todo.daysLate(task) > 0}
-                    <span class="chip late">{lateLabel(todo.daysLate(task))}</span>
                   {/if}
                   {#if task.estimateMinutes}
                     <span class="chip">
@@ -459,11 +458,6 @@
     color: var(--warning);
     background: color-mix(in oklab, var(--warning) 15%, transparent);
   }
-  /* How far behind, filled so it outranks the tinted date beside it. */
-  .chip.late {
-    color: var(--fg-on-danger);
-    background: var(--danger);
-  }
   .chip.project {
     background: none;
     padding-left: 0;
@@ -589,6 +583,12 @@
   }
   :global([data-phone]) .card {
     cursor: default;
+  }
+  /* The card's facts as plain text, not a row of pills: only a late date
+     keeps its colour. */
+  :global([data-phone]) .meta .chip {
+    padding-inline: 0;
+    background: none;
   }
   :global([data-phone]) .card:active {
     background: var(--bg-hover);

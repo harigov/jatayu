@@ -2974,6 +2974,7 @@ mod tests {
                 gmail: None,
                 invite: None,
                 unsubscribe: None,
+                authenticated: None,
             };
             let ingest = jatayu_core::store::mail::IngestMessage {
                 message: message.clone(),

@@ -737,7 +737,7 @@
                           · {row.activity.openTasks} open
                         {/if}
                       </span>
-                      <span class="when">
+                      <span class="when" class:never={!row.activity.lastTouched}>
                         {row.activity.lastTouched
                           ? friendlyDate(row.activity.lastTouched.slice(0, 10))
                           : 'never touched'}
@@ -1594,6 +1594,10 @@
   :global([data-phone]) .goalrow .num,
   :global([data-phone]) .goalrow .when {
     font-size: var(--text-xs);
+  }
+  /* "never touched" is noise on every goal nobody has started. */
+  :global([data-phone]) .goalrow .when.never {
+    display: none;
   }
   :global([data-phone]) .newgoal {
     height: 44px;

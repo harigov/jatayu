@@ -63,7 +63,7 @@
     FileEntry,
     MailAttachment,
     MailMessageDetail,
-    RemoteImageSettings,
+    RemoteImageAllowances,
   } from '../lib/types'
   import AttachmentViewer from './AttachmentViewer.svelte'
   import Icon from './Icon.svelte'
@@ -293,7 +293,13 @@
    *  `allowRemoteImages`; the standing list below is what "Always from
    *  sender/domain" actually joins. */
   let oneOff = $state<Set<string>>(new Set())
-  let allowances = $state<RemoteImageSettings | null>(null)
+  let allowances = $state<RemoteImageAllowances | null>(null)
+  /** The messages whose sender has been asked about this session, so a body
+   *  that comes back with its pictures still hidden is not asked about again. */
+  const asked = new Set<string>()
+  /** The messages whose pictures an established company's name allows: only the
+   *  mock needs this, since the real service answers it in the body itself. */
+  const companies = new Set<string>()
 
   void mailApi
     .listRemoteImageAllowances()
@@ -316,7 +322,7 @@
    *  `loadOne`. */
   function mockImagesHidden(message: MailMessageDetail): boolean {
     if (message.category !== 'newsletter' && message.category !== 'promotion') return false
-    if (oneOff.has(message.id)) return false
+    if (oneOff.has(message.id) || companies.has(message.id)) return false
     if (allowances && remoteImagesAllowed(allowances, message.from.email)) return false
     return true
   }
@@ -325,17 +331,37 @@
     bodies.set(message.id, 'loading')
     bodies = new Map(bodies)
     try {
-      const source = bodyDocument(
-        message.id,
-        isMock
-          ? { html: mockMessageBodyHtml(message.id), imagesHidden: mockImagesHidden(message) }
-          : undefined,
-      )
-      const loaded = await loadBody(source)
-      bodies.set(message.id, {
-        html: applyPlatformOrigin(loaded.html),
-        imagesHidden: loaded.imagesHidden,
-      })
+      const read = () =>
+        loadBody(
+          bodyDocument(
+            message.id,
+            isMock
+              ? { html: mockMessageBodyHtml(message.id), imagesHidden: mockImagesHidden(message) }
+              : undefined,
+          ),
+        )
+      const loaded = await read()
+      const drawn = { html: applyPlatformOrigin(loaded.html), imagesHidden: loaded.imagesHidden }
+      // Pictures hidden may only be for want of anyone having asked whether
+      // the sender is an established company. Asked once per message, and the
+      // line saying they are hidden stays out of the way until it is answered.
+      const ask = loaded.imagesHidden && !asked.has(message.id)
+      if (ask) asked.add(message.id)
+      bodies.set(message.id, ask ? { ...drawn, imagesHidden: false } : drawn)
+      bodies = new Map(bodies)
+      if (!ask) return
+      const vouch = await mailApi.vouchForSender(message.id).catch(() => null)
+      let shown = drawn
+      if (vouch?.allowed) {
+        companies.add(message.id)
+        // The message is on screen already: failing to read it again only
+        // leaves it as it is.
+        const again = await read().catch(() => null)
+        if (again) {
+          shown = { html: applyPlatformOrigin(again.html), imagesHidden: again.imagesHidden }
+        }
+      }
+      bodies.set(message.id, shown)
     } catch {
       bodies.set(message.id, 'error')
     }
@@ -647,6 +673,7 @@
                 sandbox="allow-popups allow-popups-to-escape-sandbox"
                 srcdoc={view.html}
               ></iframe>
+              <div class="edge" aria-hidden="true"></div>
             </div>
             {#if view.hasHistory}
               <button
@@ -817,6 +844,7 @@
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             srcdoc={view.html}
           ></iframe>
+          <div class="edge" aria-hidden="true"></div>
         </div>
         {#if files.length > 0}
           <div class="chips">
@@ -1281,6 +1309,23 @@
     display: block;
     width: 100%;
     border: 0;
+  }
+  /* A sandboxed frame takes every touch that lands on it, so a swipe from the
+     screen's left edge to go back dies over one. On a phone a strip of the
+     page's own, laid over the frame's left edge, takes those touches instead,
+     and a drag that starts on it scrolls the thread as a drag on the page
+     does. */
+  .edge {
+    display: none;
+  }
+  :global([data-phone]) .frame-wrap {
+    position: relative;
+  }
+  :global([data-phone]) .edge {
+    display: block;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 20px;
   }
 
   .actions {

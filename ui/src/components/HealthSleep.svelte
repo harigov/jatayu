@@ -15,10 +15,12 @@
   // each, so colour is never the only thing telling deep from REM.
 
   import { health } from '../lib/health.svelte'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { durationText, SLEEP_STAGE_COLORS, stageName } from '../lib/health'
   import { dateFormat, formatInstantTime } from '../lib/format'
   import { locale, startOfDay } from '../lib/time'
   import type { SleepNight, SleepStage } from '../lib/types'
+  import Figure from './Figure.svelte'
   import StatTile from './StatTile.svelte'
 
   const nights = $derived(health.sleep)
@@ -66,7 +68,8 @@
       { stage: 'asleep', min: plain },
       { stage: 'awake', min: night.awakeMin },
     ]
-    return all.filter((p) => p.min > 0)
+    // A stage that rounds to no minutes is left out of the key and the bars.
+    return all.filter((p) => Math.round(p.min) > 0)
   }
   const totalOf = (night: SleepNight) => stack(night).reduce((sum, p) => sum + p.min, 0)
 
@@ -317,21 +320,32 @@
   const count = (v: number) => Math.round(v).toLocaleString(locale())
 </script>
 
-<div class="sleep scroll">
+<div class="sleep scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
   <div class="page">
     <div class="tiles">
       <StatTile
+        units
+        aligned
         label="Asleep, a night on average"
         value={avgAsleep === null ? '—' : durationText(avgAsleep)}
         note={goalMin > 0 && avgAsleep !== null ? `Goal ${goalText}` : undefined}
       />
       <StatTile
+        units
+        aligned
         label="Efficiency"
         value={avgEfficiency === null ? '—' : percent(avgEfficiency)}
         note={avgEfficiency === null ? undefined : 'Time asleep of time in bed'}
       />
-      <StatTile label="Sleep score" value={avgScore === null ? '—' : count(avgScore)} />
       <StatTile
+        units
+        aligned
+        label="Sleep score"
+        value={avgScore === null ? '—' : count(avgScore)}
+      />
+      <StatTile
+        units
+        aligned
         label="HRV while asleep"
         value={avgHrv === null ? '—' : health.display('heart_rate_variability', avgHrv)}
       />
@@ -456,9 +470,17 @@
           <h2 class="eyebrow" id="hs-night">{heading}</h2>
         </div>
         <div class="tiles">
-          <StatTile label="Asleep" value={durationText(selected.asleepMin)} note={timesAsleep} />
+          <StatTile
+            units
+            aligned
+            label="Asleep"
+            value={durationText(selected.asleepMin)}
+            note={timesAsleep}
+          />
           {#if selected.inBedMin > 0}
             <StatTile
+              units
+              aligned
               label="In bed"
               value={durationText(selected.inBedMin)}
               note={typeof selected.efficiency === 'number'
@@ -467,16 +489,25 @@
             />
           {/if}
           {#if typeof selected.hr === 'number'}
-            <StatTile label="Heart rate" value={health.display('heart_rate', selected.hr)} />
+            <StatTile
+              units
+              aligned
+              label="Heart rate"
+              value={health.display('heart_rate', selected.hr)}
+            />
           {/if}
           {#if typeof selected.hrvMs === 'number'}
             <StatTile
+              units
+              aligned
               label="HRV"
               value={health.display('heart_rate_variability', selected.hrvMs)}
             />
           {/if}
           {#if typeof selected.respiratoryRate === 'number'}
             <StatTile
+              units
+              aligned
               label="Breathing"
               value={health.display('respiratory_rate', selected.respiratoryRate)}
             />
@@ -523,7 +554,7 @@
               <li>
                 <span class="swatch" style="background: {SLEEP_STAGE_COLORS[p.stage]}"></span>
                 {stageName(p.stage)}
-                <span class="amount">{durationText(p.min)}</span>
+                <span class="amount"><Figure text={durationText(p.min)} /></span>
               </li>
             {/each}
           </ul>
@@ -536,6 +567,7 @@
         <section class="card page-card" aria-labelledby="hs-score">
           <h2 class="eyebrow" id="hs-score">How the score was worked out</h2>
           <StatTile
+            units
             label="Sleep score"
             value={count(selected.score)}
             note="This is a rule of thumb of this app's own, not a medical measure."
@@ -575,11 +607,14 @@
     gap: var(--sp-5);
   }
 
+  /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
+     labels, which are narrower than capitals. */
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: var(--sp-4) var(--sp-8);
+    --tile-label-case: none;
+    --tile-label-track: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: var(--sp-4) var(--sp-5);
   }
   .page > .tiles {
     padding: var(--sp-2) 0;
@@ -600,7 +635,7 @@
   .foot {
     margin: 0;
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .chart,
@@ -701,15 +736,17 @@
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
+  /* A rim in the text colour, so a swatch as pale as the card still shows. */
   .swatch {
     flex: none;
-    width: 9px;
-    height: 9px;
-    border-radius: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
     translate: 0 -1px;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fg) 30%, transparent);
   }
   .amount {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
@@ -759,5 +796,10 @@
   :global([data-phone]) .parts li {
     grid-template-columns: 7em minmax(0, 1fr) 2.5em;
     gap: var(--sp-2);
+  }
+
+  :global([data-phone]) .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
   }
 </style>

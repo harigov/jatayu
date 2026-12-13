@@ -9,7 +9,7 @@
 // phone-only control -- the thread's "back" -- is reached through `back()`.
 // What a phone's top bar holds is reached through `barAction`.
 
-import { back, barAction, menuRow, press, tap, openSearch } from '../helpers.mjs'
+import { back, barAction, drag, menuRow, middle, press, tap, openSearch } from '../helpers.mjs'
 
 /** Playwright's own clock (`context.clock`, which `check.mjs` uses to stop
  *  the mock's time) injects a script into every frame the page makes --
@@ -325,6 +325,115 @@ const scenarios = [
       )
       if ((await more.count()) > 0) await press(more.first())
       await ctx.settle()
+    },
+  },
+  {
+    name: 'swipe-half',
+    // A row dragged to the right until letting go would mark it read, with
+    // the finger still down: the colour and word behind it.
+    moving: true,
+    run: async ({ page }) => {
+      const y = await middle(page.locator('button[data-thread]'))
+      await drag(
+        page,
+        [
+          { x: 120, y },
+          { x: 230, y },
+        ],
+        { hold: true },
+      )
+    },
+  },
+  {
+    name: 'swipe-left-far',
+    // Dragged left past the second step: Trash, over Archive's place.
+    moving: true,
+    run: async ({ page }) => {
+      const y = await middle(page.locator('button[data-thread]'))
+      await drag(
+        page,
+        [
+          { x: 340, y },
+          { x: 60, y },
+        ],
+        { hold: true },
+      )
+    },
+  },
+  {
+    name: 'swipe-archives',
+    // And let go: the row is gone, and no conversation was opened by it.
+    run: async ({ page, settle }) => {
+      if (globalThis.PHONE_CHECK_DESKTOP) return
+      const row = page.locator('.swipe button[data-thread]').nth(3)
+      const id = await row.getAttribute('data-thread')
+      const y = await middle(row)
+      if (
+        !(await drag(page, [
+          { x: 300, y },
+          { x: 180, y },
+        ]))
+      )
+        return
+      await settle(1200)
+      if ((await page.locator(`button[data-thread="${id}"]`).count()) > 0) {
+        throw new Error('the swiped conversation is still in the list')
+      }
+    },
+  },
+  {
+    name: 'pull-held',
+    // The list pulled down from its top and not let go: the arrow turning
+    // above it.
+    moving: true,
+    run: async ({ page }) => {
+      await drag(
+        page,
+        [
+          { x: 200, y: 260 },
+          { x: 200, y: 400 },
+        ],
+        { hold: true },
+      )
+    },
+  },
+  {
+    name: 'swipe-back-half',
+    // A conversation dragged off from the screen's left edge, over the
+    // message's own frame, with the finger still down: the list beneath it.
+    moving: true,
+    run: async (ctx) => {
+      await openThread(ctx)
+      const y = await middle(ctx.page.locator('iframe'))
+      await drag(
+        ctx.page,
+        [
+          { x: 8, y },
+          { x: 200, y },
+        ],
+        { hold: true },
+      )
+    },
+  },
+  {
+    name: 'swipe-back',
+    // And let go: the list, with nothing of the drag left on it.
+    run: async (ctx) => {
+      await openThread(ctx)
+      const { page, settle } = ctx
+      if (
+        !(await drag(page, [
+          { x: 8, y: 160 },
+          { x: 220, y: 164 },
+        ]))
+      )
+        return
+      await settle(700)
+      const list = page.locator('section.list')
+      const shown = await list.evaluate((el) => getComputedStyle(el).visibility)
+      if (shown !== 'visible') throw new Error('the conversation is still open')
+      const left = await list.getAttribute('style')
+      if (left) throw new Error(`the list kept a style: ${left}`)
     },
   },
   {

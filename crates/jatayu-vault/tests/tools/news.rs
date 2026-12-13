@@ -84,6 +84,7 @@ fn a_newsletter_issue(vault: &Vault) -> (MailMessageId, ThreadId) {
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(account.id, vec![IngestMessage { message, mailbox: mailbox.id, uid: 1 }])

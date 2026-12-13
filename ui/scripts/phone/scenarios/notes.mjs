@@ -171,6 +171,17 @@ const scenarios = [
 
   // A note opened over the list, and back to it.
   { name: 'note', run: (ctx) => openNote(ctx) },
+  // "Send by email": Mail on a new message holding the note, unsent.
+  {
+    name: 'note-send-by-mail',
+    run: async (ctx) => {
+      await openNote(ctx)
+      await barAction(ctx.page, 'mail', 'Send by email…', () =>
+        press(ctx.page.getByRole('button', { name: /^Send by email/ })),
+      )
+      await ctx.settle(900)
+    },
+  },
   {
     name: 'note-back',
     run: async (ctx) => {

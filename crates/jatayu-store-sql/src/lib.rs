@@ -61,6 +61,7 @@
 //! | draft `account_id`, `in_reply_to`, `state`, `origin`, `updated_us` | how many messages are being written, which is a reply to which, and by whom (the *kind* of writer only) -- never a word of one |
 //! | op `account_id`, `state`, `origin`, `not_before_us`, `thread_id` | that something is queued to reach a server, its outcome, who asked (the *kind* only), when it may run, and which thread it acts on (so a thread can show its own recent actions) -- never a message, a draft, or the op's own sealed `target` |
 //! | `mail_remote_image_settings` (singleton) | that a standing remote-image allow-list exists -- every sender and domain on it stays sealed |
+//! | `vouch_book` (singleton) | that a model has been asked whether some website or sender is an established, well-known one -- every name it judged, and what it said, stays sealed |
 //! | `mail_contacts` (singleton) | that a contact index exists, for address autocomplete -- every address and name it has seen stays sealed |
 //! | `chat_settings` (singleton) | that chat links exist -- every homeserver, account and owner stays sealed |
 //! | `model_settings` (singleton) | that models are configured -- every endpoint and model name stays sealed |

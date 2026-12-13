@@ -1084,3 +1084,62 @@ not hide. Two ways that happened on every autosave:
   a card of its own, the only way to delete it. A draft whose last upload is
   not stored here has its newest copy as its own, so "older copies · Remove"
   never offers the one it last uploaded.
+
+## Pictures from established companies (Dec 2026)
+
+Remote pictures stay off until allowed (above), with one more way to be
+allowed: the sender is an established company a model recognised, and the
+person's switch in Settings -> Accounts -> Remote images is on (it is, by
+default, for every vault).
+
+**What is kept.** A `VouchBook` (`jatayu_core::vouch`), one sealed singleton
+row (`vouch_book`, schema version 3), holding what models and the person said
+about two kinds of name: websites the assistant opens pages on, and the
+registered domains mail comes from. A verdict is `trusted`, when, and whether a
+model or the person gave it. A model's "trusted" holds a year; its doubt a
+month for a sender and a week for a page, so an unknown company is looked at
+again; the person's holds for good and no model's answer replaces it. A model's
+verdicts are capped at 2,000 for each kind, oldest first. An error, a timeout
+or no model is never kept as a verdict.
+
+**Why a domain only.** The model is shown the registered domain and nothing
+else, never the address, the subject or the body. One answer then serves every
+message from the company, a company is judged once rather than at every
+message, and what a stranger can write into the question is a name, which is
+held to a length and a number of hyphens (`jatayu-service`'s `vouch`) so it
+cannot be an instruction. Free mail providers (`gmail.com`, `outlook.com`, `yahoo.*`...) are
+never asked about and never trusted: anybody can have an address there. A
+government's domain needs no model. Platforms that send strangers' mail under
+their own domain are told to the model as unknown.
+
+**What it costs to be wrong.** Opening a message's pictures tells whoever
+sent it that the address is read, and when. A wrong verdict is that, to a
+sender the person did not know to be a stranger. So the verdict is only used
+when it can be checked against the mail itself:
+
+- **Authentication.** The `Authentication-Results` headers the receiving server
+  wrote -- the topmost, and any more from the same server, since iCloud writes
+  one for each check -- are read once when the headers arrive
+  (`jatayu_mail::authentication`) and kept as `Message::authenticated`: true
+  when DMARC passed, or DKIM or SPF passed for the `From` domain; false when
+  DMARC failed or every result failed; none when the header said nothing useful
+  or the message is older. A forged message in a company's name is the one that
+  must not open its pictures, so false never loads them by itself; none does,
+  since a sender that cannot be told apart is not one that failed.
+- **Junk.** A message filed in Junk or Spam never loads by itself.
+- **The person's say.** A company can be revoked in Settings, which writes
+  their "no" in the book; "always allow this domain" clears it.
+
+`remote_images_allowed` only reads the book, never a model, because it runs for
+every picture of every message. Models are asked in two places: in the
+background (`mail::companies`, beside the sorting passes) for the last few
+days' inbox mail with pictures and an unjudged domain, a handful of domains a
+pass; and when a body is opened with its pictures hidden
+(`vouch_for_sender`), which the interface asks once per message. Both only when
+the switch is on and the account's own mail-AI switch and acknowledgement let a
+model read its mail, the gate sorting uses. The Feed's newsletters draw their
+bodies through the same function, so they benefit too.
+
+The assistant's page vetting (`agent::vetting`) keeps its verdicts in the same
+book, so a site is not asked about again when the vault is reopened.
+

@@ -86,7 +86,12 @@ fn reach_owner_tool(service: Arc<Service>) -> PortableDynamicTool {
             "properties": {
                 "text": {
                     "type": "string",
-                    "description": "What you say, as you would say it to them. Short.",
+                    "description": "What you say, as you would say it to them. It is read at a \
+                        glance, on a card or a lock screen: at most three short lines, only \
+                        what matters now, what you suggest first; times and options as a \
+                        bulleted list, never run together on one line; nothing about what you \
+                        considered. If you ask something, one short question, last, on a line \
+                        of its own.",
                 },
                 "why_now": {
                     "type": "string",

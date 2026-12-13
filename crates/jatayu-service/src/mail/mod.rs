@@ -32,6 +32,7 @@
 pub(crate) mod address;
 pub mod ai;
 pub mod check;
+pub mod companies;
 pub(crate) mod deadlines;
 pub mod followup;
 pub(crate) mod judge;

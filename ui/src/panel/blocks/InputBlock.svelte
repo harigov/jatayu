@@ -294,7 +294,7 @@
     border: 0;
     border-radius: var(--radius-pill);
     background: transparent;
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-weight: 600;
     cursor: default;

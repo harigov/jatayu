@@ -40,7 +40,8 @@ import type {
   MailMessageId,
   MailSyncProgress,
   Op,
-  RemoteImageSettings,
+  RemoteImageAllowances,
+  Vouched,
   SearchMailResult,
   ThreadDetail,
   ThreadFilter,
@@ -273,12 +274,19 @@ export const allowRemoteImages = (opts: {
   domain?: string
   messageId?: MailMessageId
 }): Promise<void> => api.allowRemoteImages(opts)
-export const listRemoteImageAllowances = (): Promise<RemoteImageSettings> =>
+export const listRemoteImageAllowances = (): Promise<RemoteImageAllowances> =>
   api.listRemoteImageAllowances()
 export const revokeRemoteImageAllowance = (opts: {
   sender?: string
   domain?: string
 }): Promise<void> => api.revokeRemoteImageAllowance(opts)
+export const setAutomaticRemoteImages = (on: boolean): Promise<void> =>
+  api.setAutomaticRemoteImages(on)
+/** Whether a message's pictures may load now, a model having been asked about
+ *  its sender if nobody had. For a body that came with its pictures hidden:
+ *  when it answers `allowed`, read the body again. */
+export const vouchForSender = (messageId: MailMessageId): Promise<Vouched> =>
+  api.vouchForSender(messageId)
 
 // ── Search and address autocomplete ────────────────────────────────────
 

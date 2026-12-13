@@ -1615,6 +1615,7 @@ impl Service {
             async move {
                 crate::mail::ai::categorize_tick(&svc).await;
                 crate::mail::ai::auto_draft_tick(&svc).await;
+                crate::mail::companies::recognise_tick(&svc).await;
             }
         });
         // Learning from sent replies asks the medium model for up to a minute,

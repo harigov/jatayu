@@ -32,6 +32,7 @@
   import { openExternal } from '../lib/open-external'
   import { app } from '../lib/state.svelte'
   import type { Consumption } from '../lib/types'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { upnext } from '../lib/upnext.svelte'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
@@ -140,7 +141,7 @@
       {#snippet note()}Try fewer words, or the name of the show or the site.{/snippet}
     </EmptyState>
   {:else}
-    <div class="scroll body">
+    <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.loadHistory(true) }}>
       <div class="days">
         {#each days as day (day.day || day.label)}
           <section class="day" aria-label={day.label}>

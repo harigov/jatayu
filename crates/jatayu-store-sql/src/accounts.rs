@@ -247,6 +247,7 @@ pub fn run_account_delete_cascade_regression(store: &SqlStore) {
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     store.ingest(account_id, vec![IngestMessage { message, mailbox: mailbox.id, uid: 1 }]).unwrap();
 

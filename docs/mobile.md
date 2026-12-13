@@ -151,7 +151,16 @@ separate matter (the mock takes `?mobile` to stand in for it).
   put it away. Its own app (Assistant) opens on a conversation -- the last
   one, else a new one -- and back shows the list of them.
 - **Back**: Android's back button, or on an iPhone a swipe in from the left
-  edge, closes whatever is topmost (`back` in `lib/phone.svelte.ts`).
+  edge, closes whatever is topmost (`back` in `lib/phone.svelte.ts`). On
+  a swipe the page follows the finger (`lib/back-swipe.ts`), with what it was
+  opened over showing underneath, and goes the rest of the way or comes back
+  when the finger lifts. A page is a box laid over the whole of its list
+  (`position: absolute; inset: 0`), or the stage's own content, or something
+  that covers the screen itself; a sheet, a menu and the drawer are not pages
+  and close as they are. A sandboxed frame (a mail body) takes touches for
+  itself and the page behind never hears of them, so one that fills the
+  screen needs a strip laid over its left edge, as wide as `SWIPE_EDGE`, for
+  the swipe to begin on.
 - **Settings** takes the stage, as on the desktop.
 
 ### Rules for every app
@@ -270,6 +279,41 @@ covers).
 **Shared files.** `app.css`, `App.svelte`, `TopBar`, `BottomBar`, `Sidebar`,
 `phone.svelte.ts` and `api.ts` hold the frame. A change to one of them is a
 change to every app; make it deliberately, not as part of one app's pass.
+
+### Swipes and pulling to refresh
+
+Two shared pieces, so every list behaves alike.
+
+**`SwipeRow`** wraps one row of a list: `<SwipeRow toRight={...} toLeft={...}>`.
+Each side offers up to two `SwipeAction`s (`lib/swipe.ts`): a short swipe does
+the first, a long one the second, and what letting go would do is drawn
+behind the row, in the action's colour, filling in once it is far enough. Give
+`goes: true` to an action that takes the row out of its list, so the row
+leaves the way it was swiped; without it the row comes back. On a desktop
+`SwipeRow` draws its children and nothing else.
+
+- **A swipe is never the only way.** Everything it does is in the row's
+  menu as well (a long press on a phone), for anybody who does not find it and
+  for the desktop.
+- **Offer only what makes sense where the row is.** Not "Archive" in the
+  Archive, not "Trash" in Trash, nothing destructive that asks first
+  ("Delete forever"), nothing in a list of things still being written or sent.
+- **No swiping while rows are picked**, or while a row is being edited: pass
+  `disabled`.
+- A drag up or down is the list's, and a touch in the strip at the left edge
+  is a swipe back; neither is taken.
+- Keep the colours to the theme's tokens: success for done or filed, danger
+  for removal, info for read state, warning for later.
+
+**`pullToRefresh`** goes on the element that scrolls: `use:pullToRefresh={{ refresh }}`.
+Pulled down from the top, the list follows at half the finger's pace and an
+arrow turns above it; let go past the threshold and it spins until the promise
+`refresh` returned settles. So `refresh` must return the promise of the real
+fetch, not start it and answer at once, and it should do what the screen's own
+refresh button does. A list with nothing to fetch, or a scroller shared with
+something a pull would fight (a map, a canvas, a list inside a list), is left
+without it. Look at the result: the scroller's offset parent has to be
+positioned, and the scroller must not be the only thing clipping its parent.
 
 ## Checking it
 

@@ -126,6 +126,59 @@ export function repeats(text: string | undefined, title: string): boolean {
   return plain(text) !== '' && plain(text) === plain(title)
 }
 
+// ── a message's context ───────────────────────────────────────────────────
+
+/** A line that belongs with the one before it when that is one too: a list's
+ *  item, a table's row, a line of a quotation. */
+const JOINED = [/^\s*(?:[-*+]|\d+[.)])\s/, /^\s*\|/, /^\s*>/]
+
+/**
+ * A line of the form "Label: a · b · c": a short label, a colon, and three
+ * or more parts between middle dots -- a day's plan written on one line.
+ * Prose never has that many dots to a line, and a label is a word or two.
+ */
+function plan(line: string): { label: string; parts: string[] } | null {
+  const found = /^([^:·\n]{1,24}):\s+(.+)$/.exec(line.trim())
+  if (!found) return null
+  const [, label = '', rest = ''] = found
+  if (/https?:|\/\//.test(label)) return null
+  const parts = rest.split(/\s+·\s+/).map((part) => part.trim())
+  if (parts.length < 3 || parts.some((part) => part === '' || part.length > 80)) return null
+  return { label: label.trim(), parts }
+}
+
+/**
+ * What the assistant wrote around its question, as markdown the card can
+ * draw readably. It writes a thought to a line, with single newlines, which
+ * markdown runs together: each line becomes a paragraph, a list or a table stays one,
+ * and a line that is a label and a row of "·" parts becomes a short list
+ * under its label. Text with a code fence is left as it is.
+ */
+export function contextMarkup(text: string): string {
+  if (text.includes('```')) return text
+  const out: string[] = []
+  /** Which of `JOINED` the line before was; -1 for none. */
+  let was = -1
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const line = raw.trimEnd()
+    if (line.trim() === '') {
+      was = -1
+      continue
+    }
+    const is = JOINED.findIndex((kind) => kind.test(line))
+    const row = is < 0 ? plan(line) : null
+    if (row) {
+      out.push(`**${row.label}**`, row.parts.map((part) => `- ${part}`).join('\n'))
+    } else if (is >= 0 && is === was) {
+      out[out.length - 1] += `\n${line}`
+    } else {
+      out.push(line)
+    }
+    was = is
+  }
+  return out.join('\n\n')
+}
+
 // ── which blocks ──────────────────────────────────────────────────────────
 
 /**

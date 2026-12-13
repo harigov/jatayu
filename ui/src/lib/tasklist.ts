@@ -88,9 +88,9 @@ export function daysLate(task: Task, today: string): number {
   return Math.round((utcDay(today) - utcDay(task.dueDate)) / 86_400_000)
 }
 
-/** The words on the badge under a late task: "Delayed by 2 days". */
+/** How far behind a task is, said after its date: "Monday · 2 days late". */
 export function lateLabel(days: number): string {
-  return days === 1 ? 'Delayed by 1 day' : `Delayed by ${days} days`
+  return days === 1 ? '1 day late' : `${days} days late`
 }
 
 function utcDay(iso: string): number {

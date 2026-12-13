@@ -1,6 +1,6 @@
 //! The command surface over `crate::mail::view`'s remote-image permissions.
 //!
-//! Three commands only. Rendering a body, reading a part and fetching a
+//! Few commands. Rendering a body, reading a part and fetching a
 //! remote image are *not* here -- they are bytes served over a
 //! byte-serving route (`jatayu-app/src/protocol.rs`'s `jatayu://`
 //! scheme, and `jatayu-server`'s equivalent), on exactly the terms
@@ -14,10 +14,10 @@ use crate::command;
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::mail::view as mailview;
+use crate::mail::view::RemoteImageAllowances;
 use crate::service::{Service, blocking};
 use jatayu_core::id::MailMessageId;
-use jatayu_core::mail::RemoteImageSettings;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Names exactly one of a sender, a domain, or a message -- the plan's own
@@ -43,6 +43,25 @@ pub struct RevokeRemoteImageAllowance {
     pub sender: Option<String>,
     #[serde(default)]
     pub domain: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetAutomaticRemoteImages {
+    pub on: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VouchForSender {
+    pub message_id: MailMessageId,
+}
+
+/// Whether the message's pictures may load now.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Vouched {
+    pub allowed: bool,
 }
 
 async fn allow_remote_images(
@@ -75,7 +94,7 @@ async fn list_remote_image_allowances(
     svc: Arc<Service>,
     _ctx: Ctx,
     _args: super::Nothing,
-) -> CommandResult<RemoteImageSettings> {
+) -> CommandResult<RemoteImageAllowances> {
     let vault = svc.require()?;
     blocking(move || mailview::list_remote_image_allowances(&vault)).await
 }
@@ -99,6 +118,28 @@ async fn revoke_remote_image_allowance(
     .await
 }
 
+async fn set_automatic_remote_images(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SetAutomaticRemoteImages,
+) -> CommandResult<()> {
+    let vault = svc.require()?;
+    blocking(move || mailview::set_automatic_remote_images(&vault, args.on)).await
+}
+
+/// Judge a message's sender if nobody has, and say whether its pictures may
+/// load now. The interface asks it when a body came with its pictures hidden.
+async fn vouch_for_sender(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: VouchForSender,
+) -> CommandResult<Vouched> {
+    let vault = svc.require()?;
+    let one_off = svc.remote_images_allowed_once(args.message_id);
+    let allowed = mailview::vouch_for_sender(&vault, args.message_id, one_off).await?;
+    Ok(Vouched { allowed })
+}
+
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "allow_remote_images", scope: Mail, effect: Write,
@@ -119,7 +160,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "list_remote_image_allowances", scope: Mail, effect: Read,
-        args: super::Nothing, returns: "RemoteImageSettings", signature: &[],
+        args: super::Nothing, returns: "RemoteImageAllowances", signature: &[],
         run: list_remote_image_allowances,
     },
     command! {
@@ -131,5 +172,21 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("domain", "string | null", false),
         ],
         run: revoke_remote_image_allowance,
+    },
+    command! {
+        name: "set_automatic_remote_images", scope: Mail, effect: Write,
+        change: Settings / Updated,
+        args: SetAutomaticRemoteImages, returns: "void",
+        signature: &[("on", "boolean", true)],
+        run: set_automatic_remote_images,
+    },
+    command! {
+        // Writes the book of verdicts when it has to ask a model, which
+        // nothing on screen shows: the one message's pictures it was asked
+        // about are read again by whoever asked.
+        name: "vouch_for_sender", scope: Mail, effect: Write,
+        args: VouchForSender, returns: "Vouched",
+        signature: &[("messageId", "MailMessageId", true)],
+        run: vouch_for_sender,
     },
 ];

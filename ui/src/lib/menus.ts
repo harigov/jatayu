@@ -15,6 +15,8 @@ import { DEFAULT_COLORS, colorName } from './colors'
 import { SEP, tidyMenu, type MenuItem } from './menu'
 import { app } from './state.svelte'
 import { accounts } from './accounts.svelte'
+import { addressList, guestsWithAddress, type Guest } from './guests'
+import { notify } from './notify.svelte'
 import { calendar, DEFAULT_BLOCK_MINUTES, type Slot } from './calendar.svelte'
 import { panels } from './panels.svelte'
 import { matchPreset, presetsFor } from './recurrence'
@@ -602,6 +604,10 @@ export function runningMenu(): MenuItem[] {
  */
 export function eventMenu(event: CalendarEvent): MenuItem[] {
   const cal = calendar.calendarOf(event.calendarId)
+  // For the press that may follow: it can wait for nothing, see
+  // `copyGuestAddresses`.
+  void accounts.load()
+  const guests = eventGuests(event)
   return tidyMenu([
     {
       label: 'Show details',
@@ -621,6 +627,17 @@ export function eventMenu(event: CalendarEvent): MenuItem[] {
       label: 'Sign in again to change it…',
       icon: 'lock',
       run: () => panels.openSettings('accounts'),
+    },
+    guests.length > 0 &&
+      app.canShow('mail') && {
+        label: 'Email everyone…',
+        icon: 'mail',
+        run: () => void emailEveryone(event),
+      },
+    guests.length > 0 && {
+      label: 'Copy email addresses',
+      icon: 'copy',
+      run: () => void copyGuestAddresses(event),
     },
     SEP,
     !event.allDay && {
@@ -647,6 +664,44 @@ export function eventMenu(event: CalendarEvent): MenuItem[] {
       run: () => calendar.toggleVisible(cal.id),
     },
   ])
+}
+
+/**
+ * The people at an event who can be written to: all but the person themself,
+ * whose addresses are those of every mail account, as far as those have
+ * loaded. Read while drawing, so it asks for nothing itself.
+ */
+export function eventGuests(event: Parameters<typeof guestsWithAddress>[0]): Guest[] {
+  const own = accounts.list.flatMap((a) => [...accounts.ownAddresses(a.id)])
+  return guestsWithAddress(event, own)
+}
+
+/** Mail, on a new message to everyone at `event`, with its title as the subject. */
+export async function emailEveryone(event: CalendarEvent): Promise<void> {
+  // Which address is the person's own is not known until the accounts are.
+  await accounts.load()
+  const to = eventGuests(event)
+  if (to.length === 0) return
+  const { sendByMail } = await import('./send-by-mail')
+  await sendByMail({ to, subject: event.title })
+}
+
+/**
+ * Put their addresses on the clipboard, plain, to paste anywhere. The write
+ * is the first thing done, in the press itself, because the webview of an
+ * iPhone refuses one made after the press has returned.
+ */
+export async function copyGuestAddresses(event: CalendarEvent): Promise<void> {
+  const guests = eventGuests(event)
+  if (guests.length === 0) return
+  try {
+    await navigator.clipboard.writeText(addressList(guests))
+    notify.success(guests.length === 1 ? '1 address copied' : `${guests.length} addresses copied`, {
+      key: 'copy-addresses',
+    })
+  } catch {
+    notify.error('The addresses could not be copied.', { key: 'copy-addresses' })
+  }
 }
 
 /**

@@ -48,6 +48,8 @@
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { TopBarAction } from '../lib/topbar'
+  import { pullToRefresh } from '../lib/pull-refresh'
+  import type { SwipeAction } from '../lib/swipe'
   import { sorting } from '../lib/sorting.svelte'
   import { app, handle } from '../lib/state.svelte'
   import {
@@ -94,6 +96,7 @@
   import MailThread from './MailThread.svelte'
   import MailThreadDrafts from './MailThreadDrafts.svelte'
   import PaneResizer from './PaneResizer.svelte'
+  import SwipeRow from './SwipeRow.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
   import VirtualList from './VirtualList.svelte'
 
@@ -553,6 +556,105 @@
     ])
   }
 
+  // ── Swipes and pulling to refresh, on a phone ────────────────────────
+
+  const later = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+  /**
+   * What pulling the list down does: what "Sync now" does for the accounts in
+   * view, and the promise ends when their passes have. A search is run again,
+   * and Scheduled and the Outbox are read again, since neither has a server to
+   * ask. `syncAll` answers before the pass is over, so this waits on status.
+   */
+  async function pullList() {
+    if (mail.searchQuery.trim()) {
+      mail.setSearchQuery(mail.searchQuery)
+      while (mail.searching) await later(200)
+      return
+    }
+    const sends = mail.sendsView
+    if (sends) {
+      await (sends.list === 'scheduled' ? mail.refreshScheduled() : mail.refreshOutbox())
+      return
+    }
+    await mail.syncAll(syncScope.length > 0 ? syncScope : undefined)
+    // The first read is the one `syncAll` has made already.
+    for (let i = 0; i < 40 && syncScope.some((id) => mail.userSyncing.has(id)); i++) {
+      await later(1500)
+      await mail.refreshSyncStatus()
+    }
+  }
+
+  /** Only the unread are listed: marking one read takes it out. */
+  const listsOnlyUnread = $derived(mail.only.size === 1 && mail.only.has('unread'))
+
+  /**
+   * What swiping a row to the right does: read or unread, then snooze.
+   * Nothing for Sent and Drafts, which hold what the person wrote. The same
+   * are in the row's menu.
+   */
+  function swipeRight(t: Thread): SwipeAction[] {
+    const role = mail.searchQuery.trim() ? null : mail.mailbox?.role
+    if (role === 'sent' || role === 'drafts') return []
+    const unread = t.unreadCount > 0
+    const first: SwipeAction = unread
+      ? {
+          label: 'Read',
+          icon: 'check',
+          color: 'var(--info)',
+          goes: listsOnlyUnread,
+          run: () => mail.markRead(t.id),
+        }
+      : {
+          label: 'Unread',
+          icon: 'mail',
+          color: 'var(--info)',
+          run: () => mail.markUnread(t.id),
+        }
+    const second: SwipeAction = inSnoozedView
+      ? {
+          label: 'Unsnooze',
+          icon: 'clock',
+          color: 'var(--warning)',
+          goes: true,
+          run: () => mail.unsnooze(t.id),
+        }
+      : {
+          label: 'Snooze',
+          icon: 'clock',
+          color: 'var(--warning)',
+          run: () => (mail.wantsSnooze = [t.id]),
+        }
+    return [first, second]
+  }
+
+  /**
+   * What swiping to the left does: archive, then trash. Where the list is
+   * already the archive there is no archive; in Trash and Junk only the
+   * archive is left, since "Delete forever" asks first and so is not a
+   * swipe. A draft can only be trashed.
+   */
+  function swipeLeft(t: Thread): SwipeAction[] {
+    const role = mail.searchQuery.trim() ? null : mail.mailbox?.role
+    const archive: SwipeAction = {
+      label: 'Archive',
+      icon: 'archive',
+      color: 'var(--success)',
+      goes: true,
+      run: () => mail.archive(t.id),
+    }
+    const trash: SwipeAction = {
+      label: 'Trash',
+      icon: 'trash',
+      color: 'var(--danger)',
+      goes: true,
+      run: () => mail.trash(t.id),
+    }
+    if (mail.emptiableRole) return [archive]
+    if (role === 'drafts' || role === 'archive') return [trash]
+    return [archive, trash]
+  }
+
   /** Is there anybody else's mail to unsubscribe from in this list? Not in
    *  Sent or Drafts, whose threads are the person's own words. */
   const unsubscribable = $derived(mail.mailbox?.role !== 'sent' && mail.mailbox?.role !== 'drafts')
@@ -982,6 +1084,7 @@
   closesOnBack(
     () => phone.on && mail.composing !== null && mail.composeInline,
     () => (composeSheet ? composeSheet.close() : mail.closeCompose()),
+    { step: true },
   )
 
   /**
@@ -1680,7 +1783,7 @@
           <!-- `SearchMailResult.threads` is the same `Thread` shape every other
              row already draws from -- see `types.ts`'s own doc on why a
              search hit is not a narrower type of its own. -->
-          <div class="scroll thread-rows">
+          <div class="scroll thread-rows" use:pullToRefresh={{ refresh: pullList }}>
             {#each searchRows as row (rowKey(row))}
               {#if row.type === 'header'}
                 <div class="date-section" aria-hidden="true">{row.label}</div>
@@ -1719,7 +1822,10 @@
            container's parent for scroll, and `section.list` itself never
            scrolls, so without this the rows past the first screen were
            unreachable and `onEndReached` never fired. -->
-        <div class="scroll thread-rows">
+        <div
+          class="scroll thread-rows"
+          use:pullToRefresh={{ refresh: pullList, disabled: mail.checked.size > 0 }}
+        >
           <VirtualList
             bind:this={threadList}
             items={listRows}
@@ -1762,6 +1868,16 @@
      The tick takes the dot's place once the row is picked. `followUp` is the
      section at the top it is drawn in, if any, which a pill names. -->
   {#snippet threadRow(t: Thread, followUp: FollowUpKind | null)}
+    <SwipeRow
+      toRight={() => swipeRight(t)}
+      toLeft={() => swipeLeft(t)}
+      disabled={mail.checked.size > 0}
+    >
+      {@render threadButton(t, followUp)}
+    </SwipeRow>
+  {/snippet}
+
+  {#snippet threadButton(t: Thread, followUp: FollowUpKind | null)}
     {@const picked = mail.checked.has(t.id)}
     {@const preview = snippetText(t.snippet)}
     {@const sorted = sorting.categoryOf(t)}
@@ -1838,17 +1954,23 @@
      and beside it -- not inside it, a button cannot hold another -- the tick
      that says it is not needed, in a gutter the row leaves for it. -->
   {#snippet followUpRow(t: Thread, kind: FollowUpKind)}
-    <div class="follow-row">
-      {@render threadRow(t, kind)}
-      <button
-        class="follow-done"
-        title="Not needed — take it off the top"
-        aria-label="Not needed — take it off the top"
-        onclick={() => void mail.dismissFollowUp(t.id)}
-      >
-        <Icon name="close" size={13} />
-      </button>
-    </div>
+    <SwipeRow
+      toRight={() => swipeRight(t)}
+      toLeft={() => swipeLeft(t)}
+      disabled={mail.checked.size > 0}
+    >
+      <div class="follow-row">
+        {@render threadButton(t, kind)}
+        <button
+          class="follow-done"
+          title="Not needed — take it off the top"
+          aria-label="Not needed — take it off the top"
+          onclick={() => void mail.dismissFollowUp(t.id)}
+        >
+          <Icon name="close" size={13} />
+        </button>
+      </div>
+    </SwipeRow>
   {/snippet}
 
   <!-- The open thread's subject and what is said about it: who, how many,

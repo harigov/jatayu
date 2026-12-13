@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { app } from '../lib/state.svelte'
   import { details, phone } from '../lib/phone.svelte'
   import { dayNumber, plural, weekdayShort } from '../lib/format'
@@ -396,6 +397,7 @@
   <div
     class="scroll rows"
     bind:this={scroller}
+    use:pullToRefresh={{ refresh: () => app.refreshEntries() }}
     oncontextmenu={(e) => menu.show(e, listMenu())}
     onscroll={phone.on ? remember : undefined}
     use:roving={{ current: app.selectedEntry, virtual }}

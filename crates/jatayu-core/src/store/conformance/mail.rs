@@ -51,6 +51,7 @@ pub fn run_mail_suite(store: &dyn JournalStore) {
     mail_sorting_round_trips(store);
     mail_writing_round_trips(store);
     voice_learning_round_trips(store);
+    vouch_book_round_trips(store);
     a_sorted_label_lasts_until_the_thread_moves_on(store);
     a_follow_up_lasts_until_somebody_answers(store);
     a_follow_up_is_not_written_over_a_thread_that_moved_on(store);
@@ -137,6 +138,7 @@ fn message(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     }
 }
 
@@ -1538,6 +1540,23 @@ fn mail_writing_round_trips(store: &dyn JournalStore) {
     assert_eq!(m.mail_writing().unwrap(), mine);
     m.put_mail_writing(&MailWriting::default()).unwrap();
     assert_eq!(m.mail_writing().unwrap(), MailWriting::default(), "replaced, not merged");
+}
+
+/// What models and the person said about names is one sealed singleton.
+fn vouch_book_round_trips(store: &dyn JournalStore) {
+    use crate::vouch::{Purpose, VouchBook};
+
+    let m = mail_store(store);
+    assert_eq!(m.vouch_book().unwrap(), VouchBook::default(), "nothing judged yet");
+
+    let now = Timestamp::now();
+    let mut book = VouchBook::default();
+    book.record_model(Purpose::Sender, "shop.example", true, now);
+    book.record_person(Purpose::Page, "odd.example", false, now);
+    m.put_vouch_book(&book).unwrap();
+    assert_eq!(m.vouch_book().unwrap(), book);
+    m.put_vouch_book(&VouchBook::default()).unwrap();
+    assert_eq!(m.vouch_book().unwrap(), VouchBook::default(), "replaced, not merged");
 }
 
 /// What was learned from sent replies is its own sealed singleton, beside

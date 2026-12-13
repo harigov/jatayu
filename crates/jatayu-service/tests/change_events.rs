@@ -800,6 +800,14 @@ async fn every_offline_write_announces_what_was_written_down() {
         json!({ "sender": "someone@example.com", "domain": null }),
     )
     .await;
+    run(&svc, &h, "set_automatic_remote_images", json!({ "on": false })).await;
+    run(&svc, &h, "set_automatic_remote_images", json!({ "on": true })).await;
+    // Judges a sender if nobody has, which keeps a verdict in a book nothing
+    // draws; with no model to ask it answers "not allowed" and announces
+    // nothing, which is the recording below.
+    let probe = seed_thread(&vault, mail_account_id, inbox_id, 90, "A message to vouch for");
+    let probe_message = vault.thread(probe).unwrap().1[0].id;
+    run(&svc, &h, "vouch_for_sender", json!({ "messageId": probe_message.to_string() })).await;
     // Both real, local sweeps over what is already stored -- neither talks
     // to a server -- and both are `INVISIBLE` in `command.rs`: their own
     // `change:` is `None`, so an empty `events` array below is the correct
@@ -2441,6 +2449,7 @@ fn seed_thread(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     thread_id

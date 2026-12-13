@@ -12,7 +12,7 @@
 // (see `check.mjs`): the desktop is compared screen for screen, and a
 // scenario that cannot reach the screen shows the app's home instead.
 
-import { back, barAction, barView, menuRow, press, openSearch } from '../helpers.mjs'
+import { back, barAction, barView, drag, menuRow, middle, press, openSearch } from '../helpers.mjs'
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
@@ -130,6 +130,8 @@ const quick = (run) => async (ctx) => {
   await run?.(ctx)
 }
 
+const aStory = (page) => page.locator('button.row', { hasText: 'Notes on a faster build' })
+
 const scenarios = [
   { name: 'home' },
   { name: 'home-all', run: show('All') },
@@ -149,6 +151,41 @@ const scenarios = [
       if (desktop()) return
       await press(ctx.page.locator('header.strip .names-button'))
       await ctx.settle()
+    },
+  },
+  {
+    // A story dragged to the right until letting go would mark it read, with
+    // the finger still down: the colour and word behind it.
+    name: 'swipe-half',
+    moving: true,
+    run: async ({ page }) => {
+      if (desktop()) return
+      const y = await middle(aStory(page))
+      await drag(
+        page,
+        [
+          { x: 120, y },
+          { x: 230, y },
+        ],
+        { hold: true },
+      )
+    },
+  },
+  {
+    // Dragged left past the second step: Delete, over Save's place.
+    name: 'swipe-left-far',
+    moving: true,
+    run: async ({ page }) => {
+      if (desktop()) return
+      const y = await middle(aStory(page))
+      await drag(
+        page,
+        [
+          { x: 340, y },
+          { x: 60, y },
+        ],
+        { hold: true },
+      )
     },
   },
   {
@@ -482,4 +519,4 @@ const scenarios = [
   },
 ]
 
-export default { feed: scenarios.map((s) => ({ name: s.name, run: quick(s.run) })) }
+export default { feed: scenarios.map((s) => ({ ...s, run: quick(s.run) })) }

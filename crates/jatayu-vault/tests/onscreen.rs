@@ -77,6 +77,7 @@ fn a_thread(vault: &Vault, allowed: bool) -> (Account, Mailbox, ThreadId, MailMe
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(account.id, vec![IngestMessage { message, mailbox: inbox.id, uid: 1 }])

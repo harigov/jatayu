@@ -105,6 +105,10 @@ pub struct ParsedMessage {
     /// `List-Unsubscribe-Post`, raw: `List-Unsubscribe=One-Click` when the
     /// sender takes RFC 8058's one-click POST at the https link above.
     pub list_unsubscribe_post: Option<String>,
+    /// `Authentication-Results`, raw: what the receiving server found when the
+    /// message came in, its headers joined as one when it wrote several. See
+    /// [`crate::authentication::of_the_receiving_server`].
+    pub authentication_results: Option<String>,
     /// `Auto-Submitted`, raw (`auto-replied`, `auto-generated`, ...). Absent
     /// on almost every message a person sent by hand.
     pub auto_submitted: Option<String>,
@@ -222,6 +226,12 @@ impl ParsedMessage {
             list_unsubscribe_post: message
                 .header_raw("List-Unsubscribe-Post")
                 .map(|s| s.trim().to_string()),
+            authentication_results: crate::authentication::of_the_receiving_server(
+                message
+                    .headers_raw()
+                    .filter(|(name, _)| name.eq_ignore_ascii_case("Authentication-Results"))
+                    .map(|(_, value)| value),
+            ),
             auto_submitted: message.header_raw("Auto-Submitted").map(|s| s.trim().to_string()),
             precedence: message.header_raw("Precedence").map(|s| s.trim().to_string()),
             html: message.body_html(0).map(|body| body.into_owned()),
@@ -391,6 +401,24 @@ Hello.\r\n";
         assert_eq!(parsed.list_id.as_deref(), Some("Example Newsletter <newsletter.example.com>"));
         assert_eq!(parsed.list_unsubscribe.as_deref(), Some("<https://example.com/unsubscribe>"));
         assert_eq!(parsed.list_unsubscribe_post, None);
+    }
+
+    #[test]
+    fn the_topmost_authentication_results_is_the_one_read() {
+        let raw =
+            b"Authentication-Results: mx.mine.example; dmarc=fail header.from=shop.example\r\n\
+Authentication-Results: mx.sender.example; dmarc=pass header.from=shop.example\r\n\
+From: news@shop.example\r\n\
+To: reader@example.com\r\n\
+Subject: Digest\r\n\
+Content-Type: text/plain\r\n\
+\r\n\
+Hello.\r\n";
+        let parsed = parse(raw).unwrap();
+        assert_eq!(
+            parsed.authentication_results.as_deref(),
+            Some("mx.mine.example; dmarc=fail header.from=shop.example")
+        );
     }
 
     #[test]

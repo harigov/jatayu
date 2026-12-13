@@ -65,3 +65,42 @@ export async function back(page) {
 export async function tapText(page, text) {
   await press(page.getByText(text, { exact: false }).first())
 }
+
+/**
+ * A finger put down at the first of `points`, moved through the rest, and
+ * lifted -- or, with `hold`, left there: what a half-done swipe or a held
+ * pull looks like. Sent through the browser's own touch input, so the page
+ * sees the pointer and touch events a phone would send. Only Chromium can be
+ * asked for that, and a desktop has no swipe: answers false, with nothing
+ * done, anywhere else.
+ */
+export async function drag(page, points, { hold = false } = {}) {
+  const engine = page.context().browser()?.browserType().name()
+  if (globalThis.PHONE_CHECK_DESKTOP || engine !== 'chromium') return false
+  const session = await page.context().newCDPSession(page)
+  const send = (type, touchPoints) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const [from, ...rest] = points
+  await send('touchStart', [from])
+  let at = from
+  for (const to of rest) {
+    // In short steps, as a finger moves, or the browser reads one long jump.
+    for (let i = 1; i <= 4; i++) {
+      await send('touchMove', [
+        { x: at.x + ((to.x - at.x) * i) / 4, y: at.y + ((to.y - at.y) * i) / 4 },
+      ])
+      await page.waitForTimeout(16)
+    }
+    at = to
+  }
+  // A finger that has stopped: this is not a flick.
+  await page.waitForTimeout(150)
+  if (!hold) await send('touchEnd', [])
+  return true
+}
+
+/** The middle of the first match's height, for a finger to be put on. */
+export async function middle(locator) {
+  const box = await locator.first().boundingBox()
+  return box.y + box.height / 2
+}

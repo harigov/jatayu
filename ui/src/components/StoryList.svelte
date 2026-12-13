@@ -39,6 +39,7 @@
   import { phone } from '../lib/phone.svelte'
   import { player } from '../lib/player.svelte'
   import { downloadLine, episodeProgress, formatDuration, workLine } from '../lib/podcast'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { upnext } from '../lib/upnext.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { ContentRef, FileId, Story } from '../lib/types'
@@ -50,6 +51,7 @@
   import Loading from './Loading.svelte'
   import PaneResizer from './PaneResizer.svelte'
   import SourceIcon from './SourceIcon.svelte'
+  import StoryRow from './StoryRow.svelte'
   import VirtualList from './VirtualList.svelte'
 
   /** A phone shows a story over the list, which stays as it was beneath it. */
@@ -87,16 +89,15 @@
   )
 
   /** Ask the network for what is in view: a source, a folder's worth, or everything. */
-  function refreshScope() {
+  function refreshScope(): Promise<unknown> {
     const scope = feed.scope
     if (scope.kind === 'source') {
-      void feed.refresh(scope.id)
+      return feed.refresh(scope.id)
     } else if (scope.kind === 'folder') {
       const inFolder = feed.folders.find((f) => f.name === scope.name)?.sources ?? []
-      void Promise.all(inFolder.map((s) => feed.refresh(s.source.id)))
-    } else {
-      void feed.refresh()
+      return Promise.all(inFolder.map((s) => feed.refresh(s.source.id)))
     }
+    return feed.refresh()
   }
 
   function storyTitle(story: Story): string {
@@ -258,7 +259,7 @@
   /** The column itself, where there is no row under the pointer. */
   function listMenu(): MenuItem[] {
     return tidyMenu([
-      { label: 'Refresh', icon: 'refresh', hint: 'R', run: refreshScope },
+      { label: 'Refresh', icon: 'refresh', hint: 'R', run: () => void refreshScope() },
       {
         label: 'Mark all read',
         icon: 'tick',
@@ -315,7 +316,7 @@
 
   inTopBar(() => ({
     title,
-    detail: shown,
+    detail: feed.refreshing ? 'Refreshing…' : shown,
     views: () =>
       FEED_FILTERS.map((f) => ({
         label: FILTER_LABELS[f],
@@ -331,13 +332,6 @@
         run: () => void feed.markAllRead(),
       },
       {
-        id: 'refresh',
-        label: feed.refreshing ? 'Refreshing' : 'Refresh',
-        icon: 'refresh',
-        busy: feed.refreshing,
-        run: refreshScope,
-      },
-      {
         id: 'filter',
         label: 'Filter',
         icon: 'filter',
@@ -345,6 +339,10 @@
         menu: filterMenu,
       },
     ],
+    // Pulling the list down refreshes it; this is the other way, in the menu
+    // and not a button of its own, and the line under the title says so while
+    // it goes.
+    more: () => [{ label: 'Refresh', icon: 'refresh', run: () => void refreshScope() }],
   }))
 </script>
 
@@ -362,7 +360,7 @@
         title={feed.refreshing ? 'Refreshing…' : 'Refresh (R)'}
         aria-label={feed.refreshing ? 'Refreshing' : 'Refresh'}
         aria-busy={feed.refreshing}
-        onclick={refreshScope}
+        onclick={() => void refreshScope()}
       >
         <Icon name="refresh" size={17} />
       </button>
@@ -448,7 +446,9 @@
       <EmptyState lead={feed.refreshing ? 'Fetching stories…' : 'Nothing here yet.'}>
         {#snippet note()}Stories appear once a source has been refreshed.{/snippet}
         {#snippet action()}
-          <button class="btn" disabled={feed.refreshing} onclick={refreshScope}>Refresh</button>
+          <button class="btn" disabled={feed.refreshing} onclick={() => void refreshScope()}>
+            Refresh
+          </button>
         {/snippet}
       </EmptyState>
     {/if}
@@ -457,7 +457,11 @@
          container's parent for scroll, and `section.list` itself never
          scrolls. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="scroll story-rows" oncontextmenu={(e) => menu.show(e, listMenu())}>
+    <div
+      class="scroll story-rows"
+      oncontextmenu={(e) => menu.show(e, listMenu())}
+      use:pullToRefresh={{ refresh: refreshScope }}
+    >
       <VirtualList
         items={rows}
         getKey={rowKey}
@@ -465,7 +469,21 @@
         onEndReached={() => void feed.loadMore()}
       >
         {#snippet children(story: Story)}
-          {@render storyRow(story)}
+          {#if phone.on}
+            {@const source = feed.sourceOf(story)}
+            <StoryRow
+              {story}
+              source={source?.source}
+              name={source ? sourceLabel(source.source) : ''}
+              scoped={feed.scope.kind === 'source'}
+              read={story.read}
+              selected={feed.selected === story.id}
+              open={() => void feed.open(story.id)}
+              menuItems={() => rowMenu(story)}
+            />
+          {:else}
+            {@render storyRow(story)}
+          {/if}
         {/snippet}
       </VirtualList>
       {#if feed.next}

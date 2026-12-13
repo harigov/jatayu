@@ -38,6 +38,7 @@ const {
   plainText,
   pointsLine,
   scopeSources,
+  shortAge,
   scopeTitle,
   scopeUnread,
   searchNav,
@@ -531,6 +532,22 @@ assert.deepEqual(bylineParts({ author: 'Ann' }, 'Blog'), ['Blog', 'Ann'])
 assert.deepEqual(bylineParts({ author: 'blog' }, 'Blog'), ['Blog'], 'not said twice')
 assert.deepEqual(bylineParts({ author: '' }, 'Blog'), ['Blog'])
 assert.deepEqual(bylineParts({ author: 'Ann' }, ' '), ['Ann'], 'no source name to lead with')
+
+{
+  const now = Date.parse('2026-11-25T10:30:00Z')
+  const ago = (ms) => new Date(now - ms).toISOString()
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const DAY = 24 * HOUR
+  assert.equal(shortAge(ago(10_000), now), 'Now')
+  assert.equal(shortAge(ago(12 * MIN), now), '12m')
+  assert.equal(shortAge(ago(2 * HOUR + 5 * MIN), now), '2h')
+  assert.equal(shortAge(ago(30 * HOUR), now), 'Yesterday')
+  assert.equal(shortAge(ago(3 * DAY), now), '3d')
+  assert.equal(shortAge(ago(15 * DAY), now), '2w')
+  assert.equal(shortAge('not a date', now), '')
+  assert.match(shortAge(ago(60 * DAY), now), /Sep/, 'over a month is a date')
+}
 assert.equal(distinctAuthor({ author: ' Ann ' }, 'Blog'), 'Ann')
 assert.equal(distinctAuthor({ author: 'BLOG' }, 'Blog'), '', 'the source again is nobody')
 assert.equal(distinctAuthor({ author: '' }, ''), '', 'nothing from nothing')

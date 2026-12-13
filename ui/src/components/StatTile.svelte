@@ -10,11 +10,30 @@
   // of numbers that must line up and exactly what you do not want on a
   // standalone 28px figure -- "121" comes out visibly loose.
 
+  import { figureRuns, type FigureRun } from '../lib/figure'
+  import Figure from './Figure.svelte'
+
   interface Props {
     /** Sentence case, no trailing colon. */
     label?: string
     /** The figure itself, already formatted. */
-    value: string
+    value?: string
+    /**
+     * What the value is a number of, drawn small after it on the same line:
+     * "bpm", "mL/kg/min". Never broken in the middle of a word.
+     */
+    unit?: string
+    /**
+     * A figure with several units in it ("6 h 06 min"), as `figureRuns` takes
+     * it apart. Used in place of `value` and `unit` when given.
+     */
+    runs?: FigureRun[]
+    /**
+     * The value is a formatted figure ("62 bpm", "6 h 06 min"): take it
+     * apart and draw its units small. Leave off for anything else, such as
+     * money or a word.
+     */
+    units?: boolean
     /** One line under it: the comparison, the context, the caveat. */
     note?: string
     /**
@@ -24,19 +43,40 @@
      * It never travels alone: the words say what is wrong as well.
      */
     warn?: boolean
+    /**
+     * Take part in a row of tiles: the tile spans three rows of the grid
+     * round it (label, value, note) and shares them with its neighbours, so
+     * a label that wraps in one tile moves every value in the row down with
+     * it. Needs a parent that is a grid; empty lines are kept for that.
+     */
+    aligned?: boolean
     /** Drawn under the note. Where a widget wants a button, or a bar. */
     children?: import('svelte').Snippet
   }
 
-  const { label, value, note, warn = false, children }: Props = $props()
+  const {
+    label,
+    value = '',
+    unit,
+    runs,
+    units = false,
+    note,
+    warn = false,
+    aligned = false,
+    children,
+  }: Props = $props()
+
+  const parts = $derived(
+    runs ?? (units && !unit ? figureRuns(value) : [{ num: value, unit: unit ?? '' }]),
+  )
 </script>
 
 <!-- `data-figure` says what this is to the card around it: a card that holds
      only a figure stands it halfway down (`WidgetCard`). -->
-<div class="tile" data-figure>
-  {#if label}<span class="label">{label}</span>{/if}
-  <span class="value">{value}</span>
-  {#if note}<span class="note" class:warn>{note}</span>{/if}
+<div class="tile" class:aligned data-figure>
+  {#if label || aligned}<span class="label">{label ?? ''}</span>{/if}
+  <span class="value"><Figure runs={parts} /></span>
+  {#if note || aligned}<span class="note" class:warn>{note ?? ''}</span>{/if}
   {#if children}<div class="extra">{@render children()}</div>{/if}
 </div>
 
@@ -48,12 +88,23 @@
     min-width: 0;
   }
 
+  .tile.aligned {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    /* The parent's gap goes between tiles; inside one the lines sit close. */
+    row-gap: 2px;
+    align-content: start;
+  }
+
   .label {
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
     font-size: var(--text-xs);
     font-weight: 650;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    /* A screen that wants plain sentence-case labels, which are narrower,
+       says so on a container round its tiles. */
+    letter-spacing: var(--tile-label-track, 0.05em);
+    text-transform: var(--tile-label-case, uppercase);
   }
 
   .value {
@@ -63,7 +114,6 @@
     color: var(--fg);
     overflow-wrap: anywhere;
   }
-
   .note {
     color: var(--fg-subtle);
     font-size: var(--text-sm);

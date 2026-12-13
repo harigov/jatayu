@@ -23,7 +23,7 @@ pub(in crate::agent) fn ask_owner_tool(asker: Arc<dyn Asker>) -> PortableDynamic
         "Ask them a question -- it reaches them on their computer or in their chat -- and \
          wait for the answer. Use it only for what you cannot sensibly decide yourself: a \
          choice that is theirs to make, a fact only they know. One plain question at a \
-         time; offer choices when there are a few obvious answers. They may not answer -- \
+         time; offer choices whenever the answer is one of a few. They may not answer -- \
          then you get nothing back, and should carry on with the sensible reading and say \
          what you assumed. Approvals for deleting or sending are asked for you; do not ask \
          those yourself.",
@@ -32,7 +32,7 @@ pub(in crate::agent) fn ask_owner_tool(asker: Arc<dyn Asker>) -> PortableDynamic
             "properties": {
                 "question": {
                     "type": "string",
-                    "description": "The question, as you would put it to them in a message.",
+                    "description": "The question as it reaches them on a card or a notification: the decision in one short question, last, on a line of its own. Before it, at most three short lines or bullets -- your recommendation first, only the facts that bear on the choice, times and options as a bulleted list, nothing about what you considered.",
                 },
                 "choices": {
                     "type": "array",

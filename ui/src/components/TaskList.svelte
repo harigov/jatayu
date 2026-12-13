@@ -25,6 +25,7 @@
   import TaskRow from './TaskRow.svelte'
   import TaskGhostRow from './TaskGhostRow.svelte'
   import { rovingFocus } from '../lib/roving'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import type { TaskNode } from '../lib/todo.svelte'
   import { priorityRank } from '../lib/types'
   import type { Proposal, Task } from '../lib/types'
@@ -184,6 +185,7 @@
   class="scroll list"
   oncontextmenu={(e) => menu.show(e, listMenu())}
   use:rovingFocus={todo.selectedTask}
+  use:pullToRefresh={{ refresh: () => todo.refresh() }}
 >
   <!-- `visible` rather than `tasks`: a scope with work in it that the filter
        bar has narrowed to nothing is a different thing to be told than a
@@ -290,7 +292,19 @@
   :global([data-phone]) .list {
     padding: 0 var(--sp-2) var(--fab-clear);
   }
+  /* Headings in the words they are, not in capitals: the title is the loud
+     thing. Only Overdue is coloured. */
   :global([data-phone]) .grouphead {
     padding: var(--sp-4) var(--sp-2) var(--sp-1);
+  }
+  :global([data-phone]) .grouphead .eyebrow {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fg-muted);
+  }
+  :global([data-phone]) .grouphead .eyebrow.late {
+    color: var(--danger);
   }
 </style>

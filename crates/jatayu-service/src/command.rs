@@ -753,6 +753,10 @@ mod tests {
         // kind, no other window learns about it. The exceptions are listed
         // rather than inferred, so adding one is a decision somebody made.
         const INVISIBLE: &[&str] = &[
+            // Judges a message's sender, if nobody has, and keeps the verdict
+            // in a book nothing draws; the one message it was asked about is
+            // read again by the caller that asked.
+            "vouch_for_sender",
             // Pushes to the person's phones: the signing key is made the
             // first time it is asked for, and a test push only sends. Nothing
             // anybody draws changes; Settings asks `list_push_phones`.

@@ -247,6 +247,7 @@ fn seed(
         pack: PackRef { account: account.to_string(), pack: PackId::new(), offset: 0, len: 1 },
         gmail: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(account, vec![IngestMessage { message: message.clone(), mailbox: inbox, uid }])

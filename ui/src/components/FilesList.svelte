@@ -9,6 +9,7 @@
   // by `VirtualList` and the store pages the rest in near the end. The
   // column heads sort, and say which way.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { files } from '../lib/files.svelte'
   import { fileWhen, formatSize } from '../lib/files'
   import {
@@ -307,6 +308,7 @@
   <div
     class="rows scroll"
     bind:this={scroller}
+    use:pullToRefresh={{ refresh: () => files.reload() }}
     role="listbox"
     aria-multiselectable="true"
     aria-label="Files"

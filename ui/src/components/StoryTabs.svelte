@@ -231,6 +231,8 @@
   {#key html}
     <div class="frame-wrap card" use:autoSize={html}>
       <iframe {title} sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc={html}></iframe>
+      <!-- A phone only: see `.edge`. -->
+      <div class="edge" aria-hidden="true"></div>
     </div>
   {/key}
 {/snippet}
@@ -403,5 +405,24 @@
     display: block;
     width: 100%;
     border: 0;
+  }
+
+  /* The frame takes every touch that lands on it, and the swipe from the
+     screen's left edge to go back is one of them. This strip lies over the
+     frame's left edge, in the same scrolling pane, so that swipe is seen --
+     and a drag up or down on it still scrolls the story. */
+  .edge {
+    display: none;
+  }
+  :global([data-phone]) .frame-wrap {
+    position: relative;
+  }
+  :global([data-phone]) .edge {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 20px;
   }
 </style>

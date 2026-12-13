@@ -2170,6 +2170,56 @@ export function mockRemoteImagesAllowedOnce(messageId: MailMessageId): boolean {
   return oneOffImageGrants.has(messageId)
 }
 
+// Established companies. The real thing asks a model once about each sender
+// domain and keeps the answer; here the "model" recognises these, so a
+// newsletter from one shows its pictures and one from another does not.
+const RECOGNISED_COMPANIES = [
+  'economist.example.com',
+  'amazon.example.com',
+  'nationalrail.example.com',
+  'stripe.example.com',
+]
+/** The companies the mock has already recognised, so Settings has one to show
+ *  and the Economist's newsletters open with their pictures. */
+const companiesKnown = new Set<string>(['economist.example.com'])
+/** Companies the person said no to; nothing brings them back. */
+const companiesRefused = new Set<string>()
+let automaticImages = true
+
+export function mockAutomaticImages(): boolean {
+  return automaticImages
+}
+
+export function mockSetAutomaticImages(on: boolean): void {
+  automaticImages = on
+}
+
+export function mockCompanies(): string[] {
+  return [...companiesKnown].filter((d) => !companiesRefused.has(d)).sort()
+}
+
+/** The person took a company back: a "no" no model replaces. */
+export function mockRefuseCompany(domain: string): void {
+  companiesKnown.delete(domain)
+  companiesRefused.add(domain)
+}
+
+/** The person allowed the whole domain again, which clears their "no". */
+export function mockForgiveCompany(domain: string): void {
+  companiesRefused.delete(domain)
+}
+
+/** Whether the pictures of a message from an established company may load:
+ *  the same answer `vouch_for_sender` gives, judging the sender on the way. */
+export function mockVouchForSender(messageId: MailMessageId): boolean {
+  if (!automaticImages) return false
+  const from = seed.messages.get(messageId)?.from.email ?? ''
+  const domain = from.split('@')[1]?.toLowerCase()
+  if (!domain || companiesRefused.has(domain)) return false
+  if (RECOGNISED_COMPANIES.includes(domain)) companiesKnown.add(domain)
+  return companiesKnown.has(domain)
+}
+
 export type { RemoteImageSettings }
 
 // ── Unsubscribing and re-filing senders ──────────────────────────────

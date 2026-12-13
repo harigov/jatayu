@@ -1174,6 +1174,13 @@ pub trait MailStore: Send + Sync {
 
     fn put_remote_image_settings(&self, settings: &RemoteImageSettings) -> Result<()>;
 
+    /// What a model or the person said about websites and sender domains --
+    /// see [`crate::vouch`]. `VouchBook::default()` (nothing judged yet) when
+    /// nothing has been saved.
+    fn vouch_book(&self) -> Result<crate::vouch::VouchBook>;
+
+    fn put_vouch_book(&self, book: &crate::vouch::VouchBook) -> Result<()>;
+
     // ---- the contact index --------------------------------------------------
 
     /// The whole sealed contact book -- see [`crate::mail::ContactBook`]'s
@@ -1411,6 +1418,12 @@ pub fn op_aad(id: OpId) -> Vec<u8> {
 /// id, because there is exactly one of these per vault.
 pub fn remote_image_settings_aad() -> Vec<u8> {
     b"jatayu.mail_remote_image_settings.v1".to_vec()
+}
+
+/// The one row of [`crate::vouch::VouchBook`], sealed on the same terms
+/// [`remote_image_settings_aad`] is.
+pub fn vouch_book_aad() -> Vec<u8> {
+    b"jatayu.vouch_book.v1".to_vec()
 }
 
 /// The one row of [`crate::mail::MailSorting`], sealed on the same terms

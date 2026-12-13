@@ -396,6 +396,16 @@ pub struct Message {
     /// bump.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsubscribe: Option<super::ListUnsubscribe>,
+    /// Whether the message's own mail server said it passed authentication,
+    /// read from the topmost `Authentication-Results` header when the headers
+    /// arrived: `Some(true)` when the sender's domain was vouched for by DMARC,
+    /// DKIM or SPF, `Some(false)` when the server said it failed, `None` when
+    /// it said nothing or the message arrived before this was kept. Only
+    /// `Some(false)` stops a message's pictures loading by themselves -- see
+    /// `jatayu_mail::authentication`. Additive on the same terms as
+    /// `unsubscribe`, so no schema-version bump.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authenticated: Option<bool>,
 }
 
 // ---- calendar invitations -------------------------------------------------
@@ -1317,7 +1327,7 @@ impl Timestamped for Op {
 /// `newsletter@example.com` on one mailbox trusts the same address on
 /// another, and a second copy of the same list per account would only be
 /// somewhere for the two to quietly disagree.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteImageSettings {
@@ -1329,6 +1339,22 @@ pub struct RemoteImageSettings {
     /// `anyone@example.com` and `anyone@mail.example.com`.
     #[serde(default)]
     pub domains: Vec<String>,
+    /// Whether pictures load without asking for mail from an established
+    /// company, recognised once per domain by a model -- see
+    /// [`crate::vouch`]. On unless the person turns it off, in a vault saved
+    /// before the switch existed as well.
+    #[serde(default = "automatic_on")]
+    pub automatic: bool,
+}
+
+fn automatic_on() -> bool {
+    true
+}
+
+impl Default for RemoteImageSettings {
+    fn default() -> Self {
+        Self { senders: Vec::new(), domains: Vec::new(), automatic: true }
+    }
 }
 
 impl RemoteImageSettings {

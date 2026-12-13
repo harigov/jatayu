@@ -678,17 +678,16 @@ pub(crate) fn confirm_card(
 }
 
 /// The card for a question in words -- a routine's, a project's, or the
-/// assistant reaching out: titled by what it is ([`ask_title`]), as a
-/// yes-or-no card is ("Send this?"), with the message itself whole under the
+/// assistant reaching out: titled by the question it asks ([`put_asked`]), as
+/// a yes-or-no card is ("Send this?"), with the rest of the message under the
 /// title, where it scrolls however long it is; then its choices, one press
 /// each, and a box for an answer of the person's own.
 pub(crate) fn ask_card(id: &str, from: &str, question: &str, choices: &[String]) -> Panel {
-    let mut card =
-        Panel::new(id, Owner::Ask, Kind::Assistant, kicker(from), ask_title(question, choices));
+    let put = put_asked(question, choices);
+    let mut card = Panel::new(id, Owner::Ask, Kind::Assistant, kicker(from), put.title);
     card.tone = Tone::Attention;
-    let message = question.trim();
-    if !message.is_empty() {
-        card.blocks.push(Block::Text { heading: None, text: message.to_string(), folded: false });
+    if !put.context.is_empty() {
+        card.blocks.push(Block::Text { heading: None, text: put.context, folded: false });
     }
     if !choices.is_empty() {
         let choices = choices
@@ -722,17 +721,12 @@ pub(crate) fn ask_card(id: &str, from: &str, question: &str, choices: &[String])
 /// "replying" line with what that tool is doing.
 fn replying_card(draft: &Draft) -> Panel {
     let talk = &draft.talk;
-    let mut card = Panel::new(
-        &talk.card,
-        Owner::Ask,
-        Kind::Assistant,
-        kicker(&talk.from),
-        ask_title(&talk.question, &talk.choices),
-    );
+    let put = put_asked(&talk.question, &talk.choices);
+    let mut card =
+        Panel::new(&talk.card, Owner::Ask, Kind::Assistant, kicker(&talk.from), put.title);
     card.tone = Tone::Working;
-    let message = talk.question.trim();
-    if !message.is_empty() {
-        card.blocks.push(Block::Text { heading: None, text: message.to_string(), folded: false });
+    if !put.context.is_empty() {
+        card.blocks.push(Block::Text { heading: None, text: put.context, folded: false });
     }
     let mut turns =
         vec![Turn { who: Speaker::You, name: None, text: draft.answer.clone(), pending: false }];
@@ -761,17 +755,12 @@ fn replying_card(draft: &Draft) -> Panel {
 /// is still on its way. It stays up to be read, and goes by itself as a
 /// reply that never came would.
 fn failed_card(talk: &Talk, answer: &str, why: &str) -> Panel {
-    let mut card = Panel::new(
-        &talk.card,
-        Owner::Ask,
-        Kind::Assistant,
-        kicker(&talk.from),
-        ask_title(&talk.question, &talk.choices),
-    );
+    let put = put_asked(&talk.question, &talk.choices);
+    let mut card =
+        Panel::new(&talk.card, Owner::Ask, Kind::Assistant, kicker(&talk.from), put.title);
     card.tone = Tone::Trouble;
-    let message = talk.question.trim();
-    if !message.is_empty() {
-        card.blocks.push(Block::Text { heading: None, text: message.to_string(), folded: false });
+    if !put.context.is_empty() {
+        card.blocks.push(Block::Text { heading: None, text: put.context, folded: false });
     }
     let said = {
         let trimmed = why.trim();
@@ -796,20 +785,117 @@ fn reply_expiry() -> Expiry {
     Expiry { after_ms: REPLY_WAIT_MS, action: "expire".into(), remaining_ms: 0, held: false }
 }
 
-/// What a card asking in words is titled: what kind of card it is -- never
-/// the message, which is a chat message and the card's to show whole, under
-/// the title, not cut short in a heading.
-fn ask_title(message: &str, choices: &[String]) -> &'static str {
-    // A question mark that ends a sentence asks; one inside an address does not.
-    let mut chars = message.chars().peekable();
-    let mut asks = false;
-    while let Some(c) = chars.next() {
-        if c == '?' && chars.peek().is_none_or(|next| next.is_whitespace()) {
-            asks = true;
-            break;
+/// How a message to the person is drawn on a card: the question it asks is
+/// the title, and the rest is the context under it. Only how the card draws
+/// it; the message itself is kept whole wherever it is stored, spoken or sent.
+#[derive(Debug, PartialEq, Eq)]
+struct Asked {
+    title: String,
+    context: String,
+}
+
+/// Words that end in a full stop without ending a sentence. Not "no", which
+/// is far more often the whole answer than a number.
+const ABBREVIATIONS: [&str; 13] =
+    ["etc", "vs", "mr", "mrs", "ms", "dr", "st", "approx", "inc", "ltd", "co", "cf", "fig"];
+
+/// The longest question drawn as a title. One longer is a paragraph, and a
+/// heading would cut it short just where it asks.
+const LONGEST_TITLE: usize = 160;
+
+/// Marks of emphasis that can stand between a sentence's end and the space
+/// after it: `**Book it?**`.
+const EMPHASIS: [char; 2] = ['*', '_'];
+
+/// Whether the character at `at` (a byte index of `.`, `!` or `?`) ends a
+/// sentence: it is followed by a space or the end, and a full stop is not
+/// the end of an abbreviation, a single letter, or a list's number ("3. Pick
+/// one"). A question mark inside quotes or brackets is somebody else's
+/// question, or an aside, and ends nothing.
+fn ends_sentence(text: &str, at: usize) -> bool {
+    let after = text[at + 1..].trim_start_matches(EMPHASIS);
+    if !after.is_empty() && !after.starts_with(char::is_whitespace) {
+        return false;
+    }
+    if &text[at..=at] != "." {
+        return true;
+    }
+    let word: String = text[..at]
+        .chars()
+        .rev()
+        .take_while(|c| c.is_alphanumeric() || *c == '.')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let lower = word.to_lowercase();
+    let single = word.chars().count() == 1 && word.chars().all(char::is_alphabetic);
+    let begins_line =
+        text[..at - word.len()].rsplit('\n').next().is_none_or(|l| l.trim().is_empty());
+    let number = !word.is_empty() && word.chars().all(|c| c.is_ascii_digit()) && begins_line;
+    !(single || number || ABBREVIATIONS.contains(&lower.as_str()) || lower.contains('.'))
+}
+
+/// The question a message asks, and what is left of the message around it.
+/// The question is the last sentence ending in a question mark (one inside an
+/// address does not end a sentence); it is that sentence alone, on its line.
+/// A message that asks nothing has no question, and one whose question is too
+/// long for a heading, or holds a link a heading could not open, keeps it
+/// where it is: the whole of the message is then the context.
+fn put_asked(message: &str, choices: &[String]) -> Asked {
+    let message = message.trim();
+    let mut found: Option<usize> = None;
+    for (at, c) in message.char_indices() {
+        if c == '?' && ends_sentence(message, at) {
+            found = Some(at);
         }
     }
-    if !choices.is_empty() || asks { "A question for you" } else { "A message for you" }
+    let whole = |title: &str| Asked { title: title.into(), context: message.to_string() };
+    let Some(end) = found else {
+        return whole(if choices.is_empty() { "A message for you" } else { "A question for you" });
+    };
+    // Back to where the sentence starts: after the line's start or the last
+    // sentence's end.
+    let mut start = 0;
+    for (at, c) in message[..end].char_indices() {
+        if c == '\n' {
+            start = at + 1;
+        } else if matches!(c, '.' | '!' | '?') && ends_sentence(message, at) {
+            // The marks closing that sentence's emphasis are its own.
+            let rest = &message[at + 1..];
+            start = at + 1 + (rest.len() - rest.trim_start_matches(EMPHASIS).len());
+        }
+    }
+    let before = &message[..start];
+    let after = message[end + 1..].trim_start_matches(EMPHASIS);
+    let raw = &message[start..=end];
+    if raw.contains("](") || raw.trim().chars().count() > LONGEST_TITLE {
+        return whole("A question for you");
+    }
+    let plain = raw.replace("**", "").replace("__", "").replace('`', "");
+    let plain = plain
+        .trim()
+        .trim_start_matches(|c: char| matches!(c, '-' | '*' | '+' | '>' | '#') || c.is_whitespace())
+        .trim()
+        .to_string();
+    let apart = |s: &str| s.trim().is_empty();
+    // Bold that ran on into the question ends where the question is taken out.
+    let bold = if before.matches("**").count() % 2 == 1 { "**" } else { "" };
+    let line = before.ends_with('\n') || after.trim_start_matches([' ', '\t']).starts_with('\n');
+    let context = match (apart(before), apart(after)) {
+        (true, true) => String::new(),
+        (false, true) => format!("{}{bold}", before.trim()),
+        (true, false) => after.trim().to_string(),
+        (false, false) => {
+            format!(
+                "{}{bold}{}{}",
+                before.trim_end(),
+                if line { "\n" } else { " " },
+                after.trim_start()
+            )
+        }
+    };
+    Asked { title: plain, context }
 }
 
 // ---- a window's questions ------------------------------------------------------
@@ -1013,16 +1099,11 @@ mod tests {
     fn a_question_in_words_has_its_choices_a_box_and_a_way_out() {
         let choices = vec!["The red one".to_string(), "The blue one".to_string()];
         let card = ask_card("ask:q2", "Project", " Which hotel? ", &choices);
-        assert_eq!(card.title, "A question for you");
+        assert_eq!(card.title, "Which hotel?", "the question is the title");
         assert_eq!(card.kicker, "Project asks");
         assert_eq!(card.tone, Tone::Attention);
         match &card.blocks[..] {
-            [
-                Block::Text { heading: None, text, folded: false },
-                Block::Choices { prompt: None, choices },
-                Block::Input(input),
-            ] => {
-                assert_eq!(text, "Which hotel?", "the message, whole, under the title");
+            [Block::Choices { prompt: None, choices }, Block::Input(input)] => {
                 assert_eq!(ids(choices), ["choice:0", "choice:1"]);
                 assert_eq!(choices[1].label, "The blue one");
                 assert_eq!(input.id, "answer");
@@ -1036,20 +1117,29 @@ mod tests {
 
         // An open question: the message and the box.
         let card = ask_card("ask:q3", "Project", "Which day?", &[]);
-        assert!(matches!(&card.blocks[..], [Block::Text { .. }, Block::Input(_)]));
+        assert_eq!(card.title, "Which day?");
+        assert!(matches!(&card.blocks[..], [Block::Input(_)]), "nothing left to say: no text");
+    }
+
+    fn put(message: &str) -> (String, String) {
+        let asked = put_asked(message, &[]);
+        (asked.title, asked.context)
     }
 
     #[test]
-    fn a_message_is_never_the_title_however_short_or_long() {
+    fn the_question_is_the_title_and_the_rest_is_the_context() {
         let message = "Morning! Your 2pm with Jake now overlaps the gym block you keep on \
                        Tuesdays.\n\nWant me to move the gym to 6?";
         let card = ask_card("ask:q4", "Alma", message, &[]);
-        assert_eq!(card.title, "A question for you");
+        assert_eq!(card.title, "Want me to move the gym to 6?");
         match &card.blocks[..] {
             [Block::Text { heading: None, text, folded: false }, Block::Input(_)] => {
-                assert_eq!(text, message, "whole, paragraphs and all");
+                assert_eq!(
+                    text,
+                    "Morning! Your 2pm with Jake now overlaps the gym block you keep on Tuesdays."
+                );
             }
-            other => panic!("not the message and a box: {other:?}"),
+            other => panic!("not the context and a box: {other:?}"),
         }
         // Something said, with nothing asked: a message -- an address with a
         // query in it is not a question.
@@ -1057,11 +1147,94 @@ mod tests {
         assert_eq!(said.title, "A message for you");
         let link = ask_card("ask:q7", "Alma", "It is ready: https://example.com/r?id=4", &[]);
         assert_eq!(link.title, "A message for you");
-        let mid = ask_card("ask:q8", "Alma", "Should I book it? It is $40.", &[]);
-        assert_eq!(mid.title, "A question for you");
         // Choices are a question whatever the words.
         let picked = ask_card("ask:q6", "Alma", "Lunch options.", &["Thai".to_string()]);
         assert_eq!(picked.title, "A question for you");
+        assert!(matches!(&picked.blocks[0], Block::Text { text, .. } if text == "Lunch options."));
+    }
+
+    #[test]
+    fn the_last_sentence_asking_is_the_question() {
+        assert_eq!(put("Book it?"), ("Book it?".into(), String::new()));
+        assert_eq!(
+            put("Is it free? Or is it $40? Tell me."),
+            ("Or is it $40?".into(), "Is it free? Tell me.".into())
+        );
+        assert_eq!(
+            put("Should I book it? It is $40."),
+            ("Should I book it?".into(), "It is $40.".into())
+        );
+        assert_eq!(
+            put("It rains.\nShould I book it?\nIt is $40."),
+            ("Should I book it?".into(), "It rains.\nIt is $40.".into())
+        );
+    }
+
+    #[test]
+    fn markdown_around_a_question_is_not_in_the_title() {
+        assert_eq!(
+            put("Facts.\n\n**Book 10:00 tickets for three?**"),
+            ("Book 10:00 tickets for three?".into(), "Facts.".into())
+        );
+        assert_eq!(
+            put("**Take the museum.** Book it for 10?"),
+            ("Book it for 10?".into(), "**Take the museum.**".into()),
+            "the last sentence keeps its own marks"
+        );
+        assert_eq!(
+            put("**Take the museum. Book it for 10?**"),
+            ("Book it for 10?".into(), "**Take the museum.**".into())
+        );
+        assert_eq!(put("- Move the gym to `6`?"), ("Move the gym to 6?".into(), String::new()));
+    }
+
+    #[test]
+    fn a_question_mark_in_an_address_or_after_an_abbreviation_is_not_split_wrongly() {
+        assert_eq!(
+            put("Details: https://example.com/r?id=4 and more."),
+            ("A message for you".into(), "Details: https://example.com/r?id=4 and more.".into())
+        );
+        assert_eq!(
+            put("It is $40. The answer was no. Should I book the 10?"),
+            ("Should I book the 10?".into(), "It is $40. The answer was no.".into()),
+            "a number or a \"no\" does end a sentence"
+        );
+        assert_eq!(
+            put("It is open e.g. on Sundays. Do you want e.g. the museum?"),
+            ("Do you want e.g. the museum?".into(), "It is open e.g. on Sundays.".into())
+        );
+        assert_eq!(
+            put("Open from 9 a.m. Shall I go?"),
+            ("Open from 9 a.m. Shall I go?".into(), String::new()),
+            "an abbreviation's full stop does not end a sentence"
+        );
+    }
+
+    #[test]
+    fn a_question_that_is_not_the_assistants_or_will_not_fit_stays_where_it_is() {
+        // Somebody else's, quoted.
+        let quoted = "Sam wrote \"Are you coming?\" and wants to know by noon.";
+        assert_eq!(put(quoted), ("A message for you".into(), quoted.into()));
+        // A heading cannot open a link.
+        let linked = "Shall I book [the museum](https://example.com/a)?";
+        assert_eq!(put(linked), ("A question for you".into(), linked.into()));
+        // Nor hold a paragraph.
+        let long = format!("Should I book it{}?", ", or wait and see how the day goes".repeat(6));
+        assert_eq!(put(&long), ("A question for you".into(), long.clone()));
+    }
+
+    #[test]
+    fn a_long_message_keeps_every_word_between_title_and_context() {
+        let message = "The Oceanarium is the pick: indoor, \u{20ac}25 each.\n\
+                       Day: aquarium 10:00\u{2013}12:00 \u{b7} bike 12:45 \u{b7} calls 14:00.\n\
+                       Book 10:00 tickets for three?";
+        let (title, context) = put(message);
+        assert_eq!(title, "Book 10:00 tickets for three?");
+        assert_eq!(
+            context,
+            "The Oceanarium is the pick: indoor, \u{20ac}25 each.\n\
+             Day: aquarium 10:00\u{2013}12:00 \u{b7} bike 12:45 \u{b7} calls 14:00."
+        );
     }
 
     #[test]
@@ -1204,16 +1377,14 @@ mod tests {
         assert_eq!(card.id, "ask:c1", "the same card, drawn again");
         assert_eq!(card.owner, Owner::Ask);
         assert_eq!(card.kicker, "Jatayu asks");
-        assert_eq!(card.title, "A question for you", "titled as it was asked");
+        assert_eq!(card.title, "How did the run go?", "titled as it was asked");
         assert_eq!(card.tone, Tone::Working, "the assistant's turn, not the person's");
         assert!(card.actions.is_empty(), "nothing to press but the close");
         match &card.blocks[..] {
             [
-                Block::Text { text, .. },
                 Block::Conversation { turns },
                 Block::Activity { mode: Mode::Thinking, label: Some(label), .. },
             ] => {
-                assert_eq!(text, "How did the run go?");
                 assert_eq!(turns.len(), 1);
                 assert_eq!(turns[0].who, Speaker::You);
                 assert_eq!(turns[0].text, "Slow, but done");
@@ -1230,7 +1401,7 @@ mod tests {
     fn a_reply_on_its_way_is_drawn_and_a_failure_is_said() {
         let card = replying_card(&draft("**Three things:**", Some("search_mail")));
         match &card.blocks[..] {
-            [Block::Text { .. }, Block::Conversation { turns }, Block::Activity { label, .. }] => {
+            [Block::Conversation { turns }, Block::Activity { label, .. }] => {
                 assert_eq!(turns.len(), 2);
                 assert_eq!(turns[1].who, Speaker::Assistant);
                 assert_eq!(turns[1].text, "**Three things:**");
@@ -1247,7 +1418,7 @@ mod tests {
         assert!(talks.answered("thread-1", "ask:c1"));
         let shown = talks.remember(talk(), "Slow, but done".into()).unwrap();
         match &shown.blocks[..] {
-            [_, Block::Conversation { turns }, _] => assert_eq!(turns[1].text, "On it."),
+            [Block::Conversation { turns }, _] => assert_eq!(turns[1].text, "On it."),
             other => panic!("the early reply was dropped: {other:?}"),
         }
 
@@ -1255,7 +1426,7 @@ mod tests {
         let failed = talks.fail("ask:c1", "The model did not answer.").unwrap();
         assert_eq!(failed.tone, Tone::Trouble);
         match &failed.blocks[..] {
-            [_, Block::Conversation { turns }] => {
+            [Block::Conversation { turns }] => {
                 assert_eq!(turns[1].text, "The model did not answer.");
                 assert!(!turns[1].pending);
             }

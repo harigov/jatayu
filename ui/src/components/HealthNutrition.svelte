@@ -17,6 +17,7 @@
   // the numbers shown are worked out from them, never kept twice.
 
   import { HEALTH_RANGES, health } from '../lib/health.svelte'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { durationText, slotName, sumNutrients } from '../lib/health'
   import { dateFormat, friendlyDate } from '../lib/format'
   import { addDays, isoDate, startOfDay, todayIso } from '../lib/time'
@@ -32,6 +33,7 @@
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { RANGE_LABELS, dayName } from '../lib/healthbar'
+  import Figure from './Figure.svelte'
   import HealthBars from './HealthBars.svelte'
   import HealthLine from './HealthLine.svelte'
   import HealthMealEditor from './HealthMealEditor.svelte'
@@ -199,7 +201,11 @@
   }
 </script>
 
-<div class="nutrition scroll" bind:this={scroller}>
+<div
+  class="nutrition scroll"
+  bind:this={scroller}
+  use:pullToRefresh={{ refresh: () => health.refreshNow() }}
+>
   <div class="page">
     <!-- The day, and the way to add to it -->
     {#if !phone.on}
@@ -253,7 +259,7 @@
           {:else}
             <div class="plain">
               <span class="plain-name">{m.label}</span>
-              <span class="plain-value">{health.display(m.metric, m.value)}</span>
+              <span class="plain-value"><Figure runs={health.figure(m.metric, m.value)} /></span>
               <span class="plain-note">No target set</span>
             </div>
           {/if}
@@ -638,7 +644,7 @@
   }
   .plain-note {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .quiet,
@@ -650,7 +656,7 @@
   }
   .foot {
     font-size: var(--text-xs);
-    color: var(--fg-faint);
+    color: var(--fg-subtle);
   }
 
   .link {

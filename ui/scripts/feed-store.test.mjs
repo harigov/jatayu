@@ -51,7 +51,15 @@ globalThis.open = (url) => {
 }
 
 const {
-  modules: [feedModule, stateModule, apiModule, notifyModule, rulesModule, unsubscribeModule],
+  modules: [
+    feedModule,
+    stateModule,
+    apiModule,
+    notifyModule,
+    rulesModule,
+    unsubscribeModule,
+    upnextModule,
+  ],
   close,
 } = await load(
   [
@@ -61,6 +69,7 @@ const {
     '/src/lib/notify.svelte.ts',
     '/src/lib/feed.ts',
     '/src/lib/unsubscribe.ts',
+    '/src/lib/upnext.svelte.ts',
   ],
   { svelte: true },
 )
@@ -426,6 +435,27 @@ assert.equal(feed.stories.find((s) => s.id === 'st-2').saved, true)
 assert.equal((await api.story('st-2')).saved, true, 'saving reaches the vault')
 await feed.toggleSaved('st-2')
 assert.equal((await api.story('st-2')).saved, false)
+
+// Recommended keeps copies of its own, of stories the list may not hold: a
+// swipe on one has to find it, and the row has to show what came of it.
+{
+  const { upnext } = upnextModule
+  await upnext.loadRecommended()
+  const listed = feed.stories
+  feed.stories = []
+  const { story } = upnext.recommended.find((r) => !r.story.read)
+  await feed.toggleRead(story.id)
+  assert.equal(upnext.recommendedStory(story.id).read, true, 'the row says read')
+  assert.equal((await api.story(story.id)).read, true, 'and so does the vault')
+  await feed.toggleRead(story.id)
+  assert.equal((await api.story(story.id)).read, false, 'and a second swipe undoes it')
+  const was = upnext.recommendedStory(story.id).saved
+  await feed.toggleSaved(story.id)
+  assert.equal(upnext.recommendedStory(story.id).saved, !was)
+  assert.equal((await api.story(story.id)).saved, !was)
+  await feed.toggleSaved(story.id)
+  feed.stories = listed
+}
 
 // ── mark all read, and the way back ──────────────────────────────────
 

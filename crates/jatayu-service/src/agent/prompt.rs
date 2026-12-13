@@ -1707,7 +1707,12 @@ pub(super) fn unattended_context(reach: &Reach) -> String {
              anything that deletes or sends will be put to them for approval before it \
              runs. Ask little and ask plainly: a question nobody answers within half an \
              hour comes back empty, and then you pick the sensible reading, carry on and \
-             say in your reply what you assumed. ",
+             say in your reply what you assumed. A question shows as a card or a \
+             notification, read at a glance: the decision in one short question, last, on a \
+             line of its own; before it at most three short lines, only the facts that bear \
+             on the choice, your recommendation first; options and times as a bulleted \
+             list; never an account of what you considered; give choices when the answer \
+             is one of a few. ",
         );
     } else {
         text.push_str(

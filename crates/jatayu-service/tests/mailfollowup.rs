@@ -533,6 +533,7 @@ fn mail(
         },
         gmail: None,
         unsubscribe: None,
+        authenticated: None,
     }
 }
 

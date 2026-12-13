@@ -45,6 +45,7 @@ pub(super) fn message(from: &str, to: &[&str], subject: &str, snippet: &str) -> 
         },
         gmail: None,
         unsubscribe: None,
+        authenticated: None,
     }
 }
 

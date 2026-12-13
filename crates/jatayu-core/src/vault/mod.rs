@@ -334,6 +334,9 @@ struct EditLocks {
     assistant_book: Mutex<()>,
     /// The person's half of the notices row -- see `Vault::update_notice_settings`.
     notice_settings: Mutex<()>,
+    /// What models said about websites and sender domains -- see
+    /// `Vault::update_vouch_book`.
+    vouch_book: Mutex<()>,
 }
 
 impl Vault {

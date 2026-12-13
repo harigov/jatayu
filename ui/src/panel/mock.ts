@@ -6,7 +6,7 @@
 // any of meeting, countdown, invite, mail, recording, listening (a recording
 // with nothing written yet), continuing (one taken for a rejoin), stopped
 // (the card a stop by hand leaves), notes, ask, question, reach (the assistant
-// reaching out with a message too long for a title), long (a title cut
+// reaching out with a long message), museum (the same, with a plan on one line), long (a title cut
 // short), talk, thinking,
 // speaking, confirm, typing, failed, done and busy -- and
 // `?theme=` is read by `main.ts`. With no `?cards=`, a meeting, a message, a
@@ -456,11 +456,10 @@ const SAMPLES: Record<string, () => Panel> = {
     kind: 'assistant',
     tone: 'attention',
     kicker: 'Trip planning asks',
-    title: 'A question for you',
+    title: 'Which train should I book to Leeds?',
     meter: false,
     busy: false,
     blocks: [
-      { type: 'text', folded: false, text: 'Which train should I book to Leeds?' },
       {
         type: 'choices',
         prompt: 'Each gets you there before your 11:00 with Northwind.',
@@ -540,7 +539,7 @@ const SAMPLES: Record<string, () => Panel> = {
     kind: 'assistant',
     tone: 'attention',
     kicker: `${NAME} asks`,
-    title: 'A question for you',
+    title: 'Want me to move the gym to 6?',
     meter: false,
     busy: false,
     blocks: [
@@ -551,7 +550,43 @@ const SAMPLES: Record<string, () => Panel> = {
           'Morning! Two things before your 10:00. Your 2pm with Jake now overlaps the gym block you keep on Tuesdays, and the ' +
           'dentist moved to 4, so the afternoon is tight. I can move the gym to 6, or skip ' +
           'it today and add a walk after lunch instead.\n\nAlso, Petra asked for the Q3 ' +
-          'numbers by Friday; the draft is in your Files. Want me to move the gym to 6?',
+          'numbers by Friday; the draft is in your Files.',
+      },
+      {
+        type: 'input',
+        id: 'answer',
+        placeholder: 'Type an answer…',
+        submit: 'Answer',
+        multiline: false,
+        busy: false,
+      },
+    ],
+    actions: [act('skip', 'Skip', { icon: 'x' })],
+  }),
+
+  // A long message from the assistant: the question lifted out as the title,
+  // the lines before it as context, a plan on one line drawn as a list.
+  museum: () => ({
+    id: 'ask:mock:museum',
+    owner: 'ask',
+    kind: 'assistant',
+    tone: 'attention',
+    kicker: `${NAME} asks`,
+    title: 'Book 10:00 tickets for three?',
+    meter: false,
+    busy: false,
+    blocks: [
+      {
+        type: 'text',
+        folded: false,
+        text:
+          'The Oceanarium in Lisbon is the pick: indoor (it’s 9°C now, 14 by midday), 25 min away, ' +
+          'open 10:00–19:00 Sunday, €25 each — €75 for three. Teo’s age is exactly right for it. ' +
+          'Your Alfama membership won’t make it free; the pass excludes aquariums.\n' +
+          'To fit it, two things go: the 11:00 walk and the Belém tour at 15:00. The tour’s evening ' +
+          'lights are the same paid ones you just skipped, and dropping it stops the cooking ' +
+          'colliding anyway.\n' +
+          'Day: aquarium 10:00–12:00 · bike 12:45 · filing 14:00 · calls 14:30 · cook 15:45 · concert 18:00.',
       },
       {
         type: 'input',

@@ -398,6 +398,11 @@ async function main() {
                 mkdirSync(dir, { recursive: true })
                 await page.screenshot({ path: join(dir, `${app}--${scenario.name}.png`) })
                 found = await page.evaluate(inspect)
+                // Caught half way through a drag, where being cut off by the
+                // edge of the screen is the point: only looked at.
+                if (scenario.moving) {
+                  Object.assign(found, { overflow: [], underBar: [], small: [], covered: [] })
+                }
               } catch (e) {
                 failure = String(e.message ?? e).split('\n')[0]
                 const dir = join(out, engineName, size.label)

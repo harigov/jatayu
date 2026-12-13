@@ -724,6 +724,34 @@
       ]
     },
     {
+      "command": "set_automatic_remote_images",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "set_automatic_remote_images",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "vouch_for_sender",
+      "events": []
+    },
+    {
       "command": "recategorize_mail",
       "events": []
     },

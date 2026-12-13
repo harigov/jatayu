@@ -17,6 +17,7 @@
   // meetings each take half the column and an unrelated one later in the day
   // is untouched.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { calendar, DEFAULT_BLOCK_MINUTES, type Slot } from '../lib/calendar.svelte'
   import { dateFormat, formatMinutes, hourLabel, timeOfDay } from '../lib/format'
   import { menu } from '../lib/menu.svelte'
@@ -731,7 +732,11 @@
   </div>
 
   <!-- The grid proper. -->
-  <div class="body scroll" bind:this={body}>
+  <div
+    class="body scroll"
+    bind:this={body}
+    use:pullToRefresh={{ refresh: () => calendar.syncAll(), disabled: drag !== null }}
+  >
     <div class="canvas">
       <div class="gutter">
         {#each hours as h (h)}

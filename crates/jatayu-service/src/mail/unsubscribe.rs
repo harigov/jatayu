@@ -970,6 +970,7 @@ List-Unsubscribe: <https://evil.example/u>\r\n";
             gmail: None,
             invite: None,
             unsubscribe: header,
+            authenticated: None,
         }
     }
 

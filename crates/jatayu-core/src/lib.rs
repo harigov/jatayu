@@ -150,6 +150,7 @@ pub mod trash;
 pub mod urlenc;
 pub mod usage;
 pub mod vault;
+pub mod vouch;
 pub mod weather;
 pub mod websearch;
 pub mod writing;

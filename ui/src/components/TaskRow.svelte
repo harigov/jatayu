@@ -24,15 +24,18 @@
   // offers two, and drawing it this way means the third costs nothing if it
   // is ever wanted.
 
-  import { todo, type TaskNode } from '../lib/todo.svelte'
+  import { todo, statusesFor, type TaskNode } from '../lib/todo.svelte'
   import { phone } from '../lib/phone.svelte'
   import { friendlyDate, formatClock, formatMinutes } from '../lib/format'
   import { menu } from '../lib/menu.svelte'
   import { PRIORITY_LABELS, deadlineTitle, deadlineTone } from '../lib/labels'
   import { taskMenu } from '../lib/menus'
   import { lateLabel, nextReminder, reminderLabel, zoneAt } from '../lib/tasklist'
+  import { addDays, todayIso } from '../lib/time'
+  import type { SwipeAction } from '../lib/swipe'
   import { tick } from 'svelte'
   import Icon from './Icon.svelte'
+  import SwipeRow from './SwipeRow.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import ProgressPie from './ProgressPie.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
@@ -69,6 +72,88 @@
   const project = $derived(todo.projectOf(task.projectId))
   /** The project badge is noise inside a project and orientation outside it. */
   const showProject = $derived(project !== null && todo.scope.kind !== 'project')
+
+  /** When it is due, as a phone says it: nothing the section's heading has
+   *  already said, so a task due today with no time in Today has no date. */
+  const dueText = $derived.by(() => {
+    if (!task.dueDate) return ''
+    const time = task.dueTime ? formatClock(task.dueTime) : ''
+    if (section === 'today' && task.dueDate === todayIso()) return time
+    return `${friendlyDate(task.dueDate)}${time ? ` ${time}` : ''}`
+  })
+  /** The same, said in full to a screen reader and on hover. */
+  const dueName = $derived(
+    task.dueDate
+      ? `Due ${friendlyDate(task.dueDate)}${task.dueTime ? ` ${formatClock(task.dueTime)}` : ''}${
+          late > 0 ? `, ${lateLabel(late)}` : ''
+        }`
+      : '',
+  )
+  const phoneState = $derived(
+    task.status === 'doing' ? 'Doing' : task.status === 'blocked' ? 'Blocked' : '',
+  )
+  /** A phone's one line under the title: whether there is anything for it. */
+  const hasLine = $derived(
+    !!dueText ||
+      showProject ||
+      !!phoneState ||
+      assistants ||
+      raiseWith.length > 0 ||
+      !!reminder ||
+      fixed ||
+      task.tags.length > 0,
+  )
+  const priorityName = $derived(
+    task.priority === 'urgent' || task.priority === 'high'
+      ? `${PRIORITY_LABELS[task.priority]} priority`
+      : '',
+  )
+  const tickName = $derived(
+    `${task.status === 'done' ? 'Mark as not done' : 'Mark as done'}${
+      phone.on && priorityName ? `, ${priorityName}` : ''
+    }`,
+  )
+
+  /** Swiping right: done, or not done again. It leaves the list when the
+   *  list's filter would not show it as it now is. */
+  function toRight(): SwipeAction[] {
+    const done = task.status === 'done'
+    const shown = statusesFor(todo.statusFilter)
+    const next = done ? 'todo' : 'done'
+    return [
+      {
+        label: done ? 'Not done' : 'Done',
+        icon: done ? 'circle' : 'check',
+        color: 'var(--success)',
+        goes: shown.length > 0 && !shown.includes(next),
+        run: () => todo.toggleDone(task.id),
+      },
+    ]
+  }
+
+  /** Swiping left: Tomorrow for a task due today, Today for anything else
+   *  (late, later, or with no date), and further for the date picker. A
+   *  deadline nobody can move offers neither. */
+  function toLeft(): SwipeAction[] {
+    if (fixed) return []
+    const today = todayIso()
+    const toToday = task.dueDate !== today
+    const day = toToday ? today : addDays(today, 1)
+    return [
+      {
+        label: toToday ? 'Today' : 'Tomorrow',
+        icon: 'calendar',
+        color: 'var(--warning)',
+        run: () => todo.patch(task.id, { dueDate: day, dueTime: task.dueTime }),
+      },
+      {
+        label: 'Schedule…',
+        icon: 'calendar',
+        color: 'var(--info)',
+        run: () => (todo.wantsDue = task.id),
+      },
+    ]
+  }
 
   let adding = $state(false)
   let confirming = $state(false)
@@ -166,211 +251,290 @@
   }
 </script>
 
-<div class="wrap" style="--depth: {depth}">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="row list-row"
-    class:sel={todo.selectedTask === task.id}
-    class:done={task.status === 'done'}
-    class:cancelled={task.status === 'cancelled'}
-    class:lifted={drag.id === task.id}
-    class:drop-before={over === 'before'}
-    class:drop-after={over === 'after'}
-    class:drop-into={over === 'into'}
-    data-row={task.id}
-    draggable={!renaming && !phone.on}
-    ondragstart={(e) => {
-      drag.id = task.id
-      if (!e.dataTransfer) return
-      e.dataTransfer.effectAllowed = 'move'
-      // Some payload is required or Firefox refuses to start the drag at all.
-      e.dataTransfer.setData('text/plain', task.id)
-    }}
-    ondragend={() => {
-      drag.id = null
-      drag.over = null
-    }}
-    ondragover={onDragOver}
-    ondragleave={(e) => {
-      if (over && !e.currentTarget.contains(e.relatedTarget as Node)) drag.over = null
-    }}
-    ondrop={onDrop}
-    oncontextmenu={openMenu}
-  >
-    <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
-
-    <button
-      class="tick"
-      class:on={task.status === 'done'}
-      title={task.status === 'done' ? 'Mark as not done' : 'Mark as done'}
-      aria-label={task.status === 'done' ? 'Mark as not done' : 'Mark as done'}
-      onclick={() => todo.toggleDone(task.id)}
+<div class="wrap" class:sub={depth > 0} style="--depth: {depth}">
+  <SwipeRow {toRight} {toLeft} disabled={renaming}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="row list-row"
+      class:sel={todo.selectedTask === task.id}
+      class:done={task.status === 'done'}
+      class:cancelled={task.status === 'cancelled'}
+      class:lifted={drag.id === task.id}
+      class:drop-before={over === 'before'}
+      class:drop-after={over === 'after'}
+      class:drop-into={over === 'into'}
+      data-row={task.id}
+      draggable={!renaming && !phone.on}
+      ondragstart={(e) => {
+        drag.id = task.id
+        if (!e.dataTransfer) return
+        e.dataTransfer.effectAllowed = 'move'
+        // Some payload is required or Firefox refuses to start the drag at all.
+        e.dataTransfer.setData('text/plain', task.id)
+      }}
+      ondragend={() => {
+        drag.id = null
+        drag.over = null
+      }}
+      ondragover={onDragOver}
+      ondragleave={(e) => {
+        if (over && !e.currentTarget.contains(e.relatedTarget as Node)) drag.over = null
+      }}
+      ondrop={onDrop}
+      oncontextmenu={openMenu}
     >
-      <Icon name={task.status === 'done' ? 'check' : 'circle'} size={17} weight={1.6} />
-    </button>
+      <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
 
-    {#if renaming}
-      <div class="body">
-        <input
-          bind:this={field}
-          class="rename"
-          value={task.title}
-          aria-label="Task title"
-          onkeydown={onRenameKey}
-          onblur={() => finishRename(true)}
-        />
-      </div>
-    {:else}
       <button
-        bind:this={body}
-        class="body"
-        data-rowfocus
-        onclick={() => todo.open(todo.selectedTask === task.id ? null : task.id)}
+        class="tick"
+        class:on={task.status === 'done'}
+        class:p-high={phone.on && task.priority === 'high'}
+        class:p-urgent={phone.on && task.priority === 'urgent'}
+        title={tickName}
+        aria-label={tickName}
+        onclick={() => todo.toggleDone(task.id)}
       >
-        <span class="title">
-          {#if task.priority === 'urgent' || task.priority === 'high'}
-            <span class="flag p-{task.priority}" title="{PRIORITY_LABELS[task.priority]} priority">
-              <Icon name="flag" size={12} weight={1.7} />
-            </span>
-          {/if}
-          <span class="titletext">{task.title}</span>
-          {#if filingAsks}
-            <span class="ask" title="Filing has a suggestion"
-              ><Icon name="sparkle" size={11} weight={1.7} /></span
-            >
-          {/if}
-        </span>
+        <!-- A phone shows priority as the ring's colour and weight, where a
+           desktop has the flag before the title. -->
+        <Icon
+          name={task.status === 'done' ? 'check' : 'circle'}
+          size={17}
+          weight={phone.on && priorityName && task.status !== 'done' ? 2.4 : 1.6}
+        />
+      </button>
 
-        {#if task.dueDate || task.estimateMinutes || task.tags.length || showProject || task.status === 'blocked' || task.status === 'doing' || reminder || assistants || raiseWith.length}
-          <span class="meta">
-            {#if showProject && project}
-              <!-- Not a button: it sits inside the row's own button, and
+      {#if renaming}
+        <div class="body">
+          <input
+            bind:this={field}
+            class="rename"
+            value={task.title}
+            aria-label="Task title"
+            onkeydown={onRenameKey}
+            onblur={() => finishRename(true)}
+          />
+        </div>
+      {:else}
+        <button
+          bind:this={body}
+          class="body"
+          data-rowfocus
+          onclick={() => todo.open(todo.selectedTask === task.id ? null : task.id)}
+        >
+          <span class="title">
+            {#if !phone.on && (task.priority === 'urgent' || task.priority === 'high')}
+              <span
+                class="flag p-{task.priority}"
+                title="{PRIORITY_LABELS[task.priority]} priority"
+              >
+                <Icon name="flag" size={12} weight={1.7} />
+              </span>
+            {/if}
+            <span class="titletext">{task.title}</span>
+            {#if filingAsks}
+              <span class="ask" title="Filing has a suggestion"
+                ><Icon name="sparkle" size={11} weight={1.7} /></span
+              >
+            {/if}
+          </span>
+
+          {#if phone.on}
+            {#if hasLine}
+              <!-- One quiet line, as plain text. Only a late date is coloured:
+                 it is the thing to look at. The tail is what is cut. -->
+              <span class="line">
+                {#if dueText}
+                  <span
+                    class="part due"
+                    class:late={overdue}
+                    class:warn={tone === 'warning'}
+                    class:urgent={tone === 'danger'}
+                    title={dueName}
+                  >
+                    {dueText}<span class="sr-only">{late > 0 ? `, ${lateLabel(late)}` : ''}</span>
+                  </span>
+                {/if}
+                {#if showProject && project}
+                  <span class="part project" style="--dot: {project.color}">
+                    <span class="dot"></span><span class="cut">{project.name}</span>
+                  </span>
+                {/if}
+                {#if phoneState}
+                  <span class="part state {phoneState.toLowerCase()}">{phoneState}</span>
+                {/if}
+                {#if assistants || raiseWith.length > 0 || reminder || fixed}
+                  <span class="part marks">
+                    {#if assistants}
+                      <span role="img" aria-label="The assistant does this one itself">
+                        <Icon name="sparkle" size={12} weight={1.7} />
+                      </span>
+                    {/if}
+                    {#if raiseWith.length > 0}
+                      {@const who = raiseWith.map((p) => p.name).join(', ')}
+                      <span role="img" aria-label="To raise with {who} at your next meeting">
+                        <Icon name="people" size={12} weight={1.7} />
+                      </span>
+                    {/if}
+                    {#if reminder && task.remindAt}
+                      <span
+                        role="img"
+                        aria-label="{assistants
+                          ? 'The assistant starts on it'
+                          : 'Reminder'} {reminderLabel(task.remindAt)}"
+                      >
+                        <Icon name="bell" size={12} weight={1.7} />
+                      </span>
+                    {/if}
+                    {#if fixed}
+                      <span role="img" aria-label={deadlineTitle(task)}>
+                        <Icon name="hourglass" size={12} weight={1.7} />
+                      </span>
+                    {/if}
+                  </span>
+                {/if}
+                {#if task.tags.length > 0}
+                  <span class="part tags cut">
+                    #{task.tags[0]}{task.tags.length > 1 ? ` +${task.tags.length - 1}` : ''}
+                  </span>
+                {/if}
+              </span>
+            {/if}
+          {:else if task.dueDate || task.estimateMinutes || task.tags.length || showProject || task.status === 'blocked' || task.status === 'doing' || reminder || assistants || raiseWith.length}
+            <span class="meta">
+              {#if showProject && project}
+                <!-- Not a button: it sits inside the row's own button, and
                    buttons do not nest. Out of the tab order for the same
                    reason; the sidebar and the row's menu reach a project by
                    keyboard. -->
-              <span
-                class="chip project"
-                role="link"
-                tabindex="-1"
-                title="Open {project.name}"
-                style="--dot: {project.color}"
-                onclick={(e) => {
-                  e.stopPropagation()
-                  void todo.setScope({ kind: 'project', id: project.id })
-                }}
-                onkeydown={(e) => {
-                  if (e.key !== 'Enter') return
-                  e.stopPropagation()
-                  void todo.setScope({ kind: 'project', id: project.id })
-                }}
-              >
-                <span class="dot"></span>{project.name}
-              </span>
-            {/if}
-            {#if assistants}
-              <span class="chip assistant" title="The assistant does this one itself">
-                <Icon name="sparkle" size={11} weight={1.7} />Assistant
-              </span>
-            {/if}
-            {#if raiseWith.length > 0}
-              <span
-                class="chip raise"
-                title="To raise with {raiseWith.map((p) => p.name).join(', ')} at your next meeting"
-              >
-                <Icon name="people" size={11} weight={1.7} />
-                {raiseWith[0]!.name}{raiseWith.length > 1 ? ` +${raiseWith.length - 1}` : ''}
-              </span>
-            {/if}
-            {#if task.status === 'doing'}<span class="chip state doing">Doing</span>{/if}
-            {#if task.status === 'blocked'}<span class="chip state blocked">Blocked</span>{/if}
-            {#if task.dueDate}
-              <span
-                class="chip due"
-                class:late={overdue}
-                class:warn={tone === 'warning'}
-                class:urgent={tone === 'danger'}
-                title={fixed ? deadlineTitle(task) : undefined}
-              >
-                {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
-                <Icon name="calendar" size={11} weight={1.7} />
-                {friendlyDate(task.dueDate)}{task.dueTime ? ` ${formatClock(task.dueTime)}` : ''}
-              </span>
-            {/if}
-            {#if late > 0}<span class="chip state late">{lateLabel(late)}</span>{/if}
-            {#if reminder && task.remindAt}
-              <span
-                class="chip"
-                title={assistants ? 'When the assistant starts on it' : 'Reminder'}
-              >
-                <Icon name="bell" size={11} weight={1.7} />
-                {reminderLabel(task.remindAt)}
-              </span>
-            {/if}
-            {#if task.estimateMinutes}
-              <span class="chip"
-                ><Icon name="clock" size={11} weight={1.7} />
-                {formatMinutes(task.estimateMinutes)}</span
-              >
-            {/if}
-            {#each task.tags.slice(0, 3) as tag (tag)}<span class="chip tag">{tag}</span>{/each}
-          </span>
-        {/if}
-      </button>
-    {/if}
-
-    <!-- On hover, or when the keyboard is in the row: the things done to a
-         task often enough to be worth one click rather than a right-click. -->
-    <div class="actions" class:held={menu.at !== null && menuOwner.id === task.id}>
-      <button class="act" title="Rename" aria-label="Rename" onclick={() => (renaming = true)}>
-        <Icon name="pencil" size={13} weight={1.7} />
-      </button>
-      {#if depth === 0}
-        <button
-          class="act"
-          title="Add a subtask"
-          aria-label="Add a subtask"
-          onclick={() => (adding = true)}
-        >
-          <Icon name="plus" size={13} weight={1.8} />
+                <span
+                  class="chip project"
+                  role="link"
+                  tabindex="-1"
+                  title="Open {project.name}"
+                  style="--dot: {project.color}"
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    void todo.setScope({ kind: 'project', id: project.id })
+                  }}
+                  onkeydown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.stopPropagation()
+                    void todo.setScope({ kind: 'project', id: project.id })
+                  }}
+                >
+                  <span class="dot"></span>{project.name}
+                </span>
+              {/if}
+              {#if assistants}
+                <span class="chip assistant" title="The assistant does this one itself">
+                  <Icon name="sparkle" size={11} weight={1.7} />Assistant
+                </span>
+              {/if}
+              {#if raiseWith.length > 0}
+                <span
+                  class="chip raise"
+                  title="To raise with {raiseWith
+                    .map((p) => p.name)
+                    .join(', ')} at your next meeting"
+                >
+                  <Icon name="people" size={11} weight={1.7} />
+                  {raiseWith[0]!.name}{raiseWith.length > 1 ? ` +${raiseWith.length - 1}` : ''}
+                </span>
+              {/if}
+              {#if task.status === 'doing'}<span class="chip state doing">Doing</span>{/if}
+              {#if task.status === 'blocked'}<span class="chip state blocked">Blocked</span>{/if}
+              {#if task.dueDate}
+                <span
+                  class="chip due"
+                  class:late={overdue}
+                  class:warn={tone === 'warning'}
+                  class:urgent={tone === 'danger'}
+                  title={fixed ? deadlineTitle(task) : undefined}
+                >
+                  {#if fixed}<Icon name="hourglass" size={11} weight={1.7} />{/if}
+                  <Icon name="calendar" size={11} weight={1.7} />
+                  {friendlyDate(task.dueDate)}{task.dueTime
+                    ? ` ${formatClock(task.dueTime)}`
+                    : ''}{late > 0 ? ` · ${lateLabel(late)}` : ''}
+                </span>
+              {/if}
+              {#if reminder && task.remindAt}
+                <span
+                  class="chip"
+                  title={assistants ? 'When the assistant starts on it' : 'Reminder'}
+                >
+                  <Icon name="bell" size={11} weight={1.7} />
+                  {reminderLabel(task.remindAt)}
+                </span>
+              {/if}
+              {#if task.estimateMinutes}
+                <span class="chip"
+                  ><Icon name="clock" size={11} weight={1.7} />
+                  {formatMinutes(task.estimateMinutes)}</span
+                >
+              {/if}
+              {#each task.tags.slice(0, 3) as tag (tag)}<span class="chip tag">{tag}</span>{/each}
+            </span>
+          {/if}
         </button>
       {/if}
-      <button
-        class="act"
-        data-menu-trigger
-        title="More"
-        aria-label="More actions"
-        aria-haspopup="menu"
-        onclick={(e) => (menu.at && menuOwner.id === task.id ? menu.close() : openMenu(e))}
-      >
-        <Icon name="more" size={14} weight={1.8} />
-      </button>
-    </div>
 
-    {#if progress[1] > 0}
-      <button
-        class="disclose"
-        class:open
-        title="{progress[0]} of {progress[1]} done — {open ? 'hide' : 'show'} them"
-        aria-expanded={open}
-        onclick={() => todo.toggleExpanded(task.id)}
-      >
-        <!-- The dial rather than the fraction, for the reason in
+      <!-- On hover, or when the keyboard is in the row: the things done to a
+         task often enough to be worth one click rather than a right-click. -->
+      <div class="actions" class:held={menu.at !== null && menuOwner.id === task.id}>
+        <button class="act" title="Rename" aria-label="Rename" onclick={() => (renaming = true)}>
+          <Icon name="pencil" size={13} weight={1.7} />
+        </button>
+        {#if depth === 0}
+          <button
+            class="act"
+            title="Add a subtask"
+            aria-label="Add a subtask"
+            onclick={() => (adding = true)}
+          >
+            <Icon name="plus" size={13} weight={1.8} />
+          </button>
+        {/if}
+        <button
+          class="act"
+          data-menu-trigger
+          title="More"
+          aria-label="More actions"
+          aria-haspopup="menu"
+          onclick={(e) => (menu.at && menuOwner.id === task.id ? menu.close() : openMenu(e))}
+        >
+          <Icon name="more" size={14} weight={1.8} />
+        </button>
+      </div>
+
+      {#if progress[1] > 0}
+        <button
+          class="disclose"
+          class:open
+          title="{progress[0]} of {progress[1]} done — {open ? 'hide' : 'show'} them"
+          aria-label="{progress[0]} of {progress[1]} done — {open ? 'hide' : 'show'} them"
+          aria-expanded={open}
+          onclick={() => todo.toggleExpanded(task.id)}
+        >
+          <!-- The dial rather than the fraction, for the reason in
              `ProgressPie`: "2/5" is read and a filled circle is seen. The
              numbers stay beside it, because a dial cannot tell you that the
              five are five. -->
-        <ProgressPie
-          done={progress[0]}
-          total={progress[1]}
-          size={14}
-          color={project?.color ?? 'var(--journal-accent, var(--accent))'}
-        />
-        <span class="progress">{progress[0]}/{progress[1]}</span>
-        <Icon name="chevron" size={13} weight={1.8} />
-      </button>
-    {/if}
+          <span class="pie">
+            <ProgressPie
+              done={progress[0]}
+              total={progress[1]}
+              size={14}
+              color={project?.color ?? 'var(--journal-accent, var(--accent))'}
+            />
+          </span>
+          <span class="progress">{progress[0]}/{progress[1]}</span>
+          <Icon name="chevron" size={13} weight={1.8} />
+        </button>
+      {/if}
 
-    {#if deleteProposal}
-      <!-- A dream wants this gone. Shown as a chip rather than folded into
+      {#if deleteProposal}
+        <!-- A dream wants this gone. Shown as a chip rather than folded into
            the row's own menu, because "somebody proposed deleting this" is
            not a thing you want to notice only after opening a menu. Last in
            the row, after the hover actions and the disclosure, so it lands
@@ -378,13 +542,14 @@
            does -- earlier it sat between the title and the actions, which
            left it stranded wherever the invisible, hover-only action icons
            happened to end. -->
-      <div class="delete-chip">
-        <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
-          Proposed: delete
-        </ProposalGhost>
-      </div>
-    {/if}
-  </div>
+        <div class="delete-chip">
+          <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
+            Proposed: delete
+          </ProposalGhost>
+        </div>
+      {/if}
+    </div>
+  </SwipeRow>
 
   {#if replaceProposal}
     <!-- The proposed after-image, directly under the row it would replace.
@@ -620,12 +785,6 @@
     color: var(--accent);
     vertical-align: -1px;
   }
-  /* Filled rather than tinted like the due chip beside it: that one says
-     when, this one says how far behind, and it should be the louder. */
-  .chip.state.late {
-    color: var(--fg-on-danger);
-    background: var(--danger);
-  }
   .chip.state.doing {
     color: var(--info);
     background: color-mix(in oklab, var(--info) 13%, transparent);
@@ -749,15 +908,27 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* A row is at least a finger tall. Its controls are as tall as that and no
-     more of the row's own height: they reach past its padding instead, so a
-     one-line task is not a tall one. */
+  /* The title is the loud thing; under it one quiet line of plain text, and
+     a hairline between rows that starts under the title, as the Feed's and
+     Mail's rows do. A row is a finger tall: its controls reach past its
+     padding instead of making it taller. */
   :global([data-phone]) .wrap {
     padding-left: calc(var(--depth) * 20px);
   }
   :global([data-phone]) .row {
     min-height: 44px;
-    padding-block: var(--sp-3);
+    padding-block: var(--sp-2);
+    border-radius: 0;
+  }
+  :global([data-phone]) .row::after {
+    content: '';
+    position: absolute;
+    left: 44px;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
   }
   :global([data-phone]) .row.list-row:active {
     background: var(--bg-hover);
@@ -767,29 +938,122 @@
     place-items: center;
     width: 44px;
     height: 44px;
-    margin: -12px -6px -12px -10px;
+    margin: -9px -6px -9px -10px;
+  }
+  /* Priority is the ring: urgent in red, high in amber, as Todoist and Things
+     draw it. The tick's name says it in words. */
+  :global([data-phone]) .tick.p-high {
+    color: var(--warning);
+  }
+  :global([data-phone]) .tick.p-urgent {
+    color: var(--danger);
+  }
+  :global([data-phone]) .tick.on {
+    color: var(--accent);
   }
   /* The press that opens the task reaches the whole of the row's height, not
      only the lines of text in it. */
   :global([data-phone]) .body {
-    margin-block: -12px;
-    padding-block: 12px;
+    margin-block: -8px;
+    padding-block: 8px;
     min-height: 44px;
+  }
+  :global([data-phone]) .title {
+    min-height: 26px;
   }
   :global([data-phone]) .titletext {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* A step of the job above it: lighter than the task itself. */
+  :global([data-phone]) .wrap.sub .titletext {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
   :global([data-phone]) .grip {
     display: none;
   }
 
-  /* What shows on hover on a desktop is not there on a phone: the one control
-     that opens the rest -- the same menu a long press raises -- is, always,
-     and the ones it holds are not drawn twice. */
+  /* One line, never two: what is least important is cut, tags first. */
+  .line {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--fg-subtle);
+  }
+  .part {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-width: 0;
+  }
+  .part + .part::before {
+    content: '·';
+    flex: none;
+    margin-inline: 6px;
+    color: var(--fg-faint);
+  }
+  .part.due.late,
+  .part.due.urgent {
+    color: var(--danger);
+  }
+  .part.due.warn,
+  .part.state.blocked {
+    color: var(--warning);
+  }
+  .part.state.doing {
+    color: var(--info);
+  }
+  .part.project {
+    flex: 0 10 auto;
+  }
+  .part.project .dot {
+    flex: none;
+    margin-right: 4px;
+  }
+  .part.marks {
+    gap: 6px;
+  }
+  .part.marks > span {
+    display: flex;
+  }
+  .part.tags {
+    display: block;
+    flex: 0 100 auto;
+  }
+  .cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The row's buttons are not drawn on a phone: a long press and the swipes
+     reach the same menu. They stay for a screen reader and the keyboard, and
+     show while one of them has focus. */
   :global([data-phone]) .actions {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 2;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+  :global([data-phone]) .actions:focus-within {
+    width: auto;
+    height: auto;
+    overflow: visible;
     opacity: 1;
-    margin: -12px -4px -12px 0;
+    pointer-events: auto;
+    border-radius: var(--radius-sm);
+    background: var(--bg-raised);
   }
   :global([data-phone]) .act:not([data-menu-trigger]) {
     display: none;
@@ -800,22 +1064,24 @@
   }
   :global([data-phone]) .disclose {
     min-height: 44px;
-    margin: -12px 0;
+    margin: -9px -6px -9px 0;
     padding: 0 var(--sp-2);
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .chip {
-    padding: 2px var(--sp-2);
     font-size: var(--text-xs);
+  }
+  :global([data-phone]) .pie {
+    display: none;
   }
   :global([data-phone]) .addsub-inline {
     min-height: 40px;
-    margin-left: 20px;
+    margin-left: 44px;
     padding: 0 var(--sp-2);
   }
   :global([data-phone]) .subadd,
   :global([data-phone]) .replace-ghost {
-    margin-left: 20px;
+    margin-left: 44px;
     padding-left: 0;
+  }
+  :global([data-phone]) .replace-ghost {
+    margin-block: 0 var(--sp-2);
   }
 </style>

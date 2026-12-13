@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -35,7 +35,7 @@ pub const SCHEMA_VERSION: i64 = 2;
 /// need a real migration, which this has never needed: records are sealed
 /// JSON, and a new field is a `#[serde(default)]` inside the payload.
 fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
-    vec![(2, understanding(d))]
+    vec![(2, understanding(d)), (3, vouching(d))]
 }
 
 /// How a driver remembers which schema a database has.
@@ -158,6 +158,8 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         notices(d),
         // Version 2's step, also part of every fresh database.
         understanding(d),
+        // Version 3's step, likewise.
+        vouching(d),
     ]
     .concat()
 }
@@ -189,6 +191,20 @@ fn understanding(d: Dialect) -> Vec<String> {
         "CREATE INDEX IF NOT EXISTS assistant_changes_by_at ON assistant_changes (at_us)".into(),
         "CREATE INDEX IF NOT EXISTS assistant_changes_by_run ON assistant_changes (run_id)".into(),
     ]
+}
+
+/// Version 3: what models and the person said about names, so each is judged
+/// once. `vouch_book` is `jatayu_core::vouch::VouchBook`, one sealed row on the
+/// pattern of `mail_remote_image_settings`: nothing in the clear, not even how
+/// many websites or sender domains have been judged.
+fn vouching(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![format!(
+        "CREATE TABLE IF NOT EXISTS vouch_book (
+             id          {int} PRIMARY KEY CHECK (id = 1),
+             data        {blob} NOT NULL
+         )"
+    )]
 }
 
 /// The journal domain.

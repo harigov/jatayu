@@ -38,6 +38,7 @@
 //! records and the store traits a mailbox lands in live there, and this crate
 //! is what fills them. See `docs/plans/mail.md`.
 
+pub mod authentication;
 pub mod compose;
 mod css_decl;
 mod entities;

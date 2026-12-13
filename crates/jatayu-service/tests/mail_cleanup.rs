@@ -119,6 +119,7 @@ fn seed_into(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     svc.get().unwrap().ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     id

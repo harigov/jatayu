@@ -2926,6 +2926,10 @@ export const api = {
   listRemoteImageAllowances: () => call('listRemoteImageAllowances', {}),
   revokeRemoteImageAllowance: (opts: { sender?: string | null; domain?: string | null }) =>
     call('revokeRemoteImageAllowance', opts),
+  setAutomaticRemoteImages: (on: boolean) => call('setAutomaticRemoteImages', { on }),
+  // Judges the message's sender if nobody has, and says whether its pictures
+  // may load now. Asked when a body came with its pictures hidden.
+  vouchForSender: (messageId: MailMessageId) => call('vouchForSender', { messageId }),
 
   // ── Mail: search and address autocomplete ───────────────────────────
 

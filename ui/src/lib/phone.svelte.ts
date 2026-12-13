@@ -14,8 +14,10 @@
 // 440), and every tablet is over it; a phone on its side is under 500 px
 // tall, which no laptop window that anybody works in is.
 
+import { tick } from 'svelte'
 import { mobileShell } from './api'
 import type { Section } from './apps'
+import { holdPage, reducedMotion, type PageSlide } from './back-swipe'
 
 const QUERY = '(max-width: 640px), (max-height: 500px) and (max-width: 960px)'
 
@@ -118,21 +120,31 @@ if (typeof window !== 'undefined') {
 // Only on a phone: the desktop's history is left alone.
 
 /** How near the left edge a swipe back starts, in CSS pixels: Safari's own
- *  strip is about this wide. */
-const SWIPE_EDGE = 24
-/** How far across it goes before it counts. */
-const SWIPE_DISTANCE = 64
+ *  strip is about this wide. `SwipeRow` leaves a touch that begins here alone. */
+export const SWIPE_EDGE = 24
+/** How far a touch moves before it is called a swipe or a scroll. */
+const SWIPE_SLOP = 8
+/** Let go past this share of the width, the page goes; */
+const SWIPE_SHARE = 0.35
+/** or sooner, if the finger was moving at least this fast, in pixels a
+ *  millisecond, and had gone `SWIPE_FLICK` pixels. */
+const SWIPE_SPEED = 0.35
+const SWIPE_FLICK = 40
 
 /**
- * The touch began on something a sideways drag means something to: a field,
- * a slider, or anything between it and the page that scrolls sideways. A
- * drag there is that thing's, never a way back.
+ * The touch began on something a sideways drag means something to: a slider,
+ * or anything between it and the page that scrolls sideways. A drag there is
+ * that thing's, never a way back. Nor with words selected, whose handles are
+ * dragged, or in the field being written in one line at a time, which scrolls
+ * to its end; a note's text is the whole page, and a swipe in from the edge
+ * goes back from it as from any other.
  */
 function claimsSideways(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
-  if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) {
-    return true
-  }
+  if (target.closest('input, select')) return true
+  if (window.getSelection()?.isCollapsed === false) return true
+  const area = target.closest('textarea')
+  if (area && area.selectionStart !== area.selectionEnd) return true
   for (let at: Element | null = target; at && at !== document.body; at = at.parentElement) {
     if (at.scrollWidth <= at.clientWidth) continue
     const overflow = getComputedStyle(at).overflowX
@@ -147,6 +159,8 @@ interface Layer {
   /** Its entry is on the history. A layer opened while a traversal is still
    *  landing is not yet. */
   pushed: boolean
+  /** Closing it shows something else in the same page: see `closesOnBack`. */
+  step: boolean
 }
 
 class Back {
@@ -179,6 +193,7 @@ class Back {
         if (!layer?.pushed) continue
         this.#layers.splice(at, 1)
         layer.close()
+        this.#closing?.()
         return
       }
     })
@@ -188,10 +203,10 @@ class Back {
    * A layer has opened: `close` closes it when back is pressed. Answers what
    * to call when it closes some other way.
    */
-  open(close: () => void): () => void {
+  open(close: () => void, step = false): () => void {
     if (!phone.on) return () => {}
     this.#listen()
-    const layer: Layer = { id: ++this.#next, close, pushed: false }
+    const layer: Layer = { id: ++this.#next, close, pushed: false, step }
     this.#layers.push(layer)
     // One layer closing as another opens -- a menu's item raising a dialog --
     // is the usual way in here, and `go(-1)` for the first only takes effect
@@ -225,43 +240,136 @@ class Back {
    * whose `popstate` closes the topmost layer -- and does nothing with no
    * layer open, where back would leave the page. Not in the Android shell
    * (`JatayuInsets`), whose own back gesture comes in from the same edge.
+   *
+   * A page goes with the finger (`back-swipe.ts`), over what it was opened
+   * on, and is gone or back in its place once the finger lifts. What is not
+   * a page -- a sheet, a menu, the drawer -- closes as the finger lifts.
    */
   #swipeBack() {
     if ((window as { JatayuInsets?: unknown }).JatayuInsets) return
-    /** Where a touch that began at the edge began; null for any other. */
-    let start: { x: number; y: number } | null = null
+    /** A touch that began at the edge; null for any other. `slide` is there
+     *  once it has turned out to be a swipe, and null then for a layer that
+     *  does not move. */
+    let touching: {
+      x: number
+      y: number
+      target: EventTarget | null
+      slide?: PageSlide | null
+      /** Where the finger was a moment ago, for its speed. */
+      was: { x: number; at: number }[]
+    } | null = null
+    /** The last page is still on its way: one swipe at a time. */
+    let busy = false
+
+    const letGo = async (go: boolean, speed: number) => {
+      const slide = touching?.slide
+      touching = null
+      if (!slide) {
+        if (go) history.back()
+        return
+      }
+      busy = true
+      try {
+        if (go) {
+          await slide.leave(speed)
+          // Closed from somewhere else in the meantime: nothing left to go
+          // back from, and one more would take the layer under it.
+          if (this.#layers.length > 0) await this.#goneBack()
+        } else {
+          await slide.stay()
+        }
+      } finally {
+        slide.clear(go)
+        busy = false
+      }
+    }
+
     window.addEventListener(
       'touchstart',
       (e) => {
         const touch = e.touches[0]
-        start =
+        // A second finger: not a swipe any more.
+        if (touching && e.touches.length > 1) {
+          void letGo(false, 0)
+          return
+        }
+        touching =
           e.touches.length === 1 &&
           touch &&
+          !busy &&
           touch.clientX <= SWIPE_EDGE &&
           this.#layers.length > 0 &&
           !this.#held &&
           !claimsSideways(e.target)
-            ? { x: touch.clientX, y: touch.clientY }
+            ? { x: touch.clientX, y: touch.clientY, target: e.target, was: [] }
             : null
+      },
+      { passive: true },
+    )
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        const touch = e.touches[0]
+        if (!touching || !touch) return
+        const across = touch.clientX - touching.x
+        const down = Math.abs(touch.clientY - touching.y)
+        if (touching.slide === undefined) {
+          if (Math.max(Math.abs(across), down) < SWIPE_SLOP) return
+          // More down than across: a scroll that began at the edge.
+          if (across < down * 1.2 || !phone.on || this.#layers.length === 0) {
+            touching = null
+            return
+          }
+          touching.slide = reducedMotion()
+            ? null
+            : holdPage(touching.target, this.#layers.at(-1)?.step)
+        }
+        touching.was.push({ x: touch.clientX, at: e.timeStamp })
+        if (touching.was.length > 4) touching.was.shift()
+        touching.slide?.move(across)
       },
       { passive: true },
     )
     window.addEventListener(
       'touchend',
       (e) => {
-        const from = start
-        start = null
         const touch = e.changedTouches[0]
-        if (!from || !touch || !phone.on || this.#layers.length === 0) return
-        const across = touch.clientX - from.x
-        const down = Math.abs(touch.clientY - from.y)
-        // Far enough across, and more across than down: a scroll that began
-        // at the edge is not a way back.
-        if (across >= SWIPE_DISTANCE && down < across / 2) history.back()
+        if (!touching || touching.slide === undefined || !touch) {
+          touching = null
+          return
+        }
+        const across = touch.clientX - touching.x
+        const first = touching.was[0]
+        const spent = first ? e.timeStamp - first.at : 0
+        const speed = first && spent > 0 ? (touch.clientX - first.x) / spent : 0
+        const far = touching.slide ? window.innerWidth * SWIPE_SHARE : 64
+        const go =
+          speed > -0.1 && (across >= far || (across >= SWIPE_FLICK && speed >= SWIPE_SPEED))
+        void letGo(go && this.#layers.length > 0, speed)
       },
       { passive: true },
     )
-    window.addEventListener('touchcancel', () => (start = null), { passive: true })
+    // iOS takes a touch over for a gesture of its own -- the browser's own
+    // way back among them: the page goes back where it was.
+    window.addEventListener('touchcancel', () => void letGo(false, 0), { passive: true })
+  }
+
+  /** Waiting for the next back to have closed its layer; see `#goneBack`. */
+  #closing: (() => void) | null = null
+
+  /** Go back, and wait until the layer has closed and the page has been drawn
+   *  without it -- or a moment, when nothing comes of it. */
+  async #goneBack(): Promise<void> {
+    await new Promise<void>((done) => {
+      const late = setTimeout(done, 500)
+      this.#closing = () => {
+        clearTimeout(late)
+        done()
+      }
+      history.back()
+    })
+    this.#closing = null
+    await tick()
   }
 
   /** How many layers are open, for a test. */
@@ -310,15 +418,23 @@ export const back = new Back()
  * Call while a component sets up: for as long as `open()` is true, back
  * closes it by calling `close`. `open` is read in an effect, so a store's
  * field or a `$state` works.
+ *
+ * `step` is for something drawn in the place of what it closes to, in the
+ * same page: a reply, over its conversation. A swipe back then does not show
+ * the list under the page as it goes.
  */
-export function closesOnBack(open: () => boolean, close: () => void) {
+export function closesOnBack(
+  open: () => boolean,
+  close: () => void,
+  { step = false }: { step?: boolean } = {},
+) {
   // Through a derived boolean, so going from one open item to another -- a
   // second thread picked from the list -- is not a close and an open, each
   // moving the history.
   const isOpen = $derived(open())
   $effect(() => {
     if (!isOpen) return
-    return back.open(close)
+    return back.open(close, step)
   })
 }
 

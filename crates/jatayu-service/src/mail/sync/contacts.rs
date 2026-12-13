@@ -367,6 +367,7 @@ mod tests {
             gmail: None,
             invite: None,
             unsubscribe: None,
+            authenticated: None,
         };
         vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     }

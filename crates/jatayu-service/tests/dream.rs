@@ -514,6 +514,7 @@ fn account_with_unread_priority(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(account.id, vec![IngestMessage { message, mailbox: mailbox.id, uid: 1 }])

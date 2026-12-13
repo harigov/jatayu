@@ -370,6 +370,7 @@ fn put(
         pack: PackRef { account: account.id.to_string(), pack: PackId::new(), offset: 0, len: 1 },
         gmail: None,
         unsubscribe: None,
+        authenticated: None,
     };
     let uid = UID.fetch_add(1, Ordering::Relaxed);
     vault

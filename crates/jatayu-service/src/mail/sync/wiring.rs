@@ -840,6 +840,7 @@ pub(crate) mod tests {
             gmail: None,
             invite: None,
             unsubscribe: None,
+            authenticated: None,
         };
         vault
             .ingest_mail(account, vec![IngestMessage { message: message.clone(), mailbox, uid: 1 }])

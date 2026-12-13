@@ -156,6 +156,24 @@ export default {
     // Somebody else's meeting, on a calendar that is read-only: a brief,
     // and the actions that are not editing.
     { name: 'event-readonly', run: openEvent('Design review') },
+    // Its guests, with "Email everyone" and "Copy email addresses" under them.
+    {
+      name: 'event-guests',
+      run: async (ctx) => {
+        await openEvent('Design review')(ctx)
+        await ctx.page.getByRole('list', { name: 'Guests' }).scrollIntoViewIfNeeded()
+        await ctx.settle()
+      },
+    },
+    // "Email everyone": Mail on a new message to the guests, unsent.
+    {
+      name: 'event-email-everyone',
+      run: async (ctx) => {
+        await openEvent('Design review')(ctx)
+        await press(ctx.page.getByRole('button', { name: /^Email everyone/ }))
+        await ctx.settle(700)
+      },
+    },
     // Changing an event: the editor over the event, and back to it.
     { name: 'editor', run: openEditor },
     {

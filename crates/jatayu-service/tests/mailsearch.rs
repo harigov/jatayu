@@ -83,6 +83,7 @@ fn seed_searchable_thread_in(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(

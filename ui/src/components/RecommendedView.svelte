@@ -28,6 +28,8 @@
   import { episodeProgress, formatDuration } from '../lib/podcast'
   import { panels } from '../lib/panels.svelte'
   import { phone } from '../lib/phone.svelte'
+  import { pullToRefresh } from '../lib/pull-refresh'
+  import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { upnext } from '../lib/upnext.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { Recommendation } from '../lib/types'
@@ -38,6 +40,7 @@
   import Loading from './Loading.svelte'
   import PaneResizer from './PaneResizer.svelte'
   import SourceIcon from './SourceIcon.svelte'
+  import StoryRow from './StoryRow.svelte'
 
   /** A phone shows a story over the list, which stays as it was beneath it. */
   let { under = false }: { under?: boolean } = $props()
@@ -55,16 +58,8 @@
     ranking?.kind === 'off' || ranking?.kind === 'criteria' || ranking?.kind === 'judge',
   )
 
-  /** Stories opened here, so their rows read as read before the list is asked for again. */
-  let opened = $state<Set<string>>(new Set())
-
   function open(rec: Recommendation) {
-    opened = new Set([...opened, rec.story.id])
     void feed.open(rec.story.id)
-  }
-
-  function isRead(rec: Recommendation): boolean {
-    return rec.story.read || opened.has(rec.story.id)
   }
 
   function storyTitle(rec: Recommendation): string {
@@ -94,6 +89,44 @@
     else void upnext.add(ref)
   }
 
+  /** The first reason, and how many more there are: a phone's row has one line for it. */
+  function why(rec: Recommendation): string {
+    const [first, ...more] = rec.reasons
+    if (!first) return ''
+    return more.length > 0 ? `${first} +${more.length}` : first
+  }
+
+  /** What a long press on a phone's row offers: what swiping it does, and the rest. */
+  function rowMenu(rec: Recommendation): MenuItem[] {
+    const story = rec.story
+    const ref = { type: 'story', id: story.id } as const
+    const queued = upnext.isQueued(ref)
+    return tidyMenu([
+      { label: 'Open', icon: 'newspaper', run: () => open(rec) },
+      {
+        label: rec.story.read ? 'Mark unread' : 'Mark read',
+        icon: 'tick',
+        run: () => void feed.toggleRead(story.id),
+      },
+      {
+        label: story.saved ? 'Unsave' : 'Save',
+        icon: 'star',
+        run: () => void feed.toggleSaved(story.id),
+      },
+      {
+        label: queued ? 'Take out of Up Next' : 'Add to Up Next',
+        icon: 'queue-add',
+        run: () => toggleQueued(rec),
+      },
+      SEP,
+      !!story.url && {
+        label: 'Open original',
+        icon: 'link',
+        run: () => void feed.openOriginal(story.id),
+      },
+    ])
+  }
+
   // ── The keyboard ──────────────────────────────────────────────────────
   //
   // The arrow keys walk the rows; Enter, which a button already takes, opens.
@@ -114,15 +147,14 @@
   // A phone's header is its top bar.
   inTopBar(() => ({
     title: 'Recommended',
-    detail: recs.length > 0 ? plural(recs.length, 'story', 'stories') : '',
-    actions: [
-      {
-        id: 'look-again',
-        label: 'Look again',
-        icon: 'refresh',
-        busy: upnext.recommendedLoading,
-        run: () => void upnext.loadRecommended(),
-      },
+    detail: upnext.recommendedLoading
+      ? 'Looking…'
+      : recs.length > 0
+        ? plural(recs.length, 'story', 'stories')
+        : '',
+    // Pulling the list down looks again; this is the other way.
+    more: () => [
+      { label: 'Look again', icon: 'refresh', run: () => void upnext.loadRecommended() },
     ],
   }))
 </script>
@@ -174,9 +206,29 @@
   {:else}
     <!-- The scrolling parent the rows need; `section.list` itself never scrolls. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="scroll story-rows" bind:this={rows} onkeydown={rowKeys}>
+    <div
+      class="scroll story-rows"
+      bind:this={rows}
+      onkeydown={rowKeys}
+      use:pullToRefresh={{ refresh: () => upnext.loadRecommended() }}
+    >
       {#each recs as rec (rec.story.id)}
-        {@render recRow(rec)}
+        {#if phone.on}
+          {@const found = feed.sourceOf(rec.story)}
+          <StoryRow
+            story={rec.story}
+            source={found?.source}
+            name={rec.sourceTitle.trim() || (found ? sourceLabel(found.source) : '')}
+            read={rec.story.read}
+            selected={feed.selected === rec.story.id}
+            why={why(rec)}
+            canDelete={false}
+            open={() => open(rec)}
+            menuItems={() => rowMenu(rec)}
+          />
+        {:else}
+          {@render recRow(rec)}
+        {/if}
       {/each}
     </div>
   {/if}
@@ -214,10 +266,10 @@
     <button
       class="row list-row"
       class:sel={feed.selected === story.id}
-      class:unread={!isRead(rec)}
+      class:unread={!rec.story.read}
       onclick={() => open(rec)}
     >
-      <span class="dot" class:on={!isRead(rec)} aria-hidden="true"></span>
+      <span class="dot" class:on={!rec.story.read} aria-hidden="true"></span>
       <span class="face">
         {#if source}
           <SourceIcon source={source.source} size={34} />
@@ -567,31 +619,7 @@
   :global([data-phone]) .ranking {
     padding: var(--sp-3) var(--sp-4) var(--sp-1);
   }
-  :global([data-phone]) .row {
-    padding-right: calc(40px + var(--sp-3) * 2);
-  }
-  :global([data-phone]) .end {
-    right: var(--sp-3);
-  }
-  :global([data-phone]) .round {
-    width: 40px;
-    height: 40px;
-  }
   :global([data-phone]) .note {
     padding: var(--sp-2) var(--sp-4);
-  }
-
-  /* A finger leaves nothing under it: no highlight stuck to the row last
-     pressed or last opened, only the press itself. */
-  :global([data-phone]) .row:hover,
-  :global([data-phone]) .row.sel {
-    background: transparent;
-  }
-  :global([data-phone]) .row:active {
-    background: var(--bg-hover);
-  }
-  :global([data-phone]) .row.sel::after,
-  :global([data-phone]) .row:hover::after {
-    opacity: 1;
   }
 </style>

@@ -839,6 +839,35 @@ impl Vault {
         self.with_mail(|m| m.put_remote_image_settings(settings))
     }
 
+    // ---- what a model said about a name -------------------------------------
+
+    /// The verdicts kept about websites and sender domains -- see
+    /// [`crate::vouch`].
+    pub fn vouch_book(&self) -> Result<crate::vouch::VouchBook> {
+        self.with_mail(|m| m.vouch_book())
+    }
+
+    /// Read the book, change it with `change`, and save it, with no other such
+    /// change in between -- and answer what `change` answered. Saves only when
+    /// the book changed. Verdicts are written from the scheduler, from a
+    /// command and from an assistant turn at once, and each reads the whole
+    /// book, so without the lock two would write over one another.
+    pub fn update_vouch_book<T>(
+        &self,
+        change: impl FnOnce(&mut crate::vouch::VouchBook) -> T,
+    ) -> Result<T> {
+        let _writing =
+            self.edit_locks.vouch_book.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.writable()?;
+        let mut book = self.vouch_book()?;
+        let before = book.clone();
+        let out = change(&mut book);
+        if book != before {
+            self.with_mail(|m| m.put_vouch_book(&book))?;
+        }
+        Ok(out)
+    }
+
     // ---- sorting by a decision model ---------------------------------------
 
     /// The categories mail is sorted into -- see [`crate::mail::sorting`].
@@ -2077,6 +2106,7 @@ mod priority_target_tests {
             gmail: None,
             invite: None,
             unsubscribe: None,
+            authenticated: None,
         }
     }
 

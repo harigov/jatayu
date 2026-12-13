@@ -862,6 +862,7 @@ fn newsletters_are_read_only_from_mail_the_assistant_may_read() {
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(account.id, vec![IngestMessage { message, mailbox: mailbox.id, uid: 1 }])

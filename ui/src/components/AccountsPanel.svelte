@@ -14,7 +14,7 @@
   import { app } from '../lib/state.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
-  import type { AccountId, AccountView, RemoteImageSettings } from '../lib/types'
+  import type { AccountId, AccountView, RemoteImageAllowances } from '../lib/types'
   import AddAccount from './AddAccount.svelte'
   import AccountDetail from './AccountDetail.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
@@ -38,7 +38,7 @@
   // the command itself -- not a per-account list, since a sender is a
   // sender whichever inbox it turned up in.
 
-  let remoteImages = $state<RemoteImageSettings | null>(null)
+  let remoteImages = $state<RemoteImageAllowances | null>(null)
   let remoteImagesError = $state<string | null>(null)
 
   async function loadRemoteImages() {
@@ -59,6 +59,14 @@
     } catch (e) {
       remoteImagesError = errorMessage(e)
     }
+  }
+  async function setAutomatic(on: boolean) {
+    try {
+      await mailApi.setAutomaticRemoteImages(on)
+    } catch (e) {
+      remoteImagesError = errorMessage(e)
+    }
+    await loadRemoteImages()
   }
   async function revokeDomain(domain: string) {
     try {
@@ -169,16 +177,39 @@
   <section>
     <h3 class="eyebrow">Remote images</h3>
     <p class="hint">
-      Every sender and domain a "Always from sender" or "Always from this domain" click has ever let
-      load a remote image, across every account. Revoking one hides that sender's images again, the
-      same as before they were ever shown.
+      Every sender, domain and company whose pictures load without asking, across every account.
+      Revoking one hides its pictures again, unless the company it writes from is listed too; a
+      company you revoke is not recognised again.
     </p>
+    {#if remoteImages}
+      <label class="check-row">
+        <input
+          type="checkbox"
+          checked={remoteImages.automatic}
+          onchange={(e) => void setAutomatic(e.currentTarget.checked)}
+        />
+        <span>
+          <b>Show pictures from established companies</b>
+          <small>
+            A model is asked once about each company's domain, and only the domain is sent: never
+            the address, the subject or the message.
+          </small>
+        </span>
+      </label>
+    {/if}
     {#if remoteImagesError}
       <p class="hint error">{remoteImagesError}</p>
-    {:else if remoteImages && remoteImages.senders.length === 0 && remoteImages.domains.length === 0}
+    {:else if remoteImages && remoteImages.senders.length === 0 && remoteImages.domains.length === 0 && remoteImages.companies.length === 0}
       <p class="hint">Nothing has been allowed yet.</p>
     {:else if remoteImages}
       <ul class="rows">
+        {#each remoteImages.companies as company (company)}
+          <li class="row remoteimg-row">
+            <span class="address">{company}</span>
+            <span class="provider">Company</span>
+            <button class="btn" onclick={() => void revokeDomain(company)}>Revoke</button>
+          </li>
+        {/each}
         {#each remoteImages.senders as sender (sender)}
           <li class="row remoteimg-row">
             <span class="address">{sender}</span>

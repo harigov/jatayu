@@ -22,6 +22,7 @@
   import Toolbar from './Toolbar.svelte'
   import NotesNav from './NotesNav.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { canSendByMail } from '../lib/send-by-mail'
   import type { Editor as TipTapEditor } from '@tiptap/core'
   import PurposeField from './PurposeField.svelte'
   import TagEditor from './TagEditor.svelte'
@@ -82,6 +83,14 @@
       ? {
           back: { label: 'Notes', run: () => details.close('notes') },
           actions: [
+            note &&
+              !notes.selectedProposal &&
+              canSendByMail() && {
+                id: 'mail',
+                label: 'Send by email…',
+                icon: 'mail',
+                run: () => void notes.sendByMail(note.id),
+              },
             note &&
               !notes.selectedProposal && {
                 id: 'delete',
@@ -528,6 +537,16 @@
         {:else}Edited {relativeTime(note.updatedAt)}{/if}
       </span>
       <span class="spacer"></span>
+      {#if canSendByMail()}
+        <button
+          class="delete mail desktop-only"
+          onclick={() => void notes.sendByMail(note.id)}
+          title="Open Mail on a new message holding this note"
+        >
+          <Icon name="mail" size={14} weight={1.5} />
+          Send by email…
+        </button>
+      {/if}
       <button
         class="delete desktop-only"
         onclick={() => (confirmingDelete = true)}
@@ -677,6 +696,11 @@
   .delete:hover {
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
+  }
+  /* Not a danger: the same quiet button, hovering in the accent. */
+  .delete.mail:hover {
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
+    color: var(--accent);
   }
 
   /* The same, for the pane with no note open: an empty state centred in

@@ -1255,6 +1255,7 @@ fn issue(account: AccountId, subject: &str, from: &str, date: Timestamp) -> Mess
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     }
 }
 

@@ -81,7 +81,9 @@ import type {
   UnreadBadge,
   UnreadTarget,
   Draft,
+  DraftAttachment,
   DraftId,
+  MailAddress,
   Mailbox,
   MailboxId,
   MailboxRole,
@@ -2207,6 +2209,40 @@ class MailState {
     if (!accountId) return
     const draft = await mailApi.newDraft({ account: accountId })
     this.#show(draft, false)
+  }
+
+  /**
+   * A brand-new message with something in it already: a note being sent, a
+   * message to everyone at an event. Written into the draft before it is
+   * shown, so the sheet opens holding it and nothing has to be typed for it
+   * to be kept. `false` when no account can send. Reached from the other apps
+   * through `sendByMail` (`send-by-mail.ts`), which opens Mail first.
+   */
+  async composeWith(content: {
+    to?: MailAddress[]
+    cc?: MailAddress[]
+    subject?: string
+    /** As the editor writes it: every line its own `<p>`, an empty one
+     *  between paragraphs -- see `noteToMailHtml`. */
+    bodyHtml?: string
+    attachments?: DraftAttachment[]
+  }): Promise<boolean> {
+    const accountId =
+      this.selectedAccount ?? this.mailboxes[0]?.accountId ?? (await this.#mailAccountIds())[0]
+    if (!accountId) return false
+    const draft = await mailApi.newDraft({ account: accountId })
+    // Over the signature the new draft came with, not instead of it.
+    const filled: Draft = {
+      ...draft,
+      to: content.to ?? draft.to,
+      cc: content.cc ?? draft.cc,
+      subject: content.subject ?? draft.subject,
+      bodyHtml: (content.bodyHtml ?? '') + draft.bodyHtml,
+      attachments: content.attachments ?? draft.attachments,
+    }
+    await mailApi.saveDraft(filled)
+    this.#show(filled, false)
+    return true
   }
 
   /** Opens `draft` inline, under the open thread's own messages -- what

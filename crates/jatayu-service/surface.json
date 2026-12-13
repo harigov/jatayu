@@ -6081,7 +6081,7 @@
       "effect": "read",
       "name": "list_remote_image_allowances",
       "orScope": null,
-      "returns": "RemoteImageSettings",
+      "returns": "RemoteImageAllowances",
       "scope": "mail",
       "sensitive": false,
       "streams": false
@@ -11213,6 +11213,26 @@
     {
       "args": [
         {
+          "name": "on",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "set_automatic_remote_images",
+      "orScope": null,
+      "returns": "void",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "until",
           "required": false,
           "type": "string"
@@ -13210,6 +13230,23 @@
       "orScope": null,
       "returns": "VoiceSample",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "messageId",
+          "required": true,
+          "type": "MailMessageId"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "vouch_for_sender",
+      "orScope": null,
+      "returns": "Vouched",
+      "scope": "mail",
       "sensitive": false,
       "streams": false
     },

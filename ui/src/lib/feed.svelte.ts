@@ -46,6 +46,7 @@ import {
   type KindChoice,
 } from './feed'
 import { allowWebOrigin, applyBodyTheme, bodyDocument } from './mailview'
+import * as mailApi from './mail-api'
 import { mediaBase } from './web'
 import { notify } from './notify.svelte'
 import { seen, type Showing } from './onscreen'
@@ -321,8 +322,9 @@ class FeedState {
   note = $state<string | null>(null)
   /**
    * How many times each story's body was replaced under the pane: an article
-   * written from a transcript changes the body while `hasBody` stays true,
-   * which is all the pane would otherwise have to go on. See `bodyStamp`.
+   * written from a transcript, or a newsletter whose pictures may load after
+   * all, changes the body while `hasBody` stays true, which is all the pane
+   * would otherwise have to go on. See `bodyStamp`.
    */
   bodyStamps = $state<Record<StoryId, number>>({})
 
@@ -1766,6 +1768,7 @@ class FeedState {
   async loadBody(story: Story, part?: StoryPart): Promise<LoadedBody | null> {
     try {
       const loaded = isMock ? await this.#mockBody(story, part) : await this.#fetchBody(story, part)
+      if (loaded.imagesHidden && story.mailMessage) void this.#askAboutSender(story)
       // A newsletter is mail's document, designed down to its fonts as often
       // as not, and keeps the window's theme and its own type.
       const settings = story.mailMessage ? null : reading.settings
@@ -1781,6 +1784,26 @@ class FeedState {
       await handle(e)
       return null
     }
+  }
+
+  /** Newsletter stories whose sender has been asked about, so each is asked once. */
+  #vouched = new Set<StoryId>()
+
+  /**
+   * A newsletter from an established company is shown with its pictures, as
+   * Mail shows it. Whether its sender is one may need a model, so the story is
+   * read without them meanwhile, and its body asked for again (`bodyStamp`)
+   * when the answer is yes.
+   */
+  async #askAboutSender(story: Story): Promise<void> {
+    if (!story.mailMessage || this.#vouched.has(story.id)) return
+    this.#vouched.add(story.id)
+    const vouch = await mailApi.vouchForSender(story.mailMessage).catch(() => null)
+    if (vouch?.allowed) this.#bodyReplaced(story.id)
+  }
+
+  #bodyReplaced(id: StoryId): void {
+    this.bodyStamps = { ...this.bodyStamps, [id]: this.bodyStamp(id) + 1 }
   }
 
   /**
@@ -2015,11 +2038,12 @@ class FeedState {
 
   // ── in place ─────────────────────────────────────────────────────────
 
-  /** A story wherever the screen holds it: the list, or the open copy. */
+  /** A story wherever the screen holds it: the list, the open copy, or Recommended. */
   #find(id: StoryId): Story | undefined {
     const listed = this.stories.find((s) => s.id === id)
     if (listed) return listed
-    return this.#detached?.id === id ? this.#detached : undefined
+    if (this.#detached?.id === id) return this.#detached
+    return upnext.recommendedStory(id)
   }
 
   /**
@@ -2033,7 +2057,7 @@ class FeedState {
       try {
         const fresh = await api.story(id)
         this.#patch(id, { files: fresh.files, hasBody: fresh.hasBody })
-        if (body) this.bodyStamps = { ...this.bodyStamps, [id]: this.bodyStamp(id) + 1 }
+        if (body) this.#bodyReplaced(id)
       } catch (e) {
         await quietly(e)
       }
@@ -2044,9 +2068,12 @@ class FeedState {
    * Change a story where it is held.
    *
    * In place for a listed one, so a row and the pane redraw from one object;
-   * replaced whole for the detached copy, which is raw.
+   * replaced whole for the detached copy, which is raw. Recommended has a copy
+   * of its own whatever the list holds, so it is changed as well.
    */
   #patch(id: StoryId, changes: Partial<Story>): void {
+    const recommended = upnext.recommendedStory(id)
+    if (recommended) Object.assign(recommended, changes)
     const listed = this.stories.find((s) => s.id === id)
     if (listed) {
       Object.assign(listed, changes)

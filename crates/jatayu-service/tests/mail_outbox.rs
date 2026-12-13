@@ -118,6 +118,7 @@ fn seed_message(svc: &Arc<Service>, account: AccountId, mailbox: MailboxId, uid:
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     thread_id
@@ -354,6 +355,7 @@ fn seed_in_thread(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     message_id
@@ -1016,6 +1018,7 @@ async fn gmail_archive_and_mark_read_never_touch_a_label_mailbox() {
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     // One physical message, filed under three mailbox rows at once -- All
     // Mail, where it lives, and the two label memberships a real Gmail sync
@@ -1819,6 +1822,7 @@ fn draft_copy(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     if let Some(text) = body {

@@ -282,6 +282,12 @@ import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-fil
 import { mockHealthDaily } from './mock-health'
 import {
   mockAllowRemoteImagesOnce,
+  mockAutomaticImages,
+  mockCompanies,
+  mockForgiveCompany,
+  mockRefuseCompany,
+  mockSetAutomaticImages,
+  mockVouchForSender,
   mockArchive,
   mockCategoryCounts,
   mockUnreadBadges,
@@ -5803,7 +5809,10 @@ let oauthSignInCounter = 0
  * (`Service::remote_image_once`) and has no mock equivalent to persist: it
  * is accepted and simply not remembered, which is a harmless difference --
  * nothing in the mock UI reopens a "session" to notice. */
-const mockRemoteImageSettings: RemoteImageSettings = { senders: [], domains: [] }
+const mockRemoteImageSettings: Omit<RemoteImageSettings, 'automatic'> = {
+  senders: [],
+  domains: [],
+}
 
 // Re-exported so `api.ts`'s mock branch can wire the three meeting events
 // the way it wires everything else emitted by the (here, simulated) shell.
@@ -9626,7 +9635,10 @@ export const mockInvoke = async <T>(
       // is set, per the real command's own contract.
       if (args.messageId) mockAllowRemoteImagesOnce(str(args.messageId))
       if (args.sender) mockRemoteImageSettings.senders.push(str(args.sender))
-      if (args.domain) mockRemoteImageSettings.domains.push(str(args.domain))
+      if (args.domain) {
+        mockRemoteImageSettings.domains.push(str(args.domain))
+        mockForgiveCompany(str(args.domain))
+      }
       return undefined as T
     }
 
@@ -9639,7 +9651,22 @@ export const mockInvoke = async <T>(
 
     case 'list_remote_image_allowances': {
       requireUnlocked()
-      return { ...mockRemoteImageSettings } as T
+      return {
+        ...mockRemoteImageSettings,
+        automatic: mockAutomaticImages(),
+        companies: mockCompanies(),
+      } as T
+    }
+
+    case 'set_automatic_remote_images': {
+      requireUnlocked()
+      mockSetAutomaticImages(args.on === true)
+      return undefined as T
+    }
+
+    case 'vouch_for_sender': {
+      requireUnlocked()
+      return { allowed: mockVouchForSender(str(args.messageId)) } as T
     }
 
     case 'revoke_remote_image_allowance': {
@@ -9653,6 +9680,7 @@ export const mockInvoke = async <T>(
         mockRemoteImageSettings.domains = mockRemoteImageSettings.domains.filter(
           (d) => d !== args.domain,
         )
+        mockRefuseCompany(str(args.domain))
       }
       return undefined as T
     }

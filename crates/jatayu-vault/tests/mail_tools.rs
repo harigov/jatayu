@@ -108,6 +108,7 @@ fn ingest_eml(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     vault
         .ingest_mail(account, vec![IngestMessage { message, mailbox, uid }])
@@ -648,6 +649,7 @@ fn seed_invite_message(
         gmail: None,
         invite: Some(invite),
         unsubscribe: None,
+        authenticated: None,
     };
     v.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     (message_id, thread_id)

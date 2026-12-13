@@ -331,7 +331,7 @@ import type {
   Recurring,
   RefreshReport,
   RemoteCalendarInfo,
-  RemoteImageSettings,
+  RemoteImageAllowances,
   RenderedTemplate,
   ReplySuggestions,
   Ring,
@@ -432,6 +432,7 @@ import type {
   VoiceSample,
   VoiceprintId,
   VoiceprintInfo,
+  Vouched,
   WeatherReport,
   WebSearchInfo,
   WorkItem,
@@ -913,7 +914,7 @@ export interface Commands {
   listQueue: { args: Record<string, never>; result: QueueView }
   listReadings: { args: { query: ReadingQuery }; result: Reading[] }
   listRecordings: { args: { query?: RecordingQuery }; result: Recording[] }
-  listRemoteImageAllowances: { args: Record<string, never>; result: RemoteImageSettings }
+  listRemoteImageAllowances: { args: Record<string, never>; result: RemoteImageAllowances }
   listRoutines: { args: Record<string, never>; result: RoutineInfo[] }
   listRuns: { args: { query?: RunQuery; slim?: boolean }; result: RoutineRun[] }
   listScreenApps: { args: Record<string, never>; result: ScreenAppRow[] }
@@ -1321,6 +1322,7 @@ export interface Commands {
     result: void
   }
   setAutoLock: { args: { seconds: number }; result: void }
+  setAutomaticRemoteImages: { args: { on: boolean }; result: void }
   setAway: { args: { until?: string; said?: string }; result: NoticeSettings }
   setBackupKeys: { args: { accessKeyId: string; secretAccessKey: string }; result: BackupView }
   setBrief: {
@@ -1450,6 +1452,7 @@ export interface Commands {
   voiceLearning: { args: Record<string, never>; result: VoiceLearningView }
   voiceModels: { args: Record<string, never>; result: LocalModelInfo[] }
   voiceSample: { args: { voice?: VoiceConfig | null }; result: VoiceSample }
+  vouchForSender: { args: { messageId: MailMessageId }; result: Vouched }
   weather: { args: { place?: string | null }; result: WeatherReport }
   webSearch: { args: { request: SearchRequest }; result: SearchResult[] }
   webSearchInfo: { args: Record<string, never>; result: WebSearchInfo }
@@ -2024,6 +2027,7 @@ export const COMMAND_NAMES = {
   separateRecording: 'separate_recording',
   setAgentAccess: 'set_agent_access',
   setAutoLock: 'set_auto_lock',
+  setAutomaticRemoteImages: 'set_automatic_remote_images',
   setAway: 'set_away',
   setBackupKeys: 'set_backup_keys',
   setBrief: 'set_brief',
@@ -2123,6 +2127,7 @@ export const COMMAND_NAMES = {
   voiceLearning: 'voice_learning',
   voiceModels: 'voice_models',
   voiceSample: 'voice_sample',
+  vouchForSender: 'vouch_for_sender',
   weather: 'weather',
   webSearch: 'web_search',
   webSearchInfo: 'web_search_info',
@@ -2706,6 +2711,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'separate_recording',
   'set_agent_access',
   'set_auto_lock',
+  'set_automatic_remote_images',
   'set_away',
   'set_backup_keys',
   'set_brief',
@@ -2805,6 +2811,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'voice_learning',
   'voice_models',
   'voice_sample',
+  'vouch_for_sender',
   'weather',
   'web_search',
   'web_search_info',
@@ -3124,6 +3131,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'separate_recording',
   'set_agent_access',
   'set_auto_lock',
+  'set_automatic_remote_images',
   'set_away',
   'set_backup_keys',
   'set_brief',
@@ -3192,6 +3200,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'update_files',
   'update_transactions',
   'verify_password',
+  'vouch_for_sender',
   'write_article',
 ])
 
@@ -3458,6 +3467,7 @@ export const CHANGE_KINDS = {
   separate_recording: 'recording',
   set_agent_access: 'account',
   set_auto_lock: 'settings',
+  set_automatic_remote_images: 'settings',
   set_away: 'notice',
   set_backup_keys: 'settings',
   set_brief: 'routine',

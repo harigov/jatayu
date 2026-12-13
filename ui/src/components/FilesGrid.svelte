@@ -16,6 +16,7 @@
   // Enter opens, Delete trashes, F2 renames. A folder opens on a click, as
   // it does in Dropbox, and takes files dragged onto it.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { files } from '../lib/files.svelte'
   import { fileWhen, formatSize } from '../lib/files'
   import {
@@ -307,6 +308,7 @@
 <div
   class="grid scroll"
   bind:this={scroller}
+  use:pullToRefresh={{ refresh: () => files.reload() }}
   bind:clientWidth={width}
   style:--cols={cols}
   style:--gap="{GAP}px"

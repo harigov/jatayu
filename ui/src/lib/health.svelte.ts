@@ -27,6 +27,7 @@
 
 import { api, fileUrl } from './api'
 import { addFiles } from './files'
+import { figureRuns, type FigureRun } from './figure'
 import { dateFormat, plural } from './format'
 import {
   DEFAULT_UNITS,
@@ -51,6 +52,7 @@ import {
 } from './health'
 import { notify } from './notify.svelte'
 import { seen, type Seen, type Showing } from './onscreen'
+import { phoneSync } from './phonesync.svelte'
 import { pref } from './prefs'
 import { localZone } from './screentime'
 import { app, errorMessage, handle, isLocked, quietly } from './state.svelte'
@@ -445,6 +447,11 @@ class HealthState {
   display(metric: Metric, value: number): string {
     return formatMetric(metric, value, this.#unitsNow(), this.catalog)
   }
+  /** `display`, taken apart into number and unit runs, for a tile that
+   *  draws the units small. */
+  figure(metric: Metric, value: number): FigureRun[] {
+    return figureRuns(this.display(metric, value))
+  }
   /** The same value converted, without the unit, for an input -- rounded to
    *  what `display` shows, so what is edited is what was read. */
   toDisplay(metric: Metric, value: number): number {
@@ -523,6 +530,14 @@ class HealthState {
     // An answer that arrives after a lock must not fill the screen back in.
     if (app.screen !== 'main') return
     await Promise.all([this.#loadBasics(false), this.#loadPane(false)])
+  }
+
+  /** Pull to refresh: what "Sync now" does when this phone sends its health
+   *  data, then a read of whatever is on screen. The promise settles when
+   *  both have, so the spinner lasts as long as the fetch. */
+  async refreshNow(): Promise<void> {
+    if (phoneSync.here && phoneSync.status?.health.enabled) await phoneSync.sync()
+    await Promise.all([this.reload(), this.reloadSources()])
   }
 
   /** Forget everything (the vault locked). The pane, the window and the

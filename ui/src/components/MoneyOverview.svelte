@@ -12,6 +12,7 @@
   // nothing does: a bank that wants signing in again stops syncing until it
   // is, and spending nobody has sorted is missing from every budget.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { money } from '../lib/money.svelte'
   import { CADENCE_LABELS, formatMoney, monthLabel, thisMonth, upcomingCharges } from '../lib/money'
   import { friendlyDate, plural } from '../lib/format'
@@ -62,7 +63,7 @@
   }
 </script>
 
-<div class="overview scroll">
+<div class="overview scroll" use:pullToRefresh={{ refresh: () => money.syncNow() }}>
   <div class="page">
     <div class="tiles">
       <StatTile

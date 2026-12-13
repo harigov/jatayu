@@ -22,6 +22,7 @@
   // Deleting asks first -- the store does the asking (`money.question`) --
   // and is offered only for what was imported or typed in.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { untrack } from 'svelte'
   import { money } from '../lib/money.svelte'
   import { formatMoney, parseMoney, shownPayee } from '../lib/money'
@@ -427,7 +428,7 @@
     {/if}
   {:else}
     <!-- The scrolling parent `VirtualList` measures; see `StoryList`. -->
-    <div class="scroll txn-rows">
+    <div class="scroll txn-rows" use:pullToRefresh={{ refresh: () => money.syncNow() }}>
       <VirtualList
         items={rows}
         getKey={rowKey}

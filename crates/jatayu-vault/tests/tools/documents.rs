@@ -755,6 +755,7 @@ fn a_message_with_attachments(
         gmail: None,
         invite: None,
         unsubscribe: None,
+        authenticated: None,
     };
     w.vault
         .ingest_mail(account.id, vec![IngestMessage { message, mailbox: mailbox.id, uid: 1 }])

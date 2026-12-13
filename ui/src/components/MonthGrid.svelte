@@ -13,6 +13,7 @@
   // Six rows always, even when a month fits in five. A grid whose height
   // changes as you page through the year makes everything below it jump.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { calendar, type DayItem } from '../lib/calendar.svelte'
   import { dayDropTarget, startDayMove, type DayMove } from '../lib/day-move'
   import { daysFrom, startOfWeek, todayIso } from '../lib/time'
@@ -195,7 +196,7 @@
     {#each headings as label, i (i)}<div class="heading">{label}</div>{/each}
   </div>
 
-  <div class="weeks scroll">
+  <div class="weeks scroll" use:pullToRefresh={{ refresh: () => calendar.syncAll() }}>
     {#each days as iso (iso)}
       {@const rows = rowsOn(iso)}
       {@const first = Number(iso.slice(8, 10)) === 1}

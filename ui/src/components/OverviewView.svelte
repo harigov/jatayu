@@ -24,6 +24,7 @@
   // the switch in the header, or the brief card's Read. The week, Add and
   // Arrange are the grid's and are not drawn over the brief.
 
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { dismissable } from '../lib/dismiss'
   import { fillRows, specOf, SPAN, type Widget, type WidgetType } from '../lib/dashboard'
   import { friendlyDate } from '../lib/format'
@@ -415,6 +416,7 @@
   <div
     class="scroll body"
     class:brief={!home}
+    use:pullToRefresh={{ refresh: () => overview.refresh() }}
     oncontextmenu={(e) => {
       if (home) menu.show(e, pageMenu())
     }}

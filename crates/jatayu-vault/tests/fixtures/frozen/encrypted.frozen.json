@@ -2551,6 +2551,7 @@
     "id": "singleton",
     "kind": "mail_remote_images",
     "record": {
+      "automatic": true,
       "domains": [
         "images-1.example"
       ],
@@ -4116,6 +4117,14 @@
       "name": "Fixture voice 1",
       "samples": 1,
       "updatedAt": "2023-11-14T22:13:58Z"
+    }
+  },
+  {
+    "id": "singleton",
+    "kind": "vouch_book",
+    "record": {
+      "pages": {},
+      "senders": {}
     }
   },
   {

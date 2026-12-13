@@ -109,6 +109,7 @@ pub(crate) mod transfers;
 pub(crate) mod trouble;
 pub(crate) mod userstate;
 pub mod voice;
+pub mod vouch;
 pub mod weather;
 pub(crate) mod weather_cache;
 pub(crate) mod webpage;

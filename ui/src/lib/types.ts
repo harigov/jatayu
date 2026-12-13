@@ -3460,6 +3460,21 @@ export interface RecategorizeResult {
 export interface RemoteImageSettings {
   senders: string[]
   domains: string[]
+  /** Whether pictures from established companies load without asking. */
+  automatic: boolean
+}
+
+/** What `listRemoteImageAllowances` answers: the standing list, the person's
+ * switch, and the companies a model recognised for them (registered domains,
+ * sorted), each of which they can take back. Mirrors
+ * `jatayu_service::mail::view::RemoteImageAllowances`. */
+export interface RemoteImageAllowances extends RemoteImageSettings {
+  companies: string[]
+}
+
+/** `vouchForSender`'s answer: whether the message's pictures may load now. */
+export interface Vouched {
+  allowed: boolean
 }
 
 /** Which part of the sync an account's task is doing right now. Mirrors

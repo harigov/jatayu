@@ -97,6 +97,7 @@
     <button
       class="round"
       class:go={downloaded}
+      class:now={playing}
       class:ring={running}
       class:failed
       style:--pct={pct ?? 0}
@@ -291,9 +292,22 @@
     position: relative;
   }
 
-  /* A finger's size at the end of a row. */
+  /* At the end of a phone's row the control is an outline, like the one
+     beside it in a podcast app's list, and only the episode that is playing
+     is filled: a column of filled discs is the loudest thing on the screen.
+     Its reach is wider than it is drawn, for a finger. */
   :global([data-phone]) .round {
-    width: 40px;
-    height: 40px;
+    width: 34px;
+    height: 34px;
+  }
+  :global([data-phone]) .round::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  :global([data-phone]) .round.go:not(.now) {
+    border-color: var(--border-strong);
+    background: transparent;
+    color: var(--fg-muted);
   }
 </style>

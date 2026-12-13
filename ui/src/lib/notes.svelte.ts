@@ -17,8 +17,10 @@
 import { tick } from 'svelte'
 import { api, newRequestId } from './api'
 import { Autosave } from './autosave'
+import { guestsWithAddress } from './guests'
 import { registerApply, type ChangeWithIds } from './live-apply'
 import { noteOrigin, sameTag, sortNotes } from './note-list'
+import { noteMail, noteSubject } from './note-mail'
 import { proposals, recordAs } from './proposals.svelte'
 import { purpose as purposeStore } from './purpose.svelte'
 import { seen, type Showing } from './onscreen'
@@ -620,6 +622,67 @@ class NotesState {
 
   async flush() {
     await this.#saver.flush()
+  }
+
+  /**
+   * Open Mail on a new message holding note `id`, unsent. What has been
+   * typed into the open note is in it. The guests of the meeting a note
+   * belongs to are in "to", for the person to look over; a note that is not
+   * of a meeting has nobody in it.
+   *
+   * Mail and the accounts are loaded when this is used, not before: a
+   * notes list that is only read has no use for either.
+   */
+  async sendByMail(id: NoteId) {
+    try {
+      if (this.open?.id === id) {
+        this.syncBody()
+        await this.flush()
+      }
+      const note = this.open?.id === id ? this.open : await api.note(id)
+      const [{ sendByMail }, { accounts }] = await Promise.all([
+        import('./send-by-mail'),
+        import('./accounts.svelte'),
+      ])
+      const { html, attachments, left } = noteMail(note.body)
+      const to = await this.#guestsOf(id, accounts)
+      if (left > 0) {
+        const { notify } = await import('./notify.svelte')
+        notify.info(
+          left === 1
+            ? 'A file kept in Files was left out of the message.'
+            : `${left} files kept in Files were left out of the message.`,
+          { key: 'note-mail-left' },
+        )
+      }
+      await sendByMail({
+        to,
+        subject: noteSubject(note.title, note.body),
+        bodyHtml: html,
+        attachments,
+      })
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
+  /** The people at the meeting a note was written in, who can be written to. */
+  async #guestsOf(
+    id: NoteId,
+    accounts: typeof import('./accounts.svelte').accounts,
+  ): Promise<{ name: string; email: string }[] | undefined> {
+    try {
+      const transcript = await api.getTranscript(id)
+      if (!transcript?.recordingId) return undefined
+      const event = (await api.getRecording(transcript.recordingId)).event
+      if (!event) return undefined
+      await accounts.load()
+      const own = accounts.list.flatMap((a) => [...accounts.ownAddresses(a.id)])
+      return guestsWithAddress(event, own)
+    } catch {
+      // Not knowing who was there is not a reason to send nothing.
+      return undefined
+    }
   }
 
   setQuery(q: string) {

@@ -310,37 +310,57 @@
     cursor: default;
   }
 
-  /* A phone: the answers always on a line of their own under the title, and
-     the title free to take two lines before it is cut -- a 320 px row has
-     room for either the whole title or the two buttons beside it, never
-     both, and a title cut to four letters is no use to answer. Buttons a
-     finger can hit. */
+  /* A phone: no box, a thin line in the record's colour at the left. What is
+     proposed has the whole width -- it is what is being answered, and a
+     320 px row has room for it or for two buttons beside it, never both --
+     and under it "proposed" and the two answers, at a size a finger can
+     hit. */
   :global([data-phone]) .ghost:not(.compact) {
-    padding: var(--sp-2) var(--sp-3);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
+    border: none;
+    border-left: 2px solid color-mix(in oklab, var(--ghost-color) 60%, transparent);
+    border-radius: 0;
+    background: none;
+  }
+  :global([data-phone]) .ghost:not(.compact) .body {
+    display: contents;
   }
   :global([data-phone]) .ghost:not(.compact) .caption,
   :global([data-phone]) .ghost:not(.compact) .open {
+    grid-column: 1 / -1;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     white-space: normal;
   }
   /* The title is the way into the record: a row to press, not a line of text. */
   :global([data-phone]) .ghost:not(.compact) .open {
     min-height: 32px;
-    padding: 6px 0;
+    padding: 4px 0;
+  }
+  /* The reason is on hover and in the record; a phone has room for the one
+     word. */
+  :global([data-phone]) .ghost:not(.compact) .why {
+    display: none;
+  }
+  :global([data-phone]) .ghost:not(.compact) .meta {
+    align-self: center;
   }
   :global([data-phone]) .ghost:not(.compact) .answers {
-    flex-basis: 100%;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
   :global([data-phone]) .ghost:not(.compact) .answers > button {
-    min-height: 38px;
-    padding: 0 var(--sp-4) 0 var(--sp-3);
-    gap: var(--sp-1);
-    font-size: var(--text-sm);
+    min-height: 36px;
+    padding: 0 var(--sp-3) 0 var(--sp-2);
+    gap: 3px;
+    font-size: var(--text-xs);
   }
   /* The corner buttons of a block on a time grid, shown while it has focus. */
   :global([data-phone]) .compact .answers > button {

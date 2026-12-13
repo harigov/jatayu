@@ -19,6 +19,7 @@
 
   import { untrack } from 'svelte'
   import { api } from '../lib/api'
+  import { accounts } from '../lib/accounts.svelte'
   import { app } from '../lib/state.svelte'
   import { calendar } from '../lib/calendar.svelte'
   import { errorMessage } from '../lib/errors'
@@ -41,8 +42,12 @@
     blockMenu,
     calendarChoiceItems,
     calendarTaskMenu,
+    copyGuestAddresses,
+    emailEveryone,
+    eventGuests,
     eventMenu,
   } from '../lib/menus'
+  import { canSendByMail } from '../lib/send-by-mail'
   import { notify } from '../lib/notify.svelte'
   import { panels } from '../lib/panels.svelte'
   import { todo } from '../lib/todo.svelte'
@@ -253,6 +258,13 @@
   const event = $derived(
     calendar.selection?.kind === 'event' ? (selected as CalendarEvent | null) : null,
   )
+
+  // The mail accounts say which address is the person's own, so they have to
+  // be loaded by the time "Email everyone" or "Copy" is pressed.
+  void accounts.load()
+
+  /** Who at the event can be written to: when nobody, neither action is offered. */
+  const writeTo = $derived(event ? eventGuests(event) : [])
 
   // ── The brief ───────────────────────────────────────────────────────
   //
@@ -619,12 +631,26 @@
                address, with their answers, once it is opened. -->
           <div class="meta">
             <Icon name="people" size={14} />
-            <ul class="guestlist" aria-label="Guests">
-              {#each event.attendees as raw, i (i)}
-                {@const who = person(raw)}
-                <li title={who.email}>{who.name}</li>
-              {/each}
-            </ul>
+            <div class="guests">
+              <ul class="guestlist" aria-label="Guests">
+                {#each event.attendees as raw, i (i)}
+                  {@const who = person(raw)}
+                  <li title={who.email}>{who.name}</li>
+                {/each}
+              </ul>
+              {#if writeTo.length > 0}
+                <div class="guestacts">
+                  {#if canSendByMail()}
+                    <button class="textlink" onclick={() => void emailEveryone(event)}>
+                      Email everyone…
+                    </button>
+                  {/if}
+                  <button class="textlink" onclick={() => void copyGuestAddresses(event)}>
+                    Copy email addresses
+                  </button>
+                </div>
+              {/if}
+            </div>
           </div>
         {/if}
         {#if event.url}
@@ -1181,6 +1207,26 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .guests {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .guestacts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+  }
+  :global([data-phone]) .guestacts {
+    gap: var(--sp-2);
+  }
+  :global([data-phone]) .guestacts .textlink {
+    min-height: 44px;
+    padding: 0 var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
   }
 
   .textlink {

@@ -139,6 +139,12 @@
   const actions = $derived(drawnOrder(card.actions))
   const expiry = $derived(expiryView(card.expires))
   const stick = $derived(sticksToBottom(parts.body))
+  /** A message with its question lifted out: about eight lines of it, then it scrolls. */
+  const brief = $derived(
+    card.owner === 'ask' &&
+      parts.body.length > 0 &&
+      parts.body.every(({ block }) => block.type === 'text'),
+  )
   /** The boxes tucked away, whose buttons are along the foot, open or not. */
   const tucked = $derived(
     parts.pinned.flatMap(({ block }) => (block.type === 'input' && block.tucked ? [block] : [])),
@@ -198,10 +204,26 @@
   let scroller = $state<HTMLElement | null>(null)
   let atFoot = true
 
+  /** More of the blocks lies below the cut edge: a soft fade says so. */
+  let fades = $state(false)
+
   function scrolled() {
     if (!scroller) return
-    atFoot = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24
+    const below = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+    atFoot = below < 24
+    fades = below > 4
   }
+
+  $effect(() => {
+    void card
+    const el = scroller
+    if (!el) return
+    scrolled()
+    const watch = new ResizeObserver(scrolled)
+    watch.observe(el)
+    for (const child of el.children) watch.observe(child)
+    return () => watch.disconnect()
+  })
 
   $effect(() => {
     void card
@@ -213,6 +235,7 @@
 
 <section
   class="card"
+  class:asks={card.owner === 'ask'}
   class:folded
   class:held={(expiry?.held ?? false) || holding}
   data-tone={card.tone}
@@ -300,7 +323,7 @@
     {/if}
 
     {#if parts.body.length > 0}
-      <div class="scroll" bind:this={scroller} onscroll={scrolled}>
+      <div class="scroll" class:fades class:brief bind:this={scroller} onscroll={scrolled}>
         {#each parts.body as { key, block } (key)}
           {#if block.type === 'conversation'}
             <ConversationBlock {block} />
@@ -322,7 +345,7 @@
           {:else if block.type === 'note'}
             <NoteBlock {block} cardTitle={card.title} />
           {:else if block.type === 'text'}
-            <TextBlock {block} />
+            <TextBlock {block} context={card.owner === 'ask'} />
           {:else if block.type === 'quote'}
             <QuoteBlock {block} />
           {:else if block.type === 'list'}
@@ -359,7 +382,11 @@
     {/if}
 
     {#if foldable || actions.length > 0 || tucked.length > 0}
-      <footer class="foot">
+      <footer
+        class="foot"
+        class:under={pinned.length > 0}
+        class:quiet={pinned.length > 0 && !actions.some((a) => a.primary)}
+      >
         {#each tucked as input (input.id)}
           {@const box = inputOf(input)}
           {@const current = box.open ? (inputMode(input, box.picked).mode ?? input.id) : null}
@@ -634,6 +661,13 @@
     -webkit-box-orient: vertical;
   }
 
+  /* The question itself, which is what is being answered: whole. The shell
+     keeps one too long for a heading in the text under it. */
+  .asks .title {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+  }
+
   .folded .title {
     -webkit-line-clamp: 1;
     line-clamp: 1;
@@ -724,10 +758,26 @@
     scrollbar-width: thin;
   }
 
+  /* A message's context scrolls at about eight lines; a soft fade at the cut
+     edge says there is more below. */
+  .scroll.brief {
+    max-height: min(var(--blocks-max), 208px);
+  }
+
+  .scroll.fades {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  }
+
+  /* What the person answers with -- answers to pick, the box -- and the
+     buttons under it are one region at the card's foot, set off from the
+     message above by a hairline. */
   .pinned {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
+    padding-top: var(--sp-3);
+    border-top: 1px solid var(--border);
   }
 
   /* ── the buttons ──────────────────────────────────────────────────────── */
@@ -774,6 +824,27 @@
   .tuck.on {
     background: color-mix(in oklab, var(--kind) 14%, transparent);
     color: color-mix(in oklab, var(--kind) 70%, var(--fg));
+  }
+
+  .foot.under {
+    margin-top: calc(var(--sp-2) * -1);
+  }
+
+  /* Under an answer's box with nothing to go ahead with (the box's own send
+     is that): the buttons are quiet, at the left, directly under it. */
+  .foot.quiet .actions {
+    justify-content: flex-start;
+  }
+
+  .foot.quiet .act {
+    height: 28px;
+    background: transparent;
+    color: var(--fg-muted);
+  }
+
+  .foot.quiet .act:hover {
+    background: color-mix(in oklab, var(--fg) 8%, transparent);
+    color: var(--fg);
   }
 
   .actions {

@@ -16,12 +16,14 @@
   // brings the list again.
 
   import { health } from '../lib/health.svelte'
+  import { pullToRefresh } from '../lib/pull-refresh'
   import { activityName, durationText } from '../lib/health'
   import { dateFormat, formatInstantTime, plural } from '../lib/format'
   import { locale, minutesBetween } from '../lib/time'
   import type { ActivityDay } from '../lib/types'
   import HealthBars from './HealthBars.svelte'
   import HealthWorkout from './HealthWorkout.svelte'
+  import Figure from './Figure.svelte'
   import StatTile from './StatTile.svelte'
 
   const MOVE = 'oklch(var(--app-lightness) var(--app-chroma) 25)'
@@ -71,10 +73,12 @@
 {#if health.workoutId}
   <HealthWorkout />
 {:else}
-  <div class="activity scroll">
+  <div class="activity scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
     <div class="page">
       <div class="tiles">
         <StatTile
+          units
+          aligned
           label="Move, a day on average"
           value={recorded.length > 0
             ? health.display(
@@ -87,14 +91,20 @@
             : 'Nothing recorded yet'}
         />
         <StatTile
+          units
+          aligned
           label="Exercise, a day on average"
           value={recorded.length > 0 ? durationText(mean((d) => d.exerciseMin)) : '—'}
         />
         <StatTile
+          units
+          aligned
           label="Steps, a day on average"
           value={recorded.length > 0 ? count(mean((d) => d.steps)) : '—'}
         />
         <StatTile
+          units
+          aligned
           label="Workouts"
           value={String(workouts.length)}
           note={workouts.length === 0 ? 'None in this window' : undefined}
@@ -147,14 +157,22 @@
                     <span class="name">{w.name || activityName(w.activity)}</span>
                     <span class="when">{dayText(w.start)} · {formatInstantTime(w.start)}</span>
                   </span>
-                  <span class="fig">{durationText(minutesBetween(w.start, w.end))}</span>
+                  <span class="fig"
+                    ><Figure text={durationText(minutesBetween(w.start, w.end))} /></span
+                  >
                   <span class="fig">
-                    {w.distanceM ? health.display('walking_running_distance', w.distanceM) : ''}
+                    {#if w.distanceM}<Figure
+                        text={health.display('walking_running_distance', w.distanceM)}
+                      />{/if}
                   </span>
                   <span class="fig">
-                    {w.activeEnergyKcal ? health.display('active_energy', w.activeEnergyKcal) : ''}
+                    {#if w.activeEnergyKcal}<Figure
+                        text={health.display('active_energy', w.activeEnergyKcal)}
+                      />{/if}
                   </span>
-                  <span class="fig">{w.avgHr ? health.display('heart_rate', w.avgHr) : ''}</span>
+                  <span class="fig">
+                    {#if w.avgHr}<Figure text={health.display('heart_rate', w.avgHr)} />{/if}
+                  </span>
                 </button>
               </li>
             {/each}
@@ -180,11 +198,14 @@
     gap: var(--sp-5);
   }
 
+  /* Tiles share their lines (`StatTile` `aligned`), with sentence-case
+     labels, which are narrower than capitals. */
   .tiles {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--sp-4) var(--sp-8);
+    --tile-label-case: none;
+    --tile-label-track: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    gap: var(--sp-4) var(--sp-5);
     padding: var(--sp-2) 0;
   }
 
@@ -244,6 +265,7 @@
     color: var(--fg-muted);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
+    --unit-size: 0.85em;
   }
 
   /* A phone: the workout's name and day across the top, its four figures
@@ -258,5 +280,10 @@
   }
   :global([data-phone]) .workout .fig {
     text-align: left;
+  }
+
+  :global([data-phone]) .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3) var(--sp-4);
   }
 </style>
