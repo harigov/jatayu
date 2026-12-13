@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
+    "crates/jatayu-os",
     "crates/jatayu-core",
     "crates/jatayu-store-sql",
     "crates/jatayu-store-sqlite",
@@ -28,6 +29,7 @@ members = [
 # a plain `cargo test` fail on any machine without those headers installed.
 # Everything except the shell is portable Rust and always builds.
 default-members = [
+    "crates/jatayu-os",
     "crates/jatayu-core",
     "crates/jatayu-store-sql",
     "crates/jatayu-store-sqlite",
@@ -63,6 +65,7 @@ authors = ["Jatayu contributors"]
 repository = "https://github.com/harigov/jatayu"
 
 [workspace.dependencies]
+jatayu-os = { path = "crates/jatayu-os" }
 jatayu-core = { path = "crates/jatayu-core" }
 jatayu-store-sql = { path = "crates/jatayu-store-sql" }
 jatayu-store-sqlite = { path = "crates/jatayu-store-sqlite" }

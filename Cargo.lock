@@ -4402,6 +4402,7 @@ dependencies = [
  "jatayu-core",
  "jatayu-focus",
  "jatayu-mail",
+ "jatayu-os",
  "jatayu-phone",
  "jatayu-server",
  "jatayu-service",
@@ -4487,6 +4488,7 @@ dependencies = [
  "jatayu-core",
  "jatayu-mail",
  "jatayu-mcp",
+ "jatayu-os",
  "jatayu-server",
  "jatayu-service",
  "jatayu-transfer",
@@ -4507,6 +4509,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "futures",
+ "jatayu-os",
  "jiff",
  "rand 0.9.5",
  "reqwest",
@@ -4527,6 +4530,7 @@ dependencies = [
  "blake3",
  "chacha20poly1305",
  "fs4 1.1.0",
+ "jatayu-os",
  "jiff",
  "psl",
  "quick-xml 0.41.0",
@@ -4621,6 +4625,7 @@ name = "jatayu-mailindex"
 version = "1.0.0-alpha.4"
 dependencies = [
  "jatayu-core",
+ "jatayu-os",
  "jiff",
  "lru",
  "tantivy",
@@ -4632,6 +4637,14 @@ name = "jatayu-mcp"
 version = "1.0.0-alpha.4"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "jatayu-os"
+version = "1.0.0-alpha.4"
+dependencies = [
+ "libc",
+ "tempfile",
 ]
 
 [[package]]
@@ -4661,6 +4674,7 @@ dependencies = [
  "jatayu-core",
  "jatayu-mail",
  "jatayu-mcp",
+ "jatayu-os",
  "jatayu-service",
  "jatayu-vault",
  "jiff",
@@ -4714,6 +4728,7 @@ dependencies = [
  "jatayu-docindex",
  "jatayu-mail",
  "jatayu-mailindex",
+ "jatayu-os",
  "jatayu-transfer",
  "jatayu-vault",
  "jiff",
@@ -4826,6 +4841,7 @@ dependencies = [
  "directories",
  "jatayu-core",
  "jatayu-mail",
+ "jatayu-os",
  "jatayu-store-postgres",
  "jatayu-store-sqlite",
  "jiff",

@@ -18,6 +18,7 @@ default = ["speech"]
 speech = ["jatayu-service/speech"]
 
 [dependencies]
+jatayu-os.workspace = true
 jatayu-core.workspace = true
 jatayu-mcp.workspace = true
 # `speech` is this crate's own default feature, below.

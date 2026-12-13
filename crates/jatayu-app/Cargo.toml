@@ -19,6 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+jatayu-os.workspace = true
 jatayu-core.workspace = true
 jatayu-vault.workspace = true
 # Without `speech` or `decisions` here: both are the desktop's, asked for in

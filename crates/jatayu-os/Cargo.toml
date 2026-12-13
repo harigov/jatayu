@@ -1,0 +1,14 @@
+[package]
+name = "jatayu-os"
+description = "What Jatayu asks of the operating system: one function for each question, one file for each system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
