@@ -348,27 +348,19 @@ impl WakeConfig {
     }
 
     fn read(path: &Path, check_mode: bool) -> CommandResult<Self> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if check_mode {
-                let mode = std::fs::metadata(path)
-                    .map_err(|e| CommandError::new(codes::IO, format!("{}: {e}", path.display())))?
-                    .permissions()
-                    .mode();
-                if mode & 0o077 != 0 {
-                    return Err(CommandError::new(
-                        codes::FORBIDDEN,
-                        format!(
-                            "{} can be read by others and holds a token; run `chmod 600` on it",
-                            path.display()
-                        ),
-                    ));
-                }
+        if check_mode {
+            let meta = std::fs::metadata(path)
+                .map_err(|e| CommandError::new(codes::IO, format!("{}: {e}", path.display())))?;
+            if jatayu_os::file::open_to_others(&meta) {
+                return Err(CommandError::new(
+                    codes::FORBIDDEN,
+                    format!(
+                        "{} can be read by others and holds a token; run `chmod 600` on it",
+                        path.display()
+                    ),
+                ));
             }
         }
-        #[cfg(not(unix))]
-        let _ = check_mode;
         let text = std::fs::read_to_string(path)
             .map_err(|e| CommandError::new(codes::IO, format!("{}: {e}", path.display())))?;
         Self::parse(&text).map_err(|m| CommandError::new(codes::INVALID, m))

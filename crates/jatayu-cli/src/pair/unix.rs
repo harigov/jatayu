@@ -1,0 +1,106 @@
+//! Asking the process that serves, over its control socket.
+
+use super::PairOptions;
+use crate::args::Cli;
+use jatayu_core::{Error, Result};
+use serde_json::Value;
+
+/// Whichever process serves what `options` name, asked for a link.
+pub(super) fn invitation(cli: &Cli, options: &PairOptions<'_>) -> Result<Value> {
+    match options.user {
+        Some(handle) => for_a_person(cli, handle, options),
+        None => for_this_vault(cli, options),
+    }
+}
+
+/// The personal case: whichever process is serving the vault this command
+/// would otherwise open.
+fn for_this_vault(cli: &Cli, options: &PairOptions<'_>) -> Result<Value> {
+    use jatayu_server::control::{Request, ask, socket_paths};
+
+    if cli.root.is_some() {
+        return Err(Error::Invalid(
+            "--root names a server holding several people's vaults: say whose device this is \
+             with --user"
+                .into(),
+        ));
+    }
+    let request =
+        Request::Pair { desktop: options.desktop, host: options.host.map(str::to_string) };
+    let candidates = vault_candidates(cli.vault.clone());
+    for vault in &candidates {
+        for socket in socket_paths(vault) {
+            if let Some(answer) = ask(&socket, &request) {
+                return answer.map_err(Error::Invalid);
+            }
+        }
+    }
+    let shown = candidates.first().map(|p| p.display().to_string()).unwrap_or_default();
+    Err(Error::Invalid(format!(
+        "nothing is serving the vault at {shown}. Turn sharing on in Jatayu (Settings, Vault, \
+         Sharing) or start `jatayu serve`, then run this again."
+    )))
+}
+
+/// The vaults to look for a server of, in order: the one named, or else the
+/// one the app last opened and then the default -- which are the same folder
+/// for most people, and asked once.
+fn vault_candidates(named: Option<std::path::PathBuf>) -> Vec<std::path::PathBuf> {
+    if let Some(named) = named {
+        return vec![named];
+    }
+    let mut out = Vec::new();
+    for path in
+        [jatayu_vault::last_vault(), Some(jatayu_vault::default_vault_dir())].into_iter().flatten()
+    {
+        if !out.contains(&path) {
+            out.push(path);
+        }
+    }
+    out
+}
+
+/// A server holding several people's vaults: its control socket mints a code
+/// for that person.
+fn for_a_person(cli: &Cli, handle: &str, options: &PairOptions<'_>) -> Result<Value> {
+    use serde_json::json;
+
+    let handle = handle.trim().to_lowercase();
+    if handle.is_empty() {
+        return Err(Error::Invalid("--user needs the person's sign-in name".into()));
+    }
+    let layout = crate::users::server_layout(cli.root.as_deref(), cli.runtime.as_deref())?;
+    let mut request = json!({ "op": "pair", "handle": handle, "desktop": options.desktop });
+    if let Some(host) = options.host {
+        request["host"] = json!(host);
+    }
+    match crate::users::ask_server(&crate::users::control_socket(&layout), &request) {
+        Some(answer) => answer,
+        None => Err(Error::Invalid(format!(
+            "no server is running under {}. A pairing code lives in the running server's \
+             memory: start it with `jatayu serve --multi-user --root {}` and run this again.",
+            layout.root().display(),
+            layout.root().display()
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_named_vault_is_the_only_one_asked() {
+        let named = std::path::PathBuf::from("/somewhere/else");
+        assert_eq!(vault_candidates(Some(named.clone())), vec![named]);
+    }
+
+    #[test]
+    fn without_a_name_each_candidate_is_asked_once() {
+        let candidates = vault_candidates(None);
+        let mut unique = candidates.clone();
+        unique.dedup();
+        assert_eq!(candidates, unique);
+        assert!(candidates.contains(&jatayu_vault::default_vault_dir()));
+    }
+}

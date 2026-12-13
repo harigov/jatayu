@@ -408,7 +408,7 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
         Some(_) => {}
     }
     println!("Press Ctrl-C to stop.");
-    crate::serve::stop_requested().await;
+    crate::signals::stop_requested().await;
     println!();
     println!("Stopping.");
 

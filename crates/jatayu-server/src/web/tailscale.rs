@@ -27,6 +27,15 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix as platform;
+#[cfg(not(unix))]
+mod none;
+#[cfg(not(unix))]
+use none as platform;
+
 /// Where tailscaled's socket lives, most likely first. `TS_SOCKET` wins when
 /// set, as it does for the `tailscale` command itself.
 const SOCKETS: &[&str] = &[
@@ -178,21 +187,8 @@ impl LocalApi {
         Self::at(socket)
     }
 
-    #[cfg(unix)]
     fn at(socket: PathBuf) -> CommandResult<Self> {
-        let client = reqwest::Client::builder()
-            .unix_socket(socket)
-            .build()
-            .map_err(|e| CommandError::new("internal", e.to_string()))?;
-        Ok(Self { client })
-    }
-
-    #[cfg(not(unix))]
-    fn at(_socket: PathBuf) -> CommandResult<Self> {
-        Err(CommandError::new(
-            "unsupported",
-            "web access over Tailscale needs tailscaled's Unix socket, which this platform does not have",
-        ))
+        platform::at(socket).map(|client| Self { client })
     }
 
     async fn get(&self, path: &str, timeout: Duration) -> CommandResult<reqwest::Response> {

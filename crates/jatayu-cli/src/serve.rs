@@ -207,7 +207,6 @@ pub(crate) fn serve(
         // through a running server instead of coming up read-only beside it,
         // and how a browser-extension host will reach a vault that is not
         // shared on any network at all.
-        #[cfg(unix)]
         let _socket = {
             // Named after the vault, not after the working directory. Two
             // `serve` processes on different vaults would otherwise collide on
@@ -219,6 +218,8 @@ pub(crate) fn serve(
                     println!("Local socket:  {}", path.display());
                     Some(stop)
                 }
+                // Nothing to listen on, and nothing lost.
+                Err(e) if e.code == jatayu_service::error::codes::UNSUPPORTED => None,
                 Err(e) => {
                     eprintln!("warning: no local socket ({e})");
                     None
@@ -228,7 +229,6 @@ pub(crate) fn serve(
 
         // And `jatayu pair`'s: a link for this vault while it is served,
         // from another terminal. See `jatayu_server::control`.
-        #[cfg(unix)]
         let _control = {
             let pairing = jatayu_server::control::Pairing {
                 server: running.server.clone(),
@@ -238,6 +238,7 @@ pub(crate) fn serve(
             let path = jatayu_server::control::socket_path(vault_path);
             match jatayu_server::control::serve(path, pairing).await {
                 Ok(stop) => Some(stop),
+                Err(e) if e.code == jatayu_service::error::codes::UNSUPPORTED => None,
                 Err(e) => {
                     eprintln!("warning: `jatayu pair` will not find this server ({e})");
                     None
@@ -264,7 +265,7 @@ pub(crate) fn serve(
         }
 
         println!("Press Ctrl-C to stop.");
-        stop_requested().await;
+        crate::signals::stop_requested().await;
         println!();
         println!("Stopping.");
         // The scheduler first, and genuinely waited on. A routine mid-run is
@@ -374,24 +375,4 @@ pub(crate) fn terminal_qr(url: &str) -> String {
         out.push('\n');
     }
     out
-}
-
-/// Until somebody asks the server to stop: Ctrl-C at a terminal, or -- on a
-/// Unix system -- the `SIGTERM` a service manager sends (`systemctl stop`, a
-/// reboot). Both get the same orderly shutdown, so a server run as a service
-/// still waits for its scheduler and locks its vault on the way out instead
-/// of dying mid-write.
-pub(crate) async fn stop_requested() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{SignalKind, signal};
-        if let Ok(mut term) = signal(SignalKind::terminate()) {
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => {}
-                _ = term.recv() => {}
-            }
-            return;
-        }
-    }
-    tokio::signal::ctrl_c().await.ok();
 }
