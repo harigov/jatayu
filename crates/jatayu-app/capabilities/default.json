@@ -160,6 +160,8 @@
     "allow-phone-set-device",
     "allow-phone-notify",
     "allow-set-phone-notify",
+    "allow-set-phone-preview",
+    "allow-set-phone-reminders",
     "allow-sync-phone-notify",
     "allow-take-opened-notification",
     "allow-clear-notifications",

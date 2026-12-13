@@ -162,6 +162,8 @@ pub fn run() {
             // computer reaches it. See `phone::notify_shell`.
             phone::notify_shell::phone_notify,
             phone::notify_shell::set_phone_notify,
+            phone::notify_shell::set_phone_preview,
+            phone::notify_shell::set_phone_reminders,
             phone::notify_shell::sync_phone_notify,
             phone::notify_shell::take_opened_notification,
             phone::notify_shell::clear_notifications,

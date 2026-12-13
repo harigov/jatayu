@@ -4659,6 +4659,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "jatayu-relay"
+version = "1.0.0-alpha.4"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "reqwest",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "jatayu-server"
 version = "1.0.0-alpha.4"
 dependencies = [

@@ -30,7 +30,7 @@ import { usePhoneGate } from './notify.svelte'
 import { mayOffer } from './phone-notify-text'
 import { push } from './push.svelte'
 import { app, errorMessage, quietly } from './state.svelte'
-import type { PhoneNotify } from './types'
+import type { PhoneNotify, PushPreview } from './types'
 
 /** Remembered on this phone, not in the vault: it is about this phone. */
 const DECLINED_KEY = 'jatayu.phoneNotifyDeclined'
@@ -114,6 +114,30 @@ class PhoneNotifyStore {
       this.status = await api.setPhoneNotify(on)
       this.offering = false
       await push.load()
+    } catch (e) {
+      this.error = errorMessage(e)
+      await quietly(e)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** Choose how much of a notification this phone shows. */
+  async setPreview(preview: PushPreview) {
+    await this.#choose(() => api.setPhonePreview(preview))
+  }
+
+  /** Choose whether the phone shows reminders and events by itself. */
+  async setReminders(on: boolean) {
+    await this.#choose(() => api.setPhoneReminders(on))
+  }
+
+  async #choose(change: () => Promise<PhoneNotify>) {
+    if (!mobileShell || this.busy) return
+    this.busy = true
+    this.error = null
+    try {
+      this.status = await change()
     } catch (e) {
       this.error = errorMessage(e)
       await quietly(e)

@@ -1,0 +1,40 @@
+# The relay, and Caddy in front of it: Caddy gets the HTTPS certificate by
+# itself and renews it. `deploy.sh` puts this on the server, beside the `.env`
+# it writes there.
+name: jatayu-relay
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  relay:
+    <<: *common
+    image: jatayu-relay:current
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    environment:
+      JATAYU_RELAY_BEHIND_PROXY: "1"
+      JATAYU_RELAY_SECRET: ${JATAYU_RELAY_SECRET:?}
+      JATAYU_RELAY_APNS_KEY: ${JATAYU_RELAY_APNS_KEY:?}
+      JATAYU_RELAY_APNS_KEY_ID: ${JATAYU_RELAY_APNS_KEY_ID:?}
+      JATAYU_RELAY_APNS_TEAM_ID: ${JATAYU_RELAY_APNS_TEAM_ID:?}
+      JATAYU_RELAY_APNS_TOPIC: ${JATAYU_RELAY_APNS_TOPIC:?}
+
+  caddy:
+    <<: *common
+    image: caddy:2
+    depends_on: [relay]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      JATAYU_RELAY_DOMAIN: ${JATAYU_RELAY_DOMAIN:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  caddy:

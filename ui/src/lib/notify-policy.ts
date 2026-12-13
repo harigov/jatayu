@@ -53,6 +53,8 @@ export interface NotifySpec {
    * replaces the one already on screen rather than stacking beneath it.
    */
   key?: string
+  /** The body is not for a lock screen whose person wants it careful. */
+  private?: boolean
   /** One button on the toast. Kept singular on purpose: a toast is not a dialog. */
   action?: NotifyAction
 }
@@ -72,6 +74,7 @@ export interface Toast {
   body: string | null
   timeout: number | null
   key: string | null
+  private: boolean
   action: NotifyAction | null
 }
 
@@ -168,6 +171,7 @@ export function toToast(spec: NotifySpec, id: number): Toast {
     body: spec.body ?? null,
     timeout: spec.timeout === undefined ? DWELL[level] : spec.timeout,
     key: spec.key ?? null,
+    private: spec.private ?? false,
     action: spec.action ?? null,
   }
 }

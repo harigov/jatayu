@@ -548,6 +548,8 @@ async fn send_to_phone(
             token: None,
             conversation: Some(thread),
             notice: None,
+            full: Some(plain(&contact.text)),
+            stands_for: Vec::new(),
         };
         match service
             .push_to_phones(&payload, 6 * 60 * 60, crate::push::Urgency::Normal, None, None)

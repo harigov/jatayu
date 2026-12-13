@@ -30,6 +30,26 @@ struct NotifyPostArgs: Decodable {
   let quiet: Bool?
 }
 
+/// `jatayu_phone::Later`.
+struct NotifyLaterArgs: Decodable {
+  let id: String
+  let title: String
+  let body: String?
+  let url: String?
+  let quiet: Bool?
+  let at: Double
+  let isPrivate: Bool
+
+  enum CodingKeys: String, CodingKey {
+    case id, title, body, url, quiet, at
+    case isPrivate = "private"
+  }
+}
+
+struct NotifyScheduleArgs: Decodable {
+  let items: [NotifyLaterArgs]
+}
+
 struct NotifyClearArgs: Decodable {
   let ids: [String]
 }
@@ -49,6 +69,27 @@ struct PushTokenOut: Encodable {
   var token: String
   var topic: String
   var sandbox: Bool
+}
+
+/// `jatayu_phone::Phone::show_words`.
+struct ShowWordsArgs: Decodable {
+  struct Words: Decodable {
+    let title: String
+    let body: String
+  }
+
+  let hidden: Words?
+  let careful: Bool
+}
+
+/// `jatayu_phone::PushKeys`, or none.
+struct PushKeysOut: Encodable {
+  struct Keys: Encodable {
+    var p256dh: String
+    var auth: String
+  }
+
+  var keys: Keys?
 }
 
 /// `{ url }`, the key written even when there is none.
@@ -219,6 +260,77 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     try await UNUserNotificationCenter.current().add(request)
   }
 
+  // ---- for later ---------------------------------------------------------------
+
+  private static let scheduledPrefix = "later-"
+
+  /// Schedule these in place of every one scheduled before.
+  static func schedule(_ items: [NotifyLaterArgs]) async throws {
+    let center = UNUserNotificationCenter.current()
+    let wanted = Set(items.map { scheduledPrefix + $0.id })
+    let stale = await center.pendingNotificationRequests().map(\.identifier)
+      .filter { $0.hasPrefix(scheduledPrefix) && !wanted.contains($0) }
+    center.removePendingNotificationRequests(withIdentifiers: stale)
+    for item in items {
+      let wait = item.at - Date().timeIntervalSince1970
+      guard wait > 0 else { continue }
+      let content = UNMutableNotificationContent()
+      content.title = item.title
+      content.body = item.body ?? ""
+      if item.quiet == true {
+        content.interruptionLevel = .passive
+      } else {
+        content.sound = .default
+      }
+      // `at` and `private` are for `reword`.
+      var ours: [String: Any] = ["at": item.at, "private": item.isPrivate]
+      ours["url"] = item.url
+      content.userInfo = ["jatayu": ours]
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
+      try await center.add(
+        UNNotificationRequest(
+          identifier: scheduledPrefix + item.id, content: content, trigger: trigger))
+    }
+  }
+
+  /// Take the words out of what is scheduled, as the person just chose, with no
+  /// computer to ask. A request's own trigger counts from when it is added, so
+  /// each is given a new one.
+  static func reword(_ args: ShowWordsArgs) async throws {
+    let center = UNUserNotificationCenter.current()
+    for request in await center.pendingNotificationRequests()
+    where request.identifier.hasPrefix(scheduledPrefix) {
+      guard let ours = request.content.userInfo["jatayu"] as? [String: Any],
+        let at = ours["at"] as? Double,
+        let content = request.content.mutableCopy() as? UNMutableNotificationContent
+      else { continue }
+      if let hidden = args.hidden {
+        content.title = hidden.title
+        content.body = hidden.body
+      } else if args.careful, ours["private"] as? Bool == true {
+        content.body = ""
+      } else {
+        continue
+      }
+      let wait = at - Date().timeIntervalSince1970
+      guard wait > 0 else { continue }
+      let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
+      try await center.add(
+        UNNotificationRequest(identifier: request.identifier, content: content, trigger: trigger))
+    }
+  }
+
+  /// Take down what is up under these ids, and the scheduled ones that have
+  /// been shown: the next reminder of the same event stays.
+  static func clear(_ ids: [String]) async {
+    let center = UNUserNotificationCenter.current()
+    let scheduled = ids.map { scheduledPrefix + $0 + "-" }
+    let shown = await center.deliveredNotifications().map(\.request.identifier)
+      .filter { id in scheduled.contains { id.hasPrefix($0) } }
+    center.removeDeliveredNotifications(withIdentifiers: ids + shown)
+    center.removePendingNotificationRequests(withIdentifiers: ids)
+  }
+
   // ---- registering with Apple -----------------------------------------------------
 
   /// Ask Apple for a device token. Calls that arrive while one is out wait
@@ -347,6 +459,41 @@ extension PhonePlugin {
     Notifications.shared.register(invoke)
   }
 
+  /// The extension that opens sealed pushes is in this build. Without it they
+  /// would all say only that there is something, so the relay is not used.
+  static var opensSealed: Bool {
+    guard let plugins = Bundle.main.builtInPlugInsURL else { return false }
+    return FileManager.default.fileExists(
+      atPath: plugins.appendingPathComponent("NotificationService.appex").path)
+  }
+
+  @objc public func pushKeys(_ invoke: Invoke) throws {
+    guard Self.opensSealed else {
+      invoke.resolve(PushKeysOut(keys: nil))
+      return
+    }
+    do {
+      let keys = try Sealed.loadOrMake()
+      invoke.resolve(PushKeysOut(keys: .init(p256dh: keys.p256dh, auth: keys.auth)))
+    } catch {
+      NSLog("Jatayu: no keys for sealed notifications: %@", String(describing: error))
+      invoke.reject("This iPhone's notification keys could not be read")
+    }
+  }
+
+  @objc public func showWords(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ShowWordsArgs.self)
+    Sealed.hidesWords = args.hidden != nil
+    Task {
+      do {
+        try await Notifications.reword(args)
+        invoke.resolve(Self.emptyAnswer)
+      } catch {
+        invoke.reject("Reminders could not be changed: \(error.localizedDescription)")
+      }
+    }
+  }
+
   @objc public func unregisterPush(_ invoke: Invoke) throws {
     DispatchQueue.main.async {
       UIApplication.shared.unregisterForRemoteNotifications()
@@ -367,12 +514,25 @@ extension PhonePlugin {
     }
   }
 
+  @objc public func scheduleNotifications(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(NotifyScheduleArgs.self)
+    Notifications.shared.install()
+    Task {
+      do {
+        try await Notifications.schedule(args.items)
+        invoke.resolve(Self.emptyAnswer)
+      } catch {
+        invoke.reject("Reminders could not be scheduled: \(error.localizedDescription)")
+      }
+    }
+  }
+
   @objc public func clearNotifications(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(NotifyClearArgs.self)
-    let center = UNUserNotificationCenter.current()
-    center.removeDeliveredNotifications(withIdentifiers: args.ids)
-    center.removePendingNotificationRequests(withIdentifiers: args.ids)
-    invoke.resolve(Self.emptyAnswer)
+    Task {
+      await Notifications.clear(args.ids)
+      invoke.resolve(Self.emptyAnswer)
+    }
   }
 
   @objc public func takeOpened(_ invoke: Invoke) throws {

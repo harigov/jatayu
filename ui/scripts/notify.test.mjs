@@ -224,10 +224,15 @@ assert.ok(service.includes('api.postNotification('), 'through the shell')
 // The key goes through unchanged on the phone too: it is what makes the
 // computer's push of the same notice replace this one instead of doubling it.
 assert.ok(
-  /phoneChannel\(\)[\s\S]*api\.postNotification\(toast\.title, toast\.body, toast\.key, addressForKey/.test(
+  /phoneChannel\(\)[\s\S]*api\.postNotification\(\s*toast\.title,\s*toast\.body,\s*toast\.key,\s*addressForKey/.test(
     service,
   ),
   'the phone app posts through the shell with the key',
+)
+
+// What is not for a lock screen says so all the way to the phone's shell.
+assert.ok(
+  /phoneChannel\(\)[\s\S]*toast\.private,/.test(service) && /private: n\.private/.test(service),
 )
 
 await close()

@@ -166,7 +166,7 @@ class SpeechCodecTest {
 
   @Test
   fun biasingIsTrimmedUniqueAndCapped() {
-    assertEquals(listOf("Jatayu", "Hari"), SpeechCodec.biasing(listOf(" Jatayu ", "", "Hari", "Jatayu")))
+    assertEquals(listOf("Jatayu", "Maren"), SpeechCodec.biasing(listOf(" Jatayu ", "", "Maren", "Jatayu")))
     assertEquals(100, SpeechCodec.biasing((1..250).map { "word$it" }).size)
   }
 

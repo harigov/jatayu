@@ -27,7 +27,7 @@
 
 import { api, isWeb } from './api'
 import { app, errorMessage, quietly } from './state.svelte'
-import { VaultError, type ApplePushKey, type PushPhone } from './types'
+import { VaultError, type ApplePushKey, type PushPhone, type PushPreview } from './types'
 import { deviceLabel, isIOS } from './platform'
 import { keyBytes } from './push-keys'
 
@@ -137,11 +137,6 @@ class PushStore {
       })
       .catch(() => null)
     return this.#registration
-  }
-
-  /** There is an app among the phones. */
-  get hasApp(): boolean {
-    return this.phones.some((p) => p.kind === 'app')
   }
 
   /** The phones, for Settings. */
@@ -271,6 +266,20 @@ class PushStore {
       await this.load()
     } catch (e) {
       this.error = errorMessage(e)
+      await quietly(e)
+    }
+  }
+
+  /** Choose how much of a notification a browser in the list shows. */
+  async setPreview(id: string, preview: PushPreview) {
+    try {
+      await api.setPushPreview(id, preview)
+      await this.load()
+    } catch (e) {
+      const said = errorMessage(e)
+      // The choice on screen goes back to what the computer holds.
+      await this.load()
+      this.error = said
       await quietly(e)
     }
   }

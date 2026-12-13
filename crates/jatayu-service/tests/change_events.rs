@@ -1687,6 +1687,7 @@ async fn every_offline_write_announces_what_was_written_down() {
             }),
         )
         .await;
+        run(&svc, &h, "set_push_preview", json!({ "id": phone["id"], "preview": "hidden" })).await;
         run(&svc, &h, "remove_push_phone", json!({ "id": phone["id"] })).await;
         // The phone app's address, and the person's own Apple key for it
         // (a throwaway P-256 key made for tests; it signs nothing real).
@@ -1711,13 +1712,24 @@ async fn every_offline_write_announces_what_was_written_down() {
             "add_app_phone",
             json!({
                 "token": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
-                "topic": "ai.hari.jatayu",
+                "topic": "app.example.jatayu",
                 "sandbox": true,
                 "label": "iPhone",
             }),
         )
         .await;
         call(&svc, &h, "apple_push_key", json!({})).await;
+        let held = json!([{ "key": "reminder:1", "at": "2030-01-01T09:00:00Z" }]);
+        run(
+            &svc,
+            &h,
+            "hold_phone_reminders",
+            json!({
+                "endpoint": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "held": held,
+            }),
+        )
+        .await;
         run(&svc, &h, "remove_push_phone", json!({ "id": app["id"] })).await;
         run(&svc, &h, "clear_apple_push_key", json!({})).await;
         run(&svc, &h, "decline_call", json!({ "call": "ended" })).await;

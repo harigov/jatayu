@@ -21,6 +21,7 @@ members = [
     "crates/jatayu-apple-speech",
     "crates/jatayu-app",
     "crates/jatayu-phone",
+    "crates/jatayu-relay",
 ]
 
 # `jatayu-app` is a workspace member -- it shares the lockfile and can be
@@ -47,6 +48,7 @@ default-members = [
     "crates/jatayu-focus",
     "crates/jatayu-connect",
     "crates/jatayu-apple-speech",
+    "crates/jatayu-relay",
 ]
 
 # Patched copies of other people's crates (see `[patch.crates-io]` below).

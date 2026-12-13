@@ -17,14 +17,11 @@
 //! Only `api.push.apple.com` and `api.sandbox.push.apple.com` are posted to
 //! ([`Apple`]); a test points them at a listener of its own.
 
-use std::sync::Arc;
-
 use jiff::Timestamp;
 use reqwest::header::HeaderValue;
 use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use super::{AppleKey, Payload, PayloadKind, Phone, Phones, SEND_TIMEOUT, Sent, Urgency, crypto};
 
@@ -35,9 +32,6 @@ pub(super) const TOKEN_KEPT_SECONDS: i64 = 40 * 60;
 
 /// The most a notification may be, in bytes: Apple's limit for an alert.
 pub(super) const MAX_BODY_BYTES: usize = 4096;
-
-/// The longest a collapse id may be, in bytes.
-const MAX_COLLAPSE_BYTES: usize = 64;
 
 /// The most a key file may be, in characters: a `.p8` is a few hundred.
 const MAX_KEY_CHARS: usize = 4096;
@@ -185,17 +179,6 @@ fn sign_provider_token(key: &AppleKey, now: Timestamp) -> Result<String, String>
     Ok(format!("{signing_input}.{}", crypto::encode_b64(signature.as_ref())))
 }
 
-/// The id a newer notification for the same thing replaces the older one
-/// by, on Apple's side and in the app's own notification centre: the tag
-/// itself when it fits Apple's 64 bytes, otherwise the first 32 hex digits
-/// of its SHA-256.
-pub fn collapse_id(tag: &str) -> String {
-    if tag.len() <= MAX_COLLAPSE_BYTES {
-        return tag.to_string();
-    }
-    Sha256::digest(tag.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect()
-}
-
 /// What goes to Apple for `payload`. Never the call's token: a ringing call
 /// is opened by its id alone, and the app proves itself by being signed in.
 pub(super) fn body(payload: &Payload, urgency: Urgency) -> Result<Vec<u8>, String> {
@@ -208,7 +191,11 @@ pub(super) fn body(payload: &Payload, urgency: Urgency) -> Result<Vec<u8>, Strin
     let mut aps = json!({
         "alert": alert,
         "thread-id": kind_name(payload.kind),
-        "interruption-level": if quiet { "passive" } else { "active" },
+        "interruption-level": match urgency {
+            Urgency::Quiet => "passive",
+            Urgency::Normal => "active",
+            Urgency::High => "time-sensitive",
+        },
     });
     if !quiet {
         aps["sound"] = "default".into();
@@ -230,7 +217,7 @@ pub(super) fn body(payload: &Payload, urgency: Urgency) -> Result<Vec<u8>, Strin
     serde_json::to_vec(&json!({ "aps": aps, "jatayu": jatayu })).map_err(|e| e.to_string())
 }
 
-fn kind_name(kind: PayloadKind) -> &'static str {
+pub(super) fn kind_name(kind: PayloadKind) -> &'static str {
     match kind {
         PayloadKind::Notice => "notice",
         PayloadKind::Call => "call",
@@ -246,7 +233,7 @@ pub(super) struct Push<'a> {
     pub key: &'a AppleKey,
     /// The provider token made for this push.
     pub token: String,
-    pub body: Arc<Vec<u8>>,
+    pub body: Vec<u8>,
     pub collapse: String,
     pub ttl: u32,
     pub urgency: Urgency,
@@ -345,7 +332,7 @@ async fn attempt(
         .header("apns-expiration", expires.to_string())
         .header("apns-collapse-id", collapse)
         .header("content-type", "application/json")
-        .body(push.body.as_ref().clone());
+        .body(push.body.clone());
     let response = match request.send().await {
         Ok(response) => response,
         Err(e) => {
@@ -512,19 +499,6 @@ aN73U1y+qmDprjNnyWUcZy0GMQ==
     }
 
     #[test]
-    fn a_collapse_id_is_the_tag_or_a_short_hash_of_it() {
-        assert_eq!(collapse_id("notice-123"), "notice-123");
-        let long = "n".repeat(64);
-        assert_eq!(collapse_id(&long), long);
-        let longer = "n".repeat(65);
-        let hashed = collapse_id(&longer);
-        assert_eq!(hashed.len(), 32);
-        assert!(hashed.bytes().all(|b| b.is_ascii_hexdigit()));
-        assert_eq!(hashed, collapse_id(&longer));
-        assert_ne!(hashed, collapse_id(&"m".repeat(65)));
-    }
-
-    #[test]
     fn key_and_team_ids_are_ten_letters_and_digits() {
         assert_eq!(apple_id(" ab12cd34ef ", "key id").unwrap(), "AB12CD34EF");
         assert!(apple_id("short", "key id").is_err());
@@ -544,6 +518,8 @@ aN73U1y+qmDprjNnyWUcZy0GMQ==
             token: None,
             conversation: None,
             notice: None,
+            full: None,
+            stands_for: Vec::new(),
         }
     }
 

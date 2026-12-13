@@ -48,6 +48,7 @@ import type {
   PhonePermission,
   AppLockView,
   PhoneNotify,
+  PushPreview,
   PhoneStatus,
   Album,
   AlbumId,
@@ -878,6 +879,8 @@ const PHONE_SHELL_COMMANDS = new Set([
   // docs/plans/phone-notifications.md.
   'phone_notify',
   'set_phone_notify',
+  'set_phone_preview',
+  'set_phone_reminders',
   'sync_phone_notify',
   'take_opened_notification',
   'clear_notifications',
@@ -1317,14 +1320,16 @@ export const api = {
    * shell's to post, and only `notify.svelte.ts` should be deciding to. See
    * `crates/jatayu-app/src/notice.rs` for why the plugin does not do it.
    * `url` is where a tap on it goes in the phone app; a desktop has nowhere
-   * to send a tap, and drops it.
+   * to send a tap, and drops it. `isPrivate`: an iPhone set to careful shows
+   * the title alone.
    */
   postNotification: (
     title: string,
     body: string | null,
     key: string | null,
     url: string | null = null,
-  ) => invoke<void>('post_notification', { title, body, key, url }),
+    isPrivate = false,
+  ) => invoke<void>('post_notification', { title, body, key, url, private: isPrivate }),
 
   /**
    * The picture on the system clipboard, as the bytes of the file it was
@@ -1875,6 +1880,8 @@ export const api = {
   addPushPhone: (endpoint: string, p256dh: string, auth: string, label: string) =>
     call('addPushPhone', { endpoint, p256dh, auth, label }),
   removePushPhone: (which: { id?: string; endpoint?: string }) => call('removePushPhone', which),
+  /** How much of a notification a browser shows; the app's is chosen in it. */
+  setPushPreview: (id: string, preview: PushPreview) => call('setPushPreview', { id, preview }),
   /** Which Apple push key is saved, if one is. Never the key. */
   applePushKey: () => call('applePushKey', {}),
   /** Save the `.p8` file's text with its Key ID and Team ID. */
@@ -3233,6 +3240,10 @@ export const api = {
   /** On asks the system for permission, registers with Apple and tells the
    *  computer; off takes the phone off the computer's list. */
   setPhoneNotify: (on: boolean) => invoke<PhoneNotify>('set_phone_notify', { on }),
+  /** How much of a notification this phone shows. */
+  setPhonePreview: (preview: PushPreview) => invoke<PhoneNotify>('set_phone_preview', { preview }),
+  /** Whether the phone shows reminders and events by itself. */
+  setPhoneReminders: (on: boolean) => invoke<PhoneNotify>('set_phone_reminders', { on }),
   /** Tell the computer this phone's address again, asking nothing. */
   syncPhoneNotify: () => invoke<PhoneNotify>('sync_phone_notify'),
   /** The address of the notification last tapped, once; null when none. */

@@ -98,6 +98,26 @@
           "name": "label",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "preview",
+          "required": false,
+          "type": "PushPreview"
+        },
+        {
+          "name": "pass",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "p256dh",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "auth",
+          "required": false,
+          "type": "string"
         }
       ],
       "changes": {
@@ -4882,6 +4902,28 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "held",
+          "required": true,
+          "type": "HeldReminder[]"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "hold_phone_reminders",
+      "orScope": null,
+      "returns": "boolean",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -7723,6 +7765,17 @@
       "orScope": null,
       "returns": "OwnerVoice | null",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "phone_reminders",
+      "orScope": null,
+      "returns": "PhoneReminder[]",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -11706,6 +11759,31 @@
       "name": "set_pronunciation",
       "orScope": null,
       "returns": "AgentSettings",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "preview",
+          "required": true,
+          "type": "PushPreview"
+        }
+      ],
+      "changes": {
+        "kind": "notice",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "set_push_preview",
+      "orScope": null,
+      "returns": "void",
       "scope": "agent",
       "sensitive": false,
       "streams": false

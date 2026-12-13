@@ -216,6 +216,7 @@ pub(super) async fn deliver(
     summary: &str,
     body: &str,
     _url: Option<&str>,
+    _private: bool,
 ) -> bool {
     let (done, answer) = tokio::sync::oneshot::channel();
     send(

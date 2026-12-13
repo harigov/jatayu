@@ -2539,6 +2539,8 @@ export interface ShellNotification {
   body?: string | null
   /** Identity for a condition that recurs; replaces rather than stacks. */
   key?: string | null
+  /** The body is not for a lock screen. */
+  private?: boolean
   /** What the notice is about, structured, for the panel in the corner of
    *  the screen to draw as a card it can be answered on. The window posts
    *  the title and body as it always did and leaves this alone. */
@@ -10117,6 +10119,29 @@ export type NoticeState = 'open' | 'answered' | 'resolved' | 'withdrawn' | 'expi
  *  iPhone app, reached through Apple. */
 export type PushPhoneKind = 'web' | 'app'
 
+/** How much of a notification a phone shows: what it says, whatever it is
+ *  about; what it says, except the words of private ones (mail, health,
+ *  money); or only that there is something. */
+export type PushPreview = 'full' | 'careful' | 'hidden'
+
+/** `phone_reminders`: a reminder the iPhone app shows by itself. */
+export interface PhoneReminder {
+  key: string
+  at: string
+  title: string
+  body: string | null
+  url: string
+  private: boolean
+  /** In their quiet hours: shown without a sound. */
+  quiet: boolean
+}
+
+/** One the phone has scheduled, which the computer does not push to it. */
+export interface HeldReminder {
+  key: string
+  at: string
+}
+
 /** A phone or browser that gets notifications --
  *  `jatayu_service::push::PushPhone`. Never its push address or keys. */
 export interface PushPhone {
@@ -10128,6 +10153,12 @@ export interface PushPhone {
   /** False for an app with no Apple key saved, or that Apple refused three
    *  times in a row: nothing is sent to it. Always true for a browser. */
   reachable: boolean
+  /** Reached through the relay, with no Apple key of the person's own. Absent,
+   *  like the two below, from a computer on an older version. */
+  relayed?: boolean
+  /** The relay wants the app to register again, which it does when opened. */
+  newPass?: boolean
+  preview?: PushPreview
 }
 
 /** `apple_push_key`: which key is saved, never the key itself. */
@@ -10153,6 +10184,13 @@ export interface PhoneNotify {
   registered: boolean
   /** Which of the computer's phones (`PushPhone.id`) this one is. */
   phone: string | null
+  /** How much of a notification this phone shows. */
+  preview: PushPreview
+  /** Reminders and events are shown by the phone itself, with the computer off
+   *  too (iPhone). */
+  reminders: boolean
+  /** This app is reached through the relay: no Apple key is needed. */
+  relayed: boolean
   /** Why it is not working, in a sentence, when it is not. */
   problem?: string | null
 }

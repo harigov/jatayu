@@ -55,7 +55,8 @@ use tauri::AppHandle;
 /// map is what stops two notifications being taken for the same one. A click
 /// raises the window: see [`crate::offers::on_notice_action`].
 ///
-/// `url`, on a phone, is where tapping the notification goes: `/?notice=<id>`.
+/// `url`, on a phone, is where tapping the notification goes: `/?notice=<id>`;
+/// `private`, that its body is not for a lock screen its person wants careful.
 ///
 /// Answers once the desktop has, and with an error if it would not take it --
 /// a session with no notification service is an ordinary one -- because
@@ -68,10 +69,13 @@ pub async fn post_notification(
     body: Option<String>,
     key: Option<String>,
     url: Option<String>,
+    private: Option<bool>,
 ) -> CommandResult<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let key = key.unwrap_or_else(|| format!("plain:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
-    if deliver(&app, &key, &title, body.as_deref().unwrap_or_default(), url.as_deref()).await {
+    let body = body.unwrap_or_default();
+    let private = private.unwrap_or_default();
+    if deliver(&app, &key, &title, &body, url.as_deref(), private).await {
         Ok(())
     } else {
         Err(CommandError::new(codes::UNSUPPORTED, "the desktop did not take the notification"))
@@ -81,8 +85,15 @@ pub async fn post_notification(
 /// [`show`] with no buttons, answering whether the desktop took it. On a
 /// phone it is the system's own notification centre, and `url` is where a tap
 /// on it goes in the app; a desktop has nowhere to send a tap.
-async fn deliver(app: &AppHandle, key: &str, summary: &str, body: &str, url: Option<&str>) -> bool {
-    platform::deliver(app, key, summary, body, url).await
+async fn deliver(
+    app: &AppHandle,
+    key: &str,
+    summary: &str,
+    body: &str,
+    url: Option<&str>,
+    private: bool,
+) -> bool {
+    platform::deliver(app, key, summary, body, url, private).await
 }
 
 #[cfg(desktop)]

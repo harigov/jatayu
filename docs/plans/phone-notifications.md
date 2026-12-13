@@ -253,5 +253,14 @@ Android, with `collapse_id(key)` as the identifier.
   notifications while the app runs.
 - **No ringing call screen** (CallKit and VoIP pushes): a call is a
   notification.
-- **Not sealed**: a Notification Service Extension could open a sealed body on
-  the phone. It needs its own signed target; later.
+
+## Since
+
+- **Sealed, through a relay**: docs/relay.md. A build with a relay's address
+  needs no Apple key.
+- **What notifications show** is chosen on the phone: `set_phone_preview` in
+  the app, `set_push_preview` for a browser (`push::Preview`).
+- **Reminders and events** for three days ahead are scheduled on the iPhone
+  (`phone_reminders`, `hold_phone_reminders`), and not pushed to a phone that
+  holds them (`push::HeldReminder`). The phone lets go of one only once the
+  computer knows, and goes on listing those it has just shown.

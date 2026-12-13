@@ -14,15 +14,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use jatayu_phone::{NotifyPermission, PhoneExt};
+use jatayu_phone::{Later, NotifyPermission, PhoneExt, Post, PushKeys, PushToken};
 use jatayu_service::Ctx;
+use jatayu_service::arrivals::{FRESH_INDIVIDUAL_CAP, SEVERAL_SOON};
 use jatayu_service::error::{CommandError, CommandResult, codes};
+use jatayu_service::push::{HIDDEN_TITLE, HIDDEN_WORDS, HeldReminder, Preview, collapse_id, relay};
 use jiff::Timestamp;
+use serde::Deserialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::native::{NATIVE_LIMIT, ask, native_error};
-use super::notify::{PhoneNotify, Registered, clean_url, must_tell};
+use super::notify::{KeptPass, PhoneNotify, Registered, clean_url, holding, must_tell};
 use super::platform;
 use super::status::said;
 use super::sync::Shell;
@@ -97,6 +100,136 @@ pub(crate) async fn may_post(app: &AppHandle) -> bool {
     app.state::<Shell>().snapshot().notify.on && permission(app).await == NotifyPermission::Granted
 }
 
+/// `title` and `body` as this phone shows them: themselves, the title alone
+/// where the words are `private` and its person asked for care, or only that
+/// there is something, when that is what they chose. Android, which has no
+/// choice between the first two, shows the words.
+pub(crate) fn shown(app: &AppHandle, title: &str, body: &str, private: bool) -> (String, String) {
+    match app.state::<Shell>().snapshot().notify.preview {
+        Preview::Hidden => (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()),
+        Preview::Careful if private && pushes() => (title.into(), String::new()),
+        Preview::Full | Preview::Careful => (title.into(), body.into()),
+    }
+}
+
+/// Whether the notification the page calls `key` is a reminder this phone is
+/// showing by itself just now.
+pub(crate) fn holds(app: &AppHandle, key: &str) -> bool {
+    let now = Timestamp::now();
+    let held = app.state::<Shell>().snapshot().notify.held;
+    if key == SEVERAL_SOON {
+        // The computer's one line for many events at once: each is up here.
+        return held.iter().filter(|h| h.just_shown(&h.key, now)).count() > FRESH_INDIVIDUAL_CAP;
+    }
+    held.iter().any(|h| h.just_shown(key, now))
+}
+
+/// A reminder as the computer gives it (`jatayu_service::reminders::PhoneReminder`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Coming {
+    key: String,
+    at: Timestamp,
+    title: String,
+    body: Option<String>,
+    url: String,
+    private: bool,
+    quiet: bool,
+}
+
+/// Schedule what is coming up, and tell the computer which so that it does not
+/// push those too. With no answer from the computer, what was scheduled before
+/// stands: that is what it is for.
+async fn schedule(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let config = shell.snapshot().notify;
+    let Some(remote) = remote(app) else { return };
+    let Some(registered) = config.registered.clone().filter(|r| r.server == server_of(&remote))
+    else {
+        return;
+    };
+    let mut coming: Vec<Coming> = Vec::new();
+    if config.reminders {
+        let answer = call(Session::Remote(remote.clone()), "phone_reminders", json!({})).await;
+        let listed = answer
+            .map_err(|e| e.message)
+            .and_then(|a| serde_json::from_value(a).map_err(|e| e.to_string()));
+        match listed {
+            Ok(listed) => coming = listed,
+            Err(error) => {
+                tracing::debug!(%error, "phone: the computer did not say what is coming up");
+                return;
+            }
+        }
+    }
+    let next: Vec<HeldReminder> =
+        coming.iter().map(|c| HeldReminder { key: c.key.clone(), at: c.at }).collect();
+    let items = coming
+        .into_iter()
+        .map(|c| {
+            let body = c.body.unwrap_or_default();
+            let (title, body) = shown(app, &c.title, &body, c.private);
+            let post = Post {
+                // An event can have several, each its own. Cleared by what is
+                // before the dash.
+                id: format!("{}-{}", collapse_id(&c.key), c.at.as_second()),
+                title,
+                body: Some(body).filter(|b| !b.is_empty()),
+                url: clean_url(&c.url),
+                quiet: c.quiet,
+            };
+            Later { post, at: c.at.as_second(), private: c.private }
+        })
+        .collect();
+    let tell = async |held: &[HeldReminder]| {
+        let args = json!({ "endpoint": registered.token, "held": held });
+        let told = call(Session::Remote(remote.clone()), "hold_phone_reminders", args).await;
+        if let Err(e) = &told {
+            tracing::debug!(error = %e.message, "phone: the computer was not told what is scheduled");
+        }
+        told.is_ok()
+    };
+    let holding = holding(&config.held, &next, Timestamp::now());
+    // Before this phone lets go of one, the computer is to know that it is the
+    // computer's again: told only after, and the telling lost, nobody would
+    // say it. Until it can be told, what is scheduled stands.
+    if let Some(first) = &holding.first
+        && !tell(first).await
+    {
+        return;
+    }
+    if put_up(app, items, holding.after.clone()).await {
+        tell(&holding.after).await;
+    }
+}
+
+/// Have the system show `items` in place of what was scheduled before, and
+/// keep that they are `held`. Whether it did.
+async fn put_up(app: &AppHandle, items: Vec<Later>, held: Vec<HeldReminder>) -> bool {
+    let done = ask(app, Some(NATIVE_LIMIT), |app| async move {
+        app.phone().schedule_notifications(items).await
+    })
+    .await;
+    match done {
+        Ok(()) => {
+            app.state::<Shell>().change_quietly(|c| c.notify.held = held);
+            true
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "phone: reminders could not be scheduled");
+            false
+        }
+    }
+}
+
+/// Show nothing by itself any more: the switch is off, or the computer these
+/// came from has been left.
+async fn unschedule(app: &AppHandle) {
+    if pushes() && !app.state::<Shell>().snapshot().notify.held.is_empty() {
+        put_up(app, Vec::new(), Vec::new()).await;
+    }
+}
+
 async fn view(app: &AppHandle) -> PhoneNotify {
     let permission = permission(app).await;
     let config = app.state::<Shell>().snapshot().notify;
@@ -107,6 +240,12 @@ async fn view(app: &AppHandle) -> PhoneNotify {
         push: pushes(),
         permission: word(permission),
         on: config.on,
+        preview: config.preview,
+        reminders: config.reminders,
+        relayed: match config.registered.as_ref().filter(|_| held) {
+            Some(registered) => registered.relayed,
+            None => pushes() && relay::url().is_some(),
+        },
         registered: held,
         phone: config.registered.filter(|_| held).and_then(|r| r.phone),
         problem: Some(config.problem).filter(|p| !p.is_empty()),
@@ -174,18 +313,85 @@ async fn settle_left(app: &AppHandle, server: Option<&str>) {
 /// is the one connected, else on a later pass.
 async fn withdraw(app: &AppHandle) {
     let shell = app.state::<Shell>();
+    unschedule(app).await;
     shell.change_quietly(|c| c.notify.part());
     if let Some(remote) = remote(app) {
         settle_left(app, Some(&server_of(&remote))).await;
     }
 }
 
+/// The relay's pass for this phone and the keys to seal for it with: the pass
+/// kept, or a new one. `None` in a build that has no relay, or that could not
+/// open what is sealed: the computer then needs a key of the person's own.
+async fn relay_keys(
+    app: &AppHandle,
+    token: &PushToken,
+) -> Result<Option<(String, PushKeys)>, String> {
+    let Some(relay) = relay::url().filter(|_| token.topic == relay::APP) else { return Ok(None) };
+    let keys = ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().push_keys().await })
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(keys) = keys else { return Ok(None) };
+    let shell = app.state::<Shell>();
+    let now = Timestamp::now();
+    let kept =
+        shell.snapshot().notify.pass.filter(|k| k.works(relay, &token.token, token.sandbox, now));
+    if let Some(kept) = kept.as_ref().filter(|k| !k.ending(now)) {
+        return Ok(Some((kept.pass.pass.clone(), keys)));
+    }
+    let pass = match (relay::register(relay, &token.token, token.sandbox).await, kept) {
+        (Ok(pass), _) => pass,
+        // Due to be replaced, and good until it is.
+        (Err(_), Some(kept)) => return Ok(Some((kept.pass.pass, keys))),
+        (Err(e), None) => return Err(e),
+    };
+    let text = pass.pass.clone();
+    let kept =
+        KeptPass { relay: relay.into(), token: token.token.clone(), sandbox: token.sandbox, pass };
+    shell.change_quietly(|c| c.notify.pass = Some(kept));
+    Ok(Some((text, keys)))
+}
+
+/// Write this phone into the computer's list, as it is to be reached now. With
+/// no pass to be had it is written without one, for a computer that has a key
+/// of the person's own, and the reason is answered too where that leaves the
+/// phone out of reach: the reminders it shows by itself need no relay.
+async fn tell(
+    app: &AppHandle,
+    remote: &Arc<Remote>,
+    token: &PushToken,
+) -> Result<(serde_json::Value, Option<String>), String> {
+    let shell = app.state::<Shell>();
+    let (relayed, no_pass) = match relay_keys(app, token).await {
+        Ok(relayed) => (relayed, None),
+        Err(e) => (None, Some(e)),
+    };
+    let config = shell.snapshot();
+    let mut args = json!({
+        "token": token.token,
+        "topic": token.topic,
+        "sandbox": token.sandbox,
+        "label": shell.device(&config),
+        "preview": config.notify.preview,
+    });
+    if let Some((pass, keys)) = relayed {
+        args["pass"] = pass.into();
+        args["p256dh"] = keys.p256dh.into();
+        args["auth"] = keys.auth.into();
+    }
+    let answer = call(Session::Remote(remote.clone()), "add_app_phone", args)
+        .await
+        .map_err(|e| told_wrong(&e))?;
+    let out_of_reach = no_pass.filter(|_| answer["reachable"] != true);
+    Ok((answer, out_of_reach))
+}
+
 /// Make the computer's list of phones, and this phone's registration with
 /// Apple, match what is chosen and allowed. Asks the person nothing. An
-/// error is a sentence for the settings page. `tell` writes the phone into the
+/// error is a sentence for the settings page. `again` writes the phone into the
 /// computer's list even when it was lately: the list is the computer's, and
 /// may have lost the phone since (removed there, a vault restored).
-async fn reconcile(app: &AppHandle, tell: bool) -> Result<(), String> {
+async fn reconcile(app: &AppHandle, again: bool) -> Result<(), String> {
     let shell = app.state::<Shell>();
     let config = shell.snapshot().notify;
     if !config.on {
@@ -210,24 +416,25 @@ async fn reconcile(app: &AppHandle, tell: bool) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let server = server_of(&remote);
     let now = Timestamp::now();
-    if !tell && !must_tell(config.registered.as_ref(), &token.token, &server, now) {
+    if !again && !must_tell(config.registered.as_ref(), &token.token, &server, now) {
         return Ok(());
     }
-    let label = shell.device(&shell.snapshot());
-    let args = json!({
-        "token": token.token,
-        "topic": token.topic,
-        "sandbox": token.sandbox,
-        "label": label,
-    });
-    let answer =
-        call(Session::Remote(remote), "add_app_phone", args).await.map_err(|e| told_wrong(&e))?;
+    let (mut answer, mut out_of_reach) = tell(app, &remote, &token).await?;
+    if answer["newPass"] == true {
+        // The relay would not take the pass the computer had.
+        shell.change_quietly(|c| c.notify.pass = None);
+        (answer, out_of_reach) = tell(app, &remote, &token).await?;
+    }
     let phone = answer.get("id").and_then(|id| id.as_str()).map(str::to_string);
-    let held = Registered { token: token.token, server: server.clone(), at: now, phone };
+    // Or will be, once the relay answers: no key is wanted meanwhile.
+    let relayed = answer["relayed"] == true || out_of_reach.is_some();
+    // Out of reach for now, it is told again on the next pass.
+    let at = if out_of_reach.is_some() { Timestamp::UNIX_EPOCH } else { now };
+    let held = Registered { token: token.token, server: server.clone(), at, phone, relayed };
     shell.change_quietly(|c| c.notify.hold(held));
     // A token Apple replaced would otherwise stay in this computer's list.
     settle_left(app, Some(&server)).await;
-    Ok(())
+    out_of_reach.map_or(Ok(()), Err)
 }
 
 /// [`reconcile`], and keep how it went for the page.
@@ -237,6 +444,9 @@ async fn settle(app: &AppHandle, tell: bool) {
         tracing::info!(%problem, "phone: notifications are not working");
     }
     app.state::<Shell>().change_quietly(|c| c.notify.problem = problem.unwrap_or_default());
+    if pushes() {
+        schedule(app).await;
+    }
 }
 
 /// Keep the registration up to date, from the timer, and tell the computers
@@ -308,6 +518,39 @@ pub async fn set_phone_notify(app: AppHandle, on: bool) -> CommandResult<PhoneNo
     Ok(view(&app).await)
 }
 
+/// Choose how much of a notification this phone shows. What the phone itself
+/// decides changes at once, reminders it has scheduled among it; a computer that cannot be told now is told on a
+/// later pass, and the page says so meanwhile.
+#[tauri::command]
+pub async fn set_phone_preview(app: AppHandle, preview: Preview) -> CommandResult<PhoneNotify> {
+    let shell = app.state::<Shell>();
+    let _gate = shell.hold_notify().await;
+    ask(&app, Some(NATIVE_LIMIT), move |app| async move {
+        let hidden = (preview == Preview::Hidden).then_some((HIDDEN_TITLE, HIDDEN_WORDS));
+        app.phone().show_words(hidden, preview == Preview::Careful).await
+    })
+    .await
+    .map_err(native_error)?;
+    shell.change(|c| {
+        c.notify.preview = preview;
+        // Until the computer has been told, its note of this phone is old.
+        c.notify.registered.iter_mut().for_each(|r| r.at = Timestamp::UNIX_EPOCH);
+    })?;
+    settle(&app, true).await;
+    Ok(view(&app).await)
+}
+
+/// Choose whether this phone shows reminders and events by itself. Those it has
+/// scheduled go once the computer knows they are its own again.
+#[tauri::command]
+pub async fn set_phone_reminders(app: AppHandle, on: bool) -> CommandResult<PhoneNotify> {
+    let shell = app.state::<Shell>();
+    let _gate = shell.hold_notify().await;
+    shell.change(|c| c.notify.reminders = on)?;
+    settle(&app, true).await;
+    Ok(view(&app).await)
+}
+
 /// Bring the registration up to date without asking anything: the page runs
 /// it at start and after pairing.
 #[tauri::command]
@@ -331,7 +574,7 @@ pub async fn take_opened_notification(app: AppHandle) -> CommandResult<Option<St
 /// Take down the notifications the page calls by these keys.
 #[tauri::command]
 pub async fn clear_notifications(app: AppHandle, keys: Vec<String>) -> CommandResult<()> {
-    let ids: Vec<String> = keys.iter().map(|k| jatayu_service::push::collapse_id(k)).collect();
+    let ids: Vec<String> = keys.iter().map(|k| collapse_id(k)).collect();
     ask(&app, Some(NATIVE_LIMIT), |app| async move { app.phone().clear_notifications(ids).await })
         .await
         .map_err(native_error)
@@ -345,6 +588,7 @@ pub(crate) async fn leave<'a>(app: &'a AppHandle, id: &str) -> tokio::sync::Mute
     let shell = app.state::<Shell>().inner();
     let gate = shell.hold_notify().await;
     if shell.snapshot().notify.registered_on(id) {
+        unschedule(app).await;
         shell.change_quietly(|c| c.notify.part());
     }
     settle_left(app, Some(id)).await;

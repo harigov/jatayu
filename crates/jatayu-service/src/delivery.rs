@@ -307,6 +307,8 @@ async fn push_result(
         token: None,
         conversation: run.conversation_id,
         notice: None,
+        full: None,
+        stands_for: Vec::new(),
     };
     let urgency = if service.quiet_now().await {
         crate::push::Urgency::Quiet

@@ -31,6 +31,10 @@
 //! ([`Service::tell_phone`]); otherwise it is a message in their chat, and the
 //! desktop has it when there is no chat either.
 //!
+//! The iPhone app also schedules what is coming up by itself ([`for_phone`]),
+//! so that it is told with this computer off or asleep, and says which it has:
+//! those are not pushed to it as well.
+//!
 //! A reminder sent to the chat gets a thread of its own, holding what was
 //! sent, so that "done" or "again in an hour" typed back is answered by a
 //! turn that knows which task it is about -- the same way a reply to a
@@ -49,6 +53,7 @@ use jatayu_core::{
     Assignee, Conversation, ConversationId, JobKind, Message, ReminderTo, Task, Vault,
 };
 use jiff::{SignedDuration, Timestamp};
+use serde::Serialize;
 use std::sync::Arc;
 
 /// How late a reminder may be and still be sent. A day: the evening's
@@ -201,17 +206,11 @@ async fn send(service: &Arc<Service>, vault: &Arc<Vault>, reminder: Reminder, no
         .unwrap_or(jiff::tz::TimeZone::UTC);
     let late = (now.duration_since(reminder.at) > SignedDuration::from_mins(5))
         .then(|| reminder.at.to_zoned(zone.clone()).strftime("%-I:%M %P").to_string());
-    let detail = detail(&reminder.task, late.as_deref(), &zone);
-    let mut notice = Notification::new(Level::Info, reminder.task.title.trim())
-        .domain(Scope::Tasks)
-        .for_user()
-        .key(format!("reminder:{}", reminder.task.id));
-    if !detail.is_empty() {
-        notice = notice.body(detail.clone());
-    }
+    let detail = detail(&reminder.task, late.as_deref(), now, &zone);
+    let notice = notice(&reminder.task, &detail);
     let mut desktop = reminder.to.desktop();
     // The moment is theirs: it sounds in quiet hours, as it would here.
-    if reminder.to.chat() && !service.tell_phone(&notice, None, false).await {
+    if reminder.to.chat() && !service.remind_phone(&notice, None, false, Some(reminder.at)).await {
         let message = chat_message(&reminder.task.title, &detail);
         let sent = to_chat(service, vault, FROM, &reminder.task.title, message, None).await;
         if let Err(why) = sent {
@@ -224,12 +223,97 @@ async fn send(service: &Arc<Service>, vault: &Arc<Vault>, reminder: Reminder, no
     }
 }
 
+/// A reminder of `task` as a notification, with `detail` under its title.
+fn notice(task: &Task, detail: &str) -> Notification {
+    let notice = Notification::new(Level::Info, task.title.trim())
+        .domain(Scope::Tasks)
+        .for_user()
+        .key(format!("reminder:{}", task.id));
+    if detail.is_empty() { notice } else { notice.body(detail) }
+}
+
+/// A reminder for the app on the person's phone to show by itself when its
+/// moment comes, so it is told with this computer off too. What it says is
+/// what this computer would have sent then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneReminder {
+    pub key: String,
+    pub at: Timestamp,
+    pub title: String,
+    pub body: Option<String>,
+    /// Where a tap goes in the app.
+    pub url: String,
+    /// Its words are private: a phone that hides those shows the title alone.
+    pub private: bool,
+    /// Its moment is in their quiet hours: shown without a sound.
+    pub quiet: bool,
+}
+
+impl PhoneReminder {
+    pub(crate) fn of(notification: &Notification, at: Timestamp) -> Self {
+        let notice = crate::notices::sink::notice_of(notification, at);
+        let payload = crate::notices::channels::push_payload(&notice);
+        PhoneReminder {
+            key: payload.tag,
+            at,
+            title: payload.title,
+            private: payload.full.is_some(),
+            quiet: false,
+            body: payload.full.or(payload.body),
+            url: payload.url,
+        }
+    }
+}
+
+/// How far ahead a phone is given its reminders: over a weekend away from
+/// this computer. What changes here in the meantime the phone learns when the
+/// app is next opened, so no further.
+const PHONE_AHEAD: SignedDuration = SignedDuration::from_hours(3 * 24);
+
+/// The person's own reminders coming up that go to their phone, soonest first.
+/// `tasks` and `calendars`: which of the two the one asking may see.
+pub(crate) fn for_phone(
+    service: &Service,
+    vault: &Vault,
+    tasks: bool,
+    calendars: bool,
+) -> jatayu_core::Result<Vec<PhoneReminder>> {
+    let now = service.now();
+    let until = now.checked_add(PHONE_AHEAD).unwrap_or(now);
+    let zone = service.zone();
+    let routes = vault.agent_settings().map(|s| s.reminders).unwrap_or_default();
+    // An app they switched off says nothing, here or there.
+    let off = vault.apps_off();
+    let off = |notice: &Notification| crate::notices::sink::switched_off(notice, &off);
+    let mut out = Vec::new();
+    if tasks && routes.yours.chat() && vault.supports_tasks() {
+        let query = TaskQuery { reminders_due_by: Some(until), ..TaskQuery::open() };
+        for task in vault.tasks(&query)? {
+            let Some(at) = task.next_reminder() else { continue };
+            if task.assignee == Assignee::Owner && at > now {
+                let notice = notice(&task, &detail(&task, None, at, &zone));
+                if !off(&notice) {
+                    out.push(PhoneReminder::of(&notice, at));
+                }
+            }
+        }
+    }
+    if calendars && vault.supports_calendars() {
+        let events = crate::arrivals::for_phone(vault, routes.events, now, until, &zone)?;
+        out.extend(events.into_iter().filter(|(n, _)| !off(n)).map(|(_, reminder)| reminder));
+    }
+    out.sort_by(|a, b| (a.at, &a.key).cmp(&(b.at, &b.key)));
+    out.truncate(crate::push::MAX_HELD);
+    Ok(out)
+}
+
 /// The line under a reminder's title: when it is due, and when it was for if
 /// it is late.
-fn detail(task: &Task, late: Option<&str>, zone: &jiff::tz::TimeZone) -> String {
+fn detail(task: &Task, late: Option<&str>, now: Timestamp, zone: &jiff::tz::TimeZone) -> String {
     let mut parts = Vec::new();
     if let Some(day) = task.due_date {
-        let today = Timestamp::now().to_zoned(zone.clone()).date();
+        let today = now.to_zoned(zone.clone()).date();
         let when = match day {
             d if d == today => "today".to_string(),
             d if d < today => format!("was due {}", d.strftime("%a %-d %b")),
@@ -393,6 +477,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_phone_is_given_the_reminders_that_go_to_it() {
+        let (_dir, service, vault, _, _) = setup(false);
+        let now = service.now();
+        let soon = now + SignedDuration::from_hours(2);
+        let task = |title: &str, at: Timestamp| {
+            let mut task = Task::new(title);
+            task.created_at = now - SignedDuration::from_hours(1);
+            task.remind_at = Some(at);
+            vault.save_task(&task).unwrap();
+            task
+        };
+        let dentist = task("Call the dentist", soon);
+        task("Next month", now + SignedDuration::from_hours(30 * 24));
+        task("Already due", now - SignedDuration::from_mins(1));
+        let mut theirs = task("The assistant's", soon);
+        theirs.assignee = Assignee::Assistant;
+        vault.save_task(&theirs).unwrap();
+
+        let list = || for_phone(&service, &vault, true, true).unwrap();
+        assert_eq!(list(), [], "reminders go to the desktop until somebody says otherwise");
+        let mut settings = vault.agent_settings().unwrap();
+        settings.reminders.yours = ReminderTo::Both;
+        vault.save_agent_settings(&settings).unwrap();
+        let given = list();
+        assert_eq!(given.len(), 1, "{given:?}");
+        assert_eq!(given[0].key, format!("reminder:{}", dentist.id));
+        assert_eq!((given[0].title.as_str(), given[0].at), ("Call the dentist", soon));
+        assert!(!given[0].private);
+        assert_eq!(for_phone(&service, &vault, false, true).unwrap(), [], "not its to see");
+    }
+
+    #[tokio::test]
     async fn a_reminder_for_the_phone_is_a_push_when_the_app_takes_it() {
         let (_dir, service, vault, told, chat) = setup(true);
         let apple = crate::push::testing::phone_app(&service, 200).await;
@@ -443,12 +559,12 @@ mod tests {
         let zone = jiff::tz::TimeZone::UTC;
         let today = Timestamp::now().to_zoned(zone.clone()).date();
         let mut task = Task::new("Call the dentist");
-        assert_eq!(detail(&task, None, &zone), "");
+        assert_eq!(detail(&task, None, Timestamp::now(), &zone), "");
         task.due_date = Some(today);
         task.due_time = Some(jiff::civil::time(17, 0, 0, 0));
-        assert_eq!(detail(&task, None, &zone), "Due today at 5:00 pm");
+        assert_eq!(detail(&task, None, Timestamp::now(), &zone), "Due today at 5:00 pm");
         assert_eq!(
-            detail(&task, Some("9:00 am"), &zone),
+            detail(&task, Some("9:00 am"), Timestamp::now(), &zone),
             "Due today at 5:00 pm \u{b7} This was for 9:00 am"
         );
     }

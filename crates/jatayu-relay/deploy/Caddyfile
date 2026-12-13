@@ -1,0 +1,5 @@
+# No access log: who asked, and when, is kept nowhere. Caddy writes
+# X-Forwarded-For itself and drops what a caller put there.
+{$JATAYU_RELAY_DOMAIN} {
+	reverse_proxy relay:8080
+}

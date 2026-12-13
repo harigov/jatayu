@@ -57,6 +57,7 @@
 //! you from one who is selling. A small model announces a stranger only by
 //! moving them to Priority.
 
+use crate::reminders::PhoneReminder;
 use std::collections::HashSet;
 
 use jatayu_core::account::MailNotify;
@@ -72,6 +73,7 @@ use jiff::tz::TimeZone;
 use crate::ctx::Scope;
 use crate::events::{InviteNotice, InviteeNotice, Level, MailNotice, NoticeCard, Notification};
 use crate::mail::ai::excerpt;
+use crate::push::HeldReminder;
 use crate::service::Service;
 
 /// How old a message may be and still be news the first time this process
@@ -105,7 +107,7 @@ const REMIND_LOOKBACK_SECS: i64 = 2 * 60;
 /// Past this many new events in one sync, one notification names the count
 /// instead of a banner per event. The toast stack holds four; a calendar
 /// that gained a dozen meetings should not fill it.
-const FRESH_INDIVIDUAL_CAP: usize = 3;
+pub const FRESH_INDIVIDUAL_CAP: usize = 3;
 
 /// A message to tell somebody about, as much of it as a notification needs --
 /// and, for one announced on its own, as much as the desktop's panel needs to
@@ -816,8 +818,15 @@ pub fn reminder_notice(event: &ReminderEvent, now: Timestamp, zone: &TimeZone) -
         .body(body)
         .domain(Scope::Calendars)
         .for_user()
-        .key(format!("event-soon:{}:{}", event.calendar_id, event.uid))
+        .key(reminder_key(event))
 }
+
+fn reminder_key(event: &ReminderEvent) -> String {
+    format!("event-soon:{}:{}", event.calendar_id, event.uid)
+}
+
+/// The key of [`reminders_notice`].
+pub const SEVERAL_SOON: &str = "event-soon:several";
 
 /// One notification standing for more reminders than the stack should hold
 /// at once -- a machine woken just before a morning of meetings.
@@ -841,7 +850,7 @@ pub fn reminders_notice(due: &[DueReminder], now: Timestamp, zone: &TimeZone) ->
         .body(body)
         .domain(Scope::Calendars)
         .for_user()
-        .key("event-soon:several")
+        .key(SEVERAL_SOON)
 }
 
 /// "Starting now", "Starts in 10 minutes", "Starts at 3:30 pm",
@@ -937,6 +946,73 @@ pub fn tick_calendars(svc: &Service, vault: &Vault) {
     }
 }
 
+fn considering(event: &Event, settings: &jatayu_core::EventReminders) -> ReminderEvent {
+    ReminderEvent {
+        calendar_id: event.calendar_id,
+        uid: event.uid.clone(),
+        title: event.title.clone(),
+        location: event.location.clone(),
+        start: event.start,
+        end: event.end,
+        local_date: event.local_date,
+        all_day: event.all_day,
+        cancelled: event.status == EventStatus::Cancelled,
+        at: settings.for_event(event),
+    }
+}
+
+/// The event reminders between `now` and `until`, for the phone to show by
+/// itself: each worded as of its own moment. See [`crate::reminders`].
+pub(crate) fn for_phone(
+    vault: &Vault,
+    settings: jatayu_core::EventReminders,
+    now: Timestamp,
+    until: Timestamp,
+    zone: &TimeZone,
+) -> CoreResult<Vec<(Notification, PhoneReminder)>> {
+    let day = |at: Timestamp| at.to_zoned(zone.clone()).date();
+    let events = vault.events(&EventQuery {
+        from: day(now).checked_sub(jiff::Span::new().days(1)).ok(),
+        to: day(until).checked_add(jiff::Span::new().days(REMIND_AHEAD_DAYS)).ok(),
+        visible_only: true,
+        ..Default::default()
+    })?;
+    let events: Vec<ReminderEvent> = events.iter().map(|e| considering(e, &settings)).collect();
+    let mut out = phone_reminders(&events, now, until, zone);
+    // What the router makes of the same notice: nothing on the phone when the
+    // person muted the calendar or only wants it kept, no sound at night.
+    let notices = vault.notice_settings()?;
+    let agent = vault.agent_settings().ok();
+    out.retain_mut(|(notice, reminder)| {
+        let notice = crate::notices::sink::notice_of(notice, reminder.at);
+        let urgency = jatayu_core::notice::urgency_of(&notice, &notices);
+        reminder.quiet = urgency < jatayu_core::notice::Urgency::Critical
+            && crate::reach::is_quiet(agent.as_ref(), reminder.at);
+        !notices.pref(&notice.source).is_some_and(|p| p.muted)
+            && urgency > jatayu_core::notice::Urgency::Low
+    });
+    Ok(out)
+}
+
+fn phone_reminders(
+    events: &[ReminderEvent],
+    now: Timestamp,
+    until: Timestamp,
+    zone: &TimeZone,
+) -> Vec<(Notification, PhoneReminder)> {
+    let mut out = Vec::new();
+    for event in events.iter().filter(|e| !e.cancelled && !e.uid.is_empty()) {
+        for at in event.at.iter().map(|minutes| event.alert_at(*minutes)) {
+            if at > now && at <= until {
+                let notice = reminder_notice(event, at, zone);
+                let reminder = PhoneReminder::of(&notice, at);
+                out.push((notice, reminder));
+            }
+        }
+    }
+    out
+}
+
 fn tick_calendars_inner(svc: &Service, vault: &Vault) -> CoreResult<()> {
     let settings = vault.agent_settings().map(|s| s.reminders.events).unwrap_or_default();
     let now = svc.now();
@@ -957,21 +1033,7 @@ fn tick_calendars_inner(svc: &Service, vault: &Vault) -> CoreResult<()> {
     if wide {
         svc.state.sched.wide_look_made(now.as_second());
     }
-    let all: Vec<ReminderEvent> = events
-        .iter()
-        .map(|event| ReminderEvent {
-            calendar_id: event.calendar_id,
-            uid: event.uid.clone(),
-            title: event.title.clone(),
-            location: event.location.clone(),
-            start: event.start,
-            end: event.end,
-            local_date: event.local_date,
-            all_day: event.all_day,
-            cancelled: event.status == EventStatus::Cancelled,
-            at: settings.for_event(event),
-        })
-        .collect();
+    let all: Vec<ReminderEvent> = events.iter().map(|e| considering(e, &settings)).collect();
     svc.set_upcoming_alerts(upcoming(&all, now));
     let considered: Vec<ReminderEvent> =
         all.into_iter().filter(|event| !event.at.is_empty()).collect();
@@ -983,11 +1045,19 @@ fn tick_calendars_inner(svc: &Service, vault: &Vault) -> CoreResult<()> {
             svc.calendar_reminder_due(due.event.calendar_id, &due.event.occurrence(), due.at)
         })
         .collect();
+    // Each with the reminders it is, for a phone that shows those by itself.
+    let raise = |notice: Notification, due: &[DueReminder]| {
+        let held = |d: &DueReminder| HeldReminder { key: reminder_key(&d.event), at: d.at };
+        if let Some(key) = &notice.key {
+            svc.phones.raising(key, due.iter().map(held).collect(), now);
+        }
+        svc.events().notify(notice);
+    };
     if fresh.len() > FRESH_INDIVIDUAL_CAP {
-        svc.events().notify(reminders_notice(&fresh, now, &zone));
+        raise(reminders_notice(&fresh, now, &zone), &fresh);
     } else {
         for due in &fresh {
-            svc.events().notify(reminder_notice(&due.event, now, &zone));
+            raise(reminder_notice(&due.event, now, &zone), std::slice::from_ref(due));
         }
     }
     Ok(())
@@ -1513,6 +1583,29 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_is_given_each_alert_to_come_worded_for_its_moment() {
+        let now = ts(1_700_000_000);
+        let start = ts(now.as_second() + 3 * 60 * 60);
+        let until = ts(now.as_second() + 24 * 60 * 60);
+        // Four hours before has gone by; an hour and ten minutes before have not.
+        let meeting = reminding("meeting", start, &[240, 60, 10]);
+        let mut off = reminding("off", start, &[10]);
+        off.cancelled = true;
+        let later = reminding("later", ts(until.as_second() + 60 * 60), &[10]);
+        let given: Vec<_> =
+            phone_reminders(&[meeting.clone(), off, later], now, until, &TimeZone::UTC)
+                .into_iter()
+                .map(|(_, reminder)| reminder)
+                .collect();
+        assert_eq!(given.len(), 2, "{given:?}");
+        assert_eq!(given[1].at, ts(start.as_second() - 10 * 60));
+        assert_eq!(given[1].body.as_deref(), Some("Starts in 10 minutes"));
+        // What the computer's own tick would send then has the same key.
+        let sent = reminder_notice(&meeting, given[1].at, &TimeZone::UTC);
+        assert_eq!(sent.key.as_deref(), Some(given[1].key.as_str()));
+    }
+
+    #[test]
     fn an_alert_is_due_from_its_moment_until_just_after_the_start() {
         let now = ts(1_700_000_000);
         let soon = reminding("soon", ts(now.as_second() + 5 * 60), &[10]);
@@ -1732,6 +1825,56 @@ mod tests {
             notices[0].key.as_deref(),
             Some(format!("event-soon:{}:{}", calendar.id, soon.uid).as_str())
         );
+    }
+
+    #[test]
+    fn a_phone_is_given_what_the_router_would_have_sent_it_and_as_loud() {
+        let (svc, vault, _dir) = env();
+        let calendar = account_calendar(&vault, "Work");
+        seed(&vault, calendar.id, &event_at(calendar.id, "Design sync", 60 * 60, false));
+        let given = || crate::reminders::for_phone(&svc, &vault, true, true).unwrap();
+        assert_eq!(given().len(), 1);
+        assert!(!given()[0].quiet);
+
+        let mut agent = vault.agent_settings().unwrap();
+        let at = given()[0].at.to_zoned(agent.zone());
+        let hour = |by: i64| {
+            let at = &at + jiff::SignedDuration::from_hours(by);
+            at.strftime("%H:%M").to_string()
+        };
+        agent.quiet_hours =
+            jatayu_core::QuietHours { enabled: true, start: hour(-1), end: hour(1) };
+        vault.save_agent_settings(&agent).unwrap();
+        assert!(given()[0].quiet, "their quiet hours, at the moment it is for");
+
+        let key = given()[0].key.clone();
+        let muted = jatayu_core::notice::SourcePref {
+            source: jatayu_core::notice::source_for_key(Some(&key), None).into(),
+            urgency: None,
+            channel: None,
+            muted: true,
+        };
+        vault
+            .update_notice_settings(|s| {
+                s.prefs.push(muted);
+                Ok(())
+            })
+            .unwrap();
+        assert!(given().is_empty(), "muted");
+
+        vault
+            .update_notice_settings(|s| {
+                s.prefs.clear();
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(given().len(), 1);
+        let off = jatayu_core::setup::SetupProgress {
+            apps_off: vec!["calendar".into()],
+            ..Default::default()
+        };
+        vault.save_setup_progress(&off).unwrap();
+        assert!(given().is_empty(), "the Calendar app is switched off");
     }
 
     #[test]

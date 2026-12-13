@@ -8,6 +8,8 @@
 //! plugin or the computer, are `notify_shell`. See
 //! `docs/plans/phone-notifications.md`.
 
+use jatayu_service::push::relay::Pass;
+use jatayu_service::push::{HeldReminder, MAX_TOLD, Preview};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -34,12 +36,44 @@ pub(crate) struct Registered {
     /// settings page says which row is this one.
     #[serde(default)]
     pub phone: Option<String>,
+    /// The computer reaches it through the relay.
+    #[serde(default)]
+    pub relayed: bool,
 }
 
 impl Registered {
     /// The same entry on the same computer, whenever it was written.
     fn same(&self, other: &Registered) -> bool {
         self.server == other.server && self.token == other.token
+    }
+}
+
+/// How long before it stops working a pass is replaced, in seconds: longer
+/// than a phone is usually left unopened.
+const PASS_SPARE_SECONDS: i64 = 60 * 24 * 60 * 60;
+
+/// The relay's pass for this phone, and what it was given for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KeptPass {
+    pub relay: String,
+    pub token: String,
+    pub sandbox: bool,
+    pub pass: Pass,
+}
+
+impl KeptPass {
+    /// Whether it works for `token` at `relay`.
+    pub(crate) fn works(&self, relay: &str, token: &str, sandbox: bool, now: Timestamp) -> bool {
+        self.relay == relay
+            && self.token == token
+            && self.sandbox == sandbox
+            && self.pass.expires > now.as_second()
+    }
+
+    /// Whether it is to be replaced, if the relay can be reached.
+    pub(crate) fn ending(&self, now: Timestamp) -> bool {
+        self.pass.expires - now.as_second() <= PASS_SPARE_SECONDS
     }
 }
 
@@ -57,11 +91,29 @@ pub(crate) struct NotifyConfig {
     /// Why the last attempt to get notifications going failed, in a sentence
     /// for a person; empty when it did not.
     pub problem: String,
+    /// How much of a notification this phone shows.
+    pub preview: Preview,
+    /// The relay's pass, when this build uses one.
+    pub pass: Option<KeptPass>,
+    /// The person wants reminders and events shown by this phone itself, with
+    /// the computer off too. On until they say otherwise.
+    pub reminders: bool,
+    /// Those it has scheduled, and those it has shown lately.
+    pub held: Vec<HeldReminder>,
 }
 
 impl Default for NotifyConfig {
     fn default() -> Self {
-        Self { on: true, registered: None, leaving: Vec::new(), problem: String::new() }
+        Self {
+            on: true,
+            registered: None,
+            leaving: Vec::new(),
+            problem: String::new(),
+            preview: Preview::default(),
+            pass: None,
+            reminders: true,
+            held: Vec::new(),
+        }
     }
 }
 
@@ -95,6 +147,38 @@ impl NotifyConfig {
     pub(crate) fn told(&mut self, left: &Registered) {
         self.leaving.retain(|l| !l.same(left));
     }
+}
+
+/// How long a reminder this phone has shown stays on its list, in seconds: the
+/// computer may come to it days late, after a weekend asleep.
+const SHOWN_SECONDS: i64 = 3 * 24 * 60 * 60;
+
+/// What the computer may be told at each step of changing which reminders this
+/// phone holds from `before` to `next`, so that none is ever held by nobody.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Holding {
+    /// To be told before the phone lets go of any; none when it does not.
+    pub first: Option<Vec<HeldReminder>>,
+    /// All of them from now on: those to come, then those shown lately.
+    pub after: Vec<HeldReminder>,
+}
+
+pub(crate) fn holding(before: &[HeldReminder], next: &[HeldReminder], now: Timestamp) -> Holding {
+    let mut shown: Vec<HeldReminder> = before
+        .iter()
+        .filter(|h| h.at <= now && now.as_second() - h.at.as_second() < SHOWN_SECONDS)
+        .cloned()
+        .collect();
+    // The latest first: the oldest are what there may be no room for.
+    shown.sort_by_key(|h| std::cmp::Reverse(h.at));
+    let with_shown = |mut coming: Vec<HeldReminder>| {
+        coming.extend(shown.iter().filter(|s| !next.contains(s)).cloned());
+        coming.truncate(MAX_TOLD);
+        coming
+    };
+    let kept: Vec<_> = before.iter().filter(|h| h.at > now && next.contains(h)).cloned().collect();
+    let lets_go = before.iter().any(|h| h.at > now && !next.contains(h));
+    Holding { first: lets_go.then(|| with_shown(kept)), after: with_shown(next.to_vec()) }
 }
 
 /// Whether the computer on `server` is to be told this phone's `token`: it
@@ -134,6 +218,13 @@ pub(crate) struct PhoneNotify {
     pub registered: bool,
     /// The computer's id for this phone in its list; none when it holds none.
     pub phone: Option<String>,
+    /// How much of a notification it shows.
+    pub preview: Preview,
+    /// Reminders and events are shown by the phone itself.
+    pub reminders: bool,
+    /// The computer reaches it through the relay -- or, before it holds this
+    /// phone, is expected to -- so nobody need add a key of Apple's.
+    pub relayed: bool,
     /// What is wrong, in a sentence for a person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
@@ -153,12 +244,60 @@ pub(crate) fn clean_url(url: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_pass_is_kept_while_it_is_for_this_phone_and_has_months_left() {
+        let now = Timestamp::from_second(1_800_000_000).unwrap();
+        let expires = now.as_second() + PASS_SPARE_SECONDS + 1;
+        let kept = KeptPass {
+            relay: "https://relay".into(),
+            token: "ab".into(),
+            sandbox: false,
+            pass: Pass { pass: "p".into(), expires },
+        };
+        assert!(kept.works("https://relay", "ab", false, now) && !kept.ending(now));
+        assert!(!kept.works("https://other", "ab", false, now));
+        assert!(!kept.works("https://relay", "cd", false, now));
+        assert!(!kept.works("https://relay", "ab", true, now));
+        let later = Timestamp::from_second(now.as_second() + 1).unwrap();
+        assert!(kept.ending(later) && kept.works("https://relay", "ab", false, later));
+        let over = Timestamp::from_second(expires).unwrap();
+        assert!(!kept.works("https://relay", "ab", false, over));
+    }
+
+    #[test]
+    fn a_reminder_is_never_held_by_nobody_and_one_just_shown_is_still_held() {
+        let now = Timestamp::from_second(1_800_000_000).unwrap();
+        let of = |key: &str, after: i64| HeldReminder {
+            key: key.into(),
+            at: Timestamp::from_second(now.as_second() + after).unwrap(),
+        };
+        let before = [of("old", -SHOWN_SECONDS), of("shown", -5), of("done", 60), of("stays", 90)];
+        let next = [of("stays", 90), of("new", 120)];
+        assert_eq!(
+            holding(&before, &next, now),
+            Holding {
+                first: Some(vec![of("stays", 90), of("shown", -5)]),
+                after: vec![of("stays", 90), of("new", 120), of("shown", -5)],
+            }
+        );
+        // Nothing let go of: one word to the computer is enough.
+        assert_eq!(holding(&before[..2], &next, now).first, None);
+        // Switched off: the computer has them all back first.
+        assert_eq!(holding(&before, &[], now).first, Some(vec![of("shown", -5)]));
+    }
+
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
     }
 
     fn told(token: &str, server: &str, when: &str) -> Registered {
-        Registered { token: token.into(), server: server.into(), at: at(when), phone: None }
+        Registered {
+            token: token.into(),
+            server: server.into(),
+            at: at(when),
+            phone: None,
+            relayed: false,
+        }
     }
 
     #[test]
@@ -251,13 +390,17 @@ mod tests {
             on: true,
             registered: false,
             phone: None,
+            preview: Preview::Careful,
+            reminders: true,
+            relayed: false,
             problem: None,
         };
         assert_eq!(
             serde_json::to_value(&shown).unwrap(),
             serde_json::json!({
                 "supported": true, "push": true, "permission": "granted",
-                "on": true, "registered": false, "phone": null
+                "on": true, "registered": false, "phone": null,
+                "preview": "careful", "reminders": true, "relayed": false
             })
         );
     }

@@ -42,7 +42,7 @@ impl NoticeSink {
 }
 
 impl EventSink for NoticeSink {
-    fn notify(&self, notification: Notification) {
+    fn notify(&self, mut notification: Notification) {
         // About an app the person switched off: not shown, and not kept in
         // the log either, which "what needs me?" reads back.
         if switched_off(&notification, &super::lock(&self.shared.apps_off)) {
@@ -57,6 +57,8 @@ impl EventSink for NoticeSink {
             }
             self.shared.record_notification(notice, &channels);
         }
+        notification.private = notification.body.is_some()
+            && !super::channels::may_show_words(notification.domain.map(|d| d.as_str()));
         self.inner.notify(notification);
     }
 

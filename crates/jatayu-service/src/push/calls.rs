@@ -221,6 +221,8 @@ impl Service {
             token: Some(token.clone()),
             conversation: from.conversation,
             notice: None,
+            full: None,
+            stands_for: Vec::new(),
         };
         let pushed = self
             .push(&ring, RING_FOR.as_secs() as u32, Urgency::High, Some(CALL_TOPIC), None)
@@ -266,6 +268,8 @@ impl Service {
                 token: None,
                 conversation: from.conversation,
                 notice: None,
+                full: None,
+                stands_for: Vec::new(),
             };
             if let Err(why) = self
                 .push_to_phones(&missed, 24 * 60 * 60, Urgency::Normal, Some(CALL_TOPIC), None)
@@ -620,7 +624,10 @@ mod tests {
         assert_eq!(body["jatayu"]["url"], format!("/?call={id}"));
         assert_eq!(body["aps"]["alert"]["title"], "Jatayu is calling");
         assert_eq!(seen[0].header("apns-priority").as_deref(), Some("10"));
-        assert_eq!(seen[0].header("apns-collapse-id").unwrap(), format!("call-{id}"));
+        assert_eq!(
+            seen[0].header("apns-collapse-id").unwrap(),
+            crate::push::collapse_id(&format!("call-{id}"))
+        );
 
         svc.decline_call(&id);
         let rang = calling.await.unwrap();
@@ -670,7 +677,10 @@ mod tests {
         let missed: serde_json::Value = serde_json::from_str(&seen[1].body).unwrap();
         assert_eq!(missed["jatayu"]["kind"], "missedCall");
         assert_eq!(missed["jatayu"]["url"], format!("/?conversation={conversation}"));
-        assert_eq!(seen[1].header("apns-collapse-id").unwrap(), format!("call-{id}"));
+        assert_eq!(
+            seen[1].header("apns-collapse-id").unwrap(),
+            crate::push::collapse_id(&format!("call-{id}"))
+        );
         assert!(!seen[1].body.contains("token"));
     }
 

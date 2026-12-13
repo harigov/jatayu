@@ -12,13 +12,21 @@
 //   ?nokey         allowed, but no key: the app waits for one
 //   ?notifyask     the system has not been asked yet: the card offers it
 //   ?notifydenied  the system was told no
+//   ?relay         reached through the relay, with no key asked for
 //   ?notifyproblem the shell has something to say about why it is not working
 //
 // Turning the switch on from the page asks as the system does -- allowed at
 // once unless `?notifydenied` -- and registers this phone in the list; off
 // takes it out. `?ios` makes the phone an iPhone, as in `mock-phone.ts`.
 
-import type { ApplePushKey, NotifyPermission, PhoneNotify, PushPhone, PushPhones } from './types'
+import type {
+  ApplePushKey,
+  NotifyPermission,
+  PhoneNotify,
+  PushPhone,
+  PushPhones,
+  PushPreview,
+} from './types'
 import { VaultError } from './types'
 
 /** Commands that want the vault open: the computer's. */
@@ -28,6 +36,9 @@ export const MOCK_PUSH_COMMANDS: ReadonlySet<string> = new Set([
   'add_app_phone',
   'remove_push_phone',
   'test_push',
+  'set_push_preview',
+  'phone_reminders',
+  'hold_phone_reminders',
   'apple_push_key',
   'save_apple_push_key',
   'clear_apple_push_key',
@@ -38,6 +49,8 @@ export const MOCK_PUSH_COMMANDS: ReadonlySet<string> = new Set([
 export const MOCK_PUSH_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_notify',
   'set_phone_notify',
+  'set_phone_preview',
+  'set_phone_reminders',
   'sync_phone_notify',
   'take_opened_notification',
   'clear_notifications',
@@ -64,11 +77,14 @@ let key: ApplePushKey | null | undefined
 let permission: NotifyPermission | undefined
 let on = true
 let registered = true
+let preview: PushPreview = 'careful'
+let reminders = true
 /** Phones added through the commands, apart from the app's own. */
 const others: PushPhone[] = []
 
 function appKey(): ApplePushKey | null {
-  if (key === undefined) key = flag('nokey') ? null : { keyId: 'ABCDE12345', teamId: 'XYZ1234567' }
+  if (key === undefined)
+    key = flag('nokey') || flag('relay') ? null : { keyId: 'ABCDE12345', teamId: 'XYZ1234567' }
   return key
 }
 
@@ -86,9 +102,12 @@ function thisPhone(): PushPhone | null {
     id: 'phone-app',
     label: ios() ? 'iPhone' : 'Phone',
     added: new Date(Date.now() - 3_600_000).toISOString(),
-    lastOk: appKey() ? new Date(Date.now() - 600_000).toISOString() : null,
+    lastOk: appKey() || flag('relay') ? new Date(Date.now() - 600_000).toISOString() : null,
     kind: 'app',
-    reachable: appKey() !== null,
+    reachable: appKey() !== null || flag('relay'),
+    relayed: flag('relay'),
+    newPass: false,
+    preview,
   }
 }
 
@@ -105,6 +124,9 @@ function status(): PhoneNotify {
     on,
     registered: registered && thisPhone() !== null,
     phone: thisPhone()?.id ?? null,
+    preview,
+    relayed: ios() && flag('relay'),
+    reminders,
     problem: flag('notifyproblem') ? 'Apple did not give this phone an address.' : null,
   }
 }
@@ -137,6 +159,12 @@ export function mockPush(cmd: string, args: Record<string, unknown>): unknown {
       }
       return reached
     }
+    case 'set_push_preview': {
+      const phone = others.find((p) => p.id === str(args.id))
+      if (!phone) throw new VaultError('not_found', 'That phone is not listed.')
+      phone.preview = args.preview as PushPreview
+      return undefined
+    }
     case 'apple_push_key':
       return appKey()
     case 'save_apple_push_key': {
@@ -167,6 +195,16 @@ export function mockPush(cmd: string, args: Record<string, unknown>): unknown {
       }
       return status()
     }
+    case 'set_phone_preview':
+      preview = args.preview as PushPreview
+      return status()
+    case 'set_phone_reminders':
+      reminders = args.on === true
+      return status()
+    case 'phone_reminders':
+      return []
+    case 'hold_phone_reminders':
+      return true
     case 'sync_phone_notify':
       if (on && allowed() === 'granted') registered = true
       return status()

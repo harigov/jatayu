@@ -14,6 +14,7 @@ pub(super) async fn deliver(
     summary: &str,
     body: &str,
     url: Option<&str>,
+    private: bool,
 ) -> bool {
     use jatayu_phone::{PhoneExt, Post};
 
@@ -23,10 +24,15 @@ pub(super) async fn deliver(
     if !crate::phone::notify_shell::may_post(app).await {
         return false;
     }
+    // This phone is showing that reminder by itself.
+    if crate::phone::notify_shell::holds(app, key) {
+        return true;
+    }
+    let (title, body) = crate::phone::notify_shell::shown(app, summary, body, private);
     let post = Post {
         id: jatayu_service::push::collapse_id(key),
-        title: summary.to_string(),
-        body: Some(body.to_string()).filter(|b| !b.is_empty()),
+        title,
+        body: Some(body).filter(|b| !b.is_empty()),
         url: url.and_then(clean_url),
         quiet: false,
     };

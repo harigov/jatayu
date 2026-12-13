@@ -801,11 +801,30 @@ impl Service {
         conversation: Option<jatayu_core::ConversationId>,
         quiet: bool,
     ) -> bool {
-        if !self.has_phone_app().await {
-            return false;
-        }
+        self.remind_phone(notification, conversation, quiet, None).await
+    }
+
+    /// [`Service::tell_phone`] for a reminder that was for `moment`: a phone
+    /// that shows that one by itself has been told.
+    pub(crate) async fn remind_phone(
+        self: &Arc<Self>,
+        notification: &crate::events::Notification,
+        conversation: Option<jatayu_core::ConversationId>,
+        quiet: bool,
+        moment: Option<jiff::Timestamp>,
+    ) -> bool {
+        let held = |(key, at): (&String, _)| crate::push::HeldReminder { key: key.clone(), at };
+        let stands_for: Vec<_> = notification.key.iter().zip(moment).map(held).collect();
         let notice = sink::notice_of(notification, self.now()).with_conversation(conversation);
-        match channels::push_once(self, &notice, quiet).await {
+        if !self.has_phone_app().await {
+            // Out of this computer's reach, and yet it may show this one.
+            let shown = self.phone_shows(&stands_for).await;
+            if shown {
+                self.notice_delivered(notice, &[Channel::Push]);
+            }
+            return shown;
+        }
+        match channels::push_once(self, &notice, quiet, stands_for).await {
             Ok(0) => false,
             Ok(_) => {
                 self.notice_delivered(notice, &[Channel::Push]);

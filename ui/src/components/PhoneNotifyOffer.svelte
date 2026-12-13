@@ -21,7 +21,12 @@
   <div class="notice" role="region" aria-label="Notifications">
     <div class="text">
       <b>Get notifications on this {phone}</b>
-      <span>{offerLine(phoneNotify.status?.push ?? false, push.appleKey === null)}</span>
+      <span
+        >{offerLine(
+          phoneNotify.status?.push ?? false,
+          push.appleKey === null && !phoneNotify.status?.relayed,
+        )}</span
+      >
       {#if phoneNotify.error}<span class="error" role="alert">{phoneNotify.error}</span>{/if}
     </div>
     <div class="actions">

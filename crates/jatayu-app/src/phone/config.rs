@@ -345,7 +345,16 @@ mod tests {
                 "healthPaused": false,
                 "server": "",
                 "last": { "usage": outcome, "guard": outcome, "health": outcome },
-                "notify": { "on": true, "registered": null, "leaving": [], "problem": "" },
+                "notify": {
+                    "on": true,
+                    "registered": null,
+                    "leaving": [],
+                    "problem": "",
+                    "preview": "careful",
+                    "pass": null,
+                    "reminders": true,
+                    "held": [],
+                },
             })
         );
     }

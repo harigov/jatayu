@@ -112,7 +112,13 @@ function phoneChannel(): OsChannel {
   return {
     ready: () => (phoneGate ? phoneGate.ready() : Promise.resolve(false)),
     send: (toast) =>
-      api.postNotification(toast.title, toast.body, toast.key, addressForKey(toast.key)),
+      api.postNotification(
+        toast.title,
+        toast.body,
+        toast.key,
+        addressForKey(toast.key),
+        toast.private,
+      ),
   }
 }
 
@@ -319,6 +325,7 @@ class Notifications {
         level: n.level,
         reach: n.reach,
         key: n.key ?? undefined,
+        private: n.private,
       }),
     )
   }

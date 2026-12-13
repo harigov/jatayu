@@ -12,6 +12,7 @@ pub(super) async fn deliver(
     summary: &str,
     body: &str,
     _url: Option<&str>,
+    _private: bool,
 ) -> bool {
     app.notification().builder().title(summary).body(body).show().is_ok()
 }

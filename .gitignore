@@ -17,6 +17,7 @@ __pycache__/
 *.keystore
 *.jks
 *.p12
+*.p8
 *.pem
 *.mobileprovision
 key.properties

@@ -34,19 +34,25 @@
 //!
 //! Calls ride on the same pushes: see [`calls`].
 //!
-//! The phone app is the other kind of phone: Apple's push service takes its
-//! notifications, signed with a key of the person's own ([`apns`]). The app
-//! is reachable only once that key is saved, and for as long as its device
-//! is still paired ([`Service::set_device_check`]).
+//! The phone app is the other kind of phone. Apple takes its notifications
+//! only from the app's developer, so they go through the project's relay,
+//! sealed for the phone like a browser's ([`relay`]); or, for who builds the
+//! app themselves, signed with a key of their own ([`apns`]). The app is
+//! reachable with a pass for the relay or with that key saved, and for as long
+//! as its device is still paired ([`Service::set_device_check`]).
+//!
+//! How much of a notification each phone shows is its person's choice:
+//! [`Preview`].
 
 mod apns;
 pub(crate) mod calls;
 pub(crate) mod crypto;
+pub mod relay;
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-pub use apns::collapse_id;
 use jatayu_core::{ConversationId, Vault};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -57,6 +63,7 @@ use crypto::Vapid;
 
 pub(crate) use calls::Calls;
 pub use calls::RingAction;
+pub use relay::collapse_id;
 
 /// Who a push service may contact about these pushes: the project, which is
 /// what every server running it has in common, and nothing of the person's.
@@ -152,6 +159,44 @@ pub enum PhoneKind {
     Apple,
 }
 
+/// How much of a notification a phone shows, as its person chose there.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Preview {
+    /// What it says, whatever it is about.
+    Full,
+    /// What it says, except where that is private (mail, health, money...):
+    /// there the title alone, as on this computer's own screen.
+    #[default]
+    Careful,
+    /// Only that there is something.
+    Hidden,
+}
+
+/// The phone app's registration, as it sends it.
+#[derive(Debug, Clone, Default)]
+pub struct AppPhone {
+    /// The address Apple gave it, in hex.
+    pub token: String,
+    /// The app's bundle id.
+    pub topic: String,
+    /// Apple's development environment.
+    pub sandbox: bool,
+    pub label: String,
+    pub preview: Preview,
+    /// Its way through the relay, when it has one.
+    pub relay: Option<RelayKeys>,
+}
+
+/// What a phone is reached through the relay with.
+#[derive(Debug, Clone)]
+pub struct RelayKeys {
+    pub pass: String,
+    /// The phone's P-256 key and secret, base64url, as a browser's are.
+    pub p256dh: String,
+    pub auth: String,
+}
+
 /// One phone or browser that asked for notifications.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -171,7 +216,7 @@ struct Phone {
     #[serde(default)]
     failures: u32,
     /// For the phone app, `endpoint` is its device token in lower-case hex,
-    /// and `p256dh` and `auth` are empty.
+    /// and `p256dh` and `auth` are empty unless it has a `pass`.
     #[serde(default)]
     kind: PhoneKind,
     /// The phone app's bundle id: Apple's name for which app it is.
@@ -183,6 +228,72 @@ struct Phone {
     /// The paired device that registered it: unpaired, it gets nothing more.
     #[serde(default)]
     device: Option<String>,
+    /// The relay's pass for the phone app.
+    #[serde(default)]
+    pass: Option<String>,
+    /// The relay refused that pass: the phone is to get another.
+    #[serde(default)]
+    pass_refused: bool,
+    #[serde(default)]
+    preview: Preview,
+    /// The reminders it has scheduled to show by itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    held: Vec<HeldReminder>,
+}
+
+/// A reminder a phone shows by itself when its moment comes, with this
+/// computer on or off: it is not pushed there as well.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldReminder {
+    /// The key of the notice it is, as this computer would send it.
+    pub key: String,
+    pub at: Timestamp,
+}
+
+impl HeldReminder {
+    /// Whether a notice with this key, sent at `now` for a moment nobody
+    /// knows, is this one. Shortly after its moment only: the same event's
+    /// next reminder, or one moved to another time, is news.
+    pub fn just_shown(&self, key: &str, now: Timestamp) -> bool {
+        self.key == key && (0..=HELD_SECONDS).contains(&(now.as_second() - self.at.as_second()))
+    }
+}
+
+/// How long after a held reminder's moment this computer's own is taken for
+/// the same: its tick comes once a minute.
+const HELD_SECONDS: i64 = 2 * 60;
+
+/// The most reminders a phone holds: iOS keeps 64 for an app.
+pub(crate) const MAX_HELD: usize = 48;
+
+/// The most a phone says it holds: those to come, and as many it has shown.
+pub const MAX_TOLD: usize = 2 * MAX_HELD;
+
+/// More than any reminder's key: an event's carries its calendar's own id.
+const MAX_HELD_KEY_BYTES: usize = 1200;
+
+impl Phone {
+    /// Whether it is pushed to through the relay: it is the app the relay is
+    /// for, with a pass that works.
+    fn relayed(&self) -> bool {
+        self.kind == PhoneKind::Apple
+            && self.topic.as_deref() == Some(relay::APP)
+            && self.pass.is_some()
+            && !self.pass_refused
+    }
+
+    /// Whether the phone app shows what is tagged `tag` by itself: every
+    /// reminder it `stands_for`, or, where that is not known, one whose moment
+    /// was just now.
+    fn holds(&self, tag: &str, stands_for: &[HeldReminder], now: Timestamp) -> bool {
+        self.kind == PhoneKind::Apple
+            && if stands_for.is_empty() {
+                self.held.iter().any(|h| h.just_shown(tag, now))
+            } else {
+                stands_for.iter().all(|one| self.held.contains(one))
+            }
+    }
 }
 
 /// A phone, as Settings shows it: never its address or keys.
@@ -195,8 +306,15 @@ pub struct PushPhone {
     pub last_ok: Option<Timestamp>,
     pub kind: PhoneKind,
     /// Whether a push to it is tried and not being refused: for the app,
-    /// also that Apple's key is saved and its device is still paired.
+    /// also that it has a pass for the relay or Apple's key is saved, and its
+    /// device is still paired.
     pub reachable: bool,
+    /// Whether it is reached through the relay, so needs no key of Apple's
+    /// and gets what nobody on the way can read.
+    pub relayed: bool,
+    /// The relay refused its pass: the app is to ask for a new one.
+    pub new_pass: bool,
+    pub preview: Preview,
 }
 
 impl PushPhone {
@@ -208,6 +326,9 @@ impl PushPhone {
             last_ok: p.last_ok,
             kind: p.kind,
             reachable,
+            relayed: p.relayed(),
+            new_pass: p.pass_refused,
+            preview: p.preview,
         }
     }
 }
@@ -237,7 +358,48 @@ pub(crate) struct Payload {
     /// The notice it is, for a tap to open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<jatayu_core::NoticeId>,
+    /// What it says in full, where `body` leaves that out as private: for a
+    /// phone whose person asked to see it, and then only sealed. Never sent
+    /// as it is.
+    #[serde(skip)]
+    pub full: Option<String>,
+    /// The reminders it is, each with its moment, where that is known. Never
+    /// sent.
+    #[serde(skip)]
+    pub stands_for: Vec<HeldReminder>,
 }
+
+impl Payload {
+    /// This notification as a phone with `preview` shows it. `sealed`: nobody
+    /// between here and the phone can read it.
+    fn shown(&self, preview: Preview, sealed: bool) -> Payload {
+        let mut shown = self.clone();
+        let full = shown.full.take();
+        match preview {
+            Preview::Full if sealed => shown.body = full.or(shown.body),
+            Preview::Full | Preview::Careful => {}
+            Preview::Hidden => {
+                shown.title = HIDDEN_TITLE.into();
+                shown.body = Some(hidden_words(self.kind).into());
+            }
+        }
+        shown
+    }
+}
+
+/// What a notification whose words are hidden is called.
+pub const HIDDEN_TITLE: &str = "Jatayu";
+
+fn hidden_words(kind: PayloadKind) -> &'static str {
+    match kind {
+        PayloadKind::Notice | PayloadKind::Test => HIDDEN_WORDS,
+        PayloadKind::Call => "Incoming call.",
+        PayloadKind::MissedCall => "You missed a call.",
+    }
+}
+
+/// What a notification whose words are hidden says.
+pub const HIDDEN_WORDS: &str = "You have a new notification.";
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -271,12 +433,17 @@ impl Urgency {
 #[derive(Debug)]
 enum Sent {
     Ok,
+    /// Not sent: the phone shows this one by itself.
+    Held,
     /// Taken by the other one of Apple's two environments: it is remembered.
     OkOther,
     /// Its push service no longer knows it: forget it.
     Gone,
     /// Its device was unpaired: forget it, quietly.
     Unpaired,
+    /// Not sent: the relay no longer takes its pass, and the app gets another
+    /// when it is next opened.
+    NewPass,
     /// Not sent: nothing about it is wrong.
     Skipped,
     /// Not sent, and not for anything about the phone: its push service was
@@ -310,34 +477,64 @@ pub(crate) struct Phones {
     device_check: RwLock<Option<DeviceCheck>>,
     /// Where Apple's push service is.
     apple: RwLock<apns::Apple>,
+    /// A relay to use instead of the built-in one, in tests.
+    relay: RwLock<Option<String>>,
     /// The token Apple's pushes are signed in with.
     provider: Mutex<Option<apns::Provider>>,
     /// When the app was last touched on a phone or in a browser: a paired
     /// device's or the web app's `touch`. The router does not push to a phone
     /// whose person is using the app on it.
     touched: Mutex<Option<Timestamp>>,
+    /// The calendar's reminders raised lately, by the key of the notification
+    /// each went in: which events' it is, and for when.
+    raised: Mutex<HashMap<String, Vec<HeldReminder>>>,
     pub(crate) calls: Calls,
 }
 
+/// How long what a notification stands for is remembered, in seconds.
+const RAISED_SECONDS: i64 = 24 * 60 * 60;
+
 impl Phones {
+    /// The notification `key`, about to be raised at `now`, is these
+    /// reminders: a phone that shows all of them by itself is not sent it.
+    pub(crate) fn raising(&self, key: &str, reminders: Vec<HeldReminder>, now: Timestamp) {
+        let mut raised = self.raised.lock().unwrap_or_else(|e| e.into_inner());
+        raised
+            .retain(|_, of| of.iter().any(|r| now.as_second() - r.at.as_second() < RAISED_SECONDS));
+        raised.insert(key.to_string(), reminders);
+    }
+
+    /// The reminders the notification `key` stands for, if it was one.
+    pub(crate) fn raised(&self, key: &str) -> Vec<HeldReminder> {
+        let raised = self.raised.lock().unwrap_or_else(|e| e.into_inner());
+        raised.get(key).cloned().unwrap_or_default()
+    }
+
     /// Keep what `phones` come to for this vault. `key`: whether Apple's key
-    /// is saved, without which no app is reachable.
+    /// is saved, without which only an app the relay reaches is reachable.
     fn remember(&self, vault: &Arc<Vault>, phones: &[Phone], key: bool) -> Counted {
         let live = |p: &&Phone| p.failures < UNREACHABLE_AFTER;
         let web = phones.iter().filter(|p| p.kind == PhoneKind::Web).filter(live).count();
-        let apps = if key {
-            phones
-                .iter()
-                .filter(|p| p.kind == PhoneKind::Apple)
-                .filter(live)
-                .map(|p| p.device.clone())
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let apps = phones
+            .iter()
+            .filter(|p| p.kind == PhoneKind::Apple && (key || self.relayed(p)))
+            .filter(live)
+            .map(|p| p.device.clone())
+            .collect();
         let counted = Counted { vault: Arc::as_ptr(vault) as usize, web, apps };
         *self.count.lock().unwrap_or_else(|e| e.into_inner()) = Some(counted.clone());
         counted
+    }
+
+    /// The relay's address, if there is one.
+    fn relay(&self) -> Option<String> {
+        let other = self.relay.read().unwrap_or_else(|e| e.into_inner()).clone();
+        other.or_else(|| relay::url().map(str::to_string))
+    }
+
+    /// Whether `p` is pushed to through the relay.
+    fn relayed(&self, p: &Phone) -> bool {
+        p.relayed() && self.relay().is_some()
     }
 
     /// How many of these phone apps' devices are still paired.
@@ -358,7 +555,7 @@ impl Phones {
         p.failures < UNREACHABLE_AFTER
             && match p.kind {
                 PhoneKind::Web => true,
-                PhoneKind::Apple => key && self.paired(p.device.as_deref()),
+                PhoneKind::Apple => (key || self.relayed(p)) && self.paired(p.device.as_deref()),
             }
     }
 
@@ -535,6 +732,23 @@ async fn send_one(
     }
 }
 
+/// Whether these are the keys a browser or the app makes to be sealed for.
+fn readable_keys(p256dh: &str, auth: &str) -> bool {
+    crypto::decode_b64(p256dh).is_some_and(|k| k.len() == 65 && k[0] == 4)
+        && crypto::decode_b64(auth).is_some_and(|a| a.len() == 16)
+}
+
+/// `payload` sealed for the phone app, as the relay passes it on.
+fn sealed(phone: &Phone, payload: &Payload) -> Result<Vec<u8>, String> {
+    let text = fit(payload, relay::MAX_PLAIN_BYTES, relay::plain)?;
+    let (Some(key), Some(auth)) =
+        (crypto::decode_b64(&phone.p256dh), crypto::decode_b64(&phone.auth))
+    else {
+        return Err("the phone's notification keys could not be read".into());
+    };
+    crypto::encrypt(&key, &auth, &text)
+}
+
 /// Settings' name for a phone, from what the page says it is.
 fn label_of(label: &str) -> String {
     let label: String = label.chars().filter(|c| !c.is_control()).collect();
@@ -613,6 +827,18 @@ impl Service {
         blocking(move || Ok(service.phone_app_count(&vault))).await.is_ok_and(|n| n > 0)
     }
 
+    /// Whether a phone app, reachable or not, shows these by itself.
+    pub(crate) async fn phone_shows(self: &Arc<Self>, reminders: &[HeldReminder]) -> bool {
+        let Some(vault) = self.get().filter(|_| !reminders.is_empty()) else { return false };
+        let stored = blocking(move || read(&vault)).await.ok().flatten();
+        let now = self.now();
+        stored.is_some_and(|s| {
+            s.phones
+                .iter()
+                .any(|p| self.phones.paired(p.device.as_deref()) && p.holds("", reminders, now))
+        })
+    }
+
     fn open_vault(&self) -> CommandResult<Arc<Vault>> {
         self.get()
             .filter(|v| v.is_unlocked())
@@ -645,9 +871,7 @@ impl Service {
         label: String,
     ) -> CommandResult<PushPhone> {
         endpoint_audience(&endpoint).map_err(|why| CommandError::new(codes::INVALID, why))?;
-        let key = crypto::decode_b64(&p256dh).filter(|k| k.len() == 65 && k[0] == 4);
-        let secret = crypto::decode_b64(&auth).filter(|a| a.len() == 16);
-        if key.is_none() || secret.is_none() {
+        if !readable_keys(&p256dh, &auth) {
             return Err(CommandError::new(
                 codes::INVALID,
                 "That browser's notification keys could not be read.",
@@ -686,6 +910,10 @@ impl Service {
                         topic: None,
                         sandbox: false,
                         device: None,
+                        pass: None,
+                        pass_refused: false,
+                        preview: Preview::default(),
+                        held: Vec::new(),
                     };
                     stored.phones.push(phone.clone());
                     phone
@@ -706,11 +934,9 @@ impl Service {
     pub async fn add_app_phone(
         self: &Arc<Self>,
         device: Option<String>,
-        token: String,
-        topic: String,
-        sandbox: bool,
-        label: String,
+        app: AppPhone,
     ) -> CommandResult<PushPhone> {
+        let AppPhone { token, topic, sandbox, label, preview, relay } = app;
         let token = token.trim().to_ascii_lowercase();
         if !(64..=200).contains(&token.len())
             || !token.len().is_multiple_of(2)
@@ -731,6 +957,20 @@ impl Service {
                 "That is not a name Apple knows an app by.",
             ));
         }
+        if let Some(keys) = &relay {
+            let pass = (1..=relay::MAX_PASS_CHARS).contains(&keys.pass.len())
+                && keys.pass.bytes().all(|b| b.is_ascii_graphic());
+            if !pass || !readable_keys(&keys.p256dh, &keys.auth) {
+                return Err(CommandError::new(
+                    codes::INVALID,
+                    "That phone's notification keys could not be read.",
+                ));
+            }
+        }
+        let (pass, p256dh, auth) = match relay {
+            Some(keys) => (Some(keys.pass), keys.p256dh, keys.auth),
+            None => (None, String::new(), String::new()),
+        };
         let vault = self.open_vault()?;
         let (service, now) = (self.clone(), self.now());
         blocking(move || {
@@ -750,6 +990,13 @@ impl Service {
                     phone.label = label;
                     phone.device = device.clone();
                     phone.failures = 0;
+                    // The same refused pass again is still refused: the
+                    // answer says so, and the app asks for another.
+                    phone.pass_refused = phone.pass_refused && phone.pass == pass;
+                    phone.pass = pass;
+                    phone.p256dh = p256dh;
+                    phone.auth = auth;
+                    phone.preview = preview;
                     phone.clone()
                 }
                 None => {
@@ -757,8 +1004,8 @@ impl Service {
                     let phone = Phone {
                         id: uuid::Uuid::new_v4().simple().to_string(),
                         endpoint: token,
-                        p256dh: String::new(),
-                        auth: String::new(),
+                        p256dh,
+                        auth,
                         label,
                         added: now,
                         last_ok: None,
@@ -767,6 +1014,10 @@ impl Service {
                         topic: Some(topic),
                         sandbox,
                         device: device.clone(),
+                        pass,
+                        pass_refused: false,
+                        preview,
+                        held: Vec::new(),
                     };
                     stored.phones.push(phone.clone());
                     phone
@@ -779,6 +1030,65 @@ impl Service {
             write(&vault, &stored)?;
             service.remember_stored(&vault, &stored);
             Ok(PushPhone::of(&phone, service.phones.reachable(&phone, stored.apple.is_some())))
+        })
+        .await
+    }
+
+    /// Choose how much of a notification a browser with the web app shows.
+    /// The phone app's choice is made in the app, which keeps it and says it
+    /// again with every registration.
+    pub async fn set_push_preview(
+        self: &Arc<Self>,
+        id: String,
+        preview: Preview,
+    ) -> CommandResult<()> {
+        let vault = self.open_vault()?;
+        let service = self.clone();
+        blocking(move || {
+            let _writing = service.phones.write.lock().unwrap_or_else(|e| e.into_inner());
+            let mut stored = read(&vault)?;
+            let phone = stored.as_mut().and_then(|s| s.phones.iter_mut().find(|p| p.id == id));
+            let Some(phone) = phone else {
+                return Err(CommandError::new(codes::NOT_FOUND, "That phone is not listed."));
+            };
+            if phone.kind != PhoneKind::Web {
+                return Err(CommandError::new(
+                    codes::INVALID,
+                    "That is chosen in the Jatayu app on the phone itself.",
+                ));
+            }
+            phone.preview = preview;
+            stored.map_or(Ok(()), |stored| write(&vault, &stored))
+        })
+        .await
+    }
+
+    /// Write down which reminders the phone app at `endpoint` shows by itself,
+    /// in place of those it did before. Whether that phone is listed.
+    pub async fn hold_phone_reminders(
+        self: &Arc<Self>,
+        endpoint: String,
+        mut held: Vec<HeldReminder>,
+    ) -> CommandResult<bool> {
+        held.truncate(MAX_TOLD);
+        held.retain(|h| h.key.len() <= MAX_HELD_KEY_BYTES);
+        let vault = self.open_vault()?;
+        let service = self.clone();
+        blocking(move || {
+            let _writing = service.phones.write.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(mut stored) = read(&vault)? else { return Ok(false) };
+            let Some(phone) = stored
+                .phones
+                .iter_mut()
+                .find(|p| p.kind == PhoneKind::Apple && p.endpoint == endpoint)
+            else {
+                return Ok(false);
+            };
+            if phone.held != held {
+                phone.held = held;
+                write(&vault, &stored)?;
+            }
+            Ok(true)
         })
         .await
     }
@@ -932,7 +1242,8 @@ impl Service {
         }
         if only.is_some()
             && stored.apple.is_none()
-            && chosen.iter().any(|p| p.kind == PhoneKind::Apple)
+            && chosen.iter().any(|p| p.kind == PhoneKind::Apple && !self.phones.relayed(p))
+            && self.phones.relay().is_none()
         {
             return Err("Add your Apple push key first.".into());
         }
@@ -947,7 +1258,13 @@ impl Service {
                 PhoneKind::Apple if !self.phones.paired(phone.device.as_deref()) => {
                     Some(Sent::Unpaired)
                 }
-                PhoneKind::Apple if stored.apple.is_none() => Some(Sent::Skipped),
+                PhoneKind::Apple if phone.holds(&payload.tag, &payload.stands_for, now) => {
+                    Some(Sent::Held)
+                }
+                PhoneKind::Apple if self.phones.relayed(&phone) => None,
+                PhoneKind::Apple if stored.apple.is_some() => None,
+                PhoneKind::Apple if phone.pass_refused => Some(Sent::NewPass),
+                PhoneKind::Apple => Some(Sent::Skipped),
                 _ => None,
             };
             match left_out {
@@ -956,34 +1273,50 @@ impl Service {
             }
         }
 
-        let web = sending
-            .iter()
-            .any(|p| p.kind == PhoneKind::Web)
-            .then(|| vapid(&stored).and_then(|v| encode(payload).map(|text| (v, text))));
+        let web = sending.iter().any(|p| p.kind == PhoneKind::Web).then(|| vapid(&stored));
+        let keyed = |p: &Phone| p.kind == PhoneKind::Apple && !self.phones.relayed(p);
         let apple = match &stored.apple {
-            Some(key) if sending.iter().any(|p| p.kind == PhoneKind::Apple) => {
-                Some(self.phones.provider_token(key, now).and_then(|token| {
-                    fit(payload, apns::MAX_BODY_BYTES, |p| apns::body(p, urgency))
-                        .map(|body| (token, Arc::new(body)))
-                }))
+            Some(key) if sending.iter().any(keyed) => {
+                Some(self.phones.provider_token(key, now).map(|token| (key, token)))
             }
             _ => None,
         };
+        let relay = self.phones.relay();
         let hosts = self.phones.apple.read().unwrap_or_else(|e| e.into_inner()).clone();
-        let collapse = apns::collapse_id(&payload.tag);
+        let collapse = collapse_id(&payload.tag);
         let sent = futures::future::join_all(sending.iter().map(|phone| async {
-            match (phone.kind, &web, &apple, &stored.apple) {
-                (PhoneKind::Web, Some(Ok((vapid, text))), ..) => {
-                    send_one(vapid, phone, text, ttl, urgency, topic, now).await
-                }
-                (PhoneKind::Web, Some(Err(why)), ..) => Sent::Failed(why.clone()),
-                (PhoneKind::Apple, _, Some(Ok((token, body))), Some(key)) => {
+            if phone.kind == PhoneKind::Web {
+                let text = encode(&payload.shown(phone.preview, true));
+                return match (&web, text) {
+                    (Some(Ok(vapid)), Ok(text)) => {
+                        send_one(vapid, phone, &text, ttl, urgency, topic, now).await
+                    }
+                    (Some(Err(why)), _) => Sent::Failed(why.clone()),
+                    (_, Err(why)) => Sent::Failed(why),
+                    (None, _) => Sent::Skipped,
+                };
+            }
+            if let (Some(relay), Some(pass), true) = (&relay, &phone.pass, phone.relayed()) {
+                return match sealed(phone, &payload.shown(phone.preview, true)) {
+                    // Boxed: a future this size in the middle of every
+                    // command that can notify is more stack than a worker has.
+                    Ok(sealed) => {
+                        Box::pin(relay::send(relay, pass, &sealed, &collapse, ttl, urgency)).await
+                    }
+                    Err(why) => Sent::Failed(why),
+                };
+            }
+            // Apple reads what goes this way.
+            let shown = payload.shown(phone.preview, false);
+            let body = fit(&shown, apns::MAX_BODY_BYTES, |p| apns::body(p, urgency));
+            match (&apple, body) {
+                (Some(Ok((key, token))), Ok(body)) => {
                     let push = apns::Push {
                         phones: &self.phones,
                         apple: &hosts,
                         key,
                         token: token.clone(),
-                        body: body.clone(),
+                        body,
                         collapse: collapse.clone(),
                         ttl,
                         urgency,
@@ -991,8 +1324,9 @@ impl Service {
                     };
                     apns::send(&push, phone).await
                 }
-                (PhoneKind::Apple, _, Some(Err(why)), _) => Sent::Failed(why.clone()),
-                _ => Sent::Skipped,
+                (Some(Err(why)), _) => Sent::Failed(why.clone()),
+                (_, Err(why)) => Sent::Failed(why),
+                (None, _) => Sent::Skipped,
             }
         }))
         .await;
@@ -1003,7 +1337,7 @@ impl Service {
         let mut waiting = Vec::new();
         for (phone, sent) in &results {
             match sent {
-                Sent::Ok | Sent::OkOther => {
+                Sent::Ok | Sent::OkOther | Sent::Held => {
                     pushed.took += 1;
                     pushed.app_took |= phone.kind == PhoneKind::Apple;
                 }
@@ -1014,6 +1348,10 @@ impl Service {
                     tracing::info!(phone = %phone.label, %why, "a push was not taken");
                     reasons.push(format!("{}: {why}", phone.label));
                 }
+                Sent::NewPass => reasons.push(format!(
+                    "{} gets notifications again once Jatayu is opened there",
+                    phone.label
+                )),
                 Sent::Unpaired => {}
                 Sent::Skipped => {
                     if phone.kind == PhoneKind::Apple {
@@ -1045,7 +1383,12 @@ impl Service {
                             p.failures = p.failures.saturating_add(1);
                         }
                     }
-                    Sent::Skipped | Sent::Unsent(_) => {}
+                    Sent::NewPass => {
+                        if let Some(p) = stored.phones.iter_mut().find(|p| &p.id == id) {
+                            p.pass_refused = true;
+                        }
+                    }
+                    Sent::Skipped | Sent::Held | Sent::Unsent(_) => {}
                 }
             }
             if vault.is_writable() {
@@ -1078,6 +1421,8 @@ impl Service {
             token: None,
             conversation: None,
             notice: None,
+            full: None,
+            stands_for: Vec::new(),
         };
         match self.push_to_phones(&payload, 300, Urgency::Normal, None, only.as_deref()).await {
             Ok(0) => Err(CommandError::new(
@@ -1144,6 +1489,11 @@ impl Service {
         *self.phones.apple.write().unwrap_or_else(|e| e.into_inner()) =
             apns::Apple { production, sandbox };
     }
+
+    /// Push through this relay.
+    pub(crate) fn set_relay(&self, url: String) {
+        *self.phones.relay.write().unwrap_or_else(|e| e.into_inner()) = Some(url);
+    }
 }
 
 #[cfg(test)]
@@ -1184,6 +1534,8 @@ mod tests {
             token: None,
             conversation: None,
             notice: None,
+            full: None,
+            stands_for: Vec::new(),
         };
         let bytes = encode(&payload).unwrap();
         assert!(bytes.len() <= MAX_PAYLOAD_BYTES);
@@ -1213,6 +1565,8 @@ mod tests {
             token: None,
             conversation: None,
             notice: None,
+            full: None,
+            stands_for: Vec::new(),
         };
         let bytes =
             fit(&payload, apns::MAX_BODY_BYTES, |p| apns::body(p, Urgency::Normal)).unwrap();
@@ -1303,7 +1657,7 @@ mod tests {
 
     pub(super) const TOKEN_A: &str =
         "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
-    pub(super) const TOPIC: &str = "ai.hari.jatayu";
+    pub(super) const TOPIC: &str = "app.example.jatayu";
 
     pub(super) fn test_service() -> (tempfile::TempDir, Arc<Service>) {
         let dir = tempfile::tempdir().unwrap();
@@ -1328,20 +1682,21 @@ mod tests {
         .unwrap();
     }
 
+    pub(super) fn app(token: &str) -> AppPhone {
+        AppPhone {
+            token: token.into(),
+            topic: TOPIC.into(),
+            label: "iPhone".into(),
+            ..AppPhone::default()
+        }
+    }
+
     pub(super) async fn add_app(
         svc: &Arc<Service>,
         device: Option<&str>,
         token: &str,
     ) -> PushPhone {
-        svc.add_app_phone(
-            device.map(str::to_string),
-            token.into(),
-            TOPIC.into(),
-            false,
-            "iPhone".into(),
-        )
-        .await
-        .unwrap()
+        svc.add_app_phone(device.map(str::to_string), app(token)).await.unwrap()
     }
 
     async fn stored(svc: &Arc<Service>) -> Stored {
@@ -1365,6 +1720,8 @@ mod tests {
             token: None,
             conversation: None,
             notice: None,
+            full: None,
+            stands_for: Vec::new(),
         }
     }
 
@@ -1465,15 +1822,12 @@ mod tests {
     async fn a_phone_app_registers_once_per_address_and_per_device() {
         let (_dir, svc) = test_service();
         for bad in ["", "zz", &TOKEN_A[..62], &TOKEN_A[..63], &"a".repeat(202)] {
-            let e = svc
-                .add_app_phone(None, bad.into(), TOPIC.into(), false, String::new())
-                .await
-                .expect_err(bad);
+            let e = svc.add_app_phone(None, app(bad)).await.expect_err(bad);
             assert_eq!(e.code, codes::INVALID);
         }
         for bad in ["", "has space", "a/b", &"a".repeat(156)] {
             let e = svc
-                .add_app_phone(None, TOKEN_A.into(), bad.into(), false, String::new())
+                .add_app_phone(None, AppPhone { topic: bad.into(), ..app(TOKEN_A) })
                 .await
                 .expect_err(bad);
             assert_eq!(e.code, codes::INVALID);
@@ -1483,15 +1837,16 @@ mod tests {
         let again = svc
             .add_app_phone(
                 Some("dev-1".into()),
-                format!(" {TOKEN_A} "),
-                TOPIC.into(),
-                true,
-                "Hari's iPhone".into(),
+                AppPhone {
+                    sandbox: true,
+                    label: "My iPhone".into(),
+                    ..app(&format!(" {TOKEN_A} "))
+                },
             )
             .await
             .unwrap();
         assert_eq!((again.id.as_str(), again.added), (first.id.as_str(), first.added));
-        assert_eq!(again.label, "Hari's iPhone");
+        assert_eq!(again.label, "My iPhone");
         let all = stored(&svc).await.phones;
         assert_eq!(all.len(), 1);
         assert_eq!(all[0].endpoint, TOKEN_A);
@@ -1544,7 +1899,7 @@ mod tests {
         assert_eq!(req.header("apns-topic").as_deref(), Some(TOPIC));
         assert_eq!(req.header("apns-push-type").as_deref(), Some("alert"));
         assert_eq!(req.header("apns-priority").as_deref(), Some("10"));
-        assert_eq!(req.header("apns-collapse-id").as_deref(), Some("notice-1"));
+        assert_eq!(req.header("apns-collapse-id"), Some(collapse_id("notice-1")));
         let expires: i64 = req.header("apns-expiration").unwrap().parse().unwrap();
         assert!((before + 600..=before + 610).contains(&expires), "{expires}");
         let auth = req.header("authorization").unwrap();
@@ -1676,7 +2031,7 @@ mod tests {
     async fn apple_itself_reads_the_push_and_refuses_only_the_key() {
         let (_dir, svc) = test_service();
         save_key(&svc).await;
-        svc.add_app_phone(None, TOKEN_A.into(), "com.example.app".into(), false, "Test".into())
+        svc.add_app_phone(None, AppPhone { topic: "com.example.app".into(), ..app(TOKEN_A) })
             .await
             .unwrap();
         let why = push_app(&svc).await.unwrap_err();
@@ -1726,5 +2081,259 @@ mod tests {
         assert_eq!(svc.test_push(Some(id)).await.unwrap(), 1);
         let body: serde_json::Value = serde_json::from_str(&asked.lock().unwrap()[0].body).unwrap();
         assert_eq!(body["aps"]["alert"]["title"], "Notifications are on");
+    }
+
+    // ---- through the relay ---------------------------------------------------
+
+    /// A phone app with a pass, and what opens what is sealed for it.
+    async fn relayed_app(
+        svc: &Arc<Service>,
+        pass: &str,
+        preview: Preview,
+    ) -> (PushPhone, crypto::tests::Receiver) {
+        let receiver = crypto::tests::Receiver::new();
+        let keys =
+            RelayKeys { pass: pass.into(), p256dh: receiver.p256dh(), auth: receiver.auth() };
+        let phone =
+            AppPhone { preview, topic: relay::APP.into(), relay: Some(keys), ..app(TOKEN_A) };
+        (svc.add_app_phone(Some("dev-1".into()), phone).await.unwrap(), receiver)
+    }
+
+    fn private_mail() -> Payload {
+        Payload {
+            title: "Dr. Rao".into(),
+            body: None,
+            tag: "mail:secret-subject".into(),
+            full: Some("Your results are in.".into()),
+            ..note()
+        }
+    }
+
+    fn sent_to_relay(seen: &Arc<Mutex<Vec<Seen>>>, at: usize) -> serde_json::Value {
+        serde_json::from_str(&seen.lock().unwrap()[at].body).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_relay_reaches_the_app_with_no_key_and_is_told_nothing() {
+        let (_dir, svc) = test_service();
+        let (url, seen) = fake_apple(vec![(200, r#"{"sent":true}"#)]).await;
+        svc.set_relay(url);
+        let (phone, receiver) = relayed_app(&svc, "pass-1", Preview::Full).await;
+        assert!(phone.reachable && phone.relayed && !phone.new_pass);
+        assert_eq!(counts(&svc), (1, 1));
+
+        let sent = svc.push_to_phones(&private_mail(), 600, Urgency::High, None, None).await;
+        assert_eq!(sent, Ok(1));
+        let request = seen.lock().unwrap()[0].clone();
+        assert_eq!(request.path, "/v1/push");
+        assert_eq!(request.header("authorization").as_deref(), Some("Bearer pass-1"));
+        for word in ["Rao", "results", "subject", "mail", TOKEN_A] {
+            assert!(!request.body.contains(word), "{word} in {}", request.body);
+        }
+        let body = sent_to_relay(&seen, 0);
+        assert_eq!(body["urgency"], "urgent");
+        assert_eq!(body["ttl"], 600);
+        assert_eq!(body["collapse"], collapse_id("mail:secret-subject"));
+        let opened: serde_json::Value =
+            serde_json::from_slice(&receiver.open(body["sealed"].as_str().unwrap())).unwrap();
+        assert_eq!(
+            opened,
+            serde_json::json!({
+                "title": "Dr. Rao", "body": "Your results are in.",
+                "thread": "notice", "url": "/?notice=n1",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_phone_shows_as_much_as_its_person_chose() {
+        for (preview, title, body) in [
+            (Preview::Full, "Dr. Rao", serde_json::json!("Your results are in.")),
+            (Preview::Careful, "Dr. Rao", serde_json::Value::Null),
+            (Preview::Hidden, HIDDEN_TITLE, serde_json::json!(HIDDEN_WORDS)),
+        ] {
+            let (_dir, svc) = test_service();
+            let (url, seen) = fake_apple(vec![(200, "{}")]).await;
+            svc.set_relay(url);
+            let (_, receiver) = relayed_app(&svc, "pass-1", preview).await;
+            svc.push_to_phones(&private_mail(), 600, Urgency::Normal, None, None).await.unwrap();
+            let sealed = sent_to_relay(&seen, 0)["sealed"].as_str().unwrap().to_string();
+            let opened: serde_json::Value =
+                serde_json::from_slice(&receiver.open(&sealed)).unwrap();
+            assert_eq!((opened["title"].as_str(), &opened["body"]), (Some(title), &body));
+            assert_eq!(opened["url"], "/?notice=n1", "a tap still opens it");
+        }
+    }
+
+    #[tokio::test]
+    async fn what_apple_could_read_never_has_the_private_words_and_can_be_hidden() {
+        for (preview, title) in [(Preview::Full, "Dr. Rao"), (Preview::Hidden, HIDDEN_TITLE)] {
+            let (_dir, svc) = test_service();
+            let (host, seen) = fake_apple(vec![(200, "{}")]).await;
+            svc.set_apple_hosts(host.clone(), host);
+            save_key(&svc).await;
+            svc.add_app_phone(None, AppPhone { preview, ..app(TOKEN_A) }).await.unwrap();
+            svc.push_to_phones(&private_mail(), 600, Urgency::Normal, None, None).await.unwrap();
+            let sent = seen.lock().unwrap()[0].body.clone();
+            assert!(!sent.contains("results"), "{sent}");
+            let sent: serde_json::Value = serde_json::from_str(&sent).unwrap();
+            assert_eq!(sent["aps"]["alert"]["title"], title);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_pass_is_not_used_again_until_the_app_brings_another() {
+        let (_dir, svc) = test_service();
+        let (url, seen) = fake_apple(vec![(401, r#"{"error":"bad_pass"}"#), (200, "{}")]).await;
+        svc.set_relay(url);
+        relayed_app(&svc, "old", Preview::Careful).await;
+        assert!(push_app(&svc).await.unwrap_err().contains("opened there"));
+        assert_eq!(counts(&svc), (0, 0), "the chat is the way now");
+        assert!(push_app(&svc).await.is_err());
+        assert_eq!(seen.lock().unwrap().len(), 1, "not asked with it again");
+        let (phone, _) = relayed_app(&svc, "old", Preview::Careful).await;
+        assert!(phone.new_pass && !phone.reachable, "the app is told to get another");
+        let (phone, _) = relayed_app(&svc, "new", Preview::Careful).await;
+        assert!(!phone.new_pass && phone.reachable);
+        assert_eq!(push_app(&svc).await, Ok(1));
+    }
+
+    #[tokio::test]
+    async fn a_relay_away_for_a_moment_is_asked_again_and_not_held_against_the_phone() {
+        let (_dir, svc) = test_service();
+        let down = r#"{"error":"platform_down"}"#;
+        let (url, seen) = fake_apple(vec![(503, down), (200, "{}"), (503, down)]).await;
+        svc.set_relay(url);
+        relayed_app(&svc, "p", Preview::Careful).await;
+        assert_eq!(push_app(&svc).await, Ok(1));
+        for _ in 0..4 {
+            assert!(push_app(&svc).await.is_err());
+        }
+        assert_eq!(seen.lock().unwrap().len(), 10);
+        assert_eq!(counts(&svc), (1, 1), "nothing is wrong with the phone");
+    }
+
+    #[tokio::test]
+    async fn an_app_the_relay_says_is_gone_is_forgotten() {
+        let (_dir, svc) = test_service();
+        let (url, _) = fake_apple(vec![(410, r#"{"error":"gone"}"#)]).await;
+        svc.set_relay(url);
+        relayed_app(&svc, "p", Preview::Careful).await;
+        assert!(push_app(&svc).await.is_err());
+        assert!(stored(&svc).await.phones.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_pass_comes_with_keys_to_seal_for() {
+        let (_dir, svc) = test_service();
+        let (p256dh, auth) = web_keys();
+        for (pass, p256dh, auth) in [
+            ("", p256dh.as_str(), auth.as_str()),
+            ("a b", &p256dh, &auth),
+            ("ok", "short", &auth),
+            ("ok", &p256dh, "short"),
+        ] {
+            let relay = RelayKeys { pass: pass.into(), p256dh: p256dh.into(), auth: auth.into() };
+            let phone = AppPhone { relay: Some(relay), ..app(TOKEN_A) };
+            assert_eq!(svc.add_app_phone(None, phone).await.unwrap_err().code, codes::INVALID);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reminder_the_phone_shows_by_itself_is_not_pushed_to_it() {
+        let (_dir, svc) = test_service();
+        let (url, seen) = fake_apple(vec![(200, "{}"), (200, "{}")]).await;
+        svc.set_relay(url);
+        relayed_app(&svc, "pass-1", Preview::Full).await;
+        let now = svc.now();
+        let reminder = |key: &str, moment: Option<Timestamp>| Payload {
+            tag: key.into(),
+            stands_for: moment.map(|at| HeldReminder { key: key.into(), at }).into_iter().collect(),
+            ..note()
+        };
+        let held = vec![HeldReminder { key: "reminder:t1".into(), at: now }];
+        assert!(svc.hold_phone_reminders(TOKEN_A.into(), held.clone()).await.unwrap());
+        assert!(!svc.hold_phone_reminders("nobody".into(), held).await.unwrap());
+
+        let push = async |payload: Payload| {
+            svc.push_to_phones(&payload, 60, Urgency::Normal, None, None).await
+        };
+        assert_eq!(push(reminder("reminder:t1", Some(now))).await, Ok(1), "it counts as told");
+        assert_eq!(push(reminder("reminder:t1", None)).await, Ok(1));
+        assert!(seen.lock().unwrap().is_empty());
+        let moved = now + jiff::SignedDuration::from_mins(5);
+        assert_eq!(push(reminder("reminder:t1", Some(moved))).await, Ok(1));
+        assert_eq!(push(reminder("reminder:t2", None)).await, Ok(1));
+        assert_eq!(seen.lock().unwrap().len(), 2, "another time, and another task, are sent");
+    }
+
+    #[test]
+    fn a_held_reminder_stands_for_its_own_moment_alone() {
+        let at = Timestamp::from_second(1_800_000_000).unwrap();
+        let held = HeldReminder { key: "event-soon:c:u".into(), at };
+        let later = |s: i64| Timestamp::from_second(at.as_second() + s).unwrap();
+        assert!(held.just_shown("event-soon:c:u", later(59)));
+        assert!(!held.just_shown("event-soon:c:u", later(-60)));
+        assert!(!held.just_shown("event-soon:c:u", later(24 * 60 * 60)), "tomorrow's is another");
+        assert!(!held.just_shown("event-soon:c:other", at));
+    }
+
+    #[tokio::test]
+    async fn several_events_in_one_notice_are_held_when_the_phone_shows_every_one() {
+        let (_dir, svc) = test_service();
+        let (url, seen) = fake_apple(vec![(200, "{}")]).await;
+        svc.set_relay(url);
+        relayed_app(&svc, "pass-1", Preview::Full).await;
+        // The computer woke ten minutes late: the moment says it is the same.
+        let at = svc.now() - jiff::SignedDuration::from_mins(10);
+        let of = |key: &str| HeldReminder { key: key.into(), at };
+        let held = vec![of("event-soon:c:a"), of("event-soon:c:b")];
+        svc.hold_phone_reminders(TOKEN_A.into(), held.clone()).await.unwrap();
+        assert!(svc.phone_shows(&held).await);
+        let several =
+            |stands_for| Payload { tag: "event-soon:several".into(), stands_for, ..note() };
+        let push = async |payload: Payload| {
+            svc.push_to_phones(&payload, 60, Urgency::Normal, None, None).await
+        };
+        assert_eq!(push(several(held.clone())).await, Ok(1));
+        assert!(seen.lock().unwrap().is_empty());
+        let more = [held, vec![of("event-soon:c:new")]].concat();
+        assert!(!svc.phone_shows(&more).await);
+        assert_eq!(push(several(more)).await, Ok(1));
+        assert_eq!(seen.lock().unwrap().len(), 1, "one of them is news to the phone");
+    }
+
+    #[tokio::test]
+    async fn an_app_built_under_another_id_is_reached_with_its_own_key() {
+        let (_dir, svc) = test_service();
+        let (relay, at_relay) = fake_apple(vec![(200, "{}")]).await;
+        let (host, at_apple) = fake_apple(vec![(200, "")]).await;
+        svc.set_relay(relay);
+        svc.set_apple_hosts(host.clone(), host);
+        let (p256dh, auth) = web_keys();
+        let keys = RelayKeys { pass: "p".into(), p256dh, auth };
+        let theirs = AppPhone { relay: Some(keys), ..app(TOKEN_A) };
+        let phone = svc.add_app_phone(None, theirs).await.unwrap();
+        assert!(!phone.reachable && !phone.relayed, "the relay pushes to the project's app");
+        save_key(&svc).await;
+        assert_eq!(push_app(&svc).await, Ok(1));
+        assert!(at_relay.lock().unwrap().is_empty());
+        assert_eq!(at_apple.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_browsers_preview_is_chosen_here_and_the_apps_in_the_app() {
+        let (_dir, svc) = test_service();
+        let (p256dh, auth) = web_keys();
+        let web = svc
+            .add_phone("https://web.push.apple.com/Q1".into(), p256dh, auth, "Safari".into())
+            .await
+            .unwrap();
+        assert_eq!(web.preview, Preview::Careful, "as it always was");
+        svc.set_push_preview(web.id, Preview::Hidden).await.unwrap();
+        assert_eq!(svc.list_phones(None).await.unwrap().0[0].preview, Preview::Hidden);
+        let phone = add_app(&svc, None, TOKEN_A).await;
+        assert!(svc.set_push_preview(phone.id, Preview::Full).await.is_err());
+        assert!(svc.set_push_preview("nobody".into(), Preview::Full).await.is_err());
     }
 }

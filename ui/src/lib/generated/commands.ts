@@ -157,6 +157,7 @@ import type {
   HealthSource,
   HealthSourceId,
   Heartbeat,
+  HeldReminder,
   HelperView,
   IllustrationMarkup,
   ImageResult,
@@ -283,6 +284,7 @@ import type {
   Pause,
   PersonDue,
   PhoneHealthBatch,
+  PhoneReminder,
   PlaidEnvironment,
   PlaidSetup,
   PodcastBrief,
@@ -301,6 +303,7 @@ import type {
   PushHeaders,
   PushPhone,
   PushPhones,
+  PushPreview,
   QueueEntry,
   QueueEntryId,
   QueuePlace,
@@ -460,7 +463,16 @@ export interface Commands {
   accountPresets: { args: Record<string, never>; result: MailProviderInfo[] }
   activeRecording: { args: Record<string, never>; result: Recording | null }
   addAppPhone: {
-    args: { token: string; topic: string; sandbox?: boolean; label?: string }
+    args: {
+      token: string
+      topic: string
+      sandbox?: boolean
+      label?: string
+      preview?: PushPreview
+      pass?: string
+      p256dh?: string
+      auth?: string
+    }
     result: PushPhone
   }
   addConnection: {
@@ -801,6 +813,7 @@ export interface Commands {
     result: VisitBrief
   }
   holdCall: { args: { call: string }; result: void }
+  holdPhoneReminders: { args: { endpoint: string; held: HeldReminder[] }; result: boolean }
   imageModels: { args: Record<string, never>; result: LocalModelInfo[] }
   imagePreview: { args: { url: string }; result: string }
   imageSearch: { args: { query: string; limit?: number | null }; result: ImageResult[] }
@@ -1058,6 +1071,7 @@ export interface Commands {
   noticeSources: { args: Record<string, never>; result: NoticeSource[] }
   outbox: { args: { account?: AccountId | null }; result: OutboxItem[] }
   ownerVoice: { args: Record<string, never>; result: OwnerVoice | null }
+  phoneReminders: { args: Record<string, never>; result: PhoneReminder[] }
   plaidSetup: { args: Record<string, never>; result: PlaidSetup }
   podcastGenres: { args: Record<string, never>; result: PodcastGenre[] }
   pollAutoLock: { args: Record<string, never>; result: boolean }
@@ -1359,6 +1373,7 @@ export interface Commands {
   setModelKey: { args: { tier: ModelSlot; key: string }; result: ModelSettingsView }
   setPriority: { args: { horizon: PriorityHorizon; text: string }; result: CurrentPriorities }
   setPronunciation: { args: { word: string; say: string }; result: AgentSettings }
+  setPushPreview: { args: { id: string; preview: PushPreview }; result: void }
   setQuickAsk: { args: { name: string; on: boolean }; result: QuickAskRow[] }
   setRecoveryCode: { args: { password: string }; result: RecoveryIssued }
   setSenderCategory: { args: { senders: SenderRef[]; category: MailCategory }; result: number }
@@ -1700,6 +1715,7 @@ export const COMMAND_NAMES = {
   healthToday: 'health_today',
   healthVisitBrief: 'health_visit_brief',
   holdCall: 'hold_call',
+  holdPhoneReminders: 'hold_phone_reminders',
   imageModels: 'image_models',
   imagePreview: 'image_preview',
   imageSearch: 'image_search',
@@ -1859,6 +1875,7 @@ export const COMMAND_NAMES = {
   noticeSources: 'notice_sources',
   outbox: 'outbox',
   ownerVoice: 'owner_voice',
+  phoneReminders: 'phone_reminders',
   plaidSetup: 'plaid_setup',
   podcastGenres: 'podcast_genres',
   pollAutoLock: 'poll_auto_lock',
@@ -2046,6 +2063,7 @@ export const COMMAND_NAMES = {
   setModelKey: 'set_model_key',
   setPriority: 'set_priority',
   setPronunciation: 'set_pronunciation',
+  setPushPreview: 'set_push_preview',
   setQuickAsk: 'set_quick_ask',
   setRecoveryCode: 'set_recovery_code',
   setSenderCategory: 'set_sender_category',
@@ -2385,6 +2403,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'health_today',
   'health_visit_brief',
   'hold_call',
+  'hold_phone_reminders',
   'image_models',
   'image_preview',
   'image_search',
@@ -2544,6 +2563,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'notice_sources',
   'outbox',
   'owner_voice',
+  'phone_reminders',
   'plaid_setup',
   'podcast_genres',
   'poll_auto_lock',
@@ -2730,6 +2750,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_model_key',
   'set_priority',
   'set_pronunciation',
+  'set_push_preview',
   'set_quick_ask',
   'set_recovery_code',
   'set_sender_category',
@@ -2987,6 +3008,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'forget_missing_files',
   'forget_screen_item',
   'hold_call',
+  'hold_phone_reminders',
   'import_apple_health',
   'import_apple_health_file',
   'import_calendar',
@@ -3150,6 +3172,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_model_key',
   'set_priority',
   'set_pronunciation',
+  'set_push_preview',
   'set_quick_ask',
   'set_recovery_code',
   'set_sender_category',
@@ -3486,6 +3509,7 @@ export const CHANGE_KINDS = {
   set_model_key: 'settings',
   set_priority: 'assistantBook',
   set_pronunciation: 'settings',
+  set_push_preview: 'notice',
   set_quick_ask: 'settings',
   set_recovery_code: 'settings',
   set_sender_category: 'thread',

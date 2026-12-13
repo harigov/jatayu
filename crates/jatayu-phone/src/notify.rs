@@ -47,6 +47,22 @@ pub struct PushToken {
     pub sandbox: bool,
 }
 
+/// What the computer seals this iPhone's notifications with, base64url as a
+/// browser's are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PushKeys {
+    /// The public half of the phone's P-256 key.
+    pub p256dh: String,
+    /// The 16-byte secret that goes with it.
+    pub auth: String,
+}
+
+#[derive(Deserialize)]
+struct MaybeKeys {
+    keys: Option<PushKeys>,
+}
+
 /// A notification to show now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +79,18 @@ pub struct Post {
     /// Without sound, and without waking the screen where the system allows.
     #[serde(default)]
     pub quiet: bool,
+}
+
+/// A notification for later: shown at `at` with the app closed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Later {
+    #[serde(flatten)]
+    pub post: Post,
+    /// Seconds since 1970.
+    pub at: i64,
+    /// Its body goes when the person asks for care (`show_words`).
+    pub private: bool,
 }
 
 #[derive(Deserialize)]
@@ -104,6 +132,42 @@ impl<R: Runtime> Phone<R> {
         self.run("registerPush", NO_ARGS).await
     }
 
+    /// iOS: the keys to seal this iPhone's pushes with, made the first time
+    /// they are asked for. `None` in a build without the extension that opens
+    /// what is sealed, and on Android.
+    pub async fn push_keys(&self) -> Result<Option<PushKeys>> {
+        #[cfg(target_os = "android")]
+        {
+            Ok(None)
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let answer: MaybeKeys = self.run("pushKeys", NO_ARGS).await?;
+            Ok(answer.keys)
+        }
+    }
+
+    /// iOS: how much this phone shows from now on, in a sealed push and in
+    /// what is already scheduled. `hidden`: that title and line in place of
+    /// every one; `careful`: no body where the words are private. What was
+    /// left out of a scheduled one comes back when it is scheduled again.
+    /// Nothing on Android, where the app posts every notification itself.
+    pub async fn show_words(&self, hidden: Option<(&str, &str)>, careful: bool) -> Result<()> {
+        #[cfg(target_os = "android")]
+        {
+            let _ = (hidden, careful);
+            Ok(())
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let words =
+                hidden.map(|(title, body)| serde_json::json!({ "title": title, "body": body }));
+            let args = serde_json::json!({ "hidden": words, "careful": careful });
+            let _: Value = self.run("showWords", args).await?;
+            Ok(())
+        }
+    }
+
     /// iOS: tell Apple this iPhone no longer wants pushes. Nothing on Android.
     pub async fn unregister_push(&self) -> Result<()> {
         if native::THIS == Some(Platform::Android) {
@@ -119,7 +183,23 @@ impl<R: Runtime> Phone<R> {
         Ok(())
     }
 
-    /// Take down the notifications with these ids, if they are up.
+    /// iOS: show these at their times, in place of every one scheduled before.
+    pub async fn schedule_notifications(&self, items: Vec<Later>) -> Result<()> {
+        #[cfg(target_os = "android")]
+        {
+            let _ = items;
+            Err(Error::Unsupported("Android schedules no notifications yet".into()))
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let items = serde_json::json!({ "items": items });
+            let _: Value = self.run("scheduleNotifications", items).await?;
+            Ok(())
+        }
+    }
+
+    /// Take down the notifications with these ids, if they are up, and on iOS
+    /// the scheduled ones that are: theirs are `<id>-<when>`.
     pub async fn clear_notifications(&self, ids: Vec<String>) -> Result<()> {
         let _: Value = self.run("clearNotifications", serde_json::json!({ "ids": ids })).await?;
         Ok(())
@@ -180,6 +260,15 @@ mod tests {
                 .unwrap();
         assert_eq!(token.token, "ab12");
         assert!(token.sandbox);
+    }
+
+    #[test]
+    fn a_build_that_cannot_open_sealed_pushes_has_no_keys() {
+        let none: MaybeKeys = serde_json::from_str(r#"{"keys":null}"#).unwrap();
+        assert_eq!(none.keys, None);
+        let some: MaybeKeys =
+            serde_json::from_str(r#"{"keys":{"p256dh":"BC","auth":"AA"}}"#).unwrap();
+        assert_eq!(some.keys.unwrap().p256dh, "BC");
     }
 
     #[test]

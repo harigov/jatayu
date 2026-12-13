@@ -20,7 +20,8 @@
 //
 // `Sources/GuardShared.swift` is also compiled into the Screen Time
 // extensions (`crates/jatayu-app/gen/apple/project.yml`), which cannot link
-// this package: it must not import Tauri.
+// this package: it must not import Tauri. So is `Sources/Sealed.swift`, into
+// the extension that opens sealed notifications.
 
 import PackageDescription
 

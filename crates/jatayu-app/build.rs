@@ -230,6 +230,8 @@ const PHONE_COMMANDS: &[&str] = &[
     // this phone.
     "phone_notify",
     "set_phone_notify",
+    "set_phone_preview",
+    "set_phone_reminders",
     "sync_phone_notify",
     "take_opened_notification",
     "clear_notifications",

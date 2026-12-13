@@ -54,7 +54,7 @@ mod usage;
 pub use guard::GuardConfig;
 pub use health::HealthRead;
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
-pub use notify::{NotifyPermission, NotifyStatus, Post, PushToken};
+pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};

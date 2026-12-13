@@ -665,9 +665,13 @@ to the endpoint they were saved for.
 
 Once it can be pushed to, the iPhone app is where the assistant reaches you
 away from the computer, and Matrix is only used when the phone cannot be
-reached. It needs a key of your own from Apple, entered in Settings → Notices
-→ How you're reached; [docs/mobile.md](docs/mobile.md) says how to make one.
-Until then everything goes out as it did before. A closed Android app gets no
+reached. Today that needs a key of your own from Apple, entered in Settings →
+Notices → How you're reached; [docs/mobile.md](docs/mobile.md) says how to make
+one. A build with the address of a [push relay](docs/relay.md) needs none, and
+what it sends is encrypted to your phone. You choose there whether
+notifications show the message or only that there is one. Event reminders, and
+task reminders that go to your phone, are kept by the iPhone itself for three
+days ahead, so they come with your computer off. A closed Android app gets no
 notifications yet.
 
 ### Chat and calls over Matrix
@@ -812,8 +816,9 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   Search or Exa with a key of your own) and the pages it reads, when switched
   on; your Matrix homeserver and its LiveKit SFU; the push service of each
   phone or browser you turned notifications on for (Apple's, Google's or
-  Mozilla's: a browser's are encrypted to it, while Apple can read the title
-  and text of the iPhone app's); and the MCP servers you connected.
+  Mozilla's: a browser's are encrypted to it, and so are the iPhone app's
+  through a [push relay](docs/relay.md); with an Apple key of your own, Apple
+  can read their title and text); and the MCP servers you connected.
 - **At rest.** Your password goes through Argon2id (64 MiB, 3 passes, 4
   lanes) to unwrap a random 256-bit key. Each record is sealed with
   XChaCha20-Poly1305, and attachments in 256 KiB chunks.

@@ -19,6 +19,9 @@ const {
   keyLine,
   looksLikeKey,
   phoneDelivery,
+  previewChoices,
+  previewShown,
+  wantsKey,
 } = module
 
 const status = (extra = {}) => ({
@@ -126,6 +129,31 @@ assert.deepEqual(
   { offer: true, reached: false },
   'already chosen stays offered',
 )
+
+// ── what they show ──
+assert.deepEqual(
+  previewChoices(true).map((c) => c.value),
+  ['full', 'careful', 'hidden'],
+)
+assert.deepEqual(
+  previewChoices(false).map((c) => c.value),
+  ['full', 'hidden'],
+)
+assert.equal(previewShown('careful', false), 'full', 'Android shows the words')
+assert.equal(previewShown('hidden', false), 'hidden')
+assert.equal(previewShown(undefined, true), 'careful', 'an older computer says nothing')
+
+// ── the relay, which needs no key ──
+const iphone = { push: true, relayed: true, phone: 'a' }
+assert.equal(stateLine(status({ relayed: true }), true, false), 'Allowed.')
+assert.equal(notReachedWhy({ ...app, relayed: true }, false), 'Not answering')
+assert.equal(notReachedWhy({ ...app, newPass: true }, false), 'Open Jatayu on that phone')
+assert.ok(!wantsKey([{ id: 'a', kind: 'app', relayed: true }], null, false))
+assert.ok(!wantsKey([{ id: 'a', kind: 'app' }], iphone, false), 'this phone will get a pass')
+assert.ok(wantsKey([{ id: 'b', kind: 'app' }], iphone, false), 'another app without one')
+assert.ok(wantsKey([], { push: true, relayed: false, phone: null }, false))
+assert.ok(!wantsKey([{ id: 'w', kind: 'web' }], null, false))
+assert.ok(wantsKey([], iphone, true), 'a saved key can be changed')
 
 // The card promises a closed app only where one can be reached.
 assert.match(module.offerLine(true, false), /even when the app is closed/)

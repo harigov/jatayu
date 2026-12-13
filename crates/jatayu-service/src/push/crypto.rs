@@ -182,7 +182,7 @@ impl Vapid {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey as VerifyKey};
 
@@ -220,37 +220,62 @@ mod tests {
         assert_eq!(&body[86..], &ciphertext[..]);
     }
 
-    /// The other end of the agreement, done the way a browser does it: the
-    /// key it made, the server's key from the header, the same derivation.
+    /// The other end of the agreement, done the way a browser and the phone
+    /// app do it: the key it made, the server's key from the header, the same
+    /// derivation. Opens one message.
+    pub(crate) struct Receiver {
+        key: EphemeralPrivateKey,
+        public: Vec<u8>,
+        secret: [u8; 16],
+    }
+
+    impl Receiver {
+        pub(crate) fn new() -> Self {
+            let rng = SystemRandom::new();
+            let key = EphemeralPrivateKey::generate(&ECDH_P256, &rng).unwrap();
+            let public = key.compute_public_key().unwrap().as_ref().to_vec();
+            let mut secret = [0u8; 16];
+            rng.fill(&mut secret).unwrap();
+            Self { key, public, secret }
+        }
+
+        pub(crate) fn p256dh(&self) -> String {
+            encode_b64(&self.public)
+        }
+
+        pub(crate) fn auth(&self) -> String {
+            encode_b64(&self.secret)
+        }
+
+        pub(crate) fn open(self, sealed: &str) -> Vec<u8> {
+            let body = decode_b64(sealed).unwrap();
+            let salt = &body[..16];
+            assert_eq!(u32::from_be_bytes(body[16..20].try_into().unwrap()), RECORD_SIZE);
+            let id_len = body[20] as usize;
+            assert_eq!(id_len, PUBLIC_KEY_LEN);
+            let as_public = &body[21..21 + id_len];
+            let peer = UnparsedPublicKey::new(&ECDH_P256, as_public);
+            let ecdh = agree_ephemeral(self.key, &peer, |s| s.to_vec()).unwrap();
+            let info: [&[u8]; 3] = [b"WebPush: info\0", &self.public, as_public];
+            let ikm: [u8; 32] = hkdf(&self.secret, &ecdh, &info);
+            let cek: [u8; 16] = hkdf(salt, &ikm, &[b"Content-Encoding: aes128gcm\0"]);
+            let nonce: [u8; 12] = hkdf(salt, &ikm, &[b"Content-Encoding: nonce\0"]);
+            let key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &cek).unwrap());
+            let mut record = body[21 + id_len..].to_vec();
+            let opened = key
+                .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut record)
+                .unwrap();
+            assert_eq!(opened.last(), Some(&0x02), "the last record's delimiter");
+            opened[..opened.len() - 1].to_vec()
+        }
+    }
+
     #[test]
     fn a_browser_holding_the_subscription_keys_can_open_what_is_sealed() {
-        let rng = SystemRandom::new();
-        let browser = EphemeralPrivateKey::generate(&ECDH_P256, &rng).unwrap();
-        let ua_public = browser.compute_public_key().unwrap().as_ref().to_vec();
-        let mut auth = [0u8; 16];
-        rng.fill(&mut auth).unwrap();
+        let receiver = Receiver::new();
         let text = br#"{"kind":"notice","title":"Hello"}"#;
-
-        let body = encrypt(&ua_public, &auth, text).unwrap();
-        let salt = &body[..16];
-        assert_eq!(u32::from_be_bytes(body[16..20].try_into().unwrap()), RECORD_SIZE);
-        let id_len = body[20] as usize;
-        assert_eq!(id_len, PUBLIC_KEY_LEN);
-        let as_public = &body[21..21 + id_len];
-        let ecdh = agree_ephemeral(browser, &UnparsedPublicKey::new(&ECDH_P256, as_public), |s| {
-            s.to_vec()
-        })
-        .unwrap();
-        let ikm: [u8; 32] = hkdf(&auth, &ecdh, &[b"WebPush: info\0", &ua_public, as_public]);
-        let cek: [u8; 16] = hkdf(salt, &ikm, &[b"Content-Encoding: aes128gcm\0"]);
-        let nonce: [u8; 12] = hkdf(salt, &ikm, &[b"Content-Encoding: nonce\0"]);
-        let key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &cek).unwrap());
-        let mut record = body[21 + id_len..].to_vec();
-        let opened = key
-            .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::empty(), &mut record)
-            .unwrap();
-        assert_eq!(opened.last(), Some(&0x02), "the last record's delimiter");
-        assert_eq!(&opened[..opened.len() - 1], text);
+        let body = encrypt(&receiver.public, &receiver.secret, text).unwrap();
+        assert_eq!(receiver.open(&encode_b64(&body)), text);
     }
 
     #[test]

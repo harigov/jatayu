@@ -1,0 +1,25 @@
+[package]
+name = "jatayu-relay"
+description = "Passes sealed notifications from people's computers to the phone app, through Apple"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# Nothing of the rest of Jatayu: the relay knows no vault and can open no
+# notification, and its image builds in a minute or two. See docs/relay.md.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+axum = "0.8"
+base64 = "0.22"
+# Signs Apple's tokens and seals the passes.
+ring = "0.17"
+# `rustls-no-provider`, with `ring` installed by `http_client`: no second
+# crypto library, which would need CMake in the image's build.
+reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

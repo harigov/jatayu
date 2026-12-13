@@ -6,7 +6,7 @@
 //! app on a phone adds itself when its person turns notifications on, and
 //! takes itself off when they turn them off there. The phone app does the
 //! same with its address at Apple ([`add_app_phone`]), which the computer can
-//! push to once the person has saved their own Apple key
+//! push to through the relay, or once the person has saved their own Apple key
 //! ([`save_apple_push_key`]).
 
 use std::sync::Arc;
@@ -19,8 +19,9 @@ use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
 use crate::events::Ring;
-use crate::push::{ApplePushKey, PushPhone};
-use crate::service::Service;
+use crate::push::{AppPhone, ApplePushKey, HeldReminder, Preview, PushPhone, RelayKeys};
+use crate::reminders::PhoneReminder;
+use crate::service::{Service, blocking};
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -60,6 +61,33 @@ pub struct AddAppPhone {
     pub sandbox: bool,
     #[serde(default)]
     pub label: String,
+    /// How much of a notification the phone shows.
+    #[serde(default)]
+    pub preview: Preview,
+    /// The relay's pass, and the phone's key and secret to seal for it with:
+    /// all three, or none.
+    #[serde(default)]
+    pub pass: Option<String>,
+    #[serde(default)]
+    pub p256dh: Option<String>,
+    #[serde(default)]
+    pub auth: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetPushPreview {
+    pub id: String,
+    pub preview: Preview,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldPhoneReminders {
+    /// The phone app's address at Apple.
+    pub endpoint: String,
+    /// Every reminder it has scheduled; none when it shows none by itself.
+    pub held: Vec<HeldReminder>,
 }
 
 #[derive(Deserialize)]
@@ -124,7 +152,45 @@ async fn add_push_phone(
 /// caller is a paired device: unpaired, the phone is pushed to no more.
 async fn add_app_phone(svc: Arc<Service>, ctx: Ctx, args: AddAppPhone) -> CommandResult<PushPhone> {
     let device = ctx.caller.device_id().map(str::to_string);
-    svc.add_app_phone(device, args.token, args.topic, args.sandbox, args.label).await
+    let relay = match (args.pass, args.p256dh, args.auth) {
+        (Some(pass), Some(p256dh), Some(auth)) => Some(RelayKeys { pass, p256dh, auth }),
+        _ => None,
+    };
+    let app = AppPhone {
+        token: args.token,
+        topic: args.topic,
+        sandbox: args.sandbox,
+        label: args.label,
+        preview: args.preview,
+        relay,
+    };
+    svc.add_app_phone(device, app).await
+}
+
+async fn set_push_preview(svc: Arc<Service>, _ctx: Ctx, args: SetPushPreview) -> CommandResult<()> {
+    svc.set_push_preview(args.id, args.preview).await
+}
+
+/// What is coming up, for the phone app to show by itself. Tasks and events
+/// only to a caller that may read them.
+async fn phone_reminders(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<Vec<PhoneReminder>> {
+    use crate::ctx::Scope;
+    let (tasks, calendars) = (ctx.holds(Scope::Tasks), ctx.holds(Scope::Calendars));
+    let vault = svc.require()?;
+    let service = svc.clone();
+    blocking(move || Ok(crate::reminders::for_phone(&service, &vault, tasks, calendars)?)).await
+}
+
+async fn hold_phone_reminders(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: HoldPhoneReminders,
+) -> CommandResult<bool> {
+    svc.hold_phone_reminders(args.endpoint, args.held).await
 }
 
 async fn apple_push_key(
@@ -217,8 +283,30 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("topic", "string", true),
             ("sandbox", "boolean", false),
             ("label", "string", false),
+            ("preview", "PushPreview", false),
+            ("pass", "string", false),
+            ("p256dh", "string", false),
+            ("auth", "string", false),
         ],
         run: add_app_phone,
+    },
+    command! {
+        name: "set_push_preview", scope: Agent, effect: Write,
+        change: Notice / Updated,
+        args: SetPushPreview, returns: "void",
+        signature: &[("id", "string", true), ("preview", "PushPreview", true)],
+        run: set_push_preview,
+    },
+    command! {
+        name: "phone_reminders", scope: Agent, effect: Read,
+        args: Nothing, returns: "PhoneReminder[]", signature: &[],
+        run: phone_reminders,
+    },
+    command! {
+        name: "hold_phone_reminders", scope: Agent, effect: Write,
+        args: HoldPhoneReminders, returns: "boolean",
+        signature: &[("endpoint", "string", true), ("held", "HeldReminder[]", true)],
+        run: hold_phone_reminders,
     },
     command! {
         name: "apple_push_key", scope: Agent, effect: Read,

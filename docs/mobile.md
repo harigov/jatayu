@@ -697,12 +697,32 @@ is the contract.
   (`add_app_phone`) when the token changed, a day has passed or the computer
   is another one; off, it is taken off the computer's list and nothing is
   shown. The system's question is shown only by turning the switch on.
-- **The Apple key** the person makes once, for their own computer: on
+- **How a closed iPhone is reached.** A build made with a relay's address
+  (`push-relay.txt`, docs/relay.md) registers with it and nobody sets
+  anything up. What the computer sends is sealed for that phone, and the
+  `NotificationService` extension opens it there: neither the relay nor Apple
+  can read it.
+- **Without a relay**, the person makes a key once, for their own computer: on
   developer.apple.com, Certificates, Identifiers & Profiles, Keys, **+**,
   tick **Apple Push Notifications service (APNs)**, download the `.p8` file
   (it can be downloaded once), and enter it in Settings with its Key ID and
-  the Team ID. Without it a phone is listed as waiting for the key and
-  everything goes on as before.
+  the Team ID. Apple can read what is sent this way. Without either, a phone is
+  listed as waiting for the key and everything goes on as before.
+- **What notifications show**, chosen on the phone: the message; the message,
+  with only the title for private ones (mail, health, money, accounts; the
+  default); or only "You have a new notification." Over Apple with a key of
+  one's own, private words are never sent, whatever is chosen. An Android phone
+  shows the message or only that there is one.
+- **Reminders and events with the computer off.** The iPhone app schedules the
+  next three days of event reminders, and of task reminders that go to the
+  phone, with iOS itself, and tells the computer which, so that they are not
+  pushed as well. It does so as the app opens and every few minutes while it
+  is open. Something finished or moved on the computer after that still shows
+  at its old time until the app has been opened again. In quiet hours an
+  event's reminder makes no sound; a muted calendar, or the Calendar app
+  switched off, gives the phone none. Apple tells nobody that an app was
+  deleted until something is pushed to it, so a reminder held by a phone whose
+  app was deleted is not sent elsewhere, for three days at the most.
 - **The App ID** `app.jatayu.Jatayu` needs the **Push Notifications**
   capability (Certificates, Identifiers & Profiles, Identifiers). The
   entitlement `aps-environment` is `development` in
@@ -764,20 +784,26 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 
 - **Entitlements**, kept by hand in
   `jatayu-app_iOS/jatayu-app_iOS.entitlements`: HealthKit with an empty
-  `com.apple.developer.healthkit.access` (reading only). Screen Time's --
-  `com.apple.developer.family-controls`,
-  `com.apple.developer.family-controls.app-and-website-usage` and the App
-  Group `group.app.jatayu.Jatayu` -- are **left out** until Apple grants
+  `com.apple.developer.healthkit.access` (reading only), push, time-sensitive
+  notifications, and the App Group `group.app.jatayu.Jatayu`, where the key to
+  sealed notifications is kept for the extension below. Screen Time's --
+  `com.apple.developer.family-controls` and
+  `com.apple.developer.family-controls.app-and-website-usage` -- are **left out** until Apple grants
   "Family Controls (Distribution)" for `app.jatayu.Jatayu` and its three
   extensions (`.Monitor`, `.Shield`, `.ShieldAction`): without that grant no
   TestFlight or App Store build can carry them. Each extension still has
   them in its own folder's `.entitlements`.
-- **Three extension targets** in `project.yml`, embedded in the app:
+- **`NotificationService`** in `project.yml`, embedded in the app: opens a
+  sealed notification before iOS shows it. Its App ID,
+  `app.jatayu.Jatayu.NotificationService`, needs the App Group. Its bundle id
+  and team are its own in `project.yml`: change them there to build the app as
+  yours. Without `NotificationService.appex` the plugin does not use the relay.
+- **Three Screen Time extension targets** in `guard.yml`:
   `JatayuMonitor` (DeviceActivity's monitor: shields and clears the choices
   on schedule), `JatayuShield` (draws the shield: "Time's up" and the
-  limit's name) and `JatayuShieldAction` (its button closes the app). The
-  committed Xcode project does **not** have them, on purpose, until the grant
-  above: so do not run `xcodegen generate` before it. Without
+  limit's name) and `JatayuShieldAction` (its button closes the app).
+  `project.yml` does **not** include that file, on purpose, until the grant
+  above. Without
   `JatayuMonitor.appex` the plugin offers neither the guard nor app usage,
   and never asks Screen Time (`screenTimeInBuild` in `PhonePlugin.swift`).
   None has `_iOS` in its name: Tauri sets the app's bundle id and team on
@@ -800,15 +826,17 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 
 `cargo tauri ios build` never runs XcodeGen, and the Xcode project
 (`jatayu-app.xcodeproj/project.pbxproj`) is generated from `project.yml`.
-Once the grant has come, put the Screen Time entitlements back and, on the
-Mac:
+After changing `project.yml`, on the Mac (then take back what it does to
+`jatayu-app_iOS/Info.plist`, which the Tauri CLI writes):
 
 ```sh
 cd crates/jatayu-app/gen/apple
 xcodegen generate          # rewrites the pbxproj from project.yml
 ```
 
-and commit the regenerated project with it.
+and commit the regenerated project with it. Once the Screen Time grant has
+come, put its entitlements back and `include: [guard.yml]` at the top of
+`project.yml` first.
 
 **Building on a Mac with Xcode 27** needs Node 22.12 or later (the
 interface's build) and rustup's `llvm-tools` (in `rust-toolchain.toml`;

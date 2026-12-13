@@ -169,9 +169,8 @@ const PUSH_TTL_SECONDS: u32 = 6 * 60 * 60;
 /// belongs to, else the app it is about (new mail opens Mail), else the
 /// notice. What takes an answer says so even where its words may not be shown.
 pub(crate) fn push_payload(notice: &Notice) -> crate::push::Payload {
-    let words = may_show_words(notice.domain.as_deref())
-        && !notice.text.trim().is_empty()
-        && notice.text.trim() != notice.title.trim();
+    let says_more = !notice.text.trim().is_empty() && notice.text.trim() != notice.title.trim();
+    let words = says_more && may_show_words(notice.domain.as_deref());
     let asks = !notice.answers.is_empty() || matches!(notice.reply, Reply::Ask { .. });
     let body = if words {
         Some(notice.text.clone())
@@ -196,16 +195,20 @@ pub(crate) fn push_payload(notice: &Notice) -> crate::push::Payload {
         token: None,
         conversation: notice.conversation,
         notice: Some(notice.id),
+        full: (says_more && !words).then(|| notice.text.clone()),
+        stands_for: Vec::new(),
     }
 }
 
 /// Push the notice to every phone that can take it: the app, and browsers
 /// with the web app's notifications on. How many took it, or why none did.
-/// `quiet`: to the app alone, with no sound.
+/// `quiet`: to the app alone, with no sound. `stands_for`: the reminders it is,
+/// so a phone that shows them by itself is not sent it.
 pub(crate) async fn push_once(
     service: &Arc<Service>,
     notice: &Notice,
     quiet: bool,
+    stands_for: Vec<crate::push::HeldReminder>,
 ) -> Result<usize, String> {
     let urgency = if quiet {
         crate::push::Urgency::Quiet
@@ -214,7 +217,8 @@ pub(crate) async fn push_once(
     } else {
         crate::push::Urgency::Normal
     };
-    service.push_to_phones(&push_payload(notice), PUSH_TTL_SECONDS, urgency, None, None).await
+    let payload = crate::push::Payload { stands_for, ..push_payload(notice) };
+    service.push_to_phones(&payload, PUSH_TTL_SECONDS, urgency, None, None).await
 }
 
 /// [`push_once`], and what to do when nothing took it. In quiet hours
@@ -222,7 +226,9 @@ pub(crate) async fn push_once(
 /// one silently, so with no app it goes as it always did.
 async fn push(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, String) {
     let hushed = quiet && service.has_phone_app().await;
-    let (ok, detail) = match push_once(service, notice, hushed).await {
+    let stands_for = notice.key.as_deref().map(|key| service.phones.raised(key));
+    let stands_for = stands_for.unwrap_or_default();
+    let (ok, detail) = match push_once(service, notice, hushed, stands_for).await {
         Ok(0) => (false, "no phone has notifications turned on".to_string()),
         Ok(1) => (true, "on your phone".to_string()),
         Ok(n) => (true, format!("on {n} of your phones and browsers")),

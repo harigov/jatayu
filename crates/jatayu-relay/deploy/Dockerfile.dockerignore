@@ -1,0 +1,13 @@
+# Only what cargo reads to build one crate of the workspace: every member's
+# manifest and Rust, the patched crates, and the lockfile. Not
+# rust-toolchain.toml, which would fetch a second toolchain in the image.
+*
+!Cargo.toml
+!Cargo.lock
+!vendor
+!crates/*/Cargo.toml
+!crates/*/build.rs
+!crates/*/src/**/*.rs
+!crates/*/tests/**/*.rs
+!crates/*/examples/**/*.rs
+!crates/*/benches/**/*.rs

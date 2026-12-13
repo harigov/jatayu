@@ -24,11 +24,14 @@
     kindLabel,
     looksLikeKey,
     notReachedWhy,
+    previewChoices,
+    previewShown,
     stateLine,
     switchedOn,
+    wantsKey,
   } from '../lib/phone-notify-text'
   import { push } from '../lib/push.svelte'
-  import type { PushPhone } from '../lib/types'
+  import type { PushPhone, PushPreview } from '../lib/types'
 
   onMount(() => {
     void push.load()
@@ -39,8 +42,7 @@
   const hasKey = $derived(push.appleKey === undefined ? null : push.appleKey !== null)
   const status = $derived(phoneNotify.status)
   const reached = $derived(push.phones.some((p) => p.kind === 'app' && p.reachable))
-  /** The key's section: where an app can be, or is. */
-  const keySection = $derived(push.hasApp || push.appleKey != null || (status?.push ?? false))
+  const keySection = $derived(wantsKey(push.phones, status, push.appleKey != null))
 
   /** Which row is this phone or browser. */
   const thisId = $derived(status?.phone ?? push.thisId)
@@ -133,6 +135,38 @@
         </span>
       </label>
     {/if}
+    {#if status && status.supported && status.on}
+      <label class="field-label" for="phone-preview">What notifications show</label>
+      <select
+        id="phone-preview"
+        class="field"
+        disabled={phoneNotify.busy}
+        value={previewShown(status.preview, status.push)}
+        onchange={(e) => void phoneNotify.setPreview(e.currentTarget.value as PushPreview)}
+      >
+        {#each previewChoices(status.push) as choice (choice.value)}
+          <option value={choice.value}>{choice.label}</option>
+        {/each}
+      </select>
+      {#if status.push}
+        <p class="hint">Private ones are about mail, health, money and your accounts.</p>
+        <label class="check-row" class:disabled={phoneNotify.busy}>
+          <input
+            type="checkbox"
+            checked={status.reminders}
+            disabled={phoneNotify.busy}
+            onchange={(e) => void phoneNotify.setReminders(e.currentTarget.checked)}
+          />
+          <span>
+            <b>Reminders and events even when your computer is off</b>
+            <small>
+              This {phoneName} keeps the next three days. Open Jatayu here now and then: what changes
+              on your computer reaches it then.
+            </small>
+          </span>
+        </label>
+      {/if}
+    {/if}
     {#if phoneNotify.error}<p class="error" role="alert">{phoneNotify.error}</p>{/if}
   {:else if isWeb}
     {#if push.needsHomeScreen}
@@ -183,6 +217,18 @@
                 ? `last reached ${relativeTime(phone.lastOk)}`
                 : 'not reached yet'}{/if}
           </small>
+          {#if phone.kind === 'web' && phone.preview}
+            <select
+              class="field preview"
+              aria-label="What notifications show on {phone.label}"
+              value={phone.preview}
+              onchange={(e) => void push.setPreview(phone.id, e.currentTarget.value as PushPreview)}
+            >
+              {#each previewChoices(true) as choice (choice.value)}
+                <option value={choice.value}>{choice.label}</option>
+              {/each}
+            </select>
+          {/if}
           <button class="btn btn-sm btn-outline" onclick={() => void push.test(phone.id)}
             >Send a test</button
           >
@@ -286,8 +332,8 @@
       </div>
     {/if}
     <p class="hint">
-      Apple can read a notification’s title and words. Mail, health, money and account notices send
-      only their title.
+      Sent with your own key, a notification’s title and words can be read by Apple. Choose what
+      they show on the phone itself.
     </p>
   {/if}
 </section>
@@ -338,6 +384,10 @@
   .when {
     margin-right: auto;
     color: var(--fg-muted);
+  }
+  .preview {
+    width: auto;
+    max-width: 100%;
   }
   .actions {
     justify-content: flex-end;

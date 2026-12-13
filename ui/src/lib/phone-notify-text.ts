@@ -3,7 +3,7 @@
 // that says how this phone's notifications stand, why a phone in the list is
 // not reached, and what to take from an Apple key file.
 
-import type { NotifyPermission, PhoneNotify, PushPhone } from './types'
+import type { NotifyPermission, PhoneNotify, PushPhone, PushPreview } from './types'
 
 /** Where to turn notifications back on once the system has been told no. */
 export function settingsPath(ios: boolean): string {
@@ -25,7 +25,8 @@ export function stateLine(status: PhoneNotify, ios: boolean, hasKey: boolean | n
   if (status.problem) return status.problem
   if (!status.on) return 'Off.'
   if (status.permission !== 'granted') return 'Not allowed yet.'
-  if (status.push && hasKey === false) return 'Allowed. Waiting for your Apple push key, below.'
+  if (status.push && !status.relayed && hasKey === false)
+    return 'Allowed. Waiting for your Apple push key, below.'
   if (status.push && !status.registered)
     return 'Allowed. Your computer does not know this phone yet.'
   return status.push ? 'Allowed.' : 'Allowed while the app is open.'
@@ -43,12 +44,49 @@ export function kindLabel(phone: Pick<PushPhone, 'kind'>): string {
 
 /**
  * Why a phone in the list is not reached, or null when it is. Only an app
- * can be unreachable: with no Apple key saved nothing can be sent to it, and
- * with a key it has refused what was sent.
+ * can be unreachable: with no pass for the relay and no Apple key saved
+ * nothing can be sent to it, and otherwise it has refused what was sent.
  */
 export function notReachedWhy(phone: PushPhone, hasKey: boolean | null): string | null {
   if (phone.kind !== 'app' || phone.reachable) return null
+  if (phone.newPass) return 'Open Jatayu on that phone'
+  if (phone.relayed) return 'Not answering'
   return hasKey === false ? 'Needs your Apple push key' : 'Not answering'
+}
+
+/**
+ * What can be chosen for "What notifications show". A phone that is pushed to
+ * (an iPhone, a browser) can also leave out only the private ones' words,
+ * since those cross somebody else's service or its lock screen; an Android
+ * phone posts its own, so there it is the words or none.
+ */
+export function previewChoices(pushed: boolean): { value: PushPreview; label: string }[] {
+  const full = { value: 'full' as const, label: 'The message' }
+  const hidden = { value: 'hidden' as const, label: 'Only “You have a new notification”' }
+  if (!pushed) return [full, hidden]
+  return [full, { value: 'careful', label: 'Only the title for private ones' }, hidden]
+}
+
+/** The choice `previewChoices(pushed)` shows as made. */
+export function previewShown(preview: PushPreview | undefined, pushed: boolean): PushPreview {
+  const chosen = preview ?? 'careful'
+  return !pushed && chosen === 'careful' ? 'full' : chosen
+}
+
+/**
+ * Whether to ask for an Apple key: where one is saved, to change it; else
+ * where an iPhone app has no other way to be reached.
+ */
+export function wantsKey(
+  phones: readonly Pick<PushPhone, 'kind' | 'relayed' | 'id'>[],
+  status: Pick<PhoneNotify, 'push' | 'relayed' | 'phone'> | null,
+  saved: boolean,
+): boolean {
+  if (saved) return true
+  if (status?.push && !status.relayed) return true
+  return phones.some(
+    (p) => p.kind === 'app' && !p.relayed && !(status?.relayed && p.id === status.phone),
+  )
 }
 
 /** Whether the system's question should still be put to the person. */

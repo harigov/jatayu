@@ -110,6 +110,11 @@ pub struct Notification {
     /// exactly what it was.
     #[serde(skip)]
     pub domain: Option<Scope>,
+    /// Its body is not for a lock screen: a phone whose person asked for care
+    /// shows the title alone. Set from the domain as the notice passes the
+    /// router's sink, since the domain itself is not sent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
     /// What the notice is about, structured, for a listener that draws more
     /// than a title and a line -- the desktop's panel, which shows a new
     /// message as a message with a box to reply in, and a meeting's notes
@@ -231,6 +236,7 @@ impl Notification {
             body: None,
             key: None,
             domain: None,
+            private: false,
             card: None,
         }
     }
