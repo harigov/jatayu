@@ -20,6 +20,18 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+impl Kind {
+    /// Which of a pool's lanes this kind's is.
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Kind::Llama => 0,
+            Kind::Onnx => 1,
+            Kind::Voice => 2,
+            Kind::Parse => 3,
+        }
+    }
+}
+
 /// The workers of one server.
 pub struct Pool {
     lanes: [Arc<Lane>; 4],
@@ -208,5 +220,16 @@ impl Drop for Stream {
             let frame = Frame::json(FrameKind::Request, 0, close, Vec::new());
             self.lane.notify(&frame, Some(self.epoch));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_kind_has_a_lane_of_its_own_in_order() {
+        let indices: Vec<usize> = Kind::ALL.iter().map(|k| k.index()).collect();
+        assert_eq!(indices, vec![0, 1, 2, 3]);
     }
 }

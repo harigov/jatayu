@@ -82,15 +82,7 @@ pub async fn post_notification(
 /// phone it is the system's own notification centre, and `url` is where a tap
 /// on it goes in the app; a desktop has nowhere to send a tap.
 async fn deliver(app: &AppHandle, key: &str, summary: &str, body: &str, url: Option<&str>) -> bool {
-    #[cfg(mobile)]
-    {
-        platform::deliver(app, key, summary, body, url).await
-    }
-    #[cfg(not(mobile))]
-    {
-        let _ = url;
-        platform::deliver(app, key, summary, body).await
-    }
+    platform::deliver(app, key, summary, body, url).await
 }
 
 #[cfg(desktop)]
@@ -110,44 +102,14 @@ pub fn show(app: &AppHandle, key: &str, summary: &str, body: &str, actions: &[(&
 /// [`show`] for something that has to be noticed -- a timer that has run out
 /// -- rather than something that may be: on Linux the notification is
 /// critical, so it stays up until it is dismissed and is shown through Do Not
-/// Disturb, and it asks the shell to play the alarm sound (see [`Alert`]).
+/// Disturb, and it asks the shell to play the alarm sound (see
+/// `freedesktop::Alert`).
 ///
 /// No buttons: the press that matters is dismissing it. Elsewhere this is
 /// the plain notification [`show`] raises, which the platform decides the
 /// manners of.
 pub fn alarm(app: &AppHandle, key: &str, summary: &str, body: &str) {
     platform::alarm(app, key, summary, body);
-}
-
-/// How loudly a notification asks to be noticed, as the freedesktop
-/// `urgency` and `sound-name` hints say it.
-///
-/// The three levels of urgency are 0 low, 1 normal and 2 critical. A server
-/// treats critical as "keep this until somebody dismisses it", and GNOME
-/// Shell shows it through Do Not Disturb -- which is the whole point of a
-/// timer, and why nothing else here uses it. `sound-name` is a name in the
-/// sound theme; GNOME Shell plays the sound of a notification that carries
-/// one, and a server that does not simply ignores the hint.
-#[cfg(any(target_os = "linux", test))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Alert {
-    urgency: u8,
-    sound: Option<&'static str>,
-}
-
-#[cfg(any(target_os = "linux", test))]
-impl Alert {
-    /// What every notification but an alarm asks for. Normal, not critical,
-    /// which some shells refuse to time out, and not low, which some never
-    /// show.
-    const NORMAL: Alert = Alert { urgency: 1, sound: None };
-
-    /// A timer's: critical, with the sound theme's alarm.
-    const ALARM: Alert = Alert { urgency: 2, sound: Some("alarm-clock-elapsed") };
-
-    fn new(alarm: bool) -> Alert {
-        if alarm { Alert::ALARM } else { Alert::NORMAL }
-    }
 }
 
 #[cfg(desktop)]
@@ -157,101 +119,30 @@ pub fn withdraw(app: &AppHandle, key: &str) {
     platform::withdraw(app, key);
 }
 
-/// `org.freedesktop.Notifications` `Notify`'s flat action list: key, label,
-/// key, label ..., then the `"default"` action with no label, which is how a
-/// daemon is told to report a click on the notification's body -- most
-/// draw no button for an action with an empty label, and the rest draw one
-/// that does what the body click does.
-#[cfg(any(target_os = "linux", test))]
-fn flatten_actions(actions: &[(String, String)]) -> Vec<&str> {
-    let mut flat: Vec<&str> = Vec::with_capacity(actions.len() * 2 + 2);
-    for (key, label) in actions {
-        flat.push(key);
-        flat.push(label);
-    }
-    flat.push("default");
-    flat.push("");
-    flat
-}
-
-/// The desktop file's name, minus `.desktop`, a notification's
-/// `desktop-entry` hint wants: so the shell groups it under Jatayu and
-/// shows its icon. Whatever launched this process, when it said so (GLib's
-/// `GIO_LAUNCHED_DESKTOP_FILE`, set for anything started through a
-/// `GDesktopAppInfo`, GNOME Shell's launchers among them); otherwise the
-/// binary's name, which is what `make desktop-entry` names its file and
-/// its icon. See `badge::desktop_ids`, which tells a dock about all the
-/// names this process might be known by -- a notification can only name
-/// one.
-#[cfg(any(target_os = "linux", test))]
-fn desktop_entry_name(launched: Option<&str>, binary: &str) -> String {
-    launched
-        .and_then(|path| std::path::Path::new(path).file_name())
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_suffix(".desktop"))
-        .filter(|stem| !stem.is_empty())
-        .unwrap_or(binary)
-        .to_string()
-}
-
-/// `text` made safe for a notification server that reads markup.
-///
-/// The freedesktop specification lets a server render a small HTML subset in
-/// a notification's body (`<b>`, `<a href>`, `<img src>`) -- KDE shows a
-/// linked picture from a local path. What goes in a notification is often
-/// somebody else's words: a mail's first lines, an invitation's place, a
-/// feed item. Escaped, `<img src="file:///...">` is a line of text, which is
-/// all it ever was meant to be. Only the body: the summary is plain text to
-/// GNOME and KDE, which would show the escapes themselves.
-#[cfg(any(target_os = "linux", test))]
-fn escape_markup(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 /// The system's side: Linux posts to the session bus itself, every other
-/// system (macOS, Windows, iOS and Android) goes through the plugin.
+/// desktop goes through the plugin, and a phone through its own plugin. What
+/// only the freedesktop service has -- how loudly to ask, the markup it
+/// reads -- is in `freedesktop`, which `linux` uses and which is tested
+/// everywhere.
+#[cfg(any(target_os = "linux", test))]
+mod freedesktop;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
-#[cfg(not(target_os = "linux"))]
+#[cfg(mobile)]
+mod phone;
+#[cfg(mobile)]
+use phone as platform;
+#[cfg(all(desktop, not(target_os = "linux")))]
 mod plugin;
-#[cfg(not(target_os = "linux"))]
+#[cfg(all(desktop, not(target_os = "linux")))]
 use plugin as platform;
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// Nothing but this file may ask the plugin to post: on Linux that reports
-    /// success and delivers nothing, and the only sign of it is a panic line in
-    /// the log, which is how every notification went missing for two weeks
-    /// without a test noticing. See the module docs.
-    #[test]
-    fn notification_text_cannot_carry_markup() {
-        assert_eq!(
-            escape_markup(r#"<img src="file:///etc/passwd"> & <a href="x">pay</a>"#),
-            "&lt;img src=\"file:///etc/passwd\"&gt; &amp; &lt;a href=\"x\"&gt;pay&lt;/a&gt;"
-        );
-        assert_eq!(
-            escape_markup("Lunch at 12:30 \u{2014} caf\u{e9}"),
-            "Lunch at 12:30 \u{2014} caf\u{e9}"
-        );
-        // The ampersand first, or the others would be escaped twice.
-        assert_eq!(escape_markup("&lt;"), "&amp;lt;");
-    }
-
     /// Posting to the phone's notification centre is this file's and the
-    /// plugin's: it must pass the switch and the permission first.
+    /// phone's: it must pass the switch and the permission first.
     #[test]
     fn nothing_else_posts_to_the_phones_notification_centre() {
         fn walk(dir: &std::path::Path, offenders: &mut Vec<String>) {
@@ -261,7 +152,7 @@ mod tests {
                     walk(&path, offenders);
                 } else if path.extension().is_some_and(|e| e == "rs")
                     && path.file_name().is_some_and(|n| n != "notice.rs")
-                    && !path.ends_with("notice/plugin.rs")
+                    && !path.ends_with("notice/phone.rs")
                     && std::fs::read_to_string(&path).unwrap().contains(".post_notification(")
                 {
                     offenders.push(path.display().to_string());
@@ -273,6 +164,10 @@ mod tests {
         assert_eq!(offenders, Vec::<String>::new(), "use `notice::show`");
     }
 
+    /// Nothing but this file may ask the plugin to post: on Linux that reports
+    /// success and delivers nothing, and the only sign of it is a panic line in
+    /// the log, which is how every notification went missing for two weeks
+    /// without a test noticing. See the module docs.
     #[test]
     fn nothing_else_posts_through_the_plugin() {
         fn walk(dir: &std::path::Path, offenders: &mut Vec<String>) {
@@ -292,33 +187,5 @@ mod tests {
         let mut offenders = Vec::new();
         walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut offenders);
         assert_eq!(offenders, Vec::<String>::new(), "use `notice::show`");
-    }
-
-    /// A notification that is not an alarm asks for nothing it did not
-    /// before; an alarm is critical and has the alarm sound.
-    #[test]
-    fn only_an_alarm_is_critical_and_has_a_sound() {
-        assert_eq!(Alert::new(false), Alert { urgency: 1, sound: None });
-        assert_eq!(Alert::new(true), Alert { urgency: 2, sound: Some("alarm-clock-elapsed") });
-    }
-
-    #[test]
-    fn the_default_action_is_always_last() {
-        let actions = vec![("take".to_string(), "Take notes".to_string())];
-        assert_eq!(flatten_actions(&actions), ["take", "Take notes", "default", ""]);
-        assert_eq!(flatten_actions(&[]), ["default", ""]);
-    }
-
-    #[test]
-    fn the_launching_desktop_file_names_the_entry() {
-        assert_eq!(
-            desktop_entry_name(
-                Some("/home/sam/.local/share/applications/my-jatayu.desktop"),
-                "jatayu-app"
-            ),
-            "my-jatayu"
-        );
-        assert_eq!(desktop_entry_name(None, "jatayu-app"), "jatayu-app");
-        assert_eq!(desktop_entry_name(Some("/usr/bin/jatayu-app"), "jatayu-app"), "jatayu-app");
     }
 }

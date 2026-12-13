@@ -11,6 +11,7 @@ use crate::files::disk::{self, Folder, Written};
 use crate::files::{FileEntry, FileFilter, FileStatus, FileStorage, ImportOptions, StatusFilter};
 use crate::id::{BlobId, FileId};
 use crate::record::RecordKind;
+use jatayu_os::file::owner_only;
 use jiff::Timestamp;
 use std::collections::HashMap;
 use std::io::Write;
@@ -385,15 +386,9 @@ impl Vault {
         let len = self.read(|u| u.store.blob_len(blob))?;
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            if private {
-                options.mode(0o600);
-            }
+        if private {
+            owner_only(&mut options);
         }
-        #[cfg(not(unix))]
-        let _ = private;
         let mut out = match options.open(dest) {
             Ok(out) => out,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {

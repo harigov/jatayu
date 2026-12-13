@@ -45,12 +45,10 @@ const LOCK_APP: &str = "LockApp.exe";
 /// units (the limit of a `UNICODE_STRING`).
 const MAX_PATH_UNITS: usize = 32_768;
 
-pub(crate) struct Windows;
+struct Windows;
 
-impl Windows {
-    pub(crate) fn new() -> Self {
-        Self
-    }
+pub(crate) fn detect() -> Box<dyn Watcher> {
+    Box::new(Windows)
 }
 
 /// Closes a process handle when dropped.

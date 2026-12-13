@@ -1249,11 +1249,7 @@ impl Scratch {
         vault.export_file(file.id, &path)?;
         // The folder is owner-only already; the copy is too, whatever the
         // export made it.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-        }
+        let _ = jatayu_os::file::restrict(&path);
         Ok(Self { path, remove: true })
     }
 }
@@ -1272,9 +1268,7 @@ fn new_scratch_path(vault: &Vault, name: &str) -> CommandResult<PathBuf> {
     let dir = scratch_dir(vault);
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(&dir).map_err(|e| {
+    jatayu_os::file::owner_only_dirs(&mut builder).create(&dir).map_err(|e| {
         CommandError::new(codes::IO, format!("Could not make room to read the file: {e}."))
     })?;
     clear_stale(&dir);
@@ -1295,8 +1289,7 @@ pub(crate) fn write_scratch(vault: &Vault, name: &str, bytes: &[u8]) -> CommandR
     let path = new_scratch_path(vault, name)?;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    jatayu_os::file::owner_only(&mut options);
     let written = options.open(&path).and_then(|mut file| file.write_all(bytes));
     if let Err(e) = written {
         let _ = std::fs::remove_file(&path);
@@ -1627,11 +1620,7 @@ mod tests {
         assert!(path.starts_with(scratch_dir(&vault)));
         assert_eq!(std::fs::read(&path).unwrap(), b"sealed sound");
         assert_eq!(path.extension().unwrap(), "mp3");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
-        }
+        assert!(!jatayu_os::file::open_to_others(&std::fs::metadata(&path).unwrap()));
         drop(copy);
         assert!(!path.exists());
 

@@ -707,15 +707,10 @@ mod tests {
 
     #[test]
     fn a_status_file_is_private_to_the_server() {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let dir = tempfile::tempdir().unwrap();
-            let path = status_file_in(dir.path());
-            StatusFile::new(&path).record(&UserId::new(), &BackupStatus::default()).unwrap();
-            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = status_file_in(dir.path());
+        StatusFile::new(&path).record(&UserId::new(), &BackupStatus::default()).unwrap();
+        assert!(!jatayu_os::file::open_to_others(&std::fs::metadata(&path).unwrap()));
     }
 
     #[test]

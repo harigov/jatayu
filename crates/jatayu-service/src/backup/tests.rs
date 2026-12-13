@@ -656,6 +656,25 @@ fn a_staging_folder_is_in_use_while_its_process_lives() {
     assert!(super::BackupSlot::default().running_on(home.path()));
 }
 
+/// Its id may by then be another process's: a server in a container is the
+/// same one every time it starts.
+#[cfg(unix)]
+#[test]
+fn a_staging_folder_is_not_in_use_for_ever_because_its_process_lives() {
+    let home = tempfile::tempdir().unwrap();
+    let left = home.path().join(jatayu_core::vault::BACKUP_STAGING_DIRNAME).join("1-00000001");
+    std::fs::create_dir_all(&left).unwrap();
+    let aged = |days: u64| {
+        let then =
+            std::time::SystemTime::now() - std::time::Duration::from_secs(days * 24 * 60 * 60);
+        std::fs::File::open(&left).unwrap().set_modified(then).unwrap();
+    };
+    aged(10);
+    assert!(repo::staging_in_use(home.path()), "a slow first copy");
+    aged(15);
+    assert!(!repo::staging_in_use(home.path()), "left behind");
+}
+
 #[test]
 fn a_staging_folder_that_cannot_be_made_leaves_no_lock_behind() {
     let (home, dest) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

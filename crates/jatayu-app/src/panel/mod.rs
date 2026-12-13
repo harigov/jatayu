@@ -963,17 +963,6 @@ fn take_owner(stack: &mut Vec<Panel>, owner: Owner) -> bool {
     stack.len() != before
 }
 
-/// Make the stack `new`, whole: what the panel's child does with the stack
-/// the app sends it. True if it is not what it was.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn replace(stack: &mut Vec<Panel>, new: Vec<Panel>) -> bool {
-    if *stack == new {
-        return false;
-    }
-    *stack = new;
-    true
-}
-
 /// Whether the stack has a card `id` with a meter.
 fn has_meter(stack: &[Panel], id: &str) -> bool {
     stack.iter().any(|p| p.id == id && p.meter)
@@ -1218,15 +1207,6 @@ pub fn dismiss(app: &AppHandle, id: &str) {
 /// Take down every card `owner` has up.
 pub fn dismiss_owner(app: &AppHandle, owner: Owner) {
     if panels(app).with(|stack| take_owner(stack, owner)) {
-        publish(app);
-    }
-}
-
-/// Make the stack `stack`, whole: the panel's child, told the stack by the
-/// app.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn replace_all(app: &AppHandle, stack: Vec<Panel>) {
-    if panels(app).with(|cards| replace(cards, stack)) {
         publish(app);
     }
 }
@@ -1952,16 +1932,6 @@ mod tests {
     }
 
     #[test]
-    fn the_childs_stack_is_replaced_whole() {
-        let mut stack = vec![card("a"), card("b")];
-        assert!(!replace(&mut stack, vec![card("a"), card("b")]), "the same: nothing to draw");
-        assert!(replace(&mut stack, vec![card("b"), card("c")]));
-        assert_eq!(ids(&stack), ["b", "c"], "in the order the app sent");
-        assert!(replace(&mut stack, Vec::new()));
-        assert!(stack.is_empty());
-    }
-
-    #[test]
     fn at_most_three_are_drawn_and_the_rest_are_counted() {
         let stack: Vec<Panel> = (0..5).map(|n| card(&format!("c{n}"))).collect();
         assert_eq!(ids(shown(&stack)), ["c0", "c1", "c2"]);
@@ -2372,7 +2342,7 @@ mod tests {
         assert!(panels.next_deadline().is_some());
         panels.with(|stack| take(stack, "a"));
         assert_eq!(panels.next_deadline(), None);
-        panels.with(|stack| replace(stack, vec![expiring("b", 60_000, "expire")]));
+        panels.with(|stack| *stack = vec![expiring("b", 60_000, "expire")]);
         assert!(panels.next_deadline().is_some());
         assert!(panels.due(Instant::now()).is_empty());
     }

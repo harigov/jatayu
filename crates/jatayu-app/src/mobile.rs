@@ -41,8 +41,6 @@ use self::android as platform;
 mod ios;
 #[cfg(target_os = "ios")]
 use self::ios as platform;
-#[cfg(target_os = "android")]
-pub use android::Logcat;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -53,6 +51,9 @@ use crate::{applock, commands, device_speech, events, navigation, notice, phone,
 /// The one window's label: the desktop's main window's, so the interface and
 /// `capabilities/` need not tell them apart.
 pub(crate) use crate::MAIN_WINDOW as MAIN;
+
+/// A phone has no child process to run before logging starts.
+pub fn before_logging() {}
 
 pub fn run() {
     tauri::Builder::default()

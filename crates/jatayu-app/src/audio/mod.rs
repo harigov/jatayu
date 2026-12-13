@@ -22,8 +22,14 @@ use jatayu_service::error::CommandError;
 pub mod echo;
 pub mod engine;
 pub mod input;
+// What runs over the microphone: the desktop's models, or a stand-in for a
+// phone, which has none.
+#[cfg(desktop)]
+use jatayu_service::speech::cleanup;
 #[cfg(mobile)]
 mod no_models;
+#[cfg(mobile)]
+use no_models as cleanup;
 mod platform;
 pub mod playback;
 pub mod resample;

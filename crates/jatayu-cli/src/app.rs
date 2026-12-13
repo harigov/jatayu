@@ -13,30 +13,8 @@ use crate::{mcp_pipe, verbs::prompt_password};
 use jatayu_core::{Error, Result};
 
 pub fn run(cli: Cli) -> Result<()> {
-    // A server holding several people's vaults, and the verbs that run it.
-    // Dispatched before any single vault is looked for: there is none, and
-    // that is the point -- each person's vault is theirs, opened when they
-    // sign in, never by a command line.
-    #[cfg(unix)]
-    {
-        if let Command::Serve { multi_user: true, .. } = &cli.command {
-            return crate::serve_multi::serve_from_cli(&cli);
-        }
-        if let Command::Users(cmd) = &cli.command {
-            return crate::users::users(&cli, cmd);
-        }
-        if let Command::Admin(cmd) = &cli.command {
-            return crate::users::admin(&cli, cmd);
-        }
-    }
-    #[cfg(not(unix))]
-    if matches!(
-        &cli.command,
-        Command::Serve { multi_user: true, .. } | Command::Users(_) | Command::Admin(_)
-    ) {
-        return Err(Error::Unsupported(
-            "a server holding several people's vaults needs a Unix system",
-        ));
+    if let Some(done) = crate::people::dispatch(&cli) {
+        return done;
     }
 
     let path = cli.vault.clone().unwrap_or_else(jatayu_vault::default_vault_dir);

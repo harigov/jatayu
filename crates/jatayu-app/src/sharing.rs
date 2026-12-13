@@ -21,10 +21,10 @@
 //! service, and it wants a say in the same fan-out. Neither module reaches
 //! into the other's state to get it: `start`, `stop` and `stop_and_remember`
 //! below only start and stop the listener itself, and it is
-//! [`crate::state::AppState::recompose_events`] -- called by `commands.rs`
+//! [`crate::state::AppState::recompose_events`] -- called by `serving.rs`
 //! right after any of them returns -- that asks both switches for their
 //! current sink and folds them together through [`crate::fanout::compose`].
-//! That used to be seven call sites in `commands.rs` each remembering to ask
+//! That used to be seven call sites in `serving.rs` each remembering to ask
 //! the *other* listener for its sink, and forgetting one silently dropped a
 //! stream rather than failing loudly.
 //!
@@ -34,13 +34,13 @@
 //! *device list* -- a paired phone and an issued MCP token are rows in the
 //! one `devices.json`. Every method below that touches it therefore takes
 //! an `&Registry` or `Arc<Registry>` from its caller rather than opening
-//! the file itself; `commands.rs` gets that handle from
+//! the file itself; `serving.rs` gets that handle from
 //! [`crate::state::AppState::registry`], which opens it once for the whole
 //! process. See [`jatayu_server::Registry`]'s own doc for why a second
 //! `Registry::open` of the same file is a bug and not just untidiness.
 
 use jatayu_server::{Broadcaster, Config, Registry, Server};
-use jatayu_service::error::{CommandError, CommandResult};
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::events::EventSink;
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -85,7 +85,6 @@ pub struct Sharing {
     /// The control socket `jatayu pair` asks for a link, answering for as
     /// long as the listener is (see [`jatayu_server::control`]). Dropping it
     /// stops it.
-    #[cfg(unix)]
     control: Mutex<Option<jatayu_server::control::Answering>>,
     /// The announcement on the local network, held for as long as the
     /// listener is. Never set for the loopback listener, and dropped (which
@@ -140,7 +139,7 @@ impl Sharing {
     /// `registry` is the process's one [`Registry`] over `devices.json` --
     /// see this module's doc's "One registry, handed in" -- and is handed
     /// straight to [`jatayu_server::prepare_with`] rather than opened
-    /// again here. The caller -- `commands.rs` -- is the one that points the
+    /// again here. The caller -- `serving.rs` -- is the one that points the
     /// service's events at the window and every other listener, by calling
     /// [`crate::state::AppState::recompose_events`] once this returns; see
     /// the module doc's "Composing with MCP".
@@ -188,12 +187,9 @@ impl Sharing {
         config.enabled = true;
         config.save(&dir)?;
         *self.parts.lock().unwrap() = Some(SharedParts { broadcaster });
-        #[cfg(unix)]
         if let Some(vault_path) = vault_path {
             self.serve_control(&running, &vault_path).await;
         }
-        #[cfg(not(unix))]
-        let _ = vault_path;
         self.listener.set(running);
         *self.announcer.lock().unwrap() = jatayu_server::discovery::Announcer::start_for(
             &jatayu_server::discovery::machine_name(),
@@ -251,7 +247,6 @@ impl Sharing {
     /// Answer `jatayu pair` for the vault at `vault_path` while `running`
     /// is. Not fatal: sharing works without it, and the command says it
     /// found nothing to ask.
-    #[cfg(unix)]
     async fn serve_control(
         &self,
         running: &jatayu_server::Running<Arc<Server>>,
@@ -268,6 +263,8 @@ impl Sharing {
         let path = jatayu_server::control::socket_path(vault_path);
         match jatayu_server::control::serve(path, pairing).await {
             Ok(stop) => *self.control.lock().unwrap() = Some(stop),
+            // Nothing to answer on, and nothing lost.
+            Err(e) if e.code == codes::UNSUPPORTED => {}
             Err(e) => {
                 tracing::warn!(error = %e.message, "`jatayu pair` will not find this vault")
             }
@@ -275,7 +272,6 @@ impl Sharing {
     }
 
     fn stop_control(&self) {
-        #[cfg(unix)]
         if let Some(answering) = self.control.lock().unwrap().take() {
             answering.stop();
         }
@@ -284,12 +280,9 @@ impl Sharing {
     /// [`Sharing::stop_control`], waiting until its socket is gone: for a
     /// caller about to answer at the same path.
     async fn stop_control_and_wait(&self) {
-        #[cfg(unix)]
-        {
-            let answering = self.control.lock().unwrap().take();
-            if let Some(answering) = answering {
-                answering.stop_and_wait().await;
-            }
+        let answering = self.control.lock().unwrap().take();
+        if let Some(answering) = answering {
+            answering.stop_and_wait().await;
         }
     }
 

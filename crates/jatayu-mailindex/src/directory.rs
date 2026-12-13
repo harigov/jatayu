@@ -88,9 +88,7 @@
 //!   released by the kernel the moment the holding process's file
 //!   descriptors go away, no destructor required, which is what makes a
 //!   lock left behind by a crash recoverable without anyone noticing and
-//!   deleting a file by hand. See [`os_lock`]'s own docs for the platform
-//!   split — Unix gets the real fix, non-Unix keeps the trait's original
-//!   behaviour rather than an untested lock primitive.
+//!   deleting a file by hand. See [`os_lock`].
 //!
 //! Every seal binds the file's own relative path as associated data (see
 //! [`file_aad`]), the same "name it belongs to" binding
@@ -188,56 +186,36 @@ fn is_lock_file(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "lock")
 }
 
-/// An OS-kernel advisory lock on an open file, the same primitive
-/// [`MmapDirectory`](tantivy::directory::MmapDirectory) reaches for through
-/// the `fs4` crate -- reimplemented here as a direct `flock(2)` binding,
-/// rather than depending on that crate from this one, since `fs4` is
-/// already linked into this binary anyway (`jatayu-core` depends on it
-/// directly, for the vault's own [`jatayu_core::lockfile`]) and a second
-/// copy buys nothing a few lines of `extern "C"` do not already give for
-/// free. The one property this exists for: the kernel drops the lock the
-/// moment the holding process's file descriptor table goes away, crash or
-/// clean exit alike, which is what makes a lock left by a killed process
-/// recoverable without anyone having to notice and delete a file by hand.
-///
-/// Windows is not covered -- `SealedDirectory::acquire_lock` falls back to
-/// tantivy's own default (create-the-file, delete-on-drop) there, exactly
-/// the behaviour this module exists to move away from on the platforms
-/// this vault is actually tested on. A `LockFileEx`/`UnlockFileEx` binding
-/// would close that gap the same way, if this ever needs to run on Windows
-/// without Tauri's own desktop shell mediating file access some other way.
-#[cfg(unix)]
+/// An OS-kernel lock on an open file, taken with the standard library's
+/// [`File::try_lock`]: `flock(2)` on unix, `LockFileEx` on Windows. It is the
+/// same primitive [`MmapDirectory`](tantivy::directory::MmapDirectory)
+/// reaches for through the `fs4` crate. The one property this exists for:
+/// the kernel drops the lock the moment the holding process's file handle
+/// goes away, crash or clean exit alike, which is what makes a lock left by
+/// a killed process recoverable without anyone having to notice and delete a
+/// file by hand.
 mod os_lock {
-    use std::fs::{File, OpenOptions};
+    use std::fs::{File, OpenOptions, TryLockError};
     use std::io;
-    use std::os::unix::io::AsRawFd;
     use std::path::Path;
 
-    const LOCK_EX: i32 = 2;
-    const LOCK_NB: i32 = 4;
-
-    unsafe extern "C" {
-        fn flock(fd: i32, operation: i32) -> i32;
-    }
-
     pub enum AcquireError {
-        /// Already held by someone else -- `EWOULDBLOCK`, from `LOCK_NB`.
+        /// Already held by someone else.
         WouldBlock,
         Io(io::Error),
     }
 
     /// Open `path` (creating it if it does not exist -- including
     /// reopening a stale one a killed process left behind) and take an
-    /// exclusive, non-blocking advisory lock on it.
+    /// exclusive, non-blocking lock on it.
     ///
     /// The returned `File` *is* the lock: held for as long as the caller
-    /// keeps it, released by the kernel the instant every descriptor on
-    /// this same open file description closes -- a clean drop, an
-    /// unhandled panic unwinding past it, or a `SIGKILL` that runs no
-    /// destructor at all. Nothing here ever deletes `path`: the next
-    /// `acquire` reopens the very same file and lets the kernel decide
-    /// whether it is actually free, never a directory listing that a
-    /// crash could leave stale.
+    /// keeps it, released by the kernel the instant every handle on this
+    /// same open file closes -- a clean drop, an unhandled panic unwinding
+    /// past it, or a `SIGKILL` that runs no destructor at all. Nothing here
+    /// ever deletes `path`: the next `acquire` reopens the very same file
+    /// and lets the kernel decide whether it is actually free, never a
+    /// directory listing that a crash could leave stale.
     pub fn acquire(path: &Path) -> Result<File, AcquireError> {
         let file = OpenOptions::new()
             .read(true)
@@ -246,54 +224,10 @@ mod os_lock {
             .truncate(false)
             .open(path)
             .map_err(AcquireError::Io)?;
-        // Safety: `file.as_raw_fd()` is a valid, open file descriptor for
-        // as long as `file` is alive, which outlives this call; `flock`
-        // takes no pointers and cannot violate memory safety regardless of
-        // what it returns.
-        let ret = unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) };
-        if ret == 0 {
-            return Ok(file);
-        }
-        let err = io::Error::last_os_error();
-        if err.kind() == io::ErrorKind::WouldBlock {
-            Err(AcquireError::WouldBlock)
-        } else {
-            Err(AcquireError::Io(err))
-        }
-    }
-}
-
-/// The non-Unix stand-in: tantivy's own default `acquire_lock` strategy
-/// (exclusive by atomic creation, cleaned up by deleting the file on drop),
-/// inlined here so [`SealedDirectory::acquire_lock`] needs only one call
-/// regardless of platform -- see [`os_lock`]'s own docs for why only Unix
-/// gets the actual fix in this module. Not crash-safe: a lock left behind
-/// by a killed process on this platform still has to be removed by hand,
-/// exactly as it did before this fix.
-#[cfg(not(unix))]
-mod os_lock {
-    use std::fs::OpenOptions;
-    use std::io;
-    use std::path::{Path, PathBuf};
-
-    pub enum AcquireError {
-        WouldBlock,
-        Io(io::Error),
-    }
-
-    pub struct DeleteOnDrop(PathBuf);
-
-    impl Drop for DeleteOnDrop {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-
-    pub fn acquire(path: &Path) -> Result<DeleteOnDrop, AcquireError> {
-        match OpenOptions::new().write(true).create_new(true).open(path) {
-            Ok(_file) => Ok(DeleteOnDrop(path.to_path_buf())),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(AcquireError::WouldBlock),
-            Err(e) => Err(AcquireError::Io(e)),
+        match file.try_lock() {
+            Ok(()) => Ok(file),
+            Err(TryLockError::WouldBlock) => Err(AcquireError::WouldBlock),
+            Err(TryLockError::Error(e)) => Err(AcquireError::Io(e)),
         }
     }
 }

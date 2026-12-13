@@ -957,6 +957,10 @@ fn locate(tool: Tool, dirs: &[PathBuf], windows: bool) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
+/// Whether this is Windows: the one real answer to what the functions above
+/// take as `windows`, so that both systems' can be tested on either.
+pub(super) const ON_WINDOWS: bool = cfg!(windows);
+
 /// What a tool printed, and whether it said it succeeded.
 #[derive(Debug)]
 pub struct CliOutput {
@@ -987,9 +991,8 @@ pub async fn run_cli(
     timeout: Duration,
 ) -> Result<CliOutput, CliFailure> {
     tokio::task::spawn_blocking(move || {
-        let windows = cfg!(windows);
-        let dirs = search_dirs(&env, windows);
-        let program = locate(tool, &dirs, windows).ok_or(CliFailure::NotFound)?;
+        let dirs = search_dirs(&env, ON_WINDOWS);
+        let program = locate(tool, &dirs, ON_WINDOWS).ok_or(CliFailure::NotFound)?;
         let child_path = std::env::join_paths(dirs.iter().filter(|dir| dir.is_dir())).ok();
         run_blocking(&program, &args, child_path, timeout)
     })
@@ -1015,13 +1018,8 @@ fn run_blocking(
     if let Some(path) = child_path {
         command.env("PATH", path);
     }
-    #[cfg(windows)]
-    {
-        // No console window flashing up over the application.
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    // No console window flashing up over the application.
+    jatayu_os::process::without_console(&mut command);
     let mut child = command.spawn().map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => CliFailure::NotFound,
         _ => CliFailure::Io(e),

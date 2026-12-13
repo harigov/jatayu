@@ -11,16 +11,16 @@
 //! pure function of the environment so that it can be tested without a
 //! desktop of each kind to hand:
 //!
-//! - **GNOME on Wayland**: only [`gnome`](crate::gnome) -- Mutter tells
-//!   nothing to ordinary programs, the Shell extension reports focus, and
-//!   falling back to XWayland here would quietly count only the X11 apps.
-//! - **KDE Plasma**: the KWin script ([`kde`](crate::kde)), then XWayland or
-//!   X11 if KWin will not load it.
+//! - **GNOME on Wayland**: only [`gnome`] -- Mutter tells nothing to ordinary
+//!   programs, the Shell extension reports focus, and falling back to XWayland
+//!   here would quietly count only the X11 apps.
+//! - **KDE Plasma**: the KWin script ([`kde`]), then XWayland or X11 if KWin
+//!   will not load it.
 //! - **Any other Wayland compositor**: the wlroots foreign-toplevel protocol
-//!   ([`wlroots`](crate::wlroots)), then XWayland as a last resort -- which
-//!   sees only the windows of X11 programs, so the watcher says so through
+//!   ([`wlroots`]), then XWayland as a last resort -- which sees only the
+//!   windows of X11 programs, so the watcher says so through
 //!   [`Watcher::limitation`].
-//! - **An X11 session**: [`x11`](crate::x11).
+//! - **An X11 session**: [`x11`].
 //!
 //! # Lock state
 //!
@@ -29,6 +29,11 @@
 //! `loginctl lock-session`/their own logind integration). It lives on the
 //! system bus; [`Logind`] finds this process's session once and reads the
 //! property on each call.
+
+mod gnome;
+mod kde;
+mod wlroots;
+mod x11;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -119,16 +124,15 @@ pub(crate) fn detect() -> Box<dyn Watcher> {
     let mut failures = Vec::new();
     for attempt in attempts {
         let started: Result<Box<dyn Watcher>> = match attempt {
-            Attempt::Gnome => Ok(Box::new(crate::gnome::Gnome::new())),
-            Attempt::Kde => {
-                crate::kde::Kde::start().map(|watcher| Box::new(watcher) as Box<dyn Watcher>)
+            Attempt::Gnome => Ok(Box::new(gnome::Gnome::new())),
+            Attempt::Kde => kde::Kde::start().map(|watcher| Box::new(watcher) as Box<dyn Watcher>),
+            Attempt::Wlroots => {
+                wlroots::Wlroots::connect().map(|watcher| Box::new(watcher) as Box<dyn Watcher>)
             }
-            Attempt::Wlroots => crate::wlroots::Wlroots::connect()
-                .map(|watcher| Box::new(watcher) as Box<dyn Watcher>),
             Attempt::X11 => {
-                crate::x11::X11::connect(None).map(|watcher| Box::new(watcher) as Box<dyn Watcher>)
+                x11::X11::connect(None).map(|watcher| Box::new(watcher) as Box<dyn Watcher>)
             }
-            Attempt::XWayland => crate::x11::X11::connect(Some(XWAYLAND_LIMITATION))
+            Attempt::XWayland => x11::X11::connect(Some(XWAYLAND_LIMITATION))
                 .map(|watcher| Box::new(watcher) as Box<dyn Watcher>),
         };
         match started {

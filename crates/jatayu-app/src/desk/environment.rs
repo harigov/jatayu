@@ -157,31 +157,6 @@ fn without_directory(value: &str, directory: &str) -> Cleaned {
     }
 }
 
-/// This process's own environment, as [`changes`] takes it. A variable that
-/// is not text is not one anything here is named by, so it is passed over.
-#[cfg(target_os = "linux")]
-pub(super) fn current() -> Vec<(String, String)> {
-    std::env::vars_os()
-        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
-        .collect()
-}
-
-/// Make a command start without what [`changes`] takes out of this process's
-/// environment.
-#[cfg(target_os = "linux")]
-pub(crate) fn clean(command: &mut std::process::Command) {
-    for change in changes(current()) {
-        match change {
-            Change::Unset(name) => {
-                command.env_remove(name);
-            }
-            Change::Set(name, value) => {
-                command.env(name, value);
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

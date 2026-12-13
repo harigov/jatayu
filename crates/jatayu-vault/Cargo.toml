@@ -8,6 +8,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
+jatayu-os.workspace = true
 # The one place a key may be kept between runs, and only when somebody has
 # said so: see `autounlock`. One API over the macOS keychain, the Windows
 # credential manager and the XDG secret service.

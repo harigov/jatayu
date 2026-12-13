@@ -179,7 +179,7 @@ impl Shell {
     /// The phone's own name, as the computer lists it among its paired
     /// devices: its maker and model on Android, "An iPhone" on an iPhone.
     pub(super) fn own_name(&self) -> &str {
-        self.own_name.get_or_init(crate::commands::device_name)
+        self.own_name.get_or_init(crate::device_name::device_name)
     }
 
     /// The name this phone's usage is filed under.

@@ -24,6 +24,9 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(target_os = "macos", test))]
+mod points;
+
 /// The file the place is kept in, in the per-machine config folder.
 pub const FILE: &str = "panel-place.json";
 
@@ -62,8 +65,9 @@ pub fn forget() {
 }
 
 /// Read the file again the next time the place is asked for: the other
-/// process that hosts the window may have written it since.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+/// process that hosts the window may have written it since. Only Linux has
+/// another; see `child`.
+#[cfg(target_os = "linux")]
 pub fn reload() {
     KEPT.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
@@ -117,23 +121,6 @@ impl Screen {
     /// (empty where the platform cannot say) and its scale.
     pub fn new(monitor: Rect, work: Rect, scale: f64) -> Screen {
         Screen { bounds: area(monitor), work: area_of(work, monitor), scale }
-    }
-
-    /// A monitor on a Mac, where the platform gives each monitor's rectangle
-    /// in its own physical pixels -- points times that monitor's scale -- so
-    /// that a 2x screen beside a 1x one overlap, and no one place can be
-    /// worked out across them. Points are the Mac's one space for the whole
-    /// desktop, so the monitor is described in those, at a scale of 1, and
-    /// the window is placed in them.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn in_points(monitor: Rect, work: Rect, scale: f64) -> Screen {
-        let scale = if scale.is_finite() && scale > 0.0 { scale } else { 1.0 };
-        let points = |(x, y, width, height): Rect| -> Rect {
-            let at = |n: f64| (n / scale).round() as i32;
-            let size = |n: u32| (f64::from(n) / scale).round() as u32;
-            (at(f64::from(x)), at(f64::from(y)), size(width), size(height))
-        };
-        Screen::new(points(monitor), points(work), 1.0)
     }
 }
 

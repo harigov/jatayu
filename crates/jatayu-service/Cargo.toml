@@ -32,6 +32,7 @@ speech = [
 decisions = ["dep:llama-cpp-sys-2"]
 
 [dependencies]
+jatayu-os.workspace = true
 jatayu-core.workspace = true
 # The wake word's network (`speech::spotter`, with `speech`): its matrix
 # products, in pure Rust with the processor's vector instructions (AVX/FMA,
@@ -332,8 +333,9 @@ rubato = "4"
 audioadapter-buffers = "4"
 
 # `browser::launch` hands Chrome its end of the DevTools pipe on file
-# descriptors 3 and 4 between fork and exec (`dup2`), and tells it to die with
-# this process (`prctl`). Already in the tree through half the workspace.
+# descriptors 3 and 4 between fork and exec (`dup2`), and the engine worker
+# limits its own memory (`setrlimit`). Already in the tree through half the
+# workspace.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

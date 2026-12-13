@@ -1,0 +1,123 @@
+//! Files and folders: who may read them, whether they can be run, what they
+//! may be called.
+//!
+//! "Owner-only" is `0600` for a file and `0700` for a folder. On Windows a
+//! file in the user's own profile is already closed to other users by the
+//! access list it inherits, so there is nothing to ask for and these leave it
+//! as it is.
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix as platform;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
+
+use std::fs::{DirBuilder, Metadata, OpenOptions};
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Have the files `options` creates be their owner's alone, from the moment
+/// they exist: made wide and narrowed after, one could be opened by somebody
+/// else in between. Says nothing about a file that is already there, so it
+/// goes with `create_new` where that matters.
+pub fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
+    platform::owner_only(options)
+}
+
+/// [`owner_only`] for the folders `builder` makes -- with `recursive`, the
+/// parents it has to make as well.
+pub fn owner_only_dirs(builder: &mut DirBuilder) -> &mut DirBuilder {
+    platform::owner_only_dirs(builder)
+}
+
+/// Make what is at `path` already -- a file, a folder, a socket -- its
+/// owner's alone.
+pub fn restrict(path: &Path) -> io::Result<()> {
+    platform::restrict(path)
+}
+
+/// Who may read, write and run what `meta` is of, as `chmod` writes it in
+/// octal. `None` where a system has no modes.
+pub fn mode(meta: &Metadata) -> Option<u32> {
+    platform::mode(meta)
+}
+
+/// Whether anybody but the owner can read, write or enter what `meta` is of.
+/// `false` where a system has no modes to go by.
+pub fn open_to_others(meta: &Metadata) -> bool {
+    mode(meta).is_some_and(|mode| mode & 0o077 != 0)
+}
+
+/// Whether `path` is a file this user could run: one with a permission to,
+/// or any file at all where running is not a permission.
+pub fn is_executable(path: &Path) -> bool {
+    platform::is_executable(path)
+}
+
+/// Let `path` be run by anybody who can read it. Nothing to do where running
+/// is not a permission.
+pub fn make_executable(path: &Path) -> io::Result<()> {
+    platform::make_executable(path)
+}
+
+/// What tells the file `meta` is of from one put in its place under the same
+/// name and at the same moment: its inode. `0` where that cannot be asked.
+pub fn identity(meta: &Metadata) -> u64 {
+    platform::identity(meta)
+}
+
+/// Whether this system takes no `c` in the name of a file, beyond what no
+/// system takes (`/`, NUL).
+pub fn refuses_character(c: char) -> bool {
+    platform::refuses_character(c)
+}
+
+/// What `name` has that this system would not take in the name of a file or a
+/// folder, or would quietly leave out of it, beyond what no system takes (`/`,
+/// NUL): the end of a sentence that starts "it has".
+pub fn refuses_name(name: &str) -> Option<&'static str> {
+    platform::refuses_name(name)
+}
+
+/// The user's own cache folder, when the environment says where it is.
+pub fn user_cache() -> Option<PathBuf> {
+    let absolute = |dir: PathBuf| dir.is_absolute().then_some(dir);
+    platform::user_cache(&|name| std::env::var_os(name).map(PathBuf::from).and_then(absolute))
+}
+
+/// Characters Windows refuses in a name.
+#[cfg(any(windows, test))]
+const WINDOWS_REFUSES: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
+
+/// Those, and the trailing dots and spaces Windows quietly strips, so that the
+/// name on disk would not be the one asked for.
+#[cfg(any(windows, test))]
+fn windows_refuses(name: &str) -> Option<&'static str> {
+    (name.contains(WINDOWS_REFUSES) || name.ends_with(['.', ' ']))
+        .then_some("a character or an ending Windows does not allow")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_refuses_the_names_it_cannot_keep() {
+        for name in ["a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b", "name.", "name "] {
+            assert!(windows_refuses(name).is_some(), "{name:?}");
+        }
+        for name in ["a.jpg", "a b", ".hidden", "Holiday-2026_b (1).jpg"] {
+            assert_eq!(windows_refuses(name), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_relative_cache_folder_is_not_believed() {
+        let relative = |name: &str| (name == "HOME").then(|| PathBuf::from("/home/sam"));
+        assert!(platform::user_cache(&relative).is_none_or(|dir| dir.starts_with("/home/sam")));
+        assert_eq!(platform::user_cache(&|_| None), None);
+    }
+}

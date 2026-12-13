@@ -13,9 +13,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 
-#[cfg(target_os = "android")]
-use crate::Error;
-use crate::{NO_ARGS, Phone, Result};
+use crate::{Error, NO_ARGS, Phone, Platform, Result, native};
 
 /// Whether the app may show notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,27 +98,19 @@ impl<R: Runtime> Phone<R> {
     /// without Apple. Android answers [`Error::Unsupported`]: Google's pushes
     /// need a Firebase project this app does not have.
     pub async fn register_push(&self) -> Result<PushToken> {
-        #[cfg(target_os = "android")]
-        {
-            Err(Error::Unsupported("Android has no push for a closed app".into()))
+        if native::THIS == Some(Platform::Android) {
+            return Err(Error::Unsupported("Android has no push for a closed app".into()));
         }
-        #[cfg(not(target_os = "android"))]
-        {
-            self.run("registerPush", NO_ARGS).await
-        }
+        self.run("registerPush", NO_ARGS).await
     }
 
     /// iOS: tell Apple this iPhone no longer wants pushes. Nothing on Android.
     pub async fn unregister_push(&self) -> Result<()> {
-        #[cfg(target_os = "android")]
-        {
-            Ok(())
+        if native::THIS == Some(Platform::Android) {
+            return Ok(());
         }
-        #[cfg(not(target_os = "android"))]
-        {
-            let _: Value = self.run("unregisterPush", NO_ARGS).await?;
-            Ok(())
-        }
+        let _: Value = self.run("unregisterPush", NO_ARGS).await?;
+        Ok(())
     }
 
     /// Show `post` through the system.

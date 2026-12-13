@@ -34,11 +34,27 @@
 //! locked encrypted volume would be. See [`Folder::state`].
 use super::{FolderState, INTERNAL_DIR, MAX_NAME_LEN};
 use crate::error::{Error, Result};
+use crate::fsutil::sync_dir;
 use crate::id::FileId;
+use jatayu_os::file::{open_to_others, owner_only, owner_only_dirs, refuses_name, restrict};
+use std::borrow::Cow;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+// What the operating system decides here, one file each:
+// `ordinary(&Path)` gives a staging file the access any file the person
+// makes would have, before it becomes one of theirs.
+#[cfg(not(unix))]
+mod none;
+#[cfg(unix)]
+mod unix;
+
+#[cfg(not(unix))]
+use none as platform;
+#[cfg(unix)]
+use unix as platform;
 
 /// The marker's name inside [`INTERNAL_DIR`].
 pub const MARKER: &str = "folder.json";
@@ -194,13 +210,15 @@ impl Folder {
         // folder is often on a disk other accounts can read, and `.stignore`
         // keeps the sync tool out, not the people at the keyboard. An
         // internal folder that is already there is tightened too: they are
-        // ours, unlike the files folder around them.
+        // ours, unlike the files folder around them. Best effort: a
+        // filesystem with no modes does not comply, and that is no reason to
+        // fail a set-up.
         for dir in [TMP, TRASH, UPLOADS] {
             let dir = internal.join(dir);
             private_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
-            restrict(&dir);
+            let _ = restrict(&dir);
         }
-        restrict(&internal);
+        let _ = restrict(&internal);
         let marker = serde_json::json!({
             "jatayu": 1,
             "createdAt": jiff::Timestamp::now().to_string(),
@@ -492,7 +510,7 @@ impl Folder {
         drop(file);
         // The staging file was made owner-only; the file it replaces gets
         // the mode any file the person makes would, as `place` does.
-        ordinary(&staging);
+        platform::ordinary(&staging);
         fs::rename(&staging, &path).map_err(|e| Error::io(&path, e))?;
         if let Some(parent) = path.parent() {
             sync_dir(parent);
@@ -834,19 +852,6 @@ pub struct OpenCopies {
     root: PathBuf,
 }
 
-/// The user's own cache directory, when the environment says where it is.
-fn cache_dir() -> Option<PathBuf> {
-    let absolute = |dir: PathBuf| dir.is_absolute().then_some(dir);
-    let var = |name: &str| std::env::var_os(name).map(PathBuf::from).and_then(absolute);
-    if cfg!(windows) {
-        return var("LOCALAPPDATA");
-    }
-    if cfg!(target_os = "macos") {
-        return var("HOME").map(|home| home.join("Library").join("Caches"));
-    }
-    var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))
-}
-
 /// What the folder of decrypted copies is called, before the vault's key.
 const OPEN_COPIES_PREFIX: &str = "jatayu-open-";
 
@@ -864,7 +869,7 @@ pub fn scratch_base(vault: &Path) -> PathBuf {
     if crate::fsutil::under_test() {
         vault.to_path_buf()
     } else {
-        cache_dir().unwrap_or_else(std::env::temp_dir)
+        jatayu_os::file::user_cache().unwrap_or_else(std::env::temp_dir)
     }
 }
 
@@ -1066,7 +1071,7 @@ pub fn sweep_scratch_everywhere(vault: &Path, older_than: Duration) -> Result<u3
         }
         // `DirEntry::metadata` does not follow a link, so a link is not a folder.
         let Ok(meta) = entry.metadata() else { continue };
-        if !meta.is_dir() || !owner_only(&meta) {
+        if !meta.is_dir() || open_to_others(&meta) {
             continue;
         }
         swept += sweep_dir(&entry.path(), older_than, |meta| !meta.file_type().is_symlink())
@@ -1088,38 +1093,19 @@ fn ensure_private_root(root: &Path, what: &str) -> Result<()> {
             root.display()
         )));
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o077 != 0 {
-            // Ours to tighten, or the change is refused and so is the
-            // folder: one that somebody else owns is not trusted.
-            let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
-            let again = fs::symlink_metadata(root).map_err(|e| Error::io(root, e))?;
-            if again.permissions().mode() & 0o077 != 0 {
-                return Err(Error::Invalid(format!(
-                    "{} can be read by other people, so {what} cannot be kept there",
-                    root.display()
-                )));
-            }
+    if open_to_others(&meta) {
+        // Ours to tighten, or the change is refused and so is the
+        // folder: one that somebody else owns is not trusted.
+        let _ = restrict(root);
+        let again = fs::symlink_metadata(root).map_err(|e| Error::io(root, e))?;
+        if open_to_others(&again) {
+            return Err(Error::Invalid(format!(
+                "{} can be read by other people, so {what} cannot be kept there",
+                root.display()
+            )));
         }
     }
     Ok(())
-}
-
-/// Is the folder with this metadata closed to everyone but its owner? Always
-/// so where there are no modes to ask.
-fn owner_only(meta: &fs::Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o077 == 0
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = meta;
-        true
-    }
 }
 
 /// Delete everything directly inside `root`, a link as the link and not what
@@ -1231,70 +1217,17 @@ fn append_staged(path: &Path, upload: &str, offset: u64, bytes: &[u8]) -> Result
     )))
 }
 
-/// `path` and any parents it lacks, the folders made owner-only on unix.
+/// `path` and any parents it lacks, the folders made owner-only.
 fn private_dir_all(path: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(path)
+    owner_only_dirs(fs::DirBuilder::new().recursive(true)).create(path)
 }
 
-/// Make an existing folder of ours owner-only. Best effort: a filesystem
-/// with no modes says so by not complying, and that is not a reason to fail
-/// a set-up.
-fn restrict(dir: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
-    }
-    #[cfg(not(unix))]
-    let _ = dir;
-}
-
-/// Options for a file that is created owner-only on unix: the staging files
-/// in `INTERNAL_DIR`. The mode applies to a file this call creates.
+/// Options for a file that is created owner-only: the staging files in
+/// `INTERNAL_DIR`. The mode applies to a file this call creates.
 fn private_options() -> OpenOptions {
-    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut options = OpenOptions::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
+    owner_only(&mut options);
     options
-}
-
-/// Give the staging file `path` the mode a file made by an ordinary
-/// `File::create` gets (the process's umask applied to `0666`), once it is
-/// to become one of the person's own files. Best effort.
-fn ordinary(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        use std::sync::OnceLock;
-        static MODE: OnceLock<Option<u32>> = OnceLock::new();
-        // Asked of the operating system by making a file, because the umask
-        // can be read in no other way without changing it. It does not
-        // change while the process runs.
-        let mode = *MODE.get_or_init(|| {
-            let probe = path.with_file_name(format!("{}.mode", uuid::Uuid::now_v7()));
-            let file = File::create(&probe).ok()?;
-            let mode = file.metadata().ok()?.permissions().mode() & 0o777;
-            drop(file);
-            let _ = fs::remove_file(&probe);
-            Some(mode)
-        });
-        if let Some(mode) = mode {
-            let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode));
-        }
-    }
-    #[cfg(not(unix))]
-    let _ = path;
 }
 
 /// Remove the entries of `dir` whose newest modification is older than
@@ -1436,7 +1369,7 @@ fn place(from: &Path, rel: &str, dest: &Path) -> Result<()> {
     // file: left as it is, every file a person put in their folder would
     // arrive readable by them alone, whatever their umask says. It is given
     // the mode any other file they make gets before it is linked.
-    ordinary(from);
+    platform::ordinary(from);
     match fs::hard_link(from, dest) {
         Ok(()) => {
             // The name in `tmp` was only the means; the bytes are at `dest`.
@@ -1456,16 +1389,6 @@ fn place(from: &Path, rel: &str, dest: &Path) -> Result<()> {
     }
     Ok(())
 }
-
-#[cfg(unix)]
-fn sync_dir(dir: &Path) {
-    if let Ok(dir) = File::open(dir) {
-        let _ = dir.sync_all();
-    }
-}
-
-#[cfg(not(unix))]
-fn sync_dir(_dir: &Path) {}
 
 /// What a write answers: the file as the disk now has it, so the time in it
 /// is exactly the one a later walk will see.
@@ -1588,26 +1511,20 @@ pub fn validate_rel(rel: &str) -> Result<String> {
 }
 
 /// What is wrong with one segment of a path, if anything.
-fn check_segment(segment: &str) -> std::result::Result<(), &'static str> {
+fn check_segment(segment: &str) -> std::result::Result<(), Cow<'static, str>> {
     if segment.is_empty() {
-        Err("it has an empty part (a leading, trailing or doubled /)")
+        Err("it has an empty part (a leading, trailing or doubled /)".into())
     } else if segment == "." || segment == ".." {
-        Err("it has a . or .. part")
+        Err("it has a . or .. part".into())
     } else if segment.contains(['\0', '\\']) {
-        Err("it has a NUL or a backslash")
+        Err("it has a NUL or a backslash".into())
     } else if segment.len() > MAX_NAME_LEN {
-        Err("a name in it is too long")
-    } else if cfg!(windows) && windows_unsafe(segment) {
-        Err("a name in it has a character or an ending Windows does not allow")
+        Err("a name in it is too long".into())
+    } else if let Some(what) = refuses_name(segment) {
+        Err(format!("a name in it has {what}").into())
     } else {
         Ok(())
     }
-}
-
-/// Characters Windows refuses in a name, and the trailing dots and spaces it
-/// quietly strips (so the name on disk would not be the one asked for).
-fn windows_unsafe(name: &str) -> bool {
-    name.contains(['<', '>', ':', '"', '|', '?', '*']) || name.ends_with(['.', ' '])
 }
 
 /// Check one file or folder name: not empty, not `.` or `..`, no `/`, `\`
@@ -1628,8 +1545,8 @@ pub fn validate_name(name: &str) -> Result<String> {
         Err(bad("it is too long"))
     } else if is_internal_name(name) {
         Err(bad("Jatayu keeps its own things under that name"))
-    } else if cfg!(windows) && windows_unsafe(name) {
-        Err(bad("it has a character or an ending Windows does not allow"))
+    } else if let Some(what) = refuses_name(name) {
+        Err(bad(&format!("it has {what}")))
     } else {
         Ok(name.to_string())
     }
@@ -1905,16 +1822,6 @@ mod tests {
         assert!(validate_name(".JATAYU").is_err());
         assert!(validate_name(&"x".repeat(MAX_NAME_LEN + 1)).is_err());
         assert!(validate_name(&"x".repeat(MAX_NAME_LEN)).is_ok());
-    }
-
-    #[test]
-    fn windows_refuses_what_it_would_quietly_change() {
-        for bad in ["a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b", "name.", "name "] {
-            assert!(windows_unsafe(bad), "{bad:?}");
-        }
-        for ok in ["a.jpg", "a b", ".hidden", "a-b_c (2).txt"] {
-            assert!(!windows_unsafe(ok), "{ok:?}");
-        }
     }
 
     #[test]

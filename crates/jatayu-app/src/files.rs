@@ -45,6 +45,19 @@ use tauri_plugin_opener::OpenerExt;
 use crate::remote::{Placement, Remote, Session};
 use crate::state::AppState;
 
+#[cfg(any(target_os = "linux", test))]
+mod content_type;
+// `guessed_to_run`: whether the system itself makes of a file's name and first
+// bytes something that runs.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(not(target_os = "linux"))]
+mod none;
+#[cfg(not(target_os = "linux"))]
+use none as platform;
+
 /// How much of a file goes in one piece of an upload, and comes down in one
 /// piece of a copy. Four megabytes: few enough round trips that a film is not
 /// a thousand of them, small enough that one is a fraction of a second on a
@@ -660,16 +673,7 @@ fn runs_by_content(name: &str, path: &Path) -> bool {
     if sniffs_as_program(head) {
         return true;
     }
-    #[cfg(target_os = "linux")]
-    {
-        let (kind, _) = gtk::gio::content_type_guess(Some(Path::new(name)), head);
-        if content_type_runs(&kind) {
-            return true;
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    let _ = name;
-    false
+    platform::guessed_to_run(name, head)
 }
 
 /// How much of a file is looked at to tell what it is.
@@ -724,55 +728,6 @@ fn is_windows_program(head: &[u8]) -> bool {
         Some(sig) => sig == b"PE\0\0",
         None => at >= head.len() && head[..0x40].contains(&0),
     }
-}
-
-/// Whether a content type (a MIME type, as the system names one) is something
-/// that runs or that a browser opens with scripts.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn content_type_runs(kind: &str) -> bool {
-    const KINDS: &[&str] = &[
-        "application/x-executable",
-        "application/x-pie-executable",
-        "application/x-sharedlib",
-        "application/x-shellscript",
-        "application/x-sh",
-        "application/x-csh",
-        "application/x-desktop",
-        "application/x-ms-dos-executable",
-        "application/x-msdos-program",
-        "application/x-dosexec",
-        "application/x-msdownload",
-        "application/vnd.microsoft.portable-executable",
-        "application/x-mach-binary",
-        "application/x-ms-shortcut",
-        "application/x-msi",
-        "application/x-java-archive",
-        "application/x-java-jnlp-file",
-        "application/x-apple-diskimage",
-        "application/x-iso9660-image",
-        "application/x-bat",
-        "application/x-php",
-        "application/javascript",
-        "application/x-javascript",
-        "text/javascript",
-        "text/html",
-        "application/xhtml+xml",
-        "image/svg+xml",
-        "image/svg+xml-compressed",
-        "message/rfc822-html",
-        "multipart/related",
-        "application/x-mimearchive",
-        "application/x-appimage",
-        "application/vnd.appimage",
-        "application/x-ms-ie-shortcut",
-        "application/x-mswinurl",
-    ];
-    let kind = kind.to_ascii_lowercase();
-    KINDS.contains(&kind.as_str())
-        || matches!(
-            kind.as_str(),
-            "text/x-python" | "text/x-python3" | "text/x-perl" | "text/x-ruby" | "text/x-lua"
-        )
 }
 
 // ---- saving copies --------------------------------------------------------------
@@ -894,9 +849,9 @@ fn export_name(name: &str) -> String {
     let clean: String = base
         .chars()
         .filter(|c| !c.is_control())
-        // Windows refuses these in a name; a copy of a file from somewhere
-        // that does not should still be savable there.
-        .map(|c| if cfg!(windows) && "<>:\"|?*".contains(c) { '_' } else { c })
+        // Windows refuses some characters in a name; a copy of a file from
+        // somewhere that does not should still be savable there.
+        .map(|c| if jatayu_os::file::refuses_character(c) { '_' } else { c })
         .collect();
     let clean = clean.trim();
     if matches!(clean, "" | "." | "..") { "file".to_string() } else { clean.to_string() }
@@ -1110,14 +1065,6 @@ mod tests {
             b"",
         ] {
             assert!(!sniffs_as_program(document), "{:?}", String::from_utf8_lossy(document));
-        }
-        for kind in
-            ["application/x-desktop", "text/html", "IMAGE/SVG+XML", "application/x-shellscript"]
-        {
-            assert!(content_type_runs(kind), "{kind}");
-        }
-        for kind in ["image/jpeg", "application/pdf", "text/plain", "application/zip"] {
-            assert!(!content_type_runs(kind), "{kind}");
         }
     }
 

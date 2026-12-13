@@ -119,7 +119,7 @@ const SUMMARY_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 // the same reason the assistant's line is: the window may be hidden, and what
 // this says has to keep up with the clock and with a calendar sync neither
 // of which the interface is necessarily awake to drive. See
-// `Tray::refresh`, `lib.rs`'s once-a-minute timer, and `events.rs`'s own
+// `Tray::refresh`, `desktop.rs`'s once-a-minute timer, and `events.rs`'s own
 // calls on a calendar change or a lock.
 
 /// The tray title's longest readable length, in characters. A meeting title
@@ -204,7 +204,7 @@ pub struct Tray {
     /// The "show the next meeting" preference -- off by default, like every
     /// `bool` field this struct's `#[derive(Default)]` gives a fresh value.
     /// Set by [`Tray::set_meeting_enabled`], the one caller, which is
-    /// `commands::set_tray_meeting`.
+    /// `commands::desktop::furniture::set_tray_meeting`.
     meeting_enabled: Mutex<bool>,
     /// The [`MeetingLine`] the menu currently up was built with, kept so
     /// [`on_menu_event`] can answer "open the calendar" or "join this call"
@@ -488,7 +488,7 @@ impl Tray {
         }
 
         // No `on_menu_event` or `on_tray_icon_event` here: they are the
-        // `Builder`'s, in `lib.rs`. Registering a menu handler on an icon
+        // `Builder`'s, in `desktop.rs`. Registering a menu handler on an icon
         // appends it to a process-wide list that nothing ever removes, so an
         // icon built a second time would leave every menu pick firing its
         // handler twice -- two journal entries from one click.
@@ -556,7 +556,7 @@ impl Tray {
     /// recording state were already in place.
     ///
     /// The one thing a tray already showing needs on a plain tick of the
-    /// clock, with no change of its own to report: see `lib.rs`'s
+    /// clock, with no change of its own to report: see `desktop.rs`'s
     /// once-a-minute timer, and `events.rs`'s calls on a calendar change or
     /// a lock.
     ///
@@ -608,7 +608,7 @@ impl Tray {
     /// Turn the "show the next meeting" preference on or off, and show the
     /// effect immediately rather than waiting for the next minute's tick or
     /// the next calendar change. The one caller is
-    /// `commands::set_tray_meeting`.
+    /// `commands::desktop::furniture::set_tray_meeting`.
     pub fn set_meeting_enabled(&self, app: &AppHandle, on: bool) -> CommandResult<bool> {
         *self.meeting_enabled.lock().unwrap() = on;
         self.refresh(app)
@@ -680,7 +680,7 @@ fn build(
 ///
 /// All three, in that order, because "the window is not in front of me" has
 /// three different causes and only doing one of them fixes one of them. Also
-/// what a second launch does -- see the single-instance plugin in `lib.rs`.
+/// what a second launch does -- see the single-instance plugin in `desktop.rs`.
 pub fn raise_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
         return;

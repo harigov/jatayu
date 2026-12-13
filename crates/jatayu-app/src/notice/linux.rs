@@ -20,7 +20,7 @@ pub(super) enum Cmd {
         summary: String,
         body: String,
         actions: Vec<(String, String)>,
-        /// Critical, with a sound: see [`super::Alert`].
+        /// Critical, with a sound: see [`super::freedesktop::Alert`].
         alert: bool,
         /// Told whether the desktop took it, by whoever wants to know.
         done: Option<oneshot::Sender<bool>>,
@@ -95,7 +95,7 @@ async fn run(app: AppHandle, mut rx: mpsc::UnboundedReceiver<Cmd>) {
             return;
         }
     };
-    let entry = super::desktop_entry_name(
+    let entry = super::freedesktop::desktop_entry_name(
         std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok().as_deref(),
         app.package_info().crate_name,
     );
@@ -135,14 +135,16 @@ async fn serve(
     // read it, since a stray `&amp;` is the milder mistake.
     let capabilities: zbus::Result<Vec<String>> = proxy.call("GetCapabilities", &()).await;
     let markup = capabilities.map_or(true, |caps| caps.iter().any(|c| c == "body-markup"));
-    let shown = |text: &str| if markup { super::escape_markup(text) } else { text.to_string() };
+    let shown = |text: &str| {
+        if markup { super::freedesktop::escape_markup(text) } else { text.to_string() }
+    };
 
     while let Some(wake) = wakes.next().await {
         match wake {
             Wake::Cmd(Cmd::Show { key, summary, body, actions, alert, done }) => {
                 let replaces = ids.by_key.get(&key).copied().unwrap_or(0);
-                let flat = super::flatten_actions(&actions);
-                let alert = super::Alert::new(alert);
+                let flat = super::freedesktop::flatten_actions(&actions);
+                let alert = super::freedesktop::Alert::new(alert);
                 let mut hints: HashMap<&str, Value<'_>> = HashMap::from([
                     ("desktop-entry", Value::from(entry.as_str())),
                     ("urgency", Value::U8(alert.urgency)),
@@ -208,7 +210,13 @@ async fn connect() -> zbus::Result<zbus::Proxy<'static>> {
 }
 
 /// [`super::show`] with no buttons, answering whether the desktop took it.
-pub(super) async fn deliver(app: &AppHandle, key: &str, summary: &str, body: &str) -> bool {
+pub(super) async fn deliver(
+    app: &AppHandle,
+    key: &str,
+    summary: &str,
+    body: &str,
+    _url: Option<&str>,
+) -> bool {
     let (done, answer) = tokio::sync::oneshot::channel();
     send(
         app,

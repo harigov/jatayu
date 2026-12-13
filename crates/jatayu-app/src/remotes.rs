@@ -157,10 +157,8 @@ pub fn forget(id: &str) -> CommandResult<()> {
             forget_admin_token(connection);
         }
     }
-    // What the person chose about a copy of this connection's files is about
-    // the connection; the files themselves are theirs and stay.
-    #[cfg(desktop)]
-    crate::mirror::settings::forget(id);
+    // Whatever else this shell keeps about the connection goes with it.
+    crate::remote::forget_connection(id);
     Ok(())
 }
 

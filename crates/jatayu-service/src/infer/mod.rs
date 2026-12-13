@@ -75,10 +75,19 @@ mod lane;
 #[cfg(unix)]
 mod spawn;
 
+// Where workers exist (Unix sockets) the pool is `client`'s; elsewhere it is a
+// stand-in that refuses everything, and `enable` refuses first, so none of it
+// is reached. `enable_pool` turns the pool on, or says it cannot.
 #[cfg(unix)]
-pub use client::{Pool, Stream};
+mod unix;
+#[cfg(unix)]
+use unix as platform;
 #[cfg(not(unix))]
-pub use stub::{Pool, Stream};
+mod none;
+#[cfg(not(unix))]
+use none as platform;
+
+pub use platform::{Pool, Stream};
 
 pub use parse::enable_parse;
 pub use status::Status;
@@ -124,16 +133,6 @@ impl Kind {
 
     pub fn parse(name: &str) -> Option<Kind> {
         Kind::ALL.into_iter().find(|k| k.as_str() == name.trim())
-    }
-
-    #[cfg_attr(not(unix), allow(dead_code))]
-    pub(crate) fn index(self) -> usize {
-        match self {
-            Kind::Llama => 0,
-            Kind::Onnx => 1,
-            Kind::Voice => 2,
-            Kind::Parse => 3,
-        }
     }
 }
 
@@ -278,17 +277,7 @@ pub fn enable(config: Config) -> Result<(), InferError> {
     if !jatayu_core::host::is_multi_user() {
         return Err(InferError::NotMultiUser);
     }
-    enable_pool(config)
-}
-
-#[cfg(unix)]
-fn enable_pool(config: Config) -> Result<(), InferError> {
-    POOL.set(Pool::new(config)).map_err(|_| InferError::AlreadyEnabled)
-}
-
-#[cfg(not(unix))]
-fn enable_pool(_config: Config) -> Result<(), InferError> {
-    Err(InferError::Unsupported)
+    platform::enable_pool(config)
 }
 
 /// The workers, if the engines are to run in them; `None` everywhere else, and
@@ -305,14 +294,6 @@ pub fn workers_started() -> usize {
 }
 
 static STARTED: AtomicUsize = AtomicUsize::new(0);
-
-#[cfg_attr(not(unix), allow(dead_code))]
-pub(crate) fn note_started(kind: Kind) {
-    if kind == Kind::Parse {
-        return;
-    }
-    STARTED.fetch_add(1, Ordering::Relaxed);
-}
 
 /// A worker's answer to a request: the header's `ok` value, and the payload.
 #[derive(Debug, Clone, PartialEq)]
@@ -358,59 +339,6 @@ pub struct LaneHealth {
     pub paused_for_secs: Option<u64>,
 }
 
-#[cfg(not(unix))]
-mod stub {
-    //! Platforms without Unix sockets: nothing starts a worker, and
-    //! [`super::enable`] refuses, so none of this is reached.
-    use super::*;
-
-    pub struct Pool(());
-
-    pub struct Stream(());
-
-    fn nothing() -> CommandError {
-        CommandError::new(codes::UNSUPPORTED, InferError::Unsupported.to_string())
-    }
-
-    impl Pool {
-        pub fn call(&self, _kind: Kind, _req: &Req, _payload: &[u8]) -> CommandResult<Reply> {
-            Err(nothing())
-        }
-        pub fn call_within(
-            &self,
-            _kind: Kind,
-            _req: &Req,
-            _payload: &[u8],
-            _within: Duration,
-        ) -> CommandResult<Reply> {
-            Err(nothing())
-        }
-        pub fn notify(&self, _kind: Kind, _req: &Req) {}
-        pub fn open_stream(&self, _kind: Kind, _req: &Req) -> CommandResult<Stream> {
-            Err(nothing())
-        }
-        pub fn status(&self) -> std::sync::Arc<Status> {
-            std::sync::Arc::new(Status::default())
-        }
-        pub fn health(&self) -> Vec<LaneHealth> {
-            Vec::new()
-        }
-        pub fn restart(&self, _kind: Kind) {}
-        pub fn running(&self, _kind: Kind) -> bool {
-            false
-        }
-    }
-
-    impl Stream {
-        pub fn session(&self) -> u64 {
-            0
-        }
-        pub fn call(&self, _req: &Req, _payload: &[u8]) -> CommandResult<Reply> {
-            Err(nothing())
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,16 +353,6 @@ mod tests {
         assert_eq!(workers_started(), 0, "nothing was started, or even looked for");
     }
 
-    /// The parse lane is not an engine: it runs on personal installations
-    /// too, so starting its worker is not counted against the rule that
-    /// engines never start there (other tests in the process start one).
-    #[test]
-    fn the_parse_lane_is_not_counted_among_the_engines() {
-        let before = workers_started();
-        note_started(Kind::Parse);
-        assert_eq!(workers_started(), before);
-    }
-
     #[test]
     fn kinds_have_names_that_parse_back() {
         for kind in Kind::ALL {
@@ -442,8 +360,6 @@ mod tests {
         }
         assert_eq!(Kind::parse(" onnx "), Some(Kind::Onnx));
         assert_eq!(Kind::parse("gpu"), None);
-        let indices: Vec<usize> = Kind::ALL.iter().map(|k| k.index()).collect();
-        assert_eq!(indices, vec![0, 1, 2, 3]);
         assert_eq!(Kind::parse("parse"), Some(Kind::Parse));
     }
 

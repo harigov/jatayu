@@ -13,9 +13,11 @@ mod backups;
 mod format;
 mod mcp_pipe;
 mod pair;
+mod people;
 mod serve;
 #[cfg(unix)]
 mod serve_multi;
+mod signals;
 #[cfg(unix)]
 mod users;
 mod verbs;
@@ -25,7 +27,6 @@ use clap::Parser;
 
 /// What the server starts its engine process with, as the first argument.
 /// Not a clap command on purpose; see the check in [`main`].
-#[cfg(unix)]
 const INFER_WORKER_ARG: &str = "__infer";
 
 fn main() -> std::process::ExitCode {
@@ -36,14 +37,12 @@ fn main() -> std::process::ExitCode {
     // it is not a command -- `--help` does not list it, and nothing a person
     // types reaches it -- and it must run with none of the server's own
     // setup. Any other first argument leaves this check unchanged.
-    #[cfg(unix)]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new(INFER_WORKER_ARG)) {
         return jatayu_service::infer::worker::main();
     }
     // Documents are read in a worker of their own (this program again, as
     // `__infer`) so that a file that breaks a parser breaks that and not the
     // process holding the vault's key. Starts nothing until a document is read.
-    #[cfg(unix)]
     jatayu_service::infer::enable_parse();
     let cli = Cli::parse();
     match app::run(cli) {

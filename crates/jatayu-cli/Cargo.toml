@@ -21,6 +21,7 @@ path = "src/main.rs"
 decisions = ["jatayu-service/decisions"]
 
 [dependencies]
+jatayu-os.workspace = true
 jatayu-core.workspace = true
 jatayu-vault.workspace = true
 jatayu-service.workspace = true

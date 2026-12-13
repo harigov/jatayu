@@ -28,22 +28,42 @@
 //! [`Session::open_copy`]), since a path on this computer means nothing on
 //! that one.
 
-#[cfg(desktop)]
-use jatayu_core::files::{FileEntry, FileOrigin};
-#[cfg(desktop)]
-use jatayu_core::id::FileId;
-#[cfg(desktop)]
-use jatayu_server::client::AdminClient;
 use jatayu_server::client::{Connection, RemoteClient, ServerEvent};
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::events::EventSink;
 use jatayu_service::{Ctx, Service};
-#[cfg(desktop)]
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-mod cache;
+// What differs between the desktop shell and the phone's, picked once.
+//
+// Each shell's file supplies, with these names and signatures:
+//
+// * `Held`, what a connection keeps that only this shell uses, and its
+//   `ended`, what that needs once the connection is over;
+// * `lend_desk`, what the device lends the computer it connects to when the
+//   connection is made: a desktop's desk, panel, typist and presence, which a
+//   phone has none of;
+// * `on_change` and `on_unlocked`, what a change heard on the stream and the
+//   vault unlocking mean for the copy of the server's files;
+// * `forget_connection`, what else this shell keeps about a connection that
+//   goes with it.
+//
+// The desktop's file also holds the parts of a [`Session`] and a [`Remote`]
+// only it has use for: administering the server, the owner's voice, and files
+// that cross between this computer and that one.
+#[cfg(desktop)]
+mod desktop;
+#[cfg(desktop)]
+use desktop as shell;
+#[cfg(desktop)]
+pub(crate) use desktop::{Placement, call_blocking};
+#[cfg(mobile)]
+mod mobile;
+#[cfg(mobile)]
+use mobile as shell;
+
+pub(crate) use shell::forget_connection;
 
 /// What this window is looking at.
 pub enum Session {
@@ -51,18 +71,6 @@ pub enum Session {
     Local(Arc<Service>),
     /// A vault on another machine.
     Remote(Arc<Remote>),
-}
-
-/// Where a file being added should go, as the interface asked. All of it
-/// optional: the service has a folder and a sealing rule for every origin, and
-/// these only say otherwise.
-#[cfg(desktop)]
-#[derive(Debug, Clone, Default)]
-pub struct Placement {
-    /// Relative to the files folder; `None` is the top.
-    pub dir: Option<String>,
-    pub origin: Option<FileOrigin>,
-    pub encrypted: Option<bool>,
 }
 
 /// A connection, and the task watching it.
@@ -74,12 +82,8 @@ pub struct Remote {
     /// last said -- `false` until it says otherwise, so a gate that asks
     /// before the first word fails closed. See [`Remote::unlocked`].
     unlocked: std::sync::atomic::AtomicBool,
-    /// The administrator's client for this connection's server, built from the
-    /// token this device holds the first time it is asked for and dropped with
-    /// the connection (or when the token is forgotten). The token itself stays
-    /// in the keychain; the page never has it. See [`Remote::admin`].
-    #[cfg(desktop)]
-    admin: std::sync::Mutex<Option<Arc<AdminClient>>>,
+    /// What only this shell keeps for a connection. See `shell`.
+    shell: shell::Held,
 }
 
 impl Drop for Remote {
@@ -88,6 +92,7 @@ impl Drop for Remote {
         self.client.clear_cache();
         // The connection is over: so are the copies of its files made to open.
         copies::wipe(&self.client.connection().id);
+        self.shell.ended();
     }
 }
 
@@ -181,26 +186,15 @@ impl Remote {
             client: client.clone(),
             stop,
             unlocked: std::sync::atomic::AtomicBool::new(false),
-            #[cfg(desktop)]
-            admin: std::sync::Mutex::new(None),
+            shell: Default::default(),
         });
         // The device's id is what the server prefixes this shell's windows'
         // origins with.
         let me = client.connection().id.clone();
         let weak = Arc::downgrade(&remote);
 
-        #[cfg(desktop)]
-        {
-            let offer = desk_offer(app);
-            let client = client.clone();
-            // In the runtime, because starting the link spawns on it.
-            tauri::async_runtime::spawn(async move {
-                // Detached: the link ends when `desk_stop` turns true, with the session.
-                drop(client.start_desk_link(offer, desk_stop));
-            });
-        }
-        #[cfg(mobile)]
-        let _ = (app, desk_stop);
+        // What this device lends the computer it connects to, if anything.
+        shell::lend_desk(app, &client, desk_stop);
 
         tauri::async_runtime::spawn(async move {
             let mut failures = 0u32;
@@ -222,8 +216,7 @@ impl Remote {
                         change.origin = localize_origin(&me, change.origin.take());
                         // A file changed by anybody but the mirror asks it
                         // for a pass. See `mirror::on_change`.
-                        #[cfg(desktop)]
-                        crate::mirror::on_change(&me, &change);
+                        shell::on_change(&me, &change);
                         sink_for_stream.changed(change)
                     }
                     ServerEvent::LockState { locked } => {
@@ -231,9 +224,8 @@ impl Remote {
                             remote.set_unlocked(!locked);
                         }
                         // A mirror waiting on the lock can go now.
-                        #[cfg(desktop)]
                         if !locked {
-                            crate::mirror::on_unlocked(&me);
+                            shell::on_unlocked(&me);
                         }
                         if locked {
                             // Every cached byte belongs to a vault that is no
@@ -503,26 +495,6 @@ fn restarted_title(name: &str) -> String {
     }
 }
 
-/// This desktop's desk, panel, typist and presence, as lent to the computer
-/// holding the vault.
-///
-/// The typist is a getter because it is the talk key's session's, which comes
-/// and goes -- and is only ever offered to a conversation the talk key or the
-/// wake word began (`crate::talk::current_typist` answers `None` otherwise).
-#[cfg(desktop)]
-fn desk_offer(app: &tauri::AppHandle) -> jatayu_server::client::DeskOffer {
-    use jatayu_service::agent::Typist;
-    let for_typist = app.clone();
-    let typist: Arc<dyn Fn() -> Option<Arc<dyn Typist>> + Send + Sync> =
-        Arc::new(move || crate::talk::current_typist(&for_typist));
-    jatayu_server::client::DeskOffer {
-        desk: Arc::new(crate::desk::AppDesk::new(app.clone())),
-        asker: Some(Arc::new(crate::askcard::PanelAsker::new(app.clone()))),
-        typist: Some(typist),
-        presence: Some(Arc::new(crate::presence::DeskPresence::new(app))),
-    }
-}
-
 impl Remote {
     /// Whether the vault at the other end is unlocked, as last heard.
     pub fn unlocked(&self) -> bool {
@@ -532,45 +504,6 @@ impl Remote {
     /// Record what the other end said about its lock.
     pub fn set_unlocked(&self, unlocked: bool) {
         self.unlocked.store(unlocked, std::sync::atomic::Ordering::Release);
-    }
-}
-
-#[cfg(desktop)]
-impl Remote {
-    /// The administrator's client for this connection's server, from the token
-    /// this device holds for it.
-    ///
-    /// Built once and kept; the token is read from the keychain off the async
-    /// runtime, because that is a blocking call and on Linux a D-Bus round trip.
-    /// A device with no token answers `unauthorized`, which the Server page reads
-    /// as "paste one".
-    pub async fn admin(&self) -> CommandResult<Arc<AdminClient>> {
-        if let Some(client) = self.admin.lock().unwrap().clone() {
-            return Ok(client);
-        }
-        let connection = self.client.connection().clone();
-        let token =
-            jatayu_service::blocking(move || Ok(crate::remotes::admin_token(&connection))).await?;
-        let Some(token) = token else {
-            return Err(CommandError::new(
-                "unauthorized",
-                "this device holds no administrator's token for this server",
-            ));
-        };
-        let client = Arc::new(self.client.admin(token));
-        *self.admin.lock().unwrap() = Some(client.clone());
-        Ok(client)
-    }
-
-    /// Keep `client`, which has just been shown to work, as this connection's
-    /// administrator's client.
-    pub fn set_admin(&self, client: Arc<AdminClient>) {
-        *self.admin.lock().unwrap() = Some(client);
-    }
-
-    /// Drop the administrator's client: its token was forgotten.
-    pub fn clear_admin(&self) {
-        *self.admin.lock().unwrap() = None;
     }
 }
 
@@ -636,62 +569,6 @@ impl Session {
             },
             Session::Remote(remote) => remote.client.voice_open_with(conversation, open).await,
         }
-    }
-
-    /// The owner's recorded voice, wherever the vault is, for this computer's
-    /// microphone filter. Biometric: asked of the owner's own vault only.
-    #[cfg(desktop)]
-    pub async fn owner_voice(
-        &self,
-    ) -> CommandResult<Option<jatayu_service::speech::owner::OwnerVoice>> {
-        match self {
-            Session::Local(service) => service.owner_voice().await,
-            Session::Remote(remote) => {
-                let value =
-                    remote.client.call(&Ctx::local(), "owner_voice", serde_json::json!({})).await?;
-                serde_json::from_value(value).map_err(|e| {
-                    CommandError::new("internal", format!("the owner's voice did not read: {e}"))
-                })
-            }
-        }
-    }
-
-    /// Add files from this computer, wherever the vault is. In this process the
-    /// service copies them from where they are, as it always did; on another
-    /// computer each is read here and uploaded, resuming after a dropped
-    /// connection. Either way one entry per path, in order.
-    #[cfg(desktop)]
-    pub async fn import_paths(
-        &self,
-        ctx: Ctx,
-        paths: &[PathBuf],
-        placement: &Placement,
-    ) -> CommandResult<Vec<FileEntry>> {
-        crate::files::import_paths_via(self, ctx, paths, placement).await
-    }
-
-    /// Save a copy of file `id` in `dest_dir`, wherever the vault is, under
-    /// its own name or a free one beside it (never over anything), and answer
-    /// where it went. `name_hint` is what the caller knows it is called;
-    /// empty to have it looked up.
-    #[cfg(desktop)]
-    pub async fn download_file(
-        &self,
-        ctx: Ctx,
-        id: FileId,
-        dest_dir: &Path,
-        name_hint: &str,
-    ) -> CommandResult<PathBuf> {
-        crate::files::download_file(self, &ctx, id, dest_dir, name_hint).await
-    }
-
-    /// A path on this computer for file `id` to be opened from: the vault's
-    /// own copy in this process; for another computer's, a download into a
-    /// private cache folder that is emptied when the vault locks, the
-    /// connection ends, the app quits, and an hour after it was made.
-    #[cfg(desktop)]
-    pub async fn open_copy(&self, ctx: Ctx, id: FileId) -> CommandResult<PathBuf> {
-        crate::files::open_copy(self, &ctx, id).await
     }
 
     /// Run a command, wherever the vault is.
@@ -796,7 +673,7 @@ pub(crate) mod copies {
 
     /// The user's cache directory, by the platform's convention.
     fn cache_dir() -> PathBuf {
-        super::cache::dir().unwrap_or_else(std::env::temp_dir)
+        jatayu_os::file::user_cache().unwrap_or_else(std::env::temp_dir)
     }
 
     /// Where every connection's copies live.
@@ -854,37 +731,6 @@ pub(crate) mod copies {
             }
         }
     }
-}
-
-/// Run a command from code that is not `async` -- a menu rebuild, a recount on
-/// a blocking thread -- and wait for it, at most `wait`; `None` for a failure
-/// or a vault that did not answer in time.
-///
-/// On a thread of its own, so it is never the async runtime blocking on
-/// itself, which is what calling `block_on` from one of its workers is. The
-/// tray and the badge ask this way: they are drawn by threads that cannot
-/// `await`, and what they ask is the same wherever the vault is.
-#[cfg(desktop)]
-pub(crate) fn call_blocking(
-    session: Session,
-    name: &'static str,
-    args: serde_json::Value,
-    wait: Duration,
-) -> Option<serde_json::Value> {
-    std::thread::scope(|scope| {
-        scope
-            .spawn(move || {
-                tauri::async_runtime::block_on(async move {
-                    tokio::time::timeout(wait, session.call(Ctx::local(), name, args))
-                        .await
-                        .ok()
-                        .and_then(Result::ok)
-                })
-            })
-            .join()
-            .ok()
-            .flatten()
-    })
 }
 
 /// Reconnect to a server this copy has paired with before.
@@ -1017,7 +863,7 @@ mod tests {
         unsafe {
             std::env::set_var("XDG_CACHE_HOME", cache.path());
         }
-        let id = FileId::new();
+        let id = jatayu_core::id::FileId::new();
         let a = copies::fresh_dir("conn-a", id).unwrap();
         let b = copies::fresh_dir("../conn-b", id).unwrap();
         assert!(a.starts_with(cache.path()) && b.starts_with(cache.path()));

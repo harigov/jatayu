@@ -27,16 +27,20 @@ use std::path::{Path, PathBuf};
 /// is caught as surely as one in a file that was never allowed.
 const ALLOWED: &[(&str, usize)] = &[
     // The vault lifecycle: opening it at startup, `create_vault`,
-    // `open_vault`, `set_opens_itself` and the keychain, the three listeners
-    // over the local vault (`share_start`, `mcp_start`, `web_start`,
-    // `mcp_set_destructive`), `ready_to_close`, and `JATAYU_FORCE_REMOTE`'s
-    // second service. Every one of them is about the vault this process
-    // holds, and refuses or does nothing when the window looks elsewhere.
-    ("commands.rs", 12),
+    // `open_vault`, `set_opens_itself` and the keychain, and
+    // `JATAYU_FORCE_REMOTE`'s second service. Every one of them is about the
+    // vault this process holds, and refuses or does nothing when the window
+    // looks elsewhere.
+    ("commands/desktop/vault.rs", 7),
+    // The three listeners over the local vault (`share_start`, `mcp_start`,
+    // `web_start`, `mcp_set_destructive`), for the same reason.
+    ("commands/desktop/serving.rs", 4),
+    // `ready_to_close`, which locks the vault in this process on the way out.
+    ("commands/desktop/furniture.rs", 1),
     // The scheduler, jobs, supervisor and chat links, started once for the
     // life of the process over the local service -- they run where the vault
     // is, and for a vault on another computer that is the server.
-    ("lib.rs", 1),
+    ("desktop.rs", 1),
     // What this device hears and speaks with: a setting of the device's, kept
     // by the service for whichever vault is opened here next, so told to it
     // even while the window looks at another computer's.

@@ -213,10 +213,7 @@ struct Stamp {
 
 fn stamp_of(path: &Path, generation: u64) -> std::io::Result<Stamp> {
     let meta = std::fs::metadata(path)?;
-    #[cfg(unix)]
-    let inode = std::os::unix::fs::MetadataExt::ino(&meta);
-    #[cfg(not(unix))]
-    let inode = 0;
+    let inode = jatayu_os::file::identity(&meta);
     Ok(Stamp { generation, len: meta.len(), modified: meta.modified().ok(), inode })
 }
 

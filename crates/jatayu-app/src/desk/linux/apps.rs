@@ -122,7 +122,7 @@ fn launch_context() -> gio::AppLaunchContext {
         .and_then(|display| display.app_launch_context())
         .map(|context| context.upcast::<gio::AppLaunchContext>())
         .unwrap_or_default();
-    for change in environment::changes(environment::current()) {
+    for change in environment::changes(super::current()) {
         match change {
             Change::Unset(name) => context.unsetenv(name),
             Change::Set(name, value) => context.setenv(name, value),

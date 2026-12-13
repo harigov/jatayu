@@ -5,7 +5,7 @@
 //! own [`EventSink`] when it is: a broadcaster fanning writes out to paired
 //! devices, a stream telling an open MCP session the vault just unlocked.
 //! Neither module knows the other exists, on purpose, so this is the one
-//! place that reconciles them: a caller in `commands.rs` asks each lifecycle
+//! place that reconciles them: a caller in `commands/desktop/serving.rs` asks each lifecycle
 //! for its current sink and hands the answers here, rather than the two
 //! lifecycles reaching into each other's state.
 

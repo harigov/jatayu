@@ -28,7 +28,8 @@
 import { api, isWeb } from './api'
 import { app, errorMessage, quietly } from './state.svelte'
 import { VaultError, type ApplePushKey, type PushPhone } from './types'
-import { deviceLabel, keyBytes } from './push-keys'
+import { deviceLabel, isIOS } from './platform'
+import { keyBytes } from './push-keys'
 
 /** Whether this page can hold a service worker and a push subscription. */
 function browserCanPush(): boolean {
@@ -39,15 +40,6 @@ function browserCanPush(): boolean {
     'serviceWorker' in navigator &&
     'PushManager' in window &&
     'Notification' in window
-  )
-}
-
-/** An iPhone, an iPad, or an iPad that says it is a Mac. */
-function isAppleMobile(): boolean {
-  if (typeof navigator === 'undefined') return false
-  return (
-    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   )
 }
 
@@ -79,7 +71,7 @@ class PushStore {
   readonly supported = browserCanPush()
   /** An iPhone or iPad not opened from the Home Screen: pushes only work
    *  there, so the panel says how to add it. */
-  readonly needsHomeScreen = isWeb && isAppleMobile() && !standalone()
+  readonly needsHomeScreen = isWeb && isIOS() && !standalone()
   /** The browser's own answer: 'default' until asked. */
   permission = $state<NotificationPermission>(
     typeof Notification === 'undefined' ? 'denied' : Notification.permission,
