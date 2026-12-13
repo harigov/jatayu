@@ -14,7 +14,9 @@
 //! cannot be written -- leaves the app open and as it was.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 
 use super::manifest::Kind;
 
@@ -87,6 +89,9 @@ fn bundle_of(program: &Path) -> Result<PathBuf, String> {
 /// Do what can be done while the app runs, and say what is left. Blocking,
 /// and for a package as long as the person takes over the password.
 pub fn now(kind: Kind, file: &Path, place: &Path) -> Result<Finish, String> {
+    // Windows' installers find the old copy themselves.
+    #[cfg(windows)]
+    let _ = place;
     match kind {
         #[cfg(target_os = "linux")]
         Kind::Deb | Kind::Rpm => package(kind, file)?,
