@@ -143,7 +143,7 @@ impl AppState {
     ///
     /// Closing the window hides it whenever the tray is up, since Quit is
     /// there. This is what still hides it with only the hotkey to come back
-    /// by -- see the close handler in `lib.rs`: with work like this to do, a
+    /// by -- see the close handler in `desktop.rs`: with work like this to do, a
     /// process with no Quit to hand is better than one that stops serving.
     pub fn stays_resident(&self) -> bool {
         if self.shell.sharing.is_running()

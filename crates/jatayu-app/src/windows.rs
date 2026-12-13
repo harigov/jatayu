@@ -22,8 +22,8 @@
 //! they do on a vault in this process. What does not carry over is the
 //! windows themselves: whenever this shell starts looking at a different
 //! vault -- connecting, disconnecting, opening, creating -- every app window
-//! is closed first, after saving (`commands::desktop::close_app_windows`), so none is
-//! left drawing the old vault's stores.
+//! is closed first, after saving (`commands::desktop::close_app_windows`), so
+//! none is left drawing the old vault's stores.
 //!
 //! What stays the main window's alone: the tray, the badge, notifications,
 //! the palette's hotkey, meeting offers, Settings. Each is one thing per
@@ -37,7 +37,7 @@
 //!
 //! Closing one of these closes it, never the application: it saves first,
 //! through the same handshake as the main window's, and nothing is locked
-//! or hidden. Closing the main window hides it when it can (see `lib.rs`'s
+//! or hidden. Closing the main window hides it when it can (see `desktop.rs`'s
 //! close handler: with the tray up, or with work to do and the hotkey to
 //! come back by), and these stay. When the application quits instead --
 //! from the tray, or because closing the main window had to -- these close

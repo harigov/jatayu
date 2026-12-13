@@ -32,7 +32,7 @@ pub async fn find_servers() -> CommandResult<Vec<jatayu_server::discovery::Found
 // shell to make a request (`admin_call`) and the shell adds the token. The page
 // cannot name a path -- `AdminOp` is a closed set of requests, each of a fixed
 // method and route -- so there is one place that decides what the page may ask,
-// and one place (`guard::confirm_admin`) that asks the person about the ones that
+// and one place (`guard::desktop::confirm_admin`) that asks the person about the ones that
 // matter. Nothing here reaches a vault: these are the server's own routes, and
 // they see names, sizes, dates and devices.
 

@@ -1,7 +1,7 @@
 // The window's own minimise, maximise and close buttons.
 //
 // On Linux and Windows the window has no title bar of its own: the shell
-// builds it undecorated (`lib.rs`), because the system's bar was a strip of
+// builds it undecorated (`frame.rs`), because the system's bar was a strip of
 // nothing above the strip the app already draws -- a title, and three
 // buttons that fit in the bar beside the search field. So the app draws
 // those three itself, at the right end of `TopBar`, and on the screens with
@@ -84,7 +84,7 @@ class WindowControls {
    * Ask to close, exactly as the system's own button would. The shell
    * decides from there -- it may hide to the tray instead, and otherwise
    * it holds the window for the interface to save first; see the
-   * `CloseRequested` handler in `lib.rs`.
+   * `CloseRequested` handler in `desktop.rs`.
    */
   close() {
     void this.#current()?.then((w) => w.close())

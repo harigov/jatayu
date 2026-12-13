@@ -15,7 +15,7 @@
 //! the icon whether or not a webview is awake to count it. The same three
 //! things keep it current as keep that line current: a change the service
 //! announces (`events::WindowSink::changed`), a lock or an unlock
-//! (`events::WindowSink::lock_state`), and `lib.rs`'s once-a-minute timer --
+//! (`events::WindowSink::lock_state`), and `desktop.rs`'s once-a-minute timer --
 //! which is also what notices "due today" rolling over at midnight, and mail
 //! a background sync wrote without announcing it.
 //!
