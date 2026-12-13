@@ -228,7 +228,6 @@ mod tests {
         assert!(!session_bus_present(None, None, present));
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_program_is_on_the_path_when_an_executable_file_is() {
         use std::os::unix::fs::PermissionsExt;
