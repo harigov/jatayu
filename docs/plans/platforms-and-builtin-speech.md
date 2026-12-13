@@ -36,27 +36,42 @@ Each feature that differs by system has a module per system and picks one,
 once (`use linux as platform;`), with a `none` that says it is not there. The
 feature's own file has no `target_os` beyond that pick.
 
+What more than one crate asks of the system is in `jatayu-os` (`file`,
+`process`, `machine`), and nothing else sets a mode, a process group or a
+creation flag.
+
 | Area | Modules |
 |---|---|
+| File modes, child processes, memory | `jatayu-os`: `file/{unix,windows}.rs`, `process/{unix,windows}.rs` |
+| The app's shell | `desktop.rs`, `mobile.rs`; `{commands,guard,state,events,remote,voice}/{desktop,mobile}`; `desktop/os/{linux,macos,other}.rs` |
+| Window frames, log, this device's name | `frame/`, `logging/`, `device_name/` |
 | Desk actions | `desk/{linux,macos,none}` |
-| Notifications | `notice/{linux,plugin}.rs` |
+| Notifications | `notice/{linux,plugin,phone}.rs`, `notice/freedesktop.rs` |
 | Badge | `badge/{macos,windows,linux,none}.rs` |
 | Hotkeys | `hotkey/{linux,macos,other}.rs` |
-| Panel | `panel/{linux,none}.rs`, `panel/window/{linux,macos,windows,none}.rs` |
+| Panel | `panel/{linux,none}.rs`, `panel/window/{linux,macos,windows,none}.rs`, `overlay/{macos,other}.rs` |
 | Writing help, voice typing | `writing/{linux,macos,windows,none}.rs`, `voicetyping/` |
-| Screen time | `screentime/{linux,none}.rs` |
+| Updates | `updates/install/{linux,macos,windows,none}.rs` |
+| The microphone in use | `micwatch/{linux,macos,none}.rs` |
+| What a file is before it is opened | `files/{linux,other}.rs` |
+| Screen time | `screentime/{linux,none}.rs`; `jatayu-focus`: `linux/{gnome,kde,wlroots,x11}.rs`, `macos.rs`, `windows.rs`, `none.rs` |
 | Saved device tokens | `remotes/{keyring,file}.rs` |
+| Local sockets | `jatayu-server`: `socket/`, `control/`, `web/tailscale/`, each `{unix,none}.rs` |
 | Finding servers | `jatayu-server/src/discovery/{mdns,none}.rs` |
+| People on one server, pairing, being asked to stop | `jatayu-cli`: `people/`, `pair/`, `signals/` |
+| Engine workers | `jatayu-service`: `infer/{unix,none}.rs`, `infer/{parse,worker}/{unix,none}.rs` |
+| The assistant's browser | `browser/launch/{unix,none}.rs`, `browser/launch/unix/{macos,path}.rs` |
 | Audio session | `audio/platform/{ios,none}.rs` |
 | The phone's window | `mobile/{android,ios}.rs` |
 | This device's own speech | `device_speech/{apple,android,none}.rs` |
 | What a phone calls itself and says | `phone/platform/{android,ios}.rs` |
-| The app lock's prompt | `jatayu-phone`: `ios/Sources/AppLock.swift`, `android/.../AppLock.kt` |
+| The phone's plugin | `jatayu-phone`: `native/{android,ios,none}.rs`; the prompts are in `ios/Sources/` and `android/` |
 
-What stays: Cargo's target tables, one `#[cfg] mod` per platform module,
-`cfg(desktop)`/`cfg(mobile)` on whole features, `cfg(unix)` on the inference
-worker (Windows runs models in the service's own process), and
-`cfg(any(os, test))` on helpers tested everywhere.
+What stays: Cargo's target tables, one `#[cfg] mod` and one `use` per
+platform module, `cfg(desktop)` on a module only the desktop has,
+`cfg(any(os, test))` on a module tested everywhere, and a `cfg` on a single
+line of somebody else's API that exists only there (`jatayu-mail`'s TCP
+timeout, the Postgres driver's socket address).
 
 ## 3. Built-in speech
 

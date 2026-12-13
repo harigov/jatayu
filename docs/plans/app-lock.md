@@ -107,7 +107,7 @@ view given out: the page keeps the newest and drops one that arrives late.
 
 A Mac and a Windows PC have the same thing to offer (Touch ID, Windows Hello).
 `applock` is the place for it: a module for each beside the phone's, and the
-commands registered in `lib.rs`.
+commands registered in `desktop.rs`.
 
 ## What it does not do
 

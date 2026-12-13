@@ -177,11 +177,41 @@ feature/
   windows.rs
 ```
 
-`jatayu-focus` (`Watcher`/`Backend`, one `detect()`) and the app's
-`desk/{linux,macos}` already work this way. A platform with no
-implementation gets a fallback in `mod.rs` that says so, rather than a
-compile error. Code that only runs on one platform but is tested everywhere
-keeps its `cfg(any(target_os = "...", test))`.
+The feature's file picks once, under one name, and calls that name from then
+on:
+
+```rust
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(not(target_os = "linux"))]
+mod none;
+#[cfg(not(target_os = "linux"))]
+use none as platform;
+```
+
+Every implementation answers the same functions, so there is no trait where a
+module will do, and what they answer is documented once, at the pick or at the
+function that calls it. A platform with nothing to offer gets a `none` that
+says so, rather than a compile error or an arm in the caller.
+
+- **What several crates ask of the system** is in `jatayu-os`, a crate with no
+  dependency on the rest: `file` (owner-only files and folders, whether others
+  may read one, names a system refuses, the cache folder), `process` (a group
+  of its own, ending with its parent, no console window, whether one is still
+  running) and `machine` (memory). A `chmod`, a `pre_exec` or a
+  `creation_flags` anywhere else is a copy of one of these.
+- **The app's two shells** are done the same way. `desktop.rs` and `mobile.rs`
+  each start one, and a feature both have keeps its shared half in its own
+  file with a `desktop` and a `mobile` beside it, picked as `shell`:
+  `commands`, `guard`, `state`, `events`, `remote`, `voice`. A command only the
+  desktop registers is in `commands/desktop/`.
+- **Logic for one system that is tested on every one** (a notification's
+  markup, the overlay icon's digits, how an installer is run) is a module of
+  its own behind one `#[cfg(any(target_os = "...", test))] mod x;`, not a gate
+  on each function.
+- **A whole feature** only one shell has stays `#[cfg(desktop)] mod x;`.
 
 The phone apps are remote clients: everything they need from the computer
 crosses `jatayu-server`'s `/v1` API, whose request and response types

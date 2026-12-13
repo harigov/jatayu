@@ -35,6 +35,10 @@ pub fn identity(meta: &Metadata) -> u64 {
     meta.ino()
 }
 
+pub fn refuses_character(_c: char) -> bool {
+    false
+}
+
 pub fn refuses_name(_name: &str) -> Option<&'static str> {
     None
 }

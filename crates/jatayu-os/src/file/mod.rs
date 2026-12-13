@@ -63,6 +63,12 @@ pub fn identity(meta: &Metadata) -> u64 {
     platform::identity(meta)
 }
 
+/// Whether this system takes no `c` in the name of a file, beyond what no
+/// system takes (`/`, NUL).
+pub fn refuses_character(c: char) -> bool {
+    platform::refuses_character(c)
+}
+
 /// What `name` has that this system would not take in the name of a file or a
 /// folder, or would quietly leave out of it, beyond what no system takes (`/`,
 /// NUL): the end of a sentence that starts "it has".
@@ -76,11 +82,15 @@ pub fn user_cache() -> Option<PathBuf> {
     platform::user_cache(&|name| std::env::var_os(name).map(PathBuf::from).and_then(absolute))
 }
 
-/// Characters Windows refuses in a name, and the trailing dots and spaces it
-/// quietly strips, so that the name on disk would not be the one asked for.
+/// Characters Windows refuses in a name.
+#[cfg(any(windows, test))]
+const WINDOWS_REFUSES: [char; 7] = ['<', '>', ':', '"', '|', '?', '*'];
+
+/// Those, and the trailing dots and spaces Windows quietly strips, so that the
+/// name on disk would not be the one asked for.
 #[cfg(any(windows, test))]
 fn windows_refuses(name: &str) -> Option<&'static str> {
-    (name.contains(['<', '>', ':', '"', '|', '?', '*']) || name.ends_with(['.', ' ']))
+    (name.contains(WINDOWS_REFUSES) || name.ends_with(['.', ' ']))
         .then_some("a character or an ending Windows does not allow")
 }
 

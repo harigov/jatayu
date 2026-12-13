@@ -32,6 +32,10 @@ pub fn identity(_meta: &Metadata) -> u64 {
     0
 }
 
+pub fn refuses_character(c: char) -> bool {
+    super::WINDOWS_REFUSES.contains(&c)
+}
+
 pub fn refuses_name(name: &str) -> Option<&'static str> {
     super::windows_refuses(name)
 }

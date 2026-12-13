@@ -1095,11 +1095,12 @@ request.
 ## Project layout
 
 The workspace has 18 crates, layered from bottom to top:
-`core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
+`os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
 `service` → `chat` / `server` → `cli` / `app`.
 
 | Crate | Role |
 |---|---|
+| `jatayu-os` | What the operating system answers, one function each with a file per system behind it: file modes, child processes, memory. Depends on nothing here |
 | `jatayu-core` | Domain model, crypto envelope, storage traits, search. No UI, platform or async runtime |
 | `jatayu-store-sql` | The one SQL backend: schema, queries, cascades and the clear/sealed split, shared by both dialects |
 | `jatayu-store-sqlite` | The default SQLite driver |

@@ -30,10 +30,13 @@ goes to the computer too: see "Voice" below.
 
 ```text
 crates/jatayu-app/
-  src/lib.rs        the desktop's modules are cfg(desktop); run() hands a
-                    phone build to mobile::run()
-  src/mobile.rs     the phone's builder: one window, the commands a remote
-                    client needs, logcat
+  src/lib.rs        the modules both shells have, and the desktop's behind
+                    cfg(desktop); run() starts the shell this build is
+  src/mobile.rs     the phone's shell: one window and the commands a remote
+                    client needs (the desktop's is src/desktop.rs). A module
+                    both shells have keeps what is the phone's in a `mobile`
+                    file beside it: commands/, guard/, state/, events/,
+                    remote/, voice/
   src/remotes.rs    paired computers; on Android the token is in the app's
                     private storage (tokens.json), not a keychain
   src/phone/        the phone's own half: phone.json, the sync with the
