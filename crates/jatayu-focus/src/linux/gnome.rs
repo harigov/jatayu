@@ -16,7 +16,7 @@
 
 use std::time::Duration;
 
-use crate::linux::{Bus, Logind};
+use super::{Bus, Logind};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 const IDLE_MONITOR: &str = "org.gnome.Mutter.IdleMonitor";

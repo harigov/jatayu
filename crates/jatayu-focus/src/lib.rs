@@ -19,19 +19,21 @@
 //! Wayland queue, or zbus's executor -- and answers from what it last heard.
 
 #[cfg(target_os = "linux")]
-mod gnome;
-#[cfg(target_os = "linux")]
-mod kde;
-#[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
 #[cfg(target_os = "windows")]
 mod windows;
-#[cfg(target_os = "linux")]
-mod wlroots;
-#[cfg(target_os = "linux")]
-mod x11;
+#[cfg(target_os = "windows")]
+use windows as platform;
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+mod none;
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+use none as platform;
 
 use std::time::Duration;
 
@@ -132,17 +134,7 @@ pub trait Watcher: Send {
 /// KWin script, at most a few seconds when a compositor does not answer),
 /// so call this on the thread that will use the watcher.
 pub fn detect() -> Box<dyn Watcher> {
-    #[cfg(target_os = "linux")]
-    let watcher = linux::detect();
-    #[cfg(target_os = "windows")]
-    let watcher: Box<dyn Watcher> = Box::new(windows::Windows::new());
-    #[cfg(target_os = "macos")]
-    let watcher: Box<dyn Watcher> = Box::new(macos::MacOs::new());
-    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-    let watcher: Box<dyn Watcher> = Box::new(Unsupported(String::from(
-        "watching focus is not supported on this operating system",
-    )));
-    watcher
+    platform::detect()
 }
 
 /// A watcher that can answer nothing, and says why.

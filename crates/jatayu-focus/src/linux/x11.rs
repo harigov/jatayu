@@ -32,7 +32,7 @@ use x11rb::protocol::screensaver;
 use x11rb::protocol::xproto::{self, Atom, AtomEnum, Window};
 use x11rb::rust_connection::RustConnection;
 
-use crate::linux::{DesktopNames, Logind, failed};
+use super::{DesktopNames, Logind, failed};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 pub(crate) struct X11 {

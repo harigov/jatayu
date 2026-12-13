@@ -35,7 +35,7 @@
 //! # Idle: ext-idle-notify, or `GetSessionIdleTime`
 //!
 //! On Wayland, KWin implements `ext_idle_notifier_v1`, and that is used
-//! (through [`crate::wlroots::Wayland`]): kscreenlocker answers
+//! (through [`super::wlroots::Wayland`]): kscreenlocker answers
 //! `org.freedesktop.ScreenSaver.GetSessionIdleTime` there with a
 //! "not supported" error. On X11 that method is what is left, and **KDE
 //! answers it in milliseconds** -- kscreenlocker returns
@@ -58,8 +58,8 @@ use std::time::Duration;
 use zbus::blocking::Connection;
 use zbus::message::Header;
 
-use crate::linux::{Bus, CALL_TIMEOUT, DesktopNames, Logind, failed};
-use crate::wlroots::{Want, Wayland};
+use super::wlroots::{Want, Wayland};
+use super::{Bus, CALL_TIMEOUT, DesktopNames, Logind, failed};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 const KWIN: &str = "org.kde.KWin";

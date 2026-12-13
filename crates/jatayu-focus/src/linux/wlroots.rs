@@ -50,7 +50,7 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_handle_v1, zwlr_foreign_toplevel_manager_v1,
 };
 
-use crate::linux::{DesktopNames, Logind};
+use super::{DesktopNames, Logind};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 /// How long without input before the compositor says "idle". Short, so the

@@ -63,8 +63,9 @@ pub fn identity(meta: &Metadata) -> u64 {
     platform::identity(meta)
 }
 
-/// Why this system would not take `name` for a file or a folder, or would
-/// store it under another one, beyond what no system takes (`/`, NUL).
+/// What `name` has that this system would not take in the name of a file or a
+/// folder, or would quietly leave out of it, beyond what no system takes (`/`,
+/// NUL): the end of a sentence that starts "it has".
 pub fn refuses_name(name: &str) -> Option<&'static str> {
     platform::refuses_name(name)
 }
@@ -80,7 +81,7 @@ pub fn user_cache() -> Option<PathBuf> {
 #[cfg(any(windows, test))]
 fn windows_refuses(name: &str) -> Option<&'static str> {
     (name.contains(['<', '>', ':', '"', '|', '?', '*']) || name.ends_with(['.', ' ']))
-        .then_some("it has a character or an ending Windows does not allow")
+        .then_some("a character or an ending Windows does not allow")
 }
 
 #[cfg(test)]
@@ -89,10 +90,12 @@ mod tests {
 
     #[test]
     fn windows_refuses_the_names_it_cannot_keep() {
-        for name in ["a:b", "what?", "a<b", "ends with a dot.", "ends with a space "] {
+        for name in ["a:b", "a<b", "a>b", "a\"b", "a|b", "a?b", "a*b", "name.", "name "] {
             assert!(windows_refuses(name).is_some(), "{name:?}");
         }
-        assert_eq!(windows_refuses("Holiday 2026 (1).jpg"), None);
+        for name in ["a.jpg", "a b", ".hidden", "Holiday-2026_b (1).jpg"] {
+            assert_eq!(windows_refuses(name), None, "{name:?}");
+        }
     }
 
     #[test]

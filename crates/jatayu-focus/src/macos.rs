@@ -43,12 +43,10 @@ const ANY_INPUT_EVENT: CGEventType = CGEventType(u32::MAX);
 /// tool reads.
 const SCREEN_IS_LOCKED: &str = "CGSSessionScreenIsLocked";
 
-pub(crate) struct MacOs;
+struct MacOs;
 
-impl MacOs {
-    pub(crate) fn new() -> Self {
-        Self
-    }
+pub(crate) fn detect() -> Box<dyn Watcher> {
+    Box::new(MacOs)
 }
 
 /// A window dictionary from the window list.
