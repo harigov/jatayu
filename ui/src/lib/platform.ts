@@ -57,12 +57,64 @@ export const userAgentAndroid: boolean = nav?.userAgent?.includes('Android') ?? 
 export const userAgentWindows: boolean = nav?.userAgent?.includes('Windows') ?? false
 
 /**
+ * An iPhone or an iPad, in the app or in a browser. An iPad calls itself a
+ * Mac, in its user agent and its `navigator.platform` alike; a Mac has no
+ * touch screen. Asked each time rather than once, unlike the rest, since
+ * tests ask it of several devices.
+ */
+export function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const agent = navigator.userAgent
+  return /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)
+}
+
+/** "iPhone · Safari": what Settings calls this browser among the phones. */
+export function deviceLabel(ua: string = navigator.userAgent): string {
+  const device = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /Mac OS X|Macintosh/.test(ua)
+          ? 'Mac'
+          : /Windows/.test(ua)
+            ? 'Windows'
+            : /Linux|X11/.test(ua)
+              ? 'Linux'
+              : 'Browser'
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Firefox\//.test(ua)
+      ? 'Firefox'
+      : /Chrome\//.test(ua) || /CriOS\//.test(ua)
+        ? 'Chrome'
+        : /Safari\//.test(ua)
+          ? 'Safari'
+          : ''
+  return browser ? `${device} · ${browser}` : device
+}
+
+/**
+ * What this desktop calls the strip of the screen the tray icon is in, which
+ * has three names. The wrong one is how a setting becomes unfindable: nobody
+ * on macOS goes looking for a "system tray".
+ */
+export const trayWord: string = userAgentMac
+  ? 'menu bar'
+  : userAgentWindows
+    ? 'notification area'
+    : 'system tray'
+
+/** And where the application's own icon is, on a desktop. */
+export const dockWord: string = userAgentMac ? 'Dock' : userAgentWindows ? 'taskbar' : 'dock'
+
+/**
  * The webview serves the shell's custom scheme as `http://jatayu.localhost`
  * rather than as `jatayu://localhost`: Tauri does this on Windows (WebView2)
  * and on Android. `crates/jatayu-app/src/protocol.rs` accepts both shapes.
  */
-export const schemeOverHttp: boolean =
-  (nav?.userAgent?.includes('Windows') ?? false) || (nav?.userAgent?.includes('Android') ?? false)
+export const schemeOverHttp: boolean = userAgentWindows || userAgentAndroid
 
 /**
  * The origin the shell's custom scheme answers on, for one of its hosts:

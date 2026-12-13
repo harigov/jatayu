@@ -45,6 +45,7 @@ mod badge;
 mod guard;
 mod health;
 mod lock;
+mod native;
 mod notify;
 mod speech;
 mod status;
@@ -58,7 +59,7 @@ pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, S
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};
 
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use tauri::{
     Manager, Runtime,
     plugin::{Builder, TauriPlugin},
@@ -80,28 +81,7 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-#[cfg(mobile)]
-impl From<tauri::plugin::mobile::PluginInvokeError> for Error {
-    fn from(error: tauri::plugin::mobile::PluginInvokeError) -> Self {
-        use tauri::plugin::mobile::PluginInvokeError as E;
-        match error {
-            E::InvokeRejected(rejected) => {
-                let message = rejected.message.unwrap_or_else(|| "the phone said no".to_string());
-                if rejected.code.as_deref() == Some("unsupported") {
-                    Error::Unsupported(message)
-                } else {
-                    Error::Native(message)
-                }
-            }
-            other => Error::Native(other.to_string()),
-        }
-    }
-}
-
 // ---- the plugin --------------------------------------------------------------
-
-#[cfg(target_os = "android")]
-const PLUGIN_IDENTIFIER: &str = "app.jatayu.phone";
 
 /// The arguments of a command that takes none: an empty object, never
 /// `null`. The native side gets the payload as JSON text, and both sides'
@@ -116,53 +96,29 @@ const NO_ARGS: EmptyArgs = EmptyArgs {};
 #[derive(Serialize)]
 struct EmptyArgs {}
 
-#[cfg(target_os = "ios")]
-tauri::ios_plugin_binding!(init_plugin_jatayu_phone);
-
 /// The phone's half, reached from the app shell. Held in the app's state by
 /// [`init`]; [`PhoneExt::phone`] hands it out.
 pub struct Phone<R: Runtime> {
-    #[cfg(mobile)]
-    handle: tauri::plugin::PluginHandle<R>,
-    #[cfg(not(mobile))]
-    _runtime: std::marker::PhantomData<fn() -> R>,
+    native: native::Native<R>,
 }
 
 impl<R: Runtime> Phone<R> {
+    /// Ask the native side for `command`.
+    async fn run<T: DeserializeOwned>(&self, command: &str, payload: impl Serialize) -> Result<T> {
+        self.native.run(command, payload).await
+    }
+
     /// A command only an Android phone has: an iPhone has its own speech
     /// crate, and a computer has no phone.
-    async fn run_android<T: serde::de::DeserializeOwned>(
+    async fn run_android<T: DeserializeOwned>(
         &self,
         command: &str,
         payload: impl Serialize,
     ) -> Result<T> {
-        #[cfg(target_os = "android")]
-        {
-            self.run(command, payload).await
+        if native::THIS != Some(Platform::Android) {
+            return Err(Error::Unsupported(format!("{command} is for an Android phone")));
         }
-        #[cfg(not(target_os = "android"))]
-        {
-            let _ = payload;
-            Err(Error::Unsupported(format!("{command} is for an Android phone")))
-        }
-    }
-
-    #[cfg(mobile)]
-    async fn run<T: serde::de::DeserializeOwned>(
-        &self,
-        command: &str,
-        payload: impl Serialize,
-    ) -> Result<T> {
-        Ok(self.handle.run_mobile_plugin_async(command, payload).await?)
-    }
-
-    #[cfg(not(mobile))]
-    async fn run<T: serde::de::DeserializeOwned>(
-        &self,
-        command: &str,
-        _payload: impl Serialize,
-    ) -> Result<T> {
-        Err(Error::Unsupported(format!("{command} is for a phone")))
+        self.run(command, payload).await
     }
 }
 
@@ -180,15 +136,8 @@ impl<R: Runtime, T: Manager<R>> PhoneExt<R> for T {
 /// The plugin, for `tauri::Builder::plugin`.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new(NAME)
-        .setup(|app, _api| {
-            #[cfg(target_os = "android")]
-            let handle = _api.register_android_plugin(PLUGIN_IDENTIFIER, "PhonePlugin")?;
-            #[cfg(target_os = "ios")]
-            let handle = _api.register_ios_plugin(init_plugin_jatayu_phone)?;
-            #[cfg(mobile)]
-            app.manage(Phone { handle });
-            #[cfg(not(mobile))]
-            app.manage(Phone::<R> { _runtime: std::marker::PhantomData });
+        .setup(|app, api| {
+            app.manage(Phone { native: native::register(api)? });
             Ok(())
         })
         .build()

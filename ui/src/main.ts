@@ -4,7 +4,8 @@ import App from './App.svelte'
 import AppLockCover from './components/AppLockCover.svelte'
 import { mobileShell } from './lib/api'
 import { appLock, guardKeys } from './lib/applock.svelte'
-import { installLongPress, isIOS } from './lib/longpress'
+import { installLongPress } from './lib/longpress'
+import { isIOS } from './lib/platform'
 
 // "ResizeObserver loop completed with undelivered notifications": a list that
 // measures its rows as they are drawn (virtua, behind `VirtualList`) changes

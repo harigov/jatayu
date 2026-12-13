@@ -10,7 +10,7 @@
 -->
 <script lang="ts">
   import { phoneNotify } from '../lib/phone-notify.svelte'
-  import { isIOS } from '../lib/longpress'
+  import { isIOS } from '../lib/platform'
   import { offerLine } from '../lib/phone-notify-text'
   import { push } from '../lib/push.svelte'
 

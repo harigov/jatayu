@@ -43,7 +43,7 @@
 
 import { api, listenAudioUrl, listenTimelineUrl, mediaUrl, playUrl } from './api'
 import { pinned } from './appwindow'
-import { isIOS } from './longpress'
+import { isIOS } from './platform'
 import { isReadable } from './documents'
 import { sourceLabel } from './feed'
 import { feed } from './feed.svelte'

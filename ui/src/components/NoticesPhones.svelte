@@ -14,7 +14,7 @@
   import { onMount } from 'svelte'
   import { isWeb } from '../lib/api'
   import { relativeTime } from '../lib/format'
-  import { isIOS } from '../lib/longpress'
+  import { isIOS } from '../lib/platform'
   import { phoneNotify } from '../lib/phone-notify.svelte'
   import {
     cleanAppleId,
