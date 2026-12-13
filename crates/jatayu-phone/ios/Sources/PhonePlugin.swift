@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Four things only the iPhone can do:
+// Five things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -17,6 +17,8 @@
 // - The app lock: who is holding the phone (Face ID, Touch ID or the
 //   passcode, through LocalAuthentication), how long the app was away, and
 //   a plain cover over the app switcher's picture (AppLock.swift).
+// - Notifications: showing them in front or behind, hearing a tap, and
+//   registering with Apple for pushes (Notifications.swift).
 //
 // Nothing here talks to the computer: the shell does, over its own
 // connection, and asks this plugin only to read and to apply.
@@ -34,6 +36,7 @@ import LocalAuthentication
 import Tauri
 import UIKit
 import UserNotifications
+import WebKit
 
 // ---- arguments ---------------------------------------------------------------
 
@@ -151,6 +154,17 @@ class PhonePlugin: Plugin {
   /// `screenTimeStatus`); every caller in the meantime waits on the same
   /// task. Main actor only.
   var screenTimeSettling: Task<Void, Never>?
+
+  /// Hear taps on notifications from the moment the app starts: one that
+  /// launched it is held by iOS only until a delegate exists.
+  override init() {
+    super.init()
+    Notifications.shared.install()
+  }
+
+  override func load(webview: WKWebView) {
+    Notifications.shared.install()
+  }
 
   static let usageUnavailable = "Reading app usage needs iOS 26.4 and Screen Time access with data"
   static let usageNotAllowed =
@@ -489,9 +503,9 @@ class PhonePlugin: Plugin {
   /// badge, which is notification permission's; the person is asked the
   /// first time there is a number to show -- they chose to count something,
   /// in Settings -- and never asked again once they have answered. Asked
-  /// for alerts and sounds too, as the notification plugin asks: iOS asks
-  /// once, so a badge-only answer would leave the app's notifications
-  /// silenced with nothing left to ask. A number it may not show is refused,
+  /// for alerts and sounds too, as `Notifications` does: iOS asks once, so a
+  /// badge-only answer would leave the app's notifications silenced with
+  /// nothing left to ask. A number it may not show is refused,
   /// so the shell tries again later -- the person may allow it in Settings.
   @objc public func setBadge(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(BadgeArgs.self)
@@ -502,7 +516,7 @@ class PhonePlugin: Plugin {
       if !allowed && count > 0,
         await center.notificationSettings().authorizationStatus == .notDetermined
       {
-        _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+        _ = try? await center.requestAuthorization(options: Notifications.authorizationOptions)
         allowed = await Self.mayBadge(center)
       }
       guard allowed || count == 0 else {

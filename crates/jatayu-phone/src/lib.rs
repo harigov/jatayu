@@ -21,6 +21,10 @@
 //! - `health`: **health data.** Health Connect on Android, HealthKit on
 //!   iOS, read incrementally and sent to the computer's Health app.
 //! - `badge`: the number on the app's icon (iOS).
+//! - `notify`: **notifications.** The system's own, in front or behind: asking
+//!   to show them, showing one, hearing that one was tapped, and on an iPhone
+//!   registering with Apple for pushes. The computer's pushes arrive through
+//!   Apple and the system shows them without this plugin.
 //! - `speech`: **speech** (Android only). The phone's own recogniser and
 //!   voices, so that what is said and heard stays on the phone. iPhones do
 //!   the same through the `jatayu-apple-speech` crate, not this one.
@@ -41,6 +45,7 @@ mod badge;
 mod guard;
 mod health;
 mod lock;
+mod notify;
 mod speech;
 mod status;
 mod usage;
@@ -48,6 +53,7 @@ mod usage;
 pub use guard::GuardConfig;
 pub use health::HealthRead;
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
+pub use notify::{NotifyPermission, NotifyStatus, Post, PushToken};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};

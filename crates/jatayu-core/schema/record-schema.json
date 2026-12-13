@@ -10302,12 +10302,12 @@
         "properties": {
           "ask": {
             "default": false,
-            "description": "Put questions to the owner in that chat while the run works: approvals\nfor what would delete or send something, and a free question when it\nneeds a fact or a decision only they have. Read only when `chat` is\nset. Off, a run has nobody to ask and refuses or parks as it always\nhas.",
+            "description": "Put questions to the owner there while the run works: approvals\nfor what would delete or send something, and a free question when it\nneeds a fact or a decision only they have. Read only when `chat` or\n`phone` is set. Off, a run has nobody to ask and refuses or parks as\nit always has.",
             "type": "boolean"
           },
           "call": {
             "default": false,
-            "description": "Call the owner on that chat link with the result instead of writing\nit there: the assistant says it, and stays on the line for whatever\nthey ask about it, in the run's own conversation (which the app keeps,\nas it keeps every run). Written in the chat only if they do not pick\nup, or the call cannot be made. Read only when `chat` is set.",
+            "description": "Call the owner on that chat link with the result instead of writing\nit there: the assistant says it, and stays on the line for whatever\nthey ask about it, in the run's own conversation (which the app keeps,\nas it keeps every run). Written in the chat only if they do not pick\nup, or the call cannot be made. Read only when `chat` or `phone` is\nset; the phone rings first.",
             "type": "boolean"
           },
           "chat": {
@@ -10325,6 +10325,11 @@
               "string",
               "null"
             ]
+          },
+          "phone": {
+            "default": false,
+            "description": "Send a notification to the app on their phone when the run is done:\nwhat it wrote opens with a tap. With no phone to take it, the chat\nhas the result instead, when one is running.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -12019,7 +12024,8 @@
             "$ref": "#/$defs/Delivery",
             "default": {
               "ask": false,
-              "call": false
+              "call": false,
+              "phone": false
             },
             "description": "Where the result goes besides the app, and whether a run may ask."
           },
@@ -13535,12 +13541,12 @@
         "properties": {
           "ask": {
             "default": false,
-            "description": "Put questions to the owner in that chat while the run works: approvals\nfor what would delete or send something, and a free question when it\nneeds a fact or a decision only they have. Read only when `chat` is\nset. Off, a run has nobody to ask and refuses or parks as it always\nhas.",
+            "description": "Put questions to the owner there while the run works: approvals\nfor what would delete or send something, and a free question when it\nneeds a fact or a decision only they have. Read only when `chat` or\n`phone` is set. Off, a run has nobody to ask and refuses or parks as\nit always has.",
             "type": "boolean"
           },
           "call": {
             "default": false,
-            "description": "Call the owner on that chat link with the result instead of writing\nit there: the assistant says it, and stays on the line for whatever\nthey ask about it, in the run's own conversation (which the app keeps,\nas it keeps every run). Written in the chat only if they do not pick\nup, or the call cannot be made. Read only when `chat` is set.",
+            "description": "Call the owner on that chat link with the result instead of writing\nit there: the assistant says it, and stays on the line for whatever\nthey ask about it, in the run's own conversation (which the app keeps,\nas it keeps every run). Written in the chat only if they do not pick\nup, or the call cannot be made. Read only when `chat` or `phone` is\nset; the phone rings first.",
             "type": "boolean"
           },
           "chat": {
@@ -13558,6 +13564,11 @@
               "string",
               "null"
             ]
+          },
+          "phone": {
+            "default": false,
+            "description": "Send a notification to the app on their phone when the run is done:\nwhat it wrote opens with a tap. With no phone to take it, the chat\nhas the result instead, when one is running.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -13860,7 +13871,8 @@
         "$ref": "#/$defs/Delivery",
         "default": {
           "ask": false,
-          "call": false
+          "call": false,
+          "phone": false
         },
         "description": "Where the result goes besides the app, and whether a run may ask."
       },
@@ -15167,11 +15179,20 @@
       },
       "DeliveredTo": {
         "description": "One of the places [`Delivery`] can send a result.",
-        "enum": [
-          "chat",
-          "email"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "chat",
+              "email"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "phone",
+            "description": "The app on their phone, as a notification that opens the run.",
+            "type": "string"
+          }
+        ]
       },
       "ExcerptFrom": {
         "description": "Where what a story says was read from, which is how much of it was.",

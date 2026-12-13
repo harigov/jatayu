@@ -202,7 +202,7 @@
     <h3 class="eyebrow">Each source</h3>
     <p class="hint">
       How much each kind of thing matters and where it reaches you. Auto lets Jatayu choose by where
-      you are: aloud if a voice session is open, at your desk, or your chat.
+      you are: aloud if a voice session is open, at your desk, or your phone.
     </p>
     <ul class="sources">
       {#each notices.sources as s (s.key)}

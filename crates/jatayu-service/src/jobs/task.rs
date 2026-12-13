@@ -242,8 +242,10 @@ pub fn prompt(task: &Task, zone: &jiff::tz::TimeZone, now: jiff::Timestamp) -> S
 /// every pass until it has -- and nothing but the mark for a job that failed
 /// because the task was closed or deleted under it.
 ///
-/// A chat that is not connected, or does not take it, sends it to the
-/// desktop instead.
+/// For their phone, the app on it is told it is done, in the desktop's words,
+/// and a tap opens what it did; with no app it is written in their chat. A
+/// chat that is not connected, or does not take it, sends it to the desktop
+/// instead.
 pub(crate) async fn deliver(
     service: &Arc<Service>,
     vault: &Arc<Vault>,
@@ -273,7 +275,11 @@ pub(crate) async fn deliver(
     if say {
         let title = job.title();
         let mut desktop = route.desktop();
-        if route.chat() {
+        let phoned = route.chat() && {
+            let quiet = service.quiet_now().await;
+            service.tell_phone(&notification(&job), job.conversation_id, quiet).await
+        };
+        if route.chat() && !phoned {
             let sent = crate::reminders::to_chat(
                 service,
                 vault,

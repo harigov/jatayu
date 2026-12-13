@@ -1693,11 +1693,11 @@ pub(super) fn calendar_guidance(vault: &Vault) -> Option<String> {
 pub(super) fn unattended_context(reach: &Reach) -> String {
     let mut text = String::from("This is a scheduled run of one of their routines. ");
     if let Some(asker) = &reach.asker {
-        // Where a question goes decides how likely an answer is: a chat
-        // reaches a phone; the panel alone reaches only somebody at this
+        // Where a question goes decides how likely an answer is: the phone,
+        // in the app or the chat; the panel alone reaches only somebody at this
         // computer, which overnight is nobody.
         text.push_str(if asker.asks_in_chat() {
-            "They are not at the screen, but you can reach them in their chat. "
+            "They are not at the screen, but you can reach them on their phone. "
         } else {
             "A question shows on their computer, though they may well not be at it. "
         });

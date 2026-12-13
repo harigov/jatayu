@@ -543,9 +543,10 @@ impl Assignee {
 pub enum ReminderTo {
     /// A notification on this computer.
     Desktop,
-    /// The person's chat, through the first chat link that is connected --
-    /// or the desktop when none is, so a reminder is never lost to a chat
-    /// that is down.
+    /// The person's phone: a notification on the Jatayu app when it can be
+    /// reached, otherwise their chat, through the first chat link that is
+    /// connected -- or the desktop when none is, so a reminder is never lost
+    /// to a chat that is down.
     Chat,
     /// Both of those.
     Both,
@@ -572,7 +573,7 @@ pub struct ReminderSettings {
     #[serde(default = "ReminderSettings::default_yours")]
     pub yours: ReminderTo,
     /// What the assistant's own tasks come back with -- what it did, or that
-    /// it could not. Their chat unless they say otherwise: it is work done
+    /// it could not. Their phone unless they say otherwise: it is work done
     /// while they were elsewhere.
     #[serde(default = "ReminderSettings::default_assistants")]
     pub assistants: ReminderTo,
@@ -582,7 +583,7 @@ pub struct ReminderSettings {
     #[serde(default, skip_serializing_if = "EventReminders::is_default")]
     pub events: EventReminders,
     /// Where a time-sensitive task's own reminders go as its deadline comes
-    /// closer -- see [`crate::deadline`]. Both the desktop and the chat unless
+    /// closer -- see [`crate::deadline`]. Both the desktop and their phone unless
     /// they say otherwise: a deadline nobody can move is worth being told
     /// about twice.
     #[serde(

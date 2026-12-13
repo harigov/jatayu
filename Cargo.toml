@@ -126,7 +126,10 @@ tracing = "0.1"
 # (`crates/jatayu-app/Info.ios.plist`) -- crashed at every launch.
 # `vendor/tao` returns it autoreleased, turns scenes on for any manifest (not
 # only one allowing several, which would let an iPad open blank windows), and
-# hands a disconnected scene's window to the next. Goes when upstream does both.
+# hands a disconnected scene's window to the next. It also passes on what
+# Apple answers a request for push notifications, which only an app delegate
+# is told, as two NSNotifications `jatayu-phone` listens for. Goes when
+# upstream does all three.
 [patch.crates-io]
 ruma-identifiers-validation = { path = "vendor/ruma-identifiers-validation" }
 sherpa-onnx = { path = "vendor/sherpa-onnx" }

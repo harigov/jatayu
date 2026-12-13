@@ -1154,6 +1154,12 @@ pub async fn disconnect_remote(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> CommandResult<()> {
+    // While that computer can still be told this phone has left it.
+    #[cfg(mobile)]
+    let _left = match state.session().as_session().connection() {
+        Some(connection) => Some(crate::phone::notify_shell::leave(&app, &connection.id).await),
+        None => None,
+    };
     close_app_windows(&app).await;
     state.disconnect();
     Ok(())
@@ -1166,6 +1172,9 @@ pub async fn forget_remote(
     state: State<'_, AppState>,
     id: String,
 ) -> CommandResult<()> {
+    // While that computer can still be told, connected or not.
+    #[cfg(mobile)]
+    let _left = crate::phone::notify_shell::leave(&app, &id).await;
     if state.session().as_session().connection().is_some_and(|c| c.id == id) {
         close_app_windows(&app).await;
         state.disconnect();

@@ -30,6 +30,7 @@
   import { inTopBar } from '../lib/topbar.svelte'
   import { DREAM_SCOPE_LABELS, monthlySchedule, ordinal, PROPOSAL_KIND_LABELS } from '../lib/dream'
   import { isBriefRoutine } from '../lib/brief'
+  import { CHAT_VIA_PHONE, phoneDelivery } from '../lib/phone-notify-text'
   import { PROPOSAL_KINDS } from '../lib/types'
   import type {
     BriefKind,
@@ -138,18 +139,31 @@
       assistant.mailAccounts[0],
   )
 
-  /** Send the result to a chat, or stop. Asking and calling go with it:
-   *  there is nowhere else to do either. */
+  /** Send the result to a chat, or stop. Asking and calling go with it
+   *  unless the phone is still a place to do either. */
   function setChat(on: boolean) {
     if (!editing) return
     const delivery = (editing.delivery ??= { ask: false, call: false })
     const first = assistant.chatLinks.find((v) => v.link.enabled) ?? assistant.chatLinks[0] ?? null
     delivery.chat = on ? (first?.link.id ?? null) : null
-    if (!on) {
+    if (!on && !delivery.phone) {
       delivery.ask = false
       delivery.call = false
     }
   }
+
+  /** Send the result to the phone, or stop; as for the chat. */
+  function setPhone(on: boolean) {
+    if (!editing) return
+    const delivery = (editing.delivery ??= { ask: false, call: false })
+    delivery.phone = on
+    if (!on && !delivery.chat) {
+      delivery.ask = false
+      delivery.call = false
+    }
+  }
+
+  const phones = $derived(phoneDelivery(assistant.phones, !!editing?.delivery?.phone))
 
   function setEmail(on: boolean) {
     if (!editing) return
@@ -203,9 +217,16 @@
     const went: string[] = []
     const failed: string[] = []
     for (const d of run.delivered ?? []) {
-      const where = d.to === 'chat' ? 'chat' : 'email'
-      if (d.ok) went.push(d.to === 'chat' ? `sent to ${d.detail}` : `emailed to ${d.detail}`)
-      else failed.push(`Not sent by ${where}: ${d.detail}`)
+      const where = d.to === 'chat' ? 'chat' : d.to === 'phone' ? 'phone' : 'email'
+      if (d.ok) {
+        went.push(
+          d.to === 'chat'
+            ? `sent to ${d.detail}`
+            : d.to === 'phone'
+              ? `sent to your phone${d.detail ? `: ${d.detail}` : ''}`
+              : `emailed to ${d.detail}`,
+        )
+      } else failed.push(`Not sent by ${where}: ${d.detail}`)
     }
     const ok = went.join(' · ')
     return { ok: ok ? ok.charAt(0).toUpperCase() + ok.slice(1) : '', failed }
@@ -684,11 +705,30 @@
                   {/each}
                 </select>
               {/if}
-              {#if editing.delivery?.chat}
+              {#if editing.delivery?.chat && phones.reached}
+                <span class="hint sub">{CHAT_VIA_PHONE}</span>
+              {/if}
+              {#if phones.offer}
+                <label class="toggle">
+                  <input
+                    type="checkbox"
+                    checked={!!editing.delivery?.phone}
+                    onchange={(e) => setPhone(e.currentTarget.checked)}
+                  />
+                  <span>
+                    <b>Your phone</b>
+                    <small>
+                      A notification with the routine’s name, and nothing of what it found. Opening
+                      it shows the run, where you can carry on.
+                    </small>
+                  </span>
+                </label>
+              {/if}
+              {#if editing.delivery?.chat || editing.delivery?.phone}
                 <label class="toggle sub">
                   <input type="checkbox" bind:checked={editing.delivery.ask} />
                   <span>
-                    <b>Ask me there when it needs me</b>
+                    <b>Ask me when it needs me</b>
                     <small>
                       Before it deletes or sends anything, and when only you can answer. With no
                       answer in half an hour it saves the change for later, or makes its best guess
@@ -797,11 +837,14 @@
               {#if routine.model && routine.model !== 'medium'}
                 <span class="dim">· {TIER_LABELS[routine.model]}</span>
               {/if}
-              {#if routine.delivery?.chat || routine.delivery?.email}
+              {#if routine.delivery?.chat || routine.delivery?.email || routine.delivery?.phone}
                 <span class="dim">
                   · {[
-                    routine.delivery?.chat &&
-                      [routine.delivery.call ? 'call' : 'chat', routine.delivery.ask && 'asks']
+                    (routine.delivery?.chat || routine.delivery?.phone) &&
+                      [
+                        routine.delivery.call ? 'call' : routine.delivery.phone ? 'phone' : 'chat',
+                        routine.delivery.ask && 'asks',
+                      ]
                         .filter(Boolean)
                         .join(', '),
                     routine.delivery?.email && 'email',

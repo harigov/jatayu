@@ -404,17 +404,22 @@ pub struct Delivery {
     /// `docs/plans/chat.md`'s "Routines in the chat".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chat: Option<ChatLinkId>,
-    /// Put questions to the owner in that chat while the run works: approvals
+    /// Send a notification to the app on their phone when the run is done:
+    /// what it wrote opens with a tap. With no phone to take it, the chat
+    /// has the result instead, when one is running.
+    pub phone: bool,
+    /// Put questions to the owner there while the run works: approvals
     /// for what would delete or send something, and a free question when it
-    /// needs a fact or a decision only they have. Read only when `chat` is
-    /// set. Off, a run has nobody to ask and refuses or parks as it always
-    /// has.
+    /// needs a fact or a decision only they have. Read only when `chat` or
+    /// `phone` is set. Off, a run has nobody to ask and refuses or parks as
+    /// it always has.
     pub ask: bool,
     /// Call the owner on that chat link with the result instead of writing
     /// it there: the assistant says it, and stays on the line for whatever
     /// they ask about it, in the run's own conversation (which the app keeps,
     /// as it keeps every run). Written in the chat only if they do not pick
-    /// up, or the call cannot be made. Read only when `chat` is set.
+    /// up, or the call cannot be made. Read only when `chat` or `phone` is
+    /// set; the phone rings first.
     pub call: bool,
     /// Email the result from this account to its own address.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -424,17 +429,17 @@ pub struct Delivery {
 impl Delivery {
     /// Whether this sends the result anywhere beyond the app.
     pub fn is_empty(&self) -> bool {
-        self.chat.is_none() && self.email.is_none()
+        self.chat.is_none() && !self.phone && self.email.is_none()
     }
 
     /// Whether a run may ask its person something while it works.
     pub fn asks(&self) -> bool {
-        self.ask && self.chat.is_some()
+        self.ask && (self.chat.is_some() || self.phone)
     }
 
     /// Whether the result is delivered by calling its person.
     pub fn calls(&self) -> bool {
-        self.call && self.chat.is_some()
+        self.call && (self.chat.is_some() || self.phone)
     }
 }
 
@@ -454,6 +459,8 @@ pub struct Delivered {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum DeliveredTo {
+    /// The app on their phone, as a notification that opens the run.
+    Phone,
     Chat,
     Email,
 }

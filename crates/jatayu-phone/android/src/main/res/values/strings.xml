@@ -23,6 +23,12 @@
     <string name="jatayu_phone_blocked_channel_about">When an app is out of time and Jatayu is not allowed to display over other apps, it says so here instead.</string>
     <string name="jatayu_phone_blocked_tap">Tap for more, or to start a session.</string>
 
+    <!-- Notifications the computer sends the app. -->
+    <string name="jatayu_phone_notice_channel">Notices</string>
+    <string name="jatayu_phone_notice_channel_about">What Jatayu tells you: notices, questions, results and calls.</string>
+    <string name="jatayu_phone_notice_quiet_channel">Quiet notices</string>
+    <string name="jatayu_phone_notice_quiet_channel_about">Notices that wait for you without a sound.</string>
+
     <!-- The block screen. -->
     <string name="jatayu_phone_block_label">Out of time</string>
     <string name="jatayu_phone_block_limit">Limit: %1$s</string>

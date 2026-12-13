@@ -18,7 +18,9 @@
 //!    (Matrix), at once -- quiet hours or not, and not queued behind a turn or
 //!    a call the chat is having ([`crate::chat::ChatOutlet::post`] with no
 //!    conversation and the job named). A reply to it there is a turn about
-//!    the job ([`crate::agent::Turn::about_job`]).
+//!    the job ([`crate::agent::Turn::about_job`]). Not when the app on their
+//!    phone can be reached, unless the job came from a chat: the update is
+//!    then a notification, which the router pushes to the app.
 //! 3. **A voice session.** Every open one -- at this computer or on a call --
 //!    is handed the update to say ([`VoiceInput::Update`]). The session says it
 //!    at its next chance: never over the person, never over its own reply.
@@ -28,8 +30,8 @@
 //!    session is open and it is not quiet hours, the owner is rung through
 //!    the chat link instead of being written to ([`crate::chat::ChatOutlet::call`]),
 //!    which writes it when they do not pick up.
-//! 5. **A notification.** On this computer, when neither a chat nor a voice
-//!    session took it. With no body: it may be drawn over a lock screen,
+//! 5. **A notification.** On this computer, when neither a chat, a voice
+//!    session nor a ring on their phone's app took it. With no body: it may be drawn over a lock screen,
 //!    the rule `scheduler::announce` keeps.
 //!
 //! # Things decided here
@@ -69,6 +71,7 @@
 
 use crate::agent::{Asker, ConfirmAnswer};
 use crate::asking::DeskOrChat;
+use crate::asking_phone::PhoneAsker;
 use crate::chat::{CallDelivered, ChatOutlet, FromRun, escape_markdown};
 use crate::ctx::Scope;
 use crate::delivery::{CALL_TIMEOUT, POST_TIMEOUT};
@@ -105,7 +108,8 @@ pub struct Update {
 }
 
 /// Where an update went: `"thread"`, `"chat"`, `"voice"`, `"held"` (for a
-/// voice session, until quiet hours end), `"call"`, `"notification"`. Kept on
+/// voice session, until quiet hours end), `"call"`, `"phone"` (rung on the
+/// app on their phone, where the missed call is), `"notification"`. Kept on
 /// the job's [`jatayu_core::JobUpdate::sent_to`] for its card. Never empty
 /// when it comes from [`Service::deliver_update`]: an update neither a chat
 /// nor a voice session took is a notification.
@@ -175,7 +179,15 @@ impl Service {
         let spoken = spoken_text(&update.from, &update.text);
         let markdown = chat_markdown(&update.from, &update.text);
         let voices = self.open_voices();
-        let outlets = self.running_outlets();
+        // With the app on their phone to reach, what a job tells them is a
+        // notification there -- the router pushes it -- and the chat is
+        // written to only for a job that came from it.
+        let app = self.has_phone_app().await;
+        let outlets = if app && !self.came_from_chat(update.conversation).await {
+            Vec::new()
+        } else {
+            self.running_outlets()
+        };
         // Quiet hours are about speaking: what a voice session would say, and
         // a call. Nothing else is looked up for them.
         let quiet = (!voices.is_empty() || update.call_me) && self.quiet_now().await;
@@ -191,10 +203,11 @@ impl Service {
         let ring = update.call_me
             && voices.is_empty()
             && !quiet
-            && (!outlets.is_empty() || self.has_phone().await);
-        let (chat, call) = reach_chat(self, outlets, &update, ring, &markdown, &spoken).await;
+            && (!outlets.is_empty() || app || self.has_phone().await);
+        let (chat, call, phone) =
+            reach_chat(self, outlets, &update, ring, &markdown, &spoken).await;
         // 5. A notification, when nobody was told in words.
-        let notification = !(chat || call || voice);
+        let notification = !(chat || call || phone || voice);
         let whose = update.job.map_or_else(|| update.from.clone(), |job| job.to_string());
         if notification {
             self.events().notify(
@@ -212,6 +225,7 @@ impl Service {
             ("voice", voice),
             ("held", held),
             ("call", call),
+            ("phone", phone),
             ("notification", notification),
         ] {
             if went {
@@ -260,6 +274,13 @@ impl Service {
             }
         }
         self.notice_delivered(notice, &channels);
+    }
+
+    /// Whether the conversation `id` came from a chat, so what it asked for
+    /// is answered there. A conversation that is gone, or not given, did not.
+    pub(crate) async fn came_from_chat(&self, id: Option<ConversationId>) -> bool {
+        let (Some(id), Some(vault)) = (id, self.get()) else { return false };
+        blocking(move || Ok(vault.conversation(id)?.via.is_some())).await.unwrap_or(false)
     }
 
     /// Put the update in the thread: a system line in the conversation the job
@@ -344,7 +365,7 @@ impl Service {
 
     /// Whether it is quiet hours now. Off, no vault, or settings that cannot
     /// be read: not.
-    async fn quiet_now(&self) -> bool {
+    pub(crate) async fn quiet_now(&self) -> bool {
         let Some(vault) = self.get() else { return false };
         let settings = blocking(move || Ok(vault.agent_settings()?)).await.ok();
         is_quiet(settings.as_ref(), jiff::Timestamp::now())
@@ -363,6 +384,18 @@ impl Service {
             self.chat.outlets.read().unwrap().iter().map(|(id, o)| (*id, o.clone())).collect();
         links.sort_by_key(|(id, _)| *id);
         links.into_iter().map(|(_, outlet)| outlet).collect()
+    }
+
+    /// The oldest running chat link and its id: where a result goes that was
+    /// sent to "their phone" with no app to take it.
+    pub(crate) fn first_link(&self) -> Option<(jatayu_core::ChatLinkId, Arc<dyn ChatOutlet>)> {
+        self.chat
+            .outlets
+            .read()
+            .unwrap()
+            .iter()
+            .min_by_key(|(id, _)| **id)
+            .map(|(id, outlet)| (*id, outlet.clone()))
     }
 
     /// The first running chat link, for the assistant: the owner's phone. `None`
@@ -444,8 +477,9 @@ impl Service {
         !voices.is_empty()
     }
 
-    /// Who a background job may ask while it works: the owner, in their chat
-    /// through the first running chat link -- the way a routine asks
+    /// Who a background job may ask while it works: the owner, on the app on
+    /// their phone when it can be reached ([`PhoneAsker`]), else in their
+    /// chat through the first running chat link -- the way a routine asks
     /// ([`crate::agent::Reach::asker`]) -- and on this computer's panel when
     /// the app has handed one over ([`Service::desk_asker`]), both at once,
     /// the first answer taken ([`DeskOrChat`]): the person may be anywhere.
@@ -453,11 +487,25 @@ impl Service {
     ///
     /// The desk's card names who is asking by `from.routine`.
     pub fn owner_asker(self: &Arc<Self>, from: FromRun) -> Option<Arc<dyn Asker>> {
-        let chat = self
-            .running_outlets()
-            .into_iter()
-            .next()
-            .map(|outlet| self.chat_asker(outlet, from.clone()));
+        self.owner_asker_in(from, false)
+    }
+
+    /// [`Service::owner_asker`] for a job that came from a chat
+    /// (`in_chat`), whose questions are asked in that chat even when the app
+    /// on their phone could be reached.
+    pub(crate) fn owner_asker_in(
+        self: &Arc<Self>,
+        from: FromRun,
+        in_chat: bool,
+    ) -> Option<Arc<dyn Asker>> {
+        let chat = if !in_chat && self.app_reachable() {
+            Some(self.phone_asker(from.clone(), self.first_outlet()))
+        } else {
+            self.running_outlets()
+                .into_iter()
+                .next()
+                .map(|outlet| self.chat_asker(outlet, from.clone()))
+        };
         match self.desk_asker_any() {
             // Told to stop waiting when the scheduler stops or the vault
             // closes, as the chat's own asker is, so the card goes too.
@@ -470,6 +518,25 @@ impl Service {
             )),
             None => chat,
         }
+    }
+
+    /// The owner on the app on their phone, asked as `from`: what stands in
+    /// for [`Service::chat_asker`] while that app can be reached. Their chat
+    /// on `outlet` is asked when no phone takes the question after all.
+    pub(crate) fn phone_asker(
+        self: &Arc<Self>,
+        from: FromRun,
+        outlet: Option<Arc<dyn ChatOutlet>>,
+    ) -> Arc<dyn Asker> {
+        let chat = outlet.map(|outlet| self.chat_asker(outlet, from.clone()));
+        Arc::new(PhoneAsker::new(self.clone(), from, chat))
+    }
+
+    /// Whether the app on their phone can be reached now, from what was
+    /// last read ([`Service::phone_app_count`]): a caller that cannot wait
+    /// asks [`Service::has_phone_app`] first, which reads it once.
+    pub(crate) fn app_reachable(&self) -> bool {
+        self.get().filter(|vault| vault.is_unlocked()).is_some_and(|v| self.phone_app_count(&v) > 0)
     }
 
     /// The owner in their chat on `outlet`, asked as `from`: what
@@ -528,14 +595,17 @@ enum Way {
     Chat,
     /// They picked up, and it was said.
     Call,
+    /// It rang on their phone's app, where the missed call is.
+    Phone,
 }
 
-/// Send the update to every running chat, at once and side by side, each
-/// bounded, and say whether it reached any chat as a message and whether it
-/// reached the owner on a call. With `ring`, the owner is called in place of
-/// the first chat's message -- their phone first ([`Service::call_owner`]),
-/// then that chat, which writes the message itself when they do not pick up;
-/// with no chat at all, only their phone is rung.
+/// Send the update to every chat in `outlets`, at once and side by side, each
+/// bounded, and say whether it reached any chat as a message, whether it
+/// reached the owner on a call and whether it rang the app on their phone,
+/// where the missed call is. With `ring`, the owner is called in place of the
+/// first chat's message -- their phone first ([`Service::call_owner`]), then
+/// that chat, which writes the message itself when they do not pick up; with
+/// no chat at all, only their phone is rung.
 async fn reach_chat(
     service: &Arc<Service>,
     outlets: Vec<Arc<dyn ChatOutlet>>,
@@ -543,7 +613,7 @@ async fn reach_chat(
     ring: bool,
     markdown: &str,
     spoken: &str,
-) -> (bool, bool) {
+) -> (bool, bool, bool) {
     let mut tasks: Vec<BoxFuture<'static, Option<Way>>> = Vec::new();
     if ring && outlets.is_empty() {
         let from = FromRun {
@@ -573,7 +643,11 @@ async fn reach_chat(
         }
     }
     let ways = futures::future::join_all(tasks).await;
-    (ways.contains(&Some(Way::Chat)), ways.contains(&Some(Way::Call)))
+    (
+        ways.contains(&Some(Way::Chat)),
+        ways.contains(&Some(Way::Call)),
+        ways.contains(&Some(Way::Phone)),
+    )
 }
 
 /// Write the update to the owner's chat on one link.
@@ -618,6 +692,7 @@ async fn ring_owner(
         // Written to the chat when there is one; without, it is told as a
         // notification like any update nobody heard.
         Ok(CallDelivered::Declined { written }) => written.then_some(Way::Chat),
+        Ok(CallDelivered::LeftOnPhone { .. }) => Some(Way::Phone),
         Err(why) => {
             tracing::warn!(%why, "an update could not be called through or written to the chat");
             None
@@ -725,6 +800,7 @@ pub(crate) fn update_channel(way: &str) -> Option<Channel> {
         "voice" => Some(Channel::Voice),
         "held" => Some(Channel::Brief),
         "call" => Some(Channel::Call),
+        "phone" => Some(Channel::Push),
         "notification" => Some(Channel::Desktop),
         _ => None,
     }
@@ -1347,6 +1423,61 @@ mod tests {
         );
         assert!(second.confirms.lock().unwrap().is_empty());
         assert!(second.asks.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn with_the_app_reachable_a_job_asks_the_phone_not_the_chat() {
+        let (svc, _vault, _told, _dir) = with_vault();
+        let chat = open_chat(&svc, FakeOutlet::default());
+        let apple = crate::push::testing::phone_app(&svc, 200).await;
+        let from = FromRun { routine: "Project: Lisbon".into(), conversation: None, job: None };
+        let asker = svc.owner_asker(from).expect("the phone is somebody to ask");
+        let mut asking = asker.ask("Which hotel?".into(), vec!["The red one".into()]);
+        tokio::select! {
+            _ = &mut asking => panic!("nobody answered on the phone"),
+            () = tokio::time::sleep(std::time::Duration::from_secs(10)) => panic!("not asked"),
+            () = async {
+                while apple.sent().is_empty() {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            } => {}
+        }
+        assert_eq!(apple.titles(), ["Project: Lisbon"]);
+        assert!(chat.asks.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_job_that_came_from_a_chat_asks_there_even_with_the_app_reachable() {
+        let (svc, _vault, _told, _dir) = with_vault();
+        let chat = open_chat(&svc, FakeOutlet::default());
+        let apple = crate::push::testing::phone_app(&svc, 200).await;
+        let from = FromRun { routine: "Project: Lisbon".into(), conversation: None, job: None };
+        let asker = svc.owner_asker_in(from, true).expect("a chat is running");
+        let reply = asker.ask("Which hotel?".into(), vec![]).await;
+        assert_eq!(reply.as_deref(), Some("the red one"));
+        assert_eq!(chat.asks.lock().unwrap().len(), 1);
+        assert!(apple.sent().is_empty());
+    }
+
+    #[tokio::test]
+    async fn with_no_app_a_job_asks_the_chat() {
+        let (svc, _vault, _told, _dir) = with_vault();
+        let chat = open_chat(&svc, FakeOutlet::default());
+        let from = FromRun { routine: "Project: Lisbon".into(), conversation: None, job: None };
+        let asker = svc.owner_asker(from).expect("a chat is running");
+        assert_eq!(asker.ask("Which hotel?".into(), vec![]).await.as_deref(), Some("the red one"));
+        assert_eq!(chat.asks.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn with_the_app_reachable_an_update_is_a_push_and_not_a_chat_post() {
+        let (svc, _vault, _told, _dir) = with_vault();
+        let chat = open_chat(&svc, FakeOutlet::default());
+        let apple = crate::push::testing::phone_app(&svc, 200).await;
+        svc.deliver_update(update("Watch: CI", "It passed.")).await;
+        crate::notices::run::pass(&svc).await;
+        assert!(chat.posts.lock().unwrap().is_empty());
+        assert_eq!(apple.titles(), ["Watch: CI"]);
     }
 
     /// The panel, as the app hands it over: answers every question at once

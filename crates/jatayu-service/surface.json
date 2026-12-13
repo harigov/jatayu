@@ -80,6 +80,41 @@
     {
       "args": [
         {
+          "name": "token",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "topic",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "sandbox",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "label",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "notice",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "add_app_phone",
+      "orScope": null,
+      "returns": "PushPhone",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "preset",
           "required": false,
           "type": "string"
@@ -634,6 +669,17 @@
       "orScope": null,
       "returns": "ImportStatus",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "apple_push_key",
+      "orScope": null,
+      "returns": "ApplePushKey | null",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -1504,6 +1550,20 @@
       "returns": "number",
       "scope": "web",
       "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": {
+        "kind": "notice",
+        "op": "updated"
+      },
+      "effect": "destructive",
+      "name": "clear_apple_push_key",
+      "orScope": null,
+      "returns": "void",
+      "scope": "agent",
+      "sensitive": true,
       "streams": false
     },
     {
@@ -4801,6 +4861,23 @@
       "orScope": null,
       "returns": "VisitBrief",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "call",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "hold_call",
+      "orScope": null,
+      "returns": "void",
+      "scope": "agent",
       "sensitive": false,
       "streams": false
     },
@@ -9292,6 +9369,36 @@
       "returns": "Allergy",
       "scope": "health",
       "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "keyId",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "teamId",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "notice",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_apple_push_key",
+      "orScope": null,
+      "returns": "ApplePushKey",
+      "scope": "agent",
+      "sensitive": true,
       "streams": false
     },
     {

@@ -71,6 +71,7 @@
   import IncomingCall from './components/IncomingCall.svelte'
   import { startCallsAndNotifications } from './lib/calls.svelte'
   import { push } from './lib/push.svelte'
+  import { phoneNotify } from './lib/phone-notify.svelte'
   import MailSendUndo from './components/MailSendUndo.svelte'
   import ContextMenu from './components/ContextMenu.svelte'
   import ChoiceDialog from './components/ChoiceDialog.svelte'
@@ -78,6 +79,7 @@
   import ChatPanel from './components/ChatPanel.svelte'
   import Symbol from './components/Symbol.svelte'
   import MeetingOfferBanner from './components/MeetingOfferBanner.svelte'
+  import PhoneNotifyOffer from './components/PhoneNotifyOffer.svelte'
   import PlayerHost from './components/PlayerHost.svelte'
   import TopBar from './components/TopBar.svelte'
   import WindowControls from './components/WindowControls.svelte'
@@ -100,6 +102,8 @@
   // call or a conversation a tapped notification opened it on. The desktop
   // and phone apps hear calls through the shell's own events instead.
   if (!pinned && isWeb) startCallsAndNotifications(() => push.register())
+  // The phone app: its notifications, and the one a tap opened it on.
+  if (!pinned && mobileShell) phoneNotify.start()
   // A toast can be quoting an entry title or a project name, which are
   // decrypted contents of the vault. They go when the key does, for the same
   // reason the search index does.
@@ -630,6 +634,7 @@
            left end on macOS, and are drawn at its right end elsewhere. -->
       <TopBar />
       <Notices />
+      {#if mobileShell}<PhoneNotifyOffer />{/if}
       <!-- A phone records nothing, so is offered nothing to record. -->
       {#if !pinned && !mobileShell && app.canShow('notes')}
         <MeetingOfferBanner />

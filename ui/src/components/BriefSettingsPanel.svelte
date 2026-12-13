@@ -51,6 +51,7 @@
   import type { IconName } from '../lib/icons'
   import { models } from '../lib/models.svelte'
   import { overview } from '../lib/overview.svelte'
+  import { CHAT_VIA_PHONE, phoneDelivery } from '../lib/phone-notify-text'
   import { panels } from '../lib/panels.svelte'
   import { app } from '../lib/state.svelte'
   import { BRIEF_KINDS, BRIEF_LENGTHS } from '../lib/types'
@@ -64,6 +65,7 @@
     NewsSource,
     NewsSourceId,
     PodcastBrief,
+    PushPhone,
     Routine,
     RoutineInfo,
     Weekday,
@@ -85,6 +87,7 @@
 
   let chatLinks = $state<ChatLinkView[]>([])
   let mailAccounts = $state<Account[]>([])
+  let phones = $state<PushPhone[]>([])
 
   /** The chat links and mail accounts a brief could be sent to -- the same
    *  two reads the routine editor makes when it opens, so a link set up a
@@ -99,6 +102,11 @@
       mailAccounts = (await api.accounts()).filter((a) => a.services.mail)
     } catch {
       mailAccounts = []
+    }
+    try {
+      phones = (await api.listPushPhones()).phones
+    } catch {
+      phones = []
     }
   }
   void destinations()
@@ -269,15 +277,25 @@
     mailAccounts.find((a) => a.id === draft?.delivery?.email) ?? mailAccounts[0],
   )
 
-  /** Send it to a chat, or stop. Calling goes with it: there is nowhere
-   *  else to ring. */
+  /** Send it to a chat, or stop. Calling goes with it unless the phone is
+   *  still a place to ring. */
   function setChat(sent: boolean) {
     if (!draft) return
     const delivery = (draft.delivery ??= { ask: false, call: false })
     const first = chatLinks.find((v) => v.link.enabled) ?? chatLinks[0] ?? null
     delivery.chat = sent ? (first?.link.id ?? null) : null
-    if (!sent) delivery.call = false
+    if (!sent && !delivery.phone) delivery.call = false
   }
+
+  /** Send it to the phone, or stop; as for the chat. */
+  function setPhone(sent: boolean) {
+    if (!draft) return
+    const delivery = (draft.delivery ??= { ask: false, call: false })
+    delivery.phone = sent
+    if (!sent && !delivery.chat) delivery.call = false
+  }
+
+  const phoneChoice = $derived(phoneDelivery(phones, !!draft?.delivery?.phone))
 
   function setEmail(sent: boolean) {
     if (!draft) return
@@ -712,7 +730,26 @@
               {/each}
             </select>
           {/if}
-          {#if draft.delivery?.chat}
+          {#if draft.delivery?.chat && phoneChoice.reached}
+            <p class="hint sub">{CHAT_VIA_PHONE}</p>
+          {/if}
+          {#if phoneChoice.offer}
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={!!draft.delivery?.phone}
+                onchange={(e) => setPhone(e.currentTarget.checked)}
+              />
+              <span>
+                <b>Your phone</b>
+                <small>
+                  A notification saying it is ready, and nothing of what it says. Opening it shows
+                  the brief.
+                </small>
+              </span>
+            </label>
+          {/if}
+          {#if draft.delivery?.chat || draft.delivery?.phone}
             <label class="check-row sub">
               <input type="checkbox" bind:checked={draft.delivery.call} />
               <span>

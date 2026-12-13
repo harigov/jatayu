@@ -303,6 +303,10 @@ pub enum CallDelivered {
     /// notification (`crate::push::calls`). They were reached, and are not
     /// rung again; `written` says the message went to their chat instead.
     Declined { written: bool },
+    /// It rang on their phone's app and was not answered, for the reason
+    /// given: the missed call is there, and nothing was sent to the chat
+    /// (`docs/plans/phone-notifications.md`).
+    LeftOnPhone { why: String },
 }
 
 /// A running link's half of interactive verification: the owner comparing

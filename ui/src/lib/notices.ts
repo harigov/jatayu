@@ -26,6 +26,31 @@ import type {
   StandingRequest,
 } from './types'
 
+/**
+ * The keys a notice can be shown under on a phone, to clear once it has been
+ * seen: the computer's push (its own key, else `notice-<id>`), and the one the
+ * open app posts for what the router shows on the desktop (`notice:<id>`).
+ */
+export function noticeTags(n: Pick<Notice, 'id' | 'key'>): string[] {
+  const tags = [`notice-${n.id}`, `notice:${n.id}`]
+  return n.key ? [...tags, n.key] : tags
+}
+
+/** The part of Settings → Notices that opens on one notice. */
+export const NOTICE_PART = 'notice:'
+
+/** The part that opens Notices at `id`. */
+export function noticePart(id: string): string {
+  return `${NOTICE_PART}${id}`
+}
+
+/** The notice a part names, or null when it names none. */
+export function noticeOfPart(part: string | null | undefined): string | null {
+  return part?.startsWith(NOTICE_PART) && part.length > NOTICE_PART.length
+    ? part.slice(NOTICE_PART.length)
+    : null
+}
+
 /** Every urgency, least first: the order a picker lists them in. */
 export const URGENCIES: readonly NoticeUrgency[] = ['low', 'normal', 'high', 'critical']
 
@@ -339,11 +364,13 @@ export function mayEscalate(
 }
 
 /**
- * How a notice is answered from Settings: with its answers as buttons, with
- * words typed for a helper that takes them, or not here at all -- with
+ * How a notice is answered from Settings: with its answers as buttons (and
+ * words as well, for a question that takes them), with words typed for a
+ * helper or a question that takes them, or not here at all -- with
  * where instead, or that there is nothing to answer.
  */
-export type AnswerWay = { way: 'buttons' } | { way: 'words' } | { way: 'none'; note: string }
+export type AnswerWay =
+  { way: 'buttons'; words: boolean } | { way: 'words' } | { way: 'none'; note: string }
 
 /**
  * How a notice is answered from Settings, by the rules the router answers
@@ -352,10 +379,18 @@ export type AnswerWay = { way: 'buttons' } | { way: 'words' } | { way: 'none'; n
  * said before a press rather than after.
  */
 export function answerWay(n: Pick<Notice, 'answers' | 'reply'>): AnswerWay {
-  if ((n.answers?.length ?? 0) > 0) return { way: 'buttons' }
+  const asksWords = n.reply?.type === 'ask' && n.reply.words
+  if ((n.answers?.length ?? 0) > 0) return { way: 'buttons', words: asksWords }
   switch (n.reply?.type) {
     case 'helper':
       return { way: 'words' }
+    case 'ask':
+      return n.reply.words
+        ? { way: 'words' }
+        : {
+            way: 'none',
+            note: 'Answer it where it was asked: on its notification, or in your chat.',
+          }
     case 'question':
       return { way: 'none', note: 'Answer it where it was asked: on its card, or in your chat.' }
     case 'conversation':

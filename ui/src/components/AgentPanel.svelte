@@ -114,7 +114,7 @@
   }
   const REMINDER_TO: { value: ReminderTo; label: string }[] = [
     { value: 'desktop', label: 'This computer' },
-    { value: 'chat', label: 'Your chat' },
+    { value: 'chat', label: 'Your phone' },
     { value: 'both', label: 'Both' },
   ]
 
@@ -987,9 +987,10 @@
           </span>
         </label>
         <p class="hint">
-          Your chat is the one under Chat in these settings. When it is not connected, a reminder
-          comes to this computer instead, so none is lost. A task you hand to the assistant is done
-          by it when its time comes, with its own tools; what it did is sent to you here.
+          Your phone is the Jatayu app on it, once its notifications are on (Notices, in these
+          settings); without it, the chat under Chat. When neither can be reached, a reminder comes
+          to this computer instead, so none is lost. A task you hand to the assistant is done by it
+          when its time comes, with its own tools; what it did is sent to you here.
         </p>
       </section>
 
@@ -1104,7 +1105,7 @@
             <small>
               In these hours voice updates are not spoken and the assistant never calls you. It
               sends nothing of its own either, unless you have been up in the last twenty minutes.
-              Background updates still come to your chat. Left off, it still treats 22:00 to 07:00
+              Background updates still come to your phone. Left off, it still treats 22:00 to 07:00
               as your night when it would reach you.
             </small>
           </span>

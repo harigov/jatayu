@@ -27,7 +27,8 @@ import { api } from './api'
 import { errorMessage, quietly } from './errors'
 import { jobs } from './jobs.svelte'
 import { registerApply } from './live-apply'
-import { activeRequests, isAway, needsYou, sortNotices } from './notices'
+import { activeRequests, isAway, needsYou, noticeTags, sortNotices } from './notices'
+import { clearOnPhone } from './phone-clear'
 import { app, handle } from './state.svelte'
 import type {
   ConnectionId,
@@ -281,6 +282,8 @@ class NoticesState {
     this.answering = [...this.answering, id]
     try {
       const outcome = await api.answerNotice(id, text)
+      const answered = this.byId(id)
+      if (answered) clearOnPhone(noticeTags(answered))
       this.#markAnswered(id, text, outcome)
       return outcome
     } catch (e) {
@@ -327,7 +330,11 @@ class NoticesState {
     try {
       await api.markNoticesSeen(wanted)
       const marked = new Set(wanted)
-      for (const n of this.notices) if (marked.has(n.id)) n.seen = true
+      for (const n of this.notices) {
+        if (!marked.has(n.id)) continue
+        n.seen = true
+        clearOnPhone(noticeTags(n))
+      }
     } catch (e) {
       await handle(e)
     }

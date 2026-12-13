@@ -931,10 +931,13 @@ export interface Delivery {
   call?: boolean
   /** Email the result from this account to its own address. */
   email?: AccountId | null
+  /** Send the result to the person's phone: the app's notification, which
+   *  opens the run. Takes `ask` and `call` too, as the chat does. */
+  phone?: boolean
 }
 
 /** One of the places a routine's result can go. */
-export type DeliveredTo = 'chat' | 'email'
+export type DeliveredTo = 'chat' | 'email' | 'phone'
 
 /** Where a run's result was sent, or why it could not be. */
 export interface Delivered {
@@ -10095,13 +10098,48 @@ export type NoticeChannel =
 
 export type NoticeState = 'open' | 'answered' | 'resolved' | 'withdrawn' | 'expired'
 
-/** A phone or browser that gets the web app's notifications --
+/** What a phone is: a browser with the web app's notifications, or the
+ *  iPhone app, reached through Apple. */
+export type PushPhoneKind = 'web' | 'app'
+
+/** A phone or browser that gets notifications --
  *  `jatayu_service::push::PushPhone`. Never its push address or keys. */
 export interface PushPhone {
   id: string
   label: string
   added: string
   lastOk: string | null
+  kind: PushPhoneKind
+  /** False for an app with no Apple key saved, or that Apple refused three
+   *  times in a row: nothing is sent to it. Always true for a browser. */
+  reachable: boolean
+}
+
+/** `apple_push_key`: which key is saved, never the key itself. */
+export interface ApplePushKey {
+  keyId: string
+  teamId: string
+}
+
+/** What the system says about notifications for the phone app. */
+export type NotifyPermission = 'granted' | 'denied' | 'ask' | 'unsupported'
+
+/** The phone shell's `phone_notify`: this phone's notifications, as the
+ *  shell knows them (`jatayu-app/src/phone/notify.rs`). */
+export interface PhoneNotify {
+  /** The system can show notifications at all. */
+  supported: boolean
+  /** A closed app can be reached too (iOS). */
+  push: boolean
+  permission: NotifyPermission
+  /** The person's own switch; on until turned off. */
+  on: boolean
+  /** This phone is known to the computer. */
+  registered: boolean
+  /** Which of the computer's phones (`PushPhone.id`) this one is. */
+  phone: string | null
+  /** Why it is not working, in a sentence, when it is not. */
+  problem?: string | null
 }
 
 /** `list_push_phones`: the phones, and which of them is the browser asking. */
@@ -10146,6 +10184,8 @@ export type NoticeReply =
   | { type: 'conversation'; conversation: ConversationId }
   | { type: 'job'; job: JobId }
   | { type: 'question'; id: string }
+  /** A question put to the phone: its answers, or words when `words`. */
+  | { type: 'ask'; id: string; words: boolean }
 
 /** One attempt to reach the person. */
 export interface NoticeDelivery {

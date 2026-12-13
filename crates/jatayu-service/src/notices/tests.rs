@@ -1167,3 +1167,49 @@ async fn a_question_a_turn_waits_on_is_answered_where_it_was_asked() {
     assert!(why.contains("where it was asked"), "{why}");
     assert!(svc.notice_by_id(id).unwrap().is_open());
 }
+
+// ---- the app on their phone ------------------------------------------------
+
+/// News that is new and urgent, from a source nothing is standing for.
+fn urgent_news(svc: &Service) -> Notice {
+    Notice::new("helpers", "Paseo · eager otter", "The build broke.", Urgency::High, svc.now())
+        .with_domain(Some("agent"))
+}
+
+#[tokio::test]
+async fn urgent_news_while_away_is_a_push_to_the_app_and_not_a_chat_message() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let phone = open_phone(&svc);
+    let apple = crate::push::testing::phone_app(&svc, 200).await;
+    go_away(&vault, svc.now());
+    let id = svc.notice(urgent_news(&svc));
+    pass(&svc).await;
+    assert_eq!(apple.titles(), ["Paseo · eager otter"]);
+    assert!(phone.posts.lock().unwrap().is_empty());
+    assert_eq!(went(&svc.notice_by_id(id).unwrap()), [(Channel::Push, true)]);
+}
+
+#[tokio::test]
+async fn urgent_news_the_app_refuses_goes_to_the_chat_and_the_notice_says_both() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let phone = open_phone(&svc);
+    crate::push::testing::phone_app(&svc, 400).await;
+    go_away(&vault, svc.now());
+    let id = svc.notice(urgent_news(&svc));
+    pass(&svc).await;
+    assert_eq!(phone.posts.lock().unwrap().len(), 1);
+    let sent = went(&svc.notice_by_id(id).unwrap());
+    assert!(sent.contains(&(Channel::Push, false)), "{sent:?}");
+    assert!(sent.contains(&(Channel::Chat, true)), "{sent:?}");
+}
+
+#[tokio::test]
+async fn a_pushed_question_with_answers_and_no_conversation_opens_its_notice() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let apple = crate::push::testing::phone_app(&svc, 200).await;
+    go_away(&vault, svc.now());
+    let id = svc.notice(a_permission_request(&svc));
+    pass(&svc).await;
+    assert_eq!(apple.sent().len(), 1);
+    assert_eq!(apple.sent()[0]["jatayu"]["url"], format!("/?notice={id}"));
+}

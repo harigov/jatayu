@@ -661,6 +661,15 @@ to the endpoint they were saved for.
   when the model fits, otherwise on the CPU). It runs on the CPU on Windows.
   Models unload after 15 minutes idle.
 
+### Notifications on your iPhone
+
+Once it can be pushed to, the iPhone app is where the assistant reaches you
+away from the computer, and Matrix is only used when the phone cannot be
+reached. It needs a key of your own from Apple, entered in Settings → Notices
+→ How you're reached; [docs/mobile.md](docs/mobile.md) says how to make one.
+Until then everything goes out as it did before. A closed Android app gets no
+notifications yet.
+
 ### Chat and calls over Matrix
 
 Settings → Chat connects the assistant to your own homeserver. You give it the
@@ -801,8 +810,10 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   (OpenStreetMap services), Hacker News search, podcast directories, food
   databases and Plaid; the assistant's web search (DuckDuckGo, or Brave
   Search or Exa with a key of your own) and the pages it reads, when switched
-  on; your Matrix homeserver and its LiveKit SFU; and the MCP servers you
-  connected.
+  on; your Matrix homeserver and its LiveKit SFU; the push service of each
+  phone or browser you turned notifications on for (Apple's, Google's or
+  Mozilla's: a browser's are encrypted to it, while Apple can read the title
+  and text of the iPhone app's); and the MCP servers you connected.
 - **At rest.** Your password goes through Argon2id (64 MiB, 3 passes, 4
   lanes) to unwrap a random 256-bit key. Each record is sealed with
   XChaCha20-Poly1305, and attachments in 256 KiB chunks.

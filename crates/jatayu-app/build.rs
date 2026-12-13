@@ -226,6 +226,13 @@ const PHONE_COMMANDS: &[&str] = &[
     "phone_sync",
     "phone_pick_apps",
     "phone_set_device",
+    // This phone's notifications: the system's, and how the computer reaches
+    // this phone.
+    "phone_notify",
+    "set_phone_notify",
+    "sync_phone_notify",
+    "take_opened_notification",
+    "clear_notifications",
     // Who is holding the phone, asked before anything is shown.
     "app_lock_status",
     "app_lock_unlock",

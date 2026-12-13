@@ -108,6 +108,12 @@ assistant):
    message when nobody picks up there either). **Declined**: written to the
    chat, not rung again.
 
+When the phone app took the ring (see `phone-notifications.md`), unanswered
+and declined end there instead: the missed call stays on the phone, opening
+the call's conversation, and nothing is sent to the chat
+(`CallDelivered::LeftOnPhone`). The ring sent to Apple never carries the
+call's token; the app is signed in and opens the call with `hold_call`.
+
 A page opened from the notification may have to sign in first. It posts
 `/web/ring {call, token, action: "opening"}`, which holds the call 90 s more,
 once; the token is a random secret only the sealed push carried, and does
@@ -123,6 +129,10 @@ Answering always needs a signed-in page.
   so a tapped notification often opens on the lock screen; the call is held
   while the password is typed.
 - The native Android app (a WebView) has no Web Push; it shows the call card
-  when it is open and gets the chat as before.
+  when it is open and gets the chat as before. The iPhone app is pushed to
+  through Apple's push service with a key of the person's own (Settings →
+  Notices); until that key is saved it is not counted as a way to reach them.
+  Apple can read a notification's title and body, so private notices send a
+  title only. Its calls are notifications too: no call screen.
 - Opening the app needs Tailscale connected on the phone; receiving a push
   does not.

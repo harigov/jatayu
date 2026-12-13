@@ -47,6 +47,7 @@ import type {
   PhoneFeatureName,
   PhonePermission,
   AppLockView,
+  PhoneNotify,
   PhoneStatus,
   Album,
   AlbumId,
@@ -376,6 +377,14 @@ export let onTrayAction: (handler: (id: string) => void) => void = () => {}
 export let onRing: (handler: (ring: Ring) => void) => void = () => {}
 
 /**
+ * Register the handler for a notification tapped while the phone app runs:
+ * the address it was about, such as `/?notice=<id>`. One tapped while the app
+ * was closed is asked for with `api.takeOpenedNotification`. Only the phone
+ * shell emits it.
+ */
+export let onNotificationOpened: (handler: (address: string) => void) => void = () => {}
+
+/**
  * Register the handler for a write that landed somewhere else.
  *
  * On a local vault, "somewhere else" is another command in this window, and the
@@ -655,6 +664,9 @@ if (SHELL) {
   onRing = (handler) => {
     void listen<Ring>('jatayu://ring', (e) => handler(e.payload))
   }
+  onNotificationOpened = (handler) => {
+    void listen<string>('phone://notification-opened', (e) => handler(e.payload))
+  }
   onChange = (handler) => {
     void listen<ChangeEvent>('jatayu://changed', (e) => handler(e.payload))
   }
@@ -862,6 +874,14 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_set_device',
   // The number on the icon, on an iPhone's Home Screen (`phone::badge`).
   'set_badge',
+  // This phone's notifications: the system's question, the push address
+  // handed to the computer, the notification a tap opened. See
+  // docs/plans/phone-notifications.md.
+  'phone_notify',
+  'set_phone_notify',
+  'sync_phone_notify',
+  'take_opened_notification',
+  'clear_notifications',
   // Face ID, a fingerprint or the passcode before the app shows anything.
   // See docs/plans/app-lock.md.
   'app_lock_status',
@@ -1297,9 +1317,15 @@ export const api = {
    * Raise a desktop notification. By name, not through `call`: it is the
    * shell's to post, and only `notify.svelte.ts` should be deciding to. See
    * `crates/jatayu-app/src/notice.rs` for why the plugin does not do it.
+   * `url` is where a tap on it goes in the phone app; a desktop has nowhere
+   * to send a tap, and drops it.
    */
-  postNotification: (title: string, body: string | null, key: string | null) =>
-    invoke<void>('post_notification', { title, body, key }),
+  postNotification: (
+    title: string,
+    body: string | null,
+    key: string | null,
+    url: string | null = null,
+  ) => invoke<void>('post_notification', { title, body, key, url }),
 
   /**
    * The picture on the system clipboard, as the bytes of the file it was
@@ -1850,11 +1876,19 @@ export const api = {
   addPushPhone: (endpoint: string, p256dh: string, auth: string, label: string) =>
     call('addPushPhone', { endpoint, p256dh, auth, label }),
   removePushPhone: (which: { id?: string; endpoint?: string }) => call('removePushPhone', which),
+  /** Which Apple push key is saved, if one is. Never the key. */
+  applePushKey: () => call('applePushKey', {}),
+  /** Save the `.p8` file's text with its Key ID and Team ID. */
+  saveApplePushKey: (key: string, keyId: string, teamId: string) =>
+    call('saveApplePushKey', { key, keyId, teamId }),
+  clearApplePushKey: () => call('clearApplePushKey', {}),
   /** A notification saying notifications work, to one phone or all. */
   testPush: (id?: string) => call('testPush', { id }),
   /** Pick up a call ringing the phone: where it carries on. */
   answerCall: (id: string) => call('answerCall', { call: id }),
   declineCall: (id: string) => call('declineCall', { call: id }),
+  /** Keep a call ringing while the app that a notification opened signs in. */
+  holdCall: (id: string) => call('holdCall', { call: id }),
   /** The calls ringing now, for a window that opens while one rings. */
   ringingCalls: () => call('ringingCalls', {}),
   /** Confirm an inferred memory, or strike it out as rejected. */
@@ -3188,6 +3222,20 @@ export const api = {
     invoke<PhoneStatus>('phone_pick_apps', { limitId, name }),
   /** The name this phone's app usage is filed under in Screen time. */
   phoneSetDevice: (device: string) => invoke<PhoneStatus>('phone_set_device', { device }),
+
+  // ── This phone's notifications ─────────────────────────────────────
+  //
+  // Only on the phone app (`mobileShell`). Each answers the whole state.
+  phoneNotify: () => invoke<PhoneNotify>('phone_notify'),
+  /** On asks the system for permission, registers with Apple and tells the
+   *  computer; off takes the phone off the computer's list. */
+  setPhoneNotify: (on: boolean) => invoke<PhoneNotify>('set_phone_notify', { on }),
+  /** Tell the computer this phone's address again, asking nothing. */
+  syncPhoneNotify: () => invoke<PhoneNotify>('sync_phone_notify'),
+  /** The address of the notification last tapped, once; null when none. */
+  takeOpenedNotification: () => invoke<string | null>('take_opened_notification'),
+  /** Take these notifications off the phone's list, by their keys. */
+  clearNotifications: (keys: string[]) => invoke<void>('clear_notifications', { keys }),
 
   // ── The app lock ───────────────────────────────────────────────────
   //

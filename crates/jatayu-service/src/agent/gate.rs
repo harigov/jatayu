@@ -162,6 +162,12 @@ impl AgentHook for ConfirmGate {
 }
 
 impl ConfirmGate {
+    /// Whether the asker this turn puts its questions to keeps the notice
+    /// for each itself, so none is raised beside it ([`Asker::records`]).
+    fn asker_records(&self) -> bool {
+        self.asker.as_ref().is_some_and(|asker| asker.records())
+    }
+
     /// One question for several calls, before any of them runs.
     ///
     /// "Clear Thursday" is four deletes, and four cards -- each waited on
@@ -210,14 +216,16 @@ impl ConfirmGate {
         let call_id = format!("together-{}", MessageId::new());
         // Recorded as one open question while it waits, as a call asked alone
         // is -- see `put_to_person`.
-        let question = OpenQuestion::raise(
-            &self.service,
-            &self.asks_as,
-            &subject,
-            "",
-            &call_id,
-            &self.question_reaches(),
-        );
+        let question = (!self.asker_records()).then(|| {
+            OpenQuestion::raise(
+                &self.service,
+                &self.asks_as,
+                &subject,
+                "",
+                &call_id,
+                &self.question_reaches(),
+            )
+        });
         let answer = match &self.asker {
             Some(asker) => asker.confirm(kind, &subject, false, None).await,
             None => {
@@ -253,7 +261,9 @@ impl ConfirmGate {
                 answer
             }
         };
-        question.settle_on(Some(answer));
+        if let Some(question) = question {
+            question.settle_on(Some(answer));
+        }
         let mut together = self.together.lock().unwrap();
         for (name, arguments, shown) in asked {
             together.push(Together { name, arguments, shown, answer });
@@ -357,14 +367,16 @@ impl ConfirmGate {
         // the person's standing requests and "what needs me?" see it -- and
         // settled on its answer, or withdrawn if the turn goes away first.
         // Nothing about how it is asked changes.
-        let question = OpenQuestion::raise(
-            &self.service,
-            &self.asks_as,
-            &question_text(&subject, &name),
-            "",
-            &call_id,
-            &self.question_reaches(),
-        );
+        let question = (!self.asker_records()).then(|| {
+            OpenQuestion::raise(
+                &self.service,
+                &self.asks_as,
+                &question_text(&subject, &name),
+                "",
+                &call_id,
+                &self.question_reaches(),
+            )
+        });
         let answer = match &self.asker {
             // A scheduled run's person is somewhere else: the question goes to
             // them there, and comes back answered one way or another.
@@ -387,7 +399,9 @@ impl ConfirmGate {
                 waiter.await.ok()
             }
         };
-        question.settle_on(answer);
+        if let Some(question) = question {
+            question.settle_on(answer);
+        }
         // "Always allow" is a yes to this page, and the site is saved first:
         // what follows is exactly what a plain yes would do. On a question
         // that offered no site it is only the yes -- a card that never

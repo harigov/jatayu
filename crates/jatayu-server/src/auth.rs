@@ -1016,6 +1016,14 @@ impl Registry {
         lock(&self.devices).iter().any(|d| d.id == id)
     }
 
+    /// Is this device on the list, and not quiet for so long that it has to
+    /// pair again? What a phone's notifications ask before they are sent: a
+    /// device that was revoked or has expired gets none.
+    pub fn paired(&self, id: &str) -> bool {
+        let now = jiff::Timestamp::now();
+        lock(&self.devices).iter().any(|d| d.id == id && !d.expired(now))
+    }
+
     pub fn revoke(&self, id: &str) -> CommandResult<bool> {
         let mut devices = lock(&self.devices);
         let before = devices.len();
@@ -1318,6 +1326,23 @@ mod tests {
         assert!(taken.password_free && taken.desktop);
         let shown = registry.new_pairing_code_as(true);
         assert!(!registry.take_code(&shown, None).unwrap().password_free);
+    }
+
+    #[test]
+    fn a_device_is_paired_until_it_is_revoked_or_has_expired() {
+        let (registry, _dir) = registry();
+        let code = registry.new_pairing_code();
+        let (_, id) = registry.pair(&code, "Phone", vec![Scope::All]).unwrap();
+        assert!(registry.paired(&id));
+        assert!(!registry.paired("someone else"));
+        let fresh = registry.devices.lock().unwrap()[0].last_seen;
+        registry.devices.lock().unwrap()[0].last_seen =
+            fresh - jiff::SignedDuration::from_hours((TOKEN_TTL_DAYS + 1) * 24);
+        assert!(!registry.paired(&id), "quiet for too long, it has to pair again");
+        registry.devices.lock().unwrap()[0].last_seen = fresh;
+        assert!(registry.paired(&id));
+        registry.revoke(&id).unwrap();
+        assert!(!registry.paired(&id));
     }
 
     #[test]

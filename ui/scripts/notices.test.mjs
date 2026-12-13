@@ -36,6 +36,9 @@ const {
   recommendedAnswer,
   mayEscalate,
   answerWay,
+  noticeTags,
+  noticePart,
+  noticeOfPart,
 } = lib
 const { timeOfDay, friendlyDate } = format
 const { isoDate } = time
@@ -406,7 +409,7 @@ assert.equal(
 // ── How a notice is answered from Settings ────────────────────────────
 
 {
-  assert.deepEqual(answerWay(asked), { way: 'buttons' }, 'its answers')
+  assert.deepEqual(answerWay(asked), { way: 'buttons', words: false }, 'its answers')
   assert.deepEqual(
     answerWay(
       notice({ reply: { type: 'helper', connection: 'Paseo', helper: 'a', ask: 'words' } }),
@@ -422,9 +425,40 @@ assert.equal(
     answerWay(notice({ reply: { type: 'conversation', conversation: 'c' } })).note,
     /its conversation/,
   )
+  // A question put to the phone: its answers as buttons, and a box when it
+  // takes words as well; words alone when it has no answers to offer.
+  assert.deepEqual(
+    answerWay(notice({ answers: asked.answers, reply: { type: 'ask', id: 'q', words: true } })),
+    { way: 'buttons', words: true },
+    'buttons and a text box',
+  )
+  assert.deepEqual(
+    answerWay(notice({ answers: asked.answers, reply: { type: 'ask', id: 'q', words: false } })),
+    { way: 'buttons', words: false },
+    'buttons only',
+  )
+  assert.deepEqual(
+    answerWay(notice({ reply: { type: 'ask', id: 'q', words: true } })),
+    { way: 'words' },
+    'a text box alone, like a helper that takes words',
+  )
+  assert.equal(
+    answerWay(notice({ reply: { type: 'ask', id: 'q', words: false } })).way,
+    'none',
+    'nothing to press and no words: said where to answer',
+  )
   assert.match(answerWay(notice({ reply: { type: 'none' } })).note, /clears by itself/)
   assert.match(answerWay(notice()).note, /clears by itself/, 'no reply at all')
 }
+
+// The words for the phone, and what a notification on it is called.
+assert.equal(channelLabel('push'), 'Your phone')
+assert.deepEqual(noticeTags({ id: 'abc', key: null }), ['notice-abc', 'notice:abc'])
+assert.deepEqual(noticeTags({ id: 'abc', key: 'mail:1' }), ['notice-abc', 'notice:abc', 'mail:1'])
+assert.equal(noticeOfPart(noticePart('abc')), 'abc')
+assert.equal(noticeOfPart('notice:'), null, 'no id is no notice')
+assert.equal(noticeOfPart('standing'), null, 'a tab is not a notice')
+assert.equal(noticeOfPart(null), null)
 
 console.log('notices: all checks passed')
 await close()

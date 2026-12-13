@@ -55,6 +55,8 @@ use tauri::AppHandle;
 /// map is what stops two notifications being taken for the same one. A click
 /// raises the window: see [`crate::offers::on_notice_action`].
 ///
+/// `url`, on a phone, is where tapping the notification goes: `/?notice=<id>`.
+///
 /// Answers once the desktop has, and with an error if it would not take it --
 /// a session with no notification service is an ordinary one -- because
 /// `notify.svelte.ts` puts up a toast instead, and that is the difference
@@ -65,19 +67,30 @@ pub async fn post_notification(
     title: String,
     body: Option<String>,
     key: Option<String>,
+    url: Option<String>,
 ) -> CommandResult<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let key = key.unwrap_or_else(|| format!("plain:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
-    if deliver(&app, &key, &title, body.as_deref().unwrap_or_default()).await {
+    if deliver(&app, &key, &title, body.as_deref().unwrap_or_default(), url.as_deref()).await {
         Ok(())
     } else {
         Err(CommandError::new(codes::UNSUPPORTED, "the desktop did not take the notification"))
     }
 }
 
-/// [`show`] with no buttons, answering whether the desktop took it.
-async fn deliver(app: &AppHandle, key: &str, summary: &str, body: &str) -> bool {
-    platform::deliver(app, key, summary, body).await
+/// [`show`] with no buttons, answering whether the desktop took it. On a
+/// phone it is the system's own notification centre, and `url` is where a tap
+/// on it goes in the app; a desktop has nowhere to send a tap.
+async fn deliver(app: &AppHandle, key: &str, summary: &str, body: &str, url: Option<&str>) -> bool {
+    #[cfg(mobile)]
+    {
+        platform::deliver(app, key, summary, body, url).await
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = url;
+        platform::deliver(app, key, summary, body).await
+    }
 }
 
 #[cfg(desktop)]
@@ -235,6 +248,29 @@ mod tests {
         );
         // The ampersand first, or the others would be escaped twice.
         assert_eq!(escape_markup("&lt;"), "&amp;lt;");
+    }
+
+    /// Posting to the phone's notification centre is this file's and the
+    /// plugin's: it must pass the switch and the permission first.
+    #[test]
+    fn nothing_else_posts_to_the_phones_notification_centre() {
+        fn walk(dir: &std::path::Path, offenders: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, offenders);
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && path.file_name().is_some_and(|n| n != "notice.rs")
+                    && !path.ends_with("notice/plugin.rs")
+                    && std::fs::read_to_string(&path).unwrap().contains(".post_notification(")
+                {
+                    offenders.push(path.display().to_string());
+                }
+            }
+        }
+        let mut offenders = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut offenders);
+        assert_eq!(offenders, Vec::<String>::new(), "use `notice::show`");
     }
 
     #[test]

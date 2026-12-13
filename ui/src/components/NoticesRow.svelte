@@ -41,9 +41,12 @@
   let {
     notice,
     recent = false,
+    focused = false,
     onanswered,
   }: {
     notice: Notice
+    /** Opened from a notification: scrolled to, marked, with its detail out. */
+    focused?: boolean
     /** Recent's row: where it went and how it ended, rather than only what it asks. */
     recent?: boolean
     /**
@@ -52,6 +55,11 @@
      */
     onanswered?: (label: string, outcome: string) => void
   } = $props()
+
+  let card = $state<HTMLElement>()
+  $effect(() => {
+    if (focused) card?.scrollIntoView({ block: 'center' })
+  })
 
   const answers = $derived(notice.answers ?? [])
   const recommended = $derived(recommendedAnswer(notice) ?? null)
@@ -131,7 +139,13 @@
   }
 </script>
 
-<li class="notice" class:urgent={notice.urgency === 'high' || notice.urgency === 'critical'}>
+<li
+  class="notice"
+  class:focused
+  bind:this={card}
+  aria-current={focused ? 'true' : undefined}
+  class:urgent={notice.urgency === 'high' || notice.urgency === 'critical'}
+>
   <header class="head">
     <span class="eyebrow">{sourceName(notice.source, notices.sources)}</span>
     {#if notice.urgency === 'critical'}<span class="must">{urgencyLabel('critical')}</span>{/if}
@@ -163,20 +177,9 @@
     {#if recommended}
       <p class="rec">Jatayu would pick “{recommended.label}”.</p>
     {/if}
+    {#if way?.way === 'buttons' && way.words}{@render wordsForm()}{/if}
   {:else if way?.way === 'words'}
-    <form class="words" onsubmit={sendWords}>
-      <input
-        class="field"
-        bind:value={words}
-        disabled={busy}
-        placeholder="Your answer"
-        aria-label="Your answer to {notice.title}"
-      />
-      <button class="btn btn-sm btn-outline" type="submit" disabled={busy || !words.trim()}>
-        {#if pressed !== null}<span class="spinner" aria-hidden="true"></span>{/if}
-        Send
-      </button>
-    </form>
+    {@render wordsForm()}
   {:else if way?.way === 'none'}
     <p class="rec">
       {way.note}
@@ -200,7 +203,7 @@
   {#if outcome}<p class="outcome" role="status">{outcome}</p>{/if}
 
   {#if notice.detail}
-    <details class="more">
+    <details class="more" open={focused || undefined}>
       <summary>More</summary>
       <p class="detail">{notice.detail}</p>
     </details>
@@ -214,6 +217,22 @@
   {/if}
 </li>
 
+{#snippet wordsForm()}
+  <form class="words" onsubmit={sendWords}>
+    <input
+      class="field"
+      bind:value={words}
+      disabled={busy}
+      placeholder="Your answer"
+      aria-label="Your answer to {notice.title}"
+    />
+    <button class="btn btn-sm btn-outline" type="submit" disabled={busy || !words.trim()}>
+      {#if pressed !== null}<span class="spinner" aria-hidden="true"></span>{/if}
+      Send
+    </button>
+  </form>
+{/snippet}
+
 <style>
   /* The card the background jobs and Recently deleted rows are drawn on. */
   .notice {
@@ -224,6 +243,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg);
+  }
+  .notice.focused {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 30%, transparent);
   }
   .notice.urgent {
     border-color: color-mix(in oklab, var(--warning) 45%, var(--border));

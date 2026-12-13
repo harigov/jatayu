@@ -114,6 +114,10 @@ pub(crate) struct Shell {
     /// lock, which turning the guard off would wait behind for as long as a
     /// sync's health rounds take.
     guard_switch: tokio::sync::Mutex<()>,
+    /// Held while notifications are turned on or off, or the computer is
+    /// told about this phone, so that two of them never race each other to
+    /// register it and to take it away.
+    notify_gate: tokio::sync::Mutex<()>,
 }
 
 impl Shell {
@@ -125,7 +129,13 @@ impl Shell {
             started: AtomicU64::new(0),
             finished: tokio::sync::Mutex::new(0),
             guard_switch: tokio::sync::Mutex::new(()),
+            notify_gate: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// The notifications' gate, held: see the field.
+    pub(super) async fn hold_notify(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.notify_gate.lock().await
     }
 
     /// The guard's switch, held: see the field.
@@ -157,7 +167,7 @@ impl Shell {
     /// more than reading again after a restart -- the vault takes what it has
     /// as the same time, and binding a Health source again finds the same one
     /// -- so it is only logged, and the change stands for this process.
-    fn change_quietly<T>(&self, change: impl FnOnce(&mut PhoneConfig) -> T) -> T {
+    pub(super) fn change_quietly<T>(&self, change: impl FnOnce(&mut PhoneConfig) -> T) -> T {
         let mut config = self.lock();
         let out = change(&mut config);
         if let Err(e) = config.save(&self.path) {
@@ -186,6 +196,7 @@ pub(crate) fn start(app: &AppHandle) {
     // private one; the vault's own choice only if the platform could not say.
     let dir = app.path().app_config_dir().unwrap_or_else(|_| jatayu_vault::config_dir());
     app.manage(Shell::load(dir.join(FILE)));
+    super::notify_shell::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         // The phone's own name, asked now and off the async workers -- on
@@ -203,6 +214,7 @@ pub(crate) fn start(app: &AppHandle) {
         loop {
             every.tick().await;
             sync(&app).await;
+            super::notify_shell::keep(&app).await;
         }
     });
 }

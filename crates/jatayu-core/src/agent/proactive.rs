@@ -259,7 +259,8 @@ pub struct NextWake {
 pub enum Channel {
     /// A card on the desktop's panel, with answers to pick and a reply box.
     Desktop,
-    /// A message in the owner's chat, on their phone.
+    /// A message on the owner's phone: a notification from the app on it,
+    /// else a message in their chat.
     Phone,
     /// Said aloud in a voice session already open.
     Voice,
@@ -745,8 +746,8 @@ pub struct Situation {
     pub chat_seen: Option<Timestamp>,
     /// A voice session is open (at the computer or on a call).
     pub voice_open: bool,
-    /// Whether their phone can be reached -- a chat link is running, or a
-    /// phone has the web app's notifications -- and so can be called.
+    /// Whether their phone can be reached -- its app or a browser has
+    /// notifications on, or a chat link is running -- and so can be called.
     pub chat_ready: bool,
     pub in_event: Option<EventLine>,
     pub next_event: Option<EventLine>,

@@ -190,6 +190,9 @@ pub async fn answer_now(
     };
 
     let prompt = follow_up_prompt(&job, note.as_ref().map(|(id, title)| (*id, title.as_str())));
+    // What came from a chat is asked in that chat; the rest, on the app on
+    // their phone when it can be reached.
+    let phone = conversation.via.is_none() && service.has_phone_app().await;
     let turn = Turn {
         caller_withheld: Vec::new(),
         spoken_confidence: None,
@@ -204,7 +207,7 @@ pub async fn answer_now(
         // is nothing on it to describe.
         on_screen: None,
         page: None,
-        channel: questions_for(service, &conversation, &job, asked_in),
+        channel: questions_for(service, &conversation, &job, asked_in, phone),
         unattended: None,
         drafting: None,
         via: conversation.via.clone(),
@@ -517,7 +520,9 @@ fn failed(job: JobId, error: CommandError) -> CommandError {
 /// A conversation that came from a chat whose link is running here has
 /// somebody to ask: the owner, on their phone, through the link's
 /// [`ChatOutlet`] -- the same yes, no or later a turn they started in that
-/// chat would put to them. When the app has handed over a desk
+/// chat would put to them. One that did not come from a chat has the app on
+/// their phone to ask when it can be reached (`phone`): the question is a
+/// notice there, in the chat's place. When the app has handed over a desk
 /// ([`Service::desk_asker_any`]) the person at this computer is asked too, on the
 /// panel, and the first answer is taken ([`ask_at_desk`]); the panel waits
 /// only [`FOLLOW_UP_DESK_WAIT`] for it. Anything else has nobody listening,
@@ -528,13 +533,21 @@ fn questions_for(
     conversation: &Conversation,
     job: &Job,
     asked_in: ConversationId,
+    phone: bool,
 ) -> Sink {
     let outlet = conversation.via.as_ref().and_then(|via| service.chat_outlet(via.link));
     let from = from_job(job.kind.label(), job.id, asked_in);
     if let Some(desk) = service.desk_asker_any() {
-        let chat = outlet.map(|outlet| service.chat_asker(outlet, from));
+        let chat = if phone {
+            Some(service.phone_asker(from, service.first_outlet()))
+        } else {
+            outlet.map(|outlet| service.chat_asker(outlet, from))
+        };
         let asker = follow_up_asker(desk, chat, job);
         return ask_at_desk(service.pending(), Arc::new(asker));
+    }
+    if phone {
+        return ask_at_desk(service.pending(), service.phone_asker(from, service.first_outlet()));
     }
     match outlet {
         Some(outlet) => ask_in_chat(service.pending(), outlet, from),

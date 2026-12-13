@@ -21,7 +21,8 @@
 //!    missed call, and the call goes on the way it always went -- a call
 //!    through the chat when one runs ([`Service::call_owner`]), which writes
 //!    the message when nobody picks up there either. Declined: written to the
-//!    chat (or left as the missed call), never rung again.
+//!    chat when one runs and the phone app did not take the ring, never rung
+//!    again.
 //!
 //! The page on a phone tapped open from the notification may first have to
 //! sign in, which takes longer than a ring. It says it is opening with the
@@ -70,6 +71,15 @@ pub(crate) enum RingOutcome {
     NoPhone,
 }
 
+/// A ring that is over: how it ended, and whether the phone app took it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Rang {
+    pub outcome: RingOutcome,
+    /// The ring reached the phone app, where a missed call waits and the call
+    /// is not written to the chat.
+    pub app: bool,
+}
+
 /// What answered or declined a ring.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pickup {
@@ -96,6 +106,14 @@ struct Waiting {
 }
 
 impl Waiting {
+    /// Hold the call [`OPENING_GRACE`] more, once.
+    fn hold_opening(&mut self) {
+        if !self.held {
+            self.held = true;
+            self.hold_until(Instant::now() + OPENING_GRACE);
+        }
+    }
+
     /// Ring until at least `until`: a deadline is only ever pushed out.
     fn hold_until(&mut self, until: Instant) {
         if until > self.deadline {
@@ -163,13 +181,14 @@ impl Service {
     /// decline, or [`RING_FOR`] -- plus [`OPENING_GRACE`] once when the app
     /// is opening on it. `spoken` is what the assistant says once they pick
     /// up. The open apps are told the ring and its end ([`Ring`]).
-    pub(crate) async fn ring_phones(self: &Arc<Self>, from: &FromRun, spoken: &str) -> RingOutcome {
+    pub(crate) async fn ring_phones(self: &Arc<Self>, from: &FromRun, spoken: &str) -> Rang {
+        let no_phone = Rang { outcome: RingOutcome::NoPhone, app: false };
         if !self.has_phone().await {
-            return RingOutcome::NoPhone;
+            return no_phone;
         }
         let token = new_token();
         if token.is_empty() {
-            return RingOutcome::NoPhone;
+            return no_phone;
         }
         let id = uuid::Uuid::new_v4().simple().to_string();
         let title = clip(&from.routine, 120);
@@ -201,15 +220,16 @@ impl Service {
             call: Some(id.clone()),
             token: Some(token.clone()),
             conversation: from.conversation,
+            notice: None,
         };
         let pushed = self
-            .push_to_phones(&ring, RING_FOR.as_secs() as u32, Urgency::High, Some(CALL_TOPIC), None)
+            .push(&ring, RING_FOR.as_secs() as u32, Urgency::High, Some(CALL_TOPIC), None)
             .await;
-        let rang = match pushed {
-            Ok(n) => n > 0,
+        let (rang, app) = match pushed {
+            Ok(pushed) => (pushed.took > 0, pushed.app_took),
             Err(why) => {
                 tracing::info!(%why, "no phone took the call's ring");
-                false
+                (false, false)
             }
         };
         // An app that was open showed the card meanwhile, and may have been
@@ -238,10 +258,14 @@ impl Service {
                 title: format!("Missed call from {}", jatayu_core::agent::ASSISTANT_NAME),
                 body: (!title.is_empty()).then(|| title.clone()),
                 tag: format!("call-{id}"),
-                url: "/".into(),
+                url: from.conversation.map_or_else(
+                    || "/".to_string(),
+                    |conversation| format!("/?conversation={conversation}"),
+                ),
                 call: Some(id.clone()),
                 token: None,
                 conversation: from.conversation,
+                notice: None,
             };
             if let Err(why) = self
                 .push_to_phones(&missed, 24 * 60 * 60, Urgency::Normal, Some(CALL_TOPIC), None)
@@ -250,7 +274,7 @@ impl Service {
                 tracing::debug!(%why, "the missed call could not be pushed");
             }
         }
-        outcome
+        Rang { outcome, app }
     }
 
     async fn wait_for_pickup(&self, id: &str, rx: &mut oneshot::Receiver<Pickup>) -> RingOutcome {
@@ -297,8 +321,16 @@ impl Service {
         markdown: String,
         spoken: String,
     ) -> Result<CallDelivered, String> {
-        match self.ring_phones(&from, &spoken).await {
+        let rang = self.ring_phones(&from, &spoken).await;
+        match rang.outcome {
             RingOutcome::Answered => Ok(CallDelivered::PickedUp),
+            // With the phone app that is where it ends, and the chat is told
+            // nothing: declined, they know of it and it is not rung again;
+            // unanswered, the missed call is there.
+            RingOutcome::Declined if rang.app => Ok(CallDelivered::Declined { written: false }),
+            RingOutcome::Unanswered if rang.app => {
+                Ok(CallDelivered::LeftOnPhone { why: "they did not answer on their phone".into() })
+            }
             // They saw who was calling and said not now: written to the chat,
             // where there is one, and not rung again.
             RingOutcome::Declined => {
@@ -370,14 +402,20 @@ impl Service {
                 return false;
             }
             if action == RingAction::Opening {
-                if !waiting.held {
-                    waiting.held = true;
-                    waiting.hold_until(Instant::now() + OPENING_GRACE);
-                }
+                waiting.hold_opening();
                 return true;
             }
         }
         self.phones.calls.pick_up(id, Pickup::Declined).is_some()
+    }
+
+    /// A signed-in app is opening on call `id` and may be signing in first:
+    /// what [`RingAction::Opening`] does, with no token, for a caller that is
+    /// already known. A call that has ended is not an error.
+    pub fn hold_call(&self, id: &str) {
+        if let Some(waiting) = self.phones.calls.ringing().get_mut(id) {
+            waiting.hold_opening();
+        }
     }
 
     /// The calls ringing now, for an app that opens while one rings.
@@ -525,5 +563,137 @@ mod tests {
         let (a, b) = (new_token(), new_token());
         assert_eq!(a.len(), 32);
         assert_ne!(a, b);
+    }
+
+    // ---- through the phone app, with a fake Apple ---------------------------
+
+    use super::super::tests::{Seen, TOKEN_A, add_app, fake_apple, save_key, test_service};
+
+    fn owner(conversation: Option<ConversationId>) -> FromRun {
+        FromRun { routine: "Evening review".into(), conversation, job: None }
+    }
+
+    /// Wait until Apple's stand-in has been asked `n` times.
+    async fn asked(log: &Arc<std::sync::Mutex<Vec<Seen>>>, n: usize) -> Vec<Seen> {
+        for _ in 0..500 {
+            if log.lock().unwrap().len() >= n {
+                return log.lock().unwrap().clone();
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("Apple was not asked {n} times");
+    }
+
+    /// The only call ringing, and its token.
+    fn ringing_token(svc: &Service) -> (String, String) {
+        let ringing = svc.phones.calls.ringing();
+        let (id, waiting) = ringing.iter().next().expect("a call is ringing");
+        (id.clone(), waiting.token.clone())
+    }
+
+    async fn ringing_app() -> (tempfile::TempDir, Arc<Service>, Arc<std::sync::Mutex<Vec<Seen>>>) {
+        let (dir, svc) = test_service();
+        let (host, log) = fake_apple(vec![(200, "")]).await;
+        svc.set_apple_hosts(host.clone(), host);
+        save_key(&svc).await;
+        add_app(&svc, Some("dev-1"), TOKEN_A).await;
+        (dir, svc, log)
+    }
+
+    #[tokio::test]
+    async fn the_rings_secret_is_nowhere_in_what_apple_is_sent() {
+        let (_dir, svc, log) = ringing_app().await;
+        let conversation = ConversationId::new();
+        let calling = {
+            let svc = svc.clone();
+            tokio::spawn(async move { svc.ring_phones(&owner(Some(conversation)), "Hello").await })
+        };
+        let seen = asked(&log, 1).await;
+        let (id, token) = ringing_token(&svc);
+        assert!(token.len() >= 16);
+        for req in &seen {
+            let all = format!("{}\n{}\n{}", req.path, req.head, req.body);
+            assert!(!all.contains(&token), "the ring's token reached Apple: {all}");
+        }
+        let body: serde_json::Value = serde_json::from_str(&seen[0].body).unwrap();
+        assert_eq!(body["jatayu"]["call"], id);
+        assert_eq!(body["jatayu"]["url"], format!("/?call={id}"));
+        assert_eq!(body["aps"]["alert"]["title"], "Jatayu is calling");
+        assert_eq!(seen[0].header("apns-priority").as_deref(), Some("10"));
+        assert_eq!(seen[0].header("apns-collapse-id").unwrap(), format!("call-{id}"));
+
+        svc.decline_call(&id);
+        let rang = calling.await.unwrap();
+        assert_eq!(rang, Rang { outcome: RingOutcome::Declined, app: true });
+    }
+
+    #[tokio::test]
+    async fn a_call_declined_on_the_app_is_left_there_and_not_written_to_the_chat() {
+        let (_dir, svc, log) = ringing_app().await;
+        let calling = {
+            let svc = svc.clone();
+            tokio::spawn(async move {
+                svc.call_owner(None, owner(None), "Your review is ready.".into(), "Hello".into())
+                    .await
+            })
+        };
+        asked(&log, 1).await;
+        svc.decline_call(&ringing_token(&svc).0);
+        assert_eq!(calling.await.unwrap(), Ok(CallDelivered::Declined { written: false }));
+    }
+
+    #[tokio::test]
+    async fn an_unanswered_call_leaves_a_missed_call_that_opens_its_conversation() {
+        let (_dir, svc, log) = ringing_app().await;
+        let conversation = ConversationId::new();
+        let calling = {
+            let svc = svc.clone();
+            tokio::spawn(async move {
+                svc.call_owner(
+                    None,
+                    owner(Some(conversation)),
+                    "Your review.".into(),
+                    "Hello".into(),
+                )
+                .await
+            })
+        };
+        asked(&log, 1).await;
+        // The ring's end, as the clock would bring it: nobody answered.
+        let id = ringing_token(&svc).0;
+        drop(svc.phones.calls.ringing().get_mut(&id).unwrap().pickup.take());
+        assert_eq!(
+            calling.await.unwrap(),
+            Ok(CallDelivered::LeftOnPhone { why: "they did not answer on their phone".into() })
+        );
+        let seen = asked(&log, 2).await;
+        let missed: serde_json::Value = serde_json::from_str(&seen[1].body).unwrap();
+        assert_eq!(missed["jatayu"]["kind"], "missedCall");
+        assert_eq!(missed["jatayu"]["url"], format!("/?conversation={conversation}"));
+        assert_eq!(seen[1].header("apns-collapse-id").unwrap(), format!("call-{id}"));
+        assert!(!seen[1].body.contains("token"));
+    }
+
+    #[tokio::test]
+    async fn answering_on_the_app_is_a_pickup_and_holding_needs_no_token() {
+        let (_dir, svc, log) = ringing_app().await;
+        let calling = {
+            let svc = svc.clone();
+            tokio::spawn(async move {
+                svc.call_owner(None, owner(None), "Your review.".into(), "Hello".into()).await
+            })
+        };
+        asked(&log, 1).await;
+        let id = ringing_token(&svc).0;
+        let before = svc.phones.calls.deadline(&id).unwrap();
+        svc.hold_call(&id);
+        let held = svc.phones.calls.deadline(&id).unwrap();
+        assert!(held > before, "held for the sign-in");
+        svc.hold_call(&id);
+        assert_eq!(svc.phones.calls.deadline(&id).unwrap(), held, "once only");
+        svc.hold_call("gone");
+        svc.answer_call(&id).unwrap();
+        assert_eq!(svc.take_answer_words(ConversationId::new()).as_deref(), Some("Hello"));
+        assert_eq!(calling.await.unwrap(), Ok(CallDelivered::PickedUp));
     }
 }

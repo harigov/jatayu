@@ -375,15 +375,15 @@ async fn answer_notice(svc: Arc<Service>, ctx: Ctx, args: AnswerNotice) -> Comma
 ///
 /// This computer's own windows, a paired desk and the command line on this
 /// computer are the person at a desk: the desktop. A paired phone or a
-/// browser is the person away from it, whom the router reaches through
-/// their chat -- the channel "my phone" names ([`Channel::parse`]) -- so an
+/// browser is the person away from it, whom the router reaches on their
+/// phone -- the channel "my phone" names ([`Channel::parse`]) -- so an
 /// answer from one is recorded as given there. The assistant never answers
 /// through the command (refused before this is asked); its own tool records
 /// the channel it was spoken to on.
 fn answered_on(caller: &Caller) -> Channel {
     match caller {
         Caller::Local | Caller::Window(_) | Caller::Desktop(_) | Caller::Socket => Channel::Desktop,
-        Caller::Device(_) => Channel::Chat,
+        Caller::Device(_) => Channel::Push,
         Caller::Assistant(_) => Channel::Thread,
     }
 }
@@ -547,7 +547,7 @@ mod tests {
             assert_eq!(answered_on(&at_a_desk), Channel::Desktop, "{at_a_desk:?}");
         }
         for away in [Caller::Device("phone".into()), Caller::Device("web-peer:100.64.0.9".into())] {
-            assert_eq!(answered_on(&away), Channel::Chat, "{away:?}");
+            assert_eq!(answered_on(&away), Channel::Push, "{away:?}");
         }
     }
 }

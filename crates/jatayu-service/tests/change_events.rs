@@ -1680,7 +1680,40 @@ async fn every_offline_write_announces_what_was_written_down() {
         )
         .await;
         run(&svc, &h, "remove_push_phone", json!({ "id": phone["id"] })).await;
+        // The phone app's address, and the person's own Apple key for it
+        // (a throwaway P-256 key made for tests; it signs nothing real).
+        run(
+            &svc,
+            &h,
+            "save_apple_push_key",
+            json!({
+                "key": "-----BEGIN PRIVATE KEY-----\n\
+                        MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgc4pGBIk5K3JU6y2Q\n\
+                        LYReJj4z936n7+fdtBzwETRoQ/uhRANCAASdT61WUOLjqtXXRp+AHozr7M+V1WNb\n\
+                        XZG/3RSgAqdb2DiCkew1dG/vLAbK5CBdlYb82iecluGhV+y7hjXez4Cy\n\
+                        -----END PRIVATE KEY-----\n",
+                "keyId": "ABC123DEFG",
+                "teamId": "TEAM123456",
+            }),
+        )
+        .await;
+        let app = run(
+            &svc,
+            &h,
+            "add_app_phone",
+            json!({
+                "token": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                "topic": "ai.hari.jatayu",
+                "sandbox": true,
+                "label": "iPhone",
+            }),
+        )
+        .await;
+        call(&svc, &h, "apple_push_key", json!({})).await;
+        run(&svc, &h, "remove_push_phone", json!({ "id": app["id"] })).await;
+        run(&svc, &h, "clear_apple_push_key", json!({})).await;
         run(&svc, &h, "decline_call", json!({ "call": "ended" })).await;
+        run(&svc, &h, "hold_call", json!({ "call": "ended" })).await;
     }
 
     // ---- files -----------------------------------------------------------------

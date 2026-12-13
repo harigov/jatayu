@@ -372,6 +372,14 @@ impl Shared {
         notice
     }
 
+    /// Add `notice` to the log, as it is, without routing it: its source
+    /// delivers it itself ([`Service::notice_on`]).
+    pub(crate) fn add_unrouted(&self, notice: Notice) {
+        let mut loaded = lock(&self.log);
+        loaded.log.push(notice);
+        loaded.dirty = true;
+    }
+
     /// Change the notice with `id`, if it is held, and mark the log dirty.
     /// Answers what `change` answered, or `None` when there is no such
     /// notice.
@@ -596,7 +604,7 @@ fn withdraw_questions(saved: &mut NoticeLog, now: Timestamp) -> usize {
     let open_questions = saved
         .notices
         .iter_mut()
-        .filter(|n| n.is_open() && matches!(n.reply, Reply::Question { .. }));
+        .filter(|n| n.is_open() && matches!(n.reply, Reply::Question { .. } | Reply::Ask { .. }));
     for notice in open_questions {
         notice.state = NoticeState::Withdrawn;
         notice.held = false;
@@ -760,6 +768,56 @@ impl Service {
         self.notices.shared.record(notice, &[])
     }
 
+    /// A notice from a source that says where it goes: recorded, and
+    /// delivered on `channel` alone at once, whatever the router would have
+    /// chosen. For a question only one place can answer ([`crate::asking_phone`]),
+    /// which must not also be put anywhere else. Answers, once it has gone,
+    /// whether `channel` took it; nothing when it was settled before it went.
+    pub(crate) fn notice_on(
+        self: &Arc<Self>,
+        notice: Notice,
+        channel: Channel,
+    ) -> tokio::sync::oneshot::Receiver<bool> {
+        self.notices.shared.set_clock(self.clock());
+        let id = notice.id;
+        self.notices.shared.add_unrouted(notice);
+        self.notices.shared.wake.notify_one();
+        let (took, taken) = tokio::sync::oneshot::channel();
+        let service = self.clone();
+        tokio::spawn(async move { run::deliver_on(&service, id, channel, took).await });
+        taken
+    }
+
+    /// Tell the person `notification` on the app on their phone, when it can
+    /// be reached: where what would otherwise be a message in their chat goes
+    /// first. Whether a phone took it; with `conversation`, a tap opens that,
+    /// and `quiet` has the app show it without a sound.
+    ///
+    /// Recorded as having gone there, so the same notification raised on the
+    /// desktop next is one notice, and not pushed a second time.
+    pub(crate) async fn tell_phone(
+        self: &Arc<Self>,
+        notification: &crate::events::Notification,
+        conversation: Option<jatayu_core::ConversationId>,
+        quiet: bool,
+    ) -> bool {
+        if !self.has_phone_app().await {
+            return false;
+        }
+        let notice = sink::notice_of(notification, self.now()).with_conversation(conversation);
+        match channels::push_once(self, &notice, quiet).await {
+            Ok(0) => false,
+            Ok(_) => {
+                self.notice_delivered(notice, &[Channel::Push]);
+                true
+            }
+            Err(why) => {
+                tracing::info!(%why, "the app on their phone did not take a notification");
+                false
+            }
+        }
+    }
+
     /// A notice today's own path already delivered, to `sent`: recorded, and
     /// given what the person asked for besides -- a standing request, being
     /// away. With neither, nothing more happens.
@@ -796,6 +854,31 @@ impl Service {
         drop(loaded);
         // Saved at the loop's next pass rather than its next tick: an answer
         // that came just before a quit is not to come back as a question.
+        self.notices.shared.wake.notify_one();
+        true
+    }
+
+    /// Settle the open notice with `key` as answered with `value` through
+    /// `by`, whose answer was taken by something other than the notice: a
+    /// question the person answered at the desk beside it. Whether there was
+    /// one.
+    pub(crate) fn settle_answered(&self, key: &str, value: &str, by: Channel) -> bool {
+        let now = self.now();
+        let mut loaded = lock(&self.notices.shared.log);
+        let Some(notice) = loaded.log.open_with_key_mut(key) else { return false };
+        let id = notice.id;
+        notice.state = NoticeState::Answered;
+        notice.held = false;
+        notice.updated_at = now;
+        notice.answer = Some(jatayu_core::notice::NoticeAnswered {
+            value: value.to_string(),
+            by,
+            at: now,
+            outcome: String::new(),
+        });
+        loaded.held.escalating.remove(&id);
+        loaded.dirty = true;
+        drop(loaded);
         self.notices.shared.wake.notify_one();
         true
     }

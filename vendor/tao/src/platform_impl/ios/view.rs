@@ -714,6 +714,30 @@ pub fn create_delegate_class() {
 
   extern "C" fn did_enter_background(_: &Object, _: Sel, _: id) {}
 
+  // Apple's answer to `registerForRemoteNotifications`. Whoever asked listens
+  // for these on the default notification center; with nobody asking, the
+  // posts go nowhere, which is what UIKit's own default does too.
+  fn post_to_observers(name: &str, object: id) {
+    unsafe {
+      let center: id = msg_send![class!(NSNotificationCenter), defaultCenter];
+      let name = NSString::from_str(name);
+      let () = msg_send![center, postNotificationName: &*name, object: object];
+    }
+  }
+
+  extern "C" fn did_register_for_remote_notifications(_: &Object, _: Sel, _: id, token: id) {
+    post_to_observers("JatayuDidRegisterForRemoteNotifications", token);
+  }
+
+  extern "C" fn did_fail_to_register_for_remote_notifications(
+    _: &Object,
+    _: Sel,
+    _: id,
+    error: id,
+  ) {
+    post_to_observers("JatayuDidFailToRegisterForRemoteNotifications", error);
+  }
+
   extern "C" fn will_terminate(_: &Object, _: Sel, _: id) {
     unsafe {
       let app: id = msg_send![class!(UIApplication), sharedApplication];
@@ -779,6 +803,15 @@ pub fn create_delegate_class() {
     decl.add_method(
       sel!(applicationDidEnterBackground:),
       did_enter_background as extern "C" fn(_, _, _),
+    );
+
+    decl.add_method(
+      sel!(application:didRegisterForRemoteNotificationsWithDeviceToken:),
+      did_register_for_remote_notifications as extern "C" fn(_, _, _, _),
+    );
+    decl.add_method(
+      sel!(application:didFailToRegisterForRemoteNotificationsWithError:),
+      did_fail_to_register_for_remote_notifications as extern "C" fn(_, _, _, _),
     );
 
     decl.add_method(

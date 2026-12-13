@@ -32,6 +32,7 @@ import type {
   MemoryId,
   MemoryTopic,
   MemoryTopicId,
+  PushPhone,
   RoutineId,
   RoutineInfo,
   RoutineRun,
@@ -87,6 +88,8 @@ class AssistantState {
    */
   chatLinks = $state<ChatLinkView[]>([])
   mailAccounts = $state<Account[]>([])
+  /** The phones and browsers that get notifications, for "Your phone". */
+  phones = $state<PushPhone[]>([])
 
   /** Whether the tabs' lists have been read since the vault opened. */
   #loaded = false
@@ -132,6 +135,7 @@ class AssistantState {
     this.expanded = null
     this.chatLinks = []
     this.mailAccounts = []
+    this.phones = []
     this.loading = false
   }
 
@@ -437,7 +441,7 @@ class AssistantState {
   }
 
   /**
-   * The chat links and mail accounts a result could go to. A vault without
+   * The chat links, mail accounts and phones a result could go to. A vault without
    * either simply has nothing to offer, which the editor says.
    */
   async #destinations() {
@@ -450,6 +454,11 @@ class AssistantState {
       this.mailAccounts = (await api.accounts()).filter((a) => a.services.mail)
     } catch {
       this.mailAccounts = []
+    }
+    try {
+      this.phones = (await api.listPushPhones()).phones
+    } catch {
+      this.phones = []
     }
   }
 

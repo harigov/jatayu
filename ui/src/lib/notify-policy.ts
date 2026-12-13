@@ -107,6 +107,13 @@ export interface Surroundings {
   focused: boolean
   /** Can an OS notification be delivered -- plugin present, permission granted? */
   osReady: boolean
+  /**
+   * Is this the phone app? There the page is alive only while it is in
+   * front, so "focused" says nothing about whether the person is looking at
+   * what the notification is about, and the system's own notifications are
+   * where they expect to be told. Absent is false.
+   */
+  phoneApp?: boolean
 }
 
 /**
@@ -132,11 +139,18 @@ export interface Surroundings {
  *     notification centre will quietly retire it on its own schedule. In
  *     both cases the OS copy is the summons and the toast is the thing
  *     itself.
+ *
+ * On the phone app rule 2 does not hold (see `Surroundings.phoneApp`): what
+ * reaches the person goes to the system whether or not the window is in
+ * front, and rules 1, 3 and 4 are as above. Feedback on a tap just made is
+ * `reach: 'app'` and so stays a toast.
  */
 export function channelFor(spec: NotifySpec, where: Surroundings): Channel {
   const reach = spec.reach ?? 'app'
   if (reach === 'app') return 'toast'
-  if (where.focused) return 'toast'
+  // On the phone app the window in front is no reason to keep a message
+  // from the system: it shows in front too, and stays in the list.
+  if (where.focused && !where.phoneApp) return 'toast'
   if (!where.osReady) return 'toast'
 
   const timeout = spec.timeout === undefined ? DWELL[spec.level ?? 'info'] : spec.timeout

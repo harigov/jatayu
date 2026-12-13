@@ -63,7 +63,14 @@
 //! to anybody. Once a phone has turned the web app's notifications on, the
 //! push service of that phone's browser -- Apple's, Google's, Mozilla's or
 //! Microsoft's, and only those hosts -- is sent a notification sealed for
-//! that browser alone ([`crate::push`]). The desktop app asks GitHub once
+//! that browser alone ([`crate::push`]). Once a person has saved an Apple
+//! push key of their own, the phone app's notifications go to Apple's push
+//! service as well -- `api.push.apple.com`, and `api.sandbox.push.apple.com`
+//! for a development build of the app, and only those two hosts -- through
+//! [`public_client`], over HTTP/2 (which reqwest negotiates over TLS), with
+//! the title and body in the clear and a token signed by that key, and
+//! never a ringing call's secret ([`crate::push::apns`]). The desktop app
+//! asks GitHub once
 //! a day for the newest release, unless told not to, saying nothing about the
 //! person or the vault; that and the download go through a client of its own,
 //! in `jatayu-app`'s `updates`. There is no telemetry, no crash reporter and

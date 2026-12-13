@@ -713,7 +713,7 @@
         "additionalProperties": false,
         "properties": {
           "ask_in_chat": {
-            "description": "While it runs, put questions to them in that chat: approvals for anything that deletes or sends, and a question when it needs a fact or a decision only they have. Sends the result there too. False stops asking.",
+            "description": "While it runs, put questions to them -- in the app on their phone when it can be reached, else in their chat: approvals for anything that deletes or sends, and a question when it needs a fact or a decision only they have. Sends the result there too. False stops asking.",
             "type": "boolean"
           },
           "at": {
@@ -721,7 +721,7 @@
             "type": "string"
           },
           "call_me": {
-            "description": "Call them with the result through that chat instead of writing it: you say it, and stay on the line for anything they ask about it. Written in the chat only if they do not pick up. Turns sending to the chat on. For a brief they asked to hear, or to be called with. False stops calling.",
+            "description": "Call them with the result instead of writing it -- on the app on their phone when it can be reached, else through their chat: you say it, and stay on the line for anything they ask about it. Written (or left as a missed call) only if they do not pick up. Turns sending on. For a brief they asked to hear, or to be called with. False stops calling.",
             "type": "boolean"
           },
           "days": {
@@ -765,7 +765,11 @@
             "type": "string"
           },
           "send_to_chat": {
-            "description": "Also send the result to them in their chat (Matrix, through the bot they reach you by), as well as keeping it in the app. Only if they have a chat link set up. False stops sending it there.",
+            "description": "Also send the result to them in their chat (Matrix, through the bot they reach you by), as well as keeping it in the app. Only if they have a chat link set up. With the app on their phone reachable, a notification there takes its place and the chat has it only if that fails. False stops sending it there.",
+            "type": "boolean"
+          },
+          "send_to_phone": {
+            "description": "Also send the result to the app on their phone, as a notification that opens it, as well as keeping it in the app. Use it when they ask for the result \"on my phone\". If the app on their phone cannot be reached, it goes to their chat instead when one is running. False stops sending it there.",
             "type": "boolean"
           }
         },
@@ -6508,7 +6512,7 @@
         "additionalProperties": false,
         "properties": {
           "ask_in_chat": {
-            "description": "While it runs, put questions to them in that chat: approvals for anything that deletes or sends, and a question when it needs a fact or a decision only they have. Sends the result there too. False stops asking.",
+            "description": "While it runs, put questions to them -- in the app on their phone when it can be reached, else in their chat: approvals for anything that deletes or sends, and a question when it needs a fact or a decision only they have. Sends the result there too. False stops asking.",
             "type": "boolean"
           },
           "at": {
@@ -6516,7 +6520,7 @@
             "type": "string"
           },
           "call_me": {
-            "description": "Call them with the result through that chat instead of writing it: you say it, and stay on the line for anything they ask about it. Written in the chat only if they do not pick up. Turns sending to the chat on. For a brief they asked to hear, or to be called with. False stops calling.",
+            "description": "Call them with the result instead of writing it -- on the app on their phone when it can be reached, else through their chat: you say it, and stay on the line for anything they ask about it. Written (or left as a missed call) only if they do not pick up. Turns sending on. For a brief they asked to hear, or to be called with. False stops calling.",
             "type": "boolean"
           },
           "days": {
@@ -6568,7 +6572,11 @@
             "type": "string"
           },
           "send_to_chat": {
-            "description": "Also send the result to them in their chat (Matrix, through the bot they reach you by), as well as keeping it in the app. Only if they have a chat link set up. False stops sending it there.",
+            "description": "Also send the result to them in their chat (Matrix, through the bot they reach you by), as well as keeping it in the app. Only if they have a chat link set up. With the app on their phone reachable, a notification there takes its place and the chat has it only if that fails. False stops sending it there.",
+            "type": "boolean"
+          },
+          "send_to_phone": {
+            "description": "Also send the result to the app on their phone, as a notification that opens it, as well as keeping it in the app. Use it when they ask for the result \"on my phone\". If the app on their phone cannot be reached, it goes to their chat instead when one is running. False stops sending it there.",
             "type": "boolean"
           }
         },

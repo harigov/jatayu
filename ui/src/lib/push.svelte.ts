@@ -17,12 +17,17 @@
 // panel says how to add it instead.
 //
 // Only the web app subscribes. The desktop and phone apps have the shell's
-// own notifications; they still list the phones, and can remove one or send
-// it a test.
+// own notifications (`phone-notify.svelte.ts` is the phone app's); they still
+// list the phones, and can remove one or send it a test.
+//
+// The Apple push key is the computer's, not a phone's: the iPhone app is
+// reached through Apple's push service with a key of the person's own, which
+// is kept here and handed to the computer to hold. Its text is never kept in
+// this store, only which key is saved.
 
 import { api, isWeb } from './api'
 import { app, errorMessage, quietly } from './state.svelte'
-import type { PushPhone } from './types'
+import { VaultError, type ApplePushKey, type PushPhone } from './types'
 import { deviceLabel, keyBytes } from './push-keys'
 
 /** Whether this page can hold a service worker and a push subscription. */
@@ -89,6 +94,12 @@ class PushStore {
   error = $state<string | null>(null)
   /** A test was sent, to say so beside the button. */
   sent = $state<string | null>(null)
+  /** The Apple push key the computer holds: undefined until asked, null for none. */
+  appleKey = $state<ApplePushKey | null | undefined>(undefined)
+  /** Saving the key is under way. */
+  savingKey = $state(false)
+  /** Why the key could not be saved, in a sentence. */
+  keyError = $state<string | null>(null)
 
   #registration: Promise<ServiceWorkerRegistration | null> | null = null
 
@@ -98,6 +109,8 @@ class PushStore {
       this.thisId = null
       this.error = null
       this.sent = null
+      this.appleKey = undefined
+      this.keyError = null
     })
     // Signed in: the computer gets this browser's address again.
     if (this.supported) {
@@ -134,6 +147,11 @@ class PushStore {
     return this.#registration
   }
 
+  /** There is an app among the phones. */
+  get hasApp(): boolean {
+    return this.phones.some((p) => p.kind === 'app')
+  }
+
   /** The phones, for Settings. */
   async load() {
     try {
@@ -142,9 +160,21 @@ class PushStore {
       this.phones = answer.phones
       this.thisId = answer.this
       this.error = null
+      await this.#loadKey()
     } catch (e) {
       this.error = errorMessage(e)
       await quietly(e)
+    }
+  }
+
+  /** Which Apple key is saved. A computer on an older version has none to
+   *  ask about, which is no failure of the list: the key stays unknown. */
+  async #loadKey() {
+    try {
+      this.appleKey = await api.applePushKey()
+    } catch (e) {
+      this.appleKey = undefined
+      if (!(e instanceof VaultError && e.code === 'unknown_command')) throw e
     }
   }
 
@@ -249,6 +279,40 @@ class PushStore {
       await this.load()
     } catch (e) {
       this.error = errorMessage(e)
+      await quietly(e)
+    }
+  }
+
+  /**
+   * Save the Apple push key: the `.p8` file's text, with its two ids. The
+   * text is dropped by the caller once this has answered; nothing here
+   * keeps it. True when the computer took it.
+   */
+  async saveKey(key: string, keyId: string, teamId: string): Promise<boolean> {
+    if (this.savingKey) return false
+    this.savingKey = true
+    this.keyError = null
+    try {
+      this.appleKey = await api.saveApplePushKey(key, keyId, teamId)
+      await this.load()
+      return true
+    } catch (e) {
+      this.keyError = errorMessage(e)
+      await quietly(e)
+      return false
+    } finally {
+      this.savingKey = false
+    }
+  }
+
+  /** Forget the Apple push key: the app phones can no longer be reached. */
+  async clearKey() {
+    this.keyError = null
+    try {
+      await api.clearApplePushKey()
+      await this.load()
+    } catch (e) {
+      this.keyError = errorMessage(e)
       await quietly(e)
     }
   }

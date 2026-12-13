@@ -62,9 +62,11 @@ pub fn situation(service: &Arc<Service>, vault: &Vault, book: &AssistantBook) ->
     // Their night: the one the hard limit in `contact::asleep` keeps, so what
     // the model is told and what the code holds it to are the same hours.
     let quiet_now = settings.night().contains(&zoned);
-    // Their phone can be reached through the chat, or through the web app's
+    // Their phone can be reached through its app, the chat, or the web app's
     // notifications on it.
-    let has_phone = service.get().is_some_and(|v| service.phone_count(&v) > 0);
+    let has_phone = service
+        .get()
+        .is_some_and(|v| service.phone_count(&v) > 0 || service.phone_app_count(&v) > 0);
     let chat_ready = service.first_outlet().is_some() || has_phone;
     // Never in their night: their quiet hours, or 22:00 to 07:00 while those
     // are off.

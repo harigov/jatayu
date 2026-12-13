@@ -2084,12 +2084,20 @@ async fn render_podcast(
 }
 
 /// The running chat link `routine` sends its result to, if it names one and
-/// that link's relay is up in this process.
+/// that link's relay is up in this process. A routine that names "your
+/// phone" and no chat has the first running chat when no app can take what
+/// it sends.
 fn outlet_for(service: &Arc<Service>, routine: &Routine) -> Option<Arc<dyn ChatOutlet>> {
     if routine.kind.is_dream() {
         return None;
     }
-    routine.delivery.chat.and_then(|link| service.chat_outlet(link))
+    match routine.delivery.chat {
+        Some(link) => service.chat_outlet(link),
+        None if routine.delivery.phone && !service.app_reachable() => {
+            service.first_link().map(|(_, outlet)| outlet)
+        }
+        None => None,
+    }
 }
 
 /// The person at this computer, for a run of `routine` to ask on the panel
@@ -2110,7 +2118,7 @@ fn desk_for(service: &Arc<Service>, routine: &Routine) -> Option<Arc<dyn DeskAsk
 /// there.
 fn may_wait(service: &Arc<Service>, routine: &Routine) -> bool {
     let chat = (routine.delivery.asks() || routine.delivery.calls())
-        && outlet_for(service, routine).is_some();
+        && (outlet_for(service, routine).is_some() || service.app_reachable());
     chat || desk_for(service, routine).is_some()
 }
 
@@ -2136,7 +2144,10 @@ async fn reach_for(
     clock: &Arc<WaitClock>,
 ) -> Reach {
     let mut sent_to = Vec::new();
-    if let (Some(link), Some(_)) = (routine.delivery.chat, &outlet) {
+    let reachable = service.has_phone_app().await;
+    if reachable && (routine.delivery.phone || routine.delivery.chat.is_some()) {
+        sent_to.push("a notification on their phone that opens this conversation".to_string());
+    } else if let (Some(link), Some(_)) = (routine.delivery.chat, &outlet) {
         let label = blocking({
             let vault = vault.clone();
             move || Ok(vault.chat_settings()?.link(link).map(|l| l.service.label().to_string()))
@@ -2146,11 +2157,22 @@ async fn reach_for(
         .flatten()
         .unwrap_or_else(|| "chat".into());
         sent_to.push(format!("their {label} chat"));
+    } else if routine.delivery.phone && routine.delivery.chat.is_none() && outlet.is_some() {
+        sent_to.push("their chat".to_string());
     }
     if routine.delivery.email.is_some() {
         sent_to.push("email".to_string());
     }
     let chat = match outlet {
+        // The app on their phone, when it can be reached, takes the chat's
+        // place; the run's clock pauses while it waits, as for a chat.
+        outlet if routine.delivery.asks() && reachable => {
+            let from = FromRun { routine: routine.name.clone(), conversation, job: None };
+            Some(Arc::new(Paused {
+                asker: service.phone_asker(from, outlet.or_else(|| service.first_outlet())),
+                clock: clock.clone(),
+            }) as Arc<dyn Asker>)
+        }
         Some(outlet) if routine.delivery.asks() => Some(Arc::new(RunAsker {
             outlet,
             from: FromRun { routine: routine.name.clone(), conversation, job: None },
@@ -2374,6 +2396,19 @@ impl Asker for Paused {
 
     fn asks_in_chat(&self) -> bool {
         self.asker.asks_in_chat()
+    }
+
+    fn records(&self) -> bool {
+        self.asker.records()
+    }
+
+    fn beside_desk(&self, desk_id: &str) -> Option<Arc<dyn Asker>> {
+        let asker = self.asker.beside_desk(desk_id)?;
+        Some(Arc::new(Paused { asker, clock: self.clock.clone() }))
+    }
+
+    fn desk_answered(&self, answer: &str) {
+        self.asker.desk_answered(answer);
     }
 }
 

@@ -61,6 +61,7 @@ self.addEventListener('push', (event) => {
       call: push.call || null,
       token: push.token || null,
       conversation: push.conversation || null,
+      notice: push.notice || null,
     },
     actions: call
       ? [
@@ -88,8 +89,12 @@ function addressFor(data, action) {
   if (data.kind === 'call' && action !== 'decline' && data.call && data.token) {
     return `/?call=${encodeURIComponent(data.call)}&token=${encodeURIComponent(data.token)}`
   }
+  // The address the computer chose -- a notice, a conversation, a call -- wins;
+  // the fields are for a push that carried only them.
+  if (data.url && data.url !== '/') return data.url
   if (data.conversation) return `/?conversation=${encodeURIComponent(data.conversation)}`
-  return data.url || '/'
+  if (data.notice) return `/?notice=${encodeURIComponent(data.notice)}`
+  return '/'
 }
 
 self.addEventListener('notificationclick', (event) => {

@@ -23,6 +23,7 @@ import type {
   Allergy,
   AllergyId,
   AnsweredCall,
+  ApplePushKey,
   ArchiveManifest,
   Area,
   AreaId,
@@ -457,6 +458,10 @@ export interface Commands {
   }
   accountPresets: { args: Record<string, never>; result: MailProviderInfo[] }
   activeRecording: { args: Record<string, never>; result: Recording | null }
+  addAppPhone: {
+    args: { token: string; topic: string; sandbox?: boolean; label?: string }
+    result: PushPhone
+  }
   addConnection: {
     args: {
       preset?: string
@@ -513,6 +518,7 @@ export interface Commands {
     result: void
   }
   appleImportStatus: { args: Record<string, never>; result: ImportStatus }
+  applePushKey: { args: Record<string, never>; result: ApplePushKey | null }
   applyConditionTemplate: {
     args: { template: TemplateKey; choice: TemplateChoice }
     result: Condition
@@ -590,6 +596,7 @@ export interface Commands {
     args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
     result: number
   }
+  clearApplePushKey: { args: Record<string, never>; result: void }
   clearBackupKeys: { args: Record<string, never>; result: BackupView }
   clearHealthKeys: { args: Record<string, never>; result: void }
   clearModelKey: { args: { tier: ModelSlot }; result: ModelSettingsView }
@@ -792,6 +799,7 @@ export interface Commands {
     args: { conditionId?: ConditionId | null; since: string; tz: string }
     result: VisitBrief
   }
+  holdCall: { args: { call: string }; result: void }
   imageModels: { args: Record<string, never>; result: LocalModelInfo[] }
   imagePreview: { args: { url: string }; result: string }
   imageSearch: { args: { query: string; limit?: number | null }; result: ImageResult[] }
@@ -1182,6 +1190,7 @@ export interface Commands {
   saveAgentSettings: { args: { settings: AgentSettings }; result: AgentSettings }
   saveAlbum: { args: { album: Album }; result: Album }
   saveAllergy: { args: { allergy: Allergy }; result: Allergy }
+  saveApplePushKey: { args: { key: string; keyId: string; teamId: string }; result: ApplePushKey }
   saveArea: { args: { area: Area }; result: void }
   saveBackupSettings: { args: { settings: BackupSettings }; result: BackupView }
   saveBankAccount: { args: { account: BankAccount }; result: void }
@@ -1454,6 +1463,7 @@ export const COMMAND_NAMES = {
   acceptProposal: 'accept_proposal',
   accountPresets: 'account_presets',
   activeRecording: 'active_recording',
+  addAppPhone: 'add_app_phone',
   addConnection: 'add_connection',
   addHealthDocument: 'add_health_document',
   addHealthReading: 'add_health_reading',
@@ -1476,6 +1486,7 @@ export const COMMAND_NAMES = {
   answerNotice: 'answer_notice',
   appendRecordingChunk: 'append_recording_chunk',
   appleImportStatus: 'apple_import_status',
+  applePushKey: 'apple_push_key',
   applyConditionTemplate: 'apply_condition_template',
   applyMetadata: 'apply_metadata',
   applyMoneyRules: 'apply_money_rules',
@@ -1519,6 +1530,7 @@ export const COMMAND_NAMES = {
   checkDraft: 'check_draft',
   checkSending: 'check_sending',
   checkWebSearch: 'check_web_search',
+  clearApplePushKey: 'clear_apple_push_key',
   clearBackupKeys: 'clear_backup_keys',
   clearHealthKeys: 'clear_health_keys',
   clearModelKey: 'clear_model_key',
@@ -1684,6 +1696,7 @@ export const COMMAND_NAMES = {
   healthSleep: 'health_sleep',
   healthToday: 'health_today',
   healthVisitBrief: 'health_visit_brief',
+  holdCall: 'hold_call',
   imageModels: 'image_models',
   imagePreview: 'image_preview',
   imageSearch: 'image_search',
@@ -1926,6 +1939,7 @@ export const COMMAND_NAMES = {
   saveAgentSettings: 'save_agent_settings',
   saveAlbum: 'save_album',
   saveAllergy: 'save_allergy',
+  saveApplePushKey: 'save_apple_push_key',
   saveArea: 'save_area',
   saveBackupSettings: 'save_backup_settings',
   saveBankAccount: 'save_bank_account',
@@ -2132,6 +2146,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'accept_proposal',
   'account_presets',
   'active_recording',
+  'add_app_phone',
   'add_connection',
   'add_health_document',
   'add_health_reading',
@@ -2154,6 +2169,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'answer_notice',
   'append_recording_chunk',
   'apple_import_status',
+  'apple_push_key',
   'apply_condition_template',
   'apply_metadata',
   'apply_money_rules',
@@ -2197,6 +2213,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'check_draft',
   'check_sending',
   'check_web_search',
+  'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
   'clear_model_key',
@@ -2362,6 +2379,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'health_sleep',
   'health_today',
   'health_visit_brief',
+  'hold_call',
   'image_models',
   'image_preview',
   'image_search',
@@ -2604,6 +2622,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_agent_settings',
   'save_album',
   'save_allergy',
+  'save_apple_push_key',
   'save_area',
   'save_backup_settings',
   'save_bank_account',
@@ -2803,6 +2822,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
 export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'accept_document_labs',
   'accept_proposal',
+  'add_app_phone',
   'add_connection',
   'add_health_document',
   'add_health_reading',
@@ -2850,6 +2870,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'check_bank_link',
   'check_connection',
   'check_sending',
+  'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
   'clear_model_key',
@@ -2958,6 +2979,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'forget_consumption',
   'forget_missing_files',
   'forget_screen_item',
+  'hold_call',
   'import_apple_health',
   'import_apple_health_file',
   'import_calendar',
@@ -3030,6 +3052,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_agent_settings',
   'save_album',
   'save_allergy',
+  'save_apple_push_key',
   'save_area',
   'save_backup_settings',
   'save_bank_account',
@@ -3176,6 +3199,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
 export const CHANGE_KINDS = {
   accept_document_labs: 'labResult',
   accept_proposal: 'proposal',
+  add_app_phone: 'notice',
   add_connection: 'settings',
   add_health_document: 'healthDocument',
   add_health_reading: 'healthSample',
@@ -3207,6 +3231,7 @@ export const CHANGE_KINDS = {
   cancel_voice_model_download: 'settings',
   change_password: 'settings',
   check_connection: 'settings',
+  clear_apple_push_key: 'notice',
   clear_backup_keys: 'settings',
   clear_health_keys: 'settings',
   clear_model_key: 'settings',
@@ -3362,6 +3387,7 @@ export const CHANGE_KINDS = {
   save_agent_settings: 'settings',
   save_album: 'album',
   save_allergy: 'allergy',
+  save_apple_push_key: 'notice',
   save_area: 'area',
   save_backup_settings: 'settings',
   save_bank_account: 'bankAccount',

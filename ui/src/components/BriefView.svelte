@@ -238,9 +238,16 @@
   }
 
   function sentLine(d: Delivered): string {
-    if (d.ok)
-      return d.to === 'email' ? `Emailed to ${d.detail}` : `Sent to ${d.detail || 'your chat'}`
-    return d.to === 'email' ? `Not emailed: ${d.detail}` : `Not sent to your chat: ${d.detail}`
+    if (d.ok) {
+      if (d.to === 'email') return `Emailed to ${d.detail}`
+      if (d.to === 'phone')
+        return d.detail ? `Sent to your phone: ${d.detail}` : 'Sent to your phone'
+      return `Sent to ${d.detail || 'your chat'}`
+    }
+    if (d.to === 'email') return `Not emailed: ${d.detail}`
+    return d.to === 'phone'
+      ? `Not sent to your phone: ${d.detail}`
+      : `Not sent to your chat: ${d.detail}`
   }
 
   const madeAt = $derived(run ? (digest?.madeAt ?? run.finishedAt ?? run.startedAt) : null)

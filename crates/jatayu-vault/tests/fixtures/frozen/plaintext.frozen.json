@@ -3531,7 +3531,8 @@
       "createdAt": "2023-11-14T22:13:41Z",
       "delivery": {
         "ask": false,
-        "call": false
+        "call": false,
+        "phone": false
       },
       "enabled": true,
       "graceMinutes": 60,

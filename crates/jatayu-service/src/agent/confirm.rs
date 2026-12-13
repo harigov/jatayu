@@ -58,6 +58,26 @@ pub trait Asker: Send + Sync + 'static {
     fn asks_in_chat(&self) -> bool {
         true
     }
+
+    /// Whether this asker keeps the record of its questions itself, as a
+    /// notice of its own, so that whoever asks through it need not raise
+    /// one beside it ([`OpenQuestion`]). False unless said otherwise.
+    fn records(&self) -> bool {
+        false
+    }
+
+    /// This asker for one question that is also put at the desk under
+    /// `desk_id` ([`crate::asking::DeskOrChat`]), so that an answer given at
+    /// the desk can settle what this one recorded ([`Asker::desk_answered`]).
+    /// `None`: it records nothing the desk could settle.
+    fn beside_desk(&self, _desk_id: &str) -> Option<Arc<dyn Asker>> {
+        None
+    }
+
+    /// The question this asker was made for ([`Asker::beside_desk`]) was
+    /// answered at the desk, with `answer` in words ("yes", "no", "later",
+    /// or what they wrote).
+    fn desk_answered(&self, _answer: &str) {}
 }
 
 /// What types into the text field the person is working in, on this

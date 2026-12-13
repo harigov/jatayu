@@ -1,10 +1,12 @@
 //! Sending a finished run's result to where its routine says, besides the app.
 //!
-//! A routine's [`Delivery`] names up to two places: the owner's chat on one
-//! of their chat links, and their own inbox through one of their mail
-//! accounts. The run is kept in the Assistant app whatever happens here; this
-//! adds copies, and writes down on the run whether each one got there, so
-//! "why did I not get my brief on my phone" has an answer in the log.
+//! A routine's [`Delivery`] names up to two places: their phone -- the app on
+//! it, or a chat on one of their chat links -- and their own inbox through one
+//! of their mail accounts. The app is where the first goes whenever it can be
+//! reached, whichever of the two was named. The run is kept in the Assistant
+//! app whatever happens here; this adds copies, and writes down on the run
+//! whether each one got there, so "why did I not get my brief on my phone" has
+//! an answer in the log.
 //!
 //! What is sent is one message: the routine's name, then the model's last
 //! word -- which it was told would be sent, and wrote as that message (see
@@ -95,16 +97,66 @@ pub(crate) async fn deliver(
     };
 
     let mut delivered = Vec::new();
-    if let Some(link) = delivery.chat {
-        let label = blocking({
-            let vault = vault.clone();
+    let from =
+        FromRun { routine: routine.name.clone(), conversation: run.conversation_id, job: None };
+    // A result worth calling about: one that ran. A run that failed is
+    // written, not rung through.
+    let calling = delivery.calls() && run.outcome == Outcome::Done;
+    // The chat the routine names; for "your phone", the first one running,
+    // which is the way to it when no app can be reached.
+    let chat = match delivery.chat {
+        Some(link) => Some((link, outlet)),
+        None if delivery.phone => service.first_link().map(|(link, o)| (link, Some(o))),
+        None => None,
+    };
+    // What Settings calls that link; nothing for one that is gone.
+    let label = match &chat {
+        Some((link, _)) => blocking({
+            let (vault, link) = (vault.clone(), *link);
             move || Ok(vault.chat_settings()?.link(link).map(|l| l.service.label().to_string()))
         })
         .await
         .ok()
-        .flatten();
-        let shows = outlet.clone();
-        let mut sent = match (label, outlet) {
+        .flatten(),
+        None => None,
+    };
+    // The app on their phone is where a result ends up when it can be
+    // reached, for a routine that names "your phone" and for one that names a
+    // chat: rung or shown there, and in the chat only when that fails.
+    let mut sent = None;
+    if (delivery.phone || delivery.chat.is_some()) && service.has_phone_app().await {
+        let mut uncalled = None;
+        if calling {
+            let running = chat.as_ref().and_then(|(_, outlet)| outlet.clone());
+            let said = spoken(&routine.name, run, waiting);
+            let rung = service.call_owner(running, from.clone(), message.clone(), said).await;
+            match called(rung, DeliveredTo::Phone, label.as_deref()) {
+                rung if rung.ok => sent = Some(rung),
+                rung => uncalled = Some(rung.detail),
+            }
+        }
+        if sent.is_none() {
+            let mut shown = push_result(service, routine, run, waiting).await;
+            if let Some(why) = uncalled {
+                shown.detail.push_str(&format!("; not as a call: {why}"));
+            }
+            if shown.ok {
+                sent = Some(shown);
+            } else {
+                delivered.push(shown);
+            }
+        }
+    } else if delivery.phone && chat.is_none() {
+        delivered.push(Delivered {
+            to: DeliveredTo::Phone,
+            ok: false,
+            detail: "no phone app could take it, and no chat is running; it is in the app".into(),
+        });
+    }
+    // Where its pictures go, when it goes to a chat.
+    let shows = chat.as_ref().and_then(|(_, outlet)| outlet.clone());
+    if let (None, Some((_, outlet))) = (&sent, chat) {
+        sent = Some(match (label, outlet) {
             (None, _) => Delivered {
                 to: DeliveredTo::Chat,
                 ok: false,
@@ -115,44 +167,19 @@ pub(crate) async fn deliver(
                 ok: false,
                 detail: format!("{label} was not connected"),
             },
-            // A result worth calling about: one that ran. A run that failed is
-            // written, not rung through.
-            (Some(label), Some(outlet)) if delivery.calls() && run.outcome == Outcome::Done => {
-                let from = FromRun {
-                    routine: routine.name.clone(),
-                    conversation: run.conversation_id,
-                    job: None,
-                };
-                let spoken = spoken(&routine.name, run, waiting);
+            // The app was tried already, ring and all: written, then.
+            (Some(label), Some(outlet)) if calling && delivered.is_empty() => {
+                let said = spoken(&routine.name, run, waiting);
                 // The phone's notifications ring first, when a phone has
                 // them; then the chat, bounded as a call through it always
                 // was (see `Service::call_owner`).
-                match service.call_owner(Some(outlet), from, message.clone(), spoken).await {
-                    Ok(CallDelivered::PickedUp) => Delivered {
-                        to: DeliveredTo::Chat,
-                        ok: true,
-                        detail: format!("{label}, {PICKED_UP}"),
-                    },
-                    Ok(CallDelivered::Messaged { why }) => Delivered {
-                        to: DeliveredTo::Chat,
-                        ok: true,
-                        detail: format!("{label}, as a message: {why}"),
-                    },
-                    Ok(CallDelivered::Declined { .. }) => Delivered {
-                        to: DeliveredTo::Chat,
-                        ok: true,
-                        detail: format!("{label}, as a message: they declined the call"),
-                    },
-                    Err(why) => Delivered { to: DeliveredTo::Chat, ok: false, detail: why },
-                }
+                let rung =
+                    service.call_owner(Some(outlet), from.clone(), message.clone(), said).await;
+                called(rung, DeliveredTo::Chat, Some(&label))
             }
             (Some(label), Some(outlet)) => {
-                let from = FromRun {
-                    routine: routine.name.clone(),
-                    conversation: run.conversation_id,
-                    job: None,
-                };
-                match tokio::time::timeout(POST_TIMEOUT, outlet.post(from, message.clone())).await {
+                let post = outlet.post(from.clone(), message.clone());
+                match tokio::time::timeout(POST_TIMEOUT, post).await {
                     Ok(Ok(())) => Delivered { to: DeliveredTo::Chat, ok: true, detail: label },
                     Ok(Err(why)) => Delivered { to: DeliveredTo::Chat, ok: false, detail: why },
                     Err(_) => Delivered {
@@ -162,16 +189,14 @@ pub(crate) async fn deliver(
                     },
                 }
             }
-        };
+        });
+    }
+    if let Some(mut sent) = sent {
         if let Some(outlet) = shows
+            && sent.to == DeliveredTo::Chat
             && sent.ok
             && !pictures.is_empty()
         {
-            let from = FromRun {
-                routine: routine.name.clone(),
-                conversation: run.conversation_id,
-                job: None,
-            };
             let shown = tokio::time::timeout(POST_TIMEOUT, outlet.show(from, pictures.clone()));
             sent.detail.push_str(&match shown.await {
                 Ok(Ok(0)) => String::new(),
@@ -247,7 +272,96 @@ pub(crate) fn channel_of(delivered: &Delivered) -> jatayu_core::notice::Channel 
     match delivered.to {
         DeliveredTo::Chat if delivered.ok && delivered.detail.contains(PICKED_UP) => Channel::Call,
         DeliveredTo::Chat => Channel::Chat,
+        DeliveredTo::Phone if delivered.ok && delivered.detail.contains(PICKED_UP) => Channel::Call,
+        DeliveredTo::Phone => Channel::Push,
         DeliveredTo::Email => Channel::Email,
+    }
+}
+
+/// How long a push service holds a result for a phone that is off: past this
+/// it is old news, and the app has it anyway.
+const PUSH_TTL_SECONDS: u32 = 6 * 60 * 60;
+
+/// Push a run's result to the app on their phone: the routine's name and a
+/// few words saying only that it is ready, or did not finish -- the
+/// notification may be drawn over a lock screen, and what the run found is
+/// private. A tap opens the run's conversation. Quietly in quiet hours.
+async fn push_result(
+    service: &Arc<Service>,
+    routine: &Routine,
+    run: &RoutineRun,
+    waiting: usize,
+) -> Delivered {
+    let body = match (run.outcome, waiting) {
+        (Outcome::Failed, _) => "It didn't finish.".to_string(),
+        (_, 0) => "It's ready to read.".to_string(),
+        (_, n) => waiting_words(n),
+    };
+    let payload = crate::push::Payload {
+        kind: crate::push::PayloadKind::Notice,
+        title: routine.name.clone(),
+        body: Some(body),
+        tag: format!("routine-{}", routine.id),
+        url: run.conversation_id.map_or_else(|| "/".to_string(), |c| format!("/?conversation={c}")),
+        call: None,
+        token: None,
+        conversation: run.conversation_id,
+        notice: None,
+    };
+    let urgency = if service.quiet_now().await {
+        crate::push::Urgency::Quiet
+    } else {
+        crate::push::Urgency::Normal
+    };
+    let (ok, detail) =
+        match service.push_to_phones(&payload, PUSH_TTL_SECONDS, urgency, None, None).await {
+            Ok(0) => (false, "no phone could take it".to_string()),
+            Ok(_) => (true, "a notification on your phone".to_string()),
+            Err(why) => (false, why),
+        };
+    Delivered { to: DeliveredTo::Phone, ok, detail }
+}
+
+/// What came of calling them with a run's result: where it ended up, and the
+/// log's words for it. `rang` is what was rung first, and `label` the chat
+/// link that took over from the phone, or was all there was to ring. A call
+/// nobody picked up is delivered where what it was about was left: a missed
+/// call on the phone app, a message in the chat. One that left nothing
+/// anywhere -- declined on the phone, no chat to write in -- is not delivered.
+fn called(
+    rung: Result<CallDelivered, String>,
+    rang: DeliveredTo,
+    label: Option<&str>,
+) -> Delivered {
+    let (to, ok, detail) = match (rung, label) {
+        (Ok(CallDelivered::PickedUp), Some(label)) if rang == DeliveredTo::Chat => {
+            (rang, true, format!("{label}, {PICKED_UP}"))
+        }
+        (Ok(CallDelivered::PickedUp), _) => (rang, true, PICKED_UP.to_string()),
+        (Ok(CallDelivered::LeftOnPhone { why }), _) => {
+            (DeliveredTo::Phone, true, format!("a missed call: {why}"))
+        }
+        (Ok(CallDelivered::Declined { written: false }), _) => {
+            (rang, false, "they declined the call".to_string())
+        }
+        (Ok(CallDelivered::Declined { written: true }), label) => {
+            let label = label.unwrap_or("the chat");
+            (DeliveredTo::Chat, true, format!("{label}, as a message: they declined the call"))
+        }
+        (Ok(CallDelivered::Messaged { why }), Some(label)) => {
+            (DeliveredTo::Chat, true, format!("{label}, as a message: {why}"))
+        }
+        (Ok(CallDelivered::Messaged { why }), None) | (Err(why), _) => (rang, false, why),
+    };
+    Delivered { to, ok, detail }
+}
+
+/// What a notification says is waiting for a decision: today's chat line,
+/// without the Markdown, and without what the run decided about.
+fn waiting_words(waiting: usize) -> String {
+    match waiting {
+        1 => "One thing is waiting for you to decide in the Assistant app.".to_string(),
+        n => format!("{n} things are waiting for you to decide in the Assistant app."),
     }
 }
 
@@ -483,6 +597,203 @@ mod tests {
         run.summary = summary.into();
         run.steps = steps;
         run
+    }
+
+    use crate::agent::ConfirmAnswer;
+    use crate::chat::{ChatOutlet, FromRun};
+    use futures::future::BoxFuture;
+    use jatayu_core::chat::{ChatLink, ChatService, ChatSettings};
+    use jatayu_core::routine::Delivery;
+    use jatayu_core::{ChatLinkId, ConversationId};
+    use std::sync::Mutex;
+
+    /// A chat link that keeps what it is sent.
+    #[derive(Default)]
+    struct Chat {
+        posts: Mutex<Vec<String>>,
+    }
+
+    impl ChatOutlet for Chat {
+        fn post(&self, _from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
+            self.posts.lock().unwrap().push(markdown);
+            Box::pin(async { Ok(()) })
+        }
+
+        fn confirm(
+            &self,
+            _from: FromRun,
+            _kind: String,
+            _subject: String,
+            _can_park: bool,
+            _site: Option<String>,
+        ) -> BoxFuture<'static, ConfirmAnswer> {
+            Box::pin(async { ConfirmAnswer::Decline })
+        }
+
+        fn ask(
+            &self,
+            _from: FromRun,
+            _question: String,
+            _choices: Vec<String>,
+        ) -> BoxFuture<'static, Option<String>> {
+            Box::pin(async { None })
+        }
+    }
+
+    /// A service with an open vault and one saved chat link, and a routine
+    /// that delivers as `delivery` says, with a run to deliver.
+    struct Setup {
+        _dir: tempfile::TempDir,
+        service: Arc<Service>,
+        vault: Arc<Vault>,
+        routine: Routine,
+        run: RoutineRun,
+        chat: Arc<Chat>,
+        link: ChatLinkId,
+    }
+
+    fn setup(delivery: impl Fn(ChatLinkId) -> Delivery) -> Setup {
+        let dir = tempfile::tempdir().unwrap();
+        let config = jatayu_core::VaultConfig {
+            password: Some("correct horse battery".into()),
+            kdf: jatayu_core::crypto::KdfParams::insecure_fast(),
+            ..Default::default()
+        };
+        let service = Arc::new(Service::new());
+        let vault = service.set(jatayu_vault::create(dir.path(), config).unwrap());
+        let mut link = ChatLink::new_matrix();
+        let ChatService::Matrix(matrix) = &mut link.service;
+        matrix.homeserver = "https://matrix.example.org".into();
+        matrix.user_id = "@jatayu:example.org".into();
+        matrix.owner = "@owner:example.org".into();
+        vault.save_chat_settings(&ChatSettings { links: vec![link.clone()] }).unwrap();
+        let mut routine = Routine::new("Morning brief", "Say what is due.", Trigger::Manual);
+        routine.delivery = delivery(link.id);
+        let mut run = run(Outcome::Done, "Three secret things are due.", 2);
+        run.conversation_id = Some(ConversationId::new());
+        let chat = Arc::new(Chat::default());
+        Setup { _dir: dir, service, vault, routine, run, chat, link: link.id }
+    }
+
+    impl Setup {
+        /// The chat link is running here.
+        fn open_chat(&self) {
+            self.service.open_chat_outlet(self.link, self.chat.clone());
+        }
+
+        async fn deliver(&self) -> Vec<Delivered> {
+            let outlet = self.service.chat_outlet(self.link);
+            deliver(&self.service, &self.vault, &self.routine, &self.run, outlet).await
+        }
+    }
+
+    fn to_the_chat_link(link: ChatLinkId) -> Delivery {
+        Delivery { chat: Some(link), ..Delivery::default() }
+    }
+
+    fn to_their_phone(_: ChatLinkId) -> Delivery {
+        Delivery { phone: true, ..Delivery::default() }
+    }
+
+    #[tokio::test]
+    async fn with_the_app_reachable_a_chat_delivery_is_a_push_and_nothing_in_the_chat() {
+        let s = setup(to_the_chat_link);
+        s.open_chat();
+        let apple = crate::push::testing::phone_app(&s.service, 200).await;
+        let sent = s.deliver().await;
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Phone, true), "{sent:?}");
+        assert!(s.chat.posts.lock().unwrap().is_empty());
+        assert_eq!(apple.titles(), ["Morning brief"]);
+        let push = &apple.sent()[0];
+        assert!(!push.to_string().contains("secret things"), "{push}");
+        let url = format!("/?conversation={}", s.run.conversation_id.unwrap());
+        assert_eq!(push["jatayu"]["url"], url);
+    }
+
+    #[tokio::test]
+    async fn when_apple_refuses_a_chat_delivery_falls_back_to_the_chat() {
+        let s = setup(to_the_chat_link);
+        s.open_chat();
+        crate::push::testing::phone_app(&s.service, 400).await;
+        let sent = s.deliver().await;
+        let went: Vec<_> = sent.iter().map(|d| (d.to, d.ok)).collect();
+        assert_eq!(went, [(DeliveredTo::Phone, false), (DeliveredTo::Chat, true)], "{sent:?}");
+        let posts = s.chat.posts.lock().unwrap();
+        assert_eq!(posts.len(), 1);
+        assert!(posts[0].contains("Three secret things are due."), "{posts:?}");
+    }
+
+    #[tokio::test]
+    async fn your_phone_with_no_app_and_no_chat_is_one_failed_record() {
+        let s = setup(to_their_phone);
+        let sent = s.deliver().await;
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Phone, false));
+    }
+
+    #[tokio::test]
+    async fn your_phone_with_no_app_goes_to_a_running_chat() {
+        let s = setup(to_their_phone);
+        s.open_chat();
+        let sent = s.deliver().await;
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Chat, true), "{sent:?}");
+        assert_eq!(s.chat.posts.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_call_declined_on_the_app_is_sent_to_it_as_a_notification() {
+        let s = setup(|link| Delivery { call: true, ..to_the_chat_link(link) });
+        s.open_chat();
+        let apple = crate::push::testing::phone_app(&s.service, 200).await;
+        let delivering = s.deliver();
+        let declining = async {
+            loop {
+                if let Some(ring) = s.service.ringing_calls().first() {
+                    return s.service.decline_call(&ring.id);
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let (sent, ()) = tokio::join!(delivering, declining);
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Phone, true), "{sent:?}");
+        assert!(sent[0].detail.ends_with("; not as a call: they declined the call"), "{sent:?}");
+        assert!(s.chat.posts.lock().unwrap().is_empty());
+        assert!(apple.titles().contains(&"Morning brief".to_string()), "{:?}", apple.titles());
+    }
+
+    #[test]
+    fn a_call_is_recorded_where_it_ended_up() {
+        let said = |d: Delivered| (d.to, d.ok, d.detail);
+        let picked = called(Ok(CallDelivered::PickedUp), DeliveredTo::Chat, Some("Matrix"));
+        assert_eq!(said(picked), (DeliveredTo::Chat, true, format!("Matrix, {PICKED_UP}")));
+        let picked = called(Ok(CallDelivered::PickedUp), DeliveredTo::Phone, Some("Matrix"));
+        assert_eq!(said(picked), (DeliveredTo::Phone, true, PICKED_UP.to_string()));
+        let missed = CallDelivered::LeftOnPhone { why: "no answer".into() };
+        let missed = called(Ok(missed), DeliveredTo::Phone, None);
+        assert_eq!(said(missed), (DeliveredTo::Phone, true, "a missed call: no answer".into()));
+        let declined = CallDelivered::Declined { written: false };
+        let declined = called(Ok(declined), DeliveredTo::Phone, None);
+        assert_eq!(said(declined), (DeliveredTo::Phone, false, "they declined the call".into()));
+        let declined = CallDelivered::Declined { written: true };
+        let declined = called(Ok(declined), DeliveredTo::Phone, None);
+        assert_eq!(
+            said(declined),
+            (DeliveredTo::Chat, true, "the chat, as a message: they declined the call".into())
+        );
+        let messaged = CallDelivered::Messaged { why: "no answer".into() };
+        let messaged = called(Ok(messaged), DeliveredTo::Phone, Some("Matrix"));
+        assert_eq!(
+            said(messaged),
+            (DeliveredTo::Chat, true, "Matrix, as a message: no answer".into())
+        );
+        let messaged = CallDelivered::Messaged { why: "no answer".into() };
+        let unwritten = called(Ok(messaged), DeliveredTo::Phone, None);
+        assert_eq!(said(unwritten), (DeliveredTo::Phone, false, "no answer".into()));
+        let failed = called(Err("no line".into()), DeliveredTo::Chat, Some("Matrix"));
+        assert_eq!(said(failed), (DeliveredTo::Chat, false, "no line".into()));
     }
 
     #[test]

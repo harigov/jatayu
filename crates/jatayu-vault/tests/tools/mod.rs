@@ -24,6 +24,7 @@ mod over_mcp;
 mod partial_patch;
 mod proactive;
 mod purpose;
+mod routines;
 mod screentime;
 mod tasks;
 mod time;

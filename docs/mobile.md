@@ -365,9 +365,11 @@ Not yet known, or not done:
   the microphone), real performance, the gesture bar and notches. Android 8.0
   is the minimum: a Nexus 5X or 6P (8.1) qualifies, a Nexus 5 (6.0) does not.
 - **iOS** on hardware, and a spoken turn there -- see below.
-- **No push notifications.** The phone hears of new mail, briefs and the
-  assistant's questions only while the app is open; a closed app is told
-  nothing.
+- **Android has no push to a closed app.** Google's needs a Firebase
+  project, which is a Google account of the project's. Android shows the
+  system's notifications while the app runs (see "Notifications" below); a
+  closed Android app is told nothing, so what is meant for the person goes to
+  the chat there. iPhones are pushed to through Apple.
 - **Adding files from the phone** (Files' Add, a picture in the composer)
   uses the webview's own file chooser, which has not been tried on Android.
 - **Size.** The release library is 87 MB, the APK 89 MB: the whole service
@@ -623,6 +625,48 @@ and bundle ids on an iPhone; the limits editor offers the ones Screen time
 has seen. The browser extension enforces a limit's websites, Android its
 apps, an iPhone its own choice -- each counting its own device's use.
 
+### Notifications
+
+The app shows its notifications through the system -- iOS's
+`UNUserNotificationCenter`, Android's `NotificationManager` -- in front or
+behind, never as a toast in the page, and on an iPhone the computer pushes to
+it through Apple (APNs), so a closed app is told too. `docs/plans/phone-notifications.md`
+is the contract.
+
+- **The phone** (`crates/jatayu-phone`, `Notifications.swift` and
+  `Notifications.kt`): the plugin is the notification centre's delegate
+  (`tauri-plugin-notification` is not loaded on a phone: its delegate shows
+  nothing for a push). In front a notification still shows; the same
+  identifier twice inside 15 seconds shows in the list only. A tap stores the
+  address (`/?notice=...`) for `take_opened_notification`, and is sent live as
+  the event `phone://notification-opened`. `vendor/tao`'s app delegate passes
+  Apple's token (or refusal) to the plugin as notifications named
+  `JatayuDidRegisterForRemoteNotifications` and
+  `JatayuDidFailToRegisterForRemoteNotifications`.
+- **The shell** (`src/phone/notify_shell.rs`): the switch is on by default and
+  kept in `phone.json`. With it on, the permission granted and a computer
+  connected, the phone registers with Apple and tells the computer
+  (`add_app_phone`) when the token changed, a day has passed or the computer
+  is another one; off, it is taken off the computer's list and nothing is
+  shown. The system's question is shown only by turning the switch on.
+- **The Apple key** the person makes once, for their own computer: on
+  developer.apple.com, Certificates, Identifiers & Profiles, Keys, **+**,
+  tick **Apple Push Notifications service (APNs)**, download the `.p8` file
+  (it can be downloaded once), and enter it in Settings with its Key ID and
+  the Team ID. Without it a phone is listed as waiting for the key and
+  everything goes on as before.
+- **The App ID** `app.jatayu.Jatayu` needs the **Push Notifications**
+  capability (Certificates, Identifiers & Profiles, Identifiers). The
+  entitlement `aps-environment` is `development` in
+  `gen/apple/jatayu-app_iOS/jatayu-app_iOS.entitlements`; Xcode's export
+  signs a build for TestFlight and the store with `production`. The phone
+  tells the computer which of Apple's two services its token is for (the
+  provisioning profile's entitlement; none, as in TestFlight, is production;
+  the Simulator is development, and gets no pushes).
+- **What Android does not do:** no push to a closed app, no ringing call
+  screen (a call is a notification). Android 13 and later ask for the
+  notification permission once.
+
 ### Permissions, and how they are granted
 
 Turning a feature on asks for what it needs; the settings page shows what is
@@ -637,7 +681,7 @@ Android:
   service alone may not start an activity from the background; without this
   the guard posts a notification instead.
 - **Notifications** (Android 13 and later, the system's dialog): the guard's
-  ongoing notification.
+  ongoing notification, and Jatayu's own.
 - **Battery** (optional; the system's dialog, or App info → App battery
   usage → Unrestricted): keeps phones that stop background services hard
   from stopping the guard. From Android 12 it is also an exemption Android
@@ -703,7 +747,7 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
   compliance), and `UIApplicationSceneManifest`. An app built with the iOS 27
   SDK that has not adopted scenes is killed at launch; tao adopts them for
   any manifest (`vendor/tao`, which also fixes the crash upstream's scene
-  setup had), and `UIApplicationSupportsMultipleScenes` is false so an iPad
+  setup had, and hands Apple's push token or refusal to the plugin), and `UIApplicationSupportsMultipleScenes` is false so an iPad
   opens one window, the only one the app makes.
 
 `cargo tauri ios build` never runs XcodeGen, and the Xcode project

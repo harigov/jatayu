@@ -66,8 +66,10 @@ targets:
         # merged in from crates/jatayu-app/Info.ios.plist on every build.
     # Kept by hand, with no `properties:` here, so XcodeGen leaves the file
     # alone: HealthKit (reading only; no clinical records, so an empty access
-    # list). Screen Time (family-controls, family-controls.app-and-website-usage)
-    # and the App Group group.app.jatayu.Jatayu, which the focus guard's
+    # list), and push notifications (`aps-environment`, `development` here;
+    # Xcode's export signs a build for the store with `production`). Screen
+    # Time (family-controls, family-controls.app-and-website-usage) and the
+    # App Group group.app.jatayu.Jatayu, which the focus guard's
     # extensions read its limits from, are left out until Apple approves
     # Family Controls (Distribution) for the app and its three extensions;
     # put them back here before running `xcodegen generate` again.

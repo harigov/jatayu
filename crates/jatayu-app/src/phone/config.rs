@@ -19,6 +19,8 @@ use jatayu_service::error::{CommandError, CommandResult, codes};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::notify::NotifyConfig;
+
 /// The file's name, in the app's config directory.
 pub(crate) const FILE: &str = "phone.json";
 
@@ -117,6 +119,9 @@ pub(crate) struct PhoneConfig {
     pub server: String,
     /// What became of each feature's last sync.
     pub last: Last,
+    /// This phone's notifications: whether they are on, and what the
+    /// computer was last told to reach it by.
+    pub notify: NotifyConfig,
 }
 
 impl PhoneConfig {
@@ -340,6 +345,7 @@ mod tests {
                 "healthPaused": false,
                 "server": "",
                 "last": { "usage": outcome, "guard": outcome, "health": outcome },
+                "notify": { "on": true, "registered": null, "leaving": [], "problem": "" },
             })
         );
     }
@@ -351,6 +357,7 @@ mod tests {
         assert!(config.usage && !config.guard && !config.health);
         assert_eq!(config.device, "Pixel");
         assert_eq!(config.last, Last::default());
+        assert!(config.notify.on, "notifications are on until the person turns them off");
     }
 
     #[test]

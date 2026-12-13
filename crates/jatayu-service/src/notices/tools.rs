@@ -472,6 +472,10 @@ async fn answer_notice(here: &Here, arguments: &Value) -> Result<Value, String> 
         return Err(format!("there is no notice {named:?} here"));
     }
     let id = notice.id;
+    // A question a run waits on is the person's to answer, on the notice.
+    if let Some(why) = answered_elsewhere(&notice.reply) {
+        return Err(why.to_string());
+    }
     let outcome = here.service.answer_notice(id, answer, here.channel).await?;
     Ok(json!({
         "ok": true,
@@ -992,6 +996,7 @@ pub fn answered_elsewhere(reply: &Reply) -> Option<&'static str> {
         Reply::Question { .. } => {
             Some("That question is answered where it was asked: on its card, or in your chat.")
         }
+        Reply::Ask { .. } => Some("That one waits for their own answer, on the notice."),
         Reply::None => Some("That one takes no answer."),
     }
 }

@@ -710,12 +710,22 @@ impl Host {
         if *rt.stop.borrow() {
             return;
         }
+        self.watch_devices(&rt);
         let old = self.tenants.write().unwrap_or_else(|p| p.into_inner()).insert(rt.id, rt.clone());
         if let Some(old) = old
             && !Arc::ptr_eq(&old, &rt)
         {
             old.stop_now();
         }
+    }
+
+    /// Let `rt`'s service ask the registry whether a device is still paired,
+    /// so the phone apps registered from a device that was revoked or has
+    /// expired are no longer pushed to. The registry never holds a service,
+    /// so the two do not hold each other.
+    fn watch_devices(&self, rt: &UserRuntime) {
+        let registry = self.registry.clone();
+        rt.service.set_device_check(Arc::new(move |id| registry.paired(id)));
     }
 
     /// Take `user` off: stop everything watching their runtime and revoke
@@ -785,6 +795,7 @@ impl Host {
                 "this vault is being restored or changed; try again in a moment",
             ));
         }
+        self.watch_devices(&rt);
         tenants.insert(*user, rt.clone());
         Ok(rt)
     }

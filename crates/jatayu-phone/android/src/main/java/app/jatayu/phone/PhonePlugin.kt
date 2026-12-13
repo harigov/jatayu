@@ -20,6 +20,7 @@ import app.tauri.annotation.Command
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
+import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
@@ -59,6 +60,13 @@ import java.lang.reflect.InvocationTargetException
  * | `lockAsk` | shows the system's prompt for `reason` | `{outcome, why}` |
  * | `lockWatch` | starts or stops noting time away and blanking the recent-apps picture, per `on` | `{}` |
  * | `lockAway` | milliseconds away since last asked, then forgotten | `{ms}` |
+ * | `notifyStatus` | whether notifications are allowed | `{permission}` |
+ * | `notifyAsk` | the system's question, or the app's notification settings | `{permission}`, once back |
+ * | `postNotification` | shows or replaces one ([Notifications]) | `{}` |
+ * | `clearNotifications` | takes some down | `{}` |
+ * | `takeOpened` | the address of the last notification tapped, once | `{url}` |
+ * | `watchOpened` | sends the address of each tap through a channel | `{}` |
+ * | `registerPush`, `unregisterPush` | (iOS only) | rejected `unsupported` |
  *
  * No JavaScript calls it; the app shell does, from Rust. Commands arrive on
  * the main thread; anything slow (reading events, every Health Connect
@@ -78,6 +86,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val health = Health(context)
   private val speech = Speech(context, scope)
   private val appLock = AppLock(activity)
+  private val notifications = Notifications(context).also {
+    // A tap on a notification that started the app.
+    it.heard(activity.intent)
+  }
 
   /**
    * The app came to the front. If the guard should be running and is not
@@ -87,6 +99,12 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   override fun onResume() {
     super.onResume()
     if (!GuardService.running && GuardService.shouldRun(context)) GuardService.start(context)
+  }
+
+  /** A tap on a notification while the app runs. */
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    notifications.heard(intent)
   }
 
   // ----- Status ----------------------------------------------------------------
@@ -610,6 +628,107 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject().put("ms", appLock.takeAway()))
   }
 
+  // ----- Notifications -----------------------------------------------------------
+
+  /**
+   * Whether notifications may be shown. Android 13 and later ask; before it
+   * they are on until turned off by hand, which only the settings page can
+   * undo, so that is "denied" and never "ask".
+   */
+  private fun notifyPermission(): String = when {
+    notificationsAllowed() -> "granted"
+    Build.VERSION.SDK_INT >= 33 && getPermissionState(NOTIFICATIONS) != PermissionState.DENIED -> "ask"
+    else -> "denied"
+  }
+
+  private fun notifyAnswer(invoke: Invoke) {
+    invoke.resolve(JSObject().put("permission", notifyPermission()))
+  }
+
+  @Command
+  fun notifyStatus(invoke: Invoke) {
+    notifyAnswer(invoke)
+  }
+
+  /** The question when it can be asked, the app's notification settings when not. */
+  @Command
+  fun notifyAsk(invoke: Invoke) {
+    when (notifyPermission()) {
+      "granted" -> notifyAnswer(invoke)
+      "ask" -> requestPermissionForAlias(NOTIFICATIONS, invoke, "notifyAnswered")
+      else -> activity.runOnUiThread {
+        val settings = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+          .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        try {
+          startActivityForResult(invoke, settings, "notifyReturned")
+        } catch (e: ActivityNotFoundException) {
+          notifyAnswer(invoke)
+        }
+      }
+    }
+  }
+
+  @PermissionCallback
+  fun notifyAnswered(invoke: Invoke) {
+    notifyAnswer(invoke)
+  }
+
+  @ActivityCallback
+  fun notifyReturned(invoke: Invoke, result: ActivityResult) {
+    notifyAnswer(invoke)
+  }
+
+  @Command
+  fun postNotification(invoke: Invoke) {
+    val args = args(invoke)
+    val id = text(args, "id")
+    val title = text(args, "title")
+    if (id == null || title == null) {
+      invoke.reject("A notification needs an id and a title")
+      return
+    }
+    try {
+      notifications.post(id, title, text(args, "body"), text(args, "url"), args.optBoolean("quiet", false))
+      invoke.resolve(JSObject())
+    } catch (e: SecurityException) {
+      invoke.reject("Notifications are turned off for Jatayu")
+    } catch (e: Exception) {
+      invoke.reject("The notification could not be shown: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun clearNotifications(invoke: Invoke) {
+    val ids = args(invoke).optJSONArray("ids")
+    notifications.clear(List(ids?.length() ?: 0) { ids?.optString(it, "") ?: "" })
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun takeOpened(invoke: Invoke) {
+    invoke.resolve(Notifications.answer(notifications.take()))
+  }
+
+  @Command
+  fun watchOpened(invoke: Invoke) {
+    try {
+      notifications.watch(invoke.parseArgs(WatchArgs::class.java).handler)
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("Taps on notifications could not be watched: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun registerPush(invoke: Invoke) {
+    invoke.reject("Android has no push for a closed app", UNSUPPORTED)
+  }
+
+  @Command
+  fun unregisterPush(invoke: Invoke) {
+    invoke.resolve(JSObject())
+  }
+
   /** A text argument; none when absent, `null` or blank. */
   private fun text(args: JSObject, name: String): String? =
     if (args.isNull(name)) null else args.optString(name, "").takeIf { it.isNotBlank() }
@@ -646,4 +765,9 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private const val HOUR_MS = 60 * 60 * 1000L
     private const val GUARD_WAIT_MS = 1_500L
   }
+}
+
+/** `watchOpened`'s arguments: the Rust channel every tap is sent through. */
+class WatchArgs {
+  lateinit var handler: Channel
 }

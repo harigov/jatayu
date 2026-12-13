@@ -25,7 +25,9 @@
 //! time's limits enforced on it, and its health data sent to Health -- the
 //! `jatayu-phone` plugin reading and applying natively, and [`crate::phone`]
 //! syncing with the computer over this same connection. And Face ID or a
-//! fingerprint before the app shows anything ([`crate::applock`]).
+//! fingerprint before the app shows anything ([`crate::applock`]), and the
+//! system's own notifications, which `jatayu-phone` shows and the computer's
+//! pushes through Apple reach ([`phone::notify_shell`]).
 //!
 //! See `docs/mobile.md` for building and testing it.
 
@@ -56,7 +58,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
         // The phone's own half, native: app usage, the focus guard, health
         // data. Called from Rust only (`phone`), never from the page.
         .plugin(jatayu_phone::init())
@@ -156,6 +157,13 @@ pub fn run() {
             phone::commands::phone_sync,
             phone::commands::phone_pick_apps,
             phone::commands::phone_set_device,
+            // This phone's notifications, shown by the system, and how the
+            // computer reaches it. See `phone::notify_shell`.
+            phone::notify_shell::phone_notify,
+            phone::notify_shell::set_phone_notify,
+            phone::notify_shell::sync_phone_notify,
+            phone::notify_shell::take_opened_notification,
+            phone::notify_shell::clear_notifications,
             // The icon's badge: the desktop's command of the same name, for
             // the Home Screen. See `phone::badge`.
             phone::badge::set_badge,

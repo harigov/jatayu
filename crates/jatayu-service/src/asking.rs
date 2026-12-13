@@ -354,6 +354,13 @@ impl DeskOrChat {
         self
     }
 
+    /// The chat half for one question put at the desk under `id`: itself, or
+    /// a copy that settles what it recorded when the desk answers first.
+    fn beside(&self, id: &str) -> Option<Arc<dyn Asker>> {
+        let chat = self.chat.as_ref()?;
+        Some(chat.beside_desk(id).unwrap_or_else(|| chat.clone()))
+    }
+
     /// How long the next question may wait at the desk: its own `wait`, or
     /// what is left of the budget if that is less. Zero: do not ask the desk.
     fn next_wait(&self) -> Duration {
@@ -409,7 +416,19 @@ impl Asker for DeskOrChat {
                 site: site.map(str::to_string),
             })
         };
-        let chat = self.chat.as_ref().map(|chat| chat.confirm(kind, subject, can_park, site));
+        let beside = self.beside(&id);
+        let desk = match &beside {
+            Some(chat) => {
+                let chat = chat.clone();
+                Box::pin(futures::FutureExt::inspect(desk, move |answer| {
+                    if let Some(answer) = answer {
+                        chat.desk_answered(crate::asking_phone::answer_word(*answer));
+                    }
+                })) as BoxFuture<'static, Option<ConfirmAnswer>>
+            }
+            None => desk,
+        };
+        let chat = beside.map(|chat| chat.confirm(kind, subject, can_park, site));
         let take_down = TakeDown { desk: self.desk.clone(), id, armed: !wait.is_zero() };
         let ends =
             Ends { nobody: unasked(can_park && self.park_unasked), silence: unasked(can_park) };
@@ -432,7 +451,19 @@ impl Asker for DeskOrChat {
                 ends: false,
             })
         };
-        let chat = self.chat.as_ref().map(|chat| chat.ask(question, choices));
+        let beside = self.beside(&id);
+        let desk = match &beside {
+            Some(chat) => {
+                let chat = chat.clone();
+                Box::pin(futures::FutureExt::inspect(desk, move |answer| {
+                    if let Some(Some(words)) = answer {
+                        chat.desk_answered(words);
+                    }
+                })) as BoxFuture<'static, Option<Option<String>>>
+            }
+            None => desk,
+        };
+        let chat = beside.map(|chat| chat.ask(question, choices));
         let take_down = TakeDown { desk: self.desk.clone(), id, armed: !wait.is_zero() };
         let asked = self.spending(first_answer(desk, chat, take_down, wait, Ends::default()));
         Box::pin(until(self.stop.clone(), None, asked))
@@ -442,6 +473,13 @@ impl Asker for DeskOrChat {
     /// computer, whose own setting says whether a delete asks first.
     fn asks_in_chat(&self) -> bool {
         self.chat.as_ref().is_some_and(|chat| chat.asks_in_chat())
+    }
+
+    /// Whether the chat half keeps the record of the question itself: the
+    /// desk's card is no record, and the question is settled there when the
+    /// desk answers first ([`Asker::desk_answered`]).
+    fn records(&self) -> bool {
+        self.chat.as_ref().is_some_and(|chat| chat.records())
     }
 }
 

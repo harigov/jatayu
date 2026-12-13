@@ -23,7 +23,7 @@
   // by polling while this or the rail is on screen.
 
   import { onMount, untrack } from 'svelte'
-  import { mayEscalate } from '../lib/notices'
+  import { mayEscalate, needsYou, noticeOfPart } from '../lib/notices'
   import { notices, POLL_MS } from '../lib/notices.svelte'
   import { windowInFront } from '../lib/notify.svelte'
   import { panels } from '../lib/panels.svelte'
@@ -40,11 +40,34 @@
 
   let sub = $state<Sub>('needs')
 
+  /** The notice a tapped notification opened this page on. */
+  let focus = $state<string | null>(null)
+  /** It is no longer kept: said once the list has been read. */
+  let gone = $state(false)
+
+  /** Show `id`'s row, on the tab it belongs to. */
+  async function show(id: string) {
+    focus = id
+    gone = false
+    await notices.refresh()
+    const n = notices.byId(id)
+    if (n) sub = needsYou(n) ? 'needs' : 'recent'
+    else {
+      gone = true
+      focus = null
+    }
+  }
+
   // Opened at a part of the page -- the Assistant's "Needs you" row lands on
-  // Needs you, "how you're reached" from elsewhere on its own tab.
+  // Needs you, "how you're reached" from elsewhere on its own tab, a
+  // notification's tap on that notice's own row.
   $effect(() => {
     const part = panels.settingsPart
-    if (part && (SUBS as readonly string[]).includes(part)) {
+    const id = noticeOfPart(part)
+    if (id) {
+      panels.settingsPart = null
+      untrack(() => void show(id))
+    } else if (part && (SUBS as readonly string[]).includes(part)) {
       sub = part as Sub
       panels.settingsPart = null
     }
@@ -129,6 +152,7 @@
       answer given here counts the same as one given aloud, in your chat or on the panel; the first
       one wins. One that is answered somewhere else says where.
     </p>
+    {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}
     {#if answered}<p class="said" role="status">{answered}</p>{/if}
     {#if !notices.loaded}
       <Loading />
@@ -141,7 +165,7 @@
     {:else}
       <ul class="rows">
         {#each waiting as n (n.id)}
-          <NoticesRow notice={n} {onanswered} />
+          <NoticesRow notice={n} focused={n.id === focus} {onanswered} />
         {/each}
       </ul>
     {/if}
@@ -151,6 +175,7 @@
     <p class="hint">
       What Jatayu told you lately, from every source, with where it went and how it ended.
     </p>
+    {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}
     {#if !notices.loaded}
       <Loading />
     {:else if recent.length === 0}
@@ -162,7 +187,7 @@
     {:else}
       <ul class="rows">
         {#each recent as n (n.id)}
-          <NoticesRow notice={n} recent />
+          <NoticesRow notice={n} recent focused={n.id === focus} />
         {/each}
       </ul>
     {/if}

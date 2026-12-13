@@ -76,15 +76,21 @@ request, away, following a connection's helpers) or a new source speaks.
   (open, answered, resolved, withdrawn, expired), deliveries (every attempt),
   answer, job, conversation, legacy (delivered by today's path), held, seen.
 - `Urgency`: low (never interrupts), normal, high (needs them), critical
-  (must reach: escalates desktop → chat → call).
+  (must reach: escalates desktop → push → chat → call; with the app on the
+  phone the chat comes only after a push failed for that notice).
 - `Channel`: thread (a record, not "told"), desktop, panel, chat, voice,
   call, email, brief, push (a notification from the web app on a phone --
   see `docs/plans/phone-web-app.md`, which also says how the router uses it:
   what reaches the desktop reaches the phone while away from the desk, and
-  a call rings the phone first).
+  a call rings the phone first; or a push to the Jatayu app, see
+  `docs/plans/phone-notifications.md`: with the app reachable it is where
+  things end up, and the chat is the fallback).
 - `Reply`: none; helper {connection, helper, ask: permission|question|words,
   request}; recover {connection, helpers}; conversation; job; question (a
-  live question a turn waits on, answered through its own path).
+  live question a turn waits on, answered through its own path); ask {id,
+  words} (a question a run waits on, put to the person as this notice, whose
+  answer is handed to the run -- `PhoneAsker`; the assistant may not answer it
+  for them).
 - `StandingRequest`: source (or `*`), about, channel (none = auto), urgency,
   until (stop | endOfDay | voiceEnds | backAtDesk | at), said, created,
   ended + why. Matching: the more specific (about matches) first, then the
@@ -92,15 +98,22 @@ request, away, following a connection's helpers) or a new source speaks.
 - `NoticeSettings` (the person's half): standing requests, per-source prefs
   (urgency, channel, muted), away, limit per hour.
 - `NoticeLog` (the router's half): the last 500 notices.
-- `PersonNow`: at desk, voice open, chat ready, quiet, calls allowed, in an
-  event, end of day.
+- `PersonNow`: at desk, voice open, chat ready, phone (a push can reach a
+  browser or the app), app (the app can), quiet, calls allowed, in an event,
+  end of day.
 - `plan()`: the router's rules -- see the doc on the function. In short:
   own-action feedback and muted sources get nothing more; a standing request
   naming a usable channel gets it; away sends high/critical to the phone or an
   open voice session and batches the rest; **a legacy notice with nothing
   asked for gets nothing more**; a new source's notice: low → brief, quiet
   hours keep it off voice/calls, over the hourly limit anything below high is
-  batched, otherwise `auto_channel` (voice if open → desk → chat → desktop).
+  batched, otherwise `auto_channel` (voice if open → desk → phone → desktop,
+  where "phone" is a push with the app, else the chat with a browser's push
+  only when no chat answers).
+  With the app: the phone is always a push, answers or not (a tap opens the
+  question); the chat is still used when a standing request or a source names
+  it; and in quiet hours what the desktop got is pushed quietly (no sound,
+  app only) instead of not at all.
 - Words: `spoken_line`, `chat_line`, `away_digest`, `own_words`,
   `sure_enough` (`MIN_HEARD_CONFIDENCE` = 0.55, uncalibrated), `plain`.
 
@@ -137,12 +150,21 @@ Neither calls `wrote()`.
   - panel: for a notice with answers, `desk_asker_any().ask(DeskAsk { id:
     notice:{id}, from: title, question: text, choices: labels })` on a task;
     the answer goes to `answer_notice(.., Panel)`;
+  - push: `push_to_phones`, the title and (where a lock screen may show it)
+    the line; a notice that takes an answer and may not show its words says
+    "Needs your answer."; the tap opens the notice, or the conversation. In
+    quiet hours, below critical, with the app reachable, quiet. Not taken by
+    anyone: the chat, as the panel's, except a question only the app answers
+    (`Reply::Ask`), which is shown on this computer instead;
   - chat: `Service::post_to_chat(first_outlet, FromRun { routine: title,
     conversation: None, job: notice.job }, chat_line)` -- a notice with a job
     is sent at once and a Matrix reply to it is a turn about that job;
   - voice: `speak_in_open_voices(spoken_line)` (quiet hours already weighed
     by `plan`);
-  - call: `call_through_chat` when calls are allowed;
+  - call: `Service::call_owner` when calls are allowed; the app is rung
+    first, and a call left unanswered there is a missed call on the phone, not
+    a chat message (it counts as not reached by a call, so a must-reach notice
+    tries on);
   - thread: a system line in the notice's conversation;
   - brief: held; read by "while you were out" and the brief.
 - Situation (`notices::situation::person_now`): voice open
@@ -155,7 +177,9 @@ Neither calls `wrote()`.
 ## Legacy paths (recorded, unchanged)
 
 Each calls `notice_delivered` beside what it already does, never instead:
-- `reach::deliver_update` (job and watch updates): source `jobs`, about the
+- `reach::deliver_update` (job and watch updates; with the app reachable the
+  chat is skipped unless the job's conversation came from a chat, and the
+  update is a notification the router pushes): source `jobs`, about the
   job's title, key `update:{job}`, job set, channels = its `sent_to`
   mapped (thread, chat, voice, call, desktop for "notification", brief for
   "held").
@@ -163,6 +187,26 @@ Each calls `notice_delivered` beside what it already does, never instead:
   contact used.
 - Routine results (`scheduler` around `delivery::deliver`): source
   `routines`, about the routine's name, channels from the delivery records.
+  With the app reachable a routine's result (`Delivery.phone`, or a chat
+  link) is one push -- the routine's name and "It's ready to read." -- that
+  opens the run, and the chat has it only if the push was not taken; the
+  notice records it as pushed, so the router does not push it again.
+
+## Questions on the phone (`crate::asking_phone`)
+
+With the app reachable, a run, project or job that needs a yes or an answer
+asks through `PhoneAsker` where it would have asked in the chat (`owner_asker`,
+`scheduler::reach_for`, `jobs::answer`), unless the job or conversation came
+from a chat. The question is a notice from the `questions` source (key
+`question:<id>`, urgency high, domain `all`) with the answers on it and
+`Reply::Ask`, delivered on the phone alone (`Service::notice_on`): beside the
+desk's panel card (`DeskOrChat`) it is not shown twice here, and in a voice
+session nothing is said that could not be answered. It waits `DESK_WAIT`;
+silence is later where offered, no otherwise, as in the chat. `records()` is
+true, so the gate and `RecordingAsker` raise no second notice. Dropped,
+unanswered or stopped, the notice is withdrawn; answered at the desk beside
+it, it is settled as answered on the panel. A push already on the phone is
+left; opening it finds the notice settled.
 - Questions (`ConfirmGate::put_to_person`, `ask_together`, `ask_owner`):
   source `questions`, urgency high, reply `question {call_id}`, settled
   (answered/withdrawn) when the gate gets its answer or the turn ends.

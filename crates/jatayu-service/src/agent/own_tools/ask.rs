@@ -103,7 +103,8 @@ pub(in crate::agent) fn ask_owner_tool(asker: Arc<dyn Asker>) -> PortableDynamic
 /// puts recorded with the notices router as an open notice from the
 /// `questions` source -- so the person's standing requests and "what needs
 /// me?" see it -- and settled when the answer comes back, or withdrawn when
-/// none does or the run goes away first. See [`OpenQuestion`].
+/// none does or the run goes away first. See [`OpenQuestion`]. An asker that
+/// keeps that notice itself ([`Asker::records`]) is left to.
 ///
 /// Confirmations pass straight through: the gate records those itself, as it
 /// does a question asked on a turn's own card (`ConfirmGate::put_to_person`).
@@ -133,6 +134,10 @@ impl Asker for RecordingAsker {
         choices: Vec<String>,
     ) -> futures::future::BoxFuture<'static, Option<String>> {
         use jatayu_core::notice::{Channel, NoticeState};
+        // An asker that keeps the notice itself is the record.
+        if self.inner.records() {
+            return self.inner.ask(question, choices);
+        }
         let id = format!("ask-{}", uuid::Uuid::now_v7());
         let sent = if self.inner.asks_in_chat() { Channel::Chat } else { Channel::Panel };
         let detail = if choices.is_empty() {
@@ -155,6 +160,10 @@ impl Asker for RecordingAsker {
 
     fn asks_in_chat(&self) -> bool {
         self.inner.asks_in_chat()
+    }
+
+    fn records(&self) -> bool {
+        self.inner.records()
     }
 }
 

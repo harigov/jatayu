@@ -74,6 +74,62 @@ assert.equal(
   'errors are sticky by default, so they get the same treatment without asking',
 )
 
+// ── the phone app ─────────────────────────────────────────────────────
+//
+// There the page is alive only while it is in front, so being in front
+// settles nothing: what reaches the person goes to the system, with the
+// plain default and the toast fallbacks kept as they are elsewhere.
+
+const PHONE_HERE = { focused: true, osReady: true, phoneApp: true }
+const PHONE_AWAY = { focused: false, osReady: true, phoneApp: true }
+const PHONE_MUTED = { focused: true, osReady: false, phoneApp: true }
+
+assert.equal(
+  channelFor({ title: 'x', reach: 'user', timeout: 5000 }, PHONE_HERE),
+  'os',
+  'in front, a notification for the person still goes to the system',
+)
+assert.equal(channelFor({ title: 'x', reach: 'user', timeout: 5000 }, PHONE_AWAY), 'os')
+assert.equal(
+  channelFor({ title: 'x', reach: 'user', level: 'error' }, PHONE_HERE),
+  'both',
+  'sticky: the system and the toast',
+)
+assert.equal(
+  channelFor(
+    { title: 'x', reach: 'user', timeout: 5000, action: { label: 'Undo', run() {} } },
+    PHONE_HERE,
+  ),
+  'both',
+  'a button the person can press in the page: both',
+)
+assert.equal(
+  channelFor({ title: 'Saved', level: 'success' }, PHONE_HERE),
+  'toast',
+  'feedback on their own action stays a toast',
+)
+assert.equal(channelFor({ title: 'x', reach: 'app', level: 'error' }, PHONE_HERE), 'toast')
+assert.equal(
+  channelFor({ title: 'x', reach: 'user', timeout: 5000 }, PHONE_MUTED),
+  'toast',
+  'the system refused or the switch is off: nothing is lost',
+)
+assert.equal(
+  channelFor({ title: 'x', reach: 'user', level: 'error' }, PHONE_MUTED),
+  'toast',
+  'and a sticky one is still a toast',
+)
+
+// Everywhere else nothing changes, whether or not the flag is spelled out.
+assert.equal(
+  channelFor({ title: 'x', reach: 'user', timeout: 5000 }, { ...HERE, phoneApp: false }),
+  'toast',
+)
+assert.equal(
+  channelFor({ title: 'x', reach: 'user', timeout: 5000 }, { ...AWAY, phoneApp: false }),
+  'os',
+)
+
 // ── defaults ──────────────────────────────────────────────────────────
 
 assert.equal(toToast({ title: 'x' }, 1).level, 'info', 'info is the unremarkable default')
@@ -165,6 +221,14 @@ assert.equal(stack[0].id, 2, 'and the oldest sticky one is what makes room for i
 const service = readFileSync(new URL('../src/lib/notify.svelte.ts', import.meta.url), 'utf8')
 assert.ok(!/\.sendNotification\(/.test(service), 'post through the shell, not the plugin')
 assert.ok(service.includes('api.postNotification('), 'through the shell')
+// The key goes through unchanged on the phone too: it is what makes the
+// computer's push of the same notice replace this one instead of doubling it.
+assert.ok(
+  /phoneChannel\(\)[\s\S]*api\.postNotification\(toast\.title, toast\.body, toast\.key, addressForKey/.test(
+    service,
+  ),
+  'the phone app posts through the shell with the key',
+)
 
 await close()
 console.log('notify: all checks passed')

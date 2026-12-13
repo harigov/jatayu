@@ -323,6 +323,11 @@ pub enum Reply {
     /// A question a running turn is waiting on. Answered through its own
     /// path (the confirmation card, the chat's question); recorded here.
     Question { id: String },
+    /// A question a running turn is waiting on, put to the person as this
+    /// notice: answering the notice is the answer. `words` says one of their
+    /// own is taken too, not only the answers on it. See
+    /// `docs/plans/phone-notifications.md`.
+    Ask { id: String, words: bool },
 }
 
 impl Reply {
@@ -1242,6 +1247,11 @@ pub struct PersonNow {
     /// turned on: [`Channel::Push`] reaches it, and a call can ring it.
     #[serde(default)]
     pub phone: bool,
+    /// One of those phones is the Jatayu app, which a push reaches with the
+    /// app closed: the last stop for what needs them, before the chat. See
+    /// `docs/plans/phone-notifications.md`.
+    #[serde(default)]
+    pub app: bool,
     /// They are using Jatayu on a phone or in a browser right now -- it was
     /// touched in the last couple of minutes -- so what reaches the desktop
     /// is already on the screen in their hand, and is not pushed as well.
@@ -1275,6 +1285,7 @@ impl PersonNow {
             voice_open: false,
             chat_ready: false,
             phone: false,
+            app: false,
             on_phone: false,
             panel: false,
             quiet: false,
@@ -1291,8 +1302,10 @@ impl PersonNow {
         match channel {
             Channel::Voice => self.voice_open,
             Channel::Chat => self.chat_ready,
-            Channel::Push => self.phone,
-            Channel::Call => (self.chat_ready || self.phone) && self.calls_allowed && !self.quiet,
+            Channel::Push => self.phone || self.app,
+            Channel::Call => {
+                (self.chat_ready || self.phone || self.app) && self.calls_allowed && !self.quiet
+            }
             Channel::Panel => self.panel,
             Channel::Desktop | Channel::Thread | Channel::Brief => true,
             Channel::Email => false,
@@ -1505,8 +1518,8 @@ pub fn request_ends(
 /// answers goes on the panel, where they are buttons -- when there is a
 /// panel to put it on ([`PersonNow::panel`]); with none, the desktop.
 ///
-/// "Their phone" is [`phone_channel`]: a notification from the web app on
-/// it when one has them turned on, otherwise their chat.
+/// "Their phone" is [`phone_channel`]: a notification on it when one can
+/// take them, otherwise their chat.
 pub fn auto_channel(notice: &Notice, person: &PersonNow, away: bool) -> Channel {
     if person.voice_open && !person.quiet {
         return Channel::Voice;
@@ -1523,11 +1536,15 @@ pub fn auto_channel(notice: &Notice, person: &PersonNow, away: bool) -> Channel 
 }
 
 /// The way to the person's phone for `notice`, if there is one: a push
-/// notification when a phone has the web app's notifications turned on,
-/// else their chat. A notice with answers prefers the chat when both can
-/// reach them, since a reply there is its answer; a notification only
-/// opens the app.
+/// notification when the app can take it, always, answers or not (a tap opens
+/// the question there). Without the app, a push when a browser has the web
+/// app's notifications turned on, else their chat. A notice with answers
+/// prefers the chat when a browser and the chat can both reach them, since a
+/// reply there is its answer; a notification only opens the page.
 pub fn phone_channel(notice: &Notice, person: &PersonNow) -> Option<Channel> {
+    if person.app {
+        return Some(Channel::Push);
+    }
     match (person.phone, person.chat_ready) {
         (true, true) if !notice.answers.is_empty() => Some(Channel::Chat),
         (true, _) => Some(Channel::Push),
@@ -1539,11 +1556,13 @@ pub fn phone_channel(notice: &Notice, person: &PersonNow) -> Option<Channel> {
 /// The other way to the same phone, for a channel named that cannot reach
 /// them now: "on my phone" asked for a push with no phone set up for one
 /// lands in the chat, and the chat asked for with no chat running lands as a
-/// push. `None` when neither can.
+/// push. `None` when neither can. The chat asked for by name is kept while it
+/// runs, even with the app.
 fn phone_stand_in(channel: Channel, person: &PersonNow) -> Option<Channel> {
+    let pushable = person.phone || person.app;
     match channel {
-        Channel::Push if !person.phone && person.chat_ready => Some(Channel::Chat),
-        Channel::Chat if !person.chat_ready && person.phone => Some(Channel::Push),
+        Channel::Push if !pushable && person.chat_ready => Some(Channel::Chat),
+        Channel::Chat if !person.chat_ready && pushable => Some(Channel::Push),
         _ => None,
     }
 }
@@ -1566,6 +1585,29 @@ fn choose(notice: &Notice, person: &PersonNow, away: bool, urgency: Urgency) -> 
         return Channel::Voice;
     }
     auto_channel(notice, person, away)
+}
+
+/// The standing request that decides about `notice`, if one does.
+///
+/// Muting its source is the standing choice; a standing request naming that
+/// source is a newer, explicit one ("keep me informed about Paseo agents by
+/// voice"), so it wins. One for every source does not: "everything by voice"
+/// was not said with a muted source in mind.
+fn request_for<'a>(notice: &Notice, settings: &'a NoticeSettings) -> Option<&'a StandingRequest> {
+    if settings.pref(&notice.source).is_some_and(|p| p.muted) {
+        matching_named_request(settings, &notice.source, &notice.about)
+    } else {
+        matching_request(settings, &notice.source, &notice.about)
+    }
+}
+
+/// How much `notice` matters to the person, as [`plan`] weighs it: what they
+/// asked for, else their choice for its source, else its own.
+pub fn urgency_of(notice: &Notice, settings: &NoticeSettings) -> Urgency {
+    request_for(notice, settings)
+        .and_then(|r| r.urgency)
+        .or_else(|| settings.pref(&notice.source).and_then(|p| p.urgency))
+        .unwrap_or(notice.urgency)
 }
 
 /// What the router does with `notice`.
@@ -1623,15 +1665,7 @@ pub fn plan(
     }
     let pref = settings.pref(&notice.source);
     let muted = pref.is_some_and(|p| p.muted);
-    // Muting is the standing choice; a standing request naming this source
-    // is a newer, explicit one ("keep me informed about Paseo agents by
-    // voice"), so it wins. One for every source does not: "everything by
-    // voice" was not said with a muted source in mind.
-    let request = if muted {
-        matching_named_request(settings, &notice.source, &notice.about)
-    } else {
-        matching_request(settings, &notice.source, &notice.about)
-    };
+    let request = request_for(notice, settings);
     if muted && request.is_none() {
         return Plan { why: "you muted this source".into(), ..Plan::default() };
     }
@@ -1697,7 +1731,8 @@ pub fn plan(
         // What went to the desktop goes to their phone as well while they are
         // away from the desk and not in the app on the phone itself: turning
         // a phone's notifications on is asking for that. Not what is only
-        // good to know, nor in quiet hours unless it must reach them, nor
+        // good to know, nor in quiet hours unless it must reach them -- or
+        // the app can take it quietly, without a sound -- nor
         // when it reached them some other way already -- said in a voice
         // session, sent to their chat, rung. (Feedback on their own action
         // and a muted source never get this far.)
@@ -1705,11 +1740,11 @@ pub fn plan(
             || legacy.iter().any(|c| matches!(c, Channel::Chat | Channel::Call | Channel::Voice));
         if legacy.contains(&Channel::Desktop)
             && !legacy.contains(&Channel::Push)
-            && person.phone
+            && (person.phone || person.app)
             && !person.at_desk
             && !person.on_phone
             && urgency >= Urgency::Normal
-            && !(person.quiet && urgency < Urgency::Critical)
+            && !(person.quiet && !person.app && urgency < Urgency::Critical)
             && !told_otherwise
         {
             return Plan {
@@ -1752,15 +1787,18 @@ pub fn plan(
 /// The next channel to try for a must-reach notice that has gone
 /// [`ESCALATE_AFTER`] unanswered on the ones it already used: the desktop,
 /// then a notification on their phone, then the phone's chat, then a call
-/// when calls are allowed. A channel
+/// when calls are allowed. With the app, the chat comes only after a
+/// notification has failed for this notice: the app is where they look. A channel
 /// that did not take it is tried again, up to [`ESCALATION_TRIES`] times in
 /// all, and then passed over: a call nobody picks up is not rung forever.
 /// `None` when there is nowhere further to go.
 pub fn next_escalation(notice: &Notice, person: &PersonNow) -> Option<Channel> {
     let took = |c: Channel| notice.deliveries.iter().any(|d| d.channel == c && d.ok);
     let failed = |c: Channel| notice.deliveries.iter().filter(|d| d.channel == c && !d.ok).count();
+    let chat_is_a_rung = !person.app || failed(Channel::Push) > 0;
     [Channel::Desktop, Channel::Push, Channel::Chat, Channel::Call]
         .into_iter()
+        .filter(|c| *c != Channel::Chat || chat_is_a_rung)
         .find(|c| !took(*c) && failed(*c) < ESCALATION_TRIES && person.can_use(*c))
 }
 
@@ -3557,6 +3595,76 @@ mod tests {
         assert_eq!(plan(&n, &[], &with(|p| p.phone = true), &push, 0).channels, vec![Push]);
         let chat = settings_with(vec![request("helpers", "", Some(Chat), now())]);
         assert_eq!(plan(&n, &[], &with(|p| p.phone = true), &chat, 0).channels, vec![Push]);
+    }
+
+    #[test]
+    fn the_app_is_the_phone_even_with_a_chat_and_an_answer_to_give() {
+        let news = notice("helpers", Normal);
+        let ask = asking("helpers", Normal);
+        let app = with(|p| {
+            p.phone = true;
+            p.app = true;
+            p.chat_ready = true;
+        });
+        assert_eq!(auto_channel(&news, &app, false), Push);
+        assert_eq!(auto_channel(&ask, &app, false), Push, "a tap opens the question");
+        assert_eq!(phone_channel(&ask, &app), Some(Push));
+        // With a web phone but no app, as before.
+        let web = with(|p| {
+            p.phone = true;
+            p.chat_ready = true;
+        });
+        assert_eq!(phone_channel(&ask, &web), Some(Chat));
+        // The chat named in a request is still the chat.
+        let chat = settings_with(vec![request("helpers", "", Some(Chat), now())]);
+        assert_eq!(plan(&news, &[], &app, &chat, 0).channels, vec![Chat]);
+        // A push asked for with the chat gone, or the chat asked for with the
+        // chat gone, lands on the phone.
+        let gone = with(|p| p.app = true);
+        assert_eq!(plan(&news, &[], &gone, &chat, 0).channels, vec![Push]);
+        let push = settings_with(vec![request("helpers", "", Some(Push), now())]);
+        assert_eq!(plan(&news, &[], &chat_ready(), &push, 0).channels, vec![Chat]);
+    }
+
+    #[test]
+    fn with_the_app_the_chat_is_a_rung_only_after_a_push_failed() {
+        let person = with(|p| {
+            p.phone = true;
+            p.app = true;
+            p.chat_ready = true;
+            p.calls_allowed = true;
+        });
+        let mut n = notice("health", Critical);
+        n.delivered(Desktop, true, "", now());
+        assert_eq!(next_escalation(&n, &person), Some(Push));
+        n.delivered(Push, true, "", now());
+        assert_eq!(next_escalation(&n, &person), Some(Call), "not the chat");
+        // A push that failed (all its tries) opens the chat.
+        let mut n = notice("health", Critical);
+        n.delivered(Desktop, true, "", now());
+        n.delivered(Push, false, "refused", now());
+        assert_eq!(next_escalation(&n, &person), Some(Push), "tried again first");
+        n.delivered(Push, false, "refused", now());
+        n.delivered(Push, false, "refused", now());
+        assert_eq!(next_escalation(&n, &person), Some(Chat));
+    }
+
+    #[test]
+    fn in_quiet_hours_the_app_still_gets_what_the_desktop_got_but_a_web_phone_does_not() {
+        let s = NoticeSettings::default();
+        let n = notice("mail", Normal);
+        let night_app = with(|p| {
+            p.phone = true;
+            p.app = true;
+            p.quiet = true;
+        });
+        assert_eq!(plan(&n, &[Desktop], &night_app, &s, 0).channels, vec![Push]);
+        assert!(plan(&notice("mail", Low), &[Desktop], &night_app, &s, 0).channels.is_empty());
+        let night_web = with(|p| {
+            p.phone = true;
+            p.quiet = true;
+        });
+        assert!(plan(&n, &[Desktop], &night_web, &s, 0).channels.is_empty());
     }
 
     #[test]

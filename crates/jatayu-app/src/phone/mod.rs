@@ -28,11 +28,13 @@
 //!
 //! The parts, one file each: `config` is the settings file, `beats` cuts
 //! usage into heartbeats, `health` cuts a health read into calls, `status`
-//! is what the settings page shows, and on the phone alone `sync` is the
+//! is what the settings page shows, `notify` is the rules for the phone's
+//! notifications, and on the phone alone `sync` is the
 //! sync, `commands` the settings page's way in, `badge` the icon's number,
-//! `native` the one way every call reaches the plugin, and `platform` what
-//! this phone is called and says on each system (`platform/android.rs`,
-//! `platform/ios.rs`).
+//! `notify_shell` the notifications' commands and their registration with the
+//! computer, `native` the one way every call reaches the plugin, and
+//! `platform` what this phone is called and says on each system
+//! (`platform/android.rs`, `platform/ios.rs`).
 //!
 //! The pure parts -- the settings file, runs cut into heartbeats, a health
 //! read cut into calls, the shape of the status -- are compiled into the
@@ -42,6 +44,7 @@
 pub(crate) mod beats;
 pub(crate) mod config;
 pub(crate) mod health;
+pub(crate) mod notify;
 pub(crate) mod status;
 
 #[cfg(mobile)]
@@ -50,6 +53,8 @@ pub(crate) mod badge;
 pub(crate) mod commands;
 #[cfg(mobile)]
 pub(crate) mod native;
+#[cfg(mobile)]
+pub(crate) mod notify_shell;
 #[cfg(mobile)]
 mod platform;
 #[cfg(mobile)]

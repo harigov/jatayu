@@ -212,6 +212,9 @@ pub struct Service {
     /// The phones that get pushes, and the calls ringing them. See
     /// `crate::push`.
     pub(crate) phones: crate::push::Phones,
+    /// The questions runs have put to the person's phone and wait on. See
+    /// `crate::asking_phone`.
+    pub(crate) phone_questions: crate::asking_phone::Waiting,
     /// Money's session state: bank sign-ins in flight and one sync lock per
     /// link. See [`crate::money::MoneyRuntime`].
     pub(crate) money: crate::money::MoneyRuntime,
@@ -294,6 +297,7 @@ impl Service {
             reach: crate::reach::ReachState::default(),
             notices: crate::notices::NoticeRouter::default(),
             phones: crate::push::Phones::default(),
+            phone_questions: crate::asking_phone::Waiting::default(),
             money: crate::money::MoneyRuntime::default(),
             desk: RwLock::new(None),
             desk_asker: RwLock::new(None),

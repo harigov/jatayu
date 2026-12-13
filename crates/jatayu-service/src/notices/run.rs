@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 use jatayu_core::notice::{
     BATCH_EVERY, Channel, ESCALATE_AFTER, HelperAsk, Hold, Notice, NoticeAnswered, NoticeSettings,
     NoticeState, PersonNow, Reply, StandingRequest, Urgency, auto_channel, away_digest,
-    matching_request, next_escalation, plan, request_ends,
+    matching_request, next_escalation, plan, request_ends, urgency_of,
 };
 use jatayu_core::{NoticeId, Vault};
 use jiff::Timestamp;
@@ -137,7 +137,9 @@ pub(crate) async fn pass(service: &Arc<Service>) {
         false
     } else {
         let (service, vault) = (service.clone(), vault.clone());
-        blocking(move || Ok(service.phone_count(&vault) > 0)).await.unwrap_or(false)
+        blocking(move || Ok(service.phone_count(&vault) > 0 || service.phone_app_count(&vault) > 0))
+            .await
+            .unwrap_or(false)
     };
     if settings.active().is_empty() && settings.away.is_none() && !phones {
         let loaded = lock(&shared.log);
@@ -174,7 +176,16 @@ pub(crate) async fn pass(service: &Arc<Service>) {
             if let Some(notice) = fresh
                 && let Some(channel) = next_escalation(&notice, &person)
             {
-                started.push(dispatch(service, &shared, notice, vec![channel], false, |_| {}));
+                // It must reach them, so it is never hushed.
+                started.push(dispatch(
+                    service,
+                    &shared,
+                    notice,
+                    vec![channel],
+                    false,
+                    false,
+                    |_| {},
+                ));
             }
         }
         wait_a_little(started).await;
@@ -248,7 +259,9 @@ fn route(
     // phone -- the desktop's notification, pushed while they are away from
     // the desk -- is today's delivery, and never counts against the limit.
     let counts = !notice.legacy && on_its_own_account(&notice, settings, now);
-    Some(dispatch(service, shared, notice, decided.channels, counts, |_| {}))
+    // Quiet hours hush a push to their phone, except for what must reach them.
+    let quiet = person.quiet && urgency_of(&notice, settings) < Urgency::Critical;
+    Some(dispatch(service, shared, notice, decided.channels, counts, quiet, |_| {}))
 }
 
 /// Whether [`plan`] chose the channels it gave `notice` on the router's own
@@ -302,7 +315,8 @@ fn hold_back(
 /// Start delivering `notice` on `channels`, one after another, on a task
 /// of its own, then hand `then` whether any of them reached the person.
 /// `counts`: the router chose them on its own account, so each that
-/// interrupts counts against the hourly limit.
+/// interrupts counts against the hourly limit. `quiet`: it is their quiet
+/// hours, and this is not something that must reach them all the same.
 ///
 /// Each channel counts as on its way from now until its delivery is done
 /// (see [`super::Sending`]), so the notices routed after this one in the
@@ -315,6 +329,7 @@ fn dispatch(
     notice: Notice,
     channels: Vec<Channel>,
     counts: bool,
+    quiet: bool,
     then: impl FnOnce(bool) + Send + 'static,
 ) -> JoinHandle<()> {
     let going: Vec<super::Sending> =
@@ -323,12 +338,30 @@ fn dispatch(
     tokio::spawn(async move {
         let mut reached = false;
         for (channel, going) in channels.into_iter().zip(going) {
-            reached |= send(&service, &shared, &notice, channel, counts).await;
+            reached |= send(&service, &shared, &notice, channel, counts, quiet).await;
             // Let go only once what came of it is written down.
             drop(going);
         }
         then(reached);
     })
+}
+
+/// Deliver the recorded notice `id` on `channel` alone and write down what
+/// came of it ([`Service::notice_on`]), telling `took` whether it did.
+/// Nothing when it was settled before it went.
+pub(super) async fn deliver_on(
+    service: &Arc<Service>,
+    id: NoticeId,
+    channel: Channel,
+    took: tokio::sync::oneshot::Sender<bool>,
+) {
+    let shared = service.router().shared.clone();
+    let Some(notice) = shared.get(id).filter(Notice::is_open) else { return };
+    let quiet = service.quiet_now().await;
+    let told = move |reached| {
+        let _ = took.send(reached);
+    };
+    let _ = dispatch(service, &shared, notice, vec![channel], false, quiet, told).await;
 }
 
 /// Wait up to [`WAIT_FOR_DELIVERIES`] for the deliveries a pass started;
@@ -351,8 +384,9 @@ async fn send(
     notice: &Notice,
     channel: Channel,
     counts: bool,
+    quiet: bool,
 ) -> bool {
-    let (ok, detail) = channels::deliver(service, notice, channel).await;
+    let (ok, detail) = channels::deliver(service, notice, channel, quiet).await;
     let now = service.now();
     if !ok {
         tracing::debug!(notice = %notice.id, channel = channel.as_str(), %detail, "a notice did not go");
@@ -428,7 +462,7 @@ fn flush_batch(
     let combined = shared.keep(batch_notice(&members, now));
     let channel = auto_channel(&combined, person, settings.is_away(now));
     let after = shared.clone();
-    Some(dispatch(service, shared, combined, vec![channel], false, move |ok| {
+    Some(dispatch(service, shared, combined, vec![channel], false, person.quiet, move |ok| {
         let detail = if ok { "sent in a batch" } else { "in a batch that did not go" };
         for member in &members {
             after.update(member.id, |n| n.delivered(channel, ok, detail, now));
@@ -554,7 +588,7 @@ async fn standing(
             .with_domain(Some("agent")),
         );
         let channel = auto_channel(&note, person, away);
-        telling.push(dispatch(service, shared, note, vec![channel], false, |_| {}));
+        telling.push(dispatch(service, shared, note, vec![channel], false, person.quiet, |_| {}));
     }
     telling
 }
@@ -748,7 +782,7 @@ fn tell_while_out(
         kept
     };
     let after = shared.clone();
-    Some(dispatch(service, shared, note, vec![channel], false, move |ok| {
+    Some(dispatch(service, shared, note, vec![channel], false, person.quiet, move |ok| {
         for id in kept {
             after.update(id, |n| n.delivered(channel, ok, "told in while you were out", now));
         }
@@ -844,27 +878,36 @@ pub(crate) async fn answer(
         if loaded.answering.contains(&id) {
             return Err("That one is being answered already.".into());
         }
-        refuse_elsewhere(&notice.reply)?;
+        // A question a run waits on is answered by the person, here; the
+        // assistant is turned away before it gets this far
+        // ([`super::tools::answer_notice`]).
+        if !matches!(notice.reply, Reply::Ask { .. }) {
+            refuse_elsewhere(&notice.reply)?;
+        }
         let value = value_of(notice, words)?;
         let notice = notice.clone();
         let claim = Claim::take(&shared, &mut loaded, id);
         (notice, value, claim)
     };
-    let outcome = match &vault {
-        Some(vault) => crate::connections::helpers::answer(service, vault, &notice, &value).await,
-        None => Err("No vault is open.".to_string()),
+    let outcome = match (&notice.reply, &vault) {
+        (Reply::Ask { id: asked, .. }, _) => crate::asking_phone::resolve(service, asked, &value),
+        (_, Some(vault)) => {
+            crate::connections::helpers::answer(service, vault, &notice, &value).await
+        }
+        (_, None) => Err("No vault is open.".to_string()),
     };
     let now = service.now();
     {
         let mut loaded = lock(&shared.log);
         claim.release(&mut loaded);
-        // Somebody answered it at its source first (in Paseo itself): the
-        // notice is over, whatever this answer was.
+        // Somebody answered it at its source first (in Paseo itself), or
+        // nothing waits for the answer to a question any more: the notice is
+        // over, whatever this answer was.
         if let Err(why) = &outcome
-            && why.starts_with("Somebody already answered")
+            && let Some(over) = ended_by(why)
             && let Some(settled) = loaded.log.get_mut(id)
         {
-            settled.state = NoticeState::Resolved;
+            settled.state = over;
             settled.held = false;
             settled.updated_at = now;
             loaded.held.escalating.remove(&id);
@@ -932,6 +975,19 @@ impl Drop for Claim {
     }
 }
 
+/// How a notice ends when answering it failed with `why`, if that ends it:
+/// somebody answered a helper's request at its source first (resolved), or
+/// the run that asked is not waiting any more (withdrawn).
+fn ended_by(why: &str) -> Option<NoticeState> {
+    if why.starts_with("Somebody already answered") {
+        Some(NoticeState::Resolved)
+    } else if why == crate::asking_phone::NOT_WAITING {
+        Some(NoticeState::Withdrawn)
+    } else {
+        None
+    }
+}
+
 /// A notice whose answer goes somewhere other than a reply action here:
 /// where to answer it, as the refusal. The gate refuses with the same words
 /// before it asks ([`super::tools::answered_elsewhere`]).
@@ -954,7 +1010,10 @@ fn value_of(notice: &Notice, words: &str) -> Result<String, String> {
     if let Some(answer) = super::relay::resolve_answer(notice, words) {
         return Ok(answer.value.clone());
     }
-    let takes_words = matches!(notice.reply, Reply::Helper { ask: HelperAsk::Words, .. });
+    let takes_words = matches!(
+        notice.reply,
+        Reply::Helper { ask: HelperAsk::Words, .. } | Reply::Ask { words: true, .. }
+    );
     if takes_words || notice.answers.is_empty() {
         return Ok(words.to_string());
     }

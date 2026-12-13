@@ -10,7 +10,12 @@
 // - **A notification was tapped**: the service worker opens the app on
 //   `/?call=<id>&token=<token>` (or tells the open app to). The token holds
 //   the call a little longer while this page signs in (`/web/ring`), and the
-//   card is shown once it has.
+//   card is shown once it has. The phone app's notification carries no token
+//   -- Apple sees the push -- so once signed in the page asks the computer to
+//   hold the call itself (`hold_call`), then shows the card.
+//
+// A tapped notification can also be about a notice (Settings → Notices, at
+// that notice) or a conversation.
 //
 // Answering is always a tap on the card, never automatic: a browser only lets
 // a page start sound from somebody's tap, and voice mode is sound. The tap
@@ -20,7 +25,12 @@
 
 import { untrack } from 'svelte'
 import { agent } from './agent.svelte'
-import { api, isWeb, onRing } from './api'
+import { api, isWeb, mobileShell, onRing } from './api'
+import { APP_ORDER, type Section } from './apps'
+import { hasOpening, openedBy, withoutOpening } from './open-address'
+import { noticePart } from './notices'
+import { panels } from './panels.svelte'
+import { phone } from './phone.svelte'
 import { app, errorMessage, quietly } from './state.svelte'
 import type { ConversationId, Ring } from './types'
 import { voice } from './voice.svelte'
@@ -32,7 +42,8 @@ const STOP_WAIT_MS = 3_500
 /** A call this page was opened on, from its notification. */
 interface Opened {
   call: string
-  token: string
+  /** Absent for the phone app's: its page holds the call itself. */
+  token: string | null
 }
 
 class Calls {
@@ -46,6 +57,10 @@ class Calls {
   #opened: Opened | null = null
   /** A conversation a tapped notification was about, to open once signed in. */
   #conversation: ConversationId | null = null
+  /** A notice a tapped notification was about, to open once signed in. */
+  #notice: string | null = null
+  /** An app a tapped notification was about, to open once signed in. */
+  #app: Section | null = null
   /** Calls answered or declined here: never shown again, whatever a late
    *  answer to `ringing_calls` says. */
   #decided = new Set<string>()
@@ -70,38 +85,45 @@ class Calls {
 
   /**
    * An address a notification opened, or asked the open app to open
-   * (`public/sw.js`): a call to pick up, or a conversation to show. The
-   * page's own address is tidied afterwards, so a reload does not do it
-   * again.
+   * (`public/sw.js`, or the phone app's own notification): a call to pick
+   * up, or a conversation, a notice or an app to show. Only an address of this page's
+   * own is taken. The page's own address is tidied afterwards, so a reload
+   * does not do it again.
    */
   openAddress(address: string) {
-    let params: URLSearchParams
-    try {
-      params = new URL(address, location.origin).searchParams
-    } catch {
-      return
-    }
-    const call = params.get('call')
-    const token = params.get('token')
-    const conversation = params.get('conversation')
-    if (call && token) this.openedOn(call, token)
-    else if (conversation) {
-      this.#conversation = conversation
-      if (app.screen === 'main') void this.#catchUp()
+    const opened = openedBy(address, location.origin)
+    if (!opened) return
+    if (opened.call) this.openedOn(opened.call.id, opened.call.token)
+    else if (opened.conversation) {
+      this.#conversation = opened.conversation
+      this.#openWhenSignedIn()
+    } else if (opened.notice) {
+      this.#notice = opened.notice
+      this.#openWhenSignedIn()
+    } else if (opened.app) {
+      this.#app = APP_ORDER.find((section) => section === opened.app) ?? null
+      this.#openWhenSignedIn()
     }
   }
 
   /** A call to pick up, from its notification. */
-  openedOn(call: string, token: string) {
+  openedOn(call: string, token: string | null) {
     this.#opened = { call, token }
     // Held for the sign-in, before anything else -- the ring would
-    // otherwise run out while a password is typed.
-    void fetch('/web/ring', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Jatayu-Web': '1' },
-      body: JSON.stringify({ call, token, action: 'opening' }),
-    }).catch(() => {})
+    // otherwise run out while a password is typed. The phone app has no
+    // token and no sign-in to wait out: it asks once it is in.
+    if (token) {
+      void fetch('/web/ring', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-Jatayu-Web': '1' },
+        body: JSON.stringify({ call, token, action: 'opening' }),
+      }).catch(() => {})
+    }
+    this.#openWhenSignedIn()
+  }
+
+  #openWhenSignedIn() {
     if (app.screen === 'main') void this.#catchUp()
   }
 
@@ -120,8 +142,15 @@ class Calls {
     const conversation = this.#conversation
     this.#conversation = null
     if (conversation) void openConversation(conversation)
+    const notice = this.#notice
+    this.#notice = null
+    if (notice) panels.openSettings('notices', noticePart(notice))
+    const section = this.#app
+    this.#app = null
+    if (section) void openApp(section)
     const asked = ++this.#asked
     try {
+      if (this.#opened && !this.#opened.token) await this.#hold(this.#opened.call)
       const ringing = (await api.ringingCalls()).filter((r) => !this.#decided.has(r.id))
       // Answered, declined or asked again meanwhile: this answer is old.
       if (asked !== this.#asked || this.answering) return
@@ -130,7 +159,19 @@ class Calls {
       const wanted = opened ? ringing.find((r) => r.id === opened.call) : undefined
       const ring = wanted ?? ringing[0]
       if (ring) this.ringing = ring
-      else if (opened && !this.#decided.has(opened.call)) this.error = 'You missed the call.'
+      else if (opened && !this.#decided.has(opened.call)) {
+        this.error = opened.token ? 'You missed the call.' : 'That call has ended.'
+      }
+    } catch (e) {
+      await quietly(e)
+    }
+  }
+
+  /** Ask the computer to keep a call ringing for this signed-in app. A call
+   *  that is over says so by not being among the ringing ones after. */
+  async #hold(call: string) {
+    try {
+      await api.holdCall(call)
     } catch (e) {
       await quietly(e)
     }
@@ -213,8 +254,20 @@ async function openConversation(conversation: ConversationId) {
   }
 }
 
-/** Take the call's notification down, where the service worker shows one. */
+/** Show an app, as a tapped notification about something in it asks. */
+async function openApp(section: Section) {
+  // On a phone the assistant covers the app it was opened over: choosing
+  // another app puts it away, and this one is put back on screen here.
+  if (phone.on && agent.open && section === app.section) await agent.toggle()
+  await app.goTo(section)
+}
+
+/** Take the call's notification down: the phone's list in the phone app, the service worker's elsewhere. */
 function closeNotification(call: string) {
+  if (mobileShell) {
+    void api.clearNotifications([`call-${call}`]).catch(() => {})
+    return
+  }
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   void navigator.serviceWorker
     .getRegistration()
@@ -234,16 +287,9 @@ export const calls = new Calls()
 export function startCallsAndNotifications(register: () => unknown) {
   if (typeof window === 'undefined') return
   void register()
-  if (location.search) {
-    const params = new URLSearchParams(location.search)
-    if (params.has('call') || params.has('conversation')) {
-      calls.openAddress(location.href)
-      params.delete('call')
-      params.delete('token')
-      params.delete('conversation')
-      const rest = params.toString()
-      history.replaceState(history.state, '', location.pathname + (rest ? `?${rest}` : ''))
-    }
+  if (hasOpening(location.search)) {
+    calls.openAddress(location.href)
+    history.replaceState(history.state, '', location.pathname + withoutOpening(location.search))
   }
   navigator.serviceWorker?.addEventListener('message', (event: MessageEvent) => {
     const data = event.data as { type?: unknown; address?: unknown } | null

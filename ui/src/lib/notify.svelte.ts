@@ -28,6 +28,12 @@
 //     asks `tauri-plugin-notification` whether it may. Nothing here is
 //     conditioned on the operating system: the shell is the portability
 //     layer, and adding a mobile target adds no code in this file.
+//   * the phone app (iOS and Android) posts through the same command, but
+//     asks the phone's own notification state whether it may -- the person's
+//     switch in Settings and the system's permission (`phone-notify.svelte.ts`)
+//     -- rather than the plugin, and never asks the system itself: that is
+//     the card and the switch. There the page is alive only in front, so a
+//     notification for the person goes to the system whether or not it is.
 //   * the interface running in a plain browser on its mock backend
 //     (`make ui`) posts through the web Notification API, so the routing
 //     above can actually be exercised while the interface is being designed.
@@ -36,7 +42,8 @@
 //     whole service, and every notification still arrives. Degrading is the
 //     normal case, not the error case.
 
-import { api, hasShell, onShellNotification } from './api'
+import { api, hasShell, mobileShell, onShellNotification } from './api'
+import { addressForKey } from './open-address'
 import { showWebNotification } from './web'
 import { channelFor, push, toToast, type NotifySpec, type Toast } from './notify-policy'
 import { hearWheelWhen } from './wheel'
@@ -82,6 +89,33 @@ async function tauriChannel(): Promise<OsChannel> {
   }
 }
 
+/**
+ * What the phone app knows about its own notifications. Given by
+ * `phone-notify.svelte.ts` once it has started: this file cannot import it,
+ * since it reaches `state.svelte.ts`, which imports this one.
+ */
+export interface PhoneGate {
+  /** Worth trying now, for the synchronous routing decision. */
+  usable(): boolean
+  /** Allowed by the system and switched on, asking the shell if need be. */
+  ready(): Promise<boolean>
+}
+
+let phoneGate: PhoneGate | null = null
+
+/** Say how the phone app's notifications stand. */
+export function usePhoneGate(gate: PhoneGate) {
+  phoneGate = gate
+}
+
+function phoneChannel(): OsChannel {
+  return {
+    ready: () => (phoneGate ? phoneGate.ready() : Promise.resolve(false)),
+    send: (toast) =>
+      api.postNotification(toast.title, toast.body, toast.key, addressForKey(toast.key)),
+  }
+}
+
 function webChannel(): OsChannel {
   if (!('Notification' in window)) return NO_OS
   let granted: boolean | null = null
@@ -108,9 +142,11 @@ function webChannel(): OsChannel {
 // is a network round trip in development and a chunk load in production --
 // either can fail, and the notification that a save is failing is the last
 // one that should be lost to a loading error.
-const osChannel: Promise<OsChannel> = hasShell
-  ? tauriChannel().catch(() => NO_OS)
-  : Promise.resolve(webChannel())
+const osChannel: Promise<OsChannel> = mobileShell
+  ? Promise.resolve(phoneChannel())
+  : hasShell
+    ? tauriChannel().catch(() => NO_OS)
+    : Promise.resolve(webChannel())
 
 /** Options a caller may add to the level shorthands. */
 type Options = Omit<NotifySpec, 'title' | 'level'>
@@ -145,7 +181,11 @@ class Notifications {
     // `osUsable` means "worth trying", not "granted". Delivery reports back
     // whether it actually happened, and a message that did not get out falls
     // back to a toast below. Nothing is lost to an unanswered prompt.
-    const channel = channelFor(spec, { focused: somebodyAtWindow(), osReady: osUsable })
+    const channel = channelFor(spec, {
+      focused: somebodyAtWindow(),
+      osReady: mobileShell ? (phoneGate?.usable() ?? true) : osUsable,
+      phoneApp: mobileShell,
+    })
 
     if (channel === 'toast') return this.#show(spec)
 
@@ -362,7 +402,9 @@ async function deliverToOs(spec: NotifySpec): Promise<boolean> {
   try {
     channel = await osChannel
     if (!(await channel.ready())) {
-      osUsable = false
+      // The phone's answer is the person's switch and the system's
+      // permission, which they can change: asked again next time.
+      if (!mobileShell) osUsable = false
       return false
     }
   } catch {

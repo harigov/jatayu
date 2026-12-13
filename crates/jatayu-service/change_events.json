@@ -2422,7 +2422,59 @@
       ]
     },
     {
+      "command": "save_apple_push_key",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "notice",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "add_app_phone",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "notice",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "remove_push_phone",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "notice",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "clear_apple_push_key",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "notice",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "decline_call",
+      "events": []
+    },
+    {
+      "command": "hold_call",
       "events": []
     },
     {

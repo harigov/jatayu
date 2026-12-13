@@ -883,7 +883,7 @@ async fn what_a_routine_said_on_the_way_is_not_its_result() {
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: false, call: false, email: None },
+        Delivery { chat: Some(link), ask: false, call: false, phone: false, email: None },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1525,7 +1525,7 @@ async fn a_routine_that_asks_in_its_chat_puts_the_delete_to_its_person_and_does_
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: true, call: false, email: None },
+        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1573,7 +1573,7 @@ async fn later_from_the_chat_parks_it_as_this_runs_proposal_and_the_message_says
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: true, call: false, email: None },
+        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1613,7 +1613,7 @@ async fn a_routine_can_put_a_question_of_its_own_to_its_person() {
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: true, call: false, email: None },
+        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1655,7 +1655,7 @@ async fn a_routine_whose_chat_is_not_connected_asks_nobody_and_says_where_it_cou
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: true, call: false, email: None },
+        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
     );
 
     // Not detached: with nobody to ask, there is nothing to wait for.
@@ -1689,7 +1689,7 @@ async fn an_emailed_result_goes_from_the_account_to_itself() {
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: None, ask: false, call: false, email: Some(account.id) },
+        Delivery { chat: None, ask: false, call: false, phone: false, email: Some(account.id) },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1741,7 +1741,13 @@ async fn a_runs_pictures_go_with_its_result_to_the_chat_and_the_email() {
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: false, call: false, email: Some(account.id) },
+        Delivery {
+            chat: Some(link),
+            ask: false,
+            call: false,
+            phone: false,
+            email: Some(account.id),
+        },
     );
 
     jatayu_service::scheduler::tick(&svc).await;

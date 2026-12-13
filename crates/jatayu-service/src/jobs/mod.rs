@@ -234,7 +234,10 @@ pub(crate) trait Executor: Send + Sync {
     /// asks nobody unless its kind says it may -- research and tasks are
     /// written to carry on without, and a question nobody could answer would
     /// only stall them. See [`project::Project`].
-    fn asker(&self, _service: &Arc<Service>, _job: &Job) -> Option<Arc<dyn Asker>> {
+    ///
+    /// `in_chat`: the conversation that asked for the job came from a chat,
+    /// which is where its questions are asked.
+    fn asker(&self, _service: &Arc<Service>, _job: &Job, _in_chat: bool) -> Option<Arc<dyn Asker>> {
         None
     }
 }
@@ -759,6 +762,10 @@ async fn execute(
         })
     };
     let pending = service.pending();
+    // Warm what the asker reads of the app on their phone, here where
+    // waiting is allowed ([`Service::owner_asker_in`]).
+    service.has_phone_app().await;
+    let in_chat = service.came_from_chat(job.asked_in).await;
     let turn = Turn {
         caller_withheld: Vec::new(),
         spoken_confidence: None,
@@ -791,7 +798,7 @@ async fn execute(
         // for. A project may ask the person in their chat, when one is
         // running. What a job's final reply is sent to is not said here: its
         // answer comes back through the follow-up, not the reply.
-        reach: Reach { asker: executor.asker(service, &job), ..Reach::default() },
+        reach: Reach { asker: executor.asker(service, &job, in_chat), ..Reach::default() },
     };
 
     let turn = tokio::time::timeout(executor.timeout(), crate::agent::run_turn_routed(turn));

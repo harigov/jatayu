@@ -75,6 +75,7 @@ pub(crate) async fn person_now_for(
         let service = service.clone();
         blocking(move || {
             let phones = service.phone_count(&vault);
+            let apps = service.phone_app_count(&vault);
             let settings = vault.agent_settings().ok();
             let in_event = calendar
                 && settings.as_ref().is_some_and(|s| {
@@ -83,16 +84,17 @@ pub(crate) async fn person_now_for(
                         events_on(&vault, today).into_iter().map(|(e, _)| e).collect();
                     pick_events(&events, now).0.is_some()
                 });
-            Ok((settings, in_event, phones))
+            Ok((settings, in_event, phones, apps))
         })
         .await
     };
-    let (settings, in_event, phones) = read.unwrap_or_else(|e| {
+    let (settings, in_event, phones, apps) = read.unwrap_or_else(|e| {
         tracing::debug!(error = %e.message, "the router could not read the assistant's settings");
-        (None, false, 0)
+        (None, false, 0, 0)
     });
     person.in_event = in_event;
-    person.phone = phones > 0;
+    person.app = apps > 0;
+    person.phone = phones > 0 || person.app;
     if let Some(settings) = settings {
         apply_settings(&mut person, &settings);
     }
@@ -109,8 +111,9 @@ pub(crate) fn apply_settings(person: &mut PersonNow, settings: &AgentSettings) {
     // -- and only when they allow calls and a chat or a phone's
     // notifications can ring them.
     let zoned = now.to_zoned(settings.zone());
-    person.calls_allowed =
-        settings.calls && !settings.night().contains(&zoned) && (person.chat_ready || person.phone);
+    person.calls_allowed = settings.calls
+        && !settings.night().contains(&zoned)
+        && (person.chat_ready || person.phone || person.app);
     // The start of the night that closes their day: the one they are in,
     // or else the next.
     person.end_of_day = jatayu_core::notice::tonight(settings, now);

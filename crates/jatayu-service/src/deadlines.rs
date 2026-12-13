@@ -134,13 +134,21 @@ fn chat_message(title: &str, detail: &str) -> String {
     format!("\u{23f0} **{}**\n\n{detail}", crate::chat::escape_markdown(title.trim()))
 }
 
-/// Send one reminder where it is to go. A chat that is not connected, or
-/// does not take the message, sends it to the desktop instead.
+/// Send one reminder where it is to go: for their phone, the app on it, else
+/// their chat. A chat that is not connected, or does not take the message,
+/// sends it to the desktop instead.
 async fn send(service: &Arc<Service>, vault: &Arc<Vault>, nudge: Nudge, now: Timestamp) {
     let Nudge { task, to, zone } = nudge;
     let detail = detail(&task, now, &zone);
+    // A warning, not the plain info of an ordinary reminder: this is a
+    // deadline that cannot move.
+    let notice = Notification::new(Level::Warning, task.title.trim())
+        .domain(Scope::Tasks)
+        .for_user()
+        .key(format!("deadline:{}", task.id))
+        .body(detail.clone());
     let mut desktop = to.desktop();
-    if to.chat() {
+    if to.chat() && !service.tell_phone(&notice, None, false).await {
         let message = chat_message(&task.title, &detail);
         if let Err(why) = to_chat(service, vault, FROM, &task.title, message, None).await {
             tracing::info!(task = %task.id, %why, "a deadline reminder went to the desktop instead");
@@ -148,13 +156,6 @@ async fn send(service: &Arc<Service>, vault: &Arc<Vault>, nudge: Nudge, now: Tim
         }
     }
     if desktop {
-        // A warning, not the plain info of an ordinary reminder: this is a
-        // deadline that cannot move.
-        let notice = Notification::new(Level::Warning, task.title.trim())
-            .domain(Scope::Tasks)
-            .for_user()
-            .key(format!("deadline:{}", task.id))
-            .body(detail);
         service.events().notify(notice);
     }
 }

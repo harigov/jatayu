@@ -366,6 +366,29 @@ function seed(): MockNotices {
       seen: false,
     },
   ]
+  // On the phone app a question from a run reached the phone: its answers
+  // as buttons, and a box for words of its own.
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('mobile')) {
+    log.push({
+      id: 'notice-6',
+      source: 'questions',
+      title: 'Weekly review',
+      text: 'The weekly review wants to archive 14 old notes. Should it?',
+      urgency: 'high',
+      answers: [
+        { label: 'Archive them', value: 'yes' },
+        { label: 'Leave them', value: 'no' },
+      ],
+      recommended: 0,
+      reply: { type: 'ask', id: 'ask-1', words: true },
+      key: 'ask:ask-1',
+      state: 'open',
+      createdAt: ago(1),
+      updatedAt: ago(1),
+      deliveries: [{ channel: 'push', at: ago(1), ok: true }],
+      seen: false,
+    })
+  }
   const standing: StandingRequest[] = [
     {
       id: 'standing-1',
@@ -457,6 +480,7 @@ function outcomeFor(n: Notice, value: string): string {
   if (reply?.type === 'recover') return `${value}: done.`
   if (reply?.type === 'job') return 'Sent as a message about the job.'
   if (reply?.type === 'conversation') return 'Sent in the conversation.'
+  if (reply?.type === 'ask') return `Answered: “${value}”.`
   return 'Noted.'
 }
 
@@ -479,13 +503,15 @@ function answer(m: MockNotices, id: unknown, said: string): string {
     const picked = n.answers.find(
       (a) => normalize(a.label) === wanted || normalize(a.value) === wanted,
     )
-    if (!picked) {
+    if (picked) value = picked.value
+    else if (n.reply?.type === 'ask' && n.reply.words) value = text
+    else {
       const labels = n.answers.map((a) => `“${a.label}”`).join(', ')
       throw invalid(`“${text}” is not one of its answers: ${labels}`)
     }
-    value = picked.value
   } else if (
     (n.reply?.type === 'helper' && n.reply.ask === 'words') ||
+    (n.reply?.type === 'ask' && n.reply.words) ||
     n.reply?.type === 'job' ||
     n.reply?.type === 'conversation'
   ) {

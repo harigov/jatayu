@@ -6220,20 +6220,11 @@ export const mockInvoke = async <T>(
       return undefined as T
 
     // Phones and calls (`domains/phones.rs`): the mock has no push service
-    // and never rings, and keeps no phones -- the web app is what adds one.
+    // and never rings. The phones, the Apple key and the held call are
+    // `mock-push.ts`'s.
     case 'push_public_key':
       requireUnlocked()
       return 'BMockPublicKeyForPushNotificationsOnlyUsedInTheMockBackend' as T
-    case 'list_push_phones':
-      requireUnlocked()
-      return { phones: [], this: null } as T
-    case 'add_push_phone':
-    case 'test_push':
-      requireUnlocked()
-      throw new VaultError('unsupported', 'Notifications to a phone work against a real computer.')
-    case 'remove_push_phone':
-      requireUnlocked()
-      return false as T
     case 'answer_call':
       requireUnlocked()
       throw new VaultError('not_found', 'That call has ended.')

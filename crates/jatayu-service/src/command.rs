@@ -763,6 +763,7 @@ mod tests {
             // `ring` event rather than a change. See `crate::push::calls`.
             "answer_call",
             "decline_call",
+            "hold_call",
             // Linking a bank: starting keeps a sign-in in this process's
             // memory, cancelling forgets one, and neither writes a record.
             // Checking writes the link once it is done, and raises its own

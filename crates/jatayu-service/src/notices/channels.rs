@@ -17,7 +17,7 @@
 //! - **The panel only takes a notice with answers**: a card with nothing to
 //!   press is a notification, and the desktop has those. A desk that does
 //!   not put the question (the person sends questions elsewhere) leaves it
-//!   to the chat; no desk at all -- gone since the plan, which picks the
+//!   to the app on their phone, or the chat where there is no app; no desk at all -- gone since the plan, which picks the
 //!   panel only while there is one ([`jatayu_core::notice::PersonNow::panel`])
 //!   -- leaves it to the desktop.
 //! - **What is posted carries the job**, so a reply to it in the chat is a
@@ -26,7 +26,7 @@
 use std::sync::Arc;
 
 use jatayu_core::Message;
-use jatayu_core::notice::{Channel, Notice, chat_line, spoken_line};
+use jatayu_core::notice::{Channel, Notice, Reply, Urgency, app_for_key, chat_line, spoken_line};
 
 use crate::asking::DeskAsk;
 use crate::chat::{CallDelivered, FromRun};
@@ -45,20 +45,23 @@ pub(crate) const PUT_ON_PANEL: &str = "put on the panel";
 /// helper's news -- what it built, for whom -- is the same kind of thing.
 const PRIVATE_DOMAINS: &[&str] = &["mail", "health", "money", "accounts", "agent"];
 
-/// Deliver `notice` on `channel`. `(took it, what came of it)`.
+/// Deliver `notice` on `channel`. `quiet`: without a sound, where the channel
+/// can -- it is their quiet hours, and this can wait for the morning. `(took
+/// it, what came of it)`.
 pub(crate) async fn deliver(
     service: &Arc<Service>,
     notice: &Notice,
     channel: Channel,
+    quiet: bool,
 ) -> (bool, String) {
     match channel {
         Channel::Desktop => desktop(service, notice),
-        Channel::Panel => panel(service, notice),
+        Channel::Panel => panel(service, notice, quiet),
         Channel::Chat => chat(service, notice).await,
         Channel::Voice => voice(service, notice),
         Channel::Call => call(service, notice).await,
         Channel::Thread => thread(service, notice).await,
-        Channel::Push => push(service, notice).await,
+        Channel::Push => push(service, notice, quiet).await,
         Channel::Email => (false, "email is not used for notices".into()),
         Channel::Brief => {
             service.router().shared.update(notice.id, |n| n.held = true);
@@ -97,7 +100,7 @@ fn desktop(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
 
 /// Put a notice with answers on the panel, and wait for the answer on a
 /// task of its own: the person may take minutes, and the loop goes on.
-fn panel(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
+fn panel(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, String) {
     if notice.answers.is_empty() {
         return (false, "the panel takes only a notice with answers".into());
     }
@@ -131,14 +134,18 @@ fn panel(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
             }
             // Taken down, or dismissed: answered elsewhere, or not wanted.
             Some(None) => {}
-            // Not put after all: the chat, then.
+            // Not put after all: their phone's app, then, or the chat.
             None => {
-                let (ok, detail) = chat(&service, &notice).await;
+                let (channel, (ok, detail)) = if service.has_phone_app().await {
+                    (Channel::Push, push(&service, &notice, quiet).await)
+                } else {
+                    (Channel::Chat, chat(&service, &notice).await)
+                };
                 let now = service.now();
                 service
                     .router()
                     .shared
-                    .update(notice.id, |n| n.delivered(Channel::Chat, ok, detail, now));
+                    .update(notice.id, |n| n.delivered(channel, ok, detail, now));
                 // Not counted against the hourly limit again: the panel
                 // delivery this stands in for already was, if the router
                 // chose it on its own account.
@@ -157,44 +164,91 @@ const PUSH_TTL_SECONDS: u32 = 6 * 60 * 60;
 /// so a newer one replaces it on the phone -- and so the page's own
 /// notification for the same thing, when the app is open in the background,
 /// is the same notification rather than a second.
+///
+/// A tap opens the notice when it takes an answer, else the conversation it
+/// belongs to, else the app it is about (new mail opens Mail), else the
+/// notice. What takes an answer says so even where its words may not be shown.
 pub(crate) fn push_payload(notice: &Notice) -> crate::push::Payload {
     let words = may_show_words(notice.domain.as_deref())
         && !notice.text.trim().is_empty()
         && notice.text.trim() != notice.title.trim();
+    let asks = !notice.answers.is_empty() || matches!(notice.reply, Reply::Ask { .. });
+    let body = if words {
+        Some(notice.text.clone())
+    } else {
+        asks.then(|| "Needs your answer.".to_string())
+    };
+    let url = match notice.conversation {
+        _ if asks => format!("/?notice={}", notice.id),
+        Some(conversation) => format!("/?conversation={conversation}"),
+        None => match app_for_key(notice.key.as_deref(), notice.domain.as_deref()) {
+            Some(app) => format!("/?app={app}"),
+            None => format!("/?notice={}", notice.id),
+        },
+    };
     crate::push::Payload {
         kind: crate::push::PayloadKind::Notice,
         title: notice.title.clone(),
-        body: words.then(|| notice.text.clone()),
+        body,
         tag: notice.key.clone().unwrap_or_else(|| format!("notice-{}", notice.id)),
-        url: "/".into(),
+        url,
         call: None,
         token: None,
         conversation: notice.conversation,
+        notice: Some(notice.id),
     }
 }
 
-/// Push the notice to every phone with the web app's notifications on.
-async fn push(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
-    let urgency = if notice.urgency >= jatayu_core::notice::Urgency::High {
+/// Push the notice to every phone that can take it: the app, and browsers
+/// with the web app's notifications on. How many took it, or why none did.
+/// `quiet`: to the app alone, with no sound.
+pub(crate) async fn push_once(
+    service: &Arc<Service>,
+    notice: &Notice,
+    quiet: bool,
+) -> Result<usize, String> {
+    let urgency = if quiet {
+        crate::push::Urgency::Quiet
+    } else if notice.urgency >= Urgency::High {
         crate::push::Urgency::High
     } else {
         crate::push::Urgency::Normal
     };
-    let payload = push_payload(notice);
-    let (ok, detail) =
-        match service.push_to_phones(&payload, PUSH_TTL_SECONDS, urgency, None, None).await {
-            Ok(0) => (false, "no phone has notifications turned on".to_string()),
-            Ok(1) => (true, "on your phone".to_string()),
-            Ok(n) => (true, format!("on {n} of your phones and browsers")),
-            Err(why) => (false, why),
-        };
+    service.push_to_phones(&push_payload(notice), PUSH_TTL_SECONDS, urgency, None, None).await
+}
+
+/// [`push_once`], and what to do when nothing took it. In quiet hours
+/// (`quiet`) with the app reachable it is sent quietly; a browser cannot take
+/// one silently, so with no app it goes as it always did.
+async fn push(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, String) {
+    let hushed = quiet && service.has_phone_app().await;
+    let (ok, detail) = match push_once(service, notice, hushed).await {
+        Ok(0) => (false, "no phone has notifications turned on".to_string()),
+        Ok(1) => (true, "on your phone".to_string()),
+        Ok(n) => (true, format!("on {n} of your phones and browsers")),
+        Err(why) => (false, why),
+    };
+    // What today's path put on the desktop already, carried on to the phone
+    // without a sound for the morning, is not worth a message in the chat in
+    // the middle of the night.
+    if ok || (hushed && notice.legacy) {
+        return (ok, detail);
+    }
     // Not taken -- a push service refusing, a phone gone -- with a chat to
     // reach the same phone: the chat, then, rather than nowhere, written
-    // down as such (as the panel falls back to the desktop).
-    if !ok && service.first_outlet().is_some() {
-        let (sent, said) = chat(service, notice).await;
+    // down as such (as the panel falls back to the desktop). A question a run
+    // waits on is put in the chat by what asks it ([`crate::asking_phone`]),
+    // where the reply is its answer; with no chat it is shown here.
+    let chatting = service.first_outlet().is_some();
+    let instead = match (&notice.reply, chatting) {
+        (Reply::Ask { .. }, true) => None,
+        (Reply::Ask { .. }, false) => Some((Channel::Desktop, desktop(service, notice))),
+        (_, true) => Some((Channel::Chat, chat(service, notice).await)),
+        (_, false) => None,
+    };
+    if let Some((channel, (sent, said))) = instead {
         let now = service.now();
-        service.router().shared.update(notice.id, |n| n.delivered(Channel::Chat, sent, said, now));
+        service.router().shared.update(notice.id, |n| n.delivered(channel, sent, said, now));
     }
     (ok, detail)
 }
@@ -246,6 +300,8 @@ async fn call(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
             (true, "they declined the call; written in your chat instead".into())
         }
         Ok(CallDelivered::Declined { written: false }) => (true, "they declined the call".into()),
+        // On their phone, where the missed call is.
+        Ok(CallDelivered::LeftOnPhone { why }) => (false, why),
         Err(why) => (false, why),
     }
 }
@@ -284,7 +340,6 @@ async fn thread(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::notice::Urgency;
 
     fn notice(domain: &str, key: Option<&str>) -> Notice {
         let now = jiff::Timestamp::from_second(1_800_000_000).unwrap();
@@ -294,6 +349,23 @@ mod tests {
             Some(key) => n.with_key(key.to_string()),
             None => n,
         }
+    }
+
+    #[test]
+    fn a_question_opens_its_notice_and_never_shows_its_words_on_the_lock_screen() {
+        let question = notice("mail", Some("question:q1"))
+            .with_reply(Reply::Ask { id: "q1".into(), words: false });
+        let payload = push_payload(&question);
+        assert_eq!(payload.body.as_deref(), Some("Needs your answer."));
+        assert_eq!(payload.url, format!("/?notice={}", question.id));
+        // Nothing to answer, and a conversation to carry on: that opens.
+        let conversation = jatayu_core::ConversationId::new();
+        let talk = notice("calendars", None).with_conversation(Some(conversation));
+        assert_eq!(push_payload(&talk).url, format!("/?conversation={conversation}"));
+        // Neither: the app it is about, and for one about no app, itself.
+        assert_eq!(push_payload(&notice("mail", Some("mail-new:1"))).url, "/?app=mail");
+        let other = notice("all", None);
+        assert_eq!(push_payload(&other).url, format!("/?notice={}", other.id));
     }
 
     #[test]
