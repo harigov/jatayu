@@ -46,7 +46,7 @@
 //! turns out to be in front, where a toast in it is the right answer.
 //!
 //! Both cards also give way to the desktop's Do Not Disturb
-//! ([`desktop_quiet`]): a card floats over every window, a full-screen one
+//! ([`desktop::desktop_quiet`]): a card floats over every window, a full-screen one
 //! or a shared screen included, where the notification it stands in for
 //! would have waited quietly in the desktop's list. So while the desktop is
 //! holding notifications back, the notification goes on to the interface
@@ -55,12 +55,29 @@
 //! notification on then, so that what it announced is still in the list
 //! when they come back to the computer.
 
-#[cfg(desktop)]
-use jatayu_service::events::NoticeCard;
 use jatayu_service::events::{Change, EventSink, Kind, MeetingOffer, Notification};
-#[cfg(desktop)]
-use tauri::Manager;
 use tauri::{AppHandle, Emitter};
+
+// What differs between the desktop shell and the phone's, picked once. Each
+// shell's file gives `WindowSink` the same hooks, called from its `EventSink`:
+//
+// * `offer_to_panel`, whether a notification was taken by the panel, a
+//   desktop's cards over other windows (a phone has none, so what would be a
+//   card there is a notification);
+// * `refresh_furniture`, what a change means for the tray and the icon's
+//   badge;
+// * `furniture_lock_state`, what the vault locking or unlocking means for
+//   them, and for what else a lock must take away;
+// * `on_meeting_offer` and `on_meeting_brief`, the meetings the calendar
+//   offers to take notes of and briefs for: a phone records nothing, so it is
+//   never offered one. See `offers`.
+#[cfg(desktop)]
+mod desktop;
+#[cfg(mobile)]
+mod mobile;
+
+#[cfg(desktop)]
+pub(crate) use desktop::desktop_quiet;
 
 /// A notification the interface should route. Its other half is
 /// `onShellNotification` in `ui/src/lib/api.ts`.
@@ -75,42 +92,6 @@ pub const LOCK_EVENT: &str = "jatayu://lock-state";
 /// A call ringing the person's phone, or no longer ringing -- see
 /// `jatayu_service::push::calls`. The window shows an Answer / Decline card.
 pub const RING_EVENT: &str = "jatayu://ring";
-
-/// Whether the desktop is holding notifications back just now -- its Do Not
-/// Disturb -- so that nothing should float over what the person is doing.
-/// Asked by the panel's mail and notes cards before one goes up; see the
-/// module docs' "notifications the panel answers".
-///
-/// On Linux this is GNOME's switch, read where `desk::linux::settings` reads
-/// it: `show-banners` in `org.gnome.desktop.notifications`, off meaning Do Not
-/// Disturb is on. Only under GNOME, and only where the key is installed --
-/// GSettings ends the process when asked for a schema that is not, see
-/// [`crate::gnome`] -- and no otherwise.
-///
-/// A Mac has no public way to ask whether a Focus is on, and Windows' own
-/// question (`SHQueryUserNotificationState`) needs a binding this crate does
-/// not build, so both answer no: there, the person who shares a screen
-/// routes mail and notes to the desktop's notifications in Settings → Panel.
-///
-/// Blocking: GSettings waits on the settings daemon, so this is asked from a
-/// thread that may wait, never from the service's event sink itself.
-#[cfg(desktop)]
-pub(crate) fn desktop_quiet() -> bool {
-    platform::desktop_quiet()
-}
-
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "linux")]
-use linux as platform;
-#[cfg(windows)]
-mod windows;
-#[cfg(windows)]
-use windows as platform;
-#[cfg(all(desktop, not(any(target_os = "linux", windows))))]
-mod none;
-#[cfg(all(desktop, not(any(target_os = "linux", windows))))]
-use none as platform;
 
 pub struct WindowSink {
     app: AppHandle,
@@ -134,8 +115,6 @@ impl WindowSink {
 
 impl EventSink for WindowSink {
     fn notify(&self, notification: Notification) {
-        // A phone has no panel: what would be a card there is a notification.
-        #[cfg(desktop)]
         if self.offer_to_panel(&notification) {
             return;
         }
@@ -145,114 +124,25 @@ impl EventSink for WindowSink {
     fn changed(&self, change: Change) {
         let kind = change.kind;
         self.emit(CHANGED_EVENT, change);
-        // The rest is the tray and the icon's badge. A phone has no tray, and
-        // its badge is its own (`phone::badge`).
-        #[cfg(desktop)]
+        // The rest is the tray and the icon's badge.
         self.refresh_furniture(kind);
-        #[cfg(mobile)]
-        if badge_counts(kind) {
-            crate::phone::badge::schedule_refresh(&self.app);
-        }
     }
 
     fn lock_state(&self, locked: bool) {
         self.emit(LOCK_EVENT, locked);
-        #[cfg(desktop)]
         self.furniture_lock_state(locked);
-        // A locked vault counts nothing, an unlocked one its own number.
-        #[cfg(mobile)]
-        crate::phone::badge::schedule_refresh(&self.app);
     }
 
     fn ring(&self, ring: jatayu_service::events::Ring) {
         self.emit(RING_EVENT, ring);
     }
 
-    // A phone is never offered to take notes: it records nothing. See `offers`.
-    #[cfg(mobile)]
-    fn meeting_offer(&self, _offer: MeetingOffer) {}
-
-    #[cfg(mobile)]
-    fn meeting_brief(&self, _brief: jatayu_core::meeting::brief::MeetingBrief) {}
-
-    #[cfg(desktop)]
     fn meeting_offer(&self, offer: MeetingOffer) {
-        crate::offers::on_calendar_offer(&self.app, offer);
+        self.on_meeting_offer(offer);
     }
 
-    #[cfg(desktop)]
     fn meeting_brief(&self, brief: jatayu_core::meeting::brief::MeetingBrief) {
-        crate::offers::on_meeting_brief(&self.app, brief);
-    }
-}
-
-#[cfg(desktop)]
-impl WindowSink {
-    /// Hand a notification that says what it is about to the panel's owner
-    /// for that kind. True if it took it: the notification then goes no
-    /// further. See the module docs' "notifications the panel answers".
-    /// Never waits -- the owners decide what they can without a window and
-    /// do the rest on threads of their own.
-    fn offer_to_panel(&self, notification: &Notification) -> bool {
-        match &notification.card {
-            Some(NoticeCard::Mail(_)) => crate::mailcard::offer(&self.app, notification),
-            Some(NoticeCard::MeetingNotes(_)) => crate::notescard::offer(&self.app, notification),
-            _ => false,
-        }
-    }
-
-    fn refresh_furniture(&self, kind: Kind) {
-        // A calendar sync can change what the tray's optional meeting line
-        // should say -- a new event landed, one moved, one was cancelled --
-        // and nothing else would notice before the next minute's tick. See
-        // `tray::Tray::refresh` and `tray::meeting_line`.
-        if matches!(kind, Kind::Calendar | Kind::Event)
-            && let Some(tray) = self.app.try_state::<crate::tray::Tray>()
-        {
-            tray.schedule_refresh(&self.app);
-        }
-        // Anything the icon's badge can count: a task done or added, a
-        // project (and its tasks) deleted, a thread read or archived, an
-        // account's mail switched off, a run or a proposal arriving or being
-        // looked at. See `badge.rs`.
-        if badge_counts(kind)
-            && let Some(badge) = self.app.try_state::<crate::badge::Badge>()
-        {
-            badge.schedule_refresh(&self.app);
-        }
-    }
-
-    fn furniture_lock_state(&self, locked: bool) {
-        // A conversation from the talk key ends with the lock, and its models
-        // are held ready only while the vault is open. See `talk`.
-        crate::talk::on_lock_state(&self.app, locked);
-        // Locking must take a decrypted meeting title off the tray at once,
-        // not on the next tick -- `tray::meeting_line` already answers
-        // `None` once `vault.is_unlocked()` is false, so this call is what
-        // actually acts on that rather than leaving the old one up to stale
-        // for up to a minute. Unlocking is refreshed here too, for the
-        // symmetric reason: a vault that just became readable should not
-        // wait a minute to say what it is, either.
-        if let Some(tray) = self.app.try_state::<crate::tray::Tray>() {
-            tray.schedule_refresh(&self.app);
-        }
-        // The badge, for the same pair of reasons: a locked vault has no
-        // count to show (`badge::count` answers 0), and an unlocked one
-        // should not wait a minute to show its own.
-        if let Some(badge) = self.app.try_state::<crate::badge::Badge>() {
-            badge.schedule_refresh(&self.app);
-        }
-        // Offers to take notes name meetings, so they go with the key too:
-        // pending and held-back ones, the tray's item, the notifications.
-        // So do the panel's cards that show what the vault holds: a message
-        // and its first words, a meeting's notes and its action items, the
-        // assistant's questions (which go unanswered).
-        if locked {
-            crate::offers::on_locked(&self.app);
-            crate::mailcard::on_locked(&self.app);
-            crate::notescard::on_locked(&self.app);
-            crate::askcard::on_locked(&self.app);
-        }
+        self.on_meeting_brief(brief);
     }
 }
 

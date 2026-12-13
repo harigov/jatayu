@@ -4,7 +4,7 @@
 //! that list is spread over four places that nothing at compile time ties
 //! together:
 //!
-//! * `invoke_handler` in `src/lib.rs`, which registers the commands -- and
+//! * `invoke_handler` in `src/desktop.rs`, which registers the commands -- and
 //!   in `src/mobile.rs`, which registers the phone's, a few of them its own;
 //! * `APP_COMMANDS` in `build.rs`, which declares them to Tauri so its access
 //!   list applies to them at all, and `PHONE_COMMANDS` beside it, which
@@ -34,7 +34,7 @@ use serde_json::Value;
 use crate::guard::narrow_window_calls;
 
 const BUILD_RS: &str = include_str!("../build.rs");
-const LIB_RS: &str = include_str!("lib.rs");
+const DESKTOP_RS: &str = include_str!("desktop.rs");
 const MOBILE_RS: &str = include_str!("mobile.rs");
 
 const DEFAULT_CAPABILITY: &str = include_str!("../capabilities/default.json");
@@ -102,9 +102,9 @@ fn handler(source: &str, file: &str) -> Vec<String> {
         .collect()
 }
 
-/// What the desktop's `invoke_handler`, in `lib.rs`, registers.
+/// What the desktop's `invoke_handler`, in `desktop.rs`, registers.
 fn registered() -> Vec<String> {
-    handler(LIB_RS, "lib.rs")
+    handler(DESKTOP_RS, "desktop.rs")
 }
 
 /// What the phone's `invoke_handler`, in `mobile.rs`, registers that the
@@ -140,10 +140,10 @@ fn set(names: impl IntoIterator<Item = String>) -> BTreeSet<String> {
 }
 
 #[test]
-fn build_rs_declares_exactly_the_commands_lib_rs_registers() {
+fn build_rs_declares_exactly_the_commands_desktop_rs_registers() {
     let (declared, registered) = (declared(), registered());
-    assert!(registered.len() > 50, "read only {} commands from lib.rs", registered.len());
-    for (what, names) in [("build.rs", &declared), ("lib.rs", &registered)] {
+    assert!(registered.len() > 50, "read only {} commands from desktop.rs", registered.len());
+    for (what, names) in [("build.rs", &declared), ("desktop.rs", &registered)] {
         assert_eq!(set(names.clone()).len(), names.len(), "{what} names a command twice");
     }
     let (declared, registered) = (set(declared), set(registered));
@@ -151,7 +151,7 @@ fn build_rs_declares_exactly_the_commands_lib_rs_registers() {
     let extra: Vec<_> = declared.difference(&registered).collect();
     assert!(
         missing.is_empty() && extra.is_empty(),
-        "registered in lib.rs but not declared in build.rs: {missing:?}; declared in build.rs but \
+        "registered in desktop.rs but not declared in build.rs: {missing:?}; declared in build.rs but \
          not registered: {extra:?}"
     );
 }

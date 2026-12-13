@@ -37,6 +37,7 @@ crates/jatayu-app/
                     both shells have keeps what is the phone's in a `mobile`
                     file beside it: commands/, guard/, state/, events/,
                     remote/, voice/
+  src/logging/      where the log goes: standard output, or logcat
   src/remotes.rs    paired computers; on Android the token is in the app's
                     private storage (tokens.json), not a keychain
   src/phone/        the phone's own half: phone.json, the sync with the
@@ -116,7 +117,7 @@ under `~/.cache/jatayu-phone-test/testserver` so nothing touches your own vault 
 settings. On the emulator, `adb reverse tcp:7397 tcp:7397` makes the link's
 `127.0.0.1:7397` this machine's. The password is `phone-test-pass`.
 
-**Logs**: `adb logcat -s Jatayu` is the shell's own log (`mobile::Logcat`);
+**Logs**: `adb logcat -s Jatayu` is the shell's own log (`logging/android.rs`);
 `adb logcat | grep RustStdoutStderr` is everything else the process printed.
 
 **Driving the app's webview from a script**: Playwright attaches to it over

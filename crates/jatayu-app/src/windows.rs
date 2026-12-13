@@ -22,7 +22,7 @@
 //! they do on a vault in this process. What does not carry over is the
 //! windows themselves: whenever this shell starts looking at a different
 //! vault -- connecting, disconnecting, opening, creating -- every app window
-//! is closed first, after saving (`commands::close_app_windows`), so none is
+//! is closed first, after saving (`commands::desktop::close_app_windows`), so none is
 //! left drawing the old vault's stores.
 //!
 //! What stays the main window's alone: the tray, the badge, notifications,
@@ -41,7 +41,7 @@
 //! close handler: with the tray up, or with work to do and the hotkey to
 //! come back by), and these stay. When the application quits instead --
 //! from the tray, or because closing the main window had to -- these close
-//! too, after they have saved; see `commands::ready_to_close`.
+//! too, after they have saved; see `commands::desktop::furniture::ready_to_close`.
 
 use std::collections::HashSet;
 use std::sync::Mutex;
@@ -164,17 +164,15 @@ pub async fn open_app_window(app: AppHandle, section: String) -> CommandResult<(
         .inner_size(960.0, 720.0)
         .min_inner_size(720.0, 520.0)
         .resizable(true)
-        // Without the system's title bar off macOS, as the main window is --
-        // the interface draws its own controls. See `lib.rs`'s setup.
-        .decorations(cfg!(target_os = "macos"))
         // The main window's `dragDropEnabled: false`: a picture dropped on a
         // message is the interface's to take, not the webview's to open.
         .disable_drag_drop_handler()
         .on_navigation(crate::navigation::guard(crate::navigation::dev_url(&app)))
         .on_new_window(crate::navigation::new_window(app.clone()));
-    #[cfg(target_os = "macos")]
-    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-    builder.build().map_err(|e| CommandError::new("window_failed", e.to_string()))?;
+    // Framed as the main window is. See `frame`.
+    crate::frame::frame(builder)
+        .build()
+        .map_err(|e| CommandError::new("window_failed", e.to_string()))?;
     Ok(())
 }
 

@@ -204,7 +204,7 @@ pub struct Tray {
     /// The "show the next meeting" preference -- off by default, like every
     /// `bool` field this struct's `#[derive(Default)]` gives a fresh value.
     /// Set by [`Tray::set_meeting_enabled`], the one caller, which is
-    /// `commands::set_tray_meeting`.
+    /// `commands::desktop::furniture::set_tray_meeting`.
     meeting_enabled: Mutex<bool>,
     /// The [`MeetingLine`] the menu currently up was built with, kept so
     /// [`on_menu_event`] can answer "open the calendar" or "join this call"
@@ -608,7 +608,7 @@ impl Tray {
     /// Turn the "show the next meeting" preference on or off, and show the
     /// effect immediately rather than waiting for the next minute's tick or
     /// the next calendar change. The one caller is
-    /// `commands::set_tray_meeting`.
+    /// `commands::desktop::furniture::set_tray_meeting`.
     pub fn set_meeting_enabled(&self, app: &AppHandle, on: bool) -> CommandResult<bool> {
         *self.meeting_enabled.lock().unwrap() = on;
         self.refresh(app)

@@ -8,7 +8,7 @@
 //! none of the application's own commands, and an application that declares
 //! none gets no check on them at all: every window, however narrow its
 //! capability file reads, could call every `#[tauri::command]` registered in
-//! `src/lib.rs`'s `invoke_handler`. The small windows that work over other
+//! `src/desktop.rs`'s `invoke_handler`. The small windows that work over other
 //! applications (writing help's popup, voice typing's pill, the meeting card)
 //! could have started a server or opened a vault.
 //!
@@ -21,7 +21,7 @@
 //!
 //! # Adding a command
 //!
-//! 1. Register it in `invoke_handler` in `src/lib.rs`, as before.
+//! 1. Register it in `invoke_handler` in `src/desktop.rs`, as before.
 //! 2. Add its name to [`APP_COMMANDS`] below.
 //! 3. Grant `allow-<name>` to every window whose page calls it: always to
 //!    `capabilities/default.json` (the main window and the app windows get
@@ -37,7 +37,7 @@
 //! click. A typo in a permission name fails this build.
 //!
 //! A command only the phone has -- registered in `src/mobile.rs`'s
-//! `invoke_handler` and not in `src/lib.rs`'s -- goes in [`PHONE_COMMANDS`]
+//! `invoke_handler` and not in `src/desktop.rs`'s -- goes in [`PHONE_COMMANDS`]
 //! instead, and is granted in `capabilities/default.json` all the same (the
 //! phone's one window is the main window). It is declared for every build,
 //! so a desktop has permissions for commands it never registers; they grant
@@ -49,7 +49,7 @@
 //! the per-window check on *which* service commands a narrow window may reach
 //! through it is in `src/guard.rs`.
 
-/// Every command registered in `invoke_handler`, in the order `src/lib.rs`
+/// Every command registered in `invoke_handler`, in the order `src/desktop.rs`
 /// registers them.
 const APP_COMMANDS: &[&str] = &[
     // Deciding what this session is about.
@@ -216,7 +216,7 @@ const APP_COMMANDS: &[&str] = &[
 ];
 
 /// The commands only the phone app registers, in `src/mobile.rs`'s
-/// `invoke_handler` and not in `src/lib.rs`'s: the phone's own half -- its
+/// `invoke_handler` and not in `src/desktop.rs`'s: the phone's own half -- its
 /// app usage, the focus guard, its health data (`src/phone`) -- and the app
 /// lock (`src/applock`). In the order `mobile.rs` registers them.
 const PHONE_COMMANDS: &[&str] = &[
