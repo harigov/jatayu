@@ -1116,40 +1116,48 @@ async fn the_first_answer_wins_and_the_rest_are_told_why_not() {
     );
 }
 
-#[tokio::test]
-async fn an_answer_whose_caller_went_away_lets_go_of_its_notice() {
-    let (svc, _vault, _told, _dir) = with_vault();
-    let id = svc.notice(a_permission_request(&svc));
-    let claimed = || lock(&svc.router().shared.log).answering.contains(&id);
-    // Run the answer until it has claimed the notice and waits on the
-    // helper's service, then drop it there, as a stopped turn or a phone
-    // that hung up does. A try that finished first is tried again.
-    let mut dropped_while_claimed = false;
-    for _ in 0..5 {
+#[test]
+fn an_answer_whose_caller_went_away_lets_go_of_its_notice() {
+    // One thread for the vault's work, which it does in the order asked:
+    // while it is held, an answer stays where it waits, however busy the
+    // machine is.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let (svc, _vault, _told, _dir) = with_vault();
+        let id = svc.notice(a_permission_request(&svc));
+        let claimed = || lock(&svc.router().shared.log).answering.contains(&id);
+        // Holds the thread from its turn until what this answers is dropped.
+        let hold = || {
+            let (held, until_dropped) = std::sync::mpsc::channel::<()>();
+            tokio::task::spawn_blocking(move || until_dropped.recv().is_ok());
+            held
+        };
+        // The answer first waits for the log to be read, then claims the
+        // notice and waits for the helper's service: held there, and dropped,
+        // as a stopped turn or a phone that hung up drops it.
+        let before_the_log = hold();
         let mut answering = Box::pin(svc.answer_notice(id, "Allow", Channel::Chat));
-        loop {
-            if futures::poll!(answering.as_mut()).is_ready() {
-                break;
-            }
-            if claimed() {
-                dropped_while_claimed = true;
-                break;
-            }
+        assert!(futures::poll!(answering.as_mut()).is_pending(), "it waits for the log");
+        let before_the_service = hold();
+        drop(before_the_log);
+        while !claimed() {
+            assert!(futures::poll!(answering.as_mut()).is_pending(), "it waits for the service");
             tokio::task::yield_now().await;
         }
         drop(answering);
-        if dropped_while_claimed {
-            break;
-        }
-    }
-    assert!(dropped_while_claimed, "the answer got as far as its reply action");
-    assert!(!claimed(), "let go when dropped");
-    let again = svc.answer_notice(id, "Allow", Channel::Chat).await;
-    assert_ne!(
-        again.as_ref().err().map(String::as_str),
-        Some("That one is being answered already."),
-        "{again:?}"
-    );
+        assert!(!claimed(), "let go when dropped");
+        drop(before_the_service);
+        let again = svc.answer_notice(id, "Allow", Channel::Chat).await;
+        assert_ne!(
+            again.as_ref().err().map(String::as_str),
+            Some("That one is being answered already."),
+            "{again:?}"
+        );
+    });
 }
 
 #[tokio::test]
