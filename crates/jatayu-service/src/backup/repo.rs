@@ -534,14 +534,13 @@ fn owner(name: &std::ffi::OsStr) -> Option<u32> {
     name.to_str()?.split_once('-')?.0.parse().ok()
 }
 
-/// Whether a staging folder belongs to a backup still going. On Linux, by
-/// whether the process that made it is alive -- a backup's first copy up a
-/// slow line can take a day, and must not be swept away from under it. Where
-/// that cannot be asked, by age: younger than two days.
+/// Whether a staging folder belongs to a backup still going. By whether the
+/// process that made it is alive -- a backup's first copy up a slow line can
+/// take a day, and must not be swept away from under it. Where that cannot be
+/// asked, by age: younger than two days.
 fn in_use(entry: &std::fs::DirEntry) -> bool {
-    #[cfg(target_os = "linux")]
-    if let Some(pid) = owner(&entry.file_name()) {
-        return Path::new("/proc").join(pid.to_string()).exists();
+    if let Some(alive) = owner(&entry.file_name()).and_then(jatayu_os::process::is_running) {
+        return alive;
     }
     entry
         .metadata()

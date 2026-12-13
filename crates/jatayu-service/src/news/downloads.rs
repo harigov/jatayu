@@ -793,9 +793,7 @@ impl Scratch {
         builder.recursive(true);
         // What an episode is called says what somebody listens to: for their
         // eyes, as the folder of a sealed upload is.
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(&dir)?;
+        jatayu_os::file::owner_only_dirs(&mut builder).create(&dir)?;
         Ok(Self { path: dir.join(format!("{story}.part")) })
     }
 

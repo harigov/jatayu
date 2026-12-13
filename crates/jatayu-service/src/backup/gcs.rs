@@ -324,7 +324,7 @@ impl GcsTarget {
         let (plan, env) =
             tokio::task::spawn_blocking(move || -> TargetResult<(GooglePlan, Env)> {
                 let env = Env::from_process();
-                let plan = creds::plan_google(chosen.as_deref(), &env, cfg!(windows))?;
+                let plan = creds::plan_google(chosen.as_deref(), &env, creds::ON_WINDOWS)?;
                 Ok((plan, env))
             })
             .await

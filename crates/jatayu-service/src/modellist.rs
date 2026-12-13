@@ -414,28 +414,10 @@ fn snapshots_after_aliases(list: Vec<ModelChoice>) -> Vec<ModelChoice> {
 /// This machine's memory, processors and cards.
 pub fn machine_info() -> MachineInfo {
     MachineInfo {
-        memory_bytes: total_memory(),
+        memory_bytes: jatayu_os::machine::total_memory(),
         cpus: std::thread::available_parallelism().map_or(1, |n| n.get() as u32),
         gpus: gpus(),
     }
-}
-
-/// `MemTotal` from `/proc/meminfo`, which is in kibibytes.
-#[cfg(target_os = "linux")]
-fn total_memory() -> Option<u64> {
-    memtotal(&std::fs::read_to_string("/proc/meminfo").ok()?)
-}
-
-#[cfg(not(target_os = "linux"))]
-fn total_memory() -> Option<u64> {
-    None
-}
-
-#[cfg(any(target_os = "linux", test))]
-fn memtotal(meminfo: &str) -> Option<u64> {
-    let line = meminfo.lines().find(|l| l.starts_with("MemTotal:"))?;
-    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-    Some(kib * 1024)
 }
 
 #[cfg(feature = "decisions")]
@@ -562,9 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn memory_is_read_from_meminfo_in_bytes() {
-        assert_eq!(memtotal("MemTotal:       16384 kB\nMemFree: 1 kB\n"), Some(16384 * 1024));
-        assert_eq!(memtotal("nothing"), None);
+    fn this_machine_has_a_processor() {
         assert!(machine_info().cpus >= 1);
     }
 }

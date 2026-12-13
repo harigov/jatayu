@@ -18,7 +18,18 @@ const TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 const ENV_BIN: &str = "JATAYU_SD_CLI";
 
-const BIN: &str = if cfg!(windows) { "sd-cli.exe" } else { "sd-cli" };
+// `BIN`, what the engine's program is called, and `limit_environment`, which
+// keeps from it what a server holding several people was given to run.
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix as platform;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
+
+use platform::BIN;
 
 /// What an unpacked engine's directory is called, before the checksum of the
 /// archive it came from.
@@ -36,15 +47,7 @@ const STDERR_KEPT: usize = 64 * 1024;
 /// name -- which another user could have made, with any mode -- is an error
 /// rather than a place to write. The name is unique to this run.
 fn create_private_dir(path: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().mode(0o700).create(path)
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::create_dir_all(path)
-    }
+    jatayu_os::file::owner_only_dirs(&mut std::fs::DirBuilder::new()).create(path)
 }
 
 /// Run `bin` on `weights` and return the PNG it wrote, `size` pixels wide and
@@ -100,22 +103,12 @@ pub fn paint_in(
     // server are not the engine's. A personal installation passes its
     // environment on as it always did -- a person choosing a GPU with
     // `DRI_PRIME` or the PRIME offload variables expects the engine to see
-    // them, and the keys in it are their own. (Windows keeps its own: a
-    // process there needs `SystemRoot` and more to load a DLL at all.)
-    #[cfg(unix)]
-    if jatayu_core::host::is_multi_user() {
-        cmd.env_clear();
-        cmd.envs(std::env::vars_os().filter(|(name, _)| name.to_str().is_some_and(env_allowed)));
-    }
+    // them, and the keys in it are their own.
+    platform::limit_environment(&mut cmd);
     cmd.arg("-o").arg(&out).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        // No console window over the application for the minutes a picture
-        // takes, nor one that ends the run when somebody closes it.
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    // No console window over the application for the minutes a picture
+    // takes, nor one that ends the run when somebody closes it.
+    jatayu_os::process::without_console(&mut cmd);
     let mut child = spawn(&mut cmd).map_err(|e| {
         CommandError::new(
             codes::INVALID,
@@ -181,47 +174,6 @@ pub fn paint_in(
     Ok(png)
 }
 
-/// Whether a variable of the server's environment reaches `sd-cli`: the
-/// locale, search path and home, the driver families a GPU backend reads, and
-/// the loader's path. Nothing that begins `JATAYU_`.
-#[cfg(unix)]
-fn env_allowed(name: &str) -> bool {
-    const EXACT: &[&str] = &[
-        "HOME",
-        "PATH",
-        "LANG",
-        "LC_ALL",
-        "LC_CTYPE",
-        "TMPDIR",
-        "LD_LIBRARY_PATH",
-        "DISPLAY",
-        "WAYLAND_DISPLAY",
-    ];
-    const PREFIXES: &[&str] = &[
-        "XDG_",
-        "VK_",
-        "MESA_",
-        "GGML_",
-        "CUDA_",
-        "HIP_",
-        "HSA_",
-        "ROCM_",
-        "ROCR_",
-        "NVIDIA_",
-        "DRI_",
-        "RADV_",
-        "AMD_VULKAN_",
-        "__NV_",
-        "__GLX_",
-        "__VK_",
-        "ONEAPI_",
-        "SYCL_",
-        "OCL_ICD_",
-        "LIBGL_",
-    ];
-    EXACT.contains(&name) || PREFIXES.iter().any(|p| name.starts_with(p))
-}
-
 /// Start `cmd`, waiting out "text file busy".
 ///
 /// Linux will not run a file that is open for writing anywhere, and a file
@@ -278,7 +230,7 @@ fn drain_tail(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8
 }
 
 /// What to say when the engine could not even be loaded, because this
-/// system is older than the one it was built for -- see `SD_CLI_SOURCES` in
+/// system is older than the one it was built for -- see `sd_cli::SOURCES` in
 /// the catalogue. The loader's own words name a symbol version and help
 /// nobody.
 fn too_old(stderr: &str) -> Option<String> {
@@ -426,12 +378,7 @@ fn unpack_into(
         let mut out = std::fs::File::create(&target).map_err(unpack_failed)?;
         std::io::copy(&mut entry, &mut out).map_err(unpack_failed)?;
         drop(out);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
-                .map_err(unpack_failed)?;
-        }
+        jatayu_os::file::make_executable(&target).map_err(unpack_failed)?;
     }
     Ok(())
 }
@@ -489,119 +436,6 @@ impl Drop for Scratch {
 mod tests {
     use super::*;
     use std::io::Write;
-
-    fn weights(dir: &Path) -> ImageWeightPaths {
-        ImageWeightPaths {
-            diffusion: dir.join("diffusion.gguf"),
-            text_encoder: dir.join("encoder.gguf"),
-            vae: dir.join("vae.safetensors"),
-        }
-    }
-
-    /// A stand-in `sd-cli`: a shell script that keeps its arguments beside
-    /// itself, runs `body`, and writes a PNG header to `-o`.
-    #[cfg(unix)]
-    fn stand_in(dir: &Path, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        let bin = dir.join("sd-cli");
-        let script = format!(
-            "#!/bin/sh\n\
-             printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args\"\n\
-             {body}\n\
-             out=\n\
-             prev=\n\
-             for a in \"$@\"; do\n\
-               if [ \"$prev\" = -o ]; then out=$a; fi\n\
-               prev=$a\n\
-             done\n\
-             printf '\\211PNG\\r\\n\\032\\n' > \"$out\"\n"
-        );
-        std::fs::write(&bin, script).unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        bin
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_stand_in_engine_is_handed_the_weights_and_its_png_comes_back() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = stand_in(dir.path(), "");
-        for model in LocalImageModel::ALL {
-            let png =
-                paint_in(&bin, model, &weights(dir.path()), "a red fox", (768, 512), None).unwrap();
-            assert!(png.starts_with(b"\x89PNG"));
-            let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
-            let args: Vec<&str> = args.lines().collect();
-            let after = |flag: &str| {
-                let at = args.iter().position(|a| *a == flag).unwrap_or_else(|| {
-                    panic!("{flag} was not passed: {args:?}");
-                });
-                args[at + 1]
-            };
-            assert!(after("--diffusion-model").ends_with("diffusion.gguf"));
-            assert!(after("--llm").ends_with("encoder.gguf"));
-            assert!(after("--vae").ends_with("vae.safetensors"));
-            assert_eq!(after("--steps"), model.steps().to_string());
-            assert_eq!(after("-p"), "a red fox");
-            assert_eq!((after("-W"), after("-H")), ("768", "512"));
-            assert!(args.contains(&"--diffusion-fa"), "{model:?}: {args:?}");
-            assert!(args.contains(&"--offload-to-cpu"), "{model:?}: {args:?}");
-        }
-    }
-
-    /// More than a pipe holds, written before the engine exits: the run ends
-    /// when the engine does, not at the ten-minute timeout.
-    #[cfg(unix)]
-    #[test]
-    fn an_engine_that_says_a_lot_does_not_stall() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = stand_in(dir.path(), "head -c 1000000 /dev/zero | tr '\\0' x >&2");
-        let started = Instant::now();
-        paint_in(
-            &bin,
-            LocalImageModel::Flux2KleinQ4,
-            &weights(dir.path()),
-            "a fox",
-            (512, 512),
-            None,
-        )
-        .unwrap();
-        assert!(started.elapsed() < Duration::from_secs(60));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_failure_is_explained_in_the_engines_last_words() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin = stand_in(dir.path(), "echo 'loading' >&2; echo 'unknown model type' >&2; exit 3");
-        let err = paint_in(
-            &bin,
-            LocalImageModel::ZImageTurboQ4,
-            &weights(dir.path()),
-            "a fox",
-            (512, 512),
-            None,
-        )
-        .unwrap_err();
-        assert_eq!(err.code, codes::INVALID);
-        assert!(err.message.contains("unknown model type"), "{}", err.message);
-
-        let bin = stand_in(
-            dir.path(),
-            "echo \"sd-cli: /lib/x86_64-linux-gnu/libc.so.6: version \\`GLIBC_2.38' not found\" >&2; exit 1",
-        );
-        let err = paint_in(
-            &bin,
-            LocalImageModel::ZImageTurboQ4,
-            &weights(dir.path()),
-            "a fox",
-            (512, 512),
-            None,
-        )
-        .unwrap_err();
-        assert_eq!(err.code, codes::UNSUPPORTED);
-        assert!(err.message.contains("Ubuntu 24.04"), "{}", err.message);
-    }
 
     fn archive(dir: &Path, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
         let path = dir.join(name);

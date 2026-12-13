@@ -25,12 +25,13 @@
 //! [`Spawner`] does.
 
 use super::{Config, Kind};
+use jatayu_os::process::{end_with_parent, in_own_group};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::sync::Mutex;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
 /// The environment variable that tells a worker which [`Kind`] it is.
@@ -86,37 +87,23 @@ fn spawn(config: &Config, kind: Kind) -> io::Result<Spawned> {
         command.env(name, value);
     }
 
-    let parent = unsafe { libc::getpid() };
-    // SAFETY: only async-signal-safe calls between fork and exec (`prctl`,
-    // `getppid`, `setpgid`), and nothing that allocates.
-    unsafe {
-        command.pre_exec(move || {
-            #[cfg(target_os = "linux")]
-            {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong, 0, 0, 0)
-                    == -1
-                {
-                    return Err(io::Error::last_os_error());
-                }
-                // The parent may have gone between fork and the call above.
-                if libc::getppid() != parent {
-                    return Err(io::Error::from_raw_os_error(libc::ESRCH));
-                }
-            }
-            #[cfg(not(target_os = "linux"))]
-            let _ = parent;
-            // A process group of its own, so the supervisor can end all of it.
-            if libc::setpgid(0, 0) == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
+    // A process group of its own, so the supervisor can end all of it.
+    in_own_group(&mut command);
+    end_with_parent(&mut command);
 
     let mut child = command.spawn()?;
     let stderr = child.stderr.take();
-    super::note_started(kind);
+    note_started(kind);
     Ok(Spawned { child, stream: mine, stderr })
+}
+
+/// Count a worker started, for [`super::workers_started`]. The parse
+/// worker is not an engine and is not counted.
+fn note_started(kind: Kind) {
+    if kind == Kind::Parse {
+        return;
+    }
+    super::STARTED.fetch_add(1, Ordering::Relaxed);
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -161,6 +148,16 @@ impl Spawner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The parse lane is not an engine: it runs on personal installations
+    /// too, so starting its worker is not counted against the rule that
+    /// engines never start there (other tests in the process start one).
+    #[test]
+    fn the_parse_lane_is_not_counted_among_the_engines() {
+        let before = super::super::workers_started();
+        note_started(Kind::Parse);
+        assert_eq!(super::super::workers_started(), before);
+    }
 
     #[test]
     fn the_password_and_every_jatayu_setting_stay_behind() {

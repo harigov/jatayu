@@ -630,15 +630,9 @@ fn create_partial(path: &Path, private: bool) -> std::io::Result<std::fs::File> 
     let _ = std::fs::remove_file(path);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        if private {
-            options.mode(0o600);
-        }
+    if private {
+        jatayu_os::file::owner_only(&mut options);
     }
-    #[cfg(not(unix))]
-    let _ = private;
     options.open(path)
 }
 

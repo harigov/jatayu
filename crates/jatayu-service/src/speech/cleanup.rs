@@ -364,12 +364,8 @@ mod tests {
         assert!(left.join("another.wav").exists(), "one being read now is not");
         let path = held.path().to_path_buf();
         assert!(path.exists());
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-            assert_eq!(mode & 0o077, 0, "readable by others: {mode:o}");
-        }
+        let meta = std::fs::metadata(&path).unwrap();
+        assert!(!jatayu_os::file::open_to_others(&meta), "readable by others");
         drop(held);
         assert!(!path.exists());
     }

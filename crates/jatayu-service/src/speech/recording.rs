@@ -145,9 +145,7 @@ fn scratch_path(vault: &Vault, name: &str) -> CommandResult<PathBuf> {
     builder.recursive(true);
     // What a recording is called says what somebody listens to, and it is
     // sealed so that it is not left for others to read.
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(&dir).map_err(|e| {
+    jatayu_os::file::owner_only_dirs(&mut builder).create(&dir).map_err(|e| {
         CommandError::new(
             codes::IO,
             format!("Could not make room to listen to the recording: {e}."),
