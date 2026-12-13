@@ -1024,11 +1024,12 @@ The plan job fails unless these agree with the version in
 - `version` and `version_name` in `extensions/browser/manifest.json`;
 - `version-name` in the GNOME extension's `metadata.json`.
 
-Bump the macOS `bundleVersion` in `tauri.conf.json` too. The plan job checks
-only that it is numeric, not that it matches the version. The iPhone's build
-number takes care of itself: a `draft` or `publish` run also uploads the
-iPhone app to TestFlight, numbered one more than the highest build App Store
-Connect already has (`scripts/ios-next-build.mjs`).
+The Mac and iPhone build numbers take care of themselves. The Mac app is
+numbered after the run (never below `bundle.macOS.bundleVersion`). A
+`publish` run also uploads the iPhone app to TestFlight, numbered one more
+than the highest build App Store Connect already has
+(`scripts/ios-next-build.mjs`); a `draft` run does not, so nothing reaches
+anybody until it is published.
 
 `draft` and `publish` also need these repository secrets, and fail at once
 without them:
