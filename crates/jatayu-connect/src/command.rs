@@ -5,6 +5,7 @@
 //! one a shell profile builds -- which is where `nvm`, `bun` and `cargo`
 //! put their programs. So the places they put them are looked in too.
 
+use jatayu_os::file::is_executable;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -83,18 +84,6 @@ fn nvm_bins(home: &Path) -> Vec<PathBuf> {
 /// that is not a number counts as 0.
 fn version_key(name: &str) -> Vec<u64> {
     name.trim_start_matches('v').split('.').map(|part| part.parse().unwrap_or(0)).collect()
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
-    path.is_file()
 }
 
 #[cfg(all(test, unix))]

@@ -25,6 +25,7 @@
 //! moment it is created rather than once the secret is already in it.
 
 use crate::error::{Error, Result};
+use jatayu_os::file::{open_to_others, owner_only, owner_only_dirs};
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
@@ -41,17 +42,17 @@ pub fn write_atomic(path: &Path, bytes: &[u8], tag: &str) -> Result<()> {
 /// [`write_atomic`] for a file only its owner may read: a bearer token, a
 /// private key.
 ///
-/// The scratch file is created `0600` on unix, rather than the finished file
-/// being restricted after the rename. Restricting afterwards leaves the
-/// secret readable by everyone for as long as the write takes, and another
-/// user who opens the scratch file in that window keeps the descriptor --
-/// and so the secret -- whatever the mode becomes later. The finished file
-/// is the scratch file renamed, so it is born private too.
+/// The scratch file is created owner-only (`0600` on unix), rather than the
+/// finished file being restricted after the rename. Restricting afterwards
+/// leaves the secret readable by everyone for as long as the write takes, and
+/// another user who opens the scratch file in that window keeps the
+/// descriptor -- and so the secret -- whatever the mode becomes later. The
+/// finished file is the scratch file renamed, so it is born private too.
 ///
 /// A mode the filesystem does not honour is an error, checked before a byte
 /// is written: for these files a save that fails is better than a secret
-/// that lands where others can read it. Platforms without unix modes get
-/// [`write_atomic`]'s behaviour, which is all they had before.
+/// that lands where others can read it. Where there are no modes, the scratch
+/// file is as private as the folder it is in.
 pub fn write_atomic_private(path: &Path, bytes: &[u8], tag: &str) -> Result<()> {
     write_atomic_as(path, bytes, tag, true)
 }
@@ -85,44 +86,29 @@ fn open_scratch(tmp: &Path) -> Result<File> {
 }
 
 /// The scratch file for [`write_atomic_private`], owner-only from creation.
-#[cfg(unix)]
 fn open_private(tmp: &Path) -> Result<File> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-
     // A scratch file left behind by a crashed write is removed rather than
-    // reopened: `mode` applies only to a file this call creates, and that
+    // reopened: the mode applies only to a file this call creates, and that
     // one's mode was decided by whoever made it. `create_new` then holds
     // this call to making its own.
     let _ = std::fs::remove_file(tmp);
-    let f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
+    let f = owner_only(std::fs::OpenOptions::new().write(true).create_new(true))
         .open(tmp)
         .map_err(|e| Error::io(tmp, e))?;
 
     // A filesystem mounted without unix permissions accepts the mode and
     // reports whatever its mount options say instead.
-    let mode = f.metadata().map_err(|e| Error::io(tmp, e))?.permissions().mode();
-    if mode & 0o077 != 0 {
+    if open_to_others(&f.metadata().map_err(|e| Error::io(tmp, e))?) {
         return Err(Error::io(
             tmp,
-            std::io::Error::other(format!(
-                "could not make this file readable by its owner alone (mode {:o})",
-                mode & 0o777
-            )),
+            std::io::Error::other("could not make this file readable by its owner alone"),
         ));
     }
     Ok(f)
 }
 
-#[cfg(not(unix))]
-fn open_private(tmp: &Path) -> Result<File> {
-    open_scratch(tmp)
-}
-
-/// Create `dir`, and any parents it lacks, with `dir` itself owner-only on
-/// unix when this call is what creates it.
+/// Create `dir`, and any parents it lacks, with `dir` itself owner-only
+/// when this call is what creates it.
 ///
 /// For the directories that hold secrets or a vault: a `0700` directory keeps
 /// other users out of everything in it, including files written before
@@ -136,14 +122,7 @@ pub fn create_private_dir(dir: &Path) -> Result<()> {
     if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
     }
-    #[cfg_attr(not(unix), allow(unused_mut))]
-    let mut builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    match builder.create(dir) {
+    match owner_only_dirs(&mut std::fs::DirBuilder::new()).create(dir) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
         Err(e) => Err(Error::io(dir, e)),
