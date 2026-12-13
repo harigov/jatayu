@@ -4625,7 +4625,6 @@ name = "jatayu-mailindex"
 version = "1.0.0-alpha.4"
 dependencies = [
  "jatayu-core",
- "jatayu-os",
  "jiff",
  "lru",
  "tantivy",
