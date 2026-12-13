@@ -3885,6 +3885,39 @@ export interface TalkSettings {
   key: KeyStatus
 }
 
+/** How far an update to a new version of the app has got. */
+export type UpdateStep = 'downloading' | 'backingUp' | 'installing' | 'waiting' | 'restarting'
+
+/** What the shell knows about new versions of the app -- see
+ *  `crates/jatayu-app/src/updates/mod.rs`. */
+export interface UpdateStatus {
+  /** Whether this build can look for new versions at all. */
+  supported: boolean
+  current: string
+  /** Whether it looks once a day without being asked. */
+  check: boolean
+  /** The version that is not wanted, on offer now or not. */
+  skipped: string | null
+  checkedAt: string | null
+  error: string | null
+  available: {
+    version: string
+    published: string | null
+    /** The release's page: what changed, and every download. */
+    page: string
+    /** Whether this copy can replace itself. */
+    installs: boolean
+    asksPassword: boolean
+    size: number | null
+    /** The person said not this one. */
+    skipped: boolean
+  } | null
+  /** Bytes while downloading; 0 of 0 otherwise. */
+  progress: { step: UpdateStep; done: number; total: number } | null
+  /** Whether the vault is copied first, and if not, why. */
+  backup: 'made' | 'notSetUp' | 'locked' | 'notHere'
+}
+
 /** Where something that wants the person's attention goes: a card on the
  *  panel, answered there, or the desktop's own notification. */
 export type PanelRoute = 'panel' | 'notification'

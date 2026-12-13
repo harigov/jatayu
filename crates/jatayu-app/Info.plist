@@ -20,6 +20,8 @@
   <string>Jatayu turns what you say into text with the recogniser built into this device, when you choose it in Settings. It runs on the device and what you say is not sent to Apple.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Jatayu captures what a call plays through your speakers when you start meeting notes, so the other side of the conversation can be transcribed alongside your microphone.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Jatayu switches dark mode on or off through System Events when you ask the assistant to.</string>
   <!--
     Built with Xcode 26 for its speech recogniser, which would also give the
     window's controls that version's new look. Kept as they were until the

@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/a8d50b7c-cfbe-44e7-a051-aed9b2603351
   Linux x86_64 with glibc 2.38+, also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a> or
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage">AppImage</a><br>
-  Free and open source · <a href="#install-a-release">Opening an unsigned build</a> ·
+  Free and open source · <a href="#install-a-release">Opening it the first time</a> ·
   <a href="https://github.com/harigov/jatayu/releases">All releases</a>
 </sub></p>
 
@@ -34,7 +34,7 @@ is a desktop app for macOS, Windows and Linux, built from a Rust core, a
 [Tauri 2](https://tauri.app) shell and a Svelte interface.
 
 - **Private and encrypted.** Everything is sealed under a key that only your
-  password unlocks. There is no telemetry, analytics or update check.
+  password unlocks. There is no telemetry and no analytics.
 - **Fully local, if you want it.** The assistant uses the model provider you
   choose, or models running on your own machine, speech and voice included.
 - **Yours to take elsewhere.** Most of what you keep exports to Markdown,
@@ -159,16 +159,14 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 gh attestation verify <file> --repo <owner>/<repo>   # the repository the release belongs to
 ```
 
-**Open an unsigned build.** Nothing is signed with an Apple or Microsoft
-certificate yet (the macOS app is only ad-hoc signed), so each system asks you
-to confirm once:
+**Open it for the first time.**
 
-- **macOS.** Drag Jatayu to Applications. If it is refused at first launch,
-  allow it under System Settings → Privacy & Security → **Open Anyway** (on
-  older macOS, right-click the app and choose **Open**). If macOS still
-  refuses, run `xattr -dr com.apple.quarantine /Applications/Jatayu.app`.
-- **Windows.** SmartScreen warns about an unknown publisher. Choose
-  **More info**, then **Run anyway**.
+- **macOS.** Drag Jatayu to Applications and open it from there. From
+  1.0.0-alpha.4 on it is signed and notarised. An earlier build is not: if it
+  is refused, allow it under System Settings → Privacy & Security → **Open
+  Anyway**.
+- **Windows.** The installers are not signed, so SmartScreen warns about an
+  unknown publisher. Choose **More info**, then **Run anyway**.
 - **Linux.** Use one of these:
 
   ```sh
@@ -237,8 +235,16 @@ change it. The `jatayu` CLI takes `--vault DIR` (`-C`) or `JATAYU_VAULT`.
 
 ## Updating and uninstalling
 
-**Updating.** There is no auto-updater and no update check. Back up, then
-install the new release over the old one. A 1.0 vault is format 2 with schema
+**Updating.** From 1.0.0-alpha.4 on, the desktop app looks for a new release
+once a day and shows **Update** in its top bar when there is one. Nothing is
+downloaded until you press **Update and restart** in Settings → General →
+Updates. It then checks the download's signature, backs up your vault (if
+backups are set up), installs, and opens again. A `.deb` or `.rpm` asks for
+your computer's password on the way. A copy built from source is only told of
+the release. Turn the daily look off in the same place.
+
+To update an earlier version, or by hand, back up and install the new release
+over the old one. A 1.0 vault is format 2 with schema
 version 1, and a build refuses a vault it does not understand, so
 **downgrades are not supported**: an older build refuses a vault a newer one
 has touched. A server you built is updated by rebuilding it: see
@@ -777,7 +783,10 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
 
 ### Network and privacy
 
-- **No telemetry, update check, crash reporter or analytics.** The webview's
+- **No telemetry, crash reporter or analytics.** Once a day the desktop app
+  asks GitHub for the newest release, which tells GitHub your address and the
+  User-Agent below and nothing else; Settings → General → Updates turns it
+  off. The webview's
   content security policy allows no outbound connections. Requests that name
   the app carry the User-Agent `Jatayu/<version> (+<repository URL>)`; pages
   fetched to be read say `Mozilla/5.0 (compatible; Jatayu/<version>;
@@ -1018,8 +1027,21 @@ The plan job fails unless these agree with the version in
 Bump the iOS and macOS `bundleVersion` in `tauri.conf.json` too. The plan job
 checks only that they are numeric, not that they match the version.
 
-Any version that is `0.*` or contains `-` is published as a prerelease. An
-asset already on a release is never replaced.
+`draft` and `publish` also need these repository secrets, and fail at once
+without them:
+
+| Secret | What it is |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The key updates are signed with. `scripts/updater-key.sh` makes it once and writes the public half to `crates/jatayu-app/updater.pub`, to be committed. Losing it means no installed copy can be updated again. |
+| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A **Developer ID Application** certificate with its private key, exported as a `.p12` and base64-encoded, and the password of that export |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY` | The App Store Connect key, for notarising (and for `testflight`) |
+
+Every release, alphas included, is published as the latest one, and installed
+copies offer it within a day. To try one first, choose `draft`: nobody is
+offered a draft. Publish it with "Set as the latest release" ticked. A release
+cannot be taken back from those who installed it, only followed by a newer
+one. An asset already on a release is never replaced. How updating works is in
+[`docs/plans/updates.md`](docs/plans/updates.md).
 
 ## Contributing
 

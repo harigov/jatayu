@@ -125,6 +125,7 @@ import type {
   ProgressReport,
   QueuePlace,
   PanelSettings,
+  UpdateStatus,
 } from './types'
 import { TASK_STATUSES, VaultError, goalIsOpen, isAhead, isOpen, priorityRank } from './types'
 import type {
@@ -10091,6 +10092,30 @@ export const mockInvoke = async <T>(
     case 'show_in_main':
       return undefined as T
 
+    case 'update_status':
+      return structuredClone(mockUpdate) as T
+    case 'update_check':
+      mockUpdate = { ...mockUpdate, checkedAt: new Date().toISOString() }
+      return structuredClone(mockUpdate) as T
+    case 'set_update_settings': {
+      const { available } = mockUpdate
+      mockUpdate = {
+        ...mockUpdate,
+        check: args.check === true,
+        skipped: (args.skipped as string | null) ?? null,
+        available: available && { ...available, skipped: args.skipped === available.version },
+      }
+      return structuredClone(mockUpdate) as T
+    }
+    case 'update_install':
+      if (args.skipBackup !== true && new URLSearchParams(location.search).has('nobackup')) {
+        throw new VaultError(
+          'confirm_required',
+          'The vault could not be backed up first: the folder is not there.',
+        )
+      }
+      mockUpdate = { ...mockUpdate, progress: { step: 'installing', done: 0, total: 0 } }
+      return undefined as T
     // The panel in the corner of the screen -- see `api.ts`'s
     // `panelSettings`. No panel in a browser tab, but its settings are kept
     // here so Settings → General can be looked at and changed; the theme and
@@ -10196,6 +10221,30 @@ let mockDeviceSpeech: DeviceSpeechView = {
     { id: 'daniel', name: 'Daniel', language: 'English (UK)', natural: true },
   ],
   remote: false,
+}
+
+/** No new version, unless the address has `?update` (or `?update=page`, for a
+ *  copy that cannot replace itself). `&nobackup` has the backup before it fail. */
+let mockUpdate: UpdateStatus = {
+  supported: true,
+  current: '1.0.0',
+  check: true,
+  skipped: null,
+  checkedAt: null,
+  error: null,
+  available: new URLSearchParams(location.search).has('update')
+    ? {
+        version: '1.1.0',
+        published: '2026-12-12T09:00:00Z',
+        page: 'https://github.com/harigov/jatayu/releases',
+        installs: new URLSearchParams(location.search).get('update') !== 'page',
+        asksPassword: true,
+        size: 119_090_142,
+        skipped: false,
+      }
+    : null,
+  progress: null,
+  backup: 'notSetUp',
 }
 
 /** The panel's settings on this "machine", as `panel/settings.rs` starts

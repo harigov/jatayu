@@ -158,7 +158,7 @@ jobs:
           linux='{"name":"linux","os":"ubuntu-24.04","bundles":"deb,rpm,appimage"}'
           # macos-26 for its Xcode, without which the app is built with no
           # recogniser of Apple's. See `crates/jatayu-apple-speech`.
-          macos='{"name":"macos","os":"macos-26","bundles":"dmg"}'
+          macos='{"name":"macos","os":"macos-26","bundles":"app,dmg"}'
           windows='{"name":"windows","os":"windows-2025","bundles":"msi,nsis"}'
 
           case "$PLATFORMS" in
@@ -179,6 +179,42 @@ jobs:
             echo "Building **$PLATFORMS** for $version (tag \`$tag\`)"
             echo "release=\`$RELEASE\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # A release that people's copies update themselves to has to be signed
+      # with the key those copies know, and a Mac app has to be signed and
+      # notarised by Apple: one that is not would be asked about by Gatekeeper
+      # again, and lose every permission it had been given. Found out here
+      # rather than after an hour of building. A run that publishes nothing
+      # needs none of it.
+      #
+      #   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+      #     what `latest.json` is signed with; made by scripts/updater-key.sh,
+      #     whose public half is crates/jatayu-app/updater.pub
+      #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD
+      #     a "Developer ID Application" certificate with its private key,
+      #     exported as a .p12, in base64; and the password it was given
+      #   APP_STORE_CONNECT_KEY_ID, _ISSUER_ID, _KEY
+      #     the `testflight` job's key, which Apple's notary takes too
+      - name: Check what a release is signed with
+        if: inputs.release != 'none'
+        env:
+          PLATFORMS: ${{ inputs.platforms }}
+          UPDATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          NOTARY: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_KEY != '' }}
+        run: |
+          set -euo pipefail
+          missing=0
+          say() { echo "::error::$1" >&2; missing=1; }
+          [ -s crates/jatayu-app/updater.pub ] || say "crates/jatayu-app/updater.pub is empty: run scripts/updater-key.sh and commit it"
+          [ "$UPDATE_KEY" = true ] || say "TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are not set"
+          case "$PLATFORMS" in
+            all | macos)
+              [ "$CERTIFICATE" = true ] || say "APPLE_CERTIFICATE and APPLE_CERTIFICATE_PASSWORD are not set"
+              [ "$NOTARY" = true ] || say "APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID and APP_STORE_CONNECT_KEY are not set"
+              ;;
+          esac
+          exit "$missing"
 
   build:
     name: Build ${{ matrix.name }}
@@ -347,6 +383,7 @@ jobs:
           echo "LDAI_RUNTIME_FILE=$dir/runtime-x86_64" >> "$GITHUB_ENV"
 
       - name: Build bundles
+        if: matrix.name != 'macos'
         working-directory: crates/jatayu-app
         env:
           BUNDLES: ${{ matrix.bundles }}
@@ -366,23 +403,89 @@ jobs:
           npm --prefix ../../ui exec --no -- tauri build --bundles "$BUNDLES" \
             -- --profile dist --locked
 
-      # Nothing is signed or notarised: there are no Apple or Authenticode
-      # certificates in this repository, and adding them means paid developer
-      # accounts and secrets. macOS shows Gatekeeper's "unidentified developer"
-      # warning and Windows shows SmartScreen's. That is expected.
+      # The Mac app is compiled first and packed second, so that the
+      # certificate is only there for the second: compiling runs the build
+      # scripts of some hundreds of crates, and packing runs none. `tauri
+      # bundle` looks for the program where the `release` profile puts it.
+      - name: Build the Mac app
+        if: matrix.name == 'macos'
+        working-directory: crates/jatayu-app
+        run: |
+          set -euo pipefail
+          npm --prefix ../../ui exec --no -- tauri build --no-bundle \
+            -- --profile dist --locked
+          mkdir -p ../../target/release
+          cp ../../target/dist/jatayu-app ../../target/release/
+
+      # Signed with a Developer ID, sent to Apple to be notarised, and the
+      # answer stapled on, all by the CLI, from the APPLE_* variables. The
+      # identity asked for is the kind of certificate, so that the one used
+      # for the App Store is refused and not shipped. What the app may do once
+      # signed this way is in crates/jatayu-app/Entitlements.plist, and why is in
+      # docs/plans/updates.md (Apple's tools choke on comments in the file).
+      #
+      # Without a certificate (a run that publishes nothing; the plan job sees
+      # to the others) it is signed ad hoc, as tauri.conf.json says.
+      - name: Sign, notarise and pack the Mac app
+        if: matrix.name == 'macos'
+        working-directory: crates/jatayu-app
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+          BUNDLES: ${{ matrix.bundles }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          signed=false
+          if [ -n "$CERTIFICATE" ] && [ -n "$CERTIFICATE_PASSWORD" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER_ID" ] && [ -n "$KEY" ]; then
+            signed=true
+            umask 077
+            key="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+            trap 'rm -f "$key"' EXIT
+            printf '%s\n' "$KEY" > "$key"
+            # Exported only now: an empty one counts as given.
+            export APPLE_CERTIFICATE="$CERTIFICATE" APPLE_CERTIFICATE_PASSWORD="$CERTIFICATE_PASSWORD"
+            export APPLE_SIGNING_IDENTITY="Developer ID Application"
+            export APPLE_API_KEY="$KEY_ID" APPLE_API_ISSUER="$ISSUER_ID" APPLE_API_KEY_PATH="$key"
+            umask 022
+          else
+            echo "::warning::no Developer ID certificate, so the Mac app is signed ad hoc"
+          fi
+          npm --prefix ../../ui exec --no -- tauri bundle --bundles "$BUNDLES"
+
+          app=../../target/release/bundle/macos/Jatayu.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --display --entitlements - "$app"
+          if [ "$signed" = true ]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose "$app"
+          fi
+          # What a Mac updates itself from; the .dmg is for people. No
+          # `._` files, which would be strangers in a signed app.
+          mkdir -p ../../dist
+          COPYFILE_DISABLE=1 tar -czf "../../dist/Jatayu_${VERSION}_aarch64.app.tar.gz" \
+            -C "$(dirname "$app")" Jatayu.app
+
+      # Windows' installers are not signed: there is no Authenticode
+      # certificate in this repository, so SmartScreen warns about them.
       - name: Collect bundles
         run: |
           set -euo pipefail
           mkdir -p dist
+          bundle=target/dist/bundle
+          [ -d "$bundle" ] || bundle=target/release/bundle
           # `! -name 'rw.*'` drops the read-write scratch image the dmg
           # bundler builds the real one from and leaves behind on failure.
-          find target/dist/bundle -type f ! -name 'rw.*' \
+          find "$bundle" -type f ! -name 'rw.*' \
             \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
             -o -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' \) \
             -exec cp {} dist/ \;
 
           if [ -z "$(ls -A dist)" ]; then
-            echo "::error::target/dist/bundle has no installers" >&2
+            echo "::error::$bundle has no installers" >&2
             exit 1
           fi
           ls -lh dist
@@ -437,8 +540,8 @@ jobs:
           retention-days: 14
 
   # Safari only loads an extension that is inside a macOS app, so this wraps
-  # the Safari folder with Apple's converter and builds the app. Unsigned,
-  # like the installers: there is no Apple certificate in this repository.
+  # the Safari folder with Apple's converter and builds the app. Not signed
+  # with the certificate the Mac app is: that has not been tried here yet.
   # Only when macOS is being built; it needs Xcode, so it is the one job
   # here that cannot run elsewhere.
   extension-safari:
@@ -647,22 +750,75 @@ jobs:
           build=$(node -p "require('./tauri.conf.json').bundle.iOS.bundleVersion")
           echo "Uploaded the iPhone app, build $build, to App Store Connect: in TestFlight once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
 
+  # `latest.json`, which every copy of the app looks at once a day: the
+  # version, and each installer's address, size and SHA-256, signed. See
+  # scripts/update-manifest.mjs, and crates/jatayu-app/src/updates for what
+  # reads it. A job of its own, so that the key is beside no build script and
+  # beside no token that can write to the repository.
+  update:
+    name: Sign the update
+    needs: [plan, build]
+    if: inputs.release != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: ui/.nvmrc
+
+      # Only for the Tauri CLI, which signs. No package's install script runs.
+      - name: Install interface packages
+        run: npm --prefix ui ci --ignore-scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: installers
+          pattern: jatayu-*
+          merge-multiple: true
+
+      - name: Describe and sign the release
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          manifest="$RUNNER_TEMP/manifest"
+          node scripts/update-manifest.mjs describe --dir installers \
+            --version "$VERSION" --tag "$TAG" --repo "$GITHUB_REPOSITORY" --out "$manifest"
+          npm --prefix ui exec --no -- tauri signer sign "$manifest" > /dev/null
+          # Refuses a signature the app would refuse.
+          node scripts/update-manifest.mjs seal --manifest "$manifest" \
+            --key crates/jatayu-app/updater.pub --out dist/latest.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jatayu-update
+          path: dist/latest.json
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Release
-    needs: [plan, build, extension, extension-safari]
+    needs: [plan, build, update, extension, extension-safari]
     # `needs` used to be enough: it requires every build to have succeeded,
     # so a partial set never reaches a Release. Safari's extension is the one
     # thing that may fail or be skipped (it is skipped when macOS is not being
     # built, and it is the least proven job here), and a job that needs a
     # failed or skipped job is skipped itself. So the condition says it
-    # outright: not cancelled, the plan, every app build and the Chrome and
-    # Firefox extension all succeeded, and whatever Safari did is accepted.
+    # outright: not cancelled, the plan, every app build, the signed update and
+    # the Chrome and Firefox extension all succeeded, and whatever Safari did is accepted.
     # The download below takes whichever `jatayu-*` artifacts exist.
     if: >-
       ${{ !cancelled()
       && inputs.release != 'none'
       && needs.plan.result == 'success'
       && needs.build.result == 'success'
+      && needs.update.result == 'success'
       && needs.extension.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -748,8 +904,12 @@ jobs:
           set -euo pipefail
 
           notes=$(cat <<'EOF'
-          These installers are unsigned. macOS will report an unidentified
-          developer and Windows SmartScreen will warn on first run.
+          The macOS app is signed and notarised. The Windows installers are
+          not signed, so SmartScreen will warn on first run.
+
+          From 1.0.0-alpha.4 on, the app tells you about a new release itself
+          and updates when you say so: Settings, General, Updates. To update
+          an earlier version, install this one over it.
 
           The macOS one is for Apple silicon. The Linux ones need glibc 2.38 or
           later: Ubuntu 24.04, Debian 13 or Fedora 39, or anything newer.

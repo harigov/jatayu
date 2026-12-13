@@ -76,6 +76,7 @@
     "macOS": {
       "minimumSystemVersion": "12.0",
       "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
       "bundleVersion": "3"
     },
     "windows": {

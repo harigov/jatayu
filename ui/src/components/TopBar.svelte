@@ -45,6 +45,7 @@
   import PlayerBar from './PlayerBar.svelte'
   import RecordingPill from './RecordingPill.svelte'
   import TopBarApp from './TopBarApp.svelte'
+  import UpdatePill from './UpdatePill.svelte'
   import WindowControls from './WindowControls.svelte'
 
   const mac = appleKeyboard
@@ -145,6 +146,7 @@
     <!-- The counts take what the column has left and keep to its right end,
          beside the window's own buttons. -->
     <GlanceStrip />
+    <UpdatePill />
     <WindowControls />
   </div>
 </header>

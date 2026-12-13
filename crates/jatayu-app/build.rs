@@ -198,6 +198,11 @@ const APP_COMMANDS: &[&str] = &[
     // Meeting offers.
     "meeting_offer_answer",
     "meeting_offers",
+    // New versions of the app.
+    "update_status",
+    "update_check",
+    "set_update_settings",
+    "update_install",
     // Screen time on this machine.
     "screentime_status",
     "screentime_set_tracking",

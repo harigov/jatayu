@@ -117,6 +117,12 @@ tauri-plugin-global-shortcut = "2"
 # `jatayu-server` already builds, and a body streamed a piece at a time.
 axum = "0.8"
 hound = "3.5"
+# New versions of the app (`src/updates`): fetching a release, its SHA-256,
+# the signature on its description, and which of two versions is newer.
+reqwest = { version = "0.13", features = ["gzip"] }
+sha2 = "0.10"
+minisign-verify = "0.3"
+semver = { version = "1", features = ["serde"] }
 
 # PipeWire is what makes the loopback trick work on Linux: cpal exposes a sink
 # node as a duplex device, and opening an *input* stream on it sets
@@ -152,6 +158,9 @@ objc2 = "0.6"
 jatayu-apple-speech = { path = "../jatayu-apple-speech" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# A new version started with none of the old one's files open: see
+# `updates::install::after_exit`. Already in the build.
+libc = "0.2"
 cpal = { version = "0.18", features = ["pipewire"] }
 # The application icon's badge on Linux is one D-Bus signal --
 # `com.canonical.Unity.LauncherEntry.Update` -- sent on a connection held for

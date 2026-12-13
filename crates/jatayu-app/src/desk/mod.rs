@@ -38,6 +38,9 @@
 
 #[cfg(any(target_os = "linux", test))]
 mod environment;
+/// Also for an AppImage starting its own next version. See `updates`.
+#[cfg(target_os = "linux")]
+pub(crate) use environment::clean as clean_environment;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]

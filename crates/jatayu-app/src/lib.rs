@@ -133,6 +133,9 @@ mod talk;
 mod transfer;
 #[cfg(desktop)]
 mod tray;
+// New versions of the app. A phone has a store for that. See `updates`.
+#[cfg(desktop)]
+mod updates;
 // The desktop's voice transport, which a phone uses too. What serves only
 // the desktop -- the talk key's and the wake word's own conversations, a
 // recording's last seconds -- is compiled and unused there.
@@ -246,6 +249,8 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // browser and GNOME extensions send theirs through. See
     // `screentime`.
     screentime::spawn(&handle);
+    // Whether there is a newer version than this one. See `updates`.
+    updates::spawn(&handle);
     // The assistant's routines. On Tauri's own runtime, never a second
     // one: two runtimes would double the blocking pool and, worse,
     // would mean the vault's single-writer rule was being kept by two
@@ -565,6 +570,8 @@ pub fn run() {
         .manage(micwatch::MicWatch::default())
         // This machine's screen time -- see `screentime`.
         .manage(screentime::ScreenTime::default())
+        // The newest release, and an update under way -- see `updates`.
+        .manage(updates::Updates::default())
         // Where the player plays from, on Linux -- see `player`.
         .manage(player::Player::default())
         .setup(desktop_setup)
@@ -743,6 +750,11 @@ pub fn run() {
             dictation::dictation_cancel,
             offers::meeting_offer_answer,
             offers::meeting_offers,
+            // New versions of the app. See `updates`.
+            updates::update_status,
+            updates::update_check,
+            updates::set_update_settings,
+            updates::update_install,
             // Screen time on this machine. See `screentime.rs`.
             screentime::screentime_status,
             screentime::screentime_set_tracking,
@@ -762,6 +774,7 @@ pub fn run() {
             // outlast the app. See `remote::copies`.
             if matches!(_event, tauri::RunEvent::Exit) {
                 remote::copies::wipe_all();
+                updates::closed(_app);
             }
             // A click on the Dock icon, or opening the app again, while the
             // window is hidden -- which closing it does now, see the close

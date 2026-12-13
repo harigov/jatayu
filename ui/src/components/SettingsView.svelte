@@ -81,6 +81,7 @@
   import { userAgentMac, userAgentWindows } from '../lib/platform'
   import ThemePicker from './ThemePicker.svelte'
   import PanelSettingsSection from './PanelSettingsSection.svelte'
+  import UpdatesSection from './UpdatesSection.svelte'
   import Icon from './Icon.svelte'
   import Symbol from './Symbol.svelte'
   import type { SymbolName } from '../lib/symbols'
@@ -223,7 +224,8 @@
       label: 'General',
       icon: 'settings',
       group: 'platform',
-      about: 'Appearance, the panel in the corner, the tray and badge, and keyboard shortcuts.',
+      about:
+        'Updates, appearance, the panel in the corner, the tray and badge, and keyboard shortcuts.',
     },
     // "About you" rather than "You": the tab now holds the areas as well as
     // the six fields, and "You" beside a list of the parts of a life read as
@@ -881,6 +883,10 @@
         {:else if isPane(tab)}
           <AssistantPanes pane={tab} />
         {:else if tab === 'general'}
+          <!-- Which version this is, and a newer one when there is: first,
+             since the top bar's "Update" opens this page for it. The desktop
+             app's alone, as the panel's section below is. -->
+          <UpdatesSection />
           <section>
             <h3 class="eyebrow">Appearance</h3>
             <ThemePicker />

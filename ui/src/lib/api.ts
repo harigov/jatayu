@@ -248,6 +248,7 @@ import type {
   VoiceTypingKeyMode,
   TalkSettings,
   PanelSettings,
+  UpdateStatus,
   McpConnection,
   ConnectionAuth,
   ConnectionId,
@@ -399,6 +400,9 @@ export let onLockState: (handler: (locked: boolean) => void) => void = () => {}
  * Tauri there is no desktop to claim a key from, so this is a no-op.
  */
 export let onPalette: (handler: () => void) => void = () => {}
+
+/** What `api.updateStatus` answers has changed. Nothing says so on the web. */
+export let onUpdateChange: (handler: () => void) => void = () => {}
 
 /**
  * Register the handler for "open the calendar", raised when the tray's
@@ -656,6 +660,9 @@ if (SHELL) {
   }
   onLockState = (handler) => {
     void listen<boolean>('jatayu://lock-state', (e) => handler(e.payload))
+  }
+  onUpdateChange = (handler) => {
+    void listen('jatayu://update', () => handler())
   }
   onPalette = (handler) => {
     void listen('jatayu://palette', () => handler())
@@ -1403,6 +1410,17 @@ export const api = {
   /** Start a spoken conversation from the panel, or end the one under way. */
   talkToggle: () => invoke<void>('talk_toggle'),
 
+  /**
+   * New versions of the app: what is known, a look now, the settings, and
+   * becoming the one on offer -- see `crates/jatayu-app/src/updates`. The
+   * desktop app's alone. `onUpdateChange` says when the answer is different.
+   */
+  updateStatus: () => invoke<UpdateStatus>('update_status'),
+  updateCheck: () => invoke<UpdateStatus>('update_check'),
+  setUpdateSettings: (check: boolean, skipped: string | null) =>
+    invoke<UpdateStatus>('set_update_settings', { check, skipped }),
+  /** Rejects with `confirm_required` when the vault could not be backed up first. */
+  updateInstall: (skipBackup: boolean) => invoke<void>('update_install', { skipBackup }),
   /**
    * The panel in the corner of the screen: which things become a card on it
    * and which stay the desktop's own notifications, and how long its cards

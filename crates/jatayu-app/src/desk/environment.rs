@@ -169,7 +169,7 @@ pub(super) fn current() -> Vec<(String, String)> {
 /// Make a command start without what [`changes`] takes out of this process's
 /// environment.
 #[cfg(target_os = "linux")]
-pub(super) fn clean(command: &mut std::process::Command) {
+pub(crate) fn clean(command: &mut std::process::Command) {
     for change in changes(current()) {
         match change {
             Change::Unset(name) => {

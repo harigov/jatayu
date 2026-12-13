@@ -63,8 +63,11 @@
 //! to anybody. Once a phone has turned the web app's notifications on, the
 //! push service of that phone's browser -- Apple's, Google's, Mozilla's or
 //! Microsoft's, and only those hosts -- is sent a notification sealed for
-//! that browser alone ([`crate::push`]). There is no telemetry, no update
-//! check, no crash reporter and no analytics anywhere in this application.
+//! that browser alone ([`crate::push`]). The desktop app asks GitHub once
+//! a day for the newest release, unless told not to, saying nothing about the
+//! person or the vault; that and the download go through a client of its own,
+//! in `jatayu-app`'s `updates`. There is no telemetry, no crash reporter and
+//! no analytics anywhere in this application.
 //! The webview's own network permissions are unchanged and remain none at
 //! all — its content security policy still allows `connect-src 'self' ipc:`
 //! — so nothing it renders can cause a request of its own; every request

@@ -733,22 +733,7 @@ pub fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
                 tracing::warn!(error = %e, "could not open the meeting link");
             }
         }
-        QUIT_ID => {
-            // A close *request*, not a teardown: it goes through the window's
-            // own `CloseRequested` handler, so quitting from the tray saves
-            // and locks exactly the way closing the window does. The three
-            // second fallback there also covers an interface too wedged to
-            // answer, which is the case where a tray quit matters most.
-            //
-            // Marked as a quit first, or that handler hides the window
-            // instead, which is what closing it means.
-            if let Some(state) = app.try_state::<crate::state::AppState>() {
-                state.quit();
-            }
-            if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
-                let _ = window.close();
-            }
-        }
+        QUIT_ID => quit(app),
         _ => {
             if app.state::<Tray>().raises(id) {
                 raise_window(app);
@@ -757,6 +742,25 @@ pub fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
             // the interface receives this either way.
             let _ = app.emit(TRAY_ACTION, id);
         }
+    }
+}
+
+/// Save, lock and end the process: the tray's Quit, and the last step of an
+/// update.
+pub fn quit(app: &AppHandle) {
+    // A close *request*, not a teardown: it goes through the window's
+    // own `CloseRequested` handler, so quitting from the tray saves
+    // and locks exactly the way closing the window does. The three
+    // second fallback there also covers an interface too wedged to
+    // answer, which is the case where a tray quit matters most.
+    //
+    // Marked as a quit first, or that handler hides the window
+    // instead, which is what closing it means.
+    if let Some(state) = app.try_state::<crate::state::AppState>() {
+        state.quit();
+    }
+    if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) {
+        let _ = window.close();
     }
 }
 

@@ -366,8 +366,9 @@ Some care went into a feed's parts that are easy to get wrong:
   own to leak: its credential is the account's, sealed once in
   `record_secrets` and never repeated per calendar.
 
-The network. This application has no telemetry, no update check, no crash
-reporter and no analytics. Two features from the very first version open a
+The network. This application has no telemetry, no crash reporter and no
+analytics. The desktop app asks GitHub once a day whether there is a newer
+release, which can be turned off ([updates](plans/updates.md)). Two features from the very first version open a
 socket — refreshing a subscribed calendar, and looking up what a book is
 called — and both do it through one client in `crates/jatayu-service/src/http.rs`,
 so the timeout, the redirect limit and the size cap are decided once. Every
