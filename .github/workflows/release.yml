@@ -42,7 +42,7 @@ on:
         type: string
         default: ""
       testflight:
-        description: "Also build the iPhone app and upload it to TestFlight"
+        description: "Upload the iPhone app to TestFlight even without a Release (a draft or published Release always does)"
         type: boolean
         default: false
 
@@ -641,14 +641,19 @@ jobs:
   #   APP_STORE_CONNECT_ISSUER_ID   the issuer ID above the list of keys
   #   APP_STORE_CONNECT_KEY         the whole AuthKey_<id>.p8 file
   #
+  # Runs with every draft or published Release, and on its own when the
+  # `testflight` box is ticked.
+  #
   # Each upload needs a build number App Store Connect has not seen for the
-  # same version: `bundle.iOS.bundleVersion` in tauri.conf.json, raised with
-  # every upload. Every 1.0.0-alpha.N is version 1.0.0 there (the store takes
-  # no pre-release tag), so the number has to go up between alphas too.
+  # same version -- every 1.0.0-alpha.N is version 1.0.0 there, the store
+  # taking no pre-release tag. scripts/ios-next-build.mjs asks the store for
+  # its highest and adds one (never going below `bundle.iOS.bundleVersion` in
+  # tauri.conf.json), so nobody raises it by hand and builds uploaded from a
+  # Mac count too. The number is written into the runner's copy only.
   testflight:
     name: TestFlight
     needs: plan
-    if: ${{ inputs.testflight }}
+    if: ${{ inputs.testflight || inputs.release != 'none' }}
     runs-on: macos-26
     timeout-minutes: 120
     env:
@@ -736,6 +741,13 @@ jobs:
         working-directory: crates/jatayu-app
         run: |
           set -euo pipefail
+          build=$(node ../../scripts/ios-next-build.mjs tauri.conf.json)
+          node -e '
+            const fs = require("fs"), f = "tauri.conf.json", c = JSON.parse(fs.readFileSync(f, "utf8"));
+            c.bundle.iOS.bundleVersion = process.argv[1];
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+          ' "$build"
+          echo "Build number $build"
           npm --prefix ../../ui exec --no -- tauri ios build --target aarch64 \
             --export-method app-store-connect
 

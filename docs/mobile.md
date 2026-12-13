@@ -727,8 +727,8 @@ for `tauri`, `tauri-plugin-*`, `jatayu-phone` and `jatayu-apple-speech`, so
 their build scripts run again; not `cargo clean --target`, which takes the
 whole of `target/` with it.
 
-**To TestFlight.** The release workflow's `testflight` input builds, signs
-and uploads it (see that job's comment for the secrets: an App Store Connect
+**To TestFlight.** Every `draft` or `publish` run of the release workflow
+builds, signs and uploads it, as does its `testflight` input on its own (see that job's comment for the secrets: an App Store Connect
 key with the Admin role). By hand, on a Mac signed into Xcode with the
 team's account:
 
@@ -739,8 +739,11 @@ xcrun altool --upload-app -f gen/apple/build/arm64/Jatayu.ipa -t ios \
   --apiKey <key id> --apiIssuer <issuer id>
 ```
 
-Raise `bundle.iOS.bundleVersion` before every upload: every
-`1.0.0-alpha.N` is version 1.0.0 to App Store Connect. To try a build on a
+Every `1.0.0-alpha.N` is version 1.0.0 to App Store Connect, so each upload
+needs a build number it has not seen. The workflow asks for one
+(`scripts/ios-next-build.mjs`); by hand, set `bundle.iOS.bundleVersion` to
+what that script prints (it reads the same `APPLE_API_*` variables) and
+commit it. To try a build on a
 phone first, `--export-method debugging`, then `xcrun devicectl device
 install app --device <udid> gen/apple/build/arm64/Jatayu.ipa` (the phone
 registered with the team, and in Developer Mode).

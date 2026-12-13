@@ -1024,8 +1024,11 @@ The plan job fails unless these agree with the version in
 - `version` and `version_name` in `extensions/browser/manifest.json`;
 - `version-name` in the GNOME extension's `metadata.json`.
 
-Bump the iOS and macOS `bundleVersion` in `tauri.conf.json` too. The plan job
-checks only that they are numeric, not that they match the version.
+Bump the macOS `bundleVersion` in `tauri.conf.json` too. The plan job checks
+only that it is numeric, not that it matches the version. The iPhone's build
+number takes care of itself: a `draft` or `publish` run also uploads the
+iPhone app to TestFlight, numbered one more than the highest build App Store
+Connect already has (`scripts/ios-next-build.mjs`).
 
 `draft` and `publish` also need these repository secrets, and fail at once
 without them:
@@ -1034,7 +1037,7 @@ without them:
 |---|---|
 | `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The key updates are signed with. `scripts/updater-key.sh` makes it once and writes the public half to `crates/jatayu-app/updater.pub`, to be committed. Losing it means no installed copy can be updated again. |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A **Developer ID Application** certificate with its private key, exported as a `.p12` and base64-encoded, and the password of that export |
-| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY` | The App Store Connect key, for notarising (and for `testflight`) |
+| `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY` | An App Store Connect team key with the **Admin** role, for notarising and for TestFlight (an App Manager key is refused for the iPhone app's cloud signing) |
 
 Every release, alphas included, is published as the latest one, and installed
 copies offer it within a day. To try one first, choose `draft`: nobody is
