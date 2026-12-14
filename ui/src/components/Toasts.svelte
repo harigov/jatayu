@@ -223,18 +223,10 @@
   :global(:root[data-phone][data-keyboard]) .stack {
     bottom: var(--sp-3);
   }
-  /* The button sits a step above the bar on the right; the stack, which
-     runs the whole width, goes above it. With the keyboard up the button is
-     away and so is the lift. */
-  :global(:root[data-phone][data-fab]) .stack {
-    bottom: calc(var(--safe-bottom) + var(--sp-3) + var(--fab-size) + var(--sp-3));
-  }
+  /* The button stands beside the bar, so clearing the bar clears both. */
   :global(:root[data-phone][data-fab]:has([data-bottom-bar])) .stack {
-    bottom: calc(
-      var(--bottombar-h) + var(--safe-bottom) + var(--sp-4) + var(--fab-size) + var(--sp-3)
-    );
+    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-3));
   }
-  :global(:root[data-phone][data-keyboard][data-fab]:has([data-bottom-bar])) .stack,
   :global(:root[data-phone][data-keyboard][data-fab]) .stack {
     bottom: var(--sp-3);
   }

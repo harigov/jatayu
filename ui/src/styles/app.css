@@ -1078,7 +1078,7 @@ textarea.field {
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--edge-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--edge-left, 0px));
   /* The bottom bar's own height, above the gesture bar's inset. */
-  --bottombar-h: 62px;
+  --bottombar-h: 64px;
 }
 
 /* The frame's panels touch and square off on a phone: a margin of backdrop
@@ -1234,4 +1234,52 @@ textarea.field {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ── A phone's floating bar ────────────────────────────────────────────
+   One shape in one place at the foot of the screen: the app selector, and
+   the action pane in its stead while something is open. The page runs on
+   under it and shows through a little, and the assistant's round button
+   stands at its side, as tall as it is.
+
+   What scrolls leaves `--fab-clear` at its end, as it does for the button
+   on a desktop. What is pinned to the foot of a page -- a composer, a Save
+   -- stands clear of the bar by `--bar-clear`, which is nothing on a desktop
+   and nothing while the keyboard is up and the bar is away. */
+:root {
+  --floatbar-h: 56px;
+  --floatbar-in: 8px;
+  --bar-clear: 0px;
+}
+:root[data-phone] {
+  --bar-clear: calc(var(--bottombar-h) + var(--safe-bottom) + var(--floatbar-in));
+  --fab-clear: calc(var(--bar-clear) + var(--sp-3));
+}
+:root[data-phone][data-keyboard] {
+  --bar-clear: 0px;
+}
+.floatbar {
+  position: fixed;
+  z-index: 62;
+  left: calc(var(--floatbar-in) + var(--safe-left));
+  right: calc(var(--floatbar-in) + var(--safe-right));
+  bottom: calc(var(--floatbar-in) + var(--safe-bottom));
+  box-sizing: border-box;
+  height: var(--floatbar-h);
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  border-radius: calc(var(--floatbar-h) / 2);
+  background: color-mix(in oklab, var(--float) 68%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  box-shadow: var(--shadow-lg);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .floatbar {
+    background: var(--float);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+:root[data-fab] .floatbar {
+  right: calc(var(--floatbar-in) * 2 + var(--floatbar-h) + var(--safe-right));
 }

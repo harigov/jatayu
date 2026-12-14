@@ -67,6 +67,10 @@
   import { inTopBar } from '../lib/topbar.svelte'
   import type { ContentRef, Story, StoryId } from '../lib/types'
   import EpisodeActions from './EpisodeActions.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
+  import { listening } from '../lib/listen.svelte'
+  import { voice } from '../lib/voice.svelte'
   import Icon from './Icon.svelte'
   import ReadingSettings from './ReadingSettings.svelte'
   import SourceIcon from './SourceIcon.svelte'
@@ -475,158 +479,81 @@
       ? null
       : {
           back: { label: listName, run: () => feed.close() },
-          actions: [
-            {
-              id: 'save',
-              label: story.saved ? 'Saved' : 'Save',
-              icon: 'star',
-              on: story.saved,
-              run: () => void feed.toggleSaved(story.id),
-            },
-            {
-              id: 'read',
-              label: story.read ? 'Mark unread' : 'Mark read',
-              icon: 'tick',
-              run: () => void feed.toggleRead(story.id),
-            },
-          ],
-          more: moreItems,
         },
   )
+
+  const thisStory = $derived({ type: 'story' as const, storyId: story.id })
+  const hearing = $derived(listening.isReading(thisStory))
+  const actionSpec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'Back to the list', run: () => feed.close() },
+    listen: listening.available
+      ? {
+          id: 'listen',
+          label: hearing ? 'Stop reading aloud' : 'Listen',
+          icon: hearing ? 'stop' : 'play',
+          on: hearing,
+          run: () =>
+            hearing
+              ? listening.stop()
+              : void listening.start(thisStory, story.title.trim() || 'Untitled'),
+        }
+      : null,
+    main: {
+      id: 'save',
+      label: story.saved ? 'Saved' : 'Save',
+      icon: 'star',
+      on: story.saved,
+      run: () => void feed.toggleSaved(story.id),
+    },
+    voice: voice.available
+      ? {
+          id: 'voice',
+          label: 'Ask about it by voice',
+          icon: 'mic',
+          run: () => voice.askAboutPlaying(),
+        }
+      : null,
+    actions: [
+      {
+        id: 'read',
+        label: story.read ? 'Mark unread' : 'Mark read',
+        icon: 'tick',
+        run: () => void feed.toggleRead(story.id),
+      },
+      app.canShow('library') && {
+        id: 'library',
+        label: shelved.has(story.id) ? 'In the Library' : 'Add to Library',
+        icon: 'book',
+        disabled: shelved.has(story.id),
+        run: () => void addToLibrary(),
+      },
+      {
+        id: 'delete',
+        label: 'Delete',
+        icon: 'trash',
+        run: () => void feed.deleteStories([story.id], { advance: !phone.on }),
+      },
+      !!story.url && {
+        id: 'original',
+        label: 'Open original',
+        icon: 'link',
+        run: () => void feed.openOriginal(story.id),
+      },
+      !story.expired && {
+        id: 'summarise',
+        label: 'Summarise',
+        icon: 'sparkle',
+        run: () => void feed.summarise(story.id),
+      },
+    ],
+    more: moreItems,
+  })
 </script>
 
 <article class="story">
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
-    <div class="toolbar-row" role="toolbar" aria-label="Story actions">
-      <button
-        class="back"
-        title="Back to the list (Escape)"
-        aria-label="Back to the list"
-        onclick={() => feed.close()}
-      >
-        <Icon name="chevron" size={15} />
-      </button>
-      {#if story.url}
-        <button
-          class="btn btn-outline"
-          title="Open the original (V)"
-          onclick={() => void feed.openOriginal(story.id)}
-        >
-          <Icon name="link" size={15} /> Open original
-        </button>
-      {/if}
-      {#if story.discussionUrl}
-        <button
-          class="btn btn-outline"
-          title="Open the discussion"
-          onclick={() => void feed.openDiscussion(story.id)}
-        >
-          <Icon name="people" size={15} /> Discussion
-        </button>
-      {/if}
-      <button
-        class="btn btn-outline"
-        class:on={story.saved}
-        aria-pressed={story.saved}
-        title={story.saved ? 'Remove from saved (S)' : 'Save, and keep it past its age (S)'}
-        onclick={() => void feed.toggleSaved(story.id)}
-      >
-        <Icon name="star" size={15} filled={story.saved} />
-        {story.saved ? 'Saved' : 'Save'}
-      </button>
-      <button
-        class="btn btn-outline"
-        title={story.read ? 'Mark unread (U)' : 'Mark read (I)'}
-        onclick={() => void feed.toggleRead(story.id)}
-      >
-        <Icon name="tick" size={15} />
-        {story.read ? 'Mark unread' : 'Mark read'}
-      </button>
-      {#if app.canShow('library')}
-        <button
-          class="btn btn-outline"
-          class:on={shelved.has(story.id)}
-          disabled={shelved.has(story.id)}
-          title="Put it on the Library's Articles shelf (L)"
-          onclick={() => void addToLibrary()}
-        >
-          <Icon name="book" size={15} />
-          {shelved.has(story.id) ? 'In the Library' : 'Add to Library'}
-        </button>
-      {/if}
-      {#if !story.expired}
-        <button
-          class="btn btn-outline"
-          title={story.media
-            ? 'Show the summary: the article written from the transcript'
-            : 'Show the summary, and make one if there is none'}
-          onclick={() => void feed.summarise(story.id)}
-        >
-          <Icon name="sparkle" size={15} /> Summarise
-        </button>
-      {/if}
-      {#if !story.media}
-        <EpisodeActions {story} />
-      {/if}
-      <span class="spacer"></span>
-      {#if canSaveAudio}
-        {#if savingAudio}
-          <span class="status" role="status">
-            <Icon name="volume" size={15} />
-            {workLine(audioWork)}
-          </span>
-        {:else}
-          <button
-            class="btn btn-outline"
-            title={audioFailed
-              ? (audioWork?.error ?? '')
-              : 'Record the article as audio and keep it in Files, to play here and in Up Next'}
-            onclick={() => void upnext.renderAudio(story.id)}
-          >
-            <Icon name="volume" size={15} />
-            {audioFailed ? 'Saving as audio failed, try again' : 'Save as audio'}
-          </button>
-        {/if}
-      {/if}
-      <button
-        class="btn btn-outline"
-        title="Delete this article; a refresh does not bring it back (#)"
-        onclick={() => void feed.deleteStories([story.id], { advance: !phone.on })}
-      >
-        <Icon name="trash" size={15} /> Delete
-      </button>
-      {#if canFetch}
-        <button
-          class="btn btn-outline"
-          disabled={feed.extracting}
-          title="Fetch the article this links to and read it here"
-          onclick={() => void feed.fetchFullArticle(story.id)}
-        >
-          <Icon name="globe" size={15} />
-          {feed.extracting ? 'Fetching…' : 'Fetch the full article'}
-        </button>
-      {/if}
-      {#if restyles}
-        <span class="anchor">
-          <button
-            class="btn btn-outline aa"
-            class:on={readingOpen}
-            data-reading-trigger
-            aria-haspopup="dialog"
-            aria-expanded={readingOpen}
-            aria-label="Reading settings"
-            title="Reading settings: the font, the size, the width and the page"
-            onclick={() => (readingOpen = !readingOpen)}
-          >
-            Aa
-          </button>
-          {#if readingOpen}
-            <ReadingSettings onclose={() => (readingOpen = false)} />
-          {/if}
-        </span>
-      {/if}
-    </div>
+    <ActionPane spec={actionSpec} label="Actions for this article" />
   {/if}
 
   {#key story.id}
@@ -760,6 +687,9 @@
       </div>
     </div>
   {/key}
+  {#if phone.on}
+    <ActionPane spec={actionSpec} label="Actions for this article" />
+  {/if}
 </article>
 
 {#if settings && source}
@@ -993,5 +923,11 @@
 
   :global([data-phone]) .link {
     padding: 7px 2px;
+  }
+  /* Scrolled to its end, the last of it stands clear of the floating bar. */
+  :global([data-phone]) .scroll::after {
+    content: '';
+    display: block;
+    height: var(--bar-clear);
   }
 </style>

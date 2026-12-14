@@ -68,7 +68,7 @@
   }}
 />
 
-<nav class="bottombar" data-bottom-bar aria-label="Apps">
+<nav class="bottombar floatbar" data-bottom-bar aria-label="Apps">
   {#each bar as id (id)}
     {@const on = app.section === id && panels.settings === null && !more}
     <button
@@ -165,15 +165,8 @@
 <style>
   .bottombar {
     display: flex;
-    flex: none;
-    gap: 2px;
-    padding: 4px max(4px, var(--safe-left)) calc(4px + var(--safe-bottom))
-      max(4px, var(--safe-right));
-    background: var(--chrome);
-    border-top: 1px solid var(--border);
-    /* Over the scrim of the sheet it opens, so "More" closes it again. */
-    position: relative;
-    z-index: 62;
+    gap: 0;
+    padding: 4px;
   }
 
   .tab {
@@ -181,9 +174,10 @@
     min-width: 0;
     display: grid;
     justify-items: center;
-    gap: 4px;
-    padding: 7px 0 6px;
-    border-radius: var(--radius-lg);
+    gap: 3px;
+    align-content: center;
+    padding: 0;
+    border-radius: var(--radius-pill);
     color: var(--fg-subtle);
     transition:
       background var(--fast) var(--ease),
@@ -206,7 +200,7 @@
   .label {
     max-width: 100%;
     overflow: hidden;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 600;
     line-height: 1.1;
     white-space: nowrap;

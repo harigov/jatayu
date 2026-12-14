@@ -20,7 +20,8 @@
   import { todo } from './lib/todo.svelte'
   import { calendar } from './lib/calendar.svelte'
   import { library } from './lib/library.svelte'
-  import { mail } from './lib/mail.svelte'
+  import './lib/mail.svelte'
+  import { actionPanes } from './lib/action-pane.svelte'
   import { feed } from './lib/feed.svelte'
   import './lib/player.svelte'
   import './lib/upnext.svelte'
@@ -351,20 +352,13 @@
   // Assistant app, the button a conversation about what is on screen here,
   // and that is the one way to ask about it. Scrolling lists leave room for
   // it at their end (`--fab-clear`).
-  //
-  // Not over a phone's open mail thread: the reply bar is at its foot, with
-  // its microphone where the button would stand, and the thread's own menu
-  // has "Ask the assistant" instead (`MailView.svelte`).
-  const overReplyBar = $derived(
-    phone.on && app.section === 'mail' && mail.openThread !== null && !mail.composing,
-  )
   const fabShown = $derived(
     !pinned &&
       app.screen === 'main' &&
       agent.supported &&
       !agent.open &&
       app.section !== 'assistant' &&
-      !overReplyBar &&
+      !(phone.on && actionPanes.wide) &&
       panels.settings === null,
   )
   $effect(() => {
@@ -372,12 +366,9 @@
     return () => document.documentElement.removeAttribute('data-fab')
   })
 
-  // The button wears the open app's tint, which is not one colour: an app's
-  // own `--app-<id>` is drawn light on a dark theme, while a journal's,
-  // project's or shelf's colour is whatever was picked, usually dark and
-  // saturated. `--fg-on-accent` is right only against `--accent`, so the
-  // icon is chosen against the colour actually drawn -- white or dark ink,
-  // whichever reads better -- each time the tint or the theme changes.
+  // The button is one colour in every app, so it is known at a glance. The
+  // ink is chosen against the colour actually drawn -- white or dark,
+  // whichever reads better -- each time the theme changes.
   let fab = $state<HTMLButtonElement | null>(null)
   let fabInk = $state<string | undefined>(undefined)
   $effect(() => {
@@ -765,7 +756,7 @@
           </button>
         {/if}
       </div>
-      {#if !pinned && phone.on}
+      {#if !pinned && phone.on && actionPanes.count === 0}
         <BottomBar />
       {/if}
     </div>
@@ -881,7 +872,7 @@
     width: var(--fab-size);
     height: var(--fab-size);
     border-radius: 50%;
-    background: var(--journal-accent, var(--accent));
+    background: var(--accent);
     color: var(--fg-on-accent);
     box-shadow: var(--shadow-lg);
     transition:
@@ -893,10 +884,13 @@
   :global(:root[data-keyboard]) .float {
     display: none;
   }
-  /* Above a phone's bottom bar, in the thumb's corner of the app. */
+  /* At the side of a phone's floating bar, and as tall as it. */
   :global([data-phone]) .float {
-    right: calc(var(--sp-4) + var(--safe-right));
-    bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-4));
+    right: calc(var(--floatbar-in) + var(--safe-right));
+    bottom: calc(var(--floatbar-in) + var(--safe-bottom));
+    width: var(--floatbar-h);
+    height: var(--floatbar-h);
+    z-index: 62;
   }
   .float:hover {
     scale: 1.06;

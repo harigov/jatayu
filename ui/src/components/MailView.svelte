@@ -8,7 +8,6 @@
   import { userAgentMac } from '../lib/platform'
   import { keysLabel } from '../lib/keys'
   import { accounts } from '../lib/accounts.svelte'
-  import { agent } from '../lib/agent.svelte'
   import { accountColor } from '../lib/avatar'
   import {
     CATEGORY_TABS,
@@ -1175,15 +1174,6 @@
     const priority = open.thread.category === 'priority'
     const offer = mail.openOffer
     return tidyMenu([
-      // The round assistant button's place is the reply bar's here: see
-      // `overReplyBar` in `App.svelte`.
-      phone.on &&
-        agent.supported && {
-          label: 'Ask the assistant',
-          icon: 'sparkle',
-          run: () => void agent.toggle(),
-        },
-      SEP,
       newest && {
         label: 'Reply all',
         icon: 'reply-all',
@@ -1222,6 +1212,66 @@
         run: () => void mail.summarizeOpenThread(),
       },
     ])
+  }
+
+  /** What the action pane offers for a thread, the most wanted first. */
+  function threadActions(open: ThreadDetail): (TopBarAction | false)[] {
+    const priority = open.thread.category === 'priority'
+    const box = mail.mailbox
+    return [
+      {
+        id: 'archive',
+        label: 'Archive',
+        icon: 'archive',
+        run: () => void mail.archive(open.thread.id),
+      },
+      {
+        id: 'snooze',
+        label: 'Snooze',
+        icon: 'clock',
+        run: () => (mail.wantsSnooze = [open.thread.id]),
+      },
+      mail.emptiableRole === 'trash' && box
+        ? {
+            id: 'delete-forever',
+            label: 'Delete forever',
+            icon: 'trash',
+            danger: true,
+            run: () => (mail.wantsForever = { ids: [open.thread.id], mailbox: box }),
+          }
+        : {
+            id: 'trash',
+            label: 'Trash',
+            icon: 'trash',
+            run: () => void mail.trash(open.thread.id),
+          },
+      {
+        id: 'priority',
+        label: priority ? 'Remove from priority' : 'Mark as priority',
+        icon: 'flag',
+        on: priority,
+        run: () => void mail.setPriority(open.thread.id, !priority),
+      },
+      {
+        id: 'unread',
+        label: 'Mark unread',
+        icon: 'mail',
+        run: () => void mail.markUnread(open.thread.id),
+      },
+      {
+        id: 'label',
+        label: 'Label…',
+        icon: 'tag',
+        run: () => (mail.wantsLabel = [open.thread.id]),
+      },
+      canSummarize && {
+        id: 'summarise',
+        label: 'Summarise',
+        icon: 'sparkle',
+        disabled: mail.summarizing,
+        run: () => void mail.summarizeOpenThread(),
+      },
+    ]
   }
 
   // ── A phone's top bar ────────────────────────────────────────────────
@@ -1325,44 +1375,9 @@
     }
 
     if (phoneDetail) {
-      const open = mail.openThread
-      const newest = open?.messages.at(-1)
-      const box = mail.mailbox
       return {
         back: { label: heading, run: () => mail.closeThread() },
-        // Until the thread has come, only the way back.
-        actions: open
-          ? [
-              // Reply is the bar at the foot of the thread (`MailReplyBar`).
-              {
-                id: 'archive',
-                label: 'Archive',
-                icon: 'archive',
-                run: () => void mail.archive(open.thread.id),
-              },
-              {
-                id: 'snooze',
-                label: 'Snooze',
-                icon: 'clock',
-                run: () => (mail.wantsSnooze = [open.thread.id]),
-              },
-              mail.emptiableRole === 'trash' && box
-                ? {
-                    id: 'delete-forever',
-                    label: 'Delete forever',
-                    icon: 'trash',
-                    danger: true,
-                    run: () => (mail.wantsForever = { ids: [open.thread.id], mailbox: box }),
-                  }
-                : {
-                    id: 'trash',
-                    label: 'Trash',
-                    icon: 'trash',
-                    run: () => void mail.trash(open.thread.id),
-                  },
-            ]
-          : [],
-        more: open ? () => threadMenu(open, newest) : undefined,
+        // Everything to do with it is in the action pane (`MailReplyBar`).
       }
     }
 
@@ -2089,155 +2104,19 @@
         <!-- A phone has the toolbar in its top bar: `inTopBar`, above. -->
         {#if !phone.on}
           <div class="thread-head">
-            <!-- The toolbar: what to do with this thread, grouped the way the
-           hands reach for it -- answer it, put it away, mark it -- each group
-           one pill, so a row of twelve icons reads as three decisions. -->
-            <div class="thread-toolbar" role="toolbar" aria-label="Thread actions">
-              <button
-                class="tool back"
-                onclick={() => mail.closeThread()}
-                title="Back to the list (Escape)"
-                aria-label="Back to the list"
-              >
-                <Icon name="chevron" size={15} />
-              </button>
-              {#if newest}
-                <div class="group">
-                  <button
-                    class="tool"
-                    title="Reply (R)"
-                    aria-label="Reply"
-                    onclick={() => mail.reply(newest.id, false)}
-                  >
-                    <Icon name="reply" size={17} />
-                  </button>
-                  <button
-                    class="tool"
-                    title="Reply all (W)"
-                    aria-label="Reply all"
-                    onclick={() => mail.reply(newest.id, true)}
-                  >
-                    <Icon name="reply-all" size={17} />
-                  </button>
-                  <button
-                    class="tool"
-                    title="Forward (F)"
-                    aria-label="Forward"
-                    onclick={() => mail.forward(newest.id)}
-                  >
-                    <Icon name="forward" size={17} />
-                  </button>
-                </div>
-              {/if}
-              <div class="group">
-                <button
-                  class="tool"
-                  title="Archive (E)"
-                  aria-label="Archive"
-                  onclick={() => void mail.archive(open.thread.id)}
-                >
-                  <Icon name="archive" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Snooze… (H)"
-                  aria-label="Snooze"
-                  onclick={() => (mail.wantsSnooze = [open.thread.id])}
-                >
-                  <Icon name="clock" size={17} />
-                </button>
-                {#if mail.emptiableRole === 'trash' && mail.mailbox}
-                  {@const box = mail.mailbox}
-                  <button
-                    class="tool"
-                    title="Delete forever… (#)"
-                    aria-label="Delete forever"
-                    onclick={() => (mail.wantsForever = { ids: [open.thread.id], mailbox: box })}
-                  >
-                    <Icon name="trash" size={17} />
-                  </button>
-                {:else}
-                  <button
-                    class="tool"
-                    title="Trash (#)"
-                    aria-label="Trash"
-                    onclick={() => void mail.trash(open.thread.id)}
-                  >
-                    <Icon name="trash" size={17} />
-                  </button>
-                {/if}
-              </div>
-              <div class="group">
-                <button
-                  class="tool"
-                  class:on={open.thread.category === 'priority'}
-                  title={open.thread.category === 'priority'
-                    ? 'Remove from priority (!)'
-                    : 'Mark as priority (!)'}
-                  aria-label="Toggle priority"
-                  aria-pressed={open.thread.category === 'priority'}
-                  onclick={() =>
-                    void mail.setPriority(open.thread.id, open.thread.category !== 'priority')}
-                >
-                  <Icon name="flag" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Mark unread (U)"
-                  aria-label="Mark unread"
-                  onclick={() => void mail.markUnread(open.thread.id)}
-                >
-                  <Icon name="mail" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Label… (L)"
-                  aria-label="Label"
-                  onclick={() => (mail.wantsLabel = [open.thread.id])}
-                >
-                  <Icon name="tag" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Make a task, add to the calendar, save to a note"
-                  aria-label="Send to another app"
-                  aria-haspopup="menu"
-                  onclick={(e) => menu.show(e, tidyMenu(bridgeItems(open, newest)))}
-                >
-                  <Icon name="more" size={17} />
-                </button>
-              </div>
-              <span class="spacer"></span>
-              {#if canListen}
-                <button
-                  class="summarize"
-                  title={listeningToOpen
-                    ? 'Stop reading it aloud'
-                    : 'Listen to a summary of this thread'}
-                  onclick={toggleListen}
-                >
-                  <Icon name={listeningToOpen ? 'stop' : 'play'} size={14} />
-                  {#if !listeningToOpen}
-                    Listen
-                  {:else if listening.state === 'preparing'}
-                    Preparing…
-                  {:else}
-                    Stop
-                  {/if}
-                </button>
-              {/if}
-              {#if canSummarize}
-                <button
-                  class="summarize"
-                  title="Summarise (Z)"
-                  disabled={mail.summarizing}
-                  onclick={() => void mail.summarizeOpenThread()}
-                >
-                  <Icon name="sparkle" size={14} />
-                  {mail.summarizing ? 'Summarising…' : 'Summarise'}
-                </button>
-              {/if}
-            </div>
+            {#if newest}
+              {#key open.thread.id}
+                <MailReplyBar
+                  {open}
+                  {newest}
+                  {canListen}
+                  listeningThread={listeningToOpen}
+                  onlisten={toggleListen}
+                  actions={threadActions(open)}
+                  more={() => threadMenu(open, newest)}
+                />
+              {/key}
+            {/if}
             <!-- Beside a pointer the subject is pinned with the toolbar; on a phone
                it scrolls away with the thread -- see the same block in
                `.scroll` below -- so the messages have the screen. -->
@@ -2302,6 +2181,8 @@
               {canListen}
               listeningThread={listeningToOpen}
               onlisten={toggleListen}
+              actions={threadActions(open)}
+              more={() => threadMenu(open, newest)}
             />
           {/key}
         {/if}
@@ -3264,5 +3145,11 @@
   }
   :global([data-phone]) .snippet {
     margin-left: 0;
+  }
+  /* Scrolled to its end, the last of it stands clear of the floating bar. */
+  :global([data-phone]) .scroll::after {
+    content: '';
+    display: block;
+    height: var(--bar-clear);
   }
 </style>

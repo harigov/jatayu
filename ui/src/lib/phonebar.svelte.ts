@@ -10,8 +10,9 @@ import { pref } from './prefs'
  *  screen fits at a finger's width each. */
 export const BAR_SIZE = 4
 
-/** Home, the inbox, the day and the assistant: what a phone is reached for. */
-export const DEFAULT_BAR: Section[] = ['overview', 'mail', 'calendar', 'assistant']
+/** Home, the inbox, the day and what is to be done: what a phone is reached
+ *  for. Not the assistant, whose round button stands beside the bar. */
+export const DEFAULT_BAR: Section[] = ['overview', 'mail', 'calendar', 'todo']
 
 const barPref = pref<Section[]>(
   'jatayu.phone.bar',

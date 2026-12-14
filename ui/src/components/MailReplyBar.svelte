@@ -27,6 +27,11 @@
   import { app, errorMessage, handle } from '../lib/state.svelte'
   import type { MailMessageDetail, ThreadDetail } from '../lib/types'
   import { voice } from '../lib/voice.svelte'
+  import { actionPanes } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import { phone } from '../lib/phone.svelte'
+  import type { TopBarAction } from '../lib/topbar'
+  import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
 
   let {
@@ -35,6 +40,8 @@
     canListen,
     listeningThread,
     onlisten,
+    actions,
+    more,
   }: {
     open: ThreadDetail
     /** The message an answer is to. */
@@ -46,6 +53,9 @@
     listeningThread: boolean
     /** Start or stop the thread's summary. */
     onlisten: () => void
+    /** What else can be done with the thread. */
+    actions: (TopBarAction | false)[]
+    more: () => MenuItem[]
   } = $props()
 
   // ── How to answer ────────────────────────────────────────────────
@@ -255,11 +265,54 @@
     if (untrack(() => hearing)) dictation.cancel()
   })
 
+  const spec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'Back to the list', run: () => mail.closeThread() },
+    listen:
+      canListen || readsMessage
+        ? {
+            id: 'listen',
+            label: listenLabel,
+            icon: preparing ? 'refresh' : reading ? 'stop' : 'play',
+            busy: preparing,
+            on: reading,
+            run: listen,
+          }
+        : null,
+    main: {
+      id: 'reply',
+      label: way === 'all' ? 'Reply all' : 'Reply',
+      icon: way === 'all' ? 'reply-all' : 'reply',
+      run: () => answer(way),
+    },
+    variants: () => answerMenu(true),
+    voice: dictation.available
+      ? {
+          id: 'voice',
+          label: 'Reply by voice',
+          icon: 'mic',
+          disabled: micBusy,
+          run: startVoice,
+        }
+      : null,
+    actions,
+    more,
+  })
+
   const panel = $derived(hearing || opening || stuck !== null)
+  $effect(() => {
+    if (panel) return actionPanes.out(true)
+  })
 </script>
 
-<div class="bar" class:panel role="group" aria-label="Answer this conversation">
-  {#if panel}
+{#if panel}
+  <div
+    class="bar panel"
+    class:floatbar={phone.on}
+    data-bottom-bar={phone.on ? '' : undefined}
+    class:top={!phone.on}
+    role="group"
+    aria-label="Answer this conversation"
+  >
     <div class="voice">
       <div class="head">
         <span class="dot" class:live={hearing && dictation.state !== 'finishing'} aria-hidden="true"
@@ -292,68 +345,37 @@
           class="cancel"
           disabled={opening}
           onclick={cancelVoice}
+          title={stuck ? 'Discard' : 'Cancel'}
           aria-label={stuck ? 'Throw away what you said' : 'Cancel, and throw away what you said'}
         >
-          {stuck ? 'Discard' : 'Cancel'}
+          <Icon name="close" size={20} />
         </button>
         {#if stuck}
-          <button class="write" onclick={() => stuck && void writeFrom(stuck.text)}>
-            Try again
+          <button
+            class="write"
+            title="Try again"
+            aria-label="Try again"
+            onclick={() => stuck && void writeFrom(stuck.text)}
+          >
+            <Icon name="refresh" size={20} />
           </button>
         {:else}
           <button
             class="write"
             disabled={opening || dictation.state === 'finishing' || !hearing}
             onclick={finish}
+            title="Write reply"
             aria-label="Write the reply from what you said"
           >
-            <Icon name="sparkle" size={16} />
-            Write reply
+            <Icon name="sparkle" size={20} />
           </button>
         {/if}
       </div>
     </div>
-  {:else}
-    {#if canListen || readsMessage}
-      <button
-        class="round"
-        class:on={reading}
-        class:busy={preparing}
-        aria-label={listenLabel}
-        aria-pressed={reading}
-        title={listenLabel}
-        onclick={listen}
-      >
-        <Icon name={preparing ? 'refresh' : reading ? 'stop' : 'play'} size={18} />
-      </button>
-    {/if}
-    <div class="pill">
-      <button
-        class="mode"
-        aria-haspopup="menu"
-        aria-label="Choose how to answer: Reply, Reply all or Forward"
-        onclick={(e) => showMenu(e, true)}
-      >
-        <Icon name={way === 'all' ? 'reply-all' : 'reply'} size={18} />
-        <span class="down"><Icon name="chevron" size={11} /></span>
-      </button>
-      <button class="go" onclick={() => answer(way)}>
-        {way === 'all' ? 'Reply all' : 'Reply'}
-      </button>
-      {#if dictation.available}
-        <button
-          class="mic"
-          disabled={micBusy}
-          aria-label="Reply by voice"
-          title={micBusy ? 'The microphone is in use' : 'Reply by voice'}
-          onclick={startVoice}
-        >
-          <Icon name="mic" size={20} />
-        </button>
-      {/if}
-    </div>
-  {/if}
-</div>
+  </div>
+{:else}
+  <ActionPane {spec} label="Actions for this conversation" />
+{/if}
 
 <style>
   /* Not drawn on a desktop at all: MailView leaves it out. Under the thread's
@@ -372,80 +394,22 @@
   .bar.panel {
     align-items: stretch;
   }
-
-  .round {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--border-strong);
-    border-radius: 50%;
-    background: var(--bg-hover);
-    color: var(--fg-muted);
+  .bar.floatbar {
+    height: auto;
+    padding: var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    /* Words are read here: less of the page through it than the bar has. */
+    background: color-mix(in oklab, var(--float) 94%, transparent);
   }
-  .round.on {
-    border-color: transparent;
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    color: var(--accent);
-  }
-  .round.busy :global(svg) {
-    animation: ky-spin 0.9s linear infinite;
+  .bar.top {
+    border-top: 0;
+    border-bottom: 1px solid var(--border);
   }
 
-  .pill {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    height: 44px;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-pill);
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .pill .mode {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: 100%;
-    padding: 0 var(--sp-2) 0 var(--sp-4);
-    border-radius: var(--radius-pill) 0 0 var(--radius-pill);
-    color: var(--fg-muted);
-  }
   .down {
     display: grid;
     transform: rotate(90deg);
-  }
-  .go {
-    flex: 1;
-    min-width: 0;
-    height: 100%;
-    padding: 0 var(--sp-2);
-    font-size: var(--text-base);
-    font-weight: 600;
-    text-align: left;
-    white-space: nowrap;
-  }
-  .mic {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin: -1px;
-    border-radius: 50%;
-    background: var(--accent);
-    color: var(--fg-on-accent);
-  }
-  .mic:disabled {
-    opacity: 0.45;
-  }
-  .round:active,
-  .pill .mode:active,
-  .go:active {
-    background: var(--bg-active);
   }
 
   /* What is being heard. */
@@ -479,8 +443,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .dot.live,
-    .round.busy :global(svg) {
+    .dot.live {
       animation: none;
     }
   }
@@ -529,32 +492,22 @@
   }
   .buttons {
     display: flex;
-    gap: var(--sp-2);
+    justify-content: space-between;
   }
-  .cancel,
-  .write {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 var(--sp-4);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-base);
-    font-weight: 600;
-  }
-  .cancel {
+  .buttons button {
     flex: none;
-    border: 1px solid var(--border-strong);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
     color: var(--fg-muted);
   }
-  .write {
-    flex: 1;
+  .buttons .write {
     background: var(--accent);
     color: var(--fg-on-accent);
   }
-  .write:disabled,
-  .cancel:disabled {
+  .buttons button:disabled {
     opacity: 0.5;
   }
 </style>

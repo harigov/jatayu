@@ -125,7 +125,7 @@ const answerWith = async ({ page, settle }, name) => {
   if (globalThis.PHONE_CHECK_DESKTOP) return press(named(page, name))
   const go = page.locator('.bar .go')
   if (name !== 'Forward' && (await go.innerText()).trim() === name) return press(go)
-  await press(page.locator('.bar .pill .mode'))
+  await press(page.locator('.main .variants'))
   await settle(200)
   await menuRow(page, name)
 }
@@ -227,7 +227,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('.bar .pill .mode'))
+      await press(ctx.page.locator('.main .variants'))
       await ctx.settle(300)
     },
   },
@@ -237,7 +237,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('.bar .round'))
+      await press(ctx.page.locator('[data-action="listen"]'))
       await ctx.settle(900)
     },
   },
@@ -276,7 +276,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('.bar .mic'))
+      await press(ctx.page.locator('[data-action="voice"]'))
       await ctx.settle(1400)
     },
   },
@@ -286,7 +286,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('.bar .mic'))
+      await press(ctx.page.locator('[data-action="voice"]'))
       await ctx.settle(1600)
       await press(ctx.page.getByRole('button', { name: 'Write the reply from what you said' }))
       await ctx.settle(1800)
@@ -298,7 +298,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('.bar .mic'))
+      await press(ctx.page.locator('[data-action="voice"]'))
       await ctx.settle(600)
       await press(ctx.page.locator('.bar .cancel'))
       await ctx.settle(300)

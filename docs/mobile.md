@@ -238,6 +238,39 @@ what it is for; these are the rules:
 `TodoView.svelte` is the worked example: the header, the capture line and the
 filters were half the screen.
 
+**The action pane.** What can be done with the thing that is open -- an
+email, an article, a task -- or with the things that are ticked is in one
+place in every app: `<ActionPane {spec} label="Actions for this task" />`.
+It draws the same strip of icons everywhere, straight above the item on a
+desktop, and on a phone floating at the foot of the screen, where it takes the
+app selector's place until the item is closed. People find a button by where
+it is, so an app never draws a strip of its own:
+
+- **The order is fixed**: back (a desktop's; a phone's is in the top bar),
+  listen, the main action, voice, the rest, ⋯. A slot the item has no use for
+  is left out of the spec and drawn dimmed, so nothing after it moves.
+- **Icons alone.** The label is the tooltip and what is read out. An action
+  with the same meaning has the same icon and id in every app: `delete` is
+  `trash`, `done` is `tick`, `schedule` is `clock`, `edit` is `pencil`,
+  `open` is `link`, `share` is `share`.
+- **`main`** is the one thing somebody opens it to do; `variants` are other
+  ways to do that same thing, under its chevron.
+- **`voice`** is the item's own speaking where it has some (Mail's reply);
+  otherwise `askByVoice()`, which opens the assistant on it.
+- **`actions`** go in order of importance. Those that fit are drawn and the
+  rest are in the ⋯ with the rows of `more`, so nothing is lost. The item's
+  right-click menu will do for `more`: repeats are left out.
+- **Ticked things**: `selected` is how many, `back` clears them.
+- On a phone the item's `inTopBar` then has only `back`, and a title where the
+  page does not say its own name.
+- Forms are not items: a Save and a Cancel stay with the form, and in the top
+  bar on a phone.
+
+The bar floats, so the page runs under it. What scrolls ends with
+`--fab-clear` of room; what is pinned to the foot of a page stands
+`--bar-clear` above it. `scripts/action-pane.test.mjs` fails on a toolbar
+drawn anywhere else.
+
 **A list and what was opened from it.** A desktop app shows them side by
 side; a phone shows the list, then the opened thing over the whole screen.
 `details` in `lib/phone.svelte.ts` keeps one flag per app: call
