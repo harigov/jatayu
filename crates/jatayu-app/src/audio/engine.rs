@@ -105,6 +105,13 @@ const BATCH_SAMPLES: usize = (SAMPLE_RATE as usize * 30) / 1000;
 /// queue again. Pause and Clear take effect within this.
 const POLL: Duration = Duration::from_millis(5);
 
+/// How long a reading may stay paused before a phone is let go of: see
+/// [`Rest`].
+const REST_AFTER: Duration = Duration::from_secs(60);
+
+/// The audio session, shared by the engine and its thread.
+type Session = Arc<Mutex<Option<platform::Hold>>>;
+
 /// Most events handled in one turn of the loop, so a backlog cannot starve
 /// the control queue.
 const MAX_EVENTS_PER_TURN: usize = 32;
@@ -215,8 +222,9 @@ enum Control {
 pub struct AudioEngine {
     control: Sender<Control>,
     join: Option<std::thread::JoinHandle<()>>,
-    /// The audio session, held while the engine runs. See `platform`.
-    _session: Option<platform::Hold>,
+    /// The audio session, held while the engine runs, and let go of by its
+    /// thread while a reading stays paused. See `platform` and [`REST_AFTER`].
+    session: Session,
 }
 
 impl AudioEngine {
@@ -241,13 +249,15 @@ impl AudioEngine {
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         // Before any device opens: an iPhone records only in a category that
         // allows it. Given back when the engine drops, or if it fails to start.
-        let session = Some(platform::Hold::take(options.microphone, options.speaker));
+        let session: Session =
+            Arc::new(Mutex::new(Some(platform::Hold::take(options.microphone, options.speaker))));
+        let held = session.clone();
         let join = std::thread::Builder::new()
             .name("audio-engine".into())
-            .spawn(move || run(options, cleanup, sink, ready_tx, control_rx))
+            .spawn(move || run(options, cleanup, sink, ready_tx, control_rx, held))
             .map_err(|e| AudioError(format!("could not start the audio thread: {e}")))?;
         // From here a failure drops `engine`, which reaps the thread.
-        let engine = AudioEngine { control, join: Some(join), _session: session };
+        let engine = AudioEngine { control, join: Some(join), session };
         match ready_rx.await {
             Ok(Ok(())) => Ok(engine),
             Ok(Err(e)) => Err(e),
@@ -315,7 +325,7 @@ impl AudioEngine {
     /// one. Everything said to it is dropped.
     pub fn detached() -> AudioEngine {
         let (control, _unheard) = std::sync::mpsc::channel();
-        AudioEngine { control, join: None, _session: None }
+        AudioEngine { control, join: None, session: Session::default() }
     }
 }
 
@@ -325,11 +335,11 @@ impl Drop for AudioEngine {
         // The session is given back once the thread has closed its streams:
         // iOS refuses to deactivate one that still has a stream running, and
         // the music it interrupted is then never told it may carry on.
-        let session = self._session.take();
+        let session = self.session.clone();
         if let Some(join) = self.join.take() {
             let _ = std::thread::Builder::new().name("audio-engine-join".into()).spawn(move || {
                 let _ = join.join();
-                drop(session);
+                drop(lock(&session).take());
             });
         }
     }
@@ -437,7 +447,7 @@ fn stream_delay_ms(
 /// One open device: the stream, which must be dropped on this thread, the rate
 /// it runs at, and where spent buffers go back to its callback.
 struct Side {
-    _stream: cpal::Stream,
+    stream: cpal::Stream,
     rate: u32,
     pool: SyncSender<Vec<f32>>,
 }
@@ -541,7 +551,7 @@ fn build_microphone(
             });
         },
     )?;
-    Ok(Side { _stream: stream, rate: config.sample_rate(), pool })
+    Ok(Side { stream, rate: config.sample_rate(), pool })
 }
 
 /// What a speaker's callback shares with the engine thread.
@@ -592,7 +602,7 @@ fn build_speaker(
     }
     .map_err(|e| AudioError(format!("could not open the speaker: {e}")))?;
     stream.play().map_err(|e| AudioError(format!("could not start the speaker: {e}")))?;
-    Ok(Side { _stream: stream, rate: config.sample_rate(), pool: free_tx })
+    Ok(Side { stream, rate: config.sample_rate(), pool: free_tx })
 }
 
 /// [`build_speaker`] for one sample format, which is what the callback has to
@@ -665,8 +675,8 @@ fn write_block<T>(
 
 // ---- the engine thread --------------------------------------------------
 
-fn lock(queue: &Mutex<PlaybackQueue>) -> MutexGuard<'_, PlaybackQueue> {
-    queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 fn run(
@@ -675,6 +685,7 @@ fn run(
     sink: EngineSink,
     ready: tokio::sync::oneshot::Sender<Result<(), AudioError>>,
     control: Receiver<Control>,
+    session: Session,
 ) {
     let host = cpal::default_host();
     tracing::info!(host = %host.id().name(), ?options, "audio: starting");
@@ -704,6 +715,10 @@ fn run(
         // Nobody is waiting any more; the start was abandoned.
         return;
     }
+    // Only a reading rests: a microphone is open for somebody who may speak.
+    if platform::RESTS && opened.microphone.is_none() {
+        pipeline.rest = Some(Rest { session, paused: None, resting: false });
+    }
     let failure = pipeline.run(&opened, &sink, &control);
     pipeline.end(&sink);
     if let Some(message) = failure {
@@ -711,6 +726,45 @@ fn run(
         sink(EngineEvent::Failed(message));
     }
     // `opened` drops here, on this thread, closing the streams.
+}
+
+/// A reading left paused does not keep a phone awake: after [`REST_AFTER`] its
+/// stream is stopped and the session given back, and both are taken again
+/// when it goes on. The stream first, and last: iOS refuses to deactivate a
+/// session with one running, and a stream plays only in an active one.
+struct Rest {
+    session: Session,
+    /// Since when it has been paused.
+    paused: Option<Instant>,
+    resting: bool,
+}
+
+impl Rest {
+    fn look(&mut self, opened: &Opened) {
+        if self.resting || self.paused.is_none_or(|since| since.elapsed() < REST_AFTER) {
+            return;
+        }
+        self.resting = true;
+        if let Some(speaker) = &opened.speaker
+            && let Err(e) = speaker.stream.pause()
+        {
+            tracing::warn!(error = %e, "audio: could not rest the speaker");
+        }
+        drop(lock(&self.session).take());
+    }
+
+    fn wake(&mut self, opened: &Opened) {
+        self.paused = None;
+        if !std::mem::take(&mut self.resting) {
+            return;
+        }
+        *lock(&self.session) = Some(platform::Hold::take(false, true));
+        if let Some(speaker) = &opened.speaker
+            && let Err(e) = speaker.stream.play()
+        {
+            tracing::warn!(error = %e, "audio: could not wake the speaker");
+        }
+    }
 }
 
 /// What cancelling echo needs besides the canceller: the speaker's output
@@ -737,6 +791,8 @@ struct Pipeline {
     worker: Option<Worker>,
     /// The canceller's own noise suppression is off, for the noise filter.
     noise_handed_over: bool,
+    /// Letting go of the phone while paused, where that is done.
+    rest: Option<Rest>,
     /// Told to finish rather than stop: who to tell when it has.
     finishing: Option<tokio::sync::oneshot::Sender<()>>,
     /// Batches dropped because that thread had fallen this far behind.
@@ -774,6 +830,7 @@ impl Pipeline {
             batch: Vec::with_capacity(BATCH_SAMPLES * 2),
             worker: None,
             noise_handed_over: false,
+            rest: None,
             finishing: None,
             dropped: 0,
             resampled: Vec::new(),
@@ -950,6 +1007,10 @@ impl Pipeline {
                 self.report_played(opened, sink);
             }
 
+            if let Some(rest) = &mut self.rest {
+                rest.look(opened);
+            }
+
             if last_refresh.elapsed() >= DELAY_REFRESH {
                 last_refresh = Instant::now();
                 self.refresh_delay(opened);
@@ -979,9 +1040,23 @@ impl Pipeline {
                 // An empty one may have finished at once.
                 opened.finished.store(true, Ordering::Release);
             }
-            Control::Pause => lock(&opened.queue).pause(),
-            Control::Resume => lock(&opened.queue).resume(),
+            Control::Pause => {
+                if let Some(rest) = &mut self.rest {
+                    rest.paused.get_or_insert_with(Instant::now);
+                }
+                lock(&opened.queue).pause();
+            }
+            Control::Resume => {
+                if let Some(rest) = &mut self.rest {
+                    rest.wake(opened);
+                }
+                lock(&opened.queue).resume();
+            }
             Control::Clear => {
+                // Clearing ends a pause too.
+                if let Some(rest) = &mut self.rest {
+                    rest.wake(opened);
+                }
                 lock(&opened.queue).clear();
                 opened.finished.store(true, Ordering::Release);
             }

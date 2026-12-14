@@ -44,13 +44,14 @@ stubBrowser({
 })
 
 const {
-  modules: [playerModule, stateModule, upnextModule, apiModule],
+  modules: [playerModule, stateModule, upnextModule, dictationModule, apiModule],
   close,
 } = await load(
   [
     '/src/lib/player.svelte.ts',
     '/src/lib/state.svelte.ts',
     '/src/lib/upnext.svelte.ts',
+    '/src/lib/dictation.svelte.ts',
     '/src/lib/api.ts',
   ],
   { svelte: true },
@@ -164,6 +165,17 @@ check('what is loaded is kept, as ids and a place', kept(), {
   positionMs: 0,
   at: kept()?.at,
 })
+// Dictation has the microphone: what plays is quiet for it, and comes back.
+const { dictation } = dictationModule
+await dictation.start('a-field', () => {})
+check('paused while dictating', [dictation.active, player.playing], [true, false])
+dictation.cancel()
+ok('and picked up once it is over', player.playing)
+player.pause()
+await dictation.start('a-field', () => {})
+dictation.cancel()
+ok('but not what was paused already', !player.playing)
+player.resume()
 ok('with no title in it', !stored.get(NOW_KEY).includes('A recording'))
 
 for (const s of [0, 4, 8, 12, 16, 20]) el.at(s)

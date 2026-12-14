@@ -2,7 +2,7 @@
   // A phone's way to answer an open thread: a bar at the foot of the reading
   // pane that stays put however long the thread is, so what to do next is
   // never a scroll away. A round button at the left reads the thread aloud,
-  // then a pill -- how to answer (a menu), the answer's name (opens it), and
+  // then a pill -- how to answer (a menu), the likely answer's name (opens it), and
   // a round filled microphone at its right end, which answers by voice.
   //
   // Reply by voice is one tap: the microphone starts listening inside the tap
@@ -52,18 +52,9 @@
 
   type Way = 'reply' | 'all'
 
-  /** Chosen from the menu, until the newest message is another. */
-  let chosen = $state<Way | null>(null)
-  let chosenFor = $state('')
-  const likely = $derived<Way>(
+  const way = $derived<Way>(
     defaultReplyAll(newest, accounts.ownAddresses(newest.accountId)) ? 'all' : 'reply',
   )
-  const way = $derived<Way>(chosenFor === newest.id && chosen ? chosen : likely)
-
-  function choose(next: Way) {
-    chosen = next
-    chosenFor = newest.id
-  }
 
   function answer(next: Way | 'forward') {
     if (next === 'forward') void mail.forward(newest.id).catch((e: unknown) => handle(e))
@@ -76,14 +67,14 @@
       {
         label: 'Reply',
         icon: 'reply',
-        checked: !withForward && way === 'reply',
-        run: () => (withForward ? answer('reply') : choose('reply')),
+        checked: !withForward && spokenWay === 'reply',
+        run: () => (withForward ? answer('reply') : (spokenWay = 'reply')),
       },
       {
         label: 'Reply all',
         icon: 'reply-all',
-        checked: !withForward && way === 'all',
-        run: () => (withForward ? answer('all') : choose('all')),
+        checked: !withForward && spokenWay === 'all',
+        run: () => (withForward ? answer('all') : (spokenWay = 'all')),
       },
     ]
     if (withForward) items.push({ label: 'Forward', icon: 'forward', run: () => answer('forward') })
@@ -140,17 +131,23 @@
   /** The words, an answer being opened for them, or an answer that could not
    *  be opened -- kept with why, so nothing said is lost. */
   let opening = $state(false)
-  let stuck = $state<{ text: string; error: string } | null>(null)
+  const NOT_OPENED = 'Could not open your reply'
+  let stuck = $state<{ text: string; heading: string; error: string } | null>(null)
 
   /** What the voice answer is for, fixed when the microphone was pressed:
    *  words said about one message never go into the answer to another. */
   let target: { messageId: string; threadId: string } | null = null
+  /** How the voice answer goes out, fixed then too: a message arriving
+   *  meanwhile does not turn a Reply into a Reply all. Only the panel's own
+   *  menu changes it. */
+  let spokenWay = $state<Way>('reply')
   let reported = false
 
   function startVoice() {
     if (micBusy || hearing || opening) return
     stuck = null
     target = { messageId: newest.id, threadId: open.thread.id }
+    spokenWay = way
     reported = false
     // Not awaited before it starts: this is inside the tap.
     void dictation
@@ -159,7 +156,13 @@
         const said = text.trim()
         if (reason === 'failed') {
           reportOnce(dictation.error ?? 'Dictation stopped unexpectedly.')
-          if (said) stuck = { text: said, error: dictation.error ?? 'Dictation stopped.' }
+          if (said) {
+            stuck = {
+              text: said,
+              heading: 'Stopped listening',
+              error: dictation.error ?? 'Dictation stopped.',
+            }
+          }
           return
         }
         if (said) void writeFrom(said)
@@ -181,18 +184,22 @@
     // Another thread: not what was spoken to. A message that arrived in this
     // one meanwhile changes nothing: the answer is to the one it was said to.
     if (!aim || aim.threadId !== open.thread.id) {
-      stuck = { text, error: 'The conversation changed while you were talking.' }
+      stuck = {
+        text,
+        heading: NOT_OPENED,
+        error: 'The conversation changed while you were talking.',
+      }
       return
     }
     opening = true
     stuck = null
     mailwrite.writeOnNextCompose(text, aim.messageId)
     try {
-      await mail.reply(aim.messageId, way === 'all')
+      await mail.reply(aim.messageId, spokenWay === 'all')
       if (!mail.composing) throw new Error('The reply could not be opened.')
     } catch (e) {
       mailwrite.dropWriteOnNextCompose()
-      stuck = { text, error: errorMessage(e) }
+      stuck = { text, heading: NOT_OPENED, error: errorMessage(e) }
       opening = false
       return
     }
@@ -217,7 +224,7 @@
     opening
       ? 'Opening your reply…'
       : stuck
-        ? 'Could not open your reply'
+        ? stuck.heading
         : dictation.state === 'hearing'
           ? 'Hearing…'
           : dictation.state === 'finishing'
@@ -261,12 +268,12 @@
         <button
           class="mode"
           aria-haspopup="menu"
-          aria-label="Answering with {way === 'all' ? 'Reply all' : 'Reply'}. Change"
+          aria-label="Answering with {spokenWay === 'all' ? 'Reply all' : 'Reply'}. Change"
           disabled={opening}
           onclick={(e) => showMenu(e, false)}
         >
-          <Icon name={way === 'all' ? 'reply-all' : 'reply'} size={16} />
-          {way === 'all' ? 'Reply all' : 'Reply'}
+          <Icon name={spokenWay === 'all' ? 'reply-all' : 'reply'} size={16} />
+          {spokenWay === 'all' ? 'Reply all' : 'Reply'}
           <span class="down"><Icon name="chevron" size={11} /></span>
         </button>
       </div>

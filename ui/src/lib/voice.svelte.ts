@@ -22,7 +22,8 @@
 // See `docs/plans/voice.md` and `docs/plans/podcasts.md`.
 
 import { agent } from './agent.svelte'
-import { api, hasShell, isMock, isWeb, voiceStart } from './api'
+import { api, hasShell, isMock, isWeb, mobileShell, voiceStart } from './api'
+import { appLock } from './applock.svelte'
 import { browserCanTalk } from './web-voice'
 import { microphoneAllowed, MIC_REFUSED } from './mic'
 import { toWire } from './onscreen'
@@ -101,6 +102,9 @@ class VoiceSession {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => this.#visibility())
     }
+    // Behind the app lock's cover nothing is carried on: nobody has shown yet
+    // that they may hear it. Once the cover is down, it is.
+    appLock.onUncovered(() => this.#carryOn())
     // A reactive scope with no component to own it, as `tray.svelte.ts`'s.
     // Watches the open thread, which is also checked when an event arrives.
     $effect.root(() => {
@@ -175,6 +179,8 @@ class VoiceSession {
     agent.talking = true
     this.state = 'starting'
     this.muted = false
+    // Whatever was to be carried on, this is it.
+    this.#remembered = null
     // The speakers are the session's now. Before the screen is described to
     // it, so what was playing is said to be paused.
     player.pauseForVoice()
@@ -289,7 +295,7 @@ class VoiceSession {
         // Cut off while the page was hidden: not the person's doing, so the
         // conversation is remembered and picked up once it is seen again.
         const carry = this.#remember(event.error)
-        this.#reset(carry ? null : event.error, !carry)
+        this.#reset(carry ? null : event.error, carry ? null : true)
         if (carry) queueMicrotask(() => this.#carryOn())
         // The thread has a title now, and has moved to the top of the list.
         void agent.refreshThreads()
@@ -320,6 +326,10 @@ class VoiceSession {
     this.#remembered = null
     const conversation = this.#conversation
     if (!conversation || this.#stopping || app.screen !== 'main') return false
+    // A computer's page is not suspended: what ended there has ended, and a
+    // microphone that came on by itself on returning to a tab would be a
+    // surprise.
+    if (!phone.on && !mobileShell) return false
     const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
     const now = Date.now()
     if (!endedWhileHidden({ error, hidden, visibleSince: this.#visibleSince, now })) return false
@@ -355,7 +365,7 @@ class VoiceSession {
     if (!remembered) return
     const now = this.#situation()
     // Hidden still: when it is seen again.
-    if (!now.visible) return
+    if (!now.visible || appLock.covered) return
     if (!shouldCarryOn(now)) {
       this.#remembered = null
       if (
@@ -364,6 +374,8 @@ class VoiceSession {
       ) {
         this.error = remembered.error
       }
+      // Not carried on after all: what it had paused is picked up now.
+      if (!this.active) player.resumeAfterVoice(!now.locked && !dictation.active)
       return
     }
     this.#triedHiding = remembered.hiding
@@ -378,6 +390,8 @@ class VoiceSession {
     } finally {
       this.carryingOn = false
     }
+    // It would not start: what the one before had paused is picked up.
+    if (!this.active) player.resumeAfterVoice()
     if (this.active && remembered.muted) await this.toggleMute()
   }
 
@@ -393,7 +407,7 @@ class VoiceSession {
 
   /** Back to nothing, keeping `error` for the composer to show. `pickUp` is
    *  false for a lock, which leaves nothing to carry on. */
-  #reset(error: string | null, pickUp = true) {
+  #reset(error: string | null, pickUp: boolean | null = true) {
     this.#run += 1
     this.#stopping = false
     if (this.#grace) clearTimeout(this.#grace)
@@ -407,7 +421,7 @@ class VoiceSession {
     this.carryingOn = false
     agent.endSpoken()
     // The speakers are free again.
-    player.resumeAfterVoice(pickUp)
+    if (pickUp !== null) player.resumeAfterVoice(pickUp)
   }
 
   #lock() {

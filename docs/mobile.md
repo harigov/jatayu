@@ -510,7 +510,8 @@ that is the only refusal it lacks.
 A conversation, a reading and a dictation go on when the screen locks or
 another app is in front, and end only when stopped or when they end by
 themselves. Each system keeps the app going in its own way, and only while
-sound is being made or heard:
+sound is being made or heard. A reading left paused for a minute gives the
+phone back (`Rest` in `audio/engine.rs`), and takes it again when it goes on:
 
 - **iOS** has `UIBackgroundModes` = `audio` (`Info.ios.plist`, and the
   generated `gen/apple/jatayu-app_iOS/Info.plist` it is merged into). An app

@@ -64,14 +64,12 @@ class AudioService : Service() {
   }
 
   override fun onDestroy() {
-    running = false
     release()
     super.onDestroy()
   }
 
   /** Let go of everything and stop. */
   private fun end() {
-    running = false
     release()
     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     stopSelf()
@@ -181,11 +179,6 @@ class AudioService : Service() {
     /** A reading or a conversation that runs on and on is not left holding the phone awake for ever. */
     private const val WAKE_MS = 3 * 60 * 60 * 1000L
 
-    /** The service is running (in this process). */
-    @Volatile
-    var running = false
-      private set
-
     /**
      * Say what the app is doing with sound: start the service, change what
      * it holds, or end it when neither is wanted. False when Android refused
@@ -196,9 +189,10 @@ class AudioService : Service() {
         .putExtra(MICROPHONE, microphone)
         .putExtra(SPEAKER, speaker)
       if (!microphone && !speaker) {
-        // Nothing to ask of a service that is not there; stopping it is all.
-        if (running) context.stopService(intent)
-        running = false
+        // Always, and not only when it is thought to be running: a service
+        // that is ending says so late, after the next one has begun, and
+        // stopping one that is not there does nothing.
+        context.stopService(intent)
         return true
       }
       return try {
@@ -208,7 +202,6 @@ class AudioService : Service() {
         // before it has gone into the foreground, which a conversation ended
         // as soon as it was begun would do.
         context.startService(intent)
-        running = true
         true
       } catch (e: RuntimeException) {
         Log.w(TAG, "audio: Android would not start it now", e)

@@ -46,6 +46,17 @@ class Dictation {
   constructor() {
     // Gone with the key: what is said is not kept anywhere.
     app.onLock(() => this.#lock())
+    // On a phone, somebody talking is there though nothing is touched.
+    app.keepAwakeWhile(() => this.active)
+  }
+
+  #listeners = new Set<(on: boolean) => void>()
+
+  /** Be told as a session is about to open the microphone, and once it is
+   *  over. A registry, as Listen's `onStart` is: the player has to be quiet
+   *  while somebody talks. */
+  onListening(listener: (on: boolean) => void): void {
+    this.#listeners.add(listener)
   }
 
   /** This window can listen: the app, on a vault of its own or on a
@@ -80,6 +91,7 @@ class Dictation {
     this.owner = owner
     this.text = ''
     this.state = 'listening'
+    for (const tell of this.#listeners) tell(true)
     // On Android the microphone is asked for first. When it need not be,
     // nothing is awaited before the start, so a browser's own happens inside
     // the tap.
@@ -157,7 +169,8 @@ class Dictation {
   }
 
   /** Back to nothing, keeping `error` for the field to show. */
-  #reset(error: string | null) {
+  #reset(error: string | null, tell = true) {
+    const was = this.active
     this.#run += 1
     this.#stopping = false
     if (this.#grace) clearTimeout(this.#grace)
@@ -168,11 +181,13 @@ class Dictation {
     this.text = ''
     this.owner = null
     this.error = error
+    if (was && tell) for (const listener of this.#listeners) listener(false)
   }
 
   #lock() {
     if (this.active) void api.dictationCancel().catch(() => {})
-    this.#reset(null)
+    // Nobody is told: the player has put everything down for the lock itself.
+    this.#reset(null, false)
   }
 }
 

@@ -116,6 +116,8 @@ class Listening {
   constructor() {
     // Gone with the key: a session reads the vault aloud.
     app.onLock(() => this.#lock())
+    // On a phone, somebody being read to is there though nothing is touched.
+    app.keepAwakeWhile(() => this.active && this.state !== 'paused')
     // Before a lock or the window going: where an article is, written down.
     app.onFlush(() => this.#reportPlace())
     // The sleep timer pauses a reading as it pauses the player.

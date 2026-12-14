@@ -50,6 +50,9 @@ unsafe extern "C" {
 /// an active one keep the app going with the screen off.
 pub fn install(_app: &tauri::AppHandle) {}
 
+/// Whether an engine left paused gives its [`Hold`] back until it goes on.
+pub const RESTS: bool = true;
+
 /// How many engines hold the session.
 static HELD: Mutex<usize> = Mutex::new(0);
 

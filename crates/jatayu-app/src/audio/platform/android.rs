@@ -22,6 +22,9 @@ use tokio::sync::watch;
 
 use crate::phone::native::{NATIVE_LIMIT, ask};
 
+/// Whether an engine left paused gives its [`Hold`] back until it goes on.
+pub const RESTS: bool = true;
+
 /// What the engines running hold between them: the microphone, the speaker.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 struct Wanted {

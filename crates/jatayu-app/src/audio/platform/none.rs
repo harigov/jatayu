@@ -7,6 +7,9 @@ use tauri::AppHandle;
 #[cfg_attr(not(mobile), allow(dead_code))]
 pub fn install(_app: &AppHandle) {}
 
+/// Whether an engine left paused gives its [`Hold`] back until it goes on.
+pub const RESTS: bool = false;
+
 /// What an engine holds while it runs. Here, nothing.
 pub struct Hold(());
 

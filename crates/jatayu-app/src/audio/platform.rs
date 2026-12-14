@@ -21,7 +21,7 @@ mod none;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use none as platform;
 
-pub use platform::Hold;
+pub use platform::{Hold, RESTS};
 // The phone's shell calls it as it starts; a desktop has nothing to install.
 #[cfg(mobile)]
 pub use platform::install;

@@ -33,7 +33,7 @@ stubBrowser({
 globalThis.document = doc
 
 const {
-  modules: [voiceModule, agentModule, stateModule, mockVoice, phoneModule],
+  modules: [voiceModule, agentModule, stateModule, mockVoice, phoneModule, lockModule],
   close,
 } = await load(
   [
@@ -42,6 +42,7 @@ const {
     '/src/lib/state.svelte.ts',
     '/src/lib/mock-voice.ts',
     '/src/lib/phone.svelte.ts',
+    '/src/lib/applock.svelte.ts',
   ],
   { svelte: true },
 )
@@ -150,6 +151,34 @@ check(
   [false, 'lost'],
 )
 agent.conversationId = 'conv-1'
+
+// On a computer: a microphone that came on by itself would be a surprise.
+phone.on = false
+await voice.start()
+ok('started', await until(() => voice.state === 'listening'))
+page('hidden')
+mockVoiceEmit({ type: 'ended', error: 'lost' })
+page('visible')
+await new Promise((r) => setTimeout(r, 50))
+check('a computer shows why, and stays off', [voice.active, voice.error], [false, 'lost'])
+phone.on = true
+
+// The app lock's cover is up: not until the person has shown who they are.
+const { appLock } = lockModule
+await voice.start()
+ok('started', await until(() => voice.state === 'listening'))
+page('hidden')
+mockVoiceEmit({ type: 'ended', error: 'lost' })
+appLock.view = { seq: 1, on: true, afterSeconds: 0, locked: true }
+check('covered', appLock.covered, true)
+page('visible')
+await new Promise((r) => setTimeout(r, 50))
+check('nothing starts behind the cover', voice.active, false)
+appLock.view = null
+page('visible')
+ok('and it carries on once it is down', await until(() => voice.state === 'listening'))
+await voice.stop()
+await until(() => !voice.active)
 
 // A lock.
 await voice.start()
