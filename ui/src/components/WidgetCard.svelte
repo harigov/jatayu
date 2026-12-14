@@ -286,11 +286,11 @@
     border-color: var(--border-strong);
   }
 
-  /* Where a dragged card would land. A line rather than a shifted layout:
+  /* Where a dragged card would land. A ring rather than a shifted layout:
      re-flowing the whole grid under the pointer makes the target move. */
   .card.over {
     box-shadow:
-      inset 3px 0 0 var(--accent),
+      inset 0 0 0 2px var(--accent),
       var(--edge);
   }
 

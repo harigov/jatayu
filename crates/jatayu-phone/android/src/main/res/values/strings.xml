@@ -18,6 +18,14 @@
         <item quantity="other">Keeping %d limits. Tap to open Jatayu.</item>
     </plurals>
 
+    <!-- The ongoing notification while sound goes on with the screen off. -->
+    <string name="jatayu_phone_audio_channel">Talking and reading aloud</string>
+    <string name="jatayu_phone_audio_channel_about">Shown while Jatayu talks with you, reads aloud or listens, so it can go on with the screen off.</string>
+    <string name="jatayu_phone_audio_talking">Talking to Jatayu</string>
+    <string name="jatayu_phone_audio_reading">Reading aloud</string>
+    <string name="jatayu_phone_audio_listening">Listening to you</string>
+    <string name="jatayu_phone_audio_tap">Tap to open Jatayu.</string>
+
     <!-- Out of time, when the guard may not cover the app. -->
     <string name="jatayu_phone_blocked_channel">Out of time</string>
     <string name="jatayu_phone_blocked_channel_about">When an app is out of time and Jatayu is not allowed to display over other apps, it says so here instead.</string>

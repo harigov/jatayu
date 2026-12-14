@@ -319,10 +319,9 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--sp-1) var(--sp-2);
-    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
-    border: none;
-    border-left: 2px solid color-mix(in oklab, var(--ghost-color) 60%, transparent);
-    border-radius: 0;
+    padding: var(--sp-1) var(--sp-2);
+    border: 1px dashed color-mix(in oklab, var(--ghost-color) 60%, transparent);
+    border-radius: var(--radius-sm);
     background: none;
   }
   :global([data-phone]) .ghost:not(.compact) .body {

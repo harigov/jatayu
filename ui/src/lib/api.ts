@@ -3798,7 +3798,9 @@ export function listenAudioUrl(source: ListenSource, from: number, stream: strin
       ? ['story', source.storyId]
       : source.type === 'mailThread'
         ? ['mailThread', source.threadId]
-        : ['brief', source.runId]
+        : source.type === 'mailMessage'
+          ? ['mailMessage', source.messageId]
+          : ['brief', source.runId]
   const q = new URLSearchParams({ type, id, from: String(from), stream })
   return `${webMediaBase()}/v1/listen/audio?${q}`
 }

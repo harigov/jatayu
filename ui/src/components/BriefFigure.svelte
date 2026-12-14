@@ -918,14 +918,15 @@
   }
 
   /* What was left open last time, in the person's card: the one thing worth
-     having in mind going in. Set off by a rule rather than quotation marks,
-     since it is our note and not their words. */
+     having in mind going in. Set off on a sunken ground rather than in
+     quotation marks, since it is our note and not their words. */
   .excerpt {
     display: -webkit-box;
     overflow: hidden;
     margin: var(--sp-1) 0 0;
-    padding-left: var(--sp-3);
-    border-left: 2px solid var(--border-strong);
+    padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
     color: var(--fg-muted);
     font-family: var(--font-read);
     font-size: var(--text-base);

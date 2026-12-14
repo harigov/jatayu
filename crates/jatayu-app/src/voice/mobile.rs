@@ -1,24 +1,30 @@
-//! Talking to the assistant on a phone: its microphone and speaker, with
-//! nothing else to share them with.
+//! Talking to the assistant on a phone: its microphone and speaker, which
+//! only reading aloud and dictating share.
 
-use jatayu_service::error::CommandResult;
+use std::sync::Mutex;
+
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::speech::owner::Strictness;
 use tauri::AppHandle;
 
-use super::claim;
+use super::{VoiceHandle, claim};
 use crate::audio::AudioError;
 use crate::audio::engine::{AudioEngine, EngineOptions, EngineSink};
+use crate::dictation::DictationHandle;
 use crate::remote::Session;
 use crate::state::AppState;
 
-/// All a phone checks is that no other conversation holds the slot: it has no
-/// recording or dictation to hold the microphone.
+/// Take the right to start a conversation, or say why it cannot be had: a
+/// dictation holds the microphone. A phone has no recording to hold it too.
 pub(super) fn claim_microphone(state: &AppState) -> CommandResult<()> {
-    claim(state.voice())
+    reserve(state.voice(), state.dictation())
 }
 
-/// A phone reads nothing aloud of its own.
-pub(super) fn stop_listening(_state: &AppState) {}
+/// The speaker is this conversation's now, and its microphone would otherwise
+/// hear whatever was being read.
+pub(super) fn stop_listening(state: &AppState) {
+    crate::listen::stop_listening(state);
+}
 
 /// A phone has no setting for the owner's voice: that is this computer's.
 pub(super) fn voice_check() -> Option<Strictness> {
@@ -37,3 +43,40 @@ pub(super) async fn start_engine(
 
 /// Nothing waits for it on a phone.
 pub(super) fn screen_shared(_app: &AppHandle) {}
+
+/// Claim the one voice slot, or say why it cannot be had.
+fn reserve(
+    voice: &Mutex<Option<VoiceHandle>>,
+    dictation: &Mutex<Option<DictationHandle>>,
+) -> CommandResult<()> {
+    if dictation.lock().unwrap().is_some() {
+        return Err(CommandError::new(
+            codes::BUSY,
+            "You are dictating, and it has the microphone. Finish dictating to talk to the assistant.",
+        ));
+    }
+    claim(voice)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dictating_keeps_voice_out() {
+        let voice = Mutex::new(None);
+        let dictation =
+            Mutex::new(Some(DictationHandle::Starting(crate::dictation::Held::default())));
+        let refused = reserve(&voice, &dictation).expect_err("one microphone, one user");
+        assert_eq!(refused.code, codes::BUSY);
+        assert!(refused.message.contains("dictating"));
+        assert!(voice.lock().unwrap().is_none(), "nothing was reserved");
+    }
+
+    #[test]
+    fn nothing_else_keeps_voice_out() {
+        let voice = Mutex::new(None);
+        reserve(&voice, &Mutex::new(None)).expect("a phone has no recording to refuse it");
+        assert!(voice.lock().unwrap().is_some());
+    }
+}

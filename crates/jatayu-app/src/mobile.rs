@@ -15,11 +15,12 @@
 //! collectors, recording a meeting. The interface is told
 //! (`Bootstrap::mobile`) and leaves them alone.
 //!
-//! What it does have of the desktop's: talking to the assistant. The voice
-//! transport (`voice`, `audio`) is the desktop's own, on this phone's
-//! microphone and speaker, with the session at the other end of the
-//! connection -- and, when the person chooses it here, with the phone's own
-//! recogniser and voice (`device_speech`).
+//! What it does have of the desktop's: talking to the assistant, reading
+//! aloud and dictating. Their transports (`voice`, `listen`, `dictation`,
+//! `audio`) are the desktop's own, on this phone's microphone and speaker,
+//! with the session at the other end of the connection -- and, when the
+//! person chooses it here, with the phone's own recogniser and voice
+//! (`device_speech`).
 //!
 //! And what only a phone has: its own app usage sent to Screen time, Screen
 //! time's limits enforced on it, and its health data sent to Health -- the
@@ -46,7 +47,10 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use crate::state::AppState;
-use crate::{applock, commands, device_speech, events, navigation, notice, phone, protocol, voice};
+use crate::{
+    applock, audio, commands, device_speech, dictation, events, listen, navigation, notice, phone,
+    protocol, voice,
+};
 
 /// The one window's label: the desktop's main window's, so the interface and
 /// `capabilities/` need not tell them apart.
@@ -96,6 +100,9 @@ pub fn run() {
             // choice, and the recogniser and voices it came with. See
             // `device_speech`.
             device_speech::install(app.handle());
+            // What keeps a conversation, a reading and a dictation going with
+            // the phone locked, on Android. See `audio::platform`.
+            audio::platform::install(app.handle());
             // The phone's own half: its settings, and the sync that sends
             // what it saw to the computer and hands the guard its limits --
             // the first shortly, then every ten minutes. See `phone`.
@@ -145,6 +152,18 @@ pub fn run() {
             voice::voice_stop,
             voice::voice_set_muted,
             voice::voice_set_screen,
+            // Reading mail and articles aloud, and dictating: the same
+            // transports as the desktop's, on this phone's speaker and
+            // microphone. See `listen`, `dictation`.
+            listen::listen_start,
+            listen::listen_pause,
+            listen::listen_resume,
+            listen::listen_skip,
+            listen::listen_speed,
+            listen::listen_stop,
+            dictation::dictation_start,
+            dictation::dictation_stop,
+            dictation::dictation_cancel,
             // What this phone hears and speaks with. See `device_speech`.
             device_speech::device_speech,
             device_speech::set_device_speech,

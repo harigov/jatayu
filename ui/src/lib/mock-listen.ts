@@ -21,6 +21,13 @@ const BRIEFING = [
   'Nothing else in the thread needs an answer.',
 ]
 
+/** What one message says, read as it was written. */
+const MESSAGE = [
+  'Hi, can we move lunch to Thursday?',
+  'Half past twelve at the place by the station works for me.',
+  'Could you bring the draft agenda? Thanks, Petra.',
+]
+
 /** What an article says, as it would be made fit to hear. */
 const ARTICLE = [
   'The city council voted on Tuesday to expand the bike network.',
@@ -76,6 +83,7 @@ export function mockListenSpeed(): number | null {
 
 function sentencesFor(source: ListenSource): string[] {
   if (source.type === 'brief') return DAILY_BRIEF
+  if (source.type === 'mailMessage') return MESSAGE
   return source.type === 'mailThread' ? BRIEFING : ARTICLE
 }
 

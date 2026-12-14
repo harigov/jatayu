@@ -58,6 +58,8 @@ pub struct PushKeys {
     pub auth: String,
 }
 
+/// Android is never asked for them: see [`Phone::push_keys`].
+#[cfg(any(not(target_os = "android"), test))]
 #[derive(Deserialize)]
 struct MaybeKeys {
     keys: Option<PushKeys>,

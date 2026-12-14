@@ -116,6 +116,23 @@ const action = async ({ page, settle }, name) => {
   await press(page.getByRole('menuitem', { name: new RegExp(`^${name}`) }))
 }
 
+/**
+ * Answer the open thread: the toolbar's button beside a pointer, and on a
+ * phone the reply bar at the foot of the thread -- its main button when that
+ * says `name`, else the mode menu's row for it.
+ */
+const answerWith = async ({ page, settle }, name) => {
+  if (globalThis.PHONE_CHECK_DESKTOP) return press(named(page, name))
+  const go = page.locator('.bar .go')
+  if (name !== 'Forward' && (await go.innerText()).trim() === name) return press(go)
+  await press(page.locator('.bar .pill .mode'))
+  await settle(200)
+  await menuRow(page, name)
+}
+
+/** Whether this run is the desktop's, which has no reply bar to look at. */
+const desktopRun = () => globalThis.PHONE_CHECK_DESKTOP === true
+
 /** A chip of the thread's attachments, by what it is called. */
 const chip = (page, label) => page.locator(`button[title^="Look at ${label}"]`).first()
 
@@ -187,6 +204,107 @@ const scenarios = [
     },
   },
 
+  // ── The reply bar, listening and voice (a phone only) ──────────────
+  {
+    name: 'thread-bar',
+    // The bar at the foot of an open thread.
+    run: openThread,
+  },
+  {
+    name: 'thread-bar-top',
+    // A long conversation scrolled to its top: the bar has not moved.
+    run: async (ctx) => {
+      const { page, settle } = ctx
+      await press(page.locator('button[data-thread]').filter({ hasText: /\b3\b/ }).first())
+      await settle(600)
+      await page.locator('.main .scroll').evaluate((el) => (el.scrollTop = 0))
+      await settle(300)
+    },
+  },
+  {
+    name: 'thread-bar-menu',
+    // How to answer: Reply, Reply all, Forward.
+    run: async (ctx) => {
+      await openThread(ctx)
+      if (desktopRun()) return
+      await press(ctx.page.locator('.bar .pill .mode'))
+      await ctx.settle(300)
+    },
+  },
+  {
+    name: 'thread-bar-listen',
+    // The round button: the thread's summary read aloud, the player in the top bar.
+    run: async (ctx) => {
+      await openThread(ctx)
+      if (desktopRun()) return
+      await press(ctx.page.locator('.bar .round'))
+      await ctx.settle(900)
+    },
+  },
+  {
+    name: 'thread-message-listen',
+    // One message read as it was written, from its own button.
+    run: async (ctx) => {
+      await openThread(ctx)
+      await press(
+        ctx.page
+          .locator(
+            desktopRun()
+              ? '.answer button[aria-label="Listen to this message"]'
+              : 'button.listen-msg',
+          )
+          .first(),
+      )
+      await ctx.settle(900)
+    },
+  },
+  {
+    name: 'thread-listen-more',
+    // The player's menu on a phone: skip, speed, sleep timer.
+    run: async (ctx) => {
+      await openThread(ctx)
+      if (desktopRun()) return
+      await press(ctx.page.locator('button.listen-msg').first())
+      await ctx.settle(700)
+      await press(ctx.page.locator('.player .phone-more'))
+      await ctx.settle(300)
+    },
+  },
+  {
+    name: 'reply-voice-listening',
+    // The bar turned into what is being heard, with words.
+    run: async (ctx) => {
+      await openThread(ctx)
+      if (desktopRun()) return
+      await press(ctx.page.locator('.bar .mic'))
+      await ctx.settle(1400)
+    },
+  },
+  {
+    name: 'reply-voice-written',
+    // Write reply: the reply opens with the words written into it.
+    run: async (ctx) => {
+      await openThread(ctx)
+      if (desktopRun()) return
+      await press(ctx.page.locator('.bar .mic'))
+      await ctx.settle(1600)
+      await press(ctx.page.getByRole('button', { name: 'Write the reply from what you said' }))
+      await ctx.settle(1800)
+    },
+  },
+  {
+    name: 'reply-voice-cancelled',
+    // Cancel: back to the bar.
+    run: async (ctx) => {
+      await openThread(ctx)
+      if (desktopRun()) return
+      await press(ctx.page.locator('.bar .mic'))
+      await ctx.settle(600)
+      await press(ctx.page.locator('.bar .cancel'))
+      await ctx.settle(300)
+    },
+  },
+
   // ── Writing ──────────────────────────────────────────────────────
   {
     name: 'compose',
@@ -218,7 +336,7 @@ const scenarios = [
     name: 'reply',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Reply'))
+      await answerWith(ctx, 'Reply')
       await ctx.settle(700)
     },
   },
@@ -227,7 +345,7 @@ const scenarios = [
     // The addresses and subject, folded behind the first line of a reply.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Reply all'))
+      await answerWith(ctx, 'Reply all')
       await ctx.settle(700)
       await barAction(ctx.page, 'fields', 'Show the address fields', () =>
         press(ctx.page.locator('button.draft-to').first()),
@@ -240,7 +358,7 @@ const scenarios = [
     // Back puts the reply away -- kept as a draft -- and shows the thread.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Reply'))
+      await answerWith(ctx, 'Reply')
       await ctx.settle(700)
       await back(ctx.page)
       await ctx.settle(700)
@@ -251,7 +369,7 @@ const scenarios = [
     // Words in a reply, the keyboard's room left to them.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Reply'))
+      await answerWith(ctx, 'Reply')
       await ctx.settle(700)
       await ctx.page.locator('.ed-content').first().click()
       await ctx.page.keyboard.type('Thanks, that works for me. I will look at it this afternoon.')
@@ -263,7 +381,7 @@ const scenarios = [
     // A reply put away with words in it comes back as a draft in its thread.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Reply'))
+      await answerWith(ctx, 'Reply')
       await ctx.settle(700)
       await ctx.page.locator('.ed-content').first().click()
       await ctx.page.keyboard.type('Thanks, that works for me.')
@@ -283,7 +401,7 @@ const scenarios = [
     name: 'forward',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Forward'))
+      await answerWith(ctx, 'Forward')
       await ctx.settle(700)
     },
   },

@@ -17,6 +17,7 @@
   import { agent } from '../lib/agent.svelte'
   import { listening, LISTEN_SPEEDS } from '../lib/listen.svelte'
   import { menu } from '../lib/menu.svelte'
+  import { SEP, type MenuItem } from '../lib/menu'
   import { sleep } from '../lib/sleep.svelte'
   import { voice } from '../lib/voice.svelte'
   import Icon from './Icon.svelte'
@@ -40,6 +41,39 @@
 
   const hint = $derived(preparing ? 'Preparing…' : listening.state === 'paused' ? 'Paused' : '')
 
+  /**
+   * What a phone's bar has no room to draw as buttons: a sentence back or
+   * forward, the speed, the sleep timer and asking about it. The pill there
+   * is play or pause, this, and stop.
+   */
+  function moreMenu(e: MouseEvent) {
+    if (menu.at) {
+      menu.close()
+      return
+    }
+    const items: MenuItem[] = [
+      { label: 'Back a sentence', disabled: preparing, run: () => listening.back() },
+      { label: 'Forward a sentence', disabled: preparing, run: () => listening.forward() },
+      SEP,
+      { kind: 'heading', label: 'Speed' },
+      ...LISTEN_SPEEDS.map((speed) => ({
+        label: speedLabel(speed),
+        checked: listening.speed === speed,
+        run: () => listening.setSpeed(speed),
+      })),
+      SEP,
+      ...sleep.menu(true),
+    ]
+    if (voice.available && agent.supported && !voice.active) {
+      items.push(SEP, {
+        label: 'Ask about this',
+        icon: 'mic',
+        run: () => void voice.askAboutPlaying(),
+      })
+    }
+    menu.show(e, items)
+  }
+
   /** The sleep timer, as the player's panel offers it. */
   function sleepMenu(e: MouseEvent) {
     if (menu.at) {
@@ -61,6 +95,8 @@
       </svg>
     </span>
     <span class="title" title={listening.title}>{listening.title || 'Reading aloud'}</span>
+    <!-- The title is not drawn on a phone, so say what is being read. -->
+    <span class="sr-only" role="status">Reading aloud: {listening.title}</span>
     {#if hint}<span class="hint">{hint}</span>{/if}
     {#if listening.error}
       <!-- What the session said along the way -- an article read as written,
@@ -148,6 +184,16 @@
       </button>
     {/if}
     <button
+      class="ctl phone-more"
+      data-menu-trigger
+      aria-haspopup="menu"
+      title="Skip, speed and more"
+      aria-label="Skip, speed, sleep timer and more"
+      onclick={moreMenu}
+    >
+      <Icon name="more" size={16} weight={1.6} />
+    </button>
+    <button
       class="ctl stop"
       title="Stop reading"
       aria-label="Stop reading"
@@ -172,6 +218,7 @@
 
 <style>
   .player {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 2px;
@@ -300,18 +347,33 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* The top bar is the search field's: reading aloud is play and pause and a
-     way to stop, there. (A phone is a remote client and cannot read aloud on
-     its own; this is only so that what a computer's voice reads is not a
-     pill that crowds the field out.) */
+  /* The pill is play or pause, a button for everything else, and stop: three
+     buttons, so a thread's own bar still has its room. The rest -- skip,
+     speed, the sleep timer -- is the middle one's menu. */
   :global([data-phone]) .player {
     height: 40px;
     margin-right: 0;
     padding: 0;
     background: none;
   }
-  :global([data-phone]) .player:not(.trouble) > :not(.ctl.main):not(.stop) {
+  :global([data-phone])
+    .player:not(.trouble)
+    > :not(.ctl.main):not(.stop):not(.phone-more):not(.sr-only) {
     display: none;
+  }
+  .phone-more {
+    display: none;
+  }
+  :global([data-phone]) .phone-more {
+    display: grid;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   :global([data-phone]) .ctl {
     width: 40px;

@@ -1283,9 +1283,8 @@
     gap: var(--sp-2);
     padding: var(--sp-2);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--c);
-    background: var(--bg-raised);
+    border: 1px solid color-mix(in oklab, var(--c) 35%, var(--border));
+    background: color-mix(in oklab, var(--c) 6%, var(--bg-raised));
     cursor: grab;
     min-width: 0;
     transition:
@@ -1294,8 +1293,7 @@
   }
   .todo:hover {
     box-shadow: var(--shadow-sm);
-    border-color: var(--border-strong);
-    border-left-color: var(--c);
+    border-color: color-mix(in oklab, var(--c) 60%, var(--border-strong));
   }
   .todo:active {
     cursor: grabbing;

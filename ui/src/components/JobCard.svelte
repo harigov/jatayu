@@ -514,15 +514,16 @@
     color: var(--danger);
   }
 
-  /* What it has told them. The last one set off by a rule down its side, as
-     a quotation is; the rest folded beneath it. */
+  /* What it has told them. The last one set off on a sunken ground, as a
+     quotation is; the rest folded beneath it. */
   .update,
   .log li {
     display: grid;
     gap: var(--sp-1);
     min-width: 0;
-    padding-left: var(--sp-3);
-    border-left: 2px solid var(--border);
+    padding: var(--sp-1) var(--sp-2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
   }
   .when {
     display: flex;

@@ -230,6 +230,41 @@ function takeWarmed(): { mic: AudioContext; speaker: AudioContext } | null {
   return { mic, speaker }
 }
 
+/** What `navigator.audioSession.type` was before it was held, to put back;
+ *  `undefined` while it is not held. */
+let audioTypeBefore: string | undefined
+
+/**
+ * Tell an iPhone this page plays and records for as long as a session lasts,
+ * so a locked screen does not cut the microphone, and the volume and the
+ * speaker are the call's. Before the AudioContexts are made: they take the
+ * type that is in force when they begin. Where `navigator.audioSession` is
+ * not, or when it is held already, nothing.
+ */
+function holdAudioSession(): void {
+  const session = (navigator as { audioSession?: { type: string } }).audioSession
+  if (!session || audioTypeBefore !== undefined) return
+  try {
+    const before = session.type
+    session.type = 'play-and-record'
+    audioTypeBefore = before
+  } catch {
+    // Left as it was: the session runs, and a locked screen may cut it.
+  }
+}
+
+function releaseAudioSession(): void {
+  if (audioTypeBefore === undefined) return
+  const session = (navigator as { audioSession?: { type: string } }).audioSession
+  const before = audioTypeBefore
+  audioTypeBefore = undefined
+  try {
+    if (session) session.type = before
+  } catch {
+    // Not put back; the page's next sound sets what it needs.
+  }
+}
+
 /**
  * Make and start both audio contexts now, inside the tap that leads to a
  * session, for `openBrowserVoice` to take when it is called a few round trips
@@ -243,18 +278,21 @@ export function warmBrowserVoiceAudio(): void {
   if (current || warmed) return
   const Context = audioContextClass()
   if (!Context) return
+  holdAudioSession()
   let mic: AudioContext
   let speaker: AudioContext
   try {
     mic = new Context({ latencyHint: 'interactive' })
     speaker = new Context({ latencyHint: 'interactive' })
   } catch {
+    releaseAudioSession()
     return
   }
   void mic.resume().catch(() => {})
   void speaker.resume().catch(() => {})
   const timer = setTimeout(() => {
     const unused = takeWarmed()
+    if (unused && !current) releaseAudioSession()
     void unused?.mic.close().catch(() => {})
     void unused?.speaker.close().catch(() => {})
   }, WARM_FOR_MS)
@@ -319,6 +357,7 @@ class BrowserVoice {
    * then refused.
    */
   start(url: string): void {
+    holdAudioSession()
     const Context = audioContextClass()
     const warmed = takeWarmed()
     try {
@@ -568,6 +607,11 @@ class BrowserVoice {
    *  stopped, and says why. */
   #microphoneEnded = (): void => {
     if (this.#phase === 'over') return
+    // A track that is merely muted -- the phone took the microphone for a
+    // moment -- is still live and comes back; only one that has ended has
+    // gone. Where the browser calls the event for a track still live, wait.
+    const tracks = this.#stream?.getAudioTracks() ?? []
+    if (tracks.length > 0 && tracks.some((t) => t.readyState === 'live')) return
     if (this.#phase === 'opening') {
       this.#failOpen(new VaultError('microphone', MIC_STOPPED))
       return
@@ -699,6 +743,7 @@ class BrowserVoice {
     document.removeEventListener('visibilitychange', this.#onVisibility)
 
     this.#releaseMicrophone()
+    releaseAudioSession()
     if (this.#speakerNode) {
       this.#speakerNode.port.onmessage = null
       this.#speakerNode.disconnect()

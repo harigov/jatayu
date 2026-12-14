@@ -9,7 +9,8 @@
 //
 // See `docs/plans/listen.md`.
 
-import { api, dictationStart, hasShell, isMock, isWeb, mobileShell } from './api'
+import { api, dictationStart, hasShell, isMock, isWeb } from './api'
+import { microphoneAllowed, microphoneNeedsAsking, MIC_REFUSED } from './mic'
 import { browserCanTalk } from './web-voice'
 import { app, errorMessage, isLocked, quietly } from './state.svelte'
 import type { DictationEnd, DictationEvent, DictationState } from './types'
@@ -47,11 +48,12 @@ class Dictation {
     app.onLock(() => this.#lock())
   }
 
-  /** This window can listen: the desktop app, on a vault of its own or on a
-   *  server (the server hears the microphone through the shell), or a browser
+  /** This window can listen: the app, on a vault of its own or on a
+   *  server (the server hears the microphone through the shell), a phone
+   *  too, or a browser
    *  on web access that can use its microphone here (`web-dictation.ts`). */
   get available(): boolean {
-    return isMock || (hasShell && !mobileShell) || (isWeb && browserCanTalk())
+    return isMock || hasShell || (isWeb && browserCanTalk())
   }
 
   /**
@@ -69,7 +71,7 @@ class Dictation {
     if (!this.available) {
       this.error = isWeb
         ? 'This browser cannot use the microphone here.'
-        : 'Writing by voice needs the desktop app, on this computer.'
+        : 'Writing by voice needs the Jatayu app.'
       return
     }
     const run = ++this.#run
@@ -78,6 +80,14 @@ class Dictation {
     this.owner = owner
     this.text = ''
     this.state = 'listening'
+    // On Android the microphone is asked for first. When it need not be,
+    // nothing is awaited before the start, so a browser's own happens inside
+    // the tap.
+    if (microphoneNeedsAsking() && !(await microphoneAllowed())) {
+      if (run === this.#run) this.#reset(MIC_REFUSED)
+      return
+    }
+    if (run !== this.#run) return
     try {
       await dictationStart((event) => this.#hear(run, event))
     } catch (e) {

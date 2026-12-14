@@ -9,12 +9,20 @@
 /// pads itself for those same edges through `env(safe-area-inset-*)`
 /// (`--safe-*`, see `ui/src/lib/phone.svelte.ts`). Both at once left a band
 /// of nothing under the bar of apps. `.never` leaves the edges to the page.
+///
+/// And let a person put the keyboard away. `disableInputAccessoryView` in
+/// `tauri.conf.json` takes off the bar above the keyboard (the form arrows
+/// and Done), which is where Done was; tapping outside a field blurs it
+/// (`ui/src/lib/keyboard-away.ts`), and here dragging the page down closes it
+/// as it follows the finger (`keyboardDismissMode` interactive).
 pub fn window_built(window: &tauri::WebviewWindow) {
     use objc2::msg_send;
     use objc2::runtime::AnyObject;
 
     /// `UIScrollViewContentInsetAdjustmentNever`.
     const NEVER: isize = 2;
+    /// `UIScrollViewKeyboardDismissModeInteractive`.
+    const DISMISS_INTERACTIVELY: isize = 2;
 
     let set = window.with_webview(|webview| {
         let wk = webview.inner().cast::<AnyObject>();
@@ -28,6 +36,7 @@ pub fn window_built(window: &tauri::WebviewWindow) {
             let scroll: *mut AnyObject = msg_send![wk, scrollView];
             if !scroll.is_null() {
                 let _: () = msg_send![scroll, setContentInsetAdjustmentBehavior: NEVER];
+                let _: () = msg_send![scroll, setKeyboardDismissMode: DISMISS_INTERACTIVELY];
             }
         }
     });

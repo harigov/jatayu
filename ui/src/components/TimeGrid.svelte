@@ -1093,7 +1093,7 @@
     text-overflow: ellipsis;
     background: color-mix(in oklab, var(--c) 15%, transparent);
     color: color-mix(in oklab, var(--c) 72%, var(--fg));
-    border-left: 2px solid var(--c);
+    border: 1px solid color-mix(in oklab, var(--c) 40%, transparent);
   }
   .chip:hover {
     background: color-mix(in oklab, var(--c) 24%, transparent);
@@ -1102,8 +1102,7 @@
      filled, so it does not read as time that has been set aside. */
   .chip.task {
     background: none;
-    border: 1px solid color-mix(in oklab, var(--c) 40%, transparent);
-    border-left-width: 2px;
+    border: 1px dashed color-mix(in oklab, var(--c) 55%, transparent);
   }
   .chip.task:hover {
     background: color-mix(in oklab, var(--c) 12%, transparent);
@@ -1127,7 +1126,7 @@
      and it is edited on the day's entry where the tracker is named. */
   .chip.reading {
     background: none;
-    border-left: 2px solid color-mix(in oklab, var(--c) 55%, transparent);
+    border: 1px solid color-mix(in oklab, var(--c) 35%, transparent);
     cursor: default;
   }
 
@@ -1190,7 +1189,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 2px 5px 2px 7px;
+    padding: 2px 6px;
     border-radius: 5px;
     font-size: var(--text-xs);
     line-height: 1.25;
@@ -1291,11 +1290,11 @@
      record, so it is solid rather than dashed, but it is *your body's*
      record rather than your calendar's -- it was never booked, nothing
      clashes with it, and it must not read as an appointment. Hence the
-     hairline rail and the wash with no fill weight behind it. */
+     light hairline and the wash with no fill weight behind it. */
   .slot.reading {
     background: color-mix(in oklab, var(--c) 11%, var(--bg-raised));
     color: color-mix(in oklab, var(--c) 70%, var(--fg));
-    border-left: 2px solid color-mix(in oklab, var(--c) 70%, transparent);
+    border: 1px solid color-mix(in oklab, var(--c) 35%, transparent);
     cursor: default;
   }
 
@@ -1327,7 +1326,7 @@
   .slot.block {
     background: color-mix(in oklab, var(--c) 22%, var(--bg-raised));
     color: color-mix(in oklab, var(--c) 72%, var(--fg));
-    border-left: 3px solid var(--c);
+    border: 1px solid color-mix(in oklab, var(--c) 75%, transparent);
     cursor: grab;
   }
 
@@ -1336,11 +1335,10 @@
   .slot.event {
     background: color-mix(in oklab, var(--c) 9%, var(--bg-raised));
     color: color-mix(in oklab, var(--c) 66%, var(--fg));
-    border: 1px solid color-mix(in oklab, var(--c) 34%, transparent);
-    border-left: 3px solid var(--c);
+    border: 1px solid color-mix(in oklab, var(--c) 40%, transparent);
   }
   .slot.event.free {
-    border-left-style: dotted;
+    border-style: dotted;
     opacity: 0.8;
   }
   /* One on a calendar this vault can write to, which moves like a block. */
@@ -1366,7 +1364,7 @@
      pulsed repainted the window sixty times a second for as long as a timer
      ran with the calendar open, which can be all day. */
   .slot.live {
-    border-left-style: solid;
+    border-style: solid;
     box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--c) 55%, transparent);
     cursor: default;
   }
@@ -1412,7 +1410,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 2px 5px 2px 7px;
+    padding: 2px 6px;
     border-radius: 5px;
     border: 1.5px dashed var(--c);
     background: color-mix(in oklab, var(--c) 14%, var(--bg-raised));
@@ -1435,7 +1433,6 @@
   .chip.pendingchip {
     background: color-mix(in oklab, var(--c) 10%, transparent);
     border: 1px dashed var(--c);
-    border-left-width: 2px;
     cursor: default;
   }
 

@@ -14,8 +14,8 @@ use std::sync::{Arc, RwLock};
 use crate::remote::Session;
 
 // What only one of the shells holds, picked once. The desktop's is the
-// listeners serving this vault, the close handshake, the recording, reading
-// aloud and dictation, and the copy of a server's files; a phone's is nothing.
+// listeners serving this vault, the close handshake, the recording, and the
+// copy of a server's files; a phone's is nothing.
 //
 // Each shell's `Shell` is what `AppState` holds in `shell`, and supplies the
 // hooks for a connection coming and going: `attach` when one is made, before
@@ -44,6 +44,10 @@ pub struct AppState {
     sink: RwLock<Option<Arc<dyn EventSink>>>,
     /// A conversation being talked, for as long as it lasts. See `voice`.
     voice: Mutex<Option<crate::voice::VoiceHandle>>,
+    /// Something being read aloud, for as long as it lasts. See `listen`.
+    listen: Mutex<Option<crate::listen::ListenHandle>>,
+    /// Someone dictating, for as long as it lasts. See `dictation`.
+    dictation: Mutex<Option<crate::dictation::DictationHandle>>,
     /// What only this shell holds. See `shell`.
     shell: shell::Shell,
 }
@@ -62,12 +66,22 @@ impl AppState {
             service,
             sink: RwLock::new(None),
             voice: Mutex::new(None),
+            listen: Mutex::new(None),
+            dictation: Mutex::new(None),
             shell: Default::default(),
         }
     }
 
     pub fn voice(&self) -> &Mutex<Option<crate::voice::VoiceHandle>> {
         &self.voice
+    }
+
+    pub fn listen(&self) -> &Mutex<Option<crate::listen::ListenHandle>> {
+        &self.listen
+    }
+
+    pub fn dictation(&self) -> &Mutex<Option<crate::dictation::DictationHandle>> {
+        &self.dictation
     }
 
     pub fn service(&self) -> Arc<Service> {

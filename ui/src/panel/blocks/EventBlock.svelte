@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A calendar event drawn as one: a tile in the calendar's colour with its
-  // edge marked like an event on the calendar's grid, the day as a chip and
+  // A calendar event drawn as one: a tile tinted in the calendar's colour with
+  // a hairline of it, the day as a chip and
   // the time beside it, where it is and which service its call is on, and a
   // row of the faces of who is coming, each with their answer -- then, in a
   // line, how the answers add up and, for an invitation, the person's own.
@@ -70,19 +70,6 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding-left: 15px;
-  }
-
-  /* The edge an event has on the calendar's own grid. */
-  .event::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 10px;
-    bottom: 10px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
-    background: var(--tile);
   }
 
   .title {

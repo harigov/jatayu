@@ -1630,6 +1630,7 @@ export const player = new Player()
 function sameSource(a: ListenSource, b: ListenSource): boolean {
   if (a.type === 'story') return b.type === 'story' && a.storyId === b.storyId
   if (a.type === 'mailThread') return b.type === 'mailThread' && a.threadId === b.threadId
+  if (a.type === 'mailMessage') return b.type === 'mailMessage' && a.messageId === b.messageId
   return b.type === 'brief' && a.runId === b.runId
 }
 
@@ -1640,6 +1641,11 @@ function sameSource(a: ListenSource, b: ListenSource): boolean {
  */
 function readingRef(source: ListenSource): ContentRef {
   if (source.type === 'story') return { type: 'story', id: source.storyId }
-  const id = source.type === 'mailThread' ? source.threadId : source.runId
+  const id =
+    source.type === 'mailThread'
+      ? source.threadId
+      : source.type === 'mailMessage'
+        ? source.messageId
+        : source.runId
   return { type: 'story', id: `reading-${id}` }
 }

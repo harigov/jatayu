@@ -351,12 +351,14 @@
     color: var(--fg-faint);
   }
 
-  /* The kinds of thing are told apart by the bar's weight, as on the grid:
+  /* The kinds of thing are told apart by the dot's weight, as on the grid:
      solid for your own time, a tint for a calendar's, a ring for a task. */
   .bar {
     flex: none;
-    width: 4px;
-    border-radius: 2px;
+    align-self: center;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
     background: var(--c);
   }
   .event .bar {
@@ -375,7 +377,7 @@
   .ghost .bar {
     background: none;
     box-shadow: none;
-    border-left: 3px dashed var(--c);
+    border: 1.5px dashed var(--c);
   }
 
   .what {

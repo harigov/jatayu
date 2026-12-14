@@ -20,7 +20,7 @@
   import { todo } from './lib/todo.svelte'
   import { calendar } from './lib/calendar.svelte'
   import { library } from './lib/library.svelte'
-  import './lib/mail.svelte'
+  import { mail } from './lib/mail.svelte'
   import { feed } from './lib/feed.svelte'
   import './lib/player.svelte'
   import './lib/upnext.svelte'
@@ -351,12 +351,20 @@
   // Assistant app, the button a conversation about what is on screen here,
   // and that is the one way to ask about it. Scrolling lists leave room for
   // it at their end (`--fab-clear`).
+  //
+  // Not over a phone's open mail thread: the reply bar is at its foot, with
+  // its microphone where the button would stand, and the thread's own menu
+  // has "Ask the assistant" instead (`MailView.svelte`).
+  const overReplyBar = $derived(
+    phone.on && app.section === 'mail' && mail.openThread !== null && !mail.composing,
+  )
   const fabShown = $derived(
     !pinned &&
       app.screen === 'main' &&
       agent.supported &&
       !agent.open &&
       app.section !== 'assistant' &&
+      !overReplyBar &&
       panels.settings === null,
   )
   $effect(() => {

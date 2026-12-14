@@ -56,6 +56,7 @@
   import { menu } from '../lib/menu.svelte'
   import type { MenuItem } from '../lib/menu'
   import { notify } from '../lib/notify.svelte'
+  import { listening } from '../lib/listen.svelte'
   import { app, handle } from '../lib/state.svelte'
   import { splitQuoted } from '../lib/mailwrite'
   import type {
@@ -392,10 +393,38 @@
    *  are a menu of their own rather than a row of icons beside the date. */
   function answerMenu(message: MailMessageDetail): MenuItem[] {
     return [
+      ...(listening.available
+        ? [
+            {
+              label: reading(message) ? 'Stop reading aloud' : 'Listen to this message',
+              icon: reading(message) ? ('stop' as const) : ('play' as const),
+              run: () => toggleListen(message),
+            },
+          ]
+        : []),
       { label: 'Reply', icon: 'reply', run: () => void mail.reply(message.id, false) },
       { label: 'Reply all', icon: 'reply-all', run: () => void mail.reply(message.id, true) },
       { label: 'Forward', icon: 'forward', run: () => void mail.forward(message.id) },
     ]
+  }
+
+  /** Whether this very message is being read aloud now. */
+  function reading(message: MailMessageDetail): boolean {
+    return listening.isReading({ type: 'mailMessage', messageId: message.id })
+  }
+
+  /**
+   * Read one message as it was written, or stop doing so. It needs only a
+   * place to play, not the AI switch: nothing is summarised, so no mail goes
+   * to a model that was not already sent there.
+   */
+  function toggleListen(message: MailMessageDetail) {
+    if (reading(message)) listening.stop()
+    else
+      void listening.start(
+        { type: 'mailMessage', messageId: message.id },
+        message.subject || '(no subject)',
+      )
   }
 
   async function showOnce(message: MailMessageDetail) {
@@ -552,6 +581,18 @@
                newest, and a reply to something said further up is written
                to that, quoting it. -->
           <div class="answer desktop-only" role="group" aria-label="Answer this message">
+            {#if listening.available}
+              {@const now = reading(message)}
+              <button
+                class="act"
+                class:on={now}
+                title={now ? 'Stop reading aloud' : 'Listen to this message'}
+                aria-label={now ? 'Stop reading aloud' : 'Listen to this message'}
+                onclick={() => toggleListen(message)}
+              >
+                <Icon name={now ? 'stop' : 'play'} size={15} />
+              </button>
+            {/if}
             <button
               class="act"
               title="Reply to this message"
@@ -577,6 +618,18 @@
               <Icon name="forward" size={15} />
             </button>
           </div>
+          {#if listening.available}
+            {@const now = reading(message)}
+            <button
+              class="act listen-msg phone-only"
+              class:on={now}
+              aria-label={now ? 'Stop reading aloud' : 'Listen to this message'}
+              aria-pressed={now}
+              onclick={() => toggleListen(message)}
+            >
+              <Icon name={now ? 'stop' : 'play'} size={18} />
+            </button>
+          {/if}
           <button
             class="act answer-menu phone-only"
             aria-label="Answer this message"
@@ -869,13 +922,21 @@
 
 {#snippet actions(message: MailMessageDetail, quick: boolean)}
   <div class="actions" hidden={mail.composeInline}>
-    <button class="btn btn-outline btn-sm" onclick={() => mail.reply(message.id, false)}>
+    <!-- A phone has these in the bar at the foot of the thread
+         (`MailReplyBar`). -->
+    <button
+      class="btn btn-outline btn-sm desktop-only"
+      onclick={() => mail.reply(message.id, false)}
+    >
       <Icon name="reply" size={14} /> Reply
     </button>
-    <button class="btn btn-outline btn-sm" onclick={() => mail.reply(message.id, true)}>
+    <button
+      class="btn btn-outline btn-sm desktop-only"
+      onclick={() => mail.reply(message.id, true)}
+    >
       <Icon name="reply-all" size={14} /> Reply all
     </button>
-    <button class="btn btn-outline btn-sm" onclick={() => mail.forward(message.id)}>
+    <button class="btn btn-outline btn-sm desktop-only" onclick={() => mail.forward(message.id)}>
       <Icon name="forward" size={14} /> Forward
     </button>
     <!-- Quick replies and "Write with AI…", in the same row as the
@@ -913,8 +974,8 @@
   }
 
   /* Folded messages are lines of text with nothing between them; the one that
-     is open is the only thing drawn as a card, with a bar down its edge to say
-     which one the eye should be on. */
+     is open is the only thing drawn as a card, which says which one the eye
+     should be on. */
   .message.open {
     margin: var(--sp-2) 0;
   }
@@ -981,10 +1042,9 @@
   }
   .message.open .head {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: inset 3px 0 0 var(--journal-accent, var(--accent));
   }
   .message.open .toggle {
-    padding: 13px var(--sp-1) 8px calc(var(--sp-4) + 3px);
+    padding: 13px var(--sp-1) 8px var(--sp-4);
     border-radius: inherit;
   }
   .message.open .from {
@@ -1045,6 +1105,10 @@
     background: var(--bg-hover);
     color: var(--fg);
   }
+  /* The one being read aloud now. */
+  .act.on {
+    color: var(--journal-accent, var(--accent));
+  }
 
   /* Out of the way until someone wants the full addresses. */
   .more {
@@ -1068,9 +1132,8 @@
   }
 
   .message.open .body {
-    padding: 2px var(--sp-4) var(--sp-4) calc(var(--sp-4) + 3px);
+    padding: 2px var(--sp-4) var(--sp-4);
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-    box-shadow: inset 3px 0 0 var(--journal-accent, var(--accent));
   }
 
   .details {
@@ -1366,7 +1429,7 @@
       'to to to';
     gap: 0 var(--sp-2);
     align-items: baseline;
-    padding: 12px 0 6px calc(var(--sp-3) + 3px);
+    padding: 12px 0 6px var(--sp-3);
   }
   :global([data-phone]) .message.open .from {
     grid-area: from;
@@ -1398,7 +1461,7 @@
     margin: 2px var(--sp-1) 0 0;
   }
   :global([data-phone]) .message.open .body {
-    padding: 2px var(--sp-3) var(--sp-3) calc(var(--sp-3) + 3px);
+    padding: 2px var(--sp-3) var(--sp-3);
   }
   :global([data-phone]) .chips {
     gap: var(--sp-2);

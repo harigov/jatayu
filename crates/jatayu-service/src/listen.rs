@@ -2,9 +2,10 @@
 //!
 //! [`crate::speech::listen`] is the reading -- text into audio, in order,
 //! with the controls a player needs. This is what decides the text: a spoken
-//! briefing of an email thread ([`crate::mail::ai::listen_pieces`]), or an
-//! article made fit to hear ([`crate::news::listen::open`]): read as it is,
-//! with the model asked only for what cannot be.
+//! briefing of an email thread ([`crate::mail::ai::listen_pieces`]), or one
+//! email, or an article, made fit to hear
+//! ([`crate::news::listen::open_message`], [`crate::news::listen::open`]):
+//! read as it is, with the model asked only for what cannot be.
 //!
 //! See `docs/plans/listen.md`.
 
@@ -22,6 +23,10 @@ use std::sync::Arc;
 pub enum ListenSource {
     /// A spoken briefing of a mail thread, written by the model.
     MailThread { thread_id: ThreadId },
+    /// One mail message read in full, as it was written: its prose as it is,
+    /// and only what cannot be said as written put into words by the model --
+    /// when the account's mail AI allows it, and read as written when not.
+    MailMessage { message_id: MailMessageId },
     /// An article from the Feed: its prose read as written, and only what
     /// cannot be said as written -- a table, code, a formula -- put into
     /// words by the model. (An `asWritten` sent by an older client is
@@ -110,6 +115,10 @@ impl Service {
             ListenSource::MailThread { thread_id } => {
                 let (title, pieces) = crate::mail::ai::listen_pieces(self, thread_id).await?;
                 (title, pieces, None)
+            }
+            ListenSource::MailMessage { message_id } => {
+                let opened = crate::news::listen::open_message(self, message_id).await?;
+                (opened.title, opened.pieces, opened.notice)
             }
             ListenSource::Story { story_id } => {
                 let opened = crate::news::listen::open(self, story_id).await?;

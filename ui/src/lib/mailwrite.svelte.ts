@@ -12,8 +12,17 @@
 // keyed want for something that is only ever asked of "whichever compose
 // sheet opens next".
 
+/** How long a spoken reply waits for the sheet that is to write it. A reply
+ *  opens in well under a second; one that has not come by now is not coming,
+ *  and what was said must not turn up in some later, unrelated message. */
+export const WRITE_WAITS_MS = 15_000
+
 class MailWriteState {
   openPromptOnNextCompose = $state(false)
+
+  /** What was said for a reply by voice, to be written into the reply to
+   *  `inReplyTo` the moment its sheet is ready. */
+  #write: { text: string; inReplyTo: string; at: number } | null = null
 
   /** How many suggested replies the open thread is offering right now, and
    *  how to take one -- set by `MailQuickReplies` while it shows them, so
@@ -43,6 +52,43 @@ class MailWriteState {
     const want = this.openPromptOnNextCompose
     this.openPromptOnNextCompose = false
     return want
+  }
+
+  /**
+   * Ask the sheet that opens next -- for the reply to message `inReplyTo`,
+   * and no other -- to write a reply from `text`, which was spoken. A
+   * one-shot, like the flag above, and for the same reason: there is no draft
+   * yet to hang the want on. It is keyed on the message being answered and
+   * has a lifetime, so it can neither land in another thread's reply nor wait
+   * about for a later compose.
+   */
+  writeOnNextCompose(text: string, inReplyTo: string, now = Date.now()): void {
+    this.#write = { text, inReplyTo, at: now }
+  }
+
+  /** Read once, by `MailCompose` on mount: what to write, if this is the sheet
+   *  it was asked of. Any other sheet leaves it where it is (the bar clears it
+   *  when its own reply has opened or failed). */
+  takeWriteOnNextCompose(inReplyTo: string | null | undefined, now = Date.now()): string | null {
+    const want = this.#write
+    if (!want) return null
+    if (now - want.at > WRITE_WAITS_MS) {
+      this.#write = null
+      return null
+    }
+    if (want.inReplyTo !== inReplyTo) return null
+    this.#write = null
+    return want.text
+  }
+
+  /** Whether a spoken reply is still waiting for its sheet. */
+  get writeWaiting(): boolean {
+    return this.#write !== null
+  }
+
+  /** Forget it: the reply did not open, or the person went elsewhere. */
+  dropWriteOnNextCompose(): void {
+    this.#write = null
   }
 }
 

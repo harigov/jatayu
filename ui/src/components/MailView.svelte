@@ -8,6 +8,7 @@
   import { userAgentMac } from '../lib/platform'
   import { keysLabel } from '../lib/keys'
   import { accounts } from '../lib/accounts.svelte'
+  import { agent } from '../lib/agent.svelte'
   import { accountColor } from '../lib/avatar'
   import {
     CATEGORY_TABS,
@@ -92,6 +93,7 @@
   import MailLabelPicker from './MailLabelPicker.svelte'
   import MailScheduled from './MailScheduled.svelte'
   import MailOutbox from './MailOutbox.svelte'
+  import MailReplyBar from './MailReplyBar.svelte'
   import MailSnoozePicker from './MailSnoozePicker.svelte'
   import MailThread from './MailThread.svelte'
   import MailThreadDrafts from './MailThreadDrafts.svelte'
@@ -1173,6 +1175,15 @@
     const priority = open.thread.category === 'priority'
     const offer = mail.openOffer
     return tidyMenu([
+      // The round assistant button's place is the reply bar's here: see
+      // `overReplyBar` in `App.svelte`.
+      phone.on &&
+        agent.supported && {
+          label: 'Ask the assistant',
+          icon: 'sparkle',
+          run: () => void agent.toggle(),
+        },
+      SEP,
       newest && {
         label: 'Reply all',
         icon: 'reply-all',
@@ -1200,7 +1211,7 @@
       ...bridgeItems(open, newest),
       SEP,
       canListen && {
-        label: listeningToOpen ? 'Stop reading aloud' : 'Listen',
+        label: listeningToOpen ? 'Stop reading aloud' : 'Listen to a summary of this thread',
         icon: listeningToOpen ? 'stop' : 'play',
         run: toggleListen,
       },
@@ -1322,12 +1333,7 @@
         // Until the thread has come, only the way back.
         actions: open
           ? [
-              !!newest && {
-                id: 'reply',
-                label: 'Reply',
-                icon: 'reply',
-                run: () => void mail.reply(newest.id, false),
-              },
+              // Reply is the bar at the foot of the thread (`MailReplyBar`).
               {
                 id: 'archive',
                 label: 'Archive',
@@ -2207,7 +2213,7 @@
                   class="summarize"
                   title={listeningToOpen
                     ? 'Stop reading it aloud'
-                    : 'Listen to a briefing of this thread'}
+                    : 'Listen to a summary of this thread'}
                   onclick={toggleListen}
                 >
                   <Icon name={listeningToOpen ? 'stop' : 'play'} size={14} />
@@ -2285,6 +2291,20 @@
             {/key}
           {/if}
         </div>
+        {#if phone.on && newest && !mail.composing}
+          <!-- Outside the scroll, so it is there however long the thread is.
+               Keyed on the thread, so words being dictated for one thread are
+               gone with it. -->
+          {#key open.thread.id}
+            <MailReplyBar
+              {open}
+              {newest}
+              {canListen}
+              listeningThread={listeningToOpen}
+              onlisten={toggleListen}
+            />
+          {/key}
+        {/if}
       {:else}
         <!-- A phone's tap on a row, before the thread has come: the screen
              it will be on, its way back in the top bar. -->

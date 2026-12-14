@@ -241,7 +241,7 @@ impl AudioEngine {
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         // Before any device opens: an iPhone records only in a category that
         // allows it. Given back when the engine drops, or if it fails to start.
-        let session = Some(platform::Hold::take(options.microphone));
+        let session = Some(platform::Hold::take(options.microphone, options.speaker));
         let join = std::thread::Builder::new()
             .name("audio-engine".into())
             .spawn(move || run(options, cleanup, sink, ready_tx, control_rx))
