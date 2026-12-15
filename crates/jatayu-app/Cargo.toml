@@ -30,6 +30,10 @@ jatayu-service.workspace = true
 # server's `speech` (sherpa-onnx) is wanted by the desktop, which serves its
 # vault, and not by the phone, which only ever uses `client`.
 jatayu-server = { path = "../jatayu-server", default-features = false }
+# An OAuth sign-in caught on this device (`oauth_catch.rs`): the same loopback
+# the service binds for a vault in this process, here for one on a server.
+# Already in the tree through `jatayu-service`.
+jatayu-mail.workspace = true
 # Chunks of an archive arrive from the service base64'd inside JSON; the
 # shell decodes them straight into the file the user picked. Also the
 # browser extension's screen-time connection code (`src/screentime.rs`).
@@ -218,11 +222,8 @@ arboard = "3"
 xcap = "0.9"
 
 [dev-dependencies]
-# `protocol.rs`'s mail route tests build their URLs from a real
-# `sanitize::sanitize` call rather than a hand-assembled string, so the
-# routing they check is the exact shape the sync engine seals into a body.
-# Test-only: nothing in the shipped binary parses a message's HTML itself.
-jatayu-mail.workspace = true
+# (`jatayu-mail`, which `protocol.rs`'s mail route tests use for a real
+# `sanitize::sanitize` call, is a normal dependency now: see above.)
 # `tests/meeting_e2e.rs` runs a tiny local OpenAI-compatible HTTP stub for
 # the assistant's chat-completions call, the same reason `jatayu-service`
 # already carries this as a dev-dependency for its own transcriber tests.

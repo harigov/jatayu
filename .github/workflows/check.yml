@@ -161,6 +161,82 @@ jobs:
           cargo test --locked
           cargo test --locked -p jatayu-app
 
+  # The Postgres store and a household's backups of it, against the server a
+  # self-hosted container would use (`docs/plans/self-hosting-container.md`):
+  # postgres:17, and the matching client tools, since `pg_dump` must be at
+  # least as new as the database. The `rust` job above runs the same store
+  # tests on postgres:16; this one adds what needs the client -- the dump and
+  # restore round trip and the backup tests -- and keeps to the crates that
+  # touch the database, so it stays small.
+  rust-postgres:
+    name: Rust (Postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      JATAYU_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      JATAYU_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Rust toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+
+      # Ubuntu's own client is older than the server; PGDG's matches it. Put
+      # first on PATH, because the runner may carry another version already.
+      - name: Postgres 17 client and build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl ca-certificates gnupg \
+            lsb-release libdbus-1-dev pkg-config
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: check-postgres-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: check-postgres-${{ runner.os }}-
+
+      - name: Drop stale incremental state
+        run: rm -rf target/debug/incremental
+
+      - name: Tests
+        run: |
+          set -euo pipefail
+          pg_dump --version | grep -q ' 17\.'
+          cargo test --locked -p jatayu-store-postgres
+          cargo test --locked -p jatayu-service backup::
+
   rust-speech:
     name: Rust (local models)
     runs-on: ubuntu-latest

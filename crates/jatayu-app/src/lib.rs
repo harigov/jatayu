@@ -103,6 +103,9 @@ mod mirror;
 mod mobile;
 mod navigation;
 mod notice;
+// The device's half of an OAuth sign-in: a loopback to catch the code, and the
+// provider's page shown where this device does it best.
+mod oauth_catch;
 #[cfg(desktop)]
 mod presence;
 // A meeting's notes and action items on the panel. See `notescard`.

@@ -59,7 +59,10 @@ pub fn backend_settings(backend: &str) -> Result<Vec<SettingSpec>> {
 /// a header in it and no database behind it.
 pub fn validate_settings(backend: &str, settings: &BackendSettings) -> Result<()> {
     for spec in backend_settings(backend)? {
-        if spec.required && settings.get(spec.key).is_none() {
+        if spec.required
+            && settings.get(spec.key).is_none()
+            && !registry().supplied_by_environment(backend, spec.key)
+        {
             return Err(Error::Invalid(format!(
                 "the {backend} backend needs {}, and none was given",
                 spec.label.to_lowercase()

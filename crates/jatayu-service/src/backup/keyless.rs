@@ -32,7 +32,7 @@ use jatayu_core::{BackendRegistry, Vault};
 
 use super::manifest::{Area, ServerInfo};
 use super::run::{FilesFolder, SourceKind, Staged, run_source};
-use super::{BackupError, Plan, Progress, repo};
+use super::{BackupError, Plan, Progress, pgdump, repo};
 
 /// What a person who is not backed up from their vault looks like to the
 /// engine: who they are, and where their vault directory is.
@@ -56,7 +56,9 @@ pub struct AtRestInput {
     pub person: PersonInfo,
 }
 
-/// What is said, once, about a person whose database is not a file here.
+/// What is said, once, about a person whose database is not a file here and
+/// whose backend has no way for the server to copy it. (Postgres has one:
+/// [`pgdump`].)
 pub const NO_AT_REST_COPY: &str =
     "this person's database is on a server, which is backed up by whoever runs it";
 
@@ -79,11 +81,20 @@ pub async fn run_at_rest(
         let (keys, dir) = (keys.clone(), vault_dir.clone());
         Box::new(move |staging: &Path| -> Result<Staged, BackupError> {
             let staged = Vault::stage_at_rest(&registry, &dir, staging)?;
+            let mut files: Vec<_> = staged.files.into_iter().map(|f| (Area::Vault, f)).collect();
+            // A person on Postgres: their rows are not in the folder, so
+            // Postgres's own dump of their schema goes in beside the rest --
+            // unless the database has backups of its own. The dump is one
+            // consistent snapshot even while their vault is open and writing.
+            if pgdump::wants_dump(&staged.backend) {
+                let schema = pgdump::household_schema(&person.user_id)?;
+                files.push((Area::Vault, pgdump::stage_dump(&schema, staging)?));
+            }
             let header: VaultHeader = serde_json::from_slice(&staged.header)
                 .map_err(|e| BackupError::Refused(format!("the vault's header is damaged: {e}")))?;
             let sealed = keys.seal_header(&staged.header)?;
             Ok(Staged {
-                files: staged.files.into_iter().map(|f| (Area::Vault, f)).collect(),
+                files,
                 files_folder: FilesFolder::Left,
                 header: Some(sealed),
                 vault_name: Some(staged.name),
@@ -125,8 +136,10 @@ pub fn has_vault(vault_dir: &Path) -> bool {
 }
 
 /// Whether the store behind `vault_dir` can be copied without being opened:
-/// `Ok(false)` for a database that lives on a server, which is backed up by
-/// whoever runs that server and is not an error for anybody else.
+/// `Ok(false)` for a database that lives on a server this build cannot dump,
+/// which is backed up by whoever runs that server and is not an error for
+/// anybody else. A Postgres person can: their files are staged and their
+/// schema is dumped (see [`pgdump`]).
 pub fn supports_at_rest(registry: &BackendRegistry, vault_dir: &Path) -> Result<bool, BackupError> {
     let bytes = read_header_file(vault_dir)
         .ok_or_else(|| BackupError::Refused("there is no vault here to back up".into()))?;

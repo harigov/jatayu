@@ -213,6 +213,8 @@ pub(crate) fn load_in_process(format: DocFormat, bytes: &[u8]) -> Result<Loaded,
 /// A [`Loaded`] as the parse worker hands it back: what it is in a header,
 /// and its source as JSON followed by its pictures' bytes in a payload.
 /// `None` when the source cannot be put in JSON.
+// Only the parse worker, which is Unix-only, carries a document across.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn to_wire(loaded: &Loaded) -> Option<(serde_json::Value, Vec<u8>)> {
     let mut payload = serde_json::to_vec(&loaded.source).ok()?;
     let source_len = payload.len();
@@ -237,6 +239,8 @@ pub(crate) fn to_wire(loaded: &Loaded) -> Option<(serde_json::Value, Vec<u8>)> {
 }
 
 /// [`to_wire`] undone; `None` for anything that does not add up.
+// Only the parse worker, which is Unix-only, carries a document across.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn from_wire(header: &serde_json::Value, payload: &[u8]) -> Option<Loaded> {
     let source_len = usize::try_from(header.get("source_len")?.as_u64()?).ok()?;
     let source: Source = serde_json::from_slice(payload.get(..source_len)?).ok()?;

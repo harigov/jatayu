@@ -1377,6 +1377,14 @@ pub trait StoreFactory: Send + Sync {
         Vec::new()
     }
 
+    /// Whether this machine's environment already gives the setting `key`,
+    /// so a vault made without it still opens. False, the default, for every
+    /// backend that reads only what its header holds.
+    fn supplied_by_environment(&self, key: &str) -> bool {
+        let _ = key;
+        false
+    }
+
     fn open(&self, ctx: StoreContext) -> Result<Box<dyn JournalStore>>;
 
     /// The backup job for a store directory that is *not open*: what a
@@ -1442,6 +1450,11 @@ impl BackendRegistry {
     /// What `id` must be configured with, or `None` if it is not registered.
     pub fn settings_for(&self, id: &str) -> Option<Vec<SettingSpec>> {
         self.factories.iter().find(|f| f.id() == id).map(|f| f.settings())
+    }
+
+    /// See [`StoreFactory::supplied_by_environment`]; false for an unknown id.
+    pub fn supplied_by_environment(&self, id: &str, key: &str) -> bool {
+        self.factories.iter().any(|f| f.id() == id && f.supplied_by_environment(key))
     }
 
     /// The factory registered as `id`, for the few things that are asked of

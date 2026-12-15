@@ -308,7 +308,14 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
     // personal server `/v1/admin` is a plain 404 as it always was. They carry
     // their own gate -- an administrator's token or the admin socket.
     if transport == Transport::Network && server.host.is_multi() {
-        router.merge(crate::admin::admin_router(server.host.clone()))
+        let router = router.merge(crate::admin::admin_router(server.host.clone()));
+        // The Server page in a browser, when the process was given one: its
+        // own routes and the page's files, behind its own sign-in. This
+        // router has no fallback of its own, so the page's may be the one.
+        match crate::admin::site::router(server.host.clone(), server.fingerprint.clone()) {
+            Some(site) => router.merge(site),
+            None => router,
+        }
     } else {
         router
     }

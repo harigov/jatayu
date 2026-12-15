@@ -948,6 +948,11 @@
           "name": "id",
           "required": true,
           "type": "ConnectionId"
+        },
+        {
+          "name": "redirect",
+          "required": false,
+          "type": "string"
         }
       ],
       "changes": null,
@@ -988,6 +993,11 @@
         },
         {
           "name": "loginHint",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "redirect",
           "required": false,
           "type": "string"
         }
@@ -3297,6 +3307,28 @@
     {
       "args": [
         {
+          "name": "state",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "code",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "deliver_oauth_code",
+      "orScope": null,
+      "returns": "DeliveredCode",
+      "scope": "accounts",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "text",
           "required": true,
           "type": "string"
@@ -4920,6 +4952,17 @@
       "orScope": null,
       "returns": "boolean",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "household_registrations",
+      "orScope": null,
+      "returns": "HouseholdRegistrations",
+      "scope": "accounts",
       "sensitive": false,
       "streams": false
     },

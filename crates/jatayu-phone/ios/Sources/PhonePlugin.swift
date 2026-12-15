@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Five things only the iPhone can do:
+// Six things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -17,6 +17,8 @@
 // - The app lock: who is holding the phone (Face ID, Touch ID or the
 //   passcode, through LocalAuthentication), how long the app was away, and
 //   a plain cover over the app switcher's picture (AppLock.swift).
+// - The sign-in sheet: a provider's page in ASWebAuthenticationSession, which
+//   keeps the app running while the person signs in (AuthSession.swift).
 // - Notifications: showing them in front or behind, hearing a tap, and
 //   registering with Apple for pushes (Notifications.swift).
 //
@@ -144,6 +146,10 @@ class PhonePlugin: Plugin {
   /// are in an extension there. Its `init` is `nonisolated`, as a stored
   /// property here is not on the main actor.
   let appLock = AppLock()
+
+  /// The OAuth sign-in sheet (AuthSession.swift); its commands are in an
+  /// extension there.
+  let authSessions = AuthSessions()
 
   /// Where the guard's plan is read, changed and handed to DeviceActivity,
   /// one change at a time: `setGuard` from a sync and `pickApps` from the

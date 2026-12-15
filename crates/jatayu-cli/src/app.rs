@@ -102,7 +102,7 @@ pub fn run(cli: Cli) -> Result<()> {
         web,
         web_ui,
         keychain,
-        multi_user: _,
+        ..
     } = &cli.command
     {
         let vault = jatayu_vault::open(&path)?;

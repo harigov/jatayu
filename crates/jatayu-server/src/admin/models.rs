@@ -1,5 +1,6 @@
 //! The server's shared models: what answers for anyone who has not chosen a
-//! model of their own, and the keys behind them.
+//! model of their own, and the keys behind them -- and, kept in the same
+//! vault, the household's sign-in registrations and its backup key.
 //!
 //! These routes work on the system vault -- the server's own, which holds the
 //! models and their keys and nothing of anybody's -- and on nothing else. A
@@ -9,9 +10,11 @@
 //! what the next request of every person sees.
 
 use super::stats::system_vault_refusal;
+use super::wire::{BackupKeyInfo, NewBackupKey, RegistrationInfo, RegistrationsInfo};
 use super::{UserAdmin, admin_of};
 use crate::host::Host;
 use jatayu_core::Vault;
+use jatayu_core::host::{SignInProvider, SignInRegistration, SignInRegistrations};
 use jatayu_core::llm::{ModelSettings, ModelSlot};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use serde::Deserialize;
@@ -37,7 +40,7 @@ fn view(vault: &Vault) -> CommandResult<Value> {
 
 /// Run `work` on the system vault away from the request's thread. A vault that
 /// closed meanwhile reads as the locked refusal, whatever the vault called it.
-async fn on_system_vault<T: Send + 'static>(
+pub(super) async fn on_system_vault<T: Send + 'static>(
     host: &Host,
     work: impl FnOnce(&Vault) -> CommandResult<T> + Send + 'static,
 ) -> CommandResult<T> {
@@ -100,6 +103,91 @@ pub async fn clear_key(host: &Host, tier: ModelSlot) -> CommandResult<Value> {
     .await
 }
 
+// ---- sign-in registrations ----------------------------------------------------
+
+/// What the page is shown of the registrations: ids, and whether a secret is
+/// kept -- never the secret.
+fn registrations_info(all: &SignInRegistrations) -> RegistrationsInfo {
+    let one = |r: Option<&SignInRegistration>| {
+        r.map(|r| RegistrationInfo {
+            client_id: r.client_id.clone(),
+            has_secret: r.client_secret.is_some(),
+        })
+    };
+    RegistrationsInfo {
+        google: one(all.get(SignInProvider::Google)),
+        microsoft: one(all.get(SignInProvider::Microsoft)),
+    }
+}
+
+/// `GET /registrations`.
+pub async fn registrations(host: &Host) -> CommandResult<RegistrationsInfo> {
+    on_system_vault(host, |vault| Ok(registrations_info(&vault.sign_in_registrations()?))).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistrationBody {
+    pub client_id: String,
+    #[serde(default)]
+    pub client_secret: Option<String>,
+}
+
+/// `PUT /registrations/{provider}`. Left out, the secret stays what it was
+/// while the client id is unchanged, so correcting nothing else does not
+/// lose it; a different client id starts with the secret given, or none.
+pub async fn set_registration(
+    host: &Host,
+    provider: SignInProvider,
+    body: RegistrationBody,
+) -> CommandResult<RegistrationsInfo> {
+    on_system_vault(host, move |vault| {
+        let client_id = body.client_id.trim().to_string();
+        let secret = match body.client_secret.filter(|s| !s.trim().is_empty()) {
+            Some(secret) => Some(secret),
+            None => vault
+                .sign_in_registrations()?
+                .get(provider)
+                .filter(|existing| existing.client_id == client_id)
+                .and_then(|existing| existing.client_secret.clone()),
+        };
+        let all = vault.set_sign_in_registration(
+            provider,
+            Some(SignInRegistration { client_id, client_secret: secret }),
+        )?;
+        Ok(registrations_info(&all))
+    })
+    .await
+}
+
+/// `DELETE /registrations/{provider}`.
+pub async fn clear_registration(
+    host: &Host,
+    provider: SignInProvider,
+) -> CommandResult<RegistrationsInfo> {
+    on_system_vault(host, move |vault| {
+        Ok(registrations_info(&vault.set_sign_in_registration(provider, None)?))
+    })
+    .await
+}
+
+// ---- the backup key -----------------------------------------------------------
+
+/// `GET /backup-key`: whether there is one.
+pub async fn backup_key(host: &Host) -> CommandResult<BackupKeyInfo> {
+    on_system_vault(host, |vault| Ok(BackupKeyInfo { set: vault.server_backup_key()?.is_some() }))
+        .await
+}
+
+/// `POST /backup-key/new`: a fresh key's code, to be written down. Nothing
+/// is kept, here or anywhere, until `PUT /backup-key` says what was written
+/// down -- as `jatayu admin backup-key init` does.
+pub fn new_backup_key() -> NewBackupKey {
+    use jatayu_core::server_backup::{SERVER_BACKUP_CONFIRM_CHARS, ServerBackupKey};
+    let code = ServerBackupKey::generate().to_code();
+    NewBackupKey { code: code.display(), tail: SERVER_BACKUP_CONFIRM_CHARS }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,6 +199,32 @@ mod tests {
         for bad in ["", "Large", "huge", "../large", "large/"] {
             assert_eq!(slot_from_segment(bad).unwrap_err().code, codes::INVALID, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_new_backup_key_is_a_code_whose_end_the_page_asks_for() {
+        let new = new_backup_key();
+        assert!(new.code.starts_with("JBK1-"), "{}", new.code);
+        assert_eq!(new.tail, 8);
+        assert_ne!(new_backup_key().code, new.code);
+    }
+
+    #[test]
+    fn registrations_are_shown_without_their_secrets() {
+        let all = SignInRegistrations {
+            google: Some(SignInRegistration {
+                client_id: "id".into(),
+                client_secret: Some("shh".into()),
+            }),
+            microsoft: None,
+        };
+        let info = registrations_info(&all);
+        assert_eq!(
+            info.google,
+            Some(RegistrationInfo { client_id: "id".into(), has_secret: true })
+        );
+        assert!(info.microsoft.is_none());
+        assert!(!serde_json::to_string(&info).unwrap().contains("shh"));
     }
 
     #[test]

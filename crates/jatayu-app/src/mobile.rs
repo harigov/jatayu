@@ -48,8 +48,8 @@ use tauri::Manager;
 
 use crate::state::AppState;
 use crate::{
-    applock, audio, commands, device_speech, dictation, events, listen, navigation, notice, phone,
-    protocol, voice,
+    applock, audio, commands, device_speech, dictation, events, listen, navigation, notice,
+    oauth_catch, phone, protocol, voice,
 };
 
 /// The one window's label: the desktop's main window's, so the interface and
@@ -142,6 +142,13 @@ pub fn run() {
             commands::set_wake_contact,
             commands::rotate_wake_topic,
             commands::test_wake_contact,
+            // A sign-in whose code this phone catches on its own loopback
+            // address, the page shown in the system's sign-in sheet. See
+            // `oauth_catch`.
+            oauth_catch::oauth_catch_begin,
+            oauth_catch::oauth_open,
+            oauth_catch::oauth_catch_wait,
+            oauth_catch::oauth_catch_cancel,
             commands::put_blob,
             commands::send_message,
             notice::post_notification,

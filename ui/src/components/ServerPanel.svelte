@@ -13,22 +13,26 @@
   // work with it.
   //
   // The header is the server in a line, read every fifteen seconds while the
-  // page is open. Below it, People, Shared models, Backups and, once the server
-  // counts it, Usage.
+  // page is open. Below it, People, Shared models, Backups, Server, Sign-in and, once
+  // the server counts it, Usage. The same page is the household's admin site in a
+  // browser (`src/site/`), signed in by passphrase instead of a token.
 
   import { onMount } from 'svelte'
   import { admin } from '../lib/admin.svelte'
+  import { isAdminSite } from '../lib/admin-site'
   import { peopleLine, upFor } from '../lib/admin'
   import { humanBytes } from '../lib/format'
   import { shownTab } from '../lib/subtabs'
   import AdminBackups from './AdminBackups.svelte'
   import AdminModels from './AdminModels.svelte'
   import AdminPeople from './AdminPeople.svelte'
+  import AdminRegistrations from './AdminRegistrations.svelte'
+  import AdminServerSettings from './AdminServerSettings.svelte'
   import AdminTokenSetup from './AdminTokenSetup.svelte'
   import AdminUsage from './AdminUsage.svelte'
   import SubTabs from './SubTabs.svelte'
 
-  type Sub = 'people' | 'models' | 'backups' | 'usage'
+  type Sub = 'people' | 'models' | 'backups' | 'server' | 'signin' | 'usage'
 
   let picked = $state<Sub>('people')
 
@@ -37,6 +41,8 @@
       { id: 'people' as Sub, label: 'People', show: true },
       { id: 'models' as Sub, label: 'Shared models', show: true },
       { id: 'backups' as Sub, label: 'Backups', show: true },
+      { id: 'server' as Sub, label: 'Server', show: admin.settingsOffered },
+      { id: 'signin' as Sub, label: 'Sign-in', show: admin.registrationsOffered },
       { id: 'usage' as Sub, label: 'Usage', show: admin.usage?.available === true },
     ].filter((t) => t.show),
   )
@@ -62,7 +68,7 @@
     </p>
     <AdminTokenSetup />
   {:else}
-    {#if admin.needsToken}
+    {#if admin.needsToken && !isAdminSite()}
       <div class="banner" role="alert">
         <AdminTokenSetup refused />
       </div>
@@ -97,6 +103,10 @@
         <AdminModels />
       {:else if sub === 'backups'}
         <AdminBackups />
+      {:else if sub === 'server'}
+        <AdminServerSettings />
+      {:else if sub === 'signin'}
+        <AdminRegistrations />
       {:else}
         <AdminUsage />
       {/if}

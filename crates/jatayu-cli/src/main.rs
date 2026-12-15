@@ -17,6 +17,8 @@ mod people;
 mod serve;
 #[cfg(unix)]
 mod serve_multi;
+#[cfg(unix)]
+mod server_settings;
 mod signals;
 #[cfg(unix)]
 mod users;

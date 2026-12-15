@@ -37,6 +37,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Signing in through the browser: a short foreground service keeps the
+         app's process running while the provider's page is in front, so the
+         code sent back to the app's own loopback address is heard
+         (SignInService). Ten minutes at most. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <!-- Health Connect: one read permission for each kind of record the
          phone sends (docs/plans/phone.md, "Android kinds"). Heart-rate
          variability and total calories are not read, because the computer
@@ -111,6 +117,11 @@
             android:name="app.jatayu.phone.AudioService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+
+        <service
+            android:name="app.jatayu.phone.SignInService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name="app.jatayu.phone.BootReceiver"

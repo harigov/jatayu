@@ -31,9 +31,9 @@
     validateCustomEndpoint,
   } from '../lib/accounts'
   import { errorMessage } from '../lib/errors'
+  import { householdProvider } from '../lib/oauth-catch'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { closesOnBack } from '../lib/phone.svelte'
-  import { openExternal } from '../lib/open-external'
   import type {
     Account,
     AgentCallerKind,
@@ -46,6 +46,7 @@
   import OAuthSetupGuide from './OAuthSetupGuide.svelte'
   import Icon from './Icon.svelte'
   import SignInLink from './SignInLink.svelte'
+  import PasteSignInAddress from './PasteSignInAddress.svelte'
 
   let {
     onclose,
@@ -110,6 +111,18 @@
     }
   })
 
+  // Which providers the household server holds a registration for: with one,
+  // the client id and secret are optional. Failures read as none.
+  let household = $state({ google: false, microsoft: false })
+  void api
+    .householdRegistrations()
+    .then((r) => (household = { google: !!r.google, microsoft: !!r.microsoft }))
+    .catch(() => {})
+  const householdHolds = $derived.by(() => {
+    const which = householdProvider(preset?.oauth?.authUrl)
+    return which !== null && household[which]
+  })
+
   let formError = $state<string | null>(null)
   let busy = $state(false)
 
@@ -169,7 +182,7 @@
 
   async function startOAuth() {
     const err = addressError()
-    if (!err && !clientId.trim()) formError = 'Give it a client id.'
+    if (!err && !clientId.trim() && !householdHolds) formError = 'Give it a client id.'
     else formError = err
     if (formError) return
     if (!preset?.oauth) return
@@ -203,7 +216,7 @@
       return
     }
 
-    openedInBrowser = await openExternal(signIn.url)
+    openedInBrowser = await signIn.open()
     busy = false
 
     try {
@@ -297,6 +310,9 @@
             <SignInLink url={signIn.url} />
           </div>
         {/if}
+        {#if signIn?.canPaste}
+          <PasteSignInAddress />
+        {/if}
         <div class="sheet-row">
           <span class="spacer"></span>
           <button class="btn" onclick={cancelSignIn}>Cancel</button>
@@ -374,6 +390,7 @@
             class="field"
             spellcheck="false"
             autocomplete="off"
+            placeholder={householdHolds ? 'Optional' : ''}
             bind:value={clientId}
           />
         </div>
@@ -390,6 +407,13 @@
           </div>
         {/if}
       </div>
+
+      {#if householdHolds}
+        <p class="hint">
+          This server's {provider === 'google' ? 'Google' : 'Microsoft'} registration is used unless you
+          give your own.
+        </p>
+      {/if}
 
       <OAuthSetupGuide
         provider={provider === 'google' ? 'google' : 'microsoft'}

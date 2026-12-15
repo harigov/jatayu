@@ -580,6 +580,9 @@ pub struct Host {
     admin_cache: crate::admin::stats::AdminCache,
     /// The sender of restart notices, when the server was set up with one.
     notifier: std::sync::OnceLock<Arc<crate::wake::Notifier>>,
+    /// The Server page's files, when this process serves one
+    /// (`admin/site.rs`), and whether the listener has TLS of its own.
+    admin_site: std::sync::OnceLock<(crate::web::Assets, bool)>,
 }
 
 impl Host {
@@ -635,6 +638,7 @@ impl Host {
             admin_tries: Throttle::new(ADMIN_FAILURES, ADMIN_HOLD),
             admin_cache: crate::admin::stats::AdminCache::default(),
             notifier: std::sync::OnceLock::new(),
+            admin_site: std::sync::OnceLock::new(),
         }
     }
 
@@ -665,6 +669,21 @@ impl Host {
     /// starts. A second is ignored.
     pub fn set_notifier(&self, notifier: Arc<crate::wake::Notifier>) {
         let _ = self.notifier.set(notifier);
+    }
+
+    /// Serve the Server page in a browser from `assets` (a folder holding
+    /// `admin.html`), once, before the listener starts. `tls` is whether the
+    /// listener has a certificate of its own: without one a reverse proxy is
+    /// in front, and the session cookie cannot be marked `Secure` as the
+    /// browser sees the proxy's address, not this one. A second call is
+    /// ignored. Without one, `/` is a 404 as it always was.
+    pub fn set_admin_site(&self, assets: crate::web::Assets, tls: bool) {
+        let _ = self.admin_site.set((assets, tls));
+    }
+
+    /// The Server page's files and whether the listener has TLS, when set.
+    pub fn admin_site(&self) -> Option<(crate::web::Assets, bool)> {
+        self.admin_site.get().cloned()
     }
 
     /// The sender of restart notices, when the server has one.

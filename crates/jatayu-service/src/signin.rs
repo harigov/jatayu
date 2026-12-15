@@ -41,6 +41,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::clock::Clock;
 use crate::error::{CommandError, CommandResult, codes};
+use jatayu_core::host::SignInRegistration;
 
 /// How long a sign-in has, from `begin_oauth_sign_in` to a browser coming
 /// back to the loopback. Ten minutes is generous for "open this link,
@@ -79,6 +80,50 @@ impl FixedRedirect {
     pub(crate) fn get(&self) -> Option<String> {
         self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
+}
+
+/// How a household server looks up the administrator's registration for a
+/// provider. Asked afresh each time, so it can say `None` while the system
+/// vault is locked. See [`crate::service::Service::set_household_sign_in`].
+pub type HouseholdSignIn = Arc<
+    dyn Fn(jatayu_core::host::SignInProvider) -> Option<jatayu_core::host::SignInRegistration>
+        + Send
+        + Sync,
+>;
+
+/// Check a return address a device offers for its own sign-in: plain `http`
+/// on the device's loopback with an explicit port, no userinfo, no fragment.
+/// Anything else could send a provider's code to somebody else's machine, so
+/// it is refused rather than tidied. Answers the address to use.
+pub fn validate_device_redirect(redirect: &str) -> CommandResult<String> {
+    let bad = |why: &str| {
+        CommandError::new(
+            codes::INVALID,
+            format!(
+                "the sign-in's return address must be http on this device's loopback with a port: {why}"
+            ),
+        )
+    };
+    let redirect = redirect.trim();
+    let url = reqwest::Url::parse(redirect).map_err(|_| bad("it is not an address"))?;
+    if url.scheme() != "http" {
+        return Err(bad("not http"));
+    }
+    if !matches!(url.host_str(), Some("127.0.0.1" | "[::1]" | "localhost")) {
+        return Err(bad("not this device"));
+    }
+    // `port()` is `None` for a missing port and for the scheme's default
+    // (80), which no listener a device opened for itself would be on.
+    if url.port().is_none() {
+        return Err(bad("no port"));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(bad("no user name belongs in it"));
+    }
+    if url.fragment().is_some() {
+        return Err(bad("no fragment"));
+    }
+    Ok(redirect.to_string())
 }
 
 /// The codes the server's callback may still hand over, one per sign-in in
@@ -228,6 +273,9 @@ pub struct SignIns {
     redirect: FixedRedirect,
     /// Codes the server's callback may deliver. Empty on a personal install.
     awaiting: Awaiting,
+    /// Sign-ins begun with the household's own registration, by `sign_in_id`,
+    /// until `attach_oauth_sign_in` claims it to write onto the account.
+    household: Mutex<HashMap<String, (SignInRegistration, jiff::Timestamp)>>,
 }
 
 impl Default for SignIns {
@@ -238,6 +286,7 @@ impl Default for SignIns {
             epoch: AtomicU64::new(0),
             redirect: FixedRedirect::default(),
             awaiting: Awaiting::default(),
+            household: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -259,6 +308,12 @@ impl SignIns {
     /// that address is used, and the flow waits for the server's callback to
     /// deliver its code ([`SignIns::deliver`]).
     ///
+    /// `device_redirect` is a return address the caller's own device is
+    /// listening on (already checked by [`validate_device_redirect`]): it is
+    /// used as is, nothing is bound here, and the flow waits for the device to
+    /// hand the code over ([`SignIns::deliver`]), whatever the server's fixed
+    /// redirect is.
+    ///
     /// `clock` is cloned into the spawned wait-then-exchange task below, not
     /// just read for `sweep` and this flow's own `started_at`: the exchange
     /// finishes whenever the browser gets round to it, arbitrarily later
@@ -268,12 +323,13 @@ impl SignIns {
         self: &Arc<Self>,
         mut client: OAuthClient,
         login_hint: Option<&str>,
+        device_redirect: Option<String>,
         clock: Arc<dyn Clock>,
     ) -> CommandResult<Begun> {
         let now = clock.now();
         self.sweep(now);
 
-        let fixed = self.redirect.get();
+        let fixed = device_redirect.or_else(|| self.redirect.get());
         let loopback = match &fixed {
             Some(_) => None,
             None => Some(Loopback::bind().await.map_err(|e| {
@@ -437,6 +493,24 @@ impl SignIns {
         if let Some((mut tokens, _)) = self.completed.lock().unwrap().remove(sign_in_id) {
             scrub_tokens(&mut tokens);
         }
+        self.household.lock().unwrap().remove(sign_in_id);
+    }
+
+    /// Remember that `sign_in_id` was begun with the household's registration,
+    /// so the account it lands on can be given the same one.
+    pub fn note_household(
+        &self,
+        sign_in_id: &str,
+        registration: SignInRegistration,
+        now: jiff::Timestamp,
+    ) {
+        self.household.lock().unwrap().insert(sign_in_id.to_string(), (registration, now));
+    }
+
+    /// The household registration `sign_in_id` was begun with, if it was.
+    /// Taken once, like the tokens.
+    pub fn claim_household(&self, sign_in_id: &str) -> Option<SignInRegistration> {
+        self.household.lock().unwrap().remove(sign_in_id).map(|(r, _)| r)
     }
 
     /// Take a finished sign-in's tokens, if any are still waiting under
@@ -470,6 +544,7 @@ impl SignIns {
             scrub_tokens(&mut tokens);
         }
         self.awaiting.clear();
+        self.household.lock().unwrap().clear();
     }
 
     /// Hand a code the server's callback received to the flow that began with
@@ -498,6 +573,7 @@ impl SignIns {
         };
         self.flows.lock().unwrap().retain(|_, f| f.started_at > cutoff);
         self.completed.lock().unwrap().retain(|_, (_, at)| *at > cutoff);
+        self.household.lock().unwrap().retain(|_, (_, at)| *at > cutoff);
     }
 }
 
@@ -691,7 +767,8 @@ mod tests {
         let token_url = mock_token_endpoint("at-1").await;
         let sign_ins = Arc::new(SignIns::new());
 
-        let begun = sign_ins.begin(client(token_url), None, crate::clock::system()).await.unwrap();
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
         assert!(begun.url.starts_with("https://example.test/auth?"));
 
         // Extract the state the way a browser would carry it back, and
@@ -715,7 +792,12 @@ mod tests {
     async fn cancelling_makes_the_wait_fail_promptly() {
         let sign_ins = Arc::new(SignIns::new());
         let begun = sign_ins
-            .begin(client("http://127.0.0.1:1/token".to_string()), None, crate::clock::system())
+            .begin(
+                client("http://127.0.0.1:1/token".to_string()),
+                None,
+                None,
+                crate::clock::system(),
+            )
             .await
             .unwrap();
 
@@ -737,7 +819,8 @@ mod tests {
     async fn clear_cancels_every_flow_and_drops_unclaimed_tokens() {
         let token_url = mock_token_endpoint("at-1").await;
         let sign_ins = Arc::new(SignIns::new());
-        let begun = sign_ins.begin(client(token_url), None, crate::clock::system()).await.unwrap();
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
 
         sign_ins.clear();
         let err = sign_ins.wait(&begun.sign_in_id).await.unwrap_err();
@@ -755,7 +838,8 @@ mod tests {
     async fn cancelling_during_the_exchange_drops_the_tokens_it_produces() {
         let token_url = mock_delayed_token_endpoint("at-1", Duration::from_millis(200)).await;
         let sign_ins = Arc::new(SignIns::new());
-        let begun = sign_ins.begin(client(token_url), None, crate::clock::system()).await.unwrap();
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
 
         deliver_redirect(&begun).await;
         // Give the loopback time to accept the code and start the (slow)
@@ -778,7 +862,8 @@ mod tests {
     async fn clearing_during_the_exchange_drops_the_tokens_it_produces() {
         let token_url = mock_delayed_token_endpoint("at-1", Duration::from_millis(200)).await;
         let sign_ins = Arc::new(SignIns::new());
-        let begun = sign_ins.begin(client(token_url), None, crate::clock::system()).await.unwrap();
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
 
         deliver_redirect(&begun).await;
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -801,7 +886,8 @@ mod tests {
         sign_ins.clear();
 
         let token_url = mock_token_endpoint("at-2").await;
-        let begun = sign_ins.begin(client(token_url), None, crate::clock::system()).await.unwrap();
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
         deliver_redirect(&begun).await;
 
         sign_ins.wait(&begun.sign_in_id).await.unwrap();
@@ -814,7 +900,8 @@ mod tests {
         let token_url = mock_token_endpoint("at-d").await;
         let sign_ins = Arc::new(SignIns::new());
         sign_ins.set_redirect(Some("https://server.example/v1/oauth/callback".into()));
-        let begun = sign_ins.begin(client(token_url), None, crate::clock::system()).await.unwrap();
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
 
         let parsed = url::Url::parse(&begun.url).unwrap();
         let redirect = parsed.query_pairs().find(|(k, _)| k == "redirect_uri").unwrap().1;
@@ -829,6 +916,51 @@ mod tests {
         sign_ins.wait(&begun.sign_in_id).await.unwrap();
         let tokens = sign_ins.claim_tokens(&begun.sign_in_id).unwrap();
         assert_eq!(tokens.access_token, "at-d");
+    }
+
+    #[tokio::test]
+    async fn a_device_redirect_waits_for_its_code_to_be_delivered() {
+        let token_url = mock_token_endpoint("at-dev").await;
+        let sign_ins = Arc::new(SignIns::new());
+        let redirect = validate_device_redirect("http://127.0.0.1:5000/callback").unwrap();
+        let begun = sign_ins
+            .begin(client(token_url), None, Some(redirect.clone()), crate::clock::system())
+            .await
+            .unwrap();
+
+        let parsed = url::Url::parse(&begun.url).unwrap();
+        let sent = parsed.query_pairs().find(|(k, _)| k == "redirect_uri").unwrap().1;
+        assert_eq!(sent, redirect);
+        let state = parsed.query_pairs().find(|(k, _)| k == "state").unwrap().1.into_owned();
+        assert!(sign_ins.deliver(&state, "abc"));
+
+        sign_ins.wait(&begun.sign_in_id).await.unwrap();
+        assert_eq!(sign_ins.claim_tokens(&begun.sign_in_id).unwrap().access_token, "at-dev");
+    }
+
+    #[test]
+    fn only_the_devices_own_loopback_is_a_return_address() {
+        for good in [
+            "http://127.0.0.1:5000/callback",
+            "http://localhost:41000/",
+            "http://[::1]:7000/cb?x=1",
+        ] {
+            assert!(validate_device_redirect(good).is_ok(), "{good}");
+        }
+        for bad in [
+            "https://127.0.0.1:5000/callback",
+            "http://example.com:5000/callback",
+            "http://127.0.0.1/callback",
+            "http://127.0.0.1:80/callback",
+            "http://user@127.0.0.1:5000/callback",
+            "http://127.0.0.1:5000/callback#frag",
+            "http://127.0.0.1.evil.test:5000/",
+            "http://192.168.1.4:5000/",
+            "not an address",
+        ] {
+            let e = validate_device_redirect(bad).unwrap_err();
+            assert_eq!(e.code, codes::INVALID, "{bad}");
+        }
     }
 
     #[test]

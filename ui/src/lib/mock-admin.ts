@@ -26,8 +26,13 @@ import type {
   AdminToken,
   AdminUser,
   AdminWhoami,
+  BackupKeyInfo,
   BackupOverview,
   Invited,
+  NewBackupKey,
+  RegistrationsInfo,
+  ServerSettings,
+  ServerSettingsView,
   Removed,
   UsageOverview,
 } from './admin'
@@ -447,6 +452,63 @@ function call(op: AdminOp): unknown {
       return backups()
     case 'usage':
       return usage()
+    case 'serverSettings':
+      return settingsView()
+    case 'saveServerSettings':
+      extras.settings = structuredClone(op.settings)
+      return settingsView()
+    case 'backupKey':
+      requireSystemVault()
+      return { set: extras.backupKeySet } satisfies BackupKeyInfo
+    case 'newBackupKey':
+      requireSystemVault()
+      return { code: 'MOCK-BACKUP-KEY-7QX2-PD4K', tail: 4 } satisfies NewBackupKey
+    case 'setBackupKey':
+      requireSystemVault()
+      if (!op.code.endsWith(op.tail) || op.tail.length < 4) {
+        throw new VaultError('invalid', 'Those are not the last characters of the code.')
+      }
+      extras.backupKeySet = true
+      return { set: true } satisfies BackupKeyInfo
+    case 'runBackups':
+      return { ok: true }
+    case 'registrations':
+      requireSystemVault()
+      return structuredClone(extras.registrations)
+    case 'setRegistration':
+      requireSystemVault()
+      if (!op.clientId.trim()) throw new VaultError('invalid', 'Give it a client id.')
+      extras.registrations[op.provider] = {
+        clientId: op.clientId.trim(),
+        hasSecret: !!op.clientSecret?.trim(),
+      }
+      return structuredClone(extras.registrations)
+    case 'clearRegistration':
+      requireSystemVault()
+      extras.registrations[op.provider] = null
+      return structuredClone(extras.registrations)
+  }
+}
+
+/** What the Server and Sign-in tabs edit, beside the people. */
+const extras: {
+  settings: ServerSettings
+  backupKeySet: boolean
+  registrations: RegistrationsInfo
+} = {
+  settings: {
+    publicAddress: 'server.example:7397',
+    homeNetwork: [],
+    databaseBackedUpElsewhere: false,
+  },
+  backupKeySet: false,
+  registrations: { google: null, microsoft: null },
+}
+
+function settingsView(): ServerSettingsView {
+  return {
+    settings: structuredClone(extras.settings),
+    database: { backend: 'sqlite', host: null, dumpAvailable: false },
   }
 }
 

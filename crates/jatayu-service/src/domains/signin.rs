@@ -27,11 +27,13 @@
 
 use std::sync::Arc;
 
+use jatayu_core::host::SignInProvider;
 use jatayu_mail::oauth::OAuthClient;
 use serde::{Deserialize, Serialize};
 
+use super::Nothing;
 use crate::ctx::Ctx;
-use crate::error::CommandResult;
+use crate::error::{CommandError, CommandResult, codes};
 use crate::service::Service;
 use crate::{command, command::Command};
 
@@ -46,6 +48,38 @@ pub struct BeginOAuthSignIn {
     pub scopes: Vec<String>,
     #[serde(default)]
     pub login_hint: Option<String>,
+    /// A return address on the caller's own device's loopback, for a device
+    /// that catches the provider's redirect itself and hands the code over
+    /// with `deliver_oauth_code`. Absent: this service's own loopback, or the
+    /// server's callback.
+    #[serde(default)]
+    pub redirect: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliverOAuthCode {
+    pub state: String,
+    pub code: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveredCode {
+    pub delivered: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HouseholdRegistrations {
+    pub google: bool,
+    pub microsoft: bool,
+    /// The household's client ids (never the secrets), so an account signed in
+    /// with one can tell its id is the household's and ask for no secret.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub google_client_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub microsoft_client_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -82,9 +116,35 @@ async fn begin_oauth_sign_in(
     args: BeginOAuthSignIn,
 ) -> CommandResult<BegunSignIn> {
     let _ = svc.require_unlocked()?;
+    let device_redirect =
+        args.redirect.as_deref().map(crate::signin::validate_device_redirect).transpose()?;
+    // No client id of the person's own: the household's registration for this
+    // provider stands in, when the server has one. Its secret never leaves
+    // here; `attach_oauth_sign_in` writes it onto the account.
+    let (client_id, client_secret, household) = if args.client_id.trim().is_empty() {
+        let registration = SignInProvider::for_auth_url(&args.auth_url)
+            .and_then(|provider| svc.household_registration(provider))
+            .ok_or_else(|| CommandError::new(codes::INVALID, "Give it a client id."))?;
+        (registration.client_id.clone(), registration.client_secret.clone(), Some(registration))
+    } else {
+        // An account added with the household's registration carries its id
+        // and no secret of its own: signing in again fills the secret back in.
+        let own_secret = args.client_secret.as_deref().is_some_and(|s| !s.trim().is_empty());
+        let registration = if own_secret {
+            None
+        } else {
+            SignInProvider::for_auth_url(&args.auth_url)
+                .and_then(|provider| svc.household_registration(provider))
+                .filter(|r| r.client_id == args.client_id.trim())
+        };
+        match registration {
+            Some(r) => (r.client_id.clone(), r.client_secret.clone(), Some(r)),
+            None => (args.client_id, args.client_secret, None),
+        }
+    };
     let client = OAuthClient {
-        client_id: args.client_id,
-        client_secret: args.client_secret,
+        client_id,
+        client_secret,
         auth_url: args.auth_url,
         token_url: args.token_url,
         scopes: args.scopes,
@@ -92,7 +152,13 @@ async fn begin_oauth_sign_in(
         // port is known -- see that function's doc.
         redirect: String::new(),
     };
-    let begun = svc.sign_ins().begin(client, args.login_hint.as_deref(), svc.clock()).await?;
+    let begun = svc
+        .sign_ins()
+        .begin(client, args.login_hint.as_deref(), device_redirect, svc.clock())
+        .await?;
+    if let Some(registration) = household {
+        svc.sign_ins().note_household(&begun.sign_in_id, registration, svc.now());
+    }
     Ok(BegunSignIn { sign_in_id: begun.sign_in_id, url: begun.url })
 }
 
@@ -110,6 +176,40 @@ async fn cancel_oauth_sign_in(svc: Arc<Service>, _ctx: Ctx, args: SignInRef) -> 
     Ok(())
 }
 
+/// The device caught the provider's redirect and hands the code over. A code
+/// is taken once, and only for a `state` this person's own sign-in is waiting
+/// on, so a stray or replayed one answers `delivered: false`.
+async fn deliver_oauth_code(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: DeliverOAuthCode,
+) -> CommandResult<DeliveredCode> {
+    let _ = svc.require_unlocked()?;
+    if args.state.len() > 512 || args.code.len() > 4096 {
+        return Err(CommandError::new(codes::INVALID, "that is not a sign-in code"));
+    }
+    Ok(DeliveredCode { delivered: svc.deliver_oauth(&args.state, &args.code) })
+}
+
+/// Which providers the household's server holds a registration for, so the
+/// sign-in sheet can leave the client id out. Both false on a personal
+/// installation.
+async fn household_registrations(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<HouseholdRegistrations> {
+    let _ = svc.require_unlocked()?;
+    let google = svc.household_registration(SignInProvider::Google);
+    let microsoft = svc.household_registration(SignInProvider::Microsoft);
+    Ok(HouseholdRegistrations {
+        google: google.is_some(),
+        microsoft: microsoft.is_some(),
+        google_client_id: google.map(|r| r.client_id),
+        microsoft_client_id: microsoft.map(|r| r.client_id),
+    })
+}
+
 pub static COMMANDS: &[Command] = &[
     command! {
         name: "begin_oauth_sign_in", scope: Accounts, effect: Write,
@@ -121,6 +221,7 @@ pub static COMMANDS: &[Command] = &[
             ("clientSecret", "string", false),
             ("scopes", "string[]", true),
             ("loginHint", "string", false),
+            ("redirect", "string", false),
         ],
         run: begin_oauth_sign_in,
     },
@@ -129,6 +230,19 @@ pub static COMMANDS: &[Command] = &[
         args: SignInRef, returns: "AwaitedSignIn",
         signature: &[("signInId", "string", true)],
         run: await_oauth_sign_in,
+    },
+    // A Read, like the await beside it: it changes nothing anybody draws, and
+    // a paired phone may hold no more than it does to sign in at all.
+    command! {
+        name: "deliver_oauth_code", scope: Accounts, effect: Read,
+        args: DeliverOAuthCode, returns: "DeliveredCode",
+        signature: &[("state", "string", true), ("code", "string", true)],
+        run: deliver_oauth_code,
+    },
+    command! {
+        name: "household_registrations", scope: Accounts, effect: Read,
+        args: Nothing, returns: "HouseholdRegistrations", signature: &[],
+        run: household_registrations,
     },
     command! {
         name: "cancel_oauth_sign_in", scope: Accounts, effect: Write,

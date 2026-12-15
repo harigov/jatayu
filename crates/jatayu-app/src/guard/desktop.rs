@@ -267,6 +267,51 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
             ),
         }),
         AdminOp::SaveModels { settings, .. } => model_change_prompt(before, settings),
+        AdminOp::SaveServerSettings { settings } => {
+            let address = match settings.public_address.as_deref().map(str::trim) {
+                Some(address) if !address.is_empty() => plain(address, 80),
+                _ => "none".to_string(),
+            };
+            let count = settings.home_network.len();
+            Some(Prompt {
+                title: "Change the server's settings?",
+                body: format!(
+                    "Save these settings for this server?\n\n\
+                     Public address: {address}\n\
+                     Home-network addresses: {count}\n\n\
+                     Invitations and sign-in links are built from the public address, and the \
+                     server may reach the home-network addresses on everybody's behalf."
+                ),
+            })
+        }
+        AdminOp::SetBackupKey { .. } => Some(Prompt {
+            title: "Set the server's backup key?",
+            body: "Set the key that seals this server's backups?\n\n\
+                   Anybody who has it can read a backup, and without it a backup cannot be \
+                   restored. Keep a copy somewhere safe."
+                .to_string(),
+        }),
+        AdminOp::SetRegistration { provider, .. } => Some(Prompt {
+            title: "Set the household's sign-in registration?",
+            body: format!(
+                "Set the household's {} sign-in registration?\n\n\
+                 Everybody who adds a {} account without a registration of their own signs in \
+                 through it. The secret, if any, is kept in the server's own vault and is not \
+                 shown again.",
+                provider.label(),
+                provider.label()
+            ),
+        }),
+        AdminOp::ClearRegistration { provider } => Some(Prompt {
+            title: "Remove the household's sign-in registration?",
+            body: format!(
+                "Remove the household's {} sign-in registration?\n\n\
+                 Accounts already added keep working. Anybody adding a {} account afterwards \
+                 needs a registration of their own.",
+                provider.label(),
+                provider.label()
+            ),
+        }),
         _ => None,
     }
 }
@@ -497,6 +542,17 @@ mod tests {
             admin(json!({ "op": "revokeToken", "id": "t1" })),
             admin(json!({ "op": "setModelKey", "tier": "medium", "key": "sk-secret" })),
             admin(json!({ "op": "clearModelKey", "tier": "medium" })),
+            admin(json!({
+                "op": "saveServerSettings",
+                "settings": {
+                    "publicAddress": "jatayu.example.com",
+                    "homeNetwork": ["192.168.1.0/24"],
+                    "databaseBackedUpElsewhere": false
+                }
+            })),
+            admin(json!({ "op": "setBackupKey", "code": "abc-secret", "tail": "1234" })),
+            admin(json!({ "op": "setRegistration", "provider": "google", "clientId": "id" })),
+            admin(json!({ "op": "clearRegistration", "provider": "microsoft" })),
         ] {
             assert!(admin_prompt(&op, None).is_some(), "{op:?}");
         }
@@ -523,6 +579,39 @@ mod tests {
         .unwrap();
         assert!(!prompt.body.contains("sk-very-secret"), "{}", prompt.body);
         assert!(prompt.body.contains("Large"), "{}", prompt.body);
+    }
+
+    #[test]
+    fn a_secret_never_reaches_the_new_questions() {
+        let set = admin_prompt(
+            &admin(json!({ "op": "setRegistration", "provider": "google",
+                "clientId": "the-id", "clientSecret": "GOCSPX-secret" })),
+            None,
+        )
+        .unwrap();
+        assert!(set.body.contains("Google"), "{}", set.body);
+        assert!(
+            !set.body.contains("GOCSPX-secret") && !set.body.contains("the-id"),
+            "{}",
+            set.body
+        );
+        let key = admin_prompt(
+            &admin(json!({ "op": "setBackupKey", "code": "code-secret", "tail": "1234" })),
+            None,
+        )
+        .unwrap();
+        assert!(!key.body.contains("code-secret"), "{}", key.body);
+        let settings = admin_prompt(
+            &admin(json!({
+                "op": "saveServerSettings",
+                "settings": { "publicAddress": "jatayu.example.com",
+                    "homeNetwork": ["10.0.0.0/24", "nas.local"] }
+            })),
+            None,
+        )
+        .unwrap();
+        assert!(settings.body.contains("jatayu.example.com"), "{}", settings.body);
+        assert!(settings.body.contains("addresses: 2"), "{}", settings.body);
     }
 
     #[test]

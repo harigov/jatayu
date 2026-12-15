@@ -52,7 +52,7 @@
   import { errorMessage } from '../lib/errors'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { closesOnBack } from '../lib/phone.svelte'
-  import { openExternal } from '../lib/open-external'
+  import { householdProvider } from '../lib/oauth-catch'
   import { panels } from '../lib/panels.svelte'
   import type {
     Account,
@@ -71,6 +71,7 @@
   import Icon from './Icon.svelte'
   import SignatureField from './SignatureField.svelte'
   import SignInLink from './SignInLink.svelte'
+  import PasteSignInAddress from './PasteSignInAddress.svelte'
   import SubTabs from './SubTabs.svelte'
   import Loading from './Loading.svelte'
   import { shownTab } from '../lib/subtabs'
@@ -426,6 +427,40 @@
    */
   let extraScopes = $state<string[]>([])
 
+  // A household that holds this provider's registration signs an account in
+  // without a client id or secret of its own: the server fills them in.
+  let household = $state<{
+    google: boolean
+    microsoft: boolean
+    clientIds: Record<string, string | undefined>
+  }>({
+    google: false,
+    microsoft: false,
+    clientIds: {},
+  })
+  void api
+    .householdRegistrations()
+    .then(
+      (r) =>
+        (household = {
+          google: !!r.google,
+          microsoft: !!r.microsoft,
+          clientIds: { google: r.googleClientId, microsoft: r.microsoftClientId },
+        }),
+    )
+    .catch(() => {})
+
+  function needsSecret(wanted: boolean | undefined): boolean {
+    if (!wanted) return false
+    if (original?.auth.type !== 'oAuth') return true
+    const which = householdProvider(original.auth.authUrl)
+    if (original.auth.clientId) {
+      // The household's own id: the server fills in its secret.
+      return !(which !== null && original.auth.clientId === household.clientIds[which])
+    }
+    return !(which !== null && household[which])
+  }
+
   function calendarScopesToAsk(): string[] {
     if (!original?.services.calendar) return []
     return accounts.preset(original.provider)?.oauth?.calendarScopes ?? []
@@ -450,7 +485,7 @@
       signInPhase = 'error'
       return
     }
-    openedInBrowser = await openExternal(signIn.url)
+    openedInBrowser = await signIn.open()
     try {
       await signIn.finished
       await accounts.refresh()
@@ -471,7 +506,7 @@
     if (original.auth.type === 'oAuth') {
       const preset = accounts.preset(original.provider)
       clientSecretInput = ''
-      signInPhase = preset?.needsClientSecret ? 'clientSecret' : 'waiting'
+      signInPhase = needsSecret(preset?.needsClientSecret) ? 'clientSecret' : 'waiting'
       if (signInPhase === 'waiting') void runOAuthSignIn()
     } else {
       passwordInput = ''
@@ -489,7 +524,7 @@
     const preset = accounts.preset(original.provider)
     extraScopes = preset?.oauth?.calendarScopes ?? []
     clientSecretInput = ''
-    signInPhase = preset?.needsClientSecret ? 'clientSecret' : 'waiting'
+    signInPhase = needsSecret(preset?.needsClientSecret) ? 'clientSecret' : 'waiting'
     if (signInPhase === 'waiting') void runOAuthSignIn()
   }
 
@@ -658,6 +693,9 @@
             </p>
             {#if signIn}
               <SignInLink url={signIn.url} />
+              {#if signIn.canPaste}
+                <PasteSignInAddress />
+              {/if}
             {/if}
             <div class="sheet-row">
               <span class="spacer"></span>

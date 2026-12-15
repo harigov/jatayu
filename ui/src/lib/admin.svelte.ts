@@ -27,6 +27,7 @@
 
 import { api, isWeb, mobileShell } from './api'
 import { adminOps, adminVisible, codeOf, removedSentence } from './admin'
+import { isAdminSite, siteOp, siteState } from './admin-site'
 import type {
   AdminDevice,
   AdminHealth,
@@ -34,9 +35,15 @@ import type {
   AdminToken,
   AdminUser,
   AdminWhoami,
+  BackupKeyInfo,
   BackupOverview,
   Invited,
+  NewBackupKey,
+  RegistrationsInfo,
   Removed,
+  ServerSettings,
+  ServerSettingsView,
+  SignInProvider,
   UsageOverview,
 } from './admin'
 import { errorMessage } from './errors'
@@ -59,6 +66,13 @@ class AdminState {
   models = $state<ModelSettingsView | null>(null)
   backups = $state<BackupOverview | null>(null)
   usage = $state<UsageOverview | null>(null)
+  settings = $state<ServerSettingsView | null>(null)
+  backupKey = $state<BackupKeyInfo | null>(null)
+  registrations = $state<RegistrationsInfo | null>(null)
+  /** An older server answered `not_found`: that section is not drawn. */
+  settingsOffered = $state(true)
+  backupKeyOffered = $state(true)
+  registrationsOffered = $state(true)
   /** A person's devices, read when their row is opened. */
   devices = $state<Record<string, AdminDevice[]>>({})
 
@@ -91,6 +105,7 @@ class AdminState {
       mobile: mobileShell,
       supported: this.supported,
       held: this.held,
+      adminSite: isAdminSite(),
     })
   }
 
@@ -108,6 +123,12 @@ class AdminState {
     this.models = null
     this.backups = null
     this.usage = null
+    this.settings = null
+    this.backupKey = null
+    this.registrations = null
+    this.settingsOffered = true
+    this.backupKeyOffered = true
+    this.registrationsOffered = true
     this.devices = {}
     this.invited = null
     this.notice = null
@@ -129,6 +150,18 @@ class AdminState {
       this.#connection = id
       this.reset()
     }
+    if (isAdminSite()) {
+      // The site's own sign-in is the token: signed in is held.
+      try {
+        const state = await siteState()
+        this.supported = true
+        this.held = state.signedIn
+      } catch {
+        this.supported = true
+        this.held = false
+      }
+      return
+    }
     if (!app.onSharedServer) {
       this.supported = false
       this.held = false
@@ -147,8 +180,14 @@ class AdminState {
   /** A failure, put where the page says it. Never the lock screen. */
   #fail(e: unknown): void {
     switch (codeOf(e)) {
+      case 'cancelled':
+        // The administrator closed the passphrase box: nothing went wrong.
+        return
       case 'unauthorized':
-        this.needsToken = true
+        // On the site a refusal is the passphrase (the session's end is the
+        // site's own business); a token is not a thing there.
+        if (isAdminSite()) this.error = 'That passphrase was not accepted.'
+        else this.needsToken = true
         return
       case 'locked':
         this.systemLocked = true
@@ -158,10 +197,15 @@ class AdminState {
     }
   }
 
+  /** One request to the server: through the shell, or in a browser through the site. */
+  #call<T>(op: AdminOp): Promise<T> {
+    return isAdminSite() ? siteOp<T>(op) : api.adminCall<T>(op)
+  }
+
   /** One request, with a failure put away rather than thrown. `null` on failure. */
   async #send<T>(op: AdminOp): Promise<T | null> {
     try {
-      const answer = await api.adminCall<T>(op)
+      const answer = await this.#call<T>(op)
       this.needsToken = false
       return answer
     } catch (e) {
@@ -174,7 +218,7 @@ class AdminState {
 
   async loadHealth(): Promise<void> {
     try {
-      this.health = await api.adminCall<AdminHealth>(adminOps.health())
+      this.health = await this.#call<AdminHealth>(adminOps.health())
       this.needsToken = false
       this.notOffered = false
       this.error = null
@@ -215,6 +259,49 @@ class AdminState {
     if (answer) this.usage = answer
   }
 
+  /**
+   * A read of a section an older server may not have: `not_found` means "not
+   * offered" and hides the section; any other failure is put where the page
+   * says it. `null` when nothing came back.
+   */
+  async #optional<T>(op: AdminOp, offered: (yes: boolean) => void): Promise<T | null> {
+    try {
+      const answer = await this.#call<T>(op)
+      offered(true)
+      this.needsToken = false
+      return answer
+    } catch (e) {
+      const code = codeOf(e)
+      if (code === 'not_found' || code === 'unsupported') offered(false)
+      else this.#fail(e)
+      return null
+    }
+  }
+
+  async loadSettings(): Promise<void> {
+    const answer = await this.#optional<ServerSettingsView>(
+      adminOps.serverSettings(),
+      (y) => (this.settingsOffered = y),
+    )
+    if (answer) this.settings = answer
+  }
+
+  async loadBackupKey(): Promise<void> {
+    const answer = await this.#optional<BackupKeyInfo>(
+      adminOps.backupKey(),
+      (y) => (this.backupKeyOffered = y),
+    )
+    if (answer) this.backupKey = answer
+  }
+
+  async loadRegistrations(): Promise<void> {
+    const answer = await this.#optional<RegistrationsInfo>(
+      adminOps.registrations(),
+      (y) => (this.registrationsOffered = y),
+    )
+    if (answer) this.registrations = answer
+  }
+
   async loadAll(): Promise<void> {
     await Promise.all([
       this.loadHealth(),
@@ -223,6 +310,9 @@ class AdminState {
       this.loadModels(),
       this.loadBackups(),
       this.loadUsage(),
+      this.loadSettings(),
+      this.loadBackupKey(),
+      this.loadRegistrations(),
     ])
   }
 
@@ -444,6 +534,93 @@ class AdminState {
       const view = await this.#send<ModelSettingsView>(adminOps.clearModelKey(tier))
       if (!view) return false
       this.models = view
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  // ── Server settings ────────────────────────────────────────────────
+
+  /** Save the server's own settings. The server's answer replaces the view. */
+  async saveSettings(settings: ServerSettings): Promise<boolean> {
+    this.busy = true
+    try {
+      const view = await this.#send<ServerSettingsView>(adminOps.saveServerSettings(settings))
+      if (!view) return false
+      this.settings = view
+      this.error = null
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  // ── Backups ────────────────────────────────────────────────────────
+
+  /** Make a backup key. The code comes back once and is kept by the caller only. */
+  async newBackupKey(): Promise<NewBackupKey | null> {
+    this.busy = true
+    try {
+      return await this.#send<NewBackupKey>(adminOps.newBackupKey())
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** Keep the key once its last `tail` characters were typed back. */
+  async setBackupKey(code: string, tail: string): Promise<boolean> {
+    this.busy = true
+    try {
+      const info = await this.#send<BackupKeyInfo>(adminOps.setBackupKey(code, tail))
+      if (!info) return false
+      this.backupKey = info
+      await this.loadBackups()
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** Make copies now: everyone's, or one person's. */
+  async runBackups(handle?: string): Promise<boolean> {
+    this.busy = true
+    try {
+      const done = await this.#send<unknown>(adminOps.runBackups(handle))
+      if (done === null) return false
+      await this.loadBackups()
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  // ── Sign-in registrations ──────────────────────────────────────────
+
+  async setRegistration(
+    provider: SignInProvider,
+    clientId: string,
+    clientSecret?: string,
+  ): Promise<boolean> {
+    this.busy = true
+    try {
+      const info = await this.#send<RegistrationsInfo>(
+        adminOps.setRegistration(provider, clientId, clientSecret),
+      )
+      if (!info) return false
+      this.registrations = info
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  async clearRegistration(provider: SignInProvider): Promise<boolean> {
+    this.busy = true
+    try {
+      const info = await this.#send<RegistrationsInfo>(adminOps.clearRegistration(provider))
+      if (!info) return false
+      this.registrations = info
       return true
     } finally {
       this.busy = false

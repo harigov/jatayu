@@ -79,6 +79,11 @@ const APP_COMMANDS: &[&str] = &[
     "set_admin_token",
     "clear_admin_token",
     "admin_call",
+    // Catching a sign-in's code on this device's own loopback address.
+    "oauth_catch_begin",
+    "oauth_open",
+    "oauth_catch_wait",
+    "oauth_catch_cancel",
     // Serving this vault to other machines.
     "share_status",
     "share_start",

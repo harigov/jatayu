@@ -13,6 +13,7 @@
 //! the page can never name a path of its own, and the table is a plain function
 //! a test can read.
 
+use jatayu_core::host::SignInProvider;
 use jatayu_core::llm::{ModelSettings, ModelSlot};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -145,6 +146,9 @@ pub struct ServerInfo {
 pub enum Via {
     Token,
     Socket,
+    /// The Server page in a browser, signed in with the administrator's
+    /// passphrase (`admin/site.rs`).
+    Browser,
 }
 
 /// `GET /whoami`: whether a token is good, cheaply, and which server it is.
@@ -297,6 +301,106 @@ pub struct UsageReport {
 
 // ---- what the shell may ask ---------------------------------------------------
 
+// ---- the server's own settings, as the Server page edits them ----------------
+
+/// What the administrator sets about the server itself. Kept in a plain file
+/// beside the server's other state (none of it is secret), so it is read
+/// before the system vault is open: links need the address at once.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerSettings {
+    /// `host` or `host:port` people's devices reach the server by: what every
+    /// invitation and pairing link names. Inside a container the server sees
+    /// only the container's own address, which no phone can dial.
+    #[serde(default)]
+    pub public_address: Option<String>,
+    /// Addresses on the server's own network people may reach (an Ollama
+    /// beside the server, a Nextcloud): see `jatayu_core::host::set_home_network`.
+    #[serde(default)]
+    pub home_network: Vec<String>,
+    /// The database has backups of its own (Supabase, RDS), so a person's
+    /// backup leaves the database dump out. Means nothing on SQLite.
+    #[serde(default)]
+    pub database_backed_up_elsewhere: bool,
+}
+
+/// Where people's vaults are kept, as far as the page may know it: never the
+/// database's address or password, which are the server's environment's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseInfo {
+    /// `sqlite` or `postgres`.
+    pub backend: String,
+    /// For Postgres, the host it is on (no user, no password); none for SQLite.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// For Postgres, whether `pg_dump` is on this machine for backups.
+    #[serde(default)]
+    pub dump_available: bool,
+}
+
+/// `GET /settings` and `PUT /settings`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerSettingsView {
+    pub settings: ServerSettings,
+    pub database: DatabaseInfo,
+}
+
+/// `GET /backup-key`: whether the household has a backup key. Never the key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupKeyInfo {
+    pub set: bool,
+}
+
+/// `POST /backup-key/new`: a fresh key's code, shown once and kept nowhere
+/// until the administrator types its last characters back
+/// (`PUT /backup-key`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewBackupKey {
+    pub code: String,
+    /// How many characters from the end the administrator types back.
+    pub tail: usize,
+}
+
+/// One registration as the page shows it: the client id and whether there is
+/// a secret. Never the secret.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistrationInfo {
+    pub client_id: String,
+    pub has_secret: bool,
+}
+
+/// `GET /registrations`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistrationsInfo {
+    #[serde(default)]
+    pub google: Option<RegistrationInfo>,
+    #[serde(default)]
+    pub microsoft: Option<RegistrationInfo>,
+}
+
+/// `GET /v1/admin/site/state`: what the page in a browser needs before it
+/// can draw anything. Asked with no session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteState {
+    /// No system vault yet: the first-run screen, behind the setup code.
+    pub needs_setup: bool,
+    /// This browser holds a live administrator's session.
+    pub signed_in: bool,
+    pub system_unlocked: bool,
+    pub server: String,
+    #[serde(default)]
+    pub public_address: Option<String>,
+}
+
+// ---- what the shell confirms ------------------------------------------------
+
 /// What the shell asks the person to confirm natively before it sends an
 /// operation. A script in a window can press any button a page has, so the
 /// page's own dialogs prove nothing.
@@ -314,6 +418,10 @@ pub enum ConfirmKind {
     SaveModels,
     SetModelKey,
     ClearModelKey,
+    SaveServerSettings,
+    SetBackupKey,
+    SetRegistration,
+    ClearRegistration,
 }
 
 /// Everything the app may ask of the administrator's routes. A closed list:
@@ -382,6 +490,34 @@ pub enum AdminOp {
     },
     Backups,
     Usage,
+    /// The server's own settings and where people's vaults are kept.
+    ServerSettings,
+    SaveServerSettings {
+        settings: ServerSettings,
+    },
+    /// Whether the household has a backup key.
+    BackupKey,
+    /// A fresh backup key's code, to be written down and typed back.
+    NewBackupKey,
+    SetBackupKey {
+        code: String,
+        tail: String,
+    },
+    /// Back up everybody now, or one person.
+    RunBackups {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handle: Option<String>,
+    },
+    Registrations,
+    SetRegistration {
+        provider: SignInProvider,
+        client_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client_secret: Option<String>,
+    },
+    ClearRegistration {
+        provider: SignInProvider,
+    },
 }
 
 /// What [`AdminOp::route`] answers: the method, the path and the body.
@@ -401,6 +537,19 @@ fn handle_path(handle: &str) -> Result<String, String> {
 
 fn id_path(id: &str) -> Result<String, String> {
     if valid_id(id) { Ok(id.to_string()) } else { Err("that is not an id".to_string()) }
+}
+
+/// A provider as a path segment spells it (`google`, `microsoft`).
+pub fn provider_word(provider: SignInProvider) -> &'static str {
+    match provider {
+        SignInProvider::Google => "google",
+        SignInProvider::Microsoft => "microsoft",
+    }
+}
+
+/// The provider a path segment names, if it is one.
+pub fn provider_from_word(word: &str) -> Option<SignInProvider> {
+    SignInProvider::ALL.into_iter().find(|p| provider_word(*p) == word)
 }
 
 fn slot_word(slot: ModelSlot) -> Result<String, String> {
@@ -480,6 +629,40 @@ impl AdminOp {
             }
             Self::Backups => (M::GET, admin_path("/backups"), None),
             Self::Usage => (M::GET, admin_path("/usage"), None),
+            Self::ServerSettings => (M::GET, admin_path("/settings"), None),
+            Self::SaveServerSettings { settings } => {
+                let settings = serde_json::to_value(settings).map_err(|e| e.to_string())?;
+                (M::PUT, admin_path("/settings"), Some(json!({ "settings": settings })))
+            }
+            Self::BackupKey => (M::GET, admin_path("/backup-key"), None),
+            Self::NewBackupKey => (M::POST, admin_path("/backup-key/new"), None),
+            Self::SetBackupKey { code, tail } => {
+                (M::PUT, admin_path("/backup-key"), Some(json!({ "code": code, "tail": tail })))
+            }
+            Self::RunBackups { handle } => {
+                let body = match handle {
+                    Some(handle) => json!({ "handle": handle_path(handle)? }),
+                    None => json!({}),
+                };
+                (M::POST, admin_path("/backups/run"), Some(body))
+            }
+            Self::Registrations => (M::GET, admin_path("/registrations"), None),
+            Self::SetRegistration { provider, client_id, client_secret } => {
+                let mut body = json!({ "clientId": client_id });
+                if let Some(secret) = client_secret {
+                    body["clientSecret"] = json!(secret);
+                }
+                (
+                    M::PUT,
+                    admin_path(&format!("/registrations/{}", provider_word(*provider))),
+                    Some(body),
+                )
+            }
+            Self::ClearRegistration { provider } => (
+                M::DELETE,
+                admin_path(&format!("/registrations/{}", provider_word(*provider))),
+                None,
+            ),
         })
     }
 
@@ -494,7 +677,12 @@ impl AdminOp {
             | Self::Tokens
             | Self::Models
             | Self::Backups
-            | Self::Usage => None,
+            | Self::Usage
+            | Self::ServerSettings
+            | Self::BackupKey
+            | Self::NewBackupKey
+            | Self::RunBackups { .. }
+            | Self::Registrations => None,
             Self::Invite { .. } => Some(ConfirmKind::Invite),
             Self::Reinvite { .. } => Some(ConfirmKind::Reinvite),
             Self::Enable { .. } => Some(ConfirmKind::Enable),
@@ -505,6 +693,10 @@ impl AdminOp {
             Self::SaveModels { .. } => Some(ConfirmKind::SaveModels),
             Self::SetModelKey { .. } => Some(ConfirmKind::SetModelKey),
             Self::ClearModelKey { .. } => Some(ConfirmKind::ClearModelKey),
+            Self::SaveServerSettings { .. } => Some(ConfirmKind::SaveServerSettings),
+            Self::SetBackupKey { .. } => Some(ConfirmKind::SetBackupKey),
+            Self::SetRegistration { .. } => Some(ConfirmKind::SetRegistration),
+            Self::ClearRegistration { .. } => Some(ConfirmKind::ClearRegistration),
         }
     }
 }
@@ -543,6 +735,19 @@ mod tests {
             AdminOp::ClearModelKey { tier: ModelSlot::Large },
             AdminOp::Backups,
             AdminOp::Usage,
+            AdminOp::ServerSettings,
+            AdminOp::SaveServerSettings { settings: ServerSettings::default() },
+            AdminOp::BackupKey,
+            AdminOp::NewBackupKey,
+            AdminOp::SetBackupKey { code: "c".into(), tail: "abcd".into() },
+            AdminOp::RunBackups { handle: Some("alma".into()) },
+            AdminOp::Registrations,
+            AdminOp::SetRegistration {
+                provider: SignInProvider::Google,
+                client_id: "id".into(),
+                client_secret: Some("s".into()),
+            },
+            AdminOp::ClearRegistration { provider: SignInProvider::Microsoft },
         ]
     }
 
@@ -632,6 +837,35 @@ mod tests {
             ),
             (AdminOp::Backups, Method::GET, "/v1/admin/backups"),
             (AdminOp::Usage, Method::GET, "/v1/admin/usage"),
+            (AdminOp::ServerSettings, Method::GET, "/v1/admin/settings"),
+            (
+                AdminOp::SaveServerSettings { settings: ServerSettings::default() },
+                Method::PUT,
+                "/v1/admin/settings",
+            ),
+            (AdminOp::BackupKey, Method::GET, "/v1/admin/backup-key"),
+            (AdminOp::NewBackupKey, Method::POST, "/v1/admin/backup-key/new"),
+            (
+                AdminOp::SetBackupKey { code: "c".into(), tail: "t".into() },
+                Method::PUT,
+                "/v1/admin/backup-key",
+            ),
+            (AdminOp::RunBackups { handle: None }, Method::POST, "/v1/admin/backups/run"),
+            (AdminOp::Registrations, Method::GET, "/v1/admin/registrations"),
+            (
+                AdminOp::SetRegistration {
+                    provider: SignInProvider::Google,
+                    client_id: "i".into(),
+                    client_secret: None,
+                },
+                Method::PUT,
+                "/v1/admin/registrations/google",
+            ),
+            (
+                AdminOp::ClearRegistration { provider: SignInProvider::Microsoft },
+                Method::DELETE,
+                "/v1/admin/registrations/microsoft",
+            ),
         ];
         for (op, method, path) in table {
             let (m, p, _) = op.route().unwrap_or_else(|e| panic!("{op:?}: {e}"));
@@ -718,7 +952,12 @@ mod tests {
                 | AdminOp::Tokens
                 | AdminOp::Models
                 | AdminOp::Backups
-                | AdminOp::Usage => false,
+                | AdminOp::Usage
+                | AdminOp::ServerSettings
+                | AdminOp::BackupKey
+                | AdminOp::NewBackupKey
+                | AdminOp::RunBackups { .. }
+                | AdminOp::Registrations => false,
                 AdminOp::Invite { .. }
                 | AdminOp::Reinvite { .. }
                 | AdminOp::Disable { .. }
@@ -728,12 +967,20 @@ mod tests {
                 | AdminOp::RevokeToken { .. }
                 | AdminOp::SaveModels { .. }
                 | AdminOp::SetModelKey { .. }
-                | AdminOp::ClearModelKey { .. } => true,
+                | AdminOp::ClearModelKey { .. }
+                | AdminOp::SaveServerSettings { .. }
+                | AdminOp::SetBackupKey { .. }
+                | AdminOp::SetRegistration { .. }
+                | AdminOp::ClearRegistration { .. } => true,
             };
             assert_eq!(op.confirm().is_some(), asked, "{op:?}");
             // Whatever is asked about is a write, and a read is a GET.
+            // Two writes are not asked about: running a backup changes nothing
+            // an administrator chose, and a new backup key keeps nothing until
+            // `SetBackupKey` (which is asked about) says so.
             let (method, _, _) = op.route().unwrap();
-            assert_eq!(method == Method::GET, !asked, "{op:?}");
+            let unasked_write = matches!(op, AdminOp::RunBackups { .. } | AdminOp::NewBackupKey);
+            assert_eq!(method == Method::GET, !asked && !unasked_write, "{op:?}");
         }
     }
 
@@ -897,6 +1144,44 @@ mod tests {
         ] {
             assert!(!value.contains("codeHash") && !value.contains("code_hash"), "{value}");
         }
+    }
+
+    #[test]
+    fn the_settings_keys_and_registrations_answer_with_exactly_these_fields() {
+        let settings = ServerSettings::default();
+        assert_eq!(keys(&settings), ["databaseBackedUpElsewhere", "homeNetwork", "publicAddress"]);
+        let view = ServerSettingsView {
+            settings,
+            database: DatabaseInfo { backend: "sqlite".into(), host: None, dump_available: false },
+        };
+        assert_eq!(keys(&view), ["database", "settings"]);
+        assert_eq!(keys(&view.database), ["backend", "dumpAvailable", "host"]);
+        assert_eq!(keys(&BackupKeyInfo { set: true }), ["set"]);
+        assert_eq!(keys(&NewBackupKey { code: "c".into(), tail: 4 }), ["code", "tail"]);
+        let one = RegistrationInfo { client_id: "i".into(), has_secret: true };
+        assert_eq!(keys(&one), ["clientId", "hasSecret"]);
+        assert_eq!(keys(&RegistrationsInfo::default()), ["google", "microsoft"]);
+        let site = SiteState {
+            needs_setup: false,
+            signed_in: false,
+            system_unlocked: false,
+            server: "s".into(),
+            public_address: None,
+        };
+        assert_eq!(
+            keys(&site),
+            ["needsSetup", "publicAddress", "server", "signedIn", "systemUnlocked"]
+        );
+        assert_eq!(serde_json::to_value(Via::Browser).unwrap(), json!("browser"));
+    }
+
+    #[test]
+    fn a_provider_is_spelled_as_a_path_segment_and_read_back() {
+        for p in SignInProvider::ALL {
+            assert_eq!(provider_from_word(provider_word(p)), Some(p));
+        }
+        assert_eq!(provider_from_word("Google"), None);
+        assert_eq!(provider_from_word("../google"), None);
     }
 
     #[test]

@@ -475,6 +475,10 @@ async fn attach_oauth_sign_in(
     let tokens = svc.sign_ins().claim_tokens(&args.sign_in_id).ok_or_else(|| {
         CommandError::new(codes::NOT_FOUND, "that sign-in has no tokens waiting to be saved")
     })?;
+    // Signed in with the household's own registration: the account takes its
+    // client id and secret, so a refresh later asks the provider as the
+    // sign-in did, exactly as for an account with a registration of its own.
+    let household = svc.sign_ins().claim_household(&args.sign_in_id);
     let now = svc.now();
     let fresh_refresh_token = tokens.refresh_token.is_some();
     let account = blocking({
@@ -488,6 +492,12 @@ async fn attach_oauth_sign_in(
             secret.access_token = Some((tokens.access_token.clone(), tokens.expires_at));
             if args.client_secret.is_some() {
                 secret.client_secret = args.client_secret;
+            }
+            if let Some(registration) = household {
+                secret.client_secret = registration.client_secret;
+                if let AuthMethod::OAuth { client_id, .. } = &mut account.auth {
+                    *client_id = registration.client_id;
+                }
             }
             vault.save_account_secret(args.id, &secret)?;
             // A fresh consent is the only moment the account's grant can

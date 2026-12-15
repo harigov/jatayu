@@ -86,6 +86,7 @@ pub mod folder;
 pub mod gcs;
 pub mod keyless;
 mod manifest;
+pub mod pgdump;
 mod repo;
 pub mod restore;
 mod run;

@@ -170,7 +170,11 @@ impl Vault {
     /// Nothing is written to the vault directory except under `staging`.
     ///
     /// A backend whose data is not in the directory has no such job, and is
-    /// refused as [`Vault::stage_for_backup`] refuses it.
+    /// refused as [`Vault::stage_for_backup`] refuses it. Postgres has one
+    /// that lists only what is on disk (attachments and the like); the
+    /// caller adds a `pg_dump` of the schema, which this crate cannot make
+    /// since it knows neither the address nor the schema -- see
+    /// [`AtRestStaged::backend`].
     ///
     /// A person who unlocks while this runs is safe for the reasons a backup
     /// of an open vault is: the database is copied in one read transaction,

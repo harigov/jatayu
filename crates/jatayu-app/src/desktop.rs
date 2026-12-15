@@ -10,8 +10,8 @@ use crate::tray::Tray;
 use crate::{MAIN_WINDOW, talk};
 use crate::{
     askcard, clipboard, commands, desk, device_speech, dictation, events, files, frame, health,
-    hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, offers, panel,
-    player, protocol, remote, screentime, transfer, tray, updates, voice, voicetyping, wake,
+    hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch, offers,
+    panel, player, protocol, remote, screentime, transfer, tray, updates, voice, voicetyping, wake,
     windows, writing,
 };
 
@@ -414,6 +414,12 @@ pub fn run() {
             commands::desktop::server::set_admin_token,
             commands::desktop::server::clear_admin_token,
             commands::desktop::server::admin_call,
+            // A sign-in whose code this computer catches on its own loopback
+            // address, for a vault wherever it is. See `oauth_catch`.
+            oauth_catch::oauth_catch_begin,
+            oauth_catch::oauth_open,
+            oauth_catch::oauth_catch_wait,
+            oauth_catch::oauth_catch_cancel,
             // Serving this vault to other machines.
             commands::desktop::serving::share_status,
             commands::desktop::serving::share_start,

@@ -28,7 +28,7 @@ export default defineConfig({
     target: ['es2022', 'safari15'],
     sourcemap: false,
     chunkSizeWarningLimit: 900,
-    // The application, and three small pages -- writing help's popup, the
+    // The application, the household's admin site, and three small pages -- writing help's popup, the
     // panel in the corner of the screen and voice typing's paste window --
     // each a window of its own that loads none of the application. See
     // src/writing/, src/panel/ and src/voicetyping/.
@@ -38,6 +38,9 @@ export default defineConfig({
         writing: 'writing.html',
         panel: 'panel.html',
         'voice-typing': 'voice-typing.html',
+        // The household server's own page in a browser: its administration,
+        // served by the server itself. See src/site/.
+        admin: 'admin.html',
       },
     },
   },
