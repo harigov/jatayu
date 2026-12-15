@@ -41,7 +41,7 @@ pub const VERSION: u16 = 1;
 /// The largest frame either end will read or write: 320 MiB. The engines'
 /// frames are a minute or so of 16 kHz audio at most; the size is for a
 /// document sent to the parse worker, which may be up to
-/// `documents::parse::MAX_DOCUMENT_BYTES` (256 MiB), with room over for the
+/// `documents::formats::MAX_DOCUMENT_BYTES` (256 MiB), with room over for the
 /// parsed text coming back. It is still a bound: a corrupt length makes
 /// neither end allocate more than this.
 pub const MAX_FRAME: usize = 320 * 1024 * 1024;

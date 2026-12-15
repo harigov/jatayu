@@ -1467,6 +1467,40 @@ pub trait Documents: Send + Sync {
         Err(crate::error::Error::Unsupported("putting a file on a shelf"))
     }
 
+    /// `source` written as a file of `format` -- see [`crate::authoring`].
+    /// `pictures` holds every picture the source names that may be put in
+    /// it, as found in Files or carried over from a loaded file; the service
+    /// makes each ready (upright, scaled, PNG or JPEG) before a writer sees
+    /// it. Blocking: a PDF is printed by a browser, which takes a second or
+    /// two. Refuses a format the source's family is not written as.
+    fn write(
+        &self,
+        source: &crate::authoring::Source,
+        pictures: &crate::authoring::Pictures,
+        format: DocFormat,
+    ) -> Result<Vec<u8>> {
+        let _ = (source, pictures, format);
+        Err(crate::error::Error::Unsupported("writing documents"))
+    }
+
+    /// `file` read back into what it can be changed as -- see
+    /// [`crate::authoring::Loaded`]. Blocking. Refuses a file whose format
+    /// nothing writes, and a PDF this app did not make (its source is not in
+    /// it).
+    fn load(&self, file: &FileEntry) -> Result<crate::authoring::Loaded> {
+        let _ = file;
+        Err(crate::error::Error::Unsupported("changing documents"))
+    }
+
+    /// Whether `file` says this app wrote it, so that changing it loses
+    /// nothing -- read from its properties alone, far cheaper than
+    /// [`Documents::load`]. `true` for a plain text format, which is changed
+    /// as it is; `false` when the file cannot be read.
+    fn made_here(&self, file: &FileEntry) -> bool {
+        let _ = file;
+        false
+    }
+
     /// Search every indexed document. Hits for files that are gone, trashed
     /// or no longer indexed are left out.
     fn search(&self, query: &DocSearch) -> Result<DocSearchPage>;

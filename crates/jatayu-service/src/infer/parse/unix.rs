@@ -1,6 +1,6 @@
 //! Documents, read in a worker of their own: where there are Unix sockets.
 
-use crate::documents::parse::{ParseError, READER_BUSY, READER_STOPPED, UNREADABLE};
+use crate::documents::formats::{ParseError, READER_BUSY, READER_STOPPED, UNREADABLE};
 use crate::infer::wire::Req;
 use crate::infer::{Config, Kind, Limits, Pool};
 use jatayu_core::documents::{DocFormat, DocText};
@@ -213,10 +213,10 @@ mod tests {
         let pool = pool();
         let pdf = tiny_pdf("Words read in another process.");
         let there = read_with(&pool, DocFormat::Pdf, &pdf).unwrap();
-        let here = crate::documents::parse::parse_within(
+        let here = crate::documents::formats::parse_within(
             DocFormat::Pdf,
             &pdf,
-            crate::documents::parse::MAX_DOCUMENT_BYTES,
+            crate::documents::formats::MAX_DOCUMENT_BYTES,
         )
         .unwrap();
         assert_eq!(there, here);

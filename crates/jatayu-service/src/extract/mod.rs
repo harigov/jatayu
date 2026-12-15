@@ -5,7 +5,7 @@
 //!
 //! - **Parsed** -- a PDF, an EPUB, Markdown, text, a web page, Word,
 //!   PowerPoint, Excel, OpenDocument, CSV, RTF -- by the pure-Rust readers in
-//!   [`crate::documents::parse`], in the parse worker, cheaply and on demand;
+//!   [`crate::documents::formats`], in the parse worker, cheaply and on demand;
 //!   cached in the cache directory like any parsed document.
 //! - **Listened to** -- a recording or a film -- by [`media`]: its tags and
 //!   chapters read, music told from speech, and its speech transcribed by

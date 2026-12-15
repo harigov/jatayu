@@ -1,7 +1,7 @@
 //! Documents, where there are no Unix sockets for a worker: they are read in
 //! this process, as they always were.
 
-use crate::documents::parse::ParseError;
+use crate::documents::formats::ParseError;
 use jatayu_core::documents::{DocFormat, DocText};
 
 pub fn enable_parse() -> bool {

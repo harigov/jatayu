@@ -8,6 +8,12 @@
 //! "Notes". Only the parts of a run that are words are read: tracked
 //! deletions, field codes, headers and footers are not.
 
+mod load;
+mod write;
+
+pub use load::load;
+pub use write::write;
+
 use std::collections::HashMap;
 
 use jatayu_core::documents::{DocBlockKind, DocFormat, DocText};

@@ -72,6 +72,7 @@ mod prepare;
 mod read;
 mod reconcile;
 mod references;
+mod rewrite;
 mod settings;
 
 /// The most files one call may change, trash or move. Far more than a

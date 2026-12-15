@@ -1,6 +1,6 @@
 //! Reading a document, in the parse worker.
 //!
-//! The same readers the crate always had ([`crate::documents::parse`]); what
+//! The same readers the crate always had ([`crate::documents::formats`]); what
 //! is new is where they run. The bytes arrive as the request's payload and
 //! the parsed document leaves as JSON in the reply's payload, so nothing of
 //! the vault is here and nothing the file does to the readers -- an
@@ -10,7 +10,7 @@
 //! says which file it was.
 
 use super::dispatch::{Answer, err, ok};
-use crate::documents::parse;
+use crate::documents::formats;
 use crate::error::codes;
 use crate::infer::wire::{MAX_FRAME, Req};
 
@@ -24,8 +24,8 @@ const TOO_MUCH_TEXT: &str = "This document has more text in it than can be read.
 pub(super) fn handle(req: Req, payload: &[u8]) -> Answer {
     match req {
         Req::Parse { format } => {
-            let limit = parse::MAX_DOCUMENT_BYTES;
-            match parse::parse_within(format, payload, limit) {
+            let limit = formats::MAX_DOCUMENT_BYTES;
+            match formats::parse_within(format, payload, limit) {
                 // A reader's own answer to a file it cannot read is words for
                 // the person, and not a failure of the worker.
                 Err(e) => err(codes::INVALID, e.0),
@@ -37,7 +37,7 @@ pub(super) fn handle(req: Req, payload: &[u8]) -> Answer {
             }
         }
         Req::ParseResource { format, path } => {
-            match parse::read_resource_here(format, payload, &path) {
+            match formats::read_resource_here(format, payload, &path) {
                 Some(file) => {
                     Ok((serde_json::json!({ "found": true, "mime": file.mime }), file.bytes))
                 }
@@ -59,7 +59,7 @@ mod tests {
         let (header, payload) = handle(Req::Parse { format: DocFormat::Markdown }, md).unwrap();
         assert_eq!(header, serde_json::json!({}));
         let doc: DocText = serde_json::from_slice(&payload).unwrap();
-        assert_eq!(doc, parse::parse_within(DocFormat::Markdown, md, 1 << 20).unwrap());
+        assert_eq!(doc, formats::parse_within(DocFormat::Markdown, md, 1 << 20).unwrap());
         assert!(!doc.blocks.is_empty());
     }
 

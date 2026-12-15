@@ -146,6 +146,8 @@ mod listening;
 // have read it.
 mod files;
 pub(crate) mod mail;
+// Making and changing documents, presentations and spreadsheets in Files.
+mod making;
 mod meetings;
 mod memory;
 mod money;
@@ -1786,6 +1788,7 @@ fn all() -> &'static [Tool] {
             screentime::TOOLS,
             files::TOOLS,
             documents::TOOLS,
+            making::TOOLS,
             health::TOOLS,
             proactive::TOOLS,
             growth::TOOLS,

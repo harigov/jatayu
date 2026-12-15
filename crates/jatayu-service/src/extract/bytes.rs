@@ -15,7 +15,7 @@ use jatayu_core::error::{Error, Result as CoreResult};
 use super::queue::{self, Priority, Subject};
 use super::{Bytes, Spend, hash_bytes, is_final_for};
 use crate::documents::cache::DocCache;
-use crate::documents::parse;
+use crate::documents::formats;
 use crate::service::Service;
 
 /// How much of the start is looked at to tell what the bytes are.
@@ -45,14 +45,14 @@ pub fn text_of_bytes(
         if let Some(text) = state.cache().get(&key) {
             return Ok(Arc::new(text));
         }
-        if bytes.bytes.len() as u64 > parse::MAX_DOCUMENT_BYTES {
+        if bytes.bytes.len() as u64 > formats::MAX_DOCUMENT_BYTES {
             return Err(Error::Invalid(format!(
                 "{name} is {} MB, which is more than the {} MB a document is read up to",
                 bytes.bytes.len() / (1024 * 1024),
-                parse::MAX_DOCUMENT_BYTES / (1024 * 1024)
+                formats::MAX_DOCUMENT_BYTES / (1024 * 1024)
             )));
         }
-        let text = parse::parse(format, bytes.bytes)
+        let text = formats::parse(format, bytes.bytes)
             .map_err(|e| Error::Invalid(format!("{name} could not be read: {e}")))?;
         if let Err(e) = state.cache().put(&key, &text) {
             tracing::warn!(error = %e, "extract: could not keep a parsed attachment");

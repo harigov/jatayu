@@ -13,6 +13,12 @@
 //! has the same limits: 10,000 rows a sheet, 200 columns, and 500,000 cells
 //! in all, each cut with a warning that names the sheet.
 
+mod load;
+mod write;
+
+pub use load::load;
+pub use write::write;
+
 use std::collections::HashMap;
 
 use jatayu_core::documents::{

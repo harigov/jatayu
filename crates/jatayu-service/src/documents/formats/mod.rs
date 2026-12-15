@@ -35,7 +35,9 @@ pub mod csv;
 pub mod docx;
 pub mod epub;
 pub mod html;
+pub mod markdown;
 pub mod odf;
+pub mod package;
 pub mod pdf;
 pub mod pptx;
 pub mod rtf;
@@ -89,6 +91,19 @@ impl std::fmt::Display for ParseError {
 }
 
 impl std::error::Error for ParseError {}
+
+/// Why a document could not be written, in words for the person -- or for
+/// the model that asked for it, which can then ask again differently.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteError(pub String);
+
+impl std::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for WriteError {}
 
 /// A file inside a document -- an EPUB's picture.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,7 +257,7 @@ fn split_keywords(text: &str) -> Vec<String> {
 /// announces, and otherwise UTF-8 with what is not UTF-8 replaced. With
 /// `sniff`, markup that is not UTF-8 and says which encoding it is in (its
 /// `charset=`, or an XML declaration's `encoding=`) is read in that.
-fn decode(bytes: &[u8], sniff: bool) -> String {
+pub(crate) fn decode(bytes: &[u8], sniff: bool) -> String {
     if let Some((encoding, skip)) = encoding_rs::Encoding::for_bom(bytes) {
         return encoding.decode_without_bom_handling(&bytes[skip..]).0.into_owned();
     }

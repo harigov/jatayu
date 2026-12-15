@@ -437,7 +437,7 @@ fn index_one(state: &DocumentsState, vault: &Vault, file: &FileEntry, commit: bo
         // Not listened to or looked at yet: the queue has it.
         Err(LoadError::NotYet(_)) => Step::Skipped,
         // The reader was not ready to look: not the file's fault.
-        Err(LoadError::Unparsable(reason)) if super::parse::is_temporary(&reason) => Step::Skipped,
+        Err(LoadError::Unparsable(reason)) if super::formats::is_temporary(&reason) => Step::Skipped,
         Err(LoadError::Unparsable(reason)) => {
             // Nothing of an older version is left to be found.
             if let Err(e) = index.remove(file.id) {

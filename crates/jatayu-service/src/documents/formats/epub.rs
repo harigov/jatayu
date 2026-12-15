@@ -969,7 +969,7 @@ code</pre>
     #[test]
     fn the_pictures_of_a_book_are_handed_out_by_their_paths() {
         let book = book3();
-        let cover = crate::documents::parse::read_resource(
+        let cover = crate::documents::formats::read_resource(
             DocFormat::Epub,
             &book,
             "OEBPS/images/cover art.jpg",

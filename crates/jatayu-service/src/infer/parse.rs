@@ -1,6 +1,6 @@
 //! Documents, read in a process of their own.
 //!
-//! [`crate::documents::parse`] turns a file's bytes into a document; this is
+//! [`crate::documents::formats`] turns a file's bytes into a document; this is
 //! where it asks a [`Kind::Parse`] worker to do that instead of doing it
 //! itself, so that a file which makes a parser run away with memory, loop
 //! for ever or overflow its stack costs one worker and one file -- not the

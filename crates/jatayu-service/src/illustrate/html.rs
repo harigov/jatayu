@@ -134,6 +134,27 @@ pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandRes
     })
 }
 
+/// How a page is printed as a PDF.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Print {
+    /// The sheet's width and height in millimetres, as it is printed (a
+    /// slide is wider than it is tall).
+    pub paper_mm: (f64, f64),
+    /// The margin on every side, in millimetres. A page's own CSS `@page`
+    /// rule wins over this and over `paper_mm`.
+    pub margin_mm: f64,
+    /// Number the pages at the foot of each: "3 / 12".
+    pub page_numbers: bool,
+}
+
+/// `page`, a whole HTML document, printed as a PDF by the warm browser,
+/// under the same locks as a drawing (see the module doc): nothing fetched,
+/// nothing run. CONTRACT STUB -- filled in by the "pdf" agent.
+pub async fn print_pdf(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
+    let _ = (page, print);
+    Err(CommandError::new(codes::UNSUPPORTED, "printing is not built yet"))
+}
+
 async fn start() -> CommandResult<Warm> {
     let unavailable = |why: String| CommandError::new(codes::UNSUPPORTED, why);
     let executable = launch::executable()

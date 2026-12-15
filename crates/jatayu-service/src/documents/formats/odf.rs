@@ -10,6 +10,11 @@
 //! "Slide N: Title", with its speaker notes after. A spreadsheet is a section
 //! per sheet, read with the limits of [`super::xlsx`].
 
+pub mod formula;
+pub mod sheets;
+pub mod slides;
+pub mod text;
+
 use std::collections::HashMap;
 
 use jatayu_core::documents::{DocBlockKind, DocFormat, DocMeta, DocText};

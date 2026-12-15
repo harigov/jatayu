@@ -80,6 +80,7 @@
 pub mod account;
 pub mod agent;
 pub mod air_quality;
+pub mod authoring;
 pub mod backup;
 pub mod blobstore;
 pub mod brief;
