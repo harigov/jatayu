@@ -74,6 +74,7 @@ use crate::command;
 use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
+use crate::health::connectors;
 use crate::health::{brief, extract, food, import, photo};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
@@ -82,11 +83,12 @@ use jatayu_core::health::connect::hae;
 use jatayu_core::health::connect::phone::{self, PhoneHealthBatch};
 use jatayu_core::health::metric::{self, MetricEntry};
 use jatayu_core::health::{
-    ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, DayTimeline, DocKind,
-    Dose, DueDose, Food, FoodHit, GlucoseReport, HealthDay, HealthDocument, HealthIngestReport,
-    HealthKeys, HealthKeysInfo, HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend,
-    Latest, MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric,
-    NutritionDay, PushHeaders, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight,
+    ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
+    ConnectorWay, DayTimeline, DocKind, Dose, DueDose, Food, FoodHit, GlucoseReport, HealthBatch,
+    HealthConnect, HealthDay, HealthDocument, HealthIngestReport, HealthKeys, HealthKeysInfo,
+    HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES,
+    MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric, NutritionDay,
+    PushHeaders, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight, SourceStatus,
     TemplateChoice, TemplateInfo, TemplateKey, VisitBrief, Workout, WorkoutDetail,
 };
 use jatayu_core::id::{
@@ -100,6 +102,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::Nothing;
+
+/// Longest `choice` taken by `connect_health_source`: a connector's own id
+/// for one of the things a sign-in found.
+const MAX_CHOICE: usize = 200;
 
 /// Longest time zone name taken. The longest IANA name is about thirty
 /// characters.
@@ -198,6 +204,45 @@ pub struct ConnectPhone {
     pub connector: Connector,
     /// What the source is called until somebody renames it ("iPhone").
     pub name: String,
+}
+
+/// What `connect_health_source` takes. No `Debug`: `fields` holds a
+/// password.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectHealthSource {
+    /// A fetched connector's id.
+    pub connector: Connector,
+    /// What the person typed, by the keys the connector's sign-in form
+    /// declares.
+    pub fields: std::collections::BTreeMap<String, String>,
+    /// What the person picked from an earlier answer's `choices`.
+    #[serde(default)]
+    pub choice: Option<String>,
+    /// Sign in again for this source rather than connecting a new one.
+    #[serde(default)]
+    pub source_id: Option<HealthSourceId>,
+    /// The new source's name; empty or absent is what the connector
+    /// suggests.
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportHealthFile {
+    /// An imported connector's id.
+    pub connector: Connector,
+    /// The file's whole text.
+    pub content: String,
+    /// The IANA zone the file's times were written in; empty is the
+    /// person's own.
+    #[serde(default)]
+    pub tz: String,
+    /// A source of this connector to file under; `None` finds the one there
+    /// is, or makes one.
+    #[serde(default)]
+    pub source_id: Option<HealthSourceId>,
 }
 
 #[derive(Deserialize)]
@@ -504,12 +549,31 @@ async fn list_health_sources(
     svc.on_vault(|vault| vault.health_sources()).await
 }
 
+/// Create a source, or rename or pause one. A new source must be of a
+/// connector the registry knows and that is not fetched: a fetched source is
+/// nothing without its sealed sign-in, which only `connect_health_source`
+/// makes.
 async fn save_health_source(
     svc: Arc<Service>,
     _ctx: Ctx,
     args: SaveSource,
 ) -> CommandResult<HealthSource> {
-    svc.on_vault(move |vault| vault.save_health_source(&args.source)).await
+    svc.on_vault(move |vault| {
+        let exists = vault.health_sources()?.iter().any(|s| s.id == args.source.id);
+        if !exists {
+            match connectors::registry().get(&args.source.connector).map(|e| e.info.way) {
+                None => return Err(Error::Invalid("Jatayu has no connection of that kind".into())),
+                Some(ConnectorWay::Fetched) => {
+                    return Err(Error::Invalid(
+                        "that connection is made by signing in to it".into(),
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+        vault.save_health_source(&args.source)
+    })
+    .await
 }
 
 /// Delete the connection. What it brought stays.
@@ -724,6 +788,171 @@ async fn record_phone_health(
         }
     })
     .await
+}
+
+// ---- connectors --------------------------------------------------------------
+
+/// Every connector this application knows, described: what the interface
+/// draws the sources, the sign-in forms and the import sections from.
+async fn health_connectors(
+    _svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<Vec<ConnectorInfo>> {
+    Ok(connectors::registry().infos())
+}
+
+/// Sign in with a fetched connector and connect a source, or sign an
+/// existing one in again -- see [`connectors::fetcher::connect`]. The edge
+/// checks the form against the connector's; nothing is stored unless the
+/// sign-in works.
+///
+/// Needs `all`, as the food-lookup key does: this stores a password for an
+/// account somewhere else, which a client allowed only to read and write
+/// health data has no business planting.
+async fn connect_health_source(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: ConnectHealthSource,
+) -> CommandResult<HealthConnect> {
+    let ConnectHealthSource { connector, fields, choice, source_id, name } = args;
+    let registry = connectors::registry();
+    let Some((info, _)) = registry.fetcher(&connector) else {
+        return Err(CommandError::new(
+            codes::INVALID,
+            "that is not a connection Jatayu signs in to and fetches",
+        ));
+    };
+    let form = connectors::check_form(info, fields)?;
+    let choice = choice.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+    if choice.as_ref().is_some_and(|c| c.chars().count() > MAX_CHOICE) {
+        return Err(CommandError::new(codes::INVALID, "that is not one of the choices"));
+    }
+    let name = query_text(name.as_deref().unwrap_or(""))?;
+    let vault = svc.require_unlocked()?;
+    let connect = connectors::fetcher::Connect { connector, form, choice, source_id, name };
+    let answer = connectors::fetcher::connect(&svc, vault, registry, connect).await?;
+    also(&svc, &ctx, Kind::HealthSample, Op::Updated);
+    Ok(answer)
+}
+
+/// Fetch one fetched source now: "Sync now".
+async fn sync_health_source(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: Ref<HealthSourceId>,
+) -> CommandResult<HealthIngestReport> {
+    let vault = svc.require_unlocked()?;
+    let report =
+        connectors::fetcher::sync_now(&svc, vault, connectors::registry(), args.id).await?;
+    also(&svc, &ctx, Kind::HealthSource, Op::Updated);
+    Ok(report)
+}
+
+/// Read a file with an imported connector (LibreView's CSV, say) and file
+/// what it holds under a source of that connector -- the one named, or the
+/// one there is, or a new one. The whole file arrives in the command, as a
+/// bank's export does in Money: it is small enough, and so every window,
+/// here or remote, imports the same way.
+///
+/// A reading already here is recognised and counted as a duplicate, so the
+/// same file twice is harmless.
+async fn import_health_file(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: ImportHealthFile,
+) -> CommandResult<HealthIngestReport> {
+    let Some((info, importer)) = connectors::registry().importer(&args.connector) else {
+        return Err(CommandError::new(codes::INVALID, "that is not a kind of file Jatayu imports"));
+    };
+    let info = info.clone();
+    let max_bytes = info.import.as_ref().map_or(0, |f| f.max_bytes);
+    if args.content.len() as u64 > max_bytes {
+        return Err(CommandError::new(
+            codes::TOO_LARGE,
+            format!(
+                "that file is larger than {} MB; export a shorter range of dates",
+                max_bytes / (1024 * 1024)
+            ),
+        ));
+    }
+    time_zone(&args.tz)?;
+    let vault = svc.require_unlocked()?;
+    let ImportHealthFile { content, tz, source_id, .. } = args;
+    let now = svc.now();
+    let zone = blocking({
+        let vault = vault.clone();
+        move || match tz.trim() {
+            "" => Ok(vault.zone()),
+            name => jiff::tz::TimeZone::get(name).map_err(|_| {
+                CommandError::new(codes::INVALID, format!("{name:?} is not a time zone"))
+            }),
+        }
+    })
+    .await?;
+    // The source reads the file, guarded; what it answers is checked
+    // against what it declared before anything is filed.
+    let batch = connectors::read_guarded(&info, importer, content, zone).await?;
+    let batch = connectors::intake(&info, batch)?;
+    let report = blocking(move || {
+        let source = import_source(&vault, &info, source_id, now)?;
+        let HealthBatch { samples, skipped, rejected, .. } = batch;
+        let mut report = HealthIngestReport {
+            skipped,
+            samples_rejected: rejected,
+            ..HealthIngestReport::default()
+        };
+        // One batch, unless the file is years long.
+        let mut samples = samples.into_iter().peekable();
+        while samples.peek().is_some() {
+            let part = HealthBatch {
+                samples: samples.by_ref().take(MAX_BATCH_SAMPLES).collect(),
+                ..HealthBatch::default()
+            };
+            report.absorb(vault.ingest_health(source, part, None)?);
+        }
+        Ok(report)
+    })
+    .await?;
+    also(&svc, &ctx, Kind::HealthSource, Op::Updated);
+    Ok(report)
+}
+
+/// The source an import of `info`'s connector is filed under: `wanted`,
+/// which must be one of that connector's; else the first there is; else a
+/// new one called by the connector's name.
+fn import_source(
+    vault: &Vault,
+    info: &ConnectorInfo,
+    wanted: Option<HealthSourceId>,
+    now: Timestamp,
+) -> CommandResult<HealthSourceId> {
+    if let Some(id) = wanted {
+        let found = vault.health_source(id)?;
+        if found.connector != info.id {
+            return Err(CommandError::new(
+                codes::INVALID,
+                format!("a {} is filed under a {} source", info.name, info.name),
+            ));
+        }
+        return Ok(id);
+    }
+    let sources = vault.health_sources()?;
+    if let Some(found) = sources.iter().find(|s| s.connector == info.id) {
+        return Ok(found.id);
+    }
+    let source = HealthSource {
+        id: HealthSourceId::new(),
+        connector: info.id.clone(),
+        name: info.name.clone(),
+        paused: false,
+        status: SourceStatus::default(),
+        token_id: String::new(),
+        fetched: false,
+        created_at: now,
+        updated_at: now,
+    };
+    Ok(vault.save_health_source(&source)?.id)
 }
 
 // ---- the export import -----------------------------------------------------
@@ -1539,6 +1768,49 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: PhonePush, returns: "HealthIngestReport",
         signature: &[("sourceId", "HealthSourceId", true), ("batch", "PhoneHealthBatch", true)],
         run: record_phone_health,
+    },
+    // ---- connectors ----
+    //
+    // Connecting stores a password for an account elsewhere, so it wants
+    // `all`, as the food-lookup key does. It announces the sources list
+    // without an id: the source it answers may be new. Fetching and
+    // importing write readings, announced as a push is: never with an id.
+    command! {
+        name: "health_connectors", scope: Health, effect: Read,
+        args: Nothing, returns: "ConnectorInfo[]", signature: &[],
+        run: health_connectors,
+    },
+    command! {
+        name: "connect_health_source", scope: All, effect: Write,
+        change: HealthSource / Updated,
+        args: ConnectHealthSource, returns: "HealthConnect",
+        signature: &[
+            ("connector", "Connector", true),
+            ("fields", "SignInFields", true),
+            ("choice", "string | null", false),
+            ("sourceId", "HealthSourceId | null", false),
+            ("name", "string | null", false),
+        ],
+        run: connect_health_source,
+    },
+    command! {
+        name: "sync_health_source", scope: Health, effect: Write,
+        change: HealthSample / Updated,
+        args: Ref<HealthSourceId>, returns: "HealthIngestReport",
+        signature: &[("id", "HealthSourceId", true)],
+        run: sync_health_source,
+    },
+    command! {
+        name: "import_health_file", scope: Health, effect: Write,
+        change: HealthSample / Updated,
+        args: ImportHealthFile, returns: "HealthIngestReport",
+        signature: &[
+            ("connector", "Connector", true),
+            ("content", "string", true),
+            ("tz", "string", false),
+            ("sourceId", "HealthSourceId | null", false),
+        ],
+        run: import_health_file,
     },
     // ---- the export import ----
     command! {

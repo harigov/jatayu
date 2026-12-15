@@ -1096,6 +1096,93 @@ const calls = []
   api.deleteHealthSource = drop
 }
 
+// ── connectors, fetched and imported ─────────────────────────────────
+
+{
+  const base = health.sources.length
+  const ids = (list) => list.map((c) => c.id)
+  assert.deepEqual(ids(health.fetchedConnectors), ['libre'], 'a connector to sign in to')
+  assert.deepEqual(ids(health.importedConnectors), ['libreView'], 'a connector to import with')
+  assert.equal(health.connectorInfo('libre').name, 'FreeStyle Libre')
+  assert.equal(health.connectorInfo('no-such'), undefined)
+
+  // A name nobody gave is the connector's own.
+  const typed = await health.createSource('manual', '  ')
+  assert.equal(typed.name, 'Typed in here')
+  await api.deleteHealthSource(typed.id)
+  await health.reload()
+
+  const fields = (email, password) => ({ email, password })
+  // Refused in the service's words, kept for the form; nothing is stored.
+  assert.equal(
+    await health.connectSource({ connector: 'libre', fields: fields('a@b.c', 'wrong') }),
+    null,
+  )
+  assert.equal(health.connectError, 'LibreLinkUp didn’t accept that email and password.')
+  assert.equal(health.sources.length, base)
+  assert.equal(
+    await health.connectSource({ connector: 'libreView', fields: {} }),
+    null,
+    'not fetched',
+  )
+  assert.ok(health.connectError)
+
+  // Several to choose from: asked, nothing stored, then the choice connects.
+  const asked = await health.connectSource({
+    connector: 'libre',
+    fields: fields('family@b.c', 'pw'),
+  })
+  assert.equal(health.connectError, '')
+  assert.equal(asked.source, undefined)
+  assert.deepEqual(
+    asked.choices.map((c) => c.id),
+    ['p1', 'p2'],
+  )
+  assert.equal(health.sources.length, base)
+  const chosen = await health.connectSource({
+    connector: 'libre',
+    fields: fields('family@b.c', 'pw'),
+    choice: 'p2',
+  })
+  assert.equal(chosen.source.name, 'Alex Lee')
+  assert.equal(chosen.source.fetched, true)
+  const fetched = health.sources.find((s) => s.id === chosen.source.id)
+  assert.equal(fetched.connector, 'libre')
+  const now = () => health.sources.find((s) => s.id === fetched.id)
+
+  // Signing in again for a source is that source, not a second.
+  await health.connectSource({
+    connector: 'libre',
+    fields: fields('a@b.c', 'pw'),
+    sourceId: fetched.id,
+  })
+  assert.equal(health.sources.length, base + 1, 'the same source, not a second')
+  assert.equal(now().status.needsSignIn, false)
+
+  const before = now().status.samplesTotal
+  const synced = await health.syncSource(fetched.id)
+  assert.equal(synced.samplesAdded, 3)
+  assert.equal(now().status.samplesTotal, before + 3)
+  assert.equal(await health.syncSource('no-such'), null, 'a source that is not there')
+
+  // An imported connector's file: reported per connector, in this zone.
+  const csv = new File(['header\nheader\nrow\nrow\nrow\n'], 'export.csv', { type: 'text/csv' })
+  const report = await health.importFile('libreView', csv)
+  assert.equal(report.samplesAdded, 3)
+  assert.equal(health.importReports.libreView.samplesAdded, 3)
+  assert.equal(health.importErrors.libreView ?? '', '')
+  assert.equal(health.sources.find((s) => s.connector === 'libreView').name, 'LibreView export')
+  assert.equal(await health.importFile('libre', csv), null, 'a fetched connector takes no file')
+  assert.ok(health.importErrors.libre)
+  assert.equal(health.importReports.libre, undefined)
+  assert.equal(health.importReports.libreView.samplesAdded, 3, 'each connector keeps its own')
+
+  for (const s of health.sources.filter((s) => ['libre', 'libreView'].includes(s.connector)))
+    await api.deleteHealthSource(s.id)
+  await health.reload()
+  assert.equal(health.sources.length, base)
+}
+
 // ── importing an Apple export ────────────────────────────────────────
 
 {

@@ -970,6 +970,7 @@ impl Service {
             crate::news::audio::ensure_task(self, &vault);
             crate::calendar_refresh::ensure_task(self, &vault);
             crate::money::ensure_task(self, &vault);
+            crate::health::connectors::fetcher::ensure_task(self, &vault);
             crate::backup::task::ensure_task(self, &vault);
             crate::files::task::ensure_task(self, &vault);
             crate::documents::task::ensure_task(self, &vault);

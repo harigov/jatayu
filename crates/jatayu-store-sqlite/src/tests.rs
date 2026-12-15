@@ -1931,7 +1931,7 @@ fn the_database_file_contains_no_readable_health_data() {
     store
         .put_source(&HealthSource {
             id: HealthSourceId::new(),
-            connector: Connector::HealthAutoExport,
+            connector: Connector::HEALTH_AUTO_EXPORT,
             name: "A source nobody should see".into(),
             paused: true,
             status: SourceStatus {
@@ -1940,6 +1940,7 @@ fn the_database_file_contains_no_readable_health_data() {
                 ..SourceStatus::default()
             },
             token_id: "a-token-id-nobody-should-see".into(),
+            fetched: false,
             created_at: now,
             updated_at: now,
         })
@@ -1949,11 +1950,12 @@ fn the_database_file_contains_no_readable_health_data() {
     store
         .put_source(&HealthSource {
             id: HealthSourceId::new(),
-            connector: Connector::HealthConnect,
+            connector: Connector::HEALTH_CONNECT,
             name: "A phone nobody should see".into(),
             paused: false,
             status: SourceStatus::default(),
             token_id: "a-phone-token-nobody-should-see".into(),
+            fetched: false,
             created_at: now,
             updated_at: now,
         })

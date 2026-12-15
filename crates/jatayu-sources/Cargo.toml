@@ -1,0 +1,30 @@
+[package]
+name = "jatayu-sources"
+description = "The contract a Jatayu source is written to: what it declares, what it is handed, what it sends in"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+# JSON Schemas for the contract's types, for `jatayu-core`'s record schema.
+schema = ["dep:schemars"]
+# `FakeNet` and the conformance checks, for sources' tests and the host's.
+testing = []
+
+# Deliberately small: a source crate depends on this one, and everything this
+# one depends on is something every source is allowed to.
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+schemars = { version = "1", optional = true, default-features = false, features = [
+    "std",
+    "derive",
+    "jiff02",
+] }
+
+[dev-dependencies]
+schemars = { version = "1", default-features = false, features = ["std", "derive", "jiff02"] }
+tokio = { version = "1.53.1", features = ["rt", "macros"] }

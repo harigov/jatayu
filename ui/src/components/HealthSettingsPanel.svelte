@@ -35,6 +35,7 @@
   } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import HealthImport from './HealthImport.svelte'
+  import HealthConnectorImport from './HealthConnectorImport.svelte'
   import HealthSources from './HealthSources.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
@@ -306,6 +307,9 @@
   <HealthSources />
 
   <HealthImport />
+  {#each health.importedConnectors as c (c.id)}
+    <HealthConnectorImport info={c} />
+  {/each}
 
   {#if !settings}
     <Loading />

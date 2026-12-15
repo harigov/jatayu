@@ -1606,6 +1606,25 @@
       ]
     },
     {
+      "command": "import_health_file",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 2,
+          "kind": "healthSource",
+          "op": "updated",
+          "origin": "local"
+        },
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "healthSample",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "cancel_apple_import",
       "events": [
         {
@@ -3521,6 +3540,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -3539,6 +3572,20 @@
     {
       "command": "lock",
       "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
         {
           "idPresent": true,
           "idsLen": 0,
@@ -3891,6 +3938,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -3975,6 +4036,10 @@
     {
       "name": "check_sending",
       "reason": "signs in to the account's real outgoing mail server"
+    },
+    {
+      "name": "connect_health_source",
+      "reason": "signs in to a connector's service; see health::connectors::fetcher's tests"
     },
     {
       "name": "create_event",
@@ -4139,6 +4204,10 @@
     {
       "name": "sync_due_calendars",
       "reason": "refreshes every subscribed calendar from its remote source"
+    },
+    {
+      "name": "sync_health_source",
+      "reason": "fetches from a connector's service; see health::connectors::fetcher"
     },
     {
       "name": "test_push",

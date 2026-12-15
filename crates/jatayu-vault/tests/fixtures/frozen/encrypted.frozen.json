@@ -1699,6 +1699,7 @@
         "automations": [],
         "devices": [],
         "lastError": "",
+        "needsSignIn": false,
         "samplesTotal": 0
       },
       "tokenId": "",
@@ -1731,6 +1732,7 @@
         ],
         "lastError": "the fixture phone was away",
         "lastReceivedAt": "2023-11-14T22:15:43Z",
+        "needsSignIn": false,
         "newestSampleAt": "2023-11-14T22:15:44Z",
         "samplesTotal": 42
       },

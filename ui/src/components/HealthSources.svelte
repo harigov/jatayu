@@ -27,36 +27,27 @@
   // rather than calling it a failure; resuming it there syncs at once.
   // Stopped by the phone itself -- its source deleted on the computer -- the
   // reason stays under the offer to connect again.
+  // A source a connector fetches (FreeStyle Libre, through LibreLinkUp, is
+  // the first) is one too: signed in to once, then fetched by the service on
+  // the connector's own timer. Its card, its icon and its words all come from
+  // what the connector says of itself. The card has "Sync now", and when the
+  // service says the sign-in no longer works, the error and a way to sign in
+  // again for that same source.
   // Health Auto Export stays offered, second: it sends from an iPhone with
   // this app closed, which this app cannot. Anywhere else a phone's source
   // is a card that says which phone sends to it.
 
   import { health } from '../lib/health.svelte'
-  import { isPhoneApp } from '../lib/health'
+  import { connectorDescribe, connectorIcon, isPhoneApp } from '../lib/health'
   import { sentence } from '../lib/chat'
   import { focusOnMount } from '../lib/focus'
   import { relativeTime } from '../lib/format'
-  import type { IconName } from '../lib/icons'
   import { phoneSync } from '../lib/phonesync.svelte'
-  import type { Connector, HealthSource, HealthSourceId, PhoneStatus } from '../lib/types'
+  import type { HealthSource, HealthSourceId, PhoneStatus } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
+  import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
   import HealthPushSetup from './HealthPushSetup.svelte'
   import Icon from './Icon.svelte'
-
-  const CONNECTORS: Record<Connector, string> = {
-    appleExport: 'Apple Health export',
-    healthAutoExport: 'iPhone, through Health Auto Export',
-    manual: 'Typed in here',
-    appleHealth: 'Apple Health (this app on an iPhone)',
-    healthConnect: 'Health Connect (this app on Android)',
-  }
-  const ICONS: Record<Connector, IconName> = {
-    appleExport: 'archive',
-    healthAutoExport: 'globe',
-    manual: 'pencil',
-    appleHealth: 'smartphone',
-    healthConnect: 'smartphone',
-  }
 
   /** Where Health Connect comes from, for a phone that cannot read it: said
    *  after whatever the phone said about it ("needs an update"). */
@@ -86,6 +77,27 @@
       if (made) settingUp = made.id
     } finally {
       connecting = false
+    }
+  }
+
+  // ── fetched sources ──────────────────────────────────────────────────
+
+  /** The sign-in that is open: a new connection to a connector, or a source
+   *  signing in again. */
+  let signingIn = $state<{ connector: string; source: HealthSourceId | null } | null>(null)
+  /** The fetched source being fetched now. */
+  let fetching = $state<HealthSourceId | null>(null)
+  /** Why the last "Sync now" failed, said on that card. */
+  let fetchProblem = $state<{ id: HealthSourceId; text: string } | null>(null)
+
+  async function syncFetched(s: HealthSource) {
+    fetching = s.id
+    fetchProblem = null
+    try {
+      const report = await health.syncSource(s.id)
+      if (!report) fetchProblem = { id: s.id, text: 'It could not be fetched just now.' }
+    } finally {
+      fetching = null
     }
   }
 
@@ -351,13 +363,23 @@
         <Icon name="plus" size={13} />
         {connecting ? 'Connecting…' : 'Connect your iPhone'}
       </button>
+      {#each health.fetchedConnectors as c (c.id)}
+        <button
+          class="btn btn-outline btn-sm"
+          disabled={signingIn?.connector === c.id && signingIn.source === null}
+          onclick={() => (signingIn = { connector: c.id, source: null })}
+        >
+          <Icon name="plus" size={13} />
+          Connect {c.name}
+        </button>
+      {/each}
     </div>
   </div>
 
   <p class="hint">
-    Each source is one way health data gets here: the iPhone sending on its own, an Apple Health
-    export you import, or readings you type. Pausing one refuses what it sends. Deleting one never
-    deletes what it already brought.
+    Each source is one way health data gets here: the iPhone sending on its own, a service Jatayu
+    fetches from once you sign in, an Apple Health export you import, or readings you type. Pausing
+    one refuses what it sends. Deleting one never deletes what it already brought.
   </p>
 
   {#if unavailable}
@@ -392,13 +414,20 @@
   {#if health.sources.length === 0}
     <p class="hint">
       {#if offerPhone}
-        Nothing is connected yet. Connect {store} to send this phone’s readings here, or import an Apple
-        Health export below.
+        Nothing is connected yet. Connect {store} to send this phone’s readings here, connect a fetched
+        service, or import an Apple Health export below.
       {:else}
         Nothing is connected yet. Connect your iPhone to have your Apple Watch’s readings sent here
-        every hour, or import an Apple Health export below.
+        every hour, connect a fetched service, or import an Apple Health export below.
       {/if}
     </p>
+  {/if}
+
+  {#if signingIn && signingIn.source === null}
+    {@const info = health.connectorInfo(signingIn.connector)}
+    {#if info}
+      <HealthConnectorSignIn {info} onclose={() => (signingIn = null)} />
+    {/if}
   {/if}
 
   <ul class="cards">
@@ -406,7 +435,9 @@
       {@const here = phone !== null && s.id === mine}
       <li class="card" class:paused={s.paused}>
         <div class="card-head">
-          <span class="mark" aria-hidden="true"><Icon name={ICONS[s.connector]} size={16} /></span>
+          <span class="mark" aria-hidden="true"
+            ><Icon name={connectorIcon(health.connectors, s.connector)} size={16} /></span
+          >
           <div class="titles">
             {#if renaming === s.id}
               <input
@@ -436,7 +467,7 @@
               </span>
             {/if}
             <span class="sub">
-              {CONNECTORS[s.connector]}{#if s.paused}
+              {connectorDescribe(health.connectors, s.connector)}{#if s.paused}
                 · Paused{/if}
             </span>
           </div>
@@ -515,6 +546,41 @@
             Sent by the Jatayu app on {s.name} whenever it is open there. A closed app sends nothing,
             and catches up the next time it is opened.
           </p>
+        {/if}
+
+        {#if s.fetched}
+          {@const info = health.connectorInfo(s.connector)}
+          {#if signingIn?.source === s.id && info}
+            <HealthConnectorSignIn {info} source={s} onclose={() => (signingIn = null)} />
+          {:else}
+            <p class="hint">
+              Fetched every {info?.everyMinutes ?? 5} minutes while Jatayu is unlocked.
+            </p>
+            {#if fetchProblem?.id === s.id}
+              <p class="error" role="status">{fetchProblem.text}</p>
+            {/if}
+            <div class="here-actions">
+              <button
+                class="btn btn-outline btn-sm"
+                disabled={fetching !== null || s.paused || s.status.needsSignIn}
+                onclick={() => void syncFetched(s)}
+              >
+                <Icon name="refresh" size={13} />
+                {fetching === s.id ? 'Syncing…' : 'Sync now'}
+              </button>
+              <!-- Offered always, not only when the source needs it: a
+                   failure that only a new sign-in mends (the person no longer
+                   followed) can arrive as a plain error. -->
+              {#if info?.signIn}
+                <button
+                  class="btn btn-sm {s.status.needsSignIn ? 'btn-primary' : 'btn-outline'}"
+                  onclick={() => (signingIn = { connector: s.connector, source: s.id })}
+                >
+                  Sign in again…
+                </button>
+              {/if}
+            </div>
+          {/if}
         {/if}
 
         {#if s.connector === 'healthAutoExport'}

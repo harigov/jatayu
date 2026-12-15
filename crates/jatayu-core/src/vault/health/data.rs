@@ -35,13 +35,14 @@ use crate::health::chunk::{
 };
 use crate::health::report::{self, ACTIVITY_METRICS};
 use crate::health::{
-    Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, Condition, ConditionStatus,
-    Connector, DayTimeline, GlucoseReport, HEALTH_KEY_LABEL, HEALTH_KEYS_OWNER_KIND, HealthBatch,
-    HealthDay, HealthIngestReport, HealthKeys, HealthKeysInfo, HealthSettings, HealthSource,
-    LabDue, LabResult, Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading,
-    Medication, Metric, Nutrients, NutritionDay, PushHeaders, RawSample, RawWorkout, RoutePoint,
-    SamplePoint, SeriesPoint, SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus,
-    Stat, Workout, WorkoutDetail, glucose, sleep, templates, units,
+    Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, CONNECTOR_STATE_OWNER_KIND,
+    Condition, ConditionStatus, Connector, DayTimeline, GlucoseReport, HEALTH_KEY_LABEL,
+    HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDay, HealthIngestReport, HealthKeys, HealthKeysInfo,
+    HealthSettings, HealthSource, LabDue, LabResult, Latest, MAX_BATCH_SAMPLES,
+    MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading, Medication, Metric,
+    Nutrients, NutritionDay, PushHeaders, RawSample, RawWorkout, RoutePoint, SamplePoint,
+    SeriesPoint, SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, Workout,
+    WorkoutDetail, glucose, sleep, templates, units,
 };
 use crate::id::{BlobId, HealthSourceId, WorkoutId};
 use crate::record::RecordKind;
@@ -51,6 +52,7 @@ use crate::store::purpose::PurposeWindow;
 use crate::store::trackers::TrackerDay;
 use crate::tracker::{Tracker, TrackerSource};
 use crate::vault::Vault;
+use crate::vault::session::{Domain, pick_domain};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, Timestamp};
@@ -154,11 +156,12 @@ impl Vault {
                 Some(held) => HealthSource { name, paused: source.paused, updated_at: now, ..held },
                 None => HealthSource {
                     id: source.id,
-                    connector: source.connector,
+                    connector: source.connector.clone(),
                     name,
                     paused: source.paused,
                     status: SourceStatus::default(),
                     token_id: String::new(),
+                    fetched: false,
                     created_at: now,
                     updated_at: now,
                 },
@@ -248,6 +251,7 @@ impl Vault {
                 paused: false,
                 status: SourceStatus::default(),
                 token_id: device_id.to_string(),
+                fetched: false,
                 created_at: now,
                 updated_at: now,
             };
@@ -260,11 +264,149 @@ impl Vault {
         Ok(source)
     }
 
-    /// Delete the connection. What it brought stays.
+    /// Delete the connection. What it brought stays. A fetched source's
+    /// sealed state goes first: if forgetting it fails, the source is still
+    /// there to show it and to be deleted again, rather than a password left
+    /// behind with nothing on screen that names it.
     pub fn delete_health_source(&self, id: HealthSourceId) -> Result<()> {
         self.writable()?;
-        self.write_in(&self.gates.health, |u| u.health()?.delete_source(id))?;
+        self.write_in(&self.gates.health, |u| {
+            let store = u.store.as_ref();
+            if let Some(secrets) = store.secrets() {
+                secrets.delete_secret(CONNECTOR_STATE_OWNER_KIND, &id.to_string())?;
+            }
+            pick_domain(store, Domain::Health, |s| s.health())?.delete_source(id)
+        })?;
         self.wrote(RecordKind::HealthSource, id);
+        Ok(())
+    }
+
+    // ---- a fetched source's sealed state ---------------------------------
+
+    /// Make a fetched source -- one a connector fetches on a timer -- called
+    /// `name`, and seal `state` beside it, in one gated section: a fetched
+    /// source with no state can never be fetched, and a state with no source
+    /// is a password nobody can see. The service signs in before it calls
+    /// this, so what is sealed is a sign-in that worked.
+    pub fn create_fetched_source(
+        &self,
+        connector: &Connector,
+        name: &str,
+        state: &serde_json::Value,
+    ) -> Result<HealthSource> {
+        self.writable()?;
+        let name = name_text("a connection's name", name)?;
+        let bytes = sealed_state(state)?;
+        let now = Timestamp::now();
+        let source = HealthSource {
+            id: HealthSourceId::new(),
+            connector: connector.clone(),
+            name,
+            paused: false,
+            status: SourceStatus::default(),
+            token_id: String::new(),
+            fetched: true,
+            created_at: now,
+            updated_at: now,
+        };
+        self.write_in(&self.gates.health, |u| {
+            let store = u.store.as_ref();
+            let secrets = pick_domain(store, Domain::Secrets, |s| s.secrets())?;
+            let health = pick_domain(store, Domain::Health, |s| s.health())?;
+            secrets.put_secret(CONNECTOR_STATE_OWNER_KIND, &source.id.to_string(), &bytes)?;
+            if let Err(e) = health.put_source(&source) {
+                // Never leave a password behind for a source that is not there.
+                let _ = secrets.delete_secret(CONNECTOR_STATE_OWNER_KIND, &source.id.to_string());
+                return Err(e);
+            }
+            Ok(())
+        })?;
+        self.wrote(RecordKind::HealthSource, source.id);
+        Ok(source)
+    }
+
+    /// Replace a fetched source's sealed state: the person signed in again,
+    /// or a fetch renewed a session. Refused for a source that is not
+    /// fetched, or is not there, so a state is never sealed beside nothing.
+    ///
+    /// `signed_in_again` -- the person typed it, and it worked -- also clears
+    /// the source's `needs_sign_in` and `last_error`, so the card stops
+    /// asking before the next batch arrives. A session renewed by the
+    /// fetcher leaves the status alone.
+    pub fn set_connector_state(
+        &self,
+        id: HealthSourceId,
+        state: &serde_json::Value,
+        signed_in_again: bool,
+    ) -> Result<()> {
+        self.writable()?;
+        let bytes = sealed_state(state)?;
+        let changed = self.write_in(&self.gates.health, |u| {
+            let store = u.store.as_ref();
+            let secrets = pick_domain(store, Domain::Secrets, |s| s.secrets())?;
+            let health = pick_domain(store, Domain::Health, |s| s.health())?;
+            let mut held = health.get_source(id)?;
+            if !held.fetched {
+                return Err(Error::Invalid("that connection is not one Jatayu fetches".into()));
+            }
+            secrets.put_secret(CONNECTOR_STATE_OWNER_KIND, &id.to_string(), &bytes)?;
+            if signed_in_again && (held.status.needs_sign_in || !held.status.last_error.is_empty())
+            {
+                held.status.needs_sign_in = false;
+                held.status.last_error.clear();
+                held.updated_at = Timestamp::now();
+                health.put_source(&held)?;
+                return Ok(true);
+            }
+            Ok(false)
+        })?;
+        if changed {
+            self.wrote(RecordKind::HealthSource, id);
+        }
+        Ok(())
+    }
+
+    /// A fetched source's sealed state, whole. **The one door** to it: only
+    /// for code about to hand it to the source's connector. Fails, rather
+    /// than answering nothing, when there is none.
+    pub fn connector_state(&self, id: HealthSourceId) -> Result<serde_json::Value> {
+        let bytes =
+            self.with_secrets(|s| s.get_secret(CONNECTOR_STATE_OWNER_KIND, &id.to_string()))?;
+        let bytes = bytes
+            .ok_or_else(|| Error::Invalid("this connection needs you to sign in again".into()))?;
+        serde_json::from_slice(&bytes)
+            // A fixed message: serde's own would quote the decrypted bytes.
+            .map_err(|_| Error::Invalid("the stored sign-in could not be read".into()))
+    }
+
+    /// Note on a source what went wrong fetching it -- or, with an empty
+    /// `error`, that nothing is wrong any more -- and whether it waits for
+    /// the person to sign in again. The source is not counted as heard from:
+    /// nothing arrived. Writes nothing, and announces nothing, when both are
+    /// as they were, so a fetch failing the same way every few minutes is
+    /// not a change every few minutes.
+    pub fn note_health_source_problem(
+        &self,
+        id: HealthSourceId,
+        error: &str,
+        needs_sign_in: bool,
+    ) -> Result<()> {
+        self.writable()?;
+        let error = capped(error, MAX_ERROR);
+        let changed = self.write_in(&self.gates.health, |u| {
+            let health = u.health()?;
+            let mut held = health.get_source(id)?;
+            if held.status.last_error == error && held.status.needs_sign_in == needs_sign_in {
+                return Ok(false);
+            }
+            held.status.last_error = error;
+            held.status.needs_sign_in = needs_sign_in;
+            health.put_source(&held)?;
+            Ok(true)
+        })?;
+        if changed {
+            self.wrote(RecordKind::HealthSource, id);
+        }
         Ok(())
     }
 
@@ -371,6 +513,7 @@ impl Vault {
             status.samples_total =
                 status.samples_total.saturating_add(filed.added).saturating_sub(filed.withdrawn);
             status.last_error.clear();
+            status.needs_sign_in = false;
             for name in devices {
                 if status.devices.len() >= MAX_DEVICES {
                     break;
@@ -685,8 +828,9 @@ impl Vault {
     /// failing the whole screen.
     ///
     /// A source is stale when it is a connection that sends by itself
-    /// ([`Connector::arrives_unasked`]: Health Auto Export, or this app's own
-    /// phone build reading Apple Health or Health Connect) that is not
+    /// ([`HealthSource::arrives_unasked`]: Health Auto Export, this app's own
+    /// phone build reading Apple Health or Health Connect, or a connector
+    /// fetching on a timer) that is not
     /// paused, has been heard from, and has not been for `stale_hours`; 0
     /// never warns. A connection never heard from is not stale, only not set
     /// up yet, and a paused one is quiet on purpose -- as a phone's is once
@@ -726,8 +870,8 @@ impl Vault {
                 .unwrap_or(Timestamp::MIN);
             self.health_sources()?
                 .into_iter()
-                .filter(|s| s.connector.arrives_unasked() && !s.paused)
-                .filter(|s| s.status.last_received_at.is_some_and(|heard| heard < cutoff))
+                .filter(|s| s.arrives_unasked() && !s.paused)
+                .filter(|s| s.heard_at().is_some_and(|heard| heard < cutoff))
                 .collect()
         } else {
             Vec::new()
@@ -1857,6 +2001,17 @@ fn read_keys(store: &dyn JournalStore) -> Result<Option<HealthKeys>> {
             .map_err(|_| Error::Invalid("the stored food-lookup key could not be read".into())),
         None => Ok(None),
     }
+}
+
+/// A connector's state turned into the bytes that are sealed: anything the
+/// connector keeps, as long as it is not larger than any real one.
+fn sealed_state(state: &serde_json::Value) -> Result<Vec<u8>> {
+    let bytes = serde_json::to_vec(state)
+        .map_err(|_| Error::Invalid("the sign-in could not be sealed".into()))?;
+    if bytes.len() > MAX_CONNECTOR_STATE {
+        return Err(Error::Invalid("that connection keeps more than Jatayu will seal".into()));
+    }
+    Ok(bytes)
 }
 
 /// The last four characters of a key, for telling keys apart -- or nothing

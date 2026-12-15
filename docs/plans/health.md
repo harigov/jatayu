@@ -122,10 +122,21 @@ each do, aimed at living with a chronic condition.
 ```text
   export.zip ──(connect::apple)──┐
   HAE push ────(connect::hae)────┤
-  the phone ───(connect::phone)──┼──▶ HealthBatch ──▶ Vault::ingest_health ──▶ series days,
-  FHIR files ──(connect::fhir)───┘                                            workouts, doses,
-  a person ──(add_health_reading, log_dose, save_meal...)                    documents
+  the phone ───(connect::phone)──┤
+  LibreLinkUp ─(source-libre)────┼──▶ HealthBatch ──▶ Vault::ingest_health ──▶ series days,
+  LibreView ───(source-libre)────┤                                            workouts, doses,
+  FHIR files ──(connect::fhir)───┘                                            documents
+  a person ──(add_health_reading, log_dose, save_meal...)
 ```
+
+Every connector beyond the application's own is a source crate written to
+one contract, `jatayu-sources` ([health-connectors.md](health-connectors.md)):
+it describes itself as data, says which readings it writes, reaches the
+network only through the host, and is either fetched on a timer after a
+sign-in or reads a chosen file. The
+first are FreeStyle Libre, fetched from LibreLinkUp every five minutes while
+the vault is unlocked, and LibreView's CSV for the history
+([libre.md](libre.md)).
 
 ### Health Auto Export (live)
 
@@ -364,8 +375,9 @@ Shell commands (`jatayu-app/src/health.rs`): `health_push_setup
 
 ## Deliberately not here
 
-- Pull connectors (Oura, Withings, Dexcom, Fitbit) and FIT/GPX files: the
-  connector interface is ready for them.
+- Connectors besides FreeStyle Libre and LibreView (Oura, Withings, Dexcom,
+  Fitbit, FIT/GPX files), and plugins: each is a `Fetch` or an `Import` in
+  `jatayu-service/src/health/connectors/` and a registry entry, nothing more.
 - Drug interactions, dose advice, alarms.
 - Karma for health deeds: Karma is not built yet. Imported watch data will
   need its own rule, since the Karma design refuses imported records.

@@ -36,11 +36,12 @@
 
 import {
   durationText,
+  heardAt,
   isPhoneApp,
   labKey,
   newId,
   sendsOnItsOwn,
-  SOURCE_NAMES,
+  connectorName,
   scaleNutrients,
   slotName,
   sumNutrients,
@@ -51,6 +52,7 @@ import { mockCatalogFile, mockFileUsed, mockFilesReleased, mockHealthFile } from
 import { mockPhone, mockPhoneComputer } from './mock-phone'
 import { addDays, daysApart, isoDate, startOfDay, startOfWeek, todayIso } from './time'
 import type {
+  ConnectorInfo,
   ActivityDay,
   AgpSlot,
   Allergy,
@@ -1711,6 +1713,7 @@ function buildSources(): void {
         lastReceivedAt: hourAgo,
         newestSampleAt: iso(NOW - 70 * MIN),
         lastError: '',
+        needsSignIn: false,
         samplesTotal: 41_380,
         automations: [
           {
@@ -1745,6 +1748,7 @@ function buildSources(): void {
         lastReceivedAt: iso(NOW - 45 * DAY),
         newestSampleAt: iso(NOW - 46 * DAY),
         lastError: '',
+        needsSignIn: false,
         samplesTotal: 1_204_530,
         automations: [],
         devices: [WATCH, PHONE],
@@ -1767,6 +1771,7 @@ function buildSources(): void {
         lastReceivedAt: iso(NOW - 25 * MIN),
         newestSampleAt: iso(NOW - 31 * MIN),
         lastError: '',
+        needsSignIn: false,
         samplesTotal: 22_614,
         automations: [],
         devices: ['Work iPhone'],
@@ -1831,9 +1836,9 @@ function connectPhone(connector: Connector, name: string, id?: string): HealthSo
   const made: HealthSource = {
     id: id || (connector === 'appleHealth' ? 'hsrc-phone-ios' : 'hsrc-phone-android'),
     connector,
-    name: name.trim().slice(0, 200) || SOURCE_NAMES[connector],
+    name: name.trim().slice(0, 200) || connectorName(CONNECTOR_INFOS, connector),
     paused: false,
-    status: { lastError: '', samplesTotal: 0, automations: [], devices: [] },
+    status: { lastError: '', needsSignIn: false, samplesTotal: 0, automations: [], devices: [] },
     tokenId: MOCK_PHONE_DEVICE,
     createdAt: now,
     updatedAt: now,
@@ -2610,8 +2615,9 @@ function healthToday(date: string): HealthDay {
       .flatMap((c) => c.plan.labs.map((l) => labDue(l, date)))
       .filter((d) => d.due && d.due <= soon),
     staleSources: sources.filter((s) => {
-      const heard = s.status.lastReceivedAt ? Date.parse(s.status.lastReceivedAt) : 0
-      return sendsOnItsOwn(s.connector) && !s.paused && staleMs > 0 && Date.now() - heard > staleMs
+      const at = heardAt(s)
+      const heard = at ? Date.parse(at) : 0
+      return sendsOnItsOwn(s) && !s.paused && staleMs > 0 && Date.now() - heard > staleMs
     }),
   }
 }
@@ -3114,6 +3120,90 @@ function startImport(fileName: string, trashAfter?: string): ImportStatus {
 
 // ── the dispatcher ───────────────────────────────────────────────────────
 
+/** What `health_connectors` answers: the service's five native connectors and
+ *  the two that ship with it, in its words (`connectors/mod.rs`,
+ *  `connectors/libre/mod.rs`, `connectors/libreview.rs`). */
+const CONNECTOR_INFOS: ConnectorInfo[] = [
+  ...(
+    [
+      ['appleExport', 'Apple Health export', 'Apple Health export', 'archive'],
+      ['healthAutoExport', 'Health Auto Export', 'iPhone, through Health Auto Export', 'globe'],
+      ['manual', 'Typed in here', 'Typed in here', 'pencil'],
+      ['appleHealth', 'Apple Health', 'Apple Health (this app on an iPhone)', 'smartphone'],
+      ['healthConnect', 'Health Connect', 'Health Connect (this app on Android)', 'smartphone'],
+    ] as const
+  ).map(([id, name, describe, icon]): ConnectorInfo => ({
+    id,
+    name,
+    describe,
+    icon,
+    way: 'native',
+    everyMinutes: 0,
+    hosts: [],
+    writes: { readings: [] },
+    quietWords: '',
+    quietHint: '',
+    signIn: null,
+    import: null,
+  })),
+  {
+    id: 'libre',
+    name: 'FreeStyle Libre',
+    describe: 'FreeStyle Libre, through LibreLinkUp',
+    icon: 'heart-pulse',
+    way: 'fetched',
+    everyMinutes: 5,
+    hosts: ['api.libreview.io'],
+    writes: { readings: ['blood_glucose'] },
+    quietWords: 'glucose',
+    quietHint:
+      'LibreLinkUp has had no new readings to give. The sensor may have ended, the phone may be away from it, or sharing to LibreLinkUp may have been turned off in the Libre app.',
+    signIn: {
+      lead: 'Sign in with the LibreLinkUp account that follows your sensor. Jatayu then fetches your glucose every five minutes.',
+      stepsTitle: 'How to set up LibreLinkUp',
+      steps: [
+        'In the Libre app on your phone, open **Connected Apps**, then **LibreLinkUp**, then **Add connection**, and invite an email address. Your own email works. Menu names vary with the app’s version.',
+        'Install **LibreLinkUp** once, sign in with that email, and accept the invitation and Abbott’s terms.',
+        'Come back here and enter the same email and password.',
+      ],
+      fields: [
+        { key: 'email', label: 'LibreLinkUp email', kind: 'email', maxLen: 200 },
+        { key: 'password', label: 'LibreLinkUp password', kind: 'password', maxLen: 200 },
+      ],
+      choose: 'This account follows more than one person. Whose glucose is this?',
+      note: 'LibreLinkUp is Abbott’s service for followers; Jatayu signs in the way the LibreLinkUp app does. If Abbott changes it, fetching stops and this page says so.',
+    },
+    import: null,
+  },
+  {
+    id: 'libreView',
+    name: 'LibreView export',
+    describe: 'LibreView export',
+    icon: 'archive',
+    way: 'imported',
+    everyMinutes: 0,
+    hosts: [],
+    writes: { readings: ['blood_glucose'] },
+    quietWords: '',
+    quietHint: '',
+    signIn: null,
+    import: {
+      title: 'Import a LibreView export',
+      lead: 'This brings in the glucose history that LibreLinkUp’s twelve hours don’t reach. Importing the same file twice is safe: a reading already here is skipped.',
+      stepsTitle: 'How to download it',
+      steps: [
+        'Go to **libreview.com** and sign in.',
+        'Open **Glucose History**.',
+        'Choose **Download glucose data**, pick a date range, and save the file. It is a .csv.',
+        'Press the button below and choose it.',
+      ],
+      accept: ['.csv'],
+      button: 'Choose a LibreView .csv…',
+      maxBytes: 64 * 1024 * 1024,
+    },
+  },
+]
+
 /** Every vault command this file answers; each wants the vault open. */
 export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'health_catalog',
@@ -3129,6 +3219,10 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'import_apple_health_file',
   'apple_import_status',
   'cancel_apple_import',
+  'health_connectors',
+  'connect_health_source',
+  'sync_health_source',
+  'import_health_file',
   'health_keys',
   'save_health_keys',
   'clear_health_keys',
@@ -3239,7 +3333,13 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       const made: HealthSource = {
         ...input,
         name,
-        status: { lastError: '', samplesTotal: 0, automations: [], devices: [] },
+        status: {
+          lastError: '',
+          needsSignIn: false,
+          samplesTotal: 0,
+          automations: [],
+          devices: [],
+        },
         tokenId: '',
         createdAt: now,
         updatedAt: now,
@@ -3258,7 +3358,7 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       return emptyReport()
     }
     case 'connect_phone_health': {
-      const connector = str(args.connector) as Connector
+      const connector = str(args.connector)
       if (!isPhoneApp(connector)) {
         throw invalid('A phone connects Apple Health or Health Connect, nothing else.')
       }
@@ -3285,6 +3385,102 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       const entry = mockCatalogFile(str(args.file))
       if (!entry) throw notFound('file')
       return wire(startImport(entry.name, args.trashAfter === true ? entry.id : undefined))
+    }
+    case 'health_connectors':
+      return wire(CONNECTOR_INFOS)
+    case 'connect_health_source': {
+      const connector = str(args.connector)
+      const info = CONNECTOR_INFOS.find((c) => c.id === connector)
+      if (!info || info.way !== 'fetched') throw invalid(`${connector} is not fetched.`)
+      const fields = (args.fields ?? {}) as Record<string, unknown>
+      if (str(fields.password) === 'wrong')
+        throw invalid('LibreLinkUp didn’t accept that email and password.')
+      if (str(fields.email).includes('family') && !args.choice) {
+        return {
+          choices: [
+            { id: 'p1', label: 'Sam Lee' },
+            { id: 'p2', label: 'Alex Lee' },
+          ],
+        }
+      }
+      const now = new Date().toISOString()
+      const again = args.sourceId ? sources.find((s) => s.id === str(args.sourceId)) : undefined
+      if (args.sourceId && !again) throw notFound('source')
+      const source: HealthSource = again ?? {
+        id: `src-${connector}-${sources.length + 1}`,
+        connector,
+        // As the service does: the name given, else whose it is.
+        name:
+          typeof args.name === 'string' && args.name.trim()
+            ? args.name.trim()
+            : args.choice === 'p2'
+              ? 'Alex Lee'
+              : 'Sam Lee',
+        paused: false,
+        fetched: true,
+        status: {
+          lastError: '',
+          needsSignIn: false,
+          samplesTotal: 0,
+          automations: [],
+          devices: [],
+        },
+        tokenId: '',
+        createdAt: now,
+        updatedAt: now,
+      }
+      source.status.lastError = ''
+      source.status.needsSignIn = false
+      source.status.samplesTotal = Math.max(source.status.samplesTotal, 144)
+      source.status.devices = [info.name]
+      source.status.lastReceivedAt = now
+      source.status.newestSampleAt = now
+      source.updatedAt = now
+      if (!again) sources.push(source)
+      return wire({ source, choices: [] })
+    }
+    case 'sync_health_source': {
+      const source = sources.find((s) => s.id === str(args.id))
+      if (!source) throw notFound('source')
+      if (!source.fetched) throw invalid('That source is not fetched.')
+      const now = new Date().toISOString()
+      source.status.lastReceivedAt = now
+      source.status.newestSampleAt = now
+      source.status.samplesTotal += 3
+      return { ...emptyReport(), samplesAdded: 3, samplesDuplicate: 141 }
+    }
+    case 'import_health_file': {
+      const connector = str(args.connector)
+      const info = CONNECTOR_INFOS.find((c) => c.id === connector)
+      if (!info || info.way !== 'imported') throw invalid(`${connector} does not import files.`)
+      const lines = str(args.content)
+        .split('\n')
+        .filter((l) => l.trim() !== '').length
+      let source = sources.find((s) => s.connector === connector)
+      const now = new Date().toISOString()
+      if (!source) {
+        source = {
+          id: `src-${connector}`,
+          connector,
+          name: info.name,
+          paused: false,
+          status: {
+            lastError: '',
+            needsSignIn: false,
+            samplesTotal: 0,
+            automations: [],
+            devices: [],
+          },
+          tokenId: '',
+          createdAt: now,
+          updatedAt: now,
+        }
+        sources.push(source)
+      }
+      const added = Math.max(0, lines - 2)
+      source.status.samplesTotal += added
+      source.status.lastReceivedAt = now
+      return { ...emptyReport(), samplesAdded: added, skipped: { insulin: 2 } }
     }
     case 'apple_import_status':
       return wire(importStatus())

@@ -47,6 +47,7 @@
 
 pub mod chunk;
 pub mod connect;
+pub mod connector;
 pub mod glucose;
 pub mod metric;
 pub mod nutrition;
@@ -56,6 +57,11 @@ pub mod schedule;
 pub mod sleep;
 pub mod templates;
 pub mod units;
+
+pub use connector::{
+    CONNECTOR_STATE_OWNER_KIND, ConnectChoice, Connector, ConnectorInfo, ConnectorWay, FieldKind,
+    FormField, HealthConnect, ImportForm, MAX_CONNECTOR_STATE, SignInForm, Writes,
+};
 
 use crate::id::{
     AllergyId, BlobId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId,
@@ -328,52 +334,6 @@ pub struct SeriesResult {
 
 // ---- sources and ingest -----------------------------------------------------
 
-/// What kind of connector a [`HealthSource`] is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub enum Connector {
-    /// Apple Health's `export.zip`, imported from a file.
-    #[default]
-    AppleExport,
-    /// The Health Auto Export iOS app's REST API automations, pushed to
-    /// `/v1/health/hae/<source id>` over web access.
-    HealthAutoExport,
-    /// What a person types in here.
-    Manual,
-    /// HealthKit on an iPhone, read by this app's own phone build with
-    /// anchored queries and sent with `record_phone_health`
-    /// ([`connect::phone`]). The phone binds the source to its own paired
-    /// device with `connect_phone_health`, so `token_id` is that device's
-    /// registry id. Like Health Auto Export it arrives on its own while the
-    /// app runs, so a source that goes quiet is worth saying so about.
-    AppleHealth,
-    /// Health Connect on an Android phone, read by this app's own phone
-    /// build with change tokens and sent as [`Connector::AppleHealth`] is.
-    /// Health Connect has no cloud API: the phone is the only way to it.
-    HealthConnect,
-}
-
-impl Connector {
-    /// A connector whose data arrives by itself, pushed from a phone, so
-    /// a long silence means something stopped (the app was closed for
-    /// days, a permission was taken away) and Today and the reminders say
-    /// so. An export is imported when somebody chooses to, and typing is
-    /// typing: neither is ever "quiet".
-    pub fn arrives_unasked(self) -> bool {
-        matches!(
-            self,
-            Connector::HealthAutoExport | Connector::AppleHealth | Connector::HealthConnect
-        )
-    }
-
-    /// The phone app's own connectors, which only `connect_phone_health`
-    /// creates and only `record_phone_health` feeds.
-    pub fn is_phone(self) -> bool {
-        matches!(self, Connector::AppleHealth | Connector::HealthConnect)
-    }
-}
-
 /// One connection health data arrives through. What a person chose (name,
 /// paused) and what arrival learned (`status`) live side by side; both are
 /// written inside the vault's exclusive write, so neither overwrites the
@@ -391,14 +351,19 @@ pub struct HealthSource {
     #[serde(default)]
     pub status: SourceStatus,
     /// The registry id of the token minted for this source's phone push
-    /// (`health_push_setup`), or, for [`Connector::AppleHealth`] and
-    /// [`Connector::HealthConnect`], of the paired phone that bound it to
+    /// (`health_push_setup`), or, for [`Connector::APPLE_HEALTH`] and
+    /// [`Connector::HEALTH_CONNECT`], of the paired phone that bound it to
     /// itself; empty when none. A push is accepted only from that token, so
     /// one phone's token cannot write into another source. Written only by
     /// `Vault::set_health_source_token` and, when it makes a phone's source,
     /// `Vault::connect_phone_health_source`.
     #[serde(default)]
     pub token_id: String,
+    /// Fetched by a connector on a timer, with a sealed state beside it
+    /// ([`CONNECTOR_STATE_OWNER_KIND`]) that only
+    /// `Vault::create_fetched_source` makes. Never taken from a caller.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fetched: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -422,6 +387,12 @@ pub struct SourceStatus {
     /// Device and app names this source has brought, for the priority list.
     #[serde(default)]
     pub devices: Vec<String>,
+    /// A fetched source ([`HealthSource::fetched`]) whose service refused its
+    /// sign-in, or has terms to accept: nothing is fetched until the person
+    /// signs in again, since asking with a password that stopped working is
+    /// how an account gets locked. Cleared by the next batch that arrives.
+    #[serde(default)]
+    pub needs_sign_in: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -791,9 +762,10 @@ pub struct HealthSettings {
     #[serde(default = "yes")]
     pub dose_reminders: bool,
     /// Warn when nothing has arrived for this many hours from a source that
-    /// sends by itself -- Health Auto Export, or this app's own phone build
-    /// ([`Connector::arrives_unasked`]). A paused source is never warned of.
-    /// 0 never warns.
+    /// sends by itself -- Health Auto Export, this app's own phone build, or a
+    /// connector fetching on a timer ([`HealthSource::arrives_unasked`],
+    /// silence measured from [`HealthSource::heard_at`]). A paused source is
+    /// never warned of. 0 never warns.
     #[serde(default = "stale_hours")]
     pub stale_hours: u32,
 }

@@ -16,10 +16,14 @@ testing = []
 # `crates/jatayu-core/src/schema.rs`). Off by default: it is not part of
 # the shipped binary, only of a checked-in, on-demand-regenerated schema
 # file. See docs/plans/architecture-refactor.md, Phase 5.
-schema = ["dep:schemars"]
+schema = ["dep:schemars", "jatayu-sources/schema"]
 
 [dependencies]
 jatayu-os.workspace = true
+# The contract sources are written to: the sign-in and import forms a
+# connector's description holds come from it, so the interface is sent one
+# shape whichever side made them.
+jatayu-sources.workspace = true
 serde.workspace = true
 # Already in the tree through other crates: the catalogue folds accents so
 # that a name a Mac decomposed matches the same name in a tag.

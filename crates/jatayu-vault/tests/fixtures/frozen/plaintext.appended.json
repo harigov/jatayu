@@ -2976,6 +2976,7 @@
         "automations": [],
         "devices": [],
         "lastError": "",
+        "needsSignIn": false,
         "samplesTotal": 0
       },
       "tokenId": "",
@@ -3008,6 +3009,7 @@
         ],
         "lastError": "the fixture phone was away",
         "lastReceivedAt": "2023-11-14T22:15:43Z",
+        "needsSignIn": false,
         "newestSampleAt": "2023-11-14T22:15:44Z",
         "samplesTotal": 42
       },
@@ -3028,6 +3030,7 @@
         "automations": [],
         "devices": [],
         "lastError": "",
+        "needsSignIn": false,
         "samplesTotal": 0
       },
       "tokenId": "",
@@ -3060,6 +3063,7 @@
         ],
         "lastError": "the fixture phone was away",
         "lastReceivedAt": "2027-01-15T08:02:23Z",
+        "needsSignIn": false,
         "newestSampleAt": "2027-01-15T08:02:24Z",
         "samplesTotal": 42
       },

@@ -1867,6 +1867,46 @@
           "type": "Connector"
         },
         {
+          "name": "fields",
+          "required": true,
+          "type": "SignInFields"
+        },
+        {
+          "name": "choice",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "sourceId",
+          "required": false,
+          "type": "HealthSourceId | null"
+        },
+        {
+          "name": "name",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": {
+        "kind": "healthSource",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "connect_health_source",
+      "orScope": null,
+      "returns": "HealthConnect",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "connector",
+          "required": true,
+          "type": "Connector"
+        },
+        {
           "name": "name",
           "required": true,
           "type": "string"
@@ -4677,6 +4717,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "health_connectors",
+      "orScope": null,
+      "returns": "ConnectorInfo[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "date",
@@ -5138,6 +5189,41 @@
       "orScope": null,
       "returns": "FileEntry[]",
       "scope": "files",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "connector",
+          "required": true,
+          "type": "Connector"
+        },
+        {
+          "name": "content",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "tz",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "sourceId",
+          "required": false,
+          "type": "HealthSourceId | null"
+        }
+      ],
+      "changes": {
+        "kind": "healthSample",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "import_health_file",
+      "orScope": null,
+      "returns": "HealthIngestReport",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -12577,6 +12663,26 @@
       "orScope": null,
       "returns": "SyncReport[]",
       "scope": "calendars",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "HealthSourceId"
+        }
+      ],
+      "changes": {
+        "kind": "healthSample",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "sync_health_source",
+      "orScope": null,
+      "returns": "HealthIngestReport",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },

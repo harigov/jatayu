@@ -19,6 +19,7 @@
 //      is `format.ts`'s cached `Intl` formatters.
 
 import { dateFormat, formatClock } from './format'
+import { ICONS, type IconName } from './icons'
 import { addDays, daysApart, isoDate, locale, startOfDay } from './time'
 import type { HealthRange } from './health.svelte'
 import type {
@@ -26,6 +27,7 @@ import type {
   BucketSize,
   Condition,
   Connector,
+  ConnectorInfo,
   DocKind,
   Food,
   HealthUnits,
@@ -823,20 +825,67 @@ export function isPhoneApp(connector: Connector): boolean {
   return connector === 'appleHealth' || connector === 'healthConnect'
 }
 
-/** Whether a source of this connector sends by itself, unasked, and so can
- *  go quiet: Health Auto Export and the phone app. An export is imported
- *  when somebody imports it and readings are typed when somebody types
- *  them, so neither is ever late. The vault's stale check says the same
- *  (`stale_sources`, `quiet_notices`). */
-export function sendsOnItsOwn(connector: Connector): boolean {
-  return connector === 'healthAutoExport' || isPhoneApp(connector)
+/** Whether a source sends by itself, unasked, and so can go quiet: Health
+ *  Auto Export, the phone app, and any source a connector fetches on a timer.
+ *  An export is imported when somebody imports it and readings are typed when
+ *  somebody types them, so neither is ever late. The vault's stale check says
+ *  the same (`stale_sources`, `quiet_notices`). */
+export function sendsOnItsOwn(source: { connector: Connector; fetched?: boolean }): boolean {
+  return (
+    source.connector === 'healthAutoExport' ||
+    source.fetched === true ||
+    isPhoneApp(source.connector)
+  )
 }
 
-/** What a source of each connector is called when nobody named it. */
-export const SOURCE_NAMES: Record<Connector, string> = {
-  appleExport: 'Apple Health export',
-  healthAutoExport: 'Health Auto Export',
-  manual: 'Typed in here',
-  appleHealth: 'Apple Health',
-  healthConnect: 'Health Connect',
+/** When a source was last heard from, for saying it went quiet. A fetched
+ *  one answers every few minutes whether or not its device has anything new
+ *  (a sensor that ended still answers), so it is heard when it last brought
+ *  a reading. The vault's `HealthSource::heard_at` says the same. */
+export function heardAt(source: {
+  fetched?: boolean
+  status: { lastReceivedAt?: string | null; newestSampleAt?: string | null }
+}): string | undefined {
+  const at = source.fetched ? source.status.newestSampleAt : source.status.lastReceivedAt
+  return at ?? undefined
+}
+
+/** A connector's card subtitle and default name come from what it says of
+ *  itself; one this app does not know (a plugin gone, an older build) is its
+ *  id, so a card is never blank. */
+export function connectorName(infos: readonly ConnectorInfo[], id: Connector): string {
+  return infos.find((c) => c.id === id)?.name ?? id
+}
+
+/** The subtitle of a source's card. */
+export function connectorDescribe(infos: readonly ConnectorInfo[], id: Connector): string {
+  return infos.find((c) => c.id === id)?.describe ?? id
+}
+
+/** The icon a connector asked for, when the app's set has it; otherwise one
+ *  that exists. The name comes from the server, so it is checked, not trusted. */
+export function connectorIcon(infos: readonly ConnectorInfo[], id: Connector): IconName {
+  const name = infos.find((c) => c.id === id)?.icon
+  return name !== undefined && Object.hasOwn(ICONS, name) ? (name as IconName) : FALLBACK_ICON
+}
+
+const FALLBACK_ICON: IconName = 'heart-pulse'
+
+/** A connector's text, split on its `**bold**` marks. The only markup a
+ *  connector's words carry, and never HTML: the caller draws each part as
+ *  text, bold ones in `<b>`. A `**` with no partner stays as typed. */
+export function boldParts(text: string): { text: string; bold: boolean }[] {
+  const parts: { text: string; bold: boolean }[] = []
+  let at = 0
+  while (at < text.length) {
+    const open = text.indexOf('**', at)
+    if (open < 0) break
+    const close = text.indexOf('**', open + 2)
+    if (close < 0) break
+    if (open > at) parts.push({ text: text.slice(at, open), bold: false })
+    if (close > open + 2) parts.push({ text: text.slice(open + 2, close), bold: true })
+    at = close + 2
+  }
+  if (at < text.length) parts.push({ text: text.slice(at), bold: false })
+  return parts
 }

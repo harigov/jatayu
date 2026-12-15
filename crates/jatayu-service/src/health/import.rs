@@ -75,7 +75,7 @@ pub fn start(
     }
     if let Some(id) = source {
         let found = vault.health_source(id)?;
-        if found.connector != Connector::AppleExport {
+        if found.connector != Connector::APPLE_EXPORT {
             return Err(CommandError::new(
                 codes::INVALID,
                 "that connection does not take an Apple Health export",
@@ -227,17 +227,18 @@ fn source_for(
         return Ok(id);
     }
     let sources = vault.health_sources()?;
-    if let Some(found) = sources.iter().find(|s| s.connector == Connector::AppleExport) {
+    if let Some(found) = sources.iter().find(|s| s.connector == Connector::APPLE_EXPORT) {
         return Ok(found.id);
     }
     let now = svc.now();
     let source = HealthSource {
         id: HealthSourceId::new(),
-        connector: Connector::AppleExport,
+        connector: Connector::APPLE_EXPORT,
         name: SOURCE_NAME.into(),
         paused: false,
         status: SourceStatus::default(),
         token_id: String::new(),
+        fetched: false,
         created_at: now,
         updated_at: now,
     };

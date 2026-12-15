@@ -61,7 +61,9 @@ import type {
   Allergy,
   AllergyId,
   Condition,
+  Connector,
   ConditionId,
+  SignInFields,
   DictationEvent,
   DocKind,
   Dose,
@@ -3440,6 +3442,36 @@ export const api = {
   appleImportStatus: () => call('appleImportStatus', {}),
   /** Answers whether there was an import to stop. */
   cancelAppleImport: () => call('cancelAppleImport', {}),
+  /** Every connector this application knows, described. */
+  healthConnectors: () => call('healthConnectors', {}),
+  /** Sign in with a fetched connector and connect a source -- or, with
+   *  `sourceId`, sign an existing one in again. `fields` are keyed as the
+   *  connector's sign-in form declares. Answers `choices` and stores nothing
+   *  when there is more than one thing to connect and `choice` picked none. */
+  connectHealthSource: (args: {
+    connector: Connector
+    fields: SignInFields
+    choice?: string | null
+    sourceId?: HealthSourceId | null
+    name?: string | null
+  }) =>
+    call('connectHealthSource', {
+      connector: args.connector,
+      fields: args.fields,
+      choice: args.choice ?? undefined,
+      sourceId: args.sourceId ?? undefined,
+      name: args.name ?? undefined,
+    }),
+  /** Fetch a fetched source now, whatever its schedule says. */
+  syncHealthSource: (id: HealthSourceId) => call('syncHealthSource', { id }),
+  /** Import a file with an imported connector; `tz` is the zone its times
+   *  were written in (the window's own). */
+  importHealthFile: (
+    connector: Connector,
+    content: string,
+    tz: string,
+    sourceId: HealthSourceId | null = null,
+  ) => call('importHealthFile', { connector, content, tz, sourceId: sourceId ?? undefined }),
   /** Whether the food-lookup key is set, and its last four characters. */
   healthKeys: () => call('healthKeys', {}),
   saveHealthKeys: (fdcKey: string) => call('saveHealthKeys', { fdcKey }),

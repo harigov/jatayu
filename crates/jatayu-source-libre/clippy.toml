@@ -1,0 +1,32 @@
+# A source reaches nothing but the `Net` it is handed (see `jatayu-sources`).
+# `jatayu-service`'s `sources` test checks the same by reading the code; this
+# makes clippy say it first, at the line that does it.
+disallowed-types = [
+    { path = "std::fs::File", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::OpenOptions", reason = "a source reaches nothing but Net" },
+    { path = "std::net::TcpStream", reason = "a source reaches nothing but Net" },
+    { path = "std::net::TcpListener", reason = "a source reaches nothing but Net" },
+    { path = "std::net::UdpSocket", reason = "a source reaches nothing but Net" },
+    { path = "std::process::Command", reason = "a source reaches nothing but Net" },
+]
+disallowed-methods = [
+    { path = "std::fs::read", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::read_to_string", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::write", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::read_dir", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::remove_file", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::create_dir_all", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::copy", reason = "a source reaches nothing but Net" },
+    { path = "std::fs::rename", reason = "a source reaches nothing but Net" },
+    { path = "std::env::var", reason = "a source is handed what it needs" },
+    { path = "std::env::var_os", reason = "a source is handed what it needs" },
+    { path = "std::env::vars", reason = "a source is handed what it needs" },
+    { path = "std::env::current_dir", reason = "a source is handed what it needs" },
+    { path = "std::env::home_dir", reason = "a source is handed what it needs" },
+    { path = "std::env::temp_dir", reason = "a source is handed what it needs" },
+    { path = "std::process::exit", reason = "a source answers an error instead" },
+    # Both read the time-zone database from disk; the host hands a source
+    # the zone it needs.
+    { path = "jiff::tz::TimeZone::get", reason = "the host hands a source its zone" },
+    { path = "jiff::tz::TimeZone::system", reason = "the host hands a source its zone" },
+]

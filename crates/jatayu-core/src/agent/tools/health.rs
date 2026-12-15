@@ -917,7 +917,7 @@ impl Frame {
     fn stale_source(&self, s: &HealthSource) -> Value {
         let mut m = Map::new();
         m.insert("id".into(), json!(s.id.to_string()));
-        put(&mut m, "last_heard", s.status.last_received_at.map(|t| self.at(t)));
+        put(&mut m, "last_heard", s.heard_at().map(|t| self.at(t)));
         put(&mut m, "untrusted_text", strangers(&[("name", s.name.as_str())]));
         Value::Object(m)
     }

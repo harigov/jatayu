@@ -39,6 +39,10 @@ pub(crate) struct UserState {
     pub health_announced: crate::health::reminders::Announced,
     /// The Apple Health import running, and its cancel flag.
     pub health_import: Arc<crate::health::import::ImportSlot>,
+    /// Fetched health connectors: one turn per source, when each is next due,
+    /// and which failures have been said. See
+    /// [`crate::health::connectors::fetcher`].
+    pub health_connectors: crate::health::connectors::fetcher::ConnectorRuntime,
     /// Wakes the Files reconciler (the folder watcher rings it too).
     pub files_wake: Arc<tokio::sync::Notify>,
     /// Wakes the documents indexer.
@@ -75,5 +79,6 @@ impl UserState {
         self.hub.close_all();
         self.backup.cancel();
         self.extract.clear();
+        self.health_connectors.on_lock();
     }
 }
