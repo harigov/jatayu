@@ -17,6 +17,20 @@
 
 import { back, barAction, menuRow, openSearch, press } from '../helpers.mjs'
 
+/** The action pane: `scope` narrows it to one of the panes on screen by its
+ *  label ("Actions for this note"). */
+const pane = (page, scope = 'Actions for') =>
+  page.locator(`[role="toolbar"][aria-label^="${scope}"]`).first()
+
+/** Do something from the action pane: its button, or its row in the ⋯ where
+ *  there was no room for one. Phone and desktop alike. */
+const paneAction = async (page, id, label, scope) => {
+  const button = pane(page, scope).locator(`[data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button)
+  await press(pane(page, scope).locator('[data-action="more"]'))
+  await menuRow(page, label)
+}
+
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
 const BOAT = 'Boat, before the spring launch'
@@ -78,11 +92,8 @@ const newNote = ({ page }) =>
     press(page.getByRole('button', { name: 'New note', exact: true }).first()),
   )
 
-/** Delete, from the note's page: the top bar's button on a phone. */
-const deleteNote = ({ page }) =>
-  barAction(page, 'delete', 'Delete this note', () =>
-    press(page.getByRole('button', { name: /^Delete( this note)?$/ })),
-  )
+/** Delete, from the note's action pane. */
+const deleteNote = ({ page }) => paneAction(page, 'delete', 'Delete this note')
 
 const scenarios = [
   // The app as it opens: on a phone, the notes themselves.
@@ -171,14 +182,22 @@ const scenarios = [
 
   // A note opened over the list, and back to it.
   { name: 'note', run: (ctx) => openNote(ctx) },
+  // Write, which puts the caret in the text.
+  {
+    name: 'note-write',
+    run: async (ctx) => {
+      await openNote(ctx)
+      await press(pane(ctx.page).locator('[data-action="edit"]'))
+      await ctx.page.keyboard.type(' Typed after Write.')
+      await ctx.settle()
+    },
+  },
   // "Send by email": Mail on a new message holding the note, unsent.
   {
     name: 'note-send-by-mail',
     run: async (ctx) => {
       await openNote(ctx)
-      await barAction(ctx.page, 'mail', 'Send by email…', () =>
-        press(ctx.page.getByRole('button', { name: /^Send by email/ })),
-      )
+      await paneAction(ctx.page, 'mail', 'Send by email…')
       await ctx.settle(900)
     },
   },

@@ -22,6 +22,10 @@
   import Toolbar from './Toolbar.svelte'
   import NotesNav from './NotesNav.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { Selection } from '@tiptap/pm/state'
+  import ActionPane from './ActionPane.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import { canSendByMail } from '../lib/send-by-mail'
   import type { Editor as TipTapEditor } from '@tiptap/core'
   import PurposeField from './PurposeField.svelte'
@@ -76,33 +80,52 @@
   // something else did.
 
   // A note, a proposed one or the moment before either arrives is a page
-  // over the list: the top bar's way back, and for a note its delete button.
-  // The page says its own name in large type.
+  // over the list: the top bar has the way back, and what can be done with
+  // the note is the action pane's. The page says its own name in large type.
   inTopBar(() =>
     phone.on && details.isOpen('notes')
-      ? {
-          back: { label: 'Notes', run: () => details.close('notes') },
-          actions: [
-            note &&
-              !notes.selectedProposal &&
-              canSendByMail() && {
-                id: 'mail',
-                label: 'Send by email…',
-                icon: 'mail',
-                run: () => void notes.sendByMail(note.id),
-              },
-            note &&
-              !notes.selectedProposal && {
-                id: 'delete',
-                label: 'Delete this note',
-                icon: 'trash',
-                danger: true,
-                run: () => (confirmingDelete = true),
-              },
-          ],
-        }
+      ? { back: { label: 'Notes', run: () => details.close('notes') } }
       : null,
   )
+
+  /** The caret to the end of the text and the focus into it, both at once: the
+   *  editor's own `focus('end')` waits a frame, which a phone no longer counts
+   *  as the press that raises its keyboard. */
+  function writeAtEnd() {
+    if (!editor) return
+    const { state, view } = editor
+    view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)))
+    view.focus()
+  }
+
+  /** What the action pane offers for the open note. Writing is the main
+   *  thing: it puts the caret at the end, in the press itself so that a phone
+   *  raises its keyboard. */
+  const paneSpec = $derived<ActionPaneSpec>({
+    main: {
+      id: 'edit',
+      label: 'Write',
+      icon: 'pencil',
+      run: writeAtEnd,
+    },
+    voice: askByVoice(),
+    actions: [
+      note &&
+        canSendByMail() && {
+          id: 'mail',
+          label: 'Send by email…',
+          icon: 'mail',
+          run: () => void notes.sendByMail(note.id),
+        },
+      {
+        id: 'delete',
+        label: 'Delete this note',
+        icon: 'trash',
+        danger: true,
+        run: () => (confirmingDelete = true),
+      },
+    ],
+  })
 
   // A note opened from elsewhere -- a job's card, a file's "used in" -- is
   // opened over the list too.
@@ -357,6 +380,10 @@
     role="region"
     aria-label="Note editor"
   >
+    {#if !phone.on}
+      <ActionPane spec={paneSpec} label="Actions for this note" />
+    {/if}
+
     {#if notes.conflict}
       <div class="conflict">
         <span>
@@ -536,26 +563,11 @@
         {:else if notes.lastSaved}Saved {relativeTime(notes.lastSaved)}
         {:else}Edited {relativeTime(note.updatedAt)}{/if}
       </span>
-      <span class="spacer"></span>
-      {#if canSendByMail()}
-        <button
-          class="delete mail desktop-only"
-          onclick={() => void notes.sendByMail(note.id)}
-          title="Open Mail on a new message holding this note"
-        >
-          <Icon name="mail" size={14} weight={1.5} />
-          Send by email…
-        </button>
-      {/if}
-      <button
-        class="delete desktop-only"
-        onclick={() => (confirmingDelete = true)}
-        title="Delete this note"
-      >
-        <Icon name="trash" size={14} weight={1.5} />
-        Delete
-      </button>
     </footer>
+
+    {#if phone.on}
+      <ActionPane spec={paneSpec} label="Actions for this note" />
+    {/if}
 
     {#if dropping}
       <div class="dropzone"><span>Drop to add to this note</span></div>
@@ -662,10 +674,7 @@
     align-items: center;
     gap: var(--sp-2);
     height: 30px;
-    /* Room on the right for the floating assistant button, which is drawn
-       over this corner of the window: without it, Delete sits underneath a
-       48px disc and the only way to reach it is to open the rail. */
-    padding: 0 var(--fab-clear) 0 var(--sp-4);
+    padding: 0 var(--sp-4);
     border-top: 1px solid var(--border);
     font-size: var(--text-xs);
     color: var(--fg-faint);
@@ -673,34 +682,6 @@
   }
   .dot {
     opacity: 0.5;
-  }
-  .status .spacer {
-    flex: 1;
-  }
-
-  /* Quiet until wanted: deleting an entry should be findable, not inviting.
-     A pill, small, like every other button. */
-  .delete {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .delete:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
-  }
-  /* Not a danger: the same quiet button, hovering in the accent. */
-  .delete.mail:hover {
-    background: color-mix(in oklab, var(--accent) 12%, transparent);
-    color: var(--accent);
   }
 
   /* The same, for the pane with no note open: an empty state centred in
@@ -850,7 +831,7 @@
      shared rule that keeps iOS from zooming into a field would otherwise
      set it at the size of the text under it. */
   :global([data-phone]) .page {
-    padding: var(--sp-3) var(--sp-4) 40vh;
+    padding: var(--sp-3) var(--sp-4) max(40vh, var(--fab-clear));
   }
   :global([data-phone]) .head {
     margin-bottom: var(--sp-4);
@@ -862,8 +843,10 @@
     font-size: max(16px, var(--text-page-title));
   }
   :global([data-phone]) .status {
-    height: 32px;
-    padding: 0 var(--sp-4);
+    height: auto;
+    min-height: 32px;
+    /* The bar floats over the foot of the page. */
+    padding: 0 var(--sp-4) var(--bar-clear);
   }
   /* The room above the keyboard is for the writing. */
   :global(:root[data-keyboard]) .status {

@@ -11,7 +11,11 @@
   //
   // Any item can be put in **Up Next**, the Feed's queue of what to read and
   // hear next -- an article saved with nothing but its link included, which
-  // Up Next opens where it lives; the button says when it is already there.
+  // Up Next opens where it lives; the action says when it is already there.
+  //
+  // What can be done with the item -- play, read, ask, line up, favour, delete,
+  // and move it along (started, finished) -- is the action pane's, above it on
+  // a desktop and floating at the foot on a phone.
 
   import { tick } from 'svelte'
   import { api } from '../lib/api'
@@ -25,6 +29,10 @@
   import { coverRatio, library } from '../lib/library.svelte'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { MenuItem } from '../lib/menu'
+  import ActionPane from './ActionPane.svelte'
   import { player } from '../lib/player.svelte'
   import { playRequestForFile } from '../lib/podcast'
   import { proposals, recordAs } from '../lib/proposals.svelte'
@@ -36,6 +44,7 @@
   import { looksThingsUp, sourceLabel } from '../lib/websearch'
   import { ITEM_STATUSES, VIAS } from '../lib/types'
   import type {
+    ItemStatus,
     FieldDef,
     FileEntry,
     FileId,
@@ -108,24 +117,9 @@
   )
 
   // A phone shows the item over its shelf, with the way back in the top bar.
+  // The item says its own name, so the bar has no title.
   inTopBar(() => ({
     back: { label: shelfName, run: () => library.close() },
-    actions: [
-      {
-        id: 'favourite',
-        label: item.favourite ? 'Remove from favourites' : 'Add to favourites',
-        icon: 'star',
-        on: item.favourite,
-        run: () => void library.toggleFavourite(item.id),
-      },
-      {
-        id: 'delete',
-        label: 'Delete',
-        icon: 'trash',
-        danger: true,
-        run: () => (confirming = true),
-      },
-    ],
   }))
 
   // ── choosing a cover by hand ─────────────────────────────────────────
@@ -277,6 +271,79 @@
     const id = readingFile
     if (id) void reader.openFile(id, { item: item.id }).then(() => reader.ask())
   }
+
+  // ── what can be done with it ─────────────────────────────────────────
+  //
+  // The main one is moving the item along: a thing not yet started is
+  // started, one that is under way is finished. The chevron has the five
+  // statuses, in this shelf's words, which are also the buttons in the page.
+
+  const nextStatus = $derived<ItemStatus>(item.status === 'active' ? 'done' : 'active')
+  const playingNow = $derived(
+    playingFile ? player.isPlaying({ type: 'file', id: playingFile.id }) : false,
+  )
+
+  const actionSpec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'Close (Esc)', run: () => library.close() },
+    listen: playingFile
+      ? {
+          id: 'listen',
+          label: playingNow ? 'Pause it' : 'Listen to it',
+          icon: playingNow ? 'pause' : 'play',
+          on: playingNow || undefined,
+          run: playIt,
+        }
+      : null,
+    main: {
+      id: 'status',
+      label: `Mark as ${library.label(kind, nextStatus)}`,
+      icon: nextStatus === 'done' ? 'tick' : 'flag',
+      run: () => void library.setStatus(item.id, nextStatus),
+    },
+    variants: (): MenuItem[] =>
+      ITEM_STATUSES.map((status) => ({
+        label: library.label(kind, status),
+        checked: item.status === status,
+        run: () => void library.setStatus(item.id, status),
+      })),
+    voice: askByVoice(),
+    actions: [
+      !!readingFile && {
+        id: 'read',
+        label: 'Read it, with its contents beside it',
+        icon: 'book',
+        run: () => read(),
+      },
+      {
+        id: 'favourite',
+        label: item.favourite ? 'Remove from favourites' : 'Add to favourites',
+        icon: 'star',
+        on: item.favourite,
+        run: () => void library.toggleFavourite(item.id),
+      },
+      !person &&
+        app.canShow('feed') && {
+          id: 'upnext',
+          label: queued ? 'In Up Next: take it out' : 'Add it to Up Next',
+          icon: 'queue-add',
+          on: queued,
+          run: toggleQueued,
+        },
+      !!readingFile && {
+        id: 'ask',
+        label: 'Read it with the assistant beside it, ready for a question',
+        icon: 'sparkle',
+        run: askAbout,
+      },
+      {
+        id: 'delete',
+        label: 'Delete',
+        icon: 'trash',
+        danger: true,
+        run: () => (confirming = true),
+      },
+    ],
+  })
 
   function factsOf(file: FileEntry): string {
     return [
@@ -571,29 +638,11 @@
 </script>
 
 <aside class="detail" style="--tint: {color}">
+  {#if !phone.on}
+    <ActionPane spec={actionSpec} label="Actions for this {noun}" />
+  {/if}
   <header class="top desktop-only">
     <span class="where">{kind?.icon ?? ''} {kind?.singular ?? 'Item'}</span>
-    <span class="spacer"></span>
-    <button
-      class="icon-btn"
-      class:on={item.favourite}
-      title={item.favourite ? 'Remove from favourites' : 'Add to favourites'}
-      aria-label="Favourite"
-      onclick={() => void library.toggleFavourite(item.id)}
-    >
-      <Icon name="star" size={15} filled={item.favourite} />
-    </button>
-    <button
-      class="icon-btn danger"
-      title="Delete"
-      aria-label="Delete"
-      onclick={() => (confirming = true)}
-    >
-      <Icon name="trash" size={15} />
-    </button>
-    <button class="icon-btn" title="Close" aria-label="Close" onclick={() => library.close()}>
-      <Icon name="close" size={15} />
-    </button>
   </header>
 
   <div class="scroll body">
@@ -731,48 +780,7 @@
           </div>
         {/each}
 
-        <!-- Reading it, when it has a file the reader can open: Read, or
-             ask about it; and putting it in Up Next, whatever it is --
-             then where the reader left off. -->
-        <div class="reading">
-          {#if playingFile}
-            <button class="btn btn-sm btn-primary" title="Listen to it" onclick={playIt}>
-              <Icon
-                name={player.isPlaying({ type: 'file', id: playingFile.id }) ? 'pause' : 'play'}
-                size={14}
-                filled
-              />
-              {player.isPlaying({ type: 'file', id: playingFile.id }) ? 'Pause' : 'Play'}
-            </button>
-          {/if}
-          {#if readingFile}
-            <button
-              class="btn btn-sm {playingFile ? 'btn-outline' : 'btn-primary'}"
-              title="Read it, with its contents beside it"
-              onclick={() => read()}
-            >
-              <Icon name="book" size={14} /> Read
-            </button>
-            <button
-              class="btn btn-sm btn-outline"
-              title="Read it with the assistant beside it, ready for a question"
-              onclick={askAbout}
-            >
-              <Icon name="sparkle" size={14} /> Ask
-            </button>
-          {/if}
-          {#if !person && app.canShow('feed')}
-            <button
-              class="btn btn-sm btn-outline"
-              aria-pressed={queued}
-              title={queued ? 'In Up Next: take it out' : 'Add it to Up Next'}
-              onclick={toggleQueued}
-            >
-              <Icon name="queue-add" size={14} />
-              {queued ? 'In Up Next' : 'Add to Up Next'}
-            </button>
-          {/if}
-        </div>
+        <!-- Where the reader left off, for a file the reader can open. -->
         {#if readingFile && readerProgress}<span class="read-at">{readerProgress}</span>{/if}
       </div>
     </div>
@@ -1280,6 +1288,10 @@
       </section>
     {/if}
   </div>
+
+  {#if phone.on}
+    <ActionPane spec={actionSpec} label="Actions for this {noun}" />
+  {/if}
 </aside>
 
 {#if picking}
@@ -1359,10 +1371,6 @@
     text-transform: uppercase;
     color: var(--fg-faint);
   }
-  .spacer {
-    flex: 1;
-  }
-
   .icon-btn {
     display: grid;
     place-items: center;
@@ -1374,12 +1382,6 @@
   .icon-btn:hover {
     background: var(--bg-hover);
     color: var(--fg);
-  }
-  .icon-btn.on {
-    color: var(--star);
-  }
-  .icon-btn.danger:hover {
-    color: var(--danger);
   }
   .icon-btn.small {
     width: 20px;
@@ -1577,14 +1579,8 @@
     color: var(--fg-subtle);
   }
 
-  /* Read and Ask, under the rating, with where the reader left off. */
-  .reading {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1);
-    margin-top: var(--sp-2);
-  }
   .read-at {
+    margin-top: var(--sp-2);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     font-variant-numeric: tabular-nums;

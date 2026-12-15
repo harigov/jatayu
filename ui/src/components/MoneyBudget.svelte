@@ -789,7 +789,7 @@
      and what it is budgeted -- the figure that opens the field for it. The
      menu is always there, at a finger's size, at the end of both. */
   :global([data-phone]) .sheet-of-rows {
-    padding: var(--sp-2) var(--sp-3) calc(var(--fab-size) + var(--sp-6));
+    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
   :global([data-phone]) .row {
     grid-template-columns: minmax(0, 1fr) auto 44px;

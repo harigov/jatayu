@@ -19,7 +19,7 @@
 </script>
 
 <script lang="ts">
-  // The Feed's reading pane: one story, its toolbar, and its body.
+  // The Feed's reading pane: one story, its action pane, and its body.
   //
   // The body is drawn the way `MailThread.svelte` draws a message, and for the
   // same reason: it is markup somebody else wrote, and the only safe place
@@ -30,17 +30,18 @@
   // it down for the tab that is the body itself.
   //
   // An episode is the same pane with a different head: the show's artwork, the
-  // length and how far along, and what can be done with it as something to
-  // hear (`EpisodeActions`), over its tabs. What only makes sense for an
-  // article is left off it: Listen reads the page aloud, and there is no
+  // length and how far along, over its tabs. What can be done with it as
+  // something to hear -- play it, get the file, line it up -- is in the action
+  // pane, as an article's Listen and Save are. What only makes sense for an
+  // article is left off the episode's: there is no page to read aloud and no
   // article to fetch behind a recording.
   //
   // The tabs are the words: an episode's Notes, Transcript and Summary (an
   // article written from the transcript, which replaces the body and keeps the
   // show notes under it), an article's Article and Summary. What is not made
   // yet is offered there, as the service's background work, with how far along
-  // it is. An article, for its part, can be saved as audio -- that is
-  // `EpisodeActions`, which also plays it.
+  // it is. An article, for its part, can be saved as audio, and its Listen
+  // then plays that recording.
 
   import { untrack } from 'svelte'
   import { feed, type LoadedBody } from '../lib/feed.svelte'
@@ -54,11 +55,14 @@
     sourceLabel,
   } from '../lib/feed'
   import { mediaUrl } from '../lib/api'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import { playEpisode } from '../lib/episodes'
+  import { player } from '../lib/player.svelte'
   import { dateFormat } from '../lib/format'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { openExternal } from '../lib/open-external'
   import { phone } from '../lib/phone.svelte'
-  import { episodeProgress, formatDuration, workLine } from '../lib/podcast'
+  import { downloadLine, episodeProgress, formatDuration, workLine } from '../lib/podcast'
   import { COLUMN_PX, minutesToRead, paneStyle } from '../lib/reading'
   // Named apart: `reading` is also what being read aloud is called.
   import { reading as readingPrefs } from '../lib/reading.svelte'
@@ -68,9 +72,9 @@
   import type { ContentRef, Story, StoryId } from '../lib/types'
   import EpisodeActions from './EpisodeActions.svelte'
   import type { ActionPaneSpec } from '../lib/action-pane'
+  import type { TopBarAction } from '../lib/topbar'
   import ActionPane from './ActionPane.svelte'
   import { listening } from '../lib/listen.svelte'
-  import { voice } from '../lib/voice.svelte'
   import Icon from './Icon.svelte'
   import ReadingSettings from './ReadingSettings.svelte'
   import SourceIcon from './SourceIcon.svelte'
@@ -393,51 +397,164 @@
 
   // ── Saving it as audio ─────────────────────────────────────────────────
   //
-  // Listen -- reading it aloud now -- is the article's own button
-  // (`EpisodeActions`). Saving it as a recording in Files is rarer, so it is
-  // in the menu on a phone and at the quiet end of the toolbar here.
+  // Listen -- reading it aloud now -- is the pane's listen slot, which plays
+  // the recording instead once there is one. Saving it as a recording in
+  // Files is rarer, so it is in the ⋯ menu; how far it has got is a status
+  // line under the title.
 
   const audioWork = $derived(upnext.workFor({ story: story.id }, 'audio'))
   const savingAudio = $derived(!!audioWork && audioWork.state !== 'failed')
   const audioFailed = $derived(audioWork?.state === 'failed')
-  /** Saved already: its recording plays from the article's own button. */
+  /** Saved already: its recording plays from the pane's listen slot. */
   const hasAudio = $derived(upnext.linkedFile(story.files?.audio) !== null)
   const canSaveAudio = $derived(!story.media && !story.expired && !hasAudio)
 
   let settings = $state(false)
 
-  // ── On a phone ────────────────────────────────────────────────────────
+  // ── Hearing it, and lining it up ──────────────────────────────────────
+
+  const ref = $derived<ContentRef>({ type: 'story', id: story.id })
+  const queued = $derived(upnext.isQueued(ref))
+  const played = $derived(!!upnext.progressOf(ref)?.finished)
+  const started = $derived.by(() => {
+    const at = upnext.progressOf(ref)
+    return !!at && !at.finished && (at.positionMs ?? 0) > 0
+  })
+  const current = $derived(player.isCurrent(ref))
+  const playing = $derived(player.isPlaying(ref))
+  /** "Play", "Pause", or "Resume" for one that was left part way. */
+  const playWord = $derived(playing ? 'Pause' : current || started ? 'Resume' : 'Play')
+
+  const downloaded = $derived(!!story.files?.media)
+  const download = $derived(upnext.downloadOf(story.id))
+  const downloading = $derived(download?.state === 'downloading' || download?.state === 'waiting')
+  const downloadFailed = $derived(download?.state === 'failed')
+
+  function toggleQueued() {
+    if (queued) void upnext.removeFor(ref)
+    else void upnext.add(ref)
+  }
+
+  // ── What can be done with it ──────────────────────────────────────────
   //
-  // A row of buttons with words is a desktop's toolbar. A phone's header is
-  // its top bar: the way back, the two things done most -- keep it, and have
-  // done with it -- as buttons, and the rest in the ⋯ menu, where they have
-  // room for their words.
+  // One strip for an article and an episode (`ActionPane`), the slots the
+  // same in both. The listen slot is how it is heard: an article read aloud,
+  // or the recording it was saved as; an episode played, or fetched first.
+  // The main one is what is likeliest wanted: an article is kept (the star),
+  // and an episode is lined up in Up Next, which is what a podcast app's
+  // episode is opened for -- keeping one past its age is rarer and is the
+  // first of the rest.
 
   /** Where the way back goes: what the list was called. */
   const listName = $derived(scopeTitle(feed.scope, feed.sources, feed.kind))
 
+  /** A pointer's keys are in the label, as they were on the old buttons; a phone has none. */
+  const keyed = (label: string, key: string) => (phone.on ? label : `${label} (${key})`)
+
+  const thisStory = $derived({ type: 'story' as const, storyId: story.id })
+  const hearing = $derived(listening.isReading(thisStory))
+  const preparing = $derived(hearing && listening.state === 'preparing')
+
+  const listenAction = $derived.by((): TopBarAction | null => {
+    if (story.media) {
+      if (downloaded) {
+        return {
+          id: 'listen',
+          label: playWord,
+          icon: playing ? 'pause' : 'play',
+          on: playing || undefined,
+          run: () => playEpisode(story),
+        }
+      }
+      return {
+        id: 'listen',
+        label: downloading
+          ? `${downloadLine(download)}. Cancel the download`
+          : downloadFailed
+            ? `Download failed${download?.error ? `: ${download.error}` : ''}. Try again`
+            : 'Download',
+        icon: downloading ? 'close' : 'download',
+        busy: downloading,
+        run: () =>
+          downloading ? void upnext.cancelDownload(story.id) : void upnext.download(story.id),
+      }
+    }
+    if (hasAudio) {
+      return {
+        id: 'listen',
+        label: playing ? 'Pause the audio this was saved as' : 'Play the audio this was saved as',
+        icon: playing ? 'pause' : 'play',
+        on: playing || undefined,
+        run: () => playEpisode(story),
+      }
+    }
+    if (!listening.available || story.expired) return null
+    return {
+      id: 'listen',
+      label: hearing
+        ? preparing
+          ? 'Preparing to read aloud. Stop'
+          : 'Stop reading aloud'
+        : 'Listen',
+      icon: hearing ? 'stop' : 'play',
+      on: hearing || undefined,
+      busy: preparing || undefined,
+      run: () =>
+        hearing
+          ? listening.stop()
+          : void listening.start(thisStory, story.title.trim() || 'Untitled'),
+    }
+  })
+
+  const saveAction = $derived<TopBarAction>({
+    id: 'save',
+    label: story.saved
+      ? keyed('Remove from saved', 'S')
+      : keyed('Save, and keep it past its age', 'S'),
+    icon: 'star',
+    on: story.saved,
+    run: () => void feed.toggleSaved(story.id),
+  })
+  const queueAction = $derived<TopBarAction>({
+    id: 'upnext',
+    label: queued ? 'Take it out of Up Next' : 'Add to Up Next',
+    icon: 'queue-add',
+    on: queued,
+    run: toggleQueued,
+  })
+  const readAction = $derived<TopBarAction>({
+    id: 'read',
+    label: story.read ? keyed('Mark unread', 'U') : keyed('Mark read', 'I'),
+    icon: 'tick',
+    run: () => void feed.toggleRead(story.id),
+  })
+  const playedAction = $derived<TopBarAction>({
+    id: 'played',
+    label: played ? 'Say it has not been played' : 'Mark played',
+    icon: 'tick',
+    on: played,
+    run: () => void upnext.markFinished(ref, !played),
+  })
+
   function moreItems(): MenuItem[] {
     const items: (MenuItem | false)[] = [
-      !!story.url && {
-        label: 'Open original',
-        icon: 'link',
-        run: () => void feed.openOriginal(story.id),
+      // An episode has Played among the actions; whether it is read, as a
+      // story in the list, is here.
+      !!story.media && {
+        label: story.read ? 'Mark unread' : 'Mark read',
+        icon: 'tick',
+        run: () => void feed.toggleRead(story.id),
       },
       !!story.discussionUrl && {
         label: 'Open discussion',
         icon: 'people',
         run: () => void feed.openDiscussion(story.id),
       },
-      app.canShow('library') && {
-        label: shelved.has(story.id) ? 'In the Library' : 'Add to Library',
-        icon: 'book',
-        disabled: shelved.has(story.id),
-        run: () => void addToLibrary(),
-      },
-      !story.expired && {
-        label: 'Summarise',
-        icon: 'sparkle',
-        run: () => void feed.summarise(story.id),
+      canFetch && {
+        label: feed.extracting ? 'Fetching…' : 'Fetch the full article',
+        icon: 'globe',
+        disabled: feed.extracting,
+        run: () => void feed.fetchFullArticle(story.id),
       },
       canSaveAudio && SEP,
       canSaveAudio &&
@@ -448,6 +565,12 @@
               icon: 'volume',
               run: () => void upnext.renderAudio(story.id),
             }),
+      !!story.media &&
+        downloaded && {
+          label: 'Remove download',
+          icon: 'trash',
+          run: () => void upnext.removeDownload(story.id),
+        },
       restyles && SEP,
       restyles && {
         label: 'Reading settings',
@@ -459,14 +582,6 @@
         label: 'Source settings',
         icon: 'settings',
         run: () => (settings = true),
-      },
-      SEP,
-      {
-        label: 'Delete',
-        icon: 'trash',
-        danger: true,
-        // The list is where a phone lands: there is no next story under it.
-        run: () => void feed.deleteStories([story.id], { advance: false }),
       },
     ]
     return tidyMenu(items)
@@ -482,60 +597,31 @@
         },
   )
 
-  const thisStory = $derived({ type: 'story' as const, storyId: story.id })
-  const hearing = $derived(listening.isReading(thisStory))
   const actionSpec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'Back to the list', run: () => feed.close() },
-    listen: listening.available
-      ? {
-          id: 'listen',
-          label: hearing ? 'Stop reading aloud' : 'Listen',
-          icon: hearing ? 'stop' : 'play',
-          on: hearing,
-          run: () =>
-            hearing
-              ? listening.stop()
-              : void listening.start(thisStory, story.title.trim() || 'Untitled'),
-        }
-      : null,
-    main: {
-      id: 'save',
-      label: story.saved ? 'Saved' : 'Save',
-      icon: 'star',
-      on: story.saved,
-      run: () => void feed.toggleSaved(story.id),
-    },
-    voice: voice.available
-      ? {
-          id: 'voice',
-          label: 'Ask about it by voice',
-          icon: 'mic',
-          run: () => voice.askAboutPlaying(),
-        }
-      : null,
+    back: phone.on ? undefined : { label: 'Back to the list (Escape)', run: () => feed.close() },
+    listen: listenAction,
+    main: story.media ? queueAction : saveAction,
+    voice: askByVoice(),
     actions: [
-      {
-        id: 'read',
-        label: story.read ? 'Mark unread' : 'Mark read',
-        icon: 'tick',
-        run: () => void feed.toggleRead(story.id),
-      },
+      story.media ? saveAction : readAction,
+      story.media ? playedAction : queueAction,
       app.canShow('library') && {
         id: 'library',
-        label: shelved.has(story.id) ? 'In the Library' : 'Add to Library',
+        label: shelved.has(story.id) ? 'In the Library' : keyed('Add to Library', 'L'),
         icon: 'book',
         disabled: shelved.has(story.id),
         run: () => void addToLibrary(),
       },
       {
         id: 'delete',
-        label: 'Delete',
+        label: keyed('Delete', '#'),
         icon: 'trash',
+        danger: true,
         run: () => void feed.deleteStories([story.id], { advance: !phone.on }),
       },
       !!story.url && {
         id: 'original',
-        label: 'Open original',
+        label: keyed('Open original', 'V'),
         icon: 'link',
         run: () => void feed.openOriginal(story.id),
       },
@@ -551,9 +637,15 @@
 </script>
 
 <article class="story">
-  <!-- A phone has these in its top bar: `inTopBar`, above. -->
+  <!-- A phone's pane floats at the foot of the page, below. -->
   {#if !phone.on}
-    <ActionPane spec={actionSpec} label="Actions for this article" />
+    <!-- What the reading settings hang from: the popover is placed under it. -->
+    <div class="anchor">
+      <ActionPane spec={actionSpec} label="Actions for this story" />
+      {#if readingOpen && restyles}
+        <ReadingSettings onclose={() => (readingOpen = false)} />
+      {/if}
+    </div>
   {/if}
 
   {#key story.id}
@@ -633,29 +725,16 @@
             </div>
           </div>
 
-          {#if phone.on && !media}
-            <!-- What an article can be turned into, and fetching it whole,
-                 under its title: the desktop's toolbar holds them. -->
-            <div class="episode">
-              <div class="actions">
-                <EpisodeActions {story} />
-                {#if canFetch}
-                  <button
-                    class="btn btn-outline"
-                    disabled={feed.extracting}
-                    onclick={() => void feed.fetchFullArticle(story.id)}
-                  >
-                    <Icon name="globe" size={15} />
-                    {feed.extracting ? 'Fetching…' : 'Fetch the full article'}
-                  </button>
-                {/if}
-              </div>
-            </div>
-          {/if}
-
-          {#if media}
+          {#if media || savingAudio}
+            <!-- Only how far along it is: what to do is in the action pane. -->
             <div class="episode">
               <EpisodeActions {story} />
+              {#if savingAudio}
+                <span class="status" role="status">
+                  <Icon name="volume" size={15} />
+                  {workLine(audioWork)}
+                </span>
+              {/if}
               {#if progress}
                 <div class="along">
                   <div
@@ -688,7 +767,7 @@
     </div>
   {/key}
   {#if phone.on}
-    <ActionPane spec={actionSpec} label="Actions for this article" />
+    <ActionPane spec={actionSpec} label="Actions for this story" />
   {/if}
 </article>
 
@@ -716,54 +795,10 @@
     flex-direction: column;
   }
 
-  /* Wraps rather than clips: on a narrow window the later buttons drop to a
-     second line instead of falling off the edge. Its own name, not the shared
-     `.toolbar`, which is the filter bars' row. */
-  .toolbar-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px var(--sp-2);
-    min-height: 56px;
-    flex: none;
-    padding: var(--sp-2) var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
-  .back {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    transform: rotate(180deg);
-    transition: background var(--fast) var(--ease);
-  }
-  .back:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .spacer {
-    flex: 1;
-  }
-  /* What the reading settings hang from: the popover is placed under it. */
+  /* What the reading settings hang from: the popover is placed under the pane. */
   .anchor {
     position: relative;
-    display: inline-flex;
-  }
-  .aa {
-    min-width: 40px;
-    justify-content: center;
-    font-family: var(--font-read);
-    font-weight: 650;
-  }
-
-  /* Save and the Library, once done: the accent, in colour alone. */
-  .toolbar-row .btn.on {
-    color: var(--accent);
-  }
-  .toolbar-row .btn.on[disabled] {
-    opacity: 0.8;
+    flex: none;
   }
 
   .scroll {
@@ -897,13 +932,6 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px var(--sp-2);
-  }
-
   :global([data-phone]) .subject-block {
     padding: var(--sp-4) var(--sp-4) var(--sp-2);
   }
@@ -928,6 +956,6 @@
   :global([data-phone]) .scroll::after {
     content: '';
     display: block;
-    height: var(--bar-clear);
+    height: var(--fab-clear);
   }
 </style>

@@ -23,7 +23,10 @@
   import { startOfDay } from '../lib/time'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import type { ConditionId, DocFile, DocKind } from '../lib/types'
+  import ActionPane from './ActionPane.svelte'
   import HealthLabReview from './HealthLabReview.svelte'
   import Icon from './Icon.svelte'
   import PdfView from './PdfView.svelte'
@@ -237,34 +240,47 @@
 
   const conditions = $derived(health.conditions)
 
-  // The title stays in the page's own large type; the bar has the way back and Delete.
+  // What can be done with the document is in the action pane: straight above
+  // it beside a pointer, floating at a phone's foot. Reading its results is
+  // the one thing to do first, where it can be; the details form keeps its own
+  // Revert and Save.
+  const spec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'Records', run: () => health.openDocument(null) },
+    main:
+      doc && !waiting && doc.files.length > 0
+        ? {
+            id: 'read',
+            label: readLabel,
+            icon: 'sparkle',
+            busy: busyReading,
+            disabled: busyReading,
+            run: () => void read(),
+          }
+        : null,
+    voice: askByVoice(),
+    actions: [
+      doc && {
+        id: 'delete',
+        label: 'Delete this document',
+        icon: 'trash',
+        danger: true,
+        run: () => health.deleteDocument(doc),
+      },
+    ],
+  })
+
+  // The title stays in the page's own large type; the bar has the way back.
   inTopBar(() =>
-    doc
-      ? {
-          back: { label: 'Records', run: () => health.openDocument(null) },
-          actions: [
-            {
-              id: 'delete',
-              label: 'Delete this document',
-              icon: 'trash',
-              danger: true,
-              run: () => health.deleteDocument(doc),
-            },
-          ],
-        }
-      : null,
+    doc ? { back: { label: 'Records', run: () => health.openDocument(null) } } : null,
   )
 </script>
 
 {#if doc}
   <div class="doc">
+    {#if !phone.on}
+      <ActionPane {spec} label="Actions for this document" />
+    {/if}
     <header class="top">
-      {#if !phone.on}
-        <button class="back" onclick={() => health.openDocument(null)}>
-          <span class="flip"><Icon name="chevron" size={13} /></span>
-          Records
-        </button>
-      {/if}
       <div class="pane-titles">
         <h2 class="pane-title">{doc.title || 'Untitled document'}</h2>
         <span class="pane-sub">
@@ -272,15 +288,6 @@
             {doc.provider}{/if}
         </span>
       </div>
-      {#if !phone.on}
-        <button
-          class="btn btn-ghost-danger btn-outline btn-sm"
-          onclick={() => health.deleteDocument(doc)}
-        >
-          <Icon name="trash" size={13} />
-          Delete…
-        </button>
-      {/if}
     </header>
 
     <div class="cols" class:review={pending > 0} class:single={!file}>
@@ -365,12 +372,6 @@
                 the page before anything is kept.
               </p>
             {/if}
-            <div>
-              <button class="btn btn-outline" disabled={busyReading} onclick={() => void read()}>
-                <Icon name="sparkle" size={14} />
-                {readLabel}
-              </button>
-            </div>
             <p class="hint small">
               Reading sends this document’s text, or its pages as pictures, to your large model.
             </p>
@@ -484,6 +485,9 @@
         {/if}
       </div>
     </div>
+    {#if phone.on}
+      <ActionPane {spec} label="Actions for this document" />
+    {/if}
   </div>
 {/if}
 
@@ -505,28 +509,6 @@
     gap: var(--sp-3);
     padding: var(--sp-2) var(--sp-4) var(--sp-3) var(--sp-4);
   }
-  .back {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: 28px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-  }
-  .back:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .flip {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
-  }
-
   .cols {
     flex: 1;
     min-height: 0;
@@ -769,6 +751,16 @@
   :global([data-phone]) .cols {
     padding-inline: var(--sp-3);
     gap: var(--sp-4);
+  }
+  /* The last of the column, Save, scrolls clear of the floating bar. */
+  /* The details as tall as they are: a row of `auto` in a grid of fixed
+     height is cut to what is left of it, and what ran over was not the
+     scroll's to reach (Save ended under the floating bar). */
+  :global([data-phone]) .cols {
+    grid-auto-rows: max-content;
+  }
+  :global([data-phone]) .side {
+    padding-bottom: var(--fab-clear);
   }
   :global([data-phone]) .page {
     height: min(62dvh, 640px);

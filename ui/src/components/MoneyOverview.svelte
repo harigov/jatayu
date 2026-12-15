@@ -423,7 +423,7 @@
      The figures two to a row, the cards one to a column; what needs you is
      a line of words with its button under it. */
   :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) calc(var(--fab-size) + var(--sp-6));
+    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
     gap: var(--sp-4);
   }
   :global([data-phone]) .tiles {

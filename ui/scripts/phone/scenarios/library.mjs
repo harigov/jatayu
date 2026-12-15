@@ -42,6 +42,15 @@ const openCard = (title) => async (ctx) => {
   await ctx.settle(500)
 }
 
+/** An action of the open item's pane: its button, or its row in the pane's ⋯
+ *  when the strip had no room for it. */
+const itemAction = async ({ page }, id, label) => {
+  const button = page.locator(`.detail [role="toolbar"] [data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button)
+  await press(page.locator('.detail [role="toolbar"] [data-action="more"]'))
+  await menuRow(page, label)
+}
+
 const scrollDetailToEnd = async ({ page, settle }) => {
   await page.evaluate(() => {
     for (const el of document.querySelectorAll('.detail .scroll')) el.scrollTop = el.scrollHeight
@@ -240,12 +249,28 @@ const scenarios = [
     },
   },
   {
+    // The pane's chevron on the main action: every status, in the shelf's words.
+    name: 'item-status-variants',
+    run: async (ctx) => {
+      await openCard('Dune')(ctx)
+      await press(ctx.page.locator('.detail [role="toolbar"] [aria-label^="Other ways"]'))
+      await ctx.settle()
+    },
+  },
+  {
+    // The pane's ⋯, which holds what the strip had no room for.
+    name: 'item-more',
+    run: async (ctx) => {
+      await openCard('Dune')(ctx)
+      await press(ctx.page.locator('.detail [role="toolbar"] [data-action="more"]'))
+      await ctx.settle()
+    },
+  },
+  {
     name: 'item-delete',
     run: async (ctx) => {
       await openCard('Dune')(ctx)
-      await barAction(ctx.page, 'delete', 'Delete', () =>
-        press(ctx.page.getByRole('button', { name: 'Delete', exact: true })),
-      )
+      await itemAction(ctx, 'delete', 'Delete')
       await ctx.settle()
     },
   },
@@ -253,9 +278,7 @@ const scenarios = [
     name: 'item-delete-back',
     run: async (ctx) => {
       await openCard('Dune')(ctx)
-      await barAction(ctx.page, 'delete', 'Delete', () =>
-        press(ctx.page.getByRole('button', { name: 'Delete', exact: true })),
-      )
+      await itemAction(ctx, 'delete', 'Delete')
       await ctx.settle()
       if (desktop()) return
       await back(ctx.page)

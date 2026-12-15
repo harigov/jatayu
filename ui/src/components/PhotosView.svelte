@@ -3,8 +3,8 @@
   // under month and day headings; the years, people, places, tags and cameras
   // down the side to narrow it to.
   //
-  // The Files toolbar above it supplies the title, the search, the favourite,
-  // rate, tag, album and trash of a selection, and the way to add. This is
+  // The Files toolbar above it supplies the title, the search, the action pane
+  // of a selection, and the way to add. This is
   // what is under it: the facet column (`PhotosFacets`), a slim bar for what
   // only photos need (`PhotosBar`), and the timeline (`PhotosTimeline`).
   //

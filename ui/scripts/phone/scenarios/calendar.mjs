@@ -14,7 +14,16 @@
 // (see `check.mjs`): the desktop is compared screen for screen, and a
 // scenario that cannot reach the screen shows the app's home instead.
 
-import { back, barAction, barView, press } from '../helpers.mjs'
+import { back, barAction, barView, menuRow, press } from '../helpers.mjs'
+
+/** Do something from the action pane (`ActionPane.svelte`): press the action's
+ *  icon, or its row in the pane's ⋯ menu where the width had no room for it. */
+const paneAction = async (page, id, label) => {
+  const button = page.locator(`[role="toolbar"] [data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button.first())
+  await press(page.locator('[role="toolbar"] [data-action="more"]').first())
+  await menuRow(page, label)
+}
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
@@ -39,9 +48,7 @@ const openTeamSync = openEvent('Team sync')
 
 const openEditor = async (ctx) => {
   await openTeamSync(ctx)
-  await barAction(ctx.page, 'edit', 'Edit', () =>
-    press(ctx.page.getByRole('button', { name: 'Edit', exact: true })),
-  )
+  await paneAction(ctx.page, 'edit', 'Edit')
   await ctx.settle(700)
 }
 
@@ -156,7 +163,7 @@ export default {
     // Somebody else's meeting, on a calendar that is read-only: a brief,
     // and the actions that are not editing.
     { name: 'event-readonly', run: openEvent('Design review') },
-    // Its guests, with "Email everyone" and "Copy email addresses" under them.
+    // Its guests, listed; writing to them is in the action pane.
     {
       name: 'event-guests',
       run: async (ctx) => {
@@ -170,7 +177,34 @@ export default {
       name: 'event-email-everyone',
       run: async (ctx) => {
         await openEvent('Design review')(ctx)
-        await press(ctx.page.getByRole('button', { name: /^Email everyone/ }))
+        await paneAction(ctx.page, 'email', 'Email everyone…')
+        await ctx.settle(700)
+      },
+    },
+    // The action pane's ⋯ with what did not fit: an event of your own, and
+    // somebody else's on a calendar that cannot be written to.
+    {
+      name: 'event-more',
+      run: async (ctx) => {
+        await openTeamSync(ctx)
+        await press(ctx.page.locator('[role="toolbar"] [data-action="more"]').first())
+        await ctx.settle()
+      },
+    },
+    {
+      name: 'event-readonly-more',
+      run: async (ctx) => {
+        await openEvent('Design review')(ctx)
+        await press(ctx.page.locator('[role="toolbar"] [data-action="more"]').first())
+        await ctx.settle()
+      },
+    },
+    // Delete asks first, whether the event repeats.
+    {
+      name: 'event-delete-asks',
+      run: async (ctx) => {
+        await openTeamSync(ctx)
+        await paneAction(ctx.page, 'delete', 'Delete')
         await ctx.settle(700)
       },
     },
@@ -296,6 +330,17 @@ export default {
       },
     },
     {
+      name: 'block-more',
+      run: async (ctx) => {
+        if (desktop()) return
+        await openNotScheduled(ctx)
+        await press(ctx.page.locator('button.todo').first())
+        await ctx.settle(600)
+        await press(ctx.page.locator('[role="toolbar"] [data-action="more"]').first())
+        await ctx.settle()
+      },
+    },
+    {
       name: 'block-back',
       run: async (ctx) => {
         if (desktop()) return
@@ -318,6 +363,20 @@ export default {
         // On a desktop the ghost's own buttons lie over the middle of it.
         if (desktop()) await ghost.click({ force: true })
         else await press(ghost)
+        await ctx.settle()
+      },
+    },
+
+    // A proposed block: the pane's Add, and Decline with its reasons.
+    {
+      name: 'proposal-decline',
+      run: async (ctx) => {
+        await showView('Week')(ctx)
+        const ghost = ctx.page.getByText('Deep work').first()
+        if (desktop()) await ghost.click({ force: true })
+        else await press(ghost)
+        await ctx.settle()
+        await paneAction(ctx.page, 'dismiss', 'Decline')
         await ctx.settle()
       },
     },
@@ -357,7 +416,7 @@ export default {
       name: 'event-timer',
       run: async (ctx) => {
         await openEvent('Design review')(ctx)
-        await press(ctx.page.getByRole('button', { name: /in it now/ }))
+        await paneAction(ctx.page, 'timer', "I'm in it now")
         await ctx.settle()
         if (!desktop()) {
           await back(ctx.page)

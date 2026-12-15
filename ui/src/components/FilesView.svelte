@@ -415,7 +415,7 @@
             <p class="several-count">{plural(files.selection.length, 'file')} selected</p>
             {#if chosenBytes > 0}<p class="several-size">{formatSize(chosenBytes)}</p>{/if}
             <p class="several-hint">
-              Favourite, tag, move, export or trash them together from the bar above.
+              Favourite, tag, move, export or trash them together from the actions above.
             </p>
             <button class="btn btn-outline" onclick={() => files.clearSelection()}>
               Clear the selection

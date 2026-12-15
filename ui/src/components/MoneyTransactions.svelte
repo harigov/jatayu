@@ -33,7 +33,10 @@
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import type { MoneyCategory, MoneyCategoryId, NewTxn, Txn } from '../lib/types'
+  import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import MoneyAmount from './MoneyAmount.svelte'
@@ -163,10 +166,11 @@
     if (ids.length > 0) void money.deleteTxns(ids)
   }
 
-  // ── A phone's top bar ───────────────────────────────────────────────
+  // ── The ticked ──────────────────────────────────────────────────────
   //
-  // Ticking a row turns the bar over to what can be done to the ticked: the
-  // way back unticks them. Otherwise `MoneyView` has it.
+  // What can be done to the ticked is in the action pane, over the list
+  // beside a pointer and floating at a phone's foot; its way back unticks
+  // them. A phone's top bar says how many, and has the way back too.
 
   const categorizeItems = (): MenuItem[] => {
     const groups = new Map<string, MenuItem[]>()
@@ -183,34 +187,42 @@
     ]
   }
 
+  const ticked = $derived<ActionPaneSpec>({
+    selected: money.selected.length,
+    back: phone.on
+      ? undefined
+      : { label: 'Untick all (Escape)', run: () => money.clearSelection() },
+    main: { id: 'categorise', label: 'Categorise', icon: 'tag', menu: categorizeItems },
+    voice: askByVoice(),
+    actions: [
+      {
+        id: 'leave-out',
+        label: allExcluded ? 'Count again' : 'Leave out',
+        icon: allExcluded ? 'eye' : 'hidden',
+        run: () => void money.setExcluded([...money.selected], !allExcluded),
+      },
+      !allPicked && {
+        id: 'tick-all',
+        label: 'Tick all',
+        icon: 'tick',
+        run: () => money.selectAll(),
+      },
+      deletable && {
+        id: 'delete',
+        label: 'Delete…',
+        icon: 'trash',
+        danger: true,
+        run: deletePicked,
+      },
+    ],
+  })
+
   inTopBar(() =>
     money.selected.length === 0
       ? null
       : {
           title: `${money.selected.length} selected`,
           back: { label: 'Transactions', run: () => money.clearSelection() },
-          actions: [
-            { id: 'categorise', label: 'Categorise', icon: 'tag', menu: categorizeItems },
-            {
-              id: 'leave-out',
-              label: allExcluded ? 'Count again' : 'Leave out',
-              icon: allExcluded ? 'eye' : 'hidden',
-              run: () => void money.setExcluded([...money.selected], !allExcluded),
-            },
-            !allPicked && {
-              id: 'tick-all',
-              label: 'Tick all',
-              icon: 'tick',
-              run: () => money.selectAll(),
-            },
-            deletable && {
-              id: 'delete',
-              label: 'Delete…',
-              icon: 'trash',
-              danger: true,
-              run: deletePicked,
-            },
-          ],
         },
   )
 
@@ -312,47 +324,10 @@
 <svelte:window {onkeydown} />
 
 <section class="list" style:--tint={money.accent}>
-  <!-- A phone has these in its top bar: `inTopBar`, above and in `MoneyView`. -->
+  <!-- A phone has the filters in its top bar: `MoneyView`. -->
   {#if !phone.on}
     {#if money.selected.length > 0}
-      <div class="toolbar bulk" role="toolbar" aria-label="Ticked transactions">
-        <button
-          class="tickbox"
-          role="checkbox"
-          aria-checked={allPicked ? 'true' : 'mixed'}
-          aria-label={allPicked ? 'Untick all' : 'Tick all'}
-          onclick={() => (allPicked ? money.clearSelection() : money.selectAll())}
-        >
-          <Icon name={allPicked ? 'tick' : 'minus'} size={12} weight={2.5} />
-        </button>
-        <span class="count">{money.selected.length} ticked</span>
-        <span class="spacer"></span>
-        <div class="bulk-actions">
-          <MoneyCategoryPicker
-            value={null}
-            onchange={categorizePicked}
-            buttonLabel="Categorise"
-            pill
-            align="right"
-            allowNone
-          />
-          <button
-            class="btn"
-            onclick={() => void money.setExcluded([...money.selected], !allExcluded)}
-          >
-            <Icon name={allExcluded ? 'eye' : 'hidden'} size={14} />
-            {allExcluded ? 'Count again' : 'Leave out'}
-          </button>
-          {#if deletable}
-            <button class="btn btn-ghost-danger" onclick={deletePicked}>
-              <Icon name="trash" size={14} /> Delete…
-            </button>
-          {/if}
-        </div>
-        <button class="btn done" onclick={() => money.clearSelection()} title="Untick all (Escape)">
-          Done
-        </button>
-      </div>
+      <ActionPane spec={ticked} label="Actions for the ticked transactions" />
     {:else}
       <div class="toolbar filterbar" class:narrowed>
         <div class="toolbar-end">
@@ -445,6 +420,9 @@
         </button>
       {/if}
     </div>
+  {/if}
+  {#if phone.on && money.selected.length > 0}
+    <ActionPane spec={ticked} label="Actions for the ticked transactions" />
   {/if}
 </section>
 
@@ -655,21 +633,6 @@
     white-space: nowrap;
   }
 
-  /* What can be done to every ticked row. */
-  .bulk {
-    gap: var(--sp-2);
-    padding-left: var(--sp-5);
-  }
-  .bulk .count {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--fg);
-  }
-  .bulk .btn {
-    height: 30px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
   .spacer {
     flex: 1;
   }
@@ -727,12 +690,10 @@
   .row:hover .tickbox,
   .row.picked .tickbox,
   .tickbox:focus-visible,
-  .list:has(.row.picked) .tickbox,
-  .bulk .tickbox {
+  .list:has(.row.picked) .tickbox {
     opacity: 1;
   }
-  .row.picked .tickbox,
-  .bulk .tickbox {
+  .row.picked .tickbox {
     background: var(--accent);
     border-color: var(--accent);
   }
@@ -876,16 +837,12 @@
     margin-top: var(--sp-3);
   }
 
-  .bulk-actions {
-    display: contents;
-  }
-
   /* ── A phone ──────────────────────────────────────────────────────────
      A row is two lines: who it was, with the amount at the far end, and
      under that the day, the category and the account. The box that ticks it
      is a finger's size, always shown. */
   :global([data-phone]) .txn-rows {
-    padding-bottom: calc(var(--fab-size) + var(--sp-6));
+    padding-bottom: var(--fab-clear);
   }
   :global([data-phone]) .row {
     min-height: 64px;

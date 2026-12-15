@@ -3,9 +3,11 @@
   // foot of the screen on a phone, straight above the item beside a pointer;
   // the same icons in the same order in both.
 
-  import { onMount, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import { actionPanes } from '../lib/action-pane.svelte'
   import { TIGHT, fitPane, paneMenu, type ActionPaneSpec } from '../lib/action-pane'
+  import { agent } from '../lib/agent.svelte'
+  import { app } from '../lib/state.svelte'
   import { menu } from '../lib/menu.svelte'
   import { tidyMenu, type MenuItem } from '../lib/menu'
   import { phone } from '../lib/phone.svelte'
@@ -17,7 +19,12 @@
   let width = $state(untrack(() => (phone.on ? window.innerWidth - 16 : 600)))
   const fitted = $derived(fitPane(spec, width))
 
-  onMount(() => actionPanes.out())
+  /** A phone's assistant is over the item, which is not what is to be acted
+   *  on then: the apps' bar is out instead, as it is the way back. */
+  const covered = $derived(phone.on && agent.open && app.section !== 'assistant')
+  $effect(() => {
+    if (!covered) return actionPanes.out()
+  })
 
   function raise(e: MouseEvent, items: () => MenuItem[]) {
     if (menu.at) return menu.close()
@@ -47,67 +54,74 @@
   </button>
 {/snippet}
 
-<div
-  class="frame"
-  class:floatbar={phone.on}
-  class:foot={phone.on}
-  data-bottom-bar={phone.on ? '' : undefined}
->
+{#if !covered}
   <div
-    class="pane"
-    class:tight={width < TIGHT}
-    role="toolbar"
-    aria-label={label}
-    bind:clientWidth={width}
+    class="frame"
+    class:floatbar={phone.on}
+    class:foot={phone.on}
+    data-bottom-bar={phone.on ? '' : undefined}
   >
-    {#if spec.back}
-      <button
-        class="slot back"
-        aria-label={spec.back.label}
-        title={spec.back.label}
-        onclick={() => void spec.back?.run()}
-      >
-        <Icon name="chevron" size={18} />
-      </button>
-    {/if}
-    {#if spec.selected !== undefined && !phone.on}
-      <span class="count" role="status">{spec.selected.toLocaleString()} selected</span>
-    {/if}
-    {@render slot(
-      spec.listen ?? { id: 'listen', label: 'Nothing to listen to', icon: 'play', disabled: true },
-      '',
-    )}
-    <span class="main" class:none={!spec.main}>
-      {@render slot(
-        spec.main ?? { id: 'main', label: 'Nothing to do first', icon: 'tick', disabled: true },
-        'primary',
-      )}
-      {#if spec.variants}
+    <div
+      class="pane"
+      class:tight={width < TIGHT}
+      role="toolbar"
+      aria-label={label}
+      bind:clientWidth={width}
+    >
+      {#if spec.back}
         <button
-          class="variants"
-          aria-haspopup="menu"
-          aria-label="Other ways to {(spec.main?.label ?? 'do it').toLowerCase()}"
-          title="Other ways"
-          onclick={(e) => raise(e, spec.variants!)}
+          class="slot back"
+          aria-label={spec.back.label}
+          title={spec.back.label}
+          onclick={() => void spec.back?.run()}
         >
-          <Icon name="chevron" size={12} />
+          <Icon name="chevron" size={18} />
         </button>
       {/if}
-    </span>
-    {@render slot(
-      spec.voice ?? { id: 'voice', label: 'Nothing to say here', icon: 'mic', disabled: true },
-      '',
-    )}
-    {#each fitted.shown as action (action.id)}
-      {@render slot(action, '')}
-    {/each}
-    <span class="gap"></span>
-    {@render slot(
-      { id: 'more', label: 'More', icon: 'more', menu: () => paneMenu(spec, fitted.rest) },
-      '',
-    )}
+      {#if spec.selected !== undefined && !phone.on}
+        <span class="count" role="status">{spec.selected.toLocaleString()} selected</span>
+      {/if}
+      {@render slot(
+        spec.listen ?? {
+          id: 'listen',
+          label: 'Nothing to listen to',
+          icon: 'play',
+          disabled: true,
+        },
+        '',
+      )}
+      <span class="main" class:none={!spec.main}>
+        {@render slot(
+          spec.main ?? { id: 'main', label: 'Nothing to do first', icon: 'tick', disabled: true },
+          'primary',
+        )}
+        {#if spec.variants}
+          <button
+            class="variants"
+            aria-haspopup="menu"
+            aria-label="Other ways to {(spec.main?.label ?? 'do it').toLowerCase()}"
+            title="Other ways"
+            onclick={(e) => raise(e, spec.variants!)}
+          >
+            <Icon name="chevron" size={12} />
+          </button>
+        {/if}
+      </span>
+      {@render slot(
+        spec.voice ?? { id: 'voice', label: 'Nothing to say here', icon: 'mic', disabled: true },
+        '',
+      )}
+      {#each fitted.shown as action (action.id)}
+        {@render slot(action, '')}
+      {/each}
+      <span class="gap"></span>
+      {@render slot(
+        { id: 'more', label: 'More', icon: 'more', menu: () => paneMenu(spec, fitted.rest) },
+        '',
+      )}
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .frame {

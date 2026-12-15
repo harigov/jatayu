@@ -6,10 +6,15 @@
   // moment where the two disagree about what the task says.
 
   import { todo } from '../lib/todo.svelte'
-  import { details } from '../lib/phone.svelte'
+  import { details, phone } from '../lib/phone.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import { taskMenu } from '../lib/menus'
+  import { SEP } from '../lib/menu'
   import { inTopBar } from '../lib/topbar.svelte'
   import PurposeField from './PurposeField.svelte'
   import { formatInstantTime, formatMinutes, friendlyDate, toLocalInputValue } from '../lib/format'
+  import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import { PRIORITIES, TASK_STATUSES } from '../lib/types'
@@ -247,6 +252,11 @@
     estimate = await ask('todo.estimate', () => api.quickEstimate(target.id))
   }
 
+  /** The booking form opens from the pane, so it may be out of sight. */
+  function reveal(el: HTMLElement) {
+    el.scrollIntoView({ block: 'nearest' })
+  }
+
   function openBooking() {
     const now = new Date()
     // Round back to the last half hour: nobody starts work at 14:37, and a
@@ -262,6 +272,60 @@
     await todo.addBlock(bookStart, bookMinutes)
     booking = false
   }
+
+  // What can be done with the task, in the action pane. Its row menu is the
+  // rest, less the rows the pane already has.
+  const IN_PANE = new Set(['Mark as done', 'Mark as not done', 'Open details', 'Close details'])
+  const spec = $derived.by<ActionPaneSpec | null>(() => {
+    const t = task
+    if (!t) return null
+    const done = t.status === 'done'
+    return {
+      // A phone's way back is in its top bar.
+      back: phone.on ? undefined : { label: 'Close', run: () => todo.open(null) },
+      main: {
+        id: 'done',
+        label: done ? 'Not done' : 'Complete',
+        icon: 'tick',
+        on: done || undefined,
+        run: () => todo.toggleDone(t.id),
+      },
+      voice: askByVoice(),
+      actions: [
+        { id: 'schedule', label: 'Book time', icon: 'clock', run: openBooking },
+        {
+          id: 'delete',
+          label: 'Delete task',
+          icon: 'trash',
+          danger: true,
+          run: () => (confirming = true),
+        },
+        quick.enabled('todo.subtasks') &&
+          !t.parentId && {
+            id: 'break-down',
+            label: 'Break it down',
+            icon: 'sparkle',
+            busy: breaking,
+            disabled: breaking,
+            run: () => void breakDown(),
+          },
+        !!source && {
+          id: 'open',
+          label: 'Open the email',
+          icon: 'link',
+          run: () => void openEmail(),
+        },
+      ],
+      more: () => [
+        ...(filedInto
+          ? [{ label: 'Undo filing', icon: 'inbox' as const, run: () => todo.unfile(t.id) }, SEP]
+          : []),
+        ...taskMenu(t, { onDelete: () => (confirming = true) }).filter((row) =>
+          !row.kind || row.kind === 'item' ? !IN_PANE.has((row as { label: string }).label) : true,
+        ),
+      ],
+    }
+  })
 
   function addTag() {
     const tag = tagDraft.trim().replace(/^#/, '')
@@ -304,11 +368,13 @@
 
 {#if task}
   <aside class="detail">
+    <!-- Beside a pointer it is straight above the task; a phone has it
+         floating at the foot, below. -->
+    {#if spec && !phone.on}
+      <ActionPane {spec} label="Actions for this task" />
+    {/if}
     <header class="top desktop-only">
       <span class="eyebrow where">{project ? project.name : 'Inbox'}</span>
-      <button class="close" title="Close" aria-label="Close" onclick={() => todo.open(null)}>
-        <Icon name="close" size={15} />
-      </button>
     </header>
 
     <div class="scroll body">
@@ -325,9 +391,6 @@
           <span class="said">
             From an email: “{source.subject}” — {source.from}
           </span>
-          <button class="mini" onclick={() => void openEmail()}>
-            <Icon name="mail" size={12} weight={1.7} /> Open the email
-          </button>
         </div>
       {/if}
 
@@ -336,14 +399,6 @@
           <span class="said">
             {filedInto.name ? `Filed for you under ${filedInto.name}` : 'Filed automatically'}
           </span>
-          <button
-            class="mini"
-            title={task.filed?.outcome.type === 'filed' &&
-            task.filed.outcome.into.kind === 'newProject'
-              ? 'Moves it back to the inbox and archives the project made for it'
-              : 'Moves it back to the inbox'}
-            onclick={() => todo.unfile(task.id)}>Undo</button
-          >
         </div>
       {/if}
 
@@ -660,10 +715,6 @@
       {#if quick.enabled('todo.subtasks') && !task.parentId}
         <div class="head">
           <span class="eyebrow">Steps</span>
-          <button class="mini" disabled={breaking} onclick={() => void breakDown()}>
-            <Icon name="sparkle" size={12} />
-            Break it down
-          </button>
         </div>
         <!-- Proposals, one chip each. Tapping one makes an ordinary subtask
              -- a task with a parent -- rather than going through a second
@@ -679,9 +730,6 @@
 
       <div class="head">
         <span class="eyebrow">Time</span>
-        <button class="mini" onclick={openBooking}>
-          <Icon name="plus" size={12} weight={2} /> Book
-        </button>
       </div>
 
       {#if time.logged > 0 || time.planned > 0}
@@ -698,7 +746,7 @@
       {/if}
 
       {#if booking}
-        <div class="booker">
+        <div class="booker" use:reveal>
           <input class="pick" type="datetime-local" aria-label="Start" bind:value={bookStart} />
           <div class="pair">
             <input
@@ -746,16 +794,15 @@
         </p>
       {/if}
 
-      <button class="btn btn-ghost-danger wide delete" onclick={() => (confirming = true)}>
-        <Icon name="trash" size={14} /> Delete task
-      </button>
-
       <p class="stamp">
         Created {friendlyDate(task.createdAt.slice(0, 10))}
         {#if task.completedAt}
           · done {friendlyDate(task.completedAt.slice(0, 10))}{/if}
       </p>
     </div>
+    {#if spec && phone.on}
+      <ActionPane {spec} label="Actions for this task" />
+    {/if}
   </aside>
 
   {#if unlocking}
@@ -803,20 +850,8 @@
     align-items: center;
     justify-content: space-between;
     height: var(--header-h);
-    padding: 0 var(--sp-2) 0 var(--sp-4);
+    padding: 0 var(--sp-4);
     flex: none;
-  }
-  .close {
-    width: 26px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .body {
@@ -926,9 +961,6 @@
   .note-line .said {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-  .note-line .mini {
-    flex: none;
   }
   .banner {
     margin-top: var(--sp-3);
@@ -1120,12 +1152,6 @@
     color: var(--fg-faint);
   }
 
-  .wide {
-    width: 100%;
-  }
-  .delete {
-    margin-top: var(--sp-5);
-  }
   /* The row that opens the rarely used fields, under the ones everybody uses. */
   .more {
     justify-self: start;

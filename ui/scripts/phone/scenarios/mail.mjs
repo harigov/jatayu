@@ -98,40 +98,65 @@ const longPress = async ({ settle }, locator) => {
   await settle()
 }
 
-/** A button in the thread's toolbar (or anywhere), by its name. */
-const named = (page, name) => page.getByRole('button', { name, exact: true }).first()
+/** The thread's action pane, beside a pointer and on a phone alike. */
+const pane = (page) => page.getByRole('toolbar', { name: 'Actions for this conversation' })
 
-/** An action on the open thread: its button where the toolbar has one, or
- *  else the "More actions" menu a phone's toolbar keeps the rest in. */
+/** A button of the thread's pane, by its name: beside a pointer the name
+ *  carries its key, "Archive (E)". */
+const named = (page, name) =>
+  pane(page)
+    .getByRole('button', { name: new RegExp(`^${name}( \\(|$)`) })
+    .first()
+
+/** An action on the open thread: its button in the pane, or else the row of
+ *  the pane's ⋯ menu that holds the rest. */
 const action = async ({ page, settle }, name) => {
-  const direct = page.getByRole('button', { name, exact: true })
+  const direct = pane(page).getByRole('button', { name: new RegExp(`^${name}( \\(|$)`) })
   if ((await direct.count()) > 0) {
     await press(direct.first())
     return
   }
-  await press(
-    page.locator('header.strip [data-action="more"], button[aria-label="More actions"]').first(),
-  )
+  await press(pane(page).locator('[data-action="more"]'))
   await settle(200)
   await press(page.getByRole('menuitem', { name: new RegExp(`^${name}`) }))
 }
 
 /**
- * Answer the open thread: the toolbar's button beside a pointer, and on a
- * phone the reply bar at the foot of the thread -- its main button when that
- * says `name`, else the mode menu's row for it.
+ * Answer the open thread: the pane's main button when that says `name`, else
+ * the row of its variants' menu for it.
  */
 const answerWith = async ({ page, settle }, name) => {
-  if (globalThis.PHONE_CHECK_DESKTOP) return press(named(page, name))
-  const go = page.locator('.bar .go')
-  if (name !== 'Forward' && (await go.innerText()).trim() === name) return press(go)
-  await press(page.locator('.main .variants'))
+  const main = pane(page).locator('[data-action="reply"]')
+  if (name !== 'Forward' && ((await main.getAttribute('aria-label')) ?? '').startsWith(name + ' ('))
+    return press(main)
+  if (name !== 'Forward' && (await main.getAttribute('aria-label')) === name) return press(main)
+  await press(pane(page).locator('.variants'))
   await settle(200)
   await menuRow(page, name)
 }
 
-/** Whether this run is the desktop's, which has no reply bar to look at. */
+/** Whether this run is the desktop's. */
 const desktopRun = () => globalThis.PHONE_CHECK_DESKTOP === true
+
+/** Two conversations picked: from a row's menu and a tap on a phone, with
+ *  the Control key held beside a pointer. */
+const pickTwo = async (ctx) => {
+  const { page, settle } = ctx
+  const rows = page.locator('button[data-thread]')
+  if (desktopRun()) {
+    await rows.first().click({ modifiers: ['Control'] })
+    await rows.nth(2).click({ modifiers: ['Control'] })
+    await settle()
+    return
+  }
+  await longPress(ctx, rows.first())
+  const pick = page.getByRole('menuitem', { name: /^Select/ })
+  if ((await pick.count()) === 0) return
+  await press(pick.first())
+  await settle()
+  await press(rows.nth(2))
+  await settle()
+}
 
 /** A chip of the thread's attachments, by what it is called. */
 const chip = (page, label) => page.locator(`button[title^="Look at ${label}"]`).first()
@@ -204,7 +229,7 @@ const scenarios = [
     },
   },
 
-  // ── The reply bar, listening and voice (a phone only) ──────────────
+  // ── The action pane, listening and voice ───────────────────────────
   {
     name: 'thread-bar',
     // The bar at the foot of an open thread.
@@ -226,8 +251,25 @@ const scenarios = [
     // How to answer: Reply, Reply all, Forward.
     run: async (ctx) => {
       await openThread(ctx)
-      if (desktopRun()) return
-      await press(ctx.page.locator('.main .variants'))
+      await press(pane(ctx.page).locator('.variants'))
+      await ctx.settle(300)
+    },
+  },
+  {
+    name: 'thread-pane-more',
+    // The pane's ⋯: what its buttons had no room for, and the rest.
+    run: async (ctx) => {
+      await openThread(ctx)
+      await press(pane(ctx.page).locator('[data-action="more"]'))
+      await ctx.settle(300)
+    },
+  },
+  {
+    name: 'thread-message-more',
+    // One message's own menu: Listen, Reply, Reply all, Forward.
+    run: async (ctx) => {
+      await openThread(ctx)
+      await press(ctx.page.getByRole('button', { name: 'Answer this message' }).first())
       await ctx.settle(300)
     },
   },
@@ -236,7 +278,6 @@ const scenarios = [
     // The round button: the thread's summary read aloud, the player in the top bar.
     run: async (ctx) => {
       await openThread(ctx)
-      if (desktopRun()) return
       await press(ctx.page.locator('[data-action="listen"]'))
       await ctx.settle(900)
     },
@@ -246,15 +287,7 @@ const scenarios = [
     // One message read as it was written, from its own button.
     run: async (ctx) => {
       await openThread(ctx)
-      await press(
-        ctx.page
-          .locator(
-            desktopRun()
-              ? '.answer button[aria-label="Listen to this message"]'
-              : 'button.listen-msg',
-          )
-          .first(),
-      )
+      await press(ctx.page.locator('button.act[aria-label="Listen to this message"]').first())
       await ctx.settle(900)
     },
   },
@@ -264,7 +297,7 @@ const scenarios = [
     run: async (ctx) => {
       await openThread(ctx)
       if (desktopRun()) return
-      await press(ctx.page.locator('button.listen-msg').first())
+      await press(ctx.page.locator('button.act[aria-label="Listen to this message"]').first())
       await ctx.settle(700)
       await press(ctx.page.locator('.player .phone-more'))
       await ctx.settle(300)
@@ -272,10 +305,10 @@ const scenarios = [
   },
   {
     name: 'reply-voice-listening',
-    // The bar turned into what is being heard, with words.
+    // The pane turned into what is being heard, with words: a panel above
+    // the thread beside a pointer.
     run: async (ctx) => {
       await openThread(ctx)
-      if (desktopRun()) return
       await press(ctx.page.locator('[data-action="voice"]'))
       await ctx.settle(1400)
     },
@@ -285,7 +318,6 @@ const scenarios = [
     // Write reply: the reply opens with the words written into it.
     run: async (ctx) => {
       await openThread(ctx)
-      if (desktopRun()) return
       await press(ctx.page.locator('[data-action="voice"]'))
       await ctx.settle(1600)
       await press(ctx.page.getByRole('button', { name: 'Write the reply from what you said' }))
@@ -297,7 +329,6 @@ const scenarios = [
     // Cancel: back to the bar.
     run: async (ctx) => {
       await openThread(ctx)
-      if (desktopRun()) return
       await press(ctx.page.locator('[data-action="voice"]'))
       await ctx.settle(600)
       await press(ctx.page.locator('.bar .cancel'))
@@ -411,7 +442,7 @@ const scenarios = [
     name: 'snooze',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Snooze'))
+      await press(named(ctx.page, 'Snooze…'))
       await ctx.settle()
     },
   },
@@ -419,7 +450,7 @@ const scenarios = [
     name: 'snooze-back',
     run: async (ctx) => {
       await openThread(ctx)
-      await press(named(ctx.page, 'Snooze'))
+      await press(named(ctx.page, 'Snooze…'))
       await ctx.settle()
       await back(ctx.page)
       await ctx.settle()
@@ -429,19 +460,16 @@ const scenarios = [
     name: 'label',
     run: async (ctx) => {
       await openThread(ctx)
-      await action(ctx, 'Label')
+      await action(ctx, 'Label…')
       await ctx.settle()
     },
   },
   {
     name: 'thread-more',
-    // What a phone's toolbar keeps in its menu.
+    // What the pane keeps in its ⋯ menu.
     run: async (ctx) => {
       await openThread(ctx)
-      const more = ctx.page.locator(
-        'header.strip [data-action="more"], button[aria-label="More actions"]',
-      )
-      if ((await more.count()) > 0) await press(more.first())
+      await press(pane(ctx.page).locator('[data-action="more"]'))
       await ctx.settle()
     },
   },
@@ -584,18 +612,8 @@ const scenarios = [
   // ── Several at once ──────────────────────────────────────────────
   {
     name: 'select',
-    // A conversation picked from its menu, then a second by a tap: the bar
-    // of what can be done to both.
-    run: async (ctx) => {
-      const { page, settle } = ctx
-      await longPress(ctx, page.locator('button[data-thread]').first())
-      const pick = page.getByRole('menuitem', { name: /^Select/ })
-      if ((await pick.count()) === 0) return
-      await press(pick.first())
-      await settle()
-      await press(page.locator('button[data-thread]').nth(2))
-      await settle()
-    },
+    // Two conversations picked: the pane of what can be done to both.
+    run: pickTwo,
   },
 
   // ── Filters, search, cleanup ─────────────────────────────────────
@@ -660,16 +678,15 @@ const scenarios = [
   },
   {
     name: 'select-more',
-    // The ⋯ menu of the picked conversations, on a phone.
+    // The ⋯ menu of the picked conversations.
     run: async (ctx) => {
-      const { page, settle } = ctx
-      await longPress(ctx, page.locator('button[data-thread]').first())
-      const pick = page.getByRole('menuitem', { name: /^Select/ })
-      if ((await pick.count()) === 0) return
-      await press(pick.first())
-      await settle()
-      await barAction(page, 'more', 'More actions')
-      await settle()
+      await pickTwo(ctx)
+      await press(
+        ctx.page
+          .getByRole('toolbar', { name: 'Actions for the picked conversations' })
+          .locator('[data-action="more"]'),
+      )
+      await ctx.settle()
     },
   },
   {

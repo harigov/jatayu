@@ -412,113 +412,115 @@
     </div>
   {/if}
 
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="scroll body"
-    class:brief={!home}
-    use:pullToRefresh={{ refresh: () => overview.refresh() }}
-    oncontextmenu={(e) => {
-      if (home) menu.show(e, pageMenu())
-    }}
-    ondragover={(e) => {
-      if (dragging) e.preventDefault()
-    }}
-    ondrop={() => onDrop(null)}
-  >
-    <!-- Above the arranged page and not part of it: drawn only while the
+  {#if !home}
+    <!-- Its own scroll, beside which its action pane stands. -->
+    <BriefView />
+  {:else}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div
+      class="scroll body"
+      use:pullToRefresh={{ refresh: () => overview.refresh() }}
+      oncontextmenu={(e) => {
+        if (home) menu.show(e, pageMenu())
+      }}
+      ondragover={(e) => {
+        if (dragging) e.preventDefault()
+      }}
+      ondrop={() => onDrop(null)}
+    >
+      <!-- Above the arranged page and not part of it: drawn only while the
          assistant is waiting on an answer. Not above the brief: a brief is
          read top to bottom, and what is waiting on you is in it already. -->
-    {#if home}
-      <SetupChecklist />
-      <NeedsAttention />
-    {/if}
-    {#if !home}
-      <BriefView />
-    {:else if overview.shownWidgets.length === 0}
-      <EmptyState lead="This page is empty, which is a thing you are allowed to do.">
-        {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
-        {#snippet note()}
-          Everything the Overview can show is behind <b>Add</b>, filed under what it is about. Add
-          the two or three you would actually look at.
-        {/snippet}
-        {#snippet action()}
-          <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
-          <button class="btn" onclick={() => overview.restoreDefaults()}>
-            Start me off with a few
-          </button>
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <div class="grid">
-        {#each overview.shownWidgets as w, i (w.id)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            class="slot"
-            style="--span: {spanOf(w)}"
-            draggable={overview.editing && !phone.on}
-            ondragstart={(e) => onDragStart(e, w.id)}
-            ondragend={() => {
-              dragging = null
-              over = null
-            }}
-            ondragover={(e) => onDragOver(e, w.id)}
-            ondragleave={() => {
-              if (over === w.id) over = null
-            }}
-            ondrop={(e) => {
-              e.stopPropagation()
-              onDrop(w.id)
-            }}
-          >
-            <WidgetCard
-              widget={w}
-              index={i}
-              count={overview.shownWidgets.length}
-              dragOver={over === w.id}
+      {#if home}
+        <SetupChecklist />
+        <NeedsAttention />
+      {/if}
+      {#if overview.shownWidgets.length === 0}
+        <EmptyState lead="This page is empty, which is a thing you are allowed to do.">
+          {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
+          {#snippet note()}
+            Everything the Overview can show is behind <b>Add</b>, filed under what it is about. Add
+            the two or three you would actually look at.
+          {/snippet}
+          {#snippet action()}
+            <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
+            <button class="btn" onclick={() => overview.restoreDefaults()}>
+              Start me off with a few
+            </button>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <div class="grid">
+          {#each overview.shownWidgets as w, i (w.id)}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="slot"
+              style="--span: {spanOf(w)}"
+              draggable={overview.editing && !phone.on}
+              ondragstart={(e) => onDragStart(e, w.id)}
+              ondragend={() => {
+                dragging = null
+                over = null
+              }}
+              ondragover={(e) => onDragOver(e, w.id)}
+              ondragleave={() => {
+                if (over === w.id) over = null
+              }}
+              ondrop={(e) => {
+                e.stopPropagation()
+                onDrop(w.id)
+              }}
             >
-              <OverviewWidget widget={w} />
-            </WidgetCard>
-            {#if placing}
-              <!-- Over the card rather than between cards: a gap in a grid
-                   is a sliver nobody can hit, and a card is a target. -->
-              <button
-                class="target"
-                aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
-                onclick={() => place(w.id)}
+              <WidgetCard
+                widget={w}
+                index={i}
+                count={overview.shownWidgets.length}
+                dragOver={over === w.id}
               >
-                <span><Icon name="plus" size={14} /> Put it here</span>
-              </button>
-            {/if}
-          </div>
-        {/each}
-        {#if placing}
-          <!-- The end of the page, drawn at the width the card will arrive
+                <OverviewWidget widget={w} />
+              </WidgetCard>
+              {#if placing}
+                <!-- Over the card rather than between cards: a gap in a grid
+                   is a sliver nobody can hit, and a card is a target. -->
+                <button
+                  class="target"
+                  aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
+                  onclick={() => place(w.id)}
+                >
+                  <span><Icon name="plus" size={14} /> Put it here</span>
+                </button>
+              {/if}
+            </div>
+          {/each}
+          {#if placing}
+            <!-- The end of the page, drawn at the width the card will arrive
                at, so this is also a preview of what it will take up. -->
-          <button
-            class="slot ghost"
-            style="--span: {SPAN[specOf(placing).size]}"
-            onclick={() => place(null)}
-          >
-            <Icon name="plus" size={14} /> At the end
-          </button>
-        {/if}
-      </div>
+            <button
+              class="slot ghost"
+              style="--span: {SPAN[specOf(placing).size]}"
+              onclick={() => place(null)}
+            >
+              <Icon name="plus" size={14} /> At the end
+            </button>
+          {/if}
+        </div>
 
-      {#if purpose.areas.length === 0 && overview.needs.has('purpose')}
-        <!-- Areas are never seeded unasked: a list of what a life is made of
+        {#if purpose.areas.length === 0 && overview.needs.has('purpose')}
+          <!-- Areas are never seeded unasked: a list of what a life is made of
              is a claim, and writing one for somebody would be this
              application telling them who they are. Said once, under the
              cards that cannot fill themselves without it. -->
-        <p class="hint">
-          Some of these are about <em>areas</em> — the parts of your life — and nothing has said
-          what yours are.
-          <button class="link" onclick={() => panels.openSettings('profile')}>
-            Set them up in About you
-          </button>
-        </p>
+          <p class="hint">
+            Some of these are about <em>areas</em> — the parts of your life — and nothing has said
+            what yours are.
+            <button class="link" onclick={() => panels.openSettings('profile')}>
+              Set them up in About you
+            </button>
+          </p>
+        {/if}
       {/if}
-    {/if}
-  </div>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -787,7 +789,4 @@
   }
   /* The brief has margins of its own: a second set is a reading column
      narrower by a thumb's width on each side. */
-  :global([data-phone]) .body.brief {
-    padding: 0;
-  }
 </style>

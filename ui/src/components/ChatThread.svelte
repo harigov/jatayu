@@ -2176,6 +2176,7 @@
     padding: var(--sp-2);
     border-top: 1px solid var(--border);
   }
+  /* Above a phone's floating bar, down to the keyboard while it is up. */
   .composer.dragging .compose {
     outline: 2px dashed var(--accent);
     outline-offset: 2px;
@@ -2476,11 +2477,12 @@
     overflow-x: auto;
   }
 
+  /* Above the floating bar of apps, down to the keyboard while it is up. */
   :global([data-phone]) .composer {
-    padding: var(--sp-2) var(--sp-2) var(--sp-2);
+    padding: var(--sp-2) var(--sp-2) calc(var(--sp-2) + var(--bar-clear));
   }
   :global([data-phone]) .page .composer {
-    padding: 0 var(--sp-3) var(--sp-3);
+    padding: 0 var(--sp-3) calc(var(--sp-3) + var(--bar-clear));
   }
   /* The box, the paperclip, the microphone and Send in one rounded frame, in
      the panel as on the page. */

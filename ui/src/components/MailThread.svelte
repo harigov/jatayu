@@ -577,52 +577,16 @@
           </span>
         </button>
         {#if isOpen}
-          <!-- This message's own answers: the thread's toolbar answers the
+          <!-- This message's own answers: the action pane answers the
                newest, and a reply to something said further up is written
-               to that, quoting it. -->
-          <div class="answer desktop-only" role="group" aria-label="Answer this message">
-            {#if listening.available}
-              {@const now = reading(message)}
-              <button
-                class="act"
-                class:on={now}
-                title={now ? 'Stop reading aloud' : 'Listen to this message'}
-                aria-label={now ? 'Stop reading aloud' : 'Listen to this message'}
-                onclick={() => toggleListen(message)}
-              >
-                <Icon name={now ? 'stop' : 'play'} size={15} />
-              </button>
-            {/if}
-            <button
-              class="act"
-              title="Reply to this message"
-              aria-label="Reply to this message"
-              onclick={() => void mail.reply(message.id, false)}
-            >
-              <Icon name="reply" size={15} />
-            </button>
-            <button
-              class="act"
-              title="Reply all to this message"
-              aria-label="Reply all to this message"
-              onclick={() => void mail.reply(message.id, true)}
-            >
-              <Icon name="reply-all" size={15} />
-            </button>
-            <button
-              class="act"
-              title="Forward this message"
-              aria-label="Forward this message"
-              onclick={() => void mail.forward(message.id)}
-            >
-              <Icon name="forward" size={15} />
-            </button>
-          </div>
+               to that, quoting it. Its Listen and a menu of the answers,
+               beside a pointer and on a phone alike. -->
           {#if listening.available}
             {@const now = reading(message)}
             <button
-              class="act listen-msg phone-only"
+              class="act"
               class:on={now}
+              title={now ? 'Stop reading aloud' : 'Listen to this message'}
               aria-label={now ? 'Stop reading aloud' : 'Listen to this message'}
               aria-pressed={now}
               onclick={() => toggleListen(message)}
@@ -631,7 +595,8 @@
             </button>
           {/if}
           <button
-            class="act answer-menu phone-only"
+            class="act"
+            title="Answer this message"
             aria-label="Answer this message"
             aria-haspopup="menu"
             onclick={(e) => menu.show(e, answerMenu(message))}
@@ -861,14 +826,13 @@
         </div>
       {/if}
 
-      <!-- Not while a reply is being written right underneath: the toolbar
-           above still has all three, and a row of pills between the
-           message and the answer to it would only be in the way. Hidden
+      <!-- Not while a reply is being written right underneath: a row of
+           pills between the message and the answer to it would only be in
+           the way. Hidden
            rather than taken out: `MailQuickReplies` holds the suggestions
-           the model already wrote, and would ask it all over again. Under
-           the replies on their way instead, when there are any. -->
+           the model already wrote, and would ask it all over again. -->
       {#if isOpen && isLast && sending.length === 0}
-        {@render actions(message, true)}
+        {@render quickReplies(message)}
       {/if}
     </article>
   {/each}
@@ -912,39 +876,15 @@
       </div>
     </article>
   {/each}
-  {#if sending.length > 0}
-    {@const last = messages.at(-1)}
-    <!-- Without quick replies: the newest message is the reply on its way,
-         and the one before it is answered already. -->
-    {#if last}{@render actions(last, false)}{/if}
-  {/if}
 </div>
 
-{#snippet actions(message: MailMessageDetail, quick: boolean)}
+{#snippet quickReplies(message: MailMessageDetail)}
+  <!-- Quick replies and "Write with AI…": nothing is drawn when writing help
+       is off for this account, the newest message is the account's own, or
+       there is simply nothing to suggest. Reply, Reply all and Forward are
+       in the action pane. -->
   <div class="actions" hidden={mail.composeInline}>
-    <!-- A phone has these in the bar at the foot of the thread
-         (`MailReplyBar`). -->
-    <button
-      class="btn btn-outline btn-sm desktop-only"
-      onclick={() => mail.reply(message.id, false)}
-    >
-      <Icon name="reply" size={14} /> Reply
-    </button>
-    <button
-      class="btn btn-outline btn-sm desktop-only"
-      onclick={() => mail.reply(message.id, true)}
-    >
-      <Icon name="reply-all" size={14} /> Reply all
-    </button>
-    <button class="btn btn-outline btn-sm desktop-only" onclick={() => mail.forward(message.id)}>
-      <Icon name="forward" size={14} /> Forward
-    </button>
-    <!-- Quick replies and "Write with AI…", in the same row as the
-           three above rather than a block of their own -- renders
-           nothing when writing help is off for this account, the
-           newest message is the account's own, or there is simply
-           nothing to suggest. -->
-    {#if quick}<MailQuickReplies {message} />{/if}
+    <MailQuickReplies {message} />
   </div>
 {/snippet}
 
@@ -1086,14 +1026,10 @@
     color: var(--journal-accent, var(--accent));
   }
 
-  /* Reply, Reply all and Forward for this one message, beside its date. */
-  .answer {
-    flex: none;
-    display: flex;
-    gap: 2px;
-    margin-top: 4px;
-  }
+  /* Listen and the answers to this one message, beside its date. */
   .act {
+    flex: none;
+    margin-top: 4px;
     display: grid;
     place-items: center;
     width: 26px;

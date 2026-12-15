@@ -13,12 +13,16 @@
   // Settings under About You, because an area is a fact about the person that
   // four different apps file things under -- not this pane's data.
 
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import { friendlyDate, formatMinutes, plural } from '../lib/format'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { goalAreaItems, goalStatusItems } from '../lib/menus'
   import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { TopBarAction } from '../lib/topbar'
+  import ActionPane from './ActionPane.svelte'
   import { GOAL_STATUS_LABELS as STATUS_LABELS } from '../lib/labels'
   import { panels } from '../lib/panels.svelte'
   import { purpose } from '../lib/purpose.svelte'
@@ -274,6 +278,56 @@
       },
     ])
   }
+
+  /** What can be done to the drive, which `GoalDrive` works out. */
+  let driveControls = $state<TopBarAction[]>([])
+
+  /** What the goal's menu has that the action pane already does. */
+  const IN_PANE = new Set(['Targets and notes', 'Rename…', 'Delete goal…', 'Status'])
+
+  /** What can be done with the open goal, in the action pane. */
+  const spec = $derived.by<ActionPaneSpec | null>(() => {
+    const now = goal
+    if (!now) return null
+    const writable = !!app.status?.writable
+    const done = now.status === 'done'
+    return {
+      // A phone's way back is in its top bar.
+      back: phone.on ? undefined : { label: 'Close', run: () => (purpose.selected = null) },
+      main: {
+        id: 'done',
+        label: done ? 'Not done' : 'Complete',
+        icon: 'tick',
+        on: done || undefined,
+        disabled: !writable,
+        run: () => purpose.saveGoal({ ...$state.snapshot(now), status: done ? 'active' : 'done' }),
+      },
+      variants: () => goalStatusItems(now),
+      voice: askByVoice(),
+      actions: [
+        tracking.enabled &&
+          !adding && { id: 'target', label: 'Add a target', icon: 'target', run: startAdding },
+        {
+          id: 'delete',
+          label: 'Delete goal',
+          icon: 'trash',
+          danger: true,
+          disabled: !writable,
+          run: () => (pendingDelete = { id: now.id, title: now.title }),
+        },
+        quick.enabled('purpose.backfill') &&
+          backfillChips.length === 0 && {
+            id: 'find-work',
+            label: 'Find work this already covers',
+            icon: 'sparkle',
+            run: () => void backfill(now.id),
+          },
+        { id: 'edit', label: 'Rename', icon: 'pencil', run: () => startRename(now) },
+        ...driveControls,
+      ],
+      more: () => goalMenu(now).filter((row) => row.kind || !IN_PANE.has(row.label)),
+    }
+  })
 
   // ── targets ──────────────────────────────────────────────────────────
   //
@@ -767,324 +821,307 @@
 
 {#if goal}
   <!-- The detail rail, on the right, as this app's task detail is. -->
-  <aside class="detail scroll">
-    <header>
-      {#if renamingId === goal.id}
-        <input
-          class="titleedit"
-          aria-label="Goal name"
-          bind:value={renameDraft}
-          use:focusOnMount
-          onblur={commitRename}
-          onkeydown={(e) => {
-            if (e.key === 'Enter') void commitRename()
-            if (e.key === 'Escape') renamingId = null
-          }}
-        />
-      {:else}
-        <h2>
-          <button class="titlebtn" title="Rename this goal" onclick={() => startRename(goal)}
-            >{goal.title}</button
-          >
-        </h2>
-      {/if}
-      <button
-        class="quiet desktop-only"
-        aria-label="Close"
-        title="Close"
-        onclick={() => (purpose.selected = null)}
-      >
-        <Icon name="close" size={15} />
-      </button>
-    </header>
-
-    <!-- "Get fitter" is not a goal; "run 10k without stopping" is. Offered
-         against a goal that already exists, so declining costs nothing. -->
-    {#if wording && wording.goalId === goal.id}
-      <Suggestions
-        scope={goal.id}
-        items={[{ key: 'w', label: wording.text }]}
-        label="Or:"
-        onaccept={() => {
-          void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
-          wording = null
-        }}
-        ondismiss={() => (wording = null)}
-      />
+  <aside class="detail">
+    <!-- Beside a pointer it is straight above the goal; a phone has it
+         floating at the foot, below. -->
+    {#if spec && !phone.on}
+      <ActionPane {spec} label="Actions for this goal" />
     {/if}
+    <div class="scroll railbody">
+      <header>
+        {#if renamingId === goal.id}
+          <input
+            class="titleedit"
+            aria-label="Goal name"
+            bind:value={renameDraft}
+            use:focusOnMount
+            onblur={commitRename}
+            onkeydown={(e) => {
+              if (e.key === 'Enter') void commitRename()
+              if (e.key === 'Escape') renamingId = null
+            }}
+          />
+        {:else}
+          <h2>
+            <button class="titlebtn" title="Rename this goal" onclick={() => startRename(goal)}
+              >{goal.title}</button
+            >
+          </h2>
+        {/if}
+      </header>
 
-    <!-- A goal written today points at nothing, so its chart is empty and it
+      <!-- "Get fitter" is not a goal; "run 10k without stopping" is. Offered
+         against a goal that already exists, so declining costs nothing. -->
+      {#if wording && wording.goalId === goal.id}
+        <Suggestions
+          scope={goal.id}
+          items={[{ key: 'w', label: wording.text }]}
+          label="Or:"
+          onaccept={() => {
+            void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
+            wording = null
+          }}
+          ondismiss={() => (wording = null)}
+        />
+      {/if}
+
+      <!-- A goal written today points at nothing, so its chart is empty and it
          looks abandoned on the day it was made. These are tasks with no
          purpose yet that it might already cover. -->
-    <Suggestions
-      scope={goal.id}
-      items={backfillChips}
-      label="Already this?"
-      onaccept={acceptBackfill}
-      ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
-    />
+      <Suggestions
+        scope={goal.id}
+        items={backfillChips}
+        label="Already this?"
+        onaccept={acceptBackfill}
+        ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
+      />
 
-    {#if quick.enabled('purpose.backfill') && backfillChips.length === 0}
-      <button class="mini-quick" onclick={() => void backfill(goal.id)}>
-        <Icon name="sparkle" size={12} />
-        Find work this already covers
-      </button>
-    {/if}
-
-    <!-- Which part of a life it sits under. A goal is moved here, or from
+      <!-- Which part of a life it sits under. A goal is moved here, or from
          its menu anywhere it is listed; nothing filed under it moves with it
          or needs to, since everything points at the goal. -->
-    <label class="eyebrow lab" for="g-area">Area</label>
-    <select
-      id="g-area"
-      value={goal.areaId}
-      disabled={!app.status?.writable}
-      onchange={(e) => moveGoal(e.currentTarget)}
-    >
-      {#if !purpose.area(goal.areaId)}
-        <!-- An area that has gone: said, rather than shown as the first one. -->
-        <option value={goal.areaId} disabled>No area</option>
-      {/if}
-      {#each areaChoices as a (a.id)}
-        <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
-      {/each}
-    </select>
-
-    <label class="eyebrow lab" for="g-status">Status</label>
-    <select
-      id="g-status"
-      value={goal.status}
-      onchange={(e) =>
-        purpose.saveGoal({
-          ...$state.snapshot(goal),
-          status: e.currentTarget.value as GoalStatus,
-        })}
-    >
-      {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
-        <option value={id}>{label}</option>
-      {/each}
-    </select>
-
-    <label class="eyebrow lab" for="g-horizon">Horizon</label>
-    <input
-      id="g-horizon"
-      type="date"
-      value={goal.horizon ?? ''}
-      onchange={(e) =>
-        purpose.saveGoal({
-          ...$state.snapshot(goal),
-          horizon: e.currentTarget.value || null,
-        })}
-    />
-    <p class="dim small">
-      Soft, deliberately. Nothing is ever overdue against a goal and nothing is notified — a horizon
-      that nagged would make it a task.
-    </p>
-
-    <label class="eyebrow lab" for="g-notes">What done looks like</label>
-    <textarea
-      id="g-notes"
-      rows="4"
-      value={goal.notes}
-      onchange={(e) => purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
-    ></textarea>
-
-    <GoalDrive {goal} />
-
-    <h3>Targets</h3>
-    {#if measured.length === 0 && !adding}
-      <p class="dim small">
-        How you would know it is happening: an hour or two a week on it, twelve books this year, no
-        more than an hour of TV a day.
-      </p>
-    {/if}
-    {#each measured as tracker (tracker.id)}
-      {@const mine = measures.filter((m) => m.tracker.id === tracker.id)}
-      <div class="measure">
-        <div class="mhead">
-          <TrackerIcon name={tracker.icon} color={tracker.color} size={16} />
-          <span class="mname">{tracker.name}</span>
-          <button
-            class="quiet"
-            title="Edit targets"
-            aria-label="Edit targets for {tracker.name}"
-            onclick={() => toggleEditing(tracker)}
-          >
-            <Icon name="pencil" size={13} />
-          </button>
-        </div>
-        {#each mine as m, i (i)}
-          {@const words = describeProgress(tracker, m.progress)}
-          <Meter
-            label={words.line}
-            value={words.ratio}
-            color={words.over ? 'var(--danger)' : tracker.color}
-            note={words.status ?? undefined}
-          />
-        {/each}
-        {#if mine.length === 0 && editingTargets !== tracker.id}
-          <p class="dim small">Filed here, with nothing asked of it yet.</p>
+      <label class="eyebrow lab" for="g-area">Area</label>
+      <select
+        id="g-area"
+        value={goal.areaId}
+        disabled={!app.status?.writable}
+        onchange={(e) => moveGoal(e.currentTarget)}
+      >
+        {#if !purpose.area(goal.areaId)}
+          <!-- An area that has gone: said, rather than shown as the first one. -->
+          <option value={goal.areaId} disabled>No area</option>
         {/if}
-        {#if editingTargets === tracker.id}
-          <div class="edit">
-            <TargetEditor
-              {tracker}
-              targets={editDraft}
-              onchange={(next: Target[]) => saveTargets(tracker, next)}
-            />
-            <button class="link-danger" onclick={() => stopMeasuring(tracker)}>
-              {isManual(tracker) ? 'Unfile from this goal' : 'Stop measuring this'}
+        {#each areaChoices as a (a.id)}
+          <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
+        {/each}
+      </select>
+
+      <label class="eyebrow lab" for="g-status">Status</label>
+      <select
+        id="g-status"
+        value={goal.status}
+        onchange={(e) =>
+          purpose.saveGoal({
+            ...$state.snapshot(goal),
+            status: e.currentTarget.value as GoalStatus,
+          })}
+      >
+        {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
+          <option value={id}>{label}</option>
+        {/each}
+      </select>
+
+      <label class="eyebrow lab" for="g-horizon">Horizon</label>
+      <input
+        id="g-horizon"
+        type="date"
+        value={goal.horizon ?? ''}
+        onchange={(e) =>
+          purpose.saveGoal({
+            ...$state.snapshot(goal),
+            horizon: e.currentTarget.value || null,
+          })}
+      />
+      <p class="dim small">
+        Soft, deliberately. Nothing is ever overdue against a goal and nothing is notified — a
+        horizon that nagged would make it a task.
+      </p>
+
+      <label class="eyebrow lab" for="g-notes">What done looks like</label>
+      <textarea
+        id="g-notes"
+        rows="4"
+        value={goal.notes}
+        onchange={(e) =>
+          purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
+      ></textarea>
+
+      <GoalDrive {goal} bind:controls={driveControls} />
+
+      <h3>Targets</h3>
+      {#if measured.length === 0 && !adding}
+        <p class="dim small">
+          How you would know it is happening: an hour or two a week on it, twelve books this year,
+          no more than an hour of TV a day.
+        </p>
+      {/if}
+      {#each measured as tracker (tracker.id)}
+        {@const mine = measures.filter((m) => m.tracker.id === tracker.id)}
+        <div class="measure">
+          <div class="mhead">
+            <TrackerIcon name={tracker.icon} color={tracker.color} size={16} />
+            <span class="mname">{tracker.name}</span>
+            <button
+              class="quiet"
+              title="Edit targets"
+              aria-label="Edit targets for {tracker.name}"
+              onclick={() => toggleEditing(tracker)}
+            >
+              <Icon name="pencil" size={13} />
             </button>
           </div>
-        {/if}
-      </div>
-    {/each}
+          {#each mine as m, i (i)}
+            {@const words = describeProgress(tracker, m.progress)}
+            <Meter
+              label={words.line}
+              value={words.ratio}
+              color={words.over ? 'var(--danger)' : tracker.color}
+              note={words.status ?? undefined}
+            />
+          {/each}
+          {#if mine.length === 0 && editingTargets !== tracker.id}
+            <p class="dim small">Filed here, with nothing asked of it yet.</p>
+          {/if}
+          {#if editingTargets === tracker.id}
+            <div class="edit">
+              <TargetEditor
+                {tracker}
+                targets={editDraft}
+                onchange={(next: Target[]) => saveTargets(tracker, next)}
+              />
+              <button class="link-danger" onclick={() => stopMeasuring(tracker)}>
+                {isManual(tracker) ? 'Unfile from this goal' : 'Stop measuring this'}
+              </button>
+            </div>
+          {/if}
+        </div>
+      {/each}
 
-    {#if adding}
-      <div class="adding">
-        <label class="eyebrow lab" for="t-measure">Count</label>
-        <select
-          id="t-measure"
-          value={adding.measure}
-          onchange={(e) => {
-            if (!adding) return
-            adding.measure = e.currentTarget.value
-            adding.draft = fitPeriods(fitTallies(adding.draft, addingShape), addingShape)
-          }}
-        >
-          <option value="time">Time filed under this goal</option>
-          {#each library.kinds as shelf (shelf.id)}
-            <option value="finished:{shelf.id}">{shelfWords(shelf)}</option>
-          {/each}
-          <option value="finished:">Anything finished, on any shelf</option>
-          {#if app.supportsScreenTime}
-            <option value="screen">Screen time (all)</option>
-            {#each screentime.categories as c (c.id)}
-              <option value="screen:cat:{c.id}">Screen time: {c.name}</option>
-            {/each}
-            {#each screenItems as r (r.key)}
-              <option value="screen:item:{r.key}">Screen time on {rowName(r)}</option>
-            {/each}
-          {/if}
-          {#if app.supportsHealth}
-            <option value="workouts">Workouts from Health</option>
-          {/if}
-          <option value="tasksDone">Tasks finished</option>
-          {#if app.supportsHealth}
-            {#each HEALTH_MEASURES as h (h.id)}
-              <option value="health:{h.id}">Health: {h.name}</option>
-            {/each}
-          {/if}
-          {#each reusable as t (t.id)}
-            <option value="tracker:{t.id}">{t.name}</option>
-          {/each}
-          <option value="new">Something new…</option>
-        </select>
-        {#if adding.measure === 'workouts'}
-          <label class="eyebrow lab" for="t-activity">Activity</label>
+      {#if adding}
+        <div class="adding">
+          <label class="eyebrow lab" for="t-measure">Count</label>
           <select
-            id="t-activity"
-            value={adding.activity}
-            onchange={(e) => {
-              if (adding) adding.activity = e.currentTarget.value
-            }}
-          >
-            <option value="">Any workout</option>
-            {#each WORKOUT_ACTIVITIES as a (a)}
-              <option value={a}>{activityName(a)}</option>
-            {/each}
-          </select>
-          <label class="eyebrow lab" for="t-count">What to count</label>
-          <select
-            id="t-count"
-            value={adding.workout}
+            id="t-measure"
+            value={adding.measure}
             onchange={(e) => {
               if (!adding) return
-              adding.workout = e.currentTarget.value as WorkoutMeasure
+              adding.measure = e.currentTarget.value
               adding.draft = fitPeriods(fitTallies(adding.draft, addingShape), addingShape)
             }}
           >
-            {#each WORKOUT_MEASURES as w (w.id)}
-              <option value={w.id}>{w.label}</option>
+            <option value="time">Time filed under this goal</option>
+            {#each library.kinds as shelf (shelf.id)}
+              <option value="finished:{shelf.id}">{shelfWords(shelf)}</option>
             {/each}
+            <option value="finished:">Anything finished, on any shelf</option>
+            {#if app.supportsScreenTime}
+              <option value="screen">Screen time (all)</option>
+              {#each screentime.categories as c (c.id)}
+                <option value="screen:cat:{c.id}">Screen time: {c.name}</option>
+              {/each}
+              {#each screenItems as r (r.key)}
+                <option value="screen:item:{r.key}">Screen time on {rowName(r)}</option>
+              {/each}
+            {/if}
+            {#if app.supportsHealth}
+              <option value="workouts">Workouts from Health</option>
+            {/if}
+            <option value="tasksDone">Tasks finished</option>
+            {#if app.supportsHealth}
+              {#each HEALTH_MEASURES as h (h.id)}
+                <option value="health:{h.id}">Health: {h.name}</option>
+              {/each}
+            {/if}
+            {#each reusable as t (t.id)}
+              <option value="tracker:{t.id}">{t.name}</option>
+            {/each}
+            <option value="new">Something new…</option>
           </select>
-          <p class="dim small">
-            Counted on the day each workout started, from what Health has recorded.
-          </p>
-        {:else if adding.measure === 'tasksDone'}
-          <p class="dim small">
-            Tasks you finish under this goal, counted on the day you finish them.
-          </p>
-        {/if}
-        {#if adding.measure === 'new'}
-          <div class="pair">
-            <input placeholder="What, e.g. TV" aria-label="Name" bind:value={adding.name} />
-            <input class="unit" placeholder="min" aria-label="Unit" bind:value={adding.unit} />
-          </div>
-        {/if}
-        {#if adding.measure.startsWith('tracker:')}
-          {@const t = tracking.tracker(adding.measure.slice('tracker:'.length))}
-          {#if t?.purpose?.type === 'goal'}
+          {#if adding.measure === 'workouts'}
+            <label class="eyebrow lab" for="t-activity">Activity</label>
+            <select
+              id="t-activity"
+              value={adding.activity}
+              onchange={(e) => {
+                if (adding) adding.activity = e.currentTarget.value
+              }}
+            >
+              <option value="">Any workout</option>
+              {#each WORKOUT_ACTIVITIES as a (a)}
+                <option value={a}>{activityName(a)}</option>
+              {/each}
+            </select>
+            <label class="eyebrow lab" for="t-count">What to count</label>
+            <select
+              id="t-count"
+              value={adding.workout}
+              onchange={(e) => {
+                if (!adding) return
+                adding.workout = e.currentTarget.value as WorkoutMeasure
+                adding.draft = fitPeriods(fitTallies(adding.draft, addingShape), addingShape)
+              }}
+            >
+              {#each WORKOUT_MEASURES as w (w.id)}
+                <option value={w.id}>{w.label}</option>
+              {/each}
+            </select>
             <p class="dim small">
-              It counts towards “{purpose.label(t.purpose)}” now, and moves here.
+              Counted on the day each workout started, from what Health has recorded.
+            </p>
+          {:else if adding.measure === 'tasksDone'}
+            <p class="dim small">
+              Tasks you finish under this goal, counted on the day you finish them.
             </p>
           {/if}
-        {/if}
-        <div class="draft">
-          <TargetEditor
-            tracker={addingShape}
-            targets={adding.draft}
-            addLabel="Another target"
-            onchange={(next: Target[]) => adding && (adding.draft = next)}
-          />
+          {#if adding.measure === 'new'}
+            <div class="pair">
+              <input placeholder="What, e.g. TV" aria-label="Name" bind:value={adding.name} />
+              <input class="unit" placeholder="min" aria-label="Unit" bind:value={adding.unit} />
+            </div>
+          {/if}
+          {#if adding.measure.startsWith('tracker:')}
+            {@const t = tracking.tracker(adding.measure.slice('tracker:'.length))}
+            {#if t?.purpose?.type === 'goal'}
+              <p class="dim small">
+                It counts towards “{purpose.label(t.purpose)}” now, and moves here.
+              </p>
+            {/if}
+          {/if}
+          <div class="draft">
+            <TargetEditor
+              tracker={addingShape}
+              targets={adding.draft}
+              addLabel="Another target"
+              onchange={(next: Target[]) => adding && (adding.draft = next)}
+            />
+          </div>
+          <div class="formfoot">
+            <button class="btn btn-primary" disabled={!ready} onclick={commitAdding}>Add</button>
+            <button class="btn" onclick={() => (adding = null)}>Cancel</button>
+          </div>
         </div>
-        <div class="formfoot">
-          <button class="btn btn-primary" disabled={!ready} onclick={commitAdding}>Add</button>
-          <button class="btn" onclick={() => (adding = null)}>Cancel</button>
-        </div>
-      </div>
-    {:else if tracking.enabled}
-      <button class="mini-quick" onclick={startAdding}>
-        <Icon name="plus" size={12} />
-        Add a target
-      </button>
-    {/if}
-
-    {#if activity}
-      <h3>Against it</h3>
-      <ul class="tally">
-        {#if activity.actualMinutes > 0}<li>
-            {formatMinutes(activity.actualMinutes)} recorded
-          </li>{/if}
-        {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
-        {#if activity.doneTasks > 0}<li>{plural(activity.doneTasks, 'task')} finished</li>{/if}
-        {#if activity.projects > 0}<li>
-            <button
-              class="link"
-              onclick={() => todo.setScope({ kind: 'goal', id: goal.id })}
-              title="The projects filed under this goal"
-              >{plural(activity.projects, 'project')}</button
-            >
-          </li>{/if}
-        {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
-        {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
-        {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
-      </ul>
-      {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && measured.length === 0}
-        <p class="dim small">
-          Nothing points at this yet. File a project, an hour or a tracker under it and it starts
-          adding up.
-        </p>
       {/if}
-    {/if}
 
-    <button
-      class="btn btn-ghost-danger danger"
-      disabled={!app.status?.writable}
-      onclick={() => (pendingDelete = { id: goal.id, title: goal.title })}
-    >
-      Delete goal
-    </button>
+      {#if activity}
+        <h3>Against it</h3>
+        <ul class="tally">
+          {#if activity.actualMinutes > 0}<li>
+              {formatMinutes(activity.actualMinutes)} recorded
+            </li>{/if}
+          {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
+          {#if activity.doneTasks > 0}<li>{plural(activity.doneTasks, 'task')} finished</li>{/if}
+          {#if activity.projects > 0}<li>
+              <button
+                class="link"
+                onclick={() => todo.setScope({ kind: 'goal', id: goal.id })}
+                title="The projects filed under this goal"
+                >{plural(activity.projects, 'project')}</button
+              >
+            </li>{/if}
+          {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
+          {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
+          {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
+        </ul>
+        {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && measured.length === 0}
+          <p class="dim small">
+            Nothing points at this yet. File a project, an hour or a tracker under it and it starts
+            adding up.
+          </p>
+        {/if}
+      {/if}
+    </div>
+    {#if spec && phone.on}
+      <ActionPane {spec} label="Actions for this goal" />
+    {/if}
   </aside>
 {/if}
 
@@ -1103,27 +1140,6 @@
 {/if}
 
 <style>
-  .mini-quick {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    align-self: flex-start;
-    margin-bottom: var(--sp-2);
-    padding: 2px var(--sp-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: none;
-    color: var(--fg-subtle);
-    font: inherit;
-    font-size: var(--text-xs);
-    cursor: pointer;
-  }
-
-  .mini-quick:hover {
-    border-color: var(--border-strong);
-    color: var(--fg-muted);
-  }
-
   .pane {
     display: flex;
     flex: 1;
@@ -1313,9 +1329,15 @@
   .detail {
     flex: none;
     width: var(--detail-w);
-    padding: var(--sp-4);
+    display: flex;
+    flex-direction: column;
     border-left: 1px solid var(--border);
     background: var(--bg-panel);
+  }
+  .railbody {
+    flex: 1;
+    min-height: 0;
+    padding: var(--sp-4);
   }
 
   .detail header {
@@ -1451,12 +1473,6 @@
     line-height: var(--leading-normal);
   }
 
-  /* The shared ghost-danger button, set to the rail's width. */
-  .danger {
-    width: 100%;
-    margin-top: var(--sp-6);
-  }
-
   /* ── Targets ────────────────────────────────────────────────────── */
 
   .measure {
@@ -1527,8 +1543,10 @@
     inset: 0;
     z-index: 3;
     width: auto;
-    padding: 0 var(--sp-4) var(--fab-clear);
     border-left: none;
+  }
+  :global([data-phone]) .railbody {
+    padding: 0 var(--sp-4) var(--fab-clear);
   }
   :global([data-phone]) .detail header {
     align-items: center;
@@ -1550,15 +1568,6 @@
   }
   :global([data-phone]) .detail textarea {
     min-height: 96px;
-  }
-  :global([data-phone]) .mini-quick {
-    min-height: 40px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .danger {
-    height: 48px;
-    font-size: var(--text-base);
   }
   :global([data-phone]) .titlebtn {
     min-height: 44px;

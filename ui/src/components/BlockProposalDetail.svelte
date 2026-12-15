@@ -7,11 +7,13 @@
   // what dragging the ghost on the grid is for.
 
   import { calendar } from '../lib/calendar.svelte'
-  import { menu } from '../lib/menu.svelte'
   import { declineItems, edited, proposals, recordAs } from '../lib/proposals.svelte'
   import { dayHeading, formatMinutes, toLocalTimeValue } from '../lib/format'
   import { instantAt, minutesBetween } from '../lib/time'
+  import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
   import type { DeclineReason, Proposal, TimeBlock } from '../lib/types'
 
@@ -37,8 +39,6 @@
   })
 
   const busy = $derived(proposals.isBusy(proposal.id))
-  const reasons = Symbol('decline reasons')
-  const choosing = $derived(menu.owner === reasons)
 
   function patch(changes: Partial<TimeBlock>) {
     if (!draft) return
@@ -72,20 +72,38 @@
     calendar.closeProposal()
   }
 
-  function toggleReasons(e: MouseEvent) {
-    if (choosing) menu.close()
-    else menu.show(e, declineItems(decline), reasons)
-  }
+  // Add it to the calendar, or turn it down for a reason. Nothing to ask yet,
+  // so no voice.
+  const spec = $derived<ActionPaneSpec>({
+    // A phone's way back is in its top bar.
+    back: phone.on ? undefined : { label: 'Close', run: () => calendar.closeProposal() },
+    main: {
+      id: 'accept',
+      label: changed ? 'Save and add' : 'Add',
+      icon: 'tick',
+      disabled: busy,
+      run: () => void accept(),
+    },
+    actions: [
+      {
+        id: 'dismiss',
+        label: 'Decline',
+        icon: 'close',
+        disabled: busy,
+        menu: () => declineItems(decline),
+      },
+    ],
+  })
 </script>
 
 {#if draft}
   {@const colour = calendar.colorOfBlock(draft)}
+  {#if !phone.on}
+    <ActionPane {spec} label="Actions for this proposal" />
+  {/if}
   <div class="panel scroll proposal" style="--c: {colour}">
     <header class="phead">
       <span class="badge"><Icon name="sparkle" size={12} /> Proposed block</span>
-      <button class="x" title="Close" aria-label="Close" onclick={() => calendar.closeProposal()}>
-        <Icon name="close" size={15} />
-      </button>
     </header>
 
     {#if proposal.why}<p class="why">{proposal.why}</p>{/if}
@@ -145,23 +163,10 @@
       value={draft.notes}
       oninput={(e) => patch({ notes: e.currentTarget.value })}
     ></textarea>
-
-    <footer class="answers">
-      <button
-        class="btn"
-        disabled={busy}
-        data-menu-trigger
-        aria-haspopup="menu"
-        aria-expanded={choosing}
-        onclick={toggleReasons}
-      >
-        Decline
-      </button>
-      <button class="btn btn-primary" disabled={busy} onclick={accept}>
-        {changed ? 'Save & accept' : 'Accept'}
-      </button>
-    </footer>
   </div>
+  {#if phone.on}
+    <ActionPane {spec} label="Actions for this proposal" />
+  {/if}
 {/if}
 
 <style>
@@ -192,19 +197,6 @@
     color: var(--accent);
     text-transform: lowercase;
   }
-  .x {
-    width: 24px;
-    height: 24px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .x:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   .why {
     margin: 0;
     padding: var(--sp-2) var(--sp-3);
@@ -309,23 +301,12 @@
     border-color: var(--accent);
   }
 
-  .answers {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    margin-top: auto;
-  }
-
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
   /* A page over the grid, as an event's is: its way back is in the top bar,
-     so the header is only the badge. Fields a finger can hit, and the two
-     answers side by side above the assistant's button, not under it. */
+     so the header is only the badge. Fields a finger can hit. */
   :global([data-phone]) .panel {
     padding: var(--sp-4) var(--sp-4) var(--fab-clear);
-  }
-  :global([data-phone]) .x {
-    display: none;
   }
   :global([data-phone]) .badge {
     font-size: var(--text-sm);
@@ -339,12 +320,5 @@
   }
   :global([data-phone]) .notes {
     font-size: 16px;
-  }
-  :global([data-phone]) .answers {
-    gap: var(--sp-3);
-  }
-  :global([data-phone]) .answers .btn {
-    flex: 1;
-    min-height: 44px;
   }
 </style>

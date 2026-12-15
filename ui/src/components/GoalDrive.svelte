@@ -6,6 +6,10 @@
   // week as the vault counts it, the latest review and what changes, and the
   // few things the owner decides: how hard to push, pause, stop. The plan
   // itself is a note, opened where notes are; the assistant rewrites it.
+  //
+  // What can be done to the drive -- start it, pause it, stop it, open the
+  // plan -- is not drawn here: it is handed up as `controls`, for the goal's
+  // action pane to carry with the rest of what can be done to the goal.
 
   import { untrack } from 'svelte'
   import { api } from '../lib/api'
@@ -16,6 +20,7 @@
   import { formatMinutes, friendlyDate, plural } from '../lib/format'
   import { FORECAST_LABELS, STAGE_LABELS, kickoffMessage, talkMessage } from '../lib/goal-drive'
   import type { Drive, Goal, GoalProgress, Push } from '../lib/types'
+  import type { TopBarAction } from '../lib/topbar'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
@@ -29,7 +34,7 @@
     return agent.send(message, null)
   }
 
-  let { goal }: { goal: Goal } = $props()
+  let { goal, controls = $bindable([]) }: { goal: Goal; controls?: TopBarAction[] } = $props()
 
   const drive = $derived(goal.drive ?? null)
   const writable = $derived(app.status?.writable !== false)
@@ -129,6 +134,71 @@
     if (id && (await app.goTo('notes'))) await notes.openNote(id)
   }
 
+  /** What can be done to the drive, for the goal's action pane. */
+  const doable = $derived.by<TopBarAction[]>(() => {
+    if (!drive || drive.stage === 'finished') {
+      return [
+        {
+          id: 'drive',
+          label: drive ? 'Drive it again' : 'Let the assistant drive this',
+          icon: 'wing',
+          disabled: !writable || !agent.supported || busy,
+          run: () => void start(),
+        },
+      ]
+    }
+    const list: (TopBarAction | null)[] = [
+      drive.stage === 'kickoff' && !drive.planNoteId
+        ? {
+            id: 'kickoff',
+            label: 'Start the conversation',
+            icon: 'sparkle',
+            disabled: !agent.supported,
+            run: () => void talkAbout(kickoffMessage(goal)),
+          }
+        : null,
+      drive.planNoteId
+        ? { id: 'open', label: 'Open the plan', icon: 'link', run: () => void openPlan() }
+        : null,
+      agent.supported
+        ? {
+            id: 'talk',
+            label: 'Talk about it',
+            icon: 'sparkle',
+            run: () => void talkAbout(talkMessage(goal)),
+          }
+        : null,
+      drive.stage === 'paused'
+        ? {
+            id: 'resume',
+            label: 'Resume',
+            icon: 'play',
+            disabled: !writable,
+            run: () => void change({ stage: drive.planNoteId ? 'underWay' : 'kickoff' }),
+          }
+        : {
+            id: 'pause',
+            label: 'Pause driving',
+            icon: 'pause',
+            disabled: !writable,
+            run: () => void change({ stage: 'paused' }),
+          },
+      {
+        id: 'stop-driving',
+        label: 'Stop driving',
+        icon: 'stop',
+        danger: true,
+        disabled: !writable,
+        run: () => (stopping = true),
+      },
+    ]
+    return list.filter((a): a is TopBarAction => !!a)
+  })
+  $effect(() => {
+    controls = doable
+  })
+  $effect(() => () => (controls = []))
+
   const pushNow = $derived<Push | 'same'>(drive?.push ?? 'same')
 
   function week(p: GoalProgress): string[] {
@@ -166,15 +236,6 @@
         {FORECAST_LABELS[reviews[0]!.forecast].toLowerCase()}.
       </p>
     {/if}
-    <div class="row">
-      <button
-        class="btn btn-primary"
-        disabled={!writable || !agent.supported || busy}
-        onclick={() => void start()}
-      >
-        {drive ? 'Drive it again' : 'Let the assistant drive this'}
-      </button>
-    </div>
   </section>
 {:else}
   <section class="drive card" aria-labelledby="drive-head">
@@ -193,15 +254,6 @@
         Waiting for the conversation where you agree why, how often and how hard. Nothing goes in
         your calendar until then.
       </p>
-      <div class="row">
-        <button
-          class="btn btn-primary"
-          disabled={!agent.supported}
-          onclick={() => void talkAbout(kickoffMessage(goal))}
-        >
-          Start the conversation
-        </button>
-      </div>
     {/if}
 
     <label class="eyebrow lab" for="drive-why">Why it matters</label>
@@ -293,31 +345,6 @@
         </button>
       {/each}
     </div>
-
-    <div class="row actions">
-      {#if drive.planNoteId}
-        <button class="btn" onclick={() => void openPlan()}>Open the plan</button>
-      {/if}
-      {#if agent.supported}
-        <button class="btn" onclick={() => void talkAbout(talkMessage(goal))}>Talk about it</button>
-      {/if}
-      {#if drive.stage === 'paused'}
-        <button
-          class="btn"
-          disabled={!writable}
-          onclick={() => void change({ stage: drive.planNoteId ? 'underWay' : 'kickoff' })}
-        >
-          Resume
-        </button>
-      {:else}
-        <button class="btn" disabled={!writable} onclick={() => void change({ stage: 'paused' })}>
-          Pause
-        </button>
-      {/if}
-      <button class="btn btn-ghost-danger" disabled={!writable} onclick={() => (stopping = true)}>
-        Stop driving
-      </button>
-    </div>
   </section>
 {/if}
 
@@ -389,14 +416,6 @@
     field-sizing: content;
     resize: none;
     line-height: var(--leading-normal);
-  }
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
-  }
-  .actions {
-    margin-top: var(--sp-2);
   }
   .pills {
     display: inline-flex;

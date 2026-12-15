@@ -2765,12 +2765,14 @@
     height: 40px;
   }
 
-  /* The tools, along the bottom, edge to edge. The assistant's floating
-     button has stepped aside (below), so nothing is under them. */
+  /* The tools, along the bottom, edge to edge, and clear of the app
+     selector that floats there (nothing while the keyboard is up). The
+     assistant's floating button has stepped aside (below), so nothing is
+     under them. */
   :global([data-phone]) .pane-compose > .foot,
   :global([data-phone]) .thread-compose > .foot {
     gap: 0;
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) var(--sp-2) calc(var(--sp-1) + var(--bar-clear));
     border-top: 1px solid var(--border);
   }
   :global([data-phone]) .foot .tool {

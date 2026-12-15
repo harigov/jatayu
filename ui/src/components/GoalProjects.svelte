@@ -16,6 +16,8 @@
 
   import { DEFAULT_COLORS } from '../lib/colors'
   import { focusOnMount } from '../lib/focus'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import { plural } from '../lib/format'
   import { GOAL_STATUS_LABELS } from '../lib/labels'
   import { menu } from '../lib/menu.svelte'
@@ -26,6 +28,7 @@
   import { app } from '../lib/state.svelte'
   import { todo } from '../lib/todo.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import { GOAL_STATUSES } from '../lib/types'
@@ -80,16 +83,39 @@
     if (!(await purpose.saveGoal({ ...$state.snapshot(goal), status }))) select.value = goal.status
   }
 
-  // A phone's top bar has the header: the goal's name, and everything the
-  // header offers in its menu. The header is only drawn there to rename it.
-  inTopBar(() => {
+  // A phone's top bar has the goal's name, which the header is only drawn
+  // there to rename; what can be done with it is in the action pane.
+  inTopBar(() => (goal ? { title: goal.title, detail: summary, mark: area?.icon } : null))
+
+  /** What can be done with the goal: finishing it, and the other states it can
+   *  be in, its targets and notes, and the part of a life it belongs to. */
+  const spec = $derived.by<ActionPaneSpec | null>(() => {
     if (!goal) return null
     const now = goal
     const writable = !!app.status?.writable
+    const done = now.status === 'done'
+    const become = (status: GoalStatus) => purpose.saveGoal({ ...$state.snapshot(now), status })
     return {
-      title: now.title,
-      detail: summary,
-      mark: area?.icon,
+      // A phone's way back is in its top bar.
+      back: phone.on
+        ? undefined
+        : { label: 'All goals', run: () => todo.setScope({ kind: 'goals' }) },
+      main: {
+        id: 'done',
+        label: done ? 'Not done' : 'Complete',
+        icon: 'tick',
+        on: done || undefined,
+        disabled: !writable,
+        run: () => become(done ? 'active' : 'done'),
+      },
+      variants: () =>
+        GOAL_STATUSES.map((status) => ({
+          label: GOAL_STATUS_LABELS[status],
+          checked: now.status === status,
+          disabled: !writable,
+          run: () => become(status),
+        })),
+      voice: askByVoice(),
       actions: [
         { id: 'details', label: 'Targets and notes', icon: 'target', run: openDetails },
         {
@@ -103,18 +129,6 @@
               dot: a.color,
               checked: now.areaId === a.id,
               run: () => purpose.saveGoal({ ...$state.snapshot(now), areaId: a.id }),
-            })),
-        },
-        {
-          id: 'status',
-          label: 'Status',
-          icon: 'circle',
-          disabled: !writable,
-          menu: () =>
-            GOAL_STATUSES.map((status) => ({
-              label: GOAL_STATUS_LABELS[status],
-              checked: now.status === status,
-              run: () => purpose.saveGoal({ ...$state.snapshot(now), status }),
             })),
         },
       ],
@@ -220,6 +234,9 @@
       {/snippet}
     </EmptyState>
   {:else}
+    {#if spec && !phone.on}
+      <ActionPane {spec} label="Actions for this goal" />
+    {/if}
     {#if !phone.on || renaming}
       <header class="top" style:--dot={area?.color ?? 'var(--accent)'}>
         <div class="pane-titles">
@@ -286,9 +303,6 @@
               {/each}
             </select>
           </label>
-          <button class="select" onclick={openDetails} title="Targets, notes and horizon">
-            Targets and notes
-          </button>
         </div>
       </header>
     {/if}
@@ -389,6 +403,9 @@
         </ul>
       {/if}
     </div>
+    {#if spec && phone.on}
+      <ActionPane {spec} label="Actions for this goal" />
+    {/if}
   {/if}
 </div>
 

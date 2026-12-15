@@ -18,8 +18,11 @@
   // here says why in advance. Keys other apps and the indexer own are shown,
   // and not edited.
   //
-  // In the full-window viewer this is its information panel, and `onclose`
-  // closes that instead of un-describing the file.
+  // What can be done with the file is the action pane's, above the rail or at
+  // the foot of a phone's page. In the full-window viewer this is its
+  // information panel, and `onclose` closes that instead of un-describing the
+  // file; the viewer has a dock of its own, which a pane would only repeat, so
+  // there the rest of what can be done is a row of buttons under the details.
   //
   // A recording or a film is played in the window's one player, from here as
   // from the viewer and the menus, and a recording, a film or a document can
@@ -92,6 +95,11 @@
   import Icon from './Icon.svelte'
   import PhoneBack from './PhoneBack.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { asMenuItem, type TopBarAction } from '../lib/topbar'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import { phone } from '../lib/phone.svelte'
+  import ActionPane from './ActionPane.svelte'
 
   interface Props {
     /** Closes the panel; absent, closing stops describing the file. */
@@ -590,6 +598,172 @@
       hovered = 0
     })
   })
+
+  // ── What can be done with the file ─────────────────────────────────
+
+  /** The panel of the full-window viewer: its dock has favourite, read, Up
+   *  Next, share and save, and a pane would be under its own page on a phone. */
+  const inViewer = $derived(!bar && !!onclose)
+
+  /** Give the name field the keyboard, its text selected. */
+  function rename(): void {
+    const field = document.getElementById(`${uid}-name`)
+    if (field instanceof HTMLInputElement) {
+      field.focus()
+      field.select()
+    }
+  }
+
+  /** What there is to do, in the pane's terms: the one thing, the actions the
+   *  most wanted first, and the rows only ever in the ⋯. */
+  const kit = $derived.by(() => {
+    const f = file
+    if (!f) return null
+    const trashed = f.status.state === 'trashed'
+    const missing = f.status.state === 'missing'
+    const asRead: TopBarAction = { id: 'read', label: 'Read', icon: 'book', run: () => read(f) }
+    // A PDF or an EPUB is read whatever opens it, so for those the one thing
+    // is reading it.
+    const main: TopBarAction =
+      readable && readerOnly
+        ? asRead
+        : { id: 'open', label: 'Open', icon: 'link', run: () => files.open(f.id) }
+    const actions: (TopBarAction | false)[] = [
+      request !== null && {
+        id: 'play',
+        label: playing ? 'Pause' : request.kind === 'video' && loaded ? 'Show the player' : 'Play',
+        icon: playing ? 'pause' : 'play',
+        run: play,
+      },
+      readable && !readerOnly && asRead,
+      {
+        id: 'favourite',
+        label: f.favourite ? 'Unfavourite' : 'Favourite',
+        icon: 'star',
+        on: f.favourite,
+        disabled: locked,
+        run: () => void files.toggleFavourite(f.id),
+      },
+      files.canPickNatively && {
+        id: 'share',
+        label: 'Open in another program',
+        icon: 'share',
+        run: () => void files.openExternally(f.id),
+      },
+      { id: 'rename', label: 'Rename', icon: 'pencil', disabled: locked, run: rename },
+      {
+        id: 'move',
+        label: 'Move',
+        icon: 'folder',
+        disabled: locked || missing,
+        run: () => filesUi.pickFolder([f.id]),
+      },
+      ...(trashed
+        ? [
+            {
+              id: 'restore',
+              label: 'Restore',
+              icon: 'refresh' as const,
+              run: () => void files.restore([f.id]),
+            },
+            {
+              id: 'delete-forever',
+              label: 'Delete forever…',
+              icon: 'trash' as const,
+              danger: true,
+              run: () => files.deleteForever([f.id]),
+            },
+          ]
+        : missing
+          ? [
+              {
+                id: 'forget',
+                label: 'Forget…',
+                icon: 'trash' as const,
+                danger: true,
+                run: () => files.forgetMissing([f.id]),
+              },
+            ]
+          : [
+              {
+                id: 'delete',
+                label: 'Move to the trash',
+                icon: 'trash' as const,
+                danger: true,
+                run: () => void files.trash([f.id]),
+              },
+            ]),
+      transcriptId !== null && {
+        id: 'transcript',
+        label: 'Open transcript',
+        icon: 'quote',
+        run: () => void readTranscript(transcriptId),
+      },
+      queueable &&
+        app.canShow('feed') && {
+          id: 'up-next',
+          label: queued ? 'Remove from Up Next' : 'Add to Up Next',
+          icon: 'queue-add',
+          on: queued,
+          run: toggleQueued,
+        },
+      {
+        id: 'export',
+        label: 'Export',
+        icon: 'download',
+        run: () => void files.exportFiles([f.id]),
+      },
+    ]
+    const more: (TopBarAction | false)[] = [
+      readable &&
+        app.canShow('library') &&
+        !inLibrary &&
+        made?.file !== f.id && {
+          id: 'library',
+          label: making ? 'Adding…' : 'Add to library',
+          icon: 'plus' as const,
+          disabled: making,
+          run: () => void addToLibrary(f),
+        },
+      files.canPickNatively &&
+        f.storage.kind === 'plain' && {
+          id: 'reveal',
+          label: 'Show in folder',
+          icon: 'folder' as const,
+          run: () => void files.reveal(f.id),
+        },
+      !locked &&
+        !files.sealsEverything && {
+          id: 'encrypt',
+          label: f.storage.kind === 'sealed' ? 'Store as a plain file' : 'Encrypt',
+          icon: 'lock' as const,
+          run: () => void files.setEncrypted(f.id, f.storage.kind !== 'sealed'),
+        },
+    ]
+    return { main, actions, more: more.filter((a): a is TopBarAction => a !== false) }
+  })
+
+  const paneSpec = $derived<ActionPaneSpec | null>(
+    kit
+      ? {
+          main: kit.main,
+          voice: askByVoice(),
+          actions: kit.actions,
+          more: () => kit.more.map(asMenuItem),
+        }
+      : null,
+  )
+
+  /** What the viewer's panel draws as buttons: all but what its own dock,
+   *  its name field or its being open already do. */
+  const viewerActions = $derived(
+    kit
+      ? [...kit.actions, ...kit.more, kit.main.id === 'read' && kit.main].filter(
+          (a): a is TopBarAction =>
+            !!a && !['favourite', 'move', 'rename', 'open', 'share', 'export'].includes(a.id),
+        )
+      : [],
+  )
 </script>
 
 {#if detail && file}
@@ -603,6 +777,10 @@
           <Icon name="close" size={15} />
         </button>
       </div>
+    {/if}
+
+    {#if paneSpec && !inViewer && !phone.on}
+      <ActionPane spec={paneSpec} label="Actions for this file" />
     {/if}
 
     <div class="body scroll">
@@ -646,16 +824,6 @@
         {/if}
 
         <section class="quick">
-          <button
-            class="fav"
-            class:on={f.favourite}
-            aria-pressed={f.favourite}
-            disabled={locked}
-            onclick={() => void files.toggleFavourite(f.id)}
-          >
-            <Icon name="star" size={16} filled={f.favourite} />
-            {f.favourite ? 'Favourited' : 'Favourite'}
-          </button>
           <span class="field-label rating-label" id="{uid}-rating">Rating</span>
           <div
             class="stars"
@@ -1163,83 +1331,34 @@
           </section>
         {/if}
 
-        <section class="actions">
-          {#if request}
-            <button class="btn btn-sm btn-primary" onclick={play}>
-              <Icon name={playing ? 'pause' : 'play'} size={14} filled />
-              {playing ? 'Pause' : request.kind === 'video' && loaded ? 'Show the player' : 'Play'}
-            </button>
-          {/if}
-          {#if readable}
-            <button class="btn btn-sm btn-primary" onclick={() => read(f)}>
-              <Icon name="book" size={14} /> Read
-            </button>
-          {/if}
-          {#if transcriptId}
-            <button
-              class="btn btn-sm btn-outline"
-              onclick={() => void readTranscript(transcriptId)}
-            >
-              <Icon name="quote" size={14} /> Open transcript
-            </button>
-          {:else if transcriptLost}
-            <span class="note" role="status">The transcript is no longer in Files.</span>
-          {/if}
-          {#if queueable && app.canShow('feed')}
-            <button
-              class="btn btn-sm btn-outline"
-              aria-pressed={queued}
-              title={queued ? 'In Up Next: remove it' : 'Add it to Up Next'}
-              onclick={toggleQueued}
-            >
-              <Icon name="queue-add" size={14} />
-              {queued ? 'In Up Next' : 'Add to Up Next'}
-            </button>
-          {/if}
-          {#if !onclose && !(readable && readerOnly)}
-            <button class="btn btn-sm btn-outline" onclick={() => files.open(f.id)}>
-              <Icon name="eye" size={14} /> Open
-            </button>
-          {/if}
-          {#if readable && app.canShow('library') && !inLibrary && made?.file !== f.id}
-            <button
-              class="btn btn-sm btn-outline"
-              disabled={making}
-              onclick={() => void addToLibrary(f)}
-            >
-              <Icon name="plus" size={14} />
-              {making ? 'Adding…' : 'Add to library'}
-            </button>
-          {/if}
-          {#if files.canPickNatively}
-            <button class="btn btn-sm btn-outline" onclick={() => void files.openExternally(f.id)}>
-              <Icon name="share" size={14} /> Open in another program
-            </button>
-            {#if f.storage.kind === 'plain'}
-              <button class="btn btn-sm btn-outline" onclick={() => void files.reveal(f.id)}>
-                <Icon name="folder" size={14} /> Show in folder
+        {#if transcriptLost}
+          <p class="note" role="status">The transcript is no longer in Files.</p>
+        {/if}
+
+        {#if made && made.file === f.id}
+          <p class="note made" role="status">
+            Added to {made.shelf}.
+            <button class="link inline" onclick={openMade}>Open it</button>
+          </p>
+        {/if}
+
+        {#if inViewer}
+          <section class="actions">
+            {#each viewerActions as a (a.id)}
+              <button
+                class="btn btn-sm"
+                class:btn-outline={!a.danger}
+                class:btn-ghost-danger={a.danger}
+                aria-pressed={a.on}
+                disabled={a.disabled}
+                onclick={() => void a.run?.()}
+              >
+                {#if a.icon}<Icon name={a.icon} size={14} />{/if}
+                {a.label}
               </button>
-            {/if}
-          {/if}
-          <button class="btn btn-sm btn-outline" onclick={() => void files.exportFiles([f.id])}>
-            <Icon name="download" size={14} /> Export
-          </button>
-          {#if !locked && !files.sealsEverything}
-            <button
-              class="btn btn-sm btn-outline"
-              onclick={() => void files.setEncrypted(f.id, f.storage.kind !== 'sealed')}
-            >
-              <Icon name="lock" size={14} />
-              {f.storage.kind === 'sealed' ? 'Store as a plain file' : 'Encrypt'}
-            </button>
-          {/if}
-          {#if made && made.file === f.id}
-            <p class="note made" role="status">
-              Added to {made.shelf}.
-              <button class="link inline" onclick={openMade}>Open it</button>
-            </p>
-          {/if}
-        </section>
+            {/each}
+          </section>
+        {/if}
 
         <section class="foot">
           <label class="check-row">
@@ -1254,25 +1373,13 @@
               <small>Left out of Photos and the lists, unless hidden files are shown.</small>
             </span>
           </label>
-          {#if f.status.state === 'trashed'}
-            <button class="btn btn-sm" onclick={() => void files.restore([f.id])}>
-              <Icon name="refresh" size={14} /> Restore
-            </button>
-            <button class="btn btn-sm btn-ghost-danger" onclick={() => files.deleteForever([f.id])}>
-              <Icon name="trash" size={14} /> Delete forever…
-            </button>
-          {:else if f.status.state === 'missing'}
-            <button class="btn btn-sm btn-ghost-danger" onclick={() => files.forgetMissing([f.id])}>
-              <Icon name="trash" size={14} /> Forget…
-            </button>
-          {:else}
-            <button class="btn btn-sm btn-ghost-danger" onclick={() => void files.trash([f.id])}>
-              <Icon name="trash" size={14} /> Move to the trash
-            </button>
-          {/if}
         </section>
       {/key}
     </div>
+
+    {#if paneSpec && !inViewer && phone.on}
+      <ActionPane spec={paneSpec} label="Actions for this file" />
+    {/if}
   </aside>
 {/if}
 
@@ -1475,30 +1582,12 @@
     font-size: inherit;
   }
 
-  /* Favourite and the stars, side by side. */
+  /* The rating, and its stars beside it. */
   .quick {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-  }
-  .fav {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 30px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .fav:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .fav.on {
-    color: var(--star);
   }
   .stars {
     display: flex;
@@ -1512,8 +1601,7 @@
     height: 28px;
     border-radius: var(--radius-sm);
   }
-  .stars button:disabled,
-  .fav:disabled {
+  .stars button:disabled {
     opacity: 0.5;
     cursor: default;
   }
@@ -1743,10 +1831,6 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
   }
-  /* The sentence after "Add to library" takes the row to itself. */
-  .actions .made {
-    flex: 1 1 100%;
-  }
   .foot {
     gap: var(--sp-2);
     align-items: flex-start;
@@ -1771,9 +1855,6 @@
   }
   :global([data-phone]) .field.small,
   :global([data-phone]) .ptype {
-    height: 44px;
-  }
-  :global([data-phone]) .fav {
     height: 44px;
   }
   /* The five stars, a finger each, are a line of their own on a narrow one. */

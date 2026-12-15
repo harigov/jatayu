@@ -6,13 +6,14 @@
   // lives only in this component; accepting hands it to `proposals.accept`,
   // which is the one write that happens, and only once.
 
-  import { menu } from '../lib/menu.svelte'
   import { declineItems, edited, proposals, recordAs } from '../lib/proposals.svelte'
   import { todo } from '../lib/todo.svelte'
   import { formatMinutes, friendlyDate } from '../lib/format'
   import { reminderLabel } from '../lib/tasklist'
-  import { closesOnBack } from '../lib/phone.svelte'
+  import { closesOnBack, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
   import PurposeField from './PurposeField.svelte'
   import { PRIORITIES, TASK_STATUSES } from '../lib/types'
@@ -52,8 +53,6 @@
   )
 
   const busy = $derived(proposals.isBusy(proposal.id))
-  const reasons = Symbol('decline reasons')
-  const choosing = $derived(menu.owner === reasons)
 
   function patch(changes: Partial<Task>) {
     if (!draft) return
@@ -76,10 +75,28 @@
     todo.closeProposal()
   }
 
-  function toggleReasons(e: MouseEvent) {
-    if (choosing) menu.close()
-    else menu.show(e, declineItems(decline), reasons)
-  }
+  // Accept, and turning it down for a reason: no voice, there is nothing to
+  // ask yet.
+  const spec = $derived<ActionPaneSpec>({
+    // A phone's way back is in its top bar.
+    back: phone.on ? undefined : { label: 'Close', run: () => todo.closeProposal() },
+    main: {
+      id: 'accept',
+      label: changed ? 'Save and accept' : 'Accept',
+      icon: 'tick',
+      disabled: busy,
+      run: () => void accept(),
+    },
+    actions: [
+      {
+        id: 'dismiss',
+        label: 'Decline',
+        icon: 'close',
+        disabled: busy,
+        menu: () => declineItems(decline),
+      },
+    ],
+  })
 
   /** `<input type="number">` gives '' for a cleared field, which means "none". */
   function minutesFrom(value: string): number | null {
@@ -90,12 +107,12 @@
 
 {#if draft}
   <aside class="detail proposal">
-    <!-- A phone has these in its top bar. -->
+    {#if !phone.on}
+      <ActionPane {spec} label="Actions for this proposal" />
+    {/if}
+    <!-- A phone has this in its top bar. -->
     <header class="top desktop-only">
       <span class="badge"><Icon name="sparkle" size={12} /> Proposed task</span>
-      <button class="close" title="Close" aria-label="Close" onclick={() => todo.closeProposal()}>
-        <Icon name="close" size={15} />
-      </button>
     </header>
 
     <div class="scroll body">
@@ -232,21 +249,9 @@
       ></textarea>
     </div>
 
-    <footer class="answers">
-      <button
-        class="btn"
-        disabled={busy}
-        data-menu-trigger
-        aria-haspopup="menu"
-        aria-expanded={choosing}
-        onclick={toggleReasons}
-      >
-        Decline
-      </button>
-      <button class="btn btn-primary" disabled={busy} onclick={accept}>
-        {changed ? 'Save & accept' : 'Accept'}
-      </button>
-    </footer>
+    {#if phone.on}
+      <ActionPane {spec} label="Actions for this proposal" />
+    {/if}
   </aside>
 {/if}
 
@@ -265,7 +270,7 @@
     align-items: center;
     justify-content: space-between;
     height: var(--header-h);
-    padding: 0 var(--sp-2) 0 var(--sp-4);
+    padding: 0 var(--sp-4);
     flex: none;
   }
   .badge {
@@ -275,18 +280,6 @@
     font-size: var(--text-xs);
     font-weight: 600;
     color: var(--accent);
-  }
-  .close {
-    width: 26px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .body {
@@ -401,22 +394,12 @@
     outline: none;
   }
 
-  .answers {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    padding: var(--sp-3) var(--sp-4);
-    border-top: 1px solid var(--border);
-    flex: none;
-  }
-
-  /* A phone: the whole of the screen between its bars, over the list the
-     proposal was chosen from, with the fields a finger can use and the
-     answers where a thumb rests. */
+  /* A phone: the whole of the screen under its top bar, over the list the
+     proposal was chosen from, with the fields a finger can use. The action
+     pane floats at the foot, so the fields run on under it. */
   :global([data-phone]) .detail {
     position: fixed;
-    inset: calc(var(--safe-top) + var(--topbar-h)) var(--safe-right)
-      calc(var(--bottombar-h) + var(--safe-bottom)) var(--safe-left);
+    inset: calc(var(--safe-top) + var(--topbar-h)) var(--safe-right) 0 var(--safe-left);
     z-index: 40;
     width: auto;
     border-left: 0;
@@ -436,12 +419,7 @@
   :global([data-phone]) .pair .time {
     flex: 0 0 120px;
   }
-  :global([data-phone]) .answers {
-    gap: var(--sp-3);
-    padding: var(--sp-3);
-  }
-  :global([data-phone]) .answers .btn {
-    flex: 1;
-    justify-content: center;
+  :global([data-phone]) .body {
+    padding-bottom: var(--fab-clear);
   }
 </style>

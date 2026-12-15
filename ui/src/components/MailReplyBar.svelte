@@ -1,19 +1,20 @@
 <script lang="ts">
-  // A phone's way to answer an open thread: a bar at the foot of the reading
-  // pane that stays put however long the thread is, so what to do next is
-  // never a scroll away. A round button at the left reads the thread aloud,
-  // then a pill -- how to answer (a menu), the likely answer's name (opens it), and
-  // a round filled microphone at its right end, which answers by voice.
+  // What can be done with the open thread, in the action pane: straight above
+  // it beside a pointer, and on a phone a bar at the foot of the reading pane
+  // that stays put however long the thread is, so what to do next is never a
+  // scroll away. Listen reads the thread aloud, the main button answers it
+  // (the likely answer, with the others under its chevron), and the microphone
+  // answers by voice.
   //
   // Reply by voice is one tap: the microphone starts listening inside the tap
-  // (a browser lets a page record only from one), the bar turns into what is
+  // (a browser lets a page record only from one), the pane turns into what is
   // being heard, and "Write reply" -- or a silence -- opens the reply and has
   // it written from the words (`mailwrite.writeOnNextCompose`). Nothing said
   // is lost to a failure: the words stay in the panel with a way to try again.
   //
-  // MailView draws it on a phone only, with a thread open, a message to answer
-  // and no reply being written. Beside a pointer the toolbar above the thread
-  // has these buttons.
+  // MailView draws it with a thread open and, on a phone, no reply being
+  // written. A thread with only drafts has no message to answer: the pane is
+  // there without the answering, for what else can be done with it.
 
   import { onDestroy, tick, untrack } from 'svelte'
   import { accounts } from '../lib/accounts.svelte'
@@ -44,8 +45,8 @@
     more,
   }: {
     open: ThreadDetail
-    /** The message an answer is to. */
-    newest: MailMessageDetail
+    /** The message an answer is to; none when the thread is only drafts. */
+    newest: MailMessageDetail | undefined
     /** The thread can be read to a summary (summaries are on, and there is a
      *  speaker). */
     canListen: boolean
@@ -63,10 +64,11 @@
   type Way = 'reply' | 'all'
 
   const way = $derived<Way>(
-    defaultReplyAll(newest, accounts.ownAddresses(newest.accountId)) ? 'all' : 'reply',
+    newest && defaultReplyAll(newest, accounts.ownAddresses(newest.accountId)) ? 'all' : 'reply',
   )
 
   function answer(next: Way | 'forward') {
+    if (!newest) return
     if (next === 'forward') void mail.forward(newest.id).catch((e: unknown) => handle(e))
     else void mail.reply(newest.id, next === 'all').catch((e: unknown) => handle(e))
   }
@@ -103,11 +105,11 @@
 
   /** With no summary to read (writing help is off), the newest message is read
    *  as it was written. */
-  const readsMessage = $derived(!canListen && listening.available)
+  const readsMessage = $derived(!canListen && !!newest && listening.available)
   const reading = $derived(
     canListen
       ? listeningThread
-      : listening.isReading({ type: 'mailMessage', messageId: newest.id }),
+      : !!newest && listening.isReading({ type: 'mailMessage', messageId: newest.id }),
   )
   const preparing = $derived(reading && listening.state === 'preparing')
   const listenLabel = $derived(
@@ -123,6 +125,7 @@
       onlisten()
       return
     }
+    if (!newest) return
     if (reading) listening.stop()
     else
       void listening.start(
@@ -154,7 +157,7 @@
   let reported = false
 
   function startVoice() {
-    if (micBusy || hearing || opening) return
+    if (!newest || micBusy || hearing || opening) return
     stuck = null
     target = { messageId: newest.id, threadId: open.thread.id }
     spokenWay = way
@@ -265,8 +268,12 @@
     if (untrack(() => hearing)) dictation.cancel()
   })
 
+  const mainName = $derived(way === 'all' ? 'Reply all' : 'Reply')
+
   const spec = $derived<ActionPaneSpec>({
-    back: phone.on ? undefined : { label: 'Back to the list', run: () => mail.closeThread() },
+    back: phone.on
+      ? undefined
+      : { label: 'Back to the list (Escape)', run: () => mail.closeThread() },
     listen:
       canListen || readsMessage
         ? {
@@ -278,24 +285,31 @@
             run: listen,
           }
         : null,
-    main: {
-      id: 'reply',
-      label: way === 'all' ? 'Reply all' : 'Reply',
-      icon: way === 'all' ? 'reply-all' : 'reply',
-      run: () => answer(way),
-    },
-    variants: () => answerMenu(true),
-    voice: dictation.available
+    main: newest
       ? {
-          id: 'voice',
-          label: 'Reply by voice',
-          icon: 'mic',
-          disabled: micBusy,
-          run: startVoice,
+          id: 'reply',
+          label: way === 'all' ? 'Reply all (W)' : 'Reply (R)',
+          icon: way === 'all' ? 'reply-all' : 'reply',
+          run: () => answer(way),
         }
       : null,
+    variants: newest ? () => answerMenu(true) : undefined,
+    voice:
+      newest && dictation.available
+        ? {
+            id: 'voice',
+            label: 'Reply by voice',
+            icon: 'mic',
+            disabled: micBusy,
+            run: startVoice,
+          }
+        : null,
     actions,
-    more,
+    // Without the rows the main button already is: it carries its key.
+    more: () =>
+      more().filter(
+        (row) => row.kind === 'separator' || row.kind === 'heading' || row.label !== mainName,
+      ),
   })
 
   const panel = $derived(hearing || opening || stuck !== null)
@@ -378,9 +392,7 @@
 {/if}
 
 <style>
-  /* Not drawn on a desktop at all: MailView leaves it out. Under the thread's
-     scroll, so it is always in sight, and above the app's bottom bar, which
-     is outside the pane. */
+  /* What is being heard, in the pane's place. */
   .bar {
     flex: none;
     display: flex;

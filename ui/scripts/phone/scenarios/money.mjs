@@ -149,6 +149,15 @@ export default {
       },
     },
     {
+      name: 'transaction-more',
+      // One transaction's ⋯.
+      run: async (ctx) => {
+        await openFirst(ctx)
+        await press(ctx.page.locator('[data-action="more"]'))
+        await ctx.settle()
+      },
+    },
+    {
       name: 'transaction-back',
       run: async (ctx) => {
         if (desktop()) return
@@ -179,9 +188,18 @@ export default {
       run: async (ctx) => {
         await goTo('Transactions')(ctx)
         await tick(ctx, 0)
-        await barAction(ctx.page, 'categorise', 'Categorise', () =>
-          press(ctx.page.getByRole('button', { name: /Categorise/ })),
-        )
+        await press(ctx.page.locator('[data-action="categorise"]'))
+        await ctx.settle()
+      },
+    },
+    {
+      name: 'transactions-ticked-more',
+      // The ticked transactions' ⋯: what their pane had no room for.
+      run: async (ctx) => {
+        await goTo('Transactions')(ctx)
+        await tick(ctx, 0)
+        await tick(ctx, 2)
+        await press(ctx.page.locator('[data-action="more"]'))
         await ctx.settle()
       },
     },

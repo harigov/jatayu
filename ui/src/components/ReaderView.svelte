@@ -40,6 +40,9 @@
   import { formatSpan } from '../lib/podcast'
   import { reader } from '../lib/reader.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
@@ -246,13 +249,19 @@
     searchPane?.focus()
   }
 
-  // A phone's header is its top bar: the way out, the document's name, the
-  // two panes and the assistant. The page and the zoom are a bar under the
-  // document (`controls`).
+  // A phone's header is its top bar: the way out and the document's name.
+  // What to do with it -- the two panes and the assistant -- is the action
+  // pane's, and the page and the zoom are a bar under the document
+  // (`controls`).
   inTopBar(() => ({
     title,
     detail: subline,
     back: { label: '', run: () => reader.close() },
+  }))
+
+  const actionSpec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'Close the document (Esc)', run: () => reader.close() },
+    voice: askByVoice(),
     actions: [
       outline && {
         id: 'contents',
@@ -263,7 +272,7 @@
       },
       outline && {
         id: 'search',
-        label: 'Search in the document',
+        label: phone.on ? 'Search in the document' : `Search in the document (${findKeys})`,
         icon: 'search',
         on: reader.panel === 'search',
         run: () => toggle('search'),
@@ -271,12 +280,12 @@
       agent.supported &&
         !pinned && {
           id: 'ask',
-          label: 'Ask the assistant',
+          label: 'Ask the assistant about this document',
           icon: 'sparkle',
           run: () => reader.ask(),
         },
     ],
-  }))
+  })
 
   // ── Warnings ────────────────────────────────────────────────────────
 
@@ -350,68 +359,21 @@
 <svelte:window onkeydowncapture={onkeydown} />
 
 <div class="reader" bind:this={root}>
-  <!-- A phone has these in its top bar: `inTopBar`, above. -->
+  <!-- A phone has the name in its top bar: `inTopBar`, above; its pane floats
+       at the foot of the page, below. -->
   {#if !phone.on}
+    <ActionPane spec={actionSpec} label="Actions for this document" />
     <header class="bar">
-      <button
-        class="tool back"
-        aria-label="Close the document"
-        title="Close (Esc)"
-        onclick={() => reader.close()}
-      >
-        <Icon name="chevron" size={17} />
-      </button>
-
       <div class="pane-titles">
         <span class="pane-title" {title}>{title}</span>
         {#if subline}<span class="pane-sub">{subline}</span>{/if}
       </div>
 
       {#if outline}
-        <button
-          class="tool"
-          class:on={reader.panel === 'outline'}
-          aria-label="Contents"
-          aria-pressed={reader.panel === 'outline'}
-          title="Contents"
-          onclick={() => toggle('outline')}
-        >
-          <Icon name="list" size={16} />
-        </button>
-        <button
-          class="tool"
-          class:on={reader.panel === 'search'}
-          aria-label="Search in the document"
-          aria-pressed={reader.panel === 'search'}
-          title="Search in the document ({findKeys})"
-          onclick={() => toggle('search')}
-        >
-          <Icon name="search" size={16} />
-        </button>
-
         {@render jumper()}
 
         {@render zoomer()}
       {/if}
-
-      {#if agent.supported && !pinned}
-        <button
-          class="btn btn-outline"
-          title="Ask the assistant about this document"
-          onclick={() => reader.ask()}
-        >
-          <Icon name="sparkle" size={15} />
-          <span class="ask-word">Ask</span>
-        </button>
-      {/if}
-      <button
-        class="tool desktop-only"
-        aria-label="Close"
-        title="Close (Esc)"
-        onclick={() => reader.close()}
-      >
-        <Icon name="close" size={17} />
-      </button>
     </header>
   {/if}
 
@@ -495,6 +457,10 @@
       {@render jumper()}
       {@render zoomer()}
     </div>
+  {/if}
+
+  {#if phone.on}
+    <ActionPane spec={actionSpec} label="Actions for this document" />
   {/if}
 </div>
 
@@ -606,19 +572,10 @@
   .tool:disabled {
     opacity: 0.4;
   }
-  .tool.on {
-    background: var(--bg-selected);
-    color: var(--accent);
-  }
   .tool.small {
     min-width: 24px;
     height: 24px;
   }
-  /* The chevron points on, as it does in a list; here it points back. */
-  .back :global(.icon) {
-    transform: scaleX(-1);
-  }
-
   .jump {
     display: flex;
     flex: none;
@@ -705,15 +662,15 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* The page and the zoom, under the document: the assistant's button floats
-     over the bottom right, so the zoom stops short of it. */
+  /* The page and the zoom, under the document and clear of the pane that
+     floats at the foot. */
   .controls {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: space-between;
     gap: var(--sp-3);
-    padding: var(--sp-1) calc(var(--fab-size) + var(--sp-5)) var(--sp-1) var(--sp-3);
+    padding: var(--sp-1) var(--sp-3) calc(var(--sp-1) + var(--bar-clear));
     border-top: 1px solid var(--border);
   }
   :global([data-phone]) .tool {

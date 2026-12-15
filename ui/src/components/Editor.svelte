@@ -5,6 +5,10 @@
   // dropped into a note go through one media path and one set of caret bugs.
   import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { Selection } from '@tiptap/pm/state'
+  import ActionPane from './ActionPane.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import { onDestroy } from 'svelte'
   import { app, handle } from '../lib/state.svelte'
   import { insertFilled, templates } from '../lib/templates.svelte'
@@ -33,24 +37,44 @@
 
   const entry = $derived(app.entry)
 
-  // On a phone the entry is a page over the list, and its way back and its
-  // delete button are the top bar's. The page names itself in large type.
+  // On a phone the entry is a page over the list, and its way back is the top
+  // bar's. The page names itself in large type. What can be done with the
+  // entry is the action pane's; writing is the main thing, and puts the caret
+  // at the end in the press itself so that a phone raises its keyboard.
   inTopBar(() =>
     phone.on && details.isOpen('journal')
-      ? {
-          back: { label: 'Entries', run: () => details.close('journal') },
-          actions: [
-            entry && {
-              id: 'delete',
-              label: 'Delete this entry',
-              icon: 'trash',
-              danger: true,
-              run: () => (confirmingDelete = true),
-            },
-          ],
-        }
+      ? { back: { label: 'Entries', run: () => details.close('journal') } }
       : null,
   )
+
+  /** The caret to the end of the text and the focus into it, both at once: the
+   *  editor's own `focus('end')` waits a frame, which a phone no longer counts
+   *  as the press that raises its keyboard. */
+  function writeAtEnd() {
+    if (!editor) return
+    const { state, view } = editor
+    view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)))
+    view.focus()
+  }
+
+  const paneSpec = $derived<ActionPaneSpec>({
+    main: {
+      id: 'edit',
+      label: 'Write',
+      icon: 'pencil',
+      run: writeAtEnd,
+    },
+    voice: askByVoice(),
+    actions: [
+      {
+        id: 'delete',
+        label: 'Delete this entry',
+        icon: 'trash',
+        danger: true,
+        run: () => (confirmingDelete = true),
+      },
+    ],
+  })
 
   // ── what the day's writing said in numbers ───────────────────────────
   //
@@ -274,6 +298,10 @@
     role="region"
     aria-label="Entry editor"
   >
+    {#if !phone.on}
+      <ActionPane spec={paneSpec} label="Actions for this entry" />
+    {/if}
+
     <Toolbar
       {editor}
       templateFor="journal"
@@ -417,16 +445,11 @@
         {:else if app.lastSaved}Saved {relativeTime(app.lastSaved)}
         {:else}Edited {relativeTime(entry.updatedAt)}{/if}
       </span>
-      <span class="spacer"></span>
-      <button
-        class="delete desktop-only"
-        onclick={() => (confirmingDelete = true)}
-        title="Delete this entry"
-      >
-        <Icon name="trash" size={14} weight={1.5} />
-        Delete
-      </button>
     </footer>
+
+    {#if phone.on}
+      <ActionPane spec={paneSpec} label="Actions for this entry" />
+    {/if}
 
     {#if dropping}
       <div class="dropzone"><span>Drop to add to this entry</span></div>
@@ -569,10 +592,7 @@
     align-items: center;
     gap: var(--sp-2);
     height: 30px;
-    /* Room on the right for the floating assistant button, which is drawn
-       over this corner of the window: without it, Delete sits underneath a
-       48px disc and the only way to reach it is to open the rail. */
-    padding: 0 var(--fab-clear) 0 var(--sp-4);
+    padding: 0 var(--sp-4);
     border-top: 1px solid var(--border);
     font-size: var(--text-xs);
     color: var(--fg-faint);
@@ -580,28 +600,6 @@
   }
   .dot {
     opacity: 0.5;
-  }
-  .status .spacer {
-    flex: 1;
-  }
-
-  /* Quiet until wanted: deleting an entry should be findable, not inviting. */
-  .delete {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    height: 22px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    color: var(--fg-faint);
-    font-size: var(--text-xs);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .delete:hover {
-    background: color-mix(in oklab, var(--danger) 12%, transparent);
-    color: var(--danger);
   }
 
   .empty {
@@ -615,7 +613,7 @@
      shared rule that keeps iOS from zooming into a field would otherwise
      set it at the size of the text under it. */
   :global([data-phone]) .page {
-    padding: var(--sp-3) var(--sp-4) var(--fab-size);
+    padding: var(--sp-3) var(--sp-4) var(--fab-clear);
   }
   :global([data-phone]) .day {
     margin-top: var(--sp-6);
@@ -627,8 +625,10 @@
     font-size: max(16px, var(--text-page-title));
   }
   :global([data-phone]) .status {
-    height: 32px;
-    padding: 0 var(--sp-4);
+    height: auto;
+    min-height: 32px;
+    /* The bar floats over the foot of the page. */
+    padding: 0 var(--sp-4) var(--bar-clear);
   }
   /* The room above the keyboard is for the writing. */
   :global(:root[data-keyboard]) .status {

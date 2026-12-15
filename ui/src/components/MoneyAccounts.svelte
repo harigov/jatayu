@@ -679,7 +679,7 @@
      under them, shown at a finger's size and not on hover; the form to start
      one is a column. */
   :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) calc(var(--fab-size) + var(--sp-6));
+    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
   :global([data-phone]) .card {
     padding: var(--sp-3);

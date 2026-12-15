@@ -263,6 +263,10 @@
     border-top: 1px solid var(--border);
   }
 
+  :global([data-phone]) .foot {
+    padding-bottom: calc(var(--sp-2) + var(--bar-clear));
+  }
+
   .foot .side-row {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
