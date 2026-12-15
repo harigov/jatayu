@@ -1,0 +1,50 @@
+# cargo-nextest, for CI's test reports: `cargo nextest run --profile ci`.
+#
+# `cargo test` stays the way to run the suite by hand (`make test`) and in
+# `.github/workflows/check.yml`; this exists because nextest can write JUnit
+# XML, which Harness CI parses into its Tests page, and `cargo test` cannot
+# on a stable toolchain. Found by nextest on its own at this path, so nothing
+# needs `--config-file`.
+#
+# What nextest does not do, and CI therefore runs a second way:
+#
+#   * Doctests. `cargo test --doc` runs them, and CI does, beside nextest.
+#     They are not in the JUnit report.
+#   * Share a process between tests. Each test is its own process, so a test
+#     that leaned on another having run first in the same binary fails here
+#     and not under `cargo test`. The Postgres tests are safe: each makes a
+#     schema and a temp directory of its own name.
+#
+# Install the pinned version with `scripts/install-nextest.sh`, which checks
+# it against a SHA-256 (or `cargo install cargo-nextest --locked`).
+nextest-version = "0.9.100"
+
+[profile.ci]
+# Run everything and report every failure: one red test is no reason for a
+# report that stops short, and the Tests page is the point of this profile.
+fail-fast = false
+failure-output = "immediate-final"
+# A test that hangs is reported as timed out, with the rest of the run, instead
+# of holding the step until the pipeline kills it and no report is written at
+# all (nextest writes the file when the run ends). Flagged slow at a minute,
+# killed at half an hour: past anything a test here does on purpose.
+slow-timeout = { period = "60s", terminate-after = 30 }
+
+# Written to `target/nextest/<profile>/junit.xml`, so a profile each for the
+# runs below keeps them from overwriting one another -- which is the one
+# reason there are three profiles and not one. Failures carry their output;
+# a pass carries none, which keeps the file small.
+[profile.ci.junit]
+path = "junit.xml"
+store-success-output = false
+store-failure-output = true
+
+# The desktop shell: `cargo nextest run -p jatayu-app`. Not a default
+# workspace member, so it is its own run, as it is under `cargo test`.
+[profile.ci-app]
+inherits = "ci"
+
+# The local-model features: `-p jatayu-service --features speech,decisions`,
+# in the stage of its own.
+[profile.ci-speech]
+inherits = "ci"

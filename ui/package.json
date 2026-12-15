@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node scripts/harness.mjs",
+    "test:e2e": "playwright test",
     "gen:api": "node scripts/gen-api.mjs && prettier --write --log-level warn src/lib/generated"
   },
   "dependencies": {
@@ -38,6 +39,7 @@
     "virtua": "0.51.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tauri-apps/cli": "2.12.6",
     "@types/three": "^0.186.0",
@@ -45,7 +47,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-svelte": "^3.23.0",
     "globals": "^17.12.0",
-    "playwright-core": "^1.62.0",
+    "playwright-core": "^1.65.2",
     "prettier": "3.9.6",
     "prettier-plugin-svelte": "3.5.2",
     "svelte": "^5.57.0",

@@ -1,0 +1,534 @@
+# Jatayu on Harness CI, in the v1 pipeline syntax: what
+# `.github/workflows/check.yml` runs, plus the interface's end-to-end tests in
+# a browser.
+#
+# Four stages, none depending on another, so they run side by side (v1 runs
+# stages one after another unless they are under `parallel`):
+#
+#   interface    Prettier, ESLint, svelte-check and the 124 behaviour suites
+#                (`npm run check`), the browser extension's tests and its
+#                packaging check. `make lint`'s interface half.
+#   rust         fmt, clippy and the tests over the workspace and the desktop
+#                shell, against a throwaway Postgres. `make lint` and
+#                `make test`'s Rust half.
+#   rust_speech  The local-model features (`speech`, `decisions`), which need a
+#                native library and llama.cpp. `make test-speech`. Its own
+#                stage for the reasons given in check.yml: no Postgres, and a
+#                cache of its own.
+#   e2e          `ui/e2e`, run by Harness's built-in Playwright step
+#                (`build: uses: runPlaywrightTests`), one stage per shard. The
+#                step installs the locked packages and the browsers, so this
+#                stage needs no build step: Playwright starts the dev server
+#                itself (`webServer` in ui/playwright.config.ts).
+#
+# Every test step hands Harness a JUnit report, for its Tests page:
+#
+#   Rust          cargo-nextest, `.config/nextest.toml`: target/nextest/<profile>/
+#                 junit.xml, a profile for each run so they do not overwrite one
+#                 another. Doctests are not in it -- nextest does not run them --
+#                 so `cargo test --doc` runs beside it and reports in the log.
+#   Interface     ui/scripts/harness.mjs, given JUNIT_OUTPUT: a case per test file.
+#   Extension     Node's own `--test-reporter=junit`: a case per test.
+#   Playwright    the step's own, at harness-junit-artifacts/<step>_<iteration>/
+#                 junit.xml at the workspace root.
+#
+# What is not here: `release.yml`'s installers (manual, and macOS and Windows
+# builds), `audit.yml`'s advisories, and the Docker-backed suites behind
+# `make test-imap`, `test-smtp`, `test-caldav` and `test-matrix`.
+#
+# A v1 pipeline carries no org or project: those are where it is created or
+# imported. Each stage clones the fork's `harness-e2e` branch through the
+# `mantri_github` connector; point `clone` at another ref or connector to run
+# somewhere else.
+
+pipeline:
+  name: Jatayu CI
+  repo:
+    connector: account.github
+    name: hemanthmantri/jatayu
+
+  inputs:
+    repoConnector:
+      type: string
+      default: account.github
+      desc: The connector the repository is cloned through.
+      value: account.github
+    playwrightProject:
+      type: string
+      default: chromium
+      desc: >-
+        Which Playwright project the e2e stage runs: chromium, webkit or
+        mobile-chromium (ui/playwright.config.ts). Leave empty for all three.
+        WebKit needs its operating-system libraries, which the executor installs
+        only as root; start with chromium.
+      value: chromium
+
+  stages:
+    - parallel:
+        stages:
+        # ── Interface ─────────────────────────────────────────────────────────
+        - name: interface
+          id: interface
+          runtime: cloud
+          platform:
+            os: linux
+            arch: amd64
+          clone:
+            enabled: true
+            ref:
+              type: branch
+              name: harness-e2e
+            repo: hemanthmantri/jatayu
+            connector: mantri_github
+          steps:
+            # Node 24 is what `ui/.nvmrc` names and what Vite 8's native Rolldown
+            # binding needs; the Cloud image's own Node is older.
+            - id: ui_check
+              name: Install, format, lint, typecheck and test
+              timeout: 15m
+              run:
+                container:
+                  image: node:24-bookworm
+                shell: bash
+                env:
+                  # Where the behaviour suites' runner also writes a JUnit report
+                  # (ui/scripts/harness.mjs), relative to ui/.
+                  JUNIT_OUTPUT: junit/ui.xml
+                script: |-
+                  set -euo pipefail
+                  npm --prefix ui ci
+                  # Prettier, ESLint, `svelte-check`, the behaviour suites and
+                  # the generated-types drift check.
+                  npm --prefix ui run check
+                report:
+                  type: junit
+                  paths:
+                    - ui/junit/ui.xml
+            # Plain JavaScript and Node's own test runner: nothing to install.
+            # The second command builds all three browsers' packages into a
+            # temporary directory and checks that every file their manifests
+            # name is in them.
+            - id: extension
+              name: Browser extension
+              timeout: 5m
+              run:
+                container:
+                  image: node:24-bookworm
+                shell: bash
+                script: |-
+                  set -euo pipefail
+                  # Two reporters: the spec one to the log, JUnit to a file. Node
+                  # does not make the file's folder.
+                  mkdir -p junit
+                  node --test \
+                    --test-reporter=spec --test-reporter-destination=stdout \
+                    --test-reporter=junit --test-reporter-destination=junit/extension.xml \
+                    extensions/browser/test/*.test.mjs
+                  node scripts/package-extension.mjs --check
+                report:
+                  type: junit
+                  paths:
+                    - junit/extension.xml
+
+        # ── Rust ──────────────────────────────────────────────────────────────
+        - name: rust
+          id: rust
+          # llama.cpp is built from source, with Vulkan: a cold build is an hour
+          # on a small machine, and `jatayu-service` alone is a 10-minute unit of
+          # work on one core. The largest size the account has is worth it.
+          runtime:
+            cloud:
+              size: xlarge
+          platform:
+            os: linux
+            arch: amd64
+          clone:
+            enabled: true
+            ref:
+              type: branch
+              name: harness-e2e
+            repo: hemanthmantri/jatayu
+            connector: mantri_github
+          env:
+            CARGO_TERM_COLOR: always
+            # Incremental state is gigabytes under target/ that a fresh checkout
+            # never reuses, and debug info is the bulk of the build output.
+            CARGO_INCREMENTAL: "0"
+            CARGO_PROFILE_TEST_DEBUG: "0"
+          steps:
+            # A throwaway Postgres, so the storage conformance suite runs against
+            # both SQL dialects. Without it the Postgres tests skip themselves,
+            # which is right on a laptop and wrong here.
+            - id: postgres
+              name: Postgres
+              background:
+                container:
+                  image: postgres:16
+                  ports:
+                    - 5432:5432
+                env:
+                  POSTGRES_PASSWORD: test
+                  POSTGRES_DB: jatayu_test
+            - id: setup
+              name: Build dependencies and toolchain
+              timeout: 15m
+              run:
+                shell: bash
+                script: |-
+                  set -euo pipefail
+                  # The shell links the platform webview, PipeWire for the
+                  # loopback track, libclang for bindgen, and Vulkan's headers
+                  # and `glslc` for llama.cpp. See check.yml.
+                  . /etc/os-release
+                  echo "Runner OS: Ubuntu ${VERSION_ID} (${VERSION_CODENAME})"
+                  echo "Running as: $(id -un) (uid $(id -u)), HOME=$HOME"
+                  export DEBIAN_FRONTEND=noninteractive
+                  sudo apt-get update
+                  # `glslc` is in Ubuntu's own repositories from 24.04 on. On
+                  # older releases (22.04) fall back to LunarG's Vulkan SDK repo,
+                  # which ships it as `shaderc`.
+                  if apt-cache show glslc >/dev/null 2>&1; then
+                    GLSLC_PKG=glslc
+                  else
+                    curl -fsSL https://packages.lunarg.com/lunarg-signing-key-pub.asc \
+                      | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc >/dev/null
+                    sudo curl -fsSL -o "/etc/apt/sources.list.d/lunarg-vulkan-${VERSION_CODENAME}.list" \
+                      "https://packages.lunarg.com/vulkan/lunarg-vulkan-${VERSION_CODENAME}.list"
+                    sudo apt-get update
+                    GLSLC_PKG=shaderc
+                  fi
+                  # The `libspa`/`pipewire` crates in Cargo.lock (0.10.x) bind
+                  # PipeWire 1.x headers. Ubuntu 22.04 ships PipeWire 0.3.48, which
+                  # lacks e.g. `spa_meta_region_is_valid` and
+                  # `spa_video_info_raw.flags`, so take PipeWire from the
+                  # upstream PPA there (24.04 already has 1.x).
+                  if [ "$(apt-cache policy libspa-0.2-dev | awk '/Candidate:/{print $2}' | cut -d. -f1)" = "0" ]; then
+                    sudo apt-get install -y --no-install-recommends software-properties-common
+                    sudo add-apt-repository -y ppa:pipewire-debian/pipewire-upstream
+                    sudo apt-get update
+                  fi
+                  sudo apt-get install -y --no-install-recommends \
+                    build-essential \
+                    cmake \
+                    git \
+                    pkg-config \
+                    libwebkit2gtk-4.1-dev \
+                    libjavascriptcoregtk-4.1-dev \
+                    libsoup-3.0-dev \
+                    libgtk-3-dev \
+                    librsvg2-dev \
+                    libayatana-appindicator3-dev \
+                    libpipewire-0.3-dev \
+                    libasound2-dev \
+                    libspa-0.2-dev \
+                    libclang-dev \
+                    libvulkan-dev spirv-headers postgresql-client \
+                    "$GLSLC_PKG"
+                  pw_ver=$(pkg-config --modversion libpipewire-0.3)
+                  echo "PipeWire headers: ${pw_ver}"
+                  dpkg --compare-versions "$pw_ver" ge 1.0.0
+                  # LunarG's `libvulkan-dev` is only the loader (libvulkan.so and
+                  # vulkan.pc); the C headers (`vulkan/vulkan.h`) that CMake's
+                  # FindVulkan looks for come from a separate package, or from
+                  # Khronos. Make sure they are present, matching the loader's
+                  # version, so llama.cpp's Vulkan backend can configure.
+                  dpkg -L libvulkan-dev | grep -E 'vulkan\.(h|pc)$|libvulkan\.so$' || true
+                  if [ ! -f /usr/include/vulkan/vulkan.h ]; then
+                    echo "vulkan.h not in libvulkan-dev; installing Vulkan headers"
+                    if apt-cache show vulkan-headers >/dev/null 2>&1; then
+                      sudo apt-get install -y --no-install-recommends vulkan-headers
+                    fi
+                  fi
+                  if [ ! -f /usr/include/vulkan/vulkan.h ]; then
+                    vk_ver=$(pkg-config --modversion vulkan)
+                    echo "Fetching Khronos Vulkan-Headers v${vk_ver}"
+                    rm -rf /tmp/Vulkan-Headers
+                    git clone --depth 1 --branch "v${vk_ver}" \
+                      https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/Vulkan-Headers
+                    sudo cp -r /tmp/Vulkan-Headers/include/. /usr/local/include/
+                  fi
+                  ls -l /usr/include/vulkan/vulkan.h /usr/local/include/vulkan/vulkan.h 2>/dev/null || true
+                  test -f /usr/include/vulkan/vulkan.h -o -f /usr/local/include/vulkan/vulkan.h
+                  glslc --version
+                  # `rust-toolchain.toml` pins the version; rustup installs what
+                  # it names the first time cargo runs.
+                  command -v rustup >/dev/null || \
+                    curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+                  . "$HOME/.cargo/env"
+                  rustup toolchain install stable --profile minimal --no-self-update \
+                    --component rustfmt,clippy
+                  rustup default stable
+                  rustc --version
+                  # cargo-nextest writes the JUnit report (`.config/nextest.toml`).
+                  # The pinned release, checked against its SHA-256; compiling it
+                  # would add minutes to every run. Its Linux build runs on
+                  # Ubuntu 22.04's glibc.
+                  scripts/install-nextest.sh
+                  cargo nextest --version
+                  # Never read again, and saved again with the cache.
+                  rm -rf target/debug/incremental
+            - id: fmt
+              name: Formatting
+              timeout: 5m
+              run:
+                shell: bash
+                script: |-
+                  . "$HOME/.cargo/env"
+                  cargo fmt --all -- --check
+            # `--locked` on everything that builds: a push whose Cargo.lock does
+            # not match its manifests fails here instead of shipping versions
+            # nobody reviewed.
+            - id: clippy
+              name: Clippy
+              timeout: 90m
+              run:
+                shell: bash
+                script: |-
+                  set -euo pipefail
+                  . "$HOME/.cargo/env"
+                  cargo clippy --locked --all-targets -- -D warnings
+                  cargo clippy --locked -p jatayu-app --all-targets -- -D warnings
+            - id: test
+              name: Tests
+              timeout: 90m
+              run:
+                shell: bash
+                env:
+                  JATAYU_TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/jatayu_test
+                  # `.cargo/config.toml` caps rustc at 4 jobs, for a developer's
+                  # memory. The runner has more cores and this step only builds
+                  # the test binaries before running them, so lift the cap here.
+                  CARGO_BUILD_JOBS: "8"
+                script: |-
+                  set -uo pipefail
+                  . "$HOME/.cargo/env"
+                  # The Postgres tests skip themselves, loudly, when the server
+                  # is not up; wait for it so they do not.
+                  for i in $(seq 1 60); do
+                    pg_isready -h 127.0.0.1 -q && break
+                    sleep 1
+                  done
+                  pg_isready -h 127.0.0.1 || exit 1
+                  # Several tests refuse to run as root: the assistant's Chrome
+                  # will not start its sandbox as root, and the vault tests rely
+                  # on file permissions that root ignores. The Harness runner
+                  # executes steps as root, so run the tests as a normal user,
+                  # as GitHub's runner does. `runuser` keeps the environment
+                  # (PATH, CARGO_*, JATAYU_TEST_DATABASE_URL), but not
+                  # necessarily HOME, so say where the toolchain is.
+                  export CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup"
+                  if [ "$(id -u)" -eq 0 ]; then
+                    id ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash ubuntu
+                    chown -R ubuntu:ubuntu "$PWD" "$CARGO_HOME" "$RUSTUP_HOME"
+                    run_tests() { runuser -u ubuntu -- "$@"; }
+                  else
+                    run_tests() { "$@"; }
+                  fi
+                  # `target/` and the reports are the runner's own, but a stale
+                  # report from a cache must not be read.
+                  rm -rf target/nextest
+                  # Not `set -e`: every run below goes ahead whatever the one
+                  # before did, so each leaves its report, and the step fails if
+                  # any of them did.
+                  #
+                  # nextest rather than `cargo test`: one process per test, so a
+                  # test that opens a vault and drops it cannot find another
+                  # test's thread still holding the vault's file lock. (Under
+                  # `cargo test` the decrypted-copy test failed once on this
+                  # runner; that is the likeliest cause, and not proven.)
+                  status=0
+                  run_tests cargo nextest run --locked --profile ci || status=$?
+                  run_tests cargo nextest run --locked --profile ci-app -p jatayu-app || status=$?
+                  # nextest runs no doctests: these are `cargo test`'s remainder.
+                  run_tests cargo test --locked --doc || status=$?
+                  run_tests cargo test --locked --doc -p jatayu-app || status=$?
+                  exit $status
+                report:
+                  type: junit
+                  paths:
+                    - target/nextest/ci/junit.xml
+                    - target/nextest/ci-app/junit.xml
+
+        # ── Rust, local models ────────────────────────────────────────────────
+        - name: rust_speech
+          id: rust_speech
+          runtime:
+            cloud:
+              size: large
+          platform:
+            os: linux
+            arch: amd64
+          clone:
+            enabled: true
+            ref:
+              type: branch
+              name: harness-e2e
+            repo: hemanthmantri/jatayu
+            connector: mantri_github
+          env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: "0"
+            CARGO_PROFILE_TEST_DEBUG: "0"
+          steps:
+            - id: setup
+              name: Build dependencies and toolchain
+              timeout: 15m
+              run:
+                shell: bash
+                script: |-
+                  set -euo pipefail
+                  # No webview here, but `jatayu-vault` stores keys through
+                  # `keyring`, whose Secret Service backend links libdbus;
+                  # llama.cpp is built with Vulkan, and its bindgen needs
+                  # libclang.
+                  . /etc/os-release
+                  echo "Runner OS: Ubuntu ${VERSION_ID} (${VERSION_CODENAME})"
+                  export DEBIAN_FRONTEND=noninteractive
+                  sudo apt-get update
+                  # `glslc` is in Ubuntu's own repositories from 24.04 on. On
+                  # older releases (22.04) fall back to LunarG's Vulkan SDK repo,
+                  # which ships it as `shaderc`.
+                  if apt-cache show glslc >/dev/null 2>&1; then
+                    GLSLC_PKG=glslc
+                  else
+                    curl -fsSL https://packages.lunarg.com/lunarg-signing-key-pub.asc \
+                      | sudo tee /etc/apt/trusted.gpg.d/lunarg.asc >/dev/null
+                    sudo curl -fsSL -o "/etc/apt/sources.list.d/lunarg-vulkan-${VERSION_CODENAME}.list" \
+                      "https://packages.lunarg.com/vulkan/lunarg-vulkan-${VERSION_CODENAME}.list"
+                    sudo apt-get update
+                    GLSLC_PKG=shaderc
+                  fi
+                  sudo apt-get install -y --no-install-recommends \
+                    build-essential cmake git libclang-dev libdbus-1-dev pkg-config \
+                    libvulkan-dev spirv-headers "$GLSLC_PKG"
+                  # LunarG's `libvulkan-dev` is only the loader (libvulkan.so and
+                  # vulkan.pc); the C headers (`vulkan/vulkan.h`) that CMake's
+                  # FindVulkan looks for come from a separate package, or from
+                  # Khronos. Make sure they are present, matching the loader's
+                  # version, so llama.cpp's Vulkan backend can configure.
+                  dpkg -L libvulkan-dev | grep -E 'vulkan\.(h|pc)$|libvulkan\.so$' || true
+                  if [ ! -f /usr/include/vulkan/vulkan.h ]; then
+                    echo "vulkan.h not in libvulkan-dev; installing Vulkan headers"
+                    if apt-cache show vulkan-headers >/dev/null 2>&1; then
+                      sudo apt-get install -y --no-install-recommends vulkan-headers
+                    fi
+                  fi
+                  if [ ! -f /usr/include/vulkan/vulkan.h ]; then
+                    vk_ver=$(pkg-config --modversion vulkan)
+                    echo "Fetching Khronos Vulkan-Headers v${vk_ver}"
+                    rm -rf /tmp/Vulkan-Headers
+                    git clone --depth 1 --branch "v${vk_ver}" \
+                      https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/Vulkan-Headers
+                    sudo cp -r /tmp/Vulkan-Headers/include/. /usr/local/include/
+                  fi
+                  ls -l /usr/include/vulkan/vulkan.h /usr/local/include/vulkan/vulkan.h 2>/dev/null || true
+                  test -f /usr/include/vulkan/vulkan.h -o -f /usr/local/include/vulkan/vulkan.h
+                  glslc --version
+                  command -v rustup >/dev/null || \
+                    curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+                  . "$HOME/.cargo/env"
+                  rustup toolchain install stable --profile minimal --no-self-update \
+                    --component rustfmt,clippy
+                  rustup default stable
+                  rustc --version
+                  scripts/install-nextest.sh
+                  cargo nextest --version
+                  rm -rf target/debug/incremental
+            # The version is read from the committed `Cargo.lock` rather than
+            # pinned a second time here, so a bump in `Cargo.toml` cannot leave
+            # this step caching a stale archive. The script checks the archive
+            # against the SHA-256 it pins, on a cache hit too.
+            - id: sherpa
+              name: sherpa-onnx native library
+              timeout: 10m
+              run:
+                shell: bash
+                script: |-
+                  set -euo pipefail
+                  version=$(awk '/^name = "sherpa-onnx"$/{getline; print; exit}' Cargo.lock | sed -E 's/version = "(.*)"/\1/')
+                  if [ -z "$version" ]; then
+                    echo "could not find sherpa-onnx in Cargo.lock" >&2
+                    exit 1
+                  fi
+                  mkdir -p "$HOME/.cache/sherpa-onnx-archives"
+                  scripts/sherpa-archives.sh "$HOME/.cache/sherpa-onnx-archives" \
+                    "sherpa-onnx-v${version}-linux-x64-static-lib.tar.bz2"
+            - id: check
+              name: Formatting, clippy and tests
+              timeout: 40m
+              run:
+                shell: bash
+                script: |-
+                  set -uo pipefail
+                  . "$HOME/.cargo/env"
+                  export SHERPA_ONNX_ARCHIVE_DIR="$HOME/.cache/sherpa-onnx-archives"
+                  cargo fmt --all -- --check || exit 1
+                  cargo clippy --locked -p jatayu-service --all-targets \
+                    --features speech,decisions -- -D warnings || exit 1
+                  # As in the `rust` stage: these tests refuse to run as root
+                  # (Chrome's sandbox, file-permission checks), so run them as a
+                  # normal user, with the toolchain said explicitly.
+                  export CARGO_HOME="$HOME/.cargo" RUSTUP_HOME="$HOME/.rustup"
+                  if [ "$(id -u)" -eq 0 ]; then
+                    id ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash ubuntu
+                    chown -R ubuntu:ubuntu "$PWD" "$CARGO_HOME" "$RUSTUP_HOME" "$HOME/.cache"
+                    run_tests() { runuser -u ubuntu -- "$@"; }
+                  else
+                    run_tests() { "$@"; }
+                  fi
+                  # A stale report must not be read, and the doctests nextest
+                  # does not run go through `cargo test`.
+                  rm -rf target/nextest
+                  status=0
+                  run_tests cargo nextest run --locked --profile ci-speech -p jatayu-service \
+                    --features speech,decisions || status=$?
+                  run_tests cargo test --locked --doc -p jatayu-service \
+                    --features speech,decisions || status=$?
+                  exit $status
+                report:
+                  type: junit
+                  paths:
+                    - target/nextest/ci-speech/junit.xml
+
+        # ── End to end ────────────────────────────────────────────────────────
+        # Two iterations of this stage, run two at a time. Harness exports
+        # HARNESS_NODE_INDEX and HARNESS_NODE_TOTAL to each one, and the
+        # Playwright step's plugin turns them into `--shard=<n>/2` of the suite.
+        # To split three ways, change `iterations` to 3.
+        - name: e2e
+          id: e2e
+          strategy:
+            max-parallel: 2
+            for:
+              iterations: 2
+          runtime: cloud
+          platform:
+            os: linux
+            arch: amd64
+          clone:
+            enabled: true
+            ref:
+              type: branch
+              name: harness-e2e
+            repo: hemanthmantri/jatayu
+            connector: mantri_github
+          env:
+            # `ui/playwright.config.ts` reads it: no `forbidOnly` escape, one
+            # retry, and a dev server of its own.
+            CI: "true"
+          steps:
+            # No build step before it, on purpose: these specs run against `vite`
+            # in development, because the mock backend they talk to is compiled
+            # out of a production build (see ui/playwright.config.ts).
+            # Playwright starts that server.
+            - id: playwright
+              name: Playwright
+              timeout: 30m
+              build:
+                uses: runPlaywrightTests
+                with:
+                  project_root: ui
+                  config_file: playwright.config.ts
+                  browser: ${{ inputs.playwrightProject }}
+                  workers: "2"
+                  headless: true
