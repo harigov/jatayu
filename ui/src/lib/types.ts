@@ -2972,6 +2972,10 @@ export interface MailMessage {
    *  [[ListUnsubscribe]]. Absent when it carried none, or arrived before
    *  headers were kept (ask `unsubscribe_offer` rather than read this). */
   unsubscribe?: ListUnsubscribe | null
+  /** Whether the message's own mail server said it passed authentication
+   *  (DMARC, DKIM or SPF); absent when it said nothing. Only `false` stops
+   *  its pictures loading by themselves. */
+  authenticated?: boolean | null
 }
 
 /**
@@ -8509,14 +8513,87 @@ export interface SeriesResult {
   latest?: SamplePoint | null
 }
 
-export type Connector =
-  | 'appleExport'
-  | 'healthAutoExport'
-  | 'manual'
-  /** This app on an iPhone, reading HealthKit. */
-  | 'appleHealth'
-  /** This app on an Android phone, reading Health Connect. */
-  | 'healthConnect'
+/**
+ * Which connector a health source is, by id. The application's own are
+ * `appleExport`, `healthAutoExport`, `manual`, `appleHealth` (this app on an
+ * iPhone) and `healthConnect` (this app on Android); every other id is one
+ * `health_connectors` describes (`libre`, `libreView`, one day a plugin's).
+ * Draw a source from its connector's `ConnectorInfo`, never from its id.
+ */
+export type Connector = string
+
+/** How a connector's data reaches the vault. */
+export type ConnectorWay = 'native' | 'fetched' | 'imported'
+
+/** What a source may send in, declared up front (`jatayu_sources::Writes`). */
+export interface Writes {
+  /** Health metrics, by Health's own names (`blood_glucose`). */
+  readings: string[]
+}
+
+/** What a connector says of itself: everything needed to show it. Texts are
+ *  plain, with `**bold**` the only markup -- never HTML. */
+export interface ConnectorInfo {
+  id: Connector
+  /** "FreeStyle Libre": a new source's name, "Connect FreeStyle Libre". */
+  name: string
+  /** A card's subtitle: "FreeStyle Libre, through LibreLinkUp". */
+  describe: string
+  /** An icon name from the app's set; unknown names fall back. */
+  icon: string
+  way: ConnectorWay
+  /** How often a fetched connector is fetched; 0 otherwise. */
+  everyMinutes: number
+  /** The only hosts a fetched connector may reach. */
+  hosts: string[]
+  /** What a source sends in; the host refuses anything else. Empty for the
+   *  application's own ways in. */
+  writes: Writes
+  /** What a quiet notice says is missing ("glucose"); empty is "readings". */
+  quietWords: string
+  quietHint: string
+  signIn?: SignInForm | null
+  import?: ImportForm | null
+}
+
+/** A fetched connector's sign-in form. */
+export interface SignInForm {
+  lead: string
+  /** The disclosure the steps sit under; empty with no steps. */
+  stepsTitle: string
+  steps: string[]
+  fields: FormField[]
+  /** The question over the choices, when an answer has them. */
+  choose: string
+  /** Small print under the form. */
+  note: string
+}
+
+export type FieldKind = 'text' | 'email' | 'password'
+
+/** What a person typed into a sign-in form, by each field's `key`. */
+export type SignInFields = Record<string, string>
+
+/** One field of a sign-in form; every field is required. */
+export interface FormField {
+  /** What the value is sent under in `connectHealthSource`'s `fields`. */
+  key: string
+  label: string
+  kind: FieldKind
+  maxLen: number
+}
+
+/** How an imported connector's file is chosen. */
+export interface ImportForm {
+  title: string
+  lead: string
+  stepsTitle: string
+  steps: string[]
+  /** Extensions the chooser offers (".csv"). */
+  accept: string[]
+  button: string
+  maxBytes: number
+}
 
 export interface AutomationSeen {
   id: string
@@ -8534,6 +8611,25 @@ export interface SourceStatus {
   samplesTotal: number
   automations: AutomationSeen[]
   devices: string[]
+  /** A fetched source whose sign-in was refused, or has terms to accept:
+   *  nothing is fetched until the person signs in again. */
+  needsSignIn: boolean
+}
+
+/** One thing to pick from when a sign-in found several: a person a
+ *  LibreLinkUp account follows, say. */
+export interface ConnectChoice {
+  /** Sent back as `choice`. */
+  id: string
+  label: string
+}
+
+/** What `connect_health_source` answers: the source it connected, or -- more
+ *  than one thing to connect and none chosen -- the choices, with nothing
+ *  stored. */
+export interface HealthConnect {
+  source?: HealthSource | null
+  choices: ConnectChoice[]
 }
 
 export interface HealthSource {
@@ -8545,6 +8641,8 @@ export interface HealthSource {
   /** The registry id of the token minted for this source's phone push, empty
    *  when there is none. Written only by the vault. */
   tokenId: string
+  /** Fetched by a connector on a timer, with a sealed sign-in beside it. */
+  fetched?: boolean
   createdAt: string
   updatedAt: string
 }

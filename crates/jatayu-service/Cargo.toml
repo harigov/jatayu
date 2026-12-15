@@ -30,10 +30,19 @@ speech = [
 # server, a default workspace member, so a plain `cargo test` never builds
 # llama.cpp. See docs/plans/mail-sorting.md.
 decisions = ["dep:llama-cpp-sys-2"]
+# The sources this build carries: each a `jatayu-source-*` crate written to
+# `jatayu-sources`, registered in `health::connectors::Registry::built_in`.
+# On by default; a build leaves one out by turning its feature off.
+default = ["source-libre"]
+source-libre = ["dep:jatayu-source-libre"]
 
 [dependencies]
 jatayu-os.workspace = true
 jatayu-core.workspace = true
+# The contract sources are written to, and the sources this build carries
+# (see the `source-*` features).
+jatayu-sources.workspace = true
+jatayu-source-libre = { workspace = true, optional = true }
 # The wake word's network (`speech::spotter`, with `speech`): its matrix
 # products, in pure Rust with the processor's vector instructions (AVX/FMA,
 # NEON) picked at run time, so the name is heard as cheaply on a Mac as here.
@@ -358,6 +367,9 @@ llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = fal
 
 [dev-dependencies]
 base64 = "0.22"
+# `FakeNet` and the conformance checks every source this build carries must
+# pass (`health::connectors`'s tests, `tests/sources.rs`).
+jatayu-sources = { workspace = true, features = ["testing"] }
 tempfile = "3"
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }
 # `signin.rs`'s tests play browser against a real loopback listener and a

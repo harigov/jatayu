@@ -1,0 +1,680 @@
+{
+  "calls": {
+    "Fetch.fetch": "(net, state: &mut any, now: Timestamp) -> Batch | ConnectorError",
+    "Fetch.sign_in": "(net, form: Form, choice: string?, previous: state?) -> SignedIn | ConnectorError",
+    "Import.read": "(content: string, zone: TimeZone) -> Batch | ConnectorError",
+    "Net.send": "(NetRequest) -> NetResponse | NetError"
+  },
+  "types": {
+    "Batch": {
+      "$defs": {
+        "Reading": {
+          "description": "One health reading, as the source has it.",
+          "properties": {
+            "device": {
+              "default": "",
+              "description": "What measured it: \"FreeStyle Libre 3\".",
+              "type": "string"
+            },
+            "end": {
+              "description": "Equal to `start` for an instant (a glucose reading, a weight).",
+              "format": "date-time",
+              "type": "string"
+            },
+            "metric": {
+              "description": "A metric as Health names it (`\"blood_glucose\"`), and one the source\ndeclared in [`Writes::readings`](crate::Writes::readings).",
+              "type": "string"
+            },
+            "offsetMin": {
+              "default": 0,
+              "description": "The UTC offset where it was measured, in minutes: what decides which\nlocal day it belongs to.",
+              "format": "int16",
+              "maximum": 32767,
+              "minimum": -32768,
+              "type": "integer"
+            },
+            "start": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "unit": {
+              "default": "",
+              "description": "The unit `value` is in, as the source spells it (`mg/dL`). Empty means\nHealth's own unit for the metric.",
+              "type": "string"
+            },
+            "value": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "metric",
+            "start",
+            "end",
+            "value"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One fetch's or one file's worth.",
+      "properties": {
+        "readings": {
+          "default": [],
+          "description": "Health readings.",
+          "items": {
+            "$ref": "#/$defs/Reading"
+          },
+          "type": "array"
+        },
+        "rejected": {
+          "default": 0,
+          "description": "Entries that could not be read (no time, no value).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "skipped": {
+          "additionalProperties": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "default": {},
+          "description": "Kinds of record in the source's data that are not sent in (insulin,\nnotes), with how many of each: nothing disappears without being\ncounted.",
+          "type": "object"
+        }
+      },
+      "title": "Batch",
+      "type": "object"
+    },
+    "ConnectorError": {
+      "$defs": {
+        "Duration": {
+          "properties": {
+            "nanos": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "secs": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "secs",
+            "nanos"
+          ],
+          "type": "object"
+        },
+        "ErrorKind": {
+          "description": "What a failure means for what happens next. The host decides the rest:\nwhat the card says, when to try again, what the command answers.",
+          "oneOf": [
+            {
+              "const": "needsPerson",
+              "description": "Only the person can fix it: a password refused, terms to accept in the\nservice's own app. The source is left alone until they sign in again,\nsince asking again with a refused password is how accounts get locked.",
+              "type": "string"
+            },
+            {
+              "const": "refused",
+              "description": "What was asked cannot be done: nothing to follow, a choice that is not\none, a file that is not this source's.",
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "description": "Too many requests: try again no sooner than `at_least`.",
+              "properties": {
+                "limited": {
+                  "properties": {
+                    "atLeast": {
+                      "$ref": "#/$defs/Duration"
+                    }
+                  },
+                  "required": [
+                    "atLeast"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "limited"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The service is down for now (maintenance): no sooner than `at_least`.",
+              "properties": {
+                "unavailable": {
+                  "properties": {
+                    "atLeast": {
+                      "$ref": "#/$defs/Duration"
+                    }
+                  },
+                  "required": [
+                    "atLeast"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "unavailable"
+              ],
+              "type": "object"
+            },
+            {
+              "const": "unreachable",
+              "description": "Not reached, or no answer in time.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Anything else: an answer not as expected, a failure on the way.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "A failure, in words for a person: nothing secret, no address, nothing of\nan answer echoed.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ErrorKind"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "words"
+      ],
+      "title": "ConnectorError",
+      "type": "object"
+    },
+    "Form": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "What the person typed into a source's sign-in form, by the keys its\n[`SignInForm`](crate::SignInForm) declares. Checked against\nthe form before a source sees it: only declared keys, every one there\nand not empty, none longer than its `max_len`. `Debug` names the keys and\nnever a value: one of them is a password.",
+      "title": "Form",
+      "type": "object"
+    },
+    "NetError": {
+      "$defs": {
+        "NetErrorKind": {
+          "description": "Why nothing came back.",
+          "oneOf": [
+            {
+              "const": "notAllowed",
+              "description": "Refused before anything was sent: a host not declared, not https, a\nheader that is not allowed.",
+              "type": "string"
+            },
+            {
+              "const": "unreachable",
+              "description": "The host could not be reached.",
+              "type": "string"
+            },
+            {
+              "const": "timedOut",
+              "description": "No answer in time.",
+              "type": "string"
+            },
+            {
+              "const": "tooLarge",
+              "description": "The answer was over the cap.",
+              "type": "string"
+            },
+            {
+              "const": "failed",
+              "description": "Anything else.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What failed, and a few words on it that never carry the address.",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NetErrorKind"
+        }
+      },
+      "required": [
+        "kind",
+        "detail"
+      ],
+      "title": "NetError",
+      "type": "object"
+    },
+    "NetRequest": {
+      "$defs": {
+        "Method": {
+          "enum": [
+            "get",
+            "post"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One request. No `Debug`: its headers and body are where a token or a\npassword travels.",
+      "properties": {
+        "body": {
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "headers": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "method": {
+          "$ref": "#/$defs/Method"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "url"
+      ],
+      "title": "NetRequest",
+      "type": "object"
+    },
+    "NetResponse": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What came back. Header names are lower case.",
+      "properties": {
+        "body": {
+          "default": [],
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "headers": {
+          "default": [],
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "status": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "NetResponse",
+      "type": "object"
+    },
+    "SignedIn": {
+      "$defs": {
+        "ConnectChoice": {
+          "description": "One thing to pick from when signing in found several: a person a\nLibreLinkUp account follows, say.",
+          "properties": {
+            "id": {
+              "description": "What is sent back as `choice`; the connector's own id for it.",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What a sign-in came to.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Signed in. `state` is everything the source needs to fetch from now\non, sealed by the host beside the source; `name` is what a new source\nis called (the person it follows, the account's name), or empty for\nthe source's own name.",
+          "properties": {
+            "done": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "state": true
+              },
+              "required": [
+                "state",
+                "name"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "done"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "There is more than one thing this sign-in could connect -- the people\na LibreLinkUp account follows -- and nothing was chosen. Nothing is\nstored; the person picks, and the same form comes back with `choice`.",
+          "properties": {
+            "choose": {
+              "items": {
+                "$ref": "#/$defs/ConnectChoice"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "choose"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SignedIn"
+    },
+    "SourceInfo": {
+      "$defs": {
+        "FieldKind": {
+          "oneOf": [
+            {
+              "enum": [
+                "text"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "email",
+              "description": "Filled as a username by a password manager.",
+              "type": "string"
+            },
+            {
+              "const": "password",
+              "description": "Never shown, never filled in for the person, never kept by the\ninterface once the form closes.",
+              "type": "string"
+            }
+          ]
+        },
+        "FormField": {
+          "description": "One field of a [`SignInForm`]. Every field is required.",
+          "properties": {
+            "key": {
+              "description": "What the value is sent under in `connect_health_source`'s `fields`.",
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/$defs/FieldKind"
+            },
+            "label": {
+              "type": "string"
+            },
+            "maxLen": {
+              "description": "The longest value taken, in characters.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "key",
+            "label",
+            "kind",
+            "maxLen"
+          ],
+          "type": "object"
+        },
+        "ImportForm": {
+          "description": "How an imported source's file is chosen. Plain text with `**bold**`,\nas [`SignInForm`]'s.",
+          "properties": {
+            "accept": {
+              "description": "File extensions the chooser offers (`\".csv\"`).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "button": {
+              "description": "The button's words (\"Choose a LibreView .csv…\").",
+              "type": "string"
+            },
+            "lead": {
+              "type": "string"
+            },
+            "maxBytes": {
+              "description": "The largest file taken.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "steps": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "stepsTitle": {
+              "default": "",
+              "type": "string"
+            },
+            "title": {
+              "description": "The section's heading (\"Import a LibreView export\").",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "lead",
+            "accept",
+            "button",
+            "maxBytes"
+          ],
+          "type": "object"
+        },
+        "SignInForm": {
+          "description": "The sign-in form of a fetched source. Every text here is plain text in\nwhich `**bold**` is the only markup: a connector's words are never HTML.",
+          "properties": {
+            "choose": {
+              "default": "",
+              "description": "The question over the choices, when an answer has them (\"This account\nfollows more than one person. Whose glucose is this?\").",
+              "type": "string"
+            },
+            "fields": {
+              "items": {
+                "$ref": "#/$defs/FormField"
+              },
+              "type": "array"
+            },
+            "lead": {
+              "description": "One sentence above the fields.",
+              "type": "string"
+            },
+            "note": {
+              "default": "",
+              "description": "Small print under the form.",
+              "type": "string"
+            },
+            "steps": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "stepsTitle": {
+              "default": "",
+              "description": "The disclosure the setup steps sit under (\"How to set up\nLibreLinkUp\"); empty with no steps.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "lead",
+            "fields"
+          ],
+          "type": "object"
+        },
+        "SourceWay": {
+          "description": "How a source's data arrives.",
+          "oneOf": [
+            {
+              "const": "fetched",
+              "description": "Signed in to once, then fetched every [`SourceInfo::every_minutes`]\nwhile the vault is open: [`Fetch`](crate::Fetch).",
+              "type": "string"
+            },
+            {
+              "const": "imported",
+              "description": "A file the person chooses: [`Import`](crate::Import).",
+              "type": "string"
+            }
+          ]
+        },
+        "Writes": {
+          "description": "What a source may send in, declared up front. A field per kind of record;\na kind not named here is one the source never sends.",
+          "properties": {
+            "readings": {
+              "default": [],
+              "description": "Health metrics, as Health names them (`\"blood_glucose\"`), that its\n[`Reading`](crate::Reading)s may be of.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "What a source says of itself. The host checks it before the source is\noffered ([`crate::testing::conformance::description`] says what is\nchecked), and turns it into what the interface is sent.",
+      "properties": {
+        "describe": {
+          "description": "A card's subtitle: \"FreeStyle Libre, through LibreLinkUp\".",
+          "type": "string"
+        },
+        "everyMinutes": {
+          "default": 0,
+          "description": "How often a fetched source is fetched; 0 for an imported one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hosts": {
+          "default": [],
+          "description": "The hosts a fetched source may reach, exactly (`\"api.libreview.io\"`):\nthe [`Net`](crate::Net) it is handed refuses any other.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "icon": {
+          "description": "An icon from the application's own set; the interface falls back to\na plain one for a name it does not have.",
+          "type": "string"
+        },
+        "id": {
+          "description": "1 to [`MAX_ID`] of `A-Z a-z 0-9 -`, and none the host keeps for its\nown sources. Stored with every connection made from it, so it never\nchanges once released.",
+          "type": "string"
+        },
+        "import": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImportForm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How an imported source's file is chosen."
+        },
+        "name": {
+          "description": "What it is called: \"FreeStyle Libre\". A new connection's name when\nnothing better is known, a notification's title, \"Connect FreeStyle\nLibre\".",
+          "type": "string"
+        },
+        "quietHint": {
+          "default": "",
+          "description": "What a quiet notice suggests may have stopped it (\"The sensor may\nhave ended, ...\"). Empty says nothing more.",
+          "type": "string"
+        },
+        "quietWords": {
+          "default": "",
+          "description": "What a quiet notice says is missing: \"glucose\" makes \"No glucose from\nSam since 9:40\". Empty says \"readings\".",
+          "type": "string"
+        },
+        "signIn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SignInForm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How a fetched source is signed in to."
+        },
+        "way": {
+          "$ref": "#/$defs/SourceWay"
+        },
+        "writes": {
+          "$ref": "#/$defs/Writes",
+          "default": {
+            "readings": []
+          },
+          "description": "What it sends in. The host refuses a batch with anything else in it."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "describe",
+        "icon",
+        "way"
+      ],
+      "title": "SourceInfo",
+      "type": "object"
+    }
+  },
+  "version": 0
+}

@@ -25,6 +25,7 @@
     GLUCOSE_BANDS,
     GLUCOSE_COLORS,
     glucoseBandName,
+    heardAt,
     SLEEP_STAGE_COLORS,
     stageName,
     sumNutrients,
@@ -310,7 +311,7 @@
   )
 
   function heard(s: HealthSource): string {
-    const at = s.status.lastReceivedAt
+    const at = heardAt(s)
     return at ? `last heard from ${relativeTime(at)}` : 'never heard from'
   }
 

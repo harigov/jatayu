@@ -33,7 +33,7 @@ import {
   DEFAULT_UNITS,
   HEALTH_ACCENT,
   METRICS,
-  SOURCE_NAMES,
+  connectorName,
   VITALS_METRICS,
   bucketFor,
   dayInstants,
@@ -84,7 +84,11 @@ import type {
   HealthSource,
   HealthSourceId,
   ImportStatus,
+  HealthIngestReport,
   LabResult,
+  ConnectorInfo,
+  HealthConnect,
+  SignInFields,
   LabTrend,
   Latest,
   ManualReading,
@@ -275,6 +279,27 @@ class HealthState {
   sources = $state<HealthSource[]>([])
   keys = $state<HealthKeysInfo | null>(null)
   importStatus = $state<ImportStatus | null>(null)
+  /** What every connector says of itself, read with the sources: the cards,
+   *  the sign-in forms and the import sections are drawn from it. */
+  connectors = $state<ConnectorInfo[]>([])
+  /** What the last sign-in was refused with, in the service's words, for the
+   *  form that asked; empty when it worked. */
+  connectError = $state('')
+  /** What each imported connector's last file brought, by connector id. */
+  importReports = $state<Record<string, HealthIngestReport>>({})
+  /** Why each imported connector's last file could not be imported. */
+  importErrors = $state<Record<string, string>>({})
+
+  /** Connectors the service fetches from, to sign in to. */
+  fetchedConnectors = $derived(this.connectors.filter((c) => c.way === 'fetched' && c.signIn))
+  /** Connectors whose files are imported, each with a section of its own. */
+  importedConnectors = $derived(this.connectors.filter((c) => c.way === 'imported' && c.import))
+
+  /** What one connector says of itself; absent for an id this build does not
+   *  know (a plugin that was removed). */
+  connectorInfo(id: string): ConnectorInfo | undefined {
+    return this.connectors.find((c) => c.id === id)
+  }
 
   // ── per pane ─────────────────────────────────────────────────────────
 
@@ -574,6 +599,10 @@ class HealthState {
     this.catalog = []
     this.settings = null
     this.sources = []
+    this.connectors = []
+    this.importReports = {}
+    this.importErrors = {}
+    this.connectError = ''
     this.keys = null
     this.importStatus = null
     this.today = null
@@ -1231,9 +1260,9 @@ class HealthState {
     const source: HealthSource = {
       id: newId(),
       connector,
-      name: name.trim() || SOURCE_NAMES[connector],
+      name: name.trim() || connectorName(this.connectors, connector),
       paused: false,
-      status: { lastError: '', samplesTotal: 0, automations: [], devices: [] },
+      status: { lastError: '', needsSignIn: false, samplesTotal: 0, automations: [], devices: [] },
       tokenId: '',
       createdAt: now,
       updatedAt: now,
@@ -1390,6 +1419,68 @@ class HealthState {
       'none',
     )
     if (status) await this.#watchImport(status)
+  }
+
+  /**
+   * Sign in with a fetched connector and connect a source, or sign an
+   * existing one in again (`sourceId`). Answers the service's answer: a
+   * `source`, or `choices` to pick from when there is more than one thing to
+   * connect. A refusal is not a notice here: the form is open and shows it
+   * under the fields, from `connectError`. The fields are passed on and kept
+   * nowhere.
+   */
+  async connectSource(args: {
+    connector: string
+    fields: SignInFields
+    choice?: string | null
+    sourceId?: HealthSourceId | null
+    name?: string | null
+  }): Promise<HealthConnect | null> {
+    if (!app.supportsHealth) return null
+    this.connectError = ''
+    this.#busy(1)
+    try {
+      const answer = await this.#track(api.connectHealthSource(args))
+      if (answer.source) await this.#refresh('both')
+      return answer
+    } catch (e) {
+      if (isLocked(e)) await handle(e)
+      else this.connectError = errorMessage(e)
+      return null
+    } finally {
+      this.#busy(-1)
+    }
+  }
+
+  /** Fetch a source now; the sources and what is on screen are read again
+   *  after, so the new readings show. */
+  async syncSource(id: HealthSourceId): Promise<HealthIngestReport | null> {
+    if (!app.supportsHealth) return null
+    return this.#save('The source could not be fetched', () => api.syncHealthSource(id), 'both')
+  }
+
+  /** Import a file with an imported connector. Its times are in the window's
+   *  own zone, so that is what the service is told. */
+  async importFile(connector: string, file: File): Promise<HealthIngestReport | null> {
+    if (!app.supportsHealth) return null
+    this.importErrors = { ...this.importErrors, [connector]: '' }
+    const { [connector]: _gone, ...rest } = this.importReports
+    this.importReports = rest
+    this.#busy(1)
+    try {
+      const content = await file.text()
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+      const report = await this.#track(api.importHealthFile(connector, content, tz))
+      this.importReports = { ...this.importReports, [connector]: report }
+      await this.#refresh('both')
+      return report
+    } catch (e) {
+      if (isLocked(e)) await handle(e)
+      else this.importErrors = { ...this.importErrors, [connector]: errorMessage(e) }
+      return null
+    } finally {
+      this.#busy(-1)
+    }
   }
 
   async cancelImport(): Promise<void> {
@@ -1631,10 +1722,11 @@ class HealthState {
       // The sidebar lists every condition and counts the doses due now
       // whichever pane is open, so both are read with the basics rather than
       // only by the panes that draw them in full.
-      const [catalog, settings, sources, conditions, dosesDue] = await Promise.all([
+      const [catalog, settings, sources, connectors, conditions, dosesDue] = await Promise.all([
         this.catalog.length === 0 ? api.healthCatalog() : Promise.resolve(null),
         api.healthSettings(),
         api.listHealthSources(),
+        api.healthConnectors(),
         api.listConditions(),
         api.dosesDue(todayIso(), localZone()),
       ])
@@ -1642,6 +1734,7 @@ class HealthState {
       if (catalog) this.catalog = catalog
       this.settings = settings
       this.sources = sources
+      this.connectors = connectors
       this.conditions = conditions
       this.dosesDue = dosesDue
     } catch (e) {

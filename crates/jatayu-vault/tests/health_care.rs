@@ -199,11 +199,12 @@ fn a_source(vault: &Vault) -> HealthSource {
     vault
         .save_health_source(&HealthSource {
             id: HealthSourceId::new(),
-            connector: Connector::AppleExport,
+            connector: Connector::APPLE_EXPORT,
             name: "Apple Health".into(),
             paused: false,
             status: SourceStatus::default(),
             token_id: String::new(),
+            fetched: false,
             created_at: now,
             updated_at: now,
         })

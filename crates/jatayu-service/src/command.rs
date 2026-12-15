@@ -506,6 +506,8 @@ const KNOWN_MISMATCHES: &[&str] = &[
     "add_health_reading",
     "delete_health_samples",
     "cancel_apple_import",
+    "import_health_file",
+    "sync_health_source",
     // Declares `Thread/Updated` with the clicked threads' own ids, but most
     // of what its body writes is not recorded against them: the sender sweep
     // (`Vault::correct_mail_categories`) rewrites the senders' `CategoryRules`

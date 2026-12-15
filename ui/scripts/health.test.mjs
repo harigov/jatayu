@@ -32,7 +32,6 @@ const {
   METRICS,
   NO_NUTRIENTS,
   SLEEP_STAGE_COLORS,
-  SOURCE_NAMES,
   VITALS_METRICS,
   activityName,
   bucketFor,
@@ -47,6 +46,10 @@ const {
   glucoseBandName,
   gramsOf,
   isGlucoseCondition,
+  boldParts,
+  connectorDescribe,
+  connectorIcon,
+  connectorName,
   isPhoneApp,
   itemFor,
   labKey,
@@ -686,20 +689,90 @@ assert.equal(
 
 // The phone app's two connectors are told from Health Auto Export by what
 // their token is: the phone's own pairing, which a delete must never revoke.
-const CONNECTORS = ['appleExport', 'healthAutoExport', 'manual', 'appleHealth', 'healthConnect']
+const CONNECTORS = [
+  'appleExport',
+  'healthAutoExport',
+  'manual',
+  'appleHealth',
+  'healthConnect',
+  'libre',
+  'libreView',
+]
 assert.deepEqual(
   CONNECTORS.filter(isPhoneApp),
   ['appleHealth', 'healthConnect'],
   'only HealthKit and Health Connect read on a phone are the phone app',
 )
 assert.deepEqual(
-  CONNECTORS.filter(sendsOnItsOwn),
+  CONNECTORS.filter((connector) => sendsOnItsOwn({ connector })),
   ['healthAutoExport', 'appleHealth', 'healthConnect'],
-  'what sends unasked can go quiet; an export or a typed reading cannot',
+  'what sends unasked can go quiet; an export, a typed reading or a bare connector id cannot',
 )
-assert.deepEqual(Object.keys(SOURCE_NAMES).sort(), [...CONNECTORS].sort())
-assert.equal(SOURCE_NAMES.manual, 'Typed in here', 'typed readings are not Health Auto Export’s')
-assert.equal(SOURCE_NAMES.healthConnect, 'Health Connect')
+assert.equal(
+  sendsOnItsOwn({ connector: 'libre', fetched: true }),
+  true,
+  'a fetched source can go quiet',
+)
+assert.equal(sendsOnItsOwn({ connector: 'libre' }), false)
+assert.equal(
+  sendsOnItsOwn({ connector: 'libreView', fetched: false }),
+  false,
+  'an imported source is never late',
+)
+assert.equal(sendsOnItsOwn({ connector: 'someplugin', fetched: true }), true, 'any connector')
+
+// A connector's words come from its description, with the id for one unknown.
+const infos = [
+  { id: 'manual', name: 'Typed in here', describe: 'Typed in here', icon: 'pencil' },
+  {
+    id: 'libre',
+    name: 'FreeStyle Libre',
+    describe: 'FreeStyle Libre, through LibreLinkUp',
+    icon: 'heart-pulse',
+  },
+  { id: 'odd', name: 'Odd', describe: 'Odd one', icon: '__proto__' },
+]
+assert.equal(connectorName(infos, 'manual'), 'Typed in here')
+assert.equal(connectorName(infos, 'gone'), 'gone', 'an unknown connector is its id')
+assert.equal(connectorDescribe(infos, 'libre'), 'FreeStyle Libre, through LibreLinkUp')
+assert.equal(connectorDescribe(infos, 'gone'), 'gone')
+assert.equal(connectorIcon(infos, 'libre'), 'heart-pulse')
+assert.equal(
+  connectorIcon(infos, 'odd'),
+  connectorIcon(infos, 'gone'),
+  'an icon not in the set falls back',
+)
+assert.equal(connectorIcon(infos, 'gone'), 'heart-pulse')
+
+// The only markup a connector's text carries is **bold**, and never HTML.
+assert.deepEqual(boldParts(''), [])
+assert.deepEqual(boldParts('plain words'), [{ text: 'plain words', bold: false }])
+assert.deepEqual(boldParts('open **Connected Apps**, then go'), [
+  { text: 'open ', bold: false },
+  { text: 'Connected Apps', bold: true },
+  { text: ', then go', bold: false },
+])
+assert.deepEqual(boldParts('**all bold**'), [{ text: 'all bold', bold: true }])
+assert.deepEqual(boldParts('a **b'), [{ text: 'a **b', bold: false }], 'an unbalanced ** stays')
+assert.deepEqual(boldParts('**a** and **b'), [
+  { text: 'a', bold: true },
+  { text: ' and **b', bold: false },
+])
+assert.deepEqual(boldParts('**a****b**'), [
+  { text: 'a', bold: true },
+  { text: 'b', bold: true },
+])
+assert.deepEqual(boldParts('<b>x</b> **y**'), [
+  { text: '<b>x</b> ', bold: false },
+  { text: 'y', bold: true },
+])
+assert.equal(
+  boldParts('x **y** z **w**')
+    .map((p) => p.text)
+    .join(''),
+  'x y z w',
+  'the marks are the only thing taken out',
+)
 
 await close()
 console.log('health: all checks passed')

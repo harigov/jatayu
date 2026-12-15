@@ -2046,17 +2046,18 @@ impl More<'_> {
         let sources = [
             HealthSource {
                 id: manual_id,
-                connector: Connector::Manual,
+                connector: Connector::MANUAL,
                 name: format!("Typed in {tag}"),
                 paused: false,
                 status: SourceStatus::default(),
                 token_id: String::new(),
+                fetched: false,
                 created_at: created,
                 updated_at: created,
             },
             HealthSource {
                 id: phone_id,
-                connector: Connector::AppleHealth,
+                connector: Connector::APPLE_HEALTH,
                 name: format!("Fixture iPhone {tag}"),
                 paused: true,
                 status: SourceStatus {
@@ -2073,8 +2074,10 @@ impl More<'_> {
                         last_count: 7,
                     }],
                     devices: vec![format!("Fixture Watch {tag}"), "Fixture Phone".into()],
+                    needs_sign_in: false,
                 },
                 token_id: format!("fixture-token-{tag}"),
+                fetched: false,
                 created_at: created,
                 updated_at: self.clock.next(),
             },

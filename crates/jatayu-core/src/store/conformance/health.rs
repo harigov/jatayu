@@ -169,7 +169,7 @@ fn clear_series(health: &dyn HealthStore) {
 fn full_source() -> HealthSource {
     HealthSource {
         id: HealthSourceId::new(),
-        connector: Connector::HealthAutoExport,
+        connector: Connector::HEALTH_AUTO_EXPORT,
         name: "Sam's iPhone".into(),
         paused: true,
         status: SourceStatus {
@@ -186,8 +186,10 @@ fn full_source() -> HealthSource {
                 last_count: 17,
             }],
             devices: vec!["Apple Watch".into(), "iPhone".into()],
+            needs_sign_in: true,
         },
         token_id: "token-0001".into(),
+        fetched: false,
         created_at: t(-3_600),
         updated_at: t(10),
     }
@@ -196,11 +198,12 @@ fn full_source() -> HealthSource {
 fn source(name: &str, created: i64) -> HealthSource {
     HealthSource {
         id: HealthSourceId::new(),
-        connector: Connector::Manual,
+        connector: Connector::MANUAL,
         name: name.into(),
         paused: false,
         status: SourceStatus::default(),
         token_id: String::new(),
+        fetched: false,
         created_at: t(created),
         updated_at: t(created),
     }
@@ -1132,13 +1135,17 @@ fn a_source_round_trips_every_field(health: &dyn HealthStore) {
 
     // Every connector reads back as itself, the phone's own two included.
     for connector in [
-        Connector::AppleExport,
-        Connector::HealthAutoExport,
-        Connector::Manual,
-        Connector::AppleHealth,
-        Connector::HealthConnect,
+        Connector::APPLE_EXPORT,
+        Connector::HEALTH_AUTO_EXPORT,
+        Connector::MANUAL,
+        Connector::APPLE_HEALTH,
+        Connector::HEALTH_CONNECT,
     ] {
-        let each = HealthSource { connector, token_id: "a-phone".into(), ..source("each", -5) };
+        let each = HealthSource {
+            connector: connector.clone(),
+            token_id: "a-phone".into(),
+            ..source("each", -5)
+        };
         health.put_source(&each).expect("put_source");
         assert_eq!(health.get_source(each.id).unwrap(), each, "{connector:?}");
         health.delete_source(each.id).unwrap();

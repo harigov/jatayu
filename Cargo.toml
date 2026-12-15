@@ -3,6 +3,8 @@ resolver = "3"
 members = [
     "crates/jatayu-os",
     "crates/jatayu-core",
+    "crates/jatayu-sources",
+    "crates/jatayu-source-libre",
     "crates/jatayu-store-sql",
     "crates/jatayu-store-sqlite",
     "crates/jatayu-store-postgres",
@@ -32,6 +34,8 @@ members = [
 default-members = [
     "crates/jatayu-os",
     "crates/jatayu-core",
+    "crates/jatayu-sources",
+    "crates/jatayu-source-libre",
     "crates/jatayu-store-sql",
     "crates/jatayu-store-sqlite",
     "crates/jatayu-store-postgres",
@@ -69,6 +73,8 @@ repository = "https://github.com/harigov/jatayu"
 [workspace.dependencies]
 jatayu-os = { path = "crates/jatayu-os" }
 jatayu-core = { path = "crates/jatayu-core" }
+jatayu-sources = { path = "crates/jatayu-sources" }
+jatayu-source-libre = { path = "crates/jatayu-source-libre" }
 jatayu-store-sql = { path = "crates/jatayu-store-sql" }
 jatayu-store-sqlite = { path = "crates/jatayu-store-sqlite" }
 jatayu-store-postgres = { path = "crates/jatayu-store-postgres" }

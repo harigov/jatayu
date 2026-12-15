@@ -75,6 +75,7 @@ import type {
   ConnectionView,
   ConnectionsView,
   Connector,
+  ConnectorInfo,
   ConsumedQuery,
   Consumption,
   ConsumptionId,
@@ -149,6 +150,7 @@ import type {
   GrowthResponse,
   GrowthSettings,
   GrowthView,
+  HealthConnect,
   HealthDay,
   HealthDocument,
   HealthDocumentId,
@@ -372,6 +374,7 @@ import type {
   SeriesResult,
   SeriesScope,
   SetupProgress,
+  SignInFields,
   Skill,
   SkillId,
   SleepNight,
@@ -640,6 +643,16 @@ export interface Commands {
     args: { callId: string; approved: boolean; later?: boolean; always?: boolean }
     result: boolean
   }
+  connectHealthSource: {
+    args: {
+      connector: Connector
+      fields: SignInFields
+      choice?: string | null
+      sourceId?: HealthSourceId | null
+      name?: string | null
+    }
+    result: HealthConnect
+  }
   connectPhoneHealth: { args: { connector: Connector; name: string }; result: HealthSource }
   connections: { args: Record<string, never>; result: ConnectionsView }
   conversationMessages: { args: { id: ConversationId }; result: AgentMessage[] }
@@ -805,6 +818,7 @@ export interface Commands {
   growth: { args: Record<string, never>; result: GrowthView }
   healthActivity: { args: { from: string; to: string; tz: string }; result: ActivityDay[] }
   healthCatalog: { args: Record<string, never>; result: MetricEntry[] }
+  healthConnectors: { args: Record<string, never>; result: ConnectorInfo[] }
   healthDayTimeline: { args: { date: string; tz: string }; result: DayTimeline }
   healthGlucose: { args: { from: string; to: string; tz: string }; result: GlucoseReport }
   healthKeys: { args: Record<string, never>; result: HealthKeysInfo }
@@ -840,6 +854,10 @@ export interface Commands {
   importFiles: {
     args: { paths: string[]; dir?: string; origin?: FileOrigin; encrypted?: boolean }
     result: FileEntry[]
+  }
+  importHealthFile: {
+    args: { connector: Connector; content: string; tz?: string; sourceId?: HealthSourceId | null }
+    result: HealthIngestReport
   }
   importOpml: { args: { xml: string }; result: OpmlImportReport }
   importTransactions: {
@@ -1425,6 +1443,7 @@ export interface Commands {
   syncBankLinks: { args: { linkId?: BankLinkId | null }; result: MoneySyncReport[] }
   syncCalendar: { args: { id: CalendarId }; result: SyncReport }
   syncDueCalendars: { args: { force: boolean }; result: SyncReport[] }
+  syncHealthSource: { args: { id: HealthSourceId }; result: HealthIngestReport }
   syncStatus: { args: Record<string, never>; result: MailSyncProgress[] }
   talkStats: { args: { noteId: NoteId }; result: TalkStats | null }
   taskStats: { args: Record<string, never>; result: TaskStats }
@@ -1569,6 +1588,7 @@ export const COMMAND_NAMES = {
   conditionReport: 'condition_report',
   conditionTemplates: 'condition_templates',
   confirmToolCall: 'confirm_tool_call',
+  connectHealthSource: 'connect_health_source',
   connectPhoneHealth: 'connect_phone_health',
   connections: 'connections',
   conversationMessages: 'conversation_messages',
@@ -1712,6 +1732,7 @@ export const COMMAND_NAMES = {
   growth: 'growth',
   healthActivity: 'health_activity',
   healthCatalog: 'health_catalog',
+  healthConnectors: 'health_connectors',
   healthDayTimeline: 'health_day_timeline',
   healthGlucose: 'health_glucose',
   healthKeys: 'health_keys',
@@ -1733,6 +1754,7 @@ export const COMMAND_NAMES = {
   importAppleHealthFile: 'import_apple_health_file',
   importCalendar: 'import_calendar',
   importFiles: 'import_files',
+  importHealthFile: 'import_health_file',
   importOpml: 'import_opml',
   importTransactions: 'import_transactions',
   improveWriting: 'improve_writing',
@@ -2111,6 +2133,7 @@ export const COMMAND_NAMES = {
   syncBankLinks: 'sync_bank_links',
   syncCalendar: 'sync_calendar',
   syncDueCalendars: 'sync_due_calendars',
+  syncHealthSource: 'sync_health_source',
   syncStatus: 'sync_status',
   talkStats: 'talk_stats',
   taskStats: 'task_stats',
@@ -2259,6 +2282,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'condition_report',
   'condition_templates',
   'confirm_tool_call',
+  'connect_health_source',
   'connect_phone_health',
   'connections',
   'conversation_messages',
@@ -2402,6 +2426,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'growth',
   'health_activity',
   'health_catalog',
+  'health_connectors',
   'health_day_timeline',
   'health_glucose',
   'health_keys',
@@ -2423,6 +2448,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'import_apple_health_file',
   'import_calendar',
   'import_files',
+  'import_health_file',
   'import_opml',
   'import_transactions',
   'improve_writing',
@@ -2800,6 +2826,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_bank_links',
   'sync_calendar',
   'sync_due_calendars',
+  'sync_health_source',
   'sync_status',
   'talk_stats',
   'task_stats',
@@ -2921,6 +2948,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'clip_page',
   'collect_garbage',
   'confirm_tool_call',
+  'connect_health_source',
   'connect_phone_health',
   'create_event',
   'create_folder',
@@ -3025,6 +3053,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'import_apple_health_file',
   'import_calendar',
   'import_files',
+  'import_health_file',
   'import_opml',
   'import_transactions',
   'label',
@@ -3211,6 +3240,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_bank_links',
   'sync_calendar',
   'sync_due_calendars',
+  'sync_health_source',
   'test_push',
   'think_now',
   'touch',
@@ -3284,6 +3314,7 @@ export const CHANGE_KINDS = {
   clear_recovery_code: 'settings',
   clip_link: 'item',
   clip_page: 'note',
+  connect_health_source: 'healthSource',
   connect_phone_health: 'healthSource',
   create_event: 'event',
   create_folder: 'file',
@@ -3378,6 +3409,7 @@ export const CHANGE_KINDS = {
   import_apple_health_file: 'healthSample',
   import_calendar: 'calendar',
   import_files: 'file',
+  import_health_file: 'healthSample',
   import_opml: 'newsSource',
   import_transactions: 'txn',
   label: 'thread',
@@ -3540,6 +3572,7 @@ export const CHANGE_KINDS = {
   sync_bank_links: 'txn',
   sync_calendar: 'event',
   sync_due_calendars: 'event',
+  sync_health_source: 'healthSample',
   think_now: 'routineRun',
   trash: 'thread',
   trash_files: 'file',

@@ -4712,7 +4712,7 @@
       },
       "staleHours": {
         "default": 24,
-        "description": "Warn when nothing has arrived for this many hours from a source that\nsends by itself -- Health Auto Export, or this app's own phone build\n([`Connector::arrives_unasked`]). A paused source is never warned of.\n0 never warns.",
+        "description": "Warn when nothing has arrived for this many hours from a source that\nsends by itself -- Health Auto Export, this app's own phone build, or a\nconnector fetching on a timer ([`HealthSource::arrives_unasked`],\nsilence measured from [`HealthSource::heard_at`]). A paused source is\nnever warned of. 0 never warns.",
         "format": "uint32",
         "minimum": 0,
         "type": "integer"
@@ -4774,34 +4774,8 @@
         "type": "object"
       },
       "Connector": {
-        "description": "What kind of connector a [`HealthSource`] is.",
-        "oneOf": [
-          {
-            "const": "appleExport",
-            "description": "Apple Health's `export.zip`, imported from a file.",
-            "type": "string"
-          },
-          {
-            "const": "healthAutoExport",
-            "description": "The Health Auto Export iOS app's REST API automations, pushed to\n`/v1/health/hae/<source id>` over web access.",
-            "type": "string"
-          },
-          {
-            "const": "manual",
-            "description": "What a person types in here.",
-            "type": "string"
-          },
-          {
-            "const": "appleHealth",
-            "description": "HealthKit on an iPhone, read by this app's own phone build with\nanchored queries and sent with `record_phone_health`\n([`connect::phone`]). The phone binds the source to its own paired\ndevice with `connect_phone_health`, so `token_id` is that device's\nregistry id. Like Health Auto Export it arrives on its own while the\napp runs, so a source that goes quiet is worth saying so about.",
-            "type": "string"
-          },
-          {
-            "const": "healthConnect",
-            "description": "Health Connect on an Android phone, read by this app's own phone\nbuild with change tokens and sent as [`Connector::AppleHealth`] is.\nHealth Connect has no cloud API: the phone is the only way to it.",
-            "type": "string"
-          }
-        ]
+        "description": "Which connector a [`HealthSource`] is, by id: `\"appleExport\"`,\n`\"libre\"`, ... Serialised as the bare string, which is what the enum it\nreplaced serialised as, so stored sources read the same.\n\nAn id is 1 to [`MAX_CONNECTOR_ID`] ASCII letters, digits and dashes\n([`Connector::new`]). The consts are the connectors the application\nitself implements; any other id is one the service's registry knows, or\n-- a plugin since removed, say -- knows no longer.",
+        "type": "string"
       },
       "SourceStatus": {
         "properties": {
@@ -4832,6 +4806,11 @@
               "null"
             ]
           },
+          "needsSignIn": {
+            "default": false,
+            "description": "A fetched source ([`HealthSource::fetched`]) whose service refused its\nsign-in, or has terms to accept: nothing is fetched until the person\nsigns in again, since asking with a password that stopped working is\nhow an account gets locked. Cleared by the next batch that arrives.",
+            "type": "boolean"
+          },
           "newestSampleAt": {
             "description": "The newest sample time anything from this source carried.",
             "format": "date-time",
@@ -4860,6 +4839,10 @@
         "format": "date-time",
         "type": "string"
       },
+      "fetched": {
+        "description": "Fetched by a connector on a timer, with a sealed state beside it\n([`CONNECTOR_STATE_OWNER_KIND`]) that only\n`Vault::create_fetched_source` makes. Never taken from a caller.",
+        "type": "boolean"
+      },
       "id": {
         "format": "uuid",
         "type": "string"
@@ -4878,12 +4861,13 @@
           "automations": [],
           "devices": [],
           "lastError": "",
+          "needsSignIn": false,
           "samplesTotal": 0
         }
       },
       "tokenId": {
         "default": "",
-        "description": "The registry id of the token minted for this source's phone push\n(`health_push_setup`), or, for [`Connector::AppleHealth`] and\n[`Connector::HealthConnect`], of the paired phone that bound it to\nitself; empty when none. A push is accepted only from that token, so\none phone's token cannot write into another source. Written only by\n`Vault::set_health_source_token` and, when it makes a phone's source,\n`Vault::connect_phone_health_source`.",
+        "description": "The registry id of the token minted for this source's phone push\n(`health_push_setup`), or, for [`Connector::APPLE_HEALTH`] and\n[`Connector::HEALTH_CONNECT`], of the paired phone that bound it to\nitself; empty when none. A push is accepted only from that token, so\none phone's token cannot write into another source. Written only by\n`Vault::set_health_source_token` and, when it makes a phone's source,\n`Vault::connect_phone_health_source`.",
         "type": "string"
       },
       "updatedAt": {
@@ -7074,6 +7058,13 @@
       "accountId": {
         "format": "uuid",
         "type": "string"
+      },
+      "authenticated": {
+        "description": "Whether the message's own mail server said it passed authentication,\nread from the topmost `Authentication-Results` header when the headers\narrived: `Some(true)` when the sender's domain was vouched for by DMARC,\nDKIM or SPF, `Some(false)` when the server said it failed, `None` when\nit said nothing or the message arrived before this was kept. Only\n`Some(false)` stops a message's pictures loading by themselves -- see\n`jatayu_mail::authentication`. Additive on the same terms as\n`unsubscribe`, so no schema-version bump.",
+        "type": [
+          "boolean",
+          "null"
+        ]
       },
       "bcc": {
         "default": [],

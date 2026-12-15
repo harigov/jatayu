@@ -4648,6 +4648,7 @@ dependencies = [
  "chacha20poly1305",
  "fs4 1.1.0",
  "jatayu-os",
+ "jatayu-sources",
  "jiff",
  "psl",
  "quick-xml 0.41.0",
@@ -4861,6 +4862,8 @@ dependencies = [
  "jatayu-mail",
  "jatayu-mailindex",
  "jatayu-os",
+ "jatayu-source-libre",
+ "jatayu-sources",
  "jatayu-transfer",
  "jatayu-vault",
  "jiff",
@@ -4906,6 +4909,29 @@ dependencies = [
  "uuid",
  "xn",
  "zip",
+]
+
+[[package]]
+name = "jatayu-source-libre"
+version = "1.0.0-alpha.6"
+dependencies = [
+ "jatayu-sources",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
+]
+
+[[package]]
+name = "jatayu-sources"
+version = "1.0.0-alpha.6"
+dependencies = [
+ "jiff",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

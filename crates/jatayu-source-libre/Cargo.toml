@@ -1,0 +1,22 @@
+[package]
+name = "jatayu-source-libre"
+description = "FreeStyle Libre for Jatayu: LibreLinkUp fetched on a timer, LibreView's CSV export imported"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+# A source depends on the contract and on a short list of plain libraries,
+# and on nothing of the application's. `jatayu-service`'s `sources` test
+# holds every `jatayu-source-*` crate to that list.
+[dependencies]
+jatayu-sources.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+sha2 = "0.10"
+
+[dev-dependencies]
+jatayu-sources = { workspace = true, features = ["testing"] }
+tokio = { version = "1.53.1", features = ["rt", "macros"] }

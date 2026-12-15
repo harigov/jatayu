@@ -17,6 +17,7 @@
 
 use crate::ctx::Scope;
 use crate::events::{Level, Notification};
+use crate::health::connectors;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::health::{DueDose, HealthSource};
@@ -149,14 +150,14 @@ fn dose_notices(
 }
 
 /// One notice a day for each source that sends by itself -- Health Auto
-/// Export, or this app's own phone build reading Apple Health or Health
-/// Connect ([`arrives_unasked`]) -- that has not been heard from
-/// for `stale_hours`. A paused source is quiet on purpose and is left
+/// Export, this app's own phone build reading Apple Health or Health
+/// Connect, or a connector fetching on a timer ([`arrives_unasked`]) -- that
+/// has not been heard from for `stale_hours`. A paused source is quiet on purpose and is left
 /// alone -- a phone's own source is paused when Health is turned off on the
 /// phone, so stopping it there is never reported as it going quiet -- and
 /// one never heard from counts from when it was set up.
 ///
-/// [`arrives_unasked`]: jatayu_core::health::Connector::arrives_unasked
+/// [`arrives_unasked`]: jatayu_core::health::HealthSource::arrives_unasked
 fn quiet_notices(
     sources: &[HealthSource],
     stale_hours: u32,
@@ -168,10 +169,10 @@ fn quiet_notices(
     let today = now.to_zoned(zone.clone()).date();
     let mut notices = Vec::new();
     for source in sources {
-        if !source.connector.arrives_unasked() || source.paused {
+        if !source.arrives_unasked() || source.paused {
             continue;
         }
-        let heard = source.status.last_received_at.unwrap_or(source.created_at);
+        let heard = source.heard_at().unwrap_or(source.created_at);
         if now.duration_since(heard) <= after {
             continue;
         }
@@ -181,15 +182,46 @@ fn quiet_notices(
         // source that will never hear from it again, and a notice every day
         // for ever about that would be noise. Keyed by when it was last heard
         // from, so the next spell -- after it sent something -- is told too.
-        let key = if source.connector.is_phone() {
+        // A fetched source whose device stopped (a sensor that ended and was
+        // not replaced) is the same: one notice for the spell, not one a day.
+        let key = if source.connector.is_phone() || source.fetched {
             format!("health-stale:{}:{}", source.id, heard.as_second())
         } else {
             format!("health-stale:{}:{today}", source.id)
         };
+        // A fetched source is fetched by this application, so its silence is
+        // the device's or the sharing's, and a sign-in that stopped working
+        // is said on its own (`connectors::fetcher`), not here. Left before
+        // the spell is marked told, so that it is told once signing in again
+        // brings nothing.
+        if source.fetched && source.status.needs_sign_in {
+            continue;
+        }
         if announced.insert(key.clone(), now).is_some() {
             continue;
         }
         let since = heard.to_zoned(zone.clone()).strftime("%a %-d %b, %-I:%M %P").to_string();
+        // Its words are its connector's.
+        if source.fetched {
+            let info = connectors::registry().get(&source.connector).map(|e| &e.info);
+            let what = info.map(|i| i.quiet_words.trim()).filter(|w| !w.is_empty());
+            let mut notice = Notification::new(
+                Level::Info,
+                format!(
+                    "No {} from {} since {since}",
+                    what.unwrap_or("readings"),
+                    source.name.trim()
+                ),
+            )
+            .domain(Scope::Health)
+            .for_user()
+            .key(key);
+            if let Some(hint) = info.map(|i| i.quiet_hint.trim()).filter(|h| !h.is_empty()) {
+                notice = notice.body(hint);
+            }
+            notices.push(notice);
+            continue;
+        }
         // What usually stops each: Health Auto Export runs on its own and
         // finds the vault locked; the phone app sends only while it runs.
         let why = if source.connector.is_phone() {
@@ -242,6 +274,7 @@ mod tests {
             paused: false,
             status: SourceStatus { last_received_at: last, ..SourceStatus::default() },
             token_id: String::new(),
+            fetched: false,
             created_at: created,
             updated_at: created,
         }
@@ -346,7 +379,7 @@ mod tests {
     fn a_source_quiet_past_the_limit_is_said_once_a_day() {
         let now = at("2026-11-15T12:00:00Z");
         let heard = Some(at("2026-11-14T06:00:00Z"));
-        let quiet = source(Connector::HealthAutoExport, heard, at("2026-10-01T00:00:00Z"));
+        let quiet = source(Connector::HEALTH_AUTO_EXPORT, heard, at("2026-10-01T00:00:00Z"));
         let list = std::slice::from_ref(&quiet);
         let mut announced = HashMap::new();
         let first = quiet_notices(list, 24, now, &TimeZone::UTC, &mut announced);
@@ -367,11 +400,11 @@ mod tests {
         let now = at("2026-11-15T12:00:00Z");
         let long_ago = at("2026-10-01T00:00:00Z");
         let this_morning = Some(at("2026-11-15T06:00:00Z"));
-        let recent = source(Connector::HealthAutoExport, this_morning, long_ago);
-        let mut paused = source(Connector::HealthAutoExport, Some(long_ago), long_ago);
+        let recent = source(Connector::HEALTH_AUTO_EXPORT, this_morning, long_ago);
+        let mut paused = source(Connector::HEALTH_AUTO_EXPORT, Some(long_ago), long_ago);
         paused.paused = true;
-        let export = source(Connector::AppleExport, Some(long_ago), long_ago);
-        let manual = source(Connector::Manual, None, long_ago);
+        let export = source(Connector::APPLE_EXPORT, Some(long_ago), long_ago);
+        let manual = source(Connector::MANUAL, None, long_ago);
         let mut announced = HashMap::new();
         let list = [recent, paused, export, manual];
         let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, &mut announced);
@@ -383,11 +416,11 @@ mod tests {
         let now = at("2026-11-15T12:00:00Z");
         let long_ago = at("2026-10-01T00:00:00Z");
         let heard = Some(at("2026-11-13T06:00:00Z"));
-        let iphone = source(Connector::AppleHealth, heard, long_ago);
-        let android = source(Connector::HealthConnect, heard, long_ago);
-        let mut paused = source(Connector::HealthConnect, heard, long_ago);
+        let iphone = source(Connector::APPLE_HEALTH, heard, long_ago);
+        let android = source(Connector::HEALTH_CONNECT, heard, long_ago);
+        let mut paused = source(Connector::HEALTH_CONNECT, heard, long_ago);
         paused.paused = true;
-        let fresh = source(Connector::AppleHealth, Some(at("2026-11-15T11:00:00Z")), long_ago);
+        let fresh = source(Connector::APPLE_HEALTH, Some(at("2026-11-15T11:00:00Z")), long_ago);
         let mut announced = HashMap::new();
         let list = [iphone.clone(), android.clone(), paused, fresh];
         let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, &mut announced);
@@ -400,6 +433,50 @@ mod tests {
         assert!(!body.contains("Health Auto Export"), "{body}");
     }
 
+    /// A fetched source says what its connector says is missing, with the
+    /// connector's own hint, once a spell -- and nothing while it waits for
+    /// the person to sign in again, which is said on its own. Its silence is
+    /// its newest reading's: it was fetched a minute ago, and the service
+    /// answered, but the sensor sent nothing.
+    #[test]
+    fn a_fetched_source_goes_quiet_in_its_connector_s_words() {
+        let now = at("2026-11-15T12:00:00Z");
+        let long_ago = at("2026-10-01T00:00:00Z");
+        let heard = Some(at("2026-11-13T06:00:00Z"));
+        let fetched_just_now = Some(at("2026-11-15T11:59:00Z"));
+        let mut sensor = source(Connector::new("libre").unwrap(), fetched_just_now, long_ago);
+        sensor.fetched = true;
+        sensor.status.newest_sample_at = heard;
+        sensor.name = "Sam Lee".into();
+        let mut waiting = sensor.clone();
+        waiting.id = jatayu_core::id::HealthSourceId::new();
+        waiting.status.needs_sign_in = true;
+        // Not fetched: a source of a connector nobody fetches is never quiet.
+        let imported = source(Connector::new("libreView").unwrap(), heard, long_ago);
+        let mut announced = HashMap::new();
+        let list = [sensor.clone(), waiting.clone(), imported];
+        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, &mut announced);
+        assert_eq!(notices.len(), 1, "{:?}", notices.iter().map(|n| &n.title).collect::<Vec<_>>());
+        assert!(
+            notices[0].title.starts_with("No glucose from Sam Lee since"),
+            "{}",
+            notices[0].title
+        );
+        let body = notices[0].body.as_deref().unwrap_or_default();
+        assert!(body.contains("sensor may have ended"), "{body}");
+        let spell = at("2026-11-13T06:00:00Z").as_second();
+        assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", sensor.id)));
+        let tomorrow = at("2026-11-16T12:00:00Z");
+        assert!(quiet_notices(&list, 24, tomorrow, &TimeZone::UTC, &mut announced).is_empty());
+
+        // Signed in again, and still nothing from the sensor: now it is told.
+        waiting.status.needs_sign_in = false;
+        let notices =
+            quiet_notices(&[waiting.clone()], 24, tomorrow, &TimeZone::UTC, &mut announced);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", waiting.id)));
+    }
+
     /// A phone that went quiet for good -- paired again, Jatayu taken off it --
     /// would otherwise be announced every day for ever: once per quiet spell,
     /// and again only after it sent something and went quiet again.
@@ -407,7 +484,7 @@ mod tests {
     fn a_quiet_phone_is_said_once_a_spell_not_once_a_day() {
         let long_ago = at("2026-10-01T00:00:00Z");
         let mut android =
-            source(Connector::HealthConnect, Some(at("2026-11-13T06:00:00Z")), long_ago);
+            source(Connector::HEALTH_CONNECT, Some(at("2026-11-13T06:00:00Z")), long_ago);
         let mut announced = HashMap::new();
         let on = |when: &str, list: &[HealthSource], announced: &mut HashMap<_, _>| {
             quiet_notices(list, 24, at(when), &TimeZone::UTC, announced).len()
@@ -424,9 +501,9 @@ mod tests {
     fn a_source_never_heard_from_counts_from_when_it_was_set_up() {
         let now = at("2026-11-15T12:00:00Z");
         let mut announced = HashMap::new();
-        let fresh = source(Connector::HealthAutoExport, None, at("2026-11-15T06:00:00Z"));
+        let fresh = source(Connector::HEALTH_AUTO_EXPORT, None, at("2026-11-15T06:00:00Z"));
         assert!(quiet_notices(&[fresh], 24, now, &TimeZone::UTC, &mut announced).is_empty());
-        let old = source(Connector::HealthAutoExport, None, at("2026-11-10T06:00:00Z"));
+        let old = source(Connector::HEALTH_AUTO_EXPORT, None, at("2026-11-10T06:00:00Z"));
         assert_eq!(quiet_notices(&[old], 24, now, &TimeZone::UTC, &mut announced).len(), 1);
     }
 }

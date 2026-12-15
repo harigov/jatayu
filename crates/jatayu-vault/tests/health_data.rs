@@ -68,6 +68,7 @@ fn a_source(vault: &Vault, connector: Connector, name: &str) -> HealthSource {
         paused: false,
         status: SourceStatus::default(),
         token_id: String::new(),
+        fetched: false,
         created_at: now,
         updated_at: now,
     };
@@ -75,7 +76,7 @@ fn a_source(vault: &Vault, connector: Connector, name: &str) -> HealthSource {
 }
 
 fn phone(vault: &Vault) -> HealthSource {
-    a_source(vault, Connector::HealthAutoExport, "Phone")
+    a_source(vault, Connector::HEALTH_AUTO_EXPORT, "Phone")
 }
 
 fn ingest(vault: &Vault, source: &HealthSource, samples: Vec<RawSample>) -> HealthIngestReport {
@@ -125,7 +126,7 @@ fn a_batch_ingested_twice_is_stored_once() {
 fn the_same_reading_from_two_sources_is_stored_once() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let watch = a_source(&vault, Connector::AppleExport, "Export");
+    let watch = a_source(&vault, Connector::APPLE_EXPORT, "Export");
     let phone = phone(&vault);
 
     ingest(&vault, &watch, vec![sample(Metric::HeartRate, at(5, 8), 61.0, "Apple Watch")]);
@@ -441,7 +442,7 @@ fn a_workout_edited_at_its_source_is_updated_by_its_id_not_added_again() {
     assert_eq!((held.len(), held[0].activity), (1, Activity::Walking));
 
     // Another source's workout of the same id is its own.
-    let other = a_source(&vault, Connector::HealthAutoExport, "Strava");
+    let other = a_source(&vault, Connector::HEALTH_AUTO_EXPORT, "Strava");
     let theirs = RawWorkout { start: at(5, 9), end: at(5, 10), ..run("Ride", 300.0) };
     assert_eq!(workouts(&vault, &other, vec![theirs]).workouts_added, 1);
     assert_eq!(listed(&vault).len(), 2);
@@ -1053,7 +1054,7 @@ fn an_instant_given_its_interval_later_spreads_over_the_hours_it_lasted() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     let phone = phone(&vault);
-    let export = a_source(&vault, Connector::AppleExport, "Apple Health export");
+    let export = a_source(&vault, Connector::APPLE_EXPORT, "Apple Health export");
     let start = plus(at(3, 12), 50 * 60);
     ingest(&vault, &phone, vec![sample(Metric::Steps, start, 900.0, "Apple Watch")]);
     let hourly = |vault: &Vault| {
@@ -1091,15 +1092,15 @@ fn refused(vault: &Vault, connector: Connector, name: &str, device: &str) -> Err
 fn a_phone_is_connected_once_and_bound_to_itself() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let first = connect(&vault, Connector::AppleHealth, " iPhone ", "a-phone");
-    assert_eq!(first.connector, Connector::AppleHealth);
+    let first = connect(&vault, Connector::APPLE_HEALTH, " iPhone ", "a-phone");
+    assert_eq!(first.connector, Connector::APPLE_HEALTH);
     assert_eq!(first.name, "iPhone", "trimmed");
     assert_eq!(first.token_id, "a-phone", "bound to the phone that asked");
     assert!(!first.paused);
 
     // Asked again -- the app reinstalled, the switch turned off and on --
     // the same source comes back as it is, under the name it already had.
-    let again = connect(&vault, Connector::AppleHealth, "Another name", "a-phone");
+    let again = connect(&vault, Connector::APPLE_HEALTH, "Another name", "a-phone");
     assert_eq!(again, first);
     assert_eq!(vault.health_sources().unwrap(), vec![first]);
 }
@@ -1108,11 +1109,11 @@ fn a_phone_is_connected_once_and_bound_to_itself() {
 fn two_phones_get_a_source_each_and_one_phone_one_per_connector() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let a = connect(&vault, Connector::HealthConnect, "Pixel", "phone-a");
-    let b = connect(&vault, Connector::HealthConnect, "Pixel", "phone-b");
+    let a = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "phone-a");
+    let b = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "phone-b");
     assert_ne!(a.id, b.id);
     assert_eq!((a.token_id.as_str(), b.token_id.as_str()), ("phone-a", "phone-b"));
-    let other = connect(&vault, Connector::AppleHealth, "iPad", "phone-a");
+    let other = connect(&vault, Connector::APPLE_HEALTH, "iPad", "phone-a");
     assert_ne!(other.id, a.id, "one source per connector");
     assert_eq!(vault.health_sources().unwrap().len(), 3);
 
@@ -1120,7 +1121,7 @@ fn two_phones_get_a_source_each_and_one_phone_one_per_connector() {
     // phone's own connection, and is not handed back for one.
     let hae = phone(&vault);
     vault.set_health_source_token(hae.id, "phone-c").unwrap();
-    let c = connect(&vault, Connector::AppleHealth, "iPhone", "phone-c");
+    let c = connect(&vault, Connector::APPLE_HEALTH, "iPhone", "phone-c");
     assert_ne!(c.id, hae.id);
 }
 
@@ -1128,7 +1129,7 @@ fn two_phones_get_a_source_each_and_one_phone_one_per_connector() {
 fn a_phones_connection_keeps_its_binding_when_renamed_or_paused() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let held = connect(&vault, Connector::HealthConnect, "Pixel", "a-phone");
+    let held = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     let renamed = vault
         .save_health_source(&HealthSource { name: "My Pixel".into(), paused: true, ..held.clone() })
         .unwrap();
@@ -1139,7 +1140,7 @@ fn a_phones_connection_keeps_its_binding_when_renamed_or_paused() {
 
     // Asked again -- Health turned on again on the phone -- it is the same
     // source under the person's name, and the phone means to send: resumed.
-    let again = connect(&vault, Connector::HealthConnect, "Pixel", "a-phone");
+    let again = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     assert_eq!(again.id, held.id);
     assert_eq!(again.name, "My Pixel", "found as it is, the person's name kept");
     assert!(!again.paused, "resumed");
@@ -1157,13 +1158,13 @@ fn a_phones_connection_keeps_its_binding_when_renamed_or_paused() {
 fn only_a_phones_own_connector_is_connected_from_a_phone() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    for connector in [Connector::AppleExport, Connector::HealthAutoExport, Connector::Manual] {
-        let e = refused(&vault, connector, "Phone", "a-phone");
+    for connector in [Connector::APPLE_EXPORT, Connector::HEALTH_AUTO_EXPORT, Connector::MANUAL] {
+        let e = refused(&vault, connector.clone(), "Phone", "a-phone");
         assert!(matches!(e, Error::Invalid(_)), "{connector:?}: {e}");
     }
-    let e = refused(&vault, Connector::AppleHealth, "iPhone", "  ");
+    let e = refused(&vault, Connector::APPLE_HEALTH, "iPhone", "  ");
     assert!(matches!(e, Error::Invalid(_)), "no device: {e}");
-    let e = refused(&vault, Connector::AppleHealth, "  ", "a-phone");
+    let e = refused(&vault, Connector::APPLE_HEALTH, "  ", "a-phone");
     assert!(matches!(e, Error::Invalid(_)), "no name: {e}");
     assert!(vault.health_sources().unwrap().is_empty(), "nothing made along the way");
 }
@@ -1256,8 +1257,8 @@ fn from_the_phone() -> native::PhoneHealthBatch {
 fn a_reading_from_healthkit_and_the_same_in_an_export_are_stored_once() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let export = a_source(&vault, Connector::AppleExport, "Apple Health export");
-    let iphone = connect(&vault, Connector::AppleHealth, "iPhone", "a-phone");
+    let export = a_source(&vault, Connector::APPLE_EXPORT, "Apple Health export");
+    let iphone = connect(&vault, Connector::APPLE_HEALTH, "iPhone", "a-phone");
 
     let mut imported = HealthIngestReport::default();
     for batch in from_export(EXPORT) {
@@ -1340,7 +1341,7 @@ fn steps_on_5th(vault: &Vault) -> Vec<f64> {
 fn a_reading_taken_back_goes_without_a_tombstone_and_may_be_sent_again() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let pixel = connect(&vault, Connector::HealthConnect, "Pixel", "a-phone");
+    let pixel = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     let hour = |h: i8, value: f64| record("Steps", at(5, h), 3600, value, "count");
     let first = from_android(vec![hour(14, 800.0), hour(15, 300.0)], Vec::new());
     assert_eq!(vault.ingest_health(pixel.id, first, None).unwrap().samples_added, 2);
@@ -1377,7 +1378,7 @@ fn a_reading_taken_back_goes_without_a_tombstone_and_may_be_sent_again() {
 fn a_day_left_with_nothing_once_a_reading_is_taken_back_goes() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let pixel = connect(&vault, Connector::HealthConnect, "Pixel", "a-phone");
+    let pixel = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     let weighed = record("Weight", at(7, 8), 0, 80.4, "kg");
     vault.ingest_health(pixel.id, from_android(vec![weighed.clone()], Vec::new()), None).unwrap();
     assert_eq!(vault.health_extents().unwrap().len(), 1);
@@ -1400,7 +1401,7 @@ fn a_day_left_with_nothing_once_a_reading_is_taken_back_goes() {
 fn the_days_basal_rate_measured_again_replaces_the_first() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let pixel = connect(&vault, Connector::HealthConnect, "Pixel", "a-phone");
+    let pixel = connect(&vault, Connector::HEALTH_CONNECT, "Pixel", "a-phone");
     let rate = |value: f64| record("BasalMetabolicRate", at(5, 0), 86_400, value, "kcal");
     let resting = |vault: &Vault| {
         vault.health_daily(Metric::BasalEnergy, Stat::Sum, day(5), day(5), "UTC").unwrap()
@@ -1415,4 +1416,171 @@ fn the_days_basal_rate_measured_again_replaces_the_first() {
     assert!((day_total - 1650.0).abs() < 1e-6, "the second reading, not 3,250: {day_total}");
     let held = vault.health_samples(Metric::BasalEnergy, at(5, 0), at(6, 0)).unwrap();
     assert_eq!(values(&held), [1650.0]);
+}
+
+// ---- a fetched source's sealed state ---------------------------------------
+
+fn libre() -> Connector {
+    Connector::new("libre").unwrap()
+}
+
+/// What a connector might keep: Libre's sign-in, say. Opaque to the vault.
+fn state(password: &str) -> serde_json::Value {
+    serde_json::json!({
+        "email": "sam@example.com",
+        "password": password,
+        "region": "eu",
+        "token": "a-session",
+    })
+}
+
+#[test]
+fn a_fetched_source_is_made_with_its_state_sealed_beside_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let source = vault.create_fetched_source(&libre(), "Sam's sensor", &state("pw 1")).unwrap();
+    assert_eq!(source.connector, libre());
+    assert!(source.fetched && source.arrives_unasked());
+    assert_eq!(vault.health_source(source.id).unwrap().name, "Sam's sensor");
+
+    assert_eq!(vault.connector_state(source.id).unwrap(), state("pw 1"), "kept exactly");
+
+    // Nothing the interface reads carries any of it.
+    let listed = serde_json::to_string(&vault.health_sources().unwrap()).unwrap();
+    assert!(!listed.contains("pw 1") && !listed.contains("sam@example.com"));
+
+    // Refused when larger than any real one, and stored nothing.
+    let huge = serde_json::json!({ "blob": "x".repeat(jatayu_core::health::MAX_CONNECTOR_STATE) });
+    assert!(matches!(vault.create_fetched_source(&libre(), "Nope", &huge), Err(Error::Invalid(_))));
+    assert_eq!(vault.health_sources().unwrap().len(), 1);
+}
+
+#[test]
+fn a_source_is_only_fetched_when_made_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let now = Timestamp::now();
+    // A caller cannot make itself a fetched source: the flag is not taken.
+    let claimed = HealthSource {
+        id: HealthSourceId::new(),
+        connector: libre(),
+        name: "Libre".into(),
+        paused: false,
+        status: SourceStatus::default(),
+        token_id: String::new(),
+        fetched: true,
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = vault.save_health_source(&claimed).unwrap();
+    assert!(!saved.fetched && !saved.arrives_unasked());
+    assert!(matches!(
+        vault.set_connector_state(saved.id, &state("x"), true),
+        Err(Error::Invalid(_))
+    ));
+
+    // A made one may still be renamed and paused the ordinary way, and stays
+    // fetched.
+    let made = vault.create_fetched_source(&libre(), "Libre", &state("pw")).unwrap();
+    let renamed = vault
+        .save_health_source(&HealthSource {
+            name: "Mine".into(),
+            paused: true,
+            fetched: false,
+            ..made
+        })
+        .unwrap();
+    assert_eq!((renamed.name.as_str(), renamed.paused, renamed.fetched), ("Mine", true, true));
+}
+
+#[test]
+fn signing_in_again_replaces_the_state_and_clears_the_problem() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let source = vault.create_fetched_source(&libre(), "Libre", &state("old")).unwrap();
+    vault.note_health_source_problem(source.id, "refused", true).unwrap();
+    let held = vault.health_source(source.id).unwrap();
+    assert!(held.status.needs_sign_in);
+    assert_eq!(held.status.last_error, "refused");
+
+    // A session renewed by the fetcher leaves the problem as it is.
+    vault.set_connector_state(source.id, &state("old"), false).unwrap();
+    assert!(vault.health_source(source.id).unwrap().status.needs_sign_in);
+
+    vault.set_connector_state(source.id, &state("new"), true).unwrap();
+    assert_eq!(vault.connector_state(source.id).unwrap(), state("new"));
+    let held = vault.health_source(source.id).unwrap();
+    assert!(!held.status.needs_sign_in);
+    assert!(held.status.last_error.is_empty());
+
+    // Only a fetched source takes one.
+    let other = phone(&vault);
+    assert!(matches!(
+        vault.set_connector_state(other.id, &state("x"), true),
+        Err(Error::Invalid(_))
+    ));
+    assert!(vault.connector_state(other.id).is_err());
+}
+
+#[test]
+fn readings_arriving_clear_a_fetched_source_s_problem() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let source = vault.create_fetched_source(&libre(), "Libre", &state("pw")).unwrap();
+    vault.note_health_source_problem(source.id, "LibreLinkUp is down", false).unwrap();
+    assert_eq!(vault.health_source(source.id).unwrap().status.last_error, "LibreLinkUp is down");
+    ingest(
+        &vault,
+        &source,
+        vec![sample(Metric::BloodGlucose, at(10, 8), 104.0, "FreeStyle Libre")],
+    );
+    let held = vault.health_source(source.id).unwrap();
+    assert!(held.status.last_error.is_empty() && !held.status.needs_sign_in);
+    assert_eq!(held.status.devices, vec!["FreeStyle Libre".to_string()]);
+}
+
+/// A fetched source answers every few minutes whether or not its device has
+/// anything new, so Today counts its silence from its newest reading, not
+/// from the last fetch: a sensor that ended is listed as quiet although the
+/// service answered a moment ago. A phone that sent the same old reading
+/// just now was heard just now.
+#[test]
+fn a_fetched_source_with_nothing_new_is_quiet_on_today() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    assert!(HealthSettings::default().stale_hours > 0);
+    let sensor = vault.create_fetched_source(&libre(), "Sam", &state("pw")).unwrap();
+    let old = vec![sample(Metric::BloodGlucose, at(10, 8), 104.0, "FreeStyle Libre")];
+    ingest(&vault, &sensor, old.clone());
+    let phone = phone(&vault);
+    ingest(&vault, &phone, old);
+
+    let held = vault.health_source(sensor.id).unwrap();
+    assert!(held.status.last_received_at.is_some_and(|t| t > at(10, 8)), "fetched just now");
+    assert_eq!(held.heard_at(), Some(at(10, 8)));
+    let stale: Vec<_> = vault
+        .health_today(day(10), "UTC")
+        .unwrap()
+        .stale_sources
+        .into_iter()
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(stale, vec![sensor.id]);
+}
+
+#[test]
+fn deleting_a_fetched_source_forgets_its_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let source = vault.create_fetched_source(&libre(), "Libre", &state("pw")).unwrap();
+    ingest(
+        &vault,
+        &source,
+        vec![sample(Metric::BloodGlucose, at(10, 8), 104.0, "FreeStyle Libre")],
+    );
+    vault.delete_health_source(source.id).unwrap();
+    assert!(matches!(vault.connector_state(source.id), Err(Error::Invalid(_))));
+    // What it brought stays.
+    let glucose = vault.health_glucose(day(10), day(10), "UTC").unwrap();
+    assert_eq!(glucose.readings, 1);
 }

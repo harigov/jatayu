@@ -135,11 +135,12 @@ impl Sharing {
             .unwrap()
             .save_health_source(&HealthSource {
                 id,
-                connector: Connector::HealthAutoExport,
+                connector: Connector::HEALTH_AUTO_EXPORT,
                 name: "Sam's iPhone".into(),
                 paused,
                 status: Default::default(),
                 token_id: String::new(),
+                fetched: false,
                 created_at: now,
                 updated_at: now,
             })
