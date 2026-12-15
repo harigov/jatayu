@@ -63,6 +63,7 @@ use futures_util::future::BoxFuture;
 use jatayu_core::FileId;
 use jatayu_server::desk::DeskCall;
 use jatayu_service::Service;
+use jatayu_service::desk::screen::{Act, Area, Sight, Start};
 use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
     VolumeChange,
@@ -84,13 +85,16 @@ pub struct AppDesk {
     /// app is restarted, which is the price of a turn never waiting to find
     /// out.
     abilities: Abilities,
+    screen: crate::screen::Screen,
 }
 
 impl AppDesk {
     pub fn new(app: AppHandle) -> Self {
-        let abilities = platform::abilities();
+        let (see, act) = crate::screen::Screen::abilities();
+        let abilities = Abilities { see, act, ..platform::abilities() };
         tracing::debug!(?abilities, "what the assistant can do at this desk");
-        Self { app, abilities }
+        let screen = crate::screen::Screen::new(app.clone());
+        Self { app, abilities, screen }
     }
 }
 
@@ -192,6 +196,20 @@ impl Desk for AppDesk {
             })
         }
         .boxed()
+    }
+
+    fn see(&self, area: Option<Area>) -> BoxFuture<'static, Result<Sight, String>> {
+        let screen = self.screen.clone();
+        async move { screen.see(area).await }.boxed()
+    }
+
+    fn act(&self, acts: Vec<Act>, start: Start) -> BoxFuture<'static, Result<(), String>> {
+        let screen = self.screen.clone();
+        async move { screen.act(acts, start).await }.boxed()
+    }
+
+    fn stop_acting(&self) {
+        self.screen.stop();
     }
 
     fn ring(&self, timer: Timer) {

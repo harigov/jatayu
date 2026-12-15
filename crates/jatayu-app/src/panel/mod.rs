@@ -1444,6 +1444,11 @@ pub fn on_action(app: &AppHandle, id: &str, action: &str, copied: bool, text: Op
         tracing::debug!(id, action, "a press on a card that is no longer up");
         return;
     };
+    // The assistant's own click is not the person's yes.
+    if matches!(action, "allow" | "always") && crate::screen::acting() {
+        tracing::warn!(id, action, "an answer while the assistant was using the mouse was ignored");
+        return;
+    }
     match owner {
         Owner::Meeting => crate::offers::on_panel_action(app, id, action),
         Owner::VoiceTyping => crate::voicetyping::on_panel_action(app, action, copied),

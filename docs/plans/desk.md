@@ -86,6 +86,6 @@ told to turn it down.
 ## Not yet
 
 A typed launcher window of its own (`hotkey.rs`), window management, the
-window in front as context, screenshots, script commands, and a local fast
+window in front as context, script commands, and a local fast
 path that answers "pause" without the model. Timers do not survive the app
 quitting.

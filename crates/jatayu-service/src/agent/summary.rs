@@ -18,6 +18,9 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
     if crate::connections::tools::is_tool(tool) {
         return crate::connections::tools::summarise(tool, result);
     }
+    if crate::desk::screen_tools::is_tool(tool) {
+        return crate::desk::screen_tools::summarise(result);
+    }
     if crate::images::tools::is_tool(tool) {
         return crate::images::tools::summarise(result);
     }

@@ -99,6 +99,7 @@ pub mod scheduler;
 pub(crate) mod scratch;
 pub mod service;
 pub mod shellview;
+pub mod sights;
 pub mod signin;
 pub mod speech;
 pub mod supervisor;

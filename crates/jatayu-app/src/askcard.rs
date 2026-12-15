@@ -612,6 +612,7 @@ pub(crate) fn confirm_title(kind: &str) -> &'static str {
         "keep" => "Keep this?",
         "click" => "Click this?",
         "relay" => "Pass this on?",
+        "control" => "Use your mouse and keyboard?",
         _ => "Allow this?",
     }
 }
@@ -627,6 +628,7 @@ fn quote_label(kind: &str) -> Option<&'static str> {
         "copy" => Some("To copy"),
         "keep" => Some("To keep"),
         "relay" => Some("To pass on"),
+        "control" => Some("To do"),
         _ => None,
     }
 }

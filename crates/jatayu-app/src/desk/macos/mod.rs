@@ -68,6 +68,7 @@ pub(super) fn abilities() -> Abilities {
         // Either the login window's call or `pmset`, which ships with the system.
         lock: true,
         copy: true,
+        ..Abilities::default()
     }
 }
 

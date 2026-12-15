@@ -790,7 +790,18 @@ pub(super) fn build(
             typist: meta.typist_here().cloned(),
             zone: zone.clone(),
         }));
-        crate::desk::tools::guidance(&desk.abilities())
+        // The screen, and the hand on it, each behind a switch of its own.
+        let mut can = desk.abilities();
+        can.see &= settings.see_screen;
+        can.act &= can.see && settings.use_computer;
+        let screen = crate::desk::screen_tools::Here {
+            desk: desk.clone(),
+            service: meta.service.clone(),
+            conversation: meta.conversation,
+            turn: meta.turn_id.clone(),
+        };
+        offered.extend(crate::desk::screen_tools::tools(&screen, &can));
+        crate::desk::tools::guidance(&can)
     });
     // Reading something out in full, only where something reads aloud: a
     // spoken turn, whose session reads it after the reply.

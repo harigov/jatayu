@@ -4997,6 +4997,17 @@ export interface AgentSettings {
    */
   desktop?: boolean
   /**
+   * Whether the assistant may take a picture of this computer's screen and
+   * send it to the model when asked about what is on it. The picture is not
+   * kept. Only while `desktop` is on. Absent is on.
+   */
+  seeScreen?: boolean
+  /**
+   * Whether the assistant may use the mouse and keyboard in the person's
+   * apps. Only while `desktop` and `seeScreen` are on. Absent is on.
+   */
+  useComputer?: boolean
+  /**
    * Websites somebody added to search by name, besides the built-in ones
    * (Google, Amazon, YouTube...). One with a built-in site's name replaces
    * it. Absent is none.
@@ -5810,7 +5821,10 @@ export interface ProposalPolicy {
  * text. `'copy'` is the assistant about to put text on the clipboard of the
  * computer the person is at, after a stranger's words were read this turn --
  * what is copied is pasted next, into a terminal as easily as a mail; the
- * subject is the whole text. `'relay'` is the person's words, read back
+ * subject is the whole text. `'control'` is the assistant about to use the
+ * mouse and keyboard in an application: the subject's first line says what it
+ * wants ("Use the mouse and keyboard in Slack", "Click “Send” in Slack"), and
+ * the lines after it give the goal and the steps. `'relay'` is the person's words, read back
  * before they go to a helper (a coding agent) Jatayu follows, when it was not
  * sure they were theirs, heard right or making sense: the subject's first line
  * is `To <helper>: "<words>"`, and a second line, when there is one, says why.
@@ -5831,6 +5845,7 @@ export const CONFIRM_KINDS = [
   'keep',
   'desktop',
   'copy',
+  'control',
   'relay',
 ] as const
 export type ConfirmKind = (typeof CONFIRM_KINDS)[number]

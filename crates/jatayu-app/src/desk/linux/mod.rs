@@ -66,6 +66,7 @@ pub(super) fn abilities() -> Abilities {
         settings: settings::available(),
         lock: bus,
         copy: true,
+        ..Abilities::default()
     }
 }
 

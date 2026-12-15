@@ -872,6 +872,20 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         text: running ? 'Locking the screen' : done ? 'Locked the screen' : 'Lock the screen',
         detail: null,
       }
+    case 'look_at_screen':
+      return {
+        text: running
+          ? 'Looking at your screen'
+          : done
+            ? 'Looked at your screen'
+            : 'Look at your screen',
+        detail: null,
+      }
+    case 'use_computer':
+      return {
+        text: running ? 'Using your computer' : done ? 'Used your computer' : 'Use your computer',
+        detail: arg(args, 'goal'),
+      }
     case 'copy_to_clipboard':
       return {
         text: running ? 'Copying' : done ? 'Copied' : 'Copy',

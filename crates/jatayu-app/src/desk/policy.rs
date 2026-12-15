@@ -57,6 +57,9 @@ impl DeskPolicy<'_> {
             DeskCall::TypeText { .. }
             | DeskCall::SelectedText
             | DeskCall::OpenFile { .. }
+            | DeskCall::See { .. }
+            | DeskCall::Act { .. }
+            | DeskCall::StopActing
             | DeskCall::ShowSection { .. }
             | DeskCall::Apps
             | DeskCall::Media { .. }

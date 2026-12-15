@@ -65,6 +65,7 @@
       card.confirmKind === 'keep' ||
       card.confirmKind === 'desktop' ||
       card.confirmKind === 'copy' ||
+      card.confirmKind === 'control' ||
       card.confirmKind === 'relay',
   )
 
@@ -125,6 +126,11 @@
       ask: 'Somebody else’s words were read in this conversation. This goes on the clipboard, to be pasted wherever you paste next — check it is what you want there.',
       yes: 'Copy',
       icon: 'copy',
+    },
+    control: {
+      ask: 'It will move the mouse and type for you. Touch the mouse or press a key to stop it.',
+      yes: 'Allow',
+      icon: 'monitor',
     },
     relay: {
       ask: 'These are the words I would pass on — check they are what you meant.',

@@ -4377,6 +4377,8 @@ let agentSettings: AgentSettings = {
   reminders: { yours: 'desktop', assistants: 'chat' },
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
   desktop: true,
+  seeScreen: true,
+  useComputer: true,
   companion: {},
   // Reaching out is off until said, as in the service: practice only.
   reachOut: false,

@@ -31,6 +31,8 @@ impl FakeDesk {
                 settings: DeskSetting::ALL.to_vec(),
                 lock: true,
                 copy: true,
+                see: true,
+                act: true,
             },
             ..Self::default()
         }

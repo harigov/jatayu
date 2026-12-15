@@ -246,7 +246,10 @@ impl CacheMarks {
     fn marked<T: Into<Bytes>>(&self, req: Request<T>) -> Request<Bytes> {
         let (mut parts, body) = req.into_parts();
         let body: Bytes = body.into();
-        if !(self.on || self.anthropic) || !parts.uri.path().ends_with("/chat/completions") {
+        let pictured = crate::sights::may_mark(&body);
+        if !(self.on || self.anthropic || pictured)
+            || !parts.uri.path().ends_with("/chat/completions")
+        {
             return Request::from_parts(parts, body);
         }
         let Ok(mut json) = serde_json::from_slice::<Value>(&body) else {
@@ -258,6 +261,10 @@ impl CacheMarks {
         }
         if self.on {
             changed |= mark_cache_breakpoints(&mut json);
+        }
+        // After the marks, which go by where the turn's own message is.
+        if pictured {
+            changed |= crate::sights::show(&mut json);
         }
         if !changed {
             return Request::from_parts(parts, body);

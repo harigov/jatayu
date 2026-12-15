@@ -147,8 +147,12 @@ pub fn guidance(can: &Abilities) -> String {
          computer for up to a day while the app is open; for anything further off or that must \
          not be missed, set a reminder on a task instead. Do these at once when asked, without \
          asking first, and say what you did in a few words: \"Paused.\", \"Ten-minute timer \
-         set.\", \"Opened Amazon.\" Anything else on this computer you have no tool for: say so.",
+         set.\", \"Opened Amazon.\"",
     );
+    said.push_str(&super::screen_tools::guidance(can));
+    if !can.act {
+        said.push_str(" Anything else on this computer you have no tool for: say so.");
+    }
     said
 }
 
@@ -907,6 +911,8 @@ mod tests {
             settings: DeskSetting::ALL.to_vec(),
             lock: true,
             copy: true,
+            see: true,
+            act: true,
         };
         let elsewhere =
             Abilities { files: true, sections: true, copy: true, ..Abilities::default() };
@@ -922,6 +928,8 @@ mod tests {
                 (SET_TIMER, true),
                 (LIST_TIMERS, true),
                 (CANCEL_TIMER, true),
+                (crate::desk::screen_tools::LOOK, can.see),
+                (crate::desk::screen_tools::USE, can.act),
             ];
             for (tool, offered) in offered {
                 assert_eq!(said.contains(tool), offered, "{tool} for {can:?}: {said}");

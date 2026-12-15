@@ -45,6 +45,7 @@ use jatayu_service::agent::proactive::{DeskNow, Presence};
 use jatayu_service::agent::{ConfirmAnswer, Typist};
 use jatayu_service::asking::{DeskAsk, DeskAsker, DeskQuestion};
 use jatayu_service::desk::hub::DeskLink;
+use jatayu_service::desk::screen::{Act, Area, Sight, Start};
 use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
     VolumeChange,
@@ -79,6 +80,12 @@ const OPENING: Duration = Duration::from_secs(15);
 const QUICK: Duration = Duration::from_secs(10);
 const TYPING: Duration = Duration::from_secs(8);
 const SELECTION: Duration = Duration::from_secs(5);
+
+/// Seeing the screen and using the mouse and keyboard may each begin with the
+/// desktop's own question to the person, which is theirs to take their time
+/// over; typing a long text is seconds of key presses besides.
+const SEEING: Duration = Duration::from_secs(60);
+const ACTING: Duration = Duration::from_secs(120);
 
 // ---- the wire ------------------------------------------------------------
 
@@ -240,6 +247,16 @@ pub enum DeskCall {
     LockScreen,
     /// Answers `null`.
     Copy { text: String },
+    /// Answers `Sight`.
+    See {
+        #[serde(default)]
+        area: Option<Area>,
+    },
+    /// Answers `null`.
+    Act { acts: Vec<Act>, start: Start },
+    /// Stop the [`DeskCall::Act`] under way. Answers `null`, which nobody
+    /// waits for.
+    StopActing,
     /// Answers `null`.
     TypeText { text: String },
     /// Answers `string`.
@@ -473,6 +490,20 @@ impl Desk for RemoteDesk {
 
     fn copy(&self, text: String) -> BoxFuture<'static, Result<(), String>> {
         self.done(DeskCall::Copy { text }, OPENING)
+    }
+
+    fn see(&self, area: Option<Area>) -> BoxFuture<'static, Result<Sight, String>> {
+        self.value(DeskCall::See { area }, SEEING)
+    }
+
+    fn act(&self, acts: Vec<Act>, start: Start) -> BoxFuture<'static, Result<(), String>> {
+        self.done(DeskCall::Act { acts, start }, ACTING)
+    }
+
+    fn stop_acting(&self) {
+        // Its answer finds nobody waiting, and is dropped.
+        let id = self.0.next_id.fetch_add(1, Ordering::Relaxed);
+        self.0.send(&DeskServer::Request { id, call: DeskCall::StopActing });
     }
 
     fn ring(&self, timer: Timer) {

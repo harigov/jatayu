@@ -327,6 +327,7 @@ pub(super) fn names_strangers_words(name: &str) -> bool {
         )
         || crate::browser::is_tool(name)
         || crate::connections::tools::is_tool(name)
+        || crate::desk::screen_tools::is_tool(name)
         || notices_hear_strangers(name)
 }
 

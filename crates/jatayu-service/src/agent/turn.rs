@@ -1480,7 +1480,18 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             let quota = jatayu_core::usage::is_quota_text(&e.message);
             e.message = crate::llm::refused_effort(&e.message, model)
                 .or_else(|| {
-                    sees_pictures.then(|| crate::llm::refused_pictures(&e.message, model)).flatten()
+                    // Its own look at the screen is a picture as much as one
+                    // they sent.
+                    let looked = || {
+                        ledger
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .any(|r| crate::desk::screen_tools::is_tool(&r.call.name))
+                    };
+                    (sees_pictures || looked())
+                        .then(|| crate::llm::refused_pictures(&e.message, model))
+                        .flatten()
                 })
                 .unwrap_or_else(|| crate::llm::friendly(&e.message));
             if quota {

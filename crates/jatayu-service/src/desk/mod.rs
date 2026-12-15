@@ -38,11 +38,14 @@
 //! rules as the assistant reading a page itself: an address the model put
 //! together after a stranger's words came into the turn is shown first. And
 //! text put on the clipboard after a stranger's words is shown before it is,
-//! as text typed for them is. See `ConfirmGate::open_question`,
+//! as text typed for them is. The mouse and keyboard are a third, with rules
+//! of their own: see [`screen_tools`]. See `ConfirmGate::open_question`,
 //! `ConfirmGate::search_question` and the `copy` question in
 //! [`crate::agent`].
 
 pub mod hub;
+pub mod screen;
+pub mod screen_tools;
 #[cfg(test)]
 pub(crate) mod testing;
 pub mod timers;
@@ -108,6 +111,30 @@ pub trait Desk: Send + Sync + 'static {
     /// Put `text` on the clipboard, to be pasted wherever the person likes.
     fn copy(&self, text: String) -> BoxFuture<'static, Result<(), String>>;
 
+    /// Take a picture of what is on the screen -- or of `area` of it, at its
+    /// own sharpness -- and say what is in front.
+    fn see(
+        &self,
+        _area: Option<screen::Area>,
+    ) -> BoxFuture<'static, Result<screen::Sight, String>> {
+        Box::pin(async { Err("This computer's screen can't be seen.".to_string()) })
+    }
+
+    /// Do `acts` with the mouse and keyboard, in order, stopping at the first
+    /// that cannot be done, when the person touches either themselves, or
+    /// when another application is in front than `start` says.
+    fn act(
+        &self,
+        _acts: Vec<screen::Act>,
+        _start: screen::Start,
+    ) -> BoxFuture<'static, Result<(), String>> {
+        Box::pin(async { Err("This computer's mouse and keyboard can't be used.".to_string()) })
+    }
+
+    /// Stop whatever [`Desk::act`] is in the middle of: the turn it was for
+    /// has been stopped.
+    fn stop_acting(&self) {}
+
     /// A timer has run out: tell the person, so they notice -- a
     /// notification that stays until it is dismissed, with a sound. Returns at
     /// once; nothing is waiting on it.
@@ -117,7 +144,7 @@ pub trait Desk: Send + Sync + 'static {
 /// What a [`Desk`] can do here. Opening a link and ringing a timer every
 /// desk can; the rest depend on the desktop.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct Abilities {
     /// [`Desk::apps`] and [`Desk::launch`].
     pub apps: bool,
@@ -135,6 +162,10 @@ pub struct Abilities {
     pub lock: bool,
     /// [`Desk::copy`].
     pub copy: bool,
+    /// [`Desk::see`].
+    pub see: bool,
+    /// [`Desk::act`].
+    pub act: bool,
 }
 
 /// Jatayu's own apps, as [`Desk::show_section`] names them -- the

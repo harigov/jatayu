@@ -339,13 +339,19 @@ fn text_asks(text: &str, wanted: &[&str], who: WhoAsked) -> bool {
 /// request may change ([`CHANGED_BY_VOICE`]) when what goes has a short name;
 /// and a `relay` -- the person's words read back before they go to a helper
 /// -- when the message is one line of at most [`MAX_RELAYED_CHARS`] (see
-/// [`relayed`]). Every other kind keeps waiting for the card.
+/// [`relayed`]); and a `control` -- the mouse and keyboard -- when its whole
+/// question is one line
+/// (`crate::desk::screen_tools::spoken_question`). Every other kind keeps waiting for the card.
 pub fn may_answer_aloud(kind: &str, tool: &str, subject: &str) -> bool {
     match kind {
         "search" => search_words(subject).is_some(),
         "fetch" => spoken_address(subject).is_some(),
         "destructive" => CHANGED_BY_VOICE.contains(&tool) && what_goes(subject).is_some(),
         "relay" => crate::notices::tools::relays(tool) && relayed(subject).is_some(),
+        "control" => {
+            tool == crate::desk::screen_tools::USE
+                && crate::desk::screen_tools::spoken_question(subject).is_some()
+        }
         _ => false,
     }
 }
@@ -497,6 +503,8 @@ pub fn question(kind: &str, subject: &str) -> String {
             Some((helper, words)) => format!("Should I send that to {helper}: {words}?"),
             None => "Should I send that on?".to_string(),
         },
+        "control" => crate::desk::screen_tools::spoken_question(subject)
+            .unwrap_or_else(|| "Should I go ahead?".to_string()),
         _ => "Should I go ahead?".to_string(),
     }
 }

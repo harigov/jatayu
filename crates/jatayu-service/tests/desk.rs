@@ -5,8 +5,9 @@
 use futures::future::BoxFuture;
 use jatayu_core::ConversationId;
 use jatayu_service::Service;
-use jatayu_service::agent::Sink;
+use jatayu_service::agent::{AgentEvent, ConfirmAnswer, Sink};
 use jatayu_service::ctx::{Caller, Ctx};
+use jatayu_service::desk::screen::{Act, Area, Sight, Start};
 use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
     VolumeChange,
@@ -35,7 +36,7 @@ impl Notebook {
 
 impl Desk for Notebook {
     fn abilities(&self) -> Abilities {
-        Abilities { media: true, ..Abilities::default() }
+        Abilities { media: true, see: true, act: true, ..Abilities::default() }
     }
     fn open_url(&self, url: String) -> BoxFuture<'static, Result<(), String>> {
         self.note(format!("open_url {url}"), ())
@@ -70,6 +71,20 @@ impl Desk for Notebook {
     }
     fn copy(&self, text: String) -> BoxFuture<'static, Result<(), String>> {
         self.note(format!("copy {text}"), ())
+    }
+    fn see(&self, area: Option<Area>) -> BoxFuture<'static, Result<Sight, String>> {
+        let sight = Sight {
+            jpeg: "U0NSRUVO".into(),
+            width: 1000,
+            height: 500,
+            app: Some("Slack".into()),
+            title: Some("general".into()),
+            controls: Vec::new(),
+        };
+        self.note(format!("see {area:?}"), sight)
+    }
+    fn act(&self, acts: Vec<Act>, start: Start) -> BoxFuture<'static, Result<(), String>> {
+        self.note(format!("act {acts:?} {:?} {}", start.within, start.answered), ())
     }
     fn ring(&self, timer: Timer) {
         self.0.lock().unwrap().push(format!("ring {}", timer.id));
@@ -266,7 +281,8 @@ async fn typed(svc: &Arc<Service>, ctx: Ctx, prompt: &str) {
     svc.send_message(ctx, args, quiet()).await.unwrap();
 }
 
-const DESK_TOOLS: [&str; 3] = ["search_site", "set_timer", "control_media"];
+const DESK_TOOLS: [&str; 5] =
+    ["search_site", "set_timer", "control_media", "look_at_screen", "use_computer"];
 
 #[tokio::test]
 async fn search_amazon_typed_in_the_window_opens_its_results_in_the_browser() {
@@ -354,4 +370,109 @@ async fn with_the_switch_off_or_no_desk_nothing_is_offered() {
         let tools = offered(request);
         assert!(!tools.iter().any(|t| DESK_TOOLS.contains(&t.as_str())), "{tools:?}");
     }
+}
+
+/// Typed in the window, with every question answered `yes` -- and what each
+/// asked, as `(kind, subject)`.
+async fn answering(svc: &Arc<Service>, prompt: &str, yes: bool) -> Vec<(String, String)> {
+    let asked: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+    let channel: Sink = {
+        let (pending, asked) = (svc.pending(), asked.clone());
+        let answer = if yes { ConfirmAnswer::Confirm } else { ConfirmAnswer::Decline };
+        Arc::new(move |event| {
+            if let AgentEvent::ConfirmationRequired { call_id, kind, subject, .. } = event {
+                asked.lock().unwrap().push((kind, subject));
+                assert!(pending.answer(&call_id, answer), "nobody was waiting on the question");
+            }
+        })
+    };
+    let args = serde_json::json!({ "conversationId": ConversationId::new(), "prompt": prompt });
+    svc.send_message(Ctx::local(), args, channel).await.unwrap();
+    Arc::try_unwrap(asked).map_or_else(|a| a.lock().unwrap().clone(), |a| a.into_inner().unwrap())
+}
+
+fn click(target: &str) -> serde_json::Value {
+    serde_json::json!({
+        "goal": "open the thread",
+        "steps": [{ "do": "click", "x": 500, "y": 250, "target": target }],
+    })
+}
+
+#[tokio::test]
+async fn what_they_are_looking_at_is_shown_to_the_model_as_a_picture() {
+    let model = fake_model(Script::calling(&[("look_at_screen", serde_json::json!({}))])).await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    let desk = Arc::new(Notebook::default());
+    svc.set_desk(desk.clone());
+
+    assert!(answering(&svc, "What do you think of this design?", false).await.is_empty());
+
+    assert_eq!(desk.asked(), ["see None"]);
+    let requests = model.requests.lock().unwrap();
+    assert!(!requests[0].to_string().contains("image_url"), "nothing is sent until it looks");
+    let messages = requests[1]["messages"].as_array().unwrap();
+    let last = messages.last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert_eq!(last["content"][1]["image_url"]["url"], "data:image/jpeg;base64,U0NSRUVO");
+    assert_eq!(messages[messages.len() - 2]["role"], "tool", "right after the tool's answer");
+}
+
+#[tokio::test]
+async fn an_application_is_asked_about_once_and_sending_every_time() {
+    let model = fake_model(Script::calling(&[
+        ("use_computer", click("the general channel")),
+        ("look_at_screen", serde_json::json!({})),
+        ("use_computer", click("the general channel")),
+        ("use_computer", click("the thread")),
+        ("use_computer", click("Send")),
+    ]))
+    .await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    let desk = Arc::new(Notebook::default());
+    svc.set_desk(desk.clone());
+
+    let asked = answering(&svc, "Open the general channel and send it", true).await;
+
+    let firsts: Vec<&str> =
+        asked.iter().map(|(_, subject)| subject.lines().next().unwrap()).collect();
+    assert_eq!(
+        firsts,
+        ["Use the mouse and keyboard in Slack", "Click \u{201c}Send\u{201d} in Slack"]
+    );
+    assert!(asked.iter().all(|(kind, _)| kind == "control"), "{asked:?}");
+    let acts: Vec<String> =
+        desk.asked().into_iter().filter(|what| what.starts_with("act")).collect();
+    assert_eq!(acts.len(), 3, "the one before the look was refused: {acts:?}");
+    assert!(acts.iter().all(|a| a.contains("App { name: Some(\"Slack\") }")), "{acts:?}");
+    assert!(acts[0].contains("x: 0.5, y: 0.5") && acts[0].ends_with("true"), "{acts:?}");
+    assert!(acts[1].ends_with("false"), "nobody was asked before this one: {acts:?}");
+    assert!(acts[2].ends_with("true"), "{acts:?}");
+}
+
+#[tokio::test]
+async fn a_no_leaves_the_mouse_alone_and_scrolling_asks_nothing() {
+    let model = fake_model(Script::calling(&[
+        ("look_at_screen", serde_json::json!({})),
+        ("use_computer", click("the general channel")),
+        (
+            "use_computer",
+            serde_json::json!({
+                "goal": "scroll down",
+                "steps": [{ "do": "scroll", "down": 8 }],
+                "look_after": false,
+            }),
+        ),
+    ]))
+    .await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    let desk = Arc::new(Notebook::default());
+    svc.set_desk(desk.clone());
+
+    let asked = answering(&svc, "Scroll down", false).await;
+
+    assert_eq!(asked.len(), 1);
+    assert_eq!(
+        desk.asked(),
+        ["see None", "act [Scroll { at: None, down: 8, right: 0 }] Anywhere true"]
+    );
 }

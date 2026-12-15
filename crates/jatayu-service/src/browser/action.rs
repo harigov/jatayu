@@ -383,7 +383,7 @@ pub fn flat(text: &str, max: usize) -> String {
 }
 
 /// Whether `word` appears in `text` with a word boundary each side.
-fn contains_word(text: &str, word: &str) -> bool {
+pub(crate) fn contains_word(text: &str, word: &str) -> bool {
     text.match_indices(word).any(|(at, _)| {
         let before = text[..at].chars().next_back();
         let after = text[at + word.len()..].chars().next();

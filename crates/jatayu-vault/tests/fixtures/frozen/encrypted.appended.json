@@ -347,6 +347,8 @@
           "assistants": "chat",
           "yours": "desktop"
         },
+        "seeScreen": true,
+        "useComputer": true,
         "web": false
       }
     }

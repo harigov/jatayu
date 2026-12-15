@@ -377,6 +377,8 @@
 
   /** Absent is on, as the service has it. */
   const desktopOn = $derived(draft?.desktop ?? true)
+  const seeScreenOn = $derived(draft?.seeScreen ?? true)
+  const useComputerOn = $derived(draft?.useComputer ?? true)
   /** The service's own list (`BUILT_IN` in `jatayu_core::agent::desk`), as a sentence. */
   const BUILT_IN_SITES = listedNames(BUILT_IN_SEARCH_SITES)
   const EXAMPLE_ADDRESS = `https://www.amazon.in/s?k=${SEARCH_QUERY}`
@@ -840,6 +842,39 @@
             </small>
           </span>
         </label>
+
+        {#if desktopOn}
+          <label class="check-row">
+            <input
+              type="checkbox"
+              checked={seeScreenOn}
+              onchange={(e) => draft && (draft.seeScreen = e.currentTarget.checked)}
+            />
+            <span>
+              <b>Let it see your screen</b>
+              <small>
+                When you ask about what you are looking at, it takes a picture of your screen and
+                sends it to your model. The picture is not kept.
+              </small>
+            </span>
+          </label>
+          <label class="check-row">
+            <input
+              type="checkbox"
+              checked={useComputerOn && seeScreenOn}
+              disabled={!seeScreenOn}
+              onchange={(e) => draft && (draft.useComputer = e.currentTarget.checked)}
+            />
+            <span>
+              <b>Let it use your mouse and keyboard</b>
+              <small>
+                Clicks, types and scrolls in your apps. It asks before it starts in an app, and
+                every time before it sends, buys or deletes something. Touch the mouse or press a
+                key to stop it.
+              </small>
+            </span>
+          </label>
+        {/if}
 
         <!-- Shown while a row is wrong too, switched off or not: a save
              refused over something that cannot be seen is worse than the

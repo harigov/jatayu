@@ -390,6 +390,12 @@ async fn answer(offer: &DeskOffer, call: DeskCall) -> DeskResult {
         DeskCall::Setting { setting, on } => value(desk.setting(setting, on).await),
         DeskCall::LockScreen => nothing(desk.lock_screen().await),
         DeskCall::Copy { text } => nothing(desk.copy(text).await),
+        DeskCall::See { area } => value(desk.see(area).await),
+        DeskCall::Act { acts, start } => nothing(desk.act(acts, start).await),
+        DeskCall::StopActing => {
+            desk.stop_acting();
+            Ok(Value::Null)
+        }
         // Looked for now, not when the socket opened: the talk key's session
         // comes and goes, and one that has ended cannot type.
         DeskCall::TypeText { text } => match typist_of(offer) {

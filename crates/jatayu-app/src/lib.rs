@@ -131,6 +131,8 @@ mod recordcard;
 mod remote;
 mod remotes;
 #[cfg(desktop)]
+mod screen;
+#[cfg(desktop)]
 mod screentime;
 #[cfg(desktop)]
 mod sharing;

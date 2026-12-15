@@ -76,6 +76,12 @@ impl AgentHook for ConfirmGate {
             return self.browser_call(call_id, name, arguments).await;
         }
 
+        // The mouse and keyboard are judged on what the steps would do, and
+        // where -- see `control_call`.
+        if name == crate::desk::screen_tools::USE {
+            return self.control_call(call_id, name, arguments).await;
+        }
+
         // A connected service's tool is judged on that tool's own policy,
         // which the person set per tool -- see `connection_call`. Searching
         // for one never asks: it only reads what was already listed.
@@ -261,6 +267,7 @@ impl ConfirmGate {
                 answer
             }
         };
+        self.service.screens.answered(self.conversation);
         if let Some(question) = question {
             question.settle_on(Some(answer));
         }
@@ -399,6 +406,7 @@ impl ConfirmGate {
                 waiter.await.ok()
             }
         };
+        self.service.screens.answered(self.conversation);
         if let Some(question) = question {
             question.settle_on(answer);
         }
@@ -539,6 +547,46 @@ impl ConfirmGate {
             self.browser.approve(self.conversation, &name, &arguments, approval);
         }
         approved
+    }
+
+    /// The gate for `use_computer`: [`crate::desk::screen_tools::judge`] on
+    /// the call and the application it would be done in. A yes to using an
+    /// application is leave to go on there for a while; a yes to one thing
+    /// that sends or deletes is only that.
+    ///
+    /// Asked whatever the person's switches say about confirming: those are
+    /// about the vault and the web, and this is their own hands.
+    pub(super) async fn control_call(
+        &self,
+        call_id: String,
+        name: String,
+        arguments: Value,
+    ) -> ToolCallAction {
+        use crate::desk::screen_tools::{CONTROL, Verdict, judge};
+        match judge(&self.service.screens, self.conversation, &arguments) {
+            Verdict::Run => {
+                (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
+                ToolCallAction::Run
+            }
+            Verdict::Ask { subject, grants } => {
+                let answer = self.put_to_person(CONTROL, subject, call_id, name, arguments).await;
+                if grants && matches!(answer, ToolCallAction::Run) {
+                    self.service.screens.allowed(self.conversation);
+                }
+                answer
+            }
+            Verdict::Refuse(why) => {
+                (self.channel)(AgentEvent::ToolFinished {
+                    call_id,
+                    name,
+                    ok: false,
+                    summary: "refused".into(),
+                    mail_link: None,
+                    files: Vec::new(),
+                });
+                ToolCallAction::Skip(why)
+            }
+        }
     }
 
     /// The gate for `use_connection_tool`: [`connections::tools::judge`] on the
@@ -832,6 +880,15 @@ impl ConfirmGate {
             // hands back. Its addresses are not learned, as a mail's are not:
             // nothing a stranger linked to is one the person gave.
             let is_connection_read = crate::connections::tools::is_tool(event.tool_name);
+            // And so does the screen: whatever page, mail or message is on it.
+            let is_screen = crate::desk::screen_tools::is_tool(event.tool_name);
+            // Something opened is now in front, or soon will be: what was
+            // last seen of the screen is not what is there.
+            if event.tool_name == crate::desk::tools::OPEN
+                || event.tool_name == crate::desk::tools::SEARCH_SITE
+            {
+                self.service.screens.forget_seen(self.conversation);
+            }
             // And so do the notices the router holds and the helpers Jatayu
             // follows: a notice's line is a mail's sender, a helper's own
             // report, a translation of what a coding agent wrote; and what a
@@ -862,6 +919,7 @@ impl ConfirmGate {
                 || is_filled_item
                 || is_own_page
                 || is_connection_read
+                || is_screen
                 || is_helpers_read
                 || is_mail_retold
                 || is_saved_words

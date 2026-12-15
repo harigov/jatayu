@@ -264,6 +264,17 @@ pub struct AgentSettings {
     /// `docs/plans/desk.md`.
     #[serde(default = "desktop_default")]
     pub desktop: bool,
+    /// Whether it may take a picture of the screen when somebody asks about
+    /// what they are looking at. The picture goes to their model and is not
+    /// kept. Only with [`AgentSettings::desktop`]. See `docs/plans/screen.md`.
+    #[serde(default = "desktop_default")]
+    pub see_screen: bool,
+    /// Whether it may use the mouse and keyboard, having asked: once for each
+    /// application it works in, and every time before something is sent,
+    /// bought or deleted. Only with [`AgentSettings::see_screen`], since it
+    /// cannot point at what it cannot see.
+    #[serde(default = "desktop_default")]
+    pub use_computer: bool,
     /// Websites somebody has added to search by name -- "search the wiki
     /// for" -- besides [`desk`]'s built-in ones, which one of the same name
     /// replaces.
@@ -429,6 +440,8 @@ impl Default for AgentSettings {
             reminders: crate::task::ReminderSettings::default(),
             quiet_hours: QuietHours::default(),
             desktop: true,
+            see_screen: true,
+            use_computer: true,
             search_sites: Vec::new(),
             reach_out: false,
             calls: false,

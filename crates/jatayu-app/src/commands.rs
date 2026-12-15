@@ -170,6 +170,17 @@ pub async fn call(
 ) -> CommandResult<Value> {
     crate::guard::check_window_call(webview.label(), &name)?;
     let args = args.unwrap_or(Value::Null);
+    // The assistant's own click is not the person's yes.
+    #[cfg(desktop)]
+    if name == "confirm_tool_call"
+        && args.get("approved").and_then(Value::as_bool) == Some(true)
+        && crate::screen::acting()
+    {
+        return Err(CommandError::new(
+            "invalid",
+            "The assistant was using the mouse just then. Press it again.",
+        ));
+    }
     // For a vault anywhere: what the question is about is read through the
     // session, so a script in a window gets the dialog it cannot click with a
     // vault on another computer too; see `guard::confirm_call`.

@@ -229,6 +229,9 @@ pub struct Service {
     /// The timers the assistant has set, ringing through `desk`. See
     /// [`crate::desk::timers`].
     pub(crate) timers: crate::desk::timers::Timers,
+    /// What each conversation has seen of the screen and may use on it. See
+    /// [`crate::desk::screen_tools`].
+    pub(crate) screens: crate::desk::screen_tools::Screens,
     /// The proactive assistant's loop, between ticks. See
     /// [`crate::agent::proactive`].
     pub(crate) proactive: crate::agent::proactive::ProactiveRuntime,
@@ -303,6 +306,7 @@ impl Service {
             desk_asker: RwLock::new(None),
             desk_hub: crate::desk::hub::DeskHub::default(),
             timers: crate::desk::timers::Timers::default(),
+            screens: crate::desk::screen_tools::Screens::default(),
             proactive: crate::agent::proactive::ProactiveRuntime::default(),
             state: crate::userstate::UserState::default(),
             user: RwLock::new(None),

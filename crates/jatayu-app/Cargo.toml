@@ -124,6 +124,10 @@ reqwest = { version = "0.13", features = ["gzip"] }
 sha2 = "0.10"
 minisign-verify = "0.3"
 semver = { version = "1", features = ["serde"] }
+# A picture of the screen, for the assistant: the monitors put together,
+# made smaller and written as a JPEG. The version the service already builds.
+# See `src/screen`.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 # PipeWire is what makes the loopback trick work on Linux: cpal exposes a sink
 # node as a duplex device, and opening an *input* stream on it sets
@@ -178,7 +182,8 @@ pipewire = "0.10"
 # application do it), and the RemoteDesktop portal is the one sanctioned way
 # for an application to press Ctrl+V into another. See `src/hotkey.rs` and
 # `src/writing/wayland.rs`. `screencast` only because ashpd's
-# `remote_desktop` module names its types; nothing here records a screen.
+# `remote_desktop` module names its types, and for the assistant's look at the
+# screen: see `src/screen/linux`.
 # `wayland` so the main window can be named as the parent of the desktop's
 # shortcut dialog, which otherwise opens behind it.
 ashpd = { version = "0.13", default-features = false, features = ["tokio", "global_shortcuts", "remote_desktop", "screencast", "wayland", "clipboard"] }
@@ -206,6 +211,11 @@ enigo = "0.6"
 # both display servers; this is built there too, unused, so that the
 # Windows and macOS path at least compiles where it is developed.
 arboard = "3"
+
+# Pictures of the screen where an application may take them for the asking; on
+# Linux the ScreenCast portal hands them over. See `src/screen/direct.rs`.
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+xcap = "0.9"
 
 [dev-dependencies]
 # `protocol.rs`'s mail route tests build their URLs from a real
