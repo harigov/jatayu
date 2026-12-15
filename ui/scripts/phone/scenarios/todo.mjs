@@ -16,7 +16,7 @@
 // screen for screen, and a scenario that cannot reach the screen shows the
 // app's home instead.
 
-import { back, barAction, drag, menuRow, middle, press } from '../helpers.mjs'
+import { back, barAction, barView, drag, menuRow, middle, press } from '../helpers.mjs'
 
 /** Do something from the action pane (`ActionPane.svelte`): press the action's
  *  icon, or its row in the pane's ⋯ menu where the width had no room for it. */
@@ -64,21 +64,25 @@ const toEnd = async ({ page, settle }) => {
   await settle()
 }
 
-/** The filters: behind the top bar's button on a phone, a row of chips and
- *  lists on a desktop. */
-const filter = ({ page }, rows, onDesktop) =>
-  barAction(page, 'filter', 'Filter', onDesktop).then(async () => {
-    if (desktop()) return
-    for (const row of rows) await menuRow(page, row)
-  })
+/** A button of the list bar: the top bar's on a phone, the list bar's beside a pointer. */
+const bar = (page, id, label) =>
+  barAction(page, id, label, () => press(page.locator(`.listbar [data-action="${id}"]`)))
+
+/** The Status view (Open, Done, All): behind the top bar's title on a phone, a chip on a desktop. */
+const status = ({ page }, label) =>
+  barView(page, label, () => press(page.locator(`.listbar [data-view="${label.toLowerCase()}"]`)))
+
+/** The filters: one menu behind the Filter button, on a phone and on a desktop. */
+const filter = async ({ page }, rows) => {
+  await bar(page, 'filter', 'Filter')
+  for (const row of rows) await menuRow(page, row)
+}
 
 const showBoard = async (ctx) => {
   await openProject(ctx)
   // The app remembers the view, so an earlier scenario may have left it here.
   if ((await ctx.page.locator('[data-card]').count()) > 0) return
-  await barAction(ctx.page, 'view', 'Show as a board', () =>
-    press(ctx.page.getByRole('button', { name: 'Board view' })),
-  )
+  await bar(ctx.page, 'layout', 'Show as a board')
   await ctx.settle(600)
 }
 
@@ -100,33 +104,29 @@ const scenarios = [
   {
     name: 'filter-all',
     run: async (ctx) => {
-      await filter(ctx, ['All'], () => press(ctx.page.getByRole('tab', { name: /^All/ })))
+      await status(ctx, 'All')
       await ctx.settle()
     },
   },
   {
     name: 'filter-empty',
     run: async (ctx) => {
-      await filter(ctx, ['Done'], () => press(ctx.page.getByRole('tab', { name: /^Done/ })))
+      await status(ctx, 'Done')
       await ctx.settle()
     },
   },
   {
     name: 'filter-priority',
     run: async (ctx) => {
-      await filter(ctx, ['Priority', 'High'], () =>
-        ctx.page.locator('select[aria-label=Priority]').selectOption('high'),
-      )
+      await filter(ctx, ['Priority', 'High'])
       await ctx.settle()
     },
   },
   {
     name: 'group',
     run: async ({ page, settle }) => {
-      await barAction(page, 'group', 'Group by', () =>
-        page.getByLabel('Group by').selectOption('priority'),
-      )
-      if (!desktop()) await menuRow(page, 'Priority')
+      await bar(page, 'sort', 'Sort')
+      await menuRow(page, 'Priority')
       await settle()
     },
   },
@@ -135,7 +135,7 @@ const scenarios = [
   {
     name: 'add',
     run: async ({ page, settle }) => {
-      await barAction(page, 'add', 'Add a task')
+      await bar(page, 'add', 'Add a task')
       await page.getByPlaceholder('Add a task').fill('Buy milk @tomorrow !high #errands ~15m')
       await settle()
     },
@@ -143,9 +143,7 @@ const scenarios = [
   {
     name: 'add-keyboard',
     run: async (ctx) => {
-      await barAction(ctx.page, 'add', 'Add a task', () =>
-        ctx.page.getByPlaceholder('Add a task').click(),
-      )
+      await bar(ctx.page, 'add', 'Add a task')
       await raiseKeyboard(ctx)
       await ctx.page.getByPlaceholder('Add a task').fill('Buy milk @tomorrow !high')
       await ctx.settle()

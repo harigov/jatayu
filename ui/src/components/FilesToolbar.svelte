@@ -33,6 +33,7 @@
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { plural } from '../lib/format'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { stackSize } from '../lib/photos'
@@ -40,13 +41,7 @@
   import type { FileSort, FolderInfo } from '../lib/types'
   import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
-
-  /** The pane's own width, not the window's: the details rail narrows the
-   *  pane, so a media query would still leave the selection bar cramped. */
-  let room = $state(1200)
-  /** Below this the bar keeps to icons and the less-asked actions fold into More. */
-  const ROOM_FOR_LABELS = 900
-  const tight = $derived(!phone.on && room < ROOM_FOR_LABELS)
+  import ListBar from './ListBar.svelte'
 
   const view = $derived(files.view)
   const browsing = $derived(view === 'browse')
@@ -142,7 +137,7 @@
   /** Where the way back goes on a phone: the folder above this one. */
   const parentName = $derived(trail.length > 1 ? trail[trail.length - 2]!.name : TITLES.browse)
 
-  /** The sort, and the way round, as rows of a menu: a phone's sort button. */
+  /** The sort, and the way round, as rows of a menu: the Sort button's. */
   const sortItems = (): MenuItem[] => [
     ...SORTS.map((s): MenuItem => ({
       label: s.label,
@@ -151,9 +146,9 @@
     })),
     SEP,
     {
-      label: order,
+      label: 'Reverse order',
       icon: 'refresh',
-      hint: 'Reverse',
+      checked: files.descending,
       run: () => files.setSort(files.sort, !files.descending),
     },
   ]
@@ -392,12 +387,53 @@
     ])
   }
 
-  // ── A phone's top bar ──────────────────────────────────────────────
+  // ── The list bar ───────────────────────────────────────────────────
   //
-  // The title row, with its way up, was a band over the list. On a phone it
-  // is the top bar's: the folder and what is in it, Add, and the sort and
-  // layout; and once something is selected, the way back and the count.
+  // One spec for the bar beside a pointer and for a phone's top bar. The
+  // folder's name is the title, with the steps above it as a row of their own
+  // over the bar (they are drop targets, which the bar has no slot for).
 
+  const listSpec = $derived<ListBarSpec>({
+    title,
+    detail: sub || undefined,
+    filter: () => [
+      {
+        label: 'Show hidden files',
+        icon: files.showHidden ? 'eye' : 'hidden',
+        checked: files.showHidden,
+        run: () => files.setShowHidden(!files.showHidden),
+      },
+    ],
+    active: files.showHidden
+      ? [{ id: 'hidden', label: 'Hidden files', clear: () => files.setShowHidden(false) }]
+      : [],
+    sort: ordered ? { label: order, menu: sortItems } : undefined,
+    layout: laidOut
+      ? {
+          id: 'layout',
+          label: files.layout === 'grid' ? 'Show as a list' : 'Show as a grid',
+          icon: files.layout === 'grid' ? 'list' : 'grid',
+          run: () => files.setLayout(files.layout === 'grid' ? 'list' : 'grid'),
+        }
+      : undefined,
+    main: canAdd
+      ? { id: 'add', label: 'Add files', icon: 'upload', run: () => files.create() }
+      : undefined,
+    actions: [browsing && { id: 'new-folder', label: 'New folder', icon: 'plus', run: newFolder }],
+    more: () =>
+      tidyMenu([
+        view === 'trash' &&
+          (files.status?.usage.trashedFiles ?? 0) > 0 && {
+            label: 'Empty trash…',
+            icon: 'trash',
+            danger: true,
+            run: () => files.emptyTrash(),
+          },
+      ]),
+  })
+
+  // On a phone the same spec is the top bar: the folder and what is in it,
+  // with its way up. Once something is selected, the way back and the count.
   inTopBar(() => {
     // What can be done with them is the action pane's.
     if (ids.length > 0) {
@@ -410,45 +446,10 @@
     // An open album heads itself, in `AlbumsView`.
     if (inAlbum) return null
     return {
-      title,
-      detail: sub || undefined,
+      ...toTopBar(listSpec),
       back: browsing && trail.length > 0 ? { label: parentName, run: () => files.up() } : undefined,
       // A folder is a list, however deep.
       search: true,
-      actions: [
-        view === 'trash' &&
-          (files.status?.usage.trashedFiles ?? 0) > 0 && {
-            id: 'empty-trash',
-            label: 'Empty trash…',
-            icon: 'trash',
-            danger: true,
-            run: () => files.emptyTrash(),
-          },
-        canAdd && {
-          id: 'add',
-          label: 'Add files',
-          icon: 'upload',
-          primary: true,
-          run: () => files.create(),
-        },
-        ordered && { id: 'sort', label: 'Sort by', icon: 'sort', menu: sortItems },
-        laidOut && {
-          id: 'layout',
-          label: files.layout === 'grid' ? 'Show as a list' : 'Show as a grid',
-          icon: files.layout === 'grid' ? 'list' : 'grid',
-          run: () => files.setLayout(files.layout === 'grid' ? 'list' : 'grid'),
-        },
-      ],
-      more: () =>
-        tidyMenu([
-          {
-            label: 'Show hidden files',
-            icon: files.showHidden ? 'eye' : 'hidden',
-            checked: files.showHidden,
-            run: () => files.setShowHidden(!files.showHidden),
-          },
-          browsing && { label: 'New folder', icon: 'plus', run: newFolder },
-        ]),
     }
   })
 
@@ -544,143 +545,50 @@
   }}
 />
 
-<!-- A phone has these in its top bar: `inTopBar`, above. -->
-<header class="top desktop-only" bind:clientWidth={room}>
-  <div class="pane-titles">
-    {#if browsing}
-      <nav class="crumbs" aria-label="Folder">
-        {#if trail.length > 0}
-          <button
-            class="crumb"
-            class:drop={over === ''}
-            onclick={() => files.openFolder('')}
-            ondragover={(e) => {
-              if (acceptDrag(e)) over = ''
-            }}
-            ondragleave={() => (over = null)}
-            ondrop={(e) => {
-              over = null
-              dropInto(e, '')
-            }}>{TITLES.browse}</button
-          >
-          <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-        {/if}
-        {#if hiddenAbove}
-          <button class="crumb" onclick={() => files.openFolder(hiddenAbove.path)}>…</button>
-          <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-        {/if}
-        {#each shownTrail.slice(0, -1) as c (c.path)}
-          <button
-            class="crumb"
-            class:drop={over === c.path}
-            onclick={() => files.openFolder(c.path)}
-            ondragover={(e) => {
-              if (acceptDrag(e)) over = c.path
-            }}
-            ondragleave={() => (over = null)}
-            ondrop={(e) => {
-              over = null
-              dropInto(e, c.path)
-            }}>{c.name}</button
-          >
-          <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-        {/each}
-        <h1 class="pane-title">{title}</h1>
-      </nav>
-    {:else if !inAlbum}
-      <h1 class="pane-title">{title}</h1>
-    {/if}
-    {#if sub && !inAlbum}<span class="pane-sub">{sub}</span>{/if}
-  </div>
-
-  <div class="tools">
-    {#if ordered}
-      <select
-        class="sort desktop-only"
-        aria-label="Sort by"
-        value={files.sort}
-        onchange={(e) => files.setSort(e.currentTarget.value as FileSort, files.descending)}
-      >
-        {#each SORTS as s (s.id)}
-          <option value={s.id}>{s.label}</option>
-        {/each}
-      </select>
-      <button
-        class="order desktop-only"
-        title="Reverse the order"
-        aria-label="{order}. Reverse the order"
-        onclick={() => files.setSort(files.sort, !files.descending)}
-      >
-        {#if !tight}<span>{order}</span>{/if}
-        <span class="arrow" class:down={files.descending}><Icon name="chevron" size={14} /></span>
-      </button>
-    {/if}
-
-    {#if laidOut}
-      <div class="layout desktop-only" role="group" aria-label="Layout">
-        <button
-          class:on={files.layout === 'grid'}
-          aria-pressed={files.layout === 'grid'}
-          title="Grid"
-          aria-label="Grid"
-          onclick={() => files.setLayout('grid')}
-        >
-          <Icon name="grid" size={15} />
-        </button>
-        <button
-          class:on={files.layout === 'list'}
-          aria-pressed={files.layout === 'list'}
-          title="List"
-          aria-label="List"
-          onclick={() => files.setLayout('list')}
-        >
-          <Icon name="list" size={15} />
-        </button>
-      </div>
-    {/if}
-
+<!-- The steps above the folder you are in: a way back, and where a file can be
+     dropped. A phone has the way up in its top bar. -->
+{#if browsing && trail.length > 0}
+  <nav class="crumbs desktop-only" aria-label="Folder">
     <button
-      class="round desktop-only"
-      class:on={files.showHidden}
-      aria-pressed={files.showHidden}
-      title={files.showHidden ? 'Hide the files marked hidden' : 'Show the files marked hidden'}
-      aria-label="Show hidden files"
-      onclick={() => files.setShowHidden(!files.showHidden)}
+      class="crumb"
+      class:drop={over === ''}
+      onclick={() => files.openFolder('')}
+      ondragover={(e) => {
+        if (acceptDrag(e)) over = ''
+      }}
+      ondragleave={() => (over = null)}
+      ondrop={(e) => {
+        over = null
+        dropInto(e, '')
+      }}>{TITLES.browse}</button
     >
-      <Icon name={files.showHidden ? 'eye' : 'hidden'} size={15} />
-    </button>
+    {#if hiddenAbove}
+      <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
+      <button class="crumb" onclick={() => files.openFolder(hiddenAbove.path)}>…</button>
+    {/if}
+    {#each shownTrail.slice(0, -1) as c (c.path)}
+      <span class="crumb-sep" aria-hidden="true"><Icon name="chevron" size={12} /></span>
+      <button
+        class="crumb"
+        class:drop={over === c.path}
+        onclick={() => files.openFolder(c.path)}
+        ondragover={(e) => {
+          if (acceptDrag(e)) over = c.path
+        }}
+        ondragleave={() => (over = null)}
+        ondrop={(e) => {
+          over = null
+          dropInto(e, c.path)
+        }}>{c.name}</button
+      >
+    {/each}
+  </nav>
+{/if}
 
-    {#if browsing}
-      {#if tight}
-        <button
-          class="round desktop-only"
-          title="New folder"
-          aria-label="New folder"
-          onclick={newFolder}
-        >
-          <Icon name="plus" size={15} />
-        </button>
-      {:else}
-        <button class="btn desktop-only" onclick={newFolder}>
-          <Icon name="plus" size={14} /> New folder
-        </button>
-      {/if}
-    {/if}
-    {#if view === 'trash' && (files.status?.usage.trashedFiles ?? 0) > 0}
-      <button class="btn btn-outline btn-ghost-danger" onclick={() => files.emptyTrash()}>
-        Empty trash…
-      </button>
-    {/if}
-    {#if canAdd}
-      <!-- The store picks the way: the system picker on the vault's own
-           machine, an input anywhere else, into the folder on screen. -->
-      <button class="btn btn-primary" onclick={() => files.create()}>
-        <Icon name="upload" size={15} />
-        {tight ? 'Add' : 'Add files'}
-      </button>
-    {/if}
-  </div>
-</header>
+<!-- Photos and an open album have their bar in `PhotosBar`. -->
+{#if view !== 'photos' && !inAlbum}
+  <ListBar spec={listSpec} />
+{/if}
 
 <!-- On a phone the details page has its own pane (`FileInspector`), and two
      would be stacked in one place. -->
@@ -755,36 +663,17 @@
 {/if}
 
 <style>
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    height: var(--header-h);
-    padding: 0 var(--sp-4) 0 var(--sp-6);
-    flex: none;
-  }
-  .tools {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-
   /* The path: every step but the last is a way back, the last is the heading. */
   .crumbs {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 2px;
+    flex: none;
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-  }
-  /* The folder you are in is the last to give up its name: the steps above it
-     shrink first, the heading keeps at least ten characters. */
-  .crumbs .pane-title {
-    flex: 0 1 auto;
-    min-width: 10ch;
+    padding: var(--sp-3) var(--sp-4) 0;
+    margin-bottom: calc(var(--sp-2) * -1);
   }
   .crumb {
     flex: 0 1 auto;
@@ -794,10 +683,8 @@
     text-overflow: ellipsis;
     padding: 0 var(--sp-1);
     border-radius: var(--radius-sm);
-    font-size: var(--text-lg);
+    font-size: var(--text-sm);
     font-weight: 560;
-    letter-spacing: -0.015em;
-    line-height: var(--leading-tight);
     color: var(--fg-subtle);
   }
   .crumb:hover:not(:disabled) {
@@ -815,90 +702,6 @@
     align-self: center;
     display: flex;
     color: var(--fg-faint);
-  }
-
-  .sort {
-    height: 32px;
-    padding: 0 var(--sp-2);
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    color: var(--fg-muted);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: 550;
-  }
-  .round {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .round:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .round.on {
-    background: var(--bg-selected);
-    color: var(--accent);
-  }
-  /* The order is said in words beside its arrow, so it is not mistaken for a
-     second menu. */
-  .order {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: 32px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .order:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .arrow {
-    display: grid;
-    place-items: center;
-    rotate: -90deg;
-  }
-  .arrow.down {
-    rotate: 90deg;
-  }
-
-  /* Grid and list in the chips' rounded track, as Money's month is. */
-  .layout {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-  }
-  .layout button {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .layout button:hover {
-    color: var(--fg);
-  }
-  .layout button.on {
-    background: var(--bg-raised);
-    color: var(--accent);
   }
 
   /* The sheets. */

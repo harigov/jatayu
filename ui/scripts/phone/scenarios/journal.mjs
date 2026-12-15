@@ -53,8 +53,8 @@ const search = async ({ page, settle }, text) => {
  *  it folded away, and a desktop shows it. */
 const showMonth = async ({ page, settle }) => {
   if ((await page.locator('.minimonth').count()) === 0) {
-    await barAction(page, 'month', 'Show the month', () =>
-      press(page.getByRole('button', { name: 'The month', exact: true })),
+    await barAction(page, 'layout', 'Show the month', () =>
+      press(page.locator('.listbar [data-action="layout"]')),
     )
     await settle()
   }

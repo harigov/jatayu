@@ -34,6 +34,7 @@
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import { purpose } from '../lib/purpose.svelte'
   import { app } from '../lib/state.svelte'
   import { todo } from '../lib/todo.svelte'
@@ -42,11 +43,11 @@
   import BriefView from './BriefView.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import LogReading from './LogReading.svelte'
   import NeedsAttention from './NeedsAttention.svelte'
   import SetupChecklist from './SetupChecklist.svelte'
   import OverviewWidget from './OverviewWidget.svelte'
-  import SubTabs from './SubTabs.svelte'
   import WidgetCard from './WidgetCard.svelte'
 
   // Loaded when the view appears rather than when the store is imported, so
@@ -206,20 +207,81 @@
     ])
   }
 
-  /** The two pages, as the title's menu offers them on a phone. */
-  const pageViews = (): MenuItem[] =>
+  /** The two pages, as chips beside a pointer and the title's menu on a phone. */
+  const pageViews = $derived(
     PAGES.map((p) => ({
+      id: p.id,
       label: p.label,
-      checked: overview.page === p.id,
+      on: overview.page === p.id,
       run: () => (overview.page = p.id),
-    }))
+    })),
+  )
+
+  /** Where the reading field hangs from: under the button that raised it. */
+  let logAt = $state<{ top: number; right: number } | null>(null)
+
+  /** The rows that are only in the ⋯: what the buttons beside it do not. */
+  function moreRows(): MenuItem[] {
+    return tidyMenu([
+      { label: 'Refresh', icon: 'refresh', run: () => void overview.refresh() },
+      {
+        label: 'Areas…',
+        icon: 'compass',
+        hint: 'in Settings',
+        run: () => panels.openSettings('profile'),
+      },
+      { label: 'Goals…', icon: 'target', hint: 'in Todo', run: () => void openGoals() },
+      SEP,
+      {
+        label: 'Put the page back as it was',
+        icon: 'refresh',
+        danger: true,
+        run: () => overview.restoreDefaults(),
+      },
+    ])
+  }
+
+  /** The bar over the grid. The week's arrows are there where a card cares
+   *  which week it is; Home and Brief are its views. */
+  const listSpec = $derived<ListBarSpec>({
+    title: 'Overview',
+    detail: weekly ? weekLabel : overview.loading ? 'Loading…' : undefined,
+    views: pageViews,
+    viewsLabel: 'Overview pages',
+    step: weekly
+      ? {
+          prev: { label: 'The week before', run: () => overview.goWeek(-1) },
+          next: { label: 'The week after', run: () => overview.goWeek(1) },
+          today: { label: 'Today', run: () => overview.goWeek(0), disabled: overview.thisWeek },
+        }
+      : undefined,
+    main: {
+      id: 'log',
+      label: 'Log a habit',
+      icon: 'plus',
+      run: (e?: MouseEvent) => {
+        const at = (e?.currentTarget as HTMLElement | null | undefined)?.getBoundingClientRect()
+        logAt = at ? { top: at.bottom + 8, right: window.innerWidth - at.right } : null
+        logging = !logging
+      },
+    },
+    actions: [
+      { id: 'add', label: 'Add a card', icon: 'plus', run: () => (adding = true) },
+      {
+        id: 'arrange',
+        label: overview.editing ? 'Done arranging' : 'Arrange this page',
+        icon: 'grip',
+        on: overview.editing || undefined,
+        run: () => (overview.editing = !overview.editing),
+      },
+    ],
+    more: moreRows,
+  })
 
   // ── A phone's top bar ────────────────────────────────────────────────
   //
-  // The header's tools are the bar's: Add, the page's own menu behind the
-  // ⋯, the week's arrows where a card cares which week it is, and the two
-  // pages behind the title. Arranging is a page of its own, with the one
-  // way out of it. The brief says its own, being mounted after this.
+  // The same bar. Arranging is a page of its own, with the one way out of
+  // it. The brief says its own, being mounted after this.
 
   inTopBar(() => {
     if (!home) return null
@@ -236,30 +298,7 @@
         ],
       }
     }
-    return {
-      title: 'Overview',
-      detail: weekly ? weekLabel : overview.loading ? 'Loading…' : undefined,
-      views: pageViews,
-      step: weekly
-        ? {
-            prev: { label: 'The week before', run: () => overview.goWeek(-1) },
-            next: { label: 'The week after', run: () => overview.goWeek(1) },
-          }
-        : undefined,
-      actions: [
-        { id: 'add', label: 'Add', icon: 'plus', primary: true, run: () => (adding = true) },
-      ],
-      more: () =>
-        tidyMenu([
-          weekly &&
-            !overview.thisWeek && {
-              label: 'Back to this week',
-              icon: 'refresh',
-              run: () => overview.goWeek(0),
-            },
-          ...pageMenu(),
-        ]),
-    }
+    return toTopBar(listSpec)
   })
 
   function onDragStart(e: DragEvent, id: string) {
@@ -294,99 +333,23 @@
 {/if}
 
 <div class="overview">
-  <!-- A phone has this in its top bar: `inTopBar`, above. -->
-  {#if !phone.on}
-    <header class="bar">
-      <div class="pane-titles">
-        <h1 class="pane-title">Overview</h1>
-        <span class="pane-sub">
-          {#if weekly}{weekLabel}{/if}
-          {#if home && overview.loading}
-            {#if weekly}·{/if}
-            <span role="status"><span class="spinner" aria-hidden="true"></span> Loading…</span>
-          {/if}
-        </span>
-      </div>
+  <!-- A phone has this in its top bar: `inTopBar`, above. The brief draws its
+       own bar, being a page of its own. -->
+  {#if !phone.on && home}
+    <ListBar spec={listSpec} />
+  {/if}
 
-      <!-- Between the title and the tools, with as much room on each side, so
-         it stays put when the tools on its right come and go with the page. -->
-      <div class="pages">
-        <SubTabs
-          tabs={PAGES}
-          bind:value={() => overview.page, (v: OverviewPage) => (overview.page = v)}
-          label="Overview pages"
-        />
-      </div>
-
-      <div class="tools">
-        <div class="logwrap">
-          <button
-            class="btn"
-            aria-haspopup="dialog"
-            aria-expanded={logging}
-            onclick={() => (logging = !logging)}
-          >
-            <Icon name="plus" size={14} /> Log a habit
-          </button>
-          {#if logging}
-            <div
-              class="logpop"
-              role="dialog"
-              aria-label="Log a habit"
-              use:dismissable={{ onaway: () => (logging = false), within: '.logwrap .btn' }}
-            >
-              <!-- No journal and no entry: this was ticked on no page at all,
-                 which is exactly what a nullable journal pointer on a reading
-                 is for. -->
-              <LogReading date={today} onclose={() => (logging = false)} />
-            </div>
-          {/if}
-        </div>
-
-        {#if weekly}
-          <div class="week-nav">
-            <button
-              class="step"
-              aria-label="The week before"
-              title="The week before"
-              onclick={() => overview.goWeek(-1)}
-            >
-              <span class="prev"><Icon name="chevron" size={14} /></span>
-            </button>
-            <button onclick={() => overview.goWeek(0)} disabled={overview.thisWeek}>Today</button>
-            <button
-              class="step"
-              aria-label="The week after"
-              title="The week after"
-              onclick={() => overview.goWeek(1)}
-            >
-              <span class="next"><Icon name="chevron" size={14} /></span>
-            </button>
-          </div>
-        {/if}
-
-        {#if home}
-          <button
-            class="btn add"
-            class:arranging={overview.editing}
-            aria-haspopup="dialog"
-            onclick={() => (adding = true)}
-          >
-            <Icon name="plus" size={14} /> Add
-          </button>
-
-          <button
-            class="btn"
-            class:on={overview.editing}
-            aria-pressed={overview.editing}
-            onclick={() => (overview.editing = !overview.editing)}
-          >
-            <Icon name="grip" size={14} />
-            {overview.editing ? 'Done' : 'Arrange'}
-          </button>
-        {/if}
-      </div>
-    </header>
+  {#if !phone.on && logging}
+    <div
+      class="logpop"
+      role="dialog"
+      aria-label="Log a habit"
+      style:top={logAt ? `${logAt.top}px` : undefined}
+      style:right={logAt ? `${logAt.right}px` : undefined}
+      use:dismissable={{ onaway: () => (logging = false), within: '[data-action="log"]' }}
+    >
+      <LogReading date={today} onclose={() => (logging = false)} />
+    </div>
   {/if}
 
   {#if phone.on && logging}
@@ -536,41 +499,6 @@
     background: var(--bg);
   }
 
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    flex: none;
-    min-height: var(--header-h);
-    padding: 0 var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
-
-  /* As wide as the titles on the other side of the page switch, so the
-     switch sits in the middle of the bar whatever is drawn here. */
-  .tools {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-  }
-
-  .pages {
-    flex: none;
-  }
-  /* The tabs end a settings page's heading with room under them; in a bar
-     they are one more control on its line. */
-  .bar .pages :global(.subtabs) {
-    margin-bottom: 0;
-  }
-
-  .btn.on {
-    background: var(--bg-active);
-    color: var(--fg);
-  }
-
   .body {
     flex: 1;
     padding: var(--sp-5) var(--sp-5) var(--fab-clear);
@@ -674,14 +602,10 @@
     }
   }
 
-  .logwrap {
-    position: relative;
-  }
-
   .logpop {
-    position: absolute;
-    top: calc(100% + var(--sp-2));
-    right: 0;
+    position: fixed;
+    top: calc(var(--header-h) + var(--sp-4));
+    right: var(--sp-4);
     z-index: 20;
     width: min(420px, 80vw);
     padding: var(--sp-3);
@@ -689,42 +613,6 @@
     border-radius: var(--radius-lg);
     background: var(--float);
     box-shadow: var(--shadow-lg);
-  }
-
-  .week-nav {
-    display: flex;
-    gap: 2px;
-  }
-  .week-nav button {
-    display: grid;
-    place-items: center;
-    height: 28px;
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  /* The two arrows are round, as an icon on its own is everywhere; Today
-     beside them is a pill like every other worded button. */
-  .week-nav .step {
-    width: 28px;
-    padding: 0;
-  }
-  .week-nav button:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .week-nav button:disabled {
-    opacity: 0.4;
-  }
-  .prev {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
-  }
-  .next {
-    display: grid;
-    place-items: center;
   }
 
   .hint {

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The calendar app's main pane: a header, a grid, and the rail beside it.
   //
-  // The header carries two controls and no more: which days (‹ today ›)
-  // and how many (day / week / month), the same two every calendar has.
+  // The header is the shared list bar: which days (‹ today ›) and how many
+  // (day / week / month), the same two every calendar has.
 
   import { onMount } from 'svelte'
   import { calendar, type View } from '../lib/calendar.svelte'
@@ -11,8 +11,8 @@
   import { proposals } from '../lib/proposals.svelte'
   import { addDays, instantAt, todayIso } from '../lib/time'
   import { inTopBar } from '../lib/topbar.svelte'
-  import type { MenuItem } from '../lib/menu'
-  import Icon from './Icon.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
+  import ListBar from './ListBar.svelte'
   import CalendarAgenda from './CalendarAgenda.svelte'
   import TimeGrid from './TimeGrid.svelte'
   import MonthGrid from './MonthGrid.svelte'
@@ -38,10 +38,10 @@
     if (shown.length > 0) void proposals.markSeen(shown)
   })
 
-  const VIEWS: { id: View; label: string; icon: IconName; key: string }[] = [
-    { id: 'day', label: 'Day', icon: 'day', key: 'D' },
-    { id: 'week', label: 'Week', icon: 'week', key: 'W' },
-    { id: 'month', label: 'Month', icon: 'month', key: 'M' },
+  const VIEWS: { id: View; label: string; icon: IconName }[] = [
+    { id: 'day', label: 'Day', icon: 'day' },
+    { id: 'week', label: 'Week', icon: 'week' },
+    { id: 'month', label: 'Month', icon: 'month' },
   ]
 
   /** What the header calls the window on screen. */
@@ -131,14 +131,6 @@
   const listing = $derived(details.isOpen('calendar'))
   const layered = $derived(phone.on && (opened || listing))
 
-  const viewItems = (): MenuItem[] =>
-    VIEWS.map((v) => ({
-      label: v.label,
-      icon: v.icon,
-      checked: calendar.view === v.id,
-      run: () => calendar.setView(v.id),
-    }))
-
   // What the header held: where this is, the totals, the views, the steps,
   // new, today, and the list of what is not scheduled. The pages laid over
   // the grid say their own.
@@ -149,41 +141,41 @@
       ? !calendar.inAnchorMonth(todayIso()) || (calendar.picked ?? todayIso()) !== todayIso()
       : !calendar.days.includes(todayIso()),
   )
-  inTopBar(() =>
-    layered
-      ? null
-      : {
-          title: shortHeading,
-          detail: calendar.syncNote ?? summary,
-          views: viewItems,
-          step: {
-            prev: { label: 'Previous', run: () => calendar.step(-1) },
-            next: { label: 'Next', run: () => calendar.step(1) },
-          },
-          actions: [
-            {
-              id: 'new',
-              label: 'New event',
-              icon: 'plus',
-              primary: true,
-              run: startEvent,
-            },
-            awayFromToday && {
-              id: 'today',
-              label: 'Today',
-              icon: 'sun',
-              run: () => calendar.goToday(),
-            },
-            {
-              id: 'unscheduled',
-              label: 'Not scheduled',
-              icon: 'clock',
-              count: calendar.unscheduled.length,
-              run: () => details.open('calendar'),
-            },
-          ],
-        },
-  )
+
+  // Where this is, the views, the steps, new, and the list of what is not
+  // scheduled, as one spec: the list bar beside a pointer, the top bar on a
+  // phone. The pages laid over the grid say their own bar.
+  const listSpec = $derived<ListBarSpec>({
+    detail: calendar.syncNote ?? summary,
+    views: VIEWS.map((v) => ({
+      id: v.id,
+      label: v.label,
+      icon: v.icon,
+      on: calendar.view === v.id,
+      run: () => calendar.setView(v.id),
+    })),
+    viewsLabel: 'Calendar view',
+    step: {
+      prev: { label: 'Previous', run: () => calendar.step(-1) },
+      next: { label: 'Next', run: () => calendar.step(1) },
+      today: { label: 'Today', disabled: !awayFromToday, run: () => calendar.goToday() },
+      label: heading,
+    },
+    main: { id: 'new', label: 'New event', icon: 'plus', run: startEvent },
+    // Beside a pointer the list is the rail's own, shown whenever nothing
+    // else is open in it.
+    actions: [
+      phone.on && {
+        id: 'unscheduled',
+        label: 'Not scheduled',
+        icon: 'clock',
+        count: calendar.unscheduled.length,
+        run: () => details.open('calendar'),
+      },
+    ],
+  })
+
+  inTopBar(() => (layered ? null : { ...toTopBar(listSpec), title: shortHeading }))
 
   closesOnBack(
     () => phone.on && opened,
@@ -254,56 +246,15 @@
            scheduled, and an idle timer is not worth a strip of the screen. -->
       {#if calendar.timer}<TrackNow />{/if}
     {:else}
-      <header class="top">
-        <div class="nav">
-          <button
-            class="step"
-            title="Previous (←)"
-            aria-label="Previous"
-            onclick={() => calendar.step(-1)}
-          >
-            <span class="back"><Icon name="chevron" size={15} /></span>
-          </button>
-          <button
-            class="btn btn-outline"
-            title="Jump to today (T)"
-            onclick={() => calendar.goToday()}>Today</button
-          >
-          <button class="step" title="Next (→)" aria-label="Next" onclick={() => calendar.step(1)}>
-            <Icon name="chevron" size={15} />
-          </button>
-          <div class="pane-titles">
-            <h1 class="pane-title">{heading}</h1>
-          </div>
-        </div>
+      <ListBar spec={{ ...listSpec, detail: undefined }} />
 
-        <div class="tools">
-          <div class="views" role="group" aria-label="View">
-            {#each VIEWS as v (v.id)}
-              <button
-                class="view"
-                class:on={calendar.view === v.id}
-                title="{v.label} ({v.key})"
-                aria-label="{v.label} view"
-                aria-pressed={calendar.view === v.id}
-                onclick={() => calendar.setView(v.id)}
-              >
-                <Icon name={v.icon} size={15} />
-              </button>
-            {/each}
-          </div>
-        </div>
-      </header>
-
-      <!-- The window's totals, under the header. There used to be a set of
+      <!-- The window's totals, under the bar. There used to be a set of
          Both / Plan / Record chips here; a block is an event like any other
          now, and what counts as time spent is decided by the clock -- see
          `Vault::settle_blocks`. -->
-      <div class="toolbar">
-        <div class="toolbar-end right">
-          <span class="summary">{summary}</span>
-          {#if calendar.syncNote}<span class="note">{calendar.syncNote}</span>{/if}
-        </div>
+      <div class="totals">
+        <span class="summary">{summary}</span>
+        {#if calendar.syncNote}<span class="note">{calendar.syncNote}</span>{/if}
       </div>
     {/if}
 
@@ -354,82 +305,13 @@
     border-top: none;
   }
 
-  .top {
+  .totals {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    height: var(--header-h);
-    padding: 0 var(--sp-4);
-    flex: none;
-  }
-
-  /* Stretched, so the heading inside it has all the room the view switch
-     leaves and is cut short only when there is genuinely none. */
-  .nav {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-1);
-    min-width: 0;
-  }
-  /* Round, like every other small icon button in a header; "Today" between
-     them is the shared outlined `.btn`. */
-  .step {
-    width: 26px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .step:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .back {
-    display: flex;
-    rotate: 180deg;
-  }
-
-  .pane-titles {
-    margin-left: var(--sp-2);
-  }
-
-  .tools {
-    display: flex;
-    align-items: center;
+    align-items: baseline;
+    justify-content: flex-end;
     gap: var(--sp-2);
+    padding: 0 var(--sp-4) var(--sp-1);
     flex: none;
-  }
-
-  /* A pill of round buttons, like the filter chips under it. */
-  .views {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-  }
-
-  .view {
-    width: 26px;
-    height: 22px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-pill);
-    color: var(--fg-subtle);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .view:hover {
-    color: var(--fg);
-  }
-  .view.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
   }
 
   .summary,

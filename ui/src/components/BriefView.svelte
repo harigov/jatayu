@@ -44,11 +44,11 @@
   import { panels } from '../lib/panels.svelte'
   import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import type { TopBarAction } from '../lib/topbar'
   import { askByVoice } from '../lib/action-pane.svelte'
   import type { ActionPaneSpec } from '../lib/action-pane'
   import { overview } from '../lib/overview.svelte'
-  import type { MenuItem } from '../lib/menu'
   import { player } from '../lib/player.svelte'
   import { app } from '../lib/state.svelte'
   import { isoDate } from '../lib/time'
@@ -63,6 +63,7 @@
   } from '../lib/types'
   import { upnext } from '../lib/upnext.svelte'
   import ActionPane from './ActionPane.svelte'
+  import ListBar from './ListBar.svelte'
   import BriefFigure from './BriefFigure.svelte'
   import BriefStats from './BriefStats.svelte'
   import BriefTimeline from './BriefTimeline.svelte'
@@ -265,25 +266,24 @@
   // other pages and the other kinds of brief are behind the title. What to do
   // with the brief is the action pane's, below.
 
-  const views = (): MenuItem[] => [
-    { label: 'Home', checked: false, run: () => (overview.page = 'home') },
-    { label: 'Brief', checked: true, run: () => (overview.page = 'brief') },
-    ...(kinds.length > 1
-      ? [
-          { kind: 'heading', label: 'Which brief' } as MenuItem,
-          ...kinds.map((k) => ({
-            label: KIND_SHORT[k],
-            checked: k === kind,
-            run: () => pickKind(k),
-          })),
-        ]
-      : []),
-  ]
-
-  inTopBar(() => ({
+  /** The one bar over the brief: Home, and the kinds of brief where there is
+   *  more than one (else Brief itself, open), the date of the one open with
+   *  the way to older and newer, and back to the latest. */
+  const listSpec = $derived<ListBarSpec>({
     title: 'Brief',
-    detail: brief ? `${KIND_SHORT[kind]} · ${friendlyDate(brief.day)}` : KIND_SHORT[kind],
-    views,
+    detail: KIND_INFO[kind].name,
+    views: [
+      { id: 'home', label: 'Home', on: false, run: () => (overview.page = 'home') },
+      ...(kinds.length > 1
+        ? kinds.map((k) => ({
+            id: k,
+            label: KIND_SHORT[k],
+            on: k === kind,
+            run: () => pickKind(k),
+          }))
+        : [{ id: 'brief', label: 'Brief', on: true, run: () => (overview.page = 'brief') }]),
+    ],
+    viewsLabel: 'Which brief',
     step: brief
       ? {
           prev: {
@@ -296,12 +296,20 @@
             disabled: !newer,
             run: () => newer && (picked = newer.id),
           },
+          today: { label: 'Latest', disabled: !newer, run: () => (picked = null) },
+          label: friendlyDate(brief.day),
         }
       : undefined,
-    more: newer
-      ? () => [{ label: 'The latest brief', icon: 'refresh', run: () => (picked = null) }]
-      : undefined,
-  }))
+    more: () => [{ label: 'Log a habit…', icon: 'plus', run: () => (overview.wantsLog = true) }],
+  })
+
+  inTopBar(() => {
+    const bar = toTopBar(listSpec)
+    return {
+      ...bar,
+      detail: brief ? `${KIND_SHORT[kind]} · ${friendlyDate(brief.day)}` : KIND_SHORT[kind],
+    }
+  })
 
   // ── What can be done with it ─────────────────────────────────────────
   //
@@ -378,57 +386,7 @@
     </div>
   {/if}
   {#if !phone.on}
-    <header class="bar">
-      {#if kinds.length > 1}
-        <div class="filters kinds" role="group" aria-label="Which brief">
-          {#each kinds as k (k)}
-            <button
-              class="filter"
-              class:on={k === kind}
-              aria-pressed={k === kind}
-              onclick={() => pickKind(k)}
-            >
-              {KIND_SHORT[k]}
-              {#if briefs.isMaking(k)}<span class="spinner small" aria-hidden="true"></span>{/if}
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <div class="pane-titles">
-          <!-- Not a heading: the brief's headline is the page's. -->
-          <span class="pane-title">{KIND_INFO[kind].name}</span>
-        </div>
-      {/if}
-
-      {#if brief}
-        <div class="history" role="group" aria-label="Earlier briefs">
-          <button
-            class="step"
-            aria-label="An older brief"
-            title="An older brief"
-            disabled={!older}
-            onclick={() => older && (picked = older.id)}
-          >
-            <span class="prev"><Icon name="chevron" size={14} /></span>
-          </button>
-          <span class="when" title={briefDay(brief.day)} aria-live="polite">
-            {friendlyDate(brief.day)}
-          </span>
-          <button
-            class="step"
-            aria-label="A newer brief"
-            title="A newer brief"
-            disabled={!newer}
-            onclick={() => newer && (picked = newer.id)}
-          >
-            <span class="next"><Icon name="chevron" size={14} /></span>
-          </button>
-          {#if newer}
-            <button class="latest" onclick={() => (picked = null)}>Latest</button>
-          {/if}
-        </div>
-      {/if}
-    </header>
+    <ListBar spec={listSpec} />
   {/if}
 
   <div class="scroll body">
@@ -687,68 +645,6 @@
   /* Not a box of its own: the pane is the column's. */
   .pane-home {
     display: contents;
-  }
-
-  .bar {
-    display: flex;
-    flex: none;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .kinds {
-    --tint: var(--app-overview);
-  }
-  .pane-titles {
-    flex: 0 1 auto;
-  }
-
-  .history {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  .history button {
-    display: grid;
-    place-items: center;
-    height: 28px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    font-size: var(--text-sm);
-  }
-  .history button:hover:not(:disabled) {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .history button:disabled {
-    opacity: 0.35;
-  }
-  .step {
-    width: 28px;
-  }
-  .prev,
-  .next {
-    display: grid;
-    place-items: center;
-  }
-  .prev {
-    rotate: 180deg;
-  }
-  .when {
-    min-width: 6.5em;
-    padding: 0 var(--sp-1);
-    color: var(--fg);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    text-align: center;
-    white-space: nowrap;
-  }
-  .latest {
-    padding: 0 var(--sp-3);
   }
 
   /* The ring is the global `.spinner`; these only size and colour it for the

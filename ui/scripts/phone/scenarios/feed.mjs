@@ -154,7 +154,9 @@ const scenarios = [
     // Everything that narrows or orders the list, behind one button.
     name: 'home-filter',
     run: async (ctx) => {
-      await barAction(ctx.page, 'filter', 'Filter')
+      await barAction(ctx.page, 'filter', 'Filter', () =>
+        press(ctx.page.locator('.listbar [data-action="filter"]')),
+      )
       await ctx.settle()
     },
   },

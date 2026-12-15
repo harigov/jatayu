@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The library app's main pane: the capture line, the filter chips, and the
+  // The library app's main pane: the list bar, the capture line, and the
   // shelf itself as covers or as a list.
   //
   // Covers by default, and that is the editorial point of the app. A shelf
@@ -18,6 +18,7 @@
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import { itemMenu } from '../lib/menus'
   import { isContactShelf, lateness } from '../lib/keepintouch'
   import type { Item, ItemSort } from '../lib/types'
@@ -26,6 +27,7 @@
   import Cover from './Cover.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import ItemCard from './ItemCard.svelte'
   import { rovingFocus } from '../lib/roving'
   import {
@@ -178,13 +180,6 @@
     proposals.enabled && isContactShelf(shelf) ? proposals.forKind('log') : [],
   )
 
-  const sortLabel = $derived(
-    (library.dueFirst && isContactShelf(shelf)
-      ? 'Due to get in touch'
-      : (SORTS.find((s) => s.id === library.sort)?.label ?? '')
-    ).toLowerCase(),
-  )
-
   /** What is still ahead on a shelf: the number the sidebar shows beside it. */
   function openOn(id: string): number {
     return library.stats?.byKind.find((c) => c.kindId === id)?.open ?? 0
@@ -192,12 +187,12 @@
 
   const heading = $derived(library.favouritesOnly ? 'Favourites' : (shelf?.name ?? 'Everything'))
 
-  // ── A phone's top bar ────────────────────────────────────────────────
+  // ── The list bar ─────────────────────────────────────────────────────
   //
-  // The heading, the capture line, the status chips and the shelf chips were
-  // four rows before the first cover. On a phone the shelf is the title and
-  // the other shelves its views; the line to add by is tucked away until +
-  // brings it out, and what narrows or orders the shelf is a button each.
+  // One spec for what is over the shelf: beside a pointer it is drawn by
+  // `ListBar`, on a phone it is the top bar. The shelf is the title and the
+  // shelves are its views; the line to add by stays under the bar as page
+  // content, tucked away on a phone until + brings it out.
 
   /** The capture line holds something (or offers something), so a phone keeps it out. */
   let capturing = $state(false)
@@ -215,73 +210,81 @@
       checked: library.filter === f,
       run: () => library.setFilter(f),
     })),
-    SEP,
-    {
-      label: 'Clear the filters',
-      icon: 'close',
-      disabled: !library.narrowed,
-      run: () => library.clearFilters(),
-    },
   ]
 
-  const sortMenu = (): MenuItem[] => {
-    const due = library.dueFirst && isContactShelf(shelf)
-    return [
-      ...(isContactShelf(shelf)
-        ? [{ label: 'Due to get in touch', checked: due, run: () => library.setDueFirst() }]
-        : []),
-      ...SORTS.map((s) => ({
-        label: s.label,
-        checked: !due && library.sort === s.id,
-        run: () => library.setSort(s.id),
-      })),
-    ]
-  }
+  const dueFirst = $derived(library.dueFirst && isContactShelf(shelf))
 
-  inTopBar(() => ({
+  const sortMenu = (): MenuItem[] => [
+    ...(isContactShelf(shelf)
+      ? [{ label: 'Due to get in touch', checked: dueFirst, run: () => library.setDueFirst() }]
+      : []),
+    ...SORTS.map((s) => ({
+      label: s.label,
+      checked: !dueFirst && library.sort === s.id,
+      run: () => library.setSort(s.id),
+    })),
+  ]
+
+  const listSpec = $derived<ListBarSpec>({
     title: heading,
     detail: library.loading ? `${countLine} · loading…` : countLine,
     views:
       library.visibleKinds.length > 1
-        ? () => [
+        ? [
             {
+              id: 'everything',
               label: 'Everything',
-              checked: shelf === null,
+              on: shelf === null,
               run: () => void library.selectShelf(null),
             },
             ...library.visibleKinds.map((k) => ({
+              id: k.id,
               label: k.name,
               dot: k.color,
-              hint: openOn(k.id) > 0 ? String(openOn(k.id)) : undefined,
-              checked: shelf?.id === k.id,
+              count: openOn(k.id),
+              on: shelf?.id === k.id,
               run: () => void library.selectShelf(k.id),
             })),
           ]
         : undefined,
-    actions: [
-      target && {
-        id: 'add',
-        label: `Add ${article(target.singular)} ${target.singular.toLowerCase()}`,
-        icon: 'plus',
-        primary: true,
-        run: () => library.focusCapture(),
+    viewsLabel: 'Shelves',
+    filter: filterMenu,
+    active: [
+      library.filter !== 'all' && {
+        id: 'status',
+        label: filterLabel(library.filter),
+        clear: () => library.setFilter('all'),
       },
-      {
-        id: 'filter',
-        label: 'Filter',
-        icon: 'filter',
-        on: library.filter !== 'all' || library.favouritesOnly,
-        menu: filterMenu,
+      library.favouritesOnly && {
+        id: 'favourites',
+        label: 'Favourites',
+        clear: () => library.setFavouritesOnly(false),
       },
-      { id: 'sort', label: 'Sort by', icon: 'sort', menu: sortMenu },
-      {
-        id: 'view',
-        label: library.view === 'grid' ? 'Show as a list' : 'Show as covers',
-        icon: library.view === 'grid' ? 'list' : 'grid',
-        run: () => library.setView(library.view === 'grid' ? 'list' : 'grid'),
-      },
-    ],
-  }))
+    ].filter((a) => !!a),
+    clear: () => library.clearFilters(),
+    sort: {
+      label: dueFirst
+        ? 'Due to get in touch'
+        : (SORTS.find((s) => s.id === library.sort)?.label ?? ''),
+      menu: sortMenu,
+    },
+    layout: {
+      id: 'layout',
+      label: library.view === 'grid' ? 'Show as a list' : 'Show as covers',
+      icon: library.view === 'grid' ? 'list' : 'grid',
+      run: () => library.setView(library.view === 'grid' ? 'list' : 'grid'),
+    },
+    main: target
+      ? {
+          id: 'add',
+          label: `Add ${article(target.singular)} ${target.singular.toLowerCase()}`,
+          icon: 'plus',
+          run: () => library.focusCapture(),
+        }
+      : undefined,
+  })
+
+  inTopBar(() => toTopBar(listSpec))
   // One frame for the whole grid; see `coverRatio` for why that beats one
   // frame per card. The everything view has no shelf, so it gets portrait.
   const ratio = $derived(coverRatio(library.favouritesOnly ? null : shelf))
@@ -475,122 +478,12 @@
 
 <div class="library" class:layered style="--tint: {library.accent}">
   <div class="main" bind:this={mainEl}>
-    <!-- A phone has these in its top bar: `inTopBar`, above. -->
-    {#if !phone.on}
-      <header class="bar">
-        <div class="pane-titles">
-          <h1 class="pane-title">{heading}</h1>
-          <span class="pane-sub">
-            {countLine}
-            {#if library.loading}· loading…{/if}
-          </span>
-        </div>
+    <!-- A phone has this as its top bar: `inTopBar`, above. -->
+    <ListBar spec={listSpec} />
 
-        <span class="sort-wrap">
-          <select
-            class="sort"
-            aria-label="Sort"
-            title="Sorted by {sortLabel}"
-            value={library.dueFirst && isContactShelf(shelf) ? 'due' : library.sort}
-            onchange={(e) => {
-              const value = e.currentTarget.value
-              if (value === 'due') library.setDueFirst()
-              else library.setSort(value as ItemSort)
-            }}
-          >
-            {#if isContactShelf(shelf)}
-              <option value="due">Due to get in touch</option>
-            {/if}
-            {#each SORTS as s (s.id)}
-              <option value={s.id}>{s.label}</option>
-            {/each}
-          </select>
-        </span>
-
-        <div class="views" role="group" aria-label="View">
-          <button
-            class="view"
-            class:on={library.view === 'grid'}
-            title="Covers"
-            aria-label="Covers"
-            onclick={() => library.setView('grid')}
-          >
-            <Icon name="grid" size={14} />
-          </button>
-          <button
-            class="view"
-            class:on={library.view === 'list'}
-            title="List"
-            aria-label="List"
-            onclick={() => library.setView('list')}
-          >
-            <Icon name="list" size={14} />
-          </button>
-        </div>
-      </header>
-    {/if}
-
-    <!-- The chips centred on the pane, with the capture line pushed to the
-         right and a matching spacer on the left holding it there. See
-         `.toolbar` in `app.css`: this is the shape every app uses. -->
-    <div class="toolbar tucked" class:out={capturing}>
-      <div class="toolbar-end desktop-only">
-        <button
-          class="star"
-          class:on={library.favouritesOnly}
-          aria-pressed={library.favouritesOnly}
-          aria-label="Favourites"
-          title={library.favouritesOnly ? 'Show everything again' : 'Favourites only'}
-          onclick={() => library.setFavouritesOnly(!library.favouritesOnly)}
-        >
-          <Icon name="star" size={14} filled={library.favouritesOnly} />
-          <span class="star-word">Favourites</span>
-        </button>
-        {#if library.narrowed}
-          <button class="clear" onclick={() => library.clearFilters()}>Clear</button>
-        {/if}
-      </div>
-
-      <div class="filters desktop-only" role="tablist" aria-label="Status">
-        {#each FILTERS as filter (filter)}
-          <button
-            class="filter"
-            class:on={library.filter === filter}
-            role="tab"
-            aria-selected={library.filter === filter}
-            onclick={() => library.setFilter(filter)}
-          >
-            {filterLabel(filter)}
-          </button>
-        {/each}
-      </div>
-
-      <div class="toolbar-end right">
-        {#if target}
-          <div class="capture"><AddItem kind={target} bind:holding={capturing} /></div>
-        {/if}
-      </div>
-    </div>
-
-    <!-- In the everything view the shelves are a filter of their own, and it
-         is the one people actually reach for: "show me the films" is a more
-         common question here than "show me the things I have paused". They
-         are a second row rather than more chips in the first, because they
-         narrow a different axis and mixing the two makes a row where no two
-         neighbouring chips are comparable. -->
-    {#if !phone.on && shelf === null && !library.favouritesOnly && library.visibleKinds.length > 1}
-      <div class="shelves">
-        {#each library.visibleKinds as k (k.id)}
-          <button
-            class="shelfchip"
-            style="--dot: {k.color}"
-            title="{k.name} — {plural(k.items, 'item')}, {openOn(k.id)} still ahead"
-            onclick={() => void library.selectShelf(k.id)}
-          >
-            <span class="dot"></span>{k.name}
-            {#if openOn(k.id) > 0}<span class="n">{openOn(k.id)}</span>{/if}
-          </button>
-        {/each}
+    {#if target}
+      <div class="addline tucked" class:out={capturing}>
+        <div class="capture"><AddItem kind={target} bind:holding={capturing} /></div>
       </div>
     {/if}
 
@@ -789,191 +682,23 @@
     min-height: 0;
   }
 
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    height: var(--header-h);
-    flex: none;
-    padding: 0 var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
-
-  /* Nothing but a holder on a desktop, where the select is its own pill. */
-  .sort-wrap,
   .aside {
     display: contents;
   }
 
-  /* A pill, like the view switch beside it and the chips under it, and as
-     tall as the switch. */
-  .sort {
-    height: 34px;
-    padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--bg-raised);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-  }
-
-  /* Two round buttons in a pill, 34px tall overall like Mail's list-header
-     buttons. */
-  .views {
+  /* The line to add by, under the list bar and to its right. */
+  .addline {
     display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-  }
-  .view {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .view.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
-  }
-
-  /* `.toolbar`'s three children (this, `.filters`, `.toolbar-end.right`)
-     share `app.css`'s `flex: 1 1 0` and `min-width: 0` -- fine with two
-     short, similar-sized ends either side of a row of chips, which is every
-     other app's toolbar, but with the detail panel also narrowing this
-     pane, nothing here protected either end's own *content* from shrinking
-     past what it actually needs. The two overrides below give each end back
-     a floor at its own irreducible width (a button's text, the capture
-     line's icons with its field run all the way down) -- see `.filters`,
-     below, for where the space those floors claim actually comes from. */
-  .toolbar-end:not(.right) {
-    min-width: 120px;
-  }
-  /* Wide enough for the field to stay a field -- at the icons-only floor it
-     was a shelf picker and two buttons with nowhere to type. The status tabs
-     scroll to make the room. A third button, for adding from a file, takes
-     what the field would have had. */
-  .toolbar-end.right {
-    min-width: 250px;
+    flex: none;
+    padding: 0 var(--sp-4) var(--sp-2);
   }
 
   .capture {
     flex: 1;
-    /* Without this, the capture line's own incompressible content (the
-       shelf-picker lead and the two icon buttons either side of the field)
-       set this flex item's automatic minimum, which is what the overflow
-       above was: the line kept its full width and overflowed `.toolbar-end
-       .right` leftward over the status tabs rather than shrinking into it --
-       Bug: the add box drawn on top of them, "Given up" hidden behind it.
-       `.field` inside already shrinks its placeholder text away first; this
-       is what lets the box itself follow it down to the floor above. */
+    /* Lets the field shrink below its own content instead of overflowing. */
     min-width: 0;
     max-width: 380px;
     margin-left: auto;
-  }
-
-  /* `app.css`'s own `.filters` wraps its chips onto a second line rather
-     than overflow -- fine on its own, but as a flex *item* here it held its
-     full seven-tab width rather than ever giving any of it up, which is what
-     left the two ends above nothing to shrink into in the first place, and
-     wrapping would have changed the toolbar's height every time the detail
-     panel opened or closed. Scrolling this row instead costs neither: it
-     stays one line, and a chip that is off the edge is a drag (or a focus
-     move -- the browser scrolls a focused button into view on its own) away
-     rather than gone. */
-  .filters {
-    flex: 0 1 auto;
-    min-width: 0;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .filters::-webkit-scrollbar {
-    display: none;
-  }
-
-  .star,
-  .clear {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    height: 28px;
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-    white-space: nowrap;
-  }
-  .star:hover,
-  .clear:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .star.on {
-    background: color-mix(in oklab, var(--star) 16%, transparent);
-    color: color-mix(in oklab, var(--star) 70%, var(--fg));
-  }
-
-  .shelves {
-    display: flex;
-    /* Centred wrapping wants its last line close to full: with seven chips
-       it was six, centred, above a seventh centred alone on its own line --
-       a small count that reads as a mistake rather than a shelf. Scrolling
-       keeps it one line and centred stays meaningful (there is nothing
-       to the left of "Books" worth seeing), same reasoning as `.filters`,
-       above. */
-    flex-wrap: nowrap;
-    /* Centred by the auto margins below rather than by `justify-content:
-       center`, which centres an overflowing row too -- pushing "Books" off
-       the left edge, where no scroll can reach it. Auto margins centre while
-       there is room and give way to zero once there is not. */
-    justify-content: flex-start;
-    gap: var(--sp-2);
-    flex: none;
-    padding: 0 var(--sp-4) var(--sp-3);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .shelves::-webkit-scrollbar {
-    display: none;
-  }
-  .shelves > :first-child {
-    margin-left: auto;
-  }
-  .shelves > :last-child {
-    margin-right: auto;
-  }
-  .shelfchip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    height: 26px;
-    padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    color: var(--fg-muted);
-    white-space: nowrap;
-  }
-  .shelfchip:hover {
-    border-color: var(--dot);
-    color: var(--fg);
-  }
-  .shelfchip .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--dot);
-  }
-  .shelfchip .n {
-    font-size: var(--text-xs);
-    color: var(--fg-faint);
-    font-variant-numeric: tabular-nums;
   }
 
   .note {
@@ -1121,12 +846,8 @@
   }
 
   /* The capture line, across the screen, once + has brought it out. */
-  :global([data-phone]) .toolbar {
+  :global([data-phone]) .addline {
     padding: var(--sp-2) var(--sp-3);
-  }
-  :global([data-phone]) .toolbar-end.right {
-    flex: 1 1 100%;
-    min-width: 0;
   }
   :global([data-phone]) .capture {
     max-width: none;

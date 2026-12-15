@@ -31,14 +31,24 @@ function ignoreSandboxNoise(page) {
 /** The first conversation in the list, opened. */
 /** Write a new message: the top bar's pencil on a phone. */
 const compose = ({ page }) =>
-  barAction(page, 'compose', 'Compose', () => tap(page, 'button[aria-label="Compose"]'))
+  barAction(page, 'compose', 'Compose', () => tap(page, '.listbar [data-action="compose"]'))
 
-/** The filter menu's row on a phone; the toggle under the tabs elsewhere. */
-const only = async ({ page, settle }, name) => {
-  await barAction(page, 'filter', 'Filter', () =>
-    press(page.getByRole('button', { name, exact: true })),
+/** The list bar's Filter button: the top bar's on a phone. */
+const filterButton = (page) =>
+  barAction(page, 'filter', 'Filter', () => press(page.locator('.listbar [data-action="filter"]')))
+
+/** A row of the list bar's ⋯ menu: Sync, Quick cleanup, Empty Trash. */
+const moreRow = async (page, label) => {
+  await press(
+    page.locator('header.strip [data-action="more"], .listbar [data-action="more"]').first(),
   )
-  if (!globalThis.PHONE_CHECK_DESKTOP) await menuRow(page, name)
+  await menuRow(page, label)
+}
+
+/** A row of the Filter menu: Unread, Starred, Attachments. */
+const only = async ({ page, settle }, name) => {
+  await filterButton(page)
+  await menuRow(page, name)
   await settle()
 }
 
@@ -628,7 +638,7 @@ const scenarios = [
     // What the Filter button on a phone offers: the toggles that were a row
     // under the tabs.
     run: async ({ page, settle }) => {
-      await barAction(page, 'filter', 'Filter')
+      await filterButton(page)
       await settle()
     },
   },
@@ -692,18 +702,14 @@ const scenarios = [
   {
     name: 'cleanup',
     run: async ({ page, settle }) => {
-      await barAction(page, 'cleanup', 'Quick cleanup', () =>
-        press(page.getByRole('button', { name: 'Quick cleanup' })),
-      )
+      await moreRow(page, 'Quick cleanup')
       await settle(900)
     },
   },
   {
     name: 'cleanup-back',
     run: async ({ page, settle }) => {
-      await barAction(page, 'cleanup', 'Quick cleanup', () =>
-        press(page.getByRole('button', { name: 'Quick cleanup' })),
-      )
+      await moreRow(page, 'Quick cleanup')
       await settle(900)
       await back(page)
       await settle()
@@ -798,21 +804,15 @@ const scenarios = [
  *  kept on the device, and each scenario's page shares them with the last:
  *  put them back, so a screen does not depend on the one before it. */
 async function plainList(page) {
-  // A phone's toggles are the Filter button's menu.
-  const filter = page.locator('header.strip [data-action="filter"].on')
+  // The toggles are the Filter button's menu, and its badge says if any is on.
+  const filter = page.locator(
+    'header.strip [data-action="filter"].on, .listbar [data-action="filter"].on',
+  )
   if ((await filter.count()) > 0) {
     await press(filter.first())
-    await menuRow(page, 'Clear the filters')
+    await menuRow(page, 'Clear filters')
   }
-  for (const name of ['Unread', 'Starred', 'Attachments']) {
-    const toggle = page.getByRole('button', { name, exact: true })
-    if (
-      (await toggle.count()) > 0 &&
-      (await toggle.first().getAttribute('aria-pressed')) === 'true'
-    )
-      await press(toggle.first())
-  }
-  const all = page.getByRole('tab', { name: 'All', exact: true })
+  const all = page.locator('[data-view="all"]')
   if ((await all.count()) > 0 && (await all.first().getAttribute('aria-selected')) !== 'true')
     await press(all.first())
 }

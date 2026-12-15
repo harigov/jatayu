@@ -7,7 +7,7 @@
 // height of the whole page first (`tall`), which puts every card, tile and
 // figure in front of it.
 
-import { barAction, barView, menuRow, press } from '../helpers.mjs'
+import { barAction, barView, press } from '../helpers.mjs'
 
 /** Make the window as tall as the page's scroller, so all of it is checked. */
 async function tall(page, selector = '.overview .body') {
@@ -29,7 +29,7 @@ const brief = async ({ page, settle }) => {
 
 const kind = (name) => async (ctx) => {
   await brief(ctx)
-  await barView(ctx.page, name, () => press(ctx.page.getByRole('button', { name, exact: true })))
+  await barView(ctx.page, name, () => press(ctx.page.getByRole('tab', { name, exact: true })))
   await ctx.settle(700)
 }
 
@@ -45,15 +45,12 @@ const options = async ({ page, settle }) => {
 
 /** The Add button: in the top bar on a phone. */
 const add = ({ page }) =>
-  barAction(page, 'add', 'Add', () => press(page.getByRole('button', { name: 'Add', exact: true })))
+  barAction(page, 'add', 'Add a card', () => press(page.locator('[data-action="add"]')))
 
 const arrange = async (ctx) => {
-  if (desktop()) {
-    await press(ctx.page.getByRole('button', { name: 'Arrange' }))
-  } else {
-    await options(ctx)
-    await menuRow(ctx.page, 'Arrange this page')
-  }
+  await barAction(ctx.page, 'arrange', 'Arrange this page', () =>
+    press(ctx.page.locator('[data-action="arrange"]')),
+  )
   await ctx.settle()
 }
 
@@ -95,12 +92,9 @@ const scenarios = [
   {
     name: 'record',
     run: async (ctx) => {
-      if (desktop()) {
-        await press(ctx.page.getByRole('button', { name: 'Log a habit' }))
-      } else {
-        await options(ctx)
-        await menuRow(ctx.page, 'Log a habit…')
-      }
+      await barAction(ctx.page, 'log', 'Log a habit', () =>
+        press(ctx.page.locator('[data-action="log"]')),
+      )
       await ctx.settle()
     },
   },

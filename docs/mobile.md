@@ -271,6 +271,31 @@ The bar floats, so the page runs under it. What scrolls ends with
 `--bar-clear` above it. `scripts/action-pane.test.mjs` fails on a toolbar
 drawn anywhere else.
 
+**The list bar.** What is over a list -- which part of it is shown, which
+week, narrowed how, in what order -- is one bar in every app:
+`<ListBar {spec} />` with a `ListBarSpec` (`lib/list-bar.ts`). Beside a
+pointer it is drawn over the list; on a phone the page says
+`inTopBar(() => toTopBar(spec))` for its list, and the same spec is the top
+bar, so the two never drift apart:
+
+- **The order is fixed**: title and its line, the step (‹ Today ›), then
+  Filter, Sort, the layout, the main action, the app's few others, ⋯. Slots
+  with nothing in them are left out: a list bar has no thumb to train.
+- **`views`** are ways to look at the same list -- categories, shelves,
+  ranges, pages. Chips on a second line beside a pointer; the title's menu on
+  a phone (`chipsOnPhone` keeps them as a strip there too, for Mail).
+- **`filter`** is one menu, whatever narrows it; **`active`** is what is in
+  force, each with its way out. They are the Filter button's badge, chips
+  beside a pointer, and the line under the title on a phone. No toggles,
+  dropdowns or chip rows of their own.
+- **`sort`** says the current order and holds grouping too.
+- **`layout`** is one icon: list, board, covers, grid.
+- **`main`** is what is most done from the list, not "add" by rule (Feed's is
+  Mark all read). Rarely used things go in `more`.
+
+Search stays in the top bar. `scripts/list-bar.test.mjs` fails on an app's
+list that draws a filter row, a dropdown, a view switch or toggles of its own.
+
 **A list and what was opened from it.** A desktop app shows them side by
 side; a phone shows the list, then the opened thing over the whole screen.
 `details` in `lib/phone.svelte.ts` keeps one flag per app: call

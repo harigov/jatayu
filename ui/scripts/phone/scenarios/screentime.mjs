@@ -11,7 +11,7 @@
 // limit naming an app. The sidebar is a drawer on a phone and a column beside
 // the app on a desktop (this runs with `--desktop` too, which clicks: the
 // screens are what `compare.py` holds still while the phone's rules change);
-// the range chips are the header's on a phone and the sidebar's on a desktop.
+// the range chips are the list bar's.
 // The phone's half exists only on a phone, so those scenarios stop at the
 // settings page on a desktop.
 
@@ -46,14 +46,9 @@ const steps =
  */
 const range = (label) => async (ctx) => {
   await pane('Summary')(ctx)
-  // The top bar's views on a phone; the sidebar's chips on a desktop.
+  // The top bar's views on a phone; the list bar's chips on a desktop.
   await barView(ctx.page, label, () =>
-    press(
-      ctx.page
-        .getByRole('group', { name: 'How long the summary covers' })
-        .getByRole('button', { name: label, exact: true })
-        .first(),
-    ),
+    press(ctx.page.getByRole('tab', { name: label, exact: true }).first()),
   )
   await ctx.settle()
 }
@@ -217,7 +212,7 @@ export default {
       name: 'apps-uncategorised',
       run: steps(apps, async ({ page, settle }) => {
         await barAction(page, 'filter', 'Filter', () =>
-          press(page.getByRole('button', { name: /^Uncategorised/ }).first()),
+          press(page.getByRole('tab', { name: /^Uncategorised/ }).first()),
         )
         if (!desktop()) await menuRow(page, 'Uncategorised')
         await settle()

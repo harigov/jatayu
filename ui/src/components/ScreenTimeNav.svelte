@@ -1,13 +1,10 @@
 <script lang="ts">
-  // Screen time's half of the sidebar: its four panes, how long the summary
-  // covers, the devices it can be narrowed to, and the way to this
-  // computer's settings.
+  // Screen time's half of the sidebar: its four panes, the devices it can be
+  // narrowed to, and the way to this computer's settings.
   //
-  // The range sits under the panes as chips rather than as three more rows:
-  // it is a setting of the summary, not a place to go, and a row of chips
-  // is what every app uses for "narrow what is beside this". Today's total
-  // sits where every other sidebar puts a count, on the Summary row, while
-  // the summary is looking at today.
+  // How long the summary covers is the list bar's (Day, Week, Month), not a
+  // row here. Today's total sits where every other sidebar puts a count, on
+  // the Summary row, while the summary is looking at today.
   //
   // Devices are one choice, not several: "All devices" or one machine. The
   // list comes from the vault, so a laptop that has not reported in a while
@@ -16,7 +13,7 @@
   // is not taken for another computer.
 
   import { SCREEN_VIEWS, screentime, type ScreenView } from '../lib/screentime.svelte'
-  import { formatDuration, isPhoneDevice, type RangeKind } from '../lib/screentime'
+  import { formatDuration, isPhoneDevice } from '../lib/screentime'
   import { panels } from '../lib/panels.svelte'
   import { relativeTime } from '../lib/format'
   import type { IconName } from '../lib/icons'
@@ -36,12 +33,6 @@
     apps: 'grid',
     categories: 'tag',
   }
-  const RANGES: { id: RangeKind; label: string }[] = [
-    { id: 'day', label: 'Day' },
-    { id: 'week', label: 'Week' },
-    { id: 'month', label: 'Month' },
-  ]
-
   /** Today's total, when the summary on screen is today. */
   const today = $derived(
     screentime.range === 'day' && screentime.atPresent && screentime.report
@@ -89,29 +80,6 @@
     </button>
   {/each}
 
-  <div class="range desktop-only">
-    <div
-      class="filters"
-      role="group"
-      aria-label="How long the summary covers"
-      title="Applies to Summary"
-    >
-      {#each RANGES as r (r.id)}
-        <button
-          class="filter"
-          class:on={screentime.range === r.id}
-          aria-pressed={screentime.range === r.id}
-          onclick={() => {
-            screentime.setRange(r.id)
-            if (screentime.view !== 'summary') screentime.setView('summary')
-          }}
-        >
-          {r.label}
-        </button>
-      {/each}
-    </div>
-  </div>
-
   <div class="side-head" class:dim={!devicesApply} title={devicesTitle}>
     <span class="eyebrow">Devices</span>
   </div>
@@ -157,20 +125,7 @@
 
 <style>
   /* The rows, headings and counts are the shared sidebar's -- see app.css's
-     "Sidebars". What is Screen time's own: the range chips under the panes,
-     and the settings row kept apart at the foot. */
-
-  .range {
-    display: flex;
-    padding: var(--sp-2) var(--sp-2) 0;
-  }
-  .range .filters {
-    flex: 1;
-  }
-  .range .filter {
-    flex: 1;
-    justify-content: center;
-  }
+     "Sidebars". What is Screen time's own: the settings row kept apart at the foot. */
 
   /* Still clickable, only quieter: the choice is kept for when the summary or
      the timeline is back. */

@@ -33,16 +33,21 @@
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { ListBarSpec } from '../lib/list-bar'
   import { askByVoice } from '../lib/action-pane.svelte'
   import type { ActionPaneSpec } from '../lib/action-pane'
-  import type { MoneyCategory, MoneyCategoryId, NewTxn, Txn } from '../lib/types'
+  import type { MoneyCategoryId, NewTxn, Txn } from '../lib/types'
   import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import MoneyAmount from './MoneyAmount.svelte'
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
   import Loading from './Loading.svelte'
   import VirtualList from './VirtualList.svelte'
+
+  /** The bar over the list, which `MoneyView` makes for every pane. */
+  let { spec }: { spec: ListBarSpec } = $props()
 
   const rows = $derived(money.page?.txns ?? [])
   const picked = $derived(new Set(money.selected))
@@ -59,29 +64,9 @@
   const manualAccounts = $derived(money.visibleAccounts.filter((a) => !a.linkId))
 
   // ── Filters ─────────────────────────────────────────────────────────
-
-  /** Category headings for the filter's option groups, in the Budget's order. */
-  const categoryGroups = $derived.by(() => {
-    const order: string[] = []
-    const by = new Map<string, MoneyCategory[]>()
-    for (const c of money.activeCategories) {
-      const h = c.group.trim() || 'Other'
-      if (!by.has(h)) {
-        by.set(h, [])
-        order.push(h)
-      }
-      by.get(h)!.push(c)
-    }
-    return order.map((name) => ({ name, categories: by.get(name)! }))
-  })
-
-  function pickAccount(raw: string) {
-    void money.setAccount(raw === '' ? null : raw)
-  }
-
-  function pickCategory(raw: string) {
-    void money.setCategory(raw === '' ? null : raw)
-  }
+  //
+  // The account and category menus, and the chips for what is in force, are
+  // the list bar's (`MoneyView`).
 
   function clearFilters() {
     if (money.query.trim() !== '') money.setQuery('')
@@ -324,61 +309,10 @@
 <svelte:window {onkeydown} />
 
 <section class="list" style:--tint={money.accent}>
-  <!-- A phone has the filters in its top bar: `MoneyView`. -->
-  {#if !phone.on}
-    {#if money.selected.length > 0}
-      <ActionPane spec={ticked} label="Actions for the ticked transactions" />
-    {:else}
-      <div class="toolbar filterbar" class:narrowed>
-        <div class="toolbar-end">
-          <select
-            class="select"
-            aria-label="Account"
-            value={money.accountFilter ?? ''}
-            onchange={(e) => pickAccount(e.currentTarget.value)}
-          >
-            <option value="">All accounts</option>
-            {#each money.visibleAccounts as a (a.id)}
-              <option value={a.id}>{a.name}{a.mask ? ` ··${a.mask}` : ''}</option>
-            {/each}
-          </select>
-          <select
-            class="select"
-            aria-label="Category"
-            value={money.categoryFilter ?? ''}
-            onchange={(e) => pickCategory(e.currentTarget.value)}
-          >
-            <option value="">Any category</option>
-            <option value="none">No category</option>
-            {#each categoryGroups as g (g.name)}
-              <optgroup label={g.name}>
-                {#each g.categories as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-              </optgroup>
-            {/each}
-          </select>
-        </div>
-        <div class="toolbar-end right extras">
-          {#if money.query.trim()}
-            <span class="query" title="Searching payee, description and note">
-              <Icon name="search" size={12} />
-              <span class="q">{money.query.trim()}</span>
-            </span>
-          {/if}
-          {#if narrowed}
-            <button class="clear" onclick={clearFilters}>Clear</button>
-          {/if}
-          {#if manualAccounts.length > 0}
-            <button
-              class="btn add"
-              onclick={() => money.openAdd()}
-              title="Type in a transaction (C)"
-            >
-              <Icon name="plus" size={14} /> Add
-            </button>
-          {/if}
-        </div>
-      </div>
-    {/if}
+  <!-- A phone has this in its top bar: `MoneyView`. -->
+  <ListBar {spec} />
+  {#if !phone.on && money.selected.length > 0}
+    <ActionPane spec={ticked} label="Actions for the ticked transactions" />
   {/if}
 
   {#if money.loading && rows.length === 0}
@@ -496,9 +430,25 @@
       }}
     >
       <label class="field-label" for="new-account">Account</label>
-      <select id="new-account" class="field" bind:value={newAccount} use:focusOnMount>
-        {#each manualAccounts as a (a.id)}<option value={a.id}>{a.name}</option>{/each}
-      </select>
+      <button
+        type="button"
+        id="new-account"
+        class="field account-pick"
+        aria-haspopup="menu"
+        use:focusOnMount
+        onclick={(e) =>
+          menu.show(
+            e,
+            manualAccounts.map((a) => ({
+              label: a.name,
+              checked: a.id === newAccount,
+              run: () => (newAccount = a.id),
+            })),
+          )}
+      >
+        <span>{money.accountById(newAccount)?.name ?? 'Choose an account'}</span>
+        <Icon name="chevron" size={12} />
+      </button>
 
       <div class="pair">
         <div>
@@ -572,67 +522,12 @@
     flex-direction: column;
   }
 
-  /* The shared filter bar, with its ends allowed a real width so the two
-     selects wrap rather than paint over each other in a narrow pane (see
-     `TodoView`'s note on the same row). */
-  .toolbar {
-    flex-wrap: wrap;
-  }
-  .toolbar-end {
-    min-width: max-content;
-  }
-  .select {
-    height: 28px;
-    max-width: 200px;
-    padding: 0 var(--sp-2);
-    border: none;
-    border-radius: var(--radius-pill);
-    background: none;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    cursor: pointer;
-  }
-  .select:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .select:focus {
-    outline: none;
-  }
-  .clear {
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-  .clear:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .add {
-    height: 28px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
-  .query {
-    display: inline-flex;
+  .account-pick {
+    display: flex;
     align-items: center;
-    gap: var(--sp-1);
-    max-width: 180px;
-    height: 24px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-    font-size: var(--text-xs);
-    color: var(--fg-muted);
+    justify-content: space-between;
+    text-align: left;
   }
-  .q {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .spacer {
     flex: 1;
   }

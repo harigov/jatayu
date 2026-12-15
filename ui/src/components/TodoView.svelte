@@ -14,16 +14,15 @@
     type TaskFilter,
   } from '../lib/todo.svelte'
   import { SEP, type MenuItem } from '../lib/menu'
-  import { menu } from '../lib/menu.svelte'
   import { details, phone } from '../lib/phone.svelte'
   import { purpose, UNATTRIBUTED } from '../lib/purpose.svelte'
   import { PRIORITY_LABELS } from '../lib/labels'
   import { inTopBar } from '../lib/topbar.svelte'
-  import { formatMinutes, plural } from '../lib/format'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
+  import { formatMinutes } from '../lib/format'
   import { api } from '../lib/api'
   import { handle } from '../lib/state.svelte'
-  import Icon from './Icon.svelte'
-  import ProgressPie from './ProgressPie.svelte'
+  import ListBar from './ListBar.svelte'
   import GoalsPane from './GoalsPane.svelte'
   import GoalProjects from './GoalProjects.svelte'
   import QuickAdd from './QuickAdd.svelte'
@@ -32,8 +31,6 @@
   import TaskDetail from './TaskDetail.svelte'
   import DueDatePicker from './DueDatePicker.svelte'
   import TaskProposalDetail from './TaskProposalDetail.svelte'
-  import type { GroupBy } from '../lib/tasklist'
-  import type { Priority } from '../lib/types'
 
   void todo.start()
 
@@ -141,22 +138,11 @@
 
   const GROUPS = $derived(groupChoices(purpose.enabled))
 
-  // Three chips for what people look for, the rest behind one. Eight chips
-  // in a row read as a wall of equal choices, and four of them are rare. A
-  // rare status that is the active filter takes the "More" chip's place so
-  // the bar still says what the list is showing.
+  // Three views for what people look for, the rest behind one row in the
+  // Filter menu. A rare status that is the active one is said as a filter in
+  // force, so the bar still says what the list is showing.
   const MAIN_FILTERS: TaskFilter[] = ['open', 'done', 'all']
   const MORE_FILTERS = TASK_FILTERS.filter((f) => !MAIN_FILTERS.includes(f))
-  const FILTER_HINTS: Record<TaskFilter, string> = {
-    open: 'Everything not finished or cancelled',
-    all: 'Every task, whatever its status',
-    backlog: 'Ideas and someday tasks',
-    todo: 'Ready to start',
-    doing: 'In progress',
-    blocked: 'Waiting on something',
-    done: 'Finished',
-    cancelled: 'Dropped, not done',
-  }
   const moreOn = $derived(MORE_FILTERS.includes(todo.statusFilter))
 
   const statusItems = (filters: TaskFilter[]): MenuItem[] =>
@@ -166,10 +152,6 @@
       checked: todo.statusFilter === f,
       run: () => todo.setStatusFilter(f),
     }))
-
-  function moreMenu(e: MouseEvent) {
-    menu.show(e, statusItems(MORE_FILTERS))
-  }
 
   /** The one-line summary in the header: what is left, and what it cost. */
   const left = $derived.by(() => {
@@ -201,26 +183,13 @@
     [...new Set(todo.tasks.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b)),
   )
 
-  // ── A phone's top bar ────────────────────────────────────────────────
+  // ── The list bar ─────────────────────────────────────────────────────
   //
-  // The header, the capture line and the filters were three bands over the
-  // list, and half the screen. On a phone they are the top bar's: the name
-  // and the summary, a + that brings the capture line out, and one button
-  // for everything that narrows the list, marked while something does.
-
-  /** What is narrowing the list besides the search, in the header's words. */
-  const narrowing = $derived(
-    [
-      todo.statusFilter === 'open' ? null : FILTER_LABELS[todo.statusFilter],
-      todo.priorityFilter ? `${PRIORITY_LABELS[todo.priorityFilter]} priority` : null,
-      todo.tagFilter ? `#${todo.tagFilter}` : null,
-    ].filter((n) => n !== null),
-  )
+  // One spec for the header over the list: beside a pointer it is drawn by
+  // `ListBar`, on a phone it is the top bar. The capture line stays under it
+  // as page content, and the main action puts the cursor in it.
 
   const filterMenu = (): MenuItem[] => [
-    ...statusItems(MAIN_FILTERS),
-    { label: 'More', checked: moreOn, items: statusItems(MORE_FILTERS) },
-    SEP,
     {
       label: 'Priority',
       icon: 'flag',
@@ -260,59 +229,87 @@
         ]
       : []),
     SEP,
-    {
-      label: 'Clear the filters',
-      icon: 'close',
-      disabled: !todo.narrowed,
-      run: () => todo.clearFilters(),
-    },
+    { label: 'More', checked: moreOn, items: statusItems(MORE_FILTERS) },
   ]
+
+  /** What is narrowing the list besides the search and the three views. */
+  const active = $derived(
+    [
+      moreOn && {
+        id: 'status',
+        label: FILTER_LABELS[todo.statusFilter],
+        clear: () => todo.setStatusFilter('open'),
+      },
+      todo.priorityFilter && {
+        id: 'priority',
+        label: `${PRIORITY_LABELS[todo.priorityFilter]} priority`,
+        clear: () => (todo.priorityFilter = null),
+      },
+      todo.tagFilter && {
+        id: 'tag',
+        label: `#${todo.tagFilter}`,
+        clear: () => (todo.tagFilter = null),
+      },
+    ].filter((a) => !!a),
+  )
+
+  const listSpec = $derived<ListBarSpec>({
+    title: heading,
+    detail: [summary, ...(counted > 0 && todo.project ? [`${done}/${counted} done`] : [])].join(
+      ' · ',
+    ),
+    views: MAIN_FILTERS.map((f) => ({
+      id: f,
+      label: FILTER_LABELS[f],
+      count: todo.countFor(f),
+      on: todo.statusFilter === f,
+      run: () => todo.setStatusFilter(f),
+    })),
+    viewsLabel: 'Status',
+    filter: filterMenu,
+    active,
+    clear: () => todo.clearFilters(),
+    // Ordering by due, priority or created would need the store to sort
+    // within a group, which it does not yet; only the grouping is offered.
+    sort:
+      todo.effectiveView === 'list'
+        ? {
+            label: `Group: ${GROUPS.find((g) => g.id === todo.groupBy)?.label ?? ''}`,
+            menu: () => [
+              { kind: 'heading', label: 'Group by' },
+              ...GROUPS.map((g) => ({
+                label: g.label,
+                checked: todo.groupBy === g.id,
+                run: () => todo.setGroupBy(g.id),
+              })),
+            ],
+          }
+        : undefined,
+    layout: todo.boardable
+      ? {
+          id: 'layout',
+          label: todo.effectiveView === 'board' ? 'Show as a list' : 'Show as a board',
+          icon: todo.effectiveView === 'board' ? 'list' : 'board',
+          run: () => todo.setView(todo.effectiveView === 'board' ? 'list' : 'board'),
+        }
+      : undefined,
+    main: {
+      id: 'add',
+      label: todo.project ? `Add to ${todo.project.name}` : 'Add a task',
+      icon: 'plus',
+      run: () => todo.focusCapture(),
+    },
+  })
+
+  /** A project's own mark goes before its name beside a pointer; a phone's
+   *  bar has a place for it. */
+  const deskSpec = $derived<ListBarSpec>(
+    todo.project ? { ...listSpec, title: `${todo.project.icon} ${heading}` } : listSpec,
+  )
 
   // Goals have a bar of their own: `GoalsPane` and `GoalProjects`.
   inTopBar(() =>
-    todo.showingGoals || todo.goal
-      ? null
-      : {
-          title: heading,
-          detail: (narrowing.length > 0
-            ? [...narrowing, plural(todo.visible.length, 'task')]
-            : [...left, ...(counted > 0 && todo.project ? [`${done}/${counted} done`] : [])]
-          ).join(' · '),
-          mark: todo.project?.icon,
-          actions: [
-            {
-              id: 'add',
-              label: todo.project ? `Add to ${todo.project.name}` : 'Add a task',
-              icon: 'plus',
-              primary: true,
-              run: () => todo.focusCapture(),
-            },
-            {
-              id: 'filter',
-              label: 'Filter',
-              icon: 'filter',
-              on: narrowing.length > 0,
-              menu: filterMenu,
-            },
-            todo.boardable && {
-              id: 'view',
-              label: todo.effectiveView === 'board' ? 'Show as a list' : 'Show as a board',
-              icon: todo.effectiveView === 'board' ? 'list' : 'board',
-              run: () => todo.setView(todo.effectiveView === 'board' ? 'list' : 'board'),
-            },
-            todo.effectiveView === 'list' && {
-              id: 'group',
-              label: 'Group by',
-              icon: 'layers',
-              menu: () =>
-                GROUPS.map((g) => ({
-                  label: g.label,
-                  checked: todo.groupBy === g.id,
-                  run: () => todo.setGroupBy(g.id),
-                })),
-            },
-          ],
-        },
+    todo.showingGoals || todo.goal ? null : { ...toTopBar(listSpec), mark: todo.project?.icon },
   )
 
   // Lend the capture line to the store, so Ctrl/Cmd N and the tray's "add a
@@ -344,67 +341,8 @@
 {:else}
   <main class="todo" class:layered={phone.on && details.isOpen('todo')}>
     <div class="pane">
-      <!-- A phone has these in its top bar: `inTopBar`, above. -->
-      {#if !phone.on}
-        <header class="top">
-          <div class="pane-titles">
-            <h1 class="pane-title">
-              {#if todo.project}<span class="mark">{todo.project.icon}</span>{/if}
-              {#if counted > 0 && (todo.scope.kind === 'project' || todo.scope.kind === 'all')}
-                <ProgressPie
-                  {done}
-                  total={counted}
-                  size={15}
-                  color={todo.accent}
-                  title="{done} of {counted} done"
-                />
-              {/if}
-              {heading}
-            </h1>
-            <span class="pane-sub">{summary}</span>
-          </div>
-
-          <div class="tools">
-            {#if todo.boardable}
-              <div class="views" role="group" aria-label="View">
-                <button
-                  class="view"
-                  class:on={todo.effectiveView === 'list'}
-                  title="List"
-                  aria-label="List view"
-                  aria-pressed={todo.effectiveView === 'list'}
-                  onclick={() => todo.setView('list')}
-                >
-                  <Icon name="list" size={15} />
-                </button>
-                <button
-                  class="view"
-                  class:on={todo.effectiveView === 'board'}
-                  title="Board"
-                  aria-label="Board view"
-                  aria-pressed={todo.effectiveView === 'board'}
-                  onclick={() => todo.setView('board')}
-                >
-                  <Icon name="board" size={15} />
-                </button>
-              </div>
-            {/if}
-
-            {#if todo.effectiveView === 'list'}
-              <label class="group">
-                <span class="sr-only">Group by</span>
-                <select
-                  class="select"
-                  value={todo.groupBy}
-                  onchange={(e) => todo.setGroupBy(e.currentTarget.value as GroupBy)}
-                >
-                  {#each GROUPS as g (g.id)}<option value={g.id}>Group: {g.label}</option>{/each}
-                </select>
-              </label>
-            {/if}
-          </div>
-        </header>
-      {/if}
+      <!-- A phone has this as its top bar: `inTopBar`, above. -->
+      <ListBar spec={deskSpec} />
 
       {#if filedUnder}
         <p class="filing">
@@ -444,77 +382,6 @@
         />
       </div>
 
-      {#if !phone.on}
-        <!-- The chips are centred on the pane and the two dropdowns are pushed to
-           its edges, so the row reads the same as the library's. See `.toolbar`
-           in `app.css` for why the ends are separate elements. -->
-        <div class="toolbar" style="--tint: {todo.accent}">
-          <div class="toolbar-end">
-            <select
-              class="select"
-              aria-label="Priority"
-              value={todo.priorityFilter ?? ''}
-              onchange={(e) =>
-                (todo.priorityFilter = (e.currentTarget.value || null) as Priority | null)}
-            >
-              <option value="">Any priority</option>
-              {#each todo.usedPriorities as p (p)}
-                <option value={p}>{p[0]!.toUpperCase() + p.slice(1)}</option>
-              {/each}
-            </select>
-            {#if tags.length > 0}
-              <select
-                class="select"
-                aria-label="Tag"
-                value={todo.tagFilter ?? ''}
-                onchange={(e) => (todo.tagFilter = e.currentTarget.value || null)}
-              >
-                <option value="">Any tag</option>
-                {#each tags as tag (tag)}<option value={tag}>{tag}</option>{/each}
-              </select>
-            {/if}
-          </div>
-
-          <div class="filters" role="tablist" aria-label="Status">
-            {#each MAIN_FILTERS as filter (filter)}
-              {@const n = todo.countFor(filter)}
-              <button
-                class="filter"
-                class:on={todo.statusFilter === filter}
-                role="tab"
-                aria-selected={todo.statusFilter === filter}
-                title={FILTER_HINTS[filter]}
-                onclick={() => todo.setStatusFilter(filter)}
-              >
-                {FILTER_LABELS[filter]}
-                {#if n > 0}<span class="n">{n}</span>{/if}
-              </button>
-            {/each}
-            <button
-              class="filter"
-              class:on={moreOn}
-              role="tab"
-              aria-selected={moreOn}
-              aria-haspopup="menu"
-              title={moreOn
-                ? FILTER_HINTS[todo.statusFilter]
-                : 'Backlog, to do, doing, blocked, cancelled'}
-              onclick={moreMenu}
-            >
-              {moreOn ? FILTER_LABELS[todo.statusFilter] : 'More'}
-              {#if moreOn}<span class="n">{todo.countFor(todo.statusFilter)}</span>{/if}
-              <Icon name="chevron" size={11} />
-            </button>
-          </div>
-
-          <div class="toolbar-end right">
-            {#if todo.narrowed}
-              <button class="clear" onclick={() => todo.clearFilters()}>Clear</button>
-            {/if}
-          </div>
-        </div>
-      {/if}
-
       {#if todo.effectiveView === 'board' && todo.boardable}
         <TaskBoard />
       {:else}
@@ -553,109 +420,9 @@
     flex-direction: column;
   }
 
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    height: var(--header-h);
-    padding: 0 var(--sp-4);
-    flex: none;
-  }
-  /* The heading's size is the shared `.pane-title`'s; on its line, before
-     the name, sit a project's own mark and the dial of how much is done. */
-  .pane-title {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .mark {
-    font-size: var(--text-base);
-    line-height: 1;
-  }
-
-  .tools {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    flex: none;
-  }
-
-  /* Round, like every other small control in a header now, and a pill
-     around them like the filter chips'. */
-  .views {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-active);
-  }
-  .view {
-    width: 26px;
-    height: 22px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-pill);
-    color: var(--fg-subtle);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .view:hover {
-    color: var(--fg);
-  }
-  .view.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
-  }
-
-  .select {
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border: none;
-    border-radius: var(--radius-pill);
-    background: none;
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    cursor: pointer;
-  }
-  .select:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
-  /* `.toolbar`'s ends carry more than most of the shared filter bar's other
-     callers: two `<select>`s on the left, and a Clear button on the right
-     while anything is narrowed. Its `.toolbar-end` sets `min-width: 0` so
-     the centred chips always win any argument over space, which at a
-     narrow window left the selects with nowhere to shrink to -- they
-     painted straight over the filter chips instead of wrapping below them.
-     Restoring a real minimum on both ends and letting the row wrap is what
-     lets each one drop to a line of its own instead. */
-  .toolbar {
-    flex-wrap: wrap;
-  }
-  .toolbar-end {
-    min-width: max-content;
-  }
-
   .bar {
     padding: 0 var(--sp-4) var(--sp-2);
     flex: none;
-  }
-
-  .clear {
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-    white-space: nowrap;
-  }
-  .clear:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
