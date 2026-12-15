@@ -728,7 +728,8 @@ fn run(
     // `opened` drops here, on this thread, closing the streams.
 }
 
-/// A reading left paused does not keep a phone awake: after [`REST_AFTER`] its
+/// A reading left paused does not keep an iPhone awake (Android keeps its
+/// service: see `platform::android::RESTS`): after [`REST_AFTER`] its
 /// stream is stopped and the session given back, and both are taken again
 /// when it goes on. The stream first, and last: iOS refuses to deactivate a
 /// session with one running, and a stream plays only in an active one.

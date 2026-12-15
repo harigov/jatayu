@@ -118,13 +118,16 @@ fn claim(
     voice: &Mutex<Option<VoiceHandle>>,
     window: &str,
 ) -> CommandResult<()> {
+    // Dictation's slot is held while the conversation's is looked at, and a
+    // conversation's start takes them in the same order (`voice::mobile`):
+    // a phone has no capture lock to keep two taps apart.
+    let mut slot = dictation.lock().unwrap();
     if voice.lock().unwrap().is_some() {
         return Err(CommandError::new(
             codes::BUSY,
             "You are talking to the assistant, which has the microphone. End the conversation to dictate.",
         ));
     }
-    let mut slot = dictation.lock().unwrap();
     if slot.is_some() {
         return Err(CommandError::new(
             codes::BUSY,

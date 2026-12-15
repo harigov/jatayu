@@ -9,7 +9,7 @@
 import { tick } from 'svelte'
 import { api, callCommand, hasShell, isMock, isWeb, mobileShell, newRequestId } from './api'
 import { appLock } from './applock.svelte'
-import { details, phone, tellShellTheme } from './phone.svelte'
+import { details, inTheHand, tellShellTheme } from './phone.svelte'
 import { signOut } from './web'
 import { APP_ORDER, APPS, type Section } from './apps'
 import { pinned } from './appwindow'
@@ -1277,7 +1277,7 @@ class AppState {
    * the conversation goes on, and a lock that fires then ends it.
    */
   keepsAwake(): boolean {
-    if (!phone.on && !mobileShell) return false
+    if (!inTheHand()) return false
     return this.#keepAwake.some((holds) => {
       try {
         return holds()

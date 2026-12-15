@@ -22,18 +22,18 @@
 // See `docs/plans/voice.md` and `docs/plans/podcasts.md`.
 
 import { agent } from './agent.svelte'
-import { api, hasShell, isMock, isWeb, mobileShell, voiceStart } from './api'
+import { api, hasShell, isMock, isWeb, voiceStart } from './api'
 import { appLock } from './applock.svelte'
 import { browserCanTalk } from './web-voice'
 import { microphoneAllowed, MIC_REFUSED } from './mic'
 import { toWire } from './onscreen'
 import { player } from './player.svelte'
-import { phone } from './phone.svelte'
+import { inTheHand, phone } from './phone.svelte'
 import { onScreenNow } from './screen.svelte'
 import { app, errorMessage, isLocked, quietly } from './state.svelte'
 import { dictation } from './dictation.svelte'
 import {
-  CARRY_ON_WITHIN_MS,
+  FROZEN_FOR_MS,
   carryOnExpired,
   endedWhileHidden,
   shouldCarryOn,
@@ -93,11 +93,14 @@ class VoiceSession {
     app.onLock(() => this.#lock())
     // A conversation going on counts as the person being there, on a phone,
     // so the screen lock does not end it -- and neither does the first tick
-    // after the page woke up, while one is still to be carried on.
+    // after the page woke up, while one is still to be carried on. Only that
+    // tick: one cut off in a pocket is not somebody there.
     app.keepAwakeWhile(
       () =>
         this.active ||
-        (this.#remembered !== null && Date.now() - this.#remembered.at <= CARRY_ON_WITHIN_MS),
+        (this.#remembered !== null &&
+          this.#visibleSince !== null &&
+          Date.now() - this.#visibleSince < FROZEN_FOR_MS),
     )
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => this.#visibility())
@@ -329,7 +332,7 @@ class VoiceSession {
     // A computer's page is not suspended: what ended there has ended, and a
     // microphone that came on by itself on returning to a tab would be a
     // surprise.
-    if (!phone.on && !mobileShell) return false
+    if (!inTheHand()) return false
     const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
     const now = Date.now()
     if (!endedWhileHidden({ error, hidden, visibleSince: this.#visibleSince, now })) return false

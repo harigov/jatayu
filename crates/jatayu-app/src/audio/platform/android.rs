@@ -23,7 +23,11 @@ use tokio::sync::watch;
 use crate::phone::native::{NATIVE_LIMIT, ask};
 
 /// Whether an engine left paused gives its [`Hold`] back until it goes on.
-pub const RESTS: bool = true;
+/// Not here: the Hold is the foreground service, and Android refuses to start
+/// one again from the background, so a reading paused with the screen locked
+/// could never get it back and would die when the app was frozen. A paused
+/// reading keeps its notification, as a music player's does.
+pub const RESTS: bool = false;
 
 /// What the engines running hold between them: the microphone, the speaker.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]

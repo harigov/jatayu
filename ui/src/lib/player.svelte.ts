@@ -1472,6 +1472,13 @@ class Player {
     if (on) {
       if (this.#held) return
       this.pauseForVoice()
+      // In the app dictating ends a reading (`dictation_start` stops it: the
+      // two cannot share a phone's audio), so only one streamed through this
+      // page's own player is still there to pick up afterwards.
+      const held = this.#held as { media: ContentRef | null; listen: ListenSource | null } | null
+      if (held && held.listen && !listening.streamed) {
+        this.#held = held.media ? { media: held.media, listen: null } : null
+      }
       this.#heldForDictation = this.#held !== null
     } else if (this.#heldForDictation) {
       this.#heldForDictation = false

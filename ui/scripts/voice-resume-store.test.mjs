@@ -23,7 +23,13 @@ const doc = {
 stubBrowser({
   window: globalThis,
   localStorage: true,
-  matchMedia: true,
+  // A finger for a pointer, whatever else is asked: `phone.on` is set by
+  // hand below, and `fine` turns the finger into a mouse.
+  matchMedia: (query) => ({
+    matches: query === '(pointer: coarse)' && !globalThis.__finePointer,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }),
   document: doc,
   navigator: { userAgent: 'node', language: 'en-GB' },
   location: new URL('http://localhost/?unlocked=1'),
@@ -74,6 +80,9 @@ await voice.start()
 ok('it listens', await until(() => voice.state === 'listening'))
 check('not on a desktop: the idle lock is the idle lock', app.keepsAwake(), false)
 phone.on = true
+globalThis.__finePointer = true
+check('a computer window laid out narrow is not a phone', app.keepsAwake(), false)
+globalThis.__finePointer = false
 check('on a phone, a conversation counts as being there', app.keepsAwake(), true)
 const off = app.keepAwakeWhile(() => false)
 off()
@@ -91,7 +100,9 @@ check('muted', voice.muted, true)
 page('hidden')
 mockVoiceEmit({ type: 'ended', error: 'The connection to the computer was lost.' })
 check('ended, with no error shown', [voice.active, voice.error], [false, null])
-check('still held awake while it waits to carry on', app.keepsAwake(), true)
+// Not while hidden: one cut off in a pocket is not somebody there, and the
+// vault locks as it would. Only the first seconds after the page wakes count.
+check('not held awake while hidden and waiting', app.keepsAwake(), false)
 
 page('visible')
 ok('it starts again by itself', await until(() => voice.active))

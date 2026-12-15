@@ -208,8 +208,10 @@
     stuck = null
     mailwrite.writeOnNextCompose(text, aim.messageId)
     try {
-      await mail.reply(aim.messageId, spokenWay === 'all')
-      if (!mail.composing) throw new Error('The reply could not be opened.')
+      // Another sheet left open says nothing about this one: only the reply's
+      // own answer does.
+      const opened = await mail.reply(aim.messageId, spokenWay === 'all')
+      if (!opened || !mail.composing) throw new Error('The reply could not be opened.')
     } catch (e) {
       mailwrite.dropWriteOnNextCompose()
       stuck = { text, heading: NOT_OPENED, error: errorMessage(e) }

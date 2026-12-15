@@ -47,6 +47,20 @@ class Phone {
 
 export const phone = new Phone()
 
+/**
+ * A phone in the hand, not just a narrow layout: the phone shell, or a
+ * browser driven by a finger and laid out for a phone. A computer's window
+ * made narrow is laid out as a phone too, but its screen does not go dark
+ * by itself and its page is not suspended, so what keeps a phone's
+ * conversation going does not apply to it.
+ */
+export function inTheHand(): boolean {
+  if (mobileShell) return true
+  if (!phone.on || typeof window === 'undefined' || typeof window.matchMedia !== 'function')
+    return false
+  return window.matchMedia('(pointer: coarse)').matches
+}
+
 // ── The screen's edges and the keyboard ──────────────────────────────────
 //
 // How far in from each edge is clear of the status bar, the gesture bar and

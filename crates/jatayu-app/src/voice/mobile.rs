@@ -44,12 +44,15 @@ pub(super) async fn start_engine(
 /// Nothing waits for it on a phone.
 pub(super) fn screen_shared(_app: &AppHandle) {}
 
-/// Claim the one voice slot, or say why it cannot be had.
+/// Claim the one voice slot, or say why it cannot be had. Dictation's slot
+/// stays locked while the voice slot is taken, in the order dictation's own
+/// claim takes them, so the two cannot both get the microphone.
 fn reserve(
     voice: &Mutex<Option<VoiceHandle>>,
     dictation: &Mutex<Option<DictationHandle>>,
 ) -> CommandResult<()> {
-    if dictation.lock().unwrap().is_some() {
+    let dictating = dictation.lock().unwrap();
+    if dictating.is_some() {
         return Err(CommandError::new(
             codes::BUSY,
             "You are dictating, and it has the microphone. Finish dictating to talk to the assistant.",
