@@ -25,6 +25,9 @@
     <string name="jatayu_phone_audio_reading">Reading aloud</string>
     <string name="jatayu_phone_audio_listening">Listening to you</string>
     <string name="jatayu_phone_audio_tap">Tap to open Jatayu.</string>
+    <string name="jatayu_phone_signin_channel">Signing in</string>
+    <string name="jatayu_phone_signin_channel_about">Shown while Jatayu waits for a sign-in in your browser to finish.</string>
+    <string name="jatayu_phone_signin_title">Finishing sign-in…</string>
 
     <!-- Out of time, when the guard may not cover the app. -->
     <string name="jatayu_phone_blocked_channel">Out of time</string>

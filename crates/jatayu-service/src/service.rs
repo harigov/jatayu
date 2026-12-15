@@ -141,6 +141,10 @@ pub struct Service {
     /// bearer secrets that must not survive the key that would otherwise
     /// let them be written down.
     sign_ins: Arc<SignIns>,
+    /// On a household server, the administrator's own Google and Microsoft
+    /// registrations, for people who bring none. Never set on a personal
+    /// installation. See [`crate::signin::HouseholdSignIn`].
+    household_sign_in: RwLock<Option<crate::signin::HouseholdSignIn>>,
     /// Cached access tokens, one per account, refreshed on demand. Outlives
     /// any one sign-in -- it is read every time an account's sync task
     /// needs a bearer token, not only while signing in -- but is exactly as
@@ -283,6 +287,7 @@ impl Service {
             voice_check: crate::speech::owner::VoiceCheck::default(),
             routines: RoutineRuntime::default(),
             sign_ins: Arc::new(SignIns::new()),
+            household_sign_in: RwLock::new(None),
             token_cache: Arc::new(TokenCache::new()),
             remote_image_once: RwLock::new(HashSet::new()),
             mail: MailRuntime::new(
@@ -591,6 +596,22 @@ impl Service {
     /// driving and is holding tokens for -- see `signin.rs`.
     pub fn sign_ins(&self) -> Arc<SignIns> {
         self.sign_ins.clone()
+    }
+
+    /// Let people on this server sign in with the household's registrations
+    /// (see [`crate::signin::HouseholdSignIn`]). The closure is asked afresh
+    /// each time, so it can answer `None` while the system vault is locked.
+    pub fn set_household_sign_in(&self, f: crate::signin::HouseholdSignIn) {
+        *self.household_sign_in.write().unwrap_or_else(|e| e.into_inner()) = Some(f);
+    }
+
+    /// The household's registration for `provider`, when this server has one.
+    pub fn household_registration(
+        &self,
+        provider: jatayu_core::host::SignInProvider,
+    ) -> Option<jatayu_core::host::SignInRegistration> {
+        let hook = self.household_sign_in.read().unwrap_or_else(|e| e.into_inner()).clone()?;
+        hook(provider)
     }
 
     /// This session's cached access tokens -- see `token_cache.rs`.

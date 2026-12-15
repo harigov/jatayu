@@ -1,0 +1,13 @@
+.git
+target/
+**/target/
+**/node_modules
+ui/dist
+crates/jatayu-app/gen
+crates/jatayu-phone/**/build
+crates/jatayu-phone/ios/build
+launch/
+site/
+secrets/
+.env
+*.log

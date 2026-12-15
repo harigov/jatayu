@@ -224,8 +224,8 @@ fn oauth_client(reach: Reach) -> reqwest::Client {
         // resolver below.
         Reach::PublicOnly => builder
             .no_proxy()
-            .dns_resolver(Arc::new(crate::http::PublicOnly))
-            .redirect(crate::http::public_redirect_policy(
+            .dns_resolver(Arc::new(crate::http::PublicOrHome))
+            .redirect(crate::http::home_redirect_policy(
                 OAUTH_REDIRECTS,
                 crate::http::RedirectSchemes::HttpsOnly,
             )),
@@ -235,7 +235,8 @@ fn oauth_client(reach: Reach) -> reqwest::Client {
 }
 
 /// The client an HTTP connection's own requests go out on, when the server
-/// holds several people: public addresses only (the resolver), no proxy, and
+/// holds several people: public addresses only (the resolver; the
+/// administrator's listed home network besides), no proxy, and
 /// no redirects (the transport's own rule, since a POST sent elsewhere would
 /// take its headers along). `None` on a personal installation, where the
 /// transport builds its own and a person's home network is theirs to reach.
@@ -244,7 +245,7 @@ fn mcp_http_client() -> Option<reqwest::Client> {
         reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(30))
             .no_proxy()
-            .dns_resolver(Arc::new(crate::http::PublicOnly))
+            .dns_resolver(Arc::new(crate::http::PublicOrHome))
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("jatayu-connect/", env!("CARGO_PKG_VERSION")))
             .build()
@@ -269,6 +270,10 @@ fn names_a_private_place(server_url: &str) -> bool {
 fn is_private_target(url: &reqwest::Url) -> bool {
     let Some(host) = url.host_str() else { return false };
     let host = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.');
+    // Listed by the administrator as the household's own network.
+    if jatayu_core::host::is_home_host(host) {
+        return false;
+    }
     if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost") {
         return true;
     }

@@ -66,6 +66,25 @@ check('revokeDevice', a.adminOps.revokeDevice('rafa', 'd-1'), {
   handle: 'rafa',
   deviceId: 'd-1',
 })
+check(
+  'setRegistration leaves out an empty secret',
+  a.adminOps.setRegistration('microsoft', ' id ', ' '),
+  {
+    op: 'setRegistration',
+    provider: 'microsoft',
+    clientId: 'id',
+  },
+)
+check('runBackups with a person', a.adminOps.runBackups('alma'), {
+  op: 'runBackups',
+  handle: 'alma',
+})
+check('runBackups for everyone', a.adminOps.runBackups(), { op: 'runBackups' })
+check('setBackupKey', a.adminOps.setBackupKey('C', 'ABCD'), {
+  op: 'setBackupKey',
+  code: 'C',
+  tail: 'ABCD',
+})
 check('revokeToken is not forced by default', a.adminOps.revokeToken('t'), {
   op: 'revokeToken',
   id: 't',
@@ -111,7 +130,21 @@ const sample = {
   clearModelKey: a.adminOps.clearModelKey('medium'),
   backups: a.adminOps.backups(),
   usage: a.adminOps.usage(),
+  serverSettings: a.adminOps.serverSettings(),
+  saveServerSettings: null,
+  backupKey: a.adminOps.backupKey(),
+  newBackupKey: a.adminOps.newBackupKey(),
+  setBackupKey: a.adminOps.setBackupKey('CODE', 'CODE'),
+  runBackups: a.adminOps.runBackups(),
+  registrations: a.adminOps.registrations(),
+  setRegistration: a.adminOps.setRegistration('google', 'id', 's'),
+  clearRegistration: a.adminOps.clearRegistration('google'),
 }
+sample.saveServerSettings = a.adminOps.saveServerSettings({
+  publicAddress: 'x:1',
+  homeNetwork: [],
+  databaseBackedUpElsewhere: false,
+})
 const models = mock.mockAdmin('admin_call', { op: a.adminOps.models() })
 sample.saveModels = a.adminOps.saveModels(models.settings)
 for (const name of a.ADMIN_OPS) {
@@ -280,6 +313,16 @@ ok('web: hidden', !a.adminVisible({ ...all, web: true }))
 ok('phone: hidden', !a.adminVisible({ ...all, mobile: true }))
 ok('unsupported: hidden', !a.adminVisible({ ...all, supported: false }))
 ok('no token: hidden', !a.adminVisible({ ...all, held: false }))
+const site = {
+  sharedServer: false,
+  web: true,
+  mobile: false,
+  supported: true,
+  held: true,
+  adminSite: true,
+}
+ok('the admin site: visible when signed in', a.adminVisible(site))
+ok('the admin site: hidden when not', !a.adminVisible({ ...site, held: false }))
 
 // ── a month in the models, and the quota sentence ──────────────────────
 
@@ -439,8 +482,16 @@ const src = join(here, '..', 'src')
 const pages = readdirSync(join(src, 'components'))
   .filter((f) => /^(Admin.*|ServerPanel)\.svelte$/.test(f))
   .map((f) => join(src, 'components', f))
-pages.push(join(src, 'lib', 'admin.svelte.ts'), join(src, 'lib', 'admin.ts'))
-ok('the page has its components', pages.length >= 10)
+pages.push(
+  join(src, 'lib', 'admin.svelte.ts'),
+  join(src, 'lib', 'admin.ts'),
+  join(src, 'lib', 'admin-site.ts'),
+)
+// The browser site: its own folder of pages, which reuse these components.
+for (const f of readdirSync(join(src, 'site'))) {
+  if (/\.(svelte|ts)$/.test(f)) pages.push(join(src, 'site', f))
+}
+ok('the page has its components', pages.length >= 16)
 for (const file of pages) {
   const text = readFileSync(file, 'utf8')
   ok(

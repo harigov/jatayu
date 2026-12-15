@@ -49,6 +49,15 @@ export const ADMIN_OPS = [
   'clearModelKey',
   'backups',
   'usage',
+  'serverSettings',
+  'saveServerSettings',
+  'backupKey',
+  'newBackupKey',
+  'setBackupKey',
+  'runBackups',
+  'registrations',
+  'setRegistration',
+  'clearRegistration',
 ] as const
 export type AdminOpName = (typeof ADMIN_OPS)[number]
 
@@ -84,6 +93,15 @@ export type AdminOp =
   | { op: 'clearModelKey'; tier: ModelSlot }
   | { op: 'backups' }
   | { op: 'usage' }
+  | { op: 'serverSettings' }
+  | { op: 'saveServerSettings'; settings: ServerSettings }
+  | { op: 'backupKey' }
+  | { op: 'newBackupKey' }
+  | { op: 'setBackupKey'; code: string; tail: string }
+  | { op: 'runBackups'; handle?: string }
+  | { op: 'registrations' }
+  | { op: 'setRegistration'; provider: SignInProvider; clientId: string; clientSecret?: string }
+  | { op: 'clearRegistration'; provider: SignInProvider }
 
 // Both directions at compile time: a name in `ADMIN_OPS` that the union lacks,
 // and a variant the array forgot, are each a type error here.
@@ -91,6 +109,62 @@ const _listed: readonly AdminOp['op'][] = ADMIN_OPS
 const _complete: Exclude<AdminOp['op'], AdminOpName> extends never ? true : never = true
 void _listed
 void _complete
+
+// ── The server's own settings, backup key and sign-in registrations ─────
+
+/** What the administrator sets about the server itself. */
+export interface ServerSettings {
+  /** The address people's devices reach the server by; links use it. */
+  publicAddress?: string | null
+  /** Addresses, ranges and host names on the home network that everyone on the server may reach. */
+  homeNetwork: string[]
+  /** The database is backed up by something else, so no dump goes into backups. */
+  databaseBackedUpElsewhere: boolean
+}
+
+export interface DatabaseInfo {
+  /** `sqlite` or `postgres`. */
+  backend: string
+  host?: string | null
+  /** The server can make a dump of the database (`pg_dump` is present). */
+  dumpAvailable: boolean
+}
+
+export interface ServerSettingsView {
+  settings: ServerSettings
+  database: DatabaseInfo
+}
+
+export interface BackupKeyInfo {
+  set: boolean
+}
+
+/** A new backup key's code, shown once, and how many of its last characters must be typed back. */
+export interface NewBackupKey {
+  code: string
+  tail: number
+}
+
+export type SignInProvider = 'google' | 'microsoft'
+
+export interface RegistrationInfo {
+  clientId: string
+  hasSecret: boolean
+}
+
+export interface RegistrationsInfo {
+  google?: RegistrationInfo | null
+  microsoft?: RegistrationInfo | null
+}
+
+/** What the browser site asks before anybody signs in. */
+export interface SiteState {
+  needsSetup: boolean
+  signedIn: boolean
+  systemUnlocked: boolean
+  server: string
+  publicAddress?: string | null
+}
 
 // ── What the routes answer ───────────────────────────────────────────────
 
@@ -317,6 +391,29 @@ export const adminOps = {
   clearModelKey: (tier: ModelSlot): AdminOp => ({ op: 'clearModelKey', tier }),
   backups: (): AdminOp => ({ op: 'backups' }),
   usage: (): AdminOp => ({ op: 'usage' }),
+  serverSettings: (): AdminOp => ({ op: 'serverSettings' }),
+  saveServerSettings: (settings: ServerSettings): AdminOp => ({
+    op: 'saveServerSettings',
+    settings,
+  }),
+  backupKey: (): AdminOp => ({ op: 'backupKey' }),
+  newBackupKey: (): AdminOp => ({ op: 'newBackupKey' }),
+  setBackupKey: (code: string, tail: string): AdminOp => ({ op: 'setBackupKey', code, tail }),
+  runBackups: (handle?: string): AdminOp => ({
+    op: 'runBackups',
+    ...(handle ? { handle } : {}),
+  }),
+  registrations: (): AdminOp => ({ op: 'registrations' }),
+  setRegistration: (provider: SignInProvider, clientId: string, clientSecret?: string): AdminOp => {
+    const secret = clientSecret?.trim()
+    return {
+      op: 'setRegistration',
+      provider,
+      clientId: clientId.trim(),
+      ...(secret ? { clientSecret: secret } : {}),
+    }
+  },
+  clearRegistration: (provider: SignInProvider): AdminOp => ({ op: 'clearRegistration', provider }),
 }
 
 // ── Words ────────────────────────────────────────────────────────────────
@@ -527,6 +624,9 @@ export interface AdminVisibility {
   supported: boolean
   /** This computer holds an administrator's token for the server. */
   held: boolean
+  /** This bundle is the household's own admin site in a browser: signed in
+   *  is what `held` means there, and nothing else is asked. */
+  adminSite?: boolean
 }
 
 /**
@@ -536,5 +636,6 @@ export interface AdminVisibility {
  * for every one of those the rail is the list it always was.
  */
 export function adminVisible(v: AdminVisibility): boolean {
+  if (v.adminSite) return v.held
   return v.sharedServer && !v.web && !v.mobile && v.supported && v.held
 }

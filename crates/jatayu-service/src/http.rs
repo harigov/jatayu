@@ -136,9 +136,11 @@ pub fn transport_code(e: &reqwest::Error) -> &'static str {
 /// of this function sends to an address somebody other than the
 /// administrator may have named -- an endpoint typed into a model's
 /// settings, a calendar server, a model list -- and the server's network is
-/// everybody's, so it is the same client [`public_client`] is: public
-/// addresses only, no proxy, redirects held to the same rule. (It keeps this
-/// client's own user agent, which [`public_client`] does not send.) The few
+/// everybody's, so it is the client [`public_client`] is: public addresses
+/// only, no proxy, redirects held to the same rule -- plus the administrator's
+/// listed home-network addresses ([`PublicOrHome`]), since what a person
+/// configures may be an Ollama or a Nextcloud beside the server. (It keeps
+/// this client's own user agent, which [`public_client`] does not send.) The few
 /// callers that really do mean the server's own network, because the
 /// administrator is the one who configured them, ask for [`host_client`].
 pub fn client() -> CommandResult<&'static reqwest::Client> {
@@ -150,8 +152,8 @@ pub fn client() -> CommandResult<&'static reqwest::Client> {
                     .timeout(FETCH_TIMEOUT)
                     .connect_timeout(CONNECT_TIMEOUT)
                     .no_proxy()
-                    .dns_resolver(Arc::new(PublicOnly))
-                    .redirect(public_redirect_policy(MAX_REDIRECTS, RedirectSchemes::HttpOrHttps))
+                    .dns_resolver(Arc::new(PublicOrHome))
+                    .redirect(home_redirect_policy(MAX_REDIRECTS, RedirectSchemes::HttpOrHttps))
                     .user_agent(USER_AGENT)
                     .build()
                     .map_err(|e| e.to_string())
@@ -279,6 +281,10 @@ pub fn person_client() -> CommandResult<&'static reqwest::Client> {
 /// pointing inward is not caught here; see [`refuse_private_host`].
 pub(crate) fn names_private_host(host: &str) -> bool {
     let host = host.trim();
+    // On a household server the administrator lists what people may reach.
+    if jatayu_core::host::is_home_host(host) {
+        return false;
+    }
     literal_ip(host).is_some_and(|ip| is_forbidden_address(ip, false))
         || jatayu_core::chat::is_private_network_host(host)
         || match numeric_ipv4(host) {
@@ -428,6 +434,24 @@ pub(crate) fn public_redirect_policy(
     max: usize,
     schemes: RedirectSchemes,
 ) -> reqwest::redirect::Policy {
+    redirect_policy(max, schemes, false)
+}
+
+/// [`public_redirect_policy`] for what a person configured: a hop to a
+/// literal address the administrator listed as the home network is let
+/// through. Every other private literal is still refused.
+pub(crate) fn home_redirect_policy(
+    max: usize,
+    schemes: RedirectSchemes,
+) -> reqwest::redirect::Policy {
+    redirect_policy(max, schemes, true)
+}
+
+fn redirect_policy(
+    max: usize,
+    schemes: RedirectSchemes,
+    allow_home: bool,
+) -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() >= max {
             return attempt.error("too many redirects");
@@ -442,7 +466,9 @@ pub(crate) fn public_redirect_policy(
             }
             _ => {}
         }
-        if names_forbidden_literal(url) {
+        if names_forbidden_literal(url)
+            && !(allow_home && url.host_str().is_some_and(jatayu_core::host::is_home_host))
+        {
             return attempt.error("a redirect pointed at a private network");
         }
         attempt.follow()
@@ -479,6 +505,36 @@ impl reqwest::dns::Resolve for PublicOnly {
             let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
                 .await?
                 .filter(|addr| !is_forbidden_address(addr.ip(), false))
+                .collect();
+            if found.is_empty() {
+                return Err("that address points at a private network, or at nothing".into());
+            }
+            let addrs: reqwest::dns::Addrs = Box::new(found.into_iter());
+            Ok(addrs)
+        })
+    }
+}
+
+/// [`PublicOnly`], except that the administrator's home network may be
+/// reached too: an answer in a listed range is kept, and every answer for a
+/// listed *name* is kept, so a name on the home network resolves to its
+/// private address. For what a person configured on a household server (see
+/// [`client`]); never for an address a stranger chose.
+pub(crate) struct PublicOrHome;
+
+/// Whether a resolver answering `ip` for `name` may keep it.
+pub(crate) fn public_or_home_keeps(name: &str, ip: IpAddr) -> bool {
+    !is_forbidden_address(ip, false)
+        || jatayu_core::host::is_home_address(ip)
+        || jatayu_core::host::is_home_host(name)
+}
+
+impl reqwest::dns::Resolve for PublicOrHome {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let found: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), 0))
+                .await?
+                .filter(|addr| public_or_home_keeps(name.as_str(), addr.ip()))
                 .collect();
             if found.is_empty() {
                 return Err("that address points at a private network, or at nothing".into());
@@ -960,5 +1016,31 @@ mod tests {
         for outward in ["8.8.8.8", "134744072", "example.com", "1.example.com"] {
             assert!(!names_private_host(outward), "{outward}");
         }
+    }
+    /// The home network is the one process-wide list, so this is the only test
+    /// that sets it, with addresses no other test uses.
+    #[test]
+    fn a_listed_home_address_passes_the_checks_a_stranger_still_fails() {
+        jatayu_core::host::set_home_network(&["10.77.88.0/24".into(), "ollama.lan".into()])
+            .unwrap();
+        assert!(!names_private_host("10.77.88.5"));
+        assert!(!names_private_host("ollama.lan"));
+        assert!(names_private_host("10.77.89.5"));
+        assert!(names_private_host("other.lan"));
+
+        let listed: IpAddr = "10.77.88.5".parse().unwrap();
+        let unlisted: IpAddr = "10.77.89.5".parse().unwrap();
+        assert!(public_or_home_keeps("anything.example", listed));
+        assert!(!public_or_home_keeps("anything.example", unlisted));
+        // A listed name keeps every answer it resolves to.
+        assert!(public_or_home_keeps("ollama.lan", unlisted));
+        assert!(public_or_home_keeps("anything.example", "93.184.216.34".parse().unwrap()));
+        // A stranger-facing client has no such allowance: `PublicOnly` and the
+        // plain redirect rule judge the address alone.
+        assert!(is_forbidden_address(listed, false));
+        assert!(names_forbidden_literal(&reqwest::Url::parse("http://10.77.88.5/").unwrap()));
+
+        jatayu_core::host::set_home_network(&[]).unwrap();
+        assert!(names_private_host("10.77.88.5"));
     }
 }

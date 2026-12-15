@@ -20,7 +20,8 @@
 // makes the wait reject with `cancelled`, which is the person's own doing
 // and so is not reported.
 
-import { api } from './api'
+import { api, hasShell } from './api'
+import { beginCatching, withDelivery, type Catcher } from './oauth-catch'
 import { registerApply } from './live-apply'
 import { openExternal } from './open-external'
 import { app, errorMessage, quietly } from './state.svelte'
@@ -45,6 +46,8 @@ export interface PendingSignIn {
   url: string
   /** `openExternal` could not open it: the pane shows `url` to copy. */
   showUrl: boolean
+  /** The address may be pasted back by hand (`PasteSignInAddress`). */
+  canPaste: boolean
 }
 
 /** What the add form's typed secrets come to once the empty ones are left
@@ -69,6 +72,9 @@ class ConnectionsState {
   busy = $state<Record<ConnectionId, ConnectionBusy>>({})
   /** The sign-in waiting on the browser, if any. One at a time. */
   pending = $state<PendingSignIn | null>(null)
+
+  /** The catch on this device for the sign-in waiting, if it has one. */
+  #catcher: Catcher | null = null
 
   /** How many panes are open on this; reloading on a change needs one. */
   #watching = 0
@@ -188,14 +194,31 @@ class ConnectionsState {
     this.busy[id] = 'signingIn'
     this.error = null
     try {
-      const begun = await api.beginConnectionSignIn(id)
+      // A client of a server catches the provider's answer on this device
+      // and hands the code over; the server finishes it (`oauth-catch.ts`).
+      const isClient = !!app.remote
+      const { begun, catcher } = await beginCatching(isClient, (redirect) =>
+        api.beginConnectionSignIn(id, redirect),
+      )
       // Pending before the browser opens, so a cancel is possible from the
       // moment the sign-in exists; the address is shown for copying only
       // once opening it has failed.
-      this.pending = { id, signInId: begun.signInId, url: begun.url, showUrl: false }
-      const opened = await openExternal(begun.url)
+      this.pending = {
+        id,
+        signInId: begun.signInId,
+        url: begun.url,
+        showUrl: false,
+        canPaste: !!catcher || !hasShell || isClient,
+      }
+      this.#catcher = catcher
+      // Listening starts before the page opens. Only a cancel or a refused
+      // code ends it with an error; a catch that fell through leaves the
+      // server's own wait, which a pasted address can still finish.
+      const caught = catcher?.deliver(begun.url)
+      caught?.catch(() => {})
+      const opened = await (catcher ? catcher.open(begun.url) : openExternal(begun.url))
       if (this.pending?.signInId === begun.signInId) this.pending.showUrl = !opened
-      this.#put(await api.awaitConnectionSignIn(begun.signInId))
+      this.#put(await withDelivery(caught, api.awaitConnectionSignIn(begun.signInId)))
       return true
     } catch (e) {
       // Withdrawing it is the person's own doing, not a fault.
@@ -204,6 +227,7 @@ class ConnectionsState {
       return false
     } finally {
       this.pending = null
+      this.#catcher = null
       delete this.busy[id]
     }
   }
@@ -212,6 +236,7 @@ class ConnectionsState {
   async cancelSignIn(): Promise<void> {
     const pending = this.pending
     if (!pending) return
+    this.#catcher?.cancel()
     try {
       await api.cancelConnectionSignIn(pending.signInId)
     } catch (e) {

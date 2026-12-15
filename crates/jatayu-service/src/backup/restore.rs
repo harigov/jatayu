@@ -104,6 +104,11 @@ pub struct RestoreReport {
     /// out for that reason; what to name in `--files-to` is up to the
     /// person.
     pub files_folder_recorded: Option<String>,
+    /// What became of a Postgres person's database: loaded from the copy's
+    /// dump, or left for the database's own backups when the copy has none.
+    /// Left out for every other backend.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub database: Option<String>,
     /// Whose copy it was, for one made by a server: what a whole-server
     /// restore rebuilds the directory from. Left out otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -737,9 +742,12 @@ pub struct RestoreUserReport {
 ///    that was copied (see [`same_vault`]), so the password they have now
 ///    still opens it; otherwise the backed-up one, if `use_backup_header`,
 ///    and a refusal in words if not.
-/// 4. The vault that was there is renamed `vault.before-restore-<time>` and
-///    the restored one takes its name. Nothing the person had is ever
-///    deleted by this.
+/// 4. For a person on Postgres, their current schema is dumped first, the
+///    copy's rows are loaded (all or nothing), and then the folders are
+///    swapped; if the swap fails the old rows are loaded back.
+/// 5. The vault that was there is renamed `vault.before-restore-<time>` and
+///    the restored one takes its name, with the old rows as `database.pgdump`
+///    inside it. Nothing the person had is ever deleted by this.
 ///
 /// Their devices' unlock wraps stay valid: the data key and the vault's id
 /// are unchanged.
@@ -818,8 +826,9 @@ pub async fn restore_user(
         password: None,
         allow_unencrypted: false,
     };
-    let restored = match restore_opened(target, &keys, header_json, restore_options, progress).await
-    {
+    let laid_down =
+        restore_opened(target, &keys, header_json.clone(), restore_options, progress).await;
+    let mut restored = match laid_down {
         Ok(report) => report,
         Err(e) => {
             // Only what this call laid down is there: it began empty.
@@ -829,10 +838,78 @@ pub async fn restore_user(
     };
 
     let stamp = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
-    let swapped = {
-        let (vault, restoring) = (vault.clone(), restoring.clone());
-        super::run::blocking(move || swap_in(&vault, &restoring, &stamp)).await?
+    let user_id = manifest
+        .server
+        .as_ref()
+        .map(|info| info.user_id.clone())
+        .or_else(|| layout.root.file_name().map(|n| n.to_string_lossy().into_owned()));
+
+    // A Postgres person's rows are the one thing the folder swap cannot undo,
+    // so the order is: dump what is there now, load the copy's rows (one
+    // transaction: if it fails nothing has moved), swap the folders (if that
+    // fails the dump is loaded back), and only then file the dump in the kept
+    // folder so it is a complete copy of what was there.
+    let schema = if restoring.join(super::pgdump::DUMP_FILENAME).is_file() {
+        user_id.as_deref().and_then(|id| super::pgdump::household_schema(id).ok())
+    } else {
+        None
     };
+    let mut old_rows: Option<PathBuf> = None;
+    if let Some(schema) = schema.clone() {
+        let file = layout.root.join(format!("database.before-restore-{stamp}.pgdump"));
+        old_rows =
+            match super::run::blocking(move || super::pgdump::keep_current(&schema, &file)).await {
+                Ok(kept) => kept,
+                Err(e) => {
+                    let _ = std::fs::remove_dir_all(&restoring);
+                    return Err(e);
+                }
+            };
+    }
+    if let Err(e) = restore_database(&restoring, &header_json, user_id, &mut restored).await {
+        let _ = std::fs::remove_dir_all(&restoring);
+        if let Some(file) = &old_rows {
+            let _ = std::fs::remove_file(file);
+        }
+        return Err(e);
+    }
+
+    let swapped = {
+        let (vault, restoring, stamp) = (vault.clone(), restoring.clone(), stamp.clone());
+        super::run::blocking(move || swap_in(&vault, &restoring, &stamp)).await
+    };
+    let swapped = match swapped {
+        Ok(kept) => kept,
+        Err(e) => {
+            // The rows are the copy's but the folder is the old one: put the
+            // old rows back. A schema that did not exist before is left as
+            // loaded (there is no dump of it to return to).
+            if let (Some(file), Some(schema)) = (old_rows.clone(), schema) {
+                let loaded =
+                    super::run::blocking(move || super::pgdump::load_file(&file, &schema)).await;
+                if let Err(back) = loaded {
+                    return Err(BackupError::Refused(format!(
+                        "{e}; and the database could not be put back as it was ({back}); its \
+                         earlier rows are in {}",
+                        old_rows.map(|f| f.display().to_string()).unwrap_or_default()
+                    )));
+                }
+                if let Some(file) = old_rows {
+                    let _ = std::fs::remove_file(file);
+                }
+            }
+            let _ = std::fs::remove_dir_all(&restoring);
+            return Err(e);
+        }
+    };
+    // The kept folder now holds the old rows beside the old files. With no
+    // folder to keep, the dump stays beside where the vault was.
+    if let (Some(file), Some(kept)) = (&old_rows, &swapped) {
+        let into = kept.join(super::pgdump::DUMP_FILENAME);
+        if std::fs::rename(file, &into).is_err() && std::fs::copy(file, &into).is_ok() {
+            let _ = std::fs::remove_file(file);
+        }
+    }
     Ok(RestoreUserReport { restore: restored, kept_old: swapped, used_backup_header })
 }
 
@@ -884,7 +961,42 @@ pub async fn restore_person_fresh(
         password: None,
         allow_unencrypted: false,
     };
-    restore_opened(target, &keys, header, options, progress).await
+    let mut report = restore_opened(target, &keys, header.clone(), options, progress).await?;
+    let user_id = report.server.as_ref().map(|info| info.user_id.clone());
+    restore_database(into, &header, user_id, &mut report).await?;
+    Ok(report)
+}
+
+/// For a person on Postgres, load the copy's `database.pgdump` into their
+/// schema (made if missing) with `pg_restore --clean` and delete the file, or say that the
+/// copy has none. Nothing for any other backend. Not part of
+/// [`restore_opened`]: a restore drill lays a copy down in a scratch folder
+/// and must never touch the live database.
+async fn restore_database(
+    dir: &Path,
+    header_json: &[u8],
+    user_id: Option<String>,
+    report: &mut RestoreReport,
+) -> Result<(), BackupError> {
+    use super::pgdump;
+    let on_postgres = serde_json::from_slice::<VaultHeader>(header_json)
+        .is_ok_and(|header| header.backend == pgdump::POSTGRES_BACKEND);
+    let has_dump = dir.join(pgdump::DUMP_FILENAME).is_file();
+    if !on_postgres && !has_dump {
+        return Ok(());
+    }
+    let restored = if has_dump {
+        let user_id = user_id.ok_or_else(|| {
+            BackupError::Refused("the copy does not say whose database this is".into())
+        })?;
+        let schema = pgdump::household_schema(&user_id)?;
+        let dir = dir.to_path_buf();
+        super::run::blocking(move || pgdump::restore_into(&dir, &schema)).await?
+    } else {
+        pgdump::Restored::NoDump
+    };
+    report.database = Some(pgdump::note_for(&restored));
+    Ok(())
 }
 
 #[cfg(test)]

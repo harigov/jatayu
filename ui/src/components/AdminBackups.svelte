@@ -11,12 +11,15 @@
   import { admin } from '../lib/admin.svelte'
   import { backupLabel, everyLabel, shortDate } from '../lib/admin'
   import { relativeTime } from '../lib/format'
+  import AdminBackupKey from './AdminBackupKey.svelte'
   import Loading from './Loading.svelte'
 
   const overview = $derived(admin.backups)
 </script>
 
 <div class="backups">
+  <AdminBackupKey />
+
   {#if !overview}
     {#if admin.systemLocked}
       <div class="banner" role="alert">
@@ -68,6 +71,16 @@
         {/each}
       </tbody>
     </table>
+
+    <div class="now">
+      <button
+        class="btn btn-sm btn-outline"
+        disabled={admin.busy}
+        onclick={() => void admin.runBackups()}
+      >
+        Back up now
+      </button>
+    </div>
   {/if}
 
   <p class="hint">
@@ -91,6 +104,9 @@
     border-radius: var(--radius);
     background: var(--bg-sunken);
     font-size: var(--text-sm);
+  }
+  .now {
+    display: flex;
   }
   .facts {
     display: flex;

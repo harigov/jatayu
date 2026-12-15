@@ -51,6 +51,7 @@ use jatayu_core::server_backup::ServerBackupKey;
 use jatayu_core::usage::UsageSink;
 use jatayu_core::{Error, Journal, Result, Vault, VaultConfig};
 use jatayu_server::Registry;
+use jatayu_server::admin::wire::{BackupKeyInfo, ServerSettings, ServerSettingsView};
 use jatayu_server::admin::wire::{UsageLine, UsageReport};
 use jatayu_server::admin::{Invited, Person, PersonDetail, PersonState, UserAdmin};
 use jatayu_server::host::{Host, UserBackend, UserEntry, UserRuntime};
@@ -69,7 +70,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 /// What the host's trait returns, spelled out: the same type as
@@ -102,6 +103,11 @@ struct Flags {
     mcp: bool,
     mcp_listen: Option<String>,
     web: Option<jatayu_server::web::Assets>,
+    /// The page the administrator sets the server up from, and the folder it
+    /// was found in. `None`: no page.
+    site: Option<(jatayu_server::web::Assets, PathBuf)>,
+    /// What the command line says people's devices reach the server by.
+    public_address: Option<String>,
 }
 
 /// `jatayu serve --multi-user`, from the parsed command line.
@@ -122,6 +128,8 @@ pub(crate) fn serve_from_cli(cli: &Cli) -> Result<()> {
         web,
         web_ui,
         keychain,
+        site_ui,
+        public_address,
         ..
     } = &cli.command
     else {
@@ -165,6 +173,16 @@ pub(crate) fn serve_from_cli(cli: &Cli) -> Result<()> {
         // Before anything binds, as `serve` does: a missing interface is a
         // mistake to report, not something to find out from a browser.
         web: if *web { Some(crate::serve::web_assets(web_ui.as_deref())?) } else { None },
+        // Likewise: a folder named and missing a page is a mistake to report.
+        // None named and none found is a note, not an error: a server with
+        // no page is still a server, set up from the command line.
+        site: crate::serve::site_assets(site_ui.as_deref())?,
+        public_address: match public_address.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(address) => {
+                Some(crate::server_settings::check_address(address).map_err(Error::Invalid)?)
+            }
+        },
     };
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -210,7 +228,7 @@ fn enable_engines() {
 
 async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     jatayu_server::install_crypto_provider();
-    let Flags { config, mcp, mcp_listen, web } = flags;
+    let Flags { config, mcp, mcp_listen, web, site, public_address } = flags;
 
     let directory = UserDirectory::open(&layout.users_file())?;
     // One device list for every listener, as `serve` does: two of these over
@@ -220,6 +238,32 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
             .map_err(command_error)?,
     );
     let system = open_system_vault(&layout);
+    // The server's own settings, applied to the process from here on. The
+    // address on the command line fills in one that was never saved.
+    let mut settings = crate::server_settings::load(&layout);
+    if settings.public_address.is_none()
+        && let Some(address) = public_address
+    {
+        match crate::server_settings::save(
+            &layout,
+            ServerSettings { public_address: Some(address), ..settings.clone() },
+        ) {
+            Ok(saved) => settings = saved,
+            Err(e) => eprintln!("warning: --public-address was not kept ({})", e.message),
+        }
+    }
+    // A server with no system vault is claimed with a code only its log
+    // shows. One whose system vault is there but would not open is not
+    // claimable again: that is a fault to look at, not a new server.
+    let setup_code =
+        (system.is_none() && !jatayu_vault::exists(&layout.system_vault())).then(new_setup_code);
+    let system_cell = OnceLock::new();
+    if let Some(system) = system {
+        let _ = system_cell.set(system);
+    }
+    // Before anything that runs beside the listeners starts, so a backup
+    // begun later (when the page makes the system vault) hears the stop too.
+    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
     // What each person uses of the shared models, counted and capped. Not
     // fatal: without it nobody is capped, which is how a server with no
     // limits set behaves anyway, and the warning says why.
@@ -236,7 +280,11 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
         layout: layout.clone(),
         directory,
         registry: registry.clone(),
-        system,
+        system: system_cell,
+        setup_code: Mutex::new(setup_code),
+        settings: RwLock::new(settings),
+        stop_rx: stop_rx.clone(),
+        background: Mutex::new(Vec::new()),
         ledger: ledger.clone(),
         listen: config.listen,
         no_tls: config.no_tls,
@@ -254,6 +302,22 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     let backend: Arc<dyn UserBackend> = Arc::new(MultiBackend { inner: inner.clone() });
     let host = Host::multi(registry.clone(), backend.clone(), SERVER_NAME.to_string());
     let _ = inner.host.set(Arc::downgrade(&host));
+
+    // The page the administrator sets the server up from, answered on the
+    // same port as the API.
+    let site_dir = match site {
+        Some((assets, dir)) => {
+            host.set_admin_site(assets, !config.no_tls);
+            Some(dir)
+        }
+        None => {
+            println!(
+                "note: no interface found for the server's page (no admin.html beside this \
+                 program, in /usr/share/jatayu/ui, or named with --site-ui), so there is no page."
+            );
+            None
+        }
+    };
 
     // The certificate is the server's, kept with its other state and never
     // regenerated under paired devices: `local_names` is a fixed set.
@@ -299,25 +363,9 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
             }
         };
 
-    // Everything that runs beside the listeners and ends with the server.
-    let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
-    let mut background: Vec<tokio::task::JoinHandle<()>> = Vec::new();
-    if let Some(system) = &inner.system {
-        let people = Arc::new(PeopleForBackup { inner: inner.clone(), slots: Mutex::default() });
-        let (handle, task) = Coordinator::spawn(
-            people,
-            system.vault.clone(),
-            jatayu_vault::registry(),
-            stop_rx.clone(),
-        );
-        let _ = inner.coordinator.set(handle);
-        background.push(task);
-        background.push(crate::admin_backups::spawn_system_backup(
-            layout.clone(),
-            system.clone(),
-            stop_rx.clone(),
-        ));
-    }
+    // Everything that runs beside the listeners and ends with the server:
+    // the backups now when there is a system vault, or once the page makes it.
+    inner.start_backups();
     // The notice a person gets when the server restarted and their vault is
     // still shut: only when the administrator set one up.
     match WakeConfig::load(&layout) {
@@ -328,7 +376,7 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
                 notifier.set_email(Arc::new(SmtpRelay(relay)));
             }
             host.set_notifier(notifier.clone());
-            background.push(tokio::spawn(notifier.watch_boot(host.clone(), stop_rx.clone())));
+            inner.keep_running(tokio::spawn(notifier.watch_boot(host.clone(), stop_rx.clone())));
             println!("Restart notices are on.");
         }
         Ok(None) => {}
@@ -396,13 +444,20 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     let people = inner.directory.list().map(|l| l.len()).unwrap_or(0);
     println!("Serving {people} people on {}", running.address);
     println!("Every vault is locked until its person signs in.");
-    match &inner.system {
-        None => println!(
-            "No system vault yet: shared models and server backups wait for `jatayu admin init`."
-        ),
+    println!("New people's vaults are kept in {}.", new_vault_backend_label());
+    if site_dir.is_some() {
+        println!("Server page: {}", inner.page_address());
+    }
+    match inner.system() {
+        None => match (inner.setup_code(), site_dir.is_some()) {
+            (Some(code), true) => print_setup_code(&code, &inner.page_address()),
+            _ => println!(
+                "No system vault yet: shared models and server backups wait for `jatayu admin init`."
+            ),
+        },
         Some(system) if !system.vault.is_unlocked() => {
             println!(
-                "The system vault is locked: run `jatayu admin unlock` for shared models and backups."
+                "The system vault is locked: sign in to the server page, or run `jatayu admin unlock`, for shared models and backups."
             )
         }
         Some(_) => {}
@@ -415,7 +470,8 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     // Backups stop being started, and one under way is cancelled, before the
     // vaults are shut.
     let _ = stop_tx.send(true);
-    for task in background {
+    let tasks = std::mem::take(&mut *inner.background.lock().unwrap_or_else(|e| e.into_inner()));
+    for task in tasks {
         let _ = tokio::time::timeout(BACKUP_STOP_WAIT, task).await;
     }
     // Everybody's scheduler first, and genuinely waited on, for the reason
@@ -433,7 +489,7 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
         task.abort();
         let _ = std::fs::remove_file(control_socket(&layout));
     }
-    if let Some(system) = &inner.system {
+    if let Some(system) = inner.system() {
         let _ = system.vault.flush();
         system.vault.lock();
     }
@@ -474,6 +530,79 @@ fn redirect_for(origin: &str) -> String {
     format!("{}{}", origin.trim_end_matches('/'), jatayu_server::wire::path::OAUTH_CALLBACK)
 }
 
+/// Which store a new person's vault is made on, and its settings. SQLite
+/// unless the server's environment names a database: then Postgres, in a
+/// schema of the person's own, and no address stored -- the store reads the
+/// server's `JATAYU_DATABASE_URL`, so the administrator can change the
+/// database's address or password without opening anybody's vault.
+fn new_vault_backend(user: &UserId) -> (String, jatayu_core::store::BackendSettings) {
+    if crate::server_settings::uses_postgres() {
+        let mut settings = jatayu_core::store::BackendSettings::new();
+        settings.set("schema", format!("jatayu_{}", user.as_uuid().simple()));
+        ("postgres".to_string(), settings)
+    } else {
+        (jatayu_vault::DEFAULT_BACKEND.to_string(), Default::default())
+    }
+}
+
+/// For the log: where new people's vaults go.
+fn new_vault_backend_label() -> String {
+    if crate::server_settings::uses_postgres() {
+        match crate::server_settings::database_info().host {
+            Some(host) => format!("Postgres on {host}, a schema each"),
+            None => "Postgres, a schema each".to_string(),
+        }
+    } else {
+        "SQLite files under the server's folder".to_string()
+    }
+}
+
+/// What the setup code is made of: no 0, O, 1, I or L, which are misread when
+/// somebody copies a code from a log.
+const SETUP_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+/// A one-time code that claims a server with no system vault: sixteen
+/// characters in four groups, from the operating system's random source.
+fn new_setup_code() -> String {
+    // `random_token` is 43 characters of base64url from the OS. Each is read
+    // as a number below 64 and kept only below 62 (twice the alphabet's 31),
+    // so every letter is equally likely.
+    const URL_SAFE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut picked: Vec<u8> = Vec::with_capacity(16);
+    while picked.len() < 16 {
+        for c in jatayu_server::auth::random_token().chars() {
+            let n = URL_SAFE.find(c).unwrap_or(63);
+            if n < 62 && picked.len() < 16 {
+                picked.push(SETUP_ALPHABET[n % SETUP_ALPHABET.len()]);
+            }
+        }
+    }
+    picked.chunks(4).map(|g| String::from_utf8_lossy(g).into_owned()).collect::<Vec<_>>().join("-")
+}
+
+/// A typed setup code with case, dashes and spaces taken out.
+fn normalise_code(code: &str) -> String {
+    code.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_uppercase()).collect()
+}
+
+/// The code and where to type it, in a block that cannot be missed in a log.
+fn print_setup_code(code: &str, page: &str) {
+    let lines = [
+        "SET UP THIS SERVER".to_string(),
+        format!("Open {page}"),
+        format!("and type this setup code:  {code}"),
+        "(or run `jatayu admin init` on the server instead)".to_string(),
+    ];
+    let width = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+    println!();
+    println!("+{}+", "-".repeat(width + 2));
+    for line in &lines {
+        println!("| {line:<width$} |");
+    }
+    println!("+{}+", "-".repeat(width + 2));
+    println!();
+}
+
 /// A time zone the joining device named, if it is one we know. Anything
 /// else is dropped: a bad name here would make the whole settings record
 /// unsaveable.
@@ -504,7 +633,18 @@ struct Inner {
     layout: ServerLayout,
     directory: UserDirectory,
     registry: Arc<Registry>,
-    system: Option<Arc<SystemVault>>,
+    /// The server's own vault. Set once: at start when there is one, or when
+    /// the administrator makes it from the page.
+    system: OnceLock<Arc<SystemVault>>,
+    /// The one-time code that claims a server with no system vault, until it
+    /// is used. Only ever in memory and in the log.
+    setup_code: Mutex<Option<String>>,
+    /// The server's own settings (`server_settings.rs`), as last saved.
+    settings: RwLock<ServerSettings>,
+    /// Tells everything that runs beside the listeners to stop.
+    stop_rx: tokio::sync::watch::Receiver<bool>,
+    /// Those things, waited on when the server stops.
+    background: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// What each person has used of the shared models, and their limits.
     ledger: Option<Arc<UsageLedger>>,
     /// Where the server listens, for the address in an invitation's link.
@@ -715,13 +855,14 @@ impl Inner {
             }
         };
 
+        let (backend, settings) = new_vault_backend(&record.id);
         let made = (|| -> Result<String> {
             let vault = jatayu_vault::create(
                 &layout.vault,
                 VaultConfig {
                     name: record.display_name.clone(),
-                    backend: jatayu_vault::DEFAULT_BACKEND.to_string(),
-                    settings: Default::default(),
+                    backend,
+                    settings,
                     password: Some(password.to_string()),
                     // The default sits inside the ceiling a server enforces.
                     kdf: KdfParams::default(),
@@ -829,9 +970,22 @@ impl Inner {
         // where its files go and whose models fill the slots it left.
         service.set_user(user);
         service.set_layout(layout);
-        if let Some(system) = &self.system {
+        if let Some(system) = self.system() {
             service.set_shared_models(Some(self.shared_models_for(system, user)));
         }
+        // The household's Google and Microsoft registrations, for a sign-in
+        // that did not bring its own. Read when asked, so a registration the
+        // administrator adds later is used at once; nothing while the system
+        // vault is shut.
+        let weak = Arc::downgrade(&self);
+        service.set_household_sign_in(Arc::new(move |provider| {
+            let inner = weak.upgrade()?;
+            let system = inner.system()?;
+            if !system.vault.is_unlocked() {
+                return None;
+            }
+            system.vault.sign_in_registrations().ok()?.get(provider).cloned()
+        }));
         service.set_oauth_redirect(
             self.oauth_redirect.lock().unwrap_or_else(|e| e.into_inner()).clone(),
         );
@@ -873,12 +1027,145 @@ impl Inner {
         Ok(rt)
     }
 
+    /// The server's own vault, once it exists.
+    fn system(&self) -> Option<&Arc<SystemVault>> {
+        self.system.get()
+    }
+
+    /// Keep a task that runs beside the listeners, to be waited for when the
+    /// server stops.
+    fn keep_running(&self, task: tokio::task::JoinHandle<()>) {
+        self.background.lock().unwrap_or_else(|e| e.into_inner()).push(task);
+    }
+
+    /// Start the backups: the coordinator that backs up everybody, and the
+    /// server's own. When there is a system vault at start, or once the page
+    /// makes one; a second call finds them running and does nothing.
+    fn start_backups(self: &Arc<Self>) {
+        let Some(system) = self.system().cloned() else { return };
+        if self.coordinator.get().is_some() {
+            return;
+        }
+        let people = Arc::new(PeopleForBackup { inner: self.clone(), slots: Mutex::default() });
+        let (handle, task) = Coordinator::spawn(
+            people,
+            system.vault.clone(),
+            jatayu_vault::registry(),
+            self.stop_rx.clone(),
+        );
+        if self.coordinator.set(handle).is_err() {
+            task.abort();
+            return;
+        }
+        self.keep_running(task);
+        self.keep_running(crate::admin_backups::spawn_system_backup(
+            self.layout.clone(),
+            system,
+            self.stop_rx.clone(),
+        ));
+    }
+
+    /// The setup code, while one is waiting to be used.
+    fn setup_code(&self) -> Option<String> {
+        self.setup_code.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The address devices dial, with the port: the saved public address, or
+    /// the one this server listens on.
+    fn link_address(&self) -> String {
+        let saved = self.settings.read().unwrap_or_else(|e| e.into_inner()).public_address.clone();
+        match saved {
+            Some(address) => crate::server_settings::with_port(&address, self.listen.port()),
+            None => jatayu_server::addresses::link_host(self.listen),
+        }
+    }
+
+    /// Where the administrator's page is, for the log.
+    fn page_address(&self) -> String {
+        format!("{}://{}/", if self.no_tls { "http" } else { "https" }, self.link_address())
+    }
+
+    /// Make the system vault, from the page: the code is checked in constant
+    /// time, ignoring case, dashes and spaces; it is used up on success.
+    fn create_system_vault_blocking(
+        self: &Arc<Self>,
+        code: &str,
+        passphrase: &str,
+    ) -> CommandResult<()> {
+        if self.system().is_some() {
+            return Err(CommandError::new(
+                codes::CONFLICT,
+                "this server already has an administrator",
+            ));
+        }
+        // The code is taken while it is checked, so a second setup asked at
+        // the same moment finds none rather than making a second vault; it
+        // is put back if this one fails.
+        let taken = {
+            let mut pending = self.setup_code.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(expected) = pending.as_deref() else {
+                return Err(CommandError::new(
+                    codes::INVALID,
+                    "this server is not waiting for a setup code; restart it to get a new one",
+                ));
+            };
+            if !jatayu_server::auth::constant_time_eq(
+                &normalise_code(code),
+                &normalise_code(expected),
+            ) {
+                return Err(CommandError::new(codes::FORBIDDEN, "that is not the setup code"));
+            }
+            pending.take()
+        };
+        let put_back =
+            || *self.setup_code.lock().unwrap_or_else(|e| e.into_inner()) = taken.clone();
+        let system = match SystemVault::create(&self.layout, passphrase) {
+            Ok(system) => Arc::new(system),
+            Err(e) => {
+                put_back();
+                return Err(e.into());
+            }
+        };
+        if self.system.set(system.clone()).is_err() {
+            return Err(CommandError::new(
+                codes::CONFLICT,
+                "this server already has an administrator",
+            ));
+        }
+        // People already running (invited from the command line first) get
+        // the shared models now, not at their next sign-in.
+        for one in self.live.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            one.rt.service.set_shared_models(Some(self.shared_models_for(&system, one.rt.id)));
+        }
+        self.start_backups();
+        Ok(())
+    }
+
+    /// Whether `passphrase` opens the system vault. A shut vault is opened by
+    /// it (and the coordinator told); an open one is left as it is.
+    fn prove_passphrase_blocking(&self, passphrase: &str) -> CommandResult<bool> {
+        let system = self.system().ok_or_else(|| invalid(NO_SYSTEM_VAULT))?;
+        let was_locked = !system.vault.is_unlocked();
+        let proved = if was_locked {
+            system.unlock(passphrase)
+        } else {
+            system.export_key(passphrase).map(|_| ())
+        };
+        match proved {
+            Ok(()) => Ok(was_locked),
+            Err(Error::BadPassword) => {
+                Err(CommandError::new("unauthorized", "that is not the administrator's passphrase"))
+            }
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Where `user`'s backups go, from the server's own settings: the one
     /// destination, under a prefix of their own, their contents sealed under
     /// their own key as ever. `None` while the system vault is locked or
     /// names no destination.
     fn server_backup_for(&self, user: &UserId) -> Option<ServerBackup> {
-        let system = self.system.as_ref()?;
+        let system = self.system()?;
         if !system.vault.is_unlocked() {
             return None;
         }
@@ -1040,11 +1327,8 @@ impl Inner {
         self: &Arc<Self>,
         passphrase: String,
     ) -> std::result::Result<Value, String> {
-        let Some(system) = self.system.clone() else {
-            return Err(
-                "this server has no system vault: make one with `jatayu admin init`, then restart it"
-                    .into(),
-            );
+        let Some(system) = self.system().cloned() else {
+            return Err(NO_SYSTEM_VAULT.into());
         };
         tokio::task::spawn_blocking(move || system.unlock(&passphrase))
             .await
@@ -1059,8 +1343,8 @@ impl Inner {
 }
 
 /// Said when a verb needs the system vault and there is none.
-const NO_SYSTEM_VAULT: &str =
-    "this server has no system vault: make one with `jatayu admin init`, then restart it";
+const NO_SYSTEM_VAULT: &str = "this server has no system vault: make one from the server page, \
+     or with `jatayu admin init` and then restart the server";
 
 fn io_text(e: Error) -> String {
     e.to_string()
@@ -1087,7 +1371,7 @@ impl Inner {
     /// Keep the server's backup key in the system vault, once the
     /// administrator has typed back the end of its code.
     fn backup_key_set(&self, code: &str, tail: &str) -> std::result::Result<Value, String> {
-        let system = self.system.as_ref().ok_or(NO_SYSTEM_VAULT)?;
+        let system = self.system().ok_or(NO_SYSTEM_VAULT)?;
         if !system.vault.is_unlocked() {
             return Err("the system vault is locked: run `jatayu admin unlock` first".into());
         }
@@ -1111,7 +1395,7 @@ impl Inner {
         self: &Arc<Self>,
         passphrase: String,
     ) -> std::result::Result<Value, String> {
-        let system = self.system.clone().ok_or(NO_SYSTEM_VAULT)?;
+        let system = self.system().cloned().ok_or(NO_SYSTEM_VAULT)?;
         tokio::task::spawn_blocking(move || -> std::result::Result<Value, String> {
             // The passphrase is checked, whatever else is true: a code is not
             // shown to somebody who only reached the socket.
@@ -1135,7 +1419,7 @@ impl Inner {
     fn backups_status(&self) -> std::result::Result<Value, String> {
         let mut answer =
             crate::admin_backups::status_json(&self.layout, &self.directory).map_err(io_text)?;
-        if let Some(system) = &self.system {
+        if let Some(system) = self.system() {
             let open = system.vault.is_unlocked();
             answer["systemVault"] = json!(if open { "unlocked" } else { "locked" });
             if open {
@@ -1238,7 +1522,7 @@ impl Inner {
     ) -> CommandResult<Value> {
         let invalid = |m: String| CommandError::new(codes::INVALID, m);
         let record = self.person(&handle).map_err(|m| CommandError::new(codes::NOT_FOUND, m))?;
-        let system = self.system.clone().ok_or_else(|| invalid(NO_SYSTEM_VAULT.into()))?;
+        let system = self.system().cloned().ok_or_else(|| invalid(NO_SYSTEM_VAULT.into()))?;
         let (destination, key) = {
             let system = system.clone();
             tokio::task::spawn_blocking(move || -> CommandResult<_> {
@@ -1382,13 +1666,7 @@ impl Inner {
     /// machine's first.
     fn invitation_link(&self, code: &str, handle: &str) -> String {
         let fingerprint = if self.no_tls { String::new() } else { tls_fingerprint(&self.layout) };
-        crate::users::enroll_link(
-            &jatayu_server::addresses::link_host(self.listen),
-            &fingerprint,
-            code,
-            handle,
-            SERVER_NAME,
-        )
+        crate::users::enroll_link(&self.link_address(), &fingerprint, code, handle, SERVER_NAME)
     }
 
     /// `jatayu pair --user`: a pairing link that adds a device for `handle`,
@@ -1424,7 +1702,7 @@ impl Inner {
             .map(str::trim)
             .filter(|h| !h.is_empty())
             .map(|h| crate::users::host_with_port(h, self.listen.port()))
-            .unwrap_or_else(|| jatayu_server::addresses::link_host(self.listen));
+            .unwrap_or_else(|| self.link_address());
         let invitation =
             jatayu_server::pairing::invitation(&host, &fingerprint, &code, SERVER_NAME);
         let mut answer = serde_json::to_value(&invitation).map_err(|e| e.to_string())?;
@@ -1554,7 +1832,79 @@ impl UserAdmin for MultiAdmin {
     }
 
     fn system_vault(&self) -> Option<Arc<Vault>> {
-        self.inner.system.as_ref().map(|s| s.vault.clone())
+        self.inner.system().map(|s| s.vault.clone())
+    }
+
+    fn needs_setup(&self) -> bool {
+        // Not when a system vault is there and would not open: no code was
+        // made for that, so the page offers sign-in and says what is wrong.
+        self.inner.system().is_none() && self.inner.setup_code().is_some()
+    }
+
+    fn create_system_vault(
+        &self,
+        setup_code: &str,
+        passphrase: &str,
+    ) -> BoxFuture<CommandResult<()>> {
+        let inner = self.inner.clone();
+        let (code, passphrase) = (setup_code.to_string(), passphrase.to_string());
+        Box::pin(async move {
+            // Argon2 at the system vault's strong cost: off the async threads.
+            tokio::task::spawn_blocking(move || {
+                inner.create_system_vault_blocking(&code, &passphrase)
+            })
+            .await
+            .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))?
+        })
+    }
+
+    fn prove_passphrase(&self, passphrase: &str) -> BoxFuture<CommandResult<()>> {
+        let inner = self.inner.clone();
+        let passphrase = passphrase.to_string();
+        Box::pin(async move {
+            let worker = inner.clone();
+            let opened =
+                tokio::task::spawn_blocking(move || worker.prove_passphrase_blocking(&passphrase))
+                    .await
+                    .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))??;
+            if opened {
+                // The system vault was shut and this opened it: what waited
+                // on it can go on.
+                inner.refresh_server_backup();
+                if let Some(coordinator) = inner.coordinator.get() {
+                    coordinator.wake();
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn server_settings(&self) -> CommandResult<ServerSettingsView> {
+        Ok(ServerSettingsView {
+            settings: self.inner.settings.read().unwrap_or_else(|e| e.into_inner()).clone(),
+            database: crate::server_settings::database_info(),
+        })
+    }
+
+    fn save_server_settings(&self, settings: ServerSettings) -> CommandResult<ServerSettingsView> {
+        let saved = crate::server_settings::save(&self.inner.layout, settings)?;
+        *self.inner.settings.write().unwrap_or_else(|e| e.into_inner()) = saved;
+        self.server_settings()
+    }
+
+    fn set_backup_key(&self, code: &str, tail: &str) -> CommandResult<BackupKeyInfo> {
+        self.inner.backup_key_set(code, tail).map_err(|m| {
+            let code = if m.contains("is locked") {
+                codes::LOCKED
+            } else if m == crate::admin_backups::already_has_a_key() {
+                codes::CONFLICT
+            } else {
+                // No system vault, or a code or its end typed wrong.
+                codes::INVALID
+            };
+            CommandError::new(code, m)
+        })?;
+        Ok(BackupKeyInfo { set: true })
     }
 
     fn data_root(&self) -> Option<PathBuf> {
@@ -1874,6 +2224,18 @@ mod tests {
     }
 
     #[test]
+    fn a_setup_code_is_four_groups_of_four_from_the_alphabet() {
+        let code = new_setup_code();
+        assert_eq!(code.len(), 19, "{code}");
+        let groups: Vec<&str> = code.split('-').collect();
+        assert_eq!(groups.len(), 4);
+        assert!(groups.iter().all(|g| g.len() == 4));
+        assert!(code.bytes().filter(|b| *b != b'-').all(|b| SETUP_ALPHABET.contains(&b)));
+        assert_ne!(code, new_setup_code(), "two codes are not the same");
+        assert_eq!(normalise_code(&code.to_lowercase().replace('-', " ")), normalise_code(&code));
+    }
+
+    #[test]
     fn only_a_known_zone_is_taken_from_the_joining_device() {
         assert!(usable_zone("America/Los_Angeles"));
         assert!(usable_zone("UTC"));
@@ -1891,7 +2253,11 @@ mod tests {
             directory: UserDirectory::open(&layout.users_file()).unwrap(),
             layout,
             registry,
-            system: None,
+            system: OnceLock::new(),
+            setup_code: Mutex::new(None),
+            settings: RwLock::new(ServerSettings::default()),
+            stop_rx: tokio::sync::watch::channel(false).1,
+            background: Mutex::new(Vec::new()),
             ledger: None,
             listen: "127.0.0.1:7397".parse().unwrap(),
             no_tls: true,

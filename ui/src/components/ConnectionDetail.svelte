@@ -20,6 +20,7 @@
   import ConnectionTools from './ConnectionTools.svelte'
   import Icon from './Icon.svelte'
   import SignInLink from './SignInLink.svelte'
+  import PasteSignInAddress from './PasteSignInAddress.svelte'
 
   let {
     id,
@@ -207,6 +208,9 @@
               The browser could not be opened from here. Open this address yourself:
             </p>
             <SignInLink url={pending.url} />
+          {/if}
+          {#if pending.canPaste}
+            <PasteSignInAddress />
           {/if}
           <div class="row">
             <button class="btn" onclick={() => void connections.cancelSignIn()}>Cancel</button>

@@ -613,6 +613,14 @@ pub async fn drill_person(
                             )),
                         }
                     }
+                    // A Postgres person's dump: its table of contents must read.
+                    let dump = scratch.join(super::pgdump::DUMP_FILENAME);
+                    if dump.is_file()
+                        && let Err(e) =
+                            super::run::blocking(move || super::pgdump::check_dump(&dump)).await
+                    {
+                        problems.push(format!("the database dump could not be read: {e}"));
+                    }
                     let backed = restore::header_facts(&header_json);
                     let live = keyless::read_header_file(&layout.vault)
                         .as_deref()

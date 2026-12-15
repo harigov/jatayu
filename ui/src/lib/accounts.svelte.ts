@@ -7,7 +7,9 @@
 // The list is small -- a handful of accounts, not a hundred thousand
 // messages -- so there is no paging here, unlike what mail itself will need.
 
-import { api } from './api'
+import { api, hasShell } from './api'
+import { beginCatching, withDelivery } from './oauth-catch'
+import { openExternal } from './open-external'
 import { registerApply, type ChangeWithIds } from './live-apply'
 import { app, handle } from './state.svelte'
 import { applySingleChange, patchOneFromChange } from './store/live-patch'
@@ -247,6 +249,11 @@ export interface OAuthSignInHandle {
   finished: Promise<void>
   /** Withdraw it. `finished` then rejects with the backend's own "cancelled". */
   cancel: () => void
+  /** Show the provider's page: the system browser, or this device's own
+   *  catching sheet. Answers whether anything opened. */
+  open: () => Promise<boolean>
+  /** The address may be pasted back by hand: not on a desktop with its own vault. */
+  canPaste: boolean
 }
 
 /**
@@ -258,6 +265,10 @@ export interface OAuthSignInHandle {
  * the caller shows the message inline, beside the sheet's own Cancel and
  * Try again, rather than as the application-wide banner every other store's
  * failure becomes.
+ *
+ * When this app is a client of a server, the device catches the provider's
+ * answer on its own loopback and hands the code to the server
+ * (`oauth-catch.ts`); the server finishes the exchange.
  */
 export async function beginAccountSignIn(
   id: AccountId,
@@ -270,9 +281,17 @@ export async function beginAccountSignIn(
     loginHint?: string
   },
 ): Promise<OAuthSignInHandle> {
-  const begun = await api.beginOauthSignIn(args)
+  const isClient = !!app.remote
+  const { begun, catcher } = await beginCatching(isClient, (redirect) =>
+    api.beginOauthSignIn(redirect ? { ...args, redirect } : args),
+  )
   const finished = (async () => {
-    const awaited = await api.awaitOauthSignIn(begun.signInId)
+    // A rejected catch (cancelled, turned away) ends the sign-in; a catch that
+    // fell through leaves the server's own wait for a pasted address.
+    const awaited = await withDelivery(
+      catcher?.deliver(begun.url),
+      api.awaitOauthSignIn(begun.signInId),
+    )
     // The scopes go with the tokens: a sign-in that asked for calendar write
     // access is the only way the account learns it has it, and so the only
     // way its calendars stop saying "sign in again" in the calendar app.
@@ -282,6 +301,11 @@ export async function beginAccountSignIn(
     url: begun.url,
     signInId: begun.signInId,
     finished,
-    cancel: () => void api.cancelOauthSignIn(begun.signInId),
+    cancel: () => {
+      catcher?.cancel()
+      void api.cancelOauthSignIn(begun.signInId)
+    },
+    open: () => (catcher ? catcher.open(begun.url) : openExternal(begun.url)),
+    canPaste: !!catcher || !hasShell || isClient,
   }
 }

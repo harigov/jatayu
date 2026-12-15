@@ -40,6 +40,7 @@
 //! name from inside a vault.
 
 pub mod models;
+pub mod site;
 pub mod stats;
 pub mod wire;
 
@@ -213,10 +214,65 @@ pub trait UserAdmin: Send + Sync + 'static {
     ) -> BoxFuture<'static, CommandResult<Value>> {
         Box::pin(async { Err(not_offered("restoring a person's backup")) })
     }
+
+    // ---- the Server page in a browser (`admin/site.rs`) ----------------------
+
+    /// The server has no system vault yet, so the page offers its first-run
+    /// screen, behind the setup code printed to the server's log.
+    fn needs_setup(&self) -> bool {
+        false
+    }
+
+    /// Whether the system vault exists and is unlocked.
+    fn system_unlocked(&self) -> bool {
+        self.system_vault().is_some_and(|v| v.is_unlocked())
+    }
+
+    /// Claim a new server: check `setup_code` (in constant time) and make the
+    /// system vault under `passphrase`, unlocked. Refused once there is one.
+    fn create_system_vault(
+        &self,
+        _setup_code: &str,
+        _passphrase: &str,
+    ) -> BoxFuture<'static, CommandResult<()>> {
+        Box::pin(async { Err(not_offered("setting up the server from a browser")) })
+    }
+
+    /// Whether `passphrase` is the administrator's: proved against the system
+    /// vault, which it unlocks when it was locked. `UNAUTHORIZED` when not.
+    fn prove_passphrase(&self, _passphrase: &str) -> BoxFuture<'static, CommandResult<()>> {
+        Box::pin(async { Err(not_offered("signing in from a browser")) })
+    }
+
+    /// The server's own settings, and where people's vaults are kept.
+    fn server_settings(&self) -> CommandResult<wire::ServerSettingsView> {
+        Err(not_offered("server settings"))
+    }
+
+    /// Replace the server's own settings, applied at once.
+    fn save_server_settings(
+        &self,
+        _settings: wire::ServerSettings,
+    ) -> CommandResult<wire::ServerSettingsView> {
+        Err(not_offered("server settings"))
+    }
+
+    /// Keep the backup key whose code is `code`, once `tail` matches its end,
+    /// and let the coordinator know.
+    fn set_backup_key(&self, _code: &str, _tail: &str) -> CommandResult<wire::BackupKeyInfo> {
+        Err(not_offered("setting the backup key"))
+    }
 }
 
 /// The administrator's router. See the module doc for who may use it.
 pub fn admin_router(host: Arc<Host>) -> Router {
+    admin_routes(host.clone()).layer(axum::middleware::from_fn_with_state(host, gate))
+}
+
+/// The routes with nothing in front of them: [`admin_router`] puts the gate
+/// there, and the Server page in a browser (`site.rs`) calls them in process
+/// after its own check of the session. Never serve this on a listener.
+pub(crate) fn admin_routes(host: Arc<Host>) -> Router {
     use axum::extract::DefaultBodyLimit;
     // Fixed now, so "started" is when the server was, not when somebody
     // first looked.
@@ -242,11 +298,15 @@ pub fn admin_router(host: Arc<Host>) -> Router {
         .route("/backups/run", post(run_backup))
         .route("/usage", get(usage))
         .route("/limits", get(get_limits).put(set_limits))
-        .route("/wake/test", post(wake_test));
+        .route("/wake/test", post(wake_test))
+        .route("/settings", get(get_settings).put(save_settings))
+        .route("/backup-key", get(get_backup_key).put(set_backup_key))
+        .route("/backup-key/new", post(new_backup_key))
+        .route("/registrations", get(get_registrations))
+        .route("/registrations/{provider}", put(set_registration).delete(clear_registration));
     Router::new()
         .nest(path::ADMIN, routes)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .layer(axum::middleware::from_fn_with_state(host.clone(), gate))
         .with_state(host)
 }
 
@@ -800,6 +860,81 @@ async fn wake_test(State(host): State<Arc<Host>>, Json(body): Json<WakeTest>) ->
     answer(outcome)
 }
 
+// ---- the server's own settings, backup key and sign-in registrations ----------------
+
+async fn get_settings(State(host): State<Arc<Host>>) -> Response {
+    answer(admin_of(&host).and_then(|admin| admin.server_settings()))
+}
+
+#[derive(Deserialize)]
+struct SaveSettings {
+    settings: wire::ServerSettings,
+}
+
+async fn save_settings(State(host): State<Arc<Host>>, Json(body): Json<SaveSettings>) -> Response {
+    answer(admin_of(&host).and_then(|admin| admin.save_server_settings(body.settings)))
+}
+
+async fn get_backup_key(State(host): State<Arc<Host>>) -> Response {
+    answer(models::backup_key(&host).await)
+}
+
+/// A fresh key's code. Nothing is kept until `PUT /backup-key`.
+async fn new_backup_key() -> Response {
+    Json(models::new_backup_key()).into_response()
+}
+
+#[derive(Deserialize)]
+struct BackupKeyBody {
+    code: String,
+    tail: String,
+}
+
+/// Keep the key whose code was shown, once its end has been typed back.
+async fn set_backup_key(
+    State(host): State<Arc<Host>>,
+    Json(body): Json<BackupKeyBody>,
+) -> Response {
+    let outcome = async {
+        let admin = admin_of(&host)?;
+        // Writes the system vault, which may take a moment.
+        tokio::task::spawn_blocking(move || admin.set_backup_key(&body.code, &body.tail))
+            .await
+            .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))?
+    }
+    .await;
+    answer(outcome)
+}
+
+async fn get_registrations(State(host): State<Arc<Host>>) -> Response {
+    answer(models::registrations(&host).await)
+}
+
+fn provider_named(word: &str) -> CommandResult<jatayu_core::host::SignInProvider> {
+    wire::provider_from_word(word).ok_or_else(|| {
+        CommandError::new(codes::INVALID, "that is not a provider with a registration")
+    })
+}
+
+async fn set_registration(
+    State(host): State<Arc<Host>>,
+    Path(provider): Path<String>,
+    Json(body): Json<models::RegistrationBody>,
+) -> Response {
+    let outcome =
+        async { models::set_registration(&host, provider_named(&provider)?, body).await }.await;
+    answer(outcome)
+}
+
+async fn clear_registration(
+    State(host): State<Arc<Host>>,
+    Path(provider): Path<String>,
+) -> Response {
+    let outcome =
+        async { models::clear_registration(&host, provider_named(&provider)?).await }.await;
+    answer(outcome)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -897,6 +1032,13 @@ mod tests {
         assert_eq!(json["link"], "jatayu://enroll?host=x");
         let span = answer.expires_at.as_second() - before.as_second();
         assert!((3 * 86400 - 5..=3 * 86400 + 5).contains(&span), "{span}");
+    }
+
+    #[test]
+    fn a_provider_in_a_path_is_one_of_the_two_or_refused() {
+        assert!(provider_named("google").is_ok());
+        assert!(provider_named("microsoft").is_ok());
+        assert_eq!(provider_named("apple").unwrap_err().code, codes::INVALID);
     }
 
     #[test]

@@ -338,6 +338,40 @@ pub(crate) fn web_assets(asked: Option<&std::path::Path>) -> Result<jatayu_serve
     }
 }
 
+/// The folder holding `admin.html`, the page a household server is set up and
+/// run from: the one asked for, else `ui` beside this binary, else
+/// `/usr/share/jatayu/ui` (where the container image keeps it), else the
+/// repository's `ui/dist`. `Ok(None)` when none is found and none was asked
+/// for; a folder that was asked for and has no page is an error.
+pub(crate) fn site_assets(
+    asked: Option<&std::path::Path>,
+) -> Result<Option<(jatayu_server::web::Assets, std::path::PathBuf)>> {
+    let has_page = |dir: &std::path::Path| dir.join("admin.html").is_file();
+    if let Some(dir) = asked {
+        if !has_page(dir) {
+            return Err(Error::Invalid(format!(
+                "--site-ui needs the built interface, and there is no admin.html in {}. Run \
+                 `npm run build` in ui/, or point --site-ui at the folder it wrote.",
+                dir.display()
+            )));
+        }
+        return Ok(Some((
+            jatayu_server::web::Assets::folder(dir.to_path_buf()),
+            dir.to_path_buf(),
+        )));
+    }
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("ui"))) {
+        candidates.push(dir);
+    }
+    candidates.push(std::path::PathBuf::from("/usr/share/jatayu/ui"));
+    candidates.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/dist"));
+    Ok(candidates
+        .into_iter()
+        .find(|dir| has_page(dir))
+        .map(|dir| (jatayu_server::web::Assets::folder(dir.clone()), dir)))
+}
+
 /// A QR code drawn with half-block characters.
 ///
 /// Two rows of the code per line, because a terminal cell is about twice as

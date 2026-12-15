@@ -139,7 +139,8 @@ const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(60);
 ///
 /// The ordinary lookup, except on a server holding several people, where an
 /// answer on the server's own network (loopback, a LAN, a tailnet) is
-/// dropped before a socket can use it: [`crate::http::refuse_private_host`]
+/// dropped before a socket can use it, unless the administrator listed it as
+/// the home network: [`crate::http::refuse_private_host`]
 /// only reads the name the person typed, and a public name can point
 /// inward. Checked in the connector's own lookup, so the address refused is
 /// the address that would have been connected to.
@@ -165,7 +166,7 @@ impl tower_service::Service<hyper_util::client::legacy::connect::dns::Name> for 
             let mut found: Vec<std::net::SocketAddr> =
                 tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
             if jatayu_core::host::is_multi_user() {
-                found.retain(|a| !crate::http::is_forbidden_address(a.ip(), false));
+                found.retain(|a| crate::http::public_or_home_keeps(name.as_str(), a.ip()));
                 if found.is_empty() {
                     return Err(std::io::Error::other(
                         "that address points at a private network, or at nothing",

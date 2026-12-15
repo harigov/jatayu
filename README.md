@@ -270,6 +270,91 @@ above; `~/Jatayu` if you set up Files; the keychain entries under
 
 ## Self-hosting
 
+### Self-hosting with Docker
+
+The quickest way to run a server for yourself or a household: one container,
+set up and administered from a page in a browser, used from the desktop and
+phone apps. Every container is a [household server](#a-household-server) (one
+person is a household of one). Design:
+[`docs/plans/self-hosting-container.md`](docs/plans/self-hosting-container.md).
+
+**You need** Docker with the Compose plugin on a linux/amd64 machine that your
+devices can reach, and 7397 open to them.
+
+```sh
+git clone <repository URL> jatayu && cd jatayu     # for compose.yaml only
+docker compose up -d
+docker compose logs jatayu                         # the one-time setup code
+```
+
+1. **First run.** Open `https://<host>:7397/`. The certificate is the
+   server's own, so the browser warns once; accept it, or put a reverse proxy
+   with a real certificate in front and add `--no-tls` to the container's
+   command. Enter the setup code, choose an **administrator's passphrase**
+   (it opens the system vault; there is no reset), and check the **public
+   address**: the one phones and other computers use to reach the server. It
+   defaults to the address you opened the page at, and every invitation uses
+   it. Set `JATAYU_PUBLIC_ADDRESS` in `compose.yaml` to fix it up front.
+2. **Make the backup key.** The page shows a code once. Write it down: backups
+   do not start without it, and restoring needs it.
+3. **Invite people.** On the Server page, add a person. Each person joins from
+   the app by opening the link or scanning the QR code, and chooses their own
+   password.
+4. **Google and Microsoft sign-in.** Create one OAuth client for the whole
+   household: in Google Cloud, type **Desktop app**; in Microsoft Entra, an app
+   registration with the platform **Mobile and desktop applications**. Paste the
+   client id and secret on the Server page, under Sign-in. These types accept a
+   return address on the loopback of any port, so the same registration works
+   for every person's computer and phone. The device catches the provider's
+   answer and hands it to the server, which holds the secret.
+5. **Home network addresses.** The server reaches public addresses only. To let
+   people use a model server or calendar on your network (an Ollama or
+   Nextcloud beside it), list its address, range or name on the Server page.
+
+Backups, restarts and updates behave as in [A household
+server](#a-household-server); the administrator's `jatayu` commands run inside
+the container, for example `docker compose exec jatayu jatayu users list`.
+
+**Postgres instead of SQLite.**
+
+```sh
+mkdir -p secrets && openssl rand -hex 24 > secrets/postgres-password
+echo "POSTGRES_PASSWORD=$(cat secrets/postgres-password)" > .env && chmod 600 .env
+# in compose.yaml: uncomment JATAYU_DATABASE_URL under `environment:`
+docker compose --profile postgres up -d
+```
+
+New people's vaults go in that database, one schema each; people already on
+SQLite stay there. The volume is still needed: headers, indexes, attachments,
+files and the system vault stay on disk. Backups include a `pg_dump` of each
+person's schema, unless you set "the database is backed up elsewhere" on the
+Server page (Supabase, RDS). The image carries Postgres 17's client; `pg_dump`
+must be at least as new as the server, so use Postgres 17 or older. Reaching a
+database on another machine needs TLS (drop `sslmode=disable`).
+
+**Unlock at boot.** After a restart the system vault waits for the
+administrator to sign in, and shared models and backups wait with it. To open
+it by itself, save its key as a Docker secret named `jatayu-system-key`:
+
+```sh
+docker compose exec -it jatayu jatayu admin export-key > secrets/jatayu-system-key
+chmod 600 secrets/jatayu-system-key
+# in compose.yaml: uncomment `secrets: [jatayu-system-key]` and the secret at the bottom
+docker compose up -d
+```
+
+A Docker secret is a plain file on the host: anyone who can read it can open
+the system vault. People's own vaults still wait for their devices.
+
+**Build the image yourself:** `docker build -t jatayu-server .` (and `build: .`
+in `compose.yaml`). **Upgrade:** `docker compose pull && docker compose up -d`;
+update the apps to the same release.
+
+**Left out of the image:** the assistant's browser (Chrome's sandbox does not
+start under Docker's default profile), local models (`--features decisions`),
+arm64, and being found on the local network (mDNS does not cross Docker's
+bridge; links and QR codes work, or use `network_mode: host`).
+
 ### Choose a setup
 
 | Setup | How | Listens on | Who can read the data |

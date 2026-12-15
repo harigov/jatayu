@@ -838,6 +838,11 @@ if (SHELL) {
  */
 const PHONE_SHELL_COMMANDS = new Set([
   'bootstrap',
+  // Catching an OAuth sign-in's answer on this device (`oauth-catch.ts`).
+  'oauth_catch_begin',
+  'oauth_open',
+  'oauth_catch_wait',
+  'oauth_catch_cancel',
   'call',
   'device_speech',
   'set_device_speech',
@@ -1016,6 +1021,13 @@ export function newRequestId(): string {
 export const isMock = MOCK
 /** Tauri's phone build, or the mock standing in for it. See `MOBILE_SHELL`. */
 export const mobileShell = MOBILE_SHELL
+/**
+ * Ask the app's own shell for one of its commands by name (the `oauth_*`
+ * ones, today). Not for service commands: those go through `call`.
+ */
+export function shellInvoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return invoke<T>(cmd, args)
+}
 /** A browser on web access, with no desktop shell behind it. */
 export const isWeb = WEB
 /** A browser on a server of several people: signing in takes a name. */
@@ -2783,7 +2795,8 @@ export const api = {
    * `openExternal` (or show it to copy where there is no browser to open),
    * then wait on `awaitConnectionSignIn`.
    */
-  beginConnectionSignIn: (id: ConnectionId) => call('beginConnectionSignIn', { id }),
+  beginConnectionSignIn: (id: ConnectionId, redirect?: string) =>
+    call('beginConnectionSignIn', redirect ? { id, redirect } : { id }),
   /** Resolves once the browser came back and the tools were listed; rejects
    *  with `cancelled`, `timed_out`, `invalid_client` or `provider`. */
   awaitConnectionSignIn: (signInId: string) => call('awaitConnectionSignIn', { signInId }),
@@ -3588,7 +3601,15 @@ export const api = {
     clientSecret?: string
     scopes: string[]
     loginHint?: string
+    /** A return address on this device's own loopback, when the app catches
+     *  the answer itself (`oauth-catch.ts`). */
+    redirect?: string
   }) => call('beginOauthSignIn', opts),
+  /** Hand the server the code this device caught (or the person pasted).
+   *  `delivered` is false when no sign-in is waiting under that `state`. */
+  deliverOauthCode: (state: string, code: string) => call('deliverOauthCode', { state, code }),
+  /** Which providers the household server holds a client registration for. */
+  householdRegistrations: () => call('householdRegistrations', {}),
   /**
    * Wait for that sign-in to land. Resolves once the browser has come back
    * and the code has been exchanged, or rejects with a `CommandError` whose

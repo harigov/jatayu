@@ -1,0 +1,64 @@
+# A Jatayu household server. `docker compose up -d`, then read the one-time
+# setup code from `docker compose logs jatayu` and open https://<host>:7397/.
+# See "Self-hosting with Docker" in README.md.
+
+services:
+  jatayu:
+    image: ghcr.io/harigov/jatayu-server:latest
+    # To build the image from this checkout instead:
+    # build: .
+    ports: ["7397:7397"]
+    volumes: ["jatayu:/srv/jatayu"]
+    # Scratch and the administrator's socket, in memory.
+    tmpfs:
+      - /run/jatayu:mode=0700,uid=10001,gid=10001
+    restart: unless-stopped
+    # environment:
+    #   # The address phones and other computers reach this server at. Without
+    #   # it, the address you open the page at is used. Can be changed on the
+    #   # Server page.
+    #   JATAYU_PUBLIC_ADDRESS: jatayu.example.com:7397
+    #   #
+    #   # With --profile postgres: new people's vaults go in this database, one
+    #   # schema each. The password comes from a `.env` file beside this one
+    #   # (POSTGRES_PASSWORD=...), which compose reads on its own; keep it out
+    #   # of version control and `chmod 600` it. It must match
+    #   # ./secrets/postgres-password, and a password with characters such as
+    #   # @ or / must be percent-encoded in the URL.
+    #   JATAYU_DATABASE_URL: postgres://jatayu:${POSTGRES_PASSWORD}@postgres:5432/jatayu?sslmode=disable
+    #   # Add `depends_on: {postgres: {condition: service_healthy}}` as well.
+    # Opens the system vault at boot, so shared models and backups do not wait
+    # after a restart for the administrator to sign in. Make the file with
+    # `docker compose exec -it jatayu jatayu admin export-key` (it asks for the
+    # administrator's passphrase); save what it prints in
+    # ./secrets/jatayu-system-key, then uncomment this and the `secrets:`
+    # entry at the bottom. A Docker secret is a plain file on this host:
+    # anyone who can read it can open the system vault.
+    # secrets: [jatayu-system-key]
+
+  # Only with `docker compose --profile postgres up -d`.
+  postgres:
+    image: postgres:17
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jatayu
+      POSTGRES_DB: jatayu
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    secrets: [postgres-password]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jatayu -d jatayu"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  jatayu:
+  postgres:
+
+secrets:
+  postgres-password:
+    file: ./secrets/postgres-password
+  # jatayu-system-key:
+  #   file: ./secrets/jatayu-system-key

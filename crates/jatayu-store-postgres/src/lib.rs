@@ -26,6 +26,17 @@
 //! how many journals, which days were written on, how many things are
 //! overdue — in exactly the way whoever holds a SQLite file can.
 //!
+//! # One server per schema
+//!
+//! A store opened for writing (the vault holds its write lock, so
+//! [`StoreContext::exclusive`]) takes a session-level advisory lock named for
+//! its schema and keeps it for as long as the store lives. A second server
+//! pointed at the same schema -- a restored copy of a container started beside
+//! the first, say -- is refused with a plain message instead of two writers
+//! quietly overwriting one another. The lock belongs to the connection, so it
+//! ends with the store, or with the process if that dies; a read-only open
+//! never asks for it.
+//!
 //! # Attachments
 //!
 //! In a directory of sealed files beside the vault, exactly as the SQLite
@@ -153,8 +164,27 @@ impl StoreFactory for PostgresFactory {
         ]
     }
 
+    /// The address, when `JATAYU_DATABASE_URL` is set: [`PostgresStore::open`]
+    /// reads it before the header, so a household server makes each
+    /// person's vault with only a schema in it.
+    fn supplied_by_environment(&self, key: &str) -> bool {
+        key == BackendSettings::URL && std::env::var(URL_ENV).is_ok_and(|v| !v.trim().is_empty())
+    }
+
     fn open(&self, ctx: StoreContext) -> Result<Box<dyn JournalStore>> {
         Ok(Box::new(PostgresStore::open(ctx)?))
+    }
+
+    /// The files of a Postgres vault that are on this disk: attachments in
+    /// `media/` and whatever else sits in the store directory. The database
+    /// is not among them -- a server's backup adds a `pg_dump` of the
+    /// person's schema beside these (see `jatayu_service::backup::pgdump`),
+    /// since only the service knows the address and the schema.
+    fn at_rest_backup_job(&self, root: &Path) -> Result<Option<jatayu_core::backup::BackupJob>> {
+        let root = root.to_path_buf();
+        Ok(Some(Box::new(move |_staging: &Path| {
+            jatayu_core::backup::list_files(&root, "store", &|_| false)
+        })))
     }
 }
 
@@ -182,12 +212,40 @@ impl PostgresStore {
         require_tls_off_this_machine(&mut config);
 
         let driver = PostgresDriver { config, schema };
-        let conn = driver.session()?;
+        let mut conn = driver.session()?;
+        // The session that becomes the writer holds the lock; readers the
+        // pool opens later never ask, or they would fail against it.
+        if ctx.exclusive {
+            take_schema_lock(&mut conn, &driver.schema)?;
+        }
 
         // On this disk, beside the vault, as SQLite's are: see the module
         // docs.
         let media = Media::files(ctx.root.join(MEDIA_DIRNAME), ctx.cipher.clone())?;
         SqlStore::open(Arc::new(driver), Box::new(conn), media, &ctx)
+    }
+}
+
+/// The advisory lock's key for a schema: a stable 64-bit hash of
+/// `jatayu:<schema>`, computed by the server so every build agrees on it.
+const LOCK_KEY_SQL: &str = "SELECT pg_try_advisory_lock(hashtextextended($1, 0))";
+
+/// The words a refused second server is told.
+fn schema_in_use_message(schema: &str) -> String {
+    format!(
+        "another Jatayu server is using the database schema {schema}; only one server may use \
+         a schema at a time"
+    )
+}
+
+/// Take the schema's advisory lock on `conn` and keep it for the session.
+fn take_schema_lock(conn: &mut PgConn, schema: &str) -> Result<()> {
+    let name = format!("jatayu:{schema}");
+    let row = conn.client.query_one(LOCK_KEY_SQL, &[&name]).map_err(Error::backend)?;
+    if row.get::<_, bool>(0) {
+        Ok(())
+    } else {
+        Err(Error::backend(std::io::Error::other(schema_in_use_message(schema))))
     }
 }
 
@@ -800,6 +858,25 @@ mod tests {
         // The placeholder is shown in an empty field, so it must not be a
         // real credential someone could paste in by accident.
         assert!(!url.placeholder.contains("supabase"));
+    }
+
+    #[test]
+    fn a_refused_second_server_is_told_which_schema_and_why() {
+        let said = schema_in_use_message("jatayu_ab12");
+        assert!(said.contains("jatayu_ab12"), "{said}");
+        assert!(said.contains("only one server may use a schema at a time"), "{said}");
+    }
+
+    #[test]
+    fn the_store_directory_is_listed_without_a_database() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("media/ab")).unwrap();
+        std::fs::write(dir.path().join("media/ab/blob"), b"sealed").unwrap();
+        let job = PostgresFactory.at_rest_backup_job(dir.path()).unwrap().expect("a job");
+        let files = job(std::path::Path::new("/nonexistent-staging")).unwrap();
+        let paths: Vec<_> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["store/media/ab/blob"]);
+        assert!(files.iter().all(|f| !f.database));
     }
 
     #[test]

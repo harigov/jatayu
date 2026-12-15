@@ -6039,6 +6039,19 @@ export interface AwaitedSignIn {
   tokensSavedUnder: string
 }
 
+/** `deliver_oauth_code`: whether a sign-in was waiting for that code. */
+export interface DeliveredCode {
+  delivered: boolean
+}
+
+/** Which providers the household server holds a sign-in registration for. */
+export interface HouseholdRegistrations {
+  google: boolean
+  microsoft: boolean
+  googleClientId?: string
+  microsoftClientId?: string
+}
+
 // ── Meeting notes ─────────────────────────────────────────────────────────
 // Mirrors `jatayu_core::meeting`. See docs/plans/meeting-notes.md.
 

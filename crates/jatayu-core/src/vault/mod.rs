@@ -64,6 +64,7 @@ mod proposals;
 mod purpose;
 mod push;
 mod recovery;
+mod registrations;
 mod routines;
 mod screentime;
 mod server_backup;

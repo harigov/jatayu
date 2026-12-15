@@ -149,6 +149,17 @@ pub enum Command {
         /// nothing there and are refused.
         #[arg(long)]
         multi_user: bool,
+        /// With `--multi-user`: the folder holding the page the administrator
+        /// sets the server up and runs it from (the built interface, with
+        /// `admin.html`). Without it, one beside this program, then
+        /// `/usr/share/jatayu/ui`, is looked for; none found means no page.
+        #[arg(long, value_name = "DIR", env = "JATAYU_SITE_UI")]
+        site_ui: Option<std::path::PathBuf>,
+        /// With `--multi-user`: the address people's devices reach this server
+        /// by, as `HOST` or `HOST:PORT`, for the links in invitations. Used
+        /// when none is saved yet; the page can change it.
+        #[arg(long, value_name = "HOST", env = "JATAYU_PUBLIC_ADDRESS")]
+        public_address: Option<String>,
     },
     /// Let another program's model use this vault, over stdio.
     ///

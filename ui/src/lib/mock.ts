@@ -9242,6 +9242,14 @@ export const mockInvoke = async <T>(
       return { tokensSavedUnder: signInId } as T
     }
 
+    // The mock has no household and no device to catch anything: both answer
+    // what a personal installation does.
+    case 'household_registrations':
+      return { google: false, microsoft: false } as T
+
+    case 'deliver_oauth_code':
+      return { delivered: false } as T
+
     case 'cancel_oauth_sign_in': {
       const signInId = args.signInId as string
       const flow = oauthSignIns.get(signInId)

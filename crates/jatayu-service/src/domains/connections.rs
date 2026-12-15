@@ -106,6 +106,18 @@ pub struct ConnectionRef {
     pub id: ConnectionId,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BeginConnectionSignInArgs {
+    pub id: ConnectionId,
+    /// A return address on the caller's own device's loopback, for a device
+    /// that catches the provider's redirect itself and hands the code over
+    /// with `deliver_oauth_code`. Absent: this service's own loopback, or the
+    /// server's callback.
+    #[serde(default)]
+    pub redirect: Option<String>,
+}
+
 /// Secrets to change. A field left out is left alone; an empty string
 /// removes that secret (for `headers` and `env`, that one name's value).
 #[derive(Debug, Default, Deserialize)]
@@ -519,13 +531,15 @@ async fn set_connection_tool_policy(
 async fn begin_connection_sign_in(
     svc: Arc<Service>,
     _ctx: Ctx,
-    args: ConnectionRef,
+    args: BeginConnectionSignInArgs,
 ) -> CommandResult<BegunConnectionSignIn> {
     let vault = svc.require_unlocked()?;
     let hub = svc.state.hub.clone();
+    let device_redirect =
+        args.redirect.as_deref().map(crate::signin::validate_device_redirect).transpose()?;
     let begun = hub
         .sign_ins()
-        .begin(hub.clone(), &vault, args.id)
+        .begin(hub.clone(), &vault, args.id, device_redirect)
         .await
         .map_err(|e| command_error(e, codes::PROVIDER))?;
     Ok(BegunConnectionSignIn { sign_in_id: begun.sign_in_id, url: begun.url })
@@ -653,8 +667,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "begin_connection_sign_in", scope: All, effect: Write,
-        args: ConnectionRef, returns: "BegunConnectionSignIn",
-        signature: &[("id", "ConnectionId", true)],
+        args: BeginConnectionSignInArgs, returns: "BegunConnectionSignIn",
+        signature: &[("id", "ConnectionId", true), ("redirect", "string", false)],
         run: begin_connection_sign_in,
     },
     command! {

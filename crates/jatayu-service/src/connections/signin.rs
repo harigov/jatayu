@@ -70,6 +70,11 @@ impl ConnectionSignIns {
     /// a fixed redirect, bind nothing and use that address -- and answer the
     /// address to open. The wait for the browser starts at once in the background.
     ///
+    /// `device_redirect` is a return address the caller's own device caught
+    /// (checked by [`crate::signin::validate_device_redirect`]): it is the
+    /// one registered and sent, nothing is bound here, and the device hands
+    /// the code over with `deliver_oauth_code`.
+    ///
     /// `hub` is the person's own hub, which these sign-ins belong to: the
     /// background task drops the connection's old client from it once the
     /// new grant is sealed.
@@ -78,6 +83,7 @@ impl ConnectionSignIns {
         hub: Arc<Hub>,
         vault: &Arc<Vault>,
         id: ConnectionId,
+        device_redirect: Option<String>,
     ) -> Result<Begun, HubError> {
         self.sweep();
         let (connection, secret) = read_connection(vault, id).await?;
@@ -104,7 +110,7 @@ impl ConnectionSignIns {
         // On a server, the browser is somewhere else and a loopback here is no
         // use to it: the server's own callback address stands in, and the
         // connection's `redirect_port` (a loopback matter) is not consulted.
-        let fixed = self.redirect.get();
+        let fixed = device_redirect.or_else(|| self.redirect.get());
         let loopback = match &fixed {
             Some(_) => None,
             None => {

@@ -1002,7 +1002,14 @@ fn is_inward(ip: std::net::IpAddr) -> bool {
 pub(crate) async fn reach_public_only(host: &str, port: u16) -> Result<Vec<std::net::SocketAddr>> {
     let found: Vec<std::net::SocketAddr> =
         tokio::net::lookup_host((host, port)).await.map_err(classify_io)?.collect();
-    if jatayu_core::host::is_multi_user() && found.iter().any(|a| is_inward(a.ip())) {
+    // What the administrator listed as the home network (by name or by
+    // address) is let through: it is where a household's own mail server may be.
+    let home = jatayu_core::host::is_home_host(host);
+    if jatayu_core::host::is_multi_user()
+        && found
+            .iter()
+            .any(|a| is_inward(a.ip()) && !home && !jatayu_core::host::is_home_address(a.ip()))
+    {
         return Err(MailError::Protocol(
             "this server is shared, so it cannot connect to an address on its own network; \
              use a server on the internet"

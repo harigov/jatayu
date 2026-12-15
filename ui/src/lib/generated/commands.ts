@@ -88,6 +88,7 @@ import type {
   DecisionBenchmark,
   DeclineReason,
   DeletedStories,
+  DeliveredCode,
   Destination,
   DestinationCheck,
   DocChapterView,
@@ -159,6 +160,7 @@ import type {
   Heartbeat,
   HeldReminder,
   HelperView,
+  HouseholdRegistrations,
   IllustrationMarkup,
   ImageResult,
   ImageShape,
@@ -550,7 +552,10 @@ export interface Commands {
   backupSettings: { args: Record<string, never>; result: BackupView }
   backupSnapshots: { args: Record<string, never>; result: SnapshotInfo[] }
   badgeCount: { args: { sources?: BadgeSources }; result: number }
-  beginConnectionSignIn: { args: { id: ConnectionId }; result: BegunConnectionSignIn }
+  beginConnectionSignIn: {
+    args: { id: ConnectionId; redirect?: string }
+    result: BegunConnectionSignIn
+  }
   beginOauthSignIn: {
     args: {
       authUrl: string
@@ -559,6 +564,7 @@ export interface Commands {
       clientSecret?: string
       scopes: string[]
       loginHint?: string
+      redirect?: string
     }
     result: BegunSignIn
   }
@@ -709,6 +715,7 @@ export interface Commands {
   deleteVoiceModel: { args: { id: string }; result: void }
   deleteVoiceprint: { args: { id: VoiceprintId }; result: void }
   deleteWorkout: { args: { id: WorkoutId }; result: void }
+  deliverOauthCode: { args: { state: string; code: string }; result: DeliveredCode }
   dictate: { args: { text: string; app?: string | null; clean?: boolean }; result: WritingAssist }
   discardDraft: { args: { id: DraftId }; result: void }
   discardRecording: { args: { id: RecordingId }; result: void }
@@ -814,6 +821,7 @@ export interface Commands {
   }
   holdCall: { args: { call: string }; result: void }
   holdPhoneReminders: { args: { endpoint: string; held: HeldReminder[] }; result: boolean }
+  householdRegistrations: { args: Record<string, never>; result: HouseholdRegistrations }
   imageModels: { args: Record<string, never>; result: LocalModelInfo[] }
   imagePreview: { args: { url: string }; result: string }
   imageSearch: { args: { query: string; limit?: number | null }; result: ImageResult[] }
@@ -1630,6 +1638,7 @@ export const COMMAND_NAMES = {
   deleteVoiceModel: 'delete_voice_model',
   deleteVoiceprint: 'delete_voiceprint',
   deleteWorkout: 'delete_workout',
+  deliverOauthCode: 'deliver_oauth_code',
   dictate: 'dictate',
   discardDraft: 'discard_draft',
   discardRecording: 'discard_recording',
@@ -1716,6 +1725,7 @@ export const COMMAND_NAMES = {
   healthVisitBrief: 'health_visit_brief',
   holdCall: 'hold_call',
   holdPhoneReminders: 'hold_phone_reminders',
+  householdRegistrations: 'household_registrations',
   imageModels: 'image_models',
   imagePreview: 'image_preview',
   imageSearch: 'image_search',
@@ -2318,6 +2328,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_voice_model',
   'delete_voiceprint',
   'delete_workout',
+  'deliver_oauth_code',
   'dictate',
   'discard_draft',
   'discard_recording',
@@ -2404,6 +2415,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'health_visit_brief',
   'hold_call',
   'hold_phone_reminders',
+  'household_registrations',
   'image_models',
   'image_preview',
   'image_search',

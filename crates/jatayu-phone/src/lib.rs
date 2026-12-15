@@ -46,6 +46,7 @@
 //! call answers [`Error::Unsupported`].
 
 mod audio;
+mod auth;
 mod badge;
 mod guard;
 mod health;
