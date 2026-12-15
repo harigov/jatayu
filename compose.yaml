@@ -12,7 +12,23 @@ services:
     # Scratch and the administrator's socket, in memory.
     tmpfs:
       - /run/jatayu:mode=0700,uid=10001,gid=10001
+    # Chromium's sandbox (the assistant's browser, and PDFs) makes its own
+    # namespaces, which Docker's default seccomp profile refuses. This profile
+    # is Docker's default plus that; without it the browser and PDFs say they
+    # are unavailable and everything else works. Chromium also wants more
+    # shared memory than Docker's 64 MB.
+    security_opt: ["seccomp=./docker/chromium-seccomp.json"]
+    shm_size: 512m
     restart: unless-stopped
+    # Local models run on the processor. To use an AMD or Intel graphics card
+    # instead, pass it in (and add the host's `render` group's id under
+    # `group_add:`):
+    # devices: ["/dev/dri:/dev/dri"]
+    # An NVIDIA card needs NVIDIA's container toolkit on the host, then:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu, graphics]}]
     # environment:
     #   # The address phones and other computers reach this server at. Without
     #   # it, the address you open the page at is used. Can be changed on the
