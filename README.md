@@ -282,7 +282,7 @@ person is a household of one). Design:
 devices can reach, and 7397 open to them.
 
 ```sh
-git clone <repository URL> jatayu && cd jatayu     # for compose.yaml only
+git clone <repository URL> jatayu && cd jatayu     # for compose.yaml and docker/
 docker compose up -d
 docker compose logs jatayu                         # the one-time setup code
 ```
@@ -350,10 +350,37 @@ the system vault. People's own vaults still wait for their devices.
 in `compose.yaml`). **Upgrade:** `docker compose pull && docker compose up -d`;
 update the apps to the same release.
 
-**Left out of the image:** the assistant's browser (Chrome's sandbox does not
-start under Docker's default profile), local models (`--features decisions`),
-arm64, and being found on the local network (mDNS does not cross Docker's
-bridge; links and QR codes work, or use `network_mode: host`).
+**What is in the image.** Everything the server runs beside itself:
+
+- **Chromium**, for the assistant's browser and for printing PDFs and
+  drawings, with fonts.
+- **Local models** (`--features decisions`).
+- **Node and uv**, for connections that start a program with `npx` or `uvx`.
+- **`pg_dump`**.
+
+What the server downloads goes on the volume, under `machine/`, so an update
+does not fetch it again. This covers models, voices, the picture engine and
+uvx's Python.
+
+**Chromium's sandbox.** Chromium is never run without its sandbox, and the
+sandbox makes namespaces that Docker's default seccomp profile refuses.
+`compose.yaml` runs the container with
+[`docker/chromium-seccomp.json`](docker/chromium-seccomp.json), which is
+Docker's default profile plus `clone` and `unshare`. Without that profile, the
+browser and PDFs say they are unavailable and everything else works. With
+`docker run`, add
+`--security-opt seccomp=docker/chromium-seccomp.json --shm-size=512m`.
+
+**Graphics cards.** Local models run on the processor unless the container is
+given a card. For AMD or Intel, pass `/dev/dri` in. For NVIDIA, install
+NVIDIA's container toolkit on the host. `compose.yaml` has both, commented
+out.
+
+**Left out:**
+
+- **arm64.** The pinned sherpa-onnx archive is x64 only.
+- **Being found on the local network.** mDNS does not cross Docker's bridge.
+  Links and QR codes work, or use `network_mode: host`.
 
 ### Choose a setup
 

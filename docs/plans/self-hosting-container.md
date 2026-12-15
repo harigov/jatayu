@@ -79,13 +79,24 @@ passphrase for every operation whose `AdminOp::confirm()` is set.
   own state all stay on disk. One server per database, enforced by a lock in
   the database.
 
-### Left out of the first version
+### What the image carries, and what it leaves out
 
-- **The assistant's browser.** Chrome's sandbox does not start under
-  Docker's default seccomp profile, and it is never run without it. The tool
-  says the browser is unavailable.
-- **Local models** (`--features decisions`, which needs Vulkan): a separate
-  image later.
+The image is self-contained: Chromium with fonts (the assistant's browser,
+and what prints PDFs and drawings), the local models (`--features
+decisions`, with the Vulkan loader and Mesa's drivers), Node and uv for
+connections that start a program, and `pg_dump`. It is built on Debian trixie,
+because the picture engine the server downloads needs a newer C library than
+bookworm's. `XDG_DATA_HOME` points at the volume, so downloaded models survive
+an update.
+
+Chromium's sandbox makes user, PID and network namespaces, which Docker's
+default seccomp profile refuses, and it is never run without the sandbox.
+`docker/chromium-seccomp.json` is Docker's default profile plus `clone` and
+`unshare`, and `compose.yaml` uses it. Without it, the browser and PDFs say
+they are unavailable.
+
+Left out:
+
 - **arm64.** The pinned sherpa-onnx archive is x64 only
   (`scripts/sherpa-archives.sh`).
 - **Being found on the local network.** mDNS does not cross Docker's
