@@ -1,18 +1,18 @@
-//! Dictating from this computer: the microphone, and nothing else.
+//! Dictating from this device: the microphone, and nothing else.
 //!
-//! The desktop's transport for [`jatayu_service::speech::dictate`]: the
-//! default microphone on one side, a session on the other, and this module
+//! The transport for [`jatayu_service::speech::dictate`]: the
+//! microphone on one side, a session on the other, and this module
 //! between them. It is `voice` without the speakers -- `dictation_start` opens
 //! a session and a pump task that carries what is heard to the window, and
 //! `dictation_stop` and `dictation_cancel` are the window's controls. See
-//! `docs/plans/listen.md`, "The desktop commands".
+//! `docs/plans/listen.md`, "The commands".
 //!
 //! There is one microphone, so dictation, voice mode and meeting recording
 //! refuse each other, and only one dictation runs at a time. Anything being
 //! listened to is stopped first: there is no echo cancellation here, and the
 //! microphone would hear the speakers. A window looking at a vault on another
 //! computer dictates too: the microphone is this one's, and the words are
-//! written down by the server holding the vault.
+//! written down by the server holding the vault. A phone is always that.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -25,9 +25,30 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
 use crate::audio::engine::{AudioEngine, EngineEvent, EngineOptions, EngineSink};
-use crate::capture::CaptureSlot;
 use crate::state::AppState;
 use crate::voice::VoiceHandle;
+
+// What differs between the desktop shell and the phone's, picked once.
+//
+// Each shell's file supplies, with these names and signatures:
+//
+// * `reserve`, the right to start dictating: a desktop has a meeting being
+//   recorded to refuse it for, a phone only a conversation;
+// * `voice_check`, whether what the microphone hears is checked for the
+//   owner's voice, and how strictly: this computer's setting, told to the
+//   session that has it;
+// * `start_engine`, the microphone started with whatever cleans it: a phone
+//   runs the ordinary filter alone.
+#[cfg(desktop)]
+mod desktop;
+#[cfg(desktop)]
+use desktop as shell;
+#[cfg(desktop)]
+pub(crate) use desktop::{claim_for, give_back};
+#[cfg(mobile)]
+mod mobile;
+#[cfg(mobile)]
+use mobile as shell;
 
 /// What `AppState` holds while someone is dictating, or a dictation is being
 /// started.
@@ -87,31 +108,26 @@ impl Held {
     }
 }
 
-/// Claim the one dictation slot, or say why it cannot be had.
+/// Take the one dictation slot, or say why it cannot be had: a conversation
+/// has the microphone, and there is one dictation at a time.
 ///
-/// Lock order is capture, voice, dictation, as in `voice::reserve`.
-fn reserve(
+/// Lock order is capture, voice, dictation, as in `voice::reserve`; the
+/// shell's `reserve` holds capture, if it has one, around this.
+fn claim(
     dictation: &Mutex<Option<DictationHandle>>,
-    capture: &Mutex<Option<CaptureSlot>>,
     voice: &Mutex<Option<VoiceHandle>>,
     window: &str,
 ) -> CommandResult<()> {
-    let mut recording = capture.lock().unwrap();
-    // A recording that ended on its own may not have cleared its slot yet.
-    crate::meeting::reclaim_if_ended(&mut recording);
-    if recording.is_some() {
-        return Err(CommandError::new(
-            codes::BUSY,
-            "A meeting is being recorded, and it has the microphone. Stop recording to dictate.",
-        ));
-    }
+    // Dictation's slot is held while the conversation's is looked at, and a
+    // conversation's start takes them in the same order (`voice::mobile`):
+    // a phone has no capture lock to keep two taps apart.
+    let mut slot = dictation.lock().unwrap();
     if voice.lock().unwrap().is_some() {
         return Err(CommandError::new(
             codes::BUSY,
             "You are talking to the assistant, which has the microphone. End the conversation to dictate.",
         ));
     }
-    let mut slot = dictation.lock().unwrap();
     if slot.is_some() {
         return Err(CommandError::new(
             codes::BUSY,
@@ -146,22 +162,6 @@ fn release(dictation: &Mutex<Option<DictationHandle>>, id: u64) {
     drop(old);
 }
 
-/// Claim the one dictation slot for voice typing ([`crate::voicetyping`]),
-/// which dictates into other applications rather than into a window here but
-/// has the same one microphone: while it holds the slot, voice mode, meeting
-/// recording, listening and a dictation here are refused as they are for any
-/// dictation, and it is refused while any of them is running. Held as a start
-/// under `window`, the pill's label, until [`give_back`] -- no session of this
-/// module's is ever made from it.
-pub(crate) fn claim_for(state: &AppState, window: &str) -> CommandResult<()> {
-    reserve(state.dictation(), state.capture(), state.voice(), window)
-}
-
-/// Give back what [`claim_for`] took.
-pub(crate) fn give_back(state: &AppState) {
-    abandon(state.dictation());
-}
-
 /// Empty the slot of a start that failed.
 fn abandon(dictation: &Mutex<Option<DictationHandle>>) {
     let old = {
@@ -186,7 +186,7 @@ pub async fn dictation_start(
     state: State<'_, AppState>,
     channel: tauri::ipc::Channel<DictationEvent>,
 ) -> CommandResult<()> {
-    reserve(state.dictation(), state.capture(), state.voice(), webview.label())?;
+    shell::reserve(&state, webview.label())?;
     // The microphone would hear the speakers.
     crate::listen::stop_listening(&state);
 
@@ -208,7 +208,7 @@ async fn try_start(
     channel: tauri::ipc::Channel<DictationEvent>,
 ) -> CommandResult<()> {
     let session = state.session().as_session();
-    let opts = jatayu_service::speech::SpeechOpts { voice_check: crate::microphone::voice_check() };
+    let opts = jatayu_service::speech::SpeechOpts { voice_check: shell::voice_check() };
     let DictationLink { input, events } = session.dictation_open(opts).await?;
 
     // What the microphone hears goes to the session, and the microphone
@@ -226,8 +226,7 @@ async fn try_start(
         })
     };
     let options = EngineOptions { microphone: true, speaker: false, echo_cancellation: false };
-    let cleanup = crate::microphone::cleanup(&session).await;
-    let engine = match AudioEngine::start(options, cleanup, sink).await {
+    let engine = match shell::start_engine(options, &session, sink).await {
         Ok(engine) => Arc::new(engine),
         Err(e) => {
             // The session is already running; let it go.
@@ -363,10 +362,6 @@ mod tests {
         Mutex::new(None)
     }
 
-    fn no_capture() -> Mutex<Option<CaptureSlot>> {
-        Mutex::new(None)
-    }
-
     fn no_voice() -> Mutex<Option<VoiceHandle>> {
         Mutex::new(None)
     }
@@ -374,30 +369,17 @@ mod tests {
     #[test]
     fn two_starts_cannot_both_have_the_slot() {
         let dictation = slot();
-        reserve(&dictation, &no_capture(), &no_voice(), "main").expect("the first start gets it");
-        let second = reserve(&dictation, &no_capture(), &no_voice(), "main")
-            .expect_err("the second is turned away");
+        claim(&dictation, &no_voice(), "main").expect("the first start gets it");
+        let second = claim(&dictation, &no_voice(), "main").expect_err("the second is turned away");
         assert_eq!(second.code, codes::BUSY);
         assert!(second.message.contains("already dictating"));
-    }
-
-    #[test]
-    fn a_meeting_being_recorded_keeps_dictation_out() {
-        let dictation = slot();
-        let capture = Mutex::new(Some(CaptureSlot::Starting));
-        let refused = reserve(&dictation, &capture, &no_voice(), "main")
-            .expect_err("one microphone, one user");
-        assert_eq!(refused.code, codes::BUSY);
-        assert!(refused.message.contains("meeting"));
-        assert!(dictation.lock().unwrap().is_none(), "nothing was reserved");
     }
 
     #[test]
     fn a_conversation_keeps_dictation_out() {
         let dictation = slot();
         let voice = Mutex::new(Some(VoiceHandle::Starting(crate::voice::Held::default())));
-        let refused = reserve(&dictation, &no_capture(), &voice, "main")
-            .expect_err("voice has the microphone");
+        let refused = claim(&dictation, &voice, "main").expect_err("voice has the microphone");
         assert_eq!(refused.code, codes::BUSY);
         assert!(refused.message.contains("talking to the assistant"));
         assert!(dictation.lock().unwrap().is_none(), "nothing was reserved");
@@ -406,15 +388,15 @@ mod tests {
     #[test]
     fn a_failed_start_frees_the_slot_for_the_next() {
         let dictation = slot();
-        reserve(&dictation, &no_capture(), &no_voice(), "main").unwrap();
+        claim(&dictation, &no_voice(), "main").unwrap();
         abandon(&dictation);
-        reserve(&dictation, &no_capture(), &no_voice(), "main").expect("free again");
+        claim(&dictation, &no_voice(), "main").expect("free again");
     }
 
     #[test]
     fn what_the_window_says_during_a_start_is_kept_and_delivered() {
         let dictation = slot();
-        reserve(&dictation, &no_capture(), &no_voice(), "main").unwrap();
+        claim(&dictation, &no_voice(), "main").unwrap();
         send_or_hold(&dictation, DictationInput::Stop);
 
         let Some(DictationHandle::Starting(held)) = dictation.lock().unwrap().take() else {
@@ -430,7 +412,7 @@ mod tests {
     #[test]
     fn a_cancel_during_a_start_wins_over_a_stop() {
         let dictation = slot();
-        reserve(&dictation, &no_capture(), &no_voice(), "main").unwrap();
+        claim(&dictation, &no_voice(), "main").unwrap();
         send_or_hold(&dictation, DictationInput::Cancel);
         send_or_hold(&dictation, DictationInput::Stop);
         // Audio and failures mean nothing before there is a session.

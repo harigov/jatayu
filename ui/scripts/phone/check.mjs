@@ -311,6 +311,8 @@ export function inspect() {
     let last = null
     for (const child of sc.querySelectorAll('*')) {
       if (!shown(child) || child.children.length > 0) continue
+      // What a closed <details> holds is laid out but not drawn.
+      if (child.closest('details:not([open]) > :not(summary)')) continue
       const r = child.getBoundingClientRect()
       if (!last || r.bottom > last.bottom) last = { r, el: child, bottom: r.bottom }
     }

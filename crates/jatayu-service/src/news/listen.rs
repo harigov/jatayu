@@ -153,6 +153,7 @@ pub async fn open_message(service: &Arc<Service>, message: MailMessageId) -> Com
         let vault = vault.clone();
         blocking(move || Ok(vault.mail_message(message)?.subject)).await?
     };
+    let title = if title.trim().is_empty() { "(no subject)".to_string() } else { title };
     prepare(service, title, paragraphs, Source::Email(account), Vec::new(), false).await
 }
 

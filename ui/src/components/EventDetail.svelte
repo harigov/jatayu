@@ -18,6 +18,8 @@
   // does, because a plan you have already made is not a thing to nag about.
 
   import { untrack } from 'svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import { api } from '../lib/api'
   import { accounts } from '../lib/accounts.svelte'
   import { app } from '../lib/state.svelte'
@@ -42,7 +44,6 @@
     blockMenu,
     calendarChoiceItems,
     calendarTaskMenu,
-    copyGuestAddresses,
     emailEveryone,
     eventGuests,
     eventMenu,
@@ -54,6 +55,7 @@
   import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { describeRecurrence } from '../lib/recurrence'
+  import ActionPane from './ActionPane.svelte'
   import BlockProposalDetail from './BlockProposalDetail.svelte'
   import ChoiceDialog from './ChoiceDialog.svelte'
   import EventEditor from './EventEditor.svelte'
@@ -360,60 +362,171 @@
     calendar.closeProposal()
   }
 
-  // A phone shows these over the grid with the way back in its top bar, and
-  // Edit and Delete beside it rather than as two big buttons on the page. A
-  // proposal and the editor have a bar of their own.
+  /** The calendar the open event is on, and where an edit of it has got to. */
+  const eventCal = $derived(event ? calendar.calendarOf(event.calendarId) : undefined)
+  const eventEdit = $derived(event && calendar.editing?.id === event.id ? calendar.editing : null)
+
+  // A phone shows these over the grid with the way back in its top bar. What
+  // can be done with them is in the action pane, below. A proposal and the
+  // editor have a bar of their own.
   inTopBar(() => {
     if (calendar.selectedProposal || calendar.draft) return null
     const back = { label: 'Calendar', run: putAway }
-    if (block) {
-      return {
-        back,
-        actions: [
-          {
-            id: 'delete',
-            label: 'Delete',
-            icon: 'trash' as const,
-            danger: true,
-            run: () => askDeleteBlock(block),
-          },
-        ],
-      }
-    }
+    if (block) return { back }
     if (event) {
-      const edit = calendar.editing?.id === event.id ? calendar.editing : null
-      if (edit?.status === 'ready' && edit.event.own) return null
-      const writable = calendar.calendarOf(event.calendarId)?.access === 'writable'
-      return {
-        back,
-        problem: eventError,
-        actions: [
-          writable && {
-            id: 'edit',
-            label: 'Edit',
-            icon: 'pencil' as const,
-            disabled:
-              edit?.status === 'loading' ||
-              (edit?.status === 'ready' && !edit.event.own) ||
-              event.own === false ||
-              calendar.moves.has(event.id),
-            run: () => calendar.editEvent(event.id),
-          },
-          writable && {
-            id: 'delete',
-            label: checking ? 'Checking…' : 'Delete',
-            icon: 'trash' as const,
-            danger: true,
-            disabled: checking,
-            run: () => void askDeleteEvent(event),
-          },
-        ],
-      }
+      if (eventEdit?.status === 'ready' && eventEdit.event.own) return null
+      return { back, problem: eventError }
     }
     if (!details.isOpen('calendar')) return null
     return {
       title: 'Not scheduled',
       back: { label: 'Calendar', run: () => details.close('calendar') },
+    }
+  })
+
+  // ── The action pane ─────────────────────────────────────────────────
+
+  /** What the menus have that the pane already says. */
+  const BLOCK_IN_PANE = new Set(['Show details'])
+  const EVENT_IN_PANE = new Set([
+    'Show details',
+    'Edit…',
+    'Email everyone…',
+    'Set this time aside',
+    "I'm in it now",
+  ])
+
+  /** A block of time on this computer: nothing to do first, and deleting it. */
+  const blockSpec = $derived.by<ActionPaneSpec | null>(() => {
+    const now = block
+    if (!now) return null
+    return {
+      // A phone's way back is in its top bar.
+      back: phone.on ? undefined : { label: 'Close', run: () => (calendar.selection = null) },
+      voice: askByVoice(),
+      actions: [
+        {
+          id: 'delete',
+          label: 'Delete',
+          icon: 'trash',
+          danger: true,
+          run: () => askDeleteBlock(now),
+        },
+      ],
+      more: () => blockMenu(now).filter((row) => row.kind || !BLOCK_IN_PANE.has(row.label)),
+    }
+  })
+
+  /** An event: change it, email its guests, join it, delete it, then the rest. */
+  const eventSpec = $derived.by<ActionPaneSpec | null>(() => {
+    const now = event
+    if (!now) return null
+    const writable = eventCal?.access === 'writable'
+    const join = joinLink(now)
+    const notes = meetings.canRecord && !meetings.capture && takeNotesWindow(now)
+    return {
+      // A phone's way back is in its top bar.
+      back: phone.on ? undefined : { label: 'Close', run: () => (calendar.selection = null) },
+      // A read-only calendar's event is not the person's to change.
+      main: writable
+        ? {
+            id: 'edit',
+            label: 'Edit',
+            icon: 'pencil',
+            disabled:
+              eventEdit?.status === 'loading' ||
+              (eventEdit?.status === 'ready' && !eventEdit.event.own) ||
+              now.own === false ||
+              calendar.moves.has(now.id),
+            run: () => calendar.editEvent(now.id),
+          }
+        : null,
+      voice: askByVoice(),
+      actions: [
+        writeTo.length > 0 &&
+          canSendByMail() && {
+            id: 'email',
+            label: 'Email everyone…',
+            icon: 'mail',
+            run: () => void emailEveryone(now),
+          },
+        join
+          ? {
+              id: 'open',
+              label: 'Join the call',
+              icon: 'link',
+              run: () => void openExternal(joinHref(join)),
+            }
+          : !!now.url &&
+            isWebUrl(now.url) && {
+              id: 'open',
+              label: 'Open the link',
+              icon: 'link',
+              run: () => void openExternal(now.url),
+            },
+        writable && {
+          id: 'delete',
+          label: checking ? 'Checking…' : 'Delete',
+          icon: 'trash',
+          danger: true,
+          disabled: checking,
+          run: () => void askDeleteEvent(now),
+        },
+        {
+          id: 'schedule',
+          label: 'Set this time aside',
+          icon: 'clock',
+          run: () =>
+            calendar.book({
+              subject: { type: 'adhoc' },
+              day: now.localDate,
+              startMinutes: offsetInDay(now.start, now.localDate),
+              minutes: minutesBetween(now.start, now.end),
+              title: now.title,
+            }),
+        },
+        !!briefKey && {
+          id: 'brief',
+          label: brief ? 'Refresh the brief' : 'Prepare brief',
+          icon: 'sparkle',
+          busy: briefBusy,
+          disabled: briefBusy,
+          run: () => void prepareBrief(now),
+        },
+        notes && {
+          id: 'notes',
+          label: needsSetup
+            ? 'Set up meeting notes'
+            : meetings.starting
+              ? 'Starting…'
+              : 'Take notes',
+          icon: 'file',
+          disabled: meetings.starting,
+          run: () => void takeNotes(now),
+        },
+        notes &&
+          !!join &&
+          !needsSetup && {
+            id: 'join-notes',
+            label: 'Join and take notes',
+            icon: 'globe',
+            disabled: meetings.starting,
+            run: () => void takeNotes(now, join),
+          },
+        {
+          id: 'timer',
+          label: "I'm in it now",
+          icon: 'hourglass',
+          run: () => calendar.startTimer({ type: 'adhoc' }, now.title),
+        },
+        app.canShow('todo') && {
+          id: 'task',
+          label: 'Make a task',
+          icon: 'check',
+          run: () => void makeTask(now),
+        },
+      ],
+      more: () => eventMenu(now).filter((row) => row.kind || !EVENT_IN_PANE.has(row.label)),
     }
   })
 </script>
@@ -436,6 +549,11 @@
     {/key}
   {:else if block}
     {@const colour = calendar.colorOfBlock(block)}
+    <!-- Straight above the block beside a pointer; a phone has it floating at
+         the foot, below. -->
+    {#if blockSpec && !phone.on}
+      <ActionPane spec={blockSpec} label="Actions for this block of time" />
+    {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="panel scroll"
@@ -447,14 +565,6 @@
           <span class="cdot" aria-hidden="true"></span>
           This computer
         </span>
-        <button
-          class="x"
-          title="Close"
-          aria-label="Close"
-          onclick={() => (calendar.selection = null)}
-        >
-          <Icon name="close" size={15} />
-        </button>
       </header>
 
       <input
@@ -562,19 +672,13 @@
         value={block.notes}
         oninput={(e) => calendar.patch(block.id, { notes: e.currentTarget.value })}
       ></textarea>
-
-      {#if !phone.on}
-        <div class="actions">
-          <button class="btn btn-ghost-danger" onclick={() => askDeleteBlock(block)}>
-            <Icon name="trash" size={14} />
-            Delete
-          </button>
-        </div>
-      {/if}
     </div>
+    {#if blockSpec && phone.on}
+      <ActionPane spec={blockSpec} label="Actions for this block of time" />
+    {/if}
   {:else if event}
-    {@const cal = calendar.calendarOf(event.calendarId)}
-    {@const edit = calendar.editing?.id === event.id ? calendar.editing : null}
+    {@const cal = eventCal}
+    {@const edit = eventEdit}
     {#if edit?.status === 'ready' && edit.event.own}
       {#key edit.id}
         <EventEditor
@@ -587,6 +691,9 @@
         />
       {/key}
     {:else}
+      {#if eventSpec && !phone.on}
+        <ActionPane spec={eventSpec} label="Actions for this event" />
+      {/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="panel scroll"
@@ -598,14 +705,6 @@
             <span class="cdot" aria-hidden="true"></span>
             {cal?.name ?? 'Subscribed calendar'}
           </span>
-          <button
-            class="x"
-            title="Close"
-            aria-label="Close"
-            onclick={() => (calendar.selection = null)}
-          >
-            <Icon name="close" size={15} />
-          </button>
         </header>
 
         <h2 class="etitle" class:cancelled={event.status === 'cancelled'}>{event.title}</h2>
@@ -638,18 +737,6 @@
                   <li title={who.email}>{who.name}</li>
                 {/each}
               </ul>
-              {#if writeTo.length > 0}
-                <div class="guestacts">
-                  {#if canSendByMail()}
-                    <button class="textlink" onclick={() => void emailEveryone(event)}>
-                      Email everyone…
-                    </button>
-                  {/if}
-                  <button class="textlink" onclick={() => void copyGuestAddresses(event)}>
-                    Copy email addresses
-                  </button>
-                </div>
-              {/if}
             </div>
           </div>
         {/if}
@@ -713,19 +800,7 @@
           <section class="brief" aria-label="Brief">
             <div class="brief-head">
               <span class="eyebrow">Brief</span>
-              <button
-                class="btn btn-sm"
-                disabled={briefBusy}
-                onclick={() => void prepareBrief(event)}
-              >
-                {#if briefBusy}
-                  <span class="spin"><Icon name="refresh" size={12} /></span>
-                  Preparing…
-                {:else}
-                  <Icon name={brief ? 'refresh' : 'sparkle'} size={12} />
-                  {brief ? 'Refresh' : 'Prepare brief'}
-                {/if}
-              </button>
+              {#if briefBusy}<span class="hint" role="status">Preparing…</span>{/if}
             </div>
             {#if brief}
               <MeetingBriefView {brief} onchange={(next: MeetingBrief) => (brief = next)} />
@@ -739,81 +814,12 @@
           </section>
         {/if}
 
-        <div class="actions">
-          {#if !phone.on && cal?.access === 'writable'}
-            <div class="pair">
-              <button
-                class="btn btn-outline"
-                disabled={edit?.status === 'loading' ||
-                  (edit?.status === 'ready' && !edit.event.own) ||
-                  event.own === false ||
-                  calendar.moves.has(event.id)}
-                title={calendar.moves.has(event.id) ? 'Moving it — one moment' : undefined}
-                onclick={() => calendar.editEvent(event.id)}
-              >
-                <Icon name="pencil" size={14} />
-                Edit
-              </button>
-              <button
-                class="btn btn-ghost-danger"
-                disabled={checking}
-                onclick={() => void askDeleteEvent(event)}
-              >
-                <Icon name="trash" size={14} />
-                {checking ? 'Checking…' : 'Delete'}
-              </button>
-            </div>
-          {/if}
-          <button
-            class="btn"
-            onclick={() =>
-              calendar.book({
-                subject: { type: 'adhoc' },
-                day: event.localDate,
-                startMinutes: offsetInDay(event.start, event.localDate),
-                minutes: minutesBetween(event.start, event.end),
-                title: event.title,
-              })}
-          >
-            <Icon name="clock" size={14} />
-            Set this time aside
-          </button>
-          <p class="hint">Puts a block on your calendar for this time.</p>
-          <button class="btn" onclick={() => calendar.startTimer({ type: 'adhoc' }, event.title)}>
-            <Icon name="play" size={14} />
-            I'm in it now
-          </button>
-          {#if app.canShow('todo')}
-            <button class="btn" onclick={() => void makeTask(event)}>
-              <Icon name="check" size={14} />
-              Make a task
-            </button>
-          {/if}
-          {#if meetings.canRecord && !meetings.capture && takeNotesWindow(event)}
-            {@const join = joinLink(event)}
-            <button
-              class={['btn', !(join && !needsSetup) && 'btn-primary']}
-              disabled={meetings.starting}
-              onclick={() => void takeNotes(event)}
-            >
-              <Icon name="mic" size={14} />
-              {needsSetup ? 'Set up meeting notes' : meetings.starting ? 'Starting…' : 'Take notes'}
-            </button>
-            {#if join && !needsSetup}
-              <button
-                class="btn btn-primary"
-                disabled={meetings.starting}
-                onclick={() => void takeNotes(event, join)}
-              >
-                <Icon name="globe" size={14} />
-                Join &amp; take notes
-              </button>
-            {/if}
-          {/if}
-        </div>
         {#if eventError && !phone.on}<p class="notes-error">{eventError}</p>{/if}
         {#if startNotesError}<p class="notes-error">{startNotesError}</p>{/if}
       </div>
+      {#if eventSpec && phone.on}
+        <ActionPane spec={eventSpec} label="Actions for this event" />
+      {/if}
     {/if}
   {:else}
     <div class="panel scroll">
@@ -939,19 +945,6 @@
     height: 7px;
     border-radius: 50%;
     background: var(--c);
-  }
-
-  .x {
-    width: 24px;
-    height: 24px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .x:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
   }
 
   .titlefield {
@@ -1102,31 +1095,6 @@
     line-height: var(--leading-normal);
   }
 
-  .actions {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    margin-top: auto;
-  }
-  .actions .btn {
-    justify-content: flex-start;
-  }
-  .actions .hint {
-    margin: calc(-1 * var(--sp-1)) 0 var(--sp-1);
-    padding-left: var(--sp-1);
-  }
-  /* Edit and Delete side by side above the rest: the two things done to the
-     event itself, apart from the two done with your own time. */
-  .pair {
-    display: flex;
-    gap: var(--sp-2);
-    margin-bottom: var(--sp-1);
-  }
-  .pair .btn {
-    flex: 1;
-    justify-content: center;
-  }
-
   /* ── A block's calendar and repeat ──────────────────────────────────── */
 
   /* Not `.field`: that is app.css's text input, and a wrapper wearing it
@@ -1214,21 +1182,6 @@
     gap: var(--sp-2);
     min-width: 0;
   }
-  .guestacts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-4);
-  }
-  :global([data-phone]) .guestacts {
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .guestacts .textlink {
-    min-height: 44px;
-    padding: 0 var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-  }
-
   .textlink {
     color: var(--accent);
     font-size: inherit;
@@ -1283,9 +1236,8 @@
     gap: var(--sp-2);
     padding: var(--sp-2);
     border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--c);
-    background: var(--bg-raised);
+    border: 1px solid color-mix(in oklab, var(--c) 35%, var(--border));
+    background: color-mix(in oklab, var(--c) 6%, var(--bg-raised));
     cursor: grab;
     min-width: 0;
     transition:
@@ -1294,8 +1246,7 @@
   }
   .todo:hover {
     box-shadow: var(--shadow-sm);
-    border-color: var(--border-strong);
-    border-left-color: var(--c);
+    border-color: color-mix(in oklab, var(--c) 60%, var(--border-strong));
   }
   .todo:active {
     cursor: grabbing;
@@ -1356,9 +1307,6 @@
   :global([data-phone]) .phead {
     justify-content: flex-start;
   }
-  :global([data-phone]) .x {
-    display: none;
-  }
 
   /* Fields a finger can hit, in type iOS will not zoom into. */
   :global([data-phone]) .titlefield {
@@ -1374,15 +1322,6 @@
   }
   :global([data-phone]) .small {
     height: 40px;
-  }
-  :global([data-phone]) .actions {
-    gap: var(--sp-2);
-  }
-  :global([data-phone]) .actions .btn {
-    min-height: 44px;
-  }
-  :global([data-phone]) .actions .btn:not(.btn-outline):not(.btn-primary) {
-    border: 1px solid var(--border);
   }
   :global([data-phone]) .textlink {
     min-height: 32px;

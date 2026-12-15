@@ -182,7 +182,7 @@ export const ChatApproval: React.FC<{
       <div style={{ position: 'absolute', top: 140, left: 14, right: 40, opacity: inT, transform: `translateY(${(1 - inT) * 20}px)` }}>
         <div style={{ background: '#22244a', borderRadius: '20px 20px 20px 6px', padding: '14px 16px', color: '#fff', fontSize: 16, lineHeight: 1.4 }}>
           <div style={{ fontWeight: 700 }}>This reaches someone outside your vault.</div>
-          <div style={{ marginTop: 10, paddingLeft: 12, borderLeft: `3px solid ${color.gold}`, color: 'rgba(255,255,255,0.85)', fontSize: 15 }}>
+          <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 10, background: 'rgba(255,214,92,0.08)', color: 'rgba(255,255,255,0.85)', fontSize: 15 }}>
             <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13 }}>To {to}{cc ? ` · Cc ${cc}` : ''}</div>
             <div style={{ fontWeight: 600, margin: '4px 0' }}>{subject}</div>
             <div>{quote}</div>

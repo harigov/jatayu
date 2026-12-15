@@ -30,7 +30,7 @@ use jatayu_service::speech::cleanup;
 mod no_models;
 #[cfg(mobile)]
 use no_models as cleanup;
-mod platform;
+pub(crate) mod platform;
 pub mod playback;
 pub mod resample;
 

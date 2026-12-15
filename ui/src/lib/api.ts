@@ -313,7 +313,7 @@ const WEB = !SHELL && !MOCK
  * iOS build. Always a remote client in one full-screen window, so it answers
  * only the shell commands in `PHONE_SHELL_COMMANDS` below and has none of
  * the desktop's furniture -- no tray, no OS-wide keys, no windows of one
- * app, no microphone of its own. In a development build `?mobile` makes the
+ * app. In a development build `?mobile` makes the
  * mock behave as it does, so a phone's interface can be worked on in a
  * browser (`scripts/phone/check.mjs` opens every app that way).
  */
@@ -864,6 +864,16 @@ const PHONE_SHELL_COMMANDS = new Set([
   'voice_stop',
   'voice_set_muted',
   'voice_set_screen',
+  // Reading aloud and dictating, on the phone's own speaker and microphone.
+  'listen_start',
+  'listen_pause',
+  'listen_resume',
+  'listen_skip',
+  'listen_speed',
+  'listen_stop',
+  'dictation_start',
+  'dictation_stop',
+  'dictation_cancel',
   // The phone's own half: its app usage, the focus guard, its health data.
   // See docs/plans/phone.md.
   'phone_status',
@@ -3798,7 +3808,9 @@ export function listenAudioUrl(source: ListenSource, from: number, stream: strin
       ? ['story', source.storyId]
       : source.type === 'mailThread'
         ? ['mailThread', source.threadId]
-        : ['brief', source.runId]
+        : source.type === 'mailMessage'
+          ? ['mailMessage', source.messageId]
+          : ['brief', source.runId]
   const q = new URLSearchParams({ type, id, from: String(from), stream })
   return `${webMediaBase()}/v1/listen/audio?${q}`
 }

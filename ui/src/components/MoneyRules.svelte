@@ -615,7 +615,7 @@
      it; a rule is its sentence, with the order and the actions in a row of
      finger-sized buttons under that, always shown; the form is a column. */
   :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) calc(var(--fab-size) + var(--sp-6));
+    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
   }
   :global([data-phone]) .rule:not(.open) {
     display: grid;

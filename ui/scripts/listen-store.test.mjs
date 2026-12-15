@@ -248,6 +248,24 @@ check(
   [false, 'The voice stopped working.'],
 )
 
+// ── one message, read as written ─────────────────────────────────────────
+
+const message = { type: 'mailMessage', messageId: 'msg-1' }
+await listening.start(message, 'Lunch on Thursday')
+ok('it is that message', listening.isReading(message))
+ok('and not another', !listening.isReading({ type: 'mailMessage', messageId: 'msg-2' }))
+ok('nor its thread', !listening.isReading({ type: 'mailThread', threadId: 'msg-1' }))
+ok('it says the message', await until(() => listening.current === 0))
+ok(
+  "in the message's own words, not the thread summary",
+  /Thursday/.test(listening.sentences[0] ?? '') && listening.sentences[0] !== undefined,
+)
+// A thread's summary replaces it, as any one reading replaces another.
+await listening.start(thread, 'Lunch on Thursday')
+ok('the thread replaces the message', listening.isReading(thread) && !listening.isReading(message))
+listening.stop()
+ok('stopped', await until(() => !listening.active))
+
 // ── the vault locks ──────────────────────────────────────────────────────
 
 await listening.start(thread, 'Once more')

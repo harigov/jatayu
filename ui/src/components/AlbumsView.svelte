@@ -5,9 +5,10 @@
   // about it, and its pictures in the same timeline Photos draws.
   //
   // The Files toolbar above supplies the title, the search (which narrows the
-  // grid of albums by name), and the selection's favourite, rate, tag, album
-  // and trash. Deleting an album asks first, through the store, and takes the
-  // album alone: the pictures stay where they are.
+  // grid of albums by name), and the action pane of what is selected. An open
+  // album has an action pane of its own, while nothing in it is selected.
+  // Deleting an album asks first, through the store, and takes the album
+  // alone: the pictures stay where they are.
 
   import { api } from '../lib/api'
   import { handle } from '../lib/errors'
@@ -18,6 +19,8 @@
   import { phone } from '../lib/phone.svelte'
   import { ZOOMS, remembered, type Zoom } from '../lib/photos'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import type { Album, AlbumView } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
   import FileThumb from './FileThumb.svelte'
@@ -94,33 +97,26 @@
     }
   }
 
-  // ---- a phone's top bar ----------------------------------------------------
+  // ---- the open album's actions and a phone's top bar -----------------------
   //
   // An open album is its name, with the way back to the albums, and what can
-  // be done with it. The pictures it holds are the Files toolbar's while any is
-  // selected (and its bar is the one shown then), and the grid of albums is its
-  // too.
+  // be done with it, which is the action pane's. The pictures it holds are the
+  // Files toolbar's while any is selected (its pane is the one shown then, and
+  // its top bar), and the grid of albums is its too.
 
-  inTopBar(() =>
-    album && files.selection.length === 0
+  const alone = $derived(album !== undefined && files.selection.length === 0)
+
+  const paneSpec = $derived<ActionPaneSpec | null>(
+    album && alone
       ? {
-          title: album.name,
-          detail: open ? plural(open.count, 'item') : undefined,
-          back: { label: 'All albums', run: () => files.openAlbum(null) },
-          // A search made over the albums narrows an open one too.
-          search: true,
+          back: phone.on ? undefined : { label: 'All albums', run: () => files.openAlbum(null) },
           actions: [
-            { id: 'select', label: 'Select all', icon: 'check', run: () => files.selectAll() },
-            {
-              id: 'size',
-              label: 'Size of the pictures',
-              icon: 'grid',
-              menu: () =>
-                ZOOMS.map((z) => ({
-                  label: z.label,
-                  checked: zoom === z.id,
-                  run: () => setZoom(z.id),
-                })),
+            { id: 'rename', label: 'Rename', icon: 'pencil', run: () => edit('name') },
+            phone.on && {
+              id: 'select',
+              label: 'Select all',
+              icon: 'check',
+              run: () => files.selectAll(),
             },
             {
               id: 'delete-album',
@@ -130,20 +126,33 @@
               run: () => files.deleteAlbum(album),
             },
           ],
-          more: () => [
-            {
-              label: 'Rename',
-              icon: 'pencil',
-              run: () =>
-                filesUi.askName({
-                  title: 'Rename album',
-                  label: 'Name',
-                  confirm: 'Rename',
-                  initial: album.name,
-                  run: (name) => files.renameAlbum(album, name),
-                }),
-            },
-          ],
+          // A desktop has the size of the tiles in `PhotosBar`.
+          more: () =>
+            phone.on
+              ? [
+                  {
+                    label: 'Size of the pictures',
+                    icon: 'grid',
+                    items: ZOOMS.map((z) => ({
+                      label: z.label,
+                      checked: zoom === z.id,
+                      run: () => setZoom(z.id),
+                    })),
+                  },
+                ]
+              : [],
+        }
+      : null,
+  )
+
+  inTopBar(() =>
+    album && alone
+      ? {
+          title: album.name,
+          detail: open ? plural(open.count, 'item') : undefined,
+          back: { label: 'All albums', run: () => files.openAlbum(null) },
+          // A search made over the albums narrows an open one too.
+          search: true,
         }
       : null,
   )
@@ -232,14 +241,12 @@
       {/if}
     </div>
   {:else}
-    <!-- A phone has these in its top bar: `inTopBar`, above. -->
+    <!-- A phone has the name in its top bar: `inTopBar`, above. -->
     {#if !phone.on}
+      {#if paneSpec}
+        <ActionPane spec={paneSpec} label="Actions for this album" />
+      {/if}
       <header class="head">
-        <button class="back" onclick={() => files.openAlbum(null)} aria-label="All albums">
-          <span class="turn"><Icon name="chevron" size={14} /></span>
-          Albums
-        </button>
-
         <div class="titles">
           {#if editing === 'name'}
             <input
@@ -271,12 +278,6 @@
         </div>
 
         <span class="pane-sub">{open ? plural(open.count, 'item') : ''}</span>
-        {#if album}
-          <button class="btn btn-sm btn-ghost-danger" onclick={() => files.deleteAlbum(album)}>
-            <Icon name="trash" size={14} />
-            Delete album…
-          </button>
-        {/if}
       </header>
     {:else}
       <div class="about-line">{@render describing()}</div>
@@ -313,6 +314,10 @@
         {/if}
       {/snippet}
     </PhotosTimeline>
+
+    {#if phone.on && paneSpec}
+      <ActionPane spec={paneSpec} label="Actions for this album" />
+    {/if}
   {/if}
 </div>
 
@@ -403,26 +408,6 @@
     gap: var(--sp-3);
     flex: none;
     padding: var(--sp-3) var(--sp-4) var(--sp-1);
-  }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: 28px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-  }
-  .back:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  /* The chevron points right everywhere else; here it points the way back. */
-  .turn {
-    display: flex;
-    transform: scaleX(-1);
   }
   .titles {
     display: flex;

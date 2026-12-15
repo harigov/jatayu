@@ -393,6 +393,12 @@
   /** `aiInstruction` came from dictation and has not been typed over since. */
   let instructionSpoken = $state(false)
   let aiBusy = $state(false)
+  /** What was said for a reply by voice, when this sheet was opened for it
+   *  (`MailReplyBar`): written once the editor is ready. Read once, as
+   *  `aiPromptOpen` is, so it is this sheet's alone and a later compose never
+   *  inherits it. */
+  const spokenReply = untrack(() => mailwrite.takeWriteOnNextCompose(draft.inReplyTo))
+  let spokenStarted = false
 
   // ── Writing by voice ─────────────────────────────────────────────
 
@@ -824,10 +830,12 @@
       // once (a forward's recipients can follow); a draft with words of its
       // own already, after the last of them. A new message, with nobody to
       // send it to yet, leaves focus to the To field instead.
-      autofocus: underThread || (addressed && !afterWords) ? 'start' : false,
+      // Not while a spoken reply is being written: the keyboard would come up
+      // over the words arriving on a phone, with nobody about to type.
+      autofocus: !spokenReply && (underThread || (addressed && !afterWords)) ? 'start' : false,
       onCreate: ({ editor: created }) => {
         inlineBlobs = new Set(picturesIn(created.state.doc).keys())
-        if (!afterWords) return
+        if (!afterWords || spokenReply) return
         const signature = signatureRange(created.state.doc)
         created.commands.focus(signature && signature.from > 0 ? signature.from - 1 : 'end')
       },
@@ -837,6 +845,11 @@
       },
     })
     editor = ed
+    if (spokenReply && !spokenStarted) {
+      spokenStarted = true
+      // After the effect, so the draft's own state is as the editor has it.
+      queueMicrotask(() => void writeSpoken(spokenReply))
+    }
     return () => {
       working.bodyHtml = joinQuoted(withoutEmptySignature(ed.getHTML()), quotedHtml)
       ed.destroy()
@@ -900,6 +913,32 @@
    *  must not lose the speech rules or the longer limit. */
   async function submitAiPrompt() {
     await writeWithAi(aiInstruction.trim(), instructionSpoken)
+  }
+
+  /**
+   * A reply by voice: write it from what was said. With writing help on, the
+   * model does, as for a dictated instruction here (and a failure leaves the
+   * words in the prompt row to try again). With it off, the words are the
+   * reply itself, above the signature, so talking works without any model.
+   */
+  async function writeSpoken(said: string) {
+    const ed = editor
+    if (!ed) return
+    if (writingEnabled) {
+      aiPromptOpen = true
+      aiInstruction = said
+      instructionSpoken = true
+      await writeWithAi(said, true)
+      return
+    }
+    const html = said
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => `<p>${escapeHtml(line)}</p>`)
+      .join('')
+    replaceOwnPart(ed, html)
+    touch()
   }
 
   /**
@@ -1741,7 +1780,7 @@
     <div class="ai-prompt">
       <Icon name="sparkle" size={13} />
       <input
-        use:focusOnMount
+        use:focusOnMount={!spokenReply}
         value={dictating ? dictation.text : aiInstruction}
         readonly={dictating}
         oninput={(e) => {
@@ -1772,6 +1811,10 @@
           : 'What should it say? e.g. yes to Thursday, ask for the agenda'}
         disabled={aiBusy}
       />
+      {#if aiBusy}
+        <!-- Said in words: a disabled field alone does not say why. -->
+        <span class="ai-state" role="status" aria-live="polite">Writing…</span>
+      {/if}
       {#if dictating}
         <!-- A live state, said in words as well as by the pulse. -->
         <span class="ai-state" role="status" aria-live="polite">{dictationLabel}</span>
@@ -2200,8 +2243,7 @@
   }
   /* The line a dragged chip will land on. */
   .line.address.drop-into {
-    background: var(--bg-hover);
-    box-shadow: inset 2px 0 0 var(--journal-accent, var(--accent));
+    background: color-mix(in srgb, var(--journal-accent, var(--accent)) 14%, var(--bg-hover));
   }
   .chip button {
     display: grid;
@@ -2723,12 +2765,14 @@
     height: 40px;
   }
 
-  /* The tools, along the bottom, edge to edge. The assistant's floating
-     button has stepped aside (below), so nothing is under them. */
+  /* The tools, along the bottom, edge to edge, and clear of the app
+     selector that floats there (nothing while the keyboard is up). The
+     assistant's floating button has stepped aside (below), so nothing is
+     under them. */
   :global([data-phone]) .pane-compose > .foot,
   :global([data-phone]) .thread-compose > .foot {
     gap: 0;
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) var(--sp-2) calc(var(--sp-1) + var(--bar-clear));
     border-top: 1px solid var(--border);
   }
   :global([data-phone]) .foot .tool {

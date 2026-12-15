@@ -277,6 +277,9 @@
     min-height: 0;
     padding: var(--sp-2) 0 var(--sp-6);
   }
+  :global([data-phone]) .body {
+    padding-bottom: var(--fab-clear);
+  }
   /* A measure to read the record at: a title across a wide window is a long
      way from the buttons that belong to it. */
   .days {

@@ -20,8 +20,10 @@
   import { minutesBetween } from '../lib/time'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import HealthLine from './HealthLine.svelte'
-  import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import StatTile from './StatTile.svelte'
 
@@ -33,6 +35,23 @@
   const detail = $derived(health.workout)
   const w = $derived(detail?.workout ?? null)
   const title = $derived(w ? w.name || activityName(w.activity) : '')
+
+  // What can be done with the workout is in the action pane: straight above
+  // it beside a pointer, floating at a phone's foot. Its name and note are
+  // fields on the page, with their own Save.
+  const spec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'Back to activity', run: () => health.openWorkout(null) },
+    voice: askByVoice(),
+    actions: [
+      w && {
+        id: 'delete',
+        label: 'Delete workout',
+        icon: 'trash',
+        danger: true,
+        run: () => health.deleteWorkout(w),
+      },
+    ],
+  })
 
   // The fields start from the workout that is open and stay the person's own
   // until another opens, so a save that comes back does not rewrite what they
@@ -226,17 +245,12 @@
   })
 </script>
 
+{#if w && !phone.on}
+  <ActionPane {spec} label="Actions for this workout" />
+{/if}
+
 <div class="workout scroll">
   <div class="page">
-    {#if !phone.on}
-      <div class="bar">
-        <button class="btn btn-sm back-btn" onclick={() => health.openWorkout(null)}>
-          <span class="back"><Icon name="chevron" size={13} /></span>
-          Back to activity
-        </button>
-      </div>
-    {/if}
-
     {#if !w}
       <Loading />
     {:else}
@@ -309,15 +323,15 @@
           <button class="btn btn-primary" disabled={!dirty || saving} onclick={() => void save()}>
             {saving ? 'Saving…' : 'Save'}
           </button>
-          <span class="spacer"></span>
-          <button class="btn btn-ghost-danger" onclick={() => health.deleteWorkout(w)}>
-            Delete workout
-          </button>
         </div>
       </section>
     {/if}
   </div>
 </div>
+
+{#if w && phone.on}
+  <ActionPane {spec} label="Actions for this workout" />
+{/if}
 
 <style>
   .workout {
@@ -332,18 +346,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-5);
-  }
-
-  .bar {
-    display: flex;
-  }
-  .back-btn {
-    padding-left: var(--sp-2);
-  }
-  .back {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
   }
 
   .head {
@@ -431,21 +433,6 @@
     display: flex;
     align-items: center;
     gap: var(--sp-2);
-  }
-  .spacer {
-    flex: 1;
-  }
-
-  /* A phone: the page's actions wrap beneath each other rather than off
-     the screen. */
-  :global([data-phone]) .actions {
-    flex-wrap: wrap;
-  }
-  :global([data-phone]) .actions .spacer {
-    display: none;
-  }
-  :global([data-phone]) .actions .btn {
-    flex: 1 1 8em;
   }
 
   :global([data-phone]) .tiles {

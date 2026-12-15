@@ -44,6 +44,22 @@
   <key>NSHealthUpdateUsageDescription</key>
   <string>Jatayu does not write anything to Health. It only reads the data you allow, to show in its own Health app on your computer.</string>
   <!--
+    Background audio, so a conversation, a reading aloud or a dictation goes
+    on when the phone locks or the app is left. Without a background mode iOS
+    suspends the app at once and its connection to the computer dies with it.
+    With `audio`, an active audio session keeps the process -- and its socket
+    -- running: `PlayAndRecord` while the microphone is open, `Playback` for
+    a reading (src/audio/platform/ios.rs). When the last engine stops the
+    session is deactivated, and from then on iOS may suspend the app as
+    before; nothing keeps it awake that is not making or hearing sound.
+    The only mode declared: the notifications are alerts through a relay, and
+    wake the app by no background fetch or silent push.
+  -->
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>audio</string>
+  </array>
+  <!--
     The UIScene lifecycle. An app built with the iOS 27 SDK that has not
     adopted it is killed at launch
     (_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption). tao

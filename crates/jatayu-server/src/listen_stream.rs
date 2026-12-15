@@ -86,7 +86,7 @@ const KEPT: Duration = Duration::from_secs(60 * 60);
 /// What the page asks for.
 #[derive(Debug, Deserialize)]
 pub struct AudioQuery {
-    /// `story`, `mailThread` or `brief`.
+    /// `story`, `mailThread`, `mailMessage` or `brief`.
     #[serde(rename = "type")]
     pub kind: String,
     pub id: String,
@@ -211,6 +211,7 @@ pub fn source_of(q: &AudioQuery) -> Result<ListenSource, CommandError> {
     let bad = || CommandError::new("invalid", "not something that can be read aloud");
     Ok(match q.kind.as_str() {
         "story" => ListenSource::Story { story_id: q.id.parse().map_err(|_| bad())? },
+        "mailMessage" => ListenSource::MailMessage { message_id: q.id.parse().map_err(|_| bad())? },
         "mailThread" => ListenSource::MailThread { thread_id: q.id.parse().map_err(|_| bad())? },
         "brief" => ListenSource::Brief { run_id: q.id.parse().map_err(|_| bad())? },
         _ => return Err(bad()),
@@ -448,6 +449,12 @@ mod tests {
             source_of(&query("story", &story.to_string())).unwrap(),
             ListenSource::Story { story_id: story }
         );
+        let message = jatayu_core::id::MailMessageId::new();
+        assert_eq!(
+            source_of(&query("mailMessage", &message.to_string())).unwrap(),
+            ListenSource::MailMessage { message_id: message }
+        );
+        assert!(source_of(&query("mailMessage", "not-an-id")).is_err());
         assert!(source_of(&query("story", "not-an-id")).is_err());
         assert!(source_of(&query("file", &story.to_string())).is_err());
     }

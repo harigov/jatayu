@@ -378,7 +378,7 @@
     overflow: hidden;
     border-radius: 6px;
     background: color-mix(in oklab, var(--app-calendar) 16%, var(--bg-raised));
-    box-shadow: inset 3px 0 0 var(--app-calendar);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--app-calendar) 50%, transparent);
     color: var(--fg);
     font-size: var(--text-xs);
     font-weight: 550;

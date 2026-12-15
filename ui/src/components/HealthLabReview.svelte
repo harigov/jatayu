@@ -383,10 +383,11 @@
     border-radius: var(--radius);
     background: var(--bg);
   }
-  /* Out of range: the card's edge says so, and so do the words on it. */
+  /* Out of range: a warm tint and border all round say so, and so do the
+     words on it. */
   .row.out {
     border-color: color-mix(in oklab, var(--warning) 60%, var(--border));
-    box-shadow: inset 3px 0 0 var(--warning);
+    background: color-mix(in oklab, var(--warning) 6%, var(--bg));
   }
   /* Unsure: a dashed edge, so the card reads as "check me" without
      claiming a result is wrong. */

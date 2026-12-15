@@ -15,6 +15,15 @@
 //! first. When the last engine stops the session is deactivated with the
 //! option that tells other apps -- the music it interrupted -- that they may
 //! carry on.
+//!
+//! An active session is also what keeps the app running when the phone locks
+//! or another app is in front: `UIBackgroundModes` has `audio` (Info.ios.plist),
+//! so iOS leaves the process, and its connection to the computer, alone while
+//! the session is active. Once the last engine has stopped and the session is
+//! deactivated, iOS may suspend the app as it would any other. A phone call
+//! or another app's audio interrupts the session; cpal stops its stream then
+//! and, when the system says it may resume, activates the session again and
+//! restarts it, so nothing here follows interruptions.
 
 use std::ptr::null_mut;
 use std::sync::Mutex;
@@ -36,6 +45,14 @@ unsafe extern "C" {
     static AVAudioSessionModeDefault: *const AnyObject;
 }
 
+/// Called once as the app starts, by the phone's shell. Here, nothing: the
+/// session is the whole of it, and `UIBackgroundModes` (Info.ios.plist) lets
+/// an active one keep the app going with the screen off.
+pub fn install(_app: &tauri::AppHandle) {}
+
+/// Whether an engine left paused gives its [`Hold`] back until it goes on.
+pub const RESTS: bool = true;
+
 /// How many engines hold the session.
 static HELD: Mutex<usize> = Mutex::new(0);
 
@@ -44,7 +61,7 @@ static HELD: Mutex<usize> = Mutex::new(0);
 pub struct Hold(());
 
 impl Hold {
-    pub fn take(microphone: bool) -> Hold {
+    pub fn take(microphone: bool, _speaker: bool) -> Hold {
         begin(microphone);
         Hold(())
     }

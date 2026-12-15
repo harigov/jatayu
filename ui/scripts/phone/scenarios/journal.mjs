@@ -12,7 +12,21 @@
 // screen for screen, and a scenario that cannot reach the screen shows the
 // app's home instead.
 
-import { back, barAction, openSearch, press } from '../helpers.mjs'
+import { back, barAction, menuRow, openSearch, press } from '../helpers.mjs'
+
+/** The action pane: `scope` narrows it to one of the panes on screen by its
+ *  label ("Actions for this note"). */
+const pane = (page, scope = 'Actions for') =>
+  page.locator(`[role="toolbar"][aria-label^="${scope}"]`).first()
+
+/** Do something from the action pane: its button, or its row in the ⋯ where
+ *  there was no room for one. Phone and desktop alike. */
+const paneAction = async (page, id, label, scope) => {
+  const button = pane(page, scope).locator(`[data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button)
+  await press(pane(page, scope).locator('[data-action="more"]'))
+  await menuRow(page, label)
+}
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
@@ -223,9 +237,16 @@ const scenarios = [
     name: 'delete-asks',
     run: async (ctx) => {
       await openFirst(ctx)
-      await barAction(ctx.page, 'delete', 'Delete this entry', () =>
-        press(ctx.page.getByRole('button', { name: /^Delete( this entry)?$/ })),
-      )
+      await paneAction(ctx.page, 'delete', 'Delete this entry')
+      await ctx.settle()
+    },
+  },
+  {
+    name: 'entry-write',
+    run: async (ctx) => {
+      await openFirst(ctx)
+      await press(pane(ctx.page).locator('[data-action="edit"]'))
+      await ctx.page.keyboard.type(' Typed after Write.')
       await ctx.settle()
     },
   },

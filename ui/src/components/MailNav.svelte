@@ -680,7 +680,7 @@
      sync button always there (nothing hovers), and room under the last row
      to scroll it clear of the gesture bar. */
   :global([data-phone]) .side-nav {
-    padding-bottom: calc(var(--bottombar-h) + var(--safe-bottom) + var(--sp-4));
+    padding-bottom: calc(var(--safe-bottom) + var(--sp-4));
   }
   :global([data-phone]) .account-toggle {
     height: 44px;

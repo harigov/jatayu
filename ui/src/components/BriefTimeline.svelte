@@ -383,7 +383,7 @@
     gap: 4px;
     min-width: 3px;
     height: var(--bar);
-    padding: 0 6px 0 8px;
+    padding: 0 6px;
     overflow: hidden;
     border-radius: 4px;
     font-size: var(--text-xs);
@@ -391,13 +391,13 @@
     white-space: nowrap;
   }
 
-  /* The calendar's colour as a wash, and solid down the leading edge: enough
+  /* The calendar's colour as a wash with a hairline of it all round: enough
      to find a calendar at a glance, not enough to colour what is written on
      it. Mixed over the raised card rather than over nothing, so a glass
      theme's backdrop does not show through and muddy the hue. */
   .item.event {
     background: color-mix(in oklab, var(--c) 20%, var(--bg-raised));
-    box-shadow: inset 3px 0 0 var(--c);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 55%, transparent);
     color: var(--fg);
   }
   /* Free-to-attend, or marked as not busy: lighter. */
@@ -560,7 +560,7 @@
   }
   .event-key {
     background: color-mix(in oklab, var(--c) 20%, var(--bg-raised));
-    box-shadow: inset 3px 0 0 var(--c);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 55%, transparent);
   }
   .block-key {
     border: 1.5px dashed var(--border-strong);

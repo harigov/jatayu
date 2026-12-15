@@ -56,6 +56,10 @@
 	<string>Jatayu reads your activity, heart, body measurements, sleep, nutrition, mindful minutes and workouts from Health, and sends them only to the computer that holds your vault, for its Health app.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Jatayu does not write anything to Health. It only reads the data you allow, to show in its own Health app on your computer.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

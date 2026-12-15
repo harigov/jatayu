@@ -25,8 +25,9 @@ health data" below). It can also ask for Face ID or a fingerprint before it
 shows anything (`docs/plans/app-lock.md`). What it does not have: the tray,
 OS-wide keys, the small windows that work over other applications, windows of
 one app, serving a vault, the desktop's screen time collectors, recording a
-meeting, wake word, voice typing into other apps. Talking to the assistant
-goes to the computer too: see "Voice" below.
+meeting, wake word, voice typing into other apps. Talking to the assistant,
+reading mail and articles aloud (Listen) and dictating are the phone's too,
+with the computer's models: see "Voice" below.
 
 ```text
 crates/jatayu-app/
@@ -36,7 +37,7 @@ crates/jatayu-app/
                     client needs (the desktop's is src/desktop.rs). A module
                     both shells have keeps what is the phone's in a `mobile`
                     file beside it: commands/, guard/, state/, events/,
-                    remote/, voice/
+                    remote/, voice/, listen/, dictation/
   src/logging/      where the log goes: standard output, or logcat
   src/remotes.rs    paired computers; on Android the token is in the app's
                     private storage (tokens.json), not a keychain
@@ -236,6 +237,39 @@ what it is for; these are the rules:
 
 `TodoView.svelte` is the worked example: the header, the capture line and the
 filters were half the screen.
+
+**The action pane.** What can be done with the thing that is open -- an
+email, an article, a task -- or with the things that are ticked is in one
+place in every app: `<ActionPane {spec} label="Actions for this task" />`.
+It draws the same strip of icons everywhere, straight above the item on a
+desktop, and on a phone floating at the foot of the screen, where it takes the
+app selector's place until the item is closed. People find a button by where
+it is, so an app never draws a strip of its own:
+
+- **The order is fixed**: back (a desktop's; a phone's is in the top bar),
+  listen, the main action, voice, the rest, ⋯. A slot the item has no use for
+  is left out of the spec and drawn dimmed, so nothing after it moves.
+- **Icons alone.** The label is the tooltip and what is read out. An action
+  with the same meaning has the same icon and id in every app: `delete` is
+  `trash`, `done` is `tick`, `schedule` is `clock`, `edit` is `pencil`,
+  `open` is `link`, `share` is `share`.
+- **`main`** is the one thing somebody opens it to do; `variants` are other
+  ways to do that same thing, under its chevron.
+- **`voice`** is the item's own speaking where it has some (Mail's reply);
+  otherwise `askByVoice()`, which opens the assistant on it.
+- **`actions`** go in order of importance. Those that fit are drawn and the
+  rest are in the ⋯ with the rows of `more`, so nothing is lost. The item's
+  right-click menu will do for `more`: repeats are left out.
+- **Ticked things**: `selected` is how many, `back` clears them.
+- On a phone the item's `inTopBar` then has only `back`, and a title where the
+  page does not say its own name.
+- Forms are not items: a Save and a Cancel stay with the form, and in the top
+  bar on a phone.
+
+The bar floats, so the page runs under it. What scrolls ends with
+`--fab-clear` of room; what is pinned to the foot of a page stands
+`--bar-clear` above it. `scripts/action-pane.test.mjs` fails on a toolbar
+drawn anywhere else.
 
 **A list and what was opened from it.** A desktop app shows them side by
 side; a phone shows the list, then the opened thing over the whole screen.
@@ -488,6 +522,65 @@ application's Context at startup (`mobile::android_context`) -- without that
 cpal panics opening the microphone. AAudio needs Android 8.0, which is the
 app's minimum.
 
+### Reading aloud and dictating
+
+Listen (a mail thread's spoken summary, one email read as written, an
+article, a brief) and dictation are the desktop's transports too
+(`crates/jatayu-app/src/listen`, `dictation`: `listen_start`, `listen_pause`,
+`listen_resume`, `listen_skip`, `listen_speed`, `listen_stop`,
+`dictation_start`, `dictation_stop`, `dictation_cancel`, the same commands and
+channels), on the phone's speaker and microphone, with the session on the
+computer (`RemoteClient::listen_open`, `dictation_open`) and the phone's own
+voice and recogniser when "On this phone" chooses them. The phone has one
+microphone and one speaker to share, so they refuse one another as on a
+desktop, in the same words: listening refuses while talking or dictating,
+dictation while talking, and talking while dictating; starting a conversation
+or a dictation stops what is being read. A phone has no meeting to record, so
+that is the only refusal it lacks.
+
+### With the phone locked
+
+A conversation, a reading and a dictation go on when the screen locks or
+another app is in front, and end only when stopped or when they end by
+themselves. Each system keeps the app going in its own way, and only while
+sound is being made or heard. A reading left paused for a minute gives the
+phone back (`Rest` in `audio/engine.rs`), and takes it again when it goes on:
+
+- **iOS** has `UIBackgroundModes` = `audio` (`Info.ios.plist`, and the
+  generated `gen/apple/jatayu-app_iOS/Info.plist` it is merged into). An app
+  with an active audio session is not suspended, so its connection to the
+  computer stays up: `audio/platform/ios.rs` makes the session active
+  (`PlayAndRecord`, or `Playback` for a reading) while any engine runs and
+  deactivates it when the last stops, after which iOS may suspend the app as
+  usual. A phone call or another app's audio interrupts the session; cpal
+  stops its stream and, when the system says it may resume, activates the
+  session again and restarts the stream. A call that does not say so leaves it
+  stopped until the person starts again. No other background mode is declared.
+- **Android** has `AudioService` (`crates/jatayu-phone/android`), a foreground
+  service of type `microphone|mediaPlayback` with a quiet ongoing notification
+  ("Talking to Jatayu", "Reading aloud", "Listening to you") that opens the
+  app, and a partial wake lock of at most three hours. Without a foreground
+  service Android takes the microphone from an app that is not in front and may
+  freeze it. `audio/platform/android.rs` counts the engines that hold the
+  microphone and the speaker and, through the plugin's `audioHold`, asks for
+  the service with only the types needed: `microphone` when the microphone is
+  open and `RECORD_AUDIO` is granted, `mediaPlayback` for the speaker. Two
+  overlapping engines keep it until the last ends. If Android refuses (a start
+  from the background, a permission missing) it is logged and the app goes on
+  as before, which is until the screen locks.
+
+In Jatayu opened in a phone's browser or from its home screen there is no such
+permission to ask for, and an iPhone may still suspend the page. The page says
+it plays and records (`navigator.audioSession`), and a conversation cut off
+while it was out of sight is started again, once, when it is seen
+(`ui/src/lib/voice-resume.ts`).
+
+This needs a real phone to test: an emulator and a simulator neither lock the
+way a phone does nor keep an app's process as one does, and a foreground
+service's limits (Android 14's, in particular) are the phone's own. Start a
+conversation, a reading and a dictation in turn, lock the phone, wait a
+minute, unlock: the sound went on, and the words dictated are there.
+
 ### Testing voice
 
 ```sh
@@ -553,6 +646,14 @@ What is the iPhone's own:
 - **The audio session** (`audio::session`): iOS starts an app able to play
   and not to record, and cpal leaves the category to the app, so an engine
   takes PlayAndRecord while it runs.
+- **Background audio**: see "With the phone locked" under Voice.
+- **The keyboard's extra row** (WKWebView's form-navigation bar, the arrows
+  and Done above the keyboard) is off: `disableInputAccessoryView` on the main
+  window in `tauri.conf.json`, which Tauri turns into wry's input accessory
+  view builder, answering no view. With Done gone, tapping outside a field
+  blurs it, and `mobile/ios.rs` sets the web view's scroll view to
+  `keyboardDismissMode` interactive, so dragging the page down closes the
+  keyboard as it follows the finger. The setting does nothing on a desktop.
 - **The keyboard** is noticed from `visualViewport`, looked at again once it
   has finished sliding in; iOS scrolls the field into sight itself.
 - **Long press**: WKWebView fires no `contextmenu`, so `lib/longpress.ts`

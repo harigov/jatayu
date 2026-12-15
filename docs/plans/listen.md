@@ -3,7 +3,9 @@
 Three features on the speech layers in `docs/plans/voice.md`:
 
 - **Listen to an email.** A button beside Summarise: the model writes a spoken
-  briefing of the thread and the voice reads it.
+  briefing of the thread and the voice reads it. A single message can also be
+  read in full as it was written (`ListenSource::MailMessage`), with only a
+  table, code or formula put into words, as an article is.
 - **Write an email by voice.** A microphone beside "Write with AI": what is said
   becomes the instruction the model writes the email from, as Superhuman does.
 - **Listen to an article.** The main button in the Feed's story view: the
@@ -107,10 +109,12 @@ See `voice.md`, item 11.
 | `jatayu-app` `listen`, `dictation` | The transports: an `AudioEngine` with only the speaker, or only the microphone |
 | `ui` `listen.svelte.ts`, `dictation.svelte.ts` | The stores; `ListenPlayer.svelte` in the top bar |
 
-## The desktop commands
+## The commands
 
 By name, like `voice_start`: they are the speakers' and the microphone's, not the
-vault's.
+vault's. The desktop's and the phone's are the same: the phone shell registers
+them too (`docs/mobile.md`, "Reading aloud and dictating"), with the session on
+the computer it is paired with, and keeps them going with the screen locked.
 
 - `listen_start { source, speed, channel }`, then `listen_pause`, `listen_resume`,
   `listen_skip { by }`, `listen_speed { speed }` and `listen_stop`.

@@ -23,12 +23,23 @@
 
 import { agent } from './agent.svelte'
 import { api, hasShell, isMock, isWeb, voiceStart } from './api'
+import { appLock } from './applock.svelte'
 import { browserCanTalk } from './web-voice'
+import { microphoneAllowed, MIC_REFUSED } from './mic'
 import { toWire } from './onscreen'
 import { player } from './player.svelte'
-import { phone } from './phone.svelte'
+import { inTheHand, phone } from './phone.svelte'
 import { onScreenNow } from './screen.svelte'
 import { app, errorMessage, isLocked, quietly } from './state.svelte'
+import { dictation } from './dictation.svelte'
+import {
+  FROZEN_FOR_MS,
+  carryOnExpired,
+  endedWhileHidden,
+  shouldCarryOn,
+  type Remembered,
+  type Situation,
+} from './voice-resume'
 import type { ConversationId, OnScreen, VoiceEvent, VoiceState } from './types'
 
 /** How long a Stop waits for the session to say it has ended before the bar
@@ -42,27 +53,6 @@ function screenNow(): OnScreen {
   return toWire(section, showing)
 }
 
-/**
- * On Android, the microphone is the app's to use only once the person has
- * allowed it, which is asked the first time it is wanted: the shell's
- * `window.JatayuMic` (`MainActivity.kt`) says whether it has been and asks
- * if not, answering with a `jatayu:mic` event. Everywhere else the
- * shell's own microphone needs no asking here (the desktop's operating
- * system asks for itself, when it asks at all).
- */
-async function microphoneAllowed(): Promise<boolean> {
-  const mic = (window as { JatayuMic?: { granted(): boolean; request(): void } }).JatayuMic
-  if (!mic || mic.granted()) return true
-  return new Promise((resolve) => {
-    window.addEventListener(
-      'jatayu:mic',
-      (e) => resolve((e as CustomEvent<boolean>).detail === true),
-      { once: true },
-    )
-    mic.request()
-  })
-}
-
 class VoiceSession {
   /** A session is running or starting. */
   active = $state(false)
@@ -71,6 +61,9 @@ class VoiceSession {
   muted = $state(false)
   /** Why it could not start or why it ended, for the composer to show. */
   error = $state<string | null>(null)
+  /** The session is being started again by itself, after the page was hidden
+   *  and the conversation was cut off: the bar says so rather than the error. */
+  carryingOn = $state(false)
 
   /** The thread the session is in. */
   #conversation: ConversationId | null = null
@@ -84,9 +77,37 @@ class VoiceSession {
   #stopping = false
   #grace: ReturnType<typeof setTimeout> | null = null
 
+  /** A conversation that ended because the page was hidden, to carry on when
+   *  it is seen again (`voice-resume.ts`). */
+  #remembered: Remembered | null = null
+  /** How many times the page has been hidden, so carrying on is tried once
+   *  for each and never loops. */
+  #hiding = 0
+  #triedHiding: number | null = null
+  /** When the page last became visible, or `null` while it is hidden. */
+  #visibleSince: number | null =
+    typeof document === 'undefined' || document.visibilityState === 'visible' ? Date.now() : null
+
   constructor() {
     // Gone with the key: a session reads the vault aloud.
     app.onLock(() => this.#lock())
+    // A conversation going on counts as the person being there, on a phone,
+    // so the screen lock does not end it -- and neither does the first tick
+    // after the page woke up, while one is still to be carried on. Only that
+    // tick: one cut off in a pocket is not somebody there.
+    app.keepAwakeWhile(
+      () =>
+        this.active ||
+        (this.#remembered !== null &&
+          this.#visibleSince !== null &&
+          Date.now() - this.#visibleSince < FROZEN_FOR_MS),
+    )
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => this.#visibility())
+    }
+    // Behind the app lock's cover nothing is carried on: nobody has shown yet
+    // that they may hear it. Once the cover is down, it is.
+    appLock.onUncovered(() => this.#carryOn())
     // A reactive scope with no component to own it, as `tray.svelte.ts`'s.
     // Watches the open thread, which is also checked when an event arrives.
     $effect.root(() => {
@@ -109,7 +130,7 @@ class VoiceSession {
   get label(): string {
     switch (this.state) {
       case 'starting':
-        return 'Starting…'
+        return this.carryingOn ? 'Carrying on…' : 'Starting…'
       case 'listening':
         return this.muted ? 'Microphone off' : 'Listening'
       case 'hearing':
@@ -140,8 +161,7 @@ class VoiceSession {
       return
     }
     if (!(await microphoneAllowed())) {
-      this.error =
-        "Jatayu needs the microphone to hear you. Allow it when asked, or in the phone's settings for the app."
+      this.error = MIC_REFUSED
       return
     }
     const conversation = agent.conversationId
@@ -162,6 +182,8 @@ class VoiceSession {
     agent.talking = true
     this.state = 'starting'
     this.muted = false
+    // Whatever was to be carried on, this is it.
+    this.#remembered = null
     // The speakers are the session's now. Before the screen is described to
     // it, so what was playing is said to be paused.
     player.pauseForVoice()
@@ -272,12 +294,108 @@ class VoiceSession {
       case 'dictation':
       case 'typed':
         break
-      case 'ended':
-        this.#reset(event.error)
+      case 'ended': {
+        // Cut off while the page was hidden: not the person's doing, so the
+        // conversation is remembered and picked up once it is seen again.
+        const carry = this.#remember(event.error)
+        this.#reset(carry ? null : event.error, carry ? null : true)
+        if (carry) queueMicrotask(() => this.#carryOn())
         // The thread has a title now, and has moved to the top of the list.
         void agent.refreshThreads()
         break
+      }
     }
+  }
+
+  /** What the page is like now, for the rules in `voice-resume.ts`. */
+  #situation(): Situation {
+    return {
+      remembered: this.#remembered,
+      now: Date.now(),
+      visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+      openConversation: agent.conversationId,
+      busy: this.active || dictation.active,
+      locked: app.screen !== 'main',
+      triedHiding: this.#triedHiding,
+    }
+  }
+
+  /**
+   * A session has ended with `error`: keep the conversation if it ended
+   * because the page was hidden, and the person did not stop it. Whether it
+   * was kept.
+   */
+  #remember(error: string | null): boolean {
+    this.#remembered = null
+    const conversation = this.#conversation
+    if (!conversation || this.#stopping || app.screen !== 'main') return false
+    // A computer's page is not suspended: what ended there has ended, and a
+    // microphone that came on by itself on returning to a tab would be a
+    // surprise.
+    if (!inTheHand()) return false
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+    const now = Date.now()
+    if (!endedWhileHidden({ error, hidden, visibleSince: this.#visibleSince, now })) return false
+    this.#remembered = {
+      conversation,
+      at: now,
+      muted: this.muted,
+      hiding: this.#hiding,
+      error: error ?? '',
+    }
+    return true
+  }
+
+  #visibility() {
+    if (document.visibilityState === 'hidden') {
+      this.#hiding += 1
+      this.#visibleSince = null
+      return
+    }
+    this.#visibleSince = Date.now()
+    this.#carryOn()
+  }
+
+  /**
+   * Start the remembered conversation again, if it is time: the page is
+   * visible, within fifteen minutes, in the conversation still open with
+   * nothing else using the microphone, the vault unlocked, and not tried yet
+   * in this hiding. When it cannot be, what it ended with is shown after all;
+   * when starting fails, `start` shows why.
+   */
+  #carryOn() {
+    const remembered = this.#remembered
+    if (!remembered) return
+    const now = this.#situation()
+    // Hidden still: when it is seen again.
+    if (!now.visible || appLock.covered) return
+    if (!shouldCarryOn(now)) {
+      this.#remembered = null
+      if (
+        !now.locked &&
+        (carryOnExpired(now) || now.busy || this.#triedHiding === remembered.hiding)
+      ) {
+        this.error = remembered.error
+      }
+      // Not carried on after all: what it had paused is picked up now.
+      if (!this.active) player.resumeAfterVoice(!now.locked && !dictation.active)
+      return
+    }
+    this.#triedHiding = remembered.hiding
+    this.#remembered = null
+    void this.#startAgain(remembered)
+  }
+
+  async #startAgain(remembered: Remembered) {
+    this.carryingOn = true
+    try {
+      await this.start()
+    } finally {
+      this.carryingOn = false
+    }
+    // It would not start: what the one before had paused is picked up.
+    if (!this.active) player.resumeAfterVoice()
+    if (this.active && remembered.muted) await this.toggleMute()
   }
 
   /**
@@ -292,7 +410,7 @@ class VoiceSession {
 
   /** Back to nothing, keeping `error` for the composer to show. `pickUp` is
    *  false for a lock, which leaves nothing to carry on. */
-  #reset(error: string | null, pickUp = true) {
+  #reset(error: string | null, pickUp: boolean | null = true) {
     this.#run += 1
     this.#stopping = false
     if (this.#grace) clearTimeout(this.#grace)
@@ -303,12 +421,14 @@ class VoiceSession {
     this.muted = false
     this.error = error
     this.#conversation = null
+    this.carryingOn = false
     agent.endSpoken()
     // The speakers are free again.
-    player.resumeAfterVoice(pickUp)
+    if (pickUp !== null) player.resumeAfterVoice(pickUp)
   }
 
   #lock() {
+    this.#remembered = null
     if (this.active) void api.voiceStop().catch(() => {})
     this.#reset(null, false)
   }

@@ -323,13 +323,12 @@
   :global([data-phone]) .panel {
     position: fixed;
     inset: 0;
-    /* The screen down to the bar of apps, which stays below it: an iPhone
+    /* Under the floating bar of apps, which stays out over it: an iPhone
        has no back button, and the bar is how to get to another app -- or
        back to this one, whose tab puts the assistant away (`BottomBar`).
-       The layer is over everything else the app draws (the bar is at 62),
-       under a sheet (65), a menu or a toast. */
-    bottom: calc(var(--bottombar-h) + var(--safe-bottom));
-    z-index: 63;
+       The layer is over everything else the app draws, the bar (62) and a
+       sheet (65) aside. The composer stands clear of the bar by itself. */
+    z-index: 61;
     width: auto;
     height: auto;
     padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
@@ -339,7 +338,6 @@
   /* With the keyboard up the bar steps aside, and the composer goes down to
      the keyboard's top. */
   :global(:root[data-phone][data-keyboard]) .panel {
-    bottom: 0;
     padding-bottom: var(--safe-bottom);
   }
   :global([data-phone]) .resizer {

@@ -9,7 +9,7 @@
 import { tick } from 'svelte'
 import { api, callCommand, hasShell, isMock, isWeb, mobileShell, newRequestId } from './api'
 import { appLock } from './applock.svelte'
-import { details, tellShellTheme } from './phone.svelte'
+import { details, inTheHand, tellShellTheme } from './phone.svelte'
 import { signOut } from './web'
 import { APP_ORDER, APPS, type Section } from './apps'
 import { pinned } from './appwindow'
@@ -1227,6 +1227,13 @@ class AppState {
       // being away comes to. The clock starts again as the cover comes down
       // (`resetIdle`).
       if (appLock.covered) return
+      // Talking, or about to carry on talking: restart the clock, on this
+      // tick too when the page has only just been woken from a suspension
+      // that began while the phone was locked, and tell the key's clock.
+      if (this.keepsAwake()) {
+        this.touch()
+        return
+      }
       const since = Math.max(this.#idleSince, activeElsewhere())
       if (Date.now() - since >= seconds * 1000) void this.lockScreen()
     }, IDLE_POLL_MS)
@@ -1243,6 +1250,41 @@ class AppState {
   /** The person is back from behind the app lock: the idle clock starts again. */
   resetIdle() {
     this.#idleSince = Date.now()
+  }
+
+  /**
+   * Things that count as the person being here though nothing is touched: a
+   * hands-free conversation with the assistant, in a phone's pocket. A
+   * registry, as `onLock` is, because voice mode imports this file and this
+   * file must not import it back.
+   */
+  #keepAwake: (() => boolean)[] = []
+
+  /** Count the person as present for as long as `holds` says so. Answers the
+   *  way to stop. Only a phone looks (see `keepsAwake`). */
+  keepAwakeWhile(holds: () => boolean): () => void {
+    this.#keepAwake.push(holds)
+    return () => {
+      this.#keepAwake = this.#keepAwake.filter((f) => f !== holds)
+    }
+  }
+
+  /**
+   * Whether something registered with `keepAwakeWhile` holds, on a phone.
+   * Public for the idle clock above and for a test to ask.
+   * Beside a keyboard idleness means somebody left, and a talking assistant
+   * does not change that; on a phone the screen goes dark by itself while
+   * the conversation goes on, and a lock that fires then ends it.
+   */
+  keepsAwake(): boolean {
+    if (!inTheHand()) return false
+    return this.#keepAwake.some((holds) => {
+      try {
+        return holds()
+      } catch {
+        return false
+      }
+    })
   }
 
   stopTimers() {

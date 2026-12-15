@@ -153,6 +153,20 @@ const scenarios = [
   },
   { name: 'brief', run: brief },
   {
+    // The pane's ⋯: the latest brief, when an older one is open.
+    name: 'brief-more',
+    run: async (ctx) => {
+      await brief(ctx)
+      const older = ctx.page.getByRole('button', { name: 'An older brief' })
+      if ((await older.count()) > 0 && (await older.first().isEnabled())) {
+        await press(older.first())
+        await ctx.settle()
+      }
+      await press(ctx.page.locator('[aria-label="Actions for this brief"] [data-action="more"]'))
+      await ctx.settle()
+    },
+  },
+  {
     name: 'brief-all',
     run: async (ctx) => {
       await brief(ctx)

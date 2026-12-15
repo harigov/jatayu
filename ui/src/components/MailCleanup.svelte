@@ -1387,13 +1387,21 @@
      sheet, and the question this asks over itself has to be above this.)
      Under `data-phone`; the desktop's sheet is as it was. */
   :global([data-phone]) .cleanup {
-    inset: calc(var(--topbar-h) + var(--safe-top)) var(--safe-right)
-      calc(var(--bottombar-h) + var(--safe-bottom)) var(--safe-left);
+    inset: calc(var(--topbar-h) + var(--safe-top)) var(--safe-right) 0 var(--safe-left);
     translate: none;
     width: auto;
     max-height: none;
     border: 0;
     border-radius: 0;
+  }
+  /* Down to the foot, its end clear of the floating bar. */
+  :global([data-phone]) .cleanup .body {
+    padding-bottom: 0;
+  }
+  :global([data-phone]) .cleanup::after {
+    content: '';
+    flex: none;
+    height: var(--bar-clear);
   }
   :global([data-phone]) .cleanup header {
     align-items: center;

@@ -56,6 +56,7 @@ import java.lang.reflect.InvocationTargetException
  * | `speechPrepare` | fetches the on-device recogniser's language pack if missing | `{}` |
  * | `speechHear` | recognises 16 kHz mono audio on the phone | `{segments: [{startMs, endMs, text}]}` |
  * | `speechSay` | speaks text into samples | `{pcm, sampleRate}` |
+ * | `audioHold` | says what the app does with sound (`microphone`, `speaker`), so [AudioService] keeps it going with the screen off | `{started}` |
  * | `lockStatus` | whether the phone can ask who holds it ([AppLock]) | `{method, reason}` |
  * | `lockAsk` | shows the system's prompt for `reason` | `{outcome, why}` |
  * | `lockWatch` | starts or stops noting time away and blanking the recent-apps picture, per `on` | `{}` |
@@ -602,6 +603,25 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject("Speaking on the phone failed: ${describe(e)}")
       }
     }
+  }
+
+  // ----- Sound with the screen off ------------------------------------------------
+
+  /**
+   * What the app is doing with sound now, for [AudioService]: the microphone
+   * (a conversation, a dictation), the speaker (a conversation, a reading),
+   * neither to end it. Android refusing to start the service is not an
+   * error: the app goes on without it, and says so in `started`.
+   */
+  @Command
+  fun audioHold(invoke: Invoke) {
+    val args = args(invoke)
+    val started = AudioService.update(
+      context,
+      args.optBoolean("microphone", false),
+      args.optBoolean("speaker", false),
+    )
+    invoke.resolve(JSObject().put("started", started))
   }
 
   // ----- App lock ----------------------------------------------------------------

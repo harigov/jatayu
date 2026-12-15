@@ -43,6 +43,7 @@
 
 import { api, listenAudioUrl, listenTimelineUrl, mediaUrl, playUrl } from './api'
 import { pinned } from './appwindow'
+import { dictation } from './dictation.svelte'
 import { isIOS } from './platform'
 import { isReadable } from './documents'
 import { sourceLabel } from './feed'
@@ -329,6 +330,8 @@ class Player {
     // Reading aloud and playing cannot share the speakers.
     listening.onStart((source) => this.#listenStarting(source))
     listening.onEnded((source) => void this.#listenEnded(source))
+    // Nor can playing and dictating: what plays would be taken down.
+    dictation.onListening((on) => this.#dictating(on))
     // The sleep timer pauses it, and turns it down over its last seconds.
     sleep.register({ pause: () => this.pause(), fade: (level) => this.#fade(level) })
     // In a browser, reading aloud is this player's: Listen asks it to, and
@@ -1456,7 +1459,31 @@ class Player {
     const reading = listening.active && listening.state !== 'paused' ? listening.source : null
     if (media) this.pause()
     if (reading) listening.pause()
-    this.#held = media || reading ? { media, listen: reading } : null
+    // Nothing playing leaves what is held already: a conversation that was cut
+    // off and carried on gives back what the first one paused.
+    if (media || reading) this.#held = { media, listen: reading }
+  }
+
+  /** What is held was paused for dictation, not for a conversation. */
+  #heldForDictation = false
+
+  /** Dictation has begun, or is over: as for a conversation. */
+  #dictating(on: boolean): void {
+    if (on) {
+      if (this.#held) return
+      this.pauseForVoice()
+      // In the app dictating ends a reading (`dictation_start` stops it: the
+      // two cannot share a phone's audio), so only one streamed through this
+      // page's own player is still there to pick up afterwards.
+      const held = this.#held as { media: ContentRef | null; listen: ListenSource | null } | null
+      if (held && held.listen && !listening.streamed) {
+        this.#held = held.media ? { media: held.media, listen: null } : null
+      }
+      this.#heldForDictation = this.#held !== null
+    } else if (this.#heldForDictation) {
+      this.#heldForDictation = false
+      this.resumeAfterVoice()
+    }
   }
 
   /**
@@ -1493,6 +1520,7 @@ class Player {
     this.#unsent = false
     this.#listened = null
     this.#held = null
+    this.#heldForDictation = false
     this.#unload()
     this.#sending = Promise.resolve()
   }
@@ -1630,6 +1658,7 @@ export const player = new Player()
 function sameSource(a: ListenSource, b: ListenSource): boolean {
   if (a.type === 'story') return b.type === 'story' && a.storyId === b.storyId
   if (a.type === 'mailThread') return b.type === 'mailThread' && a.threadId === b.threadId
+  if (a.type === 'mailMessage') return b.type === 'mailMessage' && a.messageId === b.messageId
   return b.type === 'brief' && a.runId === b.runId
 }
 
@@ -1640,6 +1669,11 @@ function sameSource(a: ListenSource, b: ListenSource): boolean {
  */
 function readingRef(source: ListenSource): ContentRef {
   if (source.type === 'story') return { type: 'story', id: source.storyId }
-  const id = source.type === 'mailThread' ? source.threadId : source.runId
+  const id =
+    source.type === 'mailThread'
+      ? source.threadId
+      : source.type === 'mailMessage'
+        ? source.messageId
+        : source.runId
   return { type: 'story', id: `reading-${id}` }
 }

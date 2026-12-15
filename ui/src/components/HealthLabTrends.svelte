@@ -22,6 +22,9 @@
   import type { LabFlag, LabResult, LabTrend } from '../lib/types'
   import { alsoInTopBar, inTopBar } from '../lib/topbar.svelte'
   import type { TopBarAction } from '../lib/topbar'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import EmptyState from './EmptyState.svelte'
   import HealthLine from './HealthLine.svelte'
   import Icon from './Icon.svelte'
@@ -346,8 +349,9 @@
   }
 
   // A phone's bar: the list of tests is under Records' own, with a way to add
-  // one; a test is a page with its name in large type; the form is a layer
-  // whose back puts it down and whose word saves.
+  // one; a test is a page with its name in large type, and what can be done
+  // with it is in the action pane (`spec`); the form is a layer whose back
+  // puts it down and whose word saves.
   const addResult: TopBarAction = {
     id: 'add-result',
     label: 'Add a result',
@@ -355,6 +359,13 @@
     primary: true,
     run: startAdd,
   }
+  const spec = $derived<ActionPaneSpec>({
+    back: phone.on ? undefined : { label: 'All tests', run: () => (openKey = null) },
+    main: addResult,
+    voice: askByVoice(),
+    actions: [],
+  })
+
   inTopBar(() =>
     draft
       ? {
@@ -371,7 +382,7 @@
           ],
         }
       : trend
-        ? { back: { label: 'All tests', run: () => (openKey = null) }, actions: [addResult] }
+        ? { back: { label: 'All tests', run: () => (openKey = null) } }
         : null,
   )
   alsoInTopBar(() => (draft || trend ? [] : [addResult]))
@@ -463,28 +474,20 @@
   {/each}
 </datalist>
 
+{#if trend && !draft && !phone.on}
+  <ActionPane {spec} label="Actions for this test" />
+{/if}
+
 <div class="trends scroll">
   <div class="page">
     {#if trend}
       <div class="d-head">
-        {#if !phone.on}
-          <button class="back" onclick={() => (openKey = null)}>
-            <span class="flip"><Icon name="chevron" size={13} /></span>
-            All tests
-          </button>
-        {/if}
         <div class="pane-titles">
           <h2 class="pane-title">{trend.name}</h2>
           <span class="pane-sub">
             {trend.unit || 'No unit'} · {plural(results.length, 'result')}
           </span>
         </div>
-        {#if !phone.on}
-          <button class="btn btn-outline btn-sm" onclick={startAdd}>
-            <Icon name="plus" size={13} />
-            Add a result
-          </button>
-        {/if}
       </div>
 
       {@render editor()}
@@ -632,6 +635,10 @@
   </div>
 </div>
 
+{#if trend && !draft && phone.on}
+  <ActionPane {spec} label="Actions for this test" />
+{/if}
+
 <style>
   .trends {
     flex: 1;
@@ -659,28 +666,6 @@
     justify-content: space-between;
     gap: var(--sp-3);
   }
-  .back {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: 28px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-  }
-  .back:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .flip {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
-  }
-
   /* The list: a quiet header over rows of the same four columns. */
   .cols,
   .test {

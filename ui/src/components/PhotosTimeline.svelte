@@ -635,16 +635,13 @@
     border-color: var(--accent);
     background: color-mix(in oklab, var(--accent) 16%, transparent);
   }
-  /* A member of an open stack: a bar down its edge ties it to the top before it. */
+  /* A member of an open stack: a thin ring marks it as part of the stack. */
   .tile.member::before {
     content: '';
     position: absolute;
     z-index: 2;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: var(--accent);
+    inset: 0;
+    border: 2px solid color-mix(in oklab, var(--accent) 70%, transparent);
     pointer-events: none;
   }
 

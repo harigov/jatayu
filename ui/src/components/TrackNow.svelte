@@ -234,7 +234,7 @@
     width: 100%;
     padding: 6px var(--sp-2);
     border-radius: var(--radius-sm);
-    border-left: 3px solid var(--c);
+    border: 1px solid color-mix(in oklab, var(--c) 35%, transparent);
     background: color-mix(in oklab, var(--c) 10%, transparent);
     color: color-mix(in oklab, var(--c) 66%, var(--fg));
     text-align: left;

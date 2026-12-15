@@ -43,24 +43,22 @@ const withBook = async ({ page, settle }, find = 'Hound', row = 'The Hound of th
   await settle(700)
 }
 
+/** A button of the item's action pane, by id. */
+const itemPane = (page, id) =>
+  page.locator(`.detail [role="toolbar"] [data-action="${id}"]`).first()
+
 const read = async (ctx, ...book) => {
   await withBook(ctx, ...book)
-  await press(ctx.page.locator('.reading .btn-primary'))
+  await press(itemPane(ctx.page, 'read'))
   await ctx.settle(1500)
 }
 
-/** A pane of the reader open, whichever it was left at. */
+/** A pane of the reader open, whichever it was left at: its button in the
+ *  document's action pane, which is on a phone's foot and a desktop's top. */
 const openPane = (name) => async (ctx) => {
   const id = name === 'Contents' ? 'contents' : 'search'
-  const button = ctx.page.getByRole('button', { name })
-  if (desktop()) {
-    if ((await button.getAttribute('aria-pressed')) !== 'true') await press(button)
-  } else if (
-    (await ctx.page.locator(`header.strip [data-action="${id}"][aria-pressed="true"]`).count()) ===
-    0
-  ) {
-    await barAction(ctx.page, id, name)
-  }
+  const button = ctx.page.locator(`.reader [role="toolbar"] [data-action="${id}"]`)
+  if ((await button.getAttribute('aria-pressed')) !== 'true') await press(button)
   await ctx.settle(600)
 }
 
@@ -101,6 +99,16 @@ const scenarios = [
     run: async (ctx) => {
       await read(ctx, 'spending', 'spending-q3')
       await ctx.settle(1500)
+    },
+  },
+  {
+    // The document's pane has no rows of its own: its ⋯ is what the strip
+    // had no room for.
+    name: 'reader-more',
+    run: async (ctx) => {
+      await read(ctx)
+      await press(ctx.page.locator('.reader [role="toolbar"] [data-action="more"]'))
+      await ctx.settle()
     },
   },
   { name: 'reader-contents', run: contents },

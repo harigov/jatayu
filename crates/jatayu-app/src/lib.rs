@@ -17,7 +17,7 @@
 //! everywhere and the one place that picks. The two shells are done the same
 //! way: a feature that both have is its shared file, with a `desktop` file and
 //! a `mobile` file beside it, picked once, as `commands`, `guard`, `state`,
-//! `events`, `remote` and `voice` are. See "Platforms: the convention" in
+//! `events`, `remote`, `voice`, `listen` and `dictation` are. See "Platforms: the convention" in
 //! `docs/plans/architecture-review.md`.
 
 // The modules marked `cfg(desktop)` are the desktop's alone: the tray, the
@@ -47,7 +47,9 @@ mod desk;
 mod desktop;
 mod device_name;
 mod device_speech;
-#[cfg(desktop)]
+// Reading aloud and dictating, which a phone does too. What serves only the
+// desktop -- closing a window -- is compiled and unused there.
+#[cfg_attr(mobile, allow(dead_code))]
 mod dictation;
 // A test script's way into a window: `--features drive` only. See `drive`.
 #[cfg(feature = "drive")]
@@ -74,7 +76,7 @@ mod guard;
 mod health;
 #[cfg(desktop)]
 mod hotkey;
-#[cfg(desktop)]
+#[cfg_attr(mobile, allow(dead_code))]
 mod listen;
 #[cfg(desktop)]
 mod listener;

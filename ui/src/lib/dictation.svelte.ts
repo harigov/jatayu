@@ -9,7 +9,8 @@
 //
 // See `docs/plans/listen.md`.
 
-import { api, dictationStart, hasShell, isMock, isWeb, mobileShell } from './api'
+import { api, dictationStart, hasShell, isMock, isWeb } from './api'
+import { microphoneAllowed, microphoneNeedsAsking, MIC_REFUSED } from './mic'
 import { browserCanTalk } from './web-voice'
 import { app, errorMessage, isLocked, quietly } from './state.svelte'
 import type { DictationEnd, DictationEvent, DictationState } from './types'
@@ -45,13 +46,25 @@ class Dictation {
   constructor() {
     // Gone with the key: what is said is not kept anywhere.
     app.onLock(() => this.#lock())
+    // On a phone, somebody talking is there though nothing is touched.
+    app.keepAwakeWhile(() => this.active)
   }
 
-  /** This window can listen: the desktop app, on a vault of its own or on a
-   *  server (the server hears the microphone through the shell), or a browser
+  #listeners = new Set<(on: boolean) => void>()
+
+  /** Be told as a session is about to open the microphone, and once it is
+   *  over. A registry, as Listen's `onStart` is: the player has to be quiet
+   *  while somebody talks. */
+  onListening(listener: (on: boolean) => void): void {
+    this.#listeners.add(listener)
+  }
+
+  /** This window can listen: the app, on a vault of its own or on a
+   *  server (the server hears the microphone through the shell), a phone
+   *  too, or a browser
    *  on web access that can use its microphone here (`web-dictation.ts`). */
   get available(): boolean {
-    return isMock || (hasShell && !mobileShell) || (isWeb && browserCanTalk())
+    return isMock || hasShell || (isWeb && browserCanTalk())
   }
 
   /**
@@ -69,7 +82,7 @@ class Dictation {
     if (!this.available) {
       this.error = isWeb
         ? 'This browser cannot use the microphone here.'
-        : 'Writing by voice needs the desktop app, on this computer.'
+        : 'Writing by voice needs the Jatayu app.'
       return
     }
     const run = ++this.#run
@@ -78,6 +91,15 @@ class Dictation {
     this.owner = owner
     this.text = ''
     this.state = 'listening'
+    for (const tell of this.#listeners) tell(true)
+    // On Android the microphone is asked for first. When it need not be,
+    // nothing is awaited before the start, so a browser's own happens inside
+    // the tap.
+    if (microphoneNeedsAsking() && !(await microphoneAllowed())) {
+      if (run === this.#run) this.#reset(MIC_REFUSED)
+      return
+    }
+    if (run !== this.#run) return
     try {
       await dictationStart((event) => this.#hear(run, event))
     } catch (e) {
@@ -147,7 +169,8 @@ class Dictation {
   }
 
   /** Back to nothing, keeping `error` for the field to show. */
-  #reset(error: string | null) {
+  #reset(error: string | null, tell = true) {
+    const was = this.active
     this.#run += 1
     this.#stopping = false
     if (this.#grace) clearTimeout(this.#grace)
@@ -158,11 +181,13 @@ class Dictation {
     this.text = ''
     this.owner = null
     this.error = error
+    if (was && tell) for (const listener of this.#listeners) listener(false)
   }
 
   #lock() {
     if (this.active) void api.dictationCancel().catch(() => {})
-    this.#reset(null)
+    // Nobody is told: the player has put everything down for the lock itself.
+    this.#reset(null, false)
   }
 }
 

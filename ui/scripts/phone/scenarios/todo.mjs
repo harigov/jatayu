@@ -18,6 +18,15 @@
 
 import { back, barAction, drag, menuRow, middle, press } from '../helpers.mjs'
 
+/** Do something from the action pane (`ActionPane.svelte`): press the action's
+ *  icon, or its row in the pane's ⋯ menu where the width had no room for it. */
+const paneAction = async (page, id, label) => {
+  const button = page.locator(`[role="toolbar"] [data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button.first())
+  await press(page.locator('[role="toolbar"] [data-action="more"]').first())
+  await menuRow(page, label)
+}
+
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
 const openDrawer = async ({ page, settle }) => {
@@ -255,7 +264,7 @@ const scenarios = [
     run: async (ctx) => {
       await openTask(ctx)
       await toEnd(ctx)
-      await press(ctx.page.getByRole('button', { name: /Book$/ }))
+      await paneAction(ctx.page, 'schedule', 'Book time')
       await ctx.settle()
       await toEnd(ctx)
     },
@@ -265,7 +274,24 @@ const scenarios = [
     run: async (ctx) => {
       await openTask(ctx)
       await toEnd(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Delete task' }))
+      await paneAction(ctx.page, 'delete', 'Delete task')
+      await ctx.settle()
+    },
+  },
+  // The pane's ⋯ with the rest of the row's menu, and the task done.
+  {
+    name: 'task-more',
+    run: async (ctx) => {
+      await openTask(ctx)
+      await press(ctx.page.locator('[role="toolbar"] [data-action="more"]').first())
+      await ctx.settle()
+    },
+  },
+  {
+    name: 'task-done',
+    run: async (ctx) => {
+      await openTask(ctx)
+      await paneAction(ctx.page, 'done', 'Complete')
       await ctx.settle()
     },
   },
@@ -275,7 +301,7 @@ const scenarios = [
       // Confirmed: the task is gone and the list is what is left.
       await openTask(ctx)
       await toEnd(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Delete task' }))
+      await paneAction(ctx.page, 'delete', 'Delete task')
       await ctx.settle()
       await press(ctx.page.locator('.sheet .btn-danger'))
       await ctx.settle(600)
@@ -415,12 +441,22 @@ const scenarios = [
     },
   },
 
-  // What the assistant proposed, under the task it would change.
+  // What the assistant proposed, under the task it would change; and
+  // Decline, with its reasons.
   {
     name: 'proposal',
     run: async ({ page, settle }) => {
       await press(page.getByRole('button', { name: /^Open proposal: Update task/ }).first())
       await settle(600)
+    },
+  },
+  {
+    name: 'proposal-decline',
+    run: async (ctx) => {
+      await press(ctx.page.getByRole('button', { name: /^Open proposal: Update task/ }).first())
+      await ctx.settle(600)
+      await paneAction(ctx.page, 'dismiss', 'Decline')
+      await ctx.settle()
     },
   },
 
@@ -460,7 +496,7 @@ const scenarios = [
       await openGoals(ctx)
       await press(ctx.page.locator('.goalrow', { hasText: 'Ship the vault rewrite' }))
       await ctx.settle(600)
-      await press(ctx.page.getByRole('button', { name: 'Add a target' }))
+      await paneAction(ctx.page, 'target', 'Add a target')
       await ctx.settle()
       await toEnd(ctx)
     },
@@ -476,6 +512,27 @@ const scenarios = [
     },
   },
   {
+    name: 'goals-goal-more',
+    run: async (ctx) => {
+      await openGoals(ctx)
+      await press(ctx.page.locator('.goalrow', { hasText: 'Ship the vault rewrite' }))
+      await ctx.settle(600)
+      await press(ctx.page.locator('[role="toolbar"] [data-action="more"]').first())
+      await ctx.settle()
+    },
+  },
+  {
+    name: 'goals-goal-status',
+    run: async (ctx) => {
+      // The chevron beside Complete: the other states the goal can be in.
+      await openGoals(ctx)
+      await press(ctx.page.locator('.goalrow', { hasText: 'Ship the vault rewrite' }))
+      await ctx.settle(600)
+      await press(ctx.page.locator('[role="toolbar"] .variants').first())
+      await ctx.settle()
+    },
+  },
+  {
     name: 'goals-new-goal',
     run: async (ctx) => {
       await openGoals(ctx)
@@ -487,6 +544,14 @@ const scenarios = [
     name: 'goal-projects',
     run: async (ctx) => {
       await goTo(ctx, /Ship the vault rewrite/)
+    },
+  },
+  {
+    name: 'goal-projects-more',
+    run: async (ctx) => {
+      await goTo(ctx, /Ship the vault rewrite/)
+      await press(ctx.page.locator('[role="toolbar"] [data-action="more"]').first())
+      await ctx.settle()
     },
   },
   {

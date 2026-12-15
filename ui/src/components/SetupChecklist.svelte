@@ -43,8 +43,7 @@
   .setup-checklist {
     margin-bottom: var(--sp-4);
     padding: var(--sp-4);
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
+    border: 1px solid color-mix(in oklab, var(--accent) 40%, var(--border));
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
   }

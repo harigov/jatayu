@@ -678,7 +678,7 @@
      hides a calendar, the refresh that was only there under a pointer, the
      heading's add. */
   :global([data-phone]) .side-nav {
-    padding-bottom: var(--bottombar-h);
+    padding-bottom: calc(var(--safe-bottom) + var(--sp-4));
   }
   :global([data-phone]) .side-add {
     width: 40px;

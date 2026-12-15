@@ -1,6 +1,6 @@
 //! What the desktop shell holds beyond the session: the close handshake, the
-//! listeners serving this vault, a recording, reading aloud and dictating, the
-//! one open device list, and the copy of a server's files.
+//! listeners serving this vault, a recording, the one open device list, and
+//! the copy of a server's files.
 
 use jatayu_server::Registry;
 use jatayu_service::error::{CommandError, CommandResult};
@@ -35,10 +35,6 @@ pub(super) struct Shell {
     /// refuses a second recording while this is `Some` at all, whichever
     /// variant.
     capture: Mutex<Option<crate::capture::CaptureSlot>>,
-    /// Something being read aloud, for as long as it lasts. See `listen`.
-    listen: Mutex<Option<crate::listen::ListenHandle>>,
-    /// Someone dictating, for as long as it lasts. See `dictation`.
-    dictation: Mutex<Option<crate::dictation::DictationHandle>>,
     /// The one open handle onto `devices.json`, for the life of this
     /// process.
     ///
@@ -91,14 +87,6 @@ impl AppState {
     /// of (`begin_headless`'s "already running" reservation, `meeting_status`).
     pub fn capture(&self) -> &Mutex<Option<crate::capture::CaptureSlot>> {
         &self.shell.capture
-    }
-
-    pub fn listen(&self) -> &Mutex<Option<crate::listen::ListenHandle>> {
-        &self.shell.listen
-    }
-
-    pub fn dictation(&self) -> &Mutex<Option<crate::dictation::DictationHandle>> {
-        &self.shell.dictation
     }
 
     pub fn sharing(&self) -> Arc<Sharing> {

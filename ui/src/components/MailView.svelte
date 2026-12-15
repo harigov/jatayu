@@ -65,6 +65,8 @@
   import { notes } from '../lib/notes.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
+  import type { ActionPaneSpec } from '../lib/action-pane'
+  import ActionPane from './ActionPane.svelte'
   import { compactCount, plural, relativeTime } from '../lib/format'
   import { todayIso } from '../lib/time'
   import type { IconName } from '../lib/icons'
@@ -92,6 +94,7 @@
   import MailLabelPicker from './MailLabelPicker.svelte'
   import MailScheduled from './MailScheduled.svelte'
   import MailOutbox from './MailOutbox.svelte'
+  import MailReplyBar from './MailReplyBar.svelte'
   import MailSnoozePicker from './MailSnoozePicker.svelte'
   import MailThread from './MailThread.svelte'
   import MailThreadDrafts from './MailThreadDrafts.svelte'
@@ -1200,7 +1203,7 @@
       ...bridgeItems(open, newest),
       SEP,
       canListen && {
-        label: listeningToOpen ? 'Stop reading aloud' : 'Listen',
+        label: listeningToOpen ? 'Stop reading aloud' : 'Listen to a summary of this thread',
         icon: listeningToOpen ? 'stop' : 'play',
         run: toggleListen,
       },
@@ -1211,6 +1214,80 @@
         run: () => void mail.summarizeOpenThread(),
       },
     ])
+  }
+
+  /** A button's name with its key beside a pointer, where there is a keyboard;
+   *  a phone has none. */
+  function tip(label: string, key: string): string {
+    return phone.on ? label : `${label} (${key})`
+  }
+
+  /** The rows of the ⋯ menu that no button of the pane already is. A button's
+   *  label carries its key, which the same row in the menu does not. */
+  function without(rows: MenuItem[], buttons: (TopBarAction | false | null)[]): MenuItem[] {
+    const named = new Set(buttons.map((a) => (a ? a.label.replace(/ \([^)]*\)$/, '') : '')))
+    return rows.filter((r) => r.kind === 'separator' || r.kind === 'heading' || !named.has(r.label))
+  }
+
+  /** What the action pane offers for a thread, the most wanted first. */
+  function threadActions(open: ThreadDetail): (TopBarAction | false)[] {
+    const priority = open.thread.category === 'priority'
+    const box = mail.mailbox
+    return [
+      {
+        id: 'archive',
+        label: tip('Archive', 'E'),
+        icon: 'archive',
+        run: () => void mail.archive(open.thread.id),
+      },
+      {
+        id: 'snooze',
+        label: tip('Snooze…', 'H'),
+        icon: 'clock',
+        run: () => (mail.wantsSnooze = [open.thread.id]),
+      },
+      mail.emptiableRole === 'trash' && box
+        ? {
+            id: 'delete-forever',
+            label: tip('Delete forever…', '#'),
+            icon: 'trash',
+            danger: true,
+            run: () => (mail.wantsForever = { ids: [open.thread.id], mailbox: box }),
+          }
+        : {
+            id: 'trash',
+            label: tip('Trash', '#'),
+            icon: 'trash',
+            run: () => void mail.trash(open.thread.id),
+          },
+      {
+        id: 'priority',
+        label: tip(priority ? 'Remove from priority' : 'Mark as priority', '!'),
+        icon: 'flag',
+        on: priority,
+        run: () => void mail.setPriority(open.thread.id, !priority),
+      },
+      {
+        id: 'unread',
+        label: tip('Mark unread', 'U'),
+        icon: 'mail',
+        run: () => void mail.markUnread(open.thread.id),
+      },
+      {
+        id: 'label',
+        label: tip('Label…', 'L'),
+        icon: 'tag',
+        run: () => (mail.wantsLabel = [open.thread.id]),
+      },
+      canSummarize && {
+        id: 'summarise',
+        label: tip('Summarise', 'Z'),
+        icon: 'sparkle',
+        busy: mail.summarizing,
+        disabled: mail.summarizing,
+        run: () => void mail.summarizeOpenThread(),
+      },
+    ]
   }
 
   // ── A phone's top bar ────────────────────────────────────────────────
@@ -1239,48 +1316,48 @@
     },
   ]
 
-  /** The picked threads' actions: the same buttons the bulk bar has, in its
-   *  order, and what it keeps under More… in the ⋯ menu. */
+  /** The picked threads' actions, the most wanted first. */
   const bulkActions = $derived.by((): (TopBarAction | false)[] => {
     const ids = mail.targets
     const box = mail.mailbox
+    const unread = pickedThreads.some((t) => t.unreadCount > 0)
     return [
       {
         id: 'archive',
-        label: 'Archive',
+        label: tip('Archive', 'E'),
         icon: 'archive',
         run: () => void mail.archiveMany(ids),
       },
       mail.emptiableRole !== 'trash' && {
         id: 'trash',
-        label: 'Trash',
+        label: tip('Trash', '#'),
         icon: 'trash',
         run: () => void mail.trashMany(ids),
       },
       !!mail.emptiableRole &&
         !!box && {
           id: 'delete-forever',
-          label: 'Delete forever…',
+          label: mail.emptiableRole === 'trash' ? tip('Delete forever…', '#') : 'Delete forever…',
           icon: 'trash',
           danger: true,
           run: () => (mail.wantsForever = { ids, mailbox: box }),
         },
-      pickedThreads.some((t) => t.unreadCount > 0)
+      unread
         ? {
             id: 'mark-read',
-            label: 'Mark read',
+            label: tip('Mark read', 'I'),
             icon: 'check',
             run: () => void mail.markReadMany(ids),
           }
         : {
             id: 'mark-unread',
-            label: 'Mark unread',
+            label: tip('Mark unread', 'U'),
             icon: 'mail',
             run: () => void mail.markUnreadMany(ids),
           },
       !inSnoozedView && {
         id: 'snooze',
-        label: 'Snooze…',
+        label: tip('Snooze…', 'H'),
         icon: 'clock',
         run: () => (mail.wantsSnooze = ids),
       },
@@ -1293,11 +1370,23 @@
       unsubscribable &&
         pickedBulkMail && {
           id: 'unsubscribe',
-          label: 'Unsubscribe…',
+          label: tip('Unsubscribe…', keysLabel('mod+u', userAgentMac)),
           icon: 'mail-x',
           run: () => (mail.wantsUnsubscribe = ids),
         },
     ]
+  })
+
+  /** What the picked threads' action pane offers: archive first, the rest in
+   *  order, and what the row menu has beyond them under ⋯. */
+  const bulkSpec = $derived<ActionPaneSpec>({
+    selected: mail.checked.size,
+    back: phone.on
+      ? undefined
+      : { label: tip('Clear selection', 'Esc'), run: () => mail.clearChecked() },
+    main: bulkActions[0] || null,
+    actions: bulkActions.slice(1),
+    more: () => without(bulkMenu(), bulkActions),
   })
 
   inTopBar(() => {
@@ -1308,55 +1397,14 @@
       return {
         title: `${mail.checked.size.toLocaleString()} selected`,
         back: { label: 'the list', run: () => mail.clearChecked() },
-        actions: bulkActions,
-        more: bulkMenu,
+        // What can be done to them is in the action pane.
       }
     }
 
     if (phoneDetail) {
-      const open = mail.openThread
-      const newest = open?.messages.at(-1)
-      const box = mail.mailbox
       return {
         back: { label: heading, run: () => mail.closeThread() },
-        // Until the thread has come, only the way back.
-        actions: open
-          ? [
-              !!newest && {
-                id: 'reply',
-                label: 'Reply',
-                icon: 'reply',
-                run: () => void mail.reply(newest.id, false),
-              },
-              {
-                id: 'archive',
-                label: 'Archive',
-                icon: 'archive',
-                run: () => void mail.archive(open.thread.id),
-              },
-              {
-                id: 'snooze',
-                label: 'Snooze',
-                icon: 'clock',
-                run: () => (mail.wantsSnooze = [open.thread.id]),
-              },
-              mail.emptiableRole === 'trash' && box
-                ? {
-                    id: 'delete-forever',
-                    label: 'Delete forever',
-                    icon: 'trash',
-                    danger: true,
-                    run: () => (mail.wantsForever = { ids: [open.thread.id], mailbox: box }),
-                  }
-                : {
-                    id: 'trash',
-                    label: 'Trash',
-                    icon: 'trash',
-                    run: () => void mail.trash(open.thread.id),
-                  },
-            ]
-          : [],
-        more: open ? () => threadMenu(open, newest) : undefined,
+        // Everything to do with it is in the action pane (`MailReplyBar`).
       }
     }
 
@@ -1556,97 +1604,13 @@
       {#if mail.checked.size > 0 && !phone.on}
         <!-- What can be done to every picked thread at once, over the list
            they were picked from rather than in a reading pane of its own:
-           the list keeps the whole width while they are. -->
-        <div class="bulk" role="toolbar" aria-label="Picked conversations">
-          <span class="bulk-count">
-            {plural(mail.checked.size, 'conversation')} selected
-          </span>
-          <div class="bulk-actions">
-            <button
-              class="btn btn-sm btn-outline"
-              onclick={() => void mail.archiveMany(mail.targets)}
-            >
-              <Icon name="layers" size={14} /> Archive <kbd>E</kbd>
-            </button>
-            {#if mail.emptiableRole !== 'trash'}
-              <button
-                class="btn btn-sm btn-outline"
-                onclick={() => void mail.trashMany(mail.targets)}
-              >
-                <Icon name="trash" size={14} /> Trash <kbd>#</kbd>
-              </button>
-            {/if}
-            {#if mail.emptiableRole && mail.mailbox}
-              {@const box = mail.mailbox}
-              <button
-                class="btn btn-sm btn-outline"
-                onclick={() => (mail.wantsForever = { ids: mail.targets, mailbox: box })}
-              >
-                <Icon name="trash" size={14} /> Delete forever…
-                {#if mail.emptiableRole === 'trash'}<kbd>#</kbd>{/if}
-              </button>
-            {/if}
-            {#if pickedThreads.some((t) => t.unreadCount > 0)}
-              <button
-                class="btn btn-sm btn-outline"
-                onclick={() => void mail.markReadMany(mail.targets)}
-              >
-                <Icon name="check" size={14} /> Mark read <kbd>I</kbd>
-              </button>
-            {:else}
-              <button
-                class="btn btn-sm btn-outline"
-                onclick={() => void mail.markUnreadMany(mail.targets)}
-              >
-                <Icon name="check" size={14} /> Mark unread <kbd>U</kbd>
-              </button>
-            {/if}
-            {#if !inSnoozedView}
-              <button
-                class="btn btn-sm btn-outline"
-                onclick={() => (mail.wantsSnooze = mail.targets)}
-              >
-                <Icon name="clock" size={14} /> Snooze… <kbd>H</kbd>
-              </button>
-            {/if}
-            {#if pickedNewsletters}
-              <!-- Filed as newsletters by mistake: out of the tab, and their
-                   senders' new mail with them. -->
-              <button
-                class="btn btn-sm btn-outline"
-                aria-haspopup="menu"
-                onclick={(e) => menu.show(e, notNewsletterItems(mail.targets, 'Move to '))}
-              >
-                <Icon name="newspaper" size={14} /> Not newsletters
-              </button>
-            {/if}
-            {#if unsubscribable && pickedBulkMail}
-              <button
-                class="btn btn-sm btn-outline"
-                aria-haspopup="dialog"
-                onclick={() => (mail.wantsUnsubscribe = mail.targets)}
-              >
-                <Icon name="mail-x" size={14} /> Unsubscribe…
-                <kbd>{keysLabel('mod+u', userAgentMac)}</kbd>
-              </button>
-            {/if}
-            <button class="btn btn-sm btn-outline" onclick={(e) => menu.show(e, bulkMenu())}>
-              More…
-            </button>
-          </div>
-          <button
-            class="bulk-clear"
-            title="Clear selection (Esc)"
-            aria-label="Clear selection"
-            onclick={() => mail.clearChecked()}
-          >
-            <Icon name="close" size={14} />
-          </button>
-          <p class="bulk-hint">
-            Shift-click or <kbd>Shift</kbd>+<kbd>↓</kbd> picks a run of threads, {modKey}-click adds
-            or removes one, and <kbd>X</kbd> picks the one under the cursor.
-          </p>
-        </div>
+           the list keeps the whole width while they are. A phone's is the
+           last thing in the list's section. -->
+        <ActionPane spec={bulkSpec} label="Actions for the picked conversations" />
+        <p class="bulk-hint">
+          Shift-click or <kbd>Shift</kbd>+<kbd>↓</kbd> picks a run of threads, {modKey}-click adds
+          or removes one, and <kbd>X</kbd> picks the one under the cursor.
+        </p>
       {/if}
       {#if showTabs && !mail.searchQuery.trim()}
         <!-- The shared filter bar (app.css's "Filter bars"), as Todo's and the
@@ -1858,6 +1822,9 @@
         min={280}
         max={640}
       />
+    {/if}
+    {#if phone.on && mail.checked.size > 0 && !mail.sendsView}
+      <ActionPane spec={bulkSpec} label="Actions for the picked conversations" />
     {/if}
   </section>
 
@@ -2083,155 +2050,17 @@
         <!-- A phone has the toolbar in its top bar: `inTopBar`, above. -->
         {#if !phone.on}
           <div class="thread-head">
-            <!-- The toolbar: what to do with this thread, grouped the way the
-           hands reach for it -- answer it, put it away, mark it -- each group
-           one pill, so a row of twelve icons reads as three decisions. -->
-            <div class="thread-toolbar" role="toolbar" aria-label="Thread actions">
-              <button
-                class="tool back"
-                onclick={() => mail.closeThread()}
-                title="Back to the list (Escape)"
-                aria-label="Back to the list"
-              >
-                <Icon name="chevron" size={15} />
-              </button>
-              {#if newest}
-                <div class="group">
-                  <button
-                    class="tool"
-                    title="Reply (R)"
-                    aria-label="Reply"
-                    onclick={() => mail.reply(newest.id, false)}
-                  >
-                    <Icon name="reply" size={17} />
-                  </button>
-                  <button
-                    class="tool"
-                    title="Reply all (W)"
-                    aria-label="Reply all"
-                    onclick={() => mail.reply(newest.id, true)}
-                  >
-                    <Icon name="reply-all" size={17} />
-                  </button>
-                  <button
-                    class="tool"
-                    title="Forward (F)"
-                    aria-label="Forward"
-                    onclick={() => mail.forward(newest.id)}
-                  >
-                    <Icon name="forward" size={17} />
-                  </button>
-                </div>
-              {/if}
-              <div class="group">
-                <button
-                  class="tool"
-                  title="Archive (E)"
-                  aria-label="Archive"
-                  onclick={() => void mail.archive(open.thread.id)}
-                >
-                  <Icon name="archive" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Snooze… (H)"
-                  aria-label="Snooze"
-                  onclick={() => (mail.wantsSnooze = [open.thread.id])}
-                >
-                  <Icon name="clock" size={17} />
-                </button>
-                {#if mail.emptiableRole === 'trash' && mail.mailbox}
-                  {@const box = mail.mailbox}
-                  <button
-                    class="tool"
-                    title="Delete forever… (#)"
-                    aria-label="Delete forever"
-                    onclick={() => (mail.wantsForever = { ids: [open.thread.id], mailbox: box })}
-                  >
-                    <Icon name="trash" size={17} />
-                  </button>
-                {:else}
-                  <button
-                    class="tool"
-                    title="Trash (#)"
-                    aria-label="Trash"
-                    onclick={() => void mail.trash(open.thread.id)}
-                  >
-                    <Icon name="trash" size={17} />
-                  </button>
-                {/if}
-              </div>
-              <div class="group">
-                <button
-                  class="tool"
-                  class:on={open.thread.category === 'priority'}
-                  title={open.thread.category === 'priority'
-                    ? 'Remove from priority (!)'
-                    : 'Mark as priority (!)'}
-                  aria-label="Toggle priority"
-                  aria-pressed={open.thread.category === 'priority'}
-                  onclick={() =>
-                    void mail.setPriority(open.thread.id, open.thread.category !== 'priority')}
-                >
-                  <Icon name="flag" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Mark unread (U)"
-                  aria-label="Mark unread"
-                  onclick={() => void mail.markUnread(open.thread.id)}
-                >
-                  <Icon name="mail" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Label… (L)"
-                  aria-label="Label"
-                  onclick={() => (mail.wantsLabel = [open.thread.id])}
-                >
-                  <Icon name="tag" size={17} />
-                </button>
-                <button
-                  class="tool"
-                  title="Make a task, add to the calendar, save to a note"
-                  aria-label="Send to another app"
-                  aria-haspopup="menu"
-                  onclick={(e) => menu.show(e, tidyMenu(bridgeItems(open, newest)))}
-                >
-                  <Icon name="more" size={17} />
-                </button>
-              </div>
-              <span class="spacer"></span>
-              {#if canListen}
-                <button
-                  class="summarize"
-                  title={listeningToOpen
-                    ? 'Stop reading it aloud'
-                    : 'Listen to a briefing of this thread'}
-                  onclick={toggleListen}
-                >
-                  <Icon name={listeningToOpen ? 'stop' : 'play'} size={14} />
-                  {#if !listeningToOpen}
-                    Listen
-                  {:else if listening.state === 'preparing'}
-                    Preparing…
-                  {:else}
-                    Stop
-                  {/if}
-                </button>
-              {/if}
-              {#if canSummarize}
-                <button
-                  class="summarize"
-                  title="Summarise (Z)"
-                  disabled={mail.summarizing}
-                  onclick={() => void mail.summarizeOpenThread()}
-                >
-                  <Icon name="sparkle" size={14} />
-                  {mail.summarizing ? 'Summarising…' : 'Summarise'}
-                </button>
-              {/if}
-            </div>
+            {#key open.thread.id}
+              <MailReplyBar
+                {open}
+                {newest}
+                {canListen}
+                listeningThread={listeningToOpen}
+                onlisten={toggleListen}
+                actions={threadActions(open)}
+                more={() => without(threadMenu(open, newest), threadActions(open))}
+              />
+            {/key}
             <!-- Beside a pointer the subject is pinned with the toolbar; on a phone
                it scrolls away with the thread -- see the same block in
                `.scroll` below -- so the messages have the screen. -->
@@ -2285,6 +2114,22 @@
             {/key}
           {/if}
         </div>
+        {#if phone.on && !mail.composing}
+          <!-- Outside the scroll, so it is there however long the thread is.
+               Keyed on the thread, so words being dictated for one thread are
+               gone with it. -->
+          {#key open.thread.id}
+            <MailReplyBar
+              {open}
+              {newest}
+              {canListen}
+              listeningThread={listeningToOpen}
+              onlisten={toggleListen}
+              actions={threadActions(open)}
+              more={() => without(threadMenu(open, newest), threadActions(open))}
+            />
+          {/key}
+        {/if}
       {:else}
         <!-- A phone's tap on a row, before the thread has come: the screen
              it will be on, its way back in the top bar. -->
@@ -2875,60 +2720,6 @@
     flex-direction: column;
     flex: none;
   }
-  /* Wraps rather than clips: on a narrow window the third group drops to a
-     second line instead of losing its last button off the edge. Its own
-     name, not the shared `.toolbar`, which is the filter bars' row. */
-  .thread-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px var(--sp-2);
-    min-height: 56px;
-    padding: var(--sp-2) var(--sp-4);
-    border-bottom: 1px solid var(--border);
-  }
-  .group {
-    display: flex;
-    align-items: center;
-    gap: 1px;
-    padding: 2px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-  }
-  .tool {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 32px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tool:hover {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
-  }
-  .tool.back {
-    width: 32px;
-    transform: rotate(180deg);
-  }
-  .tool.back:hover {
-    background: var(--bg-hover);
-    box-shadow: none;
-  }
-  /* The priority toggle's pressed state, in colour alone: `Icon`'s
-     `filled` swaps stroke for fill, and the flag's pole is a bare line with
-     no area to fill, so the filled flag drew as a floating orange block. */
-  .tool.on {
-    color: var(--journal-accent, var(--accent));
-    background: var(--bg-raised);
-  }
-  .spacer {
-    flex: 1;
-  }
   .subject-block {
     padding: var(--sp-5) var(--sp-6) var(--sp-2);
   }
@@ -3010,25 +2801,6 @@
     color: var(--journal-accent, var(--accent));
     font-weight: 600;
   }
-  .summarize {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 34px;
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius-pill);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--journal-accent, var(--accent));
-  }
-  .summarize:hover {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-  }
-  .summarize:disabled {
-    opacity: 0.6;
-  }
   .summary-panel {
     display: flex;
     align-items: flex-start;
@@ -3068,39 +2840,8 @@
     container-type: inline-size;
   }
 
-  /* The picked threads' actions, a row of small pills over the list. */
-  .bulk {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0 var(--sp-3) var(--sp-2);
-    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
-    border-radius: var(--radius-lg);
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    flex: none;
-  }
-  .bulk-count {
-    margin-right: auto;
-    font-size: var(--text-sm);
-    font-weight: 620;
-  }
-  .bulk-actions {
-    display: contents;
-  }
-  .bulk-clear {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    color: var(--fg-muted);
-  }
-  .bulk-clear:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .bulk kbd {
+  /* What the pane above does not say: how to pick more. */
+  .bulk-hint kbd {
     padding: 0 4px;
     border-radius: 4px;
     background: var(--bg-hover);
@@ -3109,8 +2850,8 @@
     color: var(--fg-faint);
   }
   .bulk-hint {
-    flex-basis: 100%;
-    margin: 0;
+    flex: none;
+    margin: var(--sp-2) var(--sp-4);
     font-size: var(--text-xs);
     color: var(--fg-subtle);
     line-height: var(--leading-normal);
@@ -3244,5 +2985,11 @@
   }
   :global([data-phone]) .snippet {
     margin-left: 0;
+  }
+  /* Scrolled to its end, the last of it stands clear of the floating bar. */
+  :global([data-phone]) .scroll::after {
+    content: '';
+    display: block;
+    height: var(--bar-clear);
   }
 </style>

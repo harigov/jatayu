@@ -523,7 +523,7 @@
     </div>
 
     {#if todo.selectedProposal}
-      <!-- Its own header carries its close; a phone puts it over the list. -->
+      <!-- Its action pane carries its close; a phone puts it over the list. -->
       <div class="proposalpage">
         <TaskProposalDetail proposal={todo.selectedProposal} />
       </div>
@@ -685,10 +685,6 @@
     width: auto;
     min-width: 0;
     border-left: none;
-  }
-  :global([data-phone]) .proposalpage :global(.close) {
-    width: 44px;
-    height: 44px;
   }
 
   :global([data-phone]) .pane {

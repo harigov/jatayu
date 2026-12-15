@@ -64,10 +64,24 @@ const scrollStoryToEnd = async ({ page, settle }) => {
   await settle()
 }
 
+/** A button of the open story's action pane, by its id: `listen`, `main`, `more`... */
+const pane = (page, id) =>
+  page.locator(`article.story [role="toolbar"] [data-action="${id}"]`).first()
+
+/** The pane's ⋯ menu opened, and the row named `label` in it chosen when given. */
+const paneMore = (label) => async (ctx) => {
+  await press(pane(ctx.page, 'more'))
+  await ctx.settle()
+  if (label) {
+    await menuRow(ctx.page, label)
+    await ctx.settle()
+  }
+}
+
 /** Play the episode whose row has `title` from its page, then open the player. */
 const openPlayer = (title) => async (ctx) => {
   await openStory(title)(ctx)
-  await press(ctx.page.locator('article.story').getByRole('button', { name: /^Play$|^Resume$/ }))
+  await press(pane(ctx.page, 'listen'))
   await ctx.settle(900)
   await press(ctx.page.getByRole('button', { name: /^Open the player/ }))
   await ctx.settle(600)
@@ -224,26 +238,28 @@ const scenarios = [
     },
   },
   {
+    // The action pane's ⋯: what the strip had no room for, and the rest.
     name: 'story-more',
     run: async (ctx) => {
       await openStory('last lighthouse keepers')(ctx)
-      if (desktop()) return
-      await press(ctx.page.locator('header.strip [data-action="more"]'))
-      await ctx.settle()
+      await paneMore()(ctx)
     },
   },
   {
-    // The ⋯ menu's "Reading settings": the sheet opens from it.
+    // The ⋯ menu's "Reading settings": a popover under the pane on a desktop,
+    // a sheet on a phone.
     name: 'story-reading-settings',
     run: async (ctx) => {
       await openStory('last lighthouse keepers')(ctx)
-      if (desktop()) {
-        await press(ctx.page.getByRole('button', { name: 'Reading settings' }))
-      } else {
-        await press(ctx.page.locator('header.strip [data-action="more"]'))
-        await menuRow(ctx.page, 'Reading settings')
-      }
-      await ctx.settle()
+      await paneMore('Reading settings')(ctx)
+    },
+  },
+  {
+    // An episode's ⋯: Mark read, Remove download and the rest of it.
+    name: 'episode-more',
+    run: async (ctx) => {
+      await openStory('Episode 41')(ctx)
+      await paneMore()(ctx)
     },
   },
   {
@@ -267,9 +283,7 @@ const scenarios = [
     name: 'episode-playing',
     run: async (ctx) => {
       await openStory('Episode 41')(ctx)
-      await press(
-        ctx.page.locator('article.story').getByRole('button', { name: /^Play$|^Resume$/ }),
-      )
+      await press(pane(ctx.page, 'listen'))
       await ctx.settle(900)
     },
   },
@@ -280,9 +294,7 @@ const scenarios = [
     name: 'search-kept-playing',
     run: async (ctx) => {
       await openStory('Episode 41')(ctx)
-      await press(
-        ctx.page.locator('article.story').getByRole('button', { name: /^Play$|^Resume$/ }),
-      )
+      await press(pane(ctx.page, 'listen'))
       await ctx.settle(900)
       // A page has no search on a phone: its list has.
       if (!globalThis.PHONE_CHECK_DESKTOP) await back(ctx.page)

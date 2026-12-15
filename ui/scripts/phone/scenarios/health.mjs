@@ -76,6 +76,15 @@ const bar =
     await settle()
   }
 
+/** A button of the action pane over the open record, by its id: the same
+ *  place beside a pointer and on a phone. */
+const paneAct =
+  (id) =>
+  async ({ page, settle }) => {
+    await press(page.locator(`[role="toolbar"] [data-action="${id}"]`).first())
+    await settle()
+  }
+
 /** A way to look at the same place -- the window's size, Documents or Lab
  *  results -- chosen from the title's menu on a phone, and by its own button
  *  or tab on a desktop. */
@@ -261,6 +270,7 @@ export default {
       }),
     },
     { name: 'workout', run: openWorkout },
+    { name: 'workout-more', run: steps(openWorkout, paneAct('more')) },
     {
       name: 'workout-back',
       run: steps(openWorkout, async ({ page, settle }) => {
@@ -376,14 +386,14 @@ export default {
     { name: 'condition-thyroid', run: steps(thyroid, scrollEnd) },
     {
       name: 'condition-edit',
-      run: steps(diabetes, bar('edit', 'Edit this condition')),
+      run: steps(diabetes, paneAct('edit')),
     },
     // A condition left without a name: said under the bar that has Save.
     {
       name: 'condition-edit-unnamed',
       run: steps(
         diabetes,
-        bar('edit', 'Edit this condition'),
+        paneAct('edit'),
         async ({ page }) => {
           await page.getByLabel('Name', { exact: true }).fill('')
         },
@@ -391,14 +401,12 @@ export default {
         bar('save', 'Save'),
       ),
     },
-    { name: 'condition-visit', run: steps(diabetes, bar('visit', 'Prepare for a visit')) },
+    { name: 'condition-more', run: steps(diabetes, paneAct('more')) },
+    { name: 'condition-visit', run: steps(diabetes, paneAct('visit')) },
     {
       name: 'condition-visit-written',
-      run: steps(
-        diabetes,
-        bar('visit', 'Prepare for a visit'),
-        tapButton('Write the summary'),
-        async ({ settle }) => settle(700),
+      run: steps(diabetes, paneAct('visit'), tapButton('Write the summary'), async ({ settle }) =>
+        settle(700),
       ),
     },
     {
@@ -447,6 +455,7 @@ export default {
     },
     { name: 'records-add', run: steps(records, bar('add', 'Add a document')) },
     { name: 'document', run: openDocument },
+    { name: 'document-more', run: steps(openDocument, paneAct('more')) },
     { name: 'document-bottom', run: steps(openDocument, scrollEnd) },
     { name: 'document-review', run: openReview },
     { name: 'document-review-bottom', run: steps(openReview, scrollEnd) },
@@ -460,7 +469,7 @@ export default {
     { name: 'labs', run: openLabs },
     { name: 'lab-trend', run: openTrend },
     { name: 'lab-trend-bottom', run: steps(openTrend, scrollEnd) },
-    { name: 'lab-editor', run: steps(openTrend, bar('add-result', 'Add a result')) },
+    { name: 'lab-editor', run: steps(openTrend, paneAct('add-result')) },
     // Each has a button that adds one, and the bar has both for a moment.
     {
       name: 'labs-documents',

@@ -2280,22 +2280,37 @@ class MailState {
     this.closeCompose()
   }
 
-  async reply(messageId: string, all: boolean) {
+  /** Whether the reply was opened: not, if the thread changed meanwhile. */
+  async reply(messageId: string, all: boolean): Promise<boolean> {
+    const open = this.openThread?.thread.id
     const accountId = this.openThread?.thread.accountId
-    if (!accountId) return
+    if (!open || !accountId) return false
     const draft = await mailApi.newDraft({
       account: accountId,
       inReplyTo: messageId,
       replyAll: all,
     })
-    this.openInlineDraft(draft)
+    return this.#openAnswer(draft, open)
   }
 
   async forward(messageId: string) {
+    const open = this.openThread?.thread.id
     const accountId = this.openThread?.thread.accountId
-    if (!accountId) return
+    if (!open || !accountId) return
     const draft = await mailApi.newDraft({ account: accountId, forwardOf: messageId })
-    this.openInlineDraft(draft)
+    this.#openAnswer(draft, open)
+  }
+
+  /** An answer just made, opened under the thread it was asked for in. Gone
+   *  to another while it was being made: nothing is written in it yet, so it
+   *  is thrown away rather than opened under the wrong one. */
+  #openAnswer(draft: Draft, threadId: ThreadId): boolean {
+    if (this.openThread?.thread.id === threadId) {
+      this.openInlineDraft(draft)
+      return true
+    }
+    void mailApi.discardDraft(draft.id).catch((e: unknown) => quietly(e))
+    return false
   }
 
   closeCompose() {

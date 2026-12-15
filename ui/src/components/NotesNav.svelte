@@ -1108,6 +1108,6 @@
   /* The drawer reaches the foot of the screen, over the bar of apps: what is
      last in it has to clear the gesture bar and be reachable. */
   :global([data-phone]) .side-nav:not(.home) {
-    padding-bottom: calc(var(--bottombar-h) + var(--safe-bottom));
+    padding-bottom: calc(var(--safe-bottom) + var(--sp-4));
   }
 </style>

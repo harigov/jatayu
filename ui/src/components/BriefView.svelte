@@ -9,15 +9,15 @@
   // model, a little wider beside them. Bottom line first, so the headline
   // is the loudest thing on the page and the counts under it the next.
   //
-  // Above it, the three things to do with a brief: hear it (the player in
-  // the top bar reads the spoken version), make one now, and change what it
-  // covers and when (Settings → Briefs). Older briefs are a step back
-  // through the run log, which is all a brief's history is. See
-  // `docs/plans/briefs.md`.
+  // Above it, in the action pane, the things to do with a brief: hear it
+  // (the player in the top bar reads the spoken version), make one now, and
+  // change what it covers and when (Settings → Briefs). Older briefs are a
+  // step back through the run log, which is all a brief's history is, and
+  // the bar under the pane steps through them. See `docs/plans/briefs.md`.
   //
-  // The daily podcast is a brief too, and its page leads with what it is
-  // for: a Play button that hands its audio to the player -- the one in the
-  // top bar, which goes on when somebody leaves the page -- and Up Next, with
+  // The daily podcast is a brief too, and its listen slot is what plays it:
+  // the audio goes to the player -- the one in the top bar, which goes on when
+  // somebody leaves the page -- and Up Next is among the pane's actions, with
   // the show notes and the script it was recorded from below. Until its
   // audio is made the page says so.
 
@@ -44,6 +44,9 @@
   import { panels } from '../lib/panels.svelte'
   import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import type { TopBarAction } from '../lib/topbar'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import { overview } from '../lib/overview.svelte'
   import type { MenuItem } from '../lib/menu'
   import { player } from '../lib/player.svelte'
@@ -59,6 +62,7 @@
     type RoutineRunId,
   } from '../lib/types'
   import { upnext } from '../lib/upnext.svelte'
+  import ActionPane from './ActionPane.svelte'
   import BriefFigure from './BriefFigure.svelte'
   import BriefStats from './BriefStats.svelte'
   import BriefTimeline from './BriefTimeline.svelte'
@@ -258,7 +262,8 @@
   // ── A phone's top bar ────────────────────────────────────────────────
   //
   // Which brief and which day are the bar's title and its chevrons; the
-  // other pages and the other kinds of brief are behind the title.
+  // other pages and the other kinds of brief are behind the title. What to do
+  // with the brief is the action pane's, below.
 
   const views = (): MenuItem[] => [
     { label: 'Home', checked: false, run: () => (overview.page = 'home') },
@@ -293,34 +298,85 @@
           },
         }
       : undefined,
+    more: newer
+      ? () => [{ label: 'The latest brief', icon: 'refresh', run: () => (picked = null) }]
+      : undefined,
+  }))
+
+  // ── What can be done with it ─────────────────────────────────────────
+  //
+  // A podcast is played, from the pane's listen slot: the player in the top
+  // bar, with its own speed and place. Listen would only say its words in
+  // the voice again.
+
+  const listenAction = $derived.by((): TopBarAction | null => {
+    if (!run) return null
+    if (podcast) {
+      if (!audioRef) return null
+      return {
+        id: 'listen',
+        label: playing ? 'Pause the podcast' : current ? 'Resume the podcast' : 'Play the podcast',
+        icon: playing ? 'pause' : 'play',
+        on: playing || undefined,
+        run: playPodcast,
+      }
+    }
+    return {
+      id: 'listen',
+      label: !listening.available
+        ? 'Listening works on your computer for now'
+        : hearing
+          ? 'Stop reading it aloud'
+          : 'Read this brief aloud',
+      icon: hearing ? 'stop' : 'play',
+      on: hearing || undefined,
+      disabled: !listening.available,
+      run: listen,
+    }
+  })
+
+  const actionSpec = $derived<ActionPaneSpec>({
+    listen: listenAction,
+    main: run
+      ? {
+          id: 'make',
+          label: making
+            ? kind === 'podcast'
+              ? 'Making your podcast…'
+              : 'Writing your brief…'
+            : 'Make one now',
+          icon: 'sparkle',
+          busy: making,
+          disabled: making,
+          run: () => makeNow(),
+        }
+      : null,
+    voice: askByVoice(),
     actions: [
-      !!run &&
-        kind !== 'podcast' && {
-          id: 'listen',
-          label: hearing ? 'Stop listening' : 'Listen',
-          icon: 'play',
-          on: hearing || undefined,
-          disabled: !listening.available,
-          run: listen,
-        },
-      !!run && {
-        id: 'make',
-        label: 'Make one now',
-        icon: 'sparkle',
-        busy: making,
-        disabled: making,
-        run: () => makeNow(),
+      !!audioRef && {
+        id: 'upnext',
+        label: queued ? 'It is in Up Next' : 'Play it after what is queued',
+        icon: 'queue-add',
+        on: queued,
+        disabled: queued,
+        run: queuePodcast,
       },
       { id: 'settings', label: 'Brief settings', icon: 'settings', run: openSettings },
     ],
     more: newer
       ? () => [{ label: 'The latest brief', icon: 'refresh', run: () => (picked = null) }]
       : undefined,
-  }))
+  })
 </script>
 
 <div class="briefs">
-  <!-- A phone has these in its top bar: `inTopBar`, above. -->
+  <!-- A phone has the title and the steps in its top bar: `inTopBar`, above;
+       its pane floats at the foot of the page, below. -->
+  {#if briefs.enabled && !phone.on}
+    <div class="pane-home">
+      <ActionPane spec={actionSpec} label="Actions for this brief" />
+    </div>
+  {/if}
   {#if !phone.on}
     <header class="bar">
       {#if kinds.length > 1}
@@ -372,50 +428,6 @@
           {/if}
         </div>
       {/if}
-
-      <div class="actions">
-        {#if run}
-          <!-- A podcast is played, from the button on its page: the player in
-             the top bar, with its own speed and place. Listen would only say
-             its words in the voice again. -->
-          {#if kind !== 'podcast'}
-            <button
-              class="btn btn-outline"
-              class:hearing
-              aria-pressed={hearing}
-              disabled={!listening.available}
-              title={listening.available
-                ? hearing
-                  ? 'Stop reading it aloud'
-                  : 'Read this brief aloud'
-                : 'Listening works on your computer for now.'}
-              onclick={listen}
-            >
-              {#if hearing}
-                <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span> Listening…
-              {:else}
-                <Icon name="play" size={13} /> Listen
-              {/if}
-            </button>
-          {/if}
-          <button class="btn" disabled={making} onclick={() => makeNow()}>
-            {#if making}
-              <span class="spinner" aria-hidden="true"></span>
-              {kind === 'podcast' ? 'Making your podcast…' : 'Writing your brief…'}
-            {:else}
-              <Icon name="sparkle" size={14} /> Make one now
-            {/if}
-          </button>
-        {/if}
-        <button
-          class="btn icon-only"
-          aria-label="Brief settings"
-          title="Brief settings"
-          onclick={openSettings}
-        >
-          <Icon name="settings" size={16} />
-        </button>
-      </div>
     </header>
   {/if}
 
@@ -475,37 +487,22 @@
           </header>
 
           {#if podcast}
-            <div class="text listen" role="group" aria-label="The podcast">
-              {#if audioRef}
-                <button
-                  class="btn btn-primary play"
-                  onclick={playPodcast}
-                  title={playing ? 'Pause the podcast' : 'Play the podcast'}
-                >
-                  <Icon name={playing ? 'pause' : 'play'} size={18} weight={1.6} filled />
-                  {playing ? 'Pause' : current ? 'Resume' : 'Play'}
-                </button>
-                <button
-                  class="btn btn-outline"
-                  disabled={queued}
-                  title={queued ? 'It is in Up Next' : 'Play it after what is queued'}
-                  onclick={queuePodcast}
-                >
-                  <Icon name={queued ? 'tick' : 'queue-add'} size={14} />
-                  {queued ? 'In Up Next' : 'Add to Up Next'}
-                </button>
-              {:else if recording}
-                <p class="recording" role="status">
-                  <span class="spinner" aria-hidden="true"></span>
-                  The audio is being made. It will be here in a few minutes; the script is below.
-                </p>
-              {:else}
-                <p class="recording" role="status">
-                  <span class="note-icon"><Icon name="info" size={13} weight={1.7} /></span>
-                  No audio was made for this one. The script is below.
-                </p>
-              {/if}
-            </div>
+            {#if !audioRef}
+              <!-- Playing it and lining it up are the pane's. -->
+              <div class="text listen" role="group" aria-label="The podcast">
+                {#if recording}
+                  <p class="recording" role="status">
+                    <span class="spinner" aria-hidden="true"></span>
+                    The audio is being made. It will be here in a few minutes; the script is below.
+                  </p>
+                {:else}
+                  <p class="recording" role="status">
+                    <span class="note-icon"><Icon name="info" size={13} weight={1.7} /></span>
+                    No audio was made for this one. The script is below.
+                  </p>
+                {/if}
+              </div>
+            {/if}
           {:else}
             <div class="wide stats">
               <BriefStats {digest} />
@@ -662,13 +659,18 @@
       </EmptyState>
     {/if}
   </div>
+  {#if briefs.enabled && phone.on}
+    <div class="pane-home">
+      <ActionPane spec={actionSpec} label="Actions for this brief" />
+    </div>
+  {/if}
 </div>
 
 <style>
   .briefs {
-    /* Inside the Overview's own scrolling body, so as tall as what it
-       holds: the body scrolls, not this. */
-    min-height: 100%;
+    /* The Overview's column below its bar: the body under the bar
+       scrolls, the pane stands outside it. */
+    flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -681,6 +683,11 @@
   }
 
   /* ── The bar ──────────────────────────────────────────────────────── */
+
+  /* Not a box of its own: the pane is the column's. */
+  .pane-home {
+    display: contents;
+  }
 
   .bar {
     display: flex;
@@ -742,56 +749,6 @@
   }
   .latest {
     padding: 0 var(--sp-3);
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    margin-left: auto;
-  }
-  .icon-only {
-    width: 34px;
-    padding: 0;
-  }
-  .btn.hearing {
-    border-color: color-mix(in oklab, var(--accent) 50%, var(--border-strong));
-    background: color-mix(in oklab, var(--accent) 10%, transparent);
-    color: var(--fg);
-  }
-
-  /* Three bars rising and falling while the player reads this brief. */
-  .eq {
-    display: inline-flex;
-    align-items: flex-end;
-    gap: 2px;
-    height: 12px;
-  }
-  .eq i {
-    display: block;
-    width: 3px;
-    height: 100%;
-    border-radius: 1px;
-    background: var(--accent);
-    transform-origin: bottom;
-    animation: eq 0.9s ease-in-out infinite;
-  }
-  .eq i:nth-child(2) {
-    animation-delay: -0.3s;
-  }
-  .eq i:nth-child(3) {
-    animation-delay: -0.6s;
-  }
-  @keyframes eq {
-    0%,
-    100% {
-      transform: scaleY(0.35);
-    }
-    50% {
-      transform: scaleY(1);
-    }
   }
 
   /* The ring is the global `.spinner`; these only size and colour it for the
@@ -933,20 +890,14 @@
     margin-bottom: var(--sp-8);
   }
 
-  /* The podcast's point: the button that plays it, with what else to do
-     with it beside, where a brief has the day's figures. */
+  /* Where the podcast has no audio, what it says instead of the figures a
+     brief has. */
   .listen {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
     margin-bottom: var(--sp-8);
-  }
-  .play {
-    height: 46px;
-    padding: 0 var(--sp-6) 0 var(--sp-5);
-    font-size: var(--text-md);
-    font-weight: 600;
   }
   .recording {
     display: flex;
@@ -1143,18 +1094,10 @@
     align-items: center;
     min-height: 40px;
   }
-  :global([data-phone]) .listen .btn {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
 
   @media (prefers-reduced-motion: reduce) {
     .page {
       animation: none;
-    }
-    .eq i {
-      animation: none;
-      transform: scaleY(0.7);
     }
   }
 </style>

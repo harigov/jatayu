@@ -56,6 +56,7 @@
   import { menu } from '../lib/menu.svelte'
   import type { MenuItem } from '../lib/menu'
   import { notify } from '../lib/notify.svelte'
+  import { listening } from '../lib/listen.svelte'
   import { app, handle } from '../lib/state.svelte'
   import { splitQuoted } from '../lib/mailwrite'
   import type {
@@ -392,10 +393,38 @@
    *  are a menu of their own rather than a row of icons beside the date. */
   function answerMenu(message: MailMessageDetail): MenuItem[] {
     return [
+      ...(listening.available
+        ? [
+            {
+              label: reading(message) ? 'Stop reading aloud' : 'Listen to this message',
+              icon: reading(message) ? ('stop' as const) : ('play' as const),
+              run: () => toggleListen(message),
+            },
+          ]
+        : []),
       { label: 'Reply', icon: 'reply', run: () => void mail.reply(message.id, false) },
       { label: 'Reply all', icon: 'reply-all', run: () => void mail.reply(message.id, true) },
       { label: 'Forward', icon: 'forward', run: () => void mail.forward(message.id) },
     ]
+  }
+
+  /** Whether this very message is being read aloud now. */
+  function reading(message: MailMessageDetail): boolean {
+    return listening.isReading({ type: 'mailMessage', messageId: message.id })
+  }
+
+  /**
+   * Read one message as it was written, or stop doing so. It needs only a
+   * place to play, not the AI switch: nothing is summarised, so no mail goes
+   * to a model that was not already sent there.
+   */
+  function toggleListen(message: MailMessageDetail) {
+    if (reading(message)) listening.stop()
+    else
+      void listening.start(
+        { type: 'mailMessage', messageId: message.id },
+        message.subject || '(no subject)',
+      )
   }
 
   async function showOnce(message: MailMessageDetail) {
@@ -548,37 +577,26 @@
           </span>
         </button>
         {#if isOpen}
-          <!-- This message's own answers: the thread's toolbar answers the
+          <!-- This message's own answers: the action pane answers the
                newest, and a reply to something said further up is written
-               to that, quoting it. -->
-          <div class="answer desktop-only" role="group" aria-label="Answer this message">
+               to that, quoting it. Its Listen and a menu of the answers,
+               beside a pointer and on a phone alike. -->
+          {#if listening.available}
+            {@const now = reading(message)}
             <button
               class="act"
-              title="Reply to this message"
-              aria-label="Reply to this message"
-              onclick={() => void mail.reply(message.id, false)}
+              class:on={now}
+              title={now ? 'Stop reading aloud' : 'Listen to this message'}
+              aria-label={now ? 'Stop reading aloud' : 'Listen to this message'}
+              aria-pressed={now}
+              onclick={() => toggleListen(message)}
             >
-              <Icon name="reply" size={15} />
+              <Icon name={now ? 'stop' : 'play'} size={18} />
             </button>
-            <button
-              class="act"
-              title="Reply all to this message"
-              aria-label="Reply all to this message"
-              onclick={() => void mail.reply(message.id, true)}
-            >
-              <Icon name="reply-all" size={15} />
-            </button>
-            <button
-              class="act"
-              title="Forward this message"
-              aria-label="Forward this message"
-              onclick={() => void mail.forward(message.id)}
-            >
-              <Icon name="forward" size={15} />
-            </button>
-          </div>
+          {/if}
           <button
-            class="act answer-menu phone-only"
+            class="act"
+            title="Answer this message"
             aria-label="Answer this message"
             aria-haspopup="menu"
             onclick={(e) => menu.show(e, answerMenu(message))}
@@ -808,14 +826,13 @@
         </div>
       {/if}
 
-      <!-- Not while a reply is being written right underneath: the toolbar
-           above still has all three, and a row of pills between the
-           message and the answer to it would only be in the way. Hidden
+      <!-- Not while a reply is being written right underneath: a row of
+           pills between the message and the answer to it would only be in
+           the way. Hidden
            rather than taken out: `MailQuickReplies` holds the suggestions
-           the model already wrote, and would ask it all over again. Under
-           the replies on their way instead, when there are any. -->
+           the model already wrote, and would ask it all over again. -->
       {#if isOpen && isLast && sending.length === 0}
-        {@render actions(message, true)}
+        {@render quickReplies(message)}
       {/if}
     </article>
   {/each}
@@ -859,31 +876,15 @@
       </div>
     </article>
   {/each}
-  {#if sending.length > 0}
-    {@const last = messages.at(-1)}
-    <!-- Without quick replies: the newest message is the reply on its way,
-         and the one before it is answered already. -->
-    {#if last}{@render actions(last, false)}{/if}
-  {/if}
 </div>
 
-{#snippet actions(message: MailMessageDetail, quick: boolean)}
+{#snippet quickReplies(message: MailMessageDetail)}
+  <!-- Quick replies and "Write with AI…": nothing is drawn when writing help
+       is off for this account, the newest message is the account's own, or
+       there is simply nothing to suggest. Reply, Reply all and Forward are
+       in the action pane. -->
   <div class="actions" hidden={mail.composeInline}>
-    <button class="btn btn-outline btn-sm" onclick={() => mail.reply(message.id, false)}>
-      <Icon name="reply" size={14} /> Reply
-    </button>
-    <button class="btn btn-outline btn-sm" onclick={() => mail.reply(message.id, true)}>
-      <Icon name="reply-all" size={14} /> Reply all
-    </button>
-    <button class="btn btn-outline btn-sm" onclick={() => mail.forward(message.id)}>
-      <Icon name="forward" size={14} /> Forward
-    </button>
-    <!-- Quick replies and "Write with AI…", in the same row as the
-           three above rather than a block of their own -- renders
-           nothing when writing help is off for this account, the
-           newest message is the account's own, or there is simply
-           nothing to suggest. -->
-    {#if quick}<MailQuickReplies {message} />{/if}
+    <MailQuickReplies {message} />
   </div>
 {/snippet}
 
@@ -913,8 +914,8 @@
   }
 
   /* Folded messages are lines of text with nothing between them; the one that
-     is open is the only thing drawn as a card, with a bar down its edge to say
-     which one the eye should be on. */
+     is open is the only thing drawn as a card, which says which one the eye
+     should be on. */
   .message.open {
     margin: var(--sp-2) 0;
   }
@@ -981,10 +982,9 @@
   }
   .message.open .head {
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    box-shadow: inset 3px 0 0 var(--journal-accent, var(--accent));
   }
   .message.open .toggle {
-    padding: 13px var(--sp-1) 8px calc(var(--sp-4) + 3px);
+    padding: 13px var(--sp-1) 8px var(--sp-4);
     border-radius: inherit;
   }
   .message.open .from {
@@ -1026,14 +1026,10 @@
     color: var(--journal-accent, var(--accent));
   }
 
-  /* Reply, Reply all and Forward for this one message, beside its date. */
-  .answer {
-    flex: none;
-    display: flex;
-    gap: 2px;
-    margin-top: 4px;
-  }
+  /* Listen and the answers to this one message, beside its date. */
   .act {
+    flex: none;
+    margin-top: 4px;
     display: grid;
     place-items: center;
     width: 26px;
@@ -1044,6 +1040,10 @@
   .act:hover {
     background: var(--bg-hover);
     color: var(--fg);
+  }
+  /* The one being read aloud now. */
+  .act.on {
+    color: var(--journal-accent, var(--accent));
   }
 
   /* Out of the way until someone wants the full addresses. */
@@ -1068,9 +1068,8 @@
   }
 
   .message.open .body {
-    padding: 2px var(--sp-4) var(--sp-4) calc(var(--sp-4) + 3px);
+    padding: 2px var(--sp-4) var(--sp-4);
     border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-    box-shadow: inset 3px 0 0 var(--journal-accent, var(--accent));
   }
 
   .details {
@@ -1366,7 +1365,7 @@
       'to to to';
     gap: 0 var(--sp-2);
     align-items: baseline;
-    padding: 12px 0 6px calc(var(--sp-3) + 3px);
+    padding: 12px 0 6px var(--sp-3);
   }
   :global([data-phone]) .message.open .from {
     grid-area: from;
@@ -1398,7 +1397,7 @@
     margin: 2px var(--sp-1) 0 0;
   }
   :global([data-phone]) .message.open .body {
-    padding: 2px var(--sp-3) var(--sp-3) calc(var(--sp-3) + 3px);
+    padding: 2px var(--sp-3) var(--sp-3);
   }
   :global([data-phone]) .chips {
     gap: var(--sp-2);

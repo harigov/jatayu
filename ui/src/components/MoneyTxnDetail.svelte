@@ -21,8 +21,10 @@
   import { longDate } from '../lib/format'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import type { MoneyCategoryId, Txn } from '../lib/types'
-  import Icon from './Icon.svelte'
+  import ActionPane from './ActionPane.svelte'
   import MoneyAmount from './MoneyAmount.svelte'
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
 
@@ -63,6 +65,25 @@
       : null,
   )
 
+  // Everything to do with it, in the action pane: straight above it in the
+  // rail, floating at a phone's foot. Changing what it says is done in place,
+  // below; "Always put … in …" is a sentence under the category.
+  const spec = $derived<ActionPaneSpec>({
+    back: phone.on
+      ? undefined
+      : { label: 'Close the transaction (Escape)', run: () => money.open(null) },
+    voice: askByVoice(),
+    actions: [
+      money.canDelete(txn) && {
+        id: 'delete',
+        label: 'Delete…',
+        icon: 'trash',
+        danger: true,
+        run: () => void money.deleteTxns([txn.id]),
+      },
+    ],
+  })
+
   function savePayee(value: string) {
     const next = value.trim()
     if (next === txn.payeeOverride) return
@@ -90,19 +111,9 @@
 </script>
 
 <aside class="detail" aria-label="Transaction">
-  <!-- A phone has these in its top bar: `inTopBar`, above. -->
+  <!-- A phone has the way back in its top bar: `inTopBar`, above. -->
   {#if !phone.on}
-    <div class="top">
-      <span class="when">{longDate(txn.date)}</span>
-      <button
-        class="close"
-        title="Close (Escape)"
-        aria-label="Close the transaction"
-        onclick={() => money.open(null)}
-      >
-        <Icon name="close" size={15} />
-      </button>
-    </div>
+    <ActionPane {spec} label="Actions for this transaction" />
   {/if}
 
   <div class="body scroll">
@@ -110,6 +121,8 @@
       <MoneyAmount amount={txn.amount} currency={txn.currency} size="xl" struck={txn.excluded} />
       <span class="payee">{payee || 'Unnamed'}</span>
       <span class="meta">
+        <!-- A phone's top bar says the date. -->
+        {#if !phone.on}<span>{longDate(txn.date)}</span>{/if}
         {#if txn.pending}<span class="tag">Pending</span>{/if}
         {#if account}
           <span class="acct">{account.name}{account.mask ? ` ··${account.mask}` : ''}</span>
@@ -201,13 +214,11 @@
 
     <section class="foot">
       <p class="hint">{origin}</p>
-      {#if money.canDelete(txn)}
-        <button class="btn btn-ghost-danger" onclick={() => void money.deleteTxns([txn.id])}>
-          <Icon name="trash" size={14} /> Delete…
-        </button>
-      {/if}
     </section>
   </div>
+  {#if phone.on}
+    <ActionPane {spec} label="Actions for this transaction" />
+  {/if}
 </aside>
 
 <style>
@@ -221,31 +232,6 @@
     background: var(--bg-panel);
     border-left: 1px solid var(--border);
   }
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: var(--header-h);
-    padding: 0 var(--sp-2) 0 var(--sp-4);
-    flex: none;
-  }
-  .when {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-  .close {
-    width: 26px;
-    height: 26px;
-    display: grid;
-    place-items: center;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .close:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   .body {
     flex: 1;
     min-height: 0;
@@ -379,7 +365,7 @@
     border-left: 0;
   }
   :global([data-phone]) .body {
-    padding: var(--sp-2) var(--sp-4) calc(var(--fab-size) + var(--sp-8));
+    padding: var(--sp-2) var(--sp-4) var(--fab-clear);
   }
   :global([data-phone]) .field.small {
     height: 44px;

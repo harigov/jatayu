@@ -1,10 +1,20 @@
-//! Nothing to hold: only an iPhone has an audio session to choose (`ios`).
+//! Nothing to hold: only an iPhone has an audio session to choose (`ios`),
+//! and only an Android phone a service to keep the app going (`android`).
+
+use tauri::AppHandle;
+
+/// Called once as the app starts, by the phone's shell. Here, nothing.
+#[cfg_attr(not(mobile), allow(dead_code))]
+pub fn install(_app: &AppHandle) {}
+
+/// Whether an engine left paused gives its [`Hold`] back until it goes on.
+pub const RESTS: bool = false;
 
 /// What an engine holds while it runs. Here, nothing.
 pub struct Hold(());
 
 impl Hold {
-    pub fn take(_microphone: bool) -> Hold {
+    pub fn take(_microphone: bool, _speaker: bool) -> Hold {
         Hold(())
     }
 }

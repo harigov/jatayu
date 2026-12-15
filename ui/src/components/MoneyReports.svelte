@@ -594,7 +594,7 @@
      columns room by naming every other month; the tables under the charts
      scroll inside their own box rather than the page's. */
   :global([data-phone]) .page {
-    padding: var(--sp-2) var(--sp-3) calc(var(--fab-size) + var(--sp-6));
+    padding: var(--sp-2) var(--sp-3) var(--fab-clear);
     gap: var(--sp-4);
   }
   :global([data-phone]) .card {

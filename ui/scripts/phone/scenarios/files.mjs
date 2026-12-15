@@ -16,6 +16,26 @@
 
 import { back, barAction, menuRow, press, openSearch } from '../helpers.mjs'
 
+/** The action pane: `scope` narrows it to one of the panes on screen by its
+ *  label ("Actions for this note"). */
+const pane = (page, scope = 'Actions for') =>
+  page.locator(`[role="toolbar"][aria-label^="${scope}"]`).first()
+
+/** Do something from the action pane: its button, or its row in the ⋯ where
+ *  there was no room for one. Phone and desktop alike. */
+const paneAction = async (page, id, label, scope) => {
+  const button = pane(page, scope).locator(`[data-action="${id}"]`)
+  if ((await button.count()) > 0) return press(button)
+  await press(pane(page, scope).locator('[data-action="more"]'))
+  await menuRow(page, label)
+}
+
+/** The action pane's ⋯ menu. */
+const paneMore = async ({ page, settle }, scope) => {
+  await press(pane(page, scope).locator('[data-action="more"]'))
+  await settle()
+}
+
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
 /** The top of the files folder, as tiles: what the app opens on first. The
@@ -88,8 +108,8 @@ const openPhoto = (n) => async (ctx) => {
   await ctx.settle(600)
 }
 
-/** The bar of what can be done to the picked files. */
-const selectionBar = (page) => page.getByRole('toolbar', { name: 'Selected files' })
+const SELECTED = 'Actions for the selected files'
+const THIS_FILE = 'Actions for this file'
 
 /** A long press: Android sends `contextmenu` at the finger. */
 async function longPress(page, selector) {
@@ -314,7 +334,7 @@ const scenarios = [
     run: async (ctx) => {
       await openPath(...YOSEMITE)(ctx)
       await openFile('DSC00158')(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Next' }))
+      await press(ctx.page.getByRole('button', { name: 'Next', exact: true }))
       await ctx.settle(600)
     },
   },
@@ -362,10 +382,9 @@ const scenarios = [
   {
     name: 'selection-more',
     run: async (ctx) => {
-      if (desktop()) return
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      await openMore(ctx)
+      await paneMore(ctx, SELECTED)
     },
   },
   {
@@ -374,20 +393,16 @@ const scenarios = [
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
       await pickFile(SECOND())(ctx)
-      await barAction(ctx.page, 'move', 'Move', () =>
-        press(ctx.page.getByRole('button', { name: 'Move', exact: true })),
-      )
+      await paneAction(ctx.page, 'move', 'Move', SELECTED)
       await ctx.settle(600)
     },
   },
   {
     name: 'selection-tag',
     run: async (ctx) => {
-      if (desktop()) return
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      await openMore(ctx)
-      await press(menuItem(ctx.page, /Tag/))
+      await paneAction(ctx.page, 'tag', 'Tag…', SELECTED)
       await ctx.settle()
     },
   },
@@ -396,12 +411,12 @@ const scenarios = [
     run: async (ctx) => {
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
-      // A phone's bar has the way out of the selection where the way back is.
+      // A phone's bar has the way out of the selection where the way back is;
+      // a desktop's is the pane's own.
       await press(
-        ctx.page.getByRole(
-          'button',
-          desktop() ? { name: 'Clear', exact: true } : { name: /^Back to/ },
-        ),
+        desktop()
+          ? pane(ctx.page, SELECTED).getByRole('button', { name: 'Clear the selection' })
+          : ctx.page.getByRole('button', { name: /^Back to/ }),
       )
       await ctx.settle()
     },
@@ -413,9 +428,23 @@ const scenarios = [
       await openPath('Documents', 'Taxes')(ctx)
       await pickFile('2025-return')(ctx)
       if (!desktop()) {
-        await barAction(ctx.page, 'details', 'Details')
+        await paneAction(ctx.page, 'details', 'Details', SELECTED)
         await ctx.settle(600)
       }
+    },
+  },
+  // The file's own pane, in the rail on a desktop and at the foot of the page
+  // on a phone; its ⋯ is open.
+  {
+    name: 'inspector-more',
+    run: async (ctx) => {
+      await openPath('Documents', 'Taxes')(ctx)
+      await pickFile('2025-return')(ctx)
+      if (!desktop()) {
+        await paneAction(ctx.page, 'details', 'Details', SELECTED)
+        await ctx.settle(600)
+      }
+      await paneMore(ctx, THIS_FILE)
     },
   },
   {
@@ -424,7 +453,7 @@ const scenarios = [
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
       if (!desktop()) {
-        await barAction(ctx.page, 'details', 'Details')
+        await paneAction(ctx.page, 'details', 'Details', SELECTED)
         await ctx.settle(600)
       }
     },
@@ -435,7 +464,7 @@ const scenarios = [
       await openPath(...YOSEMITE)(ctx)
       await pickFile(FIRST())(ctx)
       if (!desktop()) {
-        await barAction(ctx.page, 'details', 'Details')
+        await paneAction(ctx.page, 'details', 'Details', SELECTED)
         await ctx.settle(600)
       }
       await ctx.page.evaluate(() => {
@@ -450,7 +479,7 @@ const scenarios = [
       if (desktop()) return
       await openPath('Documents', 'Taxes')(ctx)
       await pickFile('2025-return')(ctx)
-      await barAction(ctx.page, 'details', 'Details')
+      await paneAction(ctx.page, 'details', 'Details', SELECTED)
       await ctx.settle(600)
       await back(ctx.page)
       await ctx.settle()
@@ -607,11 +636,12 @@ const scenarios = [
   {
     name: 'photos-selection-more',
     run: async (ctx) => {
-      if (desktop()) return
       await goTo('Photos')(ctx)
-      await press(ctx.page.locator('[data-tile]').nth(1).getByRole('button', { name: 'Select' }))
+      const tile = ctx.page.locator('[data-tile]').nth(1)
+      if (desktop()) await tile.locator('.hit').click()
+      else await press(tile.getByRole('button', { name: 'Select' }))
       await ctx.settle()
-      await openMore(ctx)
+      await paneMore(ctx, SELECTED)
     },
   },
   {
@@ -626,7 +656,7 @@ const scenarios = [
     run: async (ctx) => {
       await goTo('Photos')(ctx)
       await openPhoto(2)(ctx)
-      await press(ctx.page.getByRole('button', { name: 'Next' }))
+      await press(ctx.page.getByRole('button', { name: 'Next', exact: true }))
       await ctx.settle(600)
     },
   },
@@ -676,7 +706,7 @@ const scenarios = [
       if (desktop()) {
         await tiles.nth(1).locator('.hit').click()
         await ctx.settle()
-        await press(selectionBar(ctx.page).getByRole('button', { name: 'Album', exact: true }))
+        await paneAction(ctx.page, 'album', 'Add to album', SELECTED)
         await ctx.settle()
         // On a desktop the toolbar's Album button is a menu with "New album…"
         // in it, and the picker is the timeline's.
@@ -752,11 +782,10 @@ const scenarios = [
   {
     name: 'album-more',
     run: async (ctx) => {
-      if (desktop()) return
       await goTo('Albums')(ctx)
       await press(ctx.page.getByRole('button', { name: /Kyoto/ }).first())
       await ctx.settle(600)
-      await openMore(ctx)
+      await paneMore(ctx, 'Actions for this album')
     },
   },
   {

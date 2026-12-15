@@ -1721,11 +1721,15 @@
     height: auto;
     flex: 1;
     padding: var(--sp-4) var(--sp-4) 0;
-    --settings-foot: var(--sp-4);
+    --settings-foot: calc(var(--sp-4) + var(--bar-clear));
+  }
+  :global([data-phone]) .tabs {
+    padding-bottom: var(--fab-clear);
   }
   /* A pinned Save with a message and two or three buttons beside it is wider
      than the screen: it wraps instead of running off the left edge. */
   :global([data-phone]) .pane .content > :global(.save) {
+    padding-bottom: var(--settings-foot);
     flex-wrap: wrap;
     row-gap: var(--sp-2);
   }

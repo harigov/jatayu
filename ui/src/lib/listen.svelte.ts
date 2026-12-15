@@ -20,7 +20,7 @@
 //
 // See `docs/plans/listen.md`.
 
-import { api, hasShell, isMock, isWeb, listenStart, mobileShell } from './api'
+import { api, hasShell, isMock, isWeb, listenStart } from './api'
 import { resumeSentence } from './listen-stream'
 import { app, errorMessage, isLocked, quietly } from './state.svelte'
 import { sleep } from './sleep.svelte'
@@ -57,6 +57,7 @@ function savedSpeed(): number {
 /** Whether two sources are the same thing to read. */
 function sameSource(a: ListenSource, b: ListenSource): boolean {
   if (a.type === 'mailThread') return b.type === 'mailThread' && a.threadId === b.threadId
+  if (a.type === 'mailMessage') return b.type === 'mailMessage' && a.messageId === b.messageId
   if (a.type === 'brief') return b.type === 'brief' && a.runId === b.runId
   return b.type === 'story' && a.storyId === b.storyId
 }
@@ -115,6 +116,8 @@ class Listening {
   constructor() {
     // Gone with the key: a session reads the vault aloud.
     app.onLock(() => this.#lock())
+    // On a phone, somebody being read to is there though nothing is touched.
+    app.keepAwakeWhile(() => this.active && this.state !== 'paused')
     // Before a lock or the window going: where an article is, written down.
     app.onFlush(() => this.#reportPlace())
     // The sleep timer pauses a reading as it pauses the player.
@@ -124,10 +127,10 @@ class Listening {
   /** How the media player reads aloud, on web access. */
   #streams: StreamedReading | null = null
 
-  /** This window can play aloud: the desktop app, on a vault of its own or on
-   *  a server, or a browser on web access, through its media player. */
+  /** This window can play aloud: the app -- a phone's too -- on a vault of its
+   *  own or on a server, or a browser on web access, through its media player. */
   get available(): boolean {
-    return isMock || (hasShell && !mobileShell) || isWeb
+    return isMock || hasShell || isWeb
   }
 
   /** A reading here is the media player's: it draws it, and this store only
@@ -191,7 +194,7 @@ class Listening {
   async start(source: ListenSource, title: string): Promise<void> {
     this.error = null
     if (!this.available) {
-      this.error = 'Listening needs the desktop app, on this computer.'
+      this.error = 'Listening needs the Jatayu app, or a browser on web access.'
       return
     }
     if (this.streamed) {

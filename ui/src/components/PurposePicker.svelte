@@ -272,13 +272,14 @@
     background: none;
   }
 
-  /* The goal rows hang off their area's colour rather than repeating the
-     dot, so a column of six goals does not read as six separate things. */
+  /* The goal rows carry a small, quiet dot in their area's colour, so a
+     column of six goals does not read as six separate things. */
   .rail {
     flex: none;
-    width: 2px;
-    height: 16px;
-    border-radius: 1px;
+    width: 6px;
+    height: 6px;
+    margin-inline: 1px;
+    border-radius: 50%;
     opacity: 0.5;
   }
 

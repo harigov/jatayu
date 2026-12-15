@@ -2,9 +2,10 @@
   // The bar over the Files list, and over Photos and Albums too: where this is
   // (the folder's path, with every step a way back), how it is sorted and laid
   // out, whether hidden files show, and the ways to add. When files are
-  // selected a second row gives way to what can be done to them -- a different
-  // set in the trash and under Missing, where what the files need is getting
-  // back, not tagging.
+  // selected the action pane gives what can be done to them -- a different set
+  // in the trash and under Missing, where what the files need is getting back,
+  // not tagging -- and, over pictures, what only a picture can be: left out of
+  // the timeline, stacked, an album's cover.
   //
   // There is no search here: the bar at the top of the window searches Files
   // (`apps.ts`), and a second field over the list would be two boxes for one
@@ -26,7 +27,6 @@
     crumbsOf,
     dropInto,
     filesUi,
-    menuUnder,
     newAlbumAsk,
     parseWords,
   } from '../lib/files-ui.svelte'
@@ -36,7 +36,9 @@
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { stackSize } from '../lib/photos'
+  import type { ActionPaneSpec } from '../lib/action-pane'
   import type { FileSort, FolderInfo } from '../lib/types'
+  import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
 
   /** The pane's own width, not the window's: the details rail narrows the
@@ -176,19 +178,6 @@
   /** The one file is a document the reader can open, and is there to open. */
   const readable = $derived(one !== undefined && isReadable(one))
 
-  function rateMenu(e: MouseEvent) {
-    const rated = one?.rating ?? 0
-    menuUnder(e.currentTarget as HTMLElement, [
-      ...[1, 2, 3, 4, 5].map((n): MenuItem => ({
-        label: n === 1 ? '1 star' : `${n} stars`,
-        checked: rated === n,
-        run: () => files.setRating(ids, n),
-      })),
-      SEP,
-      { label: 'No rating', run: () => files.setRating(ids, 0) },
-    ])
-  }
-
   function tag() {
     filesUi.askName({
       title: ids.length > 1 ? `Tag ${ids.length} files` : 'Tag this file',
@@ -198,76 +187,171 @@
     })
   }
 
-  async function albumMenu(e: MouseEvent) {
-    const button = e.currentTarget as HTMLElement
-    await filesUi.ensureAlbums()
-    menuUnder(
-      button,
-      tidyMenu([
-        ...files.albums.map((a): MenuItem => ({
-          label: a.album.name,
-          run: () => files.addToAlbum(a.album.id, ids),
-        })),
-        files.albums.length > 0 && SEP,
-        { label: 'New album…', run: () => filesUi.askName(newAlbumAsk(ids)) },
-      ]),
-    )
-  }
-
-  function moreMenu(e: MouseEvent) {
-    menuUnder(e.currentTarget as HTMLElement, moreItems())
-  }
-
-  // A phone's selection has no Album button: its menu holds the albums.
+  // The albums are wanted to build the Album menu, which is made at once.
   $effect(() => {
-    if (phone.on && ids.length > 0) void filesUi.ensureAlbums()
+    if (ids.length > 0) void filesUi.ensureAlbums()
   })
 
-  /** What only a picture can be: left out of the timeline, stacked, and in an
-   *  open album its cover or taken out of it. A phone has these here; a
-   *  desktop has them in `PhotosBar`. */
-  function pictureItems(): MenuItem[] {
-    const allHidden = chosen.length > 0 && chosen.every((f) => f.hidden)
-    const stacked = chosen.some((f) => f.stack || stackSize(f, files.page?.stackCounts) > 0)
-    const album =
-      view === 'albums' && files.album !== null
-        ? (files.albums.find((v) => v.album.id === files.album)?.album ?? null)
-        : null
+  /** The album open, when this is the Albums view with one open. */
+  const album = $derived(
+    view === 'albums' && files.album !== null
+      ? (files.albums.find((v) => v.album.id === files.album)?.album ?? null)
+      : null,
+  )
+  const allHidden = $derived(chosen.length > 0 && chosen.every((f) => f.hidden))
+  const stacked = $derived(chosen.some((f) => f.stack || stackSize(f, files.page?.stackCounts) > 0))
+
+  /** What the action pane offers for what is selected, the most wanted first.
+   *  What only a picture can be comes after the rest, in Photos and Albums. */
+  const paneSpec = $derived.by((): ActionPaneSpec => {
+    // A phone's way back is in its top bar.
+    const back = phone.on ? undefined : { label: 'Clear the selection', run: clearAll }
+    if (view === 'trash') {
+      return {
+        selected: ids.length,
+        back,
+        actions: [
+          {
+            id: 'restore',
+            label: 'Restore',
+            icon: 'refresh',
+            run: () => void files.restore(ids),
+          },
+          {
+            id: 'delete-forever',
+            label: 'Delete forever…',
+            icon: 'trash',
+            danger: true,
+            run: () => files.deleteForever(ids),
+          },
+        ],
+      }
+    }
+    if (view === 'missing') {
+      return {
+        selected: ids.length,
+        back,
+        actions: [
+          ids.length === 1 && {
+            id: 'restore-backup',
+            label: 'Restore from backup',
+            icon: 'archive',
+            run: () => void files.restoreFromBackup(ids[0]!),
+          },
+          {
+            id: 'forget',
+            label: 'Forget…',
+            icon: 'trash',
+            danger: true,
+            run: () => files.forgetMissing(ids),
+          },
+        ],
+      }
+    }
+    const pictures = view === 'photos' || view === 'albums'
+    return {
+      selected: ids.length,
+      back,
+      main: one && {
+        id: 'open',
+        label: 'Open',
+        icon: 'link',
+        run: () => files.open(one.id),
+      },
+      actions: [
+        {
+          id: 'favourite',
+          label: allFavourite ? 'Unfavourite' : 'Favourite',
+          icon: 'star',
+          on: allFavourite,
+          run: () => void files.update(ids, { favourite: !allFavourite }),
+        },
+        // A phone shows a file's details as a page of their own.
+        phone.on &&
+          ids.length === 1 && {
+            id: 'details',
+            label: 'Details',
+            icon: 'info',
+            run: showDetails,
+          },
+        {
+          id: 'delete',
+          label: 'Trash',
+          icon: 'trash',
+          danger: true,
+          run: () => void files.trash(ids),
+        },
+        {
+          id: 'move',
+          label: 'Move',
+          icon: 'folder',
+          run: () => filesUi.pickFolder([...ids]),
+        },
+        {
+          id: 'album',
+          label: 'Add to album',
+          icon: 'image',
+          menu: () =>
+            tidyMenu([
+              ...files.albums.map((a): MenuItem => ({
+                label: a.album.name,
+                run: () => files.addToAlbum(a.album.id, ids),
+              })),
+              files.albums.length > 0 && SEP,
+              { label: 'New album…', run: () => filesUi.askName(newAlbumAsk(ids)) },
+            ]),
+        },
+        { id: 'tag', label: 'Tag…', icon: 'tag', run: tag },
+        !mobileShell && {
+          id: 'export',
+          label: 'Export…',
+          icon: 'download',
+          run: () => void files.exportFiles(ids),
+        },
+        pictures && {
+          id: 'hide',
+          label: allHidden ? 'Show in the timeline again' : 'Leave out of the timeline',
+          icon: 'hidden',
+          on: allHidden || undefined,
+          run: () => void files.update(ids, { hidden: !allHidden }),
+        },
+        pictures &&
+          ids.length > 1 && {
+            id: 'stack',
+            label: 'Stack under the first',
+            icon: 'layers',
+            run: () => void files.stack(ids[0]!, ids.slice(1)),
+          },
+        pictures &&
+          stacked && {
+            id: 'unstack',
+            label: 'Unstack',
+            icon: 'layers',
+            run: () => void files.unstack(ids),
+          },
+        album && {
+          id: 'cover',
+          label: 'Set as the album’s cover',
+          icon: 'pin',
+          disabled: ids.length !== 1,
+          run: () => void files.setAlbumCover(album, ids[0]!),
+        },
+        album && {
+          id: 'remove-from-album',
+          label: 'Remove from this album',
+          icon: 'minus',
+          run: () => void files.removeFromAlbum(album.id, ids),
+        },
+      ],
+      more: moreItems,
+    }
+  })
+
+  /** The rows only ever in the ⋯: the rest of what one file can be opened
+   *  with, how it is kept, and its rating. */
+  function moreItems(): MenuItem[] {
     return tidyMenu([
       {
-        label: allHidden ? 'Show in the timeline again' : 'Leave out of the timeline',
-        icon: 'hidden',
-        run: () => void files.update(ids, { hidden: !allHidden }),
-      },
-      ids.length > 1 && {
-        label: 'Stack under the first',
-        icon: 'layers',
-        run: () => void files.stack(ids[0]!, ids.slice(1)),
-      },
-      stacked && { label: 'Unstack', icon: 'layers', run: () => void files.unstack(ids) },
-      album && {
-        label: 'Set as the album’s cover',
-        icon: 'pin',
-        disabled: ids.length !== 1,
-        run: () => void files.setAlbumCover(album, ids[0]!),
-      },
-      album && {
-        label: 'Remove from this album',
-        icon: 'minus',
-        run: () => void files.removeFromAlbum(album.id, ids),
-      },
-      SEP,
-    ])
-  }
-
-  function moreItems(): MenuItem[] {
-    // A phone's bar has room for the few that are asked for most; the rest
-    // are here. A narrow desktop pane folds Rate, Tag and Export in too, but
-    // keeps its Album button.
-    const folded = phone.on || tight
-    return tidyMenu([
-      ...(phone.on && (view === 'photos' || view === 'albums') ? pictureItems() : []),
-      folded && {
         label: 'Rate',
         icon: 'star',
         items: [
@@ -280,27 +364,7 @@
           { label: 'No rating', run: () => files.setRating(ids, 0) },
         ],
       },
-      folded && { label: 'Tag…', icon: 'tag', run: tag },
-      phone.on && {
-        label: 'Add to album',
-        icon: 'image',
-        items: tidyMenu([
-          ...files.albums.map((a): MenuItem => ({
-            label: a.album.name,
-            run: () => files.addToAlbum(a.album.id, ids),
-          })),
-          files.albums.length > 0 && SEP,
-          { label: 'New album…', run: () => filesUi.askName(newAlbumAsk(ids)) },
-        ]),
-      },
-      folded &&
-        !mobileShell && {
-          label: 'Export…',
-          icon: 'download',
-          run: () => void files.exportFiles(ids),
-        },
-      folded && SEP,
-      one && { label: 'Open', icon: 'eye', run: () => files.open(one.id) },
+      SEP,
       // A document is also read, in the reader with its contents beside it.
       // For a PDF or an EPUB "Open" goes there too, and this is the same.
       one && readable && { label: 'Read', icon: 'book', run: () => files.read(one.id) },
@@ -330,79 +394,17 @@
 
   // ── A phone's top bar ──────────────────────────────────────────────
   //
-  // The title row, with its way up, and the bar of what a selection can be
-  // given were two bands over the list. On a phone they are the top bar's:
-  // the folder and what is in it, Add, and the sort and layout; and once
-  // something is selected, the selection's own count and buttons.
+  // The title row, with its way up, was a band over the list. On a phone it
+  // is the top bar's: the folder and what is in it, Add, and the sort and
+  // layout; and once something is selected, the way back and the count.
 
   inTopBar(() => {
+    // What can be done with them is the action pane's.
     if (ids.length > 0) {
       return {
         title: `${ids.length} selected`,
         detail: bytes > 0 ? formatSize(bytes) : undefined,
         back: { label: title, run: clearAll },
-        actions:
-          view === 'trash'
-            ? [
-                {
-                  id: 'restore',
-                  label: 'Restore',
-                  icon: 'refresh',
-                  run: () => void files.restore(ids),
-                },
-                {
-                  id: 'delete-forever',
-                  label: 'Delete forever…',
-                  icon: 'trash',
-                  danger: true,
-                  run: () => files.deleteForever(ids),
-                },
-              ]
-            : view === 'missing'
-              ? [
-                  ids.length === 1 && {
-                    id: 'restore-backup',
-                    label: 'Restore from backup',
-                    icon: 'archive',
-                    run: () => void files.restoreFromBackup(ids[0]!),
-                  },
-                  {
-                    id: 'forget',
-                    label: 'Forget…',
-                    icon: 'trash',
-                    danger: true,
-                    run: () => files.forgetMissing(ids),
-                  },
-                ]
-              : [
-                  {
-                    id: 'favourite',
-                    label: allFavourite ? 'Unfavourite' : 'Favourite',
-                    icon: 'star',
-                    on: allFavourite,
-                    run: () => void files.update(ids, { favourite: !allFavourite }),
-                  },
-                  {
-                    id: 'move',
-                    label: 'Move',
-                    icon: 'folder',
-                    run: () => filesUi.pickFolder([...ids]),
-                  },
-                  ids.length === 1 && {
-                    id: 'details',
-                    label: 'Details',
-                    icon: 'info',
-                    run: showDetails,
-                  },
-                  {
-                    id: 'trash',
-                    label: 'Trash',
-                    icon: 'trash',
-                    danger: true,
-                    run: () => void files.trash(ids),
-                  },
-                ],
-        more: view === 'trash' || view === 'missing' ? undefined : moreItems,
       }
     }
     // An open album heads itself, in `AlbumsView`.
@@ -680,86 +682,10 @@
   </div>
 </header>
 
-{#if ids.length > 0}
-  <div class="selbar desktop-only" role="toolbar" aria-label="Selected files">
-    <span class="count">
-      {plural(ids.length, 'file')} selected{bytes > 0 ? ` · ${formatSize(bytes)}` : ''}
-    </span>
-    <button class="clear" onclick={clearAll}>Clear</button>
-    <span class="grow"></span>
-
-    {#if view === 'trash'}
-      <button class="btn btn-sm" onclick={() => void files.restore(ids)}>
-        <Icon name="refresh" size={14} /> Restore
-      </button>
-      <button class="btn btn-sm btn-ghost-danger" onclick={() => files.deleteForever(ids)}>
-        <Icon name="trash" size={14} /> Delete forever…
-      </button>
-    {:else if view === 'missing'}
-      {#if ids.length === 1}
-        <button class="btn btn-sm" onclick={() => void files.restoreFromBackup(ids[0]!)}>
-          <Icon name="archive" size={14} /> Restore from backup
-        </button>
-      {/if}
-      <button class="btn btn-sm btn-ghost-danger" onclick={() => files.forgetMissing(ids)}>
-        <Icon name="trash" size={14} /> Forget…
-      </button>
-    {:else}
-      <button
-        class="btn btn-sm"
-        class:icon={tight}
-        aria-pressed={allFavourite}
-        aria-label={allFavourite ? 'Unfavourite' : 'Favourite'}
-        title={allFavourite ? 'Unfavourite' : 'Favourite'}
-        onclick={() => void files.update(ids, { favourite: !allFavourite })}
-      >
-        <Icon name="star" size={14} filled={allFavourite} />
-        {#if !tight}{allFavourite ? 'Unfavourite' : 'Favourite'}{/if}
-      </button>
-      {#if !tight}
-        <button class="btn btn-sm" onclick={rateMenu}><Icon name="star" size={14} /> Rate</button>
-        <button class="btn btn-sm" onclick={tag}><Icon name="tag" size={14} /> Tag</button>
-      {/if}
-      <button
-        class="btn btn-sm"
-        class:icon={tight}
-        aria-label="Album"
-        title="Add to album"
-        onclick={(e) => void albumMenu(e)}
-      >
-        <Icon name="book" size={14} />
-        {#if !tight}Album{/if}
-      </button>
-      <button
-        class="btn btn-sm"
-        class:icon={tight}
-        aria-label="Move"
-        title="Move"
-        onclick={() => filesUi.pickFolder([...ids])}
-      >
-        <Icon name="folder" size={14} />
-        {#if !tight}Move{/if}
-      </button>
-      {#if !mobileShell && !tight}
-        <button class="btn btn-sm" onclick={() => void files.exportFiles(ids)}>
-          <Icon name="download" size={14} /> Export
-        </button>
-      {/if}
-      <button class="btn btn-sm icon" aria-label="More" title="More" onclick={moreMenu}>
-        <Icon name="more" size={14} />
-      </button>
-      <button
-        class="btn btn-sm btn-ghost-danger"
-        class:icon={tight}
-        aria-label="Trash"
-        title="Trash"
-        onclick={() => void files.trash(ids)}
-      >
-        <Icon name="trash" size={14} />
-        {#if !tight}Trash{/if}
-      </button>
-    {/if}
-  </div>
+<!-- On a phone the details page has its own pane (`FileInspector`), and two
+     would be stacked in one place. -->
+{#if ids.length > 0 && !(phone.on && details.isOpen('files'))}
+  <ActionPane spec={paneSpec} label="Actions for the selected files" />
 {/if}
 
 {#if filesUi.name}
@@ -973,38 +899,6 @@
   .layout button.on {
     background: var(--bg-raised);
     color: var(--accent);
-  }
-
-  .selbar {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    flex: none;
-    margin: 0 var(--sp-4) var(--sp-2) var(--sp-6);
-    padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3);
-    border-radius: var(--radius-lg);
-    background: var(--bg-selected);
-  }
-  .count {
-    white-space: nowrap;
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-  }
-  .selbar :global(.btn.icon) {
-    padding-inline: var(--sp-2);
-  }
-  .clear {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
-  }
-  .clear:hover {
-    color: var(--fg);
-    text-decoration: underline;
-  }
-  .grow {
-    flex: 1;
   }
 
   /* The sheets. */

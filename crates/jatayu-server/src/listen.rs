@@ -26,7 +26,8 @@
 //! it reads from the top whatever it is sent.
 //!
 //! What may be read is the scope of what it reads: a mail thread needs the
-//! mail scope, a story the news scope, a brief the agent scope.
+//! mail scope (one message as much as a thread), a story the news scope, a
+//! brief the agent scope.
 
 use crate::frames::{Frame, LOST, parse_play, play_frame, text};
 use jatayu_core::speech::DeviceSpeech;
@@ -108,7 +109,7 @@ pub enum ServerMessage {
 /// The scope reading `source` needs: its own.
 pub(crate) fn scope_for(source: &ListenSource) -> Scope {
     match source {
-        ListenSource::MailThread { .. } => Scope::Mail,
+        ListenSource::MailThread { .. } | ListenSource::MailMessage { .. } => Scope::Mail,
         ListenSource::Story { .. } => Scope::News,
         ListenSource::Brief { .. } => Scope::Agent,
     }
@@ -306,7 +307,7 @@ pub fn link_over(mut frames: UnboundedReceiver<Frame>, out: UnboundedSender<Fram
 mod tests {
     use super::*;
     use jatayu_core::StoryId;
-    use jatayu_core::id::ThreadId;
+    use jatayu_core::id::{MailMessageId, ThreadId};
     use jatayu_service::speech::listen::ListenState;
 
     struct Wired {
@@ -334,6 +335,8 @@ mod tests {
         let story = ListenSource::Story { story_id: StoryId::new() };
         assert_eq!(scope_for(&thread), Scope::Mail);
         assert_eq!(scope_for(&story), Scope::News);
+        let message = ListenSource::MailMessage { message_id: MailMessageId::new() };
+        assert_eq!(scope_for(&message), Scope::Mail);
     }
 
     #[test]
@@ -364,6 +367,21 @@ mod tests {
             }
             other => panic!("expected an open, got {other:?}"),
         }
+
+        let message = MailMessageId::new();
+        let one = format!(
+            r#"{{"type":"open","source":{{"type":"mailMessage","messageId":"{message}"}}}}"#
+        );
+        assert!(matches!(
+            serde_json::from_str::<ClientMessage>(&one),
+            Ok(ClientMessage::Open { source: ListenSource::MailMessage { message_id }, .. }) if message_id == message
+        ));
+        let json =
+            serde_json::to_string(&ListenSource::MailMessage { message_id: message }).unwrap();
+        assert!(
+            json.contains(r#""type":"mailMessage""#) && json.contains(r#""messageId""#),
+            "{json}"
+        );
 
         let thread = ThreadId::new();
         let bare =

@@ -27,6 +27,7 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "dragDropEnabled": false,
+        "disableInputAccessoryView": true,
         "theme": null
       }
     ],

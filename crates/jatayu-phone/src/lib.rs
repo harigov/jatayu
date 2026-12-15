@@ -28,6 +28,10 @@
 //! - `speech`: **speech** (Android only). The phone's own recogniser and
 //!   voices, so that what is said and heard stays on the phone. iPhones do
 //!   the same through the `jatayu-apple-speech` crate, not this one.
+//! - `audio`: **sound with the phone locked** (Android). A foreground service
+//!   that keeps the microphone and the speaker while a conversation, a
+//!   reading or a dictation goes on. An iPhone does it with a background
+//!   mode and its audio session, which need nothing from here.
 //! - `lock`: **the app lock.** Asking who is holding the phone, with the
 //!   system's own prompt, and noting how long the app was out of sight.
 //!
@@ -41,6 +45,7 @@
 //! clippy --workspace` reaches it) but [`init`] registers nothing and every
 //! call answers [`Error::Unsupported`].
 
+mod audio;
 mod badge;
 mod guard;
 mod health;

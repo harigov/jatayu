@@ -164,121 +164,118 @@
   }
 </script>
 
-<div class="conditions scroll">
-  <div class="page">
-    {#if open}
-      {#if !phone.on}
-        <div class="back-row">
-          <button class="back" onclick={() => health.openCondition(null)}>
-            <span class="flip"><Icon name="chevron" size={13} /></span>
-            All conditions
-          </button>
-        </div>
-      {/if}
-      <HealthConditionDashboard />
-    {:else if adding === 'template'}
-      <HealthTemplatePicker onclose={() => (adding = null)} ondone={() => (adding = null)} />
-    {:else if adding === 'blank'}
-      <form
-        class="blank card page-card"
-        onsubmit={(e) => {
-          e.preventDefault()
-          void saveBlank()
-        }}
-      >
-        <h2 class="eyebrow">A condition of your own</h2>
-        <div class="grid">
-          <div class="span2">
-            <label class="field-label" for="cond-name">Name</label>
-            <input
-              id="cond-name"
-              class="field"
-              bind:value={name}
-              placeholder="High blood pressure, asthma, migraine…"
-              autocomplete="off"
-            />
+{#if open}
+  <!-- Its own page, under its own action pane. -->
+  <HealthConditionDashboard />
+{:else}
+  <div class="conditions scroll">
+    <div class="page">
+      {#if adding === 'template'}
+        <HealthTemplatePicker onclose={() => (adding = null)} ondone={() => (adding = null)} />
+      {:else if adding === 'blank'}
+        <form
+          class="blank card page-card"
+          onsubmit={(e) => {
+            e.preventDefault()
+            void saveBlank()
+          }}
+        >
+          <h2 class="eyebrow">A condition of your own</h2>
+          <div class="grid">
+            <div class="span2">
+              <label class="field-label" for="cond-name">Name</label>
+              <input
+                id="cond-name"
+                class="field"
+                bind:value={name}
+                placeholder="High blood pressure, asthma, migraine…"
+                autocomplete="off"
+              />
+            </div>
+            <div>
+              <label class="field-label" for="cond-status">Status</label>
+              <select id="cond-status" class="field" bind:value={status}>
+                {#each STATUSES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cond-diagnosed">Diagnosed (optional)</label>
+              <input
+                id="cond-diagnosed"
+                class="field"
+                type="date"
+                max={todayIso()}
+                bind:value={diagnosed}
+              />
+            </div>
+            <div class="span2">
+              <label class="field-label" for="cond-notes">Notes (optional)</label>
+              <textarea id="cond-notes" class="field" rows="3" bind:value={notes}></textarea>
+            </div>
           </div>
-          <div>
-            <label class="field-label" for="cond-status">Status</label>
-            <select id="cond-status" class="field" bind:value={status}>
-              {#each STATUSES as s (s.value)}<option value={s.value}>{s.label}</option>{/each}
-            </select>
-          </div>
-          <div>
-            <label class="field-label" for="cond-diagnosed">Diagnosed (optional)</label>
-            <input
-              id="cond-diagnosed"
-              class="field"
-              type="date"
-              max={todayIso()}
-              bind:value={diagnosed}
-            />
-          </div>
-          <div class="span2">
-            <label class="field-label" for="cond-notes">Notes (optional)</label>
-            <textarea id="cond-notes" class="field" rows="3" bind:value={notes}></textarea>
-          </div>
-        </div>
-        <p class="hint small">
-          You can add targets, tests and medicines to it afterwards, and link medications to it from
-          their own page.
-        </p>
-        {#if formError && !phone.on}<p class="error" role="alert">{formError}</p>{/if}
-        {#if !phone.on}
-          <div class="row">
-            <span class="grow"></span>
-            <button type="button" class="btn" onclick={() => (adding = null)}>Cancel</button>
-            <button type="submit" class="btn btn-primary" disabled={saving}>Add condition</button>
-          </div>
-        {/if}
-      </form>
-    {:else}
-      <div class="bar">
-        <p class="hint grow">
-          What you are looking after, with its readings, tests and medicines in one place.
-        </p>
-        {#if !phone.on}
-          <button class="btn btn-primary" onclick={() => (adding = 'template')}>
-            <Icon name="plus" size={14} /> Add a condition
-          </button>
-          <button class="btn btn-outline" onclick={startBlank}>A blank one</button>
-        {/if}
-      </div>
-
-      {#if list.length === 0}
-        <EmptyState lead="No conditions yet.">
-          {#snippet note()}
-            Add one from a template to start with a sensible plan — for type 1 or type 2 diabetes,
-            or an underactive thyroid — or write your own. Nothing is added until you have reviewed
-            it.
-          {/snippet}
-        </EmptyState>
+          <p class="hint small">
+            You can add targets, tests and medicines to it afterwards, and link medications to it
+            from their own page.
+          </p>
+          {#if formError && !phone.on}<p class="error" role="alert">{formError}</p>{/if}
+          {#if !phone.on}
+            <div class="row">
+              <span class="grow"></span>
+              <button type="button" class="btn" onclick={() => (adding = null)}>Cancel</button>
+              <button type="submit" class="btn btn-primary" disabled={saving}>Add condition</button>
+            </div>
+          {/if}
+        </form>
       {:else}
-        <ul class="list">
-          {#each list as c (c.id)}
-            <li>
-              <button class="list-row row-main" onclick={() => health.openCondition(c.id)}>
-                <span class="top">
-                  <span class="name">{c.name}</span>
-                  {#if c.status !== 'active'}<span class="tag">{statusName(c.status)}</span>{/if}
-                </span>
-                <span class="sub">
-                  {[
-                    templateName(c),
-                    since(c),
-                    medCount(c) > 0 ? `${medCount(c)} medicine${medCount(c) === 1 ? '' : 's'}` : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'No plan yet'}
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
+        <div class="bar">
+          <p class="hint grow">
+            What you are looking after, with its readings, tests and medicines in one place.
+          </p>
+          {#if !phone.on}
+            <button class="btn btn-primary" onclick={() => (adding = 'template')}>
+              <Icon name="plus" size={14} /> Add a condition
+            </button>
+            <button class="btn btn-outline" onclick={startBlank}>A blank one</button>
+          {/if}
+        </div>
+
+        {#if list.length === 0}
+          <EmptyState lead="No conditions yet.">
+            {#snippet note()}
+              Add one from a template to start with a sensible plan — for type 1 or type 2 diabetes,
+              or an underactive thyroid — or write your own. Nothing is added until you have
+              reviewed it.
+            {/snippet}
+          </EmptyState>
+        {:else}
+          <ul class="list">
+            {#each list as c (c.id)}
+              <li>
+                <button class="list-row row-main" onclick={() => health.openCondition(c.id)}>
+                  <span class="top">
+                    <span class="name">{c.name}</span>
+                    {#if c.status !== 'active'}<span class="tag">{statusName(c.status)}</span>{/if}
+                  </span>
+                  <span class="sub">
+                    {[
+                      templateName(c),
+                      since(c),
+                      medCount(c) > 0
+                        ? `${medCount(c)} medicine${medCount(c) === 1 ? '' : 's'}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'No plan yet'}
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .conditions {
@@ -305,30 +302,6 @@
   }
   .bar .hint {
     margin: 0;
-  }
-
-  .back-row {
-    display: flex;
-  }
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    height: 28px;
-    padding: 0 var(--sp-3) 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-muted);
-  }
-  .back:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .flip {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
   }
 
   .list {
