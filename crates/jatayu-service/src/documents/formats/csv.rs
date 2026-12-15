@@ -6,6 +6,12 @@
 //! quotes; quoting is RFC 4180's (a doubled quote is a quote, a quoted cell
 //! may hold line breaks, which become spaces).
 
+mod load;
+mod write;
+
+pub use load::load;
+pub use write::write;
+
 use jatayu_core::documents::{DocFormat, DocMeta, DocText};
 
 use super::xlsx::MAX_COLS;

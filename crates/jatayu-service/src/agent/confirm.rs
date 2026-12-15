@@ -367,6 +367,11 @@ pub(super) struct ConfirmGate {
     /// For naming what a destructive call is about to act on. Every such tool
     /// takes an id and nothing else, so the name has to be read.
     pub(super) vault: Arc<Vault>,
+    /// The documents, for a call that writes over a file: whether that file
+    /// was made here decides whether the call loses anything, and so whether
+    /// it is asked about (`making`'s `destructive_when`). `None` where the
+    /// documents could not be opened, which the tools read as "ask".
+    pub(super) documents: Option<Arc<crate::documents::ToolDocuments>>,
     /// This person's browsers, which a browser tool's gate asks about the
     /// page and records its approval in.
     pub(super) browser: Arc<crate::browser::BrowserState>,

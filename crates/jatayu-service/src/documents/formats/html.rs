@@ -18,6 +18,8 @@
 //! has its number. The placeholders are control characters, which the text
 //! of a page can never carry: [`Run::text`] drops every one it is given.
 
+pub mod make;
+
 use std::collections::HashMap;
 
 use dom_query::{Document, Node};

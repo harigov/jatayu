@@ -141,7 +141,7 @@ pub(crate) fn describe_exit(code: Option<i32>, signal: Option<i32>) -> String {
 pub(crate) fn hard_limit(req: &Req, limits: &Limits) -> Duration {
     match req {
         Req::DecideChoose { .. } => limits.decide_hard,
-        Req::Parse { .. } | Req::ParseResource { .. } => limits.parse_hard,
+        _ if req.reads_a_document() => limits.parse_hard,
         _ => limits.long_hard,
     }
 }

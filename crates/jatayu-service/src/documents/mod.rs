@@ -47,7 +47,8 @@
 //! document can still be read.
 
 pub mod cache;
-pub mod parse;
+pub mod formats;
+pub mod making;
 pub mod task;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -472,7 +473,7 @@ impl DocumentsState {
             Some(bytes) => bytes,
             None => read_bytes(vault, file)?,
         };
-        let text = parse::parse(format, &bytes)
+        let text = formats::parse(format, &bytes)
             .map_err(|e| LoadError::Unparsable(format!("{} could not be read: {e}", file.name)))?;
         if let Err(e) = self.cache.put(name, &text) {
             // Read and shown all the same: it is only parsed again next time.
@@ -537,7 +538,7 @@ impl DocumentsState {
         let format = text.format;
         view_of(file, &text, chapter, |path| {
             let bytes = whole.get_or_insert_with(|| read_bytes(vault, file).ok());
-            parse::read_resource(format, bytes.as_deref()?, path)
+            formats::read_resource(format, bytes.as_deref()?, path)
         })
     }
 
@@ -687,16 +688,16 @@ impl DocumentsState {
 }
 
 /// The file's bytes, whole: a plain file from the folder, a sealed one
-/// decrypted. Refused past [`parse::MAX_DOCUMENT_BYTES`], before any of it is
+/// decrypted. Refused past [`formats::MAX_DOCUMENT_BYTES`], before any of it is
 /// read.
-fn read_bytes(vault: &Vault, file: &FileEntry) -> Result<Vec<u8>, LoadError> {
+pub(crate) fn read_bytes(vault: &Vault, file: &FileEntry) -> Result<Vec<u8>, LoadError> {
     let len = vault.file_len(file.id).map_err(LoadError::Unreadable)?;
-    if len > parse::MAX_DOCUMENT_BYTES {
+    if len > formats::MAX_DOCUMENT_BYTES {
         return Err(LoadError::Unparsable(format!(
             "{} is {} MB, which is more than the {} MB a document is read up to",
             file.name,
             len / (1024 * 1024),
-            parse::MAX_DOCUMENT_BYTES / (1024 * 1024)
+            formats::MAX_DOCUMENT_BYTES / (1024 * 1024)
         )));
     }
     vault.read_file_range(file.id, 0, len).map_err(LoadError::Unreadable)
@@ -717,7 +718,7 @@ fn view_of(
     file: &FileEntry,
     text: &DocText,
     chapter: u32,
-    mut picture: impl FnMut(&str) -> Option<parse::Resource>,
+    mut picture: impl FnMut(&str) -> Option<formats::Resource>,
 ) -> CoreResult<DocChapterView> {
     if text.format == DocFormat::Pdf {
         return Err(Error::Invalid(format!(
@@ -864,6 +865,51 @@ impl Documents for ToolDocuments {
             );
         }
         Ok(shelved)
+    }
+
+    /// Through [`making::write`], with every picture made ready first.
+    fn write(
+        &self,
+        source: &jatayu_core::authoring::Source,
+        pictures: &jatayu_core::authoring::Pictures,
+        format: DocFormat,
+    ) -> CoreResult<Vec<u8>> {
+        let ready = making::ready_pictures(pictures);
+        // A picture they named from their files that cannot go in is said,
+        // not left out quietly: the assistant would tell them it is there.
+        // One carried over from the file being replaced is among what that
+        // file loses, which its loader has already named.
+        let unusable: Vec<&str> = pictures
+            .keys()
+            .filter(|key| {
+                key.starts_with(jatayu_core::authoring::FILES_PICTURE) && !ready.contains_key(*key)
+            })
+            .map(String::as_str)
+            .collect();
+        if !unusable.is_empty() {
+            return Err(Error::Invalid(format!(
+                "{} could not be read as a picture; a PNG, JPEG, GIF or WebP can go in a file",
+                unusable.join(", ")
+            )));
+        }
+        making::write(source, &ready, format).map_err(|e| Error::Invalid(e.0))
+    }
+
+    fn load(&self, file: &FileEntry) -> CoreResult<jatayu_core::authoring::Loaded> {
+        let (format, bytes) = making::file_bytes(&self.vault, file).map_err(Error::Invalid)?;
+        making::load(format, &bytes).map_err(|e| Error::Invalid(e.0))
+    }
+
+    fn made_here(&self, file: &FileEntry) -> bool {
+        // Asked by the confirmation gate as well as by the tools, and the
+        // gate asks on the thread that runs the turn: a file too large to
+        // read in a moment is taken as one that was not made here, so the
+        // person is asked, which is the safe way to be wrong.
+        if self.vault.file_len(file.id).is_ok_and(|len| len > making::MADE_HERE_READ_CAP) {
+            return false;
+        }
+        making::file_bytes(&self.vault, file)
+            .is_ok_and(|(format, bytes)| making::made_here(format, &bytes))
     }
 
     fn search(&self, query: &DocSearch) -> CoreResult<DocSearchPage> {
@@ -1109,7 +1155,7 @@ mod tests {
         let text = book();
         let view = view_of(&file, &text, 0, |path| {
             assert_eq!(path, "OEBPS/map.png");
-            Some(parse::Resource { mime: "image/png".into(), bytes: vec![1, 2, 3] })
+            Some(formats::Resource { mime: "image/png".into(), bytes: vec![1, 2, 3] })
         })
         .unwrap();
         assert_eq!((view.file, view.chapter, view.first_block), (file.id, 0, 0));
@@ -1130,7 +1176,7 @@ mod tests {
         let text = book();
         let picture = |mime: &str, len: usize| {
             let (mime, len) = (mime.to_string(), len);
-            move |_: &str| Some(parse::Resource { mime: mime.clone(), bytes: vec![0; len] })
+            move |_: &str| Some(formats::Resource { mime: mime.clone(), bytes: vec![0; len] })
         };
         let src = |view: DocChapterView| view.blocks[3].src.clone();
 

@@ -1,6 +1,6 @@
 //! Reading a document, in the parse worker.
 //!
-//! The same readers the crate always had ([`crate::documents::parse`]); what
+//! The same readers the crate always had ([`crate::documents::formats`]); what
 //! is new is where they run. The bytes arrive as the request's payload and
 //! the parsed document leaves as JSON in the reply's payload, so nothing of
 //! the vault is here and nothing the file does to the readers -- an
@@ -10,7 +10,7 @@
 //! says which file it was.
 
 use super::dispatch::{Answer, err, ok};
-use crate::documents::parse;
+use crate::documents::{formats, making};
 use crate::error::codes;
 use crate::infer::wire::{MAX_FRAME, Req};
 
@@ -24,8 +24,8 @@ const TOO_MUCH_TEXT: &str = "This document has more text in it than can be read.
 pub(super) fn handle(req: Req, payload: &[u8]) -> Answer {
     match req {
         Req::Parse { format } => {
-            let limit = parse::MAX_DOCUMENT_BYTES;
-            match parse::parse_within(format, payload, limit) {
+            let limit = formats::MAX_DOCUMENT_BYTES;
+            match formats::parse_within(format, payload, limit) {
                 // A reader's own answer to a file it cannot read is words for
                 // the person, and not a failure of the worker.
                 Err(e) => err(codes::INVALID, e.0),
@@ -37,12 +37,25 @@ pub(super) fn handle(req: Req, payload: &[u8]) -> Answer {
             }
         }
         Req::ParseResource { format, path } => {
-            match parse::read_resource_here(format, payload, &path) {
+            match formats::read_resource_here(format, payload, &path) {
                 Some(file) => {
                     Ok((serde_json::json!({ "found": true, "mime": file.mime }), file.bytes))
                 }
                 None => ok(serde_json::json!({ "found": false })),
             }
+        }
+        // A file to be changed, read here for the same reason as one to be
+        // read: it may be somebody else's, made to hurt a reader.
+        Req::Load { format } => match making::load_in_process(format, payload) {
+            Err(e) => err(codes::INVALID, e.0),
+            Ok(loaded) => match making::to_wire(&loaded) {
+                Some((header, parts)) if parts.len() <= MAX_ANSWER => Ok((header, parts)),
+                Some(_) => err(codes::INVALID, TOO_MUCH_TEXT),
+                None => err(codes::INVALID, "This document could not be read."),
+            },
+        },
+        Req::MadeHere { format } => {
+            ok(serde_json::json!({ "made_here": making::made_here_in_process(format, payload) }))
         }
         _ => err(codes::INVALID, "that is not a request for the parse worker"),
     }
@@ -59,7 +72,7 @@ mod tests {
         let (header, payload) = handle(Req::Parse { format: DocFormat::Markdown }, md).unwrap();
         assert_eq!(header, serde_json::json!({}));
         let doc: DocText = serde_json::from_slice(&payload).unwrap();
-        assert_eq!(doc, parse::parse_within(DocFormat::Markdown, md, 1 << 20).unwrap());
+        assert_eq!(doc, formats::parse_within(DocFormat::Markdown, md, 1 << 20).unwrap());
         assert!(!doc.blocks.is_empty());
     }
 
@@ -77,6 +90,18 @@ mod tests {
                 .unwrap();
         assert_eq!(header["found"], false);
         assert!(payload.is_empty());
+    }
+
+    #[test]
+    fn a_file_to_change_comes_back_whole_and_says_who_made_it() {
+        let md = b"# Title\n\nSome words.\n";
+        let (header, parts) = handle(Req::Load { format: DocFormat::Markdown }, md).unwrap();
+        let loaded = making::from_wire(&header, &parts).unwrap();
+        assert_eq!(loaded, making::load_in_process(DocFormat::Markdown, md).unwrap());
+        let (header, _) = handle(Req::MadeHere { format: DocFormat::Html }, b"<p>x</p>").unwrap();
+        assert_eq!(header["made_here"], false);
+        let refused = handle(Req::Load { format: DocFormat::Docx }, b"not a zip").unwrap_err();
+        assert_eq!(refused.code, codes::INVALID);
     }
 
     #[test]

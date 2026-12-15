@@ -1527,6 +1527,128 @@
       "title": "Drive goal"
     },
     {
+      "domain": "files",
+      "effect": "write",
+      "name": "edit_document",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "edits": {
+            "description": "Changes made one after another, each on the text the one before left.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "all": {
+                  "description": "Change every occurrence of `find`.",
+                  "type": "boolean"
+                },
+                "find": {
+                  "description": "Exact text to change, as read_for_editing shows it. It must occur once unless `all` is true.",
+                  "type": "string"
+                },
+                "replace": {
+                  "description": "What it becomes; empty to remove it.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "find",
+                "replace"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The id of the document, from find_files.",
+            "type": "string"
+          },
+          "title": {
+            "description": "A new title for the file's properties.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "edits"
+        ],
+        "type": "object"
+      },
+      "scope": "files",
+      "sensitivity": "ordinary",
+      "title": "Edit document"
+    },
+    {
+      "domain": "files",
+      "effect": "write",
+      "name": "edit_spreadsheet",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "append": {
+            "description": "Rows to add after the last one, each a list of cells.",
+            "items": {
+              "items": {
+                "description": "Text; a string starting with = is a formula; a number; true or false; null for empty; or {\"value\": .., \"format\": .., \"bold\": true}, {\"date\": \"2026-12-14\"} or {\"datetime\": \"2026-12-14T09:30\"}.",
+                "type": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "object",
+                  "null"
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "cells": {
+            "additionalProperties": {
+              "description": "Text; a string starting with = is a formula; a number; true or false; null for empty; or {\"value\": .., \"format\": .., \"bold\": true}, {\"date\": \"2026-12-14\"} or {\"datetime\": \"2026-12-14T09:30\"}.",
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "object",
+                "null"
+              ]
+            },
+            "description": "Cells to set, by address: {\"B5\": 1200, \"C5\": \"=SUM(B2:B4)\"}. A number, text or formula keeps the cell's format; null clears it.",
+            "type": "object"
+          },
+          "delete_rows": {
+            "description": "Rows to remove, as read_for_editing numbered them: 5, or a range \"7:9\". Formulas are not adjusted.",
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The id of the spreadsheet, from find_files.",
+            "type": "string"
+          },
+          "new_sheet": {
+            "description": "Add a sheet of this name and change that one. Its first row is its header when it is all text.",
+            "type": "string"
+          },
+          "sheet": {
+            "description": "The sheet to change, by name. Default the first.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "scope": "files",
+      "sensitivity": "ordinary",
+      "title": "Edit spreadsheet"
+    },
+    {
       "domain": "agent",
       "effect": "read",
       "name": "feedback_record",
@@ -3662,6 +3784,233 @@
       "title": "Log reading"
     },
     {
+      "domain": "files",
+      "effect": "write",
+      "name": "make_document",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "The folder of their files folder to put it in, like \"Projects/Garden\", made if it is not there. Leave out to put it with the other files you have written.",
+            "type": "string"
+          },
+          "html": {
+            "description": "Only for .html and .pdf: one whole page you design, with its own CSS in a <style>, pictures as src=\"files:<id>\". Scripts, frames, forms and anything fetched from the web are taken out.",
+            "type": "string"
+          },
+          "markdown": {
+            "description": "The document as Markdown: headings, lists, tables, bold, links, a picture as ![words](files:<id>), a line <!-- page break --> for a new page. Give this or `html`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name; its extension picks the format: docx, odt, pdf, html or md. With none, .docx is added. No folders in it. Not needed with `replace`.",
+            "type": "string"
+          },
+          "paper": {
+            "description": "The paper for pages. Default the person's: letter in the Americas that use it, else a4.",
+            "enum": [
+              "a4",
+              "letter"
+            ],
+            "type": "string"
+          },
+          "replace": {
+            "description": "The id of a file to write again, in its own format, in place (same id and folder); the earlier version goes to the trash.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The title kept in the file's properties.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "files",
+      "sensitivity": "ordinary",
+      "title": "Make document"
+    },
+    {
+      "domain": "files",
+      "effect": "write",
+      "name": "make_presentation",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "description": "The accent colour of titles, rules and bullets, like #2563EB.",
+            "type": "string"
+          },
+          "folder": {
+            "description": "The folder of their files folder to put it in, made if it is not there. Leave out to put it with the other files you have written.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name; its extension picks the format: pptx, odp or pdf. With none, .pptx is added. No folders in it. Not needed with `replace`.",
+            "type": "string"
+          },
+          "replace": {
+            "description": "The id of a deck to write again, in its own format, in place; the earlier version goes to the trash.",
+            "type": "string"
+          },
+          "slides": {
+            "description": "The slides, in order, at most 200.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "body": {
+                  "description": "Markdown: bullets (nest by indenting), short paragraphs, bold, italic, links, at most one small table. The left column of two_columns; the caption of picture.",
+                  "type": "string"
+                },
+                "keep": {
+                  "description": "With replace: keep slide n (from 1) of the deck being replaced exactly as it is; give nothing else for the slide.",
+                  "type": "integer"
+                },
+                "layout": {
+                  "description": "Default content.",
+                  "enum": [
+                    "title",
+                    "section",
+                    "content",
+                    "two_columns",
+                    "picture"
+                  ],
+                  "type": "string"
+                },
+                "notes": {
+                  "description": "Speaker notes, plain text.",
+                  "type": "string"
+                },
+                "picture": {
+                  "description": "A picture's key (files:<id> or picture:<n>): beside the body of a content slide, filling a picture slide.",
+                  "type": "string"
+                },
+                "right": {
+                  "description": "Markdown for the right column of a two_columns slide.",
+                  "type": "string"
+                },
+                "subtitle": {
+                  "description": "Under the title, on a title or section slide.",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The slide's title.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "theme": {
+            "description": "Light or dark slides. Default light.",
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "The deck's title, kept in the file's properties.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slides"
+        ],
+        "type": "object"
+      },
+      "scope": "files",
+      "sensitivity": "ordinary",
+      "title": "Make presentation"
+    },
+    {
+      "domain": "files",
+      "effect": "write",
+      "name": "make_spreadsheet",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "description": "The folder of their files folder to put it in, made if it is not there. Leave out to put it with the other files you have written.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The file's name; its extension picks the format: xlsx, ods or csv (one sheet only). With none, .xlsx is added. No folders in it. Not needed with `replace`.",
+            "type": "string"
+          },
+          "replace": {
+            "description": "The id of a spreadsheet to write again, in its own format, in place; the earlier version goes to the trash.",
+            "type": "string"
+          },
+          "sheets": {
+            "description": "The sheets, at most 50.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "columns": {
+                  "description": "Per column from A: its width in characters and the number format of its cells.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "format": {
+                        "description": "A format name or Excel code, as for a cell.",
+                        "type": "string"
+                      },
+                      "width": {
+                        "description": "Width in characters.",
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "header": {
+                  "description": "The first row is a header: bold and frozen. Default true.",
+                  "type": "boolean"
+                },
+                "keep": {
+                  "description": "With replace: the name of a sheet of the file being replaced to keep exactly as it is; give nothing else for the sheet.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "At most 31 characters, none of [ ] : * ? / \\, not repeated.",
+                  "type": "string"
+                },
+                "rows": {
+                  "description": "Rows of cells from A1.",
+                  "items": {
+                    "items": {
+                      "description": "Text; a string starting with = is a formula; a number; true or false; null for empty; or {\"value\": .., \"format\": .., \"bold\": true}, {\"date\": \"2026-12-14\"} or {\"datetime\": \"2026-12-14T09:30\"}.",
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "object",
+                        "null"
+                      ]
+                    },
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sheets"
+        ],
+        "type": "object"
+      },
+      "scope": "files",
+      "sensitivity": "ordinary",
+      "title": "Make spreadsheet"
+    },
+    {
       "domain": "agent",
       "effect": "write",
       "name": "mark_raised",
@@ -4251,6 +4600,39 @@
       "scope": "files",
       "sensitivity": "ordinary",
       "title": "Read file"
+    },
+    {
+      "domain": "files",
+      "effect": "read",
+      "name": "read_for_editing",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The file's id, from find_files or one they handed you.",
+            "type": "string"
+          },
+          "sheet": {
+            "description": "A spreadsheet: the sheet to read, by name. Default the first.",
+            "type": "string"
+          },
+          "start": {
+            "description": "A text document or a deck: the character to read from, as `next_start` gave it. Default 0.",
+            "type": "integer"
+          },
+          "start_row": {
+            "description": "A spreadsheet: the row to read from, as `next_row` gave it. Default 1.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "scope": "files",
+      "sensitivity": "ordinary",
+      "title": "Read for editing"
     },
     {
       "domain": "health",

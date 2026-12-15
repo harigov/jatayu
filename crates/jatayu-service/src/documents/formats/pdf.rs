@@ -13,6 +13,8 @@
 //! keys its entries by title: a book with a "Summary" at the end of every
 //! chapter would be left with one.
 
+pub mod make;
+
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 

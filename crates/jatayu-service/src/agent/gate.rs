@@ -1797,7 +1797,10 @@ impl ConfirmGate {
     pub(super) fn effect_of(&self, name: &str, arguments: &Value) -> Option<Effect> {
         let ctx = ToolContext::new(&self.vault, self.today, &self.tz)
             .with_unattended(self.unattended)
-            .with_withheld(&self.withheld);
+            .with_withheld(&self.withheld)
+            .with_documents(
+                self.documents.as_deref().map(|d| d as &dyn jatayu_core::documents::Documents),
+            );
         tools::effect_for(&ctx, name, arguments)
     }
 
@@ -1816,7 +1819,10 @@ impl ConfirmGate {
         // core's own tests.
         let ctx = ToolContext::new(&self.vault, self.today, &self.tz)
             .with_unattended(self.unattended)
-            .with_withheld(&self.withheld);
+            .with_withheld(&self.withheld)
+            .with_documents(
+                self.documents.as_deref().map(|d| d as &dyn jatayu_core::documents::Documents),
+            );
         tools::describe(&ctx, name, arguments).unwrap_or_default()
     }
 

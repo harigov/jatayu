@@ -10,6 +10,12 @@
 //! placeholder only (the slide's own thumbnail, number and date are not
 //! words).
 
+mod load;
+mod write;
+
+pub use load::load;
+pub use write::write;
+
 use jatayu_core::documents::{DocBlockKind, DocFormat, DocText};
 use roxmltree::Node;
 

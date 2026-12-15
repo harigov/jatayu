@@ -214,6 +214,21 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
         }
         FILE_INFO => return str_of("name").to_string(),
         DOCUMENT_OUTLINE => return str_of("name").to_string(),
+        // A document opened to change it, named; and one made or changed,
+        // said as it reads rather than "made file report.docx".
+        "read_for_editing" => return str_of("name").to_string(),
+        "make_document" | "make_presentation" | "make_spreadsheet" | "edit_document"
+        | "edit_spreadsheet" => {
+            let name = str_of("name");
+            return match (str_of("action"), result.get("made_here")) {
+                ("made", _) => format!("made {name}"),
+                ("unchanged", _) => format!("{name} already says this"),
+                (_, Some(Value::Bool(false))) => {
+                    format!("rewrote {name}; the earlier version is in the trash")
+                }
+                _ => format!("changed {name}"),
+            };
+        }
         READ_DOCUMENT | READ_ATTACHMENT => {
             let page = |key: &str| result.get(key).and_then(Value::as_u64).unwrap_or(0);
             let (from, to) = (page("fromPage"), page("toPage"));

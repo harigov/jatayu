@@ -394,9 +394,20 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         let withheld = withheld.clone();
         let caller = caller.clone();
         let tz = svc.zone_name();
+        let svc = svc.clone();
         blocking(move || {
             let today = local_date_in(jiff::Timestamp::now(), &tz);
-            let mut ctx = tools::ToolContext::new(&vault, today, &tz).with_withheld(&withheld);
+            // `make_*` and `edit_*` ask before rewriting a file made
+            // elsewhere, which only the documents' own reader can tell.
+            let documents = svc
+                .documents()
+                .ok()
+                .map(|state| crate::documents::ToolDocuments::new(&svc, state, vault.clone()));
+            let mut ctx = tools::ToolContext::new(&vault, today, &tz)
+                .with_withheld(&withheld)
+                .with_documents(
+                    documents.as_ref().map(|d| d as &dyn jatayu_core::documents::Documents),
+                );
             if let Some(caller) = caller {
                 ctx = ctx.with_caller(caller);
             }

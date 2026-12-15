@@ -13,6 +13,12 @@
 //! has the same limits: 10,000 rows a sheet, 200 columns, and 500,000 cells
 //! in all, each cut with a warning that names the sheet.
 
+mod load;
+mod write;
+
+pub use load::load;
+pub use write::write;
+
 use std::collections::HashMap;
 
 use jatayu_core::documents::{
@@ -404,6 +410,11 @@ fn read_sheet(data: &[u8], know: &Know, out: &mut Sheet<'_>) {
     let mut in_value = false;
     let mut in_inline = false;
     let mut in_t = false;
+    // A formula, kept for a cell that has no worked-out value to show.
+    let mut formula = String::new();
+    let mut in_f = false;
+    // Whether the cell has a worked-out value at all, even an empty one.
+    let mut has_value = false;
     let mut phonetic = 0usize;
     let mut broken = false;
 
@@ -427,35 +438,45 @@ fn read_sheet(data: &[u8], know: &Know, out: &mut Sheet<'_>) {
                     let style = attribute(&e, b"s").and_then(|s| s.parse::<usize>().ok());
                     cell = Some((col, kind, style));
                     text.clear();
+                    formula.clear();
+                    has_value = false;
                 }
-                b"v" if cell.is_some() => in_value = true,
+                b"f" if cell.is_some() => in_f = true,
+                b"v" if cell.is_some() => {
+                    in_value = true;
+                    has_value = true;
+                }
                 b"is" if cell.is_some() => in_inline = true,
                 b"t" if in_inline && phonetic == 0 => in_t = true,
                 b"rPh" if in_inline => phonetic += 1,
                 _ => {}
             },
             Event::Empty(e) => {
+                if e.local_name().as_ref() == b"v" && cell.is_some() {
+                    has_value = true;
+                }
                 if e.local_name().as_ref() == b"c" {
                     let col = attribute(&e, b"r").and_then(|r| column_of(&r)).unwrap_or(next_col);
                     next_col = col + 1;
                 }
             }
             Event::Text(t) => {
-                if (in_value || in_t)
+                if (in_value || in_t || in_f)
                     && let Ok(words) = t.decode()
                 {
-                    text.push_str(&words);
+                    if in_f { &mut formula } else { &mut text }.push_str(&words);
                 }
             }
             Event::CData(t) => {
-                if (in_value || in_t)
+                if (in_value || in_t || in_f)
                     && let Ok(words) = t.decode()
                 {
-                    text.push_str(&words);
+                    if in_f { &mut formula } else { &mut text }.push_str(&words);
                 }
             }
             Event::GeneralRef(r) => {
-                if in_value || in_t {
+                if in_value || in_t || in_f {
+                    let text = if in_f { &mut formula } else { &mut text };
                     if let Ok(Some(ch)) = r.resolve_char_ref() {
                         text.push(ch);
                     } else if let Ok(name) = r.decode() {
@@ -472,12 +493,19 @@ fn read_sheet(data: &[u8], know: &Know, out: &mut Sheet<'_>) {
             }
             Event::End(e) => match e.local_name().as_ref() {
                 b"v" => in_value = false,
+                b"f" => in_f = false,
                 b"t" => in_t = false,
                 b"rPh" if phonetic > 0 => phonetic -= 1,
                 b"is" => in_inline = false,
                 b"c" => {
                     if let Some((col, kind, style)) = cell.take() {
-                        let value = cell_value(&kind, style, &text, know);
+                        let mut value = cell_value(&kind, style, &text, know);
+                        // A formula nothing has worked out yet (a file this app
+                        // wrote) shows as itself; one worked out to nothing
+                        // stays empty, as a spreadsheet shows it.
+                        if value.is_empty() && !has_value && !formula.trim().is_empty() {
+                            value = format!("={}", tidy(&formula, 2000));
+                        }
                         if col < MAX_COLS + 1 {
                             if row.len() <= col {
                                 row.resize(col + 1, String::new());
@@ -683,6 +711,21 @@ mod tests {
         assert_eq!((doc.chapters[0].first_block, doc.chapters[0].blocks), (0, 4));
         assert_eq!(doc.warnings, ["1 hidden sheet(s) were left out."]);
         assert!(doc.pages >= 2);
+    }
+
+    #[test]
+    fn a_formula_shows_only_where_nothing_worked_it_out() {
+        let one = sheet(
+            r#"<row r="1"><c r="A1"><f>SUM(B1:C1)</f></c><c r="B1" t="str"><f>IF(C1,"","x")</f><v></v></c><c r="C1"><f>1+1</f><v>2</v></c><c r="D1" t="str"><f>"a"&amp;"b"</f><v/></c></row>"#,
+        );
+        let bytes = workbook(
+            r#"<sheet name="S" sheetId="1" r:id="rId1"/>"#,
+            &[("xl/worksheets/sheet1.xml", &one)],
+            false,
+        );
+        let doc = parse(&bytes).unwrap();
+        let shown: Vec<&str> = doc.blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(shown, ["S", "=SUM(B1:C1) |  | 2"]);
     }
 
     #[test]

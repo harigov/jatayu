@@ -94,7 +94,7 @@ for a vault.
 | Feed | RSS, Atom and JSON Feed, Hacker News, newsletters already in Mail, and podcasts with an Up Next queue and a player |
 | Money | Accounts linked through Plaid with keys you bring, or kept by hand from OFX/QFX/CSV. It has budgets, cash flow and net worth. *Not yet tried against a real Plaid account* |
 | Screen time | Which app or site had your attention, from this computer, a GNOME Shell extension, the browser extension and the phone |
-| Files | A folder of ordinary files (`~/Jatayu` by default) with a sealed catalogue, and a reader for PDF, EPUB, Markdown and text |
+| Files | A folder of ordinary files (`~/Jatayu` by default) with a sealed catalogue, and a reader for PDF, EPUB, Markdown, text and office files |
 | Health | Activity, sleep, vitals, medications, meals and records, from phone automations or an Apple export. *Not yet tried against a real phone or export* |
 | Journal | Rich-text entries with photos and video, in several journals, with tracker chips for habits, doses and mood |
 | Assistant | One long conversation. In every other app it opens as a rail beside the app and sees what is on screen |
@@ -114,6 +114,12 @@ is trained on that name.
   web lookups and headless-browser control.
 - **On by default:** writing help on selected text in any app
   (Ctrl+Alt+Space) and voice typing (Ctrl+Alt+M).
+- **Documents.** The assistant writes Word, PowerPoint and Excel files (or
+  their OpenDocument kin), PDFs, web pages and Markdown into Files, and
+  changes them later. A PDF is printed by Chrome or Chromium, so one must be
+  installed. Before rewriting a file made in another program, the assistant
+  asks, because that file's own look is lost. The earlier version of a
+  changed file always goes to the Files trash.
 - **Meeting notes** are desktop only. When a calendar call with other
   attendees starts, the app asks before recording. It transcribes locally or
   with your provider and deletes the audio once the note is written.

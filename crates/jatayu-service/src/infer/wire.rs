@@ -41,7 +41,7 @@ pub const VERSION: u16 = 1;
 /// The largest frame either end will read or write: 320 MiB. The engines'
 /// frames are a minute or so of 16 kHz audio at most; the size is for a
 /// document sent to the parse worker, which may be up to
-/// `documents::parse::MAX_DOCUMENT_BYTES` (256 MiB), with room over for the
+/// `documents::formats::MAX_DOCUMENT_BYTES` (256 MiB), with room over for the
 /// parsed text coming back. It is still a bound: a corrupt length makes
 /// neither end allocate more than this.
 pub const MAX_FRAME: usize = 320 * 1024 * 1024;
@@ -445,6 +445,16 @@ pub enum Req {
     /// `{"found": bool, "mime": string}`, the file's bytes as the payload.
     /// Only the [`Kind::Parse`] worker answers it.
     ParseResource { format: DocFormat, path: String },
+    /// Read the payload (a document's bytes) as `format` into what it can be
+    /// changed as -- `documents::making::load`. Answers its parts as
+    /// `documents::making::to_wire` lays them out: what it is in the header,
+    /// its source as JSON and its pictures' bytes in the payload. Only the
+    /// [`Kind::Parse`] worker answers it.
+    Load { format: DocFormat },
+    /// Whether the payload, a file of `format`, says this app wrote it --
+    /// `documents::making::made_here`. Answers `{"made_here": bool}`. Only
+    /// the [`Kind::Parse`] worker answers it.
+    MadeHere { format: DocFormat },
 
     /// Test: answer with `text`.
     Echo { text: String },
@@ -462,6 +472,17 @@ pub enum Req {
     Big { mb: u32 },
     /// Test: whether the worker's environment has this variable set.
     EnvHas { name: String },
+}
+
+impl Req {
+    /// Whether this asks for a document to be read: what only the
+    /// [`Kind::Parse`] worker answers, under its own time limit.
+    pub fn reads_a_document(&self) -> bool {
+        matches!(
+            self,
+            Req::Parse { .. } | Req::ParseResource { .. } | Req::Load { .. } | Req::MadeHere { .. }
+        )
+    }
 }
 
 /// What the worker puts in a [`FrameKind::Reply`]'s header: an answer, or why
@@ -682,6 +703,8 @@ mod tests {
             Req::UnloadAll { what: "speechKit".into() },
             Req::Parse { format: DocFormat::Pdf },
             Req::ParseResource { format: DocFormat::Epub, path: "OEBPS/cover.jpg".into() },
+            Req::Load { format: DocFormat::Docx },
+            Req::MadeHere { format: DocFormat::Pdf },
             Req::Echo { text: "hi".into() },
             Req::Slow { ms: 10 },
             Req::Abort,

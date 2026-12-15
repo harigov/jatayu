@@ -6,7 +6,7 @@ use jatayu_core::documents::{ContentKind, DocFormat, DocMeta, DocText, MediaFact
 use jatayu_core::files::{FileEntry, FileKind};
 use jatayu_core::library::catalogue::{Facts, Found, MediaTags};
 
-use crate::documents::parse::{Resource, read_resource};
+use crate::documents::formats::{Resource, read_resource};
 use crate::documents::{DocumentsState, LoadError, readable};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::extract::media::probe::{Placed, Probed, probe};

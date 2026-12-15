@@ -397,6 +397,15 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "save_file",
     "organize_files",
     "trash_files",
+    // The same for a document, a deck or a spreadsheet made or changed in
+    // the folder: a dream rewriting someone's report overnight is not a
+    // proposal anybody could weigh, and the earlier version in the trash is
+    // a way back, not a reason to.
+    "make_document",
+    "make_presentation",
+    "make_spreadsheet",
+    "edit_document",
+    "edit_spreadsheet",
     // What somebody ate, took and measured is a record of what happened to
     // them, told by them. A dream was not there: a dose it logged would stand
     // in the adherence count as taken, and a meal as eaten. None is one of

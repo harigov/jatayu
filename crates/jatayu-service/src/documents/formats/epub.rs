@@ -233,6 +233,9 @@ fn xml(text: &str) -> Option<roxmltree::Document<'_>> {
         nodes_limit: 2_000_000,
         ..roxmltree::ParsingOptions::default()
     };
+    if super::zipped::too_deep(text) {
+        return None;
+    }
     roxmltree::Document::parse_with_options(text.trim_start_matches('\u{feff}'), options).ok()
 }
 
@@ -969,7 +972,7 @@ code</pre>
     #[test]
     fn the_pictures_of_a_book_are_handed_out_by_their_paths() {
         let book = book3();
-        let cover = crate::documents::parse::read_resource(
+        let cover = crate::documents::formats::read_resource(
             DocFormat::Epub,
             &book,
             "OEBPS/images/cover art.jpg",

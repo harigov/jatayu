@@ -480,7 +480,7 @@ fn file_ids(args: &Args<'_>, key: &str) -> Result<Vec<FileId>> {
 
 /// A folder named in a call, checked and put in its one spelling. `""` is
 /// the top of the files folder.
-fn folder_arg(args: &Args<'_>, key: &str) -> Result<Option<String>> {
+pub(super) fn folder_arg(args: &Args<'_>, key: &str) -> Result<Option<String>> {
     args.opt_str(key).map(|raw| disk::validate_rel(raw.trim())).transpose()
 }
 
@@ -537,7 +537,7 @@ fn human_size(bytes: u64) -> String {
 
 /// Where a file is, for the model: its path in the files folder, or
 /// `"encrypted"` for one sealed in the vault, which has none.
-fn where_is(file: &FileEntry) -> String {
+pub(super) fn where_is(file: &FileEntry) -> String {
     file.path().map_or_else(|| "encrypted".to_string(), str::to_string)
 }
 
@@ -924,7 +924,7 @@ fn writable_name(args: &Args<'_>, name: &str) -> Result<String> {
 
 /// A Markdown link to a file, the way the interface draws a chip: the name
 /// with its brackets escaped, and the id behind `files:`.
-fn link_to(name: &str, id: FileId) -> String {
+pub(super) fn link_to(name: &str, id: FileId) -> String {
     let name = name.replace('\\', "\\\\").replace('[', "\\[").replace(']', "\\]");
     format!("[{name}](files:{id})")
 }
@@ -967,7 +967,7 @@ fn run_save_file(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 /// Make `path` and every folder above it that is not there yet, and answer
 /// its path as the disk spells it -- which on a case-insensitive disk may
 /// not be the case the model wrote.
-fn ensure_folder(ctx: &ToolContext<'_>, path: &str) -> Result<String> {
+pub(super) fn ensure_folder(ctx: &ToolContext<'_>, path: &str) -> Result<String> {
     let mut at = String::new();
     for segment in path.split('/').filter(|s| !s.is_empty()) {
         let existing = ctx.vault.list_folder(&at).ok().and_then(|listing| {

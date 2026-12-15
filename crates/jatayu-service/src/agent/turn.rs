@@ -1385,6 +1385,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             .as_ref()
             .map(|job| ResearchReading::of(&vault, job, vault.quick_allows(RESEARCH_EXTRACT.name))),
         browser: service.state.browser.clone(),
+        documents: service.documents().ok().map(|state| {
+            Arc::new(crate::documents::ToolDocuments::new(&service, state, vault.clone()))
+        }),
         vault: vault.clone(),
         today: settings.now().date(),
         tz: zone_name(&settings),

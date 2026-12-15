@@ -134,6 +134,138 @@ pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandRes
     })
 }
 
+/// How a page is printed as a PDF.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Print {
+    /// The sheet's width and height in millimetres, as it is printed (a
+    /// slide is wider than it is tall).
+    pub paper_mm: (f64, f64),
+    /// The margin on every side, in millimetres. A page's own CSS `@page`
+    /// rule wins over this and over `paper_mm`.
+    pub margin_mm: f64,
+    /// Number the pages at the foot of each: "3 / 12".
+    pub page_numbers: bool,
+}
+
+/// `page`, a whole HTML document, printed as a PDF by the warm browser,
+/// under the same locks as a drawing (see the module doc): nothing fetched,
+/// nothing run.
+///
+/// The page is put in the same wrapper `render` uses -- the policy first,
+/// the refresh stripped -- in a tab of its own that is closed afterwards.
+/// Its `@page` rule, if it has one, decides the size and margins (a slide
+/// deck is one page a slide that way); `print` is what a page that has none
+/// is printed on. Headings become the PDF's bookmarks.
+pub async fn print_pdf(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
+    let mut warm = WARM.lock().await;
+    if warm.as_ref().is_none_or(|w| w.cdp.is_closed()) {
+        if let Some(gone) = warm.take() {
+            gone.end();
+        }
+        *warm = Some(start().await?);
+        reap_when_idle();
+    }
+    let markup = without_refresh(page)?;
+    let browser = warm.as_mut().expect("started above");
+    let printed = print_in_tab(&browser.cdp, &markup, print).await;
+    browser.last_used = Instant::now();
+    if printed.is_err()
+        && browser.cdp.is_closed()
+        && let Some(gone) = warm.take()
+    {
+        gone.end();
+    }
+    printed.map_err(|e| {
+        CommandError::new(codes::INTERNAL, format!("the browser could not print that page: {e}"))
+    })
+}
+
+/// The most a printed PDF may be, as the browser hands it over.
+const MAX_PRINTED_BYTES: usize = 48 * 1024 * 1024;
+/// The longest a browser is given to print one document.
+const PRINT_TIMEOUT: Duration = Duration::from_secs(180);
+
+const MM_PER_INCH: f64 = 25.4;
+
+/// The small centred "3 / 12" at the foot of a numbered page.
+const FOOTER: &str = "<div style=\"font-size:8px;width:100%;text-align:center;color:#666;\
+                      font-family:sans-serif\"><span class=\"pageNumber\"></span> / \
+                      <span class=\"totalPages\"></span></div>";
+
+/// Print one page in a tab of its own, and close the tab whatever happened.
+async fn print_in_tab(cdp: &Cdp, markup: &str, print: &Print) -> Result<Vec<u8>, String> {
+    let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?;
+    let target_id = target.get("targetId").and_then(Value::as_str).ok_or("no tab")?.to_string();
+    let printed = async {
+        let attached = cdp
+            .call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))
+            .await?;
+        let tab = attached.get("sessionId").and_then(Value::as_str).ok_or("no tab")?;
+        print_loaded(cdp, tab, markup, print).await
+    }
+    .await;
+    let _ = cdp.call(None, "Target.closeTarget", json!({ "targetId": target_id })).await;
+    printed
+}
+
+async fn print_loaded(
+    cdp: &Cdp,
+    tab: &str,
+    markup: &str,
+    print: &Print,
+) -> Result<Vec<u8>, String> {
+    let tab = Some(tab);
+    cdp.call(tab, "Page.enable", json!({})).await?;
+    let tree = cdp.call(tab, "Page.getFrameTree", json!({})).await?;
+    let frame = tree.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("no frame")?;
+    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": document(markup) }))
+        .await?;
+    // Wait for fonts and pictures, as a drawing does; the size it answers
+    // with is not wanted.
+    cdp.call(
+        tab,
+        "Runtime.evaluate",
+        json!({ "expression": MEASURE, "awaitPromise": true, "returnByValue": true }),
+    )
+    .await?;
+    let inches = |mm: f64| (mm.max(0.0) / MM_PER_INCH * 1000.0).round() / 1000.0;
+    let (width, height) = print.paper_mm;
+    let margin = inches(print.margin_mm);
+    // A long document or a deck of many slides takes a browser more than
+    // the usual half minute to lay out and print.
+    let result = cdp
+        .call_within(
+            tab,
+            "Page.printToPDF",
+            json!({
+                "printBackground": true,
+                "preferCSSPageSize": true,
+                "paperWidth": inches(width),
+                "paperHeight": inches(height),
+                "marginTop": margin,
+                "marginBottom": margin,
+                "marginLeft": margin,
+                "marginRight": margin,
+                "displayHeaderFooter": print.page_numbers,
+                "headerTemplate": "<span></span>",
+                "footerTemplate": FOOTER,
+                "generateDocumentOutline": true,
+                "transferMode": "ReturnAsBase64",
+            }),
+            PRINT_TIMEOUT,
+        )
+        .await?;
+    let data = result.get("data").and_then(Value::as_str).ok_or("no PDF came back")?;
+    if data.len() / 4 * 3 > MAX_PRINTED_BYTES {
+        return Err("the printed PDF came out too large".into());
+    }
+    let pdf = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    if !pdf.starts_with(b"%PDF") {
+        return Err("what came back was not a PDF".into());
+    }
+    Ok(pdf)
+}
+
 async fn start() -> CommandResult<Warm> {
     let unavailable = |why: String| CommandError::new(codes::UNSUPPORTED, why);
     let executable = launch::executable()
