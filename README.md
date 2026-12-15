@@ -970,6 +970,12 @@ afterwards:
 | `make test-livekit` | a LiveKit server: a call's media |
 | `make test-call` | Conduit, nginx, LiveKit and lk-jwt-service, with real speech models from `MODELS_DIR` |
 
+- **The interface in a browser:** `make e2e` runs the Playwright specs in
+  `ui/e2e` against the mock backend (Playwright starts the dev server itself;
+  install a browser once with `cd ui && npx playwright install chromium`).
+  Pass flags with `ARGS`, e.g. `make e2e ARGS="--project=mobile-chromium"`.
+  Harness CI runs the same specs through the harness-playwright-executor:
+  see `.harness/ci.yaml`.
 - **Your own Postgres:** set `JATAYU_TEST_DATABASE_URL=postgresql://…/scratch`
   and run `cargo test -p jatayu-store-postgres`. **The named database is
   emptied.**

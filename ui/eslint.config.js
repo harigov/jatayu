@@ -85,20 +85,31 @@ export default ts.config(
   {
     // The two behaviour suites run under Node, not in a browser, and are
     // plain JavaScript loaded through Vite rather than compiled by tsc.
-    files: ['scripts/**/*.mjs', '*.config.js', '*.config.ts'],
+    // `e2e/` is the Playwright specs: Node scripts too, run by Playwright's
+    // own loader rather than compiled by tsc.
+    files: ['scripts/**/*.mjs', 'e2e/**/*.mjs', '*.config.js', '*.config.ts'],
     ...ts.configs.disableTypeChecked,
   },
   {
     // Separate from the block above on purpose: spreading
     // `disableTypeChecked` replaces `languageOptions` wholesale, so globals
     // set alongside it are silently dropped and `process` reads as undefined.
-    files: ['scripts/**/*.mjs', '*.config.js', '*.config.ts'],
+    files: ['scripts/**/*.mjs', 'e2e/**/*.mjs', '*.config.js', '*.config.ts'],
     languageOptions: { globals: { ...globals.node } },
   },
 
   // `public/` is copied as is: boot.js is a plain browser script run before
   // the bundle, outside the typed project.
-  { ignores: ['dist/', 'node_modules/', 'public/'] },
+  {
+    ignores: [
+      'dist/',
+      'node_modules/',
+      'public/',
+      'test-results/',
+      'playwright-report/',
+      'playwright.harness.*',
+    ],
+  },
 
   // Last, so it wins: no rule here may have an opinion about layout.
   prettier,

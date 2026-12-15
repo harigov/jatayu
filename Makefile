@@ -23,12 +23,12 @@ TAURI := npm --prefix $(CURDIR)/$(UI_DIR) exec --no -- tauri
 ARGS ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help setup app-deps run dev ui build dist test test-speech test-postgres test-imap test-smtp test-mail test-caldav test-matrix test-livekit test-call lint check fix fmt cli icons extension desktop-entry undesktop-entry clean distclean
+.PHONY: help setup app-deps run dev ui build dist test test-speech e2e test-postgres test-imap test-smtp test-mail test-caldav test-matrix test-livekit test-call lint check fix fmt cli icons extension desktop-entry undesktop-entry clean distclean
 
 help: ## Show this help
 	@echo "Jatayu -- make <target>"
 	@echo
-	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
+	@grep -hE '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*?## "} {printf "  \033[1m%-10s\033[0m %s\n", $$1, $$2}'
 	@echo
 	@echo "  Pass arguments with ARGS, e.g. make test ARGS=\"-p jatayu-core\""
@@ -416,6 +416,16 @@ test-speech: ## Clippy and test the local-model features (downloads sherpa-onnx,
 	fi
 	cargo clippy -p jatayu-service --all-targets --features speech,decisions -- -D warnings
 	cargo test -p jatayu-service --features speech,decisions
+
+# The interface in real browsers, on its mock backend (ui/e2e, run by
+# `playwright test` through ui/playwright.config.ts, which starts the dev
+# server itself). Harness CI runs the same specs through the
+# harness-playwright-executor: see .harness/ci.yaml. Not part of `test` or
+# `lint`, which need no browser; the first run downloads one
+# (`npx playwright install chromium`, or `make e2e ARGS="--project=chromium"`
+# after installing it). Pass Playwright's own flags with ARGS.
+e2e: $(UI_DIR)/node_modules ## Run the interface's end-to-end tests in a browser (needs `npx playwright install`)
+	cd $(UI_DIR) && npx playwright test $(ARGS)
 
 # The pair to reach for: `lint` says what is wrong, `fix` fixes what it can.
 # They are the same tools in the same order, so anything `fix` silences is

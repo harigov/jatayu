@@ -21,10 +21,10 @@
 
 import { createServer } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { readdirSync } from 'node:fs'
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = join(here, '..')
@@ -153,6 +153,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .filter((f) => f.endsWith('.test.mjs'))
     .sort()
 
+  // `JUNIT_OUTPUT=<path>` also writes a JUnit report, for a CI server that
+  // reads one into its test page (Harness's `.harness/ci.yaml` does). One
+  // test case per file, because that is the unit this runner knows: the
+  // checks inside a file are counted by `makeCheck`, not reported singly. A
+  // failing file's output is in the report, so the page says what failed
+  // without a trip to the log. With it unset nothing changes -- output goes
+  // straight to the terminal as it always did.
+  const junit = process.env.JUNIT_OUTPUT
+  const cases = []
+
   let passed = 0
   const failedFiles = []
   for (const file of files) {
@@ -160,9 +170,22 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // of them stub `globalThis` with `??=`, which only keeps a file safe on
     // its own if nothing before it in the same process has already set the
     // same key.
-    const result = spawnSync(process.execPath, [join(here, file)], { stdio: 'inherit' })
-    if (result.status === 0) passed += 1
+    const started = Date.now()
+    const result = spawnSync(
+      process.execPath,
+      [join(here, file)],
+      // Captured, and then passed on, only when a report wants it.
+      junit ? { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 } : { stdio: 'inherit' },
+    )
+    const output = junit ? `${result.stdout ?? ''}${result.stderr ?? ''}` : ''
+    if (junit) {
+      process.stdout.write(result.stdout ?? '')
+      process.stderr.write(result.stderr ?? '')
+    }
+    const ok = result.status === 0
+    if (ok) passed += 1
     else failedFiles.push(file)
+    cases.push({ file, seconds: (Date.now() - started) / 1000, ok, status: result.status, output })
   }
 
   console.log(`\n${passed}/${files.length} test files passed`)
@@ -170,4 +193,54 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`failed: ${failedFiles.join(', ')}`)
     process.exitCode = 1
   }
+
+  if (junit) {
+    const path = resolve(junit)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, junitReport(cases))
+    console.log(`JUnit report: ${path}`)
+  }
+}
+
+/**
+ * The JUnit XML for a run: a case per test file, and for a failing one the
+ * way it ended and what it printed.
+ *
+ * Written by hand rather than with a package, like the rest of this file's
+ * plumbing: it is forty lines, and the interface has no XML dependency to add
+ * for it. Text goes through `escape`, which also drops the characters XML 1.0
+ * forbids outright -- a terminal's colour codes are one, and a parser stops at
+ * the first.
+ */
+function junitReport(cases) {
+  const escape = (text) =>
+    String(text)
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+  const failures = cases.filter((c) => !c.ok).length
+  const seconds = cases.reduce((sum, c) => sum + c.seconds, 0).toFixed(3)
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites name="jatayu-ui" tests="${cases.length}" failures="${failures}" time="${seconds}">`,
+    `  <testsuite name="interface behaviour suites" tests="${cases.length}" failures="${failures}" errors="0" skipped="0" time="${seconds}">`,
+  ]
+  for (const c of cases) {
+    const open = `    <testcase classname="ui.scripts" name="${escape(c.file)}" time="${c.seconds.toFixed(3)}"`
+    if (c.ok) {
+      lines.push(`${open}/>`)
+      continue
+    }
+    const how = c.status === null ? 'was killed by a signal' : `exited with status ${c.status}`
+    lines.push(
+      `${open}>`,
+      `      <failure message="${escape(`${c.file} ${how}`)}">${escape(c.output)}</failure>`,
+      '    </testcase>',
+    )
+  }
+  lines.push('  </testsuite>', '</testsuites>', '')
+  return lines.join('\n')
 }
