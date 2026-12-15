@@ -18,7 +18,10 @@ use crate::id::FileId;
 impl Vault {
     /// Put `bytes` under file `id` in place of what it holds, if it holds
     /// what `base_hash` names -- see [`Vault::replace_file`], which this
-    /// stages an upload for. The upload is let go of whatever happens.
+    /// stages an upload for. A plain file is compared as it is on disk then,
+    /// so a save made in another program since it was read is not written
+    /// over, whether or not the catalog has seen it yet. The upload is let go
+    /// of whatever happens.
     pub fn replace_file_bytes(
         &self,
         id: FileId,
@@ -36,7 +39,7 @@ impl Vault {
         let ticket = self.begin_upload(&entry.name, bytes.len() as u64, &opts)?;
         let replaced = self
             .upload_chunk(&ticket.upload, 0, bytes)
-            .and_then(|_| self.replace_file(id, &ticket.upload, base_hash));
+            .and_then(|_| self.replace_file_against(id, &ticket.upload, base_hash, true));
         if replaced.is_err() {
             let _ = self.cancel_upload(&ticket.upload);
         }
@@ -50,10 +53,15 @@ impl Vault {
     pub fn keep_earlier_version(&self, of: &FileEntry, bytes: &[u8]) -> Result<FileEntry> {
         self.writable()?;
         let when = jiff::Timestamp::now().to_zoned(self.zone()).strftime("%Y-%m-%d %H.%M");
-        let name = match of.name.rsplit_once('.') {
-            Some((stem, ext)) if !stem.is_empty() => format!("{stem} (before {when}).{ext}"),
-            _ => format!("{} (before {when})", of.name),
+        let (stem, ext) = match of.name.rsplit_once('.') {
+            Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+            _ => (of.name.as_str(), String::new()),
         };
+        // A name already near the longest a name may be gives up some of its
+        // own length to make room for saying when.
+        let said = format!(" (before {when})");
+        let room = crate::files::MAX_NAME_LEN.saturating_sub(said.len() + ext.len());
+        let name = format!("{}{said}{ext}", disk::truncate(stem, room));
         let opts = ImportOptions {
             dir: of.dir().map(str::to_string),
             name: Some(name.clone()),

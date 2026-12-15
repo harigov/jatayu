@@ -133,9 +133,11 @@ fn classify(field: &str) -> CellValue {
         && let Ok(n) = field.parse::<f64>()
         && n.is_finite()
         // Only a number that prints back as the same characters: not a code
-        // with a leading zero, a long account number, `1.50` or `+3`.
+        // with a leading zero, a long account number, `1.50` or `+3`. A
+        // fraction may run to seventeen digits (a third, worked out) and is
+        // still a number; a whole part of sixteen is a card or an account.
         && n.to_string() == field
-        && field.trim_start_matches('-').len() < 16
+        && whole_digits(field) < 16
     {
         return CellValue::Number(n);
     }
@@ -154,6 +156,11 @@ fn classify(field: &str) -> CellValue {
         return CellValue::Text(field[1..].to_string());
     }
     CellValue::Text(field.to_string())
+}
+
+/// How many digits a number's whole part has.
+fn whole_digits(field: &str) -> usize {
+    field.trim_start_matches('-').chars().take_while(char::is_ascii_digit).count()
 }
 
 /// `-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?`
@@ -242,6 +249,15 @@ mod tests {
             sheet.rows.iter().map(|r| r.iter().map(|c| c.value.clone()).collect()).collect(),
             sheet.header,
         )
+    }
+
+    #[test]
+    fn a_long_fraction_is_a_number_and_a_long_whole_one_is_not() {
+        let third = (1.0f64 / 3.0).to_string();
+        assert_eq!(classify(&third), CellValue::Number(1.0 / 3.0));
+        assert_eq!(classify("0.30000000000000004"), CellValue::Number(0.1 + 0.2));
+        assert_eq!(classify("4111111111111111"), CellValue::Text("4111111111111111".into()));
+        assert_eq!(classify("123456789012345"), CellValue::Number(123456789012345.0));
     }
 
     #[test]

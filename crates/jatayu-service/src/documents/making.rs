@@ -67,8 +67,18 @@ fn write_here(
     match source {
         Source::Text(doc) => write_text(doc, pictures, format),
         Source::Slides(deck) => match format {
-            DocFormat::Pptx => formats::pptx::write(deck, pictures),
-            DocFormat::Odp => formats::odf::slides::write(deck, pictures),
+            DocFormat::Pptx | DocFormat::Odp => {
+                for slide in &deck.slides {
+                    for text in [&slide.body, &slide.right] {
+                        let blocks = markdown::parse(text);
+                        tables_fit(&blocks, SLIDE_TABLE_ROWS, SLIDE_TABLE_COLUMNS, "a slide")?;
+                    }
+                }
+                match format {
+                    DocFormat::Pptx => formats::pptx::write(deck, pictures),
+                    _ => formats::odf::slides::write(deck, pictures),
+                }
+            }
             _ => Err(not_written(format)),
         },
         Source::Sheets(book) => match format {
@@ -102,7 +112,10 @@ fn write_text(
             }
             let blocks = markdown::parse(text);
             match format {
-                DocFormat::Docx => formats::docx::write(doc, &blocks, pictures),
+                DocFormat::Docx => {
+                    tables_fit(&blocks, usize::MAX, DOCX_TABLE_COLUMNS, "a Word document")?;
+                    formats::docx::write(doc, &blocks, pictures)
+                }
                 DocFormat::Odt => formats::odf::text::write(doc, &blocks, pictures),
                 DocFormat::Html => {
                     formats::html::make::write(doc, &blocks, pictures).map(String::into_bytes)
@@ -111,6 +124,50 @@ fn write_text(
             }
         }
     }
+}
+
+/// The widest table a Word document holds (Word's own limit), and the most a
+/// slide's table is drawn with: what is past them would be cut off quietly.
+const DOCX_TABLE_COLUMNS: usize = 63;
+const SLIDE_TABLE_ROWS: usize = 100;
+const SLIDE_TABLE_COLUMNS: usize = 30;
+
+/// Refuses a table in `blocks` larger than `rows` by `columns`, so the
+/// assistant splits it rather than telling them a whole table is there.
+fn tables_fit(
+    blocks: &[markdown::Block],
+    rows: usize,
+    columns: usize,
+    what: &str,
+) -> Result<(), WriteError> {
+    for block in blocks {
+        match block {
+            markdown::Block::Table(table) => {
+                let wide =
+                    table.rows.iter().map(Vec::len).chain([table.head.len()]).max().unwrap_or(0);
+                let long = table.rows.len();
+                if wide > columns || long > rows {
+                    let most = if rows == usize::MAX {
+                        format!("{columns} columns")
+                    } else {
+                        format!("{rows} rows and {columns} columns")
+                    };
+                    return Err(WriteError(format!(
+                        "a table of {long} rows and {wide} columns is more than {what} holds \
+                         (at most {most}); split it, or put it in a spreadsheet"
+                    )));
+                }
+            }
+            markdown::Block::Quote(inner) => tables_fit(inner, rows, columns, what)?,
+            markdown::Block::List(list) => {
+                for item in &list.items {
+                    tables_fit(&item.blocks, rows, columns, what)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn not_written(format: DocFormat) -> WriteError {
@@ -219,16 +276,7 @@ fn load_here(format: DocFormat, bytes: &[u8]) -> Result<Loaded, ParseError> {
         DocFormat::Odt => formats::odf::text::load(bytes),
         DocFormat::Pdf => formats::pdf::make::load(bytes),
         DocFormat::Html => formats::html::make::load(bytes),
-        DocFormat::Markdown | DocFormat::Text => Ok(Loaded {
-            source: Source::Text(TextDoc {
-                title: String::new(),
-                body: TextBody::Markdown(formats::decode(bytes, false)),
-                paper: Default::default(),
-            }),
-            pictures: Pictures::new(),
-            made_here: true,
-            left_out: Vec::new(),
-        }),
+        DocFormat::Markdown | DocFormat::Text => Ok(plain_text(bytes)),
         DocFormat::Pptx => formats::pptx::load(bytes),
         DocFormat::Odp => formats::odf::slides::load(bytes),
         DocFormat::Xlsx => formats::xlsx::load(bytes),
@@ -280,7 +328,7 @@ pub(crate) fn made_here_in_process(format: DocFormat, bytes: &[u8]) -> bool {
         DocFormat::Odt | DocFormat::Odp | DocFormat::Ods => package::odf_made_here(bytes),
         DocFormat::Pdf => formats::pdf::make::made_here(bytes),
         DocFormat::Html => formats::html::make::made_here(bytes),
-        DocFormat::Markdown | DocFormat::Text => true,
+        DocFormat::Markdown | DocFormat::Text => plain_text_as_is(bytes),
         // A CSV keeps no mark of who wrote it, and one from elsewhere may
         // use semicolons, quote differently or hold what reads as a number
         // only to a spreadsheet: it is this app's when writing it again
@@ -291,12 +339,50 @@ pub(crate) fn made_here_in_process(format: DocFormat, bytes: &[u8]) -> bool {
     checked.unwrap_or(false)
 }
 
+/// A Markdown or plain text file as it is changed: its words, as they are.
+fn plain_text(bytes: &[u8]) -> Loaded {
+    let as_is = plain_text_as_is(bytes);
+    let text = if as_is || encoding_rs::Encoding::for_bom(bytes).is_some() {
+        formats::decode(bytes, false)
+    } else {
+        // Not UTF-8, and nothing in it says what it is: most often Windows'
+        // Western European, which keeps the "è" of "crème" where reading it
+        // as UTF-8 would leave a mark that says something was lost.
+        encoding_rs::WINDOWS_1252.decode_without_bom_handling(bytes).0.into_owned()
+    };
+    Loaded {
+        source: Source::Text(TextDoc {
+            title: String::new(),
+            body: TextBody::Markdown(text),
+            paper: Default::default(),
+        }),
+        pictures: Pictures::new(),
+        made_here: as_is,
+        left_out: if as_is {
+            Vec::new()
+        } else {
+            vec!["how its letters were encoded (it is written again as UTF-8)".into()]
+        },
+    }
+}
+
+/// Whether a Markdown or plain text file is written again exactly as it is:
+/// UTF-8 with no byte order mark, which is how it is written. Another
+/// encoding is the person's choice, and is not changed without asking them.
+fn plain_text_as_is(bytes: &[u8]) -> bool {
+    !bytes.starts_with(b"\xEF\xBB\xBF") && std::str::from_utf8(bytes).is_ok()
+}
+
 /// Every picture in `pictures` made ready to put in a file -- see the
-/// module doc. One that cannot be read is left out.
+/// module doc. One that cannot be read is left out, and one already as it
+/// would be made is kept as it is ([`already_ready`]).
 pub fn ready_pictures(pictures: &Pictures) -> Pictures {
     pictures
         .iter()
         .filter_map(|(key, picture)| {
+            if let Some(ready) = already_ready(&picture.bytes) {
+                return Some((key.clone(), ready));
+            }
             match crate::pictures::prepare_within(&picture.bytes, PICTURE_SIDE) {
                 Ok(ready) => Some((
                     key.clone(),
@@ -314,6 +400,91 @@ pub fn ready_pictures(pictures: &Pictures) -> Pictures {
             }
         })
         .collect()
+}
+
+/// `bytes` as they are, if they are what [`ready_pictures`] would make of
+/// them: a PNG or JPEG no larger than [`PICTURE_SIDE`] that carries nothing
+/// but its pixels (so nothing turns it, and nothing says where it was
+/// taken). A picture read back from a file made here is one; made again,
+/// a JPEG would lose a little more each time the file was changed.
+fn already_ready(bytes: &[u8]) -> Option<Picture> {
+    if bytes.len() > crate::pictures::MAX_BYTES {
+        return None;
+    }
+    let mime = match jatayu_core::media::sniff_mime(bytes) {
+        "image/png" if png_is_bare(bytes) => "image/png",
+        "image/jpeg" if jpeg_is_bare(bytes) => "image/jpeg",
+        _ => return None,
+    };
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    if width == 0 || height == 0 || width.max(height) > PICTURE_SIDE {
+        return None;
+    }
+    Some(Picture { mime: mime.to_string(), bytes: bytes.to_vec(), width, height })
+}
+
+/// Whether a PNG holds only what draws it: no text, no EXIF, no time, no
+/// animation.
+fn png_is_bare(bytes: &[u8]) -> bool {
+    const DRAWS: [&[u8; 4]; 11] = [
+        b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND", b"sRGB", b"gAMA", b"cHRM", b"pHYs", b"bKGD",
+        b"sBIT",
+    ];
+    if bytes.get(..8) != Some(b"\x89PNG\r\n\x1a\n".as_slice()) {
+        return false;
+    }
+    let mut at = 8usize;
+    loop {
+        let (Some(len), Some(kind)) = (bytes.get(at..at + 4), bytes.get(at + 4..at + 8)) else {
+            return false;
+        };
+        if !DRAWS.iter().any(|draws| draws.as_slice() == kind) {
+            return false;
+        }
+        if kind == b"IEND" {
+            return true;
+        }
+        let len = u32::from_be_bytes([len[0], len[1], len[2], len[3]]) as usize;
+        match len.checked_add(12).and_then(|chunk| at.checked_add(chunk)) {
+            Some(next) => at = next,
+            None => return false,
+        }
+    }
+}
+
+/// Whether a JPEG holds only what draws it before its picture starts: its
+/// JFIF and Adobe headers and its tables, and no EXIF, XMP, profile or
+/// comment.
+fn jpeg_is_bare(bytes: &[u8]) -> bool {
+    if bytes.get(..2) != Some([0xFF, 0xD8].as_slice()) {
+        return false;
+    }
+    let mut at = 2usize;
+    loop {
+        let (Some(&0xFF), Some(&marker)) = (bytes.get(at), bytes.get(at + 1)) else {
+            return false;
+        };
+        match marker {
+            // Padding before a marker.
+            0xFF => {
+                at += 1;
+                continue;
+            }
+            // The picture itself starts.
+            0xDA => return true,
+            // JFIF and Adobe's colour header.
+            0xE0 | 0xEE => {}
+            // Every other application segment, and comments.
+            0xE1..=0xEF | 0xFE => return false,
+            _ => {}
+        }
+        let Some(len) = bytes.get(at + 2..at + 4) else { return false };
+        at += 2 + u16::from_be_bytes([len[0], len[1]]) as usize;
+    }
 }
 
 /// `file`'s bytes and its format, for [`load`] and [`made_here`].
@@ -400,6 +571,96 @@ mod tests {
         let mut longer = payload.clone();
         longer.push(0);
         assert_eq!(from_wire(&header, &longer), None);
+    }
+
+    #[test]
+    fn text_in_another_encoding_is_read_as_it_is_and_not_called_ours() {
+        let latin1 = b"cr\xE8me br\xFBl\xE9e\n";
+        let loaded = load(DocFormat::Text, latin1).unwrap();
+        let Source::Text(doc) = &loaded.source else { panic!("a text file is a document") };
+        assert_eq!(doc.body, TextBody::Markdown("cr\u{e8}me br\u{fb}l\u{e9}e\n".into()));
+        assert!(!loaded.made_here);
+        assert!(loaded.left_out[0].contains("encoded"));
+        assert!(!made_here(DocFormat::Text, latin1));
+        assert!(!made_here(DocFormat::Markdown, b"\xEF\xBB\xBF# Title\n"));
+        assert!(made_here(DocFormat::Markdown, "# Cr\u{e8}me\n".as_bytes()));
+    }
+
+    #[test]
+    fn a_picture_made_ready_once_is_kept_as_it_is_after() {
+        let mut photo = image::RgbImage::new(300, 200);
+        for (x, y, pixel) in photo.enumerate_pixels_mut() {
+            *pixel = image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x * y) % 239) as u8]);
+        }
+        let mut jpeg = Vec::new();
+        image::DynamicImage::ImageRgb8(photo)
+            .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+            .unwrap();
+        // EXIF straight after the start: not bare, so it is made again.
+        let mut with_exif = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x08];
+        with_exif.extend_from_slice(b"Exif\0\0");
+        with_exif.extend_from_slice(&jpeg[2..]);
+        let given = |bytes: Vec<u8>| {
+            let picture = Picture { mime: "image/jpeg".into(), bytes, width: 0, height: 0 };
+            Pictures::from([("files:a".to_string(), picture)])
+        };
+        let once = ready_pictures(&given(with_exif.clone()));
+        let once = &once["files:a"];
+        assert_ne!(once.bytes, with_exif, "what says where it was taken is taken out");
+        assert_eq!((once.width, once.height), (300, 200));
+        let twice = ready_pictures(&given(once.bytes.clone()));
+        assert_eq!(twice["files:a"], *once, "and then it is kept as it is");
+        // A PNG with words in it is made again; one without is kept.
+        let png = once_png();
+        assert!(png_is_bare(&png));
+        let mut with_text = png[..33].to_vec();
+        with_text.extend_from_slice(&[0, 0, 0, 1]);
+        with_text.extend_from_slice(b"tEXtx");
+        with_text.extend_from_slice(&[0, 0, 0, 0]);
+        with_text.extend_from_slice(&png[33..]);
+        assert!(!png_is_bare(&with_text));
+    }
+
+    fn once_png() -> Vec<u8> {
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgba8(image::RgbaImage::new(4, 3))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        png
+    }
+
+    #[test]
+    fn a_table_too_large_for_where_it_goes_is_refused_not_cut() {
+        let table = |rows: usize, columns: usize| {
+            let line = |cell: &str| format!("|{}\n", format!(" {cell} |").repeat(columns));
+            let mut text = line("h") + &"|---".repeat(columns) + "|\n";
+            for _ in 0..rows {
+                text += &line("v");
+            }
+            text
+        };
+        let doc = |body: String| {
+            Source::Text(TextDoc {
+                title: "T".into(),
+                body: TextBody::Markdown(body),
+                paper: Default::default(),
+            })
+        };
+        let err = write(&doc(table(2, 64)), &Pictures::new(), DocFormat::Docx).unwrap_err();
+        assert!(err.0.contains("at most 63 columns"), "{}", err.0);
+        assert!(write(&doc(table(2, 63)), &Pictures::new(), DocFormat::Docx).is_ok());
+        assert!(write(&doc(table(2, 64)), &Pictures::new(), DocFormat::Odt).is_ok());
+        let deck = |body: String| {
+            Source::Slides(jatayu_core::authoring::Deck {
+                slides: vec![jatayu_core::authoring::Slide { body, ..Default::default() }],
+                ..Default::default()
+            })
+        };
+        for format in [DocFormat::Pptx, DocFormat::Odp] {
+            let err = write(&deck(table(101, 2)), &Pictures::new(), format).unwrap_err();
+            assert!(err.0.contains("101 rows"), "{}", err.0);
+            assert!(write(&deck(table(100, 30)), &Pictures::new(), format).is_ok());
+        }
     }
 
     #[test]

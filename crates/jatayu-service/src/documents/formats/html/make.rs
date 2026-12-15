@@ -1145,12 +1145,68 @@ pub fn load(bytes: &[u8]) -> Result<Loaded, ParseError> {
         cleaned.removed.named.iter().map(|s| (*s).to_owned()).collect()
     };
     let paper = paper_of(&html);
+    let (body, pictures) = pictures_taken_out(&html);
     Ok(Loaded {
-        source: Source::Text(TextDoc { title: cleaned.title, body: TextBody::Html(html), paper }),
-        pictures: Pictures::new(),
+        source: Source::Text(TextDoc { title: cleaned.title, body: TextBody::Html(body), paper }),
+        pictures,
         made_here,
         left_out,
     })
+}
+
+/// A page's own PNG and JPEG pictures (`<img src="data:...">`, as this
+/// module writes them) taken out as `picture:<n>` keys: the page is changed
+/// as its words, not megabytes of base64, and writing it again puts each
+/// back where it was. Any other stays in the page as it is.
+fn pictures_taken_out(html: &str) -> (String, Pictures) {
+    const OPEN: &str = "<img src=\"";
+    let mut out = String::with_capacity(html.len().min(1024 * 1024));
+    let mut pictures = Pictures::new();
+    let mut n = 0;
+    let mut rest = html;
+    while let Some(at) = rest.find(OPEN) {
+        let src_at = at + OPEN.len();
+        out.push_str(&rest[..src_at]);
+        rest = &rest[src_at..];
+        let end = rest.find('"').unwrap_or(rest.len());
+        let src = &rest[..end];
+        match picture_in(src) {
+            Some(picture) => {
+                // A key the page does not already name.
+                let key = loop {
+                    n += 1;
+                    let key = format!("picture:{n}");
+                    if !html.contains(&format!("\"{key}\"")) {
+                        break key;
+                    }
+                };
+                out.push_str(&key);
+                pictures.insert(key, picture);
+            }
+            None => out.push_str(src),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    (out, pictures)
+}
+
+/// The PNG or JPEG a `data:` address carries, with its size.
+fn picture_in(src: &str) -> Option<Picture> {
+    let (mime, data) = src.strip_prefix("data:")?.split_once(";base64,")?;
+    let mime = match mime.to_ascii_lowercase().as_str() {
+        "image/png" => "image/png",
+        "image/jpeg" => "image/jpeg",
+        _ => return None,
+    };
+    let data: String = data.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).ok()?;
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    Some(Picture { mime: mime.to_string(), bytes, width, height })
 }
 
 /// Whether writing this page again through [`sanitize`] loses nothing.
@@ -1265,6 +1321,45 @@ mod tests {
         assert!(matches!(&text.body, TextBody::Html(h) if *h == page));
         // Written again, it is the same page.
         assert_eq!(sanitize(&page, "", &Pictures::new()).unwrap(), page);
+    }
+
+    #[test]
+    fn a_page_s_pictures_come_out_as_keys_and_go_back_in() {
+        let mut png = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(3, 2))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let mut given = Pictures::new();
+        given.insert(
+            "files:cat".into(),
+            Picture { mime: "image/png".into(), bytes: png.clone(), width: 3, height: 2 },
+        );
+        let page = write(
+            &doc("T", Paper::A4),
+            &markdown::parse("# Hi\n\n![cat](files:cat) and ![again](files:cat)\n"),
+            &given,
+        )
+        .unwrap();
+        assert!(page.contains("base64,"));
+        let loaded = load(page.as_bytes()).unwrap();
+        assert!(loaded.made_here);
+        let Source::Text(text) = &loaded.source else { panic!() };
+        let TextBody::Html(body) = &text.body else { panic!() };
+        assert!(!body.contains("base64,"), "{body}");
+        assert!(body.contains("<img src=\"picture:1\" alt=\"cat\">"), "{body}");
+        assert!(body.contains("<img src=\"picture:2\" alt=\"again\">"), "{body}");
+        assert_eq!(loaded.pictures["picture:1"].bytes, png);
+        assert_eq!(
+            (loaded.pictures["picture:2"].width, loaded.pictures["picture:2"].height),
+            (3, 2)
+        );
+        // Written again with them, it is the same page.
+        assert_eq!(sanitize(body, "", &loaded.pictures).unwrap(), page);
+        // A key the page already names is not used again.
+        let named = page.replacen("<h1>", "<img src=\"picture:1\"><h1>", 1);
+        let (body, pictures) = pictures_taken_out(&named);
+        assert!(body.contains("\"picture:2\"") && body.contains("\"picture:3\""));
+        assert_eq!(pictures.keys().collect::<Vec<_>>(), ["picture:2", "picture:3"]);
     }
 
     fn assert_safe(page: &str) {

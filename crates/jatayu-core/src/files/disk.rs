@@ -1460,7 +1460,7 @@ fn modified_us(meta: &fs::Metadata) -> i64 {
 }
 
 /// `s` cut to at most `max` bytes, at a character boundary.
-fn truncate(s: &str, max: usize) -> &str {
+pub(crate) fn truncate(s: &str, max: usize) -> &str {
     let mut end = max.min(s.len());
     while !s.is_char_boundary(end) {
         end -= 1;

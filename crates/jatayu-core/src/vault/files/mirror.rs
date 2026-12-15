@@ -120,6 +120,20 @@ impl Vault {
     /// between; the reconciler records that on its next pass, and the mirror
     /// then sees both sides changed and keeps both.
     pub fn replace_file(&self, id: FileId, upload: &str, base_hash: &str) -> Result<FileEntry> {
+        self.replace_file_against(id, upload, base_hash, false)
+    }
+
+    /// [`Vault::replace_file`], comparing `base_hash` with what a plain file
+    /// holds on disk when `on_disk` (and not with what the catalog last saw
+    /// there), so a save another program made a moment ago, before the
+    /// catalog has caught up with it, is a conflict and not written over.
+    pub(crate) fn replace_file_against(
+        &self,
+        id: FileId,
+        upload: &str,
+        base_hash: &str,
+        on_disk: bool,
+    ) -> Result<FileEntry> {
         self.writable()?;
         let mut entry = self.file(id)?;
         match entry.status {
@@ -147,7 +161,7 @@ impl Vault {
         }
 
         let _place = placing();
-        let current = if entry.hash.is_empty() {
+        let current = if entry.hash.is_empty() || (on_disk && !entry.is_sealed()) {
             // Written before hashes were kept, or never read: read it now,
             // so the comparison is against what is really there.
             match &entry.storage {

@@ -99,10 +99,41 @@ pub(crate) fn load(format: DocFormat, bytes: &[u8]) -> Option<Result<Loaded, Par
 /// Whether `bytes`, a file of `format`, says this app wrote it, asked of
 /// the worker; `None` as for [`read`]. A worker that could not answer says
 /// no, so the person is asked before the file is written over.
+///
+/// The confirmation gate asks this on the thread that runs the turn, so it
+/// waits at most [`MADE_HERE_WAIT`] for a worker another document is
+/// holding (indexing a long PDF, say) and then says no: the person is asked
+/// rather than kept waiting.
 pub(crate) fn made_here(format: DocFormat, bytes: &[u8]) -> Option<bool> {
-    let reply = ask(&Req::MadeHere { format }, bytes)?;
+    if CANNOT_START.load(Ordering::Relaxed) {
+        return None;
+    }
+    let pool = POOL.get()?;
+    let deadline = std::time::Instant::now() + MADE_HERE_WAIT;
+    let _turn = loop {
+        match ONE_AT_A_TIME.try_lock() {
+            Ok(turn) => break turn,
+            Err(std::sync::TryLockError::Poisoned(e)) => break e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(std::sync::TryLockError::WouldBlock) => return Some(false),
+        }
+    };
+    let reply = match ask_holding(pool, &Req::MadeHere { format }, bytes) {
+        Some(reply) => reply,
+        None => {
+            if !CANNOT_START.swap(true, Ordering::Relaxed) {
+                tracing::warn!("the document reader could not be started: documents are read here");
+            }
+            return None;
+        }
+    };
     Some(reply.is_ok_and(|reply| reply.header["made_here"] == true))
 }
+
+/// How long [`made_here`] waits for the worker.
+const MADE_HERE_WAIT: Duration = Duration::from_secs(3);
 
 /// `req` asked of the worker, one file at a time, with [`read`]'s answer to
 /// a worker that cannot be started.
@@ -120,6 +151,11 @@ fn ask(req: &Req, bytes: &[u8]) -> Option<Result<Reply, ParseError>> {
 
 fn ask_pool(pool: &Pool, req: &Req, bytes: &[u8]) -> Option<Result<Reply, ParseError>> {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    ask_holding(pool, req, bytes)
+}
+
+/// [`ask_pool`] by a caller already holding [`ONE_AT_A_TIME`].
+fn ask_holding(pool: &Pool, req: &Req, bytes: &[u8]) -> Option<Result<Reply, ParseError>> {
     match pool.call(Kind::Parse, req, bytes) {
         Ok(reply) => Some(Ok(reply)),
         Err(e) if could_not_start(&e) => None,

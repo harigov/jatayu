@@ -570,10 +570,22 @@ fn replaces_what_it_cannot_keep(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool 
         Err(Error::NotFound { .. }) => return false,
         Err(_) => return true,
     };
-    match ctx.documents {
-        Some(documents) => !documents.made_here(&file),
-        None => true,
+    // A call that is refused before anything is written asks nothing: a file
+    // of a format this tool does not write is turned away by the tool.
+    let family = match args.tool() {
+        "make_presentation" => Family::Slides,
+        "make_spreadsheet" | "edit_spreadsheet" => Family::Sheets,
+        _ => Family::Text,
+    };
+    let Some(format) = DocFormat::of_file(&file).filter(|f| family.writes(*f)) else {
+        return false;
+    };
+    let Some(documents) = ctx.documents else { return true };
+    if documents.made_here(&file) {
+        return false;
     }
+    // Nor does an edit of a PDF made elsewhere, which has nothing to edit.
+    !(args.tool().starts_with("edit_") && format == DocFormat::Pdf)
 }
 
 /// The confirmation card's words for a call that changes a file.
@@ -648,21 +660,45 @@ fn said(words: &[String]) -> Vec<String> {
     words.iter().take(20).map(|w| super::truncate_chars(w.trim(), 120)).collect()
 }
 
+/// Whether a file of `format` carries its pictures in it. Markdown names
+/// them and keeps the names as words; a sheet has none.
+fn embeds_pictures(format: DocFormat) -> bool {
+    !matches!(
+        format,
+        DocFormat::Markdown | DocFormat::Text | DocFormat::Csv | DocFormat::Xlsx | DocFormat::Ods
+    )
+}
+
 /// The pictures `source` names, read from Files (gated as `read_file` is) or
-/// taken from the loaded file being changed.
+/// taken from the loaded file being changed, and a warning for each picture
+/// the file being changed named from Files that can no longer be had (a PDF
+/// made here is printed again from what it was made of): that one is left
+/// out, so the file can still be changed. A picture newly named that cannot
+/// be had is refused, so the assistant does not say it is there. None for a
+/// format that keeps no pictures of its own.
 fn pictures_for(
     ctx: &ToolContext<'_>,
     args: &Args<'_>,
     source: &Source,
+    format: DocFormat,
     loaded: Option<&Loaded>,
-) -> Result<Pictures> {
-    let keys = authoring::picture_keys(source);
-    if keys.len() > MAX_PICTURES {
-        return Err(
-            args.bad(format!("{} pictures; a file holds at most {MAX_PICTURES}", keys.len()))
-        );
+) -> Result<(Pictures, Vec<String>)> {
+    if !embeds_pictures(format) {
+        return Ok((Pictures::new(), Vec::new()));
     }
+    let keys = authoring::picture_keys(source);
+    // Those of the file being changed are already in hand; the cap is on what
+    // is read from Files for one call.
+    let from_files = keys.iter().filter(|key| key.starts_with(FILES_PICTURE)).count();
+    if from_files > MAX_PICTURES {
+        return Err(args.bad(format!(
+            "{from_files} pictures from their files; one call takes at most {MAX_PICTURES}"
+        )));
+    }
+    let carried: Vec<String> =
+        loaded.map(|l| authoring::picture_keys(&l.source)).unwrap_or_default();
     let mut pictures = Pictures::new();
+    let mut warnings = Vec::new();
     let mut total = 0u64;
     for key in keys {
         if key.starts_with(LOADED_PICTURE) {
@@ -677,36 +713,51 @@ fn pictures_for(
             pictures.insert(key, picture.clone());
             continue;
         }
-        let id: FileId = key[FILES_PICTURE.len()..].parse().map_err(|_| {
-            args.bad(format!(
-                "{key:?} is not a picture key: use files:<id> with an id find_files gave you"
-            ))
-        })?;
-        check_may_read(ctx, args.tool(), id)?;
-        let file = present_file(ctx, args, id)?;
-        let is_image = file.kind == FileKind::Image || file.mime.starts_with("image/");
-        if !is_image {
-            return Err(args.bad(format!(
-                "{key} is {:?}, which is not a picture. A picture is an image file in their \
-                 files; find_files with kind image finds them.",
-                file.name
-            )));
-        }
-        let len = ctx.vault.file_len(id)?;
-        if len > MAX_PICTURE_BYTES {
-            return Err(args.bad(format!(
-                "{key} is {:?}, {len} bytes; a picture is at most {MAX_PICTURE_BYTES}",
-                file.name
-            )));
-        }
-        total += len;
+        let picture = match picture_from_files(ctx, args, &key) {
+            Ok(picture) => picture,
+            Err(e) if carried.contains(&key) => {
+                let why = super::truncate_chars(&e.to_string(), 200);
+                warnings.push(format!("{key} was left out: {why}"));
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        total += picture.bytes.len() as u64;
         if total > MAX_PICTURES_TOTAL {
             return Err(args.bad("the pictures together are too large for one file"));
         }
-        let bytes = ctx.vault.read_file_range(id, 0, len)?;
-        pictures.insert(key, Picture { mime: file.mime.clone(), bytes, width: 0, height: 0 });
+        pictures.insert(key, picture);
     }
-    Ok(pictures)
+    Ok((pictures, warnings))
+}
+
+/// The picture `key` (`files:<id>`) names, read from Files as `read_file`
+/// reads.
+fn picture_from_files(ctx: &ToolContext<'_>, args: &Args<'_>, key: &str) -> Result<Picture> {
+    let id: FileId = key[FILES_PICTURE.len()..].parse().map_err(|_| {
+        args.bad(format!(
+            "{key:?} is not a picture key: use files:<id> with an id find_files gave you"
+        ))
+    })?;
+    check_may_read(ctx, args.tool(), id)?;
+    let file = present_file(ctx, args, id)?;
+    let is_image = file.kind == FileKind::Image || file.mime.starts_with("image/");
+    if !is_image {
+        return Err(args.bad(format!(
+            "{key} is {:?}, which is not a picture. A picture is an image file in their \
+             files; find_files with kind image finds them.",
+            file.name
+        )));
+    }
+    let len = ctx.vault.file_len(id)?;
+    if len > MAX_PICTURE_BYTES {
+        return Err(args.bad(format!(
+            "{key} is {:?}, {len} bytes; a picture is at most {MAX_PICTURE_BYTES}",
+            file.name
+        )));
+    }
+    let bytes = ctx.vault.read_file_range(id, 0, len)?;
+    Ok(Picture { mime: file.mime.clone(), bytes, width: 0, height: 0 })
 }
 
 // ---- writing --------------------------------------------------------------
@@ -826,7 +877,7 @@ fn create(
     (name, format): (String, DocFormat),
 ) -> Result<Value> {
     check_fits(args, &source, format)?;
-    let pictures = pictures_for(ctx, args, &source, None)?;
+    let (pictures, _) = pictures_for(ctx, args, &source, format, None)?;
     let bytes = write_bytes(documents, args, &source, &pictures, format)?;
     let origin = if ctx.unattended { FileOrigin::Jobs } else { FileOrigin::Assistant };
     let mut options = ImportOptions::new(origin);
@@ -914,10 +965,12 @@ fn rewrite(
     args: &Args<'_>,
     documents: &dyn Documents,
     existing: Existing,
-    (source, warnings): (Source, Vec<String>),
+    (source, mut warnings): (Source, Vec<String>),
 ) -> Result<Value> {
     check_fits(args, &source, existing.format)?;
-    let pictures = pictures_for(ctx, args, &source, existing.loaded.as_ref())?;
+    let (pictures, left_behind) =
+        pictures_for(ctx, args, &source, existing.format, existing.loaded.as_ref())?;
+    warnings.extend(left_behind);
     let bytes = write_bytes(documents, args, &source, &pictures, existing.format)?;
     if bytes == existing.old {
         // Written again it is what it was (a title on a Markdown file, which
@@ -1376,10 +1429,14 @@ fn run_edit_document(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 super::truncate_chars(find, 80)
             )));
         }
-        body = body.replace(find, replace);
-        if body.len() > MAX_TEXT {
+        // Sized before it is made: a short `find` that occurs everywhere and
+        // a long `replace` would otherwise build something huge first.
+        let grows = replace.len().saturating_sub(find.len());
+        let after = found.checked_mul(grows).and_then(|more| body.len().checked_add(more));
+        if after.is_none_or(|len| len > MAX_TEXT) {
             return Err(args.bad(format!("the document would be over {MAX_TEXT} bytes")));
         }
+        body = body.replace(find, replace);
     }
     let title = args.opt_str("title").map(|t| t.trim().to_string());
     if body == was && title.as_ref().is_none_or(|t| *t == doc.title) {
@@ -1397,13 +1454,15 @@ fn run_edit_document(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 // ---- edit_spreadsheet ---------------------------------------------------------
 
+/// How many sheets `book` has, for a call that named one it does not have.
+/// Their names are not given here: a file may be a stranger's, and what it
+/// says reaches the model only under `untrusted_text`, as read_for_editing
+/// gives it.
 fn sheet_names(book: &Workbook) -> String {
-    book.sheets
-        .iter()
-        .take(20)
-        .map(|s| format!("{:?}", super::truncate_chars(&s.name, 40)))
-        .collect::<Vec<_>>()
-        .join(", ")
+    match book.sheets.len() {
+        1 => "one sheet, which read_for_editing names".to_string(),
+        n => format!("{n} sheets, which read_for_editing names"),
+    }
 }
 
 /// A row number or `a:b` range of `delete_rows`, as zero-based rows.

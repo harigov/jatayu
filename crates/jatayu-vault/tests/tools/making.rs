@@ -327,6 +327,19 @@ fn a_file_made_elsewhere_is_destructive_and_says_what_went() {
     assert_eq!(tools::effect_for(&ctx, "make_document", &fresh), Some(Effect::Write));
     let blind = super::support::ctx(&w.vault);
     assert_eq!(tools::effect_for(&blind, "make_document", &mine), Some(Effect::Destructive));
+    // A call the tool turns away before writing anything asks nothing: a
+    // spreadsheet edit of a document, an edit of a PDF made elsewhere.
+    let sheet_of_doc = json!({ "id": id, "sheet": "x", "cells": [] });
+    assert_eq!(tools::effect_for(&ctx, "edit_spreadsheet", &sheet_of_doc), Some(Effect::Write));
+    let their_pdf = w.theirs_holding("statement.pdf", &a_doc("Owed"));
+    let edit_pdf = json!({ "id": their_pdf.id.to_string(), "edits": [] });
+    assert_eq!(tools::effect_for(&ctx, "edit_document", &edit_pdf), Some(Effect::Write));
+    let replace_pdf = json!({ "replace": their_pdf.id.to_string(), "markdown": "x" });
+    assert_eq!(
+        tools::effect_for(&ctx, "make_document", &replace_pdf),
+        Some(Effect::Destructive),
+        "writing over it is still asked"
+    );
 
     let out = w.call(
         "edit_document",
@@ -346,6 +359,44 @@ fn writing_a_file_again_as_it_was_leaves_it_and_trashes_nothing() {
     assert!(out.get("earlier_version").is_none(), "{out}");
     assert_eq!(w.file(&made["id"]).hash, before.hash);
     assert_eq!(w.file(&made["id"]).updated_at, before.updated_at);
+}
+
+#[test]
+fn a_save_made_in_another_program_since_reading_is_not_written_over() {
+    let w = world();
+    let made = w.call("make_document", json!({ "name": "Plan.md", "markdown": "one" }));
+    let file = w.file(&made["id"]);
+    let len = w.vault.file_len(file.id).unwrap();
+    let read = w.vault.read_file_range(file.id, 0, len).unwrap();
+    let base = w.vault.content_hash(&read).unwrap();
+    // Saved by another program, before the catalog has looked again.
+    std::fs::write(w.docs.root.join(file.path().unwrap()), b"their words").unwrap();
+    let err = w.vault.replace_file_bytes(file.id, b"ours", &base).unwrap_err();
+    assert!(matches!(err, jatayu_core::Error::Conflict { .. }), "{err}");
+    let on_disk = std::fs::read(w.docs.root.join(file.path().unwrap())).unwrap();
+    assert_eq!(on_disk, b"their words");
+}
+
+#[test]
+fn a_file_with_a_long_name_keeps_its_earlier_version_too() {
+    let w = world();
+    let name = format!("{}.md", "r".repeat(245));
+    let made = w.call("make_document", json!({ "name": name, "markdown": "one" }));
+    let out = w.call("make_document", json!({ "replace": made["id"], "markdown": "two" }));
+    assert_eq!(out["action"], "changed", "{out}");
+    let earlier = w.file(&out["earlier_version"]);
+    assert!(earlier.name.len() <= 255 && earlier.name.ends_with(").md"), "{}", earlier.name);
+}
+
+#[test]
+fn replacing_everywhere_is_sized_before_it_is_done() {
+    let w = world();
+    let made = w.call("make_document", json!({ "name": "s.md", "markdown": "a ".repeat(100_000) }));
+    let err = w.refused(
+        "edit_document",
+        json!({ "id": made["id"], "edits": [{ "find": " ", "replace": "x".repeat(40), "all": true }] }),
+    );
+    assert!(err.contains("would be over"), "{err}");
 }
 
 #[test]
@@ -511,7 +562,7 @@ fn edit_spreadsheet_sets_appends_deletes_and_starts_sheets() {
 
     let err =
         w.refused("edit_spreadsheet", json!({ "id": id, "sheet": "Nope", "cells": { "A1": 1 } }));
-    assert!(err.contains("\"Budget\""), "names the sheets: {err}");
+    assert!(err.contains("2 sheets") && !err.contains("Budget"), "counts the sheets: {err}");
     let err = w.refused("edit_spreadsheet", json!({ "id": id, "cells": { "Z0": 1 } }));
     assert!(err.contains("not a cell address"), "{err}");
     let err = w.refused("edit_spreadsheet", json!({ "id": id, "delete_rows": [99] }));
