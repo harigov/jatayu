@@ -105,6 +105,8 @@
   $effect(() => {
     if (overview.wantsLog) {
       overview.wantsLog = false
+      // Not from the bar's button, so not placed under it.
+      logAt = null
       logging = true
     }
   })

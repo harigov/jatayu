@@ -374,7 +374,7 @@
           : undefined,
       viewsLabel: 'Show notes by',
       compact: true,
-      filter: filterMenu,
+      filter: notes.tags.length > 0 || notes.tag || areaChips.length > 0 ? filterMenu : undefined,
       active,
       clear: () => {
         notes.setArea(null)

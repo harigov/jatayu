@@ -278,6 +278,7 @@
         ? kinds.map((k) => ({
             id: k,
             label: KIND_SHORT[k],
+            busy: briefs.isMaking(k),
             on: k === kind,
             run: () => pickKind(k),
           }))
@@ -647,13 +648,8 @@
     display: contents;
   }
 
-  /* The ring is the global `.spinner`; these only size and colour it for the
-     tab chip and for a button on the accent. */
-  .spinner.small {
-    width: 10px;
-    height: 10px;
-    border-width: 1.5px;
-  }
+  /* The ring is the global `.spinner`; this only colours it for a button
+     on the accent. */
   .spinner.on-accent {
     color: var(--fg-on-accent);
     opacity: 1;

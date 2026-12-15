@@ -42,7 +42,11 @@ check(
   ['all', 'news'],
 )
 check('and the open one ticked', top.views()[0].checked, true)
-check('the filters in force said under the title', top.detail, 'Unread')
+check(
+  'the filters in force said under the title, before its own line',
+  top.detail,
+  'Unread · 9 unread',
+)
 check('else its own line', m.toTopBar(spec).detail, '9 unread')
 check('the same actions', ids(top.actions.filter(Boolean)), 'compose filter sort layout sync')
 check('one view is no choice', m.toTopBar({ views: [view('a', true)] }).views, undefined)

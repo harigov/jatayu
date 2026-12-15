@@ -30,14 +30,30 @@
   const fixed = new Set(['filter', 'sort'])
   const shown = $derived.by(() => {
     let extra = 0
-    return actions.filter((a) => {
+    const kept = actions.filter((a) => {
       if (a.primary || fixed.has(a.id) || a.id === spec.layout?.id) return true
       return ++extra <= 2
     })
+    // `barActions` leads with the main one so a phone keeps it when space
+    // runs out; here it sits after Filter, Sort and the layout.
+    const main = kept.filter((a) => a.primary)
+    const lead = kept.filter((a) => !a.primary && (fixed.has(a.id) || a.id === spec.layout?.id))
+    return [...lead, ...main, ...kept.filter((a) => !a.primary && !lead.includes(a))]
   })
   const rest = $derived(actions.filter((a) => !shown.includes(a)))
   const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
   const active = $derived(spec.active ?? [])
+
+  let strip = $state<HTMLElement | null>(null)
+  // The open view scrolled into sight when it changes, in a strip wider
+  // than its column (a phone's sideways chips).
+  $effect(() => {
+    const open = views?.find((v) => v.on)?.id
+    if (!strip || !open) return
+    strip
+      .querySelector<HTMLElement>(`[data-view="${CSS.escape(open)}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  })
 
   function moreMenu(): MenuItem[] {
     return tidyMenu([...rest.map(asMenuItem), rest.length > 0 && SEP, ...(spec.more?.() ?? [])])
@@ -60,7 +76,12 @@
   {#if views || active.length > 0}
     <div class="chips">
       {#if views}
-        <div class="filters" role="tablist" aria-label={spec.viewsLabel ?? 'Views'}>
+        <div
+          class="filters"
+          bind:this={strip}
+          role="tablist"
+          aria-label={spec.viewsLabel ?? 'Views'}
+        >
           {#each views as v (v.id)}
             <button
               class="filter"
@@ -73,6 +94,7 @@
               data-view={v.id}
               onclick={() => void v.run()}
             >
+              {#if v.busy}<span class="spinner small" aria-hidden="true"></span>{/if}
               {#if v.dot}<span class="dot" style="--dot: {v.dot}"></span>{/if}
               {#if v.icon && spec.compact}<Icon name={v.icon} size={14} />{/if}
               {#if !(spec.compact && v.icon && !v.on)}<span>{v.label}</span>{/if}
@@ -232,6 +254,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .spinner.small {
+    width: 10px;
+    height: 10px;
+    border-width: 1.5px;
   }
   .gap {
     flex: 1;

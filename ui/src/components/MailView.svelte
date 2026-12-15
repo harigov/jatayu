@@ -1337,11 +1337,13 @@
       viewsLabel: 'Mail categories',
       compact: true,
       filter: filterable && !mail.sendsView ? filterMenu : undefined,
-      active: MAIL_ONLY.filter((o) => mail.only.has(o.key)).map((o) => ({
-        id: o.key,
-        label: o.label,
-        clear: () => mail.toggleOnly(o.key),
-      })),
+      active: (filterable && !mail.sendsView ? MAIL_ONLY : [])
+        .filter((o) => mail.only.has(o.key))
+        .map((o) => ({
+          id: o.key,
+          label: o.label,
+          clear: () => mail.toggleOnly(o.key),
+        })),
       clear: () => mail.setOnly(new Set()),
       main: {
         id: 'compose',

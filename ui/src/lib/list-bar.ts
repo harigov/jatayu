@@ -24,6 +24,8 @@ export interface ListBarView {
   count?: number | string
   /** The count in the accent: something under it is new. */
   fresh?: boolean
+  /** Something for this view is being made (a brief being written). */
+  busy?: boolean
   /** A colour of its own, as a dot before the label: a shelf's. */
   dot?: string
   on: boolean
@@ -114,7 +116,9 @@ export function viewsMenu(views: ListBarView[]): MenuItem[] {
   }))
 }
 
-/** The buttons after the step, in their fixed order. */
+/** The buttons after the step. The main one leads, so a phone's top bar
+ *  keeps it when space runs out; `ListBar` draws it after Filter, Sort and
+ *  the layout. */
 export function barActions(spec: ListBarSpec): TopBarAction[] {
   const seen = new Set<string>()
   return [
@@ -138,7 +142,7 @@ export function toTopBar(spec: ListBarSpec): TopBarSpec {
   const today = spec.step?.today
   return {
     title: spec.title,
-    detail: active.length > 0 ? active.join(' · ') : spec.detail,
+    detail: [...active, spec.detail].filter(Boolean).join(' · ') || undefined,
     views: views ? () => viewsMenu(views) : undefined,
     step: spec.step ? { prev: spec.step.prev, next: spec.step.next } : undefined,
     actions: [
