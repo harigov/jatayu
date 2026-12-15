@@ -485,8 +485,7 @@ pub fn parse_cell_ref(address: &str) -> Option<(usize, usize)> {
     let split = address.find(|c: char| c.is_ascii_digit())?;
     let (letters, digits) = address.split_at(split);
     let column = column_index(letters)?;
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || digits.starts_with('0')
-    {
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) || digits.starts_with('0') {
         return None;
     }
     let row: usize = digits.parse().ok()?;
@@ -529,8 +528,10 @@ pub struct Loaded {
     /// The pictures that came out of the file, by their `picture:<n>` keys.
     pub pictures: Pictures,
     /// Whether the file says this app wrote it, so that writing it again
-    /// from [`Loaded::source`] loses nothing. Always so for a plain text
-    /// format -- Markdown, a web page, CSV -- which is changed as it is.
+    /// from [`Loaded::source`] loses nothing. Always so for Markdown and
+    /// plain text, which are changed as they are; a web page only when it
+    /// carries this app's mark and sanitizing it changes nothing, a CSV only
+    /// when it writes back exactly as it is.
     pub made_here: bool,
     /// What the file held that the source does not, in a few words each for
     /// a person: "charts", "comments", "its own fonts and colours". Lost if
@@ -543,9 +544,267 @@ pub struct Loaded {
 /// `src="files:.."` in HTML, a slide's `picture` and the pictures in its
 /// body and right column. Links that are not pictures are not keys.
 pub fn picture_keys(source: &Source) -> Vec<String> {
-    // Filled in by the core's tools (see docs/plans/making-documents.md).
-    let _ = source;
-    Vec::new()
+    let mut keys: Vec<String> = Vec::new();
+    let mut add = |found: Vec<String>| {
+        for key in found {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    };
+    match source {
+        Source::Text(doc) => match &doc.body {
+            TextBody::Markdown(text) => add(markdown_picture_keys(text)),
+            TextBody::Html(page) => add(html_picture_keys(page)),
+        },
+        Source::Slides(deck) => {
+            for slide in &deck.slides {
+                if let Some(key) = slide.picture.as_deref().map(str::trim)
+                    && is_picture_key(key)
+                {
+                    add(vec![key.to_string()]);
+                }
+                add(markdown_picture_keys(&slide.body));
+                add(markdown_picture_keys(&slide.right));
+            }
+        }
+        Source::Sheets(_) => {}
+    }
+    keys
+}
+
+/// Whether `key` is spelled as a picture key: `files:` or `picture:` and
+/// something after it.
+pub fn is_picture_key(key: &str) -> bool {
+    [FILES_PICTURE, LOADED_PICTURE].iter().any(|p| key.len() > p.len() && key.starts_with(p))
+}
+
+/// The picture keys in Markdown images, `![words](key)`, leaving out fenced
+/// code, where an example of an image is not one.
+fn markdown_picture_keys(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut fence: Option<char> = None;
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let marker = trimmed.chars().next().filter(|c| *c == '`' || *c == '~');
+        if let Some(m) = marker
+            && trimmed.starts_with(&m.to_string().repeat(3))
+        {
+            fence = match fence {
+                None => Some(m),
+                Some(open) if open == m => None,
+                other => other,
+            };
+            continue;
+        }
+        if fence.is_some() {
+            continue;
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("![") {
+            rest = &rest[at + 2..];
+            // The words end at the first `](`; they may hold `[` pairs.
+            let Some(close) = rest.find("](") else { break };
+            let after = &rest[close + 2..];
+            let after = after.trim_start();
+            let dest: &str = if let Some(inner) = after.strip_prefix('<') {
+                inner.split('>').next().unwrap_or("")
+            } else {
+                after.split(|c: char| c.is_whitespace() || c == ')').next().unwrap_or("")
+            };
+            let dest = dest.trim();
+            if is_picture_key(dest) {
+                found.push(dest.to_string());
+            }
+            rest = &rest[close + 2..];
+        }
+    }
+    found
+}
+
+/// The picture keys in a page's `src="files:<id>"` attributes.
+fn html_picture_keys(page: &str) -> Vec<String> {
+    let lower = page.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find("src") {
+        let start = from + at;
+        from = start + 3;
+        let before_ok =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'-');
+        if !before_ok {
+            continue;
+        }
+        let rest = page[from..].trim_start();
+        let Some(rest) = rest.strip_prefix('=') else { continue };
+        let rest = rest.trim_start();
+        let value = match rest.chars().next() {
+            Some(q @ ('"' | '\'')) => rest[1..].split(q).next().unwrap_or(""),
+            _ => rest.split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or(""),
+        };
+        let value = value.trim();
+        if is_picture_key(value) {
+            found.push(value.to_string());
+        }
+    }
+    found
+}
+
+// ---- cells as a tool call spells them ----------------------------------
+
+impl Cell {
+    /// A cell as a tool call gives it: a string (text; starting with `=` a
+    /// formula; `'=` for text that starts with `=`), a number, a boolean,
+    /// `null` (empty), or an object `{"value": .., "format": .., "bold": ..}`,
+    /// `{"date": "2026-12-14"}` or `{"datetime": "2026-12-14T09:30"}`.
+    /// `Err` says in words what is wrong with it.
+    pub fn from_json(value: &serde_json::Value) -> Result<Cell, String> {
+        use serde_json::Value;
+        match value {
+            Value::Object(map) => {
+                let mut cell = Cell::default();
+                let mut found = false;
+                for (key, v) in map {
+                    match key.as_str() {
+                        "value" => {
+                            cell.value = scalar_value(v)?;
+                            found = true;
+                        }
+                        "date" => {
+                            let raw = v.as_str().ok_or("`date` must be text like 2026-12-14")?;
+                            let date = raw.trim().parse::<jiff::civil::Date>().map_err(|_| {
+                                format!("{raw:?} is not a date; write it like 2026-12-14")
+                            })?;
+                            cell.value = CellValue::Date(date);
+                            found = true;
+                        }
+                        "datetime" => {
+                            let raw = v.as_str().ok_or("`datetime` must be text")?.trim();
+                            let at = raw
+                                .parse::<jiff::civil::DateTime>()
+                                .or_else(|_| format!("{raw}:00").parse::<jiff::civil::DateTime>())
+                                .map_err(|_| {
+                                    format!(
+                                        "{raw:?} is not a date and time; write it like \
+                                         2026-12-14T09:30"
+                                    )
+                                })?;
+                            cell.value = CellValue::DateTime(at);
+                            found = true;
+                        }
+                        "format" => {
+                            if let Some(given) = v.as_str() {
+                                cell.format = format_code(given);
+                            } else if !v.is_null() {
+                                return Err("`format` must be text".into());
+                            }
+                        }
+                        "bold" => cell.bold = v.as_bool().ok_or("`bold` must be true or false")?,
+                        other => {
+                            return Err(format!(
+                                "a cell has no `{other}`; it has value, date, datetime, format \
+                                 and bold"
+                            ));
+                        }
+                    }
+                }
+                if !found {
+                    return Err("a cell object needs a `value`, `date` or `datetime`".into());
+                }
+                Ok(cell)
+            }
+            other => Ok(Cell::new(scalar_value(other)?)),
+        }
+    }
+}
+
+/// The longest formula a cell may hold, in characters.
+const MAX_FORMULA: usize = 8192;
+
+fn scalar_value(value: &serde_json::Value) -> Result<CellValue, String> {
+    use serde_json::Value;
+    Ok(match value {
+        Value::Null => CellValue::Empty,
+        Value::Bool(b) => CellValue::Bool(*b),
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.is_finite() => CellValue::Number(f),
+            _ => return Err(format!("{n} is not a number a cell can hold")),
+        },
+        Value::String(s) => {
+            if let Some(formula) = s.strip_prefix('=') {
+                let formula = formula.trim();
+                if formula.is_empty() {
+                    return Err("a formula needs something after its `=`".into());
+                }
+                if formula.chars().count() > MAX_FORMULA {
+                    return Err(format!("a formula is at most {MAX_FORMULA} characters"));
+                }
+                CellValue::Formula(formula.to_string())
+            } else if let Some(literal) = s.strip_prefix("'=") {
+                CellValue::Text(format!("={literal}"))
+            } else {
+                CellValue::Text(s.clone())
+            }
+        }
+        _ => return Err("a cell is text, a number, true/false, null or an object".into()),
+    })
+}
+
+/// The name a number format code goes by in a tool call, else the code.
+fn format_name(code: &str) -> &str {
+    NAMED_FORMATS.iter().find(|(_, c)| *c == code).map_or(code, |(name, _)| name)
+}
+
+/// One cell as `read_for_editing` shows it, so it can be given back the same
+/// way: `"Rent"`, `1200`, `TRUE`, `2026-12-14`, `=SUM(B2:B4)`, then `{percent,
+/// bold}` for what the cell is drawn with. `None` for an empty cell.
+pub fn render_cell(cell: &Cell, shown: usize) -> Option<String> {
+    let mut out = match &cell.value {
+        CellValue::Empty => {
+            if cell.is_empty() {
+                return None;
+            }
+            String::from("(empty)")
+        }
+        CellValue::Text(t) => {
+            let cut: String = t.chars().take(shown).collect();
+            let mut json = serde_json::to_string(&cut).unwrap_or_default();
+            if cut.len() < t.len() {
+                json.push_str("...");
+            }
+            json
+        }
+        CellValue::Number(n) => n.to_string(),
+        CellValue::Bool(b) => if *b { "TRUE" } else { "FALSE" }.to_string(),
+        CellValue::Date(d) => d.to_string(),
+        CellValue::DateTime(d) => d.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
+        CellValue::Formula(f) => format!("={f}"),
+    };
+    let mut marks = Vec::new();
+    if let Some(code) = &cell.format {
+        marks.push(format_name(code).to_string());
+    }
+    if cell.bold {
+        marks.push("bold".to_string());
+    }
+    if !marks.is_empty() {
+        out.push_str(&format!(" {{{}}}", marks.join(", ")));
+    }
+    Some(out)
+}
+
+/// A row as `read_for_editing` shows it -- `5: A5="Rent" | B5=1200 |
+/// C5==SUM(B2:B4)` -- or `None` when it holds nothing.
+pub fn render_row(index: usize, row: &[Cell], shown: usize) -> Option<String> {
+    let cells: Vec<String> = row
+        .iter()
+        .enumerate()
+        .filter_map(|(c, cell)| {
+            render_cell(cell, shown).map(|text| format!("{}={}", cell_ref(index, c), text))
+        })
+        .collect();
+    (!cells.is_empty()).then(|| format!("{}: {}", index + 1, cells.join(" | ")))
 }
 
 #[cfg(test)]
@@ -577,6 +836,56 @@ mod tests {
         assert_eq!(parse_cell_ref("12"), None);
         assert_eq!(parse_cell_ref("B"), None);
         assert_eq!(cell_ref(6, 1), "B7");
+    }
+
+    #[test]
+    fn picture_keys_are_found_once_in_order() {
+        let md = "![a](files:1)\n\n```\n![x](files:9)\n```\n![b](picture:2 \"t\") [l](files:3) ![c](files:1)";
+        let doc = Source::Text(TextDoc {
+            title: String::new(),
+            body: TextBody::Markdown(md.into()),
+            paper: Paper::A4,
+        });
+        assert_eq!(picture_keys(&doc), vec!["files:1", "picture:2"]);
+        let page = Source::Text(TextDoc {
+            title: String::new(),
+            body: TextBody::Html(
+                "<img SRC = 'files:7'><script src=\"x.js\"><img data-src=\"files:8\">".into(),
+            ),
+            paper: Paper::A4,
+        });
+        assert_eq!(picture_keys(&page), vec!["files:7"]);
+        let deck = Source::Slides(Deck {
+            slides: vec![Slide {
+                picture: Some("files:4".into()),
+                body: "![z](files:5)".into(),
+                ..Slide::default()
+            }],
+            ..Deck::default()
+        });
+        assert_eq!(picture_keys(&deck), vec!["files:4", "files:5"]);
+    }
+
+    #[test]
+    fn cells_read_from_a_call_and_show_as_they_are_given() {
+        use serde_json::json;
+        let c = |v| Cell::from_json(&v).unwrap();
+        assert_eq!(c(json!("=SUM(B2:B4)")).value, CellValue::Formula("SUM(B2:B4)".into()));
+        assert_eq!(c(json!("'=1+1")).value, CellValue::Text("=1+1".into()));
+        assert_eq!(c(json!(null)).value, CellValue::Empty);
+        let rent = c(json!({"value": 0.5, "format": "percent", "bold": true}));
+        assert_eq!(rent.format.as_deref(), Some("0%"));
+        assert_eq!(render_cell(&rent, 50).unwrap(), "0.5 {percent, bold}");
+        assert_eq!(
+            c(json!({"datetime": "2026-12-14T09:30"})).value,
+            CellValue::DateTime(jiff::civil::date(2026, 12, 14).at(9, 30, 0, 0))
+        );
+        assert!(Cell::from_json(&json!("=")).is_err());
+        assert!(Cell::from_json(&json!({"date": "tomorrow"})).is_err());
+        assert!(Cell::from_json(&json!([1])).is_err());
+        let row = vec![c(json!("Rent")), c(json!(1200)), Cell::default(), c(json!("=A1"))];
+        assert_eq!(render_row(4, &row, 50).unwrap(), "5: A5=\"Rent\" | B5=1200 | D5==A1");
+        assert!(render_row(0, &[Cell::default()], 50).is_none());
     }
 
     #[test]

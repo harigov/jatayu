@@ -107,4 +107,64 @@ Then `html/make.rs`: `write(doc, blocks, pictures)` → one whole page: `<!docty
 
 ## Delivered
 
-(filled in at the end)
+Built on branch `make-office-documents` (Dec 14). Every writer has a loader
+beside it, and for a file written here `load(write(x)) == x` holds exactly,
+tested per format and end to end in `jatayu-service/tests/making_real.rs`.
+
+What the end-to-end pass showed (LibreOffice 26.2 headless, Chrome headless):
+
+- Every file opens. LibreOffice converts each `.docx`, `.odt`, `.html`,
+  `.pptx` and `.odp` to PDF, with the right page count.
+- In `.xlsx` and `.ods`, LibreOffice computes the formulas, including the
+  ones across sheets and a quoted sheet name.
+- The decks look as designed in both themes. Impress needed four `.odp`
+  fixes to get there; see below.
+
+Decisions made on the way:
+
+- **Canonical forms.** A Word or OpenDocument text comes back as
+  `markdown::print` of what it holds.
+  - A Markdown file and a PDF keep the source exactly as given; a Markdown
+    file has no title.
+  - A deck's `body`, `right` and `notes` come back without a trailing
+    newline.
+  - A sheet drops the empty cells that end a row (`.ods`), and a formula
+    loses quotes its sheet name does not need.
+- **Who made it.** The overwrite gate asks unless the file says this app
+  wrote it.
+  - A CSV counts as written here only when writing it again gives the same
+    bytes, so a semicolon or LF file is asked about.
+  - A page counts only when sanitizing it changes nothing.
+  - A file over 24 MB counts as not made here (`MADE_HERE_READ_CAP`), since
+    the gate reads it on the turn's thread.
+  - A vault error at gate time asks.
+- **Replacing in place.** The file's own bytes are hashed for the
+  compare-and-swap, never the catalog's hash.
+  - If the replace fails, the earlier version kept in the trash is deleted
+    again.
+  - If the file would be written exactly as it is, nothing is written or
+    trashed (`action: "unchanged"`).
+  - A PDF of slides is never replaced by a document, nor the other way.
+- **Pictures.** A `files:` picture that cannot be prepared is an error, not
+  dropped quietly.
+- **Hostile files.**
+  - XML nested deeper than 128 is refused before parsing
+    (`zipped::too_deep`), because roxmltree recurses and a stack overflow
+    aborts the process. This covers every office reader and EPUB.
+  - The HTML sanitizer's CSS filter scans strings and comments together.
+    It never emits what it did not scan, pads what it removes so the pieces
+    left cannot join, re-runs until stable, and drops sheets that will not
+    settle or are over 1 MB.
+- **Printing.** `Page.printToPDF` gets 3 minutes (`Cdp::call_within`); other
+  calls keep 30 s.
+
+Not done / known limits:
+
+- Nothing was opened in Word, PowerPoint or Excel; Microsoft's own "repair"
+  prompt is untested, though the packages follow the part, relationship and
+  element-order rules.
+- Function names in formulas are not translated between Excel and ODF.
+- A deck's slide geometry is fixed: one 16:9 size and five layouts, with no
+  templates.
+- A click on a link in a made page can still send its address somewhere
+  (links stay links). `position: fixed` and similar CSS are kept.

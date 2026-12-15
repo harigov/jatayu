@@ -45,7 +45,12 @@ impl Package {
         self.add(name, bytes, CompressionMethod::Deflated)
     }
 
-    fn add(&mut self, name: &str, bytes: &[u8], method: CompressionMethod) -> Result<(), WriteError> {
+    fn add(
+        &mut self,
+        name: &str,
+        bytes: &[u8],
+        method: CompressionMethod,
+    ) -> Result<(), WriteError> {
         let options = SimpleFileOptions::default().compression_method(method);
         self.zip.start_file(name, options).map_err(failed)?;
         self.zip.write_all(bytes).map_err(|e| failed(e.to_string()))
@@ -147,9 +152,8 @@ pub fn ooxml_root_rels(main: &str) -> String {
 /// LibreOffice each put their own name there when they save, so a file the
 /// person has since changed elsewhere is not one.
 pub fn ooxml_made_here(bytes: &[u8]) -> bool {
-    part_text(bytes, "docProps/app.xml").is_some_and(|xml| {
-        tag_text(&xml, "Application").is_some_and(|app| app.trim() == GENERATOR)
-    })
+    part_text(bytes, "docProps/app.xml")
+        .is_some_and(|xml| tag_text(&xml, "Application").is_some_and(|app| app.trim() == GENERATOR))
 }
 
 // ---- OpenDocument ----------------------------------------------------------

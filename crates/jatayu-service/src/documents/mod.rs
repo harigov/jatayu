@@ -875,6 +875,23 @@ impl Documents for ToolDocuments {
         format: DocFormat,
     ) -> CoreResult<Vec<u8>> {
         let ready = making::ready_pictures(pictures);
+        // A picture they named from their files that cannot go in is said,
+        // not left out quietly: the assistant would tell them it is there.
+        // One carried over from the file being replaced is among what that
+        // file loses, which its loader has already named.
+        let unusable: Vec<&str> = pictures
+            .keys()
+            .filter(|key| {
+                key.starts_with(jatayu_core::authoring::FILES_PICTURE) && !ready.contains_key(*key)
+            })
+            .map(String::as_str)
+            .collect();
+        if !unusable.is_empty() {
+            return Err(Error::Invalid(format!(
+                "{} could not be read as a picture; a PNG, JPEG, GIF or WebP can go in a file",
+                unusable.join(", ")
+            )));
+        }
         making::write(source, &ready, format).map_err(|e| Error::Invalid(e.0))
     }
 
@@ -884,6 +901,13 @@ impl Documents for ToolDocuments {
     }
 
     fn made_here(&self, file: &FileEntry) -> bool {
+        // Asked by the confirmation gate as well as by the tools, and the
+        // gate asks on the thread that runs the turn: a file too large to
+        // read in a moment is taken as one that was not made here, so the
+        // person is asked, which is the safe way to be wrong.
+        if self.vault.file_len(file.id).is_ok_and(|len| len > making::MADE_HERE_READ_CAP) {
+            return false;
+        }
         making::file_bytes(&self.vault, file)
             .is_ok_and(|(format, bytes)| making::made_here(format, &bytes))
     }

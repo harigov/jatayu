@@ -89,7 +89,7 @@ pub(super) fn handle(state: &State, kind: Kind, id: u64, req: Req, payload: Vec<
     // The parse worker reads documents and nothing else, and the engines do
     // not read them: each kind of worker answers its own requests only, so a
     // worker that was handed something it was not made for says so.
-    let for_parse = matches!(req, Req::Parse { .. } | Req::ParseResource { .. });
+    let for_parse = req.reads_a_document();
     if !is_test_operation(&req) && for_parse != (kind == Kind::Parse) {
         return err(codes::UNSUPPORTED, "this worker does not answer that kind of request");
     }
@@ -114,7 +114,9 @@ pub(super) fn handle(state: &State, kind: Kind, id: u64, req: Req, payload: Vec<
 
         Req::SayOpen { .. } | Req::Say { .. } => synth::handle(state, req),
 
-        Req::Parse { .. } | Req::ParseResource { .. } => parse::handle(req, &payload),
+        Req::Parse { .. } | Req::ParseResource { .. } | Req::Load { .. } | Req::MadeHere { .. } => {
+            parse::handle(req, &payload)
+        }
 
         Req::VadOpen { .. }
         | Req::VadAccept { .. }

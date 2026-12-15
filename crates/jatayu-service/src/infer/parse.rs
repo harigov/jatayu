@@ -36,4 +36,4 @@ mod none;
 use none as platform;
 
 pub use platform::enable_parse;
-pub(crate) use platform::read;
+pub(crate) use platform::{load, made_here, read};

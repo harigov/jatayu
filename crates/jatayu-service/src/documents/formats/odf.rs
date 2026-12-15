@@ -500,7 +500,19 @@ impl<'a, 'i> Read<'_, '_, 'a, 'i> {
             .filter(|n| is_named(n, "table-cell") || is_named(n, "covered-table-cell"))
         {
             let times = repeats(&cell, "number-columns-repeated");
-            let (text, _) = self.cell(cell, depth);
+            let (mut text, _) = self.cell(cell, depth);
+            // A formula nobody has worked out yet (a sheet this app wrote has
+            // no values) reads as the formula, so there is something to see;
+            // one worked out to nothing stays empty, as a spreadsheet shows it.
+            let worked_out = ["value", "string-value", "date-value", "time-value", "boolean-value"]
+                .iter()
+                .any(|name| attr(&cell, name).is_some());
+            if text.is_empty()
+                && !worked_out
+                && let Some(formula) = attr(&cell, "formula").and_then(formula::from_odf)
+            {
+                text = format!("={formula}");
+            }
             // Cut once, before the repeats, so a huge cell is not copied whole
             // for each column it repeats over.
             let text = tidy(&text, 2000);

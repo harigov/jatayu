@@ -67,13 +67,12 @@ impl Vault {
         })
     }
 
-    /// The hash [`Vault::replace_file_bytes`] compares with for a file whose
-    /// bytes are `bytes`: the catalog's own when it has one, else worked out
-    /// from the bytes the way the catalog works it out.
-    pub fn content_hash(&self, of: &FileEntry, bytes: &[u8]) -> Result<String> {
-        if !of.hash.is_empty() {
-            return Ok(of.hash.clone());
-        }
+    /// The hash to give [`Vault::replace_file_bytes`] for a file read as
+    /// `bytes`: worked out from those bytes, the way the catalog works it
+    /// out, and never taken from the catalog. A catalog that has not yet
+    /// caught up with an edit made in the folder then disagrees, and the
+    /// replace is refused as a conflict rather than writing over the edit.
+    pub fn content_hash(&self, bytes: &[u8]) -> Result<String> {
         Ok(disk::hash_reader(bytes)?.1)
     }
 }

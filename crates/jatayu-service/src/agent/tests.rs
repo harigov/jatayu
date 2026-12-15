@@ -3955,6 +3955,7 @@ fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> ConfirmGate {
         research: None,
         vault,
         browser: Arc::default(),
+        documents: None,
         today: jiff::civil::date(2026, 9, 16),
         tz: "UTC".into(),
         conversation,
@@ -4734,7 +4735,19 @@ fn with_the_switch_off_only_the_tools_for_a_handed_file_are_offered() {
 #[test]
 fn reading_a_file_arms_the_fetch_check_and_nothing_else_in_the_domain_does() {
     assert!(reads_strangers_words(READ_FILE));
-    for name in ["find_files", FILE_INFO, "save_file", ORGANIZE_FILES, TRASH_FILES] {
+    assert!(reads_strangers_words("read_for_editing"));
+    for name in [
+        "find_files",
+        FILE_INFO,
+        "save_file",
+        ORGANIZE_FILES,
+        TRASH_FILES,
+        "make_document",
+        "make_presentation",
+        "make_spreadsheet",
+        "edit_document",
+        "edit_spreadsheet",
+    ] {
         assert!(tools::find(name).is_some(), "{name} is in the catalogue");
         assert!(!reads_strangers_words(name), "{name}");
     }
@@ -4766,6 +4779,27 @@ fn the_file_tools_each_have_a_line_for_their_card() {
         "ok": true, "action": "saved", "kind": "file", "name": "plan.md", "id": "x",
     }));
     assert_eq!(summarise("save_file", &saved), "saved file plan.md");
+    let made = ToolOutput::json(serde_json::json!({
+        "ok": true, "action": "made", "kind": "file", "name": "plan.docx", "id": "x",
+    }));
+    assert_eq!(summarise("make_document", &made), "made plan.docx");
+    let changed = ToolOutput::json(serde_json::json!({
+        "ok": true, "action": "changed", "kind": "file", "name": "budget.xlsx", "id": "x",
+        "earlier_version": "y",
+    }));
+    assert_eq!(summarise("edit_spreadsheet", &changed), "changed budget.xlsx");
+    let rewrote = ToolOutput::json(serde_json::json!({
+        "ok": true, "action": "changed", "kind": "file", "name": "deck.pptx", "id": "x",
+        "earlier_version": "y", "made_here": false, "left_out": ["its design"],
+    }));
+    assert_eq!(
+        summarise("make_presentation", &rewrote),
+        "rewrote deck.pptx; the earlier version is in the trash"
+    );
+    let opened = ToolOutput::json(serde_json::json!({
+        "id": "x", "name": "deck.pptx", "untrusted_text": { "text": "…" },
+    }));
+    assert_eq!(summarise("read_for_editing", &opened), "deck.pptx");
 }
 
 #[test]

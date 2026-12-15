@@ -2,7 +2,8 @@
 
 use crate::documents::formats::{ParseError, READER_BUSY, READER_STOPPED, UNREADABLE};
 use crate::infer::wire::Req;
-use crate::infer::{Config, Kind, Limits, Pool};
+use crate::infer::{Config, Kind, Limits, Pool, Reply};
+use jatayu_core::authoring::Loaded;
 use jatayu_core::documents::{DocFormat, DocText};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,6 +85,47 @@ pub(crate) fn read(format: DocFormat, bytes: &[u8]) -> Option<Result<DocText, Pa
 
 /// Set once a worker could not be started: see [`read`].
 static CANNOT_START: AtomicBool = AtomicBool::new(false);
+
+/// Read `bytes` as `format` in the worker into what it can be changed as
+/// (`documents::making::load`); `None` as for [`read`].
+pub(crate) fn load(format: DocFormat, bytes: &[u8]) -> Option<Result<Loaded, ParseError>> {
+    let reply = ask(&Req::Load { format }, bytes)?;
+    Some(reply.and_then(|reply| {
+        crate::documents::making::from_wire(&reply.header, &reply.payload)
+            .ok_or_else(|| ParseError(UNREADABLE.to_string()))
+    }))
+}
+
+/// Whether `bytes`, a file of `format`, says this app wrote it, asked of
+/// the worker; `None` as for [`read`]. A worker that could not answer says
+/// no, so the person is asked before the file is written over.
+pub(crate) fn made_here(format: DocFormat, bytes: &[u8]) -> Option<bool> {
+    let reply = ask(&Req::MadeHere { format }, bytes)?;
+    Some(reply.is_ok_and(|reply| reply.header["made_here"] == true))
+}
+
+/// `req` asked of the worker, one file at a time, with [`read`]'s answer to
+/// a worker that cannot be started.
+fn ask(req: &Req, bytes: &[u8]) -> Option<Result<Reply, ParseError>> {
+    if CANNOT_START.load(Ordering::Relaxed) {
+        return None;
+    }
+    let pool = POOL.get()?;
+    let answer = ask_pool(pool, req, bytes);
+    if answer.is_none() && !CANNOT_START.swap(true, Ordering::Relaxed) {
+        tracing::warn!("the document reader could not be started: documents are read here");
+    }
+    answer
+}
+
+fn ask_pool(pool: &Pool, req: &Req, bytes: &[u8]) -> Option<Result<Reply, ParseError>> {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    match pool.call(Kind::Parse, req, bytes) {
+        Ok(reply) => Some(Ok(reply)),
+        Err(e) if could_not_start(&e) => None,
+        Err(e) => Some(Err(failure(e))),
+    }
+}
 
 /// [`read`], from a pool of the caller's.
 #[cfg(test)]
@@ -230,6 +272,33 @@ mod tests {
         let there = read_with(&pool, DocFormat::Markdown, md).unwrap();
         assert!(there.blocks.iter().any(|b| b.text.contains("A heading")));
         assert!(pool.running(Kind::Parse));
+        assert!(!pool.running(Kind::Onnx), "only the parse worker was started");
+    }
+
+    #[test]
+    fn a_file_to_change_is_loaded_in_the_worker_as_it_is_here() {
+        use jatayu_core::authoring::{Paper, Source, TextBody, TextDoc};
+        let pool = pool();
+        let doc = Source::Text(TextDoc {
+            title: "Plan".into(),
+            body: TextBody::Markdown("# Plan\n\n- one\n- **two**\n".into()),
+            paper: Paper::A4,
+        });
+        let pictures = jatayu_core::authoring::Pictures::new();
+        let docx = crate::documents::making::write(&doc, &pictures, DocFormat::Docx).unwrap();
+        let reply = ask_pool(&pool, &Req::Load { format: DocFormat::Docx }, &docx).unwrap();
+        let reply = reply.unwrap();
+        let there = crate::documents::making::from_wire(&reply.header, &reply.payload).unwrap();
+        let here = crate::documents::making::load_in_process(DocFormat::Docx, &docx).unwrap();
+        assert_eq!(there, here);
+        assert!(there.made_here);
+
+        let made = ask_pool(&pool, &Req::MadeHere { format: DocFormat::Docx }, &docx).unwrap();
+        assert_eq!(made.unwrap().header["made_here"], true);
+        let theirs = ask_pool(&pool, &Req::MadeHere { format: DocFormat::Pdf }, b"%PDF-1.4 x");
+        assert_eq!(theirs.unwrap().unwrap().header["made_here"], false);
+        let broken = ask_pool(&pool, &Req::Load { format: DocFormat::Pptx }, b"not a zip");
+        assert!(broken.unwrap().is_err());
         assert!(!pool.running(Kind::Onnx), "only the parse worker was started");
     }
 

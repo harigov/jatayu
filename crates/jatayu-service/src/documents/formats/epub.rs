@@ -233,6 +233,9 @@ fn xml(text: &str) -> Option<roxmltree::Document<'_>> {
         nodes_limit: 2_000_000,
         ..roxmltree::ParsingOptions::default()
     };
+    if super::zipped::too_deep(text) {
+        return None;
+    }
     roxmltree::Document::parse_with_options(text.trim_start_matches('\u{feff}'), options).ok()
 }
 

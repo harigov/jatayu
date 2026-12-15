@@ -110,6 +110,19 @@ impl Cdp {
         method: &str,
         params: Value,
     ) -> Result<Value, String> {
+        self.call_within(session, method, params, CALL_TIMEOUT).await
+    }
+
+    /// `call`, waiting up to `timeout` for the answer rather than the usual
+    /// half minute: for the one call known to take longer on a large page,
+    /// printing it.
+    pub async fn call_within(
+        &self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let mut message = json!({ "id": id, "method": method, "params": params });
         if let Some(session) = session {
@@ -131,7 +144,7 @@ impl Cdp {
             self.shared.waiting.lock().unwrap().remove(&id);
             return Err("the browser has closed".into());
         }
-        match tokio::time::timeout(CALL_TIMEOUT, rx).await {
+        match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(_)) => Err("the browser has closed".into()),
             Err(_) => {
