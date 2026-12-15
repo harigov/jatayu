@@ -94,7 +94,11 @@ const view = (label, desktopStep) => async (ctx) => {
 }
 
 /** The window's size: Week, Month, 3 months, Year. */
-const range = (label) => view(label, tapButton(label, { exact: true }))
+const range = (label) =>
+  view(label, async ({ page, settle }) => {
+    await press(page.getByRole('tab', { name: label, exact: true }))
+    await settle()
+  })
 
 /** Today's way to move: the day before. */
 const dayBefore = tapButton('The day before')

@@ -42,12 +42,14 @@
   import { pullToRefresh } from '../lib/pull-refresh'
   import { upnext } from '../lib/upnext.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import type { ContentRef, FileId, Story } from '../lib/types'
   import Avatar from './Avatar.svelte'
   import EmptyState from './EmptyState.svelte'
   import { openTranscript, playEpisode } from '../lib/episodes'
   import EpisodeActions from './EpisodeActions.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import Loading from './Loading.svelte'
   import PaneResizer from './PaneResizer.svelte'
   import SourceIcon from './SourceIcon.svelte'
@@ -288,129 +290,59 @@
     ])
   }
 
-  // ── A phone's top bar ─────────────────────────────────────────────────
+  // ── The list's bar ────────────────────────────────────────────────────
   //
-  // The heading, the Unread / All / Saved tabs and the chips were three bands
-  // over the list. The tabs are the title's views, and the kind chips and the
-  // sort are the one filter button.
+  // Beside a pointer it is drawn over the list, on a phone it is the top bar.
 
-  /** Which of the views is showing, in the words of the line under the title. */
-  const shown = $derived(
-    feed.filter === 'unread' ? sub : feed.filter === 'saved' ? 'Saved' : 'All stories',
-  )
-
-  const filterMenu = (): MenuItem[] => [
-    ...FEED_KINDS.map((kind) => ({
-      label: KIND_LABELS[kind],
-      checked: feed.kind === kind,
-      run: () => void feed.setKind(kind),
-    })),
-    ...(canSortByPoints
-      ? [
-          SEP,
-          { label: 'Newest', checked: feed.sort === 'newest', run: () => feed.setSort('newest') },
-          { label: 'Points', checked: feed.sort === 'points', run: () => feed.setSort('points') },
-        ]
-      : []),
-  ]
-
-  inTopBar(() => ({
+  const listSpec = $derived<ListBarSpec>({
     title,
-    detail: feed.refreshing ? 'Refreshing…' : shown,
-    views: () =>
-      FEED_FILTERS.map((f) => ({
-        label: FILTER_LABELS[f],
-        checked: feed.filter === f,
-        run: () => void feed.setFilter(f),
+    detail: feed.refreshing ? 'Refreshing…' : sub || undefined,
+    views: FEED_FILTERS.map((f) => ({
+      id: f,
+      label: FILTER_LABELS[f],
+      on: feed.filter === f,
+      run: () => void feed.setFilter(f),
+    })),
+    viewsLabel: 'Show',
+    filter: () =>
+      FEED_KINDS.map((kind) => ({
+        label: KIND_LABELS[kind],
+        checked: feed.kind === kind,
+        run: () => void feed.setKind(kind),
       })),
-    actions: [
-      {
-        id: 'mark-read',
-        label: 'Mark all read',
-        icon: 'tick',
-        disabled: !anyUnread,
-        run: () => void feed.markAllRead(),
-      },
-      {
-        id: 'filter',
-        label: 'Filter',
-        icon: 'filter',
-        on: feed.kind !== 'all' || (canSortByPoints && feed.sort !== 'newest'),
-        menu: filterMenu,
-      },
+    active:
+      feed.kind !== 'all'
+        ? [{ id: 'kind', label: KIND_LABELS[feed.kind], clear: () => void feed.setKind('all') }]
+        : [],
+    sort: canSortByPoints
+      ? {
+          label: feed.sort === 'points' ? 'Points' : 'Newest',
+          menu: () => [
+            { label: 'Newest', checked: feed.sort === 'newest', run: () => feed.setSort('newest') },
+            { label: 'Points', checked: feed.sort === 'points', run: () => feed.setSort('points') },
+          ],
+        }
+      : undefined,
+    main: {
+      id: 'mark-read',
+      label: 'Mark all read (M)',
+      icon: 'tick',
+      disabled: !anyUnread,
+      run: () => void feed.markAllRead(),
+    },
+    // Pulling the list down refreshes it too; the line under the title says
+    // so while it goes.
+    more: () => [
+      { label: 'Refresh', icon: 'refresh', hint: 'R', run: () => void refreshScope() },
+      { label: 'Add source', icon: 'plus', run: () => feed.openAdd() },
     ],
-    // Pulling the list down refreshes it; this is the other way, in the menu
-    // and not a button of its own, and the line under the title says so while
-    // it goes.
-    more: () => [{ label: 'Refresh', icon: 'refresh', run: () => void refreshScope() }],
-  }))
+  })
+
+  inTopBar(() => toTopBar(listSpec))
 </script>
 
 <section class="list" class:under style:--tint={feed.accent}>
-  <!-- A phone has these in its top bar: `inTopBar`, above. -->
-  {#if !phone.on}
-    <div class="top">
-      <div class="pane-titles">
-        <span class="pane-title">{title}</span>
-        {#if sub}<span class="pane-sub">{sub}</span>{/if}
-      </div>
-      <button
-        class="plus"
-        class:spinning={feed.refreshing}
-        title={feed.refreshing ? 'Refreshing…' : 'Refresh (R)'}
-        aria-label={feed.refreshing ? 'Refreshing' : 'Refresh'}
-        aria-busy={feed.refreshing}
-        onclick={() => void refreshScope()}
-      >
-        <Icon name="refresh" size={17} />
-      </button>
-      <button
-        class="plus"
-        title="Mark everything in view read (M)"
-        aria-label="Mark all read"
-        disabled={!anyUnread}
-        onclick={() => void feed.markAllRead()}
-      >
-        <Icon name="tick" size={17} />
-      </button>
-    </div>
-
-    <div class="tabs">
-      <div class="filters" role="tablist" aria-label="Show">
-        {#each FEED_FILTERS as filter (filter)}
-          <button
-            class="filter"
-            class:on={feed.filter === filter}
-            role="tab"
-            aria-selected={feed.filter === filter}
-            onclick={() => void feed.setFilter(filter)}
-          >
-            {FILTER_LABELS[filter]}
-          </button>
-        {/each}
-      </div>
-      {#if canSortByPoints}
-        <div class="filters" role="group" aria-label="Sort by">
-          <button
-            class="filter"
-            class:on={feed.sort === 'newest'}
-            aria-pressed={feed.sort === 'newest'}
-            onclick={() => feed.setSort('newest')}
-          >
-            Newest
-          </button>
-          <button
-            class="filter"
-            class:on={feed.sort === 'points'}
-            aria-pressed={feed.sort === 'points'}
-            onclick={() => feed.setSort('points')}
-          >
-            Points
-          </button>
-        </div>
-      {/if}
-    </div>
-  {/if}
+  <ListBar spec={listSpec} />
 
   {#if feed.loading && feed.stories.length === 0}
     <Loading label="Loading stories" centred />
@@ -628,55 +560,6 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-3) var(--sp-1) var(--sp-5);
-    flex: none;
-  }
-  .plus {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .plus:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .plus:disabled {
-    opacity: 0.4;
-    pointer-events: none;
-  }
-  /* A refresh in progress: the icon turns, the button stays put. Stopped
-     outright under reduced motion -- the title still says "Refreshing…". */
-  .plus.spinning :global(svg) {
-    animation: ky-spin 1s linear infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .plus.spinning :global(svg) {
-      animation: none;
-    }
-  }
-
-  /* The shared chips, wrapping rather than clipping: on a Hacker News source
-     there are two sets of them, and a narrow column puts the second under the
-     first. */
-  .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--sp-2);
-    flex: none;
-    padding: var(--sp-1) var(--sp-4) var(--sp-3);
   }
   .note {
     flex: none;

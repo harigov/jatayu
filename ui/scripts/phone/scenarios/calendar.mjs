@@ -27,11 +27,13 @@ const paneAction = async (page, id, label) => {
 
 const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 
-/** Day, week or month: from the title's menu on a phone. */
+/** Day, week or month: from the title's menu on a phone, a chip on a desktop. */
 const showView =
   (name) =>
   async ({ page, settle }) => {
-    await barView(page, name, () => press(page.getByRole('button', { name: `${name} view` })))
+    await barView(page, name, () =>
+      press(page.locator(`.listbar [data-view="${name.toLowerCase()}"]`)),
+    )
     await settle()
   }
 

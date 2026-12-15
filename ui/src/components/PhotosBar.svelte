@@ -1,13 +1,91 @@
-<script lang="ts">
-  // The slim row between the Files toolbar and the pictures: what that toolbar
-  // has no place for. The size of the tiles, the button that shows or hides
-  // the facets, and the facet the timeline is narrowed to (with the way out of
-  // it). What can be done to the selected pictures is the Files toolbar's
-  // action pane, above.
+<script module lang="ts">
+  // The list bar over the pictures: what the Files toolbar has no place for.
+  // The size of the tiles, the way to show or hide the facets, and the facet
+  // the timeline is narrowed to (with the way out of it). What can be done to
+  // the selected pictures is the Files toolbar's action pane.
+  //
+  // Photos also say their own title, because the Files toolbar draws nothing
+  // over them. An open album heads itself, so its bar is only the size.
 
   import { files, type PhotoFacet } from '../lib/files.svelte'
+  import type { ListBarSpec } from '../lib/list-bar'
+  import { tidyMenu } from '../lib/menu'
+  import { plural } from '../lib/format'
   import { ZOOMS, type Zoom } from '../lib/photos'
-  import Icon from './Icon.svelte'
+
+  const FACET_KIND: Record<PhotoFacet['kind'], string> = {
+    year: 'Year',
+    person: 'Person',
+    place: 'Place',
+    tag: 'Tag',
+    camera: 'Camera',
+  }
+
+  /** The bar over the pictures. A phone says the same as its top bar. */
+  function photosSpec(o: {
+    zoom: Zoom
+    onzoom: (zoom: Zoom) => void
+    facetsOpen: boolean
+    /** Without this there is no Browse by (an album has no facets). */
+    ontoggleFacets?: () => void
+  }): ListBarSpec {
+    const facet = files.facet
+    const total = files.page?.total
+    const layout = {
+      id: 'size',
+      label: 'Size of the pictures',
+      icon: 'grid' as const,
+      menu: () =>
+        ZOOMS.map((z) => ({
+          label: z.label,
+          checked: o.zoom === z.id,
+          run: () => o.onzoom(z.id),
+        })),
+    }
+    // An open album: the size of the tiles and nothing else.
+    if (!o.ontoggleFacets) return { layout }
+    return {
+      title: 'Photos',
+      detail: total === undefined ? undefined : plural(total, 'photo'),
+      active: facet
+        ? [
+            {
+              id: 'facet',
+              label: `${FACET_KIND[facet.kind]}: ${facet.name}`,
+              clear: () => files.setFacet(null),
+            },
+          ]
+        : [],
+      main: { id: 'add', label: 'Add photos', icon: 'upload', run: () => files.create() },
+      actions: [
+        {
+          id: 'browse',
+          label: 'Browse by',
+          icon: 'filter',
+          on: o.facetsOpen,
+          run: o.ontoggleFacets,
+        },
+      ],
+      layout,
+      more: () =>
+        tidyMenu([
+          { label: 'Select all', icon: 'check', run: () => files.selectAll() },
+          facet && { label: 'Show every photo', icon: 'close', run: () => files.setFacet(null) },
+          {
+            label: 'Show hidden files',
+            icon: files.showHidden ? 'eye' : 'hidden',
+            checked: files.showHidden,
+            run: () => files.setShowHidden(!files.showHidden),
+          },
+        ]),
+    }
+  }
+</script>
+
+<script lang="ts">
+  import { toTopBar } from '../lib/list-bar'
+  import { inTopBar } from '../lib/topbar.svelte'
+  import ListBar from './ListBar.svelte'
 
   let {
     zoom,
@@ -23,97 +101,13 @@
     ontoggleFacets?: () => void
   } = $props()
 
-  const FACET_KIND: Record<PhotoFacet['kind'], string> = {
-    year: 'Year',
-    person: 'Person',
-    place: 'Place',
-    tag: 'Tag',
-    camera: 'Camera',
-  }
+  const spec = $derived(photosSpec({ zoom, onzoom, facetsOpen, ontoggleFacets }))
+
+  // A phone has the same spec as its top bar, while no pictures are selected
+  // (the Files toolbar's bar is the one shown then). An open album heads
+  // itself, in `AlbumsView`.
+  inTopBar(() => (ontoggleFacets && files.selection.length === 0 ? toTopBar(spec) : null))
 </script>
 
 <!-- A phone has these in its top bar: `PhotosView`, `AlbumsView` and `FilesToolbar`. -->
-<div class="strip desktop-only">
-  {#if ontoggleFacets}
-    <button
-      class="btn btn-sm"
-      class:on={facetsOpen}
-      aria-pressed={facetsOpen}
-      title={facetsOpen ? 'Hide the list of years and places' : 'Browse by year, person or place'}
-      onclick={ontoggleFacets}
-    >
-      <Icon name="filter" size={14} />
-      <span>Browse by</span>
-    </button>
-  {/if}
-  {#if files.facet}
-    {@const facet = files.facet}
-    <button class="narrowed" title="Show every photo again" onclick={() => files.setFacet(null)}>
-      <span class="kind">{FACET_KIND[facet.kind]}</span>
-      {facet.name}
-      <Icon name="close" size={12} />
-    </button>
-  {/if}
-
-  <span class="grow"></span>
-
-  <div class="filters" role="group" aria-label="Size of the pictures">
-    {#each ZOOMS as z (z.id)}
-      <button
-        class="filter"
-        class:on={zoom === z.id}
-        aria-pressed={zoom === z.id}
-        onclick={() => onzoom(z.id)}
-      >
-        {z.label}
-      </button>
-    {/each}
-  </div>
-</div>
-
-<style>
-  .strip {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    flex: none;
-    padding: var(--sp-2) var(--sp-4);
-    /* A narrow pane drops the words from the buttons (below), not the buttons. */
-    container-type: inline-size;
-  }
-  .grow {
-    flex: 1;
-  }
-  .btn.on {
-    background: var(--bg-selected);
-    color: var(--accent);
-  }
-
-  /* The facet the timeline is narrowed to, as a chip with a cross. */
-  .narrowed {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    height: 28px;
-    padding: 0 var(--sp-3);
-    border-radius: var(--radius-pill);
-    background: var(--bg-selected);
-    color: var(--accent);
-    font-size: var(--text-sm);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .narrowed:hover {
-    background: color-mix(in oklab, var(--accent) 22%, transparent);
-  }
-  .kind {
-    font-weight: 500;
-    opacity: 0.7;
-  }
-
-  @container (max-width: 760px) {
-    .btn span {
-      display: none;
-    }
-  }
-</style>
+<ListBar {spec} />

@@ -3,10 +3,10 @@
   // under month and day headings; the years, people, places, tags and cameras
   // down the side to narrow it to.
   //
-  // The Files toolbar above it supplies the title, the search, the action pane
-  // of a selection, and the way to add. This is
-  // what is under it: the facet column (`PhotosFacets`), a slim bar for what
-  // only photos need (`PhotosBar`), and the timeline (`PhotosTimeline`).
+  // The Files toolbar above it supplies the action pane of a selection. This
+  // is what is under it: the facet column (`PhotosFacets`), the list bar
+  // (`PhotosBar`, which is also a phone's top bar here), and the timeline
+  // (`PhotosTimeline`).
   //
   // The store lists Photos itself -- images and films only, a stack's top
   // alone, newest first -- and pages it; this asks for the next page as the
@@ -15,10 +15,7 @@
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { files } from '../lib/files.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
-  import { ZOOMS, remembered, type Zoom } from '../lib/photos'
-  import { inTopBar } from '../lib/topbar.svelte'
-  import { plural } from '../lib/format'
-  import { tidyMenu } from '../lib/menu'
+  import { remembered, type Zoom } from '../lib/photos'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
@@ -53,68 +50,6 @@
   $effect(() => {
     void files.facet
     sheet = false
-  })
-
-  const FACET_KIND = {
-    year: 'Year',
-    person: 'Person',
-    place: 'Place',
-    tag: 'Tag',
-    camera: 'Camera',
-  }
-
-  // A phone has the title, the count and the few buttons in its top bar, in
-  // place of `PhotosBar`'s strip and the Files toolbar's header. While some
-  // pictures are selected the Files toolbar's bar is the one shown.
-  inTopBar(() => {
-    if (files.selection.length > 0) return null
-    const total = files.page?.total
-    const facet = files.facet
-    return {
-      title: 'Photos',
-      detail: [
-        total === undefined ? '' : plural(total, 'photo'),
-        facet ? `${FACET_KIND[facet.kind]}: ${facet.name}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      actions: [
-        { id: 'add', label: 'Add files', icon: 'upload', primary: true, run: () => files.create() },
-        {
-          id: 'browse',
-          label: 'Browse by',
-          icon: 'filter',
-          on: !!facet,
-          run: () => (sheet = !sheet),
-        },
-        { id: 'select', label: 'Select all', icon: 'check', run: () => files.selectAll() },
-        {
-          id: 'size',
-          label: 'Size of the pictures',
-          icon: 'grid',
-          menu: () =>
-            ZOOMS.map((z) => ({
-              label: z.label,
-              checked: zoom === z.id,
-              run: () => setZoom(z.id),
-            })),
-        },
-      ],
-      more: () =>
-        tidyMenu([
-          facet && {
-            label: 'Show every photo',
-            icon: 'close',
-            run: () => files.setFacet(null),
-          },
-          {
-            label: 'Show hidden files',
-            icon: files.showHidden ? 'eye' : 'hidden',
-            checked: files.showHidden,
-            run: () => files.setShowHidden(!files.showHidden),
-          },
-        ]),
-    }
   })
 
   const narrowed = $derived(!!files.facet || !!files.search.trim())
@@ -167,7 +102,7 @@
               {:else}
                 Nothing was found for “{files.search.trim()}”.
               {/if}
-              Hidden pictures stay out of the timeline unless the eye in the toolbar is on.
+              Hidden pictures stay out of the timeline unless Show hidden files is on in the bar’s ⋯ menu.
             {/snippet}
             {#snippet action()}
               <button

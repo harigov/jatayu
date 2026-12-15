@@ -43,7 +43,12 @@ check(
 
 // One strip in the app. These three are not about an open item: formatting
 // what is being typed, and the controls of a full-screen picture.
-const ALLOWED = new Set(['ActionPane.svelte', 'Toolbar.svelte', 'FileViewer.svelte'])
+const ALLOWED = new Set([
+  'ActionPane.svelte',
+  'ListBar.svelte',
+  'Toolbar.svelte',
+  'FileViewer.svelte',
+])
 const here = join(dirname(fileURLToPath(import.meta.url)), '../src/components')
 const strays = readdirSync(here, { recursive: true })
   .filter((f) => f.endsWith('.svelte') && !ALLOWED.has(f))

@@ -13,6 +13,7 @@
   import { keysLabel } from '../lib/keys'
   import { menu } from '../lib/menu.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import { userAgentMac } from '../lib/platform'
   import { onOffPref } from '../lib/prefs'
   import { rovingFocus, type RovingParams, type RovingVirtual } from '../lib/roving'
@@ -24,6 +25,7 @@
   import Loading from './Loading.svelte'
   import EntryCalendar from './EntryCalendar.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import VirtualList from './VirtualList.svelte'
   import type { EntryId, EntrySummary, JournalId } from '../lib/types'
 
@@ -100,30 +102,27 @@
     showCalendarPref.set(showCalendar)
   }
 
-  // A phone has the header in its top bar: the name, a new entry and the month.
-  inTopBar(() =>
-    phone.on
-      ? {
-          title: heading,
-          actions: [
-            {
-              id: 'new',
-              label: "Today's entry",
-              icon: 'plus',
-              primary: true,
-              run: () => startToday(),
-            },
-            {
-              id: 'month',
-              label: showCalendar ? 'Hide the month' : 'Show the month',
-              icon: 'calendar',
-              on: showCalendar,
-              run: toggleCalendar,
-            },
-          ],
-        }
-      : null,
-  )
+  const heading = $derived(app.showStarredOnly ? 'Starred' : (app.journal?.name ?? 'All entries'))
+
+  // The list's bar: over the list beside a pointer, the top bar on a phone.
+  const listSpec = $derived<ListBarSpec>({
+    title: heading,
+    main: {
+      id: 'new',
+      label: `Today's entry (${newKeys})`,
+      icon: 'plus',
+      run: () => startToday(),
+    },
+    layout: {
+      id: 'layout',
+      label: showCalendar ? 'Hide the month' : 'Show the month',
+      icon: 'calendar',
+      on: showCalendar,
+      run: toggleCalendar,
+    },
+  })
+
+  inTopBar(() => (phone.on ? toTopBar(listSpec) : null))
 
   async function remove() {
     const doomed = pendingDelete
@@ -217,8 +216,6 @@
     watch.observe(sentinel)
     return () => watch.disconnect()
   })
-
-  const heading = $derived(app.showStarredOnly ? 'Starred' : (app.journal?.name ?? 'All entries'))
 
   /**
    * Where an entry can be filed instead.
@@ -357,31 +354,7 @@
 {/snippet}
 
 <section class="list">
-  {#if !phone.on}
-    <header class="top">
-      <div class="pane-titles">
-        <h1 class="pane-title">{heading}</h1>
-      </div>
-      <button
-        class="new icon"
-        class:on={showCalendar}
-        onclick={toggleCalendar}
-        title={showCalendar ? 'Hide the month' : 'Show the month'}
-        aria-pressed={showCalendar}
-        aria-label="The month"
-      >
-        <Icon name="calendar" size={16} />
-      </button>
-      <button
-        class="new"
-        onclick={() => startToday()}
-        title={`Today's entry (${newKeys})`}
-        aria-label="Today's entry"
-      >
-        <Icon name="plus" size={17} />
-      </button>
-    </header>
-  {/if}
+  <ListBar spec={listSpec} />
 
   <!-- Hidden while searching: results are ranked by relevance across every
        month, so a calendar of one of them would be answering a question
@@ -495,38 +468,6 @@
     display: flex;
     flex-direction: column;
     border-right: 1px solid var(--border);
-  }
-
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: var(--header-h);
-    padding: 0 var(--sp-3) 0 var(--sp-4);
-    flex: none;
-  }
-  /* Round, the size of Mail's list-header buttons. */
-  .new {
-    width: 34px;
-    height: 34px;
-    flex: none;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .new:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .new.icon {
-    color: var(--fg-faint);
-  }
-  .new.icon.on {
-    color: var(--journal-accent, var(--accent));
   }
 
   .rows {

@@ -145,43 +145,45 @@ const pickFile = (name) => async (ctx) => {
   await ctx.settle()
 }
 
-/** The top bar's sort menu, which a desktop has in the toolbar itself. */
+/** Do something from the list bar: the top bar's button on a phone, the same
+ *  button in the bar over the list on a desktop. */
+const bar = (page, id, label) =>
+  barAction(page, id, label, () => press(page.locator(`[data-action="${id}"]`).first()))
+
+/** The list bar's sort menu. */
 const openSort = async ({ page, settle }) => {
-  await barAction(page, 'sort', 'Sort by')
+  await bar(page, 'sort', 'Sort')
   await settle()
 }
 
-/** The top bar's ⋯ menu. */
+/** The list bar's ⋯ menu. */
 const openMore = async ({ page, settle }) => {
-  await press(page.locator('header.strip [data-action="more"]'))
+  await bar(page, 'more', 'More')
+  await settle()
+}
+
+/** The list bar's Filter menu. */
+const openFilter = async ({ page, settle }) => {
+  await bar(page, 'filter', 'Filter')
   await settle()
 }
 
 const setLayout = (layout) => async (ctx) => {
-  if (desktop()) {
-    await press(ctx.page.getByRole('button', { name: layout, exact: true }))
-  } else {
-    // One button that turns the other way; the scenario starts on the grid
-    // (`fresh`), so the list is a press and the grid is none.
-    if (layout === 'List') await barAction(ctx.page, 'layout', 'Show as a list')
-  }
+  // One button that turns the other way; the scenario starts on the grid
+  // (`fresh`), so the list is a press and the grid is none.
+  if (layout === 'List') await bar(ctx.page, 'layout', 'Show as a list')
   await ctx.settle()
 }
 
 /** The size of the pictures: a menu of the top bar on a phone. */
 const setSize = (label) => async (ctx) => {
-  await barAction(ctx.page, 'size', 'Size of the pictures', () =>
-    press(ctx.page.getByRole('button', { name: label, exact: true })),
-  )
-  if (!desktop()) await menuRow(ctx.page, label)
+  await bar(ctx.page, 'size', 'Size of the pictures')
+  await menuRow(ctx.page, label)
   await ctx.settle()
 }
 
 /** The facets: the top bar's Browse by on a phone. */
-const browseBy = (ctx) =>
-  barAction(ctx.page, 'browse', 'Browse by', () =>
-    press(ctx.page.getByRole('button', { name: /Browse by/ })),
-  )
+const browseBy = (ctx) => bar(ctx.page, 'browse', 'Browse by')
 
 /** A long folder of pictures. */
 const YOSEMITE = ['Photos', '2024', 'Yosemite']
@@ -211,9 +213,7 @@ async function reopen(ctx, params) {
  *  on the phone, so they upload. */
 async function addFiles({ page, settle }, names) {
   const chooser = page.waitForEvent('filechooser')
-  await barAction(page, 'add', 'Add files', () =>
-    press(page.getByRole('button', { name: /^Add$/ }).first()),
-  )
+  await bar(page, 'add', 'Add files')
   const picked = await chooser
   await picked.setFiles(
     names.map((name, i) => ({
@@ -272,19 +272,14 @@ const scenarios = [
   {
     name: 'more-menu',
     run: async (ctx) => {
-      if (desktop()) return
-      await openMore(ctx)
+      // What narrows the list: Show hidden files.
+      await openFilter(ctx)
     },
   },
   {
     name: 'new-folder',
     run: async (ctx) => {
-      if (desktop()) {
-        await press(ctx.page.getByRole('button', { name: 'New folder' }))
-      } else {
-        await openMore(ctx)
-        await press(menuItem(ctx.page, 'New folder'))
-      }
+      await bar(ctx.page, 'new-folder', 'New folder')
       await ctx.settle()
     },
   },
@@ -292,8 +287,7 @@ const scenarios = [
     name: 'new-folder-back',
     run: async (ctx) => {
       if (desktop()) return
-      await openMore(ctx)
-      await press(menuItem(ctx.page, 'New folder'))
+      await bar(ctx.page, 'new-folder', 'New folder')
       await ctx.settle()
       await back(ctx.page)
       await ctx.settle()

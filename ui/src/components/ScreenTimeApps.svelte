@@ -20,9 +20,11 @@
   import { phone } from '../lib/phone.svelte'
   import { alsoInTopBar } from '../lib/topbar.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
-  import { relativeTime } from '../lib/format'
+  import { plural, relativeTime } from '../lib/format'
+  import type { ListBarSpec } from '../lib/list-bar'
   import type { ScreenAppRow, ScreenCategoryId } from '../lib/types'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import ScreenTimeCategoryPicker from './ScreenTimeCategoryPicker.svelte'
 
   type Filter = 'all' | 'apps' | 'sites' | 'uncategorised' | 'ignored'
@@ -64,6 +66,24 @@
       FILTERS.map((f) => [f.id, screentime.apps.filter((r) => matches(r, f.id)).length]),
     ) as Record<Filter, number>,
   )
+
+  /** The bar over the list, beside a pointer: the five ways to look at it are
+   *  its chips. A phone has them as the top bar's Filter, below. */
+  const listSpec = $derived<ListBarSpec>({
+    title: 'Apps & sites',
+    detail:
+      screentime.apps.length > 0
+        ? `${plural(screentime.apps.length, 'app or site', 'apps and sites')} · the last 30 days`
+        : undefined,
+    views: FILTERS.map((f) => ({
+      id: f.id,
+      label: f.label,
+      count: f.id !== 'all' && counts[f.id] > 0 ? counts[f.id] : undefined,
+      on: filter === f.id,
+      run: () => (filter = f.id),
+    })),
+    viewsLabel: 'Show',
+  })
 
   // On a phone the chips are the top bar's filter: see `ScreenTimeView`.
   alsoInTopBar(() => [
@@ -149,21 +169,7 @@
 
 <div class="apps">
   {#if !phone.on}
-    <div class="toolbar">
-      <div class="filters" role="group" aria-label="Show">
-        {#each FILTERS as f (f.id)}
-          <button
-            class="filter"
-            class:on={filter === f.id}
-            aria-pressed={filter === f.id}
-            onclick={() => (filter = f.id)}
-          >
-            {f.label}
-            {#if f.id !== 'all' && counts[f.id] > 0}<span class="n">{counts[f.id]}</span>{/if}
-          </button>
-        {/each}
-      </div>
-    </div>
+    <ListBar spec={listSpec} />
   {/if}
 
   <div class="list scroll">
@@ -267,12 +273,6 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-  }
-
-  /* The chips are the toolbar's only content now that the search lives in the
-     top bar: keep them centred as they were between the two spacers. */
-  .apps > .toolbar {
-    justify-content: center;
   }
 
   .list {

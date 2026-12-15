@@ -18,11 +18,13 @@
   import { panels } from '../lib/panels.svelte'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import type { MenuItem } from '../lib/menu'
   import { friendlyDate, plural } from '../lib/format'
   import { addDays, todayIso } from '../lib/time'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import ScreenTimeApps from './ScreenTimeApps.svelte'
   import ScreenTimeCategories from './ScreenTimeCategories.svelte'
   import ScreenTimeSummary from './ScreenTimeSummary.svelte'
@@ -122,20 +124,25 @@
     })),
   ]
 
-  inTopBar(() => ({
-    title: TITLES[view],
-    detail: blank ? undefined : [dated ? stretch : '', sub].filter(Boolean).join(' · '),
-    views:
-      view === 'summary' && !blank
-        ? () =>
-            RANGES.map((r) => ({
+  /** The one bar over the pane. The apps and sites have a list of their own,
+   *  with its own bar (`ScreenTimeApps`). */
+  const listSpec = $derived.by((): ListBarSpec => {
+    const title = TITLES[view]
+    if (blank) return { title }
+    return {
+      title,
+      detail: sub,
+      views:
+        view === 'summary'
+          ? RANGES.map((r) => ({
+              id: r.id,
               label: r.label,
-              checked: screentime.range === r.id,
+              on: screentime.range === r.id,
               run: () => screentime.setRange(r.id),
             }))
-        : undefined,
-    step:
-      dated && !blank
+          : undefined,
+      viewsLabel: 'How long the summary covers',
+      step: dated
         ? {
             prev: {
               label: view === 'timeline' ? 'The day before' : 'The one before',
@@ -146,22 +153,28 @@
               run: () => step(1),
               disabled: atPresent,
             },
+            today: { label: 'Today', run: goToday, disabled: atPresent },
+            label: stretch,
           }
         : undefined,
-    actions: blank
-      ? []
-      : [
-          dated &&
-            screentime.knownDevices.length > 0 && {
-              id: 'devices',
-              label: 'Devices',
-              icon: 'monitor',
-              on: screentime.devices.length > 0,
-              menu: deviceItems,
-            },
-          dated && !atPresent && { id: 'today', label: 'Today', icon: 'calendar', run: goToday },
-        ],
-  }))
+      actions: [
+        dated &&
+          screentime.knownDevices.length > 0 && {
+            id: 'devices',
+            label: 'Devices',
+            icon: 'monitor',
+            on: screentime.devices.length > 0,
+            menu: deviceItems,
+          },
+      ],
+    }
+  })
+
+  inTopBar(() => {
+    const bar = toTopBar(listSpec)
+    // A phone says the stretch of time with the devices under the name.
+    return blank ? bar : { ...bar, detail: [dated ? stretch : '', sub].filter(Boolean).join(' · ') }
+  })
 
   function step(delta: -1 | 1) {
     if (view === 'timeline') screentime.openTimeline(addDays(timelineDate, delta))
@@ -184,58 +197,8 @@
   style:--tint="var(--app-screentime)"
 >
   <!-- A phone has these in its top bar: `inTopBar`, above. -->
-  {#if !phone.on}
-    <header class="top">
-      <div class="pane-titles">
-        <h1 class="pane-title">{TITLES[view]}</h1>
-        {#if sub && !blank}<span class="pane-sub">{sub}</span>{/if}
-      </div>
-
-      {#if dated && !blank}
-        <div class="tools">
-          <!-- How long the summary covers. On a desktop these are in the
-               sidebar; a phone's sidebar is a drawer that choosing a chip
-               would leave open over the page it changed. -->
-          {#if view === 'summary'}
-            <div class="filters phone-only" role="group" aria-label="How long the summary covers">
-              {#each RANGES as r (r.id)}
-                <button
-                  class="filter"
-                  class:on={screentime.range === r.id}
-                  aria-pressed={screentime.range === r.id}
-                  onclick={() => screentime.setRange(r.id)}
-                >
-                  {r.label}
-                </button>
-              {/each}
-            </div>
-          {/if}
-          {#if !atPresent}
-            <button class="btn btn-outline today" onclick={goToday}>Today</button>
-          {/if}
-          <div class="stepper" role="group" aria-label={view === 'timeline' ? 'Day' : 'Range'}>
-            <button
-              class="step"
-              aria-label={view === 'timeline' ? 'The day before' : 'The one before'}
-              title={view === 'timeline' ? 'The day before' : 'The one before'}
-              onclick={() => step(-1)}
-            >
-              <span class="back"><Icon name="chevron" size={13} /></span>
-            </button>
-            <span class="stretch" aria-live="polite">{stretch}</span>
-            <button
-              class="step"
-              aria-label={view === 'timeline' ? 'The day after' : 'The one after'}
-              title={view === 'timeline' ? 'The day after' : 'The one after'}
-              disabled={atPresent}
-              onclick={() => step(1)}
-            >
-              <Icon name="chevron" size={13} />
-            </button>
-          </div>
-        </div>
-      {/if}
-    </header>
+  {#if !phone.on && view !== 'apps'}
+    <ListBar spec={listSpec} />
   {/if}
 
   {#if status?.tracking === false && !blank}
@@ -296,68 +259,6 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-  }
-
-  .top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    height: var(--header-h);
-    padding: 0 var(--sp-4) 0 var(--sp-6);
-    flex: none;
-  }
-
-  .tools {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .today {
-    height: 30px;
-    font-size: var(--text-sm);
-  }
-
-  /* The stretch of time between its two arrows, in the chips' rounded
-     track, so it reads as one control -- the shape Money's month has. */
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-pill);
-    background: var(--bg-sunken);
-  }
-  .step {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    color: var(--fg-subtle);
-  }
-  .step:hover:not(:disabled) {
-    background: var(--bg-raised);
-    color: var(--fg);
-  }
-  .step:disabled {
-    opacity: 0.35;
-  }
-  .back {
-    display: grid;
-    place-items: center;
-    rotate: 180deg;
-  }
-  .stretch {
-    min-width: 8.5em;
-    padding: 0 var(--sp-2);
-    text-align: center;
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--fg);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
 
   .note {

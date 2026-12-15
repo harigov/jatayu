@@ -24,11 +24,11 @@
   import { agent } from '../lib/agent.svelte'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
-  import { sidebar } from '../lib/sidebar.svelte'
   import { menu } from '../lib/menu.svelte'
   import { canSendByMail } from '../lib/send-by-mail'
   import { pullToRefresh } from '../lib/pull-refresh'
   import { inTopBar } from '../lib/topbar.svelte'
+  import { toTopBar, type ListBarActive, type ListBarSpec } from '../lib/list-bar'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { KINDS_BY_APP } from '../lib/trash.svelte'
   import { purposeItems } from '../lib/menus'
@@ -46,7 +46,6 @@
     originLine,
     rowWhen,
     sameTag,
-    shortlistTags,
     toNoteRows,
     type NoteRow,
   } from '../lib/note-list'
@@ -60,6 +59,7 @@
   import EmptyState from './EmptyState.svelte'
   import Loading from './Loading.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
   import RecordingCard from './RecordingCard.svelte'
 
@@ -91,11 +91,6 @@
     restored = true
     scroller.scrollTop = memory.top
   })
-
-  /** A choice made in the drawer is made to be seen: put the drawer away. */
-  function chosen() {
-    if (phoneDrawer) sidebar.hide()
-  }
 
   /** Open a note -- over the list, on a phone. */
   async function open(id: NoteId) {
@@ -184,11 +179,6 @@
       .map((a) => ({ ...a, count: counts.get(a.id) ?? 0 }))
   })
 
-  const tagChips = $derived(shortlistTags(notes.tags, notes.tag))
-  /** Every tag in the drawer, which scrolls, rather than the most used and a
-   *  menu for the rest: a menu of twenty tags is a second, shorter screen. */
-  const shownTags = $derived(phoneDrawer ? notes.tags : tagChips.shown)
-
   /** "27 notes", or "8 notes · Sakha" under the kind filter -- the chips
    *  are icons, so the heading is where the chosen kind is named. */
   const heading = $derived(
@@ -206,27 +196,6 @@
     { key: null, label: 'All', count: notes.list.length },
     ...ORIGINS.map((o) => ({ key: o, label: originLabel(o, agent.displayName), count: counts[o] })),
   ])
-
-  /** Every tag, A to Z with its count -- the chips' tags among them, so it
-   *  is one index to find a tag by name in rather than "the rest". */
-  function allTags(e: MouseEvent) {
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const sorted = [...notes.tags].sort((a, b) =>
-      a.tag.localeCompare(b.tag, undefined, { sensitivity: 'base' }),
-    )
-    menu.showAt(box.left, box.bottom + 4, [
-      { kind: 'heading', label: plural(notes.tags.length, 'tag') },
-      ...sorted.map((t) => ({
-        label: t.tag,
-        hint: t.count.toLocaleString(),
-        checked: sameTag(t.tag, notes.tag),
-        run: () => {
-          void notes.setTag(sameTag(t.tag, notes.tag) ? null : t.tag)
-          chosen()
-        },
-      })),
-    ])
-  }
 
   /** What an empty list says, under a kind filter that left nothing. */
   function emptyLine(origin: NoteOrigin): string {
@@ -305,14 +274,6 @@
     return noteTemplates.map((t) => ({ label: t.name, run: () => void start(t.id) }))
   }
 
-  function pickTemplate(e: MouseEvent) {
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    menu.showAt(box.left, box.bottom + 4, [
-      { kind: 'heading', label: 'New note from template' },
-      ...templateItems(),
-    ])
-  }
-
   /** Recently deleted notes, templates and writing help, over the list. */
   let showDeleted = $state(false)
 
@@ -336,35 +297,24 @@
     ])
   }
 
-  // ── A phone's top bar ────────────────────────────────────────────────
+  // ── The list's bar ────────────────────────────────────────────────────
   //
-  // The home list's header, and the chips that said what was narrowing it,
-  // are the top bar's: the name (the tag or kind, when one is chosen) and how
-  // many, a + for a note, and one button for the kind, tag, goal or area and
-  // the order. Only the home speaks for it: the drawer is this component too.
+  // Beside a pointer it is drawn at the top of the sidebar; on a phone it is
+  // the top bar of the home list. The drawer is this component too, and has
+  // only the order, as rows.
 
-  /** What is narrowing the list, as the person would name it. */
+  /** The tag and the goal or area narrowing the list, as the person would
+   *  name them. The kind is a view. */
   const narrowing = $derived({
     tag: notes.tag ? `#${notes.tag}` : null,
-    kind: notes.origin ? originLabel(notes.origin, agent.displayName) : null,
     area: notes.area ? (purposeStore.area(notes.area)?.name ?? 'Goal or area') : null,
   })
-  const narrowed = $derived(!!(narrowing.tag || narrowing.kind || narrowing.area))
 
   function filterMenu(): MenuItem[] {
     const sortedTags = [...notes.tags].sort((a, b) =>
       a.tag.localeCompare(b.tag, undefined, { sensitivity: 'base' }),
     )
     return tidyMenu([
-      ...(notes.mixed || notes.origin
-        ? kinds.map((k) => ({
-            label: k.label,
-            hint: k.count.toLocaleString(),
-            checked: notes.origin === k.key,
-            run: () => notes.setOrigin(k.key),
-          }))
-        : []),
-      SEP,
       ...(notes.tags.length > 0 || notes.tag
         ? [
             {
@@ -395,55 +345,72 @@
             },
           ]
         : []),
-      {
-        label: 'Sort by',
-        icon: 'list' as const,
-        items: SORTS.map((s) => ({
-          label: s.label,
-          checked: notes.sort === s.value,
-          run: () => void notes.setSort(s.value),
-        })),
-      },
-      SEP,
-      {
-        label: 'Clear the filters',
-        icon: 'close' as const,
-        disabled: !narrowed,
-        run: () => {
-          notes.setOrigin(null)
-          notes.setArea(null)
-          void notes.setTag(null)
-        },
-      },
     ])
   }
 
-  inTopBar(() => {
-    if (!phoneHome) return null
-    const [first, ...rest] = [narrowing.tag, narrowing.kind, narrowing.area].filter(Boolean)
+  const listSpec = $derived.by((): ListBarSpec => {
+    const active: ListBarActive[] = []
+    if (notes.tag)
+      active.push({ id: 'tag', label: `#${notes.tag}`, clear: () => void notes.setTag(null) })
+    if (notes.area)
+      active.push({
+        id: 'area',
+        label: narrowing.area ?? 'Goal or area',
+        clear: () => notes.setArea(null),
+      })
     return {
-      title: first ?? 'Notes',
-      detail: searching
-        ? plural(notes.results.length, 'result')
-        : [plural(notes.visible.length, 'note'), ...rest].join(' · '),
-      actions: [
-        { id: 'new', label: 'New note', icon: 'plus', primary: true, run: () => void start() },
-        { id: 'filter', label: 'Filter', icon: 'filter', on: narrowed, menu: filterMenu },
-        noteTemplates.length > 0 && {
-          id: 'template',
-          label: 'New note from template',
-          icon: 'layers',
-          menu: templateItems,
-        },
-        meetings.canRecord && {
-          id: 'record',
-          label: 'Record a call',
-          icon: 'mic',
-          run: () => (recordSheet = true),
-        },
-      ],
+      title: 'Notes',
+      detail: searching ? plural(notes.results.length, 'result') : heading,
+      views:
+        !searching && (notes.mixed || notes.origin)
+          ? kinds.map((k) => ({
+              id: k.key ?? 'all',
+              label: k.label,
+              icon: k.key ? ORIGIN_ICONS[k.key] : 'list',
+              count: k.count.toLocaleString(),
+              on: notes.origin === k.key,
+              run: () => notes.setOrigin(k.key),
+            }))
+          : undefined,
+      viewsLabel: 'Show notes by',
+      compact: true,
+      filter: notes.tags.length > 0 || notes.tag || areaChips.length > 0 ? filterMenu : undefined,
+      active,
+      clear: () => {
+        notes.setArea(null)
+        void notes.setTag(null)
+      },
+      sort: {
+        label: SORTS.find((s) => s.value === notes.sort)?.label ?? 'Sort',
+        menu: () =>
+          SORTS.map((s) => ({
+            label: s.label,
+            checked: notes.sort === s.value,
+            run: () => void notes.setSort(s.value),
+          })),
+      },
+      main: { id: 'new', label: 'New note', icon: 'plus', run: () => void start() },
+      // In the ⋯ rather than as buttons: the sidebar is too narrow for more
+      // than the main one, Filter, Sort and the ⋯ beside the title.
+      more: () =>
+        tidyMenu([
+          noteTemplates.length > 0 && {
+            label: 'New note from template',
+            icon: 'layers' as const,
+            items: templateItems(),
+          },
+          meetings.canRecord && {
+            label: 'Record a call',
+            icon: 'mic' as const,
+            run: () => (recordSheet = true),
+          },
+          SEP,
+          { label: 'Recently deleted', icon: 'trash' as const, run: () => (showDeleted = true) },
+        ]),
     }
   })
+
+  inTopBar(() => (phoneHome ? toTopBar(listSpec) : null))
 
   async function remove() {
     const note = pendingDelete
@@ -466,142 +433,12 @@
   oncontextmenu={(e) => menu.show(e, navMenu())}
   use:pullToRefresh={{ refresh: () => notes.refresh(), disabled: searching }}
 >
-  {#if !phoneHome}
+  {#if phoneDrawer}
     <div class="side-head">
-      <span class="eyebrow">
-        {#if searching}
-          {plural(notes.results.length, 'result')}
-        {:else}
-          {heading}
-        {/if}
-      </span>
-      {#if !phoneDrawer}
-        {#if meetings.canRecord}
-          <button
-            class="side-add"
-            title="Record a call"
-            aria-label="Record a call"
-            onclick={() => (recordSheet = true)}
-          >
-            <Icon name="mic" size={15} />
-          </button>
-        {/if}
-        {#if noteTemplates.length}
-          <button
-            class="side-add"
-            title="New note from template"
-            aria-label="New note from template"
-            aria-haspopup="menu"
-            onclick={pickTemplate}
-          >
-            <Icon name="layers" size={15} />
-          </button>
-        {/if}
-        <button
-          class="side-add"
-          title="New note"
-          aria-label="New note"
-          onclick={() => void start()}
-        >
-          <Icon name="plus" size={15} />
-        </button>
-      {/if}
+      <span class="eyebrow">{searching ? plural(notes.results.length, 'result') : heading}</span>
     </div>
-  {/if}
-
-  {#if !phoneHome && !searching && (notes.mixed || notes.origin)}
-    <!-- The shared filter bar: each kind an icon and how many there are,
-         the chosen one named in the heading above rather than on its chip
-         -- in a sidebar this narrow a chip naming itself clipped the
-         others' counts to one digit. The icons are the marks the rows carry,
-         so the bar is also their legend. Every chip is still named, in its
-         title and to assistive technology. -->
-    <div class="filters kinds" role="tablist" aria-label="Show notes by">
-      {#each kinds as kind (kind.key ?? 'all')}
-        {@const on = notes.origin === kind.key}
-        <button
-          class="filter"
-          role="tab"
-          aria-selected={on}
-          aria-label={kind.label}
-          class:on
-          title={`${kind.label}: ${plural(kind.count, 'note')}`}
-          onclick={() => {
-            notes.setOrigin(kind.key)
-            chosen()
-          }}
-        >
-          <Icon name={kind.key ? ORIGIN_ICONS[kind.key] : 'list'} size={14} />
-          <span class="n">{kind.count.toLocaleString()}</span>
-        </button>
-      {/each}
-    </div>
-  {/if}
-
-  {#if !phoneHome && !searching && (notes.tags.length > 0 || notes.tag)}
-    <!-- The most used tags, each with how many notes carry it -- the order
-         and the number together say which matter. One at a time, like
-         every other filter; picking the one in force again lets it go. -->
-    <div class="tagrow" role="group" aria-label="Tags">
-      {#each shownTags as t (t.tag)}
-        {@const on = sameTag(t.tag, notes.tag)}
-        <button
-          class="tagchip"
-          class:on
-          aria-pressed={on}
-          title={on ? 'Show every note' : plural(t.count, 'note')}
-          onclick={() => {
-            void notes.setTag(on ? null : t.tag)
-            chosen()
-          }}
-        >
-          <span class="hash">#</span>{t.tag}
-          {#if on}
-            <Icon name="close" size={11} weight={1.8} />
-          {:else}
-            <span class="n">{t.count.toLocaleString()}</span>
-          {/if}
-        </button>
-      {/each}
-      {#if tagChips.rest > 0 && !phoneDrawer}
-        <button
-          class="tagchip more"
-          aria-haspopup="menu"
-          title="Every tag, A to Z"
-          onclick={allTags}
-        >
-          All {plural(notes.tags.length, 'tag')}
-          <Icon name="chevron" size={11} weight={1.8} />
-        </button>
-      {/if}
-    </div>
-  {/if}
-
-  {#if !phoneHome && !searching && areaChips.length > 0}
-    <!-- Goal or area, in the same chip pattern as the tags: one at a time,
-         and the one in force again lets it go. -->
-    <div class="tagrow" role="group" aria-label="Goal or area">
-      {#each areaChips as a (a.id)}
-        {@const on = notes.area === a.id}
-        <button
-          class="tagchip"
-          class:on
-          aria-pressed={on}
-          title={on ? 'Show every note' : plural(a.count, 'note')}
-          onclick={() => {
-            notes.setArea(on ? null : a.id)
-            chosen()
-          }}
-        >
-          <span class="swatch" style="background: {a.color}"></span>{a.name}
-          {#if on}
-            <Icon name="close" size={11} weight={1.8} />
-          {:else}
-            <span class="n">{a.count.toLocaleString()}</span>
-          {/if}
-        </button>
-      {/each}
-    </div>
+  {:else if !phoneHome}
+    <ListBar spec={listSpec} />
   {/if}
 
   {#if !phoneHome && !searching && meetings.recordingsError}
@@ -830,76 +667,6 @@
      section headings, rows two lines tall with a gutter for the mark, the
      proposed-deletion chip on a row, and the record-a-call sheet. */
 
-  /* Spread across the sidebar as Mail's categories are across its column:
-     four equal chips sharing the width rather than wrapping, none narrower
-     than its icon and count. */
-  .kinds {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    margin-top: var(--sp-1);
-    background: var(--bg-active);
-  }
-  .kinds .filter {
-    flex: 1 1 0;
-    justify-content: center;
-    gap: 5px;
-    padding: 0 6px;
-  }
-  .kinds .filter :global(svg) {
-    flex: none;
-  }
-
-  /* The tags: left to right in order of use, each saying how many notes
-     carry it. Quieter than the kind filter above, which says what sort of
-     writing this is; these say what it is about. */
-  .tagrow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    padding: var(--sp-2) 0 0;
-  }
-  .tagchip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 100%;
-    height: 24px;
-    padding: 0 7px;
-    border-radius: var(--radius-pill);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 550;
-    white-space: nowrap;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .tagchip:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .tagchip .hash {
-    margin-right: -2px;
-    color: var(--fg-faint);
-    font-weight: 500;
-  }
-  .tagchip .n {
-    color: var(--fg-faint);
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-  .tagchip.on {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    color: var(--accent);
-  }
-  .tagchip.on .hash {
-    color: inherit;
-    opacity: 0.7;
-  }
-  .tagchip.more {
-    color: var(--fg-subtle);
-  }
-
   /* A heading over a run of rows -- Pinned, Today, a month. Never a button
      and never focusable, as the mail list's date headings are not. Lined up
      with the rows' titles. */
@@ -1000,12 +767,6 @@
     color: inherit;
   }
 
-  .swatch {
-    width: 8px;
-    height: 8px;
-    flex: none;
-    border-radius: 50%;
-  }
   .rtag {
     margin-right: 6px;
     color: var(--fg-subtle);
@@ -1090,16 +851,6 @@
   }
   .home .hint {
     padding-inline: var(--sp-2);
-  }
-  /* Chips a finger can hit, in the drawer and on the page. */
-  :global([data-phone]) .tagchip {
-    height: 34px;
-    padding: 0 var(--sp-3);
-    font-size: var(--text-sm);
-  }
-  :global([data-phone]) .tagrow {
-    gap: var(--sp-1);
-    padding-top: var(--sp-3);
   }
   :global([data-phone]) .rowbody {
     padding-block: var(--sp-2);

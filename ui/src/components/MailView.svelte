@@ -48,6 +48,7 @@
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { TopBarAction } from '../lib/topbar'
+  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
   import { pullToRefresh } from '../lib/pull-refresh'
   import type { SwipeAction } from '../lib/swipe'
   import { sorting } from '../lib/sorting.svelte'
@@ -88,6 +89,7 @@
   import EmptyState from './EmptyState.svelte'
   import Loading from './Loading.svelte'
   import Icon from './Icon.svelte'
+  import ListBar from './ListBar.svelte'
   import MailCleanup from './MailCleanup.svelte'
   import MailCompose from './MailCompose.svelte'
   import MailFollowUpBanner from './MailFollowUpBanner.svelte'
@@ -223,10 +225,11 @@
    *  somebody asked for: the routine pass every minute or so goes on out of
    *  sight, and a button turning by itself reads as something wrong. */
   const syncing = $derived(mail.syncRequested || syncScope.some((id) => mail.userSyncing.has(id)))
-  const syncTitle = $derived.by(() => {
-    if (syncing) return 'Syncing…'
+  /** What the Sync row of the ⋯ menu says beside its name. */
+  const syncHint = $derived.by(() => {
+    if (syncing) return undefined
     const at = newestSyncedAt(syncScope, mail.syncStatus, accounts.list)
-    return at ? `Sync now · last synced ${relativeTime(at)}` : 'Sync now'
+    return at ? `last synced ${relativeTime(at)}` : undefined
   })
 
   // A slow status read for as long as Mail is on screen, so the "last
@@ -1292,29 +1295,87 @@
 
   // ── A phone's top bar ────────────────────────────────────────────────
   //
-  // The heading, the toggles under the tabs, the picked threads' bar and the
+  // The list's bar (`listSpec`), the picked threads' bar and the
   // open thread's toolbar are the top bar's on a phone. A message being
   // written has its own: `MailCompose`.
 
-  /** What is narrowing the list, in the toggles' words. */
-  const narrowing = $derived(MAIL_ONLY.filter((o) => mail.only.has(o.key)).map((o) => o.label))
   const filterable = $derived(!!mail.selectedMailbox && !mail.searchQuery.trim())
 
-  const filterMenu = (): MenuItem[] => [
-    ...MAIL_ONLY.map(({ key, label }) => ({
+  /** The rows of the Filter menu: the three "show only" toggles. */
+  const filterMenu = (): MenuItem[] =>
+    MAIL_ONLY.map(({ key, label }) => ({
       label,
       icon: ONLY_ICONS[key],
+      hint: key === 'unread' ? keysLabel('g r', userAgentMac) : undefined,
       checked: mail.only.has(key),
       run: () => mail.toggleOnly(key),
-    })),
-    SEP,
-    {
-      label: 'Clear the filters',
-      icon: 'close' as const,
-      disabled: narrowing.length === 0,
-      run: () => mail.setOnly(new Set()),
-    },
-  ]
+    }))
+
+  /** The list's one bar: beside a pointer it is drawn over the list, on a
+   *  phone it is the top bar. */
+  const listSpec = $derived.by((): ListBarSpec => {
+    const box = mail.mailbox
+    const tabs = showTabs && !mail.searchQuery.trim()
+    return {
+      title: heading,
+      detail: unreadLine || undefined,
+      views: tabs
+        ? [{ key: null, label: 'All' }, ...CATEGORY_TABS].map((tab) => {
+            const count = categoryTabCount(mail.categoryCounts, tab.key)
+            const number = tabNumber(count)
+            return {
+              id: tab.key ?? 'all',
+              label: tab.label,
+              icon: TAB_ICONS[tab.key ?? 'all'],
+              count: number ? compactCount(number) : undefined,
+              fresh: count.unread > 0,
+              on: mail.category === tab.key,
+              run: () => mail.setCategory(tab.key),
+            }
+          })
+        : undefined,
+      viewsLabel: 'Mail categories',
+      compact: true,
+      filter: filterable && !mail.sendsView ? filterMenu : undefined,
+      active: (filterable && !mail.sendsView ? MAIL_ONLY : [])
+        .filter((o) => mail.only.has(o.key))
+        .map((o) => ({
+          id: o.key,
+          label: o.label,
+          clear: () => mail.toggleOnly(o.key),
+        })),
+      clear: () => mail.setOnly(new Set()),
+      main: {
+        id: 'compose',
+        label: tip('Compose', 'C'),
+        icon: 'pencil',
+        run: () => void mail.compose(),
+      },
+      actions: [
+        {
+          id: 'sync',
+          label: syncing ? 'Syncing…' : syncHint ? `Sync now — ${syncHint}` : 'Sync now',
+          icon: 'refresh',
+          busy: syncing,
+          disabled: syncing,
+          run: () => void mail.syncAll(syncScope.length > 0 ? syncScope : undefined),
+        },
+      ],
+      more: () =>
+        tidyMenu([
+          { label: 'Quick cleanup', icon: 'broom', run: () => openCleanup() },
+          !mail.sendsView &&
+            !!mail.emptiableRole &&
+            !!box &&
+            (mail.threads.length > 0 || mail.only.size > 0) && {
+              label: `Empty ${mailboxDisplayName(box)}`,
+              icon: 'trash',
+              danger: true,
+              run: () => (mail.wantsEmpty = box),
+            },
+        ]),
+    }
+  })
 
   /** The picked threads' actions, the most wanted first. */
   const bulkActions = $derived.by((): (TopBarAction | false)[] => {
@@ -1408,61 +1469,7 @@
       }
     }
 
-    const box = mail.mailbox
-    return {
-      title: heading,
-      detail: narrowing.length > 0 ? narrowing.join(' · ') : unreadLine || undefined,
-      actions: [
-        {
-          id: 'compose',
-          label: 'Compose',
-          icon: 'pencil',
-          primary: true,
-          run: () => void mail.compose(),
-        },
-        filterable &&
-          !mail.sendsView && {
-            id: 'filter',
-            label: 'Filter',
-            icon: 'filter',
-            on: narrowing.length > 0,
-            menu: filterMenu,
-          },
-        {
-          id: 'sync',
-          label: syncing ? 'Syncing' : 'Sync now',
-          icon: 'refresh',
-          busy: syncing,
-          run: () => void mail.syncAll(syncScope.length > 0 ? syncScope : undefined),
-        },
-        { id: 'cleanup', label: 'Quick cleanup', icon: 'broom', run: () => openCleanup() },
-        !mail.sendsView &&
-          !!mail.emptiableRole &&
-          !!box &&
-          (mail.threads.length > 0 || mail.only.size > 0) && {
-            id: 'empty',
-            label: `Empty ${mailboxDisplayName(box)}`,
-            icon: 'trash',
-            danger: true,
-            run: () => (mail.wantsEmpty = box),
-          },
-      ],
-    }
-  })
-
-  /** The category chips, which on a phone are a strip that scrolls sideways
-   *  when the open one's name is longer than the room it is left. */
-  let tabStrip: HTMLElement | undefined = $state()
-  $effect(() => {
-    void mail.category
-    const strip = tabStrip
-    const on = strip?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (!strip || !on || !phone.on) return
-    // After the chip has taken its name, so its width is the one to fit.
-    const room = strip.getBoundingClientRect()
-    const chip = on.getBoundingClientRect()
-    if (chip.left < room.left) strip.scrollLeft += chip.left - room.left - 8
-    else if (chip.right > room.right) strip.scrollLeft += chip.right - room.right + 8
+    return toTopBar(listSpec)
   })
 
   /** The mailbox's own list, to bring the open thread's row back into view
@@ -1559,42 +1566,7 @@
     data-thread-list
     data-mail-pane
   >
-    <!-- A phone has these in its top bar: `inTopBar`, above. -->
-    {#if !phone.on}
-      <div class="top">
-        <div class="pane-titles">
-          <span class="pane-title">{heading}</span>
-          {#if unreadLine}<span class="pane-sub">{unreadLine}</span>{/if}
-        </div>
-        <button
-          class="plus"
-          class:spinning={syncing}
-          title={syncTitle}
-          aria-label={syncing ? 'Syncing' : 'Sync now'}
-          aria-busy={syncing}
-          onclick={() => void mail.syncAll(syncScope.length > 0 ? syncScope : undefined)}
-        >
-          <Icon name="refresh" size={17} />
-        </button>
-        <button
-          class="plus"
-          title="Quick cleanup"
-          aria-label="Quick cleanup"
-          aria-haspopup="dialog"
-          onclick={() => openCleanup()}
-        >
-          <Icon name="broom" size={17} />
-        </button>
-        <button
-          class="plus compose"
-          title="Compose (C)"
-          aria-label="Compose"
-          onclick={() => void mail.compose()}
-        >
-          <Icon name="pencil" size={16} />
-        </button>
-      </div>
-    {/if}
+    <ListBar spec={listSpec} chipsOnPhone />
 
     {#if mail.sendsView?.list === 'scheduled' && mail.sendsView.account}
       <MailScheduled accountId={mail.sendsView.account} />
@@ -1612,62 +1584,6 @@
           or removes one, and <kbd>X</kbd> picks the one under the cursor.
         </p>
       {/if}
-      {#if showTabs && !mail.searchQuery.trim()}
-        <!-- The shared filter bar (app.css's "Filter bars"), as Todo's and the
-           library's are: the open category named, the rest an icon and its
-           count -- seven labelled tabs and their counts are wider than the
-           list column, and wrapped onto two rows they read as a paragraph
-           rather than a control. Every chip is still named, in its title
-           and to assistive technology, and its count turns the accent when
-           anything under it is unread. -->
-        <div class="tabs">
-          <div class="filters" role="tablist" aria-label="Mail categories" bind:this={tabStrip}>
-            {#each [{ key: null, label: 'All' }, ...CATEGORY_TABS] as tab (tab.key ?? 'all')}
-              {@const count = categoryTabCount(mail.categoryCounts, tab.key)}
-              {@const number = tabNumber(count)}
-              {@const on = mail.category === tab.key}
-              <button
-                class="filter"
-                role="tab"
-                aria-selected={on}
-                aria-label={tab.label}
-                class:on
-                title={count.threads > 0
-                  ? `${tab.label}: ${plural(count.threads, 'conversation')}, ${count.unread.toLocaleString()} unread`
-                  : tab.label}
-                onclick={() => mail.setCategory(tab.key)}
-              >
-                <Icon name={TAB_ICONS[tab.key ?? 'all']} size={15} />
-                {#if on}<span>{tab.label}</span>{/if}
-                {#if number}
-                  <span class="n" class:has-unread={count.unread > 0}>{compactCount(number)}</span>
-                {/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-
-      {#if filterable && !phone.on}
-        <div class="only" role="group" aria-label="Show only">
-          {#each MAIL_ONLY as { key, label } (key)}
-            {@const on = mail.only.has(key)}
-            <button
-              class="only-toggle"
-              class:on
-              aria-pressed={on}
-              title={key === 'unread'
-                ? `Show only ${label.toLowerCase()} (${keysLabel('g r', userAgentMac)})`
-                : `Show only ${label.toLowerCase()}`}
-              onclick={() => mail.toggleOnly(key)}
-            >
-              <Icon name={ONLY_ICONS[key]} size={13} filled={on && key === 'starred'} />
-              {label}
-            </button>
-          {/each}
-        </div>
-      {/if}
-
       {#if newsletterTipShown}
         <!-- The two things worth doing with a tab full of newsletters, said
            once where they are wanted, in the follow-up notice's quiet shape:
@@ -1693,16 +1609,6 @@
             onclick={hideNewsletterBar}
           >
             <Icon name="close" size={12} />
-          </button>
-        </div>
-      {/if}
-
-      {#if !phone.on && mail.emptiableRole && mail.mailbox && (mail.threads.length > 0 || mail.only.size > 0)}
-        {@const box = mail.mailbox}
-        <div class="empty-bar">
-          <span>Emptying can't be undone.</span>
-          <button class="empty-btn" onclick={() => (mail.wantsEmpty = box)}>
-            <Icon name="trash" size={13} /> Empty {mailboxDisplayName(box)}
           </button>
         </div>
       {/if}
@@ -2232,63 +2138,6 @@
     width: var(--slide-w);
     flex-shrink: 0;
   }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-height: var(--header-h);
-    padding: var(--sp-2) var(--sp-3) var(--sp-1) var(--sp-5);
-    flex: none;
-  }
-  .plus {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    color: var(--fg-muted);
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .plus:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  /* Compose is the one thing this column is for besides reading, so it is
-     the one filled button: the accent, the way the assistant's own is. */
-  .plus.compose {
-    margin-left: var(--sp-1);
-    background: var(--accent);
-    color: var(--fg-on-accent);
-    box-shadow: var(--shadow-sm);
-  }
-  .plus.compose:hover {
-    background: var(--accent-hover);
-    color: var(--fg-on-accent);
-  }
-  /* Sync now, while a pass is running: the icon turns, the button around it
-     stays put. Stopped outright under reduced motion -- the title still
-     says "Syncing…" -- rather than left to the global rule, which would
-     still play one very short turn. */
-  .plus.spinning :global(svg) {
-    /* Smooth for the first ten seconds, then a slower stepped turn, as on
-       JobCard: a long pass is not redrawn every frame to say it is going. */
-    animation:
-      spin 0.8s linear 12,
-      spin 1.2s steps(8) 9.6s infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .plus.spinning :global(svg) {
-      animation: none;
-    }
-  }
-
   .hint {
     padding: var(--sp-4) var(--sp-5);
     color: var(--fg-faint);
@@ -2314,107 +2163,6 @@
   }
   .load-more:hover {
     background: var(--bg-hover);
-  }
-
-  /* ── The category filter ────────────────────────────────────────── */
-
-  /* The shared bar, spread across the column: six chips share its width
-     rather than wrapping, the unchosen ones narrowed to an icon and a
-     count. */
-  .tabs {
-    flex: none;
-    padding: var(--sp-1) var(--sp-4) var(--sp-3);
-  }
-  .tabs .filters {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-  }
-  .tabs .filter {
-    flex: 1 1 auto;
-    justify-content: center;
-    gap: 5px;
-    padding: 0 6px;
-  }
-  .tabs .filter.on {
-    padding: 0 var(--sp-3);
-  }
-  .tabs .filter .n.has-unread {
-    color: var(--accent);
-    font-weight: 650;
-  }
-  .tabs .filter.on .n.has-unread {
-    color: inherit;
-  }
-
-  /* ── The "show only" toggles ─────────────────────────────────────── */
-
-  /* Quieter than the tabs above them, which say what kind of mail this is:
-     these say how much of it to show. */
-  .only {
-    flex: none;
-    display: flex;
-    gap: var(--sp-1);
-    padding: 0 var(--sp-4) var(--sp-2);
-  }
-  .only-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-size: var(--text-xs);
-    font-weight: 550;
-    color: var(--fg-subtle);
-    white-space: nowrap;
-    transition:
-      background var(--fast) var(--ease),
-      color var(--fast) var(--ease);
-  }
-  .only-toggle:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-  .only-toggle.on {
-    background: color-mix(in oklab, var(--accent) 16%, transparent);
-    color: color-mix(in oklab, var(--accent) 72%, var(--fg));
-  }
-
-  /* Trash and Spam: the one thing to do with all of it, said once. */
-  .empty-bar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    margin: 0 var(--sp-4) var(--sp-2);
-    padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-hover);
-    font-size: var(--text-xs);
-    color: var(--fg-subtle);
-  }
-  .empty-bar > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .empty-btn {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-pill);
-    font-weight: 600;
-    color: var(--danger);
-    white-space: nowrap;
-    transition: background var(--fast) var(--ease);
-  }
-  .empty-btn:hover {
-    background: color-mix(in oklab, var(--danger) 14%, transparent);
   }
 
   /* Why there are no follow-ups at the top: the follow-up banner's quiet
@@ -2872,21 +2620,6 @@
   :global([data-phone]) .main {
     inset: 0;
     width: 100%;
-  }
-
-  /* Six categories and the open one's name do not always fit across: the
-     strip scrolls sideways, as a row of chips may. */
-  :global([data-phone]) .tabs .filters {
-    justify-content: flex-start;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-  :global([data-phone]) .tabs .filters::-webkit-scrollbar {
-    display: none;
-  }
-  :global([data-phone]) .tabs .filter {
-    flex: 1 0 auto;
   }
 
   :global([data-phone]) .follow-note {

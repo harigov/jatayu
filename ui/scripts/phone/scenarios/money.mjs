@@ -65,6 +65,11 @@ const toEnd = async ({ page, settle }) => {
 /** One month back: the arrows in the top bar, the month pill's on a desktop. */
 const monthBefore = (page) => press(page.getByRole('button', { name: 'The month before' }).first())
 
+/** Do something from the list bar: the top bar's button on a phone, the same
+ *  button in the bar over the list on a desktop. */
+const bar = (page, id, label) =>
+  barAction(page, id, label, () => press(page.locator(`[data-action="${id}"]`).first()))
+
 /** The first transaction in the list. */
 const openFirst = async (ctx) => {
   await goTo('Transactions')(ctx)
@@ -153,7 +158,8 @@ export default {
       // One transaction's ⋯.
       run: async (ctx) => {
         await openFirst(ctx)
-        await press(ctx.page.locator('[data-action="more"]'))
+        // The list bar's own ⋯ is first; the pane's is the last.
+        await press(ctx.page.locator('[data-action="more"]').last())
         await ctx.settle()
       },
     },
@@ -199,7 +205,8 @@ export default {
         await goTo('Transactions')(ctx)
         await tick(ctx, 0)
         await tick(ctx, 2)
-        await press(ctx.page.locator('[data-action="more"]'))
+        // The list bar's own ⋯ is first; the pane's is the last.
+        await press(ctx.page.locator('[data-action="more"]').last())
         await ctx.settle()
       },
     },
@@ -207,9 +214,7 @@ export default {
       name: 'transactions-add',
       run: async (ctx) => {
         await goTo('Transactions')(ctx)
-        await barAction(ctx.page, 'add', 'Add', () =>
-          press(ctx.page.getByRole('button', { name: /^Add$/ }).first()),
-        )
+        await bar(ctx.page, 'add', 'Add transaction')
         await ctx.settle()
       },
     },
@@ -217,11 +222,10 @@ export default {
       name: 'transactions-add-category',
       run: async (ctx) => {
         await goTo('Transactions')(ctx)
-        await barAction(ctx.page, 'add', 'Add', () =>
-          press(ctx.page.getByRole('button', { name: /^Add$/ }).first()),
-        )
+        await bar(ctx.page, 'add', 'Add transaction')
         await ctx.settle()
-        await press(ctx.page.locator('[role=dialog] [aria-haspopup]').first())
+        // The account is the first menu in the sheet, the category the second.
+        await press(ctx.page.locator('[role=dialog] [aria-haspopup]').nth(1))
         await ctx.settle()
       },
     },
@@ -237,14 +241,10 @@ export default {
       name: 'transactions-category',
       run: async (ctx) => {
         await goTo('Transactions')(ctx)
-        await barAction(ctx.page, 'filter', 'Filter', () =>
-          ctx.page.getByLabel('Category').selectOption({ label: 'Coffee' }),
-        )
-        if (!desktop()) {
-          await menuRow(ctx.page, 'Category')
-          await menuRow(ctx.page, 'Food')
-          await menuRow(ctx.page, 'Coffee')
-        }
+        await bar(ctx.page, 'filter', 'Filter')
+        await menuRow(ctx.page, 'Category')
+        await menuRow(ctx.page, 'Food')
+        await menuRow(ctx.page, 'Coffee')
         await ctx.settle(600)
       },
     },
@@ -252,16 +252,15 @@ export default {
       name: 'transactions-filter',
       run: async (ctx) => {
         await goTo('Transactions')(ctx)
-        await barAction(ctx.page, 'filter', 'Filter')
+        await bar(ctx.page, 'filter', 'Filter')
         await ctx.settle()
       },
     },
     {
       name: 'transactions-filter-account',
       run: async (ctx) => {
-        if (desktop()) return
         await goTo('Transactions')(ctx)
-        await barAction(ctx.page, 'filter', 'Filter')
+        await bar(ctx.page, 'filter', 'Filter')
         await menuRow(ctx.page, 'Account')
         await ctx.settle()
       },

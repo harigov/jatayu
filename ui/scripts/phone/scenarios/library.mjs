@@ -30,9 +30,8 @@ const chooseShelf = (name) => async (ctx) => {
 /** The shelf as covers: the view last used is kept in the browser, so this
  *  only presses the phone's one button when the list is what is showing. */
 const showGrid = async ({ page, settle }) => {
-  if (desktop()) await press(page.getByRole('button', { name: 'Covers', exact: true }))
-  else if ((await page.locator('.library .rows').count()) > 0)
-    await barAction(page, 'view', 'Show as covers')
+  if ((await page.locator('.library .rows').count()) > 0)
+    await bar(page, 'layout', 'Show as covers')
   await settle()
 }
 
@@ -59,16 +58,19 @@ const scrollDetailToEnd = async ({ page, settle }) => {
 }
 
 const showList = async ({ page, settle }) => {
-  if (desktop()) await press(page.getByRole('button', { name: 'List', exact: true }))
-  else if ((await page.locator('.library .rows').count()) === 0)
-    await barAction(page, 'view', 'Show as a list')
+  if ((await page.locator('.library .rows').count()) === 0)
+    await bar(page, 'layout', 'Show as a list')
   await settle()
 }
 
-/** The filter menu's row (the chips and the star on a desktop). */
-const filterRow = async ({ page }, row, onDesktop) => {
-  await barAction(page, 'filter', 'Filter', onDesktop)
-  if (!desktop()) await menuRow(page, row)
+/** A button of the list bar: the top bar's on a phone, the list bar's beside a pointer. */
+const bar = (page, id, label) =>
+  barAction(page, id, label, () => press(page.locator(`.listbar [data-action="${id}"]`)))
+
+/** A row of the filter menu, on a phone and on a desktop. */
+const filterRow = async ({ page }, row) => {
+  await bar(page, 'filter', 'Filter')
+  await menuRow(page, row)
 }
 
 /** What the library remembers (the shelf, the order) outlives a scenario, so
@@ -81,7 +83,7 @@ const restore = async ({ page }) => {
   })
 }
 
-const addAction = (page, onDesktop) => barAction(page, 'add', 'Add a book', onDesktop)
+const addAction = (page) => bar(page, 'add', 'Add a book')
 
 const quick = (run) => async (ctx) => {
   // A scenario that cannot find its control fails in seconds, not half a minute.
@@ -116,25 +118,22 @@ const scenarios = [
   {
     name: 'filter-menu',
     run: async (ctx) => {
-      await barAction(ctx.page, 'filter', 'Filter')
+      await bar(ctx.page, 'filter', 'Filter')
       await ctx.settle()
     },
   },
   {
     name: 'sort-menu',
     run: async (ctx) => {
-      if (desktop()) return
-      await barAction(ctx.page, 'sort', 'Sort by')
+      await bar(ctx.page, 'sort', 'Sort by')
       await ctx.settle()
     },
   },
   {
     name: 'sort-title',
     run: async (ctx) => {
-      await barAction(ctx.page, 'sort', 'Sort by', () =>
-        ctx.page.getByLabel('Sort', { exact: true }).selectOption('titleAsc'),
-      )
-      if (!desktop()) await menuRow(ctx.page, 'Title')
+      await bar(ctx.page, 'sort', 'Sort by')
+      await menuRow(ctx.page, 'Title')
       await ctx.settle()
     },
   },
@@ -142,7 +141,7 @@ const scenarios = [
     name: 'shelf-from-views',
     run: async (ctx) => {
       await barView(ctx.page, 'Movies', () =>
-        press(ctx.page.locator('.side-row', { hasText: 'Movies' }).first()),
+        press(ctx.page.locator('.listbar [data-view]', { hasText: 'Movies' })),
       )
       await ctx.settle()
     },
@@ -323,7 +322,7 @@ const scenarios = [
     run: async (ctx) => {
       // Nothing on the Games shelf is paused.
       await chooseShelf('Games')(ctx)
-      await filterRow(ctx, 'Paused', () => press(ctx.page.getByRole('tab', { name: 'Paused' })))
+      await filterRow(ctx, 'Paused')
       await ctx.settle()
     },
   },
@@ -331,7 +330,7 @@ const scenarios = [
     name: 'empty-shelf',
     run: async (ctx) => {
       await chooseShelf('Music')(ctx)
-      await filterRow(ctx, 'To hear', () => press(ctx.page.getByRole('tab', { name: 'To hear' })))
+      await filterRow(ctx, 'To hear')
       await ctx.settle()
     },
   },
@@ -339,7 +338,7 @@ const scenarios = [
     name: 'empty-favourites',
     run: async (ctx) => {
       await chooseShelf('Recipes')(ctx)
-      await filterRow(ctx, 'Favourites only', () => press(ctx.page.locator('.toolbar button.star')))
+      await filterRow(ctx, 'Favourites only')
       await ctx.settle()
     },
   },
@@ -356,7 +355,7 @@ const scenarios = [
   {
     name: 'favourites',
     run: async (ctx) => {
-      await filterRow(ctx, 'Favourites only', () => press(ctx.page.locator('.toolbar button.star')))
+      await filterRow(ctx, 'Favourites only')
       await ctx.settle()
     },
   },

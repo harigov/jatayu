@@ -25,11 +25,12 @@ const withBook = async ({ page, settle }, find = 'Hound', row = 'The Hound of th
   }
   await press(page.locator('.side-row', { hasText: 'Books' }).first())
   await settle()
-  // The shelf as covers: a button of the library's header on a desktop, of the
-  // top bar on a phone (where the view last used is kept, so only when the list shows).
-  if (desktop()) await press(page.getByRole('button', { name: 'Covers', exact: true }))
-  else if ((await page.locator('.library .rows').count()) > 0) {
-    await barAction(page, 'view', 'Show as covers')
+  // The shelf as covers, where it is a list: the list bar's layout button, in
+  // the top bar on a phone.
+  if ((await page.locator('.library .rows').count()) > 0) {
+    await barAction(page, 'layout', 'Show as covers', () =>
+      press(page.locator('.listbar [data-action="layout"]')),
+    )
   }
   await settle()
   await press(page.getByRole('button', { name: 'Pnin', exact: true }).first())

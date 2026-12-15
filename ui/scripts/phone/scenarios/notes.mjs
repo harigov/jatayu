@@ -15,7 +15,7 @@
 // screen for screen, and a scenario that cannot reach the screen shows the
 // app's home instead.
 
-import { back, barAction, menuRow, openSearch, press } from '../helpers.mjs'
+import { back, barAction, barView, menuRow, openSearch, press } from '../helpers.mjs'
 
 /** The action pane: `scope` narrows it to one of the panes on screen by its
  *  label ("Actions for this note"). */
@@ -45,13 +45,6 @@ const openDrawer = async ({ page, settle }) => {
   await settle()
 }
 
-/** The first tag chip with this word in it: the drawer's on a phone, the
- *  sidebar's on a desktop. */
-const tapTag = async ({ page, settle }, word) => {
-  await press(page.locator('.tagchip', { hasText: word }).first())
-  await settle()
-}
-
 /** Something typed into the top bar's search, and Enter: the app's search. */
 const search = async ({ page, settle }, text) => {
   await openSearch(page)
@@ -61,12 +54,13 @@ const search = async ({ page, settle }, text) => {
   await settle(700)
 }
 
-/** The filter menu: on a phone, the top bar's one button for the kind, tag,
- *  goal or area and the order, and the rows chosen in it; `onDesktop` is the
- *  sidebar's chips and lists. */
-const filter = async ({ page, settle }, rows, onDesktop) => {
-  await barAction(page, 'filter', 'Filter', onDesktop)
-  if (!desktop()) for (const row of rows) await menuRow(page, row)
+/** The list bar's Filter menu (the top bar's on a phone, the sidebar's bar
+ *  beside a pointer), and the rows chosen in it. */
+const filter = async ({ page, settle }, rows) => {
+  await barAction(page, 'filter', 'Filter', () =>
+    press(page.locator('.listbar [data-action="filter"]')),
+  )
+  for (const row of rows) await menuRow(page, row)
   await settle()
 }
 
@@ -119,54 +113,55 @@ const scenarios = [
   {
     name: 'filter-tag',
     run: async (ctx) => {
-      await filter(ctx, ['Tag', 'recipes'], () => tapTag(ctx, 'recipes'))
+      await filter(ctx, ['Tag', 'recipes'])
     },
   },
   {
     name: 'filter-menu',
     run: async (ctx) => {
-      if (desktop()) return
       await filter(ctx, [])
     },
   },
   {
     name: 'filter-tag-clear',
     run: async (ctx) => {
-      if (desktop()) return
       await filter(ctx, ['Tag', 'recipes'])
-      await filter(ctx, ['Clear the filters'])
+      await filter(ctx, ['Clear filters'])
     },
   },
   {
     name: 'filter-tag-none',
     run: async (ctx) => {
       // A tag with a note in it, then a search that matches none of them.
-      await filter(ctx, ['Tag', 'boats'], () => tapTag(ctx, 'boats'))
+      await filter(ctx, ['Tag', 'boats'])
       await search(ctx, 'sourdough')
     },
   },
   {
     name: 'filter-kind',
     run: async (ctx) => {
-      await filter(ctx, ['Meetings'], () =>
-        press(ctx.page.getByRole('tab', { name: /^(The assistant|.* wrote)|assistant/i }).first()),
+      // The kinds are the list bar's views.
+      await barView(ctx.page, 'Meetings', () =>
+        press(ctx.page.locator('.listbar [data-view="meeting"]')),
       )
+      await ctx.settle()
     },
   },
   {
     name: 'sort',
     run: async (ctx) => {
-      if (desktop()) return
-      await filter(ctx, ['Sort by', 'By title'])
+      await barAction(ctx.page, 'sort', 'Sort', () =>
+        press(ctx.page.locator('.listbar [data-action="sort"]')),
+      )
+      await menuRow(ctx.page, 'By title')
+      await ctx.settle()
     },
   },
   {
-    // Every tag: a menu on a desktop; on a phone the filter menu's Tag rows.
+    // Every tag: the filter menu's Tag rows.
     name: 'tags-all',
     run: async (ctx) => {
-      await filter(ctx, ['Tag'], () =>
-        press(ctx.page.getByRole('button', { name: /All \d+ tags/ })),
-      )
+      await filter(ctx, ['Tag'])
     },
   },
 
