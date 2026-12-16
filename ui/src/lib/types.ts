@@ -7000,6 +7000,31 @@ export interface FeedSettings {
   cleanup: CleanupDefaults
   /** Newsletters unfollowed after the Newsletters source found them: not found again. */
   notNewsletters?: NewsletterRef[]
+  /** Descriptions suggested for the ranking, waiting for an answer. Written by the Feed only. */
+  suggestions?: CriterionSuggestion[]
+  /** Suggestions declined, lower-cased: never suggested again. Written by the Feed only. */
+  declined?: string[]
+  /** When suggestions were last made. */
+  suggestedAt?: string | null
+  /** More or less of a source than what was read says. Written by `setSourceLean` only. */
+  leans?: SourceLean[]
+}
+
+/** A description the Feed suggests for the ranking, from what was finished and dropped. */
+export interface CriterionSuggestion {
+  id: string
+  text: string
+  /** -3 to 3, as a criterion's. */
+  weight: number
+  /** What it was drawn from: "You finished 6 episodes like this". */
+  because: string
+}
+
+/** Somebody's own say over how much of one source they want. */
+export interface SourceLean {
+  source: NewsSourceId
+  /** -1 less of it, 1 more of it. */
+  lean: number
 }
 
 /** How long stories are kept when their source does not say. */
@@ -7068,12 +7093,18 @@ export interface Consumption {
   sentence?: number | null
   /** How far down the page a reader got, 0 to 1: where to open it again. */
   scroll?: number | null
+  /** A document in the reader: the page somebody is on, from 1. */
+  page?: number | null
+  /** A document in the reader: how many pages it has, when known. */
+  pages?: number | null
 }
 
 export interface ConsumedQuery {
   since?: string | null
   until?: string | null
   finishedOnly?: boolean
+  /** Only what was not finished. */
+  unfinishedOnly?: boolean
   /** 0 or absent: 50. At most 500. */
   limit?: number
 }
@@ -7158,6 +7189,45 @@ export interface DownloadStatus {
   received: number
   total?: number | null
   error?: string | null
+}
+
+/** One thing somebody is partway through: in the Feed, in Files or on a shelf. */
+export interface InProgress {
+  what: ContentRef
+  title: string
+  /** The show, the feed, the shelf, or the folder in Files. */
+  source: string
+  mode: ConsumeMode
+  /** When it was last read, heard or watched (an item with no record: last changed). */
+  lastAt: string
+  /** 0 to 1; 0 when it cannot be told. */
+  progress: number
+  /** The Feed's record of how far: where to pick up from. Absent for an item kept only on its shelf. */
+  consumption?: Consumption | null
+  /** The story, while the Feed still has it. */
+  story?: Story | null
+  /** A library item's own progress, in its own unit. */
+  itemProgress?: Progress | null
+}
+
+/** How much somebody would want one story, and why. */
+export interface StoryInterest {
+  id: StoryId
+  /** -1 to 1. */
+  score: number
+  /** A criterion answered yes, a goal, "You finish most of The Daily". */
+  reasons: string[]
+  /** Whether the criteria as they are now have been answered for it. */
+  ranked: boolean
+}
+
+/** A list sorted For me: one page, best first. */
+export interface ForMePage {
+  stories: Story[]
+  /** One per story, in the same order. */
+  interest: StoryInterest[]
+  /** How many wait for the criteria to be answered; the order improves as they are. */
+  waiting: number
 }
 
 /** One story Recommended offers. */

@@ -84,6 +84,7 @@ import type {
   StoryPart,
   StoryCursor,
   StoryId,
+  StoryInterest,
   StoryPage,
   StoryQuery,
   UnsubscribeOutcome,
@@ -113,6 +114,7 @@ export type FeedScope =
   | { kind: 'upnext' }
   | { kind: 'recommended' }
   | { kind: 'history' }
+  | { kind: 'inprogress' }
 
 /**
  * What "Delete all articles" is about to remove: which sources, named for the
@@ -134,12 +136,19 @@ export interface ClearTarget {
 /** How many hits a directory search asks for. */
 const DIRECTORY_LIMIT = 40
 
-/** The chips over the list. Unread first: a feed is read to the end. */
-export const FEED_FILTERS = ['unread', 'all', 'saved'] as const
+/**
+ * The chips over the list. Unread first: a feed is read to the end. In
+ * progress is what was started and not finished, most recently touched first.
+ */
+export const FEED_FILTERS = ['unread', 'progress', 'all', 'saved'] as const
 export type FeedFilter = (typeof FEED_FILTERS)[number]
 
-/** Newest first everywhere; points only means something on Hacker News. */
-export type FeedSort = 'newest' | 'points'
+/**
+ * Newest first, or For me: best first by the criteria, the shows somebody
+ * finishes and how new (see `crate::news::interest`). Points only means
+ * something on Hacker News.
+ */
+export type FeedSort = 'newest' | 'forme' | 'points'
 
 /** One sidebar folder and what is in it. `name` is empty for unfiled. */
 export interface FeedFolder {
@@ -623,6 +632,41 @@ class FeedState {
 
   setSort(sort: FeedSort): void {
     this.sort = sort
+  }
+
+  /**
+   * How much a story in a list sorted For me is wanted, and why: what the
+   * service said when the list was read. `undefined` outside For me, or for
+   * a story it did not order.
+   */
+  interestOf(id: StoryId): StoryInterest | undefined {
+    void id
+    return undefined
+  }
+
+  /** How many stories in the list sorted For me still wait for the criteria to be answered. */
+  forMeWaiting = $state(0)
+
+  /**
+   * Show a story where it lives: its source selected, the story open. For
+   * "Show in Feed" from the player and from In progress. `false` when the
+   * Feed no longer has it.
+   */
+  async reveal(id: StoryId): Promise<boolean> {
+    void id
+    return false
+  }
+
+  /** Somebody's lean on a source: 1 more of it, -1 less of it, 0 neither. */
+  leanOf(source: NewsSourceId): -1 | 0 | 1 {
+    void source
+    return 0
+  }
+
+  /** Lean towards or away from a source ("More from this show"). */
+  async setLean(source: NewsSourceId, lean: -1 | 0 | 1): Promise<void> {
+    void source
+    void lean
   }
 
   setQuery(query: string): void {

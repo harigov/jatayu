@@ -25,7 +25,7 @@
 
 use crate::id::{ConsumptionId, FileId, ItemId, QueueEntryId, StoryId};
 use crate::timestamped::Timestamped;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 /// Something to read, hear or watch.
@@ -195,6 +195,19 @@ pub fn covered(spans: &[Span], duration_ms: u64) -> f32 {
 /// How much of a thing must have been taken in for it to count as finished.
 pub const FINISHED_AT: f32 = 0.9;
 
+/// How long a recording must have been heard or watched -- or how far in it
+/// must stand -- before it counts as started: a few seconds of a trailer, or
+/// a play pressed by mistake, is not something to come back to.
+pub const STARTED_MS: u64 = 20_000;
+
+/// How far down something read must have been taken before it counts as
+/// started, from 0 to 1: opening an article to glance at it is not reading it.
+pub const READ_STARTED: f32 = 0.05;
+
+/// How long something left partway stays in progress, in days. Touched
+/// longer ago than this it has been put down, not paused.
+pub const IN_PROGRESS_DAYS: i64 = 60;
+
 /// Something somebody read, heard or watched, and how much of it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -244,6 +257,14 @@ pub struct Consumption {
     /// [`Self::progress`], which never goes back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scroll: Option<f32>,
+    /// For a document read in the reader: the page somebody is on, from 1.
+    /// Only ever the last place said, as [`Self::scroll`] is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+    /// For a document read in the reader: how many pages it has, when that
+    /// could be told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
 }
 
 impl Consumption {
@@ -268,6 +289,40 @@ impl Consumption {
             media_file: None,
             sentence: None,
             scroll: None,
+            page: None,
+            pages: None,
+        }
+    }
+
+    /// How long of the recording was heard, the stretches added up.
+    pub fn heard_ms(&self) -> u64 {
+        self.heard.iter().map(|span| span.len_ms()).fold(0, u64::saturating_add)
+    }
+
+    /// Whether somebody is partway through this: started ([`STARTED_MS`] of
+    /// a recording, [`READ_STARTED`] of something read, a sentence into a
+    /// reading aloud, a page into a document), not finished, and touched in
+    /// the last [`IN_PROGRESS_DAYS`]. What the Feed's In progress lists.
+    pub fn in_progress(&self, now: Timestamp) -> bool {
+        if self.finished || self.progress >= FINISHED_AT {
+            return false;
+        }
+        if self.last_at < now - SignedDuration::from_hours(24 * IN_PROGRESS_DAYS) {
+            return false;
+        }
+        let read_aloud = self.sentence.is_some_and(|s| s > 0);
+        match self.mode {
+            ConsumeMode::Listen | ConsumeMode::Watch => {
+                self.heard_ms() >= STARTED_MS
+                    || self.position_ms.unwrap_or(0) >= STARTED_MS
+                    || read_aloud
+            }
+            ConsumeMode::Read => {
+                self.progress >= READ_STARTED
+                    || self.scroll.unwrap_or(0.0) >= READ_STARTED
+                    || self.page.is_some_and(|p| p > 1)
+                    || read_aloud
+            }
         }
     }
 }
@@ -292,6 +347,8 @@ pub struct ConsumedQuery {
     pub until: Option<Timestamp>,
     /// Only what was finished.
     pub finished_only: bool,
+    /// Only what was not finished. With [`Self::finished_only`] too, nothing.
+    pub unfinished_only: bool,
     /// At most this many; `0` means 50, and no more than 500 are returned.
     pub limit: u32,
 }

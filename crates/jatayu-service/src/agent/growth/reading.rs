@@ -34,6 +34,7 @@ pub fn material(vault: &Vault, now: &Zoned) -> String {
         since: Some(since),
         until: None,
         finished_only: true,
+        unfinished_only: false,
         limit: MAX_ITEMS as u32,
     };
     for c in vault.consumptions(&query).unwrap_or_default() {

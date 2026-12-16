@@ -482,6 +482,7 @@ fn run_recall(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             None => None,
         },
         finished_only: args.bool_or("finished_only", false),
+        unfinished_only: false,
         // With words to match, the range is filtered after it is read, so the
         // most the store gives is read; without, one more than is shown tells
         // whether there is more.

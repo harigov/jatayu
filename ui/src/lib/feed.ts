@@ -41,6 +41,7 @@ import type {
 /** What each chip over the list says. */
 export const FILTER_LABELS: Record<FeedFilter, string> = {
   unread: 'Unread',
+  progress: 'In progress',
   all: 'All',
   saved: 'Saved',
 }

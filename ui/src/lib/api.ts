@@ -3102,6 +3102,12 @@ export const api = {
   feedSettings: () => call('feedSettings', {}),
   saveFeedSettings: (settings: FeedSettings) => call('saveFeedSettings', { settings }),
   recommended: (limit?: number | null) => call('recommended', { limit }),
+  inProgress: (limit?: number | null) => call('inProgress', { limit }),
+  storiesForMe: (query: StoryQuery, limit?: number | null) =>
+    call('storiesForMe', { query, limit }),
+  suggestCriteria: () => call('suggestCriteria', {}),
+  answerSuggestion: (id: string, accept: boolean) => call('answerSuggestion', { id, accept }),
+  setSourceLean: (source: NewsSourceId, lean: number) => call('setSourceLean', { source, lean }),
   rankingStatus: () => call('rankingStatus', {}),
   /** Forget every rank and start again; answers before it is done. */
   rerank: () => call('rerank', {}),

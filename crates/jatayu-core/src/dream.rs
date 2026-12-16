@@ -954,9 +954,13 @@ fn feed_section(vault: &Vault, from: Date, to: Date, zone: &TimeZone) -> Vec<Str
     use crate::news::listening::{ConsumeMode, ConsumedQuery, ContentRef};
     let since = start_of(from, zone);
     let until = to.checked_add(Span::new().days(1)).ok().and_then(|d| start_of(d, zone));
-    let Ok(consumed) =
-        vault.consumptions(&ConsumedQuery { since, until, finished_only: false, limit: 200 })
-    else {
+    let Ok(consumed) = vault.consumptions(&ConsumedQuery {
+        since,
+        until,
+        finished_only: false,
+        unfinished_only: false,
+        limit: 200,
+    }) else {
         return Vec::new();
     };
     let rows: Vec<_> = consumed.into_iter().filter(|c| c.finished || c.progress >= 0.25).collect();

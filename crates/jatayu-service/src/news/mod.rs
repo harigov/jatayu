@@ -42,17 +42,20 @@ pub mod downloads;
 pub mod extract;
 pub mod fetch;
 pub mod hn;
+pub mod interest;
 pub mod keep;
 pub mod listen;
 pub mod newsletters;
 pub mod opml;
 pub mod parse;
+pub mod progress;
 pub mod queue;
 pub mod rank;
 pub mod refresh;
 mod route;
 mod rules;
 pub mod sanitize;
+pub mod suggest;
 pub mod summary;
 pub mod topics;
 pub mod transcribe;
@@ -81,6 +84,7 @@ pub const TASK_KEY: &str = "news";
 pub struct Listening {
     pub downloads: downloads::Downloads,
     pub ranker: rank::Ranker,
+    pub suggester: suggest::Suggester,
     pub transcripts: transcribe::Transcripts,
     pub audio: audio::AudioJobs,
     /// Somebody opening the Feed, for the tasks still waiting out their first
@@ -107,6 +111,7 @@ impl Listening {
     pub fn clear(&self) {
         self.downloads.clear();
         self.ranker.clear();
+        self.suggester.clear();
         self.transcripts.clear();
         self.audio.clear();
         self.rewrites.clear();

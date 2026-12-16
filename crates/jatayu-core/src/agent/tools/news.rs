@@ -1246,6 +1246,7 @@ fn run_list_listening_history(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<
             None => None,
         },
         finished_only: args.bool_or("finished_only", false),
+        unfinished_only: false,
         // One more than is shown, to know whether there is more.
         limit: args.limit().saturating_add(1),
     };
