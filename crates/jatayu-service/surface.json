@@ -649,6 +649,31 @@
         {
           "name": "id",
           "required": true,
+          "type": "string"
+        },
+        {
+          "name": "accept",
+          "required": true,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "answer_suggestion",
+      "orScope": null,
+      "returns": "FeedSettings",
+      "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
           "type": "RecordingId"
         },
         {
@@ -5311,6 +5336,23 @@
       "orScope": null,
       "returns": "WrittenText",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "in_progress",
+      "orScope": null,
+      "returns": "InProgress[]",
+      "scope": "news",
       "sensitive": false,
       "streams": false
     },
@@ -11990,6 +12032,31 @@
     {
       "args": [
         {
+          "name": "source",
+          "required": true,
+          "type": "NewsSourceId"
+        },
+        {
+          "name": "lean",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "set_source_lean",
+      "orScope": null,
+      "returns": "FeedSettings",
+      "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "on",
           "required": true,
           "type": "boolean"
@@ -12425,6 +12492,28 @@
     {
       "args": [
         {
+          "name": "query",
+          "required": true,
+          "type": "StoryQuery"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "stories_for_me",
+      "orScope": null,
+      "returns": "ForMePage",
+      "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "account",
           "required": true,
           "type": "AccountId"
@@ -12496,6 +12585,20 @@
       "orScope": null,
       "returns": "MailAddress[]",
       "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "suggest_criteria",
+      "orScope": null,
+      "returns": "FeedSettings",
+      "scope": "news",
       "sensitive": false,
       "streams": false
     },

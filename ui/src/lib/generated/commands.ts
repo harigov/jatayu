@@ -136,6 +136,7 @@ import type {
   Food,
   FoodHit,
   FoodId,
+  ForMePage,
   FoundFeed,
   GeneratedImage,
   Glance,
@@ -173,6 +174,7 @@ import type {
   ImportStatus,
   ImportUpload,
   ImproveMode,
+  InProgress,
   InboxSender,
   IngestReport,
   InterviewAnswers,
@@ -531,6 +533,7 @@ export interface Commands {
   answerFiling: { args: { record: FilingRef; accept: boolean }; result: void }
   answerJob: { args: { id: JobId }; result: void }
   answerNotice: { args: { id: NoticeId; answer: string }; result: string }
+  answerSuggestion: { args: { id: string; accept: boolean }; result: FeedSettings }
   appendRecordingChunk: {
     args: { id: RecordingId; track: Track; seq: number; startMs: number; pcm: string }
     result: void
@@ -873,6 +876,7 @@ export interface Commands {
     args: { account: AccountId; text: string; mode: ImproveMode; instruction?: string | null }
     result: WrittenText
   }
+  inProgress: { args: { limit?: number | null }; result: InProgress[] }
   inboxSenders: {
     args: {
       days?: number | null
@@ -1403,6 +1407,7 @@ export interface Commands {
   setQuickAsk: { args: { name: string; on: boolean }; result: QuickAskRow[] }
   setRecoveryCode: { args: { password: string }; result: RecoveryIssued }
   setSenderCategory: { args: { senders: SenderRef[]; category: MailCategory }; result: number }
+  setSourceLean: { args: { source: NewsSourceId; lean: number }; result: FeedSettings }
   setThisComputer: { args: { on: boolean }; result: void }
   setThreadCategory: { args: { threads: ThreadId[]; category: MailCategory }; result: void }
   setThreadPriority: { args: { threads: ThreadId[]; priority: boolean }; result: void }
@@ -1431,9 +1436,11 @@ export interface Commands {
   status: { args: Record<string, never>; result: VaultStatus }
   stopSend: { args: { draftId: DraftId }; result: Draft }
   stopSortingOlderMail: { args: { account?: AccountId | null }; result: MailSortingView }
+  storiesForMe: { args: { query: StoryQuery; limit?: number | null }; result: ForMePage }
   subscribeAccountCalendar: { args: { account: AccountId; remoteId: string }; result: CalendarInfo }
   subscribeCalendar: { args: { name: string; url: string; color: string }; result: CalendarInfo }
   suggestAddresses: { args: { prefix: string; limit?: number | null }; result: MailAddress[] }
+  suggestCriteria: { args: Record<string, never>; result: FeedSettings }
   suggestGoalArea: { args: { title: string; notes?: string }; result: AreaSuggestion }
   suggestNewsCategories: { args: { ids: NewsSourceId[] }; result: NewsCategorySuggestion[] }
   suggestReplies: { args: { id: ThreadId }; result: ReplySuggestions }
@@ -1529,6 +1536,7 @@ export const COMMAND_NAMES = {
   answerFiling: 'answer_filing',
   answerJob: 'answer_job',
   answerNotice: 'answer_notice',
+  answerSuggestion: 'answer_suggestion',
   appendRecordingChunk: 'append_recording_chunk',
   appleImportStatus: 'apple_import_status',
   applePushKey: 'apple_push_key',
@@ -1758,6 +1766,7 @@ export const COMMAND_NAMES = {
   importOpml: 'import_opml',
   importTransactions: 'import_transactions',
   improveWriting: 'improve_writing',
+  inProgress: 'in_progress',
   inboxSenders: 'inbox_senders',
   karma: 'karma',
   keepInTouchStatus: 'keep_in_touch_status',
@@ -2099,6 +2108,7 @@ export const COMMAND_NAMES = {
   setQuickAsk: 'set_quick_ask',
   setRecoveryCode: 'set_recovery_code',
   setSenderCategory: 'set_sender_category',
+  setSourceLean: 'set_source_lean',
   setThisComputer: 'set_this_computer',
   setThreadCategory: 'set_thread_category',
   setThreadPriority: 'set_thread_priority',
@@ -2121,9 +2131,11 @@ export const COMMAND_NAMES = {
   status: 'status',
   stopSend: 'stop_send',
   stopSortingOlderMail: 'stop_sorting_older_mail',
+  storiesForMe: 'stories_for_me',
   subscribeAccountCalendar: 'subscribe_account_calendar',
   subscribeCalendar: 'subscribe_calendar',
   suggestAddresses: 'suggest_addresses',
+  suggestCriteria: 'suggest_criteria',
   suggestGoalArea: 'suggest_goal_area',
   suggestNewsCategories: 'suggest_news_categories',
   suggestReplies: 'suggest_replies',
@@ -2223,6 +2235,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'answer_filing',
   'answer_job',
   'answer_notice',
+  'answer_suggestion',
   'append_recording_chunk',
   'apple_import_status',
   'apple_push_key',
@@ -2452,6 +2465,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'import_opml',
   'import_transactions',
   'improve_writing',
+  'in_progress',
   'inbox_senders',
   'karma',
   'keep_in_touch_status',
@@ -2792,6 +2806,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_quick_ask',
   'set_recovery_code',
   'set_sender_category',
+  'set_source_lean',
   'set_this_computer',
   'set_thread_category',
   'set_thread_priority',
@@ -2814,9 +2829,11 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'status',
   'stop_send',
   'stop_sorting_older_mail',
+  'stories_for_me',
   'subscribe_account_calendar',
   'subscribe_calendar',
   'suggest_addresses',
+  'suggest_criteria',
   'suggest_goal_area',
   'suggest_news_categories',
   'suggest_replies',
@@ -2909,6 +2926,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'answer_filing',
   'answer_job',
   'answer_notice',
+  'answer_suggestion',
   'append_recording_chunk',
   'apply_condition_template',
   'apply_metadata',
@@ -3217,6 +3235,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_quick_ask',
   'set_recovery_code',
   'set_sender_category',
+  'set_source_lean',
   'set_this_computer',
   'set_thread_category',
   'set_thread_priority',
@@ -3235,6 +3254,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'stop_sorting_older_mail',
   'subscribe_account_calendar',
   'subscribe_calendar',
+  'suggest_criteria',
   'summarize_story',
   'sync_account',
   'sync_bank_links',
@@ -3290,6 +3310,7 @@ export const CHANGE_KINDS = {
   allow_remote_images: 'settings',
   answer_filing: 'task',
   answer_job: 'job',
+  answer_suggestion: 'settings',
   apply_condition_template: 'condition',
   apply_metadata: 'item',
   apply_money_rules: 'txn',
@@ -3557,6 +3578,7 @@ export const CHANGE_KINDS = {
   set_quick_ask: 'settings',
   set_recovery_code: 'settings',
   set_sender_category: 'thread',
+  set_source_lean: 'settings',
   set_this_computer: 'calendar',
   set_thread_category: 'thread',
   set_thread_priority: 'thread',
@@ -3569,6 +3591,7 @@ export const CHANGE_KINDS = {
   stop_send: 'draft',
   subscribe_account_calendar: 'calendar',
   subscribe_calendar: 'calendar',
+  suggest_criteria: 'settings',
   sync_bank_links: 'txn',
   sync_calendar: 'event',
   sync_due_calendars: 'event',
