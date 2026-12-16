@@ -426,9 +426,12 @@ impl Service {
                 format!("the wake word's built-in model does not hear {NAME}"),
             ));
         }
+        // Not judged: this hears the room all day, and would ask the judge
+        // at every pause of a television.
+        let tuning = Tuning { judged: false, ..Tuning::CONVERSATION };
         let (detector, transcriber) = self
             .listening_parts(
-                Tuning::CONVERSATION,
+                tuning,
                 Occasion::Wake,
                 HeardFrom::ThisComputer,
                 &ClientSpeech::default(),

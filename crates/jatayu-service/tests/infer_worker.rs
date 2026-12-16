@@ -267,6 +267,7 @@ fn a_detector_session_survives_its_worker_being_killed() {
         min_speech_seconds: 0.05,
         max_turn_seconds: 30.0,
         min_voiced_seconds: 0.0,
+        judged: false,
     };
     let mut detector = infer::vad::build(pool, tuning).expect("a detector opens");
 

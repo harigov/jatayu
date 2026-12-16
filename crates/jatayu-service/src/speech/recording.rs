@@ -55,6 +55,8 @@ pub(crate) const TUNING: Tuning = Tuning {
     // A podcast is all speech, music between: nothing to tell from a
     // keyboard.
     min_voiced_seconds: 0.0,
+    // Nobody is waiting on a podcast's turns to answer them.
+    judged: false,
 };
 
 /// How many times a request that failed for a reason that may pass -- the

@@ -31,7 +31,7 @@
 use super::wire::{self, Req, VadAnswer, WireSegment, WireTuning};
 use super::{Kind, Pool, Stream, is_stale};
 use crate::error::CommandResult;
-use crate::speech::detect::{RawVad, Segment, SpeechDetector, Tuning, detector_over};
+use crate::speech::detect::{Judge, RawVad, Segment, SpeechDetector, Tuning, detector_over};
 use std::collections::VecDeque;
 
 /// A [`RawVad`] over a session in the ONNX worker.
@@ -52,13 +52,25 @@ pub(crate) struct RemoteVad {
 
 /// A stream's detector: Silero in the ONNX worker, inside the same `Turns` a
 /// personal installation uses. Fails as `speech::detect::build_detector`
-/// does when the speech kit is not downloaded.
+/// does when the speech kit is not downloaded. Turns end on a pause alone:
+/// see [`build_judged`].
 pub fn build(pool: &'static Pool, tuning: Tuning) -> CommandResult<Box<dyn SpeechDetector>> {
+    build_judged(pool, tuning, None)
+}
+
+/// [`build`], with `judge`, when there is one, deciding in this process
+/// when a turn is over.
+pub(crate) fn build_judged(
+    pool: &'static Pool,
+    tuning: Tuning,
+    judge: Option<Box<dyn Judge>>,
+) -> CommandResult<Box<dyn SpeechDetector>> {
+    let silero = tuning.for_silero(judge.is_some());
     let wire = WireTuning {
-        end_of_turn_seconds: tuning.end_of_turn_seconds,
-        min_speech_seconds: tuning.min_speech_seconds,
-        max_turn_seconds: tuning.max_turn_seconds,
-        min_voiced_seconds: tuning.min_voiced_seconds,
+        end_of_turn_seconds: silero.end_of_turn_seconds,
+        min_speech_seconds: silero.min_speech_seconds,
+        max_turn_seconds: silero.max_turn_seconds,
+        min_voiced_seconds: silero.min_voiced_seconds,
     };
     let stream = pool.open_stream(Kind::Onnx, &Req::VadOpen { tuning: wire })?;
     let vad = RemoteVad {
@@ -71,7 +83,7 @@ pub fn build(pool: &'static Pool, tuning: Tuning) -> CommandResult<Box<dyn Speec
         offset: 0,
         warned: false,
     };
-    Ok(detector_over(vad, tuning))
+    Ok(detector_over(vad, tuning, judge))
 }
 
 /// The segments of an answer: `answer`'s list cut out of `payload` (`f32`
