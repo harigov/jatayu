@@ -1,0 +1,3 @@
+# Codex: run this skill only when asked for by name ($ship), never on its own.
+policy:
+  allow_implicit_invocation: false
