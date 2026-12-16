@@ -105,6 +105,13 @@ pub(super) fn run(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     if let Some(id) = journal {
         super::journals::check_readable(ctx, id)?;
     }
+    // A caller kept from a domain must not reach it through this tool either;
+    // the per-kind tools are absent for such a caller, and this one is shared.
+    let wanted = Wanted {
+        entries: wanted.entries && searchable(ctx, Domain::Journals),
+        notes: wanted.notes && searchable(ctx, Domain::Notes),
+        ..wanted
+    };
 
     let mut results = Vec::new();
     let mut withheld_some = false;
@@ -185,6 +192,12 @@ fn parse_wanted(args: &Args<'_>) -> Result<(Wanted, Option<JournalId>)> {
             return Err(args.bad(
                 "`journal_id` narrows journal entries to that journal; it cannot be combined \
                  with notes, which are in no journal",
+            ));
+        }
+        if journal.is_some() && !wanted.entries {
+            return Err(args.bad(
+                "`journal_id` narrows journal entries only; include entries in `types` or \
+                 leave `journal_id` out",
             ));
         }
         return Ok((wanted, journal));

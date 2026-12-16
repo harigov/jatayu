@@ -1,6 +1,7 @@
 //! The unified `search` tool across the vault's record kinds.
 
-use super::support::{call, call_err, vault};
+use super::support::{call, call_err, ctx, vault};
+use jatayu_core::agent::tools::{self, Domain, ToolContext};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -205,4 +206,23 @@ fn bad_search_arguments_are_refused_with_the_alternatives() {
 
     let unknown = call_err(&vault, "search", json!({ "query": "x", "types": ["widgets"] }));
     assert!(unknown.contains("entries") && unknown.contains("tasks"), "{unknown}");
+}
+
+#[test]
+fn a_caller_kept_from_notes_or_another_kind_does_not_reach_it_through_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let journal = jatayu_core::Journal::new("Daily");
+    vault.save_journal(&journal).unwrap();
+    call(
+        &vault,
+        "create_entry",
+        json!({ "journal_id": journal.id.to_string(), "title": "DeepSeek entry", "body": "DeepSeek" }),
+    );
+    call(&vault, "create_note", json!({ "title": "DeepSeek note", "body": "DeepSeek" }));
+
+    let withheld = ToolContext { withheld: &[Domain::Notes, Domain::Tasks], ..ctx(&vault) };
+    let found = tools::dispatch(&withheld, "search", &json!({ "query": "deepseek" })).unwrap();
+    let found_kinds = kinds(&found);
+    assert_eq!(found_kinds, ["entry"], "{found}");
 }
