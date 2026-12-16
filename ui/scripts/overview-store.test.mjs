@@ -71,14 +71,6 @@ function sent() {
   return out
 }
 
-async function until(test, what, ms = 3000) {
-  const by = Date.now() + ms
-  while (!test()) {
-    if (Date.now() > by) throw new Error(`timed out waiting for ${what}`)
-    await new Promise((r) => setTimeout(r, 10))
-  }
-}
-
 // The default page: the brief, Karma, today's events and tasks, the three
 // Inbox cards, what's going on and today's habits.
 const MAIL = ['threads', 'threadsAcross', 'mailFollowUps', 'mailboxes']
@@ -86,7 +78,6 @@ const mailIn = (list) => list.filter((name) => MAIL.includes(name))
 
 // ── the first visit reads the page ───────────────────────────────────
 
-assert.equal(overview.page, 'home')
 await overview.start()
 const first = sent()
 assert.ok(first.includes('karma'), 'the first visit reads Karma')
@@ -184,24 +175,6 @@ overview.noteChange('task')
   assert.equal(read.filter((name) => name === 'karma').length, 1, 'a read on its way is let land')
 }
 assert.equal(overview.loading, false, 'and loading settles after both')
-
-// ── the Brief page reads none of the cards ───────────────────────────
-
-overview.page = 'brief'
-overview.noteChange('task')
-overview.noteChange('thread')
-await overview.start()
-assert.deepEqual(
-  sent().filter((name) => name !== 'routines' && name !== 'briefs'),
-  [],
-  'a visit to the Brief page reads no card',
-)
-// Back to Home, in the app: the cards it skipped are read now.
-app.section = 'overview'
-overview.page = 'home'
-await until(() => calls.includes('karma') && calls.includes('mailFollowUps'), 'Home to be read')
-await until(() => !overview.loading, 'the read to land')
-sent()
 
 // ── a lock forgets what was read ─────────────────────────────────────
 

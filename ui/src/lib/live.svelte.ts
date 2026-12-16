@@ -327,7 +327,7 @@ export const RELOAD = {
 export type ReloadTarget = keyof typeof RELOAD
 
 // The briefs are routines too, and a run finishing is a brief arriving: the
-// Brief page and Settings → Briefs read again whenever a routine or a run
+// Brief panel and Settings → Briefs read again whenever a routine or a run
 // moves, once something has read them, whatever the assistant's own `apply`
 // on the same target does with the batch. Answering `true` leaves the
 // decision about the assistant's lists to that `apply` alone.
@@ -640,6 +640,8 @@ class Live {
   #downTimer: ReturnType<typeof setTimeout> | null = null
   /** The stream has dropped since it was last up, so changes may have been missed. */
   #missed = false
+  /** When catch-up last ran, so focus and visibility do not double-read. */
+  #caughtUpAt = 0
 
   /**
    * Whether the computer holding the vault is being heard from. False only
@@ -678,7 +680,7 @@ class Live {
   /**
    * A write this window made itself. The app it belongs to has drawn it
    * already if that app is on screen; one that is not -- a reading logged
-   * from the Overview, a story read from the Brief page -- reads in full on
+   * from the Overview, a brief read from its panel -- reads in full on
    * its way back rather than drawing what it had, as it did when every
    * visit read everything.
    *
@@ -702,9 +704,19 @@ class Live {
   /** Read again the held app on screen, if anything has marked it stale. */
   #catchUp() {
     if (app.screen !== 'main') return
+    const now = Date.now()
+    if (now - this.#caughtUpAt < 500) return
+    this.#caughtUpAt = now
     for (const held of HELD) {
       if (onScreen(held.section) && held.stale()) void held.start().catch(() => {})
     }
+    // The queue and the task list may have moved while this window was
+    // hidden (a panel card accepted an action item, for one): a hidden
+    // webview can miss or delay its timer, so catch them up when it is
+    // looked at again. Only stores already opened: the others read when
+    // their page mounts.
+    if (proposals.loaded) void proposals.refresh(true).catch(() => {})
+    if (todo.loaded) void todo.refresh().catch(() => {})
   }
 
   /**
@@ -732,6 +744,7 @@ class Live {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') this.#catchUp()
     })
+    if (!pinned) window.addEventListener('focus', () => this.#catchUp())
     // The main window's alone, both of these: the shell raises the main
     // window for either, and a window of one app opening its palette as well,
     // behind it, would be a second palette nobody can see.

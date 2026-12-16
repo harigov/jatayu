@@ -826,6 +826,28 @@
     {
       "args": [
         {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "app",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "ask_assistant",
+      "orScope": null,
+      "returns": "WritingAssist",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "RecordingId"
@@ -3747,6 +3769,11 @@
           "name": "spoken",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "recipients",
+          "required": false,
+          "type": "MailAddress[]"
         }
       ],
       "changes": null,

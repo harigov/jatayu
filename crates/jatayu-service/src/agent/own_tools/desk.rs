@@ -267,9 +267,10 @@ pub(in crate::agent) fn rewriting(
         "concise" => WritingAction::Concise,
         "grammar" => WritingAction::Grammar,
         "other" => WritingAction::Custom,
+        "ask" => WritingAction::Agent,
         _ => {
             return Err(ToolExecutionError::invalid_args(
-                "how is one of improve, simplify, concise, grammar or other",
+                "how is one of improve, simplify, concise, grammar, other or ask",
             ));
         }
     };
@@ -356,8 +357,10 @@ pub(in crate::agent) fn rewrite_selection_tool(
          so never ask them to read it out, and the rewrite replaces it. Give how: improve \
          (clearer and better put), simplify (plainer words, shorter sentences), concise \
          (shorter, every fact kept), grammar (spelling, grammar and punctuation only), or \
-         other, with instruction saying what they asked for in their words. When nothing is \
-         selected it says so: ask them to select the text first. Afterwards say in a few words \
+         other, with instruction saying what they asked for in their words, or ask when the \
+         selected text is an instruction for you to carry out using your tools (\"summarise \
+         my conversation with Morgan yesterday\"). When nothing is selected it says so: ask \
+         them to select the text first. Afterwards say in a few words \
          that it is done, not what it says. For words that are not a change to what is \
          selected, use type_text or write_message.",
         serde_json::json!({
@@ -365,8 +368,10 @@ pub(in crate::agent) fn rewrite_selection_tool(
             "properties": {
                 "how": {
                     "type": "string",
-                    "enum": ["improve", "simplify", "concise", "grammar", "other"],
-                    "description": "What to do to it. other for anything else they ask."
+                    "enum": ["improve", "simplify", "concise", "grammar", "other", "ask"],
+                    "description": "What to do to it. other for a rewrite they describe; \
+                                    ask when the selection is an instruction for you to carry \
+                                    out with your tools."
                 },
                 "instruction": {
                     "type": "string",

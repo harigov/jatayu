@@ -957,6 +957,10 @@
         currentText: ownText() || null,
         identity: working.identity,
         spoken,
+        recipients: [...working.to, ...working.cc, ...working.bcc].map((a) => ({
+          name: a.name,
+          email: a.email,
+        })),
       })
       const ed = editor
       if (ed) aiNote = { previousHtml: replaceOwnPart(ed, result.bodyHtml) }

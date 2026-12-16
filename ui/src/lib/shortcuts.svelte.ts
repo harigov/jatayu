@@ -1403,7 +1403,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     label: 'Log a habit',
     group: 'Overview',
     keywords: ['tracker', 'habit', 'dose', 'tick'],
-    icon: 'plus',
+    icon: 'pencil',
     tray: true,
     when: () => app.screen === 'main' && app.canShow('overview'),
     run: async () => {
@@ -1421,11 +1421,7 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     icon: 'grip',
     when: () => app.screen === 'main' && app.canShow('overview'),
     run: async () => {
-      // Arranging is the Home page's; the Brief page has no cards to move.
-      if (await app.goTo('overview')) {
-        overview.page = 'home'
-        overview.editing = true
-      }
+      if (await app.goTo('overview')) overview.editing = true
     },
   },
   {

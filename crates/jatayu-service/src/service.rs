@@ -1043,12 +1043,16 @@ impl Service {
         // that merely reads must not answer the same phone.
         if vault.is_writable() {
             crate::chat::reconcile(self, &vault);
-            // Dreams made before every dream thought hard -- on the large
-            // model, at `DREAM_EFFORT` -- brought up to date, once each.
-            if vault.supports_routines()
-                && let Err(e) = vault.upgrade_dream_routines()
-            {
-                tracing::warn!(error = %e, "could not bring the dreams up to date");
+            // Dreams and briefs made before their current defaults -- the
+            // dream at `DREAM_EFFORT`, the brief at `BRIEF_EFFORT` -- are
+            // brought up to date, once each.
+            if vault.supports_routines() {
+                if let Err(e) = vault.upgrade_dream_routines() {
+                    tracing::warn!(error = %e, "could not bring the dreams up to date");
+                }
+                if let Err(e) = vault.upgrade_brief_routines() {
+                    tracing::warn!(error = %e, "could not bring the briefs up to date");
+                }
             }
         }
         // A recording stuck in `Stage::Recording` with nothing left to

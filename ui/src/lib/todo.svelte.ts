@@ -299,9 +299,18 @@ class TodoState {
 
   // ── loading ──────────────────────────────────────────────────────────
 
-  /** First entry into the todo app after an unlock. */
+  /** Whether this store has been opened since unlock. */
+  get loaded(): boolean {
+    return this.#started
+  }
+
+  /** First entry into the todo app after an unlock, and every later visit:
+   *  the list may have gained a task from a proposal accepted elsewhere. */
   async start() {
-    if (this.#started) return
+    if (this.#started) {
+      await this.refresh()
+      return
+    }
     this.#started = true
     const view = viewPref.get()
     if (view) this.view = view

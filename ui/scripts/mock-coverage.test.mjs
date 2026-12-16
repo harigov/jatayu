@@ -45,6 +45,7 @@ const UNMOCKED = new Set([
   // The writing popup's own window.
   'list_writing_assists',
   'rewrite_selection',
+  'ask_assistant',
   'settle_writing_assist',
   // The assistant's tool surface and the service's own housekeeping.
   'list_commands',

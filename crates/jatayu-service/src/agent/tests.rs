@@ -2728,6 +2728,7 @@ fn a_rewrite_is_a_fixed_action_or_the_persons_own_instruction() {
         ("simplify", WritingAction::Simplify),
         ("concise", WritingAction::Concise),
         ("grammar", WritingAction::Grammar),
+        ("ask", WritingAction::Agent),
     ] {
         assert_eq!(ask(serde_json::json!({ "how": how })).unwrap(), (action, None));
     }
@@ -2813,7 +2814,7 @@ fn the_two_writing_tools_say_what_they_are_for() {
     let schema = &rewriting.parameters;
     assert_eq!(
         schema["properties"]["how"]["enum"],
-        serde_json::json!(["improve", "simplify", "concise", "grammar", "other"])
+        serde_json::json!(["improve", "simplify", "concise", "grammar", "other", "ask"])
     );
     assert_eq!(schema["required"], serde_json::json!(["how"]));
     let instruction = schema["properties"]["instruction"]["description"].as_str().unwrap();
@@ -4980,8 +4981,10 @@ fn a_brief_and_a_dream_each_have_a_context_of_their_own() {
     assert_eq!(brief, BRIEF_RUN);
     for said in [
         "one of the briefs the app writes for them on a schedule",
+        "a written brief or a podcast script",
+        "brief's own instructions and shape win",
         "do not ask one",
-        "the app takes it apart and sends each half where it belongs",
+        "the app takes it apart and sends each piece where it belongs",
         "write nothing before or after it",
     ] {
         assert!(brief.contains(said), "{said:?}: {brief}");

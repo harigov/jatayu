@@ -191,8 +191,9 @@ impl Vault {
     ///
     /// The first time, makes the routine -- see [`Routine::brief`] for its
     /// schedule and what it covers -- through the one path that may give a
-    /// routine a `Brief` kind. Every time after, only `enabled` moves: the
-    /// rest is the person's, edited through [`Vault::save_routine`].
+    /// routine a `Brief` kind. Every time after, `enabled` moves and the
+    /// application's effort is kept current; the rest is the person's, edited
+    /// through [`Vault::save_routine`].
     pub fn set_brief(&self, kind: BriefKind, on: bool) -> Result<Routine> {
         self.writable()?;
         // Read and written under one lock, so two first calls at once -- a
@@ -202,6 +203,9 @@ impl Vault {
         let _held =
             self.edit_locks.set_brief.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut routine = self.brief_routine(kind)?.unwrap_or_else(|| Routine::brief(kind));
+        // A brief's effort is the application's, so every brief takes the
+        // current setting, including one made before briefs thought this hard.
+        routine.effort = Some(crate::routine::BRIEF_EFFORT);
         routine.enabled = on;
         routine.touch();
         self.put_routine_unchecked(&routine)?;
@@ -229,6 +233,23 @@ impl Vault {
         let mut changed = 0;
         for mut routine in self.routines()? {
             if !routine.bring_dream_up_to_date() {
+                continue;
+            }
+            routine.touch();
+            self.put_routine_unchecked(&routine)?;
+            changed += 1;
+        }
+        Ok(changed)
+    }
+
+    /// Bring briefs made before briefs thought at [`crate::routine::BRIEF_EFFORT`]
+    /// up to date -- see [`Routine::bring_brief_up_to_date`]. Answers with how
+    /// many changed; saves nothing when there is nothing to do.
+    pub fn upgrade_brief_routines(&self) -> Result<usize> {
+        self.writable()?;
+        let mut changed = 0;
+        for mut routine in self.routines()? {
+            if !routine.bring_brief_up_to_date() {
                 continue;
             }
             routine.touch();
