@@ -24,7 +24,7 @@ import { noteMail, noteSubject } from './note-mail'
 import { proposals, recordAs } from './proposals.svelte'
 import { purpose as purposeStore } from './purpose.svelte'
 import { seen, type Showing } from './onscreen'
-import { app, handle, isConflict, isLocked } from './state.svelte'
+import { app, handle, isConflict, isLocked, quietly } from './state.svelte'
 import { debounce } from './store/debounce'
 import { DocBinding } from './store/doc-binding'
 import { latest } from './store/latest'
@@ -43,6 +43,7 @@ import type {
   Purpose,
   TemplateId,
 } from './types'
+import { VaultError } from './types'
 
 /** How many notes a list loads at once. A drawer, not a database. */
 const PAGE = 500
@@ -299,6 +300,13 @@ class NotesState {
       onDeleted: (id) => {
         this.list = this.list.filter((n) => n.id !== id)
         this.#recountKinds()
+        if (this.selected === id || this.open?.id === id) {
+          this.#saver.forget(id)
+          this.open = null
+          this.selected = null
+          this.#base = null
+          this.conflict = false
+        }
       },
       // Answered synchronously -- see `Applier` -- with the fetch running
       // after. `#patchOne` falls back to `refresh()` itself if it fails, so
@@ -339,8 +347,44 @@ class NotesState {
       // Fetching the one row failed in some way patching cannot reason
       // about -- ask for all of them rather than risk this list disagreeing
       // with the vault.
-      fallback: () => this.refresh(),
+      fallback: () => this.liveRefresh(),
     })
+  }
+
+  /**
+   * What a batch too wide for `#applyChanges` asks for, and what a single
+   * record's patch falls back to: the list again, and the open note too.
+   *
+   * A turn that writes several notes announces them as one change with many
+   * ids, which `#patchOne` cannot patch one row from -- but if one of them is
+   * the note in the editor, reading only the list would leave the editor
+   * showing the version before the assistant changed it.
+   */
+  async liveRefresh() {
+    await Promise.all([this.refresh(), this.#refreshOpen()])
+  }
+
+  /** Read the open note again after a change elsewhere, keeping any edit of
+   *  this window's that has not been written yet. */
+  async #refreshOpen() {
+    const open = this.open
+    if (!open) return
+    try {
+      const fresh = await api.note(open.id)
+      if (this.open?.id === open.id && this.selected === open.id) await this.#reloadOpen(fresh)
+    } catch (e) {
+      if (e instanceof VaultError && e.code === 'not_found') {
+        if (this.open?.id === open.id) {
+          this.#saver.forget(open.id)
+          this.open = null
+          this.selected = null
+          this.#base = null
+          this.conflict = false
+        }
+        return
+      }
+      await quietly(e)
+    }
   }
 
   /**
@@ -361,14 +405,14 @@ class NotesState {
     const open = this.open
     if (!open || open.id !== fresh.id) return
     if (fresh.updatedAt === this.#base) return
-    if (this.#saver.pending || this.saving || this.conflict) return
+    if (this.#saver.isPending(open.id) || this.saving || this.conflict) return
     // Dropped first, for the reason `takeTheirs` gives: the same id would
     // not rebuild the editor.
     this.open = null
     await tick()
     // Something was typed in the instant the editor was gone, or the person
     // opened another note: put the old one back rather than lose either.
-    if (this.open !== null || this.selected !== fresh.id || this.#saver.pending) {
+    if (this.open !== null || this.selected !== fresh.id || this.#saver.isPending(open.id)) {
       if (this.open === null) this.open = open
       return
     }

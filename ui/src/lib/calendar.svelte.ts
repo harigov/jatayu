@@ -670,7 +670,11 @@ class CalendarState {
         this.calendars = calendars
         this.#calendarsKnown = true
         this.events = events
-        this.blocks = blocks
+        // A block being dragged or edited here has not been written yet:
+        // keep the copy on screen until its save lands, the same way `todo`
+        // does for a task while an assistant's change arrives.
+        const shown = new Map(this.blocks.map((b) => [b.id, b]))
+        this.blocks = blocks.map((b) => (this.#saves.isPending(b.id) ? (shown.get(b.id) ?? b) : b))
         this.dueTasks = dueTasks
         this.openTasks = openTasks
         this.projects = projects

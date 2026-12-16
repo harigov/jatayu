@@ -1033,6 +1033,16 @@ class MailState {
     )
   }
 
+  /**
+   * A batch that fell back to a whole refresh: the list again, and the open
+   * thread too. `refresh()` alone leaves the reading pane on the copy it had
+   * before an assistant's or another window's change, because the thread's
+   * own copy is not in the list's rows.
+   */
+  async liveRefresh() {
+    await Promise.all([this.refresh(), this.#reloadOpenThread()])
+  }
+
   /** `VirtualList`'s `onEndReached`: the next keyset page. */
   async loadMore() {
     const target = listTarget(this.mailbox, this.mailboxes)
@@ -2676,6 +2686,7 @@ class MailState {
     // counts and the "last synced" line went on describing the pass before.
     // So the list, the counts and the status are all asked again -- one
     // round for a burst of passes, and none while nobody can see Mail.
+    this.#draftChanges(changes)
     if (changes.some((c) => c.kind === 'thread' && !c.id && !c.ids?.length)) {
       this.#forgetDetails()
       // A pass is also when sends sent elsewhere, or before this window
@@ -2690,31 +2701,11 @@ class MailState {
     }
     const applied = applySingleChange(changes, {
       // Nothing in the visible thread list or the sync-status line reads a
-      // draft directly today -- the compose sheet owns its own working copy
-      // and autosaves it, so another window's edit to the *same* draft is
-      // not something this window should clobber mid-keystroke. Handled as
-      // "nothing to do" rather than falling through to `RELOAD.mail`, which
-      // would otherwise reload the thread list for every autosave tick.
-      skip: (change) => {
-        if (change.kind !== 'draft') return false
-        // A thread read ahead may have this draft's card, or lack it.
-        this.#forgetDetails()
-        // A draft put down, sent or thrown away elsewhere changes the open
-        // thread's draft cards. Not one still being written here: that is
-        // every autosave.
-        const ids = change.ids?.length ? change.ids : change.id ? [change.id] : []
-        if (this.openThread && !ids.some((id) => id === this.composing?.id)) {
-          this.#scheduleOpenThreadReload()
-        }
-        if (this.scheduled.some((s) => ids.includes(s.draft.id))) void this.refreshScheduled()
-        // A send failed, failed again, or went -- one sent from here, or one
-        // already in the Outbox. Not every autosave, of which there is one
-        // every few seconds while somebody types.
-        if (ids.some((id) => this.#sent.has(id) || this.outbox.some((i) => i.draft.id === id))) {
-          this.#scheduleOutboxRefresh()
-        }
-        return true
-      },
+      // draft directly -- `#draftChanges` below has already told the compose
+      // sheet and the open thread. Handled as "nothing more to do" rather
+      // than falling through to `RELOAD.mail`, which would otherwise reload
+      // the thread list for every autosave tick.
+      skip: (change) => change.kind === 'draft',
       onDeleted: (id) => {
         this.#forgetDetails([id])
         // Finding 5: a thread deleted from another window or by the
@@ -2763,8 +2754,56 @@ class MailState {
     // seen; while it cannot, it waits to be.
     this.#forgetDetails()
     if (this.#isLive()) return false
+    if (this.openThread) this.#scheduleOpenThreadReload()
     this.#stale = joinRounds(this.#stale, { list: true, followUps: true, counts: true })
     return true
+  }
+
+  /** A draft changed elsewhere: the compose sheet's own copy, the open
+   *  thread's draft cards, and any scheduled send or Outbox row it names. */
+  #draftChanges(changes: ChangeWithIds[]) {
+    for (const change of changes) {
+      if (change.kind !== 'draft') continue
+      // A thread read ahead may have this draft's card, or lack it.
+      this.#forgetDetails()
+      const ids = change.ids?.length ? change.ids : change.id ? [change.id] : []
+      if (this.composing && ids.includes(this.composing.id)) {
+        void this.#refreshComposing(this.composing.id)
+      } else if (this.openThread) {
+        // A draft put down, sent or thrown away elsewhere changes the open
+        // thread's draft cards. Not one still being written here: that is
+        // every autosave.
+        this.#scheduleOpenThreadReload()
+      }
+      if (this.scheduled.some((s) => ids.includes(s.draft.id))) void this.refreshScheduled()
+      // A send failed, failed again, or went -- one sent from here, or one
+      // already in the Outbox. Not every autosave, of which there is one
+      // every few seconds while somebody types.
+      if (ids.some((id) => this.#sent.has(id) || this.outbox.some((i) => i.draft.id === id))) {
+        this.#scheduleOutboxRefresh()
+      }
+    }
+  }
+
+  /**
+   * Read a draft open in the compose sheet again, after an assistant or
+   * another window changed it. Read from the account's draft list -- there
+   * is no single-draft command -- and handed to the sheet through
+   * `composing`; the sheet itself decides whether it has unsaved words of
+   * its own and must not be replaced.
+   */
+  async #refreshComposing(id: DraftId) {
+    const composing = this.composing
+    if (!composing || composing.id !== id) return
+    try {
+      const drafts = await mailApi.listDrafts(composing.accountId)
+      const fresh = drafts.find((d) => d.id === id)
+      if (!fresh || this.composing?.id !== id) return
+      if (fresh.updatedAt === this.composing.updatedAt) return
+      this.composing = fresh
+    } catch (e) {
+      await quietly(e)
+    }
   }
 
   /** What the next live round asks again, and what was asked for while
