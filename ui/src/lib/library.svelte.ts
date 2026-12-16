@@ -574,6 +574,7 @@ class LibraryState {
       const text = JSON.stringify(item)
       served.set(item.id, text)
       const had = shown.get(item.id)
+      if (had && this.#saves.isPending(item.id)) return had
       return had && this.#served.get(item.id) === text ? had : item
     })
     this.#served = served
