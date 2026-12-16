@@ -35,6 +35,7 @@ import { debounce } from './store/debounce'
 import { DocBinding } from './store/doc-binding'
 import { mergeTags } from './tags'
 import { todayIso } from './time'
+import { VaultError } from './types'
 import type {
   Audience,
   SetupProgress,
@@ -1432,8 +1433,79 @@ class AppState {
    * the change.)
    */
   queueListRefresh() {
+    // The open page is not in the list's view of things -- the list holds
+    // summaries -- so it has to be read again for itself, or an edit the
+    // assistant just made to the day on screen would wait until somebody
+    // switched apps and came back.
+    void this.#refreshOpenEntryFromLive()
     if ((!this.#entriesLoaded && !this.#entriesLoading) || this.#listTimer) return
     this.#armList(Math.max(0, LIST_REFRESH_MS - (Date.now() - this.#lastListRefresh)))
+  }
+
+  /** Each live read of the open entry is numbered, so a slow answer cannot
+   *  replace a newer one or land after the person moved to another day. */
+  #liveOpenAsks = 0
+
+  /**
+   * Read the open entry again after a change elsewhere. Leaves the editor
+   * alone while anything of this window's is unsaved, saving, or already in
+   * conflict: the person's work is never discarded here -- the ordinary
+   * conflict path handles that. Dropped and rebuilt like `notes`'s own open
+   * note, because `RichText` only replaces a document when its id changes.
+   */
+  async #refreshOpenEntryFromLive() {
+    const current = this.entry
+    if (!current) return
+    const id = current.id
+    if (this.selectedEntry !== id || this.#unstored === id) return
+    if (this.#edits !== this.#savedEdits || this.saving || this.conflict) return
+    const ask = ++this.#liveOpenAsks
+    try {
+      const fresh = await api.entry(id)
+      if (ask !== this.#liveOpenAsks) return
+      if (this.entry !== current || this.selectedEntry !== id) return
+      // Older than what the editor already agreed with -- another change or
+      // a save of this window's landed first -- is never installed.
+      if (this.#baseVersion !== null && fresh.updatedAt <= this.#baseVersion) return
+      if (this.#edits !== this.#savedEdits || this.saving || this.conflict) return
+      this.entry = null
+      await tick()
+      if (ask !== this.#liveOpenAsks) {
+        if (this.entry === null && this.selectedEntry === id) this.entry = current
+        return
+      }
+      if (this.entry !== null || this.selectedEntry !== id) {
+        if (this.entry === null) this.entry = current
+        return
+      }
+      if (
+        this.#edits !== this.#savedEdits ||
+        this.saving ||
+        this.conflict ||
+        (this.#baseVersion !== null && fresh.updatedAt <= this.#baseVersion)
+      ) {
+        if (this.entry === null) this.entry = current
+        return
+      }
+      this.entry = fresh
+      this.#baseVersion = fresh.updatedAt
+      this.#savedEdits = this.#edits
+      this.#pulled = null
+      this.conflict = false
+    } catch (e) {
+      if (ask !== this.#liveOpenAsks) return
+      if (e instanceof VaultError && e.code === 'not_found') {
+        if (this.entry === current && this.selectedEntry === id) {
+          this.entry = null
+          this.selectedEntry = null
+          this.#baseVersion = null
+          this.#pulled = null
+          await this.refreshEntries()
+        }
+        return
+      }
+      await quietly(e)
+    }
   }
 
   /**

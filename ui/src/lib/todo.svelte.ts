@@ -346,10 +346,15 @@ class TodoState {
         ])
         if (!isCurrent()) return
         this.projects = projects
-        // A task still being created is not in the answer yet: it stays until
-        // its save lands, or fails and takes it off.
+        // An edit still waiting to be written is not in the answer yet: the
+        // row keeps the copy on screen until its save lands rather than
+        // flashing the version from before the keystroke. A task still being
+        // created is not in the answer at all, so it stays until its save
+        // lands, or fails and takes it off.
+        const shown = new Map(this.tasks.map((t) => [t.id, t]))
+        const kept = tasks.map((t) => (this.#saves.isPending(t.id) ? (shown.get(t.id) ?? t) : t))
         const unsaved = this.#unsavedBesides(tasks)
-        const all = unsaved.length > 0 ? [...tasks, ...unsaved] : tasks
+        const all = unsaved.length > 0 ? [...kept, ...unsaved] : kept
         this.tasks = all
         this.stats = stats
         this.tags = tags

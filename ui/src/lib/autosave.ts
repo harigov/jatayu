@@ -59,6 +59,11 @@ const MAX_RETRY_MS = 30_000
  */
 export class Autosave<Id> {
   #dirty = new Set<Id>()
+  /** Ids whose write is on the wire right now. They are still pending for a
+   *  reader reconciling against a fresh read: the answer that comes back may
+   *  be from before this write landed. */
+  #inFlight = new Set<Id>()
+  #epoch = 0
   #timer: ReturnType<typeof setTimeout> | null = null
   #write: (ids: ReadonlySet<Id>) => Promise<void>
   #delay: number
@@ -104,6 +109,15 @@ export class Autosave<Id> {
   }
 
   /**
+   * Whether `id` has an edit not yet agreed with the vault -- waiting for its
+   * timer, or on the wire now. A store reconciling with a fresh read keeps
+   * its own copy for these rather than replacing it with the older answer.
+   */
+  isPending(id: Id): boolean {
+    return this.#dirty.has(id) || this.#inFlight.has(id)
+  }
+
+  /**
    * Write everything outstanding now. Safe to call when nothing is dirty.
    *
    * Resolves once every write queued before it has landed, not merely once
@@ -124,6 +138,8 @@ export class Autosave<Id> {
     // write is queued again rather than lost with the set that held it.
     const writing: ReadonlySet<Id> = new Set(this.#dirty)
     this.#dirty.clear()
+    for (const id of writing) this.#inFlight.add(id)
+    const epoch = this.#epoch
     try {
       await this.#write(writing)
       this.#retryDelay = null
@@ -145,6 +161,10 @@ export class Autosave<Id> {
         MAX_RETRY_MS,
       )
       this.#restart()
+    } finally {
+      if (epoch === this.#epoch) {
+        for (const id of writing) this.#inFlight.delete(id)
+      }
     }
   }
 
@@ -157,6 +177,8 @@ export class Autosave<Id> {
   cancel() {
     this.#cancelTimer()
     this.#dirty.clear()
+    this.#inFlight.clear()
+    this.#epoch += 1
     this.#retryDelay = null
   }
 
