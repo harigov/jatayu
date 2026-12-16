@@ -85,6 +85,13 @@ fn one_search_finds_entries_notes_tasks_projects_and_library_items() {
     // Every query word must appear, not the phrase as one literal substring.
     let multi = call(&vault, "search", json!({ "query": "deepseek paper", "types": ["library"] }));
     assert_eq!(kinds(&multi), ["item"], "{multi}");
+    // Quotes and trailing punctuation are separators for the filtered kinds,
+    // as they are for the indexed ones.
+    let quoted =
+        call(&vault, "search", json!({ "query": "\"DeepSeek rollout\"", "types": ["projects"] }));
+    assert_eq!(kinds(&quoted), ["project"], "{quoted}");
+    let punctuation = call(&vault, "search", json!({ "query": "DeepSeek.", "types": ["tasks"] }));
+    assert_eq!(kinds(&punctuation), ["task"], "{punctuation}");
 
     // Legacy scope/journal filtering still works on the same tool.
     let scoped = call(&vault, "search", json!({ "query": "deepseek", "scope": "notes" }));
@@ -225,4 +232,25 @@ fn a_caller_kept_from_notes_or_another_kind_does_not_reach_it_through_search() {
     let found = tools::dispatch(&withheld, "search", &json!({ "query": "deepseek" })).unwrap();
     let found_kinds = kinds(&found);
     assert_eq!(found_kinds, ["entry"], "{found}");
+}
+
+#[test]
+fn a_limit_is_shared_across_kinds_rather_than_filled_by_the_first_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let journal = jatayu_core::Journal::new("Daily");
+    vault.save_journal(&journal).unwrap();
+    for title in ["Crowding one", "Crowding two"] {
+        call(
+            &vault,
+            "create_entry",
+            json!({ "journal_id": journal.id.to_string(), "title": title, "body": "crowding" }),
+        );
+    }
+    call(&vault, "create_task", json!({ "title": "Crowding task" }));
+
+    let out = call(&vault, "search", json!({ "query": "crowding", "limit": 2 }));
+    assert_eq!(out["count"], 2, "{out}");
+    let found = kinds(&out);
+    assert!(found.contains(&"entry") && found.contains(&"task"), "{out}");
 }

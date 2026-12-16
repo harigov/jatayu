@@ -177,20 +177,14 @@ fn build_clause(index: &Index, fields: &Fields, op: &Op, now: Timestamp) -> Box<
         Op::NewerThan(d) => {
             date_range(fields.date, Bound::Excluded(resolve_date(*d, now)), Bound::Unbounded)
         }
-        Op::OnOrAfter(d) => {
-            date_range(fields.date, Bound::Included(resolve_date(*d, now)), Bound::Unbounded)
+        Op::OnOrAfter(ts) => {
+            date_range(fields.date, Bound::Included(ts.as_microsecond()), Bound::Unbounded)
         }
-        Op::OnOrBefore(d) => {
-            // `resolve_date` gives the start of the day; the inclusive end is
-            // just before the next day starts.
-            let end = resolve_date(*d, now).saturating_add(DAY_MICROS - 1);
-            date_range(fields.date, Bound::Unbounded, Bound::Included(end))
+        Op::OnOrBefore(ts) => {
+            date_range(fields.date, Bound::Unbounded, Bound::Included(ts.as_microsecond()))
         }
     }
 }
-
-/// Microseconds in a UTC day; see [`Op::OnOrBefore`].
-const DAY_MICROS: i64 = 86_400_000_000;
 
 /// A bare word or phrase, matched against every text-bearing field at once.
 fn free_text_query(index: &Index, fields: &Fields, m: &TextMatch) -> Box<dyn Query> {
@@ -224,24 +218,38 @@ fn address_field_query(field: Field, m: &TextMatch) -> Box<dyn Query> {
     if tokens.is_empty() {
         return Box::new(EmptyQuery);
     }
+    let whole = tokens
+        .iter()
+        .find(|t| t.position_length > 1 && t.offset_from == 0 && t.offset_to == m.text.len());
     if !m.phrase {
-        // A partial name (`from:ali`), a partial local part (`from:ali@ex`)
-        // and a full address (`from:alice@example.com`) all have word tokens
-        // that prefix-match the indexed words of an address.
-        let mut terms: Vec<Term> = tokens
+        if let Some(whole) = whole {
+            let term = Term::from_field_text(field, &whole.text);
+            // A complete address is matched exactly, so `alice@example.com`
+            // does not match `alice@example.com.evil`; an incomplete one
+            // (no dotted domain yet) matches as a prefix so `from:noreply@deep`
+            // reaches `noreply@deepseek.com`.
+            if complete_address(&whole.text) {
+                return Box::new(TermQuery::new(term, IndexRecordOption::WithFreqsAndPositions));
+            }
+            return one_term(term, true);
+        }
+        // A bare word or name (`from:ali`) matches the indexed words of the
+        // address as prefixes. A value with `@` but no complete whole-address
+        // token falls through here too, without the old cross-recipient
+        // whole-address match.
+        let terms: Vec<Term> = tokens
             .iter()
             .filter(|t| t.position_length == 1)
             .map(|t| Term::from_field_text(field, &t.text))
             .collect();
         if terms.is_empty() {
-            terms = tokens.iter().map(|t| Term::from_field_text(field, &t.text)).collect();
+            let terms: Vec<Term> =
+                tokens.iter().map(|t| Term::from_field_text(field, &t.text)).collect();
+            return make_prefix_query(terms);
         }
         return make_prefix_query(terms);
     }
-    if let Some(whole) = tokens
-        .iter()
-        .find(|t| t.position_length > 1 && t.offset_from == 0 && t.offset_to == m.text.len())
-    {
+    if let Some(whole) = whole {
         return Box::new(TermQuery::new(
             Term::from_field_text(field, &whole.text),
             IndexRecordOption::WithFreqsAndPositions,
@@ -253,6 +261,13 @@ fn address_field_query(field: Field, m: &TextMatch) -> Box<dyn Query> {
         .map(|t| Term::from_field_text(field, &t.text))
         .collect();
     make_query(terms, true)
+}
+
+/// Whether `text` has the shape of a complete address rather than a prefix
+/// of one: something before `@`, and a dotted domain after it.
+fn complete_address(text: &str) -> bool {
+    let Some((local, domain)) = text.rsplit_once('@') else { return false };
+    !local.is_empty() && domain.len() > 1 && domain.contains('.') && !domain.ends_with('.')
 }
 
 /// Match an exact term for a quoted phrase, or a prefix of one for an

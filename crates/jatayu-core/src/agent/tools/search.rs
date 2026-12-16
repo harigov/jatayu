@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 
+use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::{Value, json};
 
@@ -23,7 +24,7 @@ use crate::account::Permission;
 use crate::error::{Error, Result};
 use crate::files::{FileFilter, FileOrigin, FileQuery, FileSort};
 use crate::id::{JournalId, NoteId};
-use crate::mailsearch::{Clause, DateBound, MailQuery, Op as QueryOp, QueryGroup};
+use crate::mailsearch::{Clause, MailQuery, Op as QueryOp, QueryGroup};
 use crate::note::NoteOrigin;
 use crate::search::{Found, SearchScope};
 use crate::store::library::ItemQuery;
@@ -113,36 +114,79 @@ pub(super) fn run(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         ..wanted
     };
 
-    let mut results = Vec::new();
+    let mut groups: Vec<Vec<Value>> = Vec::new();
     let mut withheld_some = false;
+    let mut notes: Vec<String> = Vec::new();
+    let only_mail = wanted.mail
+        && !(wanted.entries
+            || wanted.notes
+            || wanted.tasks
+            || wanted.projects
+            || wanted.library
+            || wanted.files);
 
     if wanted.entries || wanted.notes {
         let (rows, withheld) = search_entries_notes(ctx, query, wanted, journal, range, limit)?;
-        results.extend(rows);
+        groups.push(rows);
         withheld_some |= withheld;
     }
     if wanted.tasks && searchable(ctx, Domain::Tasks) {
-        results.extend(search_tasks(ctx, query, range, limit)?);
+        groups.push(search_tasks(ctx, query, range, limit)?);
     }
     if wanted.projects && searchable(ctx, Domain::Tasks) {
-        results.extend(search_projects(ctx, query, range, limit)?);
+        groups.push(search_projects(ctx, query, range, limit)?);
     }
     if wanted.library && searchable(ctx, Domain::Library) {
-        results.extend(search_library(ctx, query, range, limit)?);
+        groups.push(search_library(ctx, query, range, limit)?);
     }
-    if wanted.mail && searchable(ctx, Domain::Mail) && ctx.mail_search.is_some() {
-        results.extend(search_mail(ctx, query, range, limit)?);
+    if wanted.mail && searchable(ctx, Domain::Mail) {
+        if ctx.mail_search.is_some() {
+            match search_mail(ctx, query, range, limit) {
+                Ok(rows) => groups.push(rows),
+                Err(e) if only_mail => return Err(e),
+                Err(e) => notes.push(format!("mail search was unavailable: {e}")),
+            }
+        } else if only_mail {
+            notes.push("mail search is not available right now".into());
+        }
     }
     if wanted.files && searchable(ctx, Domain::Files) && files_open(ctx)? {
-        results.extend(search_files(ctx, query, range, limit)?);
+        groups.push(search_files(ctx, query, range, limit)?);
     }
 
-    results.truncate(limit);
+    // Interleave the kinds so a long list from one kind cannot crowd the
+    // others out of the total limit; each kind is still capped at `limit`.
+    let results = interleave(groups, limit);
     let mut out = json!({ "count": results.len(), "results": results });
     if withheld_some {
         out["withheld"] = json!(ctx.withheld_note());
     }
+    if !notes.is_empty() {
+        out["notes"] = json!(notes);
+    }
     Ok(out)
+}
+
+fn interleave(groups: Vec<Vec<Value>>, limit: usize) -> Vec<Value> {
+    let mut out = Vec::with_capacity(limit.min(groups.iter().map(Vec::len).sum()));
+    let mut at = vec![0usize; groups.len()];
+    while out.len() < limit {
+        let mut progressed = false;
+        for (group, index) in groups.iter().zip(at.iter_mut()) {
+            if out.len() >= limit {
+                break;
+            }
+            if let Some(value) = group.get(*index) {
+                out.push(value.clone());
+                *index += 1;
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+    out
 }
 
 fn parse_range(args: &Args<'_>) -> Result<Range> {
@@ -288,7 +332,7 @@ fn search_tasks(
     range: Range,
     limit: usize,
 ) -> Result<Vec<Value>> {
-    let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let terms = query_terms(query);
     let query =
         TaskQuery { due_from: range.from, due_to: range.to, limit: None, ..Default::default() };
     let mut rows: Vec<_> = ctx
@@ -327,7 +371,26 @@ fn search_tasks(
         .collect())
 }
 
+fn query_terms(query: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    let mut current = String::new();
+    for c in query.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            current.extend(c.to_lowercase());
+        } else if !current.is_empty() {
+            terms.push(std::mem::take(&mut current));
+        }
+    }
+    if !current.is_empty() {
+        terms.push(current);
+    }
+    terms
+}
+
 fn matches_terms(haystack: &str, terms: &[String]) -> bool {
+    if terms.is_empty() {
+        return false;
+    }
     let haystack = haystack.to_lowercase();
     terms.iter().all(|term| haystack.contains(term))
 }
@@ -338,7 +401,7 @@ fn search_projects(
     range: Range,
     limit: usize,
 ) -> Result<Vec<Value>> {
-    let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let terms = query_terms(query);
     let mut rows: Vec<_> = ctx
         .vault
         .projects()?
@@ -382,7 +445,7 @@ fn search_library(
     range: Range,
     limit: usize,
 ) -> Result<Vec<Value>> {
-    let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let terms = query_terms(query);
     let query = ItemQuery {
         finished_from: range.from,
         finished_to: range.to,
@@ -423,24 +486,33 @@ fn search_library(
         .collect())
 }
 
-fn add_date_filters(query: &mut MailQuery, range: Range) {
+fn add_date_filters(query: &mut MailQuery, range: Range, tz: &str) -> Result<()> {
     let mut clauses = Vec::new();
     if let Some(from) = range.from {
-        clauses.push(Clause { op: QueryOp::OnOrAfter(DateBound::Absolute(from)), negate: false });
+        let start = start_of_day(from, tz).ok_or_else(|| {
+            Error::Invalid("`from` is not a day in the person's time zone".into())
+        })?;
+        clauses.push(Clause { op: QueryOp::OnOrAfter(start), negate: false });
     }
     if let Some(to) = range.to {
-        clauses.push(Clause { op: QueryOp::OnOrBefore(DateBound::Absolute(to)), negate: false });
+        let after = to.checked_add(jiff::Span::new().days(1)).unwrap_or(to);
+        let next = start_of_day(after, tz)
+            .ok_or_else(|| Error::Invalid("`to` is not a day in the person's time zone".into()))?;
+        let end = Timestamp::from_microsecond(next.as_microsecond().saturating_sub(1))
+            .unwrap_or(Timestamp::MAX);
+        clauses.push(Clause { op: QueryOp::OnOrBefore(end), negate: false });
     }
     if clauses.is_empty() {
-        return;
+        return Ok(());
     }
     if query.any_of.is_empty() {
         query.any_of.push(QueryGroup { clauses });
-        return;
+        return Ok(());
     }
     for group in &mut query.any_of {
         group.clauses.extend(clauses.iter().cloned());
     }
+    Ok(())
 }
 
 fn search_mail(
@@ -455,7 +527,7 @@ fn search_mail(
     }
     let mut mail_query =
         MailQuery::parse(query).with_accounts(readable.iter().map(|id| id.to_string()).collect());
-    add_date_filters(&mut mail_query, range);
+    add_date_filters(&mut mail_query, range, ctx.tz)?;
     let rows = super::mail::search_mail_rows(ctx, &mail_query, limit)?;
     Ok(rows
         .into_iter()
@@ -486,26 +558,25 @@ fn search_files(
     range: Range,
     limit: usize,
 ) -> Result<Vec<Value>> {
+    let terms = query_terms(query);
+    if terms.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut filter = FileFilter::default();
     filter.exclude_origins =
         FileOrigin::ALL.into_iter().filter(|origin| kept_back(ctx.withheld, *origin)).collect();
-    if let Some(from) = range.from {
-        filter.from = Some(start_of_day(from, ctx.tz).ok_or_else(|| {
-            Error::Invalid("`from` is not a day in the person's time zone".into())
-        })?);
-    }
-    if let Some(to) = range.to {
-        let after = to.checked_add(jiff::Span::new().days(1)).unwrap_or(to);
-        filter.to = start_of_day(after, ctx.tz);
-    }
     filter.sort = FileSort::When;
     filter.descending = true;
-    filter.limit = Some(limit as u32);
-    let query = FileQuery { filter, text: Some(query.to_string()), ..Default::default() };
+    // Filter the date window here, on `FileEntry::when()` -- the same date the
+    // hit reports and sorts by -- rather than in the store's `COALESCE` columns,
+    // which diverge for sealed files whose taken/modified time is not `added_at`.
+    let query = FileQuery { filter, text: Some(terms.join(" ")), ..Default::default() };
     let page = ctx.vault.files(&query)?;
-    Ok(page
+    let files: Vec<_> = page
         .files
         .iter()
+        .filter(|file| range.accepts(local_date_in(file.when(), ctx.tz)))
+        .take(limit)
         .map(|file| {
             let mut hit = json!({
                 "kind": "file",
@@ -521,5 +592,6 @@ fn search_files(
             }
             hit
         })
-        .collect())
+        .collect();
+    Ok(files)
 }

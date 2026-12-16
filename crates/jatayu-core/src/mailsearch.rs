@@ -337,13 +337,14 @@ pub enum Op {
     After(DateBound),
     OlderThan(DateBound),
     NewerThan(DateBound),
-    /// Inclusive lower bound on the message date, used by callers that
-    /// filter search results by an ordinary date range rather than Gmail's
-    /// exclusive `after:` syntax. Not produced by `MailQuery::parse`.
-    OnOrAfter(DateBound),
-    /// Inclusive upper bound on the message date, paired with
+    /// Inclusive lower bound on the message date as an instant, used by
+    /// callers that filter by an ordinary local-day range rather than
+    /// Gmail's exclusive `after:` syntax. Not produced by
+    /// `MailQuery::parse`.
+    OnOrAfter(Timestamp),
+    /// Inclusive upper bound on the message date as an instant, paired with
     /// [`Op::OnOrAfter`]. Not produced by `MailQuery::parse`.
-    OnOrBefore(DateBound),
+    OnOrBefore(Timestamp),
 }
 
 /// A date written on one side of `before:`, `after:`, `older_than:` or

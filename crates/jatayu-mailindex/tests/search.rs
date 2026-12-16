@@ -130,6 +130,23 @@ fn partial_words_match_as_prefixes_in_body_subject_sender_and_labels() {
 }
 
 #[test]
+fn full_addresses_do_not_cross_recipient_boundaries_or_match_extensions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mi = open(tmp.path());
+    let mut d1 = Doc::new("m1", date_ts(2024, 1, 2));
+    d1.from = "other@other.com";
+    d1.to = "alice@other.com, bob@example.com";
+    let mut d2 = Doc::new("m2", date_ts(2024, 1, 1));
+    d2.from = "alice@example.com.evil";
+    index_and_commit(&mi, vec![d1.build(), d2.build()]);
+
+    let cross = mi.search(&MailQuery::parse("to:alice@example.com"), 10, None).unwrap();
+    assert!(cross.hits.is_empty(), "{cross:?}");
+    let extension = mi.search(&MailQuery::parse("from:alice@example.com"), 10, None).unwrap();
+    assert!(extension.hits.is_empty(), "{extension:?}");
+}
+
+#[test]
 fn an_inclusive_date_range_includes_the_boundary_days() {
     let tmp = tempfile::tempdir().unwrap();
     let mi = open(tmp.path());
@@ -146,15 +163,14 @@ fn an_inclusive_date_range_includes_the_boundary_days() {
         any_of: vec![jatayu_core::QueryGroup {
             clauses: vec![
                 jatayu_core::Clause {
-                    op: jatayu_core::QueryOp::OnOrAfter(jatayu_core::DateBound::Absolute(
-                        Date::new(2024, 1, 1).unwrap(),
-                    )),
+                    op: jatayu_core::QueryOp::OnOrAfter(date_ts(2024, 1, 1)),
                     negate: false,
                 },
                 jatayu_core::Clause {
-                    op: jatayu_core::QueryOp::OnOrBefore(jatayu_core::DateBound::Absolute(
-                        Date::new(2024, 1, 31).unwrap(),
-                    )),
+                    op: jatayu_core::QueryOp::OnOrBefore(
+                        Timestamp::from_microsecond(date_ts(2024, 2, 1).as_microsecond() - 1)
+                            .unwrap(),
+                    ),
                     negate: false,
                 },
             ],
