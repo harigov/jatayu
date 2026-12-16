@@ -1,6 +1,10 @@
 //! Time blocks, through the tools a model actually has.
 
-use super::support::{call, call_err, vault};
+use jatayu_core::agent::tools::{self, ToolContext};
+use jiff::civil::date;
+use serde_json::json;
+
+use super::support::{call, call_err, ctx, vault};
 
 #[test]
 fn a_time_block_is_placed_at_the_wall_clock_time_it_was_given() {
@@ -60,4 +64,36 @@ fn a_block_must_say_what_the_time_is_for_and_may_only_say_it_once() {
     backwards["end_time"] = serde_json::json!("08:00");
     let err = call_err(&vault, "create_time_block", backwards);
     assert!(err.contains("after"), "got {err}");
+}
+
+#[test]
+fn list_time_blocks_shows_local_times_not_utc() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let context = ToolContext { tz: "America/Los_Angeles", today: date(2026, 9, 9), ..ctx(&vault) };
+    tools::dispatch(
+        &context,
+        "create_time_block",
+        &json!({
+            "date": "2026-09-09",
+            "start_time": "09:00",
+            "end_time": "10:30",
+            "label": "Deep work",
+        }),
+    )
+    .unwrap();
+
+    let listed = tools::dispatch(
+        &context,
+        "list_time_blocks",
+        &json!({ "from": "2026-09-09", "to": "2026-09-09" }),
+    )
+    .unwrap();
+    assert_eq!(listed["time_zone"], "America/Los_Angeles");
+    let block = &listed["blocks"][0];
+    assert_eq!(block["date"], "2026-09-09");
+    assert_eq!(block["starts"], "2026-09-09 09:00", "their wall clock, not UTC");
+    assert_eq!(block["ends"], "2026-09-09 10:30");
+    assert_eq!(block["starts_utc"], "2026-09-09T16:00:00Z");
+    assert_eq!(block["ends_utc"], "2026-09-09T17:30:00Z");
 }

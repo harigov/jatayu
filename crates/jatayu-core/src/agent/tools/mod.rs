@@ -1321,6 +1321,17 @@ impl<'a> ToolContext<'a> {
     pub fn zone(&self) -> jiff::tz::TimeZone {
         zone_of(self.tz)
     }
+
+    /// `at` as the model should read it: the person's own wall-clock date
+    /// and time, like `2026-09-08 14:05`.
+    ///
+    /// Every time a tool gives the model about their own records is shown in
+    /// this zone, the same one the clock in the application note is in. A
+    /// UTC instant read beside that clock makes an evening meeting look like
+    /// tomorrow's -- or one already over look still to come.
+    pub fn local_time(&self, at: jiff::Timestamp) -> String {
+        at.to_zoned(self.zone()).strftime("%Y-%m-%d %H:%M").to_string()
+    }
 }
 
 // ---- arguments ----------------------------------------------------------

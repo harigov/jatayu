@@ -305,7 +305,7 @@ fn observe(
     contact::settle_replies(service, vault);
     let book = vault.assistant_book().ok()?;
     let situation = situation::situation(service, vault, &book);
-    let events = situation::events_on(vault, today).into_iter().map(|(line, _)| line).collect();
+    let events = situation::events_on(vault, today, tz).into_iter().map(|(line, _)| line).collect();
     Some(Observed { book, situation, events })
 }
 

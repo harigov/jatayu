@@ -42,19 +42,15 @@ impl Vault {
     /// The time zone this person's days are reckoned in: what a record is
     /// stamped with, which day "today" is, where a day's buckets start.
     ///
-    /// On a personal installation this is the machine's own zone, exactly as
-    /// every such site read it before servers held several people -- the
-    /// person is at this machine. On a server holding several people's vaults
-    /// ([`crate::host::HostMode::MultiUser`]) the machine is somewhere else,
-    /// so it is the zone in the person's assistant settings
-    /// ([`AgentSettings::zone`]), falling back to the machine's when unset.
-    /// Never fails: a vault with no assistant support, a locked vault or a
-    /// read error all answer the machine's zone. Cached until the settings
-    /// change or the vault locks.
+    /// The zone in the person's assistant settings (`AgentSettings::zone`),
+    /// falling back to the machine's when unset. That is the same zone every
+    /// assistant turn is told and every tool reckons in, on a personal
+    /// installation and on a server holding several people's vaults alike --
+    /// the machine's own clock is only the default for someone who has not
+    /// chosen another. Never fails: a vault with no assistant support, a
+    /// locked vault or a read error all answer the machine's zone. Cached
+    /// until the settings change or the vault locks.
     pub fn zone(&self) -> jiff::tz::TimeZone {
-        if !crate::host::is_multi_user() {
-            return jiff::tz::TimeZone::system();
-        }
         // Never a store read here: this is called from inside other reads,
         // and a read under a held lock waits for itself once a writer
         // queues. The cache is filled when the vault unlocks and whenever the
@@ -67,12 +63,8 @@ impl Vault {
     }
 
     /// Read the person's zone into the cache [`Vault::zone`] answers from.
-    /// Called once the vault has unlocked, outside every lock. Personal
-    /// installations never read it.
+    /// Called once the vault has unlocked, outside every lock.
     pub(crate) fn prefill_person_zone(&self) {
-        if !crate::host::is_multi_user() {
-            return;
-        }
         if let Ok(settings) = self.agent_settings() {
             *self.person_zone.write().unwrap_or_else(|e| e.into_inner()) = Some(settings.zone());
         }
@@ -106,9 +98,7 @@ impl Vault {
         self.writable()?;
         settings.validate()?;
         self.with_agent(|a| a.put_settings(settings))?;
-        if crate::host::is_multi_user() {
-            *self.person_zone.write().unwrap_or_else(|e| e.into_inner()) = Some(settings.zone());
-        }
+        *self.person_zone.write().unwrap_or_else(|e| e.into_inner()) = Some(settings.zone());
         Ok(())
     }
 

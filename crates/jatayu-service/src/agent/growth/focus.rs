@@ -56,7 +56,7 @@ pub fn material(vault: &Vault, now: &Zoned) -> String {
             .filter(|s| s.active_secs > 0),
         calendar: calendars.then(|| {
             let meetings: Vec<(Timestamp, Timestamp)> =
-                crate::agent::proactive::situation::events_on(vault, date)
+                crate::agent::proactive::situation::events_on(vault, date, now.time_zone())
                     .into_iter()
                     .filter(|(line, busy)| *busy && line.attendees > 0)
                     .map(|(line, _)| (line.start, line.end))

@@ -44,6 +44,17 @@ fn a_message_names_its_thread_and_floats_it_to_the_top() {
 }
 
 #[test]
+fn the_persons_time_zone_setting_is_the_one_their_days_are_reckoned_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut settings = vault.agent_settings().unwrap();
+    settings.timezone = Some("Pacific/Auckland".into());
+    vault.save_agent_settings(&settings).unwrap();
+    assert_eq!(vault.zone_name(), "Pacific/Auckland");
+    assert_eq!(vault.today(), settings.now().date());
+}
+
+#[test]
 fn an_assistants_own_turn_never_becomes_the_title() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

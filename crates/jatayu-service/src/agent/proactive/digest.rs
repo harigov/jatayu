@@ -465,14 +465,36 @@ fn calendar(vault: &Vault, situation: &Situation, now: &Zoned) -> String {
     }
     let today = jatayu_core::agent::proactive::owner_day(now.timestamp(), now.time_zone());
     let Ok(tomorrow) = today.tomorrow() else { return String::new() };
-    let mut events = vault.events(&EventQuery::between(today, tomorrow)).unwrap_or_default();
-    events.sort_by_key(|e| e.start);
     let tz = now.time_zone().clone();
+    // Events carry a local date in their own calendar's zone, which can be a
+    // day either side of the person's. Look a day wider, then place each on
+    // the day it really falls on their clock.
+    let query = EventQuery {
+        from: Some(today.yesterday().unwrap_or(today)),
+        to: Some(tomorrow.tomorrow().unwrap_or(tomorrow)),
+        ..Default::default()
+    };
+    let mut events = vault.events(&query).unwrap_or_default();
+    events.sort_by_key(|e| e.start);
     let mut out = String::new();
     for day in [today, tomorrow] {
         let _ = writeln!(out, "**{}**", if day == today { "Today" } else { "Tomorrow" });
-        let mine: Vec<_> =
-            events.iter().filter(|e| e.local_date <= day && e.end_date >= day).collect();
+        let start = day.at(0, 0, 0, 0).to_zoned(tz.clone()).ok().map(|z| z.timestamp());
+        let end = day
+            .tomorrow()
+            .ok()
+            .and_then(|d| d.at(0, 0, 0, 0).to_zoned(tz.clone()).ok())
+            .map(|z| z.timestamp());
+        let mine: Vec<_> = events
+            .iter()
+            .filter(|e| {
+                if e.all_day {
+                    e.local_date <= day && e.end_date >= day
+                } else {
+                    start.is_none_or(|start| e.end > start) && end.is_none_or(|end| e.start < end)
+                }
+            })
+            .collect();
         if mine.is_empty() {
             out.push_str("- nothing on\n");
         }

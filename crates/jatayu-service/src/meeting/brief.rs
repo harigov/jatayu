@@ -688,8 +688,11 @@ fn next_meeting_with(svc: &Service, vault: &Vault, person: &str) -> CommandResul
     let owners = jatayu_core::brief::own_addresses(vault);
     let wanted = jatayu_core::task::TaskPerson::said(person);
     let mut events = vault.events(&EventQuery {
-        from: Some(today),
-        to: today.checked_add(Span::new().days(60)).ok(),
+        // A day either side: an event's stored local date can be a day off
+        // the person's own clock, and one starting just after midnight must
+        // not fall outside the window.
+        from: today.checked_sub(Span::new().days(1)).ok(),
+        to: today.checked_add(Span::new().days(61)).ok(),
         visible_only: true,
         limit: Some(500),
         ..Default::default()

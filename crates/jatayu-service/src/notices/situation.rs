@@ -79,9 +79,10 @@ pub(crate) async fn person_now_for(
             let settings = vault.agent_settings().ok();
             let in_event = calendar
                 && settings.as_ref().is_some_and(|s| {
-                    let today = now.to_zoned(s.zone()).date();
+                    let tz = s.zone();
+                    let today = now.to_zoned(tz.clone()).date();
                     let events: Vec<_> =
-                        events_on(&vault, today).into_iter().map(|(e, _)| e).collect();
+                        events_on(&vault, today, &tz).into_iter().map(|(e, _)| e).collect();
                     pick_events(&events, now).0.is_some()
                 });
             Ok((settings, in_event, phones, apps))

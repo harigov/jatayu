@@ -2651,7 +2651,7 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
     let wants = |s: BriefSection| spec.covers(s);
     let needs_events = wants(BriefSection::Schedule) || wants(BriefSection::People);
     if needs_events && calendars {
-        let events = events_on(vault, ahead, &own);
+        let events = events_on(vault, ahead, &own, &zone);
         d.blocks = blocks_on(vault, ahead);
         d.free = free_stretches(&events, &d.blocks, ahead, &zone, now.timestamp());
         d.events = shown(events);
@@ -2666,7 +2666,7 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
         let mut day = ahead;
         while day < until {
             day = day.checked_add(Span::new().days(1)).map_err(out_of_range)?;
-            let events = events_on(vault, day, &own);
+            let events = events_on(vault, day, &own, &zone);
             if wants(BriefSection::Week) {
                 d.week.push(week_day(day, &events));
             }
@@ -3089,16 +3089,36 @@ pub fn own_addresses(vault: &Vault) -> HashSet<String> {
         .collect()
 }
 
-fn events_on(vault: &Vault, day: Date, own: &HashSet<String>) -> Vec<BriefEvent> {
-    let Ok(events) =
-        vault.events(&EventQuery { visible_only: true, ..EventQuery::between(day, day) })
-    else {
+fn events_on(vault: &Vault, day: Date, own: &HashSet<String>, tz: &TimeZone) -> Vec<BriefEvent> {
+    // Events carry a local date in their own calendar's zone, which can be a
+    // day either side of the person's. Look a day wider, then keep what
+    // really falls on their day.
+    let query = EventQuery {
+        visible_only: true,
+        from: Some(day.yesterday().unwrap_or(day)),
+        to: Some(day.tomorrow().unwrap_or(day)),
+        ..Default::default()
+    };
+    let Ok(events) = vault.events(&query) else {
         return Vec::new();
     };
+    let start = day.at(0, 0, 0, 0).to_zoned(tz.clone()).ok().map(|z| z.timestamp());
+    let end = day
+        .tomorrow()
+        .ok()
+        .and_then(|d| d.at(0, 0, 0, 0).to_zoned(tz.clone()).ok())
+        .map(|z| z.timestamp());
     let calendars: BTreeMap<_, _> =
         vault.calendars().unwrap_or_default().into_iter().map(|c| (c.id, c)).collect();
     let mut out: Vec<BriefEvent> = events
         .into_iter()
+        .filter(|e| {
+            if e.all_day {
+                e.local_date <= day && e.end_date >= day
+            } else {
+                start.is_none_or(|start| e.end > start) && end.is_none_or(|end| e.start < end)
+            }
+        })
         .filter(|e| e.status != crate::EventStatus::Cancelled)
         // Declined by the person: not on their day.
         .filter(|e| !declined(e, own))
@@ -3280,18 +3300,17 @@ fn people(
 ) -> Vec<BriefPerson> {
     // Everybody on a meeting small enough to be about its people, in the
     // order their first meeting comes, once each.
+    let first = events
+        .first()
+        .map(|e| e.start.to_zoned(now.time_zone().clone()).date())
+        .unwrap_or(now.date());
+    let last =
+        events.last().map(|e| e.end.to_zoned(now.time_zone().clone()).date()).unwrap_or(now.date());
     let Ok(raw) = vault.events(&EventQuery {
         visible_only: true,
-        ..EventQuery::between(
-            events
-                .first()
-                .map(|e| e.start.to_zoned(now.time_zone().clone()).date())
-                .unwrap_or(now.date()),
-            events
-                .last()
-                .map(|e| e.end.to_zoned(now.time_zone().clone()).date())
-                .unwrap_or(now.date()),
-        )
+        from: Some(first.yesterday().unwrap_or(first)),
+        to: Some(last.tomorrow().unwrap_or(last)),
+        ..Default::default()
     }) else {
         return Vec::new();
     };
@@ -3857,18 +3876,37 @@ fn review(vault: &Vault, today: Date, now: &Zoned, zone: &TimeZone, d: &mut Brie
             .map(|t| task(vault, t))
             .collect();
     }
-    if vault.supports_calendars()
-        && let Ok(events) =
-            vault.events(&EventQuery { visible_only: true, ..EventQuery::between(today, today) })
-    {
-        let own = own_addresses(vault);
-        d.met = events
-            .iter()
-            .filter(|e| !e.all_day && e.busy && e.end <= now.timestamp())
-            .filter(|e| e.status != crate::EventStatus::Cancelled && !declined(e, &own))
-            .take(MAX_ITEMS)
-            .map(|e| format!("{} {}", clock(e.start, zone), crate::hidden::strip_hidden(&e.title)))
-            .collect();
+    if vault.supports_calendars() {
+        let query = EventQuery {
+            visible_only: true,
+            from: Some(today.yesterday().unwrap_or(today)),
+            to: Some(today.tomorrow().unwrap_or(today)),
+            ..Default::default()
+        };
+        let day_start = today.at(0, 0, 0, 0).to_zoned(zone.clone()).ok().map(|z| z.timestamp());
+        let day_end = today
+            .tomorrow()
+            .ok()
+            .and_then(|d| d.at(0, 0, 0, 0).to_zoned(zone.clone()).ok())
+            .map(|z| z.timestamp());
+        if let Ok(events) = vault.events(&query) {
+            let own = own_addresses(vault);
+            d.met = events
+                .iter()
+                .filter(|e| {
+                    !e.all_day
+                        && e.busy
+                        && e.end <= now.timestamp()
+                        && day_start.is_none_or(|start| e.end > start)
+                        && day_end.is_none_or(|end| e.start < end)
+                })
+                .filter(|e| e.status != crate::EventStatus::Cancelled && !declined(e, &own))
+                .take(MAX_ITEMS)
+                .map(|e| {
+                    format!("{} {}", clock(e.start, zone), crate::hidden::strip_hidden(&e.title))
+                })
+                .collect();
+        }
     }
     if vault.supports_meetings() {
         d.meeting_notes = meeting_notes_today(vault, today, now, zone);

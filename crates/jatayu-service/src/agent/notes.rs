@@ -613,39 +613,62 @@ pub(super) fn today_at_a_glance(vault: &Vault, now: &jiff::Zoned) -> Option<Stri
     let zone = now.time_zone().clone();
     let mut glance = Glance::default();
 
-    if vault.supports_calendars()
-        && let Ok(events) =
-            vault.events(&EventQuery { visible_only: true, ..EventQuery::between(today, today) })
-    {
-        glance.calendars = true;
-        let own = jatayu_core::brief::own_addresses(vault);
-        let mut ahead: Vec<_> = events
-            .into_iter()
-            .filter(|e| !e.all_day && e.status != EventStatus::Cancelled && e.end > now.timestamp())
-            .filter(|e| {
-                !e.guests.iter().any(|g| {
-                    own.contains(&g.key())
-                        && g.response == Some(jatayu_core::mail::AttendeeResponse::Declined)
+    if vault.supports_calendars() {
+        // Events carry a local date in their own calendar's zone, which can
+        // be a day either side of the person's. Look a day wider, then keep
+        // what really overlaps today on their clock.
+        let query = EventQuery {
+            visible_only: true,
+            from: Some(today.yesterday().unwrap_or(today)),
+            to: Some(today.tomorrow().unwrap_or(today)),
+            ..Default::default()
+        };
+        let day_start = today.at(0, 0, 0, 0).to_zoned(zone.clone()).ok().map(|z| z.timestamp());
+        let day_end = today
+            .tomorrow()
+            .ok()
+            .and_then(|d| d.at(0, 0, 0, 0).to_zoned(zone.clone()).ok())
+            .map(|z| z.timestamp());
+        if let Ok(events) = vault.events(&query) {
+            glance.calendars = true;
+            let own = jatayu_core::brief::own_addresses(vault);
+            let mut ahead: Vec<_> = events
+                .into_iter()
+                .filter(|e| {
+                    !e.all_day
+                        && e.status != EventStatus::Cancelled
+                        && e.end > now.timestamp()
+                        && day_start.is_none_or(|start| e.end > start)
+                        && day_end.is_none_or(|end| e.start < end)
                 })
-            })
-            .collect();
-        ahead.sort_by_key(|e| e.start);
-        glance.further = ahead.len().saturating_sub(GLANCE_EVENTS);
-        glance.coming = ahead
-            .into_iter()
-            .take(GLANCE_EVENTS)
-            .map(|e| {
-                let at =
-                    |t: jiff::Timestamp| t.to_zoned(zone.clone()).strftime("%H:%M").to_string();
-                let when = if e.start > now.timestamp() {
-                    at(e.start)
-                } else {
-                    format!("now, until {}", at(e.end))
-                };
-                let title = e.title.trim();
-                (when, if title.is_empty() { "(no title)".to_string() } else { title.to_string() })
-            })
-            .collect();
+                .filter(|e| {
+                    !e.guests.iter().any(|g| {
+                        own.contains(&g.key())
+                            && g.response == Some(jatayu_core::mail::AttendeeResponse::Declined)
+                    })
+                })
+                .collect();
+            ahead.sort_by_key(|e| e.start);
+            glance.further = ahead.len().saturating_sub(GLANCE_EVENTS);
+            glance.coming = ahead
+                .into_iter()
+                .take(GLANCE_EVENTS)
+                .map(|e| {
+                    let at =
+                        |t: jiff::Timestamp| t.to_zoned(zone.clone()).strftime("%H:%M").to_string();
+                    let when = if e.start > now.timestamp() {
+                        at(e.start)
+                    } else {
+                        format!("now, until {}", at(e.end))
+                    };
+                    let title = e.title.trim();
+                    (
+                        when,
+                        if title.is_empty() { "(no title)".to_string() } else { title.to_string() },
+                    )
+                })
+                .collect();
+        }
     }
 
     if vault.supports_tasks()

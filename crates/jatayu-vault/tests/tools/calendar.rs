@@ -568,6 +568,82 @@ fn an_invitations_words_are_handed_over_as_untrusted_with_nothing_hidden() {
     assert_eq!(row["calendar"], "Work", "what the application knows stays outside");
 }
 
+/// The assistant's clock is the person's own, so every time `list_events`
+/// hands it is on that clock too -- never UTC beside a local clock, which
+/// makes an evening meeting look like tomorrow's.
+#[test]
+fn list_events_gives_times_in_the_persons_zone_not_utc() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let calendar = a_google_calendar(&vault, "Work");
+    an_invitation(&vault, &calendar, "");
+
+    let ctx = ToolContext { tz: "America/Los_Angeles", ..ctx(&vault) };
+    let out =
+        tools::dispatch(&ctx, "list_events", &json!({ "from": "2026-09-10", "to": "2026-09-10" }))
+            .unwrap();
+    assert_eq!(out["time_zone"], "America/Los_Angeles");
+    let row = &out["events"][0];
+    assert_eq!(row["date"], "2026-09-10");
+    assert_eq!(row["starts"], "2026-09-10 02:00", "their wall clock, not UTC");
+    assert_eq!(row["ends"], "2026-09-10 03:00");
+    assert_eq!(row["starts_utc"], "2026-09-10T09:00:00Z");
+    assert_eq!(row["ends_utc"], "2026-09-10T10:00:00Z");
+}
+
+/// A calendar that stores its dates in UTC does not decide which day the
+/// person sees an event on: an event late on the 10th in UTC is already the
+/// 11th in Auckland, and a day's query follows their clock.
+#[test]
+fn list_events_finds_the_right_day_on_the_persons_clock() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let calendar = a_google_calendar(&vault, "Work");
+    let start: jiff::Timestamp = "2026-09-10T23:00:00Z".parse().unwrap();
+    let event = Event {
+        id: EventId::new(),
+        calendar_id: calendar.id,
+        uid: "late-1".into(),
+        title: "Late call".into(),
+        description: String::new(),
+        location: String::new(),
+        start,
+        end: start + jiff::SignedDuration::from_hours(1),
+        local_date: jiff::civil::date(2026, 9, 10),
+        end_date: jiff::civil::date(2026, 9, 10),
+        tz: "UTC".into(),
+        all_day: false,
+        status: EventStatus::Confirmed,
+        organizer: String::new(),
+        attendees: Vec::new(),
+        guests: Vec::new(),
+        url: String::new(),
+        busy: true,
+        series: None,
+        own: None,
+        alerts: None,
+        updated_at: start,
+    };
+    vault
+        .sync_account_calendar(calendar.id, std::slice::from_ref(&event), &[], Default::default())
+        .unwrap();
+
+    let ctx = ToolContext { tz: "Pacific/Auckland", ..ctx(&vault) };
+    let tenth =
+        tools::dispatch(&ctx, "list_events", &json!({ "from": "2026-09-10", "to": "2026-09-10" }))
+            .unwrap();
+    assert_eq!(
+        tenth["count"], 0,
+        "on the 10th in Auckland the call is still to come on the 11th: {tenth}"
+    );
+    let eleventh =
+        tools::dispatch(&ctx, "list_events", &json!({ "from": "2026-09-11", "to": "2026-09-11" }))
+            .unwrap();
+    assert_eq!(eleventh["count"], 1, "{eleventh}");
+    assert_eq!(eleventh["events"][0]["date"], "2026-09-11");
+    assert_eq!(eleventh["events"][0]["starts"], "2026-09-11 11:00");
+}
+
 /// An invitation open on screen is a stranger's words in the turn, exactly
 /// as an open mail is: the turn is told so, and what is quoted is clean.
 #[test]

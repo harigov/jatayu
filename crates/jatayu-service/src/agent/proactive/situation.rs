@@ -43,14 +43,16 @@ pub fn situation(service: &Arc<Service>, vault: &Vault, book: &AssistantBook) ->
     let screen_end = screen_last_end(vault, &settings, today);
     let desk = desk_seen(presence.as_ref(), screen_end, book.last_seen.desk, now);
 
-    let calendar = events_on(vault, today);
+    let calendar = events_on(vault, today, &tz);
     let events: Vec<EventLine> = calendar.iter().map(|(line, _)| line.clone()).collect();
     let (in_event, mut next_event) = pick_events(&events, now);
     if next_event.is_none()
         && let Ok(tomorrow) = today.tomorrow()
     {
-        next_event =
-            events_on(vault, tomorrow).into_iter().map(|(line, _)| line).find(|e| e.start > now);
+        next_event = events_on(vault, tomorrow, &tz)
+            .into_iter()
+            .map(|(line, _)| line)
+            .find(|e| e.start > now);
     }
 
     let usual = usual_bounds(&book.days, day.weekday(), &tz);
@@ -162,16 +164,36 @@ pub(crate) fn desk_seen(
 
 /// `day`'s timed events that are not cancelled or declined, in start order,
 /// each with whether it blocks the owner's time.
-pub(crate) fn events_on(vault: &Vault, day: jiff::civil::Date) -> Vec<(EventLine, bool)> {
-    let Ok(events) =
-        vault.events(&EventQuery { visible_only: true, ..EventQuery::between(day, day) })
-    else {
+///
+/// The day is on the owner's clock `tz`, so an event whose calendar stores
+/// its date in another zone is still filed on the right day and one just
+/// after midnight is not missed.
+pub(crate) fn events_on(
+    vault: &Vault,
+    day: jiff::civil::Date,
+    tz: &TimeZone,
+) -> Vec<(EventLine, bool)> {
+    let query = EventQuery {
+        visible_only: true,
+        from: Some(day.yesterday().unwrap_or(day)),
+        to: Some(day.tomorrow().unwrap_or(day)),
+        ..Default::default()
+    };
+    let Ok(events) = vault.events(&query) else {
         return Vec::new();
     };
+    let start = day.at(0, 0, 0, 0).to_zoned(tz.clone()).ok().map(|z| z.timestamp());
+    let end = day
+        .tomorrow()
+        .ok()
+        .and_then(|d| d.at(0, 0, 0, 0).to_zoned(tz.clone()).ok())
+        .map(|z| z.timestamp());
     let own: HashSet<String> = jatayu_core::brief::own_addresses(vault);
     let mut out: Vec<(EventLine, bool)> = events
         .into_iter()
         .filter(|e| !e.all_day && e.status != EventStatus::Cancelled)
+        .filter(|e| start.is_none_or(|start| e.end > start))
+        .filter(|e| end.is_none_or(|end| e.start < end))
         .filter(|e| {
             !e.guests.iter().any(|g| {
                 own.contains(&g.key())
