@@ -509,6 +509,13 @@ pub enum Errand {
     Goodbye,
     /// The session saying a dictation is over and typed ([`is_end_of_dictation`]).
     Typed,
+    /// A wait that has gone on well past what it usually takes: the model or
+    /// a tool is slower than it has been, and the person is told so rather
+    /// than left with the working sound. Never a tool's.
+    Slow,
+    /// The model's provider failed and the turn is asking it again. Never a
+    /// tool's.
+    Retrying,
 }
 
 /// The first words of the tools that change something.
@@ -640,6 +647,19 @@ impl Errand {
             Errand::Other => &["One moment.", "Give me a second.", "Just a sec.", "Let me see."],
             Errand::Goodbye => GOODBYES,
             Errand::Typed => TYPED,
+            // Said plainly, since what is going on is no secret: the person
+            // is waiting on something slower than usual, or broken.
+            Errand::Slow => &[
+                "This is taking longer than usual.",
+                "Still working on it.",
+                "Sorry, this is taking a while.",
+                "Bear with me, it's slow right now.",
+            ],
+            Errand::Retrying => &[
+                "That didn't go through, trying again.",
+                "Something went wrong, trying again.",
+                "The model is having trouble, trying again.",
+            ],
         }
     }
 }
@@ -1172,9 +1192,10 @@ mod tests {
 
     #[test]
     fn what_the_session_says_for_itself_is_short_and_plain() {
-        // The goodbyes and the "typed" are among the lists the phrasebook deals
-        // (see below); these are the words the voice said badly.
-        for errand in [Errand::Goodbye, Errand::Typed] {
+        // The goodbyes, the "typed" and what is said of a slow or failing
+        // model are among the lists the phrasebook deals (see below); these
+        // are the words the voice said badly.
+        for errand in [Errand::Goodbye, Errand::Typed, Errand::Slow, Errand::Retrying] {
             for phrase in errand.phrases() {
                 assert!(!phrase.to_lowercase().starts_with("hmm"), "{phrase}");
                 assert!(!phrase.to_lowercase().contains("sec"), "{phrase}");
@@ -1279,7 +1300,7 @@ mod tests {
         }
     }
 
-    const EVERY: [Errand; 10] = [
+    const EVERY: [Errand; 12] = [
         Errand::Thinking,
         Errand::Web,
         Errand::Mail,
@@ -1290,6 +1311,8 @@ mod tests {
         Errand::Other,
         Errand::Goodbye,
         Errand::Typed,
+        Errand::Slow,
+        Errand::Retrying,
     ];
 
     #[test]

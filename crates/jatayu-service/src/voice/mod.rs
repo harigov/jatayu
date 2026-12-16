@@ -28,6 +28,7 @@ pub mod cue;
 pub mod phrases;
 pub mod rehearse;
 pub mod session;
+pub(crate) mod timing;
 
 use crate::agent::{AgentEvent, ConfirmAnswer, Sink};
 use crate::error::CommandResult;

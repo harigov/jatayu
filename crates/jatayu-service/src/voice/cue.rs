@@ -98,13 +98,35 @@ const CHIME_PEAK: f32 = 0.18;
 /// silence at both ends so the whole starts and ends at zero. Like the working
 /// sound it is made once, where allocating is allowed, and only read after.
 pub fn listening_chime(sample_rate: u32) -> Vec<f32> {
+    two_notes(&CHIME_NOTES, sample_rate)
+}
+
+/// The trouble sound's two notes, the listening sound's mirror: D5 and then
+/// G4, a fifth down, which is the interval of something falling
+/// short rather than of a question being opened.
+const TROUBLE_NOTES: [f32; 2] = [587.33, 392.0];
+
+/// The sound that says "something went wrong": played when the assistant's
+/// voice could not say part of a reply and there is no other voice to say it,
+/// so the silence is not left unexplained. At `sample_rate`, mono, in
+/// `-1.0..=1.0`.
+///
+/// Built as [`listening_chime`] is, with the same swell, overtone, level and
+/// quiet ends, but falling instead of rising, and as soft: it is a note
+/// that something is amiss, not an alarm.
+pub fn trouble_tone(sample_rate: u32) -> Vec<f32> {
+    two_notes(&TROUBLE_NOTES, sample_rate)
+}
+
+/// Two soft notes one after the other, as both short sounds are made.
+fn two_notes(notes: &[f32; 2], sample_rate: u32) -> Vec<f32> {
     let rate = sample_rate.max(1) as f32;
     let note = ((CHIME_NOTE_SECONDS * rate) as usize).max(1);
     let gap = (CHIME_GAP_SECONDS * rate) as usize;
     let tail = (CHIME_TAIL_SECONDS * rate) as usize;
     let weight = 1.0 + CHIME_OVERTONE;
-    let mut samples = Vec::with_capacity(CHIME_NOTES.len() * (note + gap) + tail);
-    for (index, hz) in CHIME_NOTES.iter().enumerate() {
+    let mut samples = Vec::with_capacity(notes.len() * (note + gap) + tail);
+    for (index, hz) in notes.iter().enumerate() {
         samples.extend((0..note).map(|i| {
             let phase = i as f32 / note as f32;
             let envelope = 0.5 - 0.5 * (std::f32::consts::TAU * phase).cos();
@@ -114,7 +136,7 @@ pub fn listening_chime(sample_rate: u32) -> Vec<f32> {
                 / weight;
             CHIME_PEAK * envelope * tone
         }));
-        if index + 1 < CHIME_NOTES.len() {
+        if index + 1 < notes.len() {
             samples.resize(samples.len() + gap, 0.0);
         }
     }
@@ -226,6 +248,19 @@ mod tests {
             assert!((seconds - 0.25).abs() < 0.002, "{rate} Hz: {seconds} s");
         }
         assert!(listening_chime(0).len() <= 4, "no rate is next to no sound, not a crash");
+    }
+
+    #[test]
+    fn the_trouble_tone_is_as_long_as_the_chime_and_starts_and_ends_in_silence() {
+        for rate in [8_000, 16_000, 48_000] {
+            let tone = trouble_tone(rate);
+            assert_eq!(tone.len(), listening_chime(rate).len(), "{rate} Hz");
+            assert_eq!(tone[0], 0.0, "{rate} Hz");
+            assert_eq!(*tone.last().unwrap(), 0.0, "{rate} Hz");
+            assert!(tone.iter().all(|s| (-1.0..=1.0).contains(s)), "{rate} Hz");
+            assert!(peak(&tone) > 0.01, "{rate} Hz");
+        }
+        assert!(trouble_tone(0).len() <= 4, "no rate is next to no sound, not a crash");
     }
 
     #[test]

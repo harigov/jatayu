@@ -25,7 +25,11 @@
 //! short "yes" after a long answer waits for the answer. An utterance with
 //! nothing in it is `Transcribed` with `Ok("")`, in its place in that order,
 //! without asking the recogniser. A recogniser that panics is an `Err` for that
-//! utterance and the next one carries on.
+//! utterance and the next one carries on, and so is one reached over a
+//! connection ([`UtteranceTranscriber::may_hang`]) that takes too long: more
+//! than [`HEAR_FLOOR`] and twice the utterance's length, so that one that
+//! hangs does not hold every utterance after it. One on this computer is
+//! waited for: it may be loading, and stopping waiting would not stop it.
 //!
 //! # Times
 //!
@@ -59,6 +63,7 @@ use super::utterance::{HeardWords, UtteranceTranscriber};
 use crate::error::{CommandError, CommandResult, codes};
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::task::{JoinError, JoinHandle};
 
@@ -130,6 +135,11 @@ impl LiveTranscription {
     }
 }
 
+/// What a recogniser reached over a connection is given to answer an
+/// utterance whatever its length, on top of twice the length of the audio: a
+/// network request away, and slow at times without being stuck.
+const HEAR_FLOOR: Duration = Duration::from_secs(30);
+
 /// An utterance waiting its turn to be transcribed.
 struct Job {
     utterance: u64,
@@ -199,7 +209,19 @@ async fn work(
             let transcriber = transcriber.clone();
             let mut job = job;
             let samples = std::mem::take(&mut job.samples);
-            let task = tokio::spawn(async move { transcriber.hear_scored(&samples).await });
+            let deadline = transcriber
+                .may_hang()
+                .then(|| HEAR_FLOOR + Duration::from_millis(2 * pcm::duration_ms(samples.len())));
+            let task = tokio::spawn(async move {
+                let hearing = transcriber.hear_scored(&samples);
+                let Some(deadline) = deadline else { return hearing.await };
+                // A recogniser that never answers would hold every utterance
+                // behind this one.
+                tokio::time::timeout(deadline, hearing).await.unwrap_or_else(|_| {
+                    tracing::warn!(?deadline, "speech recognition took too long");
+                    Err(CommandError::new(codes::NETWORK, "The speech recogniser took too long."))
+                })
+            });
             running = Some(Running { job, task });
         }
         if audio_over && running.is_none() {
@@ -376,6 +398,10 @@ mod tests {
     }
 
     impl UtteranceTranscriber for Fake {
+        fn may_hang(&self) -> bool {
+            true
+        }
+
         fn hear<'a>(&'a self, samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
             Box::pin(async move {
                 self.calls.fetch_add(1, Ordering::SeqCst);
@@ -456,6 +482,31 @@ mod tests {
         let after = take(&mut events, 2).await;
         assert_eq!(after, [r#"T1 500-1500 said "said 1""#, r#"T2 3000-3100 said "said 2""#]);
         assert_eq!(fake.peak.load(Ordering::SeqCst), 1, "never two at once");
+    }
+
+    #[tokio::test]
+    async fn a_recogniser_that_never_answers_fails_that_utterance_and_the_next_carries_on() {
+        let steps = vec![
+            vec![Detected::Started, ended(1, 16_000, 0)],
+            vec![Detected::Started, ended(2, 1_600, 2_000)],
+        ];
+        let (detector, _) = detector(steps);
+        let fake = Fake::new();
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, fake.clone());
+        feed_n(&control, 2);
+        // The detector is on a thread of its own: let it report before the
+        // clock is left to run ahead on its own.
+        assert_eq!(take(&mut events, 4).await, ["S1", "E1 0-1000", "S2", "E2 2000-2100"]);
+
+        tokio::time::pause();
+        let paused_at = tokio::time::Instant::now();
+        let hung = events.recv().await.expect("an event");
+        assert_eq!(show(&hung), "T1 0-1000 failed The speech recogniser took too long.");
+        // Not before the floor and twice its second of audio.
+        assert!(paused_at.elapsed() >= Duration::from_secs(32));
+        let next = events.recv().await.expect("an event");
+        assert_eq!(show(&next), r#"T2 2000-2100 said "said 2""#);
     }
 
     #[tokio::test]

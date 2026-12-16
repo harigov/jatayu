@@ -443,8 +443,9 @@ impl Service {
         self.require_unlocked()?;
         // The voice first: listening starts a recogniser loading, which a
         // voice that is missing would leave running for a session that never
-        // opened.
-        let synthesiser = self.client_synthesiser(1.0, &client).await?;
+        // opened. A voice reached over a connection is kept steady, with one
+        // on this computer to take over when it hangs or fails.
+        let synthesiser = self.conversation_synthesiser(&client).await?;
         // A desk is checked as that desktop's own Settings say; a call, a phone
         // or a browser never is; this computer's own is checked by this
         // process's Settings.

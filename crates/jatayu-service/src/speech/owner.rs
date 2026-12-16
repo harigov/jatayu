@@ -489,6 +489,10 @@ mod checked {
         fn warm(&self) {
             self.inner.warm();
         }
+
+        fn may_hang(&self) -> bool {
+            self.inner.may_hang()
+        }
     }
 }
 

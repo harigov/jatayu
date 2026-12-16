@@ -33,9 +33,11 @@ mod kokoro;
 pub(crate) mod local;
 mod pace;
 mod remote;
+mod steady;
 
 pub use gemini::GeminiSynthesiser;
 pub use remote::OpenAiSynthesiser;
+pub use steady::{MakeBackup, Steady};
 
 use super::script::{self, Book, LINE_END};
 use super::transcribe::BoxFuture;
@@ -74,6 +76,13 @@ pub trait Synthesiser: Send + Sync {
     /// answers `None`, and one that wraps another answers for it.
     fn rate(&self) -> Option<f64> {
         None
+    }
+
+    /// Whether what it makes now is made by another voice than the one
+    /// chosen, standing in while that one is failing ([`Steady`]): not to be
+    /// kept as the chosen voice's. One that wraps another answers for it.
+    fn standing_in(&self) -> bool {
+        false
     }
 }
 

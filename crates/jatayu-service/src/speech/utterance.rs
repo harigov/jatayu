@@ -80,6 +80,13 @@ pub trait UtteranceTranscriber: Send + Sync {
     /// this computer starts loading, which takes seconds. Must be called on a
     /// Tokio runtime.
     fn warm(&self) {}
+
+    /// Whether it is reached over a connection, and so may never answer:
+    /// worth giving up on after a while. One on this computer is not, and
+    /// waits for its model to load. One that wraps another answers for it.
+    fn may_hang(&self) -> bool {
+        false
+    }
 }
 
 /// The configured speech model, as a [`UtteranceTranscriber`] told to expect
@@ -307,6 +314,11 @@ impl UtteranceTranscriber for WholeUtterances {
 
     fn warm(&self) {
         gather_early(&self.words);
+    }
+
+    /// A service's, or a device's own reached through the connection to it.
+    fn may_hang(&self) -> bool {
+        true
     }
 }
 
