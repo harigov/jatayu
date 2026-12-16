@@ -1637,6 +1637,19 @@ fn mail_refusal(
         .map(|refusal| refusal.message(&account, MailAiFeature::Categorize))
 }
 
+/// Which stories the ranker will actually answer, as the models and mail's
+/// gate are now: `None` when no model can be had to rank at all, otherwise a
+/// test that is false for a newsletter the chosen model may not read. A list
+/// sorted For me counts as waiting only what passes, so that its count of
+/// stories being ordered can reach nought.
+pub(super) fn answerable(vault: &Vault) -> Option<impl Fn(&Story) -> bool + '_> {
+    let judge = pick_judge(vault).ok()?;
+    Some(move |story: &Story| match story.mail_message {
+        Some(message) => mail_refusal(vault, &judge, message).is_none(),
+        None => true,
+    })
+}
+
 /// What [`status`] says when newsletters were left unranked: how many, and
 /// why the first was.
 fn held_back_sentence(count: usize, why: &str) -> String {

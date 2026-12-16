@@ -860,6 +860,8 @@ assert.equal(clampPoints(150.4), 150)
   assert.equal(inProgressKind(file('watch')), 'video')
   assert.equal(inProgressKind(file('read')), 'document')
   assert.equal(inProgressKind(entry({ what: { type: 'item', id: 'i' } })), 'book')
+  // A series on an episodes shelf is watched, though only the Library opens it.
+  assert.equal(inProgressKind(entry({ mode: 'watch', what: { type: 'item', id: 'i' } })), 'video')
 
   // How far.
   const heard = inProgressLine(

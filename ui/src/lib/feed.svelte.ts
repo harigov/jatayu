@@ -2111,9 +2111,7 @@ class FeedState {
           this.#noInterest()
           await inProgress.load()
           if (!isCurrent()) return
-          const asked = this.#queryFor(null, 1)
-          this.#land(asked ? inProgress.storiesIn(asked.sources ?? null) : [], null)
-          this.#knowEpisodes(this.stories)
+          this.#landProgress()
           return
         }
         if (this.sort === 'forme') {
@@ -2175,6 +2173,37 @@ class FeedState {
     this.next = next
     this.#detached = detached
     this.#listedAt = Date.now()
+  }
+
+  /**
+   * Under the In progress chip, show `inProgress.items` as the list. Rows are
+   * not asked of the server: the record already carries the stories. `#land`
+   * keeps the open story, so a selection survives, and the rows are keyed so
+   * the scroll does.
+   */
+  #landProgress(): void {
+    const asked = this.#queryFor(null, 1)
+    this.#land(asked ? inProgress.storiesIn(asked.sources ?? null) : [], null)
+    this.#knowEpisodes(this.stories)
+  }
+
+  /**
+   * The In progress list changed (something was finished or started, here or
+   * elsewhere): bring the chip's rows in step with it. Nothing outside that
+   * chip, and nothing before the first read, which a load will land itself.
+   */
+  refreshProgressRows(): void {
+    if (this.filter !== 'progress' || !inProgress.loaded) return
+    const scope = this.scope
+    if (
+      scope.kind === 'upnext' ||
+      scope.kind === 'recommended' ||
+      scope.kind === 'history' ||
+      scope.kind === 'inprogress'
+    ) {
+      return
+    }
+    this.#landProgress()
   }
 
   /**

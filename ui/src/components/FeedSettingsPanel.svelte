@@ -284,6 +284,19 @@
     // "Allow again", which saves at once; so it goes back as it is stored
     // now, not as it was when the page opened.
     await upnext.loadSettings()
+    // A criterion accepted elsewhere while this draft was open -- "Add" on a
+    // suggestion in Recommended saves it and drops the suggestion at once --
+    // is in the stored settings and not in the draft. Saving the draft as it
+    // is would delete it, and the suggestion is gone too, so it would never
+    // come back. Kept: what is stored now that the draft never saw. What the
+    // draft saw and removed stays removed.
+    const seen = new Set<string>(
+      (JSON.parse(kept) as FeedSettings).ranking.criteria.map((c) => c.id),
+    )
+    const have = new Set(plain.ranking.criteria.map((c) => c.id))
+    const arrived = (upnext.settings?.ranking.criteria ?? []).filter(
+      (c) => !seen.has(c.id) && !have.has(c.id),
+    )
     // A question with no words in it asks nothing: left out rather than
     // saved blank, and its row goes with it.
     const next: FeedSettings = {
@@ -291,7 +304,7 @@
       notNewsletters: upnext.settings?.notNewsletters ?? plain.notNewsletters,
       ranking: {
         ...plain.ranking,
-        criteria: plain.ranking.criteria
+        criteria: [...plain.ranking.criteria, ...arrived]
           .map((c) => ({ ...c, text: c.text.trim() }))
           .filter((c) => c.text !== ''),
       },

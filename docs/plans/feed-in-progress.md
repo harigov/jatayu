@@ -37,11 +37,16 @@
   finished on the last page): of the library item when the file is one
   item's, of the file otherwise. Only for files of the folder's own (origin
   Files, Found or Feed): a clinical document, a mail attachment or a journal's
-  picture must not appear in the Feed's record, which a connection with only
-  the Feed can read. So documents now show in History too.
+  picture must not appear in the Feed's record. So documents now show in
+  History too. A record of a file or a library item is only ever shown to a
+  caller that may see the file (Files scope and its origin) or the Library:
+  `in_progress`, `list_consumed` and `get_consumption` all apply the same rule,
+  so a connection with only the Feed never learns a document's name.
 - A library item marked as being read/watched/played now (`Active`) with no
   record of its own is listed from its shelf, with its own progress
-  ("page 120 of 300", "episode 4").
+  ("page 120 of 300", "episode 4"). One whose record says finished (Mark
+  finished on the In progress page) is not, even while its shelf still says
+  Active.
 - **For me** is a sort on every list (Newest · For me · Points on Hacker
   News), and the order of Recommended and of what tops up Up Next. One score
   from -1 to 1 blends:
@@ -59,7 +64,9 @@
 - A list sorted For me is one page of up to 200, best first, read from the
   newest 500 that match. Stories there with no current rank are asked of the
   ranker ahead of its own window (`rank::want`), so an old episode of a show
-  gets answered when somebody sorts that show For me.
+  gets answered when somebody sorts that show For me. "Ordering N more…"
+  counts only what the ranker will answer: nothing with no model to ask, and
+  no newsletter mail's gate holds back.
 - **Suggested phrases.** Once a week, and when somebody presses Suggest, the
   Small model reads the titles of what was finished or mostly read lately and
   of what was dropped, and proposes up to six descriptions of the kind a
@@ -67,7 +74,8 @@
   drawn from. They wait in Settings → Feed and in Recommended's note: Add
   makes one a criterion, Not for me means never again. Newsletters are left
   out of what the model reads unless mail's own gate lets them go, as ranking
-  does.
+  does, and a document in Files never goes at all: its name is the person's
+  own. Books and other library items do.
 
 ## The contract
 

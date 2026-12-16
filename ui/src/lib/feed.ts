@@ -1297,7 +1297,9 @@ export function inProgressKind(entry: InProgress): InProgressKind {
   if (what.type === 'file') {
     return entry.mode === 'listen' ? 'recording' : entry.mode === 'watch' ? 'video' : 'document'
   }
-  return 'book'
+  // A shelf item is a book unless its shelf is for watching: a series on an
+  // episodes shelf is something seen, though only the Library can open it.
+  return entry.mode === 'watch' ? 'video' : 'book'
 }
 
 /** A whole number from 0 to 100 as a percentage of a fraction. */

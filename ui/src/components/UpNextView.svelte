@@ -76,8 +76,9 @@
 
   /** The round button of a continue row: play for what is heard or watched, open for what is read. */
   function continueIconFor(entry: InProgress): IconName {
-    if (entry.mode === 'read') return entry.what.type === 'item' ? 'book' : 'newspaper'
-    return 'play'
+    // A shelf item only opens in the Library, so it is not offered as play.
+    if (entry.what.type === 'item') return 'book'
+    return entry.mode === 'read' ? 'newspaper' : 'play'
   }
 
   const items = $derived(upnext.items)
@@ -570,7 +571,11 @@
           aria-label="Resume “{entry.title.trim() || 'Untitled'}”"
           onclick={() => void inProgress.resume(entry)}
         >
-          <Icon name={continueIconFor(entry)} size={14} filled={entry.mode !== 'read'} />
+          <Icon
+            name={continueIconFor(entry)}
+            size={14}
+            filled={continueIconFor(entry) === 'play'}
+          />
         </button>
       </div>
     {/each}

@@ -386,15 +386,21 @@ fn read_for_me(
         b.1.score.total_cmp(&a.1.score).then_with(|| b.0.published_at.cmp(&a.0.published_at))
     });
     scored.truncate(limit);
+    // Only what the ranker will answer is waited for: with no model to ask,
+    // or for a newsletter mail's gate holds back, it never will, and the
+    // count would never reach nought.
+    let answerable = if asks { rank::answerable(vault) } else { None };
+    // The gate last: for a newsletter it reads the message and its account.
     let unanswered = |story: &Story, interest: &StoryInterest| {
-        asks && !interest.ranked
+        !interest.ranked
             && !story.expired
             && !consumptions.get(&ContentRef::Story(story.id)).is_some_and(|c| c.finished)
+            && answerable.as_ref().is_some_and(|answers| answers(story))
     };
-    let waiting = scored.iter().filter(|(s, i)| unanswered(s, i)).count() as u32;
-    let wanted: Vec<StoryId> =
+    let unanswered: Vec<StoryId> =
         scored.iter().filter(|(s, i)| unanswered(s, i)).map(|(s, _)| s.id).collect();
-    let wanted = wanted.into_iter().take(MAX_WANTED).collect();
+    let waiting = unanswered.len() as u32;
+    let wanted = unanswered.into_iter().take(MAX_WANTED).collect();
     let (stories, interest) = scored.into_iter().unzip();
     Ok(Scored { stories, interest, waiting, wanted })
 }
@@ -584,5 +590,34 @@ mod tests {
         let lifted = blend(None, 0.2, 0.0, Standing::InProgress);
         assert!((lifted - base - 0.1).abs() < 1e-6);
         assert_eq!(blend(Some(1.0), 1.0, 1.0, Standing::InProgress), 1.0, "clamped");
+    }
+
+    #[test]
+    fn nothing_is_waited_for_when_no_model_can_answer() {
+        use jatayu_core::news::{Criterion, FeedSettings, NewsSource, Ranking, SourceKind};
+        let dir = tempfile::tempdir().unwrap();
+        let config = jatayu_core::VaultConfig { password: None, ..Default::default() };
+        let vault = jatayu_vault::create(dir.path(), config).unwrap();
+        let settings = FeedSettings {
+            ranking: Ranking {
+                criteria: vec![Criterion { id: "c1".into(), text: "about rust".into(), weight: 1 }],
+                ..Ranking::default()
+            },
+            ..FeedSettings::default()
+        };
+        vault.save_feed_settings(&settings).unwrap();
+        let source =
+            NewsSource::new(SourceKind::Web { url: "https://example.com/a.xml".into() }, "A");
+        vault.save_news_source(&source).unwrap();
+        let key = vault.news_key(&format!("{}/one", source.id)).unwrap();
+        let story = Story::new(source.id, key, "One", now());
+        vault.insert_stories(&[(story, None)]).unwrap();
+
+        assert!(Setup::read(&vault).unwrap().asks(), "criteria are written");
+        let query = StoryQuery { limit: StoryQuery::MAX_LIMIT, ..StoryQuery::default() };
+        let scored = read_for_me(&vault, &query, now(), 10).unwrap();
+        assert_eq!(scored.stories.len(), 1);
+        assert_eq!(scored.waiting, 0, "no model is set up to answer it");
+        assert!(scored.wanted.is_empty());
     }
 }

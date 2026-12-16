@@ -128,8 +128,10 @@ class InProgressStore {
       const story = entry.story
       // An episode plays from where the record says; an article is opened in
       // its source, and the reader restores how far down it was.
-      if (story?.media && entry.mode !== 'read') playEpisode(story)
-      else if (!(await feed.openInSource(what.id))) this.#gone(entry)
+      // An episode that is not downloaded cannot start from here, so it opens
+      // in its source, where the download button is.
+      if (story?.media && entry.mode !== 'read' && playEpisode(story)) return
+      if (!(await feed.openInSource(what.id))) this.#gone(entry)
       return
     }
     if (what.type === 'item') {
@@ -161,9 +163,15 @@ class InProgressStore {
         // Only on its shelf: the shelf is where it is done.
         await library.setStatus(entry.what.id, 'done')
       } else {
-        // `report` says what went wrong itself and answers `null`.
+        // `report` keeps quiet about a refusal (a player sends one every
+        // few seconds) and answers `null`; for somebody's own click that
+        // would be a row that vanishes and comes back unexplained, so say it.
         const stored = await upnext.report({ what: entry.what, mode: entry.mode, finished: true })
-        if (!stored) this.items = before
+        if (!stored) {
+          this.items = before
+          notify.error(`Could not mark “${entry.title.trim() || 'it'}” as finished.`)
+          return
+        }
       }
     } catch (e) {
       this.items = before

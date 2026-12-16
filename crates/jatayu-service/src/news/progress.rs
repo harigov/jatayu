@@ -81,7 +81,6 @@ pub async fn in_progress(
 ) -> CommandResult<Vec<InProgress>> {
     let vault = svc.require()?;
     let now = svc.now();
-    let files = ctx.holds(Scope::Files);
     let library = ctx.holds(Scope::Library);
     let ctx = ctx.clone();
     let limit = match limit {
@@ -89,7 +88,7 @@ pub async fn in_progress(
         n => n.min(MAX_LIMIT),
     } as usize;
     blocking(move || {
-        let mut list = gather(&vault, &ctx, files, library, now)?;
+        let mut list = gather(&vault, &ctx, library, now)?;
         list.sort_by_key(|a| std::cmp::Reverse(a.last_at));
         list.truncate(limit);
         Ok(list)
@@ -101,7 +100,6 @@ pub async fn in_progress(
 fn gather(
     vault: &Vault,
     ctx: &Ctx,
-    files: bool,
     library: bool,
     now: Timestamp,
 ) -> CommandResult<Vec<InProgress>> {
@@ -144,14 +142,10 @@ fn gather(
                 Some(story) => entry.story = Some(story),
                 None => continue,
             },
-            ContentRef::File(id) => {
+            ContentRef::File(_) => {
                 // A file somebody may not see is not theirs to be told of, nor
                 // is one that is gone.
-                let seen = files
-                    && vault
-                        .file(id)
-                        .is_ok_and(|file| crate::domains::files::sees_origin(ctx, file.origin));
-                if !seen {
+                if !may_see(ctx, vault, &c.what) {
                     continue;
                 }
             }
@@ -179,12 +173,41 @@ fn gather(
             if listed.contains(&item.id) {
                 continue;
             }
+            // Marked finished in the Feed while the shelf still says it is
+            // being got through: the record is the later word, and the scan
+            // above, which keeps only the unfinished, never saw it.
+            let finished = vault
+                .consumption(&ContentRef::Item(item.id))
+                .ok()
+                .flatten()
+                .is_some_and(|c| c.finished);
+            if finished {
+                continue;
+            }
             let source = shelves.get(&item.kind_id).cloned().unwrap_or_default();
             let unit = vault.kind(item.kind_id).map(|k| k.progress_unit).unwrap_or_default();
             list.push(from_item(item, source, &unit));
         }
     }
     Ok(list)
+}
+
+/// Whether `ctx` may be told of the record of `what`: a story always, as the
+/// Feed's own; a file only by a connection that holds Files and may see the
+/// file's origin (a file that is gone is nobody's); a library item only by
+/// one that holds the Library. The Feed's record names what was read, so it
+/// is no way round the scope of where the thing lives.
+pub(crate) fn may_see(ctx: &Ctx, vault: &Vault, what: &ContentRef) -> bool {
+    match what {
+        ContentRef::Story(_) => true,
+        ContentRef::File(id) => {
+            ctx.holds(Scope::Files)
+                && vault
+                    .file(*id)
+                    .is_ok_and(|file| crate::domains::files::sees_origin(ctx, file.origin))
+        }
+        ContentRef::Item(_) => ctx.holds(Scope::Library),
+    }
 }
 
 /// An entry from the Feed's own record.
@@ -386,5 +409,48 @@ mod tests {
         // Not shown to a connection that cannot read the Library.
         let news = in_progress(&svc, &holding(vec![Scope::News]), 0).await.unwrap();
         assert!(news.is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_active_item_marked_finished_stays_off_the_list() {
+        let (svc, vault, _dir) = world();
+        vault.seed_library().unwrap();
+        let kind = vault.kinds().unwrap().remove(0);
+        let mut book = Item::new(kind.id, "Done in the Feed");
+        book.status = ItemStatus::Active;
+        let mut stale = Item::new(kind.id, "Stale record");
+        stale.status = ItemStatus::Active;
+        vault.save_item(&book).unwrap();
+        vault.save_item(&stale).unwrap();
+        let mut finished = Consumption::new(ContentRef::Item(book.id), "Done", ConsumeMode::Read);
+        finished.finished = true;
+        vault.save_consumption(&finished).unwrap();
+        let mut old = Consumption::new(ContentRef::Item(stale.id), "Stale", ConsumeMode::Read);
+        old.last_at = Timestamp::now() - SignedDuration::from_hours(24 * 400);
+        vault.save_consumption(&old).unwrap();
+
+        let list = in_progress(&svc, &Ctx::local(), 0).await.unwrap();
+        assert_eq!(ids(&list), vec![ContentRef::Item(stale.id)], "the shelf still says it is read");
+    }
+
+    #[test]
+    fn a_record_is_seen_only_by_a_connection_that_may_see_what_it_is_of() {
+        let (_svc, vault, _dir) = world();
+        let folder = tempfile::tempdir().unwrap();
+        vault.set_up_files_folder(Some(folder.path())).unwrap();
+        let file = vault
+            .import_bytes(b"words", "divorce.txt", &ImportOptions::new(FileOrigin::Files))
+            .unwrap();
+        let story = ContentRef::Story(StoryId::new());
+        let (file, item) = (ContentRef::File(file.id), ContentRef::Item(ItemId::new()));
+        let news = holding(vec![Scope::News]);
+        assert!(may_see(&news, &vault, &story));
+        assert!(!may_see(&news, &vault, &file));
+        assert!(!may_see(&news, &vault, &item));
+        assert!(may_see(&holding(vec![Scope::News, Scope::Files]), &vault, &file));
+        assert!(may_see(&holding(vec![Scope::News, Scope::Library]), &vault, &item));
+        assert!(may_see(&Ctx::local(), &vault, &file));
+        let gone = ContentRef::File(FileId::new());
+        assert!(!may_see(&Ctx::local(), &vault, &gone));
     }
 }

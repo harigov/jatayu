@@ -74,6 +74,8 @@
 
   /** The round button's mark: play for what is heard or watched, a page for what is read. */
   function resumeIcon(entry: InProgress): IconName {
+    // A shelf item only opens in the Library, so it is not offered as play.
+    if (entry.what.type === 'item') return 'book'
     if (entry.mode !== 'read') return 'play'
     return inProgressKind(entry) === 'book' ? 'book' : 'newspaper'
   }
@@ -191,7 +193,7 @@
                 aria-label="Resume “{titleOf(entry)}”"
                 onclick={() => resume(entry)}
               >
-                <Icon name={resumeIcon(entry)} size={14} filled={entry.mode !== 'read'} />
+                <Icon name={resumeIcon(entry)} size={14} filled={resumeIcon(entry) === 'play'} />
               </button>
             </div>
           </li>

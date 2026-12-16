@@ -26,11 +26,11 @@ import type { ContentRef, FileId, Story } from './types'
  * the queue plays after it, which is what somebody who picks an episode out
  * of their queue means.
  */
-export function playEpisode(story: Story): void {
+export function playEpisode(story: Story): boolean {
   const ref: ContentRef = { type: 'story', id: story.id }
   if (player.isCurrent(ref)) {
     player.toggle()
-    return
+    return true
   }
   const source = feed.sourceOf(story)?.source
   const progress = upnext.progressOf(ref)
@@ -46,7 +46,9 @@ export function playEpisode(story: Story): void {
     source?.icon ? mediaUrl(source.icon) : null,
     started,
   )
-  if (request) void player.play({ ...request, fromQueue: upnext.isQueued(ref) })
+  if (!request) return false
+  void player.play({ ...request, fromQueue: upnext.isQueued(ref) })
+  return true
 }
 
 /**

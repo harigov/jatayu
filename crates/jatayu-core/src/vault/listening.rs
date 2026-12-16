@@ -125,12 +125,7 @@ impl Vault {
                         "a ranking can have at most {MAX_CRITERIA} criteria"
                     )));
                 }
-                let taken = settings.ranking.criteria.iter().any(|c| c.id == suggestion.id);
-                let id = if taken {
-                    format!("{}-{}", suggestion.id, settings.ranking.criteria.len())
-                } else {
-                    suggestion.id
-                };
+                let id = free_criterion_id(&settings.ranking.criteria, suggestion.id);
                 settings.ranking.criteria.push(Criterion {
                     id,
                     text: suggestion.text,
@@ -388,6 +383,25 @@ fn place_at(others: &[&QueueEntry], place: QueuePlace) -> i64 {
     }
 }
 
+/// `wanted` as a criterion's id when no criterion has it, and otherwise
+/// `wanted` with a number after it that none has. Another criterion's id is
+/// never reused, or the save is refused for it on every try; the count of
+/// criteria is only where the search for a free number starts.
+fn free_criterion_id(criteria: &[Criterion], wanted: String) -> String {
+    let taken = |id: &str| criteria.iter().any(|c| c.id == id);
+    if !taken(&wanted) {
+        return wanted;
+    }
+    let mut n = criteria.len();
+    loop {
+        let candidate = format!("{wanted}-{n}");
+        if !taken(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
 /// Whether `text` is already one of the criteria, case aside.
 fn is_criterion(settings: &FeedSettings, text: &str) -> bool {
     let text = text.trim().to_lowercase();
@@ -480,6 +494,18 @@ mod tests {
         assert_eq!(place_at(&others, QueuePlace::Before(a.id)), -1024);
         assert_eq!(place_at(&others, QueuePlace::Before(QueueEntryId::new())), 3072);
         assert_eq!(place_at(&[], QueuePlace::Next), 0);
+    }
+
+    #[test]
+    fn an_accepted_suggestion_never_takes_the_id_of_another_criterion() {
+        let c = |id: &str| Criterion { id: id.into(), text: format!("about {id}"), weight: 1 };
+        assert_eq!(free_criterion_id(&[c("a")], "b".into()), "b");
+        // The id and the first numbered one are both taken.
+        let criteria = [c("s"), c("s-1")];
+        assert_eq!(free_criterion_id(&criteria, "s".into()), "s-2");
+        let criteria = [c("s"), c("s-2")];
+        let free = free_criterion_id(&criteria, "s".into());
+        assert!(criteria.iter().all(|c| c.id != free), "{free}");
     }
 
     #[test]

@@ -23,6 +23,7 @@
   // started and not finished, most recently touched first, so there is no sort
   // to choose -- every row, article or episode, says how far along it is.
 
+  import { untrack } from 'svelte'
   import { app } from '../lib/state.svelte'
   import { feed, FEED_FILTERS } from '../lib/feed.svelte'
   import {
@@ -141,6 +142,12 @@
     void inProgress.load()
     inProgress.watch(true)
     return () => inProgress.watch(false)
+  })
+  // The record moved on (a story finished on screen, another begun): the rows
+  // follow it without a trip to the server.
+  $effect(() => {
+    void inProgress.items
+    untrack(() => feed.refreshProgressRows())
   })
   /** The entry for each story in progress, by story id: one lookup per row. */
   const progressById = $derived.by(() => {
@@ -854,8 +861,15 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-top: 2px;
+    min-width: 0;
   }
   .reasons .tag {
+    /* The shared chip is inline-flex, whose text is an anonymous item that an
+       ellipsis cannot reach; as a block it can. */
+    display: block;
+    height: auto;
+    line-height: 20px;
+    min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
