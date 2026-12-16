@@ -25,6 +25,7 @@ import type {
   FeedKind,
   FeedSettings,
   HnList,
+  InProgress,
   MailCategory,
   NewsSource,
   NewsCategorySuggestion,
@@ -1256,4 +1257,42 @@ const MAIL_TYPE: ArticleType = {
   letterEm: 0.533,
   padX: () => 16,
   padY: 32,
+}
+
+// ── In progress and For me ──────────────────────────────────────────────
+//
+// See docs/plans/feed-in-progress.md. Stubs of the contract: filled in by
+// the data layer.
+
+/** What a thing partway through is, for its icon and its words. */
+export type InProgressKind = 'episode' | 'video' | 'article' | 'recording' | 'document' | 'book'
+
+/** The icon each kind is drawn with. */
+export const IN_PROGRESS_ICONS: Record<InProgressKind, IconName> = {
+  episode: 'podcast',
+  video: 'film',
+  article: 'newspaper',
+  recording: 'music',
+  document: 'file',
+  book: 'book',
+}
+
+/** What `entry` is. */
+export function inProgressKind(entry: InProgress): InProgressKind {
+  void entry
+  return 'article'
+}
+
+/**
+ * How far along `entry` is: the bar's fraction from 0 to 1, and its words --
+ * "32 min left", "Page 47 of 300", "40% read", "Episode 4".
+ */
+export function inProgressLine(entry: InProgress): { fraction: number; label: string } {
+  return { fraction: entry.progress, label: '' }
+}
+
+/** What the lean menu item says for a source: "More from this show", "Less from this feed". */
+export function leanLabel(lean: -1 | 1, podcast: boolean): string {
+  const what = podcast ? 'this show' : 'this feed'
+  return lean > 0 ? `More from ${what}` : `Less from ${what}`
 }
