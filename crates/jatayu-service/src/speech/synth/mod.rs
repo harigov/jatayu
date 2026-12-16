@@ -77,6 +77,13 @@ pub trait Synthesiser: Send + Sync {
     fn rate(&self) -> Option<f64> {
         None
     }
+
+    /// Whether what it makes now is made by another voice than the one
+    /// chosen, standing in while that one is failing ([`Steady`]): not to be
+    /// kept as the chosen voice's. One that wraps another answers for it.
+    fn standing_in(&self) -> bool {
+        false
+    }
 }
 
 /// The fewest characters a clip must have to be timed: a phrase of a few

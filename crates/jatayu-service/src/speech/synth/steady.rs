@@ -20,6 +20,10 @@
 //! - With no voice on this computer to fall back on, a failure that came back
 //!   at once -- a dropped connection rather than a hang -- is tried once
 //!   more, as the next request is likely to get through; a hang is not.
+//! - A failure that is about the text rather than the voice -- refused as it
+//!   is, or answered with no speech in it -- is handed back as it came, and
+//!   changes nothing: the narrator tries a clip's sentences one by one, and
+//!   the voice is as good as ever for the next.
 
 use super::{Speech, Synthesiser};
 use crate::error::{CommandError, CommandResult, codes};
@@ -44,6 +48,18 @@ const FAILING_FOR: Duration = Duration::from_secs(60);
 /// A failure that came back in less than this was a dropped connection, not
 /// a hang.
 const QUICK_FAILURE: Duration = Duration::from_secs(2);
+
+/// Whether `error` is about the text asked for rather than the voice: the
+/// same voice may well say the next.
+fn about_the_text(error: &CommandError) -> bool {
+    matches!(error.code.as_str(), codes::INVALID | codes::UNREADABLE | codes::TOO_LARGE)
+}
+
+/// Whether `error` is one that asking again at once may get past: the
+/// connection dropped.
+fn dropped(error: &CommandError) -> bool {
+    matches!(error.code.as_str(), codes::NETWORK | codes::UNREACHABLE)
+}
 
 /// Makes the voice used when the chosen one fails: built only when first
 /// needed, since most conversations never need it.
@@ -129,6 +145,7 @@ impl Synthesiser for Steady {
             let asked = Instant::now();
             let error = match self.ask(text).await {
                 Ok(spoken) => return Ok(spoken),
+                Err(error) if about_the_text(&error) => return Err(error),
                 Err(error) => error,
             };
             self.set_failing(Some(Instant::now()));
@@ -144,7 +161,7 @@ impl Synthesiser for Steady {
             if let Some(backup) = backup {
                 return backup.synthesise(text).await;
             }
-            if !was_failing && asked.elapsed() < QUICK_FAILURE {
+            if !was_failing && dropped(&error) && asked.elapsed() < QUICK_FAILURE {
                 return self.ask(text).await;
             }
             Err(error)
@@ -159,6 +176,10 @@ impl Synthesiser for Steady {
         }
         self.voice.rate()
     }
+
+    fn standing_in(&self) -> bool {
+        self.failing() && self.backup.get().is_some()
+    }
 }
 
 #[cfg(test)]
@@ -171,6 +192,7 @@ mod tests {
         Say,
         Fail,
         Hang,
+        Refuse,
     }
 
     /// A voice that does what it is scripted to, call by call, and says
@@ -207,6 +229,7 @@ mod tests {
                     Step::Say => Ok(Speech { samples: vec![1; 10], sample_rate: self.sample_rate }),
                     Step::Fail => Err(CommandError::new(codes::NETWORK, "dropped")),
                     Step::Hang => std::future::pending().await,
+                    Step::Refuse => Err(CommandError::new(codes::INVALID, "not that text")),
                 }
             })
         }
@@ -329,10 +352,27 @@ mod tests {
         let steady = Steady::new(primary.clone(), Some(maker(builds, 0, backup)));
 
         assert_eq!(steady.rate(), Some(50.0));
+        assert!(!steady.standing_in());
         assert_eq!(said(&steady).await.unwrap(), BACKUP);
         assert_eq!(steady.rate(), Some(400.0));
+        assert!(steady.standing_in());
 
         tokio::time::advance(Duration::from_secs(61)).await;
         assert_eq!(steady.rate(), Some(50.0));
+        assert!(!steady.standing_in());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_text_the_voice_refuses_is_handed_back_and_changes_nothing() {
+        let primary = Fake::new(PRIMARY, None, vec![Step::Refuse]);
+        let backup = Fake::new(BACKUP, None, vec![]);
+        let builds = Arc::new(AtomicUsize::new(0));
+        let steady = Steady::new(primary.clone(), Some(maker(builds.clone(), 0, backup)));
+
+        assert_eq!(said(&steady).await.unwrap_err().code, codes::INVALID);
+        assert_eq!(primary.calls(), 1, "not asked again");
+        assert_eq!(builds.load(Ordering::SeqCst), 0);
+        assert!(!steady.standing_in());
+        assert_eq!(said(&steady).await.unwrap(), PRIMARY);
     }
 }

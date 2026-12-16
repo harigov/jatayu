@@ -25,9 +25,11 @@
 //! short "yes" after a long answer waits for the answer. An utterance with
 //! nothing in it is `Transcribed` with `Ok("")`, in its place in that order,
 //! without asking the recogniser. A recogniser that panics is an `Err` for that
-//! utterance and the next one carries on, and so is one that takes too long:
-//! more than [`HEAR_FLOOR`] and twice the utterance's length, so that one that
-//! hangs does not hold every utterance after it.
+//! utterance and the next one carries on, and so is one reached over a
+//! connection ([`UtteranceTranscriber::may_hang`]) that takes too long: more
+//! than [`HEAR_FLOOR`] and twice the utterance's length, so that one that
+//! hangs does not hold every utterance after it. One on this computer is
+//! waited for: it may be loading, and stopping waiting would not stop it.
 //!
 //! # Times
 //!
@@ -133,10 +135,9 @@ impl LiveTranscription {
     }
 }
 
-/// What a recogniser is given to answer an utterance whatever its length, on
-/// top of twice the length of the audio. Generous because a recogniser on this
-/// computer may still be loading when the first utterance comes, and that one
-/// waits for it, and a cloud one is a network request away.
+/// What a recogniser reached over a connection is given to answer an
+/// utterance whatever its length, on top of twice the length of the audio: a
+/// network request away, and slow at times without being stuck.
 const HEAR_FLOOR: Duration = Duration::from_secs(30);
 
 /// An utterance waiting its turn to be transcribed.
@@ -208,19 +209,18 @@ async fn work(
             let transcriber = transcriber.clone();
             let mut job = job;
             let samples = std::mem::take(&mut job.samples);
-            let deadline = HEAR_FLOOR + Duration::from_millis(2 * pcm::duration_ms(samples.len()));
+            let deadline = transcriber
+                .may_hang()
+                .then(|| HEAR_FLOOR + Duration::from_millis(2 * pcm::duration_ms(samples.len())));
             let task = tokio::spawn(async move {
+                let hearing = transcriber.hear_scored(&samples);
+                let Some(deadline) = deadline else { return hearing.await };
                 // A recogniser that never answers would hold every utterance
                 // behind this one.
-                tokio::time::timeout(deadline, transcriber.hear_scored(&samples))
-                    .await
-                    .unwrap_or_else(|_| {
-                        tracing::warn!(?deadline, "speech recognition took too long");
-                        Err(CommandError::new(
-                            codes::NETWORK,
-                            "The speech recogniser took too long.",
-                        ))
-                    })
+                tokio::time::timeout(deadline, hearing).await.unwrap_or_else(|_| {
+                    tracing::warn!(?deadline, "speech recognition took too long");
+                    Err(CommandError::new(codes::NETWORK, "The speech recogniser took too long."))
+                })
             });
             running = Some(Running { job, task });
         }
@@ -398,6 +398,10 @@ mod tests {
     }
 
     impl UtteranceTranscriber for Fake {
+        fn may_hang(&self) -> bool {
+            true
+        }
+
         fn hear<'a>(&'a self, samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
             Box::pin(async move {
                 self.calls.fetch_add(1, Ordering::SeqCst);

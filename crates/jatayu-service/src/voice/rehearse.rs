@@ -10,6 +10,10 @@
 //!
 //! Asked for while its rehearsal is still under way, a phrase waits for that
 //! one making of it rather than starting another.
+//!
+//! Nothing is rehearsed, or kept, while another voice stands in for the one
+//! chosen ([`Synthesiser::standing_in`]): kept, "Let me check" would go on in
+//! that voice in front of every answer in the chosen one once it is back.
 
 use crate::error::CommandResult;
 use crate::speech::synth::{Speech, Synthesiser};
@@ -40,17 +44,32 @@ impl Rehearsed {
             let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
             made.entry(text.clone()).or_default().clone()
         };
-        if cell.initialized() {
+        if cell.initialized() || self.voice.standing_in() {
             return;
         }
         let this = self.clone();
         tokio::spawn(async move {
             let _ = cell.get_or_try_init(|| this.voice.synthesise(&text)).await;
+            this.keep_if_chosen(&text, &cell);
         });
     }
 
     fn rehearsed(&self, text: &str) -> Option<Arc<OnceCell<Speech>>> {
         self.made.lock().unwrap_or_else(|e| e.into_inner()).get(text).cloned()
+    }
+
+    /// Forget `text`'s making, `cell`, if the voice standing in made it: the
+    /// phrase is made again the next time it is said, and kept then.
+    fn keep_if_chosen(&self, text: &str, cell: &Arc<OnceCell<Speech>>) {
+        if !self.voice.standing_in() {
+            return;
+        }
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(kept) = made.get_mut(text)
+            && Arc::ptr_eq(kept, cell)
+        {
+            *kept = Arc::default();
+        }
     }
 }
 
@@ -58,7 +77,9 @@ impl Synthesiser for Rehearsed {
     fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
         match self.rehearsed(text) {
             Some(cell) => Box::pin(async move {
-                cell.get_or_try_init(|| self.voice.synthesise(text)).await.cloned()
+                let spoken = cell.get_or_try_init(|| self.voice.synthesise(text)).await.cloned();
+                self.keep_if_chosen(text, &cell);
+                spoken
             }),
             None => self.voice.synthesise(text),
         }
@@ -68,6 +89,10 @@ impl Synthesiser for Rehearsed {
     /// says nothing about how fast the voice is.
     fn rate(&self) -> Option<f64> {
         self.voice.rate()
+    }
+
+    fn standing_in(&self) -> bool {
+        self.voice.standing_in()
     }
 }
 
@@ -83,6 +108,7 @@ mod tests {
     struct Slow {
         made: AtomicUsize,
         fails: AtomicBool,
+        standing_in: AtomicBool,
     }
 
     impl Synthesiser for Slow {
@@ -101,6 +127,10 @@ mod tests {
 
         fn rate(&self) -> Option<f64> {
             Some(42.0)
+        }
+
+        fn standing_in(&self) -> bool {
+            self.standing_in.load(Ordering::SeqCst)
         }
     }
 
@@ -141,5 +171,25 @@ mod tests {
         voice.fails.store(false, Ordering::SeqCst);
         assert!(rehearsed.synthesise("One sec.").await.is_ok());
         assert_eq!(voice.made.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn a_phrase_made_by_a_voice_standing_in_is_not_kept() {
+        let voice = Arc::new(Slow::default());
+        voice.standing_in.store(true, Ordering::SeqCst);
+        let rehearsed = Rehearsed::new(voice.clone());
+        rehearsed.rehearse("One sec.".into());
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        assert_eq!(voice.made.load(Ordering::SeqCst), 0, "not rehearsed while standing in");
+
+        // Rehearsed before the chosen voice failed, made after.
+        voice.standing_in.store(false, Ordering::SeqCst);
+        rehearsed.rehearse("Let me see.".into());
+        voice.standing_in.store(true, Ordering::SeqCst);
+        rehearsed.synthesise("Let me see.").await.unwrap();
+        voice.standing_in.store(false, Ordering::SeqCst);
+        rehearsed.synthesise("Let me see.").await.unwrap();
+        rehearsed.synthesise("Let me see.").await.unwrap();
+        assert_eq!(voice.made.load(Ordering::SeqCst), 2, "made again by the chosen voice, once");
     }
 }

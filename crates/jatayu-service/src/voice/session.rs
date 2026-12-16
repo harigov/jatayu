@@ -298,6 +298,7 @@ enum Filler {
     /// sound plays from the start, and nothing is rehearsed.
     Never,
     /// After this long, whatever is expected.
+    #[cfg(test)]
     After(Duration),
     /// When the wait expected says ([`filler_delay`]).
     Expected,
@@ -418,7 +419,7 @@ fn spawn_with(parts: VoiceParts, pacing: Pacing) -> VoiceLink {
     // What a slow turn begins with, ready before the first one.
     let to_rehearse = match pacing.filler {
         Filler::Never => Vec::new(),
-        Filler::After(_) | Filler::Expected => vec![phrasebook.peek(Errand::Thinking)],
+        _ => vec![phrasebook.peek(Errand::Thinking)],
     };
     let session = Session {
         assistant: parts.assistant,
@@ -609,7 +610,9 @@ enum Timed {
 /// The utterance ids trouble tones are played as: from the top of the range
 /// down, far above anything the narrator will number, so that the transport
 /// saying one has played is taken for nothing ([`Narrator::played`]).
-const TONE_IDS: u64 = u64::MAX;
+/// The top is the largest a JavaScript number holds exactly: a browser
+/// reports what it played as one.
+const TONE_IDS: u64 = (1 << 53) - 1;
 
 /// What a turn has done, as far as speech is concerned.
 struct TurnState {
@@ -641,9 +644,6 @@ struct TurnState {
     /// unnecessary by then: for a first wait, for a tool expected to be quick
     /// that has run over, or for the provider being asked again.
     due: Option<(Instant, Errand)>,
-    /// The reply's words have begun to arrive: its first sentence is on its
-    /// way, and "let me think" would only hold it up.
-    writing: bool,
     /// What is being timed ([`super::timing`]), and since when: its first
     /// words, or the model's next words after its tools.
     timing: Option<(Instant, Timed)>,
@@ -689,7 +689,6 @@ impl TurnState {
             spoken: false,
             quiet_until: None,
             due: None,
-            writing: false,
             timing: Some((Instant::now(), Timed::FirstWords)),
             tools: HashMap::new(),
             preparing: Vec::new(),
@@ -1248,12 +1247,19 @@ impl Session {
                 match result {
                     // 8. Carry on -- and say so, or they wait for an answer to
                     // words that were never made out. Not for what began over
-                    // something of ours, likelier the room than them, and not
-                    // every time a recogniser that has broken fails.
+                    // something of ours or just after it, likelier the room
+                    // than them; not while they dictate, when the voice says
+                    // nothing, or once it has said goodbye; not over a turn
+                    // at work, whose answer is coming, unless it is asking
+                    // them something; and not every time a recogniser that
+                    // has broken fails.
                     Err(e) => {
                         self.trouble(Part::Hearing, e.message);
                         self.resume_if_paused();
-                        if !facts.over_playing
+                        if !facts.over_audio
+                            && !self.dictating()
+                            && !self.ending
+                            && (self.working_turn().is_none() || self.confirm.is_some())
                             && self.misheard_at.is_none_or(|at| at.elapsed() >= MISHEARD_EVERY)
                         {
                             self.misheard_at = Some(Instant::now());
@@ -1917,7 +1923,6 @@ impl Session {
                 // 6. Its words are coming: the wait is nearly over, and
                 // nothing need be said for it.
                 if !text.trim().is_empty() {
-                    t.writing = true;
                     t.due = None;
                     t.progress = now;
                 }
@@ -1962,12 +1967,18 @@ impl Session {
             // before the call, which is a moment for its own. A tool is
             // heard of twice, as its call is written and as it starts, or
             // only as it starts: its words are for whichever comes first.
+            //
+            // Not if this was no moment for words: they may be one as it
+            // starts.
             AgentEvent::ToolPreparing { call_id, name } => {
                 t.progress = now;
-                t.preparing.push(call_id);
                 self.something_to_say();
                 self.text_before_a_tool();
-                self.tool_phrase(&name);
+                if self.tool_phrase(&name)
+                    && let Some(t) = self.turn.as_mut()
+                {
+                    t.preparing.push(call_id);
+                }
             }
             AgentEvent::ToolStarted { call_id, name, .. } => {
                 t.progress = now;
@@ -2073,13 +2084,16 @@ impl Session {
     /// to be worth them, and only once it has run [`OVERRUN`] past what was
     /// expected if not: a lookup in the vault that takes a tenth of a second
     /// is not held up behind "Let me check your calendar."
-    fn tool_phrase(&mut self, tool: &str) {
+    ///
+    /// Whether the tool has been seen to: its words said or set for later, or
+    /// none wanted.
+    fn tool_phrase(&mut self, tool: &str) -> bool {
         if tool == super::END_TOOL || tool == super::DICTATE_TOOL {
             if let Some(t) = self.turn.as_mut() {
                 t.due = None;
                 t.quiet_until = None;
             }
-            return;
+            return true;
         }
         let errand = Errand::of(tool);
         let ahead = self.pacing.tool(tool) + self.pacing.step();
@@ -2087,10 +2101,11 @@ impl Session {
             if let Some(t) = self.turn.as_mut() {
                 t.due = None;
             }
-            self.fill(errand);
-        } else if let Some(t) = self.turn.as_mut() {
-            t.due = Some((Instant::now() + ahead + OVERRUN, errand));
+            return self.fill(errand);
         }
+        let Some(t) = self.turn.as_mut() else { return false };
+        t.due = Some((Instant::now() + ahead + OVERRUN, errand));
+        true
     }
 
     /// (6) When a turn that has said nothing says a few words for it, if it
@@ -2099,6 +2114,7 @@ impl Session {
     fn first_filler_after(&self) -> Option<Duration> {
         match self.pacing.filler {
             Filler::Never => None,
+            #[cfg(test)]
             Filler::After(after) => Some(after),
             Filler::Expected => {
                 Some(filler_delay(self.pacing.first_words() + self.making_first_sentence()))
@@ -4300,6 +4316,44 @@ mod tests {
         rig.drain();
         assert_eq!(rig.said(), [MISHEARD]);
         assert!(rig.record.prompts.lock().unwrap().is_empty(), "no turn begins on nothing");
+    }
+
+    #[tokio::test]
+    async fn words_not_made_out_while_dictating_are_not_apologised_for() {
+        let mut rig = dictating(&[FAILS_TO_HEAR, "stop dictating"], Vec::new()).await;
+        rig.talk();
+        rig.until("the trouble", |o| matches!(o, VoiceOutput::Event(VoiceEvent::Trouble { .. })))
+            .await;
+        rig.talk();
+        rig.until("the end of the dictation", is_dictation_over).await;
+        assert!(!rig.said().iter().any(|s| s == MISHEARD), "{:?}", rig.said());
+        stop_and_drain(&mut rig).await;
+    }
+
+    #[tokio::test]
+    async fn a_tool_with_no_moment_for_words_as_it_is_written_has_them_as_it_starts() {
+        let events = vec![
+            started("m1"),
+            preparing("c1", "web_search"),
+            AgentEvent::ToolStarted {
+                call_id: "c1".into(),
+                name: "web_search".into(),
+                arguments: serde_json::json!({}),
+            },
+        ];
+        let script = Script { events, hang: true, finish: Some("m1"), error: None };
+        let mut rig = Rig::start_paced(vec![script], &["look it up"], EAGER).await;
+        *rig.record.between.lock().unwrap() = Some(Duration::from_millis(300));
+        rig.talk();
+        // "Let me think" is still playing as the call is written.
+        let thinking = rig.next_play().await;
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        rig.send(VoiceInput::Played { utterance: thinking });
+        rig.next_play().await;
+        let said = rig.said();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(Errand::Web.phrases().contains(&said[1].as_str()), "{said:?}");
+        stop_and_drain(&mut rig).await;
     }
 
     #[tokio::test]
