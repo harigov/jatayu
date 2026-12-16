@@ -404,7 +404,10 @@ class NotesState {
   async #reloadOpen(fresh: Note) {
     const open = this.open
     if (!open || open.id !== fresh.id) return
-    if (fresh.updatedAt === this.#base) return
+    // Not merely "the same version": an answer slower than a newer one --
+    // another change, or this window's own save landing meanwhile -- carries
+    // an older `updatedAt` and must never rewind the editor or `#base`.
+    if (this.#base !== null && fresh.updatedAt <= this.#base) return
     if (this.#saver.isPending(open.id) || this.saving || this.conflict) return
     // Dropped first, for the reason `takeTheirs` gives: the same id would
     // not rebuild the editor.
@@ -412,7 +415,14 @@ class NotesState {
     await tick()
     // Something was typed in the instant the editor was gone, or the person
     // opened another note: put the old one back rather than lose either.
-    if (this.open !== null || this.selected !== fresh.id || this.#saver.isPending(open.id)) {
+    if (
+      this.open !== null ||
+      this.selected !== fresh.id ||
+      this.#saver.isPending(open.id) ||
+      this.saving ||
+      this.conflict ||
+      (this.#base !== null && fresh.updatedAt <= this.#base)
+    ) {
       if (this.open === null) this.open = open
       return
     }

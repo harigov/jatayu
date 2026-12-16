@@ -1464,7 +1464,9 @@ class AppState {
       const fresh = await api.entry(id)
       if (ask !== this.#liveOpenAsks) return
       if (this.entry !== current || this.selectedEntry !== id) return
-      if (fresh.updatedAt === this.#baseVersion) return
+      // Older than what the editor already agreed with -- another change or
+      // a save of this window's landed first -- is never installed.
+      if (this.#baseVersion !== null && fresh.updatedAt <= this.#baseVersion) return
       if (this.#edits !== this.#savedEdits || this.saving || this.conflict) return
       this.entry = null
       await tick()
@@ -1476,8 +1478,13 @@ class AppState {
         if (this.entry === null) this.entry = current
         return
       }
-      if (this.#edits !== this.#savedEdits || this.saving || this.conflict) {
-        this.entry = current
+      if (
+        this.#edits !== this.#savedEdits ||
+        this.saving ||
+        this.conflict ||
+        (this.#baseVersion !== null && fresh.updatedAt <= this.#baseVersion)
+      ) {
+        if (this.entry === null) this.entry = current
         return
       }
       this.entry = fresh

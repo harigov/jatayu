@@ -2792,14 +2792,19 @@ class MailState {
    * `composing`; the sheet itself decides whether it has unsaved words of
    * its own and must not be replaced.
    */
+  /** Each read of the open draft is numbered, so a slow answer cannot put
+   *  an older copy back after a newer one has landed. */
+  #composingAsk = 0
   async #refreshComposing(id: DraftId) {
     const composing = this.composing
     if (!composing || composing.id !== id) return
+    const ask = ++this.#composingAsk
     try {
       const drafts = await mailApi.listDrafts(composing.accountId)
+      if (ask !== this.#composingAsk) return
       const fresh = drafts.find((d) => d.id === id)
       if (!fresh || this.composing?.id !== id) return
-      if (fresh.updatedAt === this.composing.updatedAt) return
+      if (fresh.updatedAt <= this.composing.updatedAt) return
       this.composing = fresh
     } catch (e) {
       await quietly(e)
