@@ -173,7 +173,10 @@ export const RELOAD = {
   entries: () => app.queueListRefresh(),
   todo: () => todo.refresh(),
   calendar: () => calendar.refreshIfOpen(),
-  notes: () => notes.refresh(),
+  // List and open note: a batch too wide for the store's applier still has
+  // to put the version in the editor, or an assistant's rewrite of the note
+  // being read waits for a switch away and back.
+  notes: () => notes.liveRefresh(),
   // The one list of templates, which Settings, a journal's settings and both
   // editors read. Only once something has read it since unlock.
   templates: () => templates.liveRefresh(),
@@ -204,7 +207,10 @@ export const RELOAD = {
   },
   // `thread` and `draft` below route here for anything `mail.svelte.ts`'s
   // own `registerApply` declines -- a batch wider than one record.
-  mail: () => mail.refresh(),
+  // List and open thread: the applier patches a single thread itself, but a
+  // wider batch (an assistant turn touching a thread and a draft, say) comes
+  // here, and the reading pane must move with it.
+  mail: () => mail.liveRefresh(),
   // A folder or label a sync pass met for the first time -- see `targetsFor`
   // for why this one is not in `RELOADS`. Only where Mail has been opened,
   // and held while nobody can see it: see `mailboxesChanged`.
