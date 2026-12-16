@@ -30,6 +30,7 @@ import {
   filterStories,
   groupByCategory,
   groupFolders,
+  isHackerNews,
   isPickable,
   isWebUrl,
   listedSources,
@@ -47,6 +48,7 @@ import {
 } from './feed'
 import { allowWebOrigin, applyBodyTheme, bodyDocument } from './mailview'
 import * as mailApi from './mail-api'
+import { inProgress } from './inprogress.svelte'
 import { mediaBase } from './web'
 import { notify } from './notify.svelte'
 import { seen, type Showing } from './onscreen'
@@ -92,6 +94,12 @@ import type {
 
 /** How many stories a page holds. The service allows 500; a screen shows far fewer. */
 const PAGE = 100
+
+/** How many stories a For me list holds: the most the service gives in one answer. */
+const FORME_LIMIT = 200
+
+/** The least time between two reads of a For me list that is waiting on the ranker. */
+const FORME_EVERY_MS = 10_000
 /** The most the service will return at once, which bounds how much a reload covers. */
 const MOST = 500
 /** How long the list read on one visit is shown as it is on the next. */
@@ -103,9 +111,10 @@ const FEED_ACCENT = 'var(--app-feed)'
 /**
  * What the sidebar has selected.
  *
- * `upnext`, `recommended` and `history` are not lists of stories this store
- * loads: they are the queue, the ranking and the record of what was read and
- * heard, which `upnext.svelte.ts` holds, and selecting one asks it to load.
+ * `upnext`, `recommended`, `history` and `inprogress` are not lists of stories
+ * this store loads: they are the queue, the ranking, the record of what was
+ * read and heard, and what is partway through, which `upnext.svelte.ts` and
+ * `inprogress.svelte.ts` hold, and selecting one asks it to load.
  */
 export type FeedScope =
   | { kind: 'all' }
@@ -183,6 +192,17 @@ const filterPref = pref<FeedFilter>(
   'jatayu.feed.filter',
   (raw) => FEED_FILTERS.find((f) => f === raw) ?? 'unread',
   'unread',
+)
+
+/**
+ * Whether lists were last sorted newest or For me, remembered on this device
+ * like the chip. Points is not kept: it only means something on Hacker News,
+ * so it is chosen for one list and not carried to the next.
+ */
+const sortPref = pref<FeedSort>(
+  'jatayu.feed.sort',
+  (raw) => (raw === 'forme' ? 'forme' : 'newest'),
+  'newest',
 )
 
 /**
@@ -317,7 +337,11 @@ class FeedState {
   stories = $state<Story[]>([])
   /** The list in the order it is drawn, sorted when it or the order
    *  changes rather than on every key typed in the bar's search. */
-  #sorted = $derived(sortStories(this.stories, this.sort))
+  #sorted = $derived(
+    // In progress keeps the record's order (most recently touched first), and
+    // For me the service's: neither is a date sort.
+    sortStories(this.stories, this.filter === 'progress' ? 'forme' : this.sort),
+  )
   /** Each story's searchable words, lowercased once: see `filterStories`. */
   #texts = $derived(new Map(this.stories.map((s) => [s.id, storyText(s)])))
   /** Where the next page starts; `null` when the last page is loaded. */
@@ -413,6 +437,7 @@ class FeedState {
     upnext.onEpisodeChange((ids, change) => void this.#refetch(ids, change === 'body'))
     this.filter = filterPref.get()
     this.kind = kindPref.get()
+    this.sort = sortPref.get()
   }
 
   // ── lifecycle ────────────────────────────────────────────────────────
@@ -439,6 +464,8 @@ class FeedState {
         await this.#load(false)
       }
     }
+    // The leans live in Settings → Feed; the rows' menus read them.
+    if (!upnext.settings) void upnext.loadSettings()
     // Which episodes are on their way, for the buttons on a show's rows.
     if (this.podcastSources.length > 0) void upnext.refreshDownloads()
     // After the list, not before it: following reads a month of mail.
@@ -519,7 +546,13 @@ class FeedState {
     this.#paging.next()
     this.#more = false
     this.scope = { kind: 'all' }
-    this.sort = 'newest'
+    // The saved choice, not Points: that was for one list.
+    this.sort = sortPref.get()
+    this.#interest = {}
+    this.forMeWaiting = 0
+    if (this.#forMeTimer) clearTimeout(this.#forMeTimer)
+    this.#forMeTimer = null
+    this.#forMeAt = 0
     this.query = ''
     this.selected = null
     this.adding = false
@@ -595,10 +628,17 @@ class FeedState {
       kindPref.set('all')
     }
     this.scope = scope
+    // Points belong to a Hacker News list; anywhere else the saved choice stands.
+    if (this.sort === 'points' && !this.#pointsApply()) this.sort = sortPref.get()
     // A different list is a different place: what was open there is not.
     this.close()
     this.note = null
     await this.#load(true)
+  }
+
+  /** The selected list is one source and it is Hacker News: where points mean something. */
+  #pointsApply(): boolean {
+    return isHackerNews(this.source?.source)
   }
 
   async setFilter(filter: FeedFilter): Promise<void> {
@@ -631,7 +671,21 @@ class FeedState {
   }
 
   setSort(sort: FeedSort): void {
+    if (sort === this.sort) return
+    const was = this.sort
     this.sort = sort
+    if (sort !== 'points') sortPref.set(sort)
+    // For me is read from the service in its own order; the others are the
+    // newest pages sorted here. Moving into or out of it changes what is read.
+    if ((sort === 'forme' || was === 'forme') && !this.#listsAreOwn()) void this.#load(true)
+  }
+
+  /** The scope is one of the lists the sort does not touch: the queue, the ranking, the record. */
+  #listsAreOwn(): boolean {
+    const kind = this.scope.kind
+    return (
+      kind === 'upnext' || kind === 'recommended' || kind === 'history' || kind === 'inprogress'
+    )
   }
 
   /**
@@ -640,9 +694,14 @@ class FeedState {
    * a story it did not order.
    */
   interestOf(id: StoryId): StoryInterest | undefined {
-    void id
-    return undefined
+    return this.#interest[id]
   }
+
+  /** What each story of the list sorted For me was said to be worth, by id. */
+  #interest = $state.raw<Record<StoryId, StoryInterest>>({})
+  /** When the For me list was last read, and the read held back until it may be again. */
+  #forMeAt = 0
+  #forMeTimer: ReturnType<typeof setTimeout> | null = null
 
   /** How many stories in the list sorted For me still wait for the criteria to be answered. */
   forMeWaiting = $state(0)
@@ -653,20 +712,30 @@ class FeedState {
    * Feed no longer has it.
    */
   async reveal(id: StoryId): Promise<boolean> {
-    void id
-    return false
+    return this.openInSource(id)
   }
 
-  /** Somebody's lean on a source: 1 more of it, -1 less of it, 0 neither. */
+  /**
+   * Somebody's lean on a source: 1 more of it, -1 less of it, 0 neither.
+   * Read from Settings → Feed, which `start` and `setLean` load; this only
+   * reads, because it is asked while a row is drawn.
+   */
   leanOf(source: NewsSourceId): -1 | 0 | 1 {
-    void source
-    return 0
+    const lean = upnext.settings?.leans?.find((l) => l.source === source)?.lean ?? 0
+    return lean > 0 ? 1 : lean < 0 ? -1 : 0
   }
 
   /** Lean towards or away from a source ("More from this show"). */
   async setLean(source: NewsSourceId, lean: -1 | 0 | 1): Promise<void> {
-    void source
-    void lean
+    try {
+      upnext.settings = await this.#track(api.setSourceLean(source, lean))
+    } catch (e) {
+      await handle(e)
+      return
+    }
+    // What is ordered by interest moves with it.
+    if (this.sort === 'forme' && !this.#listsAreOwn()) await this.#load(false)
+    if (this.scope.kind === 'recommended') await upnext.loadRecommended()
   }
 
   setQuery(query: string): void {
@@ -688,6 +757,20 @@ class FeedState {
    * once, which is more than anybody scrolls.
    */
   async reload(): Promise<void> {
+    // A For me list that still waits for answers is read again as they come,
+    // and a ranking pass announces every few seconds: read it at most so often.
+    if (this.sort === 'forme' && this.forMeWaiting > 0 && !this.#listsAreOwn()) {
+      const wait = FORME_EVERY_MS - (Date.now() - this.#forMeAt)
+      if (wait > 0) {
+        if (!this.#forMeTimer) {
+          this.#forMeTimer = setTimeout(() => {
+            this.#forMeTimer = null
+            void this.#load(false)
+          }, wait)
+        }
+        return
+      }
+    }
     await this.#load(false)
   }
 
@@ -843,7 +926,7 @@ class FeedState {
     }
     let ids: StoryId[]
     try {
-      if (this.filter === 'saved' || this.query.trim() !== '') {
+      if (this.filter === 'saved' || this.filter === 'progress' || this.query.trim() !== '') {
         ids = unread.map((s) => s.id)
         await this.#track(api.markStoriesRead(ids, true))
       } else {
@@ -1757,7 +1840,10 @@ class FeedState {
           : []
     // Up Next, Recommended and History are not narrowed by the chips, which say nothing there.
     const chips =
-      scope.kind !== 'upnext' && scope.kind !== 'recommended' && scope.kind !== 'history'
+      scope.kind !== 'upnext' &&
+      scope.kind !== 'recommended' &&
+      scope.kind !== 'history' &&
+      scope.kind !== 'inprogress'
     const words = [
       scope.kind === 'upnext'
         ? 'Up Next'
@@ -1765,12 +1851,16 @@ class FeedState {
           ? 'Recommended'
           : scope.kind === 'history'
             ? 'History'
-            : null,
+            : scope.kind === 'inprogress'
+              ? 'In progress'
+              : null,
       scope.kind === 'all' && this.kind !== 'all' ? `${KIND_LABELS[this.kind]} only` : null,
       scope.kind === 'folder' ? 'a folder' : null,
       chips && this.filter === 'unread' ? 'unread only' : null,
       chips && this.filter === 'saved' ? 'saved' : null,
-      this.sort === 'points' ? 'by points' : null,
+      chips && this.filter === 'progress' ? 'in progress only' : null,
+      chips && this.sort === 'points' ? 'by points' : null,
+      chips && this.sort === 'forme' && this.filter !== 'progress' ? 'for me' : null,
     ].filter(Boolean)
     const story = this.story
     return {
@@ -1997,17 +2087,54 @@ class FeedState {
       this.#generation,
       async (isCurrent) => {
         const scope = this.scope
-        if (scope.kind === 'upnext' || scope.kind === 'recommended' || scope.kind === 'history') {
+        if (
+          scope.kind === 'upnext' ||
+          scope.kind === 'recommended' ||
+          scope.kind === 'history' ||
+          scope.kind === 'inprogress'
+        ) {
           // Not stories: the queue, the ranking and the record of what was
           // read and heard, which have a store of their own. The list is
           // empty so nothing from the last scope shows.
           this.#land([], null)
+          this.#noInterest()
           if (scope.kind === 'upnext') await upnext.load()
           else if (scope.kind === 'recommended') await upnext.loadRecommended()
+          else if (scope.kind === 'inprogress') await inProgress.load()
           // A reload keeps as many records as are loaded; a navigation starts over.
           else await upnext.loadHistory(!fresh)
           return
         }
+        if (this.filter === 'progress') {
+          // Started and not finished, most recently touched first: the
+          // record's own order, whatever the sort says. One list, no pages.
+          this.#noInterest()
+          await inProgress.load()
+          if (!isCurrent()) return
+          const asked = this.#queryFor(null, 1)
+          this.#land(asked ? inProgress.storiesIn(asked.sources ?? null) : [], null)
+          this.#knowEpisodes(this.stories)
+          return
+        }
+        if (this.sort === 'forme') {
+          const asked = this.#queryFor(null, FORME_LIMIT)
+          this.#forMeAt = Date.now()
+          if (!asked) {
+            this.#noInterest()
+            this.#land([], null)
+            return
+          }
+          const ordered = await api.storiesForMe(asked, FORME_LIMIT)
+          if (!isCurrent()) return
+          const interest: Record<StoryId, StoryInterest> = {}
+          for (const one of ordered.interest) interest[one.id] = one
+          this.#interest = interest
+          this.forMeWaiting = ordered.waiting
+          this.#land(ordered.stories, null)
+          this.#knowEpisodes(ordered.stories)
+          return
+        }
+        this.#noInterest()
         const covering = fresh ? PAGE : Math.min(MOST, Math.max(PAGE, this.stories.length))
         const query = this.#queryFor(null, covering)
         const page: StoryPage = query ? await api.stories(query) : { stories: [], next: null }
@@ -2017,6 +2144,12 @@ class FeedState {
       },
       { setLoading: (v) => (this.loading = v), onError: (e) => handle(e) },
     )
+  }
+
+  /** A list that is not sorted For me has no interest to say, and nothing waiting. */
+  #noInterest(): void {
+    if (Object.keys(this.#interest).length > 0) this.#interest = {}
+    this.forMeWaiting = 0
   }
 
   /**

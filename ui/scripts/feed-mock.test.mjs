@@ -17,6 +17,13 @@ const { module: feed, close } = await load('/src/lib/mock-feed.ts')
 
 const {
   mockAddNewsSource,
+  mockAnswerSuggestion,
+  mockInProgress,
+  mockSetItemLookup,
+  mockSetSourceLean,
+  mockStoriesForMe,
+  mockSuggestCriteria,
+  mockRecommended,
   mockDeleteNewsSource,
   mockFeedSettings,
   mockGetStory,
@@ -404,6 +411,124 @@ await close()
   assert.deepEqual(settings().notNewsletters.at(-1), { sender: 'weekly@fieldnotes.example' })
 
   await closeFresh()
+}
+
+// ── In progress, For me, suggestions and leans ──────────────────────────
+
+{
+  // The library is `mock.ts`'s; a book on its shelf is told to this file as it would be there.
+  mockSetItemLookup((id) =>
+    id === 'i-pnin'
+      ? {
+          item: {
+            id,
+            title: 'Pnin',
+            status: 'active',
+            updatedAt: new Date().toISOString(),
+            progress: { position: 84, total: 191, unit: 'page' },
+          },
+          shelf: 'Books',
+        }
+      : undefined,
+  )
+  const partway = mockInProgress(null)
+  assert.ok(partway.length >= 4, 'episodes, an article, a document and a book are partway through')
+  const times = partway.map((e) => Date.parse(e.lastAt))
+  assert.deepEqual(
+    times,
+    [...times].sort((a, b) => b - a),
+    'most recently touched first',
+  )
+  assert.ok(
+    partway.every((e) => !e.consumption?.finished),
+    'nothing finished is listed',
+  )
+
+  const page = partway.find((e) => e.consumption?.pages === 300)
+  assert.equal(page?.what.type, 'file', 'a document in the reader is a file')
+  assert.equal(page.consumption.page, 47)
+  assert.equal(page.mode, 'read')
+  const episode = partway.find((e) => e.what.id === 'st-18')
+  assert.equal(episode.story.id, 'st-18', 'an episode carries its story')
+  const book = partway.find((e) => e.what.type === 'item')
+  assert.ok(book.itemProgress?.position > 0, 'a book carries its own progress')
+  assert.equal(book.consumption, null, 'and no record of its own')
+  assert.ok(!partway.some((e) => e.what.id === 'i-dune'), 'a book marked done is not partway')
+  assert.equal(mockInProgress(2).length, 2, 'the limit is kept')
+}
+
+{
+  const all = mockStoriesForMe({ limit: 200 }, 200)
+  assert.equal(all.stories.length, all.interest.length, 'one interest for each story')
+  assert.deepEqual(
+    all.interest.map((i) => i.id),
+    all.stories.map((s) => s.id),
+    'in the same order',
+  )
+  const scores = all.interest.map((i) => i.score)
+  assert.deepEqual(
+    scores,
+    [...scores].sort((a, b) => b - a),
+    'best first',
+  )
+  const first = all.stories[0]
+  assert.equal(first.sourceId, 'src-slowhour', 'the show somebody finishes comes first')
+  assert.ok(all.interest[0].reasons.some((r) => /You finish most of The Slow Hour/.test(r)))
+  const unread = mockStoriesForMe({ unreadOnly: true }, null)
+  assert.ok(
+    unread.stories.every((s) => !s.read),
+    "the filters are the list query's",
+  )
+  const one = mockStoriesForMe({ sources: ['src-longform'] }, null)
+  assert.ok(one.stories.every((s) => s.sourceId === 'src-longform'))
+
+  // Recommended is ordered by the same interest.
+  const rows = mockRecommended(null)
+  assert.ok(rows.every((r) => typeof r.interest === 'number'))
+  const blended = rows.map((r) => r.interest)
+  assert.deepEqual(
+    blended,
+    [...blended].sort((a, b) => b - a),
+  )
+}
+
+{
+  const before = mockFeedSettings()
+  assert.equal(before.suggestions.length, 2, 'two suggestions wait')
+  const [a, b] = before.suggestions
+  const taken = mockAnswerSuggestion(a.id, true)
+  assert.ok(
+    taken.ranking.criteria.some((c) => c.text === a.text),
+    'taken, it is a criterion',
+  )
+  assert.ok(!taken.suggestions.some((x) => x.id === a.id))
+  const refused = mockAnswerSuggestion(b.id, false)
+  assert.ok(refused.declined.includes(b.text.toLowerCase()), 'declined, never again')
+  assert.ok(!refused.ranking.criteria.some((c) => c.text === b.text))
+  assert.throws(() => mockAnswerSuggestion('sg-none', true), /gone/)
+
+  const more = mockSuggestCriteria()
+  assert.equal(more.suggestions.length, 1, 'Suggest brings another')
+  assert.ok(!more.suggestions.some((x) => x.text === b.text), 'but not what was declined')
+
+  // A save of the page does not carry or lose what only the Feed writes.
+  const saved = mockSaveFeedSettings({
+    ...mockFeedSettings(),
+    suggestions: [],
+    leans: [],
+    declined: [],
+  })
+  assert.equal(saved.suggestions.length, 1)
+  assert.equal(saved.declined.length, 1)
+
+  assert.deepEqual(mockSetSourceLean('src-slowhour', 1).leans, [
+    { source: 'src-slowhour', lean: 1 },
+  ])
+  assert.deepEqual(mockSetSourceLean('src-slowhour', -1).leans, [
+    { source: 'src-slowhour', lean: -1 },
+  ])
+  assert.deepEqual(mockSetSourceLean('src-slowhour', 0).leans, [], 'neither takes it away')
+  assert.throws(() => mockSetSourceLean('src-nope', 1))
 }
 
 console.log('feed-mock: all checks passed')

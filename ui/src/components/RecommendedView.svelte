@@ -16,6 +16,10 @@
   // button at the row's end is: the service does not recommend what is already
   // lined up.
   //
+  // Under it, when the Feed has noticed something about what was finished and
+  // what was dropped, phrases it would like to rank by: each says what it was
+  // drawn from, and is added (it becomes a criterion) or turned down for good.
+  //
   // The line under the heading says how the order was made, and when it is
   // only newest-first -- no criteria, or no model to judge with -- says that
   // and where to put it right, because a list that looks ranked and is not
@@ -53,6 +57,11 @@
 
   const recs = $derived(upnext.recommended)
   const ranking = $derived(rankingNote(upnext.ranking, upnext.settings))
+  const suggestions = $derived(upnext.settings?.suggestions ?? [])
+  /** "+2", "−1": a criterion's weight as it is said in Settings. */
+  function signed(weight: number): string {
+    return weight > 0 ? `+${weight}` : weight < 0 ? `−${-weight}` : '0'
+  }
   /** Where the note's own words lead: settings can put these right. */
   const fixable = $derived(
     ranking?.kind === 'off' || ranking?.kind === 'criteria' || ranking?.kind === 'judge',
@@ -189,6 +198,33 @@
         <button class="link" onclick={() => panels.openSettings('feed')}>Settings → Feed</button>.
       {/if}
     </p>
+  {/if}
+
+  {#if suggestions.length > 0}
+    <div class="suggested">
+      <span class="suggested-lead">Suggested from what you finish:</span>
+      {#each suggestions as suggestion (suggestion.id)}
+        <span class="suggestion" title={suggestion.because}>
+          <span class="suggestion-text">{suggestion.text}</span>
+          <span class="suggestion-weight">{signed(suggestion.weight)}</span>
+          <button
+            class="btn btn-sm"
+            title={suggestion.because || 'Rank by this'}
+            aria-label="Add “{suggestion.text}” to what you want more of"
+            onclick={() => void upnext.answerSuggestion(suggestion.id, true)}
+          >
+            Add
+          </button>
+          <button
+            class="btn btn-sm"
+            aria-label="Never suggest “{suggestion.text}” again"
+            onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
+          >
+            Not for me
+          </button>
+        </span>
+      {/each}
+    </div>
   {/if}
 
   {#if upnext.recommendedLoading && recs.length === 0}
@@ -391,6 +427,36 @@
     font-size: var(--text-xs);
     line-height: var(--leading-normal);
     color: var(--fg-subtle);
+  }
+  /* What the Feed would like to rank by: a quiet row of pills under the note. */
+  .suggested {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-5) var(--sp-3);
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .suggestion {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    max-width: 100%;
+    padding: 3px var(--sp-2) 3px var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-raised);
+  }
+  .suggestion-text {
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+  .suggestion-weight {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
   }
   .ranking.problem {
     color: var(--danger);

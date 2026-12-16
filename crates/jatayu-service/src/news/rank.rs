@@ -60,6 +60,7 @@
 //! the model down, busy, a refused key -- is about the model: the pass
 //! saves what it has, records the problem and rests for [`ERROR_REST`].
 
+use super::interest::{self, Affinity, StoryInterest};
 use super::keep::one_line;
 use crate::decision::{self, Choice, ChoiceOption, Content};
 use crate::error::{CommandError, CommandResult, codes};
@@ -69,7 +70,7 @@ use crate::supervisor::{Outcome, TaskResult};
 use futures::StreamExt;
 use jatayu_core::Vault;
 use jatayu_core::account::Account;
-use jatayu_core::id::NewsSourceId;
+use jatayu_core::id::{NewsSourceId, StoryId};
 use jatayu_core::llm::{DecisionAccess, ModelAccess, ModelTier};
 use jatayu_core::mail::{MailAiFeature, MailAiRefusal, mail_ai_allowed};
 use jatayu_core::news::{Consumption, ContentRef, Rank, RankAnswer, Ranking, Story};
@@ -155,6 +156,9 @@ const GOAL_ANSWER: &str = "goal:";
 /// the most it will.
 const DEFAULT_LIMIT: u32 = 30;
 const MAX_LIMIT: u32 = 200;
+/// The most stories remembered as wanted: what a list sorted For me asks the
+/// ranker for, a hundred at a time.
+const MAX_WANTED: usize = 200;
 /// The most unread stories one look at the window reads: the store's own
 /// page.
 const WINDOW_STORIES: u32 = StoryQuery::MAX_LIMIT;
@@ -207,6 +211,9 @@ struct State {
     /// What the last pass could not do, as a sentence; `None` when it
     /// could, or has not yet run.
     problem: Option<String>,
+    /// Stories somebody is looking at that have no current rank, to be
+    /// ranked ahead of the window ([`want`]); newest request first.
+    wanted: Vec<StoryId>,
 }
 
 impl Default for State {
@@ -215,6 +222,7 @@ impl Default for State {
             decision: Budget::per_minute(DECISION_PER_MINUTE),
             small: Budget::per_minute(SMALL_PER_MINUTE),
             problem: None,
+            wanted: Vec::new(),
         }
     }
 }
@@ -265,6 +273,30 @@ impl Ranker {
             Judge::Small(_) => &mut state.small,
         };
         if budget.admit(now, cost) { None } else { Some(budget.wait(cost)) }
+    }
+
+    /// Remember `ids` as wanted, ahead of those asked before, up to
+    /// [`MAX_WANTED`].
+    fn want(&self, ids: Vec<StoryId>) {
+        let mut state = self.state.lock().unwrap();
+        let mut wanted = ids;
+        for id in std::mem::take(&mut state.wanted) {
+            if !wanted.contains(&id) {
+                wanted.push(id);
+            }
+        }
+        wanted.dedup();
+        wanted.truncate(MAX_WANTED);
+        state.wanted = wanted;
+    }
+
+    fn wanted(&self) -> Vec<StoryId> {
+        self.state.lock().unwrap().wanted.clone()
+    }
+
+    /// These are ranked, or can never be: no longer wanted.
+    fn unwant(&self, ids: &HashSet<StoryId>) {
+        self.state.lock().unwrap().wanted.retain(|id| !ids.contains(id));
     }
 
     fn problem(&self) -> Option<String> {
@@ -840,10 +872,10 @@ fn fingerprint_of(ranking: &Ranking, goals: &[Goal]) -> String {
 
 /// The ranking as it is to be applied now: what Settings says, the goals it
 /// may ask about, and what follows from the two.
-struct Setup {
+pub(super) struct Setup {
     ranking: Ranking,
     /// What every rank made under this setup is stamped with.
-    fingerprint: String,
+    pub(super) fingerprint: String,
     questions: Vec<Question>,
     /// The active goals, when the ranking asks about them; otherwise none.
     goals: Vec<Goal>,
@@ -857,7 +889,7 @@ impl Setup {
         Self { ranking, fingerprint, questions, goals }
     }
 
-    fn read(vault: &Vault) -> CoreResult<Self> {
+    pub(super) fn read(vault: &Vault) -> CoreResult<Self> {
         let ranking = vault.feed_settings()?.ranking;
         let goals = if ranking.goals { active_goals(vault) } else { Vec::new() };
         Ok(Self::new(ranking, goals))
@@ -870,7 +902,7 @@ impl Setup {
 
     /// Whether anything is asked about the stories: ranking is on and there is
     /// a question to put.
-    fn asks(&self) -> bool {
+    pub(super) fn asks(&self) -> bool {
         self.ranking.enabled && !(self.questions.is_empty() && self.goals.is_empty())
     }
 
@@ -1065,6 +1097,9 @@ struct Window {
     queued: HashSet<ContentRef>,
     /// Every source's title, by id.
     sources: HashMap<NewsSourceId, String>,
+    /// What was done with each source's stories, read once for the window
+    /// rather than for each story.
+    affinities: HashMap<NewsSourceId, Affinity>,
 }
 
 impl Window {
@@ -1082,7 +1117,7 @@ impl Window {
         let ranks = vault.ranks(&refs)?.into_iter().map(|r| (r.what, r)).collect();
         let queued = vault.queue()?.into_iter().map(|e| e.what).collect();
         let sources = vault.news_sources()?.into_iter().map(|s| (s.id, s.title)).collect();
-        Ok(Self { stories, consumptions, ranks, queued, sources })
+        Ok(Self { stories, consumptions, ranks, queued, sources, affinities: HashMap::new() })
     }
 
     fn finished(&self, story: &Story) -> bool {
@@ -1140,7 +1175,19 @@ async fn look(
     let generation = ranker.generation.load(Ordering::SeqCst);
     let window = {
         let (vault, ranking) = (vault.clone(), ranking.clone());
-        Arc::new(blocking(move || Ok(Window::load(&vault, &ranking, now)?)).await?)
+        Arc::new(
+            blocking(move || {
+                let mut window = Window::load(&vault, &ranking, now)?;
+                // The order is worth having without them, so a failure to
+                // read what was done is not the look's.
+                window.affinities = interest::affinities(&vault, now).unwrap_or_else(|e| {
+                    tracing::info!(error = %e, "could not work out what the shows are liked for");
+                    HashMap::new()
+                });
+                Ok(window)
+            })
+            .await?,
+        )
     };
     *ranker.window.lock().unwrap() = Some(Looked {
         at: svc.instant(),
@@ -1274,6 +1321,54 @@ async fn prune(vault: &Arc<Vault>, now: Timestamp) {
     }
 }
 
+/// Somebody is looking at these stories -- a list sorted For me -- and they
+/// have no current rank: the next pass ranks them before the window's own,
+/// whatever their age. Up to [`MAX_WANTED`] are kept; asking again for the
+/// same ones costs nothing.
+///
+/// A rank made now for an old story is pruned by when it was made, not by
+/// the story's age ([`prune_before`]), so it survives the usual window plus
+/// margin and the list stays ordered by it for that long, which is wanted.
+pub fn want(svc: &Arc<Service>, ids: Vec<StoryId>) {
+    if ids.is_empty() {
+        return;
+    }
+    svc.listening.ranker.want(ids);
+    svc.listening.ranker.wake.notify_one();
+}
+
+/// Of the stories wanted, the ones to rank, in the order they were asked
+/// for, and the ids that need no ranking: gone, expired, finished, or
+/// already answered under `fingerprint`.
+fn select_wanted(
+    ids: &[StoryId],
+    found: Vec<Story>,
+    consumptions: &HashMap<ContentRef, Consumption>,
+    ranks: &HashMap<ContentRef, Rank>,
+    fingerprint: &str,
+) -> (Vec<Story>, Vec<StoryId>) {
+    let mut found: HashMap<StoryId, Story> = found.into_iter().map(|s| (s.id, s)).collect();
+    let (mut to_rank, mut settled) = (Vec::new(), Vec::new());
+    for id in ids {
+        let what = ContentRef::Story(*id);
+        let rankable = match found.remove(id) {
+            Some(story)
+                if !story.expired
+                    && !consumptions.get(&what).is_some_and(|c| c.finished)
+                    && !ranks.get(&what).is_some_and(|r| r.fingerprint == fingerprint) =>
+            {
+                Some(story)
+            }
+            _ => None,
+        };
+        match rankable {
+            Some(story) => to_rank.push(story),
+            None => settled.push(*id),
+        }
+    }
+    (to_rank, settled)
+}
+
 /// One pass over the stories that need a rank -- see the module docs.
 async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> CommandResult<Rest> {
     let ranker = &svc.listening.ranker;
@@ -1292,6 +1387,7 @@ async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> Comm
     // waiting for ever.
     if !setup.asks() {
         ranker.set_problem(setup.nothing_to_ask().map(str::to_string));
+        ranker.unwant(&ranker.wanted().into_iter().collect());
         return Ok(Rest::Idle);
     }
     let judge = {
@@ -1320,8 +1416,34 @@ async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> Comm
         blocking(move || Ok(Window::load(&vault, &ranking, now)?)).await?
     };
     let sources = &window.sources;
-    let waiting: Vec<Story> =
-        window.waiting(window_start(ranking, now), fingerprint).into_iter().cloned().collect();
+    // Those somebody is looking at come first, whatever their age or whether
+    // they were read, then the window's own, newest first.
+    let wanted_ids = ranker.wanted();
+    let (mut waiting, settled) = if wanted_ids.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let (vault, fingerprint) = (vault.clone(), fingerprint.clone());
+        blocking(move || {
+            let found = vault.stories_by_id(&wanted_ids)?;
+            let refs: Vec<ContentRef> = found.iter().map(|s| ContentRef::Story(s.id)).collect();
+            let consumptions: HashMap<ContentRef, Consumption> =
+                vault.consumptions_for(&refs)?.into_iter().map(|c| (c.what, c)).collect();
+            let ranks: HashMap<ContentRef, Rank> =
+                vault.ranks(&refs)?.into_iter().map(|r| (r.what, r)).collect();
+            Ok(select_wanted(&wanted_ids, found, &consumptions, &ranks, &fingerprint))
+        })
+        .await?
+    };
+    // What needs no ranking is no longer wanted.
+    ranker.unwant(&settled.into_iter().collect());
+    let mut wanted: HashSet<StoryId> = waiting.iter().map(|s| s.id).collect();
+    waiting.extend(
+        window
+            .waiting(window_start(ranking, now), fingerprint)
+            .into_iter()
+            .filter(|s| !wanted.contains(&s.id))
+            .cloned(),
+    );
     if waiting.is_empty() {
         ranker.set_problem(None);
         return Ok(Rest::Idle);
@@ -1337,6 +1459,8 @@ async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> Comm
     let mut held_back: Vec<String> = Vec::new();
     let mut batch: Vec<Rank> = Vec::new();
     let mut ranked = 0usize;
+    // Wanted stories that were ranked or cannot be, to be forgotten.
+    let mut done: HashSet<StoryId> = HashSet::new();
     let mut failure: Option<CommandError> = None;
     let mut more = false;
 
@@ -1357,6 +1481,7 @@ async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> Comm
             };
             if let Some(why) = refused {
                 held_back.push(why);
+                done.insert(story.id);
                 continue;
             }
         }
@@ -1389,6 +1514,7 @@ async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> Comm
                     at: svc.now(),
                 });
                 ranked += 1;
+                done.insert(story.id);
             }
             Err(e) => {
                 failure = Some(e);
@@ -1402,6 +1528,8 @@ async fn rank_pass(svc: &Arc<Service>, stop: &mut watch::Receiver<bool>) -> Comm
     if !batch.is_empty() {
         save(&vault, batch).await?;
     }
+    wanted.retain(|id| done.contains(id));
+    ranker.unwant(&wanted);
 
     ranker.set_problem(match (&failure, held_back.first()) {
         (Some(e), _) => Some(e.message.clone()),
@@ -1524,10 +1652,16 @@ fn held_back_sentence(count: usize, why: &str) -> String {
 pub struct Recommendation {
     pub story: Story,
     pub source_title: String,
-    /// `None` until it has been ranked against the current criteria.
+    /// What the criteria's rank of it is, from -1 to 1. `None` until it has
+    /// been ranked against the current criteria.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<f32>,
-    /// The criteria it answered yes to, in the person's words.
+    /// What it is ordered by, from -1 to 1: the rank when there is one, the
+    /// source's affinity and how new it is ([`interest::blend`]).
+    pub interest: f32,
+    /// What it is recommended for, in words that can be checked: the criteria
+    /// it answered yes to in the person's words, the goals, and what the
+    /// person did ("You finish most of The Daily"). At most three.
     pub reasons: Vec<String>,
     pub queued: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1574,9 +1708,40 @@ fn reasons(ranking: &Ranking, goals: &[Goal], rank: &Rank) -> Vec<String> {
     said
 }
 
-/// Recommended, best first: what is in the running and not in Up Next,
-/// ranked ones by score and then newest, then the ones not yet ranked
-/// newest first. With nothing to ask, newest first.
+/// How much somebody would want `story`, and why: the blend of the criteria's
+/// rank (`rank`, which must be a current one), the affinity of its source and
+/// how new it is. What orders Recommended and a list sorted For me.
+pub(super) fn story_interest(
+    setup: &Setup,
+    story: &Story,
+    rank: Option<&Rank>,
+    consumption: Option<&Consumption>,
+    affinity: Option<&Affinity>,
+    source_title: &str,
+    now: Timestamp,
+) -> StoryInterest {
+    let standing = match consumption {
+        Some(c) if c.finished => interest::Standing::Finished,
+        Some(c) if c.in_progress(now) => interest::Standing::InProgress,
+        _ => interest::Standing::Open,
+    };
+    let score = interest::blend(
+        rank.map(|r| r.score),
+        affinity.map_or(0.0, |a| a.score),
+        interest::freshness(story.published_at, now),
+        standing,
+    );
+    let mut reasons = rank.map(|r| reasons(&setup.ranking, &setup.goals, r)).unwrap_or_default();
+    if let Some(affinity) = affinity {
+        reasons.extend(interest::affinity_reasons(affinity, source_title));
+    }
+    reasons.truncate(interest::MAX_REASONS);
+    StoryInterest { id: story.id, score, reasons, ranked: rank.is_some() }
+}
+
+/// Recommended, best first: what is in the running and not in Up Next, by
+/// [`story_interest`] and then newest. With no criteria that is the shows
+/// the person finishes and how new, not newest first.
 fn arrange(window: &Window, setup: &Setup, now: Timestamp, limit: usize) -> Vec<Recommendation> {
     let ranking = &setup.ranking;
     let ranked = setup.asks();
@@ -1588,29 +1753,33 @@ fn arrange(window: &Window, setup: &Setup, now: Timestamp, limit: usize) -> Vec<
         .filter(|s| window.sources.contains_key(&s.source_id))
         .map(|story| {
             let rank = ranked.then(|| window.current_rank(story, &setup.fingerprint)).flatten();
-            let progress = window
-                .consumptions
-                .get(&ContentRef::Story(story.id))
-                .map(|c| c.progress)
-                .filter(|p| *p > 0.0);
+            let consumption = window.consumptions.get(&ContentRef::Story(story.id));
+            let progress = consumption.map(|c| c.progress).filter(|p| *p > 0.0);
+            let source_title = window.sources.get(&story.source_id).cloned().unwrap_or_default();
+            let interest = story_interest(
+                setup,
+                story,
+                rank,
+                consumption,
+                window.affinities.get(&story.source_id),
+                &source_title,
+                now,
+            );
             Recommendation {
                 story: story.clone(),
-                source_title: window.sources.get(&story.source_id).cloned().unwrap_or_default(),
+                source_title,
                 score: rank.map(|r| r.score),
-                reasons: rank.map(|r| reasons(ranking, &setup.goals, r)).unwrap_or_default(),
+                interest: interest.score,
+                reasons: interest.reasons,
                 queued: false,
                 progress,
             }
         })
         .collect();
     offered.sort_by(|a, b| {
-        let newest = || b.story.published_at.cmp(&a.story.published_at);
-        match (a.score, b.score) {
-            (Some(x), Some(y)) => y.total_cmp(&x).then_with(newest),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => newest(),
-        }
+        b.interest
+            .total_cmp(&a.interest)
+            .then_with(|| b.story.published_at.cmp(&a.story.published_at))
     });
     offered.truncate(limit);
     offered
@@ -1741,6 +1910,7 @@ mod tests {
             ranks: ranks.into_iter().map(|r| (r.what, r)).collect(),
             queued: HashSet::new(),
             sources,
+            affinities: HashMap::new(),
         }
     }
 
@@ -2335,7 +2505,7 @@ mod tests {
     }
 
     #[test]
-    fn recommended_is_ranked_best_first_then_the_unranked_newest_first() {
+    fn recommended_is_ordered_by_the_blend_of_rank_and_newness() {
         let source = NewsSourceId::new();
         let ranking = ranking(vec![criterion("ai", 3)]);
         let low = story("low", "2026-11-22T10:00:00Z", source);
@@ -2360,12 +2530,17 @@ mod tests {
         let offered = arrange(&win, &setup(&ranking), now(), 30);
         assert_eq!(
             titles(&offered),
-            ["high new", "high old", "low", "unranked new", "unranked old"]
+            // A yes counts for half, so a poor answer does not keep a story that
+            // arrived an hour ago below one that is two days old and unanswered;
+            // the blend puts "unranked new" above "low", which is only just ahead
+            // of the older unanswered one.
+            ["high new", "high old", "unranked new", "low", "unranked old"]
         );
+        assert!(offered[0].interest > offered[1].interest);
         assert_eq!(offered[0].reasons, ["about ai"]);
-        assert!(offered[0].score.unwrap() > offered[2].score.unwrap());
-        assert_eq!(offered[3].score, None);
-        assert!(offered[3].reasons.is_empty());
+        assert!(offered[0].score.unwrap() > offered[3].score.unwrap());
+        assert_eq!(offered[2].score, None);
+        assert!(offered[2].reasons.is_empty());
         assert!(offered.iter().all(|r| !r.queued));
         assert_eq!(titles(&arrange(&win, &setup(&ranking), now(), 2)), ["high new", "high old"]);
     }
@@ -2572,5 +2747,125 @@ mod tests {
         looked(&ranker, 7, start);
         ranker.clear();
         assert!(ranker.looked(7, start).is_none(), "the vault locked");
+    }
+
+    fn affinity(source: NewsSourceId, finished: u32, started: u32, dropped: u32) -> Affinity {
+        let counts = (finished as f32 - 0.5 * dropped as f32) / (started as f32 + 3.0);
+        Affinity { source, score: counts, finished, started, dropped, lean: 0 }
+    }
+
+    #[test]
+    fn with_no_criteria_the_show_somebody_finishes_beats_a_newer_one_they_drop() {
+        let (loved, dropped) = (NewsSourceId::new(), NewsSourceId::new());
+        let ranking = Ranking::default();
+        let old_loved = story("loved", "2026-11-20T12:00:00Z", loved);
+        let new_dropped = story("dropped", "2026-11-22T11:00:00Z", dropped);
+        let mut win = window(vec![new_dropped.clone(), old_loved.clone()], vec![]);
+        win.sources.insert(loved, "The Daily".into());
+        win.affinities.insert(loved, affinity(loved, 8, 9, 0));
+        win.affinities.insert(dropped, affinity(dropped, 0, 6, 6));
+        let offered = arrange(&win, &setup(&ranking), now(), 30);
+        assert_eq!(titles(&offered), ["loved", "dropped"]);
+        assert_eq!(offered[0].score, None, "score stays the criteria's rank");
+        assert!(offered[0].interest > offered[1].interest);
+        assert_eq!(offered[0].reasons, ["You finish most of The Daily"]);
+        assert!(offered[1].reasons.is_empty(), "no negative reasons");
+    }
+
+    #[test]
+    fn in_progress_is_lifted_and_reasons_are_criteria_then_deeds_at_most_three() {
+        let source = NewsSourceId::new();
+        let ranking = ranking(vec![criterion("ai", 3), criterion("rust", 2), criterion("ml", 1)]);
+        let s = story("s", "2026-11-22T10:00:00Z", source);
+        let mut win = window(
+            vec![s.clone()],
+            vec![rank(&s, &ranking, &[("ai", 0.9), ("rust", 0.9), ("ml", 0.9)])],
+        );
+        let mut affinity = affinity(source, 5, 5, 0);
+        affinity.lean = 1;
+        win.affinities.insert(source, affinity);
+        let base = arrange(&win, &setup(&ranking), now(), 30).remove(0);
+        assert_eq!(base.reasons, ["about ai", "about rust", "about ml"]);
+
+        let mut part =
+            Consumption::new(ContentRef::Story(s.id), "s", jatayu_core::news::ConsumeMode::Read);
+        part.progress = 0.4;
+        part.last_at = now();
+        win.consumptions.insert(part.what, part);
+        let lifted = arrange(&win, &setup(&ranking), now(), 30).remove(0);
+        assert!((lifted.interest - base.interest - 0.1).abs() < 1e-6 || lifted.interest == 1.0);
+        assert_eq!(lifted.progress, Some(0.4));
+
+        let one = ranking_of(&["ai"]);
+        let s2 = story("s2", "2026-11-22T10:00:00Z", source);
+        let win = {
+            let mut w = window(vec![s2.clone()], vec![rank(&s2, &one, &[("ai", 0.9)])]);
+            let mut a = affinity_with_lean(source);
+            a.lean = 1;
+            w.affinities.insert(source, a);
+            w
+        };
+        let offered = arrange(&win, &setup(&one), now(), 30);
+        assert_eq!(
+            offered[0].reasons,
+            ["about ai", "You asked for more of A show", "You finish most of A show"]
+        );
+    }
+
+    fn ranking_of(ids: &[&str]) -> Ranking {
+        ranking(ids.iter().map(|id| criterion(id, 3)).collect())
+    }
+
+    fn affinity_with_lean(source: NewsSourceId) -> Affinity {
+        affinity(source, 5, 5, 0)
+    }
+
+    #[test]
+    fn the_wanted_are_ranked_first_in_the_order_asked_and_what_needs_no_rank_is_settled() {
+        let source = NewsSourceId::new();
+        let ranking = ranking(vec![criterion("ai", 3)]);
+        let fingerprint = ranking.fingerprint();
+        let old = story("old", "2026-01-01T12:00:00Z", source);
+        let mut read = story("read", "2026-11-01T12:00:00Z", source);
+        read.read = true;
+        let finished = story("finished", "2026-11-02T12:00:00Z", source);
+        let mut expired = story("expired", "2026-11-03T12:00:00Z", source);
+        expired.expired = true;
+        let answered = story("answered", "2026-11-04T12:00:00Z", source);
+        let gone = StoryId::new();
+        let mut done = Consumption::new(
+            ContentRef::Story(finished.id),
+            "finished",
+            jatayu_core::news::ConsumeMode::Read,
+        );
+        done.finished = true;
+        let consumptions = HashMap::from([(done.what, done)]);
+        let r = rank(&answered, &ranking, &[("ai", 1.0)]);
+        let ranks = HashMap::from([(r.what, r)]);
+        let ids = [read.id, gone, old.id, finished.id, expired.id, answered.id];
+        let found =
+            vec![old.clone(), read.clone(), finished.clone(), expired.clone(), answered.clone()];
+        let (to_rank, settled) = select_wanted(&ids, found, &consumptions, &ranks, &fingerprint);
+        let names: Vec<&str> = to_rank.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(names, ["read", "old"], "any age, read or not, in the order asked");
+        assert_eq!(settled, [gone, finished.id, expired.id, answered.id]);
+    }
+
+    #[test]
+    fn asking_for_stories_remembers_up_to_two_hundred_newest_request_first_until_cleared() {
+        let ranker = Ranker::default();
+        let first: Vec<StoryId> = (0..150).map(|_| StoryId::new()).collect();
+        let second: Vec<StoryId> = (0..100).map(|_| StoryId::new()).collect();
+        ranker.want(first.clone());
+        ranker.want(second.clone());
+        ranker.want(vec![first[0]]);
+        let wanted = ranker.wanted();
+        assert_eq!(wanted.len(), MAX_WANTED);
+        assert_eq!(wanted[0], first[0], "asked again, it moves to the front");
+        assert_eq!(wanted[1], second[0]);
+        ranker.unwant(&second.iter().copied().collect());
+        assert!(ranker.wanted().iter().all(|id| !second.contains(id)));
+        ranker.clear();
+        assert!(ranker.wanted().is_empty());
     }
 }

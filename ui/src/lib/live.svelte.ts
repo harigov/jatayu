@@ -38,6 +38,7 @@ import { calendar } from './calendar.svelte'
 import { feed } from './feed.svelte'
 import { files } from './files.svelte'
 import { health } from './health.svelte'
+import { inProgress } from './inprogress.svelte'
 import { jobs } from './jobs.svelte'
 import { library } from './library.svelte'
 import { mail } from './mail.svelte'
@@ -195,7 +196,12 @@ export const RELOAD = {
   proposals: () => proposals.refresh(true),
   shelves: () => library.refreshKinds(),
   // Only while the Library is on screen: it reads in full when it comes back.
-  library: () => (onScreen('library') ? library.refresh() : library.markStale()),
+  // In progress lists items being read on a shelf; it reads only while
+  // something showing it is on screen (`changed` does nothing otherwise).
+  library: () => {
+    inProgress.changed()
+    return onScreen('library') ? library.refresh() : library.markStale()
+  },
   // `thread` and `draft` below route here for anything `mail.svelte.ts`'s
   // own `registerApply` declines -- a batch wider than one record.
   mail: () => mail.refresh(),

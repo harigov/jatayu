@@ -25,6 +25,7 @@ export type PrefKey =
   | 'jatayu.library.capture'
   | 'jatayu.library.enrich'
   | 'jatayu.feed.filter'
+  | 'jatayu.feed.sort'
   | 'jatayu.feed.kind'
   | 'jatayu.feed.folders.closed'
   | 'jatayu.feed.newsletters'

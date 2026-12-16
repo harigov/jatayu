@@ -7236,6 +7236,8 @@ export interface Recommendation {
   sourceTitle: string
   /** -1 to 1; absent until ranked against the current criteria. */
   score?: number | null
+  /** -1 to 1: the blend of the criteria's rank, what is done with the show, and how new. What Recommended is ordered by. */
+  interest: number
   /** The criteria it answered yes to. */
   reasons: string[]
   queued: boolean

@@ -528,4 +528,33 @@ mod tests {
         );
         assert_eq!(tidy_settings(&tidy).unwrap(), tidy, "tidying what is tidy changes nothing");
     }
+
+    #[test]
+    fn a_criterion_is_found_by_its_words_whatever_the_case_and_spacing() {
+        let mut s = FeedSettings::default();
+        s.ranking.criteria =
+            vec![Criterion { id: "a".into(), text: " About Rust ".into(), weight: 1 }];
+        assert!(is_criterion(&s, "about rust"));
+        assert!(is_criterion(&s, "  ABOUT RUST"));
+        assert!(!is_criterion(&s, "about go"));
+        assert!(!is_criterion(&FeedSettings::default(), "about rust"));
+    }
+
+    #[test]
+    fn tidying_leaves_what_only_the_feed_writes_as_it_is() {
+        use crate::news::SourceLean;
+        let s = FeedSettings {
+            suggestions: vec![CriterionSuggestion {
+                id: "s-1".into(),
+                text: "about rust".into(),
+                weight: 2,
+                because: "You finished 6".into(),
+            }],
+            declined: vec!["gossip".into()],
+            suggested_at: Some("2026-12-15T00:00:00Z".parse().unwrap()),
+            leans: vec![SourceLean { source: NewsSourceId::new(), lean: -1 }],
+            ..FeedSettings::default()
+        };
+        assert_eq!(tidy_settings(&s).unwrap(), s);
+    }
 }

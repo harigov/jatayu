@@ -17,12 +17,12 @@
   // Nothing here reads the network: what is drawn is what the stores hold.
 
   import { feed } from '../lib/feed.svelte'
-  import { distinctAuthor, hostOf, pointsLine, shortAge } from '../lib/feed'
+  import { distinctAuthor, hostOf, inProgressLine, pointsLine, shortAge } from '../lib/feed'
   import { menu } from '../lib/menu.svelte'
   import type { MenuItem } from '../lib/menu'
   import { downloadLine, episodeProgress, formatSpan, workLine } from '../lib/podcast'
   import type { SwipeAction } from '../lib/swipe'
-  import type { ContentRef, NewsSource, Story } from '../lib/types'
+  import type { ContentRef, InProgress, NewsSource, Story } from '../lib/types'
   import { upnext } from '../lib/upnext.svelte'
   import EpisodeActions from './EpisodeActions.svelte'
   import Icon from './Icon.svelte'
@@ -37,6 +37,7 @@
     read,
     selected = false,
     why = '',
+    entry,
     canDelete = true,
     open,
     menuItems,
@@ -53,6 +54,8 @@
     selected?: boolean
     /** Why it is here, for a list that picks: one quiet line. */
     why?: string
+    /** Under the In progress chip: how far along it is, with a hairline under the row's lines. */
+    entry?: InProgress
     /** Swiping to delete, for a list the store's delete takes the row out of. */
     canDelete?: boolean
     open: () => void
@@ -75,9 +78,12 @@
     story.media ? episodeProgress(upnext.progressOf(ref), story.media.durationMs) : null,
   )
 
+  /** An article's or a document's place, for the In progress chip; an episode shows its own. */
+  const along = $derived(entry && !story.media ? inProgressLine(entry) : null)
+
   /** "8 min · Downloaded", "12 min left", "Downloading 70%": one line, and nothing for what is not so. */
   const facts = $derived.by(() => {
-    if (!story.media) return []
+    if (!story.media) return along ? [{ text: along.label }] : []
     const length = story.media.durationMs
     const parts: { text: string; bad?: boolean }[] = []
     if (progress) parts.push({ text: progress.label })
@@ -175,6 +181,15 @@
             </span>
           {/if}
         </span>
+      {/if}
+      {#if along && along.fraction > 0 && along.fraction < 1}
+        <span class="bar" aria-hidden="true"
+          ><span style:width="{along.fraction * 100}%"></span></span
+        >
+      {:else if progress && !progress.finished && entry}
+        <span class="bar" aria-hidden="true"
+          ><span style:width="{progress.fraction * 100}%"></span></span
+        >
       {/if}
     </button>
     {#if story.media}
@@ -312,6 +327,21 @@
   }
   .bad {
     color: var(--danger);
+  }
+
+  /* How far along, under the In progress chip's rows. */
+  .bar {
+    display: block;
+    height: 3px;
+    margin-top: 3px;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .bar > span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
   }
 
   .end {

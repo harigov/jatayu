@@ -28,6 +28,9 @@ const {
   folderUnread,
   groupFolders,
   hostOf,
+  inProgressKind,
+  inProgressLine,
+  rankingNote,
   isOfKind,
   isWebUrl,
   kindOf,
@@ -821,6 +824,122 @@ assert.equal(clampPoints(150.4), 150)
   )
   assert.equal(note(['A'], null).body, 'Its emails stay where they were in Mail.')
   assert.equal(note(['A', 'B'], null).title, 'Took 2 sources out of the Feed')
+}
+
+// ── In progress, For me ──────────────────────────────────────────────────
+
+{
+  const entry = (over) => ({
+    what: { type: 'story', id: 's' },
+    title: 't',
+    source: 'src',
+    mode: 'read',
+    lastAt: '2026-12-01T00:00:00Z',
+    progress: 0,
+    ...over,
+  })
+  const media = (mime) => ({
+    url: 'https://x.example/a',
+    mime,
+    transcriptUrl: '',
+    transcriptMime: '',
+  })
+
+  // What it is.
+  assert.equal(inProgressKind(entry({ story: story('a') })), 'article')
+  assert.equal(
+    inProgressKind(entry({ mode: 'listen', story: { ...story('a'), media: media('audio/mpeg') } })),
+    'episode',
+  )
+  assert.equal(
+    inProgressKind(entry({ mode: 'watch', story: { ...story('a'), media: media('video/mp4') } })),
+    'video',
+  )
+  const file = (mode) => entry({ what: { type: 'file', id: 'f' }, mode })
+  assert.equal(inProgressKind(file('listen')), 'recording')
+  assert.equal(inProgressKind(file('watch')), 'video')
+  assert.equal(inProgressKind(file('read')), 'document')
+  assert.equal(inProgressKind(entry({ what: { type: 'item', id: 'i' } })), 'book')
+
+  // How far.
+  const heard = inProgressLine(
+    entry({
+      mode: 'listen',
+      progress: 0.5,
+      consumption: { progress: 0.5, positionMs: 30 * 60_000, durationMs: 62 * 60_000 },
+    }),
+  )
+  assert.equal(heard.label, '32 min left')
+  assert.ok(Math.abs(heard.fraction - 30 / 62) < 1e-9)
+  assert.deepEqual(
+    inProgressLine(
+      file('read') && {
+        ...file('read'),
+        progress: 47 / 300,
+        consumption: { progress: 47 / 300, page: 47, pages: 300 },
+      },
+    ),
+    { fraction: 47 / 300, label: 'Page 47 of 300' },
+  )
+  assert.deepEqual(inProgressLine(entry({ progress: 0.4 })), { fraction: 0.4, label: '40% read' })
+  assert.deepEqual(
+    inProgressLine(
+      entry({
+        what: { type: 'item', id: 'i' },
+        itemProgress: { position: 120, total: 300, unit: 'page' },
+      }),
+    ),
+    { fraction: 0.4, label: 'Page 120 of 300' },
+  )
+  assert.equal(
+    inProgressLine(
+      entry({
+        what: { type: 'item', id: 'i' },
+        itemProgress: { position: 4, total: 10, unit: 'episode' },
+      }),
+    ).label,
+    'Episode 4 of 10',
+  )
+  assert.equal(
+    inProgressLine(
+      entry({ what: { type: 'item', id: 'i' }, itemProgress: { position: 120, unit: 'pages' } }),
+    ).label,
+    'Page 120',
+  )
+  assert.equal(inProgressLine(entry({ progress: 7 })).fraction, 1, 'a fraction never passes 1')
+
+  // For me keeps the service's order whatever the dates say.
+  const given = [
+    story('old', { publishedAt: '2026-01-01T00:00:00Z' }),
+    story('new', { publishedAt: '2026-12-01T00:00:00Z' }),
+  ]
+  assert.deepEqual(ids(sortStories(given, 'forme')), ['old', 'new'], 'For me is not re-sorted')
+  assert.deepEqual(ids(sortStories(given, 'newest')), ['new', 'old'])
+  assert.notEqual(sortStories(given, 'forme'), given, 'and the input is not handed back')
+
+  // The note says what Recommended is ordered by when nothing was written.
+  const on = (criteria = [], goals = false, suggestions = []) => ({
+    ranking: { enabled: true, criteria, goals, windowDays: 14 },
+    suggestions,
+  })
+  const bare = rankingNote(null, on())
+  assert.equal(bare.kind, 'criteria', 'still links to Settings')
+  assert.ok(!/newest first/.test(bare.text), 'it is no longer newest first')
+  assert.match(bare.text, /shows you finish/)
+  assert.match(bare.text, /suggestion/)
+  assert.match(rankingNote(null, on([], false, [{ id: 'a' }])).text, /suggested phrase/)
+  const noJudge = rankingNote(
+    { judge: null, ranked: 0, waiting: 0, problem: null },
+    on([{ id: 'c', text: 'x', weight: 1 }]),
+  )
+  assert.equal(noJudge.kind, 'judge')
+  assert.ok(!/newest first/.test(noJudge.text), 'without a model it is by what you finish')
+  assert.match(noJudge.text, /what you finish/)
+  assert.match(
+    rankingNote(null, { ranking: { enabled: false, criteria: [], goals: false } }).text,
+    /newest first/,
+    'switched off is still newest first',
+  )
 }
 
 await close()

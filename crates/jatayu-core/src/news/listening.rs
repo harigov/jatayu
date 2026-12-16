@@ -397,4 +397,70 @@ mod tests {
         assert!((covered(&spans, 1000) - 0.6).abs() < 1e-6);
         assert_eq!(covered(&spans, 0), 0.0);
     }
+
+    fn at(mode: ConsumeMode, now: Timestamp) -> Consumption {
+        let mut c = Consumption::new(ContentRef::Story(StoryId::new()), "T", mode);
+        c.last_at = now;
+        c
+    }
+
+    #[test]
+    fn heard_time_adds_the_stretches_up() {
+        let mut c = at(ConsumeMode::Listen, Timestamp::now());
+        assert_eq!(c.heard_ms(), 0);
+        c.heard = vec![Span { start_ms: 0, end_ms: 1000 }, Span { start_ms: 5000, end_ms: 5500 }];
+        assert_eq!(c.heard_ms(), 1500);
+    }
+
+    #[test]
+    fn a_recording_is_started_after_twenty_seconds_and_not_before() {
+        let now = Timestamp::now();
+        let mut c = at(ConsumeMode::Listen, now);
+        c.heard = vec![Span { start_ms: 0, end_ms: 5_000 }];
+        assert!(!c.in_progress(now));
+        c.heard = vec![Span { start_ms: 0, end_ms: 30_000 }];
+        assert!(c.in_progress(now));
+        // Stood in for by a position alone counts too.
+        let mut jumped = at(ConsumeMode::Watch, now);
+        jumped.position_ms = Some(60_000);
+        assert!(jumped.in_progress(now));
+    }
+
+    #[test]
+    fn something_finished_or_put_down_is_not_in_progress() {
+        let now = Timestamp::now();
+        let mut c = at(ConsumeMode::Listen, now);
+        c.heard = vec![Span { start_ms: 0, end_ms: 30_000 }];
+        c.finished = true;
+        assert!(!c.in_progress(now));
+        c.finished = false;
+        c.progress = FINISHED_AT;
+        assert!(!c.in_progress(now));
+        c.progress = 0.3;
+        assert!(c.in_progress(now));
+        c.last_at = now - SignedDuration::from_hours(24 * (IN_PROGRESS_DAYS + 1));
+        assert!(!c.in_progress(now));
+    }
+
+    #[test]
+    fn reading_is_started_by_a_twentieth_a_page_past_the_first_or_a_sentence() {
+        let now = Timestamp::now();
+        let mut c = at(ConsumeMode::Read, now);
+        assert!(!c.in_progress(now));
+        c.progress = 0.04;
+        assert!(!c.in_progress(now));
+        c.progress = 0.05;
+        assert!(c.in_progress(now));
+        let mut doc = at(ConsumeMode::Read, now);
+        doc.page = Some(1);
+        assert!(!doc.in_progress(now));
+        doc.page = Some(2);
+        assert!(doc.in_progress(now));
+        let mut aloud = at(ConsumeMode::Read, now);
+        aloud.sentence = Some(3);
+        assert!(aloud.in_progress(now));
+        let mut scrolled = at(ConsumeMode::Read, now);
+        scrolled.scroll = Some(0.2);
+        assert!(scrolled.in_progress(now));
+    }
 }

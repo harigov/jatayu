@@ -1969,6 +1969,13 @@ fn consumption_queries_filter_and_come_newest_first(news: &dyn NewsStore) {
     let both = ConsumedQuery { finished_only: true, since: Some(all[2].last_at), ..everything() };
     assert_eq!(found(&both), vec![all[1].id], "the filters are ANDed");
 
+    // Not finished is the rest; with finished asked for too, nothing.
+    let unfinished = ConsumedQuery { unfinished_only: true, ..everything() };
+    assert_eq!(found(&unfinished), vec![all[0].id, all[2].id, all[4].id]);
+    let since_unfinished = ConsumedQuery { since: Some(all[2].last_at), ..unfinished.clone() };
+    assert_eq!(found(&since_unfinished), vec![all[0].id, all[2].id], "ANDed with the window");
+    assert!(found(&ConsumedQuery { finished_only: true, ..unfinished }).is_empty());
+
     // The limit keeps the newest.
     assert_eq!(found(&ConsumedQuery { limit: 2, ..Default::default() }), ids(0..2));
     assert_eq!(

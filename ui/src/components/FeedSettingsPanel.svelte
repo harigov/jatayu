@@ -15,6 +15,12 @@
   // only that, over what is stored. A click on a button beside a name is not
   // a wish to save whatever else is half-edited on the page.
   //
+  // Under the criteria are the phrases the Feed suggests from what was finished
+  // and what was dropped. "Add" puts one into the draft's criteria as if it had
+  // been typed -- it is saved with the rest, and the service then drops it from
+  // the suggestions -- while "Not for me" is an answer and not an edit, and is
+  // made at once, like "Allow again".
+  //
   // Nothing applies until it is saved, and that includes the criteria: each
   // one is a question the decision model is asked about every new story, so
   // editing them ranks everything again, and "Rank again" is held back while
@@ -27,6 +33,7 @@
   import { upnext } from '../lib/upnext.svelte'
   import type {
     Criterion,
+    CriterionSuggestion,
     DownloadPolicy,
     FeedSettings,
     KeepPolicy,
@@ -171,6 +178,23 @@
     await tick()
     const boxes = list?.querySelectorAll<HTMLInputElement>('input[type="text"]')
     boxes?.[boxes.length - 1]?.focus()
+  }
+
+  /** What the Feed suggests, less what the draft has already taken up. */
+  const suggestions = $derived(
+    (upnext.settings?.suggestions ?? []).filter(
+      (x) => !draft?.ranking.criteria.some((c) => c.id === x.id),
+    ),
+  )
+
+  /** Take a suggestion as a criterion, as if it had been typed. */
+  function addSuggestion(suggestion: CriterionSuggestion) {
+    if (!draft) return
+    draft.ranking.criteria.push({
+      id: suggestion.id,
+      text: suggestion.text,
+      weight: suggestion.weight,
+    })
   }
 
   function removeCriterion(id: string) {
@@ -521,6 +545,63 @@
             <Icon name="plus" size={14} /> Add a criterion
           </button>
         </div>
+
+        <div class="suggested">
+          <div class="suggested-head">
+            <span class="label">Suggested from what you finish</span>
+            <button
+              class="btn btn-sm btn-outline"
+              disabled={upnext.suggesting}
+              onclick={() => void upnext.suggestNow()}
+            >
+              <Icon name="sparkle" size={14} />
+              {upnext.suggesting ? 'Reading what you finish…' : 'Suggest now'}
+            </button>
+          </div>
+          {#if upnext.suggestError}
+            <span class="hint bad" role="alert">{upnext.suggestError}</span>
+          {/if}
+          {#if suggestions.length > 0}
+            <ul class="criteria">
+              {#each suggestions as suggestion (suggestion.id)}
+                <li class="criterion">
+                  <span class="words suggestion-text">{suggestion.text}</span>
+                  <span
+                    class="word"
+                    class:neg={suggestion.weight < 0}
+                    class:pos={suggestion.weight > 0}
+                  >
+                    {weightWord(suggestion.weight)}
+                  </span>
+                  {#if suggestion.because}<span class="hint because">{suggestion.because}</span
+                    >{/if}
+                  <button
+                    class="btn btn-sm btn-outline"
+                    disabled={!d.ranking.enabled}
+                    onclick={() => addSuggestion(suggestion)}
+                  >
+                    Add
+                  </button>
+                  <button
+                    class="btn btn-sm btn-outline"
+                    onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
+                  >
+                    Not for me
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else if !upnext.suggesting}
+            <span class="hint">
+              Once a week, and when you press Suggest, the Feed reads the titles of what you
+              finished and what you dropped and proposes a few. Nothing is waiting now.
+            </span>
+          {/if}
+        </div>
+        <span class="hint">
+          Recommended and “For me” lean on more than these: the shows you finish, the ones you start
+          and drop, and your “More from this show” and “Less from this show” choices.
+        </span>
       </div>
 
       <label class="check-row" class:disabled={!d.ranking.enabled}>
@@ -873,6 +954,28 @@
   }
   .words {
     flex: 1 1 100%;
+  }
+  .suggested {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-top: var(--sp-3);
+  }
+  .suggested-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+  .suggestion-text {
+    font-size: var(--text-sm);
+    color: var(--fg);
+  }
+  .because {
+    flex: 1 1 100%;
+  }
+  .hint.bad {
+    color: var(--danger);
   }
   .weight {
     flex: 1;

@@ -174,7 +174,7 @@ use jatayu_core::meeting::{MeetingSettings, Recording};
 use jatayu_core::money::{
     AccessToken, BankLink, CategoryKind, LinkProvider, MoneyCategory, MoneyRule, PlaidEnvironment,
 };
-use jatayu_core::news::Story;
+use jatayu_core::news::{CriterionSuggestion, Story};
 use jatayu_core::packstore::PackRef;
 use jatayu_core::proposal::{Payload, ProposedRecord};
 use jatayu_core::routine::Trigger;
@@ -411,9 +411,11 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("save_mail_part_to_files", "needs a message whose attachment is in a real synced pack"),
     (
         "save_reader_position",
-        "keeps a reader's place in the file's properties and announces nothing of its own",
+        "needs a PDF, EPUB or Markdown file; keeps the place in its properties and, past page \
+         one, announces the Feed's record of reading it",
     ),
     ("send_message", "streams: true, unreachable through Service::call at all"),
+    ("suggest_criteria", "asks the Small model, which would be asked over the network"),
     ("settle_writing_assist", "needs an assist, which needs a model; announces nothing either"),
     ("sort_older_mail", "refuses without a decision model, which would be asked over the network"),
     ("learn_from_replies", "asks the medium model; see tests/mailvoicelearn.rs"),
@@ -954,6 +956,21 @@ async fn every_offline_write_announces_what_was_written_down() {
     .await;
     let settings = svc.call(Ctx::local(), "feed_settings", json!({})).await.unwrap();
     run(&svc, &h, "save_feed_settings", json!({ "settings": settings })).await;
+    // A suggestion is made by the Small model; one is put straight in the
+    // vault, as the suggestion pass would, so that declining it can be run.
+    vault
+        .set_criterion_suggestions(
+            vec![CriterionSuggestion {
+                id: "s-snapshot".into(),
+                text: "about building software with AI".into(),
+                weight: 2,
+                because: "You finished 6 episodes like this".into(),
+            }],
+            Timestamp::now(),
+        )
+        .unwrap();
+    run(&svc, &h, "answer_suggestion", json!({ "id": "s-snapshot", "accept": false })).await;
+    run(&svc, &h, "set_source_lean", json!({ "source": source_id, "lean": 1 })).await;
     run(&svc, &h, "cancel_download", json!({ "id": second })).await;
     run(&svc, &h, "rerank", json!({})).await;
     run(&svc, &h, "import_opml", json!({ "xml": OPML })).await;
