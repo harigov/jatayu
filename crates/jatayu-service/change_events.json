@@ -4068,6 +4068,10 @@
       "reason": "completes only for a helper's notice, whose answer goes to the helper's server; see tests/notices_commands.rs"
     },
     {
+      "name": "ask_assistant",
+      "reason": "asks the assistant and its model; and announces nothing, since no list shows writing help"
+    },
+    {
       "name": "attach_oauth_sign_in",
       "reason": "OAuth: attaches a real sign-in's tokens to an account"
     },

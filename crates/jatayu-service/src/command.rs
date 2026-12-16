@@ -945,6 +945,7 @@ mod tests {
             // popup that asked already has the answer in hand. See
             // `domains::writing`.
             "rewrite_selection",
+            "ask_assistant",
             "dictate",
             "settle_writing_assist",
             // Starting or stopping a sort of older mail writes session state
