@@ -92,12 +92,13 @@ pub struct Command {
     pub scope: Scope,
     /// A second scope that will do instead.
     ///
-    /// One command has one, and it is the reason this field exists rather
-    /// than being a general facility: `search` answers over entries *and*
-    /// notes, which are separate scopes on purpose, and a single required
-    /// scope would mean either a notes client cannot search its notes or a
-    /// journals client can read note bodies. The body narrows the search to
-    /// whichever the caller actually holds.
+    /// `search` uses it because it answers over entries *and* notes, which
+    /// are separate scopes on purpose, and a single required scope would mean
+    /// either a notes client cannot search its notes or a journals client can
+    /// read note bodies; the body narrows the search to whichever the caller
+    /// actually holds. The writing tools use it to admit a keyboard's narrow
+    /// [`Scope::Keyboard`] beside `Quick` and `Agent`, and their bodies narrow
+    /// what that scope may do just as the search does.
     pub or_scope: Option<Scope>,
     pub effect: Effect,
     /// What a listener should reload after this succeeds, and what it did.

@@ -202,9 +202,10 @@ pub enum Scope {
     /// that only wants to read a shelf has no business asking for it.
     Web,
     /// A custom keyboard on a phone: writing help, dictation, and agentic
-    /// writing that only reads the vault. It reaches no other command and no
-    /// record directly, and an agentic writing request it makes is always
-    /// read-only -- no tool that changes anything or reaches past the vault.
+    /// writing that only reads the vault. It reaches no other command and
+    /// reads no record directly, and an agentic writing request it makes is
+    /// always read-only -- no tool that changes anything or reaches past the
+    /// vault.
     ///
     /// Its own scope rather than a corner of [`Scope::Quick`] or
     /// [`Scope::Agent`]: a keyboard sits in every text field on the phone and
