@@ -16,7 +16,14 @@
   // reads of what the stores already hold, once per row drawn: this list is
   // virtualised so that ten thousand stories cost the DOM of ten, and a row
   // that did work of its own would take that back.
+  //
+  // Two more things a list can be asked for. Sorted For me, a row says in a
+  // quiet line why it is high (the reasons the service gave, which can all be
+  // checked against what was done). Under the In progress chip -- what was
+  // started and not finished, most recently touched first, so there is no sort
+  // to choose -- every row, article or episode, says how far along it is.
 
+  import { untrack } from 'svelte'
   import { app } from '../lib/state.svelte'
   import { feed, FEED_FILTERS } from '../lib/feed.svelte'
   import {
@@ -26,14 +33,18 @@
     KIND_NONE,
     bylineParts,
     hostOf,
+    inProgressLine,
     isHackerNews,
     isOfKind,
+    isPodcastSource,
+    leanLabel,
     pointsLine,
     scopeTitle,
     scopeUnread,
     sourceLabel,
   } from '../lib/feed'
   import { relativeTime } from '../lib/format'
+  import { inProgress } from '../lib/inprogress.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { phone } from '../lib/phone.svelte'
@@ -43,7 +54,7 @@
   import { upnext } from '../lib/upnext.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../lib/list-bar'
-  import type { ContentRef, FileId, Story } from '../lib/types'
+  import type { ContentRef, FileId, InProgress, Story } from '../lib/types'
   import Avatar from './Avatar.svelte'
   import EmptyState from './EmptyState.svelte'
   import { openTranscript, playEpisode } from '../lib/episodes'
@@ -62,8 +73,16 @@
   const rows = $derived(feed.visible)
   const title = $derived(scopeTitle(feed.scope, feed.sources, feed.kind))
   const unread = $derived(scopeUnread(feed.scope, feed.sources, feed.kind))
+  /** Newest or For me on every list; Points as well where a source has them. No choice under In progress. */
+  const sortable = $derived(feed.filter !== 'progress')
+  const sortLabel = $derived(
+    feed.sort === 'forme' ? 'For me' : feed.sort === 'points' ? 'Points' : 'Newest',
+  )
+  const forMe = $derived(feed.sort === 'forme' && feed.filter !== 'progress')
   const sub = $derived.by(() => {
     if (feed.sources.length === 0) return ''
+    if (forMe && feed.forMeWaiting > 0)
+      return `Ordering ${feed.forMeWaiting.toLocaleString()} more…`
     return unread > 0 ? `${unread.toLocaleString()} unread` : 'Nothing unread'
   })
   /** Points only mean something on a Hacker News source, so only there can they sort. */
@@ -102,6 +121,44 @@
     return feed.refresh()
   }
 
+  /** The sort's choices, for the bar and for the list's menu. */
+  function sortItems(): MenuItem[] {
+    return [
+      { label: 'Newest', checked: feed.sort === 'newest', run: () => feed.setSort('newest') },
+      { label: 'For me', checked: feed.sort === 'forme', run: () => feed.setSort('forme') },
+      ...(canSortByPoints
+        ? [{ label: 'Points', checked: feed.sort === 'points', run: () => feed.setSort('points') }]
+        : []),
+    ]
+  }
+
+  // ── In progress ───────────────────────────────────────────────────────
+
+  // The chip's rows are drawn from the stories the feed store loaded; how far
+  // along each is comes from the In progress list, kept current while the chip
+  // is on.
+  $effect(() => {
+    if (feed.filter !== 'progress') return
+    void inProgress.load()
+    inProgress.watch(true)
+    return () => inProgress.watch(false)
+  })
+  // The record moved on (a story finished on screen, another begun): the rows
+  // follow it without a trip to the server.
+  $effect(() => {
+    void inProgress.items
+    untrack(() => feed.refreshProgressRows())
+  })
+  /** The entry for each story in progress, by story id: one lookup per row. */
+  const progressById = $derived.by(() => {
+    const byId = new Map<string, InProgress>()
+    if (feed.filter !== 'progress') return byId
+    for (const entry of inProgress.items) {
+      if (entry.what.type === 'story') byId.set(entry.what.id, entry)
+    }
+    return byId
+  })
+
   function storyTitle(story: Story): string {
     return story.title.trim() || hostOf(story.url) || 'Untitled'
   }
@@ -113,6 +170,12 @@
       ...bylineParts(story, source ? sourceLabel(source.source) : ''),
       relativeTime(story.publishedAt),
     ].join(' · ')
+  }
+
+  /** The first reason a story is high under For me, for a phone's one line. */
+  function whyLine(story: Story): string {
+    if (!forMe) return ''
+    return feed.interestOf(story.id)?.reasons[0] ?? ''
   }
 
   function rowKey(story: Story): string {
@@ -209,6 +272,20 @@
     ]
   }
 
+  /** "More from this show" and "Less from this show": the checked one, chosen again, is taken back. */
+  function leanItems(story: Story): (MenuItem | false)[] {
+    const source = feed.sourceOf(story)
+    if (!source) return []
+    const id = source.source.id
+    const podcast = isPodcastSource(source.source)
+    const now = feed.leanOf(id)
+    return ([1, -1] as const).map((lean) => ({
+      label: leanLabel(lean, podcast),
+      checked: now === lean,
+      run: () => void feed.setLean(id, now === lean ? 0 : lean),
+    }))
+  }
+
   function rowMenu(story: Story): MenuItem[] {
     return tidyMenu([
       { label: 'Open', icon: 'newspaper', run: () => void feed.open(story.id) },
@@ -240,6 +317,7 @@
         icon: 'link',
         run: () => void feed.openDiscussion(story.id),
       },
+      ...leanItems(story),
       SEP,
       // Opens it on its Summary tab and starts one if there is none.
       !story.expired && {
@@ -279,14 +357,7 @@
           run: () => void feed.setFilter(f),
         })),
       },
-      canSortByPoints && {
-        label: 'Sort by',
-        icon: 'layers',
-        items: [
-          { label: 'Newest', checked: feed.sort === 'newest', run: () => feed.setSort('newest') },
-          { label: 'Points', checked: feed.sort === 'points', run: () => feed.setSort('points') },
-        ],
-      },
+      sortable && { label: 'Sort by', icon: 'layers', items: sortItems() },
     ])
   }
 
@@ -314,15 +385,7 @@
       feed.kind !== 'all'
         ? [{ id: 'kind', label: KIND_LABELS[feed.kind], clear: () => void feed.setKind('all') }]
         : [],
-    sort: canSortByPoints
-      ? {
-          label: feed.sort === 'points' ? 'Points' : 'Newest',
-          menu: () => [
-            { label: 'Newest', checked: feed.sort === 'newest', run: () => feed.setSort('newest') },
-            { label: 'Points', checked: feed.sort === 'points', run: () => feed.setSort('points') },
-          ],
-        }
-      : undefined,
+    sort: sortable ? { label: sortLabel, menu: sortItems } : undefined,
     main: {
       id: 'mark-read',
       label: 'Mark all read (M)',
@@ -361,6 +424,17 @@
           {:else}
             <button class="btn" onclick={() => feed.openAdd()}>Follow something</button>
           {/if}
+        {/snippet}
+      </EmptyState>
+    {:else if feed.filter === 'progress'}
+      <EmptyState lead="Nothing partway through here.">
+        {#snippet note()}
+          Episodes, articles and documents you start show here until you finish them.
+        {/snippet}
+        {#snippet action()}
+          <button class="btn" onclick={() => void feed.select({ kind: 'inprogress' })}>
+            See everything in progress
+          </button>
         {/snippet}
       </EmptyState>
     {:else if feed.filter === 'saved'}
@@ -411,6 +485,8 @@
               read={story.read}
               selected={feed.selected === story.id}
               open={() => void feed.open(story.id)}
+              why={whyLine(story)}
+              entry={progressById.get(story.id)}
               menuItems={() => rowMenu(story)}
             />
           {:else}
@@ -488,6 +564,19 @@
         </div>
         <div class="meta">{meta(story)}</div>
         {#if story.media}{@render episodeLine(story)}{/if}
+        {#if progressById.has(story.id) && !story.media}
+          {@render progressLine(progressById.get(story.id)!)}
+        {/if}
+        {#if forMe}
+          {@const reasons = feed.interestOf(story.id)?.reasons ?? []}
+          {#if reasons.length > 0}
+            <div class="reasons" aria-label="Why it is here">
+              {#each reasons.slice(0, 2) as reason, i (i)}
+                <span class="tag" title={reason}>{reason}</span>
+              {/each}
+            </div>
+          {/if}
+        {/if}
         {#if story.summary}<p class="summary">{story.summary}</p>{/if}
         {#if points}<div class="points">{points}</div>{/if}
       </div>
@@ -496,6 +585,25 @@
       <span class="end"><EpisodeActions {story} compact /></span>
     {/if}
   </div>
+{/snippet}
+
+<!-- How far along an article or a document is, under the In progress chip: the
+     words and a hairline, as an episode's are. An episode shows its own. -->
+{#snippet progressLine(entry: InProgress)}
+  {@const line = inProgressLine(entry)}
+  <div class="facts"><span>{line.label}</span></div>
+  {#if line.fraction > 0 && line.fraction < 1}
+    <div
+      class="bar"
+      role="progressbar"
+      aria-label="How far along"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow={Math.round(line.fraction * 100)}
+    >
+      <span style:width="{line.fraction * 100}%"></span>
+    </div>
+  {/if}
 {/snippet}
 
 <!-- What an episode row says beyond what any story's does: how long, how far
@@ -746,6 +854,26 @@
     display: block;
     height: 100%;
     background: var(--accent);
+  }
+  /* Why a story is high under For me: the shared chip, one line each. */
+  .reasons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+    min-width: 0;
+  }
+  .reasons .tag {
+    /* The shared chip is inline-flex, whose text is an anonymous item that an
+       ellipsis cannot reach; as a block it can. */
+    display: block;
+    height: auto;
+    line-height: 20px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* Said to a screen reader, not drawn: the icon beside it is the picture. */
   .vh {

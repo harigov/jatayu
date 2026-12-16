@@ -17,6 +17,7 @@ use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
 use crate::news::consumed::{self, ProgressReport};
+use crate::news::progress;
 use crate::news::queue::{self, QueueView};
 use crate::news::rank;
 use crate::service::Service;
@@ -127,20 +128,36 @@ async fn record_progress(
     consumed::record(&svc, args.progress).await
 }
 
+/// The record of one thing, unless it is of a file or library item `ctx` may
+/// not see: that is answered as no record, the same as for nothing read.
 async fn get_consumption(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: ContentArg,
 ) -> CommandResult<Option<Consumption>> {
-    svc.on_vault(move |vault| vault.consumption(&args.what)).await
+    svc.on_vault(move |vault| {
+        if !progress::may_see(&ctx, vault, &args.what) {
+            return Ok(None);
+        }
+        vault.consumption(&args.what)
+    })
+    .await
 }
 
+/// What was read and heard, less the records of files and library items `ctx`
+/// may not see. The limit counts what the store found, so a page can be
+/// shorter than it asked for.
 async fn list_consumed(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: Consumed,
 ) -> CommandResult<Vec<Consumption>> {
-    svc.on_vault(move |vault| vault.consumptions(&args.query)).await
+    svc.on_vault(move |vault| {
+        let mut records = vault.consumptions(&args.query)?;
+        records.retain(|c| progress::may_see(&ctx, vault, &c.what));
+        Ok(records)
+    })
+    .await
 }
 
 /// Forget that something was read or heard. The words kept in the files
@@ -319,5 +336,43 @@ mod tests {
                 assert!(command.change.is_some(), "{} writes and says nothing", command.name);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_news_only_connection_is_not_told_of_files_or_items_that_were_read() {
+        use crate::ctx::{Caller, Scope};
+        use jatayu_core::news::ConsumeMode;
+        let dir = tempfile::tempdir().unwrap();
+        let config = jatayu_core::VaultConfig { password: None, ..Default::default() };
+        let svc = Arc::new(Service::new());
+        let vault = svc.set(jatayu_vault::create(dir.path(), config).unwrap());
+        let story = ContentRef::Story(jatayu_core::StoryId::new());
+        let item = ContentRef::Item(jatayu_core::ItemId::new());
+        for what in [story, item] {
+            let mut c = Consumption::new(what, "Divorce settlement draft", ConsumeMode::Read);
+            c.page = Some(3);
+            vault.save_consumption(&c).unwrap();
+        }
+        let news = Ctx {
+            caller: Caller::Socket,
+            scopes: vec![Scope::News],
+            proved_at: None,
+            request_id: None,
+            window: None,
+            user: None,
+        };
+        let query = || Consumed { query: ConsumedQuery::default() };
+        let seen = list_consumed(svc.clone(), news.clone(), query()).await.unwrap();
+        assert_eq!(seen.iter().map(|c| c.what).collect::<Vec<_>>(), vec![story]);
+        assert!(
+            get_consumption(svc.clone(), news.clone(), ContentArg { what: item })
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            get_consumption(svc.clone(), news, ContentArg { what: story }).await.unwrap().is_some()
+        );
+        assert_eq!(list_consumed(svc, Ctx::local(), query()).await.unwrap().len(), 2);
     }
 }

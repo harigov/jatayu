@@ -15,15 +15,18 @@
   // order they will be taken in -- so it is a page of its own, whole width,
   // with nothing to read beside it. So is History, what was read, heard and
   // watched, by day: a record, not a list to read down, and its rows open a
-  // story in its own source's list.
+  // story in its own source's list. In progress is the same kind of page: what
+  // was started and not finished, wherever it lives, each with Resume.
 
   import { feed } from '../lib/feed.svelte'
+  import { inProgress } from '../lib/inprogress.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { upnext } from '../lib/upnext.svelte'
   import AddSource from './AddSource.svelte'
   import EmptyState from './EmptyState.svelte'
   import HistoryView from './HistoryView.svelte'
   import Icon from './Icon.svelte'
+  import InProgressView from './InProgressView.svelte'
   import PodcastDirectory from './PodcastDirectory.svelte'
   import RecommendedView from './RecommendedView.svelte'
   import StoryList from './StoryList.svelte'
@@ -41,6 +44,8 @@
   void feed.start().finally(() => (ready = true))
   // Up Next's count is in the sidebar, which is there before any page is.
   void upnext.load()
+  // The sidebar's In progress count, which is there before any page is.
+  void inProgress.load()
   // Background work -- transcripts, articles, audio -- is looked at once, so
   // a row that is being transcribed says so the first time it is drawn.
   void upnext.ensureWork()
@@ -80,6 +85,9 @@
 {:else if scope === 'history'}
   <!-- Whether or not anything is followed: files and library items are taken in too. -->
   <HistoryView />
+{:else if scope === 'inprogress'}
+  <!-- Whether or not anything is followed: documents and shelves are partway through too. -->
+  <InProgressView />
 {:else if empty}
   <main class="main">
     <EmptyState lead="Nothing followed yet.">

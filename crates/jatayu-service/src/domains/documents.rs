@@ -13,9 +13,11 @@ use jatayu_core::documents::{
     DocChapterView, DocFormat, DocHit, DocIndexStatus, DocOutline, DocSearch, DocSearchPage,
     FileContents, READER_BLOCK_KEY, READER_PAGE_KEY,
 };
-use jatayu_core::files::{FileEntry, FileUpdate, PropValue};
-use jatayu_core::id::FileId;
+use jatayu_core::files::{FileEntry, FileOrigin, FileUpdate, PropValue};
+use jatayu_core::id::{ConsumptionId, FileId};
 use jatayu_core::library::{Item, ItemStatus, Progress};
+use jatayu_core::news::listening::FINISHED_AT;
+use jatayu_core::news::{ConsumeMode, Consumption, ContentRef};
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -210,29 +212,44 @@ async fn save_reader_position(
     let vault = svc.require()?;
     let now = svc.now();
     let state = svc.documents()?;
-    let moved = blocking(move || {
+    let placed = blocking(move || {
         refuse_unseen(&ctx, &vault, args.id)?;
         Ok(save_place(&vault, &state, args.id, args.page, args.block, now)?)
     })
     .await?;
     // The place itself is the reader's own bookkeeping and announces nothing
     // (see `INVISIBLE` in `command.rs`); an item whose progress moved is
-    // something a shelf draws.
-    if moved {
+    // something a shelf draws, and a record made in the Feed's memory is
+    // something its History and In progress lists draw.
+    if placed.items_moved {
         svc.events().changed(Change::new(Kind::Item, Op::Updated));
     }
+    for record in placed.consumption {
+        crate::news::announce_one(&svc, Kind::Consumption, Op::Updated, record);
+    }
     Ok(())
+}
+
+/// What keeping a place changed beyond the file's own properties.
+#[derive(Debug, Default, PartialEq)]
+struct Placed {
+    /// Some library item's progress moved.
+    items_moved: bool,
+    /// The Feed's records of reading it, written or refreshed: one for each
+    /// thing the file stands for.
+    consumption: Vec<ConsumptionId>,
 }
 
 /// Keep where somebody is in a document -- in the file's properties, so it
 /// opens there next time, whichever window or device they read it on -- and
 /// move the progress of every library item that has the file along with it.
+/// A document of the folder's own is also remembered in the Feed's record of
+/// what was read ([`remember`]), so In progress and History show it.
 ///
 /// Nothing is written that has not changed: a reader that reports its place
 /// every few seconds does not make a record, or a change for every other
 /// window to hear, of standing still. The items are looked at only when the
-/// page moved, which is the only thing their progress says. Answers whether
-/// any item's progress moved.
+/// page moved, which is the only thing their progress says.
 fn save_place(
     vault: &Vault,
     state: &DocumentsState,
@@ -240,7 +257,7 @@ fn save_place(
     page: u32,
     block: Option<u32>,
     now: Timestamp,
-) -> jatayu_core::Result<bool> {
+) -> jatayu_core::Result<Placed> {
     let file = vault.file(id)?;
     if DocFormat::of_file(&file).is_none() {
         return Err(jatayu_core::Error::Invalid(format!(
@@ -261,23 +278,103 @@ fn save_place(
         properties.insert(READER_BLOCK_KEY.to_string(), block);
         vault.update_files(&[id], &FileUpdate { properties, ..FileUpdate::default() })?;
     }
-    // The place is kept whether or not this works; an item's progress is a
-    // convenience on top of it.
+    // The place is kept whether or not this works; an item's progress and the
+    // Feed's record are conveniences on top of it.
     if was_page == Some(page) {
-        return Ok(false);
+        return Ok(Placed::default());
     }
     // An audiobook's transcript has pages of its own, but the item is in
     // minutes: the reader's page is not where the listener has got to.
     if DocFormat::of_file(&file).is_some_and(DocFormat::is_media) {
-        return Ok(false);
+        return Ok(Placed::default());
     }
-    match move_items(vault, state, &file, page, now) {
-        Ok(moved) => Ok(moved > 0),
+    let mut placed = Placed::default();
+    // The document's own count of its pages, when it can be read: the
+    // finishing line that makes "page 47" a fraction. Read once for both.
+    let total = state.text(vault, &file).ok().map(|text| text.pages).filter(|pages| *pages > 0);
+    let owners = match page_owners(vault, &file) {
+        Ok(owners) => owners,
+        Err(e) => {
+            tracing::debug!(error = %e, "documents: could not find the items of a file");
+            Vec::new()
+        }
+    };
+    match move_items(vault, &owners, total, page, now) {
+        Ok(moved) => placed.items_moved = moved > 0,
         Err(e) => {
             tracing::debug!(error = %e, "documents: could not move an item's progress");
-            Ok(false)
         }
     }
+    // Only the folder's own files are the Feed's to remember: a clinical
+    // document, a mail attachment or a journal's picture must not appear in a
+    // record that a connection holding only the Feed can read.
+    if matches!(file.origin, FileOrigin::Files | FileOrigin::Found | FileOrigin::Feed) {
+        placed.consumption = remember(vault, &file, &owners, page, total, now);
+    }
+    Ok(placed)
+}
+
+/// The Feed's record of reading `file` to `page`: of each library item whose
+/// progress counts in pages (`owners`) or, when it has none, of the file. One
+/// record per thing -- an earlier one is moved on, and its progress never goes
+/// back, as a place can.
+///
+/// Opening a document at its first page, which is where it opens when nobody
+/// has read it, is not reading it: no record is begun for that, though one
+/// that is there is kept up. Answers every record written. One that could not
+/// be is logged and the others still are, since each is its own.
+fn remember(
+    vault: &Vault,
+    file: &FileEntry,
+    owners: &[Item],
+    page: u32,
+    pages: Option<u32>,
+    now: Timestamp,
+) -> Vec<ConsumptionId> {
+    let mut written = Vec::new();
+    let mut keep = |what: ContentRef, title: &str, source: &str| -> jatayu_core::Result<()> {
+        let stored = vault.consumption(&what)?;
+        if stored.is_none() && page <= 1 {
+            return Ok(());
+        }
+        let mut record = stored.unwrap_or_else(|| {
+            let mut record = Consumption::new(what, title, ConsumeMode::Read);
+            record.first_at = now;
+            record
+        });
+        record.title = title.to_string();
+        record.source = source.to_string();
+        record.last_at = now;
+        record.page = Some(page);
+        record.pages = pages.or(record.pages);
+        if let Some(pages) = record.pages {
+            let fraction = (page as f32 / pages as f32).clamp(0.0, 1.0);
+            record.progress = record.progress.max(fraction);
+        }
+        if !record.finished && record.progress >= FINISHED_AT {
+            record.finished = true;
+            record.finished_at = Some(now);
+        }
+        vault.save_consumption(&record)?;
+        written.push(record.id);
+        Ok(())
+    };
+    let mut keep_logged = |what: ContentRef, title: &str, source: &str| {
+        if let Err(e) = keep(what, title, source) {
+            tracing::info!(error = %e, "documents: could not record what was read");
+        }
+    };
+    if owners.is_empty() {
+        let title = file.name.rsplit_once('.').map_or(file.name.as_str(), |(stem, _)| stem);
+        let title = if title.is_empty() { file.name.as_str() } else { title };
+        keep_logged(ContentRef::File(file.id), title, "Files");
+    } else {
+        for item in owners {
+            let shelf = vault.kind(item.kind_id).map(|kind| kind.name).unwrap_or_default();
+            keep_logged(ContentRef::Item(item.id), &item.title, &shelf);
+        }
+    }
+    written
 }
 
 /// Whether a reader's page may stand as this item's progress: the item is
@@ -292,16 +389,10 @@ fn counts_in_pages(item: &Item) -> bool {
         })
 }
 
-/// Set the progress of the library items that have `file` among their files
-/// to `page` of the document's pages, in pages, for those it suits
-/// ([`counts_in_pages`]) and is not already that.
-fn move_items(
-    vault: &Vault,
-    state: &DocumentsState,
-    file: &FileEntry,
-    page: u32,
-    now: Timestamp,
-) -> jatayu_core::Result<usize> {
+/// The library items whose progress `file`'s page may stand as: those that
+/// have it among their files, are still being got through, and count in pages
+/// ([`counts_in_pages`], and their shelf's unit).
+fn page_owners(vault: &Vault, file: &FileEntry) -> jatayu_core::Result<Vec<Item>> {
     // Found through the files' references, not by reading the whole shelf: this
     // runs on every page somebody turns.
     let mut owners = vault.items_with_file(file.id)?;
@@ -316,22 +407,29 @@ fn move_items(
                 || unit.eq_ignore_ascii_case("pages")
         })
     });
-    if owners.is_empty() {
-        return Ok(0);
-    }
-    // The document's own count of its pages, when it can be read: the finishing
-    // line that makes "page 47" a fraction.
-    let total = state.text(vault, file).ok().map(|text| text.pages).filter(|pages| *pages > 0);
+    Ok(owners)
+}
+
+/// Set the progress of `owners` ([`page_owners`]) to `page` of the document's
+/// `total` pages, in pages, for those it is not already.
+fn move_items(
+    vault: &Vault,
+    owners: &[Item],
+    total: Option<u32>,
+    page: u32,
+    now: Timestamp,
+) -> jatayu_core::Result<usize> {
     let progress = Progress::new(page, total, "page");
-    owners.retain(|item| item.progress.as_ref() != Some(&progress));
-    for item in &mut owners {
+    let mut moving: Vec<Item> =
+        owners.iter().filter(|item| item.progress.as_ref() != Some(&progress)).cloned().collect();
+    for item in &mut moving {
         item.progress = Some(progress.clone());
         item.updated_at = now;
     }
-    if !owners.is_empty() {
-        vault.save_items(&owners)?;
+    if !moving.is_empty() {
+        vault.save_items(&moving)?;
     }
-    Ok(owners.len())
+    Ok(moving.len())
 }
 
 async fn documents_status(
@@ -737,5 +835,110 @@ mod tests {
             save_reader_position(svc.clone(), Ctx::local(), args).await.unwrap();
             assert!(vault.item(film.id).unwrap().progress.is_none());
         }
+    }
+
+    /// Text of `pages` pages: paragraphs too long for two to share one.
+    fn pages_of(pages: usize) -> Vec<u8> {
+        let paragraph = "word ".repeat(340);
+        vec![paragraph; pages].join("\n\n").into_bytes()
+    }
+
+    async fn read_to(svc: &Arc<Service>, file: &FileEntry, page: u32) {
+        let args = SaveReaderPosition { id: file.id, page, block: None };
+        save_reader_position(svc.clone(), Ctx::local(), args).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_document_read_into_joins_the_feeds_record_and_finishes_on_the_last_page() {
+        let (_home, _folder, svc, vault) = open();
+        let file = plain(&vault, "Long Paper.txt", &pages_of(10));
+        let what = ContentRef::File(file.id);
+
+        // Opened on its first page: nothing has been read yet.
+        read_to(&svc, &file, 1).await;
+        assert!(vault.consumption(&what).unwrap().is_none());
+
+        read_to(&svc, &file, 3).await;
+        let record = vault.consumption(&what).unwrap().expect("a record of reading it");
+        assert_eq!((record.title.as_str(), record.source.as_str()), ("Long Paper", "Files"));
+        assert_eq!(
+            (record.mode, record.page, record.pages),
+            (ConsumeMode::Read, Some(3), Some(10))
+        );
+        assert!((record.progress - 0.3).abs() < 1e-6);
+        assert!(!record.finished && record.in_progress(svc.now()));
+
+        // Going back moves the place and not the progress; one record only.
+        read_to(&svc, &file, 2).await;
+        let back = vault.consumption(&what).unwrap().unwrap();
+        assert_eq!((back.id, back.page), (record.id, Some(2)));
+        assert!((back.progress - 0.3).abs() < 1e-6);
+        assert_eq!(back.first_at, record.first_at);
+
+        read_to(&svc, &file, 10).await;
+        let done = vault.consumption(&what).unwrap().unwrap();
+        assert!(done.finished && done.finished_at.is_some());
+        assert_eq!(done.id, record.id);
+        assert!(!done.in_progress(svc.now()));
+    }
+
+    #[tokio::test]
+    async fn a_file_that_is_an_items_is_recorded_as_the_item() {
+        let (_home, _folder, svc, vault) = open();
+        vault.seed_library().unwrap();
+        let kinds = vault.kinds().unwrap();
+        let shelf = kinds.iter().find(|k| k.progress_unit.eq_ignore_ascii_case("page")).unwrap();
+        let file = plain(&vault, "dune.txt", &pages_of(20));
+        let mut item = Item::new(shelf.id, "Dune");
+        item.files = vec![file.id];
+        vault.save_item(&item).unwrap();
+
+        read_to(&svc, &file, 5).await;
+        assert!(vault.consumption(&ContentRef::File(file.id)).unwrap().is_none());
+        let record = vault.consumption(&ContentRef::Item(item.id)).unwrap().unwrap();
+        assert_eq!((record.title.as_str(), record.source.as_str()), ("Dune", shelf.name.as_str()));
+        assert_eq!((record.page, record.pages), (Some(5), Some(20)));
+        assert!((record.progress - 0.25).abs() < 1e-6);
+    }
+
+    #[tokio::test]
+    async fn a_document_of_another_part_of_the_vault_is_not_in_the_feeds_record() {
+        let (_home, _folder, svc, vault) = open();
+        let labs = health(&vault, "labs.txt", &pages_of(10));
+        let options = ImportOptions::new(FileOrigin::Mail);
+        let mailed = vault.import_bytes(&pages_of(10), "bill.txt", &options).unwrap();
+        for file in [&labs, &mailed] {
+            read_to(&svc, file, 4).await;
+            assert!(vault.consumption(&ContentRef::File(file.id)).unwrap().is_none());
+            // The place itself is still kept.
+            let kept = vault.file(file.id).unwrap();
+            assert_eq!(kept.properties.get(READER_PAGE_KEY), Some(&PropValue::Number(4.0)));
+        }
+        assert!(vault.consumptions(&Default::default()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn every_item_a_file_belongs_to_gets_its_record_and_all_are_answered() {
+        let (_home, _folder, _svc, vault) = open();
+        vault.seed_library().unwrap();
+        let kinds = vault.kinds().unwrap();
+        let pages = kinds.iter().find(|k| k.progress_unit.eq_ignore_ascii_case("page")).unwrap();
+        let file = plain(&vault, "shared.txt", &pages_of(10));
+        let mut owners = Vec::new();
+        for title in ["First", "Second"] {
+            let mut item = Item::new(pages.id, title);
+            item.files = vec![file.id];
+            item.status = ItemStatus::Active;
+            vault.save_item(&item).unwrap();
+            owners.push(item);
+        }
+        let written = remember(&vault, &file, &owners, 4, Some(10), Timestamp::now());
+        assert_eq!(written.len(), 2, "one announced for each");
+        for item in &owners {
+            let record = vault.consumption(&ContentRef::Item(item.id)).unwrap().unwrap();
+            assert!(written.contains(&record.id));
+        }
+        let again = remember(&vault, &file, &owners, 1, None, Timestamp::now());
+        assert_eq!(again.len(), 2, "a record that is there is kept up at the first page");
     }
 }

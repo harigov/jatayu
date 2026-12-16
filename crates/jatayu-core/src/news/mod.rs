@@ -54,7 +54,8 @@ pub use podcast::{
     PodcastSettings, StoryFiles, TranscribePolicy,
 };
 pub use settings::{
-    CleanupDefaults, Criterion, FeedSettings, NewsletterRef, Rank, RankAnswer, Ranking,
+    CleanupDefaults, Criterion, CriterionSuggestion, FeedSettings, NewsletterRef, Rank, RankAnswer,
+    Ranking, SourceLean,
 };
 pub use topics::{AdBreak, EpisodeTopics, Topic, TopicsOrigin};
 

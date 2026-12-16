@@ -16,7 +16,7 @@
 import type { FeedFilter, FeedFolder, FeedScope, FeedSort } from './feed.svelte'
 import { friendlyDate, plural } from './format'
 import type { IconName } from './icons'
-import { episodeProgress, type EpisodeProgress } from './podcast'
+import { episodeProgress, formatRemaining, type EpisodeProgress } from './podcast'
 import { isoDate } from './time'
 import type { ArticleType } from './reading'
 import { summarize } from './unsubscribe'
@@ -25,6 +25,7 @@ import type {
   FeedKind,
   FeedSettings,
   HnList,
+  InProgress,
   MailCategory,
   NewsSource,
   NewsCategorySuggestion,
@@ -41,6 +42,7 @@ import type {
 /** What each chip over the list says. */
 export const FILTER_LABELS: Record<FeedFilter, string> = {
   unread: 'Unread',
+  progress: 'In progress',
   all: 'All',
   saved: 'Saved',
 }
@@ -344,6 +346,7 @@ export function scopeTitle(
   if (scope.kind === 'upnext') return 'Up Next'
   if (scope.kind === 'recommended') return 'Recommended'
   if (scope.kind === 'history') return 'History'
+  if (scope.kind === 'inprogress') return 'In progress'
   if (scope.kind === 'folder') return scope.name.trim() || UNFILED
   const found = sources.find((s) => s.source.id === scope.id)
   return found ? sourceLabel(found.source) : 'Feed'
@@ -691,6 +694,10 @@ export function sortStories(stories: Story[], sort: FeedSort): Story[] {
     at: whenMs(story),
     score: story.score ?? -1,
   }))
+  if (sort === 'forme') {
+    // The service ordered it by interest; a date sort here would undo that.
+    return stories.slice()
+  }
   if (sort === 'points') {
     out.sort((a, b) => b.score - a.score || byNewest(a, b))
   } else {
@@ -1065,16 +1072,20 @@ export function rankingNote(
     }
   }
   if (ranking && ranking.criteria.length === 0 && !ranking.goals) {
+    const waiting = settings?.suggestions?.length ?? 0
     return {
       kind: 'criteria',
-      text: 'There is nothing to rank by yet, so Recommended is newest first. Say what you like to read and hear in',
+      text:
+        waiting > 0
+          ? 'Recommended is ordered by the shows you finish and how new they are. Take a suggested phrase, or write your own, in'
+          : 'Recommended is ordered by the shows you finish and how new they are. Add phrases about what you like to read and hear, or take a suggestion, in',
     }
   }
   if (!status) return null
   if (!status.judge) {
     return {
       kind: 'judge',
-      text: 'There is no model to rank with yet, so Recommended is newest first. Set one up in',
+      text: 'There is no model to rank by your phrases yet, so Recommended is ordered by what you finish and how new it is. Set one up in',
     }
   }
   if (status.problem) return { kind: 'problem', text: status.problem }
@@ -1255,4 +1266,89 @@ const MAIL_TYPE: ArticleType = {
   letterEm: 0.533,
   padX: () => 16,
   padY: 32,
+}
+
+// ── In progress and For me ──────────────────────────────────────────────
+//
+// See docs/plans/feed-in-progress.md.
+
+/** What a thing partway through is, for its icon and its words. */
+export type InProgressKind = 'episode' | 'video' | 'article' | 'recording' | 'document' | 'book'
+
+/** The icon each kind is drawn with. */
+export const IN_PROGRESS_ICONS: Record<InProgressKind, IconName> = {
+  episode: 'podcast',
+  video: 'film',
+  article: 'newspaper',
+  recording: 'music',
+  document: 'file',
+  book: 'book',
+}
+
+/** What `entry` is. */
+export function inProgressKind(entry: InProgress): InProgressKind {
+  const what = entry.what
+  if (what.type === 'story') {
+    const media = entry.story?.media
+    if (!media)
+      return entry.mode === 'listen' ? 'episode' : entry.mode === 'watch' ? 'video' : 'article'
+    return media.mime.startsWith('video') || entry.mode === 'watch' ? 'video' : 'episode'
+  }
+  if (what.type === 'file') {
+    return entry.mode === 'listen' ? 'recording' : entry.mode === 'watch' ? 'video' : 'document'
+  }
+  // A shelf item is a book unless its shelf is for watching: a series on an
+  // episodes shelf is something seen, though only the Library can open it.
+  return entry.mode === 'watch' ? 'video' : 'book'
+}
+
+/** A whole number from 0 to 100 as a percentage of a fraction. */
+function percent(fraction: number): number {
+  return Math.round(Math.min(1, Math.max(0, fraction)) * 100)
+}
+
+/**
+ * How far along `entry` is: the bar's fraction from 0 to 1, and its words --
+ * "32 min left", "Page 47 of 300", "40% read", "Episode 4".
+ */
+export function inProgressLine(entry: InProgress): { fraction: number; label: string } {
+  const c = entry.consumption
+  const kind = inProgressKind(entry)
+  let fraction = Number.isFinite(entry.progress) ? Math.min(1, Math.max(0, entry.progress)) : 0
+  if (c && (entry.mode === 'listen' || entry.mode === 'watch')) {
+    const length = c.durationMs ?? 0
+    const at = c.positionMs ?? 0
+    if (length > 0 && at > 0) {
+      return { fraction: Math.min(1, at / length), label: formatRemaining(at, length) }
+    }
+    return { fraction, label: fraction > 0 ? `${percent(fraction)}% played` : '' }
+  }
+  if (c?.page && c.page > 0) {
+    const pages = c.pages ?? 0
+    if (pages > 0) fraction = Math.min(1, c.page / pages)
+    return { fraction, label: pages > 0 ? `Page ${c.page} of ${pages}` : `Page ${c.page}` }
+  }
+  const own = entry.itemProgress
+  if (own && own.position > 0) {
+    const total = own.total ?? 0
+    // "pages" and "page" are the same unit to somebody reading it.
+    const unit = own.unit.trim().toLowerCase().replace(/s$/, '')
+    if (total > 0) fraction = Math.min(1, own.position / total)
+    const word = unit ? unit.charAt(0).toUpperCase() + unit.slice(1) : 'Part'
+    // "Episode 4 of 10", "Page 120 of 300"; a unit with no total is just where it is.
+    return {
+      fraction,
+      label: total > 0 ? `${word} ${own.position} of ${total}` : `${word} ${own.position}`,
+    }
+  }
+  if (kind === 'article' || entry.mode === 'read') {
+    return { fraction, label: fraction > 0 ? `${percent(fraction)}% read` : '' }
+  }
+  return { fraction, label: fraction > 0 ? `${percent(fraction)}%` : '' }
+}
+
+/** What the lean menu item says for a source: "More from this show", "Less from this feed". */
+export function leanLabel(lean: -1 | 1, podcast: boolean): string {
+  const what = podcast ? 'this show' : 'this feed'
+  return lean > 0 ? `More from ${what}` : `Less from ${what}`
 }

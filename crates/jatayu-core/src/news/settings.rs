@@ -27,6 +27,7 @@
 
 use super::listening::ContentRef;
 use super::podcast::PodcastDefaults;
+use crate::id::NewsSourceId;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +81,63 @@ pub struct FeedSettings {
     /// Newsletters source found them. Not found again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_newsletters: Vec<NewsletterRef>,
+    /// Descriptions the Feed suggests adding to [`Ranking::criteria`], from
+    /// what was finished and what was dropped. Written only by the
+    /// suggestion pass and answered one by one; a save of the settings keeps
+    /// the stored ones, less any now among the criteria.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggestions: Vec<CriterionSuggestion>,
+    /// Suggestions somebody said no to, lower-cased: never suggested again.
+    /// Kept by a save of the settings, as [`Self::suggestions`] are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub declined: Vec<String>,
+    /// When the suggestion pass last ran to the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggested_at: Option<Timestamp>,
+    /// More or less of a source than what was read and heard of it says:
+    /// "More from this show". Written only by `set_source_lean`; kept by a
+    /// save of the settings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub leans: Vec<SourceLean>,
+}
+
+/// A description the Feed suggests for the ranking, with why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CriterionSuggestion {
+    /// Its own, so it can be answered; becomes the criterion's id if taken.
+    pub id: String,
+    /// In the words a criterion has: of the story, not of the person.
+    pub text: String,
+    /// -3 to 3, as a criterion's.
+    pub weight: i8,
+    /// What it was drawn from, in a few words: "You finished 6 episodes
+    /// like this".
+    #[serde(default)]
+    pub because: String,
+}
+
+/// Somebody's own say over how much of one source they want.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SourceLean {
+    pub source: NewsSourceId,
+    /// -1 less of it, 1 more of it. Never 0: that is no lean, and no entry.
+    pub lean: i8,
+}
+
+impl FeedSettings {
+    /// The most suggestions kept waiting for an answer.
+    pub const MAX_SUGGESTIONS: usize = 6;
+    /// The most declined descriptions remembered.
+    pub const MAX_DECLINED: usize = 200;
+
+    /// The lean on `source`: -1, 0 or 1.
+    pub fn lean_of(&self, source: NewsSourceId) -> i8 {
+        self.leans.iter().find(|l| l.source == source).map_or(0, |l| l.lean.clamp(-1, 1))
+    }
 }
 
 /// How long stories are kept when their source does not say.
@@ -136,6 +194,10 @@ impl Default for FeedSettings {
             skip_forward_s: Self::default_skip_forward(),
             cleanup: CleanupDefaults::default(),
             not_newsletters: Vec::new(),
+            suggestions: Vec::new(),
+            declined: Vec::new(),
+            suggested_at: None,
+            leans: Vec::new(),
         }
     }
 }

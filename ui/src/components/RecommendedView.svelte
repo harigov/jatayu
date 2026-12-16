@@ -16,6 +16,10 @@
   // button at the row's end is: the service does not recommend what is already
   // lined up.
   //
+  // Under it, when the Feed has noticed something about what was finished and
+  // what was dropped, phrases it would like to rank by: each says what it was
+  // drawn from, and is added (it becomes a criterion) or turned down for good.
+  //
   // The line under the heading says how the order was made, and when it is
   // only newest-first -- no criteria, or no model to judge with -- says that
   // and where to put it right, because a list that looks ranked and is not
@@ -53,6 +57,11 @@
 
   const recs = $derived(upnext.recommended)
   const ranking = $derived(rankingNote(upnext.ranking, upnext.settings))
+  const suggestions = $derived(upnext.settings?.suggestions ?? [])
+  /** "+2", "−1": a criterion's weight as it is said in Settings. */
+  function signed(weight: number): string {
+    return weight > 0 ? `+${weight}` : weight < 0 ? `−${-weight}` : '0'
+  }
   /** Where the note's own words lead: settings can put these right. */
   const fixable = $derived(
     ranking?.kind === 'off' || ranking?.kind === 'criteria' || ranking?.kind === 'judge',
@@ -189,6 +198,37 @@
         <button class="link" onclick={() => panels.openSettings('feed')}>Settings → Feed</button>.
       {/if}
     </p>
+  {/if}
+
+  {#if suggestions.length > 0}
+    <div class="suggested">
+      <span class="suggested-lead">Suggested from what you finish:</span>
+      {#each suggestions as suggestion (suggestion.id)}
+        <div class="suggestion" title={suggestion.because}>
+          <span class="suggestion-words">
+            <span class="suggestion-text">{suggestion.text}</span>
+            <span class="suggestion-weight">{signed(suggestion.weight)}</span>
+          </span>
+          <span class="suggestion-actions">
+            <button
+              class="btn btn-sm"
+              title={suggestion.because || 'Rank by this'}
+              aria-label="Add “{suggestion.text}” to what you want more of"
+              onclick={() => void upnext.answerSuggestion(suggestion.id, true)}
+            >
+              Add
+            </button>
+            <button
+              class="btn btn-sm"
+              aria-label="Never suggest “{suggestion.text}” again"
+              onclick={() => void upnext.answerSuggestion(suggestion.id, false)}
+            >
+              Not for me
+            </button>
+          </span>
+        </div>
+      {/each}
+    </div>
   {/if}
 
   {#if upnext.recommendedLoading && recs.length === 0}
@@ -392,6 +432,56 @@
     line-height: var(--leading-normal);
     color: var(--fg-subtle);
   }
+  /* What the Feed would like to rank by: a short list under the note, each a
+     row with its phrase and weight on the left and its two answers on the
+     right, dropping under the text when the pane is narrow. */
+  .suggested {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: 0 var(--sp-5) var(--sp-3);
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .suggestion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2) var(--sp-3);
+    min-width: 0;
+    padding: var(--sp-2) var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+  }
+  .suggestion-words {
+    flex: 1 1 12rem;
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .suggestion-text {
+    flex: 1;
+    min-width: 0;
+    color: var(--fg);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+  .suggestion-weight {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--fg-subtle);
+  }
+  .suggestion-actions {
+    flex: none;
+    display: flex;
+    gap: var(--sp-2);
+    margin-left: auto;
+  }
   .ranking.problem {
     color: var(--danger);
   }
@@ -531,10 +621,17 @@
     flex-wrap: wrap;
     gap: 4px;
     margin-top: 2px;
+    min-width: 0;
   }
   /* The shared chip, kept to one line: a reason is a question somebody wrote,
      and a long one is shortened here and whole in its tooltip. */
   .reasons .tag {
+    /* The shared chip is inline-flex, whose text is an anonymous item that an
+       ellipsis cannot reach; as a block it can. */
+    display: block;
+    height: auto;
+    line-height: 20px;
+    min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

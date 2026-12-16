@@ -1104,6 +1104,9 @@ impl NewsStore for SqlStore {
         if query.finished_only {
             w = w.eq("finished", true);
         }
+        if query.unfinished_only {
+            w = w.eq("finished", false);
+        }
         let (where_sql, args) = w.finish();
         let mut sql = format!("SELECT id, data FROM feed_consumed WHERE {where_sql}");
         self.page(&mut sql, "last_us DESC, id DESC", Some(query.limit()), 0);

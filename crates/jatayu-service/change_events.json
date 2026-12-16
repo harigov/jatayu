@@ -1184,6 +1184,30 @@
       ]
     },
     {
+      "command": "answer_suggestion",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "set_source_lean",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "cancel_download",
       "events": []
     },
@@ -3554,6 +3578,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -3753,6 +3791,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -3771,6 +3823,20 @@
     {
       "command": "unlock",
       "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
         {
           "idPresent": true,
           "idsLen": 0,
@@ -4155,7 +4221,7 @@
     },
     {
       "name": "save_reader_position",
-      "reason": "keeps a reader's place in the file's properties and announces nothing of its own"
+      "reason": "needs a PDF, EPUB or Markdown file; keeps the place in its properties and, past page one, announces the Feed's record of reading it"
     },
     {
       "name": "send_message",
@@ -4188,6 +4254,10 @@
     {
       "name": "subscribe_calendar",
       "reason": "fetches a remote ICS feed over the network"
+    },
+    {
+      "name": "suggest_criteria",
+      "reason": "asks the Small model, which would be asked over the network"
     },
     {
       "name": "summarize_story",

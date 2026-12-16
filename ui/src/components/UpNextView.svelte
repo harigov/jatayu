@@ -14,9 +14,17 @@
   // Where each entry came from is said quietly and only when it was not the
   // person's own doing, because "you added it" is what everything in a queue
   // is assumed to be.
+  //
+  // Over the queue is a Continue strip: what is playing now and the few things
+  // most recently touched and not finished, each with Resume, and a way to the
+  // whole In progress page. It is drawn from the In progress list and kept
+  // current while this page is on screen; with nothing to continue it is not
+  // there at all.
 
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { feed } from '../lib/feed.svelte'
+  import { IN_PROGRESS_ICONS, inProgressKind, inProgressLine } from '../lib/feed'
+  import { inProgress } from '../lib/inprogress.svelte'
   import { files } from '../lib/files.svelte'
   import { plural, relativeTime } from '../lib/format'
   import type { IconName } from '../lib/icons'
@@ -36,7 +44,7 @@
     queueRemainingMs,
   } from '../lib/podcast'
   import { app } from '../lib/state.svelte'
-  import type { ConsumeMode, QueueEntryId, QueueItem } from '../lib/types'
+  import type { ConsumeMode, InProgress, QueueEntryId, QueueItem } from '../lib/types'
   import { pullToRefresh } from '../lib/pull-refresh'
   import { upnext } from '../lib/upnext.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
@@ -48,6 +56,30 @@
   // list, and a change made on another device lands through `live`, but a
   // page opened after a long while should not wait to be told.
   void upnext.load()
+
+  // ── Continue ──────────────────────────────────────────────────────────
+
+  onMount(() => {
+    void inProgress.load()
+    inProgress.watch(true)
+    return () => inProgress.watch(false)
+  })
+
+  /** What is being heard or watched now, when the player holds something. */
+  const nowPlaying = $derived(player.current && !player.current.reading ? player.current : null)
+  const recent = $derived(inProgress.recent(3, nowPlaying?.what ?? null))
+  const hasContinue = $derived(nowPlaying !== null || recent.length > 0)
+
+  function continueIcon(entry: InProgress): IconName {
+    return IN_PROGRESS_ICONS[inProgressKind(entry)]
+  }
+
+  /** The round button of a continue row: play for what is heard or watched, open for what is read. */
+  function continueIconFor(entry: InProgress): IconName {
+    // A shelf item only opens in the Library, so it is not offered as play.
+    if (entry.what.type === 'item') return 'book'
+    return entry.mode === 'read' ? 'newspaper' : 'play'
+  }
 
   const items = $derived(upnext.items)
   const remaining = $derived(queueRemainingMs(items))
@@ -347,6 +379,7 @@
   {#if upnext.loading && items.length === 0}
     <Loading label="Loading Up Next" centred />
   {:else if items.length === 0}
+    {#if hasContinue}<div class="continue-wrap">{@render continueStrip()}</div>{/if}
     <EmptyState lead="Nothing is lined up.">
       {#snippet icon()}<Icon name="queue-add" size={30} weight={1.3} />{/snippet}
       {#snippet note()}
@@ -366,6 +399,7 @@
     </EmptyState>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.load() }}>
+      {#if hasContinue}{@render continueStrip()}{/if}
       <ol
         class="queue"
         aria-label="Up Next, in order"
@@ -503,7 +537,110 @@
   {/if}
 </main>
 
+<!-- Continue: what is playing and what was last left partway, compact, with a
+     way on to all of it. -->
+{#snippet continueStrip()}
+  <section class="continue" aria-label="Continue">
+    <div class="continue-head">
+      <h2 class="eyebrow">Continue</h2>
+      <button class="link" onclick={() => void feed.select({ kind: 'inprogress' })}>See all</button>
+    </div>
+    {#if nowPlaying}
+      <div class="crow list-row sel">
+        <span class="mode"><Icon name="volume" size={16} /></span>
+        <div class="text">
+          <span class="ctitle">{nowPlaying.title.trim() || 'Untitled'}</span>
+          <span class="cmeta">Playing now{nowPlaying.source ? ` · ${nowPlaying.source}` : ''}</span>
+        </div>
+      </div>
+    {/if}
+    {#each recent as entry (entry.what.type + entry.what.id)}
+      {@const line = inProgressLine(entry)}
+      <div class="crow list-row">
+        <span class="mode"><Icon name={continueIcon(entry)} size={16} /></span>
+        <div class="text">
+          <span class="ctitle">{entry.title.trim() || 'Untitled'}</span>
+          <span class="cmeta">{[entry.source.trim(), line.label].filter(Boolean).join(' · ')}</span>
+          {#if line.fraction > 0 && line.fraction < 1}
+            <div class="bar"><span style:width="{line.fraction * 100}%"></span></div>
+          {/if}
+        </div>
+        <button
+          class="round"
+          title="Resume"
+          aria-label="Resume “{entry.title.trim() || 'Untitled'}”"
+          onclick={() => void inProgress.resume(entry)}
+        >
+          <Icon
+            name={continueIconFor(entry)}
+            size={14}
+            filled={continueIconFor(entry) === 'play'}
+          />
+        </button>
+      </div>
+    {/each}
+  </section>
+{/snippet}
+
 <style>
+  .continue-wrap {
+    flex: none;
+  }
+  .continue {
+    max-width: var(--page-w);
+    margin: 0 auto var(--sp-3);
+    padding: 0;
+  }
+  .continue-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: var(--sp-2) var(--sp-4) var(--sp-1);
+  }
+  .continue .link {
+    font-size: var(--text-xs);
+    color: var(--accent);
+  }
+  .crow {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3);
+    cursor: default;
+  }
+  .crow .mode {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius);
+    background: var(--bg-sunken);
+    color: var(--fg-muted);
+  }
+  .crow .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .ctitle {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .cmeta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
   .page {
     /* As tall as the stage by a stated height, not stretched: see
        `.shell-stage` in app.css. */

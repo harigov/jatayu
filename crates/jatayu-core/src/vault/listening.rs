@@ -8,11 +8,12 @@
 use super::Vault;
 use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
-use crate::id::{ConsumptionId, QueueEntryId, StoryId};
+use crate::id::{ConsumptionId, NewsSourceId, QueueEntryId, StoryId};
 use crate::news::listening::QUEUE_GAP;
 use crate::news::{
-    ConsumedQuery, Consumption, ContentRef, Criterion, FeedSettings, NewsSource, NewsletterRef,
-    PodcastPolicy, QueueEntry, Rank, Retention, Story, StoryFiles,
+    ConsumedQuery, Consumption, ContentRef, Criterion, CriterionSuggestion, FeedSettings,
+    NewsSource, NewsletterRef, PodcastPolicy, QueueEntry, Rank, Retention, SourceLean, Story,
+    StoryFiles,
 };
 use crate::record::RecordKind;
 use jiff::Timestamp;
@@ -49,9 +50,111 @@ impl Vault {
     }
 
     /// Check, tidy and save the Feed's settings; answers what was saved.
+    ///
+    /// What only the Feed itself writes -- the suggestions waiting for an
+    /// answer, the ones declined, when they were last made, and each source's
+    /// lean -- is kept as stored, whatever `settings` says of it: a settings
+    /// page opened before the suggestion pass ran must not take its
+    /// suggestions away by saving. A suggestion that is now one of the
+    /// criteria (added from the page, as typed) is dropped.
     pub fn save_feed_settings(&self, settings: &FeedSettings) -> Result<FeedSettings> {
         self.writable()?;
-        let settings = tidy_settings(settings)?;
+        let stored = self.feed_settings()?;
+        let mut settings = tidy_settings(settings)?;
+        settings.declined = stored.declined;
+        settings.suggested_at = stored.suggested_at;
+        settings.leans = stored.leans;
+        settings.suggestions =
+            stored.suggestions.into_iter().filter(|s| !is_criterion(&settings, &s.text)).collect();
+        self.with_news(|n| n.put_feed_settings(&settings))?;
+        Ok(settings)
+    }
+
+    /// Replace the suggestions waiting for an answer with `suggestions`, made
+    /// at `at`: less any already among the criteria or declined, any without
+    /// words, and repeats; at most [`FeedSettings::MAX_SUGGESTIONS`]. Answers
+    /// the settings as saved.
+    pub fn set_criterion_suggestions(
+        &self,
+        suggestions: Vec<CriterionSuggestion>,
+        at: Timestamp,
+    ) -> Result<FeedSettings> {
+        self.writable()?;
+        let mut settings = self.feed_settings()?;
+        let mut kept: Vec<CriterionSuggestion> = Vec::new();
+        for mut s in suggestions {
+            s.text = s.text.trim().chars().take(MAX_CRITERION_CHARS).collect();
+            s.id = s.id.trim().to_string();
+            s.weight = s.weight.clamp(-3, 3);
+            let lower = s.text.to_lowercase();
+            if s.text.is_empty()
+                || s.id.is_empty()
+                || s.weight == 0
+                || is_criterion(&settings, &s.text)
+                || settings.declined.contains(&lower)
+                || kept.iter().any(|k| k.id == s.id || k.text.to_lowercase() == lower)
+            {
+                continue;
+            }
+            kept.push(s);
+            if kept.len() >= FeedSettings::MAX_SUGGESTIONS {
+                break;
+            }
+        }
+        settings.suggestions = kept;
+        settings.suggested_at = Some(at);
+        self.with_news(|n| n.put_feed_settings(&settings))?;
+        Ok(settings)
+    }
+
+    /// Answer the suggestion `id`: taken, it becomes one of the criteria
+    /// (refused when there are already [`MAX_CRITERIA`]); declined, it is
+    /// remembered so as never to be suggested again. Either way it stops
+    /// waiting. Answers the settings as saved.
+    pub fn answer_suggestion(&self, id: &str, accept: bool) -> Result<FeedSettings> {
+        self.writable()?;
+        let mut settings = self.feed_settings()?;
+        let Some(at) = settings.suggestions.iter().position(|s| s.id == id) else {
+            return Err(Error::NotFound { kind: "suggestion", id: id.to_string() });
+        };
+        let suggestion = settings.suggestions.remove(at);
+        if accept {
+            if !is_criterion(&settings, &suggestion.text) {
+                if settings.ranking.criteria.len() >= MAX_CRITERIA {
+                    return Err(Error::Invalid(format!(
+                        "a ranking can have at most {MAX_CRITERIA} criteria"
+                    )));
+                }
+                let id = free_criterion_id(&settings.ranking.criteria, suggestion.id);
+                settings.ranking.criteria.push(Criterion {
+                    id,
+                    text: suggestion.text,
+                    weight: suggestion.weight.clamp(-3, 3),
+                });
+            }
+        } else {
+            let lower = suggestion.text.to_lowercase();
+            if !settings.declined.contains(&lower) {
+                settings.declined.push(lower);
+            }
+            let over = settings.declined.len().saturating_sub(FeedSettings::MAX_DECLINED);
+            settings.declined.drain(..over);
+        }
+        let settings = tidy_settings(&settings)?;
+        self.with_news(|n| n.put_feed_settings(&settings))?;
+        Ok(settings)
+    }
+
+    /// Lean towards (`1`) or away from (`-1`) a source, or neither (`0`).
+    /// Answers the settings as saved.
+    pub fn set_source_lean(&self, source: NewsSourceId, lean: i8) -> Result<FeedSettings> {
+        self.writable()?;
+        let mut settings = self.feed_settings()?;
+        settings.leans.retain(|l| l.source != source);
+        let lean = lean.clamp(-1, 1);
+        if lean != 0 {
+            settings.leans.push(SourceLean { source, lean });
+        }
         self.with_news(|n| n.put_feed_settings(&settings))?;
         Ok(settings)
     }
@@ -280,6 +383,31 @@ fn place_at(others: &[&QueueEntry], place: QueuePlace) -> i64 {
     }
 }
 
+/// `wanted` as a criterion's id when no criterion has it, and otherwise
+/// `wanted` with a number after it that none has. Another criterion's id is
+/// never reused, or the save is refused for it on every try; the count of
+/// criteria is only where the search for a free number starts.
+fn free_criterion_id(criteria: &[Criterion], wanted: String) -> String {
+    let taken = |id: &str| criteria.iter().any(|c| c.id == id);
+    if !taken(&wanted) {
+        return wanted;
+    }
+    let mut n = criteria.len();
+    loop {
+        let candidate = format!("{wanted}-{n}");
+        if !taken(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+/// Whether `text` is already one of the criteria, case aside.
+fn is_criterion(settings: &FeedSettings, text: &str) -> bool {
+    let text = text.trim().to_lowercase();
+    settings.ranking.criteria.iter().any(|c| c.text.trim().to_lowercase() == text)
+}
+
 fn tidy_settings(settings: &FeedSettings) -> Result<FeedSettings> {
     let mut s = settings.clone();
     let mut seen = std::collections::HashSet::new();
@@ -369,6 +497,18 @@ mod tests {
     }
 
     #[test]
+    fn an_accepted_suggestion_never_takes_the_id_of_another_criterion() {
+        let c = |id: &str| Criterion { id: id.into(), text: format!("about {id}"), weight: 1 };
+        assert_eq!(free_criterion_id(&[c("a")], "b".into()), "b");
+        // The id and the first numbered one are both taken.
+        let criteria = [c("s"), c("s-1")];
+        assert_eq!(free_criterion_id(&criteria, "s".into()), "s-2");
+        let criteria = [c("s"), c("s-2")];
+        let free = free_criterion_id(&criteria, "s".into());
+        assert!(criteria.iter().all(|c| c.id != free), "{free}");
+    }
+
+    #[test]
     fn settings_are_tidied_and_bad_criteria_refused() {
         let mut s = FeedSettings::default();
         s.ranking.criteria = vec![
@@ -413,5 +553,34 @@ mod tests {
             "lower-cased, trimmed, sorted, once each, and none without a sender"
         );
         assert_eq!(tidy_settings(&tidy).unwrap(), tidy, "tidying what is tidy changes nothing");
+    }
+
+    #[test]
+    fn a_criterion_is_found_by_its_words_whatever_the_case_and_spacing() {
+        let mut s = FeedSettings::default();
+        s.ranking.criteria =
+            vec![Criterion { id: "a".into(), text: " About Rust ".into(), weight: 1 }];
+        assert!(is_criterion(&s, "about rust"));
+        assert!(is_criterion(&s, "  ABOUT RUST"));
+        assert!(!is_criterion(&s, "about go"));
+        assert!(!is_criterion(&FeedSettings::default(), "about rust"));
+    }
+
+    #[test]
+    fn tidying_leaves_what_only_the_feed_writes_as_it_is() {
+        use crate::news::SourceLean;
+        let s = FeedSettings {
+            suggestions: vec![CriterionSuggestion {
+                id: "s-1".into(),
+                text: "about rust".into(),
+                weight: 2,
+                because: "You finished 6".into(),
+            }],
+            declined: vec!["gossip".into()],
+            suggested_at: Some("2026-12-15T00:00:00Z".parse().unwrap()),
+            leans: vec![SourceLean { source: NewsSourceId::new(), lean: -1 }],
+            ..FeedSettings::default()
+        };
+        assert_eq!(tidy_settings(&s).unwrap(), s);
     }
 }

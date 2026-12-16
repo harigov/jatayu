@@ -13,8 +13,9 @@
   // a folder, a source. What a source's menu offers is what has a command
   // behind it; the rest of what can be changed is in its settings.
   //
-  // Above the following, three places that are lists of their own and not
-  // sources: Up Next, what is lined up to read, hear and watch; Recommended,
+  // Above the following, four places that are lists of their own and not
+  // sources: Up Next, what is lined up to read, hear and watch; In progress,
+  // what was started and not finished, wherever it lives; Recommended,
   // what the Feed would pick from everything unread; and History, what has
   // been read, heard and watched, by day.
   //
@@ -46,6 +47,8 @@
     notNewslettersTitle,
     searchNav,
     siteOf,
+    isPodcastSource,
+    leanLabel,
     sourceLabel,
     unfollowDetail,
     unfollowManyDetail,
@@ -54,6 +57,7 @@
     unsubscribeVerb,
   } from '../lib/feed'
   import { upnext } from '../lib/upnext.svelte'
+  import { inProgress } from '../lib/inprogress.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { openExternal } from '../lib/open-external'
@@ -153,6 +157,8 @@
   }
 
   const upNextCount = $derived(upnext.items.length)
+  /** Shown once read: a count of nothing is not drawn, and one still loading is not a zero. */
+  const progressCount = $derived(inProgress.loaded ? inProgress.items.length : 0)
 
   // ── Picking several ───────────────────────────────────────────────────
 
@@ -253,6 +259,18 @@
     await feed.markAllRead()
   }
 
+  /** "More from this show" and "Less from this show". */
+  function leanItems(summary: SourceSummary): MenuItem[] {
+    const id = summary.source.id
+    const podcast = isPodcastSource(summary.source)
+    const now = feed.leanOf(id)
+    return ([1, -1] as const).map((lean) => ({
+      label: leanLabel(lean, podcast),
+      checked: now === lean,
+      run: () => void feed.setLean(id, now === lean ? 0 : lean),
+    }))
+  }
+
   function sourceMenu(summary: SourceSummary): MenuItem[] {
     const source = summary.source
     const id = source.id
@@ -268,6 +286,10 @@
         hint: summary.unread > 0 ? String(summary.unread) : undefined,
         run: () => void markScopeRead({ kind: 'source', id }),
       },
+      SEP,
+      // What the For me order leans on, besides what is finished: choosing the
+      // one that is ticked takes it back.
+      ...leanItems(summary),
       SEP,
       { label: 'Settings…', icon: 'settings', run: () => (editing = summary) },
       site !== '' && { label: 'Open site', icon: 'globe', run: () => void openExternal(site) },
@@ -431,6 +453,19 @@
     <span class="side-icon"><Symbol name="play" size={17} /></span>
     <span class="side-text">Up Next</span>
     {#if upNextCount > 0}<span class="side-count">{upNextCount}</span>{/if}
+  </button>
+
+  <button
+    class="side-row"
+    class:sel={isScope({ kind: 'inprogress' })}
+    title={progressCount > 0
+      ? `In progress — ${progressCount} partway through`
+      : 'In progress: what you have started and not finished'}
+    onclick={() => void feed.select({ kind: 'inprogress' })}
+  >
+    <span class="side-icon"><Symbol name="hourglass" size={17} /></span>
+    <span class="side-text">In progress</span>
+    {#if progressCount > 0}<span class="side-count">{progressCount}</span>{/if}
   </button>
 
   <button

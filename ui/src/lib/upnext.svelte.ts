@@ -188,6 +188,8 @@ class UpNext {
   #written = new Set<StoryId>()
   /** Episodes to write up as an article once their transcript is there. */
   #articleAfter = new Set<StoryId>()
+  /** Whom to tell that something partway through may have moved: see `onProgressChange`. */
+  #progressListeners = new Set<() => void>()
   #settle = debounce(() => void this.#reloadForConsumption(), CONSUMPTION_SETTLE_MS)
 
   constructor() {
@@ -223,6 +225,8 @@ class UpNext {
     this.recommendedLoading = false
     this.ranking = null
     this.settings = null
+    this.suggesting = false
+    this.suggestError = null
     this.downloads = []
     this.work = []
     this.history = []
@@ -293,6 +297,52 @@ class UpNext {
       },
       { setLoading: (v) => (this.recommendedLoading = v), onError: (e) => this.#failed(e) },
     )
+  }
+
+  // ── suggested phrases ────────────────────────────────────────────────
+
+  /** The Small model is reading what was finished and dropped, for phrases to suggest. */
+  suggesting = $state(false)
+  /** Why the last "Suggest" came to nothing; `null` when it did not fail. */
+  suggestError = $state<string | null>(null)
+
+  /**
+   * Ask for suggested phrases now, rather than at the week's turn. The answer
+   * is Settings with the suggestions in it; none is not an error, the page
+   * says there was nothing to suggest.
+   */
+  async suggestNow(): Promise<void> {
+    if (this.suggesting || !app.supportsNews) return
+    this.suggesting = true
+    this.suggestError = null
+    try {
+      this.settings = await api.suggestCriteria()
+    } catch (e) {
+      if (isLocked(e)) await quietly(e)
+      else this.suggestError = errorMessage(e)
+    } finally {
+      this.suggesting = false
+    }
+  }
+
+  /**
+   * Take a suggestion as a criterion (`accept`) or never see it again. Gone
+   * from the page at once, and put right by the service's own answer.
+   */
+  async answerSuggestion(id: string, accept: boolean): Promise<void> {
+    const before = this.settings
+    if (before?.suggestions) {
+      this.settings = { ...before, suggestions: before.suggestions.filter((x) => x.id !== id) }
+    }
+    try {
+      this.settings = await api.answerSuggestion(id, accept)
+    } catch (e) {
+      this.settings = before
+      await handle(e)
+      return
+    }
+    // A new criterion changes what is offered.
+    if (accept) void this.loadRecommended()
   }
 
   async loadSettings(): Promise<void> {
@@ -946,8 +996,19 @@ class UpNext {
     await this.load()
   }
 
+  /**
+   * Hear that how far something got, or what the Feed holds, changed: a
+   * `consumption` or a `story` change. The In progress list's way to stay
+   * current without this store importing it.
+   */
+  onProgressChange(listener: () => void): () => void {
+    this.#progressListeners.add(listener)
+    return () => this.#progressListeners.delete(listener)
+  }
+
   /** A `consumption` change arrived: what is loaded is read again, once the burst is over. */
   consumptionChanged(): Promise<void> {
+    for (const listener of this.#progressListeners) listener()
     const held =
       this.#itemsLoaded || this.#recommendedLoaded || this.#consumedLoaded || this.#historyOpen
     if (held) this.#settle.call()
@@ -956,6 +1017,7 @@ class UpNext {
 
   /** A `story` change arrived: an episode may have finished downloading, or been transcribed. */
   async storyChanged(): Promise<void> {
+    for (const listener of this.#progressListeners) listener()
     await Promise.all([
       this.downloads.length > 0 ? this.refreshDownloads() : undefined,
       this.workChanged(),

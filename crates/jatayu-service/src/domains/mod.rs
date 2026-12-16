@@ -18,6 +18,7 @@ pub mod clip;
 pub mod connections;
 pub mod documents;
 pub mod downloads;
+pub mod feedprogress;
 pub mod files;
 pub mod filing;
 pub mod glance;
@@ -126,6 +127,7 @@ pub fn catalog() -> &'static [&'static Command] {
             downloads::COMMANDS,
             upnext::COMMANDS,
             ranking::COMMANDS,
+            feedprogress::COMMANDS,
             transcribing::COMMANDS,
             rendering::COMMANDS,
             summaries::COMMANDS,

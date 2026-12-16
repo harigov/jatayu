@@ -45,6 +45,7 @@ import type {
   ConsumeMode,
   Consumption,
   ContentRef,
+  CriterionSuggestion,
   DownloadState,
   DownloadStatus,
   Enclosure,
@@ -57,7 +58,9 @@ import type {
   FilePage,
   FileId,
   FoundFeed,
+  ForMePage,
   HnList,
+  InProgress,
   Item,
   OpmlImportReport,
   NewSource,
@@ -81,6 +84,7 @@ import type {
   Span,
   Story,
   StoryId,
+  StoryInterest,
   StoryPage,
   StoryPart,
   StoryQuery,
@@ -1576,6 +1580,24 @@ let settings: FeedSettings = {
     goals: true,
     windowDays: 14,
   },
+  // Phrases the Small model drew from what was finished and dropped, waiting for an answer.
+  suggestions: [
+    {
+      id: 'sg-trains',
+      text: 'About trains, night travel or the people who keep things moving',
+      weight: 2,
+      because: 'You finished 3 episodes like this',
+    },
+    {
+      id: 'sg-repair',
+      text: 'A patient how-to for mending old equipment',
+      weight: 1,
+      because: 'You read most of 2 pieces like this',
+    },
+  ],
+  declined: [],
+  suggestedAt: ago(24 * 3),
+  leans: [],
   keepRead: true,
   autofill: null,
   autoplay: true,
@@ -1628,6 +1650,11 @@ export function mockSaveFeedSettings(next: FeedSettings): FeedSettings {
       })),
     },
   }
+  // What only the Feed writes is kept as it was, whatever the page carried.
+  saved.suggestions = structuredClone(settings.suggestions ?? [])
+  saved.declined = structuredClone(settings.declined ?? [])
+  saved.suggestedAt = settings.suggestedAt ?? null
+  saved.leans = structuredClone(settings.leans ?? [])
   // An empty list is no list at all on the wire.
   if (notNewsletters.length > 0) saved.notNewsletters = structuredClone(notNewsletters)
   else delete saved.notNewsletters
@@ -1998,6 +2025,29 @@ function seedHistory(): void {
       durationMs: film.media.durationMs ?? 120_000,
       heard: [{ startMs: 0, endMs: 24_000 }],
       mediaFile: film.id,
+    })
+  }
+  // Partway through: an episode a long way in, and a document on page 47 of 300.
+  const sea = find('st-20')
+  seedConsumption({ type: 'story', id: 'st-20' }, sea.title, 'The Slow Hour', 'listen', {
+    firstAt: back(0, 5),
+    lastAt: ago(5),
+    progress: 0.46,
+    positionMs: 4 * MINUTE + 30_000,
+    durationMs: sea.media?.durationMs ?? 9 * MINUTE,
+    heard: [{ startMs: 0, endMs: 4 * MINUTE + 30_000 }],
+    url: sea.url,
+  })
+  const reading = (
+    mockFilesInvoke('list_files', { query: { kinds: ['document'] } }) as FilePage
+  ).files.find((f) => f.id !== doc?.id)
+  if (reading) {
+    seedConsumption({ type: 'file', id: reading.id }, reading.name, 'Documents', 'read', {
+      firstAt: back(2),
+      lastAt: ago(30),
+      progress: 47 / 300,
+      page: 47,
+      pages: 300,
     })
   }
   const book = itemLookup?.('i-dune')
@@ -2785,18 +2835,190 @@ export function mockRecommended(limit: number | null | undefined): Recommendatio
       story: structuredClone(s),
       sourceTitle: sources.find((x) => x.id === s.sourceId)?.title ?? '',
       score: scored ? scoreOf(s) : null,
+      interest: interestOf(s, scored).score,
       reasons: scored ? reasonsOf(s) : [],
       queued: false,
       progress: progress && progress > 0 ? progress : null,
     }
   })
-  // Best first, then newest; what has not been ranked follows what has.
-  rows.sort(
-    (a, b) =>
-      (b.score ?? Number.NEGATIVE_INFINITY) - (a.score ?? Number.NEGATIVE_INFINITY) ||
-      newestFirst(a.story, b.story),
-  )
+  // Best first by the blended interest, then newest.
+  rows.sort((a, b) => b.interest - a.interest || newestFirst(a.story, b.story))
   return typeof limit === 'number' && limit > 0 ? rows.slice(0, limit) : rows
+}
+
+// ── For me ───────────────────────────────────────────────────────────────
+
+/** How the person feels about a source: their own lean, or what they finish. */
+function affinityOf(source: NewsSourceId): { value: number; reason: string | null } {
+  const lean = settings.leans?.find((l) => l.source === source)?.lean ?? 0
+  const title = sources.find((x) => x.id === source)?.title ?? ''
+  // The mock's person finishes The Slow Hour, and drops the old radio feed.
+  const habit = source === SLOW ? 0.45 : source === RADIO ? -0.2 : 0
+  const reason =
+    lean > 0
+      ? 'You asked for more of this'
+      : lean < 0
+        ? 'You asked for less of this'
+        : source === SLOW
+          ? `You finish most of ${title}`
+          : source === FRAME
+            ? 'You started 1 of its last 2'
+            : null
+  return { value: habit + lean * 0.4, reason }
+}
+
+/** One blended score from -1 to 1, and why: the criteria's rank, what is done with the source, how new. */
+function interestOf(s: Story, ranked: boolean): StoryInterest {
+  const habit = affinityOf(s.sourceId)
+  const criteria = ranked && judging() ? scoreOf(s) : 0
+  const ageDays = (Date.now() - Date.parse(s.publishedAt)) / (24 * HOUR)
+  const fresh = Math.pow(0.5, Math.max(0, ageDays) / 7)
+  const partway = consumptions.get(`story:${s.id}`)
+  const lift = partway && !partway.finished && partway.progress > 0 ? 0.05 : 0
+  const finished = partway?.finished ?? false
+  const raw = (ranked && judging() ? 0.5 : 0) * criteria + habit.value * 0.5 + fresh * 0.3 + lift
+  const score = finished ? -1 : Math.max(-1, Math.min(1, Math.round(raw * 100) / 100))
+  const reasons = [...(habit.reason ? [habit.reason] : []), ...(ranked ? reasonsOf(s) : [])]
+  return { id: s.id, score, reasons, ranked }
+}
+
+/** A list sorted For me: the stories the query selects, best first, one page of up to 200. */
+export function mockStoriesForMe(query: StoryQuery, limit: number | null | undefined): ForMePage {
+  ensureSeeded()
+  const cap = Math.min(200, limit && limit > 0 ? limit : 100)
+  const wanted = query.sources && query.sources.length > 0 ? new Set(query.sources) : null
+  const pending = new Set(unranked)
+  const rows = stories
+    .filter((s) => {
+      if (wanted && !wanted.has(s.sourceId)) return false
+      if (query.unreadOnly && s.read) return false
+      if (query.savedOnly && !s.saved) return false
+      return true
+    })
+    .map((s) => ({ story: s, interest: interestOf(s, !pending.has(s.id)) }))
+    .sort((a, b) => b.interest.score - a.interest.score || newestFirst(a.story, b.story))
+    .slice(0, cap)
+  const waiting = rows.filter((r) => !r.interest.ranked).length
+  // The ranker gets through a few more each time it is asked after, as a worker would.
+  unranked.splice(0, 3)
+  return structuredClone({
+    stories: rows.map((r) => r.story),
+    interest: rows.map((r) => r.interest),
+    waiting,
+  })
+}
+
+// ── In progress ──────────────────────────────────────────────────────────
+
+/** `Consumption::in_progress`: begun, not finished, and touched in the last sixty days. */
+function startedAndOpen(c: Consumption): boolean {
+  if (c.finished) return false
+  if (Date.now() - Date.parse(c.lastAt) > 60 * 24 * HOUR) return false
+  if (c.mode === 'read') return c.progress >= 0.05 || (c.page ?? 1) > 1
+  return (c.positionMs ?? 0) >= 20_000 || (c.heard ?? []).some((h) => h.endMs - h.startMs >= 20_000)
+}
+
+/** Everything partway through, wherever it lives, most recently touched first. */
+export function mockInProgress(limit: number | null | undefined): InProgress[] {
+  ensureSeeded()
+  const cap = Math.min(200, limit && limit > 0 ? limit : 100)
+  const out: InProgress[] = []
+  for (const c of consumptions.values()) {
+    if (!startedAndOpen(c)) continue
+    let itemProgress: InProgress['itemProgress'] = null
+    if (c.what.type === 'item') {
+      const found = itemLookup?.(c.what.id)
+      // A book marked done is done, whatever its record said.
+      if (!found || found.item.status === 'done') continue
+      itemProgress = found.item.progress ?? null
+    }
+    out.push({
+      what: structuredClone(c.what),
+      title: c.title,
+      source: c.source,
+      mode: c.mode,
+      lastAt: c.lastAt,
+      progress: c.progress,
+      consumption: structuredClone(c),
+      story:
+        c.what.type === 'story'
+          ? structuredClone(stories.find((x) => x.id === c.what.id) ?? null)
+          : null,
+      itemProgress,
+    })
+  }
+  // A book on a shelf marked as being read, with no record of its own.
+  const shelved = itemLookup?.('i-pnin')
+  if (shelved && shelved.item.status === 'active' && !consumptions.has('item:i-pnin')) {
+    const own = shelved.item.progress
+    out.push({
+      what: { type: 'item', id: shelved.item.id },
+      title: shelved.item.title,
+      source: shelved.shelf,
+      mode: 'read',
+      lastAt: shelved.item.updatedAt,
+      progress: own?.total ? own.position / own.total : 0,
+      consumption: null,
+      story: null,
+      itemProgress: own ?? null,
+    })
+  }
+  out.sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt))
+  return out.slice(0, cap)
+}
+
+// ── Suggested phrases and leans ──────────────────────────────────────────
+
+/** What the Small model would propose next, one per press of Suggest. */
+const MORE_SUGGESTIONS: Omit<CriterionSuggestion, 'id'>[] = [
+  {
+    text: 'A long listen about a place and the people who stayed',
+    weight: 2,
+    because: 'You finished 4 episodes like this',
+  },
+  {
+    text: 'Speculation about the next product launch',
+    weight: -2,
+    because: 'You dropped 3 pieces like this',
+  },
+]
+
+export function mockSuggestCriteria(): FeedSettings {
+  const made = settings.suggestions ?? []
+  const declined = new Set((settings.declined ?? []).map((t) => t.toLowerCase()))
+  const next = MORE_SUGGESTIONS.find(
+    (m) =>
+      !declined.has(m.text.toLowerCase()) &&
+      !made.some((x) => x.text === m.text) &&
+      !settings.ranking.criteria.some((c) => c.text === m.text),
+  )
+  if (next) settings.suggestions = [...made, { id: nextId('sg'), ...next }]
+  settings.suggestedAt = new Date().toISOString()
+  return mockFeedSettings()
+}
+
+export function mockAnswerSuggestion(id: string, accept: boolean): FeedSettings {
+  const found = (settings.suggestions ?? []).find((x) => x.id === id)
+  if (!found) throw new VaultError('not_found', 'That suggestion is gone.')
+  settings.suggestions = (settings.suggestions ?? []).filter((x) => x.id !== id)
+  if (accept) {
+    settings.ranking.criteria = [
+      ...settings.ranking.criteria,
+      { id: nextId('crit'), text: found.text, weight: found.weight },
+    ]
+    unranked = candidates().map((s) => s.id)
+  } else {
+    settings.declined = [...(settings.declined ?? []), found.text.toLowerCase()]
+  }
+  return mockFeedSettings()
+}
+
+export function mockSetSourceLean(source: NewsSourceId, lean: number): FeedSettings {
+  sourceById(source)
+  const rest = (settings.leans ?? []).filter((l) => l.source !== source)
+  const clean = Math.max(-1, Math.min(1, Math.round(lean)))
+  settings.leans = clean === 0 ? rest : [...rest, { source, lean: clean }]
+  return mockFeedSettings()
 }
 
 /** Where the judge is. Asking lets it get through a few more, as a worker would while the page waited. */

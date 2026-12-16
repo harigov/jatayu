@@ -46,6 +46,7 @@
   import { onMount } from 'svelte'
   import { agent } from '../lib/agent.svelte'
   import { thumbnailUrl } from '../lib/api'
+  import { feed } from '../lib/feed.svelte'
   import { files } from '../lib/files.svelte'
   import { focusOnMount } from '../lib/focus'
   import type { IconName } from '../lib/icons'
@@ -141,6 +142,17 @@
     )
   }
 
+  /** A story being played is in the Feed, where "Show in Feed" finds it in its show's list. */
+  const storyId = $derived(current?.what.type === 'story' ? current.what.id : null)
+
+  /** Put the panel away, show the Feed with the episode in its source's list, and open it. */
+  async function showInFeed() {
+    if (!storyId) return
+    if (!(await app.goTo('feed'))) return
+    player.expanded = false
+    await feed.reveal(storyId)
+  }
+
   /** A phone's menu at the top: what the desktop panel has as buttons and
    *  the round one in its corner. */
   function moreMenu(e: MouseEvent) {
@@ -154,6 +166,7 @@
       box.bottom + 4,
       tidyMenu([
         { label: 'Mark played', icon: 'tick', run: () => void player.finish() },
+        storyId !== null && { label: 'Show in Feed', icon: 'rss', run: () => void showInFeed() },
         topics.canFind && {
           label: 'Find topics',
           icon: 'list',
@@ -697,6 +710,15 @@
           >
             <Icon name="tick" size={14} /> Mark played
           </button>
+          {#if storyId}
+            <button
+              class="btn btn-sm btn-outline"
+              title="Show it in its show's list in the Feed"
+              onclick={() => void showInFeed()}
+            >
+              <Icon name="rss" size={14} /> Show in Feed
+            </button>
+          {/if}
           <button
             class="btn btn-sm btn-outline"
             class:on={sleep.on}

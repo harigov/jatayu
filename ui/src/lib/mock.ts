@@ -242,6 +242,11 @@ import {
   mockRemoveEpisodeDownload,
   mockRemoveFromQueue,
   mockRerank,
+  mockInProgress,
+  mockStoriesForMe,
+  mockSuggestCriteria,
+  mockAnswerSuggestion,
+  mockSetSourceLean,
   mockSaveFeedSettings,
   mockSaveNewsSource,
   mockSaveStories,
@@ -9900,6 +9905,27 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       mockRerank()
       return undefined as T
+
+    // What is partway through, For me, and what the Feed learns about taste:
+    // `docs/plans/feed-in-progress.md`. `mock-feed.ts` keeps all of it.
+    case 'in_progress':
+      requireUnlocked()
+      return mockInProgress(args.limit as number | null | undefined) as T
+    case 'stories_for_me':
+      requireUnlocked()
+      return mockStoriesForMe(
+        args.query as StoryQuery,
+        args.limit as number | null | undefined,
+      ) as T
+    case 'suggest_criteria':
+      requireUnlocked()
+      return mockSuggestCriteria() as T
+    case 'answer_suggestion':
+      requireUnlocked()
+      return mockAnswerSuggestion(str(args.id), args.accept === true) as T
+    case 'set_source_lean':
+      requireUnlocked()
+      return mockSetSourceLean(str(args.source), Number(args.lean)) as T
 
     // An Articles item on the library's shelf, made the way the library's
     // own `add_item` makes one. The mock library has no Articles shelf until
