@@ -568,6 +568,8 @@ struct Turns<V: RawVad> {
     unfinished_wait: usize,
     /// The longest a held turn grows, in samples.
     max_turn: usize,
+    /// [`JUDGED_PAUSE_SECONDS`] in samples: the quiet kept after speech.
+    pause: usize,
 }
 
 /// A turn the judge said was not over yet. See the module doc.
@@ -577,11 +579,17 @@ struct Held {
     samples: Vec<f32>,
     /// Where it began, on the clock [`Segment::start`] is read on.
     start: u64,
-    /// How much of `samples` runs to the end of the last speech and the
-    /// pause after it, which the judge was asked after: what is reported if
-    /// the quiet goes on.
-    spoken: usize,
-    /// Quiet since then, in samples.
+    /// How much of `samples` runs to the end of the last segment Silero
+    /// finished and the pause after it: where a turn that grew too long is
+    /// cut, since what follows is a segment of Silero's still to come.
+    finished_to: usize,
+    /// How much runs to the end of the last voiced speech and the pause
+    /// after it, which may not all be heard yet: what is reported when quiet
+    /// ends the turn. Past `finished_to` when somebody said a word too short
+    /// for Silero to finish as a segment of its own.
+    spoken_to: usize,
+    /// Quiet since the last voiced speech, in samples. A keyboard Silero
+    /// calls speech does not end it.
     quiet: usize,
     /// How much quiet ends the turn after all.
     wait: usize,
@@ -623,6 +631,7 @@ impl<V: RawVad> Turns<V> {
             unsure_wait: 0,
             unfinished_wait: 0,
             max_turn: usize::MAX,
+            pause: 0,
         }
     }
 
@@ -634,6 +643,7 @@ impl<V: RawVad> Turns<V> {
         self.unsure_wait = samples(unsure - JUDGED_PAUSE_SECONDS);
         self.unfinished_wait = samples(unsure.max(LONGEST_PAUSE_SECONDS) - JUDGED_PAUSE_SECONDS);
         self.max_turn = samples(tuning.max_turn_seconds);
+        self.pause = samples(JUDGED_PAUSE_SECONDS);
         self.judge = Some(judge);
         self
     }
@@ -688,14 +698,20 @@ impl<V: RawVad> Turns<V> {
         // A held turn hears everything, and quiet or length ends it.
         if let Some(held) = &mut self.held {
             held.samples.extend_from_slice(window);
-            held.quiet = if speaking { 0 } else { held.quiet + window.len() };
-            if held.quiet >= held.wait || held.samples.len() >= self.max_turn {
+            if speaking && (self.min_voiced == 0 || (self.voiced)(window)) {
+                held.quiet = 0;
+                held.spoken_to = held.samples.len() + self.pause;
+            } else {
+                held.quiet += window.len();
+            }
+            let quiet = held.quiet >= held.wait;
+            if quiet || held.samples.len() >= self.max_turn {
                 tracing::debug!(
                     quiet_ms = pcm::duration_ms(held.quiet),
                     heard_ms = pcm::duration_ms(held.samples.len()),
                     "the held turn is over"
                 );
-                self.end_held(out);
+                self.end_held(quiet, out);
             }
         }
 
@@ -774,14 +790,16 @@ impl<V: RawVad> Turns<V> {
                 let short = usize::try_from(heard_to.saturating_sub(end)).unwrap_or(usize::MAX);
                 let mut samples = segment.samples;
                 samples.extend_from_slice(&window[window.len().saturating_sub(short)..]);
-                Held { samples, start: segment.start, spoken: 0, quiet: 0, wait: 0 }
+                let start = segment.start;
+                Held { samples, start, finished_to: 0, spoken_to: 0, quiet: 0, wait: 0 }
             }
         };
-        held.spoken = held.samples.len();
+        held.finished_to = held.samples.len();
+        held.spoken_to = held.samples.len();
         held.quiet = 0;
         if held.samples.len() >= self.max_turn {
             self.held = Some(held);
-            self.end_held(out);
+            self.end_held(false, out);
             return;
         }
         let asked = std::time::Instant::now();
@@ -790,7 +808,7 @@ impl<V: RawVad> Turns<V> {
         if finished >= FINISHED {
             tracing::debug!(finished, took_ms, "the turn sounds finished");
             self.held = Some(held);
-            self.end_held(out);
+            self.end_held(false, out);
             return;
         }
         held.wait =
@@ -804,12 +822,13 @@ impl<V: RawVad> Turns<V> {
         self.held = Some(held);
     }
 
-    /// Report the held turn, up to its last speech and the pause after it:
-    /// not the quiet that ended it, nor what is being said when it grew too
-    /// long, which goes on as a turn of its own.
-    fn end_held(&mut self, out: &mut Vec<Detected>) {
+    /// Report the held turn: when `quiet` ended it, up to its last voiced
+    /// speech and the pause after it, not the wait; otherwise up to the last
+    /// segment Silero finished, since what is being said when it grew too
+    /// long goes on as a turn of its own.
+    fn end_held(&mut self, quiet: bool, out: &mut Vec<Detected>) {
         let Some(mut held) = self.held.take() else { return };
-        held.samples.truncate(held.spoken);
+        held.samples.truncate(if quiet { held.spoken_to } else { held.finished_to });
         out.push(Detected::Ended {
             samples: pcm::to_i16(&held.samples),
             start_ms: pcm::duration_ms(held.start as usize),
@@ -1593,15 +1612,17 @@ mod tests {
     }
 
     #[test]
-    fn speech_in_the_pause_starts_the_wait_again() {
+    fn a_word_too_short_for_a_segment_is_kept_and_starts_the_wait_again() {
         let mut script = said(5);
         script.extend(repeat(quiet(), 20));
-        // A sound under Silero's minimum: no segment, and no empty end
-        // either, since the turn is held.
+        // "two", under Silero's minimum: no segment, and no empty end either,
+        // since the turn is held.
         script.extend(repeat(speech(), 3));
         let (mut turns, _) = judged(script, &[0.3]);
         assert_eq!(turns.push(&pushed(6 + 20 + 3 + 31)), vec![Detected::Started]);
-        assert_eq!(turns.push(&pushed(1)), vec![ended(6 * WINDOW)]);
+        // Everything to the end of the word, and the pause after it.
+        let pause = voiced_samples(JUDGED_PAUSE_SECONDS);
+        assert_eq!(turns.push(&pushed(1)), vec![ended(29 * WINDOW + pause)]);
     }
 
     #[test]
@@ -1619,11 +1640,15 @@ mod tests {
         let judge = Answers { answers: [0.3].into(), heard: heard.clone() };
         let mut turns = Turns::with_voicing(vad, 2 * WINDOW, loud)
             .judged(Box::new(judge), Tuning::CONVERSATION);
-        // Not ended, not closed empty, and not asked about.
-        assert_eq!(turns.push(&pushed(16)), vec![Detected::Started]);
+        assert_eq!(turns.push(&pushed(11)), vec![Detected::Started]);
+        // The keys: not ended, not closed empty, and not asked about.
+        assert!(turns.push(&[0; 5 * WINDOW]).is_empty());
         assert!(turns.held.is_some());
         assert_eq!(heard.lock().unwrap().len(), 1);
-        assert_eq!(turns.push(&pushed(32)), vec![ended(6 * WINDOW)]);
+        // Nor do they wait the quiet out again: ten windows of it so far,
+        // and 16 000 samples end it in the 22nd window after.
+        assert!(turns.push(&pushed(21)).is_empty());
+        assert_eq!(turns.push(&pushed(1)), vec![ended(6 * WINDOW)]);
     }
 
     #[test]

@@ -15,9 +15,12 @@
 //! Whisper-Tiny's encoder, attention pooling and a small classifier: eight
 //! million weights, trained on 23 languages of real and synthetic speech.
 //! The weights are read from Daily's own ONNX export of it (fp32, the
-//! better of the two they publish), downloaded in Settings → Models like
-//! every other model and pinned there by hash, so the names its tensors go
-//! by (`net::PROJECTIONS`) are the ones in that one file. The network
+//! better of the two they publish), a catalogue model (`local::files`)
+//! pinned by hash, so the names its tensors go by (`net::PROJECTIONS`) are
+//! the ones in that one file. Nobody chooses it: it is not listed in
+//! Settings, and it downloads by itself, 32 MB, the first time somebody
+//! talks to the assistant without it -- that conversation ends its turns on
+//! a pause, as before, and the next has it. The network
 //! ([`net`]) and its spectrogram ([`mel`]) are plain Rust with
 //! `matrixmultiply` for the products, as the wake word's are: no second
 //! ONNX runtime beside sherpa-onnx's, and the same on every platform.
@@ -31,6 +34,7 @@ use crate::speech::detect::Judge;
 use mel::{FRAMES, MELS, Mel, MelWork};
 use net::{Net, Work};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 /// Smart Turn's weights and its spectrogram's fixed parts: shared by every
 /// [`SmartTurn`] in the process.
@@ -46,31 +50,42 @@ impl Model {
         Ok(Model { mel: Mel::new(), net })
     }
 
-    /// The model downloaded in Settings → Models, loaded the first time it
-    /// is asked for and kept. `None` while it is not downloaded, and then
-    /// its download is begun, so the next conversation has it: it is small,
-    /// and nobody would know to ask for it.
+    /// The downloaded model, loaded the first time it is asked for and
+    /// kept. `None` while it is not downloaded, and then its download is
+    /// begun, so the next conversation has it: it is small, and nobody would
+    /// know to ask for it. A file that would not load is not read again
+    /// until it changes.
     fn installed() -> Option<Arc<Model>> {
-        static LOADED: Mutex<Option<Arc<Model>>> = Mutex::new(None);
+        enum Loaded {
+            Ready(Arc<Model>),
+            /// When the file that would not load was last written.
+            Failed(Option<SystemTime>),
+        }
+        static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
         let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(model) = &*loaded {
+        if let Some(Loaded::Ready(model)) = &*loaded {
             return Some(model.clone());
         }
         let Some(path) = crate::local::files::turn_detector_path() else {
             download();
             return None;
         };
+        let written = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if matches!(&*loaded, Some(Loaded::Failed(at)) if *at == written) {
+            return None;
+        }
         let parsed = std::fs::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| Model::parse(&bytes).map_err(|e| e.message));
         match parsed {
             Ok(model) => {
                 let model = Arc::new(model);
-                *loaded = Some(model.clone());
+                *loaded = Some(Loaded::Ready(model.clone()));
                 Some(model)
             }
             Err(error) => {
                 tracing::warn!(%error, path = %path.display(), "could not load the turn detector; ending turns on a pause alone");
+                *loaded = Some(Loaded::Failed(written));
                 None
             }
         }
