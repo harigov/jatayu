@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::mail::{Address, Draft, DraftState, Origin as MailOrigin};
 use jatayu_core::proposal::{Outcome as ProposalOutcome, Payload, ProposedRecord};
+use jatayu_core::store::proposals::ProposalQuery;
 use jatayu_core::{DraftId, Note, Proposal, Skill, Vault};
 use jatayu_service::Service;
 use jatayu_service::ctx::Ctx;
@@ -103,6 +104,39 @@ async fn accept_proposal_saves_the_record_and_raises_both_changes() {
         changes.iter().any(|c| c.kind == Kind::Note),
         "and a second change for the record it actually saved"
     );
+}
+
+#[tokio::test]
+async fn accepting_a_task_proposal_from_the_notes_panel_saves_the_task_and_closes_it() {
+    let (svc, _dir) = service();
+    let events = Arc::new(Collector::default());
+    svc.set_events(events.clone());
+    let vault = svc.get().unwrap();
+    let note_id = jatayu_core::NoteId::new();
+    let task = jatayu_core::Task::new("Send the deck");
+    let task_id = task.id;
+    let proposal = jatayu_core::Proposal::new(
+        Payload::Create { record: ProposedRecord::Task(Box::new(task)) },
+        "Send the deck",
+        Timestamp::now(),
+        "UTC",
+    )
+    .with_about(Some(jatayu_core::proposal::About {
+        kind: jatayu_core::proposal::AboutKind::Note,
+        id: note_id.to_string(),
+    }));
+    vault.save_proposal(&proposal).unwrap();
+
+    let result = svc
+        .call(Ctx::window("panel"), "accept_proposal", json!({ "id": proposal.id.to_string() }))
+        .await
+        .unwrap();
+    assert_eq!(result["outcome"]["type"].as_str(), Some("accepted"));
+    assert_eq!(vault.task(task_id).unwrap().title, "Send the deck");
+    assert!(vault.proposals(&ProposalQuery::pending()).unwrap().is_empty());
+    let changes = events.changes.lock().unwrap();
+    assert!(changes.iter().any(|c| c.kind == Kind::Proposal), "{changes:?}");
+    assert!(changes.iter().any(|c| c.kind == Kind::Task), "{changes:?}");
 }
 
 #[tokio::test]

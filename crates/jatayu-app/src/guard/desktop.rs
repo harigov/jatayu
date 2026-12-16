@@ -21,8 +21,8 @@ use crate::remote::Remote;
 /// What each page does is what is listed, and nothing more:
 ///
 /// * the writing popup (`ui/src/writing/WritingPopup.svelte`) runs the rewrite
-///   itself and, when the person dismisses it while the model is still
-///   thinking, settles it;
+///   or agentic writing request itself and, when the person dismisses it while
+///   the model is still thinking, settles it;
 /// * voice typing's window is only a paste helper now, whose page draws
 ///   nothing and calls nothing;
 /// * the panel (`ui/src/panel/panel.ts`) talks to the shell through commands
@@ -31,7 +31,7 @@ use crate::remote::Remote;
 /// `acl::` tests read those pages and fail if this table and what they
 /// name come apart.
 pub(super) const NARROW_WINDOWS: &[(&str, &[&str])] = &[
-    (crate::writing::LABEL, &["rewrite_selection", "settle_writing_assist"]),
+    (crate::writing::LABEL, &["rewrite_selection", "ask_assistant", "settle_writing_assist"]),
     (crate::voicetyping::pill::LABEL, &[]),
     (crate::panel::window::LABEL, &[]),
 ];
@@ -410,8 +410,9 @@ mod tests {
     }
 
     #[test]
-    fn the_writing_popup_may_call_the_two_commands_its_page_uses_and_no_others() {
+    fn the_writing_popup_may_call_the_three_commands_its_page_uses_and_no_others() {
         assert!(window_may_call("writing", "rewrite_selection"));
+        assert!(window_may_call("writing", "ask_assistant"));
         assert!(window_may_call("writing", "settle_writing_assist"));
         assert!(!window_may_call("writing", "add_connection"));
         assert!(!window_may_call("writing", "entries"));

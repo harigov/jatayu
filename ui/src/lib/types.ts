@@ -1454,7 +1454,7 @@ export interface Job {
 
 /** What writing help was asked to do to the selected text, or `dictate`: write up what was said. */
 export type WritingAction =
-  'improve' | 'grammar' | 'concise' | 'dictate' | 'simplify' | 'custom' | 'compose'
+  'improve' | 'grammar' | 'concise' | 'dictate' | 'simplify' | 'custom' | 'compose' | 'agent'
 
 /** What became of writing help's answer. */
 export type WritingOutcome = 'pending' | 'replaced' | 'copied' | 'cancelled' | 'failed'

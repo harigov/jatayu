@@ -2324,7 +2324,7 @@ function sevenToday(): Date {
 
 const runs: RoutineRun[] = [
   // Today's brief, already looked at so the count on the app bar stays the
-  // demo's one unseen run. What the Overview's Brief page opens on.
+  // demo's one unseen run. What the Overview's Brief panel opens on.
   {
     ...mockBriefRun('run-brief-today', 'ro-brief', mockBrief('morning'), sevenToday()),
     seen: true,

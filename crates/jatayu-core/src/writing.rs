@@ -92,13 +92,21 @@ pub enum WritingAction {
     /// selected, so the `original` is held to [`MAX_REQUEST_CHARS`] rather than
     /// a selection's [`MAX_TEXT_CHARS`].
     Compose,
+    /// Agentic writing: the `original` is an instruction to the assistant,
+    /// which may use its tools to look things up, reason and draw a diagram
+    /// before answering. The `result` is the finished output.
+    Agent,
 }
 
 impl WritingAction {
     /// What the popup offers over a selection. Not [`WritingAction::Dictate`],
     /// which has a key of its own and nothing selected.
-    pub const ALL: [WritingAction; 3] =
-        [WritingAction::Improve, WritingAction::Grammar, WritingAction::Concise];
+    pub const ALL: [WritingAction; 4] = [
+        WritingAction::Improve,
+        WritingAction::Grammar,
+        WritingAction::Concise,
+        WritingAction::Agent,
+    ];
 
     /// The name on the wire and in a log line.
     pub fn name(self) -> &'static str {
@@ -110,6 +118,7 @@ impl WritingAction {
             WritingAction::Simplify => "simplify",
             WritingAction::Custom => "custom",
             WritingAction::Compose => "compose",
+            WritingAction::Agent => "agent",
         }
     }
 
@@ -123,6 +132,7 @@ impl WritingAction {
             WritingAction::Simplify => "Simplify",
             WritingAction::Custom => "Rewrite",
             WritingAction::Compose => "Write a message",
+            WritingAction::Agent => "Ask Jatayu",
         }
     }
 }
@@ -260,6 +270,10 @@ impl WritingAssist {
             }
             WritingAction::Compose => {
                 validate_request(&self.original)?;
+                MAX_TEXT_CHARS
+            }
+            WritingAction::Agent => {
+                validate_text(&self.original)?;
                 MAX_TEXT_CHARS
             }
             _ => {

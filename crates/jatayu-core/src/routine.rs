@@ -56,6 +56,13 @@ pub const DREAM_STEPS: u32 = 40;
 /// once a night or less, and a high setting is not enough for that.
 pub const DREAM_EFFORT: crate::llm::ReasoningEffort = crate::llm::ReasoningEffort::Xhigh;
 
+/// How hard the model thinks on a brief. A brief is written once a day (or
+/// once a week), and its value is in the judgement -- what matters most, what
+/// to decide or prepare, what to leave out -- not in restating the digest.
+/// Extra high gives it the room to reason through the day before writing.
+/// The tier's own setting still wins where the provider refuses this one.
+pub const BRIEF_EFFORT: crate::llm::ReasoningEffort = crate::llm::ReasoningEffort::Xhigh;
+
 /// What a routine writes, as the whole of its last message, when it looked and
 /// found nothing worth the person's attention: a sweep over what is waiting on
 /// them that finds none of it, say. Such a run is kept in the log -- with that
@@ -503,7 +510,7 @@ pub struct Routine {
     pub max_steps: Option<u32>,
     /// How hard the model thinks on a run, over the tier's own setting --
     /// see [`crate::llm::ReasoningEffort`]. `None` is the tier's. Every dream
-    /// thinks at [`DREAM_EFFORT`]; nothing else sets this yet.
+    /// thinks at [`DREAM_EFFORT`], and every brief at [`BRIEF_EFFORT`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<crate::llm::ReasoningEffort>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -577,7 +584,7 @@ impl Routine {
 
     /// Bring a dream made before every dream thought hard and the nightly one
     /// planned the day up to [`Routine::dream`]'s defaults -- once, keyed on
-    /// the effort, which nothing but this and `Routine::dream` sets: the
+    /// the effort, which only this and `Routine::dream` set for a dream: the
     /// effort, the large model and the nightly dream's room to plan where
     /// none is set, and the new time where it is still at the old one.
     /// Answers whether it changed anything.
@@ -593,6 +600,18 @@ impl Routine {
         if self.trigger == Routine::old_dream_trigger(scope) {
             self.trigger = fresh.trigger;
         }
+        true
+    }
+
+    /// Bring a brief made before briefs thought at [`BRIEF_EFFORT`] up to
+    /// date: the effort is the application's, not a field the person edits,
+    /// so every brief takes the current setting. Answers whether it changed
+    /// anything.
+    pub fn bring_brief_up_to_date(&mut self) -> bool {
+        if self.kind.brief_kind().is_none() || self.effort == Some(BRIEF_EFFORT) {
+            return false;
+        }
+        self.effort = Some(BRIEF_EFFORT);
         true
     }
 
@@ -652,6 +671,7 @@ impl Routine {
         routine.grace_minutes = kind.default_grace_minutes();
         routine.kind = RoutineKind::Brief(BriefSpec::new(kind));
         routine.max_steps = Some(BRIEF_STEPS);
+        routine.effort = Some(BRIEF_EFFORT);
         routine.enabled = false;
         // The weekly brief runs once a week, matters more, and has the most
         // to bring together -- last week against their goals, and the week
@@ -1322,6 +1342,31 @@ mod tests {
             assert_eq!(Routine::brief(kind).model, None, "{kind:?}");
         }
         Routine::brief(BriefKind::Weekly).validate().expect("still a routine that would save");
+    }
+
+    #[test]
+    fn every_brief_thinks_before_it_writes() {
+        for kind in BriefKind::ALL {
+            assert_eq!(Routine::brief(kind).effort, Some(BRIEF_EFFORT), "{kind:?}");
+        }
+        assert_eq!(BRIEF_EFFORT, crate::llm::ReasoningEffort::Xhigh);
+    }
+
+    #[test]
+    fn a_brief_made_before_extra_high_is_brought_up_to_date_once() {
+        let mut brief = Routine::brief(BriefKind::Morning);
+        brief.effort = Some(crate::llm::ReasoningEffort::Medium);
+        assert!(brief.bring_brief_up_to_date());
+        assert_eq!(brief.effort, Some(BRIEF_EFFORT));
+        assert!(!brief.bring_brief_up_to_date(), "already at the current effort");
+        let mut custom = Routine::new("Mine", "Do a thing", Trigger::Manual);
+        custom.effort = Some(crate::llm::ReasoningEffort::Low);
+        assert!(!custom.bring_brief_up_to_date());
+        assert_eq!(
+            custom.effort,
+            Some(crate::llm::ReasoningEffort::Low),
+            "the person's own routine"
+        );
     }
 
     #[test]

@@ -222,8 +222,9 @@ impl MessageKind {
 // ---- rewriting what is selected --------------------------------------------
 
 /// `text` -- what is selected where the person was typing -- rewritten as
-/// `action` asks (`Improve`, `Simplify`, `Concise`, `Grammar`, or `Custom`
-/// with `instruction`), keeping its layout, on the medium model, with a
+/// `action` asks (`Improve`, `Simplify`, `Concise`, `Grammar`, `Custom`
+/// with `instruction`, or `Agent` through [`crate::agentwrite`]), keeping its
+/// layout, with a
 /// [`WritingAssist`](jatayu_core::writing::WritingAssist) kept for it. The
 /// answer goes straight over the selection. An error is a sentence fit to say.
 ///
@@ -278,11 +279,16 @@ feeling well and will reach out tomorrow\" is a message saying so. Ignore filler
 repetition, and when they correct themselves (\"Thursday, no, Friday\") the correction wins. If \
 they dictated the message itself, keep their words and only tidy them.
 
-Turn a few words into a message somebody would be glad to get, in the form this kind of message \
-takes, with the courtesies it calls for: not a bare restatement of what was said. Say what they \
-said and no more. Never invent a reason, a time, a date, a name, a number, a link or a promise \
-they did not give, and add no apology or offer of their own. Where the message needs something \
-they did not say, leave a short [bracketed] gap for them to fill in.
+Before you write, think privately about who this is for, how well the person knows them, what \
+kind of message this is, and what tone will feel natural and warm. Then turn a few words into a \
+message somebody would be glad to get, in the form this kind of message takes, with the \
+courtesies it calls for: not a bare restatement of what was said, and never cold or transactional. \
+When it fits an email to somebody they know, open with a short, genuine friendly line (for \
+example \"Hope things are going well!\" or \"How are you doing?\") and close warmly, in their own \
+words rather than a canned template. Say what they said and no more. Never invent a reason, a \
+time, a date, a name, a number, a link or a promise they did not give, and add no apology or \
+offer of their own. Where the message needs something they did not say, leave a short \
+[bracketed] gap for them to fill in.
 
 Write in the language they spoke. Answer with the message text only: no preamble, no quotation \
 marks around it, no subject line, no note about what you did.
@@ -646,6 +652,8 @@ mod tests {
         assert!(task.contains("no subject line"), "{task}");
         assert!(task.contains("no signature block"), "{task}");
         assert!(task.contains("They named the recipient as \"Sam\""), "{task}");
+        assert!(task.contains("think privately about who this is for"), "{task}");
+        assert!(task.contains("Hope things are going well!"), "{task}");
         let user = user(MessageKind::Email, Some("Sam"));
         assert!(user.starts_with("Message: an email to Sam."), "{user}");
         assert!(user.contains("sign-off with their name"), "{user}");

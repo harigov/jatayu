@@ -1,10 +1,11 @@
 //! Writing help over text selected in any application.
 //!
 //! Select some text anywhere, press the writing shortcut, and a small popup
-//! offers to improve it, correct its grammar or make it concise. The choice
-//! is sent to the medium model -- `rewrite_selection`, in
+//! offers to improve it, correct its grammar, make it concise, or hand it to
+//! the assistant as an instruction (`ask_assistant`). The rewrite choices go
+//! to the medium model through `rewrite_selection`, in
 //! `jatayu_service::domains::writing`, which also keeps a record of every
-//! use -- and the answer is pasted over the selection. See
+//! use; the answer is pasted over the selection. See
 //! `docs/plans/writing-tools.md`.
 //!
 //! This module is the half that is about the desktop, and the desktop is

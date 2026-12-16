@@ -1,5 +1,5 @@
 // The overview app on a phone: the page of cards, its header and tools, the
-// dialog that adds a card, arranging and placing, and the brief pages. See
+// dialog that adds a card, arranging and placing, and the brief panel. See
 // ../scenarios.mjs.
 //
 // A phone's screen is a window onto a long page, and the check only looks at
@@ -7,7 +7,7 @@
 // height of the whole page first (`tall`), which puts every card, tile and
 // figure in front of it.
 
-import { barAction, barView, press } from '../helpers.mjs'
+import { barAction, press } from '../helpers.mjs'
 
 /** Make the window as tall as the page's scroller, so all of it is checked. */
 async function tall(page, selector = '.overview .body') {
@@ -23,13 +23,15 @@ async function tall(page, selector = '.overview .body') {
 }
 
 const brief = async ({ page, settle }) => {
-  await barView(page, 'Brief', () => press(page.getByRole('tab', { name: 'Brief' })))
+  const card = page.locator('[data-widget="brief:1"]')
+  const read = card.getByRole('button', { name: 'Read', exact: true })
+  if ((await read.count()) > 0) await press(read)
   await settle(700)
 }
 
 const kind = (name) => async (ctx) => {
   await brief(ctx)
-  await barView(ctx.page, name, () => press(ctx.page.getByRole('tab', { name, exact: true })))
+  await press(ctx.page.getByRole('button', { name, exact: true }))
   await ctx.settle(700)
 }
 
@@ -55,19 +57,18 @@ const arrange = async (ctx) => {
 }
 
 /**
- * The Overview keeps which page it was on, and its cards, in the page's
- * storage -- and every scenario of every app shares one browser context, so
- * a scenario that chose the Brief or took the cards off would hand the next
- * page it opens, the frame's scenarios among them, the Overview as it left
- * it. Wiped once a scenario has set its screen up: the screen is in memory
- * and stays as it is; the pages after it start as a new visit would.
+ * The Overview keeps its cards in the page's storage -- and every scenario of
+ * every app shares one browser context, so a scenario that took the cards off
+ * would hand the next page it opens, the frame's scenarios among them, the
+ * Overview as it left it. Wiped once a scenario has set its screen up: the
+ * screen is in memory and stays as it is; the pages after it start as a new
+ * visit would.
  */
 const forgetting = (scenario) => ({
   ...scenario,
   run: async (ctx) => {
     await scenario.run?.(ctx)
     await ctx.page.evaluate(() => {
-      localStorage.removeItem('jatayu.overview.page')
       localStorage.removeItem('jatayu.overview.layout')
     })
   },
@@ -147,7 +148,7 @@ const scenarios = [
   },
   { name: 'brief', run: brief },
   {
-    // The pane's ⋯: the latest brief, when an older one is open.
+    // An older brief, and the way back to the latest.
     name: 'brief-more',
     run: async (ctx) => {
       await brief(ctx)
@@ -156,7 +157,8 @@ const scenarios = [
         await press(older.first())
         await ctx.settle()
       }
-      await press(ctx.page.locator('[aria-label="Actions for this brief"] [data-action="more"]'))
+      const latest = ctx.page.getByRole('button', { name: 'Latest', exact: true })
+      if ((await latest.count()) > 0) await press(latest.first())
       await ctx.settle()
     },
   },

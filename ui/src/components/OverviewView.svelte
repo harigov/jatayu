@@ -19,10 +19,9 @@
   // narrow width it collapses to three columns and then to one, because a
   // two-column card in a 320px pane is not a card, it is a sliver.
   //
-  // The grid is one of two pages. The other is the newest brief, written
-  // out in full with its timeline and figures (`BriefView`) -- reached from
-  // the switch in the header, or the brief card's Read. The week, Add and
-  // Arrange are the grid's and are not drawn over the brief.
+  // The brief is a card on this one page: its full text, controls and
+  // figures open in an expandable panel inside it (`BriefView`). The week,
+  // Add and Arrange belong to the page and stay the same whatever is open.
 
   import { pullToRefresh } from '../lib/pull-refresh'
   import { dismissable } from '../lib/dismiss'
@@ -30,7 +29,7 @@
   import { friendlyDate } from '../lib/format'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
-  import { overview, type OverviewPage } from '../lib/overview.svelte'
+  import { overview } from '../lib/overview.svelte'
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
@@ -40,7 +39,6 @@
   import { todo } from '../lib/todo.svelte'
   import { currentDay } from '../lib/today.svelte'
   import AddWidgetDialog from './AddWidgetDialog.svelte'
-  import BriefView from './BriefView.svelte'
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import ListBar from './ListBar.svelte'
@@ -111,26 +109,12 @@
     }
   })
 
-  const PAGES: { id: OverviewPage; label: string }[] = [
-    { id: 'home', label: 'Home' },
-    { id: 'brief', label: 'Brief' },
-  ]
-
-  /** The grid is on screen, rather than the brief. */
-  const home = $derived(overview.page === 'home')
-
-  // A card picked from the catalogue has nowhere to go once the grid is
-  // gone, so leaving Home lets go of it.
-  $effect(() => {
-    if (!home) placing = null
-  })
-
   // Followed across midnight, as the cards are: a reading logged from the
   // popover after the clock turned belongs to the new day.
   const today = $derived(currentDay())
   /** Does anything on the page care which week is showing? */
   const weekly = $derived(
-    home && overview.shownWidgets.some((w) => specOf(w.type).needs.includes('balance')),
+    overview.shownWidgets.some((w) => specOf(w.type).needs.includes('balance')),
   )
 
   const weekLabel = $derived(
@@ -183,13 +167,13 @@
   /** The page itself, where there is no card under the pointer. */
   function pageMenu(): MenuItem[] {
     return tidyMenu([
-      home && { label: 'Add a card…', icon: 'plus', run: () => (adding = true) },
-      home && {
+      { label: 'Add a card…', icon: 'plus', run: () => (adding = true) },
+      {
         label: overview.editing ? 'Stop arranging' : 'Arrange this page',
         icon: 'grip',
         run: () => (overview.editing = !overview.editing),
       },
-      { label: 'Log a habit…', icon: 'plus', run: () => (logging = true) },
+      { label: 'Log a habit…', icon: 'pencil', run: () => (logging = true) },
       SEP,
       { label: 'Refresh', icon: 'refresh', run: () => void overview.refresh() },
       {
@@ -200,7 +184,7 @@
       },
       { label: 'Goals…', icon: 'target', hint: 'in Todo', run: () => void openGoals() },
       SEP,
-      home && {
+      {
         label: 'Put the page back as it was',
         icon: 'refresh',
         danger: true,
@@ -208,16 +192,6 @@
       },
     ])
   }
-
-  /** The two pages, as chips beside a pointer and the title's menu on a phone. */
-  const pageViews = $derived(
-    PAGES.map((p) => ({
-      id: p.id,
-      label: p.label,
-      on: overview.page === p.id,
-      run: () => (overview.page = p.id),
-    })),
-  )
 
   /** Where the reading field hangs from: under the button that raised it. */
   let logAt = $state<{ top: number; right: number } | null>(null)
@@ -244,12 +218,10 @@
   }
 
   /** The bar over the grid. The week's arrows are there where a card cares
-   *  which week it is; Home and Brief are its views. */
+   *  which week it is. */
   const listSpec = $derived<ListBarSpec>({
     title: 'Overview',
     detail: weekly ? weekLabel : overview.loading ? 'Loading…' : undefined,
-    views: pageViews,
-    viewsLabel: 'Overview pages',
     step: weekly
       ? {
           prev: { label: 'The week before', run: () => overview.goWeek(-1) },
@@ -260,7 +232,7 @@
     main: {
       id: 'log',
       label: 'Log a habit',
-      icon: 'plus',
+      icon: 'pencil',
       run: (e?: MouseEvent) => {
         const at = (e?.currentTarget as HTMLElement | null | undefined)?.getBoundingClientRect()
         logAt = at ? { top: at.bottom + 8, right: window.innerWidth - at.right } : null
@@ -283,10 +255,9 @@
   // ── A phone's top bar ────────────────────────────────────────────────
   //
   // The same bar. Arranging is a page of its own, with the one way out of
-  // it. The brief says its own, being mounted after this.
+  // it.
 
   inTopBar(() => {
-    if (!home) return null
     if (overview.editing) {
       return {
         title: 'Arrange',
@@ -335,9 +306,8 @@
 {/if}
 
 <div class="overview">
-  <!-- A phone has this in its top bar: `inTopBar`, above. The brief draws its
-       own bar, being a page of its own. -->
-  {#if !phone.on && home}
+  <!-- A phone has this in its top bar: `inTopBar`, above. -->
+  {#if !phone.on}
     <ListBar spec={listSpec} />
   {/if}
 
@@ -377,115 +347,103 @@
     </div>
   {/if}
 
-  {#if !home}
-    <!-- Its own scroll, beside which its action pane stands. -->
-    <BriefView />
-  {:else}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div
-      class="scroll body"
-      use:pullToRefresh={{ refresh: () => overview.refresh() }}
-      oncontextmenu={(e) => {
-        if (home) menu.show(e, pageMenu())
-      }}
-      ondragover={(e) => {
-        if (dragging) e.preventDefault()
-      }}
-      ondrop={() => onDrop(null)}
-    >
-      <!-- Above the arranged page and not part of it: drawn only while the
-         assistant is waiting on an answer. Not above the brief: a brief is
-         read top to bottom, and what is waiting on you is in it already. -->
-      {#if home}
-        <SetupChecklist />
-        <NeedsAttention />
-      {/if}
-      {#if overview.shownWidgets.length === 0}
-        <EmptyState lead="This page is empty, which is a thing you are allowed to do.">
-          {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
-          {#snippet note()}
-            Everything the Overview can show is behind <b>Add</b>, filed under what it is about. Add
-            the two or three you would actually look at.
-          {/snippet}
-          {#snippet action()}
-            <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
-            <button class="btn" onclick={() => overview.restoreDefaults()}>
-              Start me off with a few
-            </button>
-          {/snippet}
-        </EmptyState>
-      {:else}
-        <div class="grid">
-          {#each overview.shownWidgets as w, i (w.id)}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-              class="slot"
-              style="--span: {spanOf(w)}"
-              draggable={overview.editing && !phone.on}
-              ondragstart={(e) => onDragStart(e, w.id)}
-              ondragend={() => {
-                dragging = null
-                over = null
-              }}
-              ondragover={(e) => onDragOver(e, w.id)}
-              ondragleave={() => {
-                if (over === w.id) over = null
-              }}
-              ondrop={(e) => {
-                e.stopPropagation()
-                onDrop(w.id)
-              }}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="scroll body"
+    use:pullToRefresh={{ refresh: () => overview.refresh() }}
+    oncontextmenu={(e) => menu.show(e, pageMenu())}
+    ondragover={(e) => {
+      if (dragging) e.preventDefault()
+    }}
+    ondrop={() => onDrop(null)}
+  >
+    <SetupChecklist />
+    <NeedsAttention />
+    {#if overview.shownWidgets.length === 0}
+      <EmptyState lead="This page is empty, which is a thing you are allowed to do.">
+        {#snippet icon()}<Icon name="compass" size={28} />{/snippet}
+        {#snippet note()}
+          Everything the Overview can show is behind <b>Add</b>, filed under what it is about. Add
+          the two or three you would actually look at.
+        {/snippet}
+        {#snippet action()}
+          <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
+          <button class="btn" onclick={() => overview.restoreDefaults()}>
+            Start me off with a few
+          </button>
+        {/snippet}
+      </EmptyState>
+    {:else}
+      <div class="grid">
+        {#each overview.shownWidgets as w, i (w.id)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="slot"
+            style="--span: {spanOf(w)}"
+            draggable={overview.editing && !phone.on}
+            ondragstart={(e) => onDragStart(e, w.id)}
+            ondragend={() => {
+              dragging = null
+              over = null
+            }}
+            ondragover={(e) => onDragOver(e, w.id)}
+            ondragleave={() => {
+              if (over === w.id) over = null
+            }}
+            ondrop={(e) => {
+              e.stopPropagation()
+              onDrop(w.id)
+            }}
+          >
+            <WidgetCard
+              widget={w}
+              index={i}
+              count={overview.shownWidgets.length}
+              dragOver={over === w.id}
             >
-              <WidgetCard
-                widget={w}
-                index={i}
-                count={overview.shownWidgets.length}
-                dragOver={over === w.id}
-              >
-                <OverviewWidget widget={w} />
-              </WidgetCard>
-              {#if placing}
-                <!-- Over the card rather than between cards: a gap in a grid
+              <OverviewWidget widget={w} />
+            </WidgetCard>
+            {#if placing}
+              <!-- Over the card rather than between cards: a gap in a grid
                    is a sliver nobody can hit, and a card is a target. -->
-                <button
-                  class="target"
-                  aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
-                  onclick={() => place(w.id)}
-                >
-                  <span><Icon name="plus" size={14} /> Put it here</span>
-                </button>
-              {/if}
-            </div>
-          {/each}
-          {#if placing}
-            <!-- The end of the page, drawn at the width the card will arrive
+              <button
+                class="target"
+                aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
+                onclick={() => place(w.id)}
+              >
+                <span><Icon name="plus" size={14} /> Put it here</span>
+              </button>
+            {/if}
+          </div>
+        {/each}
+        {#if placing}
+          <!-- The end of the page, drawn at the width the card will arrive
                at, so this is also a preview of what it will take up. -->
-            <button
-              class="slot ghost"
-              style="--span: {SPAN[specOf(placing).size]}"
-              onclick={() => place(null)}
-            >
-              <Icon name="plus" size={14} /> At the end
-            </button>
-          {/if}
-        </div>
+          <button
+            class="slot ghost"
+            style="--span: {SPAN[specOf(placing).size]}"
+            onclick={() => place(null)}
+          >
+            <Icon name="plus" size={14} /> At the end
+          </button>
+        {/if}
+      </div>
 
-        {#if purpose.areas.length === 0 && overview.needs.has('purpose')}
-          <!-- Areas are never seeded unasked: a list of what a life is made of
+      {#if purpose.areas.length === 0 && overview.needs.has('purpose')}
+        <!-- Areas are never seeded unasked: a list of what a life is made of
              is a claim, and writing one for somebody would be this
              application telling them who they are. Said once, under the
              cards that cannot fill themselves without it. -->
-          <p class="hint">
-            Some of these are about <em>areas</em> — the parts of your life — and nothing has said
-            what yours are.
-            <button class="link" onclick={() => panels.openSettings('profile')}>
-              Set them up in About you
-            </button>
-          </p>
-        {/if}
+        <p class="hint">
+          Some of these are about <em>areas</em> — the parts of your life — and nothing has said
+          what yours are.
+          <button class="link" onclick={() => panels.openSettings('profile')}>
+            Set them up in About you
+          </button>
+        </p>
       {/if}
-    </div>
-  {/if}
+    {/if}
+  </div>
 </div>
 
 <style>

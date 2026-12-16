@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Writing help's popup. One selection at a time: offer three things to do
+  // Writing help's popup. One selection at a time: offer a few things to do
   // with it, ask the model for the one picked, hand the answer to the shell
   // to paste, and be gone. See `crates/jatayu-app/src/writing/mod.rs`.
   import { invoke } from '@tauri-apps/api/core'
@@ -97,11 +97,19 @@
     view = { kind: 'working', choice }
     let assist: WritingAssist
     try {
-      assist = await invoke<WritingAssist>('call', {
-        name: 'rewrite_selection',
-        args: { text: selection.text, action: choice.action, app: selection.app ?? null },
-        requestId: null,
-      })
+      if (choice.action === 'agent') {
+        assist = await invoke<WritingAssist>('call', {
+          name: 'ask_assistant',
+          args: { text: selection.text, app: selection.app ?? null },
+          requestId: null,
+        })
+      } else {
+        assist = await invoke<WritingAssist>('call', {
+          name: 'rewrite_selection',
+          args: { text: selection.text, action: choice.action, app: selection.app ?? null },
+          requestId: null,
+        })
+      }
     } catch (raw) {
       if (asking !== seq) return
       const e = raw as { code?: string; message?: string }

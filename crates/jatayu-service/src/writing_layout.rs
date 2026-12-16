@@ -264,6 +264,13 @@ pub fn describe(text: &str, action: WritingAction) -> String {
                     message is."
                 .to_string();
         }
+        // An instruction to the assistant is not the layout of the answer:
+        // the answer is new writing, shaped as the request calls for.
+        WritingAction::Agent => {
+            return "It is an instruction, not a layout to keep: write the answer in the shape \
+                    it calls for."
+                .to_string();
+        }
     };
     let Some(parts) = shape_in_words(&Shape::of(text)) else {
         return "Its layout: a single line. Give back a single line, with no line break added."
@@ -282,7 +289,7 @@ pub fn describe(text: &str, action: WritingAction) -> String {
 /// unless that is what is asked ([`describe`]), and that is all there is.
 /// [`WritingAction::Compose`] has no original layout.
 pub fn held(action: WritingAction) -> bool {
-    !matches!(action, WritingAction::Custom | WritingAction::Compose)
+    !matches!(action, WritingAction::Custom | WritingAction::Compose | WritingAction::Agent)
 }
 
 /// How `answer` broke the layout of `original`, said to the model for one
@@ -313,7 +320,7 @@ pub fn problem(original: &str, answer: &str, action: WritingAction) -> Option<St
         // Nothing to compare a message written from speech with, and what
         // somebody asked to have done to a selection in their own words may be
         // a change of its layout: see `held`.
-        WritingAction::Compose | WritingAction::Custom => None,
+        WritingAction::Compose | WritingAction::Custom | WritingAction::Agent => None,
         WritingAction::Concise => {
             if now.filled > was.filled {
                 Some(format!(

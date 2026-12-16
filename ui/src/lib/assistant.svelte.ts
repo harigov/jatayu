@@ -214,7 +214,7 @@ class AssistantState {
       if (app.supportsRoutines) {
         this.routines = await api.routines()
         // Without the briefs: no row here draws one, and they are most of
-        // what a fortnight of runs weighs. The Brief page reads its own.
+        // what a fortnight of runs weighs. The Brief panel reads its own.
         this.runs = await api.runs({ limit: PAGE }, true)
         this.unseen = await api.unseenRuns()
       }

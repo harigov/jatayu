@@ -402,6 +402,8 @@ export const draftWithAi = (opts: {
   /** `instruction` was dictated and transcribed by machine, so the model
    *  allows for filler, false starts and misheard names. */
   spoken?: boolean
+  /** Who the new message is addressed to, so the prompt knows the relationship. */
+  recipients?: MailAddress[] | null
 }): Promise<WrittenText> =>
   callCommand<WrittenText>('draft_with_ai', {
     account: opts.account,
@@ -410,6 +412,7 @@ export const draftWithAi = (opts: {
     currentText: opts.currentText ?? null,
     identity: opts.identity ?? null,
     spoken: opts.spoken ?? false,
+    recipients: opts.recipients ?? [],
   })
 
 /** `text` rewritten per `mode`, or per `instruction` when given. */

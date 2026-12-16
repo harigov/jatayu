@@ -333,6 +333,30 @@ fn decide(app: &AppHandle, id: &str, proposals: Vec<String>, accept: bool) {
         for proposal in taken {
             let answered =
                 session.call(Ctx::window(CALLER), command, json!({ "id": proposal })).await;
+            // The main window hears service changes through the shell's sink;
+            // a single window too, addressed directly, in case the main
+            // window was not a listener when the sink fired (hidden in the
+            // tray, or between windows): an action item accepted here must
+            // leave the Needs attention queue and appear in Todo at once.
+            if let Ok(value) = &answered {
+                let mut changes = vec![json!({
+                    "kind": "proposal",
+                    "op": "updated",
+                    "id": proposal,
+                    "origin": format!("window:{CALLER}"),
+                })];
+                if let Some(saved) = value.pointer("/outcome/savedAs").and_then(Value::as_str) {
+                    changes.push(json!({
+                        "kind": "task",
+                        "op": "created",
+                        "id": saved,
+                        "origin": format!("window:{CALLER}"),
+                    }));
+                }
+                for change in changes {
+                    let _ = app.emit_to(crate::windows::MAIN, crate::events::CHANGED_EVENT, change);
+                }
+            }
             let up = change(&app, &id, |held| {
                 held.deciding.retain(|p| *p != proposal);
                 match answered {

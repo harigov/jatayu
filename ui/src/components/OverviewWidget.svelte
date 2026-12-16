@@ -101,6 +101,7 @@
   } from '../lib/types'
   import BalanceBars from './BalanceBars.svelte'
   import BriefStats from './BriefStats.svelte'
+  import BriefView from './BriefView.svelte'
   import BriefTimeline from './BriefTimeline.svelte'
   import ColumnChart from './ColumnChart.svelte'
   import Cover from './Cover.svelte'
@@ -916,7 +917,7 @@
     daily: 'Nothing today. A note comes when there is something worth saying.',
   }
 
-  // The newest brief of any kind, drawn from the briefs store the Brief page
+  // The newest brief of any kind, drawn from the briefs store the Brief panel
   // and Settings → Briefs share. The counts and the timeline are the digest
   // the brief was written from, not another read of the calendar, so the
   // card and the words it opens can never disagree.
@@ -986,39 +987,50 @@
     {@const b = latestBrief.brief}
     {@const reading = briefs.isListening(run)}
     <div class="brief">
-      <p class="eyebrow brief-eyebrow">{KIND_INFO[b.kind].name} · {briefDay(b.day)}</p>
-      <!-- The model's own sentence, **bold** and all: rendered, not shown
-           as the asterisks it was written with. `renderMarkdown` escapes
-           before it marks anything up. -->
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
-      <BriefStats digest={b.digest} compact />
-      {#if b.digest.sections.includes('schedule')}
-        <BriefTimeline digest={b.digest} compact />
+      {#if !overview.briefOpen}
+        <p class="eyebrow brief-eyebrow">{KIND_INFO[b.kind].name} · {briefDay(b.day)}</p>
+        <!-- The model's own sentence, **bold** and all: rendered, not shown
+             as the asterisks it was written with. `renderMarkdown` escapes
+             before it marks anything up. -->
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+        <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
+        <BriefStats digest={b.digest} compact />
+        {#if b.digest.sections.includes('schedule')}
+          <BriefTimeline digest={b.digest} compact />
+        {/if}
       {/if}
       <div class="brief-actions">
-        <button class="btn btn-primary btn-sm" onclick={() => (overview.page = 'brief')}>
-          Read
-        </button>
         <button
-          class="btn btn-outline btn-sm"
-          aria-pressed={reading}
-          disabled={!listening.available}
-          title={listening.available
-            ? reading
-              ? 'Stop reading it aloud'
-              : 'Hear it, as it was written to be heard'
-            : 'Listening works on your computer for now.'}
-          onclick={() => listenToBrief(run)}
+          class="btn btn-primary btn-sm"
+          aria-expanded={overview.briefOpen}
+          onclick={() => (overview.briefOpen = !overview.briefOpen)}
         >
-          <Icon name={reading ? 'stop' : 'play'} size={13} />
-          {reading ? 'Stop' : 'Listen'}
+          {overview.briefOpen ? 'Collapse' : 'Read'}
         </button>
+        {#if !overview.briefOpen}
+          <button
+            class="btn btn-outline btn-sm"
+            aria-pressed={reading}
+            disabled={!listening.available}
+            title={listening.available
+              ? reading
+                ? 'Stop reading it aloud'
+                : 'Hear it, as it was written to be heard'
+              : 'Listening works on your computer for now.'}
+            onclick={() => listenToBrief(run)}
+          >
+            <Icon name={reading ? 'stop' : 'play'} size={13} />
+            {reading ? 'Stop' : 'Listen'}
+          </button>
+        {/if}
       </div>
-      <!-- Said on the card rather than left to a tooltip: a disabled button
-           with its reason in `title` is a button nobody on a phone can read. -->
-      {#if !listening.available}
+      {#if !listening.available && !overview.briefOpen}
         <p class="footnote">Listening works on your computer for now.</p>
+      {/if}
+      {#if overview.briefOpen}
+        <div class="brief-full">
+          <BriefView panel={widget.id} />
+        </div>
       {/if}
       {#if briefs.error}<p class="footnote">{briefs.error}</p>{/if}
     </div>
@@ -2183,6 +2195,11 @@
   }
   .brief-headline :global(strong) {
     font-weight: 650;
+  }
+  .brief-full {
+    margin-top: var(--sp-4);
+    padding-top: var(--sp-4);
+    border-top: 1px solid var(--border);
   }
   .brief-actions {
     display: flex;

@@ -76,11 +76,11 @@ handful of things, and the prompt asks for each of them:
   goes to the chat and the email; the spoken part is what a call says and what
   Listen plays. A model that forgets the spoken part gets one made from the
   written part (`brief::speakable_from`).
-- **The pictures are drawn, not written.** The Overview's brief page draws
+- **The pictures are drawn, not written.** The Overview's Brief panel draws
   the day's timeline, the weather, the people, the targets and the counts
   from the stored digest, next to the model's words for each section. The
   model is never asked for a chart, so a chart is never wrong.
-- **Hearing it.** Listen on the brief page plays the spoken script through
+- **Hearing it.** Listen in the Brief panel plays the spoken script through
   the same player mail and articles use (`ListenSource::Brief`). In a voice
   conversation or a call, "read me my brief" has the voice read it
   (`read_brief`, then `ReadAloud::Brief`); typed, `get_brief` gives the
@@ -100,7 +100,7 @@ handful of things, and the prompt asks for each of them:
 | `listen.rs` | `ListenSource::Brief`, `ReadAloud::Brief` |
 | `domains/briefs.rs` | `briefs`, `set_brief` |
 | `ui` `lib/brief.ts`, `lib/brief.svelte.ts` | The section catalogue, the timeline's arithmetic, the store |
-| `ui` `BriefView`, `BriefTimeline`, `BriefSettingsPanel` | The page, the day at a glance, Settings → Briefs |
+| `ui` `BriefView`, `BriefTimeline`, `BriefSettingsPanel` | The Brief panel, the day at a glance, Settings → Briefs |
 
 ## Later
 

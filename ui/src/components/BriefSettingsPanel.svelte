@@ -386,9 +386,9 @@
     notice = 'Saved.'
   }
 
-  /** Leave Settings for the Overview, on its Brief page. */
+  /** Leave Settings for the Overview, where the Brief panel lives. */
   async function openInOverview() {
-    overview.page = 'brief'
+    overview.openBrief()
     panels.closeSettings()
     await app.goTo('overview')
   }
@@ -412,15 +412,15 @@
 {:else}
   <p class="hint lead">
     What a good chief of staff hands you before the day starts: only what helps you act — who you
-    are meeting, what is due, what is waiting on you. Every brief is kept in the Overview, on its
-    Brief page.
+    are meeting, what is due, what is waiting on you. Every brief is kept in the Brief panel on the
+    Overview.
   </p>
   <details class="hint how">
     <summary>How this works</summary>
     <p>
       Each brief is written from what this vault already holds, and nothing is changed while it is
-      written. To hear one, press <b>Listen</b> on its Brief page, or in voice mode or on a call say “read
-      me my brief”.
+      written. To hear one, press <b>Listen</b> in the Brief panel on the Overview, or in voice mode or
+      on a call say “read me my brief”.
     </p>
   </details>
 
@@ -698,9 +698,9 @@
               <b>In the Overview</b>
               <small>
                 {#if kind === 'podcast'}
-                  Always: on its Brief page, ready to play, and in Up Next.
+                  Always: in the Brief panel on the Overview, ready to play, and in Up Next.
                 {:else}
-                  Always: on its Brief page, and on the Today's brief card on Home.
+                  Always: in the Brief panel on the Overview.
                 {/if}
               </small>
             </span>

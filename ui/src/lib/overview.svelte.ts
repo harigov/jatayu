@@ -194,31 +194,10 @@ const layoutPref = pref<Widget[]>(
 )
 
 /**
- * The Overview's two pages: Home, the cards somebody arranged, and Brief,
- * the newest brief written out in full with its pictures. Not a card on the
- * page, because a brief is read top to bottom and wants the whole width and
- * height to be read in, which a card in a grid of them never has.
+ * The Overview is one page: the cards somebody arranged. The brief is one of
+ * those cards -- the full brief opens as an expandable panel inside it, at
+ * the top of the default page and wherever somebody moves it.
  */
-export const OVERVIEW_PAGES = ['home', 'brief'] as const
-export type OverviewPage = (typeof OVERVIEW_PAGES)[number]
-
-/**
- * Where the page last picked is kept, on this device. Written out here
- * rather than through `prefs.ts`, whose keys are a closed list of their own
- * -- the same arrangement `listen.svelte.ts` keeps its speed under.
- */
-const PAGE_KEY = 'jatayu.overview.page'
-
-/** The page kept from last time, or Home. */
-function savedPage(): OverviewPage {
-  try {
-    const kept = localStorage.getItem(PAGE_KEY)
-    return OVERVIEW_PAGES.find((p) => p === kept) ?? 'home'
-  } catch {
-    return 'home'
-  }
-}
-
 /** Which of `INTRODUCED` this page has already been shown -- see `introduce`. */
 const introducedPref = pref<string[]>(
   'jatayu.overview.introduced',
@@ -314,35 +293,9 @@ class OverviewState {
   widgets = $state<Widget[]>([])
   /** Whether the cards are showing their handles. Off on every fresh mount. */
   editing = $state(false)
+  /** Whether the Brief card's full panel is open. Shared so Settings can open it. */
+  briefOpen = $state(false)
 
-  #page = $state<OverviewPage>(savedPage())
-
-  /**
-   * Which page is showing. Remembered, so the window opens on the one left
-   * open -- somebody who reads the brief first thing every morning should
-   * not have to ask for it every morning. Set from outside too: the brief
-   * card's Read, and Settings → Briefs' "Open in Overview", put the Brief
-   * page up with `overview.page = 'brief'`.
-   */
-  get page(): OverviewPage {
-    return this.#page
-  }
-
-  set page(page: OverviewPage) {
-    const was = this.#page
-    this.#page = page
-    // Leaving Home ends arranging it: the handles belong to cards that are
-    // no longer on screen.
-    if (page !== 'home') this.editing = false
-    try {
-      localStorage.setItem(PAGE_KEY, page)
-    } catch {
-      // Not kept; this session still has it.
-    }
-    // The Brief page draws none of the cards, so a visit to it read none of
-    // them (see `start`); coming back to Home is when they are wanted.
-    if (page === 'home' && was !== 'home' && app.section === 'overview') void this.#visit()
-  }
   /** Any day in the week being shown. The widgets resolve it to a Monday. */
   anchor = $state(todayIso())
   /**
@@ -512,9 +465,6 @@ class OverviewState {
    * have, and is said as such.
    */
   get showing(): Showing {
-    if (this.page === 'brief') {
-      return { view: 'the Brief page: the newest brief written out, with its timeline and figures' }
-    }
     const cards = this.shownWidgets.map((w) => specOf(w.type).label.toLowerCase()).slice(0, 8)
     return {
       view:
@@ -686,6 +636,16 @@ class OverviewState {
     void this.refresh()
   }
 
+  /** Open the Brief panel, adding the card at the top if it was taken off. */
+  openBrief() {
+    if (!this.widgets.some((w) => w.type === 'brief')) {
+      this.widgets = addWidget(this.widgets, 'brief', null, this.widgets[0]?.id ?? null)
+      this.save()
+    }
+    this.briefOpen = true
+    void this.refresh()
+  }
+
   /** Put the page back to the one a new vault opens on. */
   restoreDefaults() {
     this.widgets = defaultLayout()
@@ -712,14 +672,10 @@ class OverviewState {
     await this.#visit()
   }
 
-  /**
-   * What a visit reads: the stale part of Home, or nothing at all while the
-   * Brief page is up -- it draws none of the cards, and the briefs keep
-   * themselves current. The setter for `page` reads Home on the way back.
-   */
+  /** What a visit reads: the stale part of the page. */
   async #visit() {
     if (!this.enabled) return
-    const stale = this.page === 'home' ? this.#stale() : new Set<Need>()
+    const stale = this.#stale()
     if (stale.size > 0) await this.refresh(stale)
     else await this.#keepUp(this.needs)
   }
@@ -731,7 +687,7 @@ class OverviewState {
    * own reads are a minute old -- see `MAIL_LIVE_MS`.
    */
   async liveRefresh() {
-    if (!this.enabled || this.page !== 'home') return
+    if (!this.enabled) return
     const now = Date.now()
     const want = new Set<Need>()
     for (const need of this.#stale()) {
@@ -879,6 +835,7 @@ class OverviewState {
     this.weatherError = null
     this.loading = false
     this.editing = false
+    this.briefOpen = false
     this.anchor = todayIso()
   }
 
@@ -906,9 +863,9 @@ class OverviewState {
     if (needs.has('weather')) this.#startWeatherPoll()
     else this.#stopWeatherPoll()
     // The briefs store keeps itself current (a routine or run change reloads
-    // it) and the Brief page and Settings read it too, so a visit asks it
+    // it) and the Brief panel and Settings read it too, so a visit asks it
     // only for what `visit` says is wanted. Not awaited -- its own `loading`
-    // is what the card reads, and nothing else on the page waits on it.
+    // is what the panel reads, and nothing else on the page waits on it.
     if (needs.has('brief')) void briefs.visit()
     // Feedback loads and reloads itself the same way (an assistantBook change).
     if (needs.has('growth')) void growth.load()
