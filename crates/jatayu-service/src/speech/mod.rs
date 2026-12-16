@@ -58,6 +58,8 @@ pub mod synth;
 pub mod tempo;
 pub mod text;
 pub mod transcribe;
+#[cfg(feature = "speech")]
+pub mod turn;
 pub mod utterance;
 pub mod voicing;
 pub mod wake;

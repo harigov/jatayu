@@ -15,7 +15,7 @@ use jatayu_core::speech::{
     LocalVoice, SpeechConfig, SynthesiserConfig, TranscriberConfig, VoiceConfig,
 };
 use jatayu_service::local::files as models;
-use jatayu_service::speech::detect::Tuning;
+use jatayu_service::speech::detect::{LONGEST_PAUSE_SECONDS, Tuning};
 use jatayu_service::speech::live::{LiveEvent, LiveTranscription};
 use jatayu_service::speech::local as speech;
 use jatayu_service::speech::synth::{Speech, build_synthesiser};
@@ -120,7 +120,10 @@ async fn listening_loads_the_recogniser_before_anything_is_heard() {
     }
     println!("loaded {:?} after listening opened, with nothing heard", opened.elapsed());
 
-    let audio: Vec<i16> = [silence(0.5), question, silence(2.0)].into_iter().flatten().collect();
+    // Quiet as long as a judged turn can wait, should the turn detector be
+    // downloaded and think the question unfinished.
+    let after = silence(LONGEST_PAUSE_SECONDS + 0.6);
+    let audio: Vec<i16> = [silence(0.5), question, after].into_iter().flatten().collect();
     for chunk in audio.chunks(480) {
         control.feed(chunk.to_vec());
     }

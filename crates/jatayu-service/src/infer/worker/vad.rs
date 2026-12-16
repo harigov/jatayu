@@ -44,6 +44,8 @@ fn real(tuning: wire::WireTuning) -> Result<Box<dyn RawVad>, wire::WireError> {
         min_speech_seconds: tuning.min_speech_seconds,
         max_turn_seconds: tuning.max_turn_seconds,
         min_voiced_seconds: tuning.min_voiced_seconds,
+        // Only Silero runs here; a judge stays with the stream's `Turns`.
+        judged: false,
     };
     Ok(Box::new(crate::speech::detect::silero(tuning)?))
 }

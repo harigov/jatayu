@@ -11,6 +11,20 @@ goes into the same thread as what is typed.
   speakers are the first transport; a Matrix call is the second (see
   `calls.md`, through `Service::voice_open_via`). WebRTC in a browser and XMPP
   are later callers.
+- **A turn ends when it sounds finished, not after a fixed pause** (Dec 15
+  2026). Silero alone waited 1.2 s of quiet before every answer, since people
+  pause that long mid-sentence too. Now Silero ends a segment at 0.2 s and
+  Smart Turn v3.2 (Daily, BSD-2-Clause: Whisper-Tiny's encoder and a small
+  classifier, 8M weights, 23 languages) hears the turn's last eight seconds
+  and says whether it is over (`speech::turn`, `speech::detect`'s module
+  doc). Sure it is, and the turn ends there; unsure, and quiet ends it after
+  the old 1.2 s; sure it is not, after 2.5 s. Hand-ported to Rust from
+  Daily's fp32 ONNX file, which is downloaded by itself the first time
+  somebody talks to the assistant; its answers match ONNX Runtime's to five
+  places. Conversation only: dictation keeps its pause, and the wake word,
+  which hears the room all day, is not judged. Chosen over LiveKit's turn
+  detector (licensed for LiveKit Agents only) and text models (a recogniser
+  run at every pause); see the research report of Dec 15.
 - **Echo cancellation belongs to the transport**, which alone knows what was
   really played. The desktop uses `sonora`, a pure Rust port of WebRTC's audio
   processing. A browser brings its own.

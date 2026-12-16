@@ -83,6 +83,10 @@ pub const SPEECH_KIT_ID: &str = "speechKit";
 pub const VOICE_ISOLATION_ID: &str = "voiceIsolation";
 pub const NOISE_FILTER_ID: &str = "noiseFilter";
 
+/// The turn detector's id in the catalogue and on the wire: see
+/// `speech::turn`.
+pub const TURN_DETECTOR_ID: &str = "turnDetector";
+
 /// The id [`LocalModel`] serialises as, and the id the catalogue and the
 /// wire use for it. Spelled out rather than read off `serde` -- this module
 /// has no reason to depend on `jatayu_core::meeting::LocalModel`'s own
@@ -807,8 +811,24 @@ const NOISE_FILTER_SOURCES: &[Source] = &[Source::File {
     },
 }];
 
+/// Smart Turn v3.2 (Daily, BSD-2-Clause), the fp32 export: on Daily's own
+/// test set a point more often right than the int8 one, for 24 MB more.
+/// `speech::turn` reads the weights out of it by the names this one export
+/// gave them, so the revision is pinned.
+const TURN_DETECTOR_SOURCES: &[Source] = &[Source::File {
+    url: "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-gpu.onnx",
+    file: ModelFile {
+        dest: TURN_DETECTOR_FILE,
+        sha256: "ab8dc64b88713f90b571c15b714bd1330e6c883cad8763dacf65c9376dc539be",
+        bytes: 32_411_198,
+    },
+}];
+
+/// What the turn detector's one file is called inside its directory.
+const TURN_DETECTOR_FILE: &str = "smart-turn-v3.2.onnx";
+
 /// Every downloadable model, in the order the settings panes list them.
-pub static CATALOGUE: [ModelSpec; 15] = [
+pub static CATALOGUE: [ModelSpec; 16] = [
     ModelSpec {
         id: SPEECH_KIT_ID,
         kind: ModelKind::Speech,
@@ -864,6 +884,14 @@ pub static CATALOGUE: [ModelSpec; 15] = [
         description: "Takes noise that comes and goes out of the microphone: a fan, dishes, a keyboard.",
         languages: "Any",
         sources: NOISE_FILTER_SOURCES,
+    },
+    ModelSpec {
+        id: TURN_DETECTOR_ID,
+        kind: ModelKind::Speech,
+        name: "Turn detection (Smart Turn v3.2)",
+        description: "Hears when you have finished speaking, so the assistant answers sooner and waits while you think. Downloaded by itself the first time you talk with the assistant.",
+        languages: "English and 22 other languages",
+        sources: TURN_DETECTOR_SOURCES,
     },
     ModelSpec {
         id: "d3Lite",
@@ -988,6 +1016,12 @@ pub fn voice_isolation_paths() -> Option<VoiceIsolationPaths> {
 pub fn noise_filter_path() -> Option<PathBuf> {
     let spec = spec(NOISE_FILTER_ID)?;
     is_installed(spec).then(|| spec.dir().join("dpdfnet2.onnx"))
+}
+
+/// Where the turn detector is, once downloaded and checked.
+pub fn turn_detector_path() -> Option<PathBuf> {
+    let spec = spec(TURN_DETECTOR_ID)?;
+    is_installed(spec).then(|| spec.dir().join(TURN_DETECTOR_FILE))
 }
 
 /// This recogniser's files, all present and checked.

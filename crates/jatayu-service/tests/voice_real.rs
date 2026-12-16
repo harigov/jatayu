@@ -21,7 +21,7 @@ use jatayu_core::speech::{
 use jatayu_service::Service;
 use jatayu_service::agent::AgentEvent;
 use jatayu_service::local::files as models;
-use jatayu_service::speech::detect::Tuning;
+use jatayu_service::speech::detect::{LONGEST_PAUSE_SECONDS, Tuning};
 use jatayu_service::speech::live::{LiveEvent, LiveTranscription};
 use jatayu_service::speech::local as speech;
 use jatayu_service::speech::synth::{Speech, build_synthesiser};
@@ -206,9 +206,11 @@ fn silence(seconds: f32) -> Vec<i16> {
 
 /// The quiet after somebody finishes that ends their turn, with room to
 /// spare: the detector counts it in whole 32 ms windows, starting a little
-/// after the last word, so exactly the tuning's pause is not enough.
+/// after the last word, so exactly the tuning's pause is not enough. As long
+/// as the longest a judged turn waits, should the turn detector be
+/// downloaded and think a sentence unfinished.
 fn end_of_turn() -> Vec<i16> {
-    silence(Tuning::CONVERSATION.end_of_turn_seconds + 0.6)
+    silence(Tuning::CONVERSATION.end_of_turn_seconds.max(LONGEST_PAUSE_SECONDS) + 0.6)
 }
 
 async fn next(link: &mut VoiceLink) -> VoiceOutput {
