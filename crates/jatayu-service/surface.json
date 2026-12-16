@@ -12202,7 +12202,7 @@
       "changes": null,
       "effect": "write",
       "name": "settle_writing_assist",
-      "orScope": "keyboard",
+      "orScope": null,
       "returns": "WritingAssist",
       "scope": "all",
       "sensitive": false,

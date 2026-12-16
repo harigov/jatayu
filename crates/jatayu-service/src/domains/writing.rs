@@ -786,8 +786,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         ],
         run: dictate,
     },
+    // Not the keyboard's: settling takes a `WritingId` of any assist in the
+    // history, and a keyboard token cannot be trusted with an id it did not
+    // make. Its assists stay pending, as voice writing's do.
     command! {
-        name: "settle_writing_assist", scope: All, or_scope: Keyboard, effect: Write,
+        name: "settle_writing_assist", scope: All, effect: Write,
         args: Settle, returns: "WritingAssist",
         signature: &[("id", "WritingId", true), ("outcome", "WritingOutcome", true)],
         run: settle_writing_assist,

@@ -275,8 +275,15 @@ async fn a_keyboard_token_cannot_reach_anything_but_the_writing_commands() {
     let model = fake_model(calls(&[], "Done.")).await;
     let (svc, _dir) = service(&model.endpoint);
 
-    // A record read and the writing history are outside its grant.
-    for command in ["list_journals", "list_writing_assists", "list_notes", "list_tasks"] {
+    // A record read, the writing history and settling another assist are
+    // outside its grant.
+    for command in [
+        "list_journals",
+        "list_writing_assists",
+        "list_notes",
+        "list_tasks",
+        "settle_writing_assist",
+    ] {
         let refused = svc.call(keyboard(), command, json!({})).await.unwrap_err();
         assert_eq!(refused.code, "forbidden", "{command}: {}", refused.message);
     }
