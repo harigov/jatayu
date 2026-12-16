@@ -197,8 +197,10 @@ pub async fn serve(
         return fail(CommandError::new("invalid", "a dictation session starts with an open"));
     };
     // The route checks this before the upgrade; a session never relies on
-    // that alone.
-    if let Err(e) = ctx.require(Scope::Agent) {
+    // that alone. The assistant's scope, or the keyboard's narrower one.
+    if !ctx.holds(Scope::Agent)
+        && let Err(e) = ctx.require(Scope::Keyboard)
+    {
         return fail(e);
     }
     let (frames, client) = match crate::engine::asking(frames, &out, device) {

@@ -201,6 +201,16 @@ pub enum Scope {
     /// the one capability that puts a request on the network, and a client
     /// that only wants to read a shelf has no business asking for it.
     Web,
+    /// A custom keyboard on a phone: writing help, dictation, and agentic
+    /// writing that only reads the vault. It reaches no other command and no
+    /// record directly, and an agentic writing request it makes is always
+    /// read-only -- no tool that changes anything or reaches past the vault.
+    ///
+    /// Its own scope rather than a corner of [`Scope::Quick`] or
+    /// [`Scope::Agent`]: a keyboard sits in every text field on the phone and
+    /// reads what is around the cursor, so a token that leaks must not be a
+    /// way to reach the rest of the vault.
+    Keyboard,
     /// Sharing, pairing, revoking a device. Never granted to a paired client:
     /// a device that could pair another device would make revocation a
     /// suggestion rather than a fact.
@@ -275,6 +285,7 @@ impl Scope {
             Scope::Clip => "clip",
             Scope::Ask => "ask",
             Scope::Web => "web",
+            Scope::Keyboard => "keyboard",
             Scope::Admin => "admin",
             Scope::Any => "any",
         }
@@ -309,6 +320,7 @@ impl Scope {
         Scope::Clip,
         Scope::Ask,
         Scope::Web,
+        Scope::Keyboard,
         Scope::Admin,
     ];
 

@@ -547,7 +547,7 @@ export interface Commands {
   applyMetadata: { args: { id: ItemId; result: SearchResult; overwrite: boolean }; result: Item }
   applyMoneyRules: { args: { ruleId?: MoneyRuleId | null }; result: number }
   archive: { args: { threads: ThreadId[] }; result: Op[] }
-  askAssistant: { args: { text: string; app?: string | null }; result: WritingAssist }
+  askAssistant: { args: { text: string; app?: string | null; context?: string | null }; result: WritingAssist }
   askRecording: { args: { id: RecordingId; question: string }; result: RecordingAnswer }
   assistantDay: { args: Record<string, never>; result: AssistantDay }
   attachOauthSignIn: {
@@ -733,7 +733,7 @@ export interface Commands {
   deleteVoiceprint: { args: { id: VoiceprintId }; result: void }
   deleteWorkout: { args: { id: WorkoutId }; result: void }
   deliverOauthCode: { args: { state: string; code: string }; result: DeliveredCode }
-  dictate: { args: { text: string; app?: string | null; clean?: boolean }; result: WritingAssist }
+  dictate: { args: { text: string; app?: string | null; context?: string | null; clean?: boolean }; result: WritingAssist }
   discardDraft: { args: { id: DraftId }; result: void }
   discardRecording: { args: { id: RecordingId }; result: void }
   discoverFeeds: { args: { url: string }; result: FoundFeed[] }
@@ -1219,7 +1219,7 @@ export interface Commands {
   }
   rewriteMeetingNote: { args: { noteId: NoteId; templateId: TemplateId }; result: string }
   rewriteSelection: {
-    args: { text: string; action: WritingAction; app?: string | null }
+    args: { text: string; action: WritingAction; app?: string | null; context?: string | null }
     result: WritingAssist
   }
   ringingCalls: { args: Record<string, never>; result: Ring[] }

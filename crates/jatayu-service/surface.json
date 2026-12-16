@@ -834,12 +834,17 @@
           "name": "app",
           "required": false,
           "type": "string | null"
+        },
+        {
+          "name": "context",
+          "required": false,
+          "type": "string | null"
         }
       ],
       "changes": null,
       "effect": "write",
       "name": "ask_assistant",
-      "orScope": null,
+      "orScope": "keyboard",
       "returns": "WritingAssist",
       "scope": "agent",
       "sensitive": false,
@@ -3426,6 +3431,11 @@
           "type": "string | null"
         },
         {
+          "name": "context",
+          "required": false,
+          "type": "string | null"
+        },
+        {
           "name": "clean",
           "required": false,
           "type": "boolean"
@@ -3434,7 +3444,7 @@
       "changes": null,
       "effect": "write",
       "name": "dictate",
-      "orScope": null,
+      "orScope": "keyboard",
       "returns": "WritingAssist",
       "scope": "quick",
       "sensitive": false,
@@ -9385,12 +9395,17 @@
           "name": "app",
           "required": false,
           "type": "string | null"
+        },
+        {
+          "name": "context",
+          "required": false,
+          "type": "string | null"
         }
       ],
       "changes": null,
       "effect": "write",
       "name": "rewrite_selection",
-      "orScope": null,
+      "orScope": "keyboard",
       "returns": "WritingAssist",
       "scope": "quick",
       "sensitive": false,
@@ -12187,7 +12202,7 @@
       "changes": null,
       "effect": "write",
       "name": "settle_writing_assist",
-      "orScope": null,
+      "orScope": "keyboard",
       "returns": "WritingAssist",
       "scope": "all",
       "sensitive": false,
