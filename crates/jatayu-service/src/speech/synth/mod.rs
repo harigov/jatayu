@@ -33,9 +33,11 @@ mod kokoro;
 pub(crate) mod local;
 mod pace;
 mod remote;
+mod steady;
 
 pub use gemini::GeminiSynthesiser;
 pub use remote::OpenAiSynthesiser;
+pub use steady::{MakeBackup, Steady};
 
 use super::script::{self, Book, LINE_END};
 use super::transcribe::BoxFuture;

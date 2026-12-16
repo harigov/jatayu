@@ -19,12 +19,16 @@ use super::builtin::{self, BuiltinSpeech};
 use super::detect::{SpeechDetector, Tuning, build_detector};
 use super::expect::Occasion;
 use super::live::LiveTranscription;
-use super::synth::{Synthesiser, build_client_synthesiser, build_synthesiser_with};
+use super::synth::{
+    MakeBackup, Steady, Synthesiser, build_client_synthesiser, build_synthesiser_with,
+};
+use super::transcribe::BoxFuture;
 use super::utterance::{self, UtteranceTranscriber};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use jatayu_core::speech::{
-    DeviceSpeech, SpeechConfig, SynthesiserConfig, TranscriberConfig, VoiceConfig,
+    DeviceSpeech, LocalVoice, SpeechConfig, SynthesiserConfig, TranscriberConfig, VoiceAccess,
+    VoiceConfig,
 };
 use std::sync::Arc;
 
@@ -197,6 +201,59 @@ impl Service {
         multiple: f32,
         client: &ClientSpeech,
     ) -> CommandResult<Arc<dyn Synthesiser>> {
+        Ok(self.client_voice(multiple, client).await?.0)
+    }
+
+    /// The voice for a conversation: [`Self::client_synthesiser`]'s, behind
+    /// a [`Steady`] when it is reached over a connection -- a cloud voice, or
+    /// one made on the device -- so that a voice that hangs or drops does not
+    /// leave the conversation silent. The voice that takes over is one on
+    /// this computer, the quicker of Phonon and Kokoro that has been
+    /// downloaded, at the chosen voice's speed, and is made only when it is
+    /// needed; with neither downloaded there is none. A voice on this
+    /// computer is returned as it is: nothing about it to wait for.
+    pub(crate) async fn conversation_synthesiser(
+        self: &Arc<Self>,
+        client: &ClientSpeech,
+    ) -> CommandResult<Arc<dyn Synthesiser>> {
+        let (voice, over_connection, speed) = self.client_voice(1.0, client).await?;
+        if !over_connection {
+            return Ok(voice);
+        }
+        let backup = [LocalVoice::Phonon, LocalVoice::Kokoro]
+            .into_iter()
+            .find(|voice| crate::local::files::voice_installed(*voice))
+            .map(|local| {
+                let book = self.pronunciations();
+                let make: MakeBackup = Arc::new(move || -> BoxFuture<'static, _> {
+                    let book = book.clone();
+                    let access = VoiceAccess {
+                        config: VoiceConfig {
+                            synthesiser: SynthesiserConfig::Local {
+                                voice: local,
+                                speaker: local.default_speaker(),
+                            },
+                            speed,
+                        },
+                        key: None,
+                        pronunciations: Vec::new(),
+                        meter: None,
+                    };
+                    Box::pin(build_synthesiser_with(access, book))
+                });
+                make
+            });
+        Ok(Arc::new(Steady::new(voice, backup)))
+    }
+
+    /// [`Self::client_synthesiser`]'s voice, with whether it is reached over a
+    /// connection (a cloud voice, or one made on the device) and the speed it
+    /// was built at.
+    async fn client_voice(
+        self: &Arc<Self>,
+        multiple: f32,
+        client: &ClientSpeech,
+    ) -> CommandResult<(Arc<dyn Synthesiser>, bool, f32)> {
         let vault = self.require_unlocked()?;
         let theirs = client.choice.voice.clone();
         // A voice of theirs is made there, not by one of this device's own.
@@ -212,12 +269,18 @@ impl Service {
         if multiple.is_finite() && multiple > 0.0 {
             voice.config.speed *= multiple;
         }
+        let over_connection = made_there || voice.config.synthesiser.endpoint().is_some();
+        let speed = voice.config.speed;
         let book = self.pronunciations();
         book.set(&voice.pronunciations);
         if made_there {
-            return build_client_synthesiser(voice, book, client.engines.clone());
+            return Ok((
+                build_client_synthesiser(voice, book, client.engines.clone())?,
+                over_connection,
+                speed,
+            ));
         }
-        build_synthesiser_with(voice, book).await
+        Ok((build_synthesiser_with(voice, book).await?, over_connection, speed))
     }
 
     /// `voice`, as a device chose it, or the vault's own when `None` --

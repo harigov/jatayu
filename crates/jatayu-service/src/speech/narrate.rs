@@ -103,6 +103,14 @@ const MAX_MAKING: Duration = Duration::from_secs(2);
 /// about 30 characters to about 90.
 const LIKELY_NEXT: usize = 60;
 
+/// How long past the moment everything handed over should have finished
+/// playing before it is taken as played, if the transport never says so.
+/// Generous because "played" is reported by a phone over a network, or after a
+/// Bluetooth speaker's delay, and a clip taken as played too early is only
+/// the next one made sooner, where one never reported is a conversation that
+/// stays silent for good.
+const OVERDUE_GRACE: Duration = Duration::from_secs(8);
+
 /// One sentence's synthesis finishing: handed back to [`Narrator::finished`].
 #[derive(Debug)]
 pub struct Synthesised {
@@ -282,16 +290,46 @@ impl<T: Clone + Send + 'static> Narrator<T> {
         }
     }
 
-    /// When a clip waiting for more to be said with it stops waiting, if one
-    /// is: the owner calls [`Narrator::wake`] then.
+    /// When the owner should call [`Narrator::wake`]: the earlier of when a
+    /// clip waiting for more to be said with it stops waiting, if one is, and
+    /// when what has been handed over to play is overdue, if anything has.
     pub fn wake_at(&self) -> Option<Instant> {
-        self.held_until
+        match (self.held_until, self.overdue_at()) {
+            (Some(held), Some(overdue)) => Some(held.min(overdue)),
+            (held, overdue) => held.or(overdue),
+        }
+    }
+
+    /// When what has been handed over to be played is taken as played whether
+    /// the transport said so or not: [`OVERDUE_GRACE`] after it should have
+    /// finished. Never while playback is paused, which does not run down, and
+    /// [`Narrator::resume`] moves it on by the pause.
+    fn overdue_at(&self) -> Option<Instant> {
+        if self.ready.is_empty() || self.paused_since.is_some() {
+            return None;
+        }
+        self.audio_until.map(|until| until + OVERDUE_GRACE)
     }
 
     /// Start a clip that was waiting for more to be said with it, if it has
-    /// waited long enough.
-    pub fn wake(&mut self) {
+    /// waited long enough. Past [`Narrator::wake_at`] with the transport still
+    /// not having said that what it was handed was played, it is taken as
+    /// played, exactly as [`Narrator::played`] would, so that a speaker that
+    /// never answers does not hold up everything after it; and the sentences
+    /// that were in it come back, in order, for the owner to account for.
+    pub fn wake(&mut self) -> Vec<Sentence<T>> {
+        let last = self.ready.back().and_then(|clip| clip.last()).map(|s| s.id);
+        if let Some(id) = last.filter(|_| self.overdue_at().is_some_and(|at| Instant::now() >= at))
+        {
+            let played = self.played(id);
+            tracing::warn!(
+                sentences = played.len(),
+                "the speaker never said it had played what it was handed; going on without it"
+            );
+            return played;
+        }
         self.pump();
+        Vec::new()
     }
 
     /// A synthesis has finished: what became of it. Starts the next one,
@@ -658,6 +696,61 @@ mod tests {
         assert_eq!(ready_id(&rig.finish().await), 1);
         assert_eq!(ready_id(&rig.finish().await), 2);
         assert_eq!(rig.started(), vec!["a", "bb", "ccc"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_clip_never_reported_played_is_taken_as_played_once_overdue_and_the_next_is_made() {
+        let mut rig = rig(1);
+        rig.narrator.say("a".into(), "");
+        rig.narrator.say("b".into(), "");
+        assert_eq!(ready_id(&rig.finish().await), 0);
+        rig.settle().await;
+        assert_eq!(rig.started(), vec!["a"], "held back: one is waiting to be played");
+
+        let overdue = rig.narrator.wake_at().expect("something is waiting to be played");
+        assert!(rig.narrator.wake().is_empty());
+        tokio::time::sleep_until(overdue - Duration::from_millis(1)).await;
+        assert!(rig.narrator.wake().is_empty(), "not before it is overdue");
+        assert!(rig.narrator.playing());
+        assert_eq!(rig.started(), vec!["a"]);
+
+        tokio::time::sleep_until(overdue).await;
+        let taken = rig.narrator.wake();
+        assert_eq!(taken, vec![Sentence { id: 0, text: "a".into(), tag: "" }]);
+        assert!(!rig.narrator.playing());
+        assert_eq!(ready_id(&rig.finish().await), 1);
+        assert_eq!(rig.started(), vec!["a", "b"]);
+        assert!(rig.narrator.wake().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pause_never_makes_a_clip_overdue_and_moves_the_deadline_on() {
+        let mut rig = rig(2);
+        rig.narrator.say("a".into(), "");
+        assert_eq!(ready_id(&rig.finish().await), 0);
+        let before = rig.narrator.wake_at().expect("a clip is waiting to be played");
+
+        rig.narrator.pause();
+        tokio::time::sleep(Duration::from_secs(100)).await;
+        assert_eq!(rig.narrator.wake_at(), None);
+        assert!(rig.narrator.wake().is_empty());
+        assert!(rig.narrator.playing());
+
+        rig.narrator.resume();
+        assert_eq!(rig.narrator.wake_at(), Some(before + Duration::from_secs(100)));
+        assert!(rig.narrator.wake().is_empty());
+        assert!(rig.narrator.playing());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_clip_reported_played_is_never_returned_by_wake() {
+        let mut rig = rig(2);
+        rig.narrator.say("a".into(), "");
+        assert_eq!(ready_id(&rig.finish().await), 0);
+        assert_eq!(rig.narrator.played(0).len(), 1);
+        assert_eq!(rig.narrator.wake_at(), None);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert!(rig.narrator.wake().is_empty());
     }
 
     #[tokio::test]
