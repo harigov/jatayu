@@ -157,6 +157,117 @@ async fn a_search_result_says_the_date_of_what_matched() {
     assert!(date < later, "{date} is the thread's newest, not what matched: {result}");
 }
 
+/// Re-index a seeded thread with richer metadata, so a test can exercise
+/// partial words in the subject, sender and labels the way the UI search box
+/// sees them.
+fn reindex_with_metadata(
+    svc: &Arc<Service>,
+    account: AccountId,
+    thread_id: ThreadId,
+    subject: &str,
+    body_text: &str,
+    from: &str,
+    labels: &[&str],
+) {
+    let vault = svc.get().unwrap();
+    let (_thread, messages) = vault.thread(thread_id).unwrap();
+    let message = &messages[0];
+    let mailbox = vault.mailboxes(account).unwrap()[0].id;
+    let index = svc.mail_index().unwrap();
+    index
+        .index(&[MailDoc {
+            message_key: message.id.to_string(),
+            thread_key: thread_id.to_string(),
+            account: account.to_string(),
+            mailboxes: vec![mailbox.to_string()],
+            from: from.to_string(),
+            to: "me@example.com".into(),
+            cc: String::new(),
+            subject: subject.to_string(),
+            body_text: body_text.to_string(),
+            labels: labels.iter().map(|s| s.to_string()).collect(),
+            date: message.date,
+            has_attachment: false,
+            unread: true,
+            starred: false,
+        }])
+        .unwrap();
+    index.commit().unwrap();
+}
+
+/// The UI's search box, through `search_mail`, matches prefixes of words in
+/// the subject, body and sender, plus metadata like labels -- "deep" finds
+/// "DeepSeek" wherever it appears.
+#[tokio::test]
+async fn search_mail_finds_partial_words_across_subject_body_sender_and_labels() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let thread_id = seed_searchable_thread(&svc, account, "placeholder", "placeholder");
+    reindex_with_metadata(
+        &svc,
+        account,
+        thread_id,
+        "DeepSeek release notes",
+        "the new model is fast",
+        "DeepSeek Team <noreply@deepseek.com>",
+        &["Project DeepSeek"],
+    );
+
+    for query in ["deep", "subject:deep", "from:deep", "from:noreply@deep"] {
+        let result = call(&svc, "search_mail", json!({ "query": query })).await;
+        let threads = result["threads"].as_array().unwrap();
+        assert_eq!(threads.len(), 1, "query {query:?}: {result}");
+        assert_eq!(threads[0]["id"], thread_id.to_string());
+    }
+
+    // A word in a label is free-text searchable; a partial word in it too.
+    for query in ["project", "proj"] {
+        let result = call(&svc, "search_mail", json!({ "query": query })).await;
+        assert_eq!(result["threads"].as_array().unwrap().len(), 1, "query {query:?}: {result}");
+    }
+
+    let miss = call(&svc, "search_mail", json!({ "query": "giraffe" })).await;
+    assert!(miss["threads"].as_array().unwrap().is_empty(), "{miss}");
+}
+
+/// The assistant's unified `search` reaches mail too -- by kind filter and
+/// with an inclusive date range -- and marks the hit as a stranger's words.
+#[tokio::test]
+async fn the_unified_search_tool_can_search_mail_with_a_date_range() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let thread_id =
+        seed_searchable_thread(&svc, account, "DeepSeek release", "the new model is fast");
+    let vault = svc.get().unwrap();
+    let (_thread, messages) = vault.thread(thread_id).unwrap();
+    let day = messages[0].date.to_zoned(jiff::tz::TimeZone::UTC).date().to_string();
+
+    let result = call(
+        &svc,
+        "run_tool",
+        json!({
+            "name": "search",
+            "arguments": { "query": "deep", "types": ["mail"], "from": day, "to": day }
+        }),
+    )
+    .await;
+    assert_eq!(result["count"], 1, "{result}");
+    assert_eq!(result["results"][0]["kind"], "mail", "{result}");
+    assert_eq!(result["results"][0]["thread_id"], thread_id.to_string(), "{result}");
+    assert_eq!(result["results"][0]["origin"], "mail", "{result}");
+
+    let outside = call(
+        &svc,
+        "run_tool",
+        json!({
+            "name": "search",
+            "arguments": { "query": "deep", "types": ["mail"], "from": "2000-01-01", "to": "2000-01-02" }
+        }),
+    )
+    .await;
+    assert_eq!(outside["count"], 0, "{outside}");
+}
+
 #[tokio::test]
 async fn search_mail_finds_nothing_for_an_unrelated_word() {
     let (svc, _dir) = service();

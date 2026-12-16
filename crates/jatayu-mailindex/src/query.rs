@@ -14,10 +14,18 @@
 //!
 //! # Free text
 //!
-//! A clause with no field operator searches `subject`, `body_text`, `from`,
-//! `to` and `cc` at once, `Should`-joined — the same "search everything"
-//! behaviour Gmail's own bare-word search gives. A field operator
-//! (`from:`, `subject:`, …) narrows to that one field.
+//! A clause with no field operator searches `subject`, `body_text`, the
+//! message's labels and `from`, `to` and `cc` at once, `Should`-joined — the
+//! same "search everything" behaviour Gmail's own bare-word search gives. A
+//! field operator (`from:`, `subject:`, …) narrows to that one field.
+//!
+//! # Partial words
+//!
+//! An unquoted word is matched as a prefix, so typing `deep` finds a message
+//! about `deepseek`; quoted phrases keep exact phrase semantics. Addresses
+//! are matched through their ordinary word tokens (and the whole-address
+//! token for a quoted address), so a partial name or a partial local part
+//! finds the sender too.
 //!
 //! # Dates
 //!
@@ -37,7 +45,8 @@ use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
 use tantivy::Index;
 use tantivy::query::{
-    AllQuery, BooleanQuery, EmptyQuery, Occur, PhraseQuery, Query, RangeQuery, TermQuery,
+    AllQuery, BooleanQuery, EmptyQuery, FuzzyTermQuery, Occur, PhraseQuery, Query, RangeQuery,
+    TermQuery,
 };
 use tantivy::schema::{Field, IndexRecordOption, Term};
 
@@ -168,14 +177,27 @@ fn build_clause(index: &Index, fields: &Fields, op: &Op, now: Timestamp) -> Box<
         Op::NewerThan(d) => {
             date_range(fields.date, Bound::Excluded(resolve_date(*d, now)), Bound::Unbounded)
         }
+        Op::OnOrAfter(d) => {
+            date_range(fields.date, Bound::Included(resolve_date(*d, now)), Bound::Unbounded)
+        }
+        Op::OnOrBefore(d) => {
+            // `resolve_date` gives the start of the day; the inclusive end is
+            // just before the next day starts.
+            let end = resolve_date(*d, now).saturating_add(DAY_MICROS - 1);
+            date_range(fields.date, Bound::Unbounded, Bound::Included(end))
+        }
     }
 }
+
+/// Microseconds in a UTC day; see [`Op::OnOrBefore`].
+const DAY_MICROS: i64 = 86_400_000_000;
 
 /// A bare word or phrase, matched against every text-bearing field at once.
 fn free_text_query(index: &Index, fields: &Fields, m: &TextMatch) -> Box<dyn Query> {
     let subs: Vec<(Occur, Box<dyn Query>)> = vec![
         (Occur::Should, text_field_query(index, fields.subject, m)),
         (Occur::Should, text_field_query(index, fields.body_text, m)),
+        (Occur::Should, text_field_query(index, fields.labels_text, m)),
         (Occur::Should, address_field_query(fields.from, m)),
         (Occur::Should, address_field_query(fields.to, m)),
         (Occur::Should, address_field_query(fields.cc, m)),
@@ -190,7 +212,7 @@ fn free_text_query(index: &Index, fields: &Fields, m: &TextMatch) -> Box<dyn Que
 /// original text did.
 fn text_field_query(index: &Index, field: Field, m: &TextMatch) -> Box<dyn Query> {
     let terms = tokenize(index, crate::tokenizer::CJK_AWARE_TOKENIZER, field, &m.text);
-    make_query(terms, m.phrase)
+    if m.phrase { make_query(terms, true) } else { make_prefix_query(terms) }
 }
 
 /// `from`, `to` and `cc` use [`crate::tokenizer::address_tokens`] directly
@@ -201,6 +223,20 @@ fn address_field_query(field: Field, m: &TextMatch) -> Box<dyn Query> {
     let tokens = address_tokens(&m.text);
     if tokens.is_empty() {
         return Box::new(EmptyQuery);
+    }
+    if !m.phrase {
+        // A partial name (`from:ali`), a partial local part (`from:ali@ex`)
+        // and a full address (`from:alice@example.com`) all have word tokens
+        // that prefix-match the indexed words of an address.
+        let mut terms: Vec<Term> = tokens
+            .iter()
+            .filter(|t| t.position_length == 1)
+            .map(|t| Term::from_field_text(field, &t.text))
+            .collect();
+        if terms.is_empty() {
+            terms = tokens.iter().map(|t| Term::from_field_text(field, &t.text)).collect();
+        }
+        return make_prefix_query(terms);
     }
     if let Some(whole) = tokens
         .iter()
@@ -216,7 +252,30 @@ fn address_field_query(field: Field, m: &TextMatch) -> Box<dyn Query> {
         .filter(|t| t.position_length == 1)
         .map(|t| Term::from_field_text(field, &t.text))
         .collect();
-    make_query(terms, m.phrase)
+    make_query(terms, true)
+}
+
+/// Match an exact term for a quoted phrase, or a prefix of one for an
+/// unquoted word. Prefix queries use a zero-distance prefix automaton, so
+/// there is no cap on how many dictionary terms a common prefix expands to.
+fn one_term(term: Term, prefix: bool) -> Box<dyn Query> {
+    if prefix {
+        Box::new(FuzzyTermQuery::new_prefix(term, 0, false))
+    } else {
+        Box::new(TermQuery::new(term, IndexRecordOption::WithFreqsAndPositions))
+    }
+}
+
+/// Every term must match; each matches as a prefix of an indexed term.
+fn make_prefix_query(terms: Vec<Term>) -> Box<dyn Query> {
+    match terms.len() {
+        0 => Box::new(EmptyQuery),
+        1 => one_term(terms.into_iter().next().expect("len checked above"), true),
+        _ => {
+            let subs = terms.into_iter().map(|t| (Occur::Must, one_term(t, true))).collect();
+            Box::new(BooleanQuery::new(subs))
+        }
+    }
 }
 
 fn tokenize(index: &Index, analyzer_name: &str, field: Field, text: &str) -> Vec<Term> {

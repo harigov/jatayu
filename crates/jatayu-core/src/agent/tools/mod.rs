@@ -157,6 +157,7 @@ mod proposals;
 mod purpose;
 mod routines;
 mod screentime;
+mod search;
 mod skills;
 mod tasks;
 mod time;

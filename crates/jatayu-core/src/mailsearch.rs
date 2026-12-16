@@ -98,11 +98,13 @@ pub struct MailDoc {
     /// The `Cc` header, same shape as `to`.
     pub cc: String,
     pub subject: String,
-    /// The message's plain-text body — already stripped of quoted replies,
-    /// signatures and HTML by the sync pass that built this `MailDoc` (see
-    /// `Body` in `docs/plans/mail.md`'s data model). The index tokenises
-    /// this and keeps none of it; see the module docs' "why not
-    /// `crate::search`" for why holding it back is the whole point.
+    /// The message's searchable text: its plain-text body — already
+    /// stripped of quoted replies, signatures and HTML by the sync pass that
+    /// built this `MailDoc` (see `Body` in `docs/plans/mail.md`'s data
+    /// model) — and any searchable metadata the index has no field of its
+    /// own for. The index tokenises this and keeps none of it; see the
+    /// module docs' "why not `crate::search`" for why holding it back is
+    /// the whole point.
     pub body_text: String,
     /// User-applied and provider labels (Gmail's, or ones the person made),
     /// distinct from `mailboxes` in that a label is not a place a message
@@ -335,6 +337,13 @@ pub enum Op {
     After(DateBound),
     OlderThan(DateBound),
     NewerThan(DateBound),
+    /// Inclusive lower bound on the message date, used by callers that
+    /// filter search results by an ordinary date range rather than Gmail's
+    /// exclusive `after:` syntax. Not produced by `MailQuery::parse`.
+    OnOrAfter(DateBound),
+    /// Inclusive upper bound on the message date, paired with
+    /// [`Op::OnOrAfter`]. Not produced by `MailQuery::parse`.
+    OnOrBefore(DateBound),
 }
 
 /// A date written on one side of `before:`, `after:`, `older_than:` or
