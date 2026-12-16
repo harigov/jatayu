@@ -286,11 +286,8 @@ fn index_thread(
             },
         };
         if let Ok(body) = vault.body(message.id) {
-            docs.push(crate::mail::sync::passes::mail_doc(
-                account_id,
-                mailbox_id,
-                message,
-                &body.model_text(),
+            docs.push(crate::mail::sync::passes::mail_doc_from_body(
+                account_id, mailbox_id, message, &body,
             ));
         }
     }

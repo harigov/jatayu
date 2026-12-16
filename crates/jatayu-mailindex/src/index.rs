@@ -362,6 +362,9 @@ impl MailIndex {
         for label in &doc.labels {
             d.add_text(f.labels, label.to_lowercase());
         }
+        if !doc.labels.is_empty() {
+            d.add_text(f.labels_text, doc.labels.join(" "));
+        }
         d.add_text(f.from, &doc.from);
         d.add_text(f.to, &doc.to);
         d.add_text(f.cc, &doc.cc);

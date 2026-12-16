@@ -138,8 +138,9 @@ pub(super) static TOOLS: &[Tool] = &[
                              from:, to:, subject:, has:attachment, is:unread, is:starred, \
                              before:, after:, in:<mailbox>, label:<name>, \"a quoted phrase\", \
                              a leading - to exclude, OR between groups. Free words with no \
-                             keyword search subject, body and addresses, and every one must \
-                             appear: search for two or three distinctive words (a name, an \
+                             keyword search subject, body, labels and addresses (subject, from, \
+                             to and cc) as word prefixes -- deep finds deepseek -- and every one \
+                             must appear: search for two or three distinctive words (a name, an \
                              order number), not a whole question."
                         )
                     ),
@@ -781,7 +782,10 @@ fn who_word(caller: AgentCaller) -> &'static str {
 /// Every account id this caller may use `permission` on, right now --
 /// mail switched on, acknowledged if this is the assistant, and the switch
 /// itself on. What [`search_mail`] scopes a query to.
-fn readable_account_ids(ctx: &ToolContext<'_>, permission: Permission) -> Vec<AccountId> {
+pub(super) fn readable_account_ids(
+    ctx: &ToolContext<'_>,
+    permission: Permission,
+) -> Vec<AccountId> {
     let Ok(accounts) = ctx.vault.accounts() else { return Vec::new() };
     accounts
         .into_iter()
@@ -1368,13 +1372,24 @@ fn run_search_mail(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             "note": "no mail account you may read right now",
         }));
     }
+    let query = MailQuery::parse(query_text)
+        .with_accounts(readable.iter().map(|id| id.to_string()).collect());
+    let results = search_mail_rows(ctx, &query, limit as usize)?;
+    Ok(json!({ "count": results.len(), "results": results }))
+}
+
+/// Run `query` through the sealed index and project each hit from the
+/// vault's own message row. Shared by `search_mail` and the unified `search`
+/// tool so both answer with the same fields and read the same accounts.
+pub(super) fn search_mail_rows(
+    ctx: &ToolContext<'_>,
+    query: &MailQuery,
+    limit: usize,
+) -> Result<Vec<Value>> {
     let Some(index) = ctx.mail_search else {
         return Err(Error::Unsupported("mail search is not available right now"));
     };
-    let query = MailQuery::parse(query_text)
-        .with_accounts(readable.iter().map(|id| id.to_string()).collect());
-    let page = index.search(&query, limit as usize, None)?;
-
+    let page = index.search(query, limit, None)?;
     let mut results = Vec::with_capacity(page.hits.len());
     for hit in page.hits {
         let Ok(message_id) = hit.message_key.parse::<MailMessageId>() else { continue };
@@ -1388,7 +1403,7 @@ fn run_search_mail(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             "untrusted_text": heard(&message.snippet),
         }));
     }
-    Ok(json!({ "count": results.len(), "results": results }))
+    Ok(results)
 }
 
 fn run_list_threads(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {

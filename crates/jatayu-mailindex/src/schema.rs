@@ -48,6 +48,10 @@ pub struct Fields {
     pub cc: Field,
     pub subject: Field,
     pub body_text: Field,
+    /// Labels folded into ordinary tokenised text, so a bare word finds a
+    /// message carrying that word in one of its labels. The raw `labels`
+    /// field stays for exact `label:` matching.
+    pub labels_text: Field,
     pub date: Field,
     pub has_attachment: Field,
     pub unread: Field,
@@ -85,7 +89,8 @@ pub fn build() -> (Schema, Fields) {
         to: b.add_text_field("to", address_options.clone()),
         cc: b.add_text_field("cc", address_options),
         subject: b.add_text_field("subject", cjk_options.clone()),
-        body_text: b.add_text_field("body_text", cjk_options),
+        body_text: b.add_text_field("body_text", cjk_options.clone()),
+        labels_text: b.add_text_field("labels_text", cjk_options),
         date: b.add_i64_field("date", INDEXED | FAST | STORED),
         has_attachment: b.add_bool_field("has_attachment", INDEXED | FAST),
         unread: b.add_bool_field("unread", INDEXED | FAST),
@@ -102,6 +107,6 @@ mod tests {
     #[test]
     fn schema_and_fields_agree_on_field_count() {
         let (schema, _fields) = build();
-        assert_eq!(schema.fields().count(), 14);
+        assert_eq!(schema.fields().count(), 15);
     }
 }

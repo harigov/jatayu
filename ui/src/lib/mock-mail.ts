@@ -2121,7 +2121,20 @@ export function mockSearchMail(
         if (q.isUnread && t.unreadCount === 0) return false
         if (q.hasAttachment && !msgs.some((m) => m.hasAttachments)) return false
         if (q.terms.length > 0) {
-          const hay = [t.subject, ...t.participants.map((p) => `${p.name} ${p.email}`)]
+          const text = (html: string) =>
+            html.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ')
+          const hay = msgs
+            .flatMap((m) => [
+              m.subject,
+              m.from.name,
+              m.from.email,
+              ...[m.to, m.cc, m.bcc, m.replyTo].flatMap((list) =>
+                list.flatMap((a) => [a.name, a.email]),
+              ),
+              m.labels.join(' '),
+              m.snippet,
+              text(seed.bodies.get(m.id) ?? ''),
+            ])
             .join(' ')
             .toLowerCase()
           if (!q.terms.every((term) => hay.includes(term))) return false
