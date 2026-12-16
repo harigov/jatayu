@@ -74,6 +74,59 @@ app from `tauri.conf.json`.
 The image also runs anywhere a container does (`PORT` is honoured, as Cloud
 Run wants). The limits are per copy, so run one.
 
+### Cloud Run
+
+`deploy/cloudrun/` has Terraform for a Cloud Run service, Artifact Registry,
+the secrets, and keyless GitHub Actions access through Workload Identity
+Federation. `.github/workflows/relay.yml` only trusts that identity from
+`main`. The workflow builds and pushes the image and applies the Terraform on
+every push to `main` that touches the relay, or when run by hand on `main`.
+
+One-time setup, from `crates/jatayu-relay/deploy/cloudrun/`:
+
+1. Enable billing on the project, then make the state bucket:
+
+   ```sh
+   gcloud storage buckets create gs://personal-cloud-371006-jatayu-relay-tfstate \
+     --project=personal-cloud-371006 --location=us-central1 --uniform-bucket-level-access
+   gcloud storage buckets update gs://personal-cloud-371006-jatayu-relay-tfstate --versioning
+   ```
+
+2. Apply the bootstrap resources locally, with the key id from
+   `AuthKey_KEYID.p8`. Leave `image` empty so no Cloud Run service is made yet:
+
+   ```sh
+   gcloud auth application-default login
+   terraform init
+   terraform apply -var="apns_key_id=KEYID"
+   ```
+
+3. Put the secrets in Secret Manager. The relay secret is 64 hex digits and
+   must not change once phones have passes:
+
+   ```sh
+   openssl rand -hex 32 | tr -d '\n' | \
+     gcloud secrets versions add jatayu-relay-secret --project=personal-cloud-371006 --data-file=-
+   gcloud secrets versions add jatayu-relay-apns-key \
+     --project=personal-cloud-371006 --data-file=AuthKey_KEYID.p8
+   ```
+
+4. Set the repository variables the workflow reads:
+
+   ```sh
+   gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "$(terraform output -raw workload_identity_provider)"
+   gh variable set GCP_DEPLOYER_SERVICE_ACCOUNT --body "$(terraform output -raw deployer_service_account)"
+   gh variable set APNS_KEY_ID --body "KEYID"
+   ```
+
+5. Run the **Relay** workflow. It creates the Cloud Run service, waits for
+   `/health`, and prints its URL. Put that URL in
+   `crates/jatayu-service/push-relay.txt`.
+
+`RELAY_MIN_INSTANCES` can be set to `1` to keep one instance warm; it defaults
+to `0`, where cold starts are a second or two and the free tier covers it.
+The service is capped at one instance because rate limits live in memory.
+
 ### Settings
 
 `deploy.sh` writes these. They are read once, and a wrong one stops the start

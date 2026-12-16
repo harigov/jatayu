@@ -12,6 +12,10 @@
 .DS_Store
 # Python's compiled caches, from `scripts/wakeword`.
 __pycache__/
+# Terraform working files; the relay's Cloud Run state lives in GCS.
+**/.terraform/
+*.tfstate
+*.tfstate.*
 # Secrets and signing material never belong in the tree.
 .env*
 *.keystore
