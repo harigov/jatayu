@@ -177,6 +177,47 @@ export function playRequestForEpisode(
   return request
 }
 
+/**
+ * The next episode of `current`'s show to play after it: the earliest unread
+ * episode published after it that is downloaded, else the most recent unread
+ * downloaded one before it. `null` when the show has nothing else to play.
+ */
+export function nextEpisode(
+  stories: readonly Story[],
+  current: Pick<Story, 'id' | 'sourceId' | 'publishedAt'>,
+): Story | null {
+  const episodes = stories.filter(
+    (s) =>
+      s.sourceId === current.sourceId &&
+      s.id !== current.id &&
+      !s.expired &&
+      !s.read &&
+      !!s.media &&
+      !!s.files?.media,
+  )
+  if (episodes.length === 0) return null
+  const when = (s: Pick<Story, 'publishedAt'>) => {
+    const parsed = Date.parse(s.publishedAt)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+  const at = when(current)
+  const after = episodes
+    .filter((s) => {
+      const t = when(s)
+      return t > at || (t === at && s.id > current.id)
+    })
+    .sort((a, b) => when(a) - when(b) || a.id.localeCompare(b.id))
+  if (after.length > 0) return after[0]!
+  return (
+    episodes
+      .filter((s) => {
+        const t = when(s)
+        return t < at || (t === at && s.id < current.id)
+      })
+      .sort((a, b) => when(b) - when(a) || b.id.localeCompare(a.id))[0] ?? null
+  )
+}
+
 /** A file's name without its extension: `Interview.final.mp3` is `Interview.final`. */
 function withoutExtension(name: string): string {
   const dot = name.lastIndexOf('.')
