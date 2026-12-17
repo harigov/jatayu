@@ -716,7 +716,8 @@
           <b>Play the next one when one ends</b>
           <small>
             Work down Up Next in order, an article heard aloud in the same way, then the best of
-            Recommended, then the next podcast or Feed story, until there is nothing left.
+            Recommended, then the next episode or the latest playable podcast or Feed story, until
+            there is nothing left.
           </small>
         </span>
       </label>
