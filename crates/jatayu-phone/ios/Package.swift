@@ -22,8 +22,8 @@
 // extensions (`crates/jatayu-app/gen/apple/project.yml`), which cannot link
 // this package: it must not import Tauri. So is `Sources/Sealed.swift`, into
 // the extension that opens sealed notifications. `Sources/LiveVoice.swift` is
-compiled into the JatayuLive widget extension and the app target too (the
-conversation's Live Activity), and likewise depends on no Tauri.
+// compiled into the JatayuLive widget extension and the app target too (the
+// conversation's Live Activity), and likewise depends on no Tauri.
 
 import PackageDescription
 
