@@ -1477,6 +1477,7 @@ impl Session {
         if self.stopping {
             return;
         }
+        self.control.remember(&said.text);
         self.emit(VoiceEvent::Heard { text: said.text.clone() });
         let id = self.next_turn;
         self.next_turn += 1;
@@ -1672,6 +1673,7 @@ impl Session {
         } else if text::is_closing(&text) {
             self.end_dictation(AfterDictation::Close).await;
         } else {
+            self.control.remember(&text);
             let continues_line = self.dictation.as_ref().is_some_and(|d| d.continues_line);
             let Some(typed) = text::dictated(&text, continues_line) else {
                 self.resume_if_paused();
@@ -2400,6 +2402,9 @@ impl Session {
             t.spoken = true;
         }
         let text = if kind == Kind::Reply { text } else { script::inert(&text) };
+        if matches!(kind, Kind::Reply | Kind::Reading | Kind::Question) {
+            self.control.remember(&script::shown(&text));
+        }
         self.narrator.say(text, kind)
     }
 

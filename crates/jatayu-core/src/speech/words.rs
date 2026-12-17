@@ -26,7 +26,10 @@
 //! see [`for_meeting`].
 //!
 //! The person's own list (Settings → Meetings, "Names and words to spell right") is
-//! told everywhere: they wrote it because those words come out wrong.
+//! told everywhere: they wrote it because those words come out wrong. Talking to
+//! the assistant or writing by voice, recent turns also add their unusual words
+//! -- a name, acronym or code just said -- so a word that is not in the vault
+//! yet is heard right the next time it comes up.
 //!
 //! # How much
 //!
@@ -107,6 +110,9 @@ pub struct WordSources {
     pub routines: Vec<String>,
     /// The apps they use most, then the services the assistant is connected to.
     pub apps: Vec<String>,
+    /// The conversation just had, newest first: the person's words and the
+    /// assistant's, read for their unusual words ([`unusual_words`]).
+    pub recent: Vec<String>,
 }
 
 /// What one recogniser is told to expect, in the two forms recognisers take
@@ -186,12 +192,13 @@ const READ_BACK_WORDS: usize = 3;
 
 /// The labels of the prompt's lists, as [`render`] writes them.
 const PEOPLE: &str = "People";
+const RECENT: &str = "Recent";
 const PLACES: &str = "Places";
 const COMING_UP: &str = "Coming up";
 const WORKING_ON: &str = "Working on";
 const ALSO: &str = "Also";
 const WORDS: &str = "Words";
-const LABELS: &[&str] = &[PEOPLE, PLACES, COMING_UP, WORKING_ON, ALSO, WORDS];
+const LABELS: &[&str] = &[PEOPLE, RECENT, PLACES, COMING_UP, WORKING_ON, ALSO, WORDS];
 
 /// What one of the words of a prompt [`render`] wrote is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,6 +299,7 @@ enum Kind {
     Assistant,
     Owner,
     Own,
+    Recent,
     People,
     Places,
     Events,
@@ -309,6 +317,7 @@ fn plan(occasion: Occasion) -> &'static [(Kind, usize, usize)] {
             (Kind::Assistant, 5, 5),
             (Kind::Own, 10, 12),
             (Kind::Owner, 1, 1),
+            (Kind::Recent, 6, 8),
             (Kind::People, 12, 8),
             (Kind::Places, 3, 3),
             (Kind::Events, 3, 5),
@@ -321,6 +330,7 @@ fn plan(occasion: Occasion) -> &'static [(Kind, usize, usize)] {
         Occasion::Dictation => &[
             (Kind::Own, 12, 15),
             (Kind::Owner, 1, 1),
+            (Kind::Recent, 6, 8),
             (Kind::People, 16, 12),
             (Kind::Places, 4, 4),
             (Kind::Work, 4, 6),
@@ -500,9 +510,15 @@ pub fn unusual_words(text: &str) -> Vec<String> {
             .collect();
         let capitalised = |w: &&str| w.chars().next().is_some_and(char::is_uppercase);
         // Title case capitalises every word but the short ones ("with",
-        // "of"), so two or more longer words, all capitalised, is it.
-        let long: Vec<&&str> =
-            words.iter().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 4).collect();
+        // "of"), so two or more longer words after the sentence's first --
+        // which is capitalised whatever it is -- all capitalised, is it.
+        // Leaving the first out lets "Email Mireille" name Mireille, while
+        // "Weekly Product Sync" is still a title and names none.
+        let long: Vec<&&str> = words
+            .iter()
+            .skip(1)
+            .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 4)
+            .collect();
         let title_case = long.len() >= 2 && long.iter().all(|w| capitalised(w));
         // A line mostly in capitals is shouted ("URGENT CALL WITH ME at
         // 10am"): its capitals say nothing about any one word. Two words in
@@ -656,6 +672,7 @@ fn boost_candidates(kind: Kind, sources: &WordSources) -> Vec<String> {
         Kind::Assistant => sources.assistant.clone(),
         Kind::Owner => vec![sources.owner.clone()],
         Kind::Own => sources.own.clone(),
+        Kind::Recent => sources.recent.iter().flat_map(|t| unusual_words(t)).collect(),
         Kind::People => {
             let mut out = Vec::new();
             for name in sources.people.iter().filter(|n| !n.contains('@')) {
@@ -740,6 +757,7 @@ fn prompt_candidates(kind: Kind, sources: &WordSources) -> Vec<String> {
         Kind::Assistant => sources.assistant.clone(),
         Kind::Owner => vec![sources.owner.clone()],
         Kind::Own => sources.own.clone(),
+        Kind::Recent => sources.recent.iter().flat_map(|t| unusual_words(t)).collect(),
         Kind::People => sources.people.iter().filter(|n| !n.contains('@')).cloned().collect(),
         Kind::Places => sources.places.iter().filter_map(|p| place_of(p)).collect(),
         Kind::Events => sources.events.clone(),
@@ -764,6 +782,7 @@ fn fitted_prompt(occasion: Occasion, mut parts: Vec<(Kind, Vec<String>)>) -> Str
         Kind::Work,
         Kind::Places,
         Kind::People,
+        Kind::Recent,
         Kind::Owner,
         Kind::Own,
         Kind::Assistant,
@@ -827,6 +846,7 @@ fn render(occasion: Occasion, parts: &[(Kind, Vec<String>)]) -> String {
         }
     };
     labelled(PEOPLE, words(Kind::People));
+    labelled(RECENT, words(Kind::Recent));
     labelled(PLACES, words(Kind::Places));
     labelled(COMING_UP, words(Kind::Events));
     labelled(WORKING_ON, words(Kind::Work));
@@ -869,6 +889,7 @@ mod tests {
             work: strings(&["Ship the Q3 launch", "Home renovation"]),
             routines: strings(&["Morning brief"]),
             apps: strings(&["Obsidian", "Spotify"]),
+            ..WordSources::default()
         }
     }
 
@@ -1018,8 +1039,50 @@ mod tests {
     }
 
     #[test]
+    fn recent_unusual_words_are_told_without_everyday_long_words() {
+        let mut known = sources();
+        known.recent = strings(&[
+            "Ask Mireille about the Zephyr migration.",
+            "The Q7 KPI review is on GitHub.",
+            "An ordinary sentence with longer words only.",
+        ]);
+        for occasion in [Occasion::Conversation, Occasion::Dictation] {
+            let told = expected(occasion, &known);
+            for word in ["Mireille", "Zephyr", "Q7", "KPI", "GitHub"] {
+                assert!(
+                    told.boosted.contains(&word.to_string()),
+                    "{occasion:?}: {word} not in {:?}",
+                    told.boosted
+                );
+            }
+            for plain in ["ordinary", "sentence", "longer", "words"] {
+                assert!(
+                    !told.boosted.contains(&plain.to_string()),
+                    "{occasion:?}: {plain} in {:?}",
+                    told.boosted
+                );
+            }
+            assert!(
+                told.prompt.contains("Recent: Mireille, Zephyr, Q7, KPI and GitHub."),
+                "{}",
+                told.prompt
+            );
+            assert!(
+                told.read_back_in("Recent: Mireille, Zephyr, Q7, KPI and GitHub"),
+                "{}",
+                told.prompt
+            );
+        }
+        // Listening for the wake word is never told other words.
+        let waking = expected(Occasion::Wake, &known);
+        assert_eq!(waking.boosted, strings(&["Karla", "Jarvis"]));
+        assert!(!waking.prompt.contains("Mireille"));
+    }
+
+    #[test]
     fn unusual_words_are_capitals_mid_sentence_acronyms_and_codes() {
         assert_eq!(unusual_words("Lunch with Petra"), strings(&["Petra"]));
+        assert_eq!(unusual_words("Email Mireille"), strings(&["Mireille"]));
         assert_eq!(unusual_words("Weekly Product Sync"), Vec::<String>::new());
         assert_eq!(unusual_words("Plan the Q3 OKRs on GitHub"), strings(&["Q3", "OKRs", "GitHub"]));
         assert_eq!(unusual_words("Call on Monday. Then I rest"), Vec::<String>::new());
