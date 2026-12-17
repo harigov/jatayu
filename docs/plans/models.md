@@ -6,14 +6,17 @@
 
 The vault used to hold one endpoint and one key in the assistant's settings,
 with two model names against it: the assistant's and the quick model. It now
-holds three models -- **Large**, **Medium** and **Small** -- each with its own
-provider and model name, configured in **Settings → Models**.
+holds three sizes of model -- **Large**, **Medium** and **Small** -- each with
+its own provider and model name, configured in **Settings → Models**, and a
+**Voice mode** card for spoken turns that shares Medium's model when it is not
+set (see "The Voice mode card" below).
 
 | Tier | Runs | When unset |
 |---|---|---|
 | Large | research jobs (`JobKind::Research`) | research runs on Medium |
 | Medium | conversations, routines, dreams, meeting summaries, mail summaries, `draft_with_ai`, `improve_writing` | -- always set |
 | Small | quick asks, mail sorting and priority, auto-drafts, `suggest_replies` (Medium if unset) | not done |
+| Voice mode | spoken assistant turns: voice mode at the desk, calls and voice messages | Medium |
 | Decision | mail sorting into the person's own categories, in place of Small -- see `mail-sorting.md` | Small sorts, as before |
 | Speech | turning speech into text: meeting notes' calls -- see below | nothing that listens can be switched on |
 
@@ -83,17 +86,25 @@ provider and model name, configured in **Settings → Models**.
   `save_model_settings`, `set_model_key`, `clear_model_key`) need what
   `set_agent_key` needed.
 
-- **A reasoning effort per tier, unset by default.** `LLMModelConfig.reasoning_effort`
-  (`none` … `xhigh`, `max`), sent as a top-level `reasoning_effort` -- which
-  OpenAI, OpenRouter (mapping it onto Anthropic's and Gemini's budgets),
-  Ollama, vLLM and LM Studio all read -- through rig's `additional_params`
-  in `llm::configure`, the one place every request is built. Settable
-  because the endpoint's default is not a middle setting: `gpt-5.1`'s is
-  `none`, no reasoning at all, which an assistant planning a multi-step job
-  reads as lazy. Unset sends nothing, so no saved vault asks differently
-  until somebody picks a level, and a model that refuses the field (Ollama's
-  without thinking) is not broken by the field existing. No per-model list
-  of levels. Around it:
+- **A reasoning effort per card, Low by default for the assistant and voice
+  mode (Dec 2026).** `LLMModelConfig.reasoning_effort` (`none` … `xhigh`,
+  `max`), sent as a top-level `reasoning_effort` -- which OpenAI, OpenRouter
+  (mapping it onto Anthropic's and Gemini's budgets), Ollama, vLLM and LM
+  Studio all read -- through rig's `additional_params` in `llm::configure`,
+  the one place every request is built. Settable because the endpoint's
+  default is not a middle setting: `gpt-5.1`'s is `none`, no reasoning at
+  all, which an assistant planning a multi-step job reads as lazy.
+  `LLMModelConfig::assistant()` and `LLMConfig::voice_mode()` start at
+  `DEFAULT_ASSISTANT_EFFORT` / `DEFAULT_VOICE_EFFORT` (`low`); an explicit
+  `None` still sends nothing (the provider's own default, for a model that
+  refuses the field). A vault saved before this default existed gets Medium
+  set to Low once by `Vault::upgrade_model_settings` -- unless Medium is on a
+  local endpoint, where a model may not take reasoning at all; the local
+  preset and the onboarding wizard leave the effort unset for the same reason.
+  Every save from this build records `reasoning_defaults: true`, so a later
+  explicit choice of the provider's default is left alone. The server's own
+  vault gets the same one-time upgrade on unlock. No per-model list of levels.
+  Around it:
   - a model told to reason is sent no temperature -- OpenAI's reasoning
     models refuse one above effort `none`, and Small's hidden temperature of
     nought would otherwise break it from a setting the pane does not show;
@@ -104,9 +115,42 @@ provider and model name, configured in **Settings → Models**.
     drafts, gives a model set to Medium or above longer (`timeout_for`), and
     says so when it still runs out;
   - a refused level comes back through `llm::friendly_for` as a sentence
-    pointing at the setting -- only when an effort was actually sent;
+    pointing at the setting when it cannot be retried; a turn with an
+    override falls back to its card's own effort and then to no effort, and
+    a turn already at its card's effort falls back to none, each once;
   - a stored level this build does not know reads as unset rather than
     failing the one sealed record every tier lives in.
+
+## The Voice mode card and default reasoning (Dec 2026)
+
+Spoken assistant turns are ordinary assistant turns with `Turn::spoken` set.
+They used to force `reasoning_effort: None` whatever Medium said; now they
+choose a model card of their own:
+
+- **`ModelSettings.voice_mode`** (`ModelSlot::VoiceMode`, wire `voiceMode`) is
+  an optional `LLMConfig`, edited as **Voice mode** in the Language tab of
+  Settings → Models. When unset it falls back to **Medium** for its model,
+  with effort capped at Low so a High typed-chat setting does not become
+  silence on a call; a server holding several people's vaults answers for it
+  as it does for Large. Onboarding leaves the card unset.
+- **`Vault::voice_mode_access` / `spoken_agent_credentials`** are the doors;
+  `Vault::agent_credentials` stays the typed-turn path. A spoken turn gets
+  the Voice mode card's provider, model and effort, and therefore its own
+  endpoint in `ModelSettings::endpoints` /
+  `acknowledgement_name` -- a voice turn may read mail, so its endpoint is
+  one mail can go to.
+- **The card starts at Low.** `LLMConfig::voice_mode()` is the assistant's
+  model at `DEFAULT_VOICE_EFFORT`; the Medium default is
+  `DEFAULT_ASSISTANT_EFFORT`, both Low. `model_for_turn` no longer drops the
+  effort of a spoken turn.
+- **A refused effort falls back.** A dream or brief asking for Xhigh on a
+  provider that refuses it is asked again at its tier's own effort and then
+  with no effort; a typed or spoken turn already at its card's effort is asked
+  again without it.
+- **Prompting.** `HOUSE_RULES` and the spoken reply note both tell the model
+  to think privately and not print the reasoning; the brief, podcast, dream,
+  proactive, growth and meeting prompts each pair that private first step
+  with the consequences that matter for their own job.
 
 ## The decision card's third way (Nov 2026)
 

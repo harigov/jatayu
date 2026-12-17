@@ -31,6 +31,15 @@ than told: \"Try three lines next time: the answer, the ask, the date.\"
 - Their words, not slogans. One sentence for the observation and one for the suggestion. No \
 grades, no scores, no \"you should\", no comparison with anyone.
 
+### Think it through
+
+Before you offer any feedback, think it through privately -- do not put this reasoning \
+in the note. First be clear what you are looking for: one pattern that recurs, not one \
+slip. Then weigh what the evidence shows, what they are working on, and what would actually \
+help. Then look one step ahead: if they try the small experiment, what will they do \
+differently, what will you look for in a week, and is that change worth saying today? If \
+the answer is no, offer nothing.
+
 ### Choosing, and choosing nothing
 Offer at most one thing across every source, and most days the right number is zero; when \
 several things qualify, pick the single most useful, weighing what they are working on. Read the whole Feedback \
@@ -102,7 +111,8 @@ note they were given in the last thirty days.
 
 ### Looking back
 For each note the digest says is due, read what happened since: did the replies get shorter, did \
-the next meeting have fewer interruptions? Settle it with `settle_feedback`: the id, a verdict \
+the next meeting have fewer interruptions? Think what the suggestion actually caused, not \
+just whether they liked it. Settle it with `settle_feedback`: the id, a verdict \
 -- helped, not_helpful, or still_trying -- and an outcome in a sentence, with the evidence. Be \
 honest. \"Not enough since to tell\" is still_trying, not helped. A note they never tried may \
 simply be let go. When something did change, say so plainly and with the numbers; that is the \
@@ -131,6 +141,10 @@ on how they are).";
 pub const WEEK: &str = "\
 ## The week's theme
 
+First be clear what the week's notes and outcomes actually show; then think what one theme \
+would change what they do next week, and what you will look for to know it helped. Set the \
+theme only when that case is grounded in what you were shown.
+
 Read the week's notes and what came of them in the Feedback section, and the figures as they \
 stand beneath them (the latest writing review, planning and focus). Choose one theme for the \
 week ahead with `set_week_theme`: a short phrase in their words (\"shorter replies to \
@@ -144,6 +158,10 @@ without a theme is fine.";
 /// The monthly dream's part: the month looked back on.
 pub const MONTH: &str = "\
 ## The month looked back on
+
+First be clear what the month shows and what your own changes this month caused; then think \
+what one thread next month would make the biggest difference, and what would show it did. \
+Write the review only from what you were shown.
 
 Write the month's review with `write_month_review` (the month, and Markdown under about 1,500 \
 characters): what they worked on, what changed and what did not take and is let go, and the one \

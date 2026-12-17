@@ -341,6 +341,7 @@ fn model_change_prompt(before: Option<&ModelSettings>, after: &ModelSettings) ->
         ("Large", before.large.as_ref(), after.large.as_ref()),
         ("Medium", Some(&before.medium), Some(&after.medium)),
         ("Small", before.small.as_ref(), after.small.as_ref()),
+        ("Voice mode", before.voice_mode.as_ref(), after.voice_mode.as_ref()),
     ] {
         let (old, new) = (shown(old), shown(new));
         if old != new {

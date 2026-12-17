@@ -846,6 +846,33 @@ async fn a_refused_key_is_not_asked_again() {
 }
 
 #[tokio::test]
+async fn a_cards_own_effort_is_dropped_once_refused() {
+    let model = fake_model(Script::Replies(vec![
+        (
+            400,
+            r#"{"error":{"message":"Unsupported value: 'reasoning_effort' does not support 'low' with this model.","type":"invalid_request_error","param":"reasoning_effort"}}"#
+                .to_string(),
+        ),
+        (200, reply("Three things are due.", None)),
+    ]))
+    .await;
+    let (svc, _dir) = service(&model.endpoint);
+    due_now(&svc, "Say what is due.");
+
+    jatayu_service::scheduler::tick(&svc).await;
+
+    let vault = svc.get().unwrap();
+    let run = &vault.runs(&RunQuery::default()).unwrap()[0];
+    assert_eq!(run.outcome, Outcome::Done, "{:?}", run);
+    let asked = model.asked.lock().unwrap();
+    assert_eq!(asked.len(), 2, "the first try and one without effort");
+    let first: serde_json::Value = serde_json::from_str(&asked[0]).unwrap();
+    assert_eq!(first["reasoning_effort"], "low", "the assistant's default is sent first");
+    let second: serde_json::Value = serde_json::from_str(&asked[1]).unwrap();
+    assert!(second.get("reasoning_effort").is_none(), "and dropped once refused");
+}
+
+#[tokio::test]
 async fn a_busy_provider_is_asked_again() {
     let model = fake_model(Script::Replies(vec![
         (503, r#"{"error":{"message":"The server is overloaded"}}"#.to_string()),

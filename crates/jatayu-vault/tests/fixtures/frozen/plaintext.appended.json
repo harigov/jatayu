@@ -5012,9 +5012,10 @@
           "maxTokens": null,
           "model": "gpt-5.1-mini",
           "provider": "openAi",
-          "reasoningEffort": null,
+          "reasoningEffort": "low",
           "temperature": null
         },
+        "reasoningDefaults": true,
         "small": null
       }
     }

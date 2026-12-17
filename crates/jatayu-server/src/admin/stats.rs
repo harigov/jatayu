@@ -326,6 +326,9 @@ pub(super) fn slots_set(settings: &ModelSettings, medium_usable: bool) -> Vec<Mo
     if settings.small.is_some() {
         slots.push(ModelSlot::Small);
     }
+    if settings.voice_mode.is_some() {
+        slots.push(ModelSlot::VoiceMode);
+    }
     if settings.decision.is_some() {
         slots.push(ModelSlot::Decision);
     }

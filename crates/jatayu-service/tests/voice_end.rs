@@ -271,3 +271,31 @@ async fn a_typed_turn_is_not_offered_it() {
     let requests = model.requests.lock().unwrap();
     assert!(!offered(&requests[0]).contains(&END_TOOL.to_string()), "typing has no voice to end");
 }
+
+#[tokio::test]
+async fn a_spoken_turn_uses_the_voice_mode_model_and_its_effort() {
+    let model = fake_model(Script { calls: Vec::new(), then: "It is sunny.".into() }).await;
+    let (svc, _dir) = service(&model.endpoint);
+    let vault = svc.get().unwrap();
+    let mut models = vault.model_settings().unwrap();
+    let mut spoken = models.medium.clone();
+    spoken.model.model = "voice-scripted".into();
+    spoken.model.reasoning_effort = Some(jatayu_core::llm::ReasoningEffort::High);
+    models.voice_mode = Some(spoken);
+    vault.save_model_settings(&models).unwrap();
+    let assistant = ServiceAssistant {
+        service: svc.clone(),
+        conversation: ConversationId::new(),
+        via: None,
+        typist: None,
+        woken: false,
+        seat: jatayu_service::voice::assistant::Seat::Here,
+        first_turn_done: Default::default(),
+    };
+
+    assistant.turn("What is the weather?".into(), true, None, quiet()).await.unwrap();
+
+    let requests = model.requests.lock().unwrap();
+    assert_eq!(requests[0]["model"], "voice-scripted");
+    assert_eq!(requests[0]["reasoning_effort"], "high", "the spoken card is asked how it says");
+}

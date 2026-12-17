@@ -132,7 +132,7 @@ use crate::maps::{GET_DIRECTIONS, SEARCH_PLACES};
 use crate::service::Service;
 use crate::webpage::{self, Provenance, Trust};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use jatayu_core::RoutineRunId;

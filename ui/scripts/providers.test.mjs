@@ -35,6 +35,7 @@ const base = {
     reasoningEffort: null,
   },
   small: null,
+  voiceMode: null,
   decision: null,
   speech: null,
   voice: null,
@@ -68,6 +69,8 @@ assert.equal(openai.large.model, 'gpt-6.2-astra')
 assert.equal(openai.medium.model, 'gpt-6.2-sol')
 assert.equal(openai.small.model, 'gpt-6-luna')
 assert.equal(openai.small.baseUrl, null, "OpenAI's own address")
+assert.equal(openai.voiceMode, null, 'onboarding leaves Voice mode on Medium')
+assert.equal(openai.medium.reasoningEffort, 'low', 'the assistant thinks some by default')
 assert.deepEqual(openai.decision, { api: 'openAi', url: null, model: 'gpt-6-luna' })
 assert.deepEqual(openai.speech.transcriber, { type: 'openAi', model: 'gpt-4o-transcribe' })
 assert.deepEqual(openai.voice.synthesiser, {
@@ -102,7 +105,8 @@ const anthropic = applyPreset(withVoice, 'anthropic', {
 })
 assert.equal(anthropic.small.model, 'claude-haiku-5-5')
 assert.equal(anthropic.small.temperature, null, 'Anthropic refuses a low temperature')
-assert.equal(anthropic.medium.reasoningEffort, null)
+assert.equal(anthropic.medium.reasoningEffort, 'low')
+assert.equal(anthropic.voiceMode, null)
 assert.deepEqual(anthropic.decision, {
   api: 'llm',
   url: 'https://api.anthropic.com/v1',
@@ -141,6 +145,8 @@ const local = applyPreset(base, 'local', { chat: ids('qwen3:32b', 'llama4') })
 assert.equal(local.medium.baseUrl, 'http://localhost:11434/v1')
 assert.equal(local.medium.model, 'qwen3:32b')
 assert.equal(local.large, null, 'Large shares Medium')
+assert.equal(local.medium.reasoningEffort, null, 'a local model may refuse the field')
+assert.equal(local.voiceMode, null)
 assert.equal(local.decision, null, 'the rest is the machine, not the list')
 
 const caps = { decisions: true, speech: true, voice: true }

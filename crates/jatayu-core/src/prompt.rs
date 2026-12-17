@@ -79,6 +79,31 @@ pub fn fence(what: &str, text: &str) -> String {
     )
 }
 
+/// Frame a piece of private thinking before a model writes or acts: first be
+/// clear what the work is for, then work through the questions that matter
+/// for this kind of work, then do the work -- never printing the reasoning.
+///
+/// One wording in every prompt that asks for it, so the model meets the same
+/// shape whether it is writing a brief, a dream's account, meeting notes or a
+/// podcast script; the focus lines are the prompt's own, because what matters
+/// to weigh differs by job.
+pub fn think_first(work: &str, output: &str, focus: &[&str]) -> String {
+    let mut out = format!(
+        "Before you {work}, think it through privately -- do not put this reasoning in \
+         {output}. First be clear what this work is for and what {output} must be."
+    );
+    if !focus.is_empty() {
+        out.push_str(" Then focus on:");
+        for item in focus {
+            out.push_str("\n- ");
+            out.push_str(item);
+        }
+    }
+    out.push_str("\n\n");
+    out.push_str(&format!("Then {work}, from that judgement."));
+    out
+}
+
 /// A reasoning model's thinking taken out of what it wrote: a `<think>…</think>`
 /// block (or `<thinking>`, or `<reasoning>`) at the start, and anything before
 /// a closing tag whose opening tag was never sent. Local models run through an
@@ -205,6 +230,22 @@ mod tests {
         assert_eq!(strip_reasoning("<think>never closed"), "");
         assert_eq!(strip_reasoning("Plain <think>kept</think>"), "Plain <think>kept</think>");
         assert_eq!(strip_reasoning("<b>bold</b> answer"), "<b>bold</b> answer");
+    }
+
+    #[test]
+    fn private_thinking_has_one_shape_and_never_prints() {
+        let said = think_first(
+            "write the brief",
+            "the brief",
+            &["What matters most today?", "If they act on it, what happens next?"],
+        );
+        assert!(said.starts_with("Before you write the brief, think it through privately"));
+        assert!(said.contains("do not put this reasoning in the brief"));
+        assert!(said.contains("First be clear what this work is for"));
+        assert!(said.contains("\n- What matters most today?"));
+        assert!(said.contains("\n- If they act on it, what happens next?"));
+        assert!(said.ends_with("Then write the brief, from that judgement."));
+        assert_eq!(think_first("answer", "your reply", &[]).matches("answer").count(), 2);
     }
 
     #[test]
