@@ -227,39 +227,41 @@ async fn a_keyboard_ask_reads_the_vault_and_offers_no_tool_that_writes_or_reache
     assert_eq!(assist.result, "Summary for Josh.");
     assert_eq!(assist.action, jatayu_core::WritingAction::Agent);
 
-    let requests = model.requests.lock().unwrap();
-    let first = &requests[0];
-    let names = offered(first);
-    assert!(!names.is_empty(), "it can still read the vault");
-    for name in &names {
-        if let Some(tool) = tools::find(name) {
-            assert_eq!(tool.effect, Effect::Read, "{name} changes something");
-        } else {
-            assert!(
-                ["summarize_thread", "meeting_brief"].contains(&name.as_str()),
-                "{name} is neither in the catalogue nor a known read"
-            );
+    {
+        let requests = model.requests.lock().unwrap();
+        let first = &requests[0];
+        let names = offered(first);
+        assert!(!names.is_empty(), "it can still read the vault");
+        for name in &names {
+            if let Some(tool) = tools::find(name) {
+                assert_eq!(tool.effect, Effect::Read, "{name} changes something");
+            } else {
+                assert!(
+                    ["summarize_thread", "meeting_brief"].contains(&name.as_str()),
+                    "{name} is neither in the catalogue nor a known read"
+                );
+            }
         }
+        for banned in [
+            "create_note",
+            "create_task",
+            "create_event",
+            "web_search",
+            "read_web_page",
+            "load_tools",
+            "generate_image",
+            "draw_illustration",
+            "type_text",
+            "start_research",
+        ] {
+            assert!(!names.contains(&banned.to_string()), "{banned}: {names:?}");
+        }
+        let shown = shown(first);
+        assert!(shown.contains("summarize my discussion with Josh"), "{shown}");
+        assert!(shown.contains("are we still on for lunch tomorrow?"), "{shown}");
+        assert!(shown.contains("You may read only"), "{shown}");
+        assert!(!shown.contains("draw_illustration"), "{shown}");
     }
-    for banned in [
-        "create_note",
-        "create_task",
-        "create_event",
-        "web_search",
-        "read_web_page",
-        "load_tools",
-        "generate_image",
-        "draw_illustration",
-        "type_text",
-        "start_research",
-    ] {
-        assert!(!names.contains(&banned.to_string()), "{banned}: {names:?}");
-    }
-    let shown = shown(first);
-    assert!(shown.contains("summarize my discussion with Josh"), "{shown}");
-    assert!(shown.contains("are we still on for lunch tomorrow?"), "{shown}");
-    assert!(shown.contains("You may read only"), "{shown}");
-    assert!(!shown.contains("draw_illustration"), "{shown}");
 
     // Kept in the writing tools' history, not hidden from it.
     let history: Vec<jatayu_core::WritingAssist> = serde_json::from_value(

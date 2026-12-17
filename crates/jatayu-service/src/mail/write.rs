@@ -854,6 +854,7 @@ fn draft_user_prompt(
 /// as a reply to `in_reply_to` when given, building on `current_text` (what
 /// is already in the editor, own words only) when given. `spoken` says the
 /// instruction came from dictation: it may be longer, and is read as speech.
+#[allow(clippy::too_many_arguments)] // the compose sheet's fields: reply, draft, identity, speech, recipients
 pub async fn draft_with_ai(
     service: &Arc<Service>,
     account_id: AccountId,
