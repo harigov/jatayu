@@ -25,6 +25,14 @@
     <string name="jatayu_phone_audio_reading">Reading aloud</string>
     <string name="jatayu_phone_audio_listening">Listening to you</string>
     <string name="jatayu_phone_audio_tap">Tap to open Jatayu.</string>
+    <!-- The same notification while a conversation is shown live: the state
+         only, never a word of what is said. The phase's word is the title
+         (LiveWords). -->
+    <string name="jatayu_phone_live_text">Voice chat · tap to open</string>
+    <string name="jatayu_phone_live_mute">Mute</string>
+    <string name="jatayu_phone_live_unmute">Unmute</string>
+    <string name="jatayu_phone_live_end">End</string>
+    <string name="jatayu_phone_live_muted">Muted</string>
     <string name="jatayu_phone_signin_channel">Signing in</string>
     <string name="jatayu_phone_signin_channel_about">Shown while Jatayu waits for a sign-in in your browser to finish.</string>
     <string name="jatayu_phone_signin_title">Finishing sign-in…</string>

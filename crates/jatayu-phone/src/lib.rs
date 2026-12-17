@@ -32,6 +32,10 @@
 //!   that keeps the microphone and the speaker while a conversation, a
 //!   reading or a dictation goes on. An iPhone does it with a background
 //!   mode and its audio session, which need nothing from here.
+//! - `live`: **a conversation shown live** outside the app: a Live Activity
+//!   in the Dynamic Island and on the Lock Screen (iPhone), a Live Update in
+//!   the status bar and its ongoing notification (Android). Its state, never
+//!   its words; Mute and End come back through a channel.
 //! - `lock`: **the app lock.** Asking who is holding the phone, with the
 //!   system's own prompt, and noting how long the app was out of sight.
 //!
@@ -50,6 +54,7 @@ mod auth;
 mod badge;
 mod guard;
 mod health;
+mod live;
 mod lock;
 mod native;
 mod notify;
@@ -59,6 +64,7 @@ mod usage;
 
 pub use guard::GuardConfig;
 pub use health::HealthRead;
+pub use live::{LivePhase, LivePress, LiveVoice};
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
 pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};

@@ -22,7 +22,7 @@
 // See `docs/plans/voice.md` and `docs/plans/podcasts.md`.
 
 import { agent } from './agent.svelte'
-import { api, hasShell, isMock, isWeb, voiceStart } from './api'
+import { api, hasShell, isMock, isWeb, onVoiceMuted, voiceStart } from './api'
 import { appLock } from './applock.svelte'
 import { browserCanTalk } from './web-voice'
 import { microphoneAllowed, MIC_REFUSED } from './mic'
@@ -108,6 +108,11 @@ class VoiceSession {
     // Behind the app lock's cover nothing is carried on: nobody has shown yet
     // that they may hear it. Once the cover is down, it is.
     appLock.onUncovered(() => this.#carryOn())
+    // Muted or unmuted on the phone's Dynamic Island or Live Update: the
+    // session already has it, so only the button here follows.
+    onVoiceMuted((muted) => {
+      if (this.active) this.muted = muted
+    })
     // A reactive scope with no component to own it, as `tray.svelte.ts`'s.
     // Watches the open thread, which is also checked when an event arrives.
     $effect.root(() => {
@@ -146,6 +151,9 @@ class VoiceSession {
       case 'waitingForClick':
         // A phone is touched, not clicked.
         return phone.on ? 'Waiting for your tap' : 'Waiting for your click'
+      case 'interrupted':
+        // A call, or another app, has the microphone: back when it is.
+        return 'Paused while the microphone is in use'
       case null:
         return ''
     }

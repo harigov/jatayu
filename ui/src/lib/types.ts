@@ -6238,6 +6238,8 @@ export type VoiceState =
   | 'speaking'
   | 'asking'
   | 'waitingForClick'
+  /** A call or another app has the microphone; it carries on when it is back. */
+  | 'interrupted'
 
 /**
  * What a talking session tells the window -- `jatayu_service::voice::VoiceEvent`.

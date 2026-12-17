@@ -136,6 +136,10 @@ pub async fn run_recording(
                 }
             }
             Stage::Summarising => {
+                if nothing_said(&vault, &recording).await? {
+                    leave_no_note(&vault, &source, &recording, events.as_ref()).await?;
+                    return Ok(());
+                }
                 let Some(summariser) = summariser.clone() else {
                     let e = CommandError::new(codes::AGENT, "the assistant is not configured");
                     fail(&vault, id, Stage::Summarising, &e, events.as_ref()).await?;
@@ -180,6 +184,56 @@ pub async fn run_recording(
             Stage::Done | Stage::Failed { .. } => return Ok(()),
         }
     }
+}
+
+/// Whether `recording` has no spoken words in it and nothing written down by
+/// the person -- see [`draft::finish_empty`]. Reads this part's segments and,
+/// for a recording that continues an earlier one, the earlier note's
+/// transcript and both parts' notes.
+async fn nothing_said(vault: &Arc<Vault>, recording: &Recording) -> CommandResult<bool> {
+    let vault = vault.clone();
+    let recording = recording.clone();
+    blocking(move || {
+        if recording.partial.iter().any(|s| !s.text.trim().is_empty()) {
+            return Ok(false);
+        }
+        let notes = match combine::earlier_of(&vault, &recording)? {
+            Some(earlier) => {
+                if earlier.transcript.as_ref().is_some_and(|t| !t.as_turns().trim().is_empty()) {
+                    return Ok(false);
+                }
+                combine::notes_after(&earlier, &recording)
+            }
+            None => recording.notes.clone(),
+        };
+        Ok(jatayu_core::meeting::owner_notes_section(&notes).is_empty())
+    })
+    .await
+}
+
+/// Leave no note for a call nobody joined: remove its draft and transcript,
+/// mark it done, and clear its spool.
+async fn leave_no_note(
+    vault: &Arc<Vault>,
+    source: &Arc<dyn AudioSource>,
+    recording: &Recording,
+    events: &dyn crate::events::EventSink,
+) -> CommandResult<()> {
+    let vault_for_clean = vault.clone();
+    let for_clean = recording.clone();
+    let changes = blocking(move || draft::finish_empty(&vault_for_clean, &for_clean)).await?;
+    for change in changes {
+        events.changed(change);
+    }
+    if let Err(e) = source.remove_audio(recording.id) {
+        tracing::warn!(
+            recording = %recording.id,
+            error = %e.message,
+            "meeting pipeline: left no note and could not clear its spool; \
+             the hourly sweep will pick it up"
+        );
+    }
+    Ok(())
 }
 
 /// [`draft::ensure_draft`], whose failure is logged and nothing more: the
@@ -582,6 +636,15 @@ pub(crate) async fn summarise_and_write_from(
     };
     let mut facts = facts_over(&recording, &identified, &transcript, &tz);
     facts.started_at = Some(began);
+
+    // A call nobody joined has no words and nothing written down by the
+    // person: there is nothing to summarise, so no note is made.
+    if transcript.as_turns().trim().is_empty()
+        && jatayu_core::meeting::owner_notes_section(&notes).is_empty()
+    {
+        leave_no_note(vault, source, &recording, events).await?;
+        return Ok(());
+    }
 
     let spelling = jatayu_core::meeting::vocab::spelling_line(&identified.words);
     // What the person wrote down on the panel during the call goes to the
