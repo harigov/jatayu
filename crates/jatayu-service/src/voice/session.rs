@@ -619,6 +619,10 @@ struct TurnState {
     id: u64,
     /// The assistant's stored reply, from [`AgentEvent::Started`].
     message_id: Option<String>,
+    /// The reply's words as they have streamed, for what the next listening
+    /// expects: taken when the turn ends. Replaced on a retry, as the
+    /// splitter's are.
+    reply_text: String,
     splitter: SentenceSplitter,
     /// The splitter has been told the reply is over, so its tail is a
     /// sentence like any other.
@@ -679,6 +683,7 @@ impl TurnState {
         Self {
             id,
             message_id: None,
+            reply_text: String::new(),
             splitter: SentenceSplitter::new(),
             flushed: false,
             done: false,
@@ -743,6 +748,9 @@ struct Reading {
     ended: bool,
     /// Some of it has been handed over to be said.
     read_any: bool,
+    /// Its text, for the words the next listening should expect: taken when
+    /// the reading ends.
+    text: String,
     task: Option<tokio::task::AbortHandle>,
 }
 
@@ -757,6 +765,7 @@ impl Reading {
             queued: 0,
             ended: false,
             read_any: false,
+            text: String::new(),
             task: None,
         }
     }
@@ -1432,6 +1441,17 @@ impl Session {
         self.ending = true;
     }
 
+    /// Remember what has been read aloud so far, before the reading is
+    /// dropped: the words just heard are what the next listening should
+    /// expect, even when the person interrupts it.
+    fn remember_reading(&mut self) {
+        let Some(mut reading) = self.reading.take() else { return };
+        let text = std::mem::take(&mut reading.text);
+        if !text.trim().is_empty() {
+            self.control.remember(&script::shown(&text));
+        }
+    }
+
     /// (4) Talking over it, or stopping it: throw away what is queued, stop the
     /// turn, and -- once the turn has ended, so that nothing it writes lands
     /// after -- put the stored reply right and begin on `prompt`, if there
@@ -1444,7 +1464,7 @@ impl Session {
         let active = running || self.audio_outstanding();
         self.pending_prompt = prompt;
         // Whatever was being read aloud is over: they said stop, or moved on.
-        self.reading = None;
+        self.remember_reading();
         self.to_read.clear();
         if self.audio_outstanding() || self.paused {
             self.clear_audio();
@@ -1477,6 +1497,7 @@ impl Session {
         if self.stopping {
             return;
         }
+        self.control.remember(&said.text);
         self.emit(VoiceEvent::Heard { text: said.text.clone() });
         let id = self.next_turn;
         self.next_turn += 1;
@@ -1490,7 +1511,7 @@ impl Session {
         }
         self.turn = Some(turn);
         self.confirm = None;
-        self.reading = None;
+        self.remember_reading();
         self.to_read.clear();
         // 10. They had more to say after all.
         self.ending = false;
@@ -1522,6 +1543,15 @@ impl Session {
         // Whatever the turn said is all it will say.
         self.narrator.flush();
         let failed_already = t.failed;
+        let reply_text = if cancelling {
+            t.reply_text.clear();
+            t.heard.join(" ")
+        } else {
+            std::mem::take(&mut t.reply_text)
+        };
+        if !reply_text.trim().is_empty() {
+            self.control.remember(&script::shown(&reply_text));
+        }
         self.confirm = None;
         // 10. A turn talked over is not a goodbye that was heard.
         if !cancelling && matches!(&result, Ok(outcome) if outcome.ended_voice) {
@@ -1672,6 +1702,7 @@ impl Session {
         } else if text::is_closing(&text) {
             self.end_dictation(AfterDictation::Close).await;
         } else {
+            self.control.remember(&text);
             let continues_line = self.dictation.as_ref().is_some_and(|d| d.continues_line);
             let Some(typed) = text::dictated(&text, continues_line) else {
                 self.resume_if_paused();
@@ -1921,11 +1952,13 @@ impl Session {
         match event {
             AgentEvent::Delta { text } => {
                 // 6. Its words are coming: the wait is nearly over, and
-                // nothing need be said for it.
+                // nothing need be said for it. Kept whole for the words the
+                // next listening should expect.
                 if !text.trim().is_empty() {
                     t.due = None;
                     t.progress = now;
                 }
+                t.reply_text.push_str(&text);
                 for sentence in t.splitter.push(&text) {
                     self.enqueue_reply(sentence);
                 }
@@ -1936,6 +1969,7 @@ impl Session {
                 // 6. The provider failed and is being asked again: said, once,
                 // if the answer does not come at once.
                 t.progress = now;
+                t.reply_text = text.clone();
                 if !t.said_retry
                     && let Some(grace) = self.pacing.retry_grace
                 {
@@ -2400,6 +2434,9 @@ impl Session {
             t.spoken = true;
         }
         let text = if kind == Kind::Reply { text } else { script::inert(&text) };
+        if kind == Kind::Question {
+            self.control.remember(&script::shown(&text));
+        }
         self.narrator.say(text, kind)
     }
 
@@ -2609,6 +2646,8 @@ impl Session {
                 reading.ended = true;
             }
         }
+        reading.text.push_str(&said.join(" "));
+        reading.text.push(' ');
         for sentence in said {
             let text = sentence.trim().to_string();
             if text.is_empty() {
@@ -2644,7 +2683,7 @@ impl Session {
     fn read_on(&mut self) {
         let Some(reading) = self.reading.as_mut() else { return };
         if reading.finished() {
-            self.reading = None;
+            self.remember_reading();
             self.read_next();
             return;
         }

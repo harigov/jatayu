@@ -280,6 +280,9 @@ async fn run(
                     }
                 }
                 Some(LiveEvent::Transcribed { result, .. }) => {
+                    if let Ok(words) = &result {
+                        control.remember(words);
+                    }
                     if !session.transcribed(result) {
                         return;
                     }

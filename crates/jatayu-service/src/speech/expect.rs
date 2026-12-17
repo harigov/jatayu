@@ -8,9 +8,15 @@
 //! A meeting's words come from its invite instead, through the meeting
 //! pipeline (`words::for_meeting`), and a podcast's from its show.
 //!
+//! A conversation's listener also remembers the unusual words of its recent
+//! turns ([`ExpectedWords::remember`]), so a name or code said once is
+//! expected the next time without waiting for the vault's refresh. Listening
+//! for the wake word never does: only the name it answers to is expected
+//! there.
+//!
 //! What is gathered never leaves this computer for a recogniser here; for one
 //! on a server it is the prompt that goes with the audio, as a meeting's
-//! names always have.
+//! names always have -- and the recent words are in that prompt too.
 
 use crate::error::CommandResult;
 use crate::service::Service;
@@ -18,6 +24,7 @@ use jatayu_core::Vault;
 use jatayu_core::meeting::{EventRef, people};
 use jatayu_core::speech::words::{self, WordSources};
 use jiff::{Timestamp, ToSpan};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -43,11 +50,23 @@ const APP_DAYS: i64 = 7;
 /// them much further: enough to rank, few enough to read quickly.
 const MAX_GATHERED: usize = 30;
 
+/// How many recent turns are remembered for their unusual words: enough to
+/// carry a name across a few exchanges, few enough to stay recent.
+const RECENT_TURNS: usize = 12;
+
+/// How much of one turn is remembered, in characters. A turn's unusual words
+/// are all near its start or scattered through a few sentences; the rest of
+/// a long reply is not worth holding.
+const RECENT_TURN_CHARS: usize = 600;
+
 /// The words one listener is told to expect, gathered when first asked for
 /// and again once [`REFRESH`] old.
 pub struct ExpectedWords {
     source: Source,
     gathered: Mutex<Gathered>,
+    /// Recent turns, oldest first, for their unusual words: empty for the
+    /// wake word and for fixed words.
+    recent: Mutex<VecDeque<String>>,
 }
 
 enum Source {
@@ -62,22 +81,54 @@ enum Source {
     Fixed(Arc<Expected>),
 }
 
-/// What [`ExpectedWords`] last gathered, and whether it is gathering again.
+/// What [`ExpectedWords`] last gathered from the vault, and whether it is
+/// gathering again. The expected words are built from this and the recent
+/// turns each time they are asked for, so a turn just heard is in the next.
 #[derive(Default)]
 struct Gathered {
-    words: Option<(Instant, Arc<Expected>)>,
+    sources: Option<(Instant, WordSources)>,
     refreshing: bool,
 }
 
 impl ExpectedWords {
     /// Always `expected`, never gathered: for tests, and a caller that knows.
     pub fn fixed(expected: Expected) -> Arc<Self> {
-        Arc::new(Self { source: Source::Fixed(Arc::new(expected)), gathered: Mutex::default() })
+        Arc::new(Self {
+            source: Source::Fixed(Arc::new(expected)),
+            gathered: Mutex::default(),
+            recent: Mutex::default(),
+        })
     }
 
     /// Nothing to expect.
     pub fn none() -> Arc<Self> {
         Self::fixed(Expected::default())
+    }
+
+    /// Remember a turn of the conversation for its unusual words: what the
+    /// person said, the assistant's reply, or something read aloud. Only the
+    /// last [`RECENT_TURNS`] are kept, and only for a conversation or a
+    /// dictation -- the wake word's listener is never told other words.
+    pub fn remember(&self, text: &str) {
+        let occasion = match &self.source {
+            Source::Vault { occasion, .. } => *occasion,
+            Source::Fixed(_) => return,
+        };
+        if !matches!(occasion, Occasion::Conversation | Occasion::Dictation) {
+            return;
+        }
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let text: String = text.chars().take(RECENT_TURN_CHARS).collect();
+        let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+        // Said again, it is the newest turn rather than a second copy.
+        recent.retain(|old| !old.eq_ignore_ascii_case(&text));
+        recent.push_back(text);
+        while recent.len() > RECENT_TURNS {
+            recent.pop_front();
+        }
     }
 
     /// The words to tell now. The first call gathers them, blocking on the
@@ -89,35 +140,48 @@ impl ExpectedWords {
         if let Source::Fixed(expected) = &self.source {
             return expected.clone();
         }
+        let Source::Vault { occasion, .. } = &self.source else { unreachable!() };
         let mut gathered = self.gathered.lock().unwrap_or_else(|e| e.into_inner());
-        let Some((at, words)) = gathered.words.clone() else {
-            // The first time: gathered while the lock is held, so that warming
-            // up and the first utterance gather once between them.
-            let words = self.gather(None);
-            gathered.words = Some((Instant::now(), words.clone()));
-            return words;
-        };
-        if at.elapsed() >= REFRESH && !gathered.refreshing {
-            gathered.refreshing = true;
-            let this = self.clone();
-            let stale = words.clone();
-            let spawned =
-                std::thread::Builder::new().name("expected-words".into()).spawn(move || {
-                    let fresh = this.gather(Some(stale));
-                    let mut gathered = this.gathered.lock().unwrap_or_else(|e| e.into_inner());
-                    gathered.words = Some((Instant::now(), fresh));
-                    gathered.refreshing = false;
-                });
-            if spawned.is_err() {
-                gathered.refreshing = false;
+        let mut sources = match gathered.sources.clone() {
+            Some((at, sources)) => {
+                if at.elapsed() >= REFRESH && !gathered.refreshing {
+                    gathered.refreshing = true;
+                    let this = self.clone();
+                    let stale = sources.clone();
+                    let spawned = std::thread::Builder::new().name("expected-words".into()).spawn(
+                        move || {
+                            let fresh = this.gather(Some(stale));
+                            let mut gathered =
+                                this.gathered.lock().unwrap_or_else(|e| e.into_inner());
+                            gathered.sources = Some((Instant::now(), fresh));
+                            gathered.refreshing = false;
+                        },
+                    );
+                    if spawned.is_err() {
+                        gathered.refreshing = false;
+                    }
+                }
+                sources
             }
+            None => {
+                // The first time: gathered while the lock is held, so that
+                // warming up and the first utterance gather once between them.
+                let sources = self.gather(None);
+                gathered.sources = Some((Instant::now(), sources.clone()));
+                sources
+            }
+        };
+        drop(gathered);
+        if *occasion != Occasion::Wake {
+            let recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+            sources.recent = recent.iter().rev().cloned().collect();
         }
-        words
+        Arc::new(words::expected(*occasion, &sources))
     }
 
     /// The words from the vault as it is now, or `stale` -- else none -- when
     /// it is closed or locked. Blocking.
-    fn gather(&self, stale: Option<Arc<Expected>>) -> Arc<Expected> {
+    fn gather(&self, stale: Option<WordSources>) -> WordSources {
         let Source::Vault { vault, occasion, wake, now } = &self.source else {
             return stale.unwrap_or_default();
         };
@@ -130,7 +194,7 @@ impl ExpectedWords {
         if *occasion == Occasion::Wake && !wake.is_empty() {
             sources.assistant = wake.clone();
         }
-        Arc::new(words::expected(*occasion, &sources))
+        sources
     }
 }
 
@@ -148,6 +212,7 @@ impl Service {
         Ok(Arc::new(ExpectedWords {
             source: Source::Vault { vault, occasion, wake, now },
             gathered: Mutex::default(),
+            recent: Mutex::default(),
         }))
     }
 
@@ -374,6 +439,7 @@ mod tests {
                 now: Arc::new(Timestamp::now),
             },
             gathered: Mutex::default(),
+            recent: Mutex::default(),
         });
         let first = words.current();
         assert!(first.boosted.contains(&"Jatayu".to_string()), "{first:?}");
@@ -387,7 +453,7 @@ mod tests {
         // no vault to read, leaves them.
         {
             let mut gathered = words.gathered.lock().unwrap();
-            let (at, _) = gathered.words.as_mut().unwrap();
+            let (at, _) = gathered.sources.as_mut().unwrap();
             *at = Instant::now().checked_sub(REFRESH + Duration::from_secs(1)).unwrap();
         }
         assert_eq!(words.current(), first);
@@ -413,8 +479,54 @@ mod tests {
                 now: Arc::new(Timestamp::now),
             },
             gathered: Mutex::default(),
+            recent: Mutex::default(),
         });
         let told = words.current();
+        assert_eq!(told.prompt, "Jatayu.");
+        assert_eq!(told.boosted, vec!["Jatayu".to_string()]);
+    }
+
+    fn with_occasion(vault: &Arc<Vault>, occasion: Occasion) -> Arc<ExpectedWords> {
+        Arc::new(ExpectedWords {
+            source: Source::Vault {
+                vault: Arc::downgrade(vault),
+                occasion,
+                wake: Vec::new(),
+                now: Arc::new(Timestamp::now),
+            },
+            gathered: Mutex::default(),
+            recent: Mutex::default(),
+        })
+    }
+
+    #[test]
+    fn recent_turns_tell_their_unusual_words_but_the_wake_word_is_told_none() {
+        let (vault, _dir) = test_vault();
+        let words = with_occasion(&vault, Occasion::Conversation);
+        assert!(!words.current().boosted.contains(&"Mireille".to_string()));
+        words.remember("Ask Mireille about the Zephyr migration.");
+        let told = words.current();
+        for word in ["Mireille", "Zephyr"] {
+            assert!(told.boosted.contains(&word.to_string()), "{word} not in {:?}", told.boosted);
+        }
+        assert!(told.prompt.contains("Recent: Mireille and Zephyr."), "{}", told.prompt);
+        assert!(told.read_back_in("Recent: Mireille and Zephyr."), "{}", told.prompt);
+
+        // Only the last RECENT_TURNS are kept: twelve newer turns push it out.
+        for i in 0..RECENT_TURNS {
+            words.remember(&format!("Ask about Zed{i} next."));
+        }
+        let told = words.current();
+        assert!(!told.boosted.contains(&"Mireille".to_string()), "{:?}", told.boosted);
+        assert!(told.boosted.contains(&"Zed11".to_string()), "{:?}", told.boosted);
+
+        // Dictation remembers too; the wake word never does.
+        let dictating = with_occasion(&vault, Occasion::Dictation);
+        dictating.remember("Please email Mireille tomorrow.");
+        assert!(dictating.current().boosted.contains(&"Mireille".to_string()));
+        let waking = with_occasion(&vault, Occasion::Wake);
+        waking.remember("Ask Mireille about Zephyr.");
+        let told = waking.current();
         assert_eq!(told.prompt, "Jatayu.");
         assert_eq!(told.boosted, vec!["Jatayu".to_string()]);
     }

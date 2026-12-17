@@ -490,6 +490,10 @@ mod checked {
             self.inner.warm();
         }
 
+        fn remember(&self, text: &str) {
+            self.inner.remember(text);
+        }
+
         fn may_hang(&self) -> bool {
             self.inner.may_hang()
         }
