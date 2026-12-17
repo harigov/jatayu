@@ -583,6 +583,28 @@ pub(crate) async fn summarise_and_write_from(
     let mut facts = facts_over(&recording, &identified, &transcript, &tz);
     facts.started_at = Some(began);
 
+    // A call nobody joined has no words and nothing written down by the
+    // person: there is nothing to summarise, so no note is made.
+    if transcript.as_turns().trim().is_empty()
+        && jatayu_core::meeting::owner_notes_section(&notes).is_empty()
+    {
+        let vault = vault.clone();
+        let recording = recording.clone();
+        let changes = blocking(move || draft::finish_empty(&vault, &recording)).await?;
+        for change in changes {
+            events.changed(change);
+        }
+        if let Err(e) = source.remove_audio(id) {
+            tracing::warn!(
+                recording = %id,
+                error = %e.message,
+                "meeting pipeline: left no note and could not clear its spool; \
+                 the hourly sweep will pick it up"
+            );
+        }
+        return Ok(());
+    }
+
     let spelling = jatayu_core::meeting::vocab::spelling_line(&identified.words);
     // What the person wrote down on the panel during the call goes to the
     // model with everything else, and into the note word for word, last.

@@ -656,6 +656,50 @@ pub(crate) fn release_note(vault: &Vault, recording: &Recording) -> CommandResul
     }
 }
 
+/// A recording with nothing said in it and nothing written down by the
+/// person leaves no note behind: an untouched draft is deleted with its
+/// transcript, and the recording is marked done with no note. A draft the
+/// person wrote in keeps their words, with the marker taken out; a note
+/// shared with an earlier part is released from this part's share. The
+/// changes to announce.
+pub(crate) fn finish_empty(vault: &Vault, recording: &Recording) -> CommandResult<Vec<Change>> {
+    let mut changes = Vec::new();
+    if let Some(note_id) = recording.note_id {
+        let sharing = crate::meeting::spool::related_recordings(vault, recording)?
+            .into_iter()
+            .any(|r| r.id != recording.id && r.note_id == Some(note_id));
+        if sharing {
+            changes.extend(release_note(vault, recording)?);
+        } else if let Ok(note) = vault.note(note_id) {
+            if untouched(&note, recording.note_written_at) {
+                vault.discard_note(note_id)?;
+                changes.push(change(Kind::Note, Op::Deleted, note_id));
+            } else {
+                let markdown = note.body.to_markdown();
+                let (body, found) = swap_marker(&markdown, None);
+                if found
+                    && save_edited(vault, &note, |n| n.body = RichDoc::from_markdown(&body))?
+                        .is_some()
+                {
+                    changes.push(change(Kind::Note, Op::Updated, note_id));
+                }
+            }
+        }
+    }
+    crate::meeting::spool::mutate_recording(vault, recording.id, |r| {
+        r.stage = Stage::Done;
+        if r.note_id.is_none() {
+            r.note_written_at = None;
+        }
+        r.chunks.clear();
+        r.partial.clear();
+        r.updated_at = Timestamp::now();
+        Ok(())
+    })?;
+    changes.push(change(Kind::Recording, Op::Updated, recording.id));
+    Ok(changes)
+}
+
 /// A later part of a meeting is being thrown away, and the earlier part's
 /// note is the meeting's: [`adopt`] put this part's provisional lines into
 /// the shared transcript and, while the note was untouched, a marker at the

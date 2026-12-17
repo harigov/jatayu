@@ -514,6 +514,37 @@ async fn full_progression_reaches_done_with_a_note_and_a_transcript() {
 }
 
 #[tokio::test]
+async fn a_call_nobody_joined_leaves_no_note() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let id = seed_recording(&vault, &audio, 1, 1);
+    let source: Arc<dyn AudioSource> = audio.clone();
+    let transcriber = FakeTranscriber {
+        limits: Limits { max_bytes: 100_000_000, max_seconds: 3_600 },
+        diarises: false,
+        reply: String::new(),
+    };
+    do_transcribe_with(&vault, &source, id, &transcriber).await.unwrap();
+    assert!(vault.recording(id).unwrap().partial.is_empty(), "nobody said anything");
+    do_identify(&vault, &source, id).await.unwrap();
+
+    let summariser = Arc::new(Recorder {
+        answer: "## Summary\nNothing recorded.\n".into(),
+        asked: Mutex::new(Vec::new()),
+    });
+    let seen = Arc::new(Seen::default());
+    run_all(&vault, &audio, id, summariser.clone(), &seen).await.unwrap();
+
+    let recording = vault.recording(id).unwrap();
+    assert_eq!(recording.stage, Stage::Done);
+    assert_eq!(recording.note_id, None, "no note was left behind");
+    assert!(vault.all_notes().unwrap().is_empty(), "no note, not even the draft");
+    assert!(audio.removed.lock().unwrap().contains(&id), "the spool is gone");
+    assert!(summariser.asked.lock().unwrap().is_empty(), "the model was never asked");
+    assert!(seen.notices.lock().unwrap().is_empty(), "no notes-ready notice");
+}
+
+#[tokio::test]
 async fn retrying_transcription_skips_chunks_already_marked_done() {
     let (_dir, vault) = test_vault();
     let audio = Arc::new(FakeAudio::new());
