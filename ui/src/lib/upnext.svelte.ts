@@ -504,7 +504,9 @@ class UpNext {
       if (queued) this.#leave(queued)
       this.recommended = this.recommended.filter((r) => !this.#isStory(progress.what, r))
       // Reloaded as well: it may have topped the queue up from Recommended.
-      void this.load()
+      // Waited for, so the player asks what comes next against the queue the
+      // finish left behind.
+      await this.load()
     } else {
       const rec = this.recommended.find((r) => this.#isStory(progress.what, r))
       if (rec) rec.progress = stored.progress
