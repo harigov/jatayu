@@ -309,14 +309,18 @@ and `speech::expect` gathers them from the vault.
   what is read aloud, up to 600 characters each -- through
   `ExpectedWords::remember` (reached by voice mode, the in-conversation
   dictation and a voice note's pieces). From each turn it takes only the
-  unusual words (`words::unusual_words`: capitals mid-sentence, acronyms,
-  codes with digits), never every long word: an everyday word is one the
+  unusual words (`words::recent_unusual_words`: capitals mid-sentence --
+  a spoken turn is prose, not a title, so "Call Mireille" names her -- acronyms
+  and codes with digits), never every long word: an everyday word is one the
   recogniser already knows, and boosting it is a chance to hear it where
-  nothing like it was said. Recent words fill six boosted places and eight in
-  the prompt, after the assistant's and person's own words and before the
-  day's people; a `Recent: ...` list is in the prompt and in the read-back
-  guard. The wake word's listener remembers nothing: only the name it answers
-  to is expected there. The pseudo-label and read-back rule in
+  nothing like it was said. A reply is remembered once it finishes (what was
+  heard of one talked over), and something read aloud as it is dropped or
+  finishes. Recent words fill six boosted places and eight in the prompt,
+  after the assistant's and person's own words and before the day's people; a
+  `Recent: ...` list is in the prompt and in the read-back guard, so a
+  recogniser on a server is sent these words in its prompt as it is sent the
+  vault's. The wake word's listener remembers nothing: only the name it
+  answers to is expected there. The pseudo-label and read-back rule in
   `Expected::read_back_in` cover it like every other list.
 - **Not everything is a word to boost.** A first name that is an everyday word
   too ("Will", "Grace") is boosted only as part of the whole name; times and

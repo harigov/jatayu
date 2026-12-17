@@ -1441,6 +1441,17 @@ impl Session {
         self.ending = true;
     }
 
+    /// Remember what has been read aloud so far, before the reading is
+    /// dropped: the words just heard are what the next listening should
+    /// expect, even when the person interrupts it.
+    fn remember_reading(&mut self) {
+        let Some(mut reading) = self.reading.take() else { return };
+        let text = std::mem::take(&mut reading.text);
+        if !text.trim().is_empty() {
+            self.control.remember(&script::shown(&text));
+        }
+    }
+
     /// (4) Talking over it, or stopping it: throw away what is queued, stop the
     /// turn, and -- once the turn has ended, so that nothing it writes lands
     /// after -- put the stored reply right and begin on `prompt`, if there
@@ -1453,7 +1464,7 @@ impl Session {
         let active = running || self.audio_outstanding();
         self.pending_prompt = prompt;
         // Whatever was being read aloud is over: they said stop, or moved on.
-        self.reading = None;
+        self.remember_reading();
         self.to_read.clear();
         if self.audio_outstanding() || self.paused {
             self.clear_audio();
@@ -1500,7 +1511,7 @@ impl Session {
         }
         self.turn = Some(turn);
         self.confirm = None;
-        self.reading = None;
+        self.remember_reading();
         self.to_read.clear();
         // 10. They had more to say after all.
         self.ending = false;
@@ -1532,8 +1543,13 @@ impl Session {
         // Whatever the turn said is all it will say.
         self.narrator.flush();
         let failed_already = t.failed;
-        let reply_text = std::mem::take(&mut t.reply_text);
-        if !cancelling && !reply_text.trim().is_empty() {
+        let reply_text = if cancelling {
+            t.reply_text.clear();
+            t.heard.join(" ")
+        } else {
+            std::mem::take(&mut t.reply_text)
+        };
+        if !reply_text.trim().is_empty() {
             self.control.remember(&script::shown(&reply_text));
         }
         self.confirm = None;
@@ -2667,11 +2683,7 @@ impl Session {
     fn read_on(&mut self) {
         let Some(reading) = self.reading.as_mut() else { return };
         if reading.finished() {
-            let text = std::mem::take(&mut reading.text);
-            self.reading = None;
-            if !text.trim().is_empty() {
-                self.control.remember(&script::shown(&text));
-            }
+            self.remember_reading();
             self.read_next();
             return;
         }

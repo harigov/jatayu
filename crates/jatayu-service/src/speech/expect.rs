@@ -16,7 +16,7 @@
 //!
 //! What is gathered never leaves this computer for a recogniser here; for one
 //! on a server it is the prompt that goes with the audio, as a meeting's
-//! names always have.
+//! names always have -- and the recent words are in that prompt too.
 
 use crate::error::CommandResult;
 use crate::service::Service;

@@ -501,6 +501,17 @@ pub fn clean(text: &str) -> String {
 /// Product Sync" every longer word is, so neither says anything; in "Lunch
 /// with Petra" the capital on Petra does.
 pub fn unusual_words(text: &str) -> Vec<String> {
+    unusual_words_in(text, false)
+}
+
+/// The unusual words of one turn of conversation or dictation: [`unusual_words`]
+/// with every mid-sentence capitalised word taken, since a spoken turn is
+/// prose rather than a title ("Call Mireille", "Email Mireille and Zephyr").
+fn recent_unusual_words(text: &str) -> Vec<String> {
+    unusual_words_in(text, true)
+}
+
+fn unusual_words_in(text: &str, prose: bool) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for sentence in text.split(['.', '!', '?', '\n', ';', '(', ')', '[', ']', '"']) {
         let words: Vec<&str> = sentence
@@ -533,7 +544,7 @@ pub fn unusual_words(text: &str) -> Vec<String> {
             let unusual = (capitals >= 2 && letters >= 2 && !shouted)
                 || (digits && letters >= 1 && !is_quantity(word))
                 || (at > 0
-                    && !title_case
+                    && (prose || !title_case)
                     && !shouted
                     && capitalised(word)
                     && letters >= MIN_BOOSTED_LETTERS);
@@ -666,7 +677,7 @@ fn boost_candidates(kind: Kind, sources: &WordSources) -> Vec<String> {
         Kind::Assistant => sources.assistant.clone(),
         Kind::Owner => vec![sources.owner.clone()],
         Kind::Own => sources.own.clone(),
-        Kind::Recent => sources.recent.iter().flat_map(|t| unusual_words(t)).collect(),
+        Kind::Recent => sources.recent.iter().flat_map(|t| recent_unusual_words(t)).collect(),
         Kind::People => {
             let mut out = Vec::new();
             for name in sources.people.iter().filter(|n| !n.contains('@')) {
@@ -751,7 +762,7 @@ fn prompt_candidates(kind: Kind, sources: &WordSources) -> Vec<String> {
         Kind::Assistant => sources.assistant.clone(),
         Kind::Owner => vec![sources.owner.clone()],
         Kind::Own => sources.own.clone(),
-        Kind::Recent => sources.recent.iter().flat_map(|t| unusual_words(t)).collect(),
+        Kind::Recent => sources.recent.iter().flat_map(|t| recent_unusual_words(t)).collect(),
         Kind::People => sources.people.iter().filter(|n| !n.contains('@')).cloned().collect(),
         Kind::Places => sources.places.iter().filter_map(|p| place_of(p)).collect(),
         Kind::Events => sources.events.clone(),
@@ -1036,7 +1047,7 @@ mod tests {
     fn recent_unusual_words_are_told_without_everyday_long_words() {
         let mut known = sources();
         known.recent = strings(&[
-            "Ask Mireille about the Zephyr migration.",
+            "Email Mireille and Zephyr.",
             "The Q7 KPI review is on GitHub.",
             "An ordinary sentence with longer words only.",
         ]);
