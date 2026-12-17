@@ -69,6 +69,9 @@ impl SharedModels for Vault {
     fn model_access(&self, tier: ModelTier) -> Result<ModelAccess> {
         Vault::model_access(self, tier)
     }
+    fn voice_mode_access(&self) -> Result<ModelAccess> {
+        Vault::voice_mode_access(self)
+    }
     fn decision_access(&self) -> Result<DecisionAccess> {
         Vault::decision_access(self)
     }

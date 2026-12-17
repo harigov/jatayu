@@ -388,6 +388,8 @@
         return 'Uses the Medium model.'
       case 'small':
         return 'Off: the quick asks are not done.'
+      case 'voiceMode':
+        return 'Uses the Medium model.'
       case 'decision':
         return 'Off: mail is sorted on the Small model.'
       default:

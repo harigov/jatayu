@@ -1054,6 +1054,11 @@ impl Service {
                     tracing::warn!(error = %e, "could not bring the briefs up to date");
                 }
             }
+            // The assistant and voice mode think a little by default now; a
+            // vault that never picked an effort is brought to that once.
+            if let Err(e) = vault.upgrade_model_settings() {
+                tracing::warn!(error = %e, "could not bring the model defaults up to date");
+            }
         }
         // A recording stuck in `Stage::Recording` with nothing left to
         // capture it -- the app quit, the machine slept through a lock,

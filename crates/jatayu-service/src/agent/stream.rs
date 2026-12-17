@@ -128,7 +128,7 @@ pub(super) fn says_nothing(content: &[rig_agent::core::message::AssistantContent
 pub(super) async fn stream(
     mut agent: Agent,
     rebuild: &(dyn Fn() -> CommandResult<Agent> + Sync),
-    effort_fallback: Option<&std::sync::atomic::AtomicBool>,
+    effort_fallback: Option<&std::sync::atomic::AtomicU8>,
     loads: &kits::Loads,
     gate: ConfirmGate,
     prompt: rig_agent::completion::Message,
@@ -272,13 +272,15 @@ pub(super) async fn stream(
         // by the provider: built again at the tier's own effort and asked for
         // the same step, once. Not a failure, so not counted as one.
         if let Some(refused) = effort_fallback
-            && !refused.load(std::sync::atomic::Ordering::SeqCst)
+            && refused.load(std::sync::atomic::Ordering::SeqCst) < 2
             && crate::llm::refuses_effort(&failed.to_string())
         {
-            refused.store(true, std::sync::atomic::Ordering::SeqCst);
+            let stage = refused.load(std::sync::atomic::Ordering::SeqCst) + 1;
+            refused.store(stage, std::sync::atomic::Ordering::SeqCst);
             tracing::warn!(
                 error = %failed,
-                "the model refused the effort this turn asked for; asking again at its tier's own"
+                stage,
+                "the model refused the effort this turn asked for; asking again with less"
             );
             agent = rebuild()?;
             text.truncate(finished.text_len);

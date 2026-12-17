@@ -83,12 +83,23 @@ impl SystemVault {
             Err(e) => return Err(Error::io(&file, e)),
         };
         self.vault.unlock_with_key(text.as_str().trim())?;
+        self.bring_models_up_to_date();
         Ok(true)
     }
 
     /// Unlock with the administrator's passphrase.
     pub fn unlock(&self, passphrase: &str) -> Result<()> {
-        self.vault.unlock(Some(passphrase))
+        self.vault.unlock(Some(passphrase))?;
+        self.bring_models_up_to_date();
+        Ok(())
+    }
+
+    /// The server's own vault gets the default reasoning effort like a
+    /// person's does; a failure is logged rather than keeping it locked.
+    fn bring_models_up_to_date(&self) {
+        if let Err(e) = self.vault.upgrade_model_settings() {
+            tracing::warn!(error = %e, "could not bring the server's model defaults up to date");
+        }
     }
 
     /// The data key, as text, for `systemd-creds encrypt` -- proves the

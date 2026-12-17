@@ -4,10 +4,10 @@
   //
   // The keys live in the server's own vault and are never shown: a card says
   // only that one is stored, and a key typed here is sent once and forgotten.
-  // The three language tiers are edited; the decision, speech, voice and image
-  // slots are listed read-only and edited with `jatayu admin models` on the
-  // server. Editing never disturbs what was not touched: the draft is a copy of
-  // what the server holds with only the three tiers replaced, so an unedited
+  // The three language tiers and Voice mode are edited; the decision, speech,
+  // voice and image slots are listed read-only and edited with `jatayu admin
+  // models` on the server. Editing never disturbs what was not touched: the
+  // draft is a copy of what the server holds with only those cards replaced, so an unedited
   // slot goes back exactly as it came.
   //
   // Pointing a tier at another address changes where every person's prompts
@@ -18,19 +18,30 @@
   import { admin } from '../lib/admin.svelte'
   import { EDITABLE_TIERS, endpointsChanged, slotSummary, withTiers } from '../lib/admin'
   import { KNOWN_LLM_ENDPOINTS, endpointOf, providerLabel } from '../lib/accounts'
-  import type { LLMConfig, ModelSlot, ModelTier } from '../lib/types'
+  import type { AdminLangTier } from '../lib/admin'
+  import type { LLMConfig, ModelSlot } from '../lib/types'
   import Loading from './Loading.svelte'
 
-  type Draft = { large: LLMConfig | null; medium: LLMConfig; small: LLMConfig | null }
-  type Keys = Record<ModelTier, string>
+  type Draft = {
+    large: LLMConfig | null
+    medium: LLMConfig
+    small: LLMConfig | null
+    voiceMode: LLMConfig | null
+  }
+  type Keys = Record<AdminLangTier, string>
 
   const view = $derived(admin.models)
   const locked = $derived(admin.systemLocked)
 
   let draft = $state<Draft | null>(null)
-  let keys = $state<Keys>({ large: '', medium: '', small: '' })
+  let keys = $state<Keys>({ large: '', medium: '', small: '', voiceMode: '' })
   /** Tiers whose address is typed rather than picked. */
-  let custom = $state<Record<ModelTier, boolean>>({ large: false, medium: false, small: false })
+  let custom = $state<Record<AdminLangTier, boolean>>({
+    large: false,
+    medium: false,
+    small: false,
+    voiceMode: false,
+  })
   let saved = $state<string | null>(null)
 
   // A fresh copy whenever the server's answer is a new one: the first read, and
@@ -42,15 +53,16 @@
       large: v.settings.large ? { ...v.settings.large } : null,
       medium: { ...v.settings.medium },
       small: v.settings.small ? { ...v.settings.small } : null,
+      voiceMode: v.settings.voiceMode ? { ...v.settings.voiceMode } : null,
     }
-    keys = { large: '', medium: '', small: '' }
+    keys = { large: '', medium: '', small: '', voiceMode: '' }
     for (const tier of EDITABLE_TIERS) {
       const url = v.settings[tier]?.baseUrl ?? ''
       custom[tier] = !KNOWN_LLM_ENDPOINTS.some((p) => p.url === url)
     }
   })
 
-  const CARDS: { tier: ModelTier; title: string; uses: string }[] = [
+  const CARDS: { tier: AdminLangTier; title: string; uses: string }[] = [
     {
       tier: 'large',
       title: 'Large',
@@ -66,6 +78,11 @@
       title: 'Small',
       uses: 'Quick asks, mail sorting and reply suggestions.',
     },
+    {
+      tier: 'voiceMode',
+      title: 'Voice mode',
+      uses: 'Spoken turns: voice mode at the desk, calls and voice messages. Off: Medium answers.',
+    },
   ]
 
   // `$state.snapshot` first: a copy of a reactive proxy cannot be made as it is.
@@ -80,17 +97,22 @@
   const changesEndpoint = $derived(!!held && !!proposed && endpointsChanged(held, proposed))
   const valid = $derived(!!draft && draft.medium.model.trim() !== '')
 
-  function configOf(tier: ModelTier): LLMConfig | null {
+  function configOf(tier: AdminLangTier): LLMConfig | null {
     return draft ? draft[tier] : null
   }
 
-  function toggle(tier: 'large' | 'small', on: boolean) {
+  function toggle(tier: 'large' | 'small' | 'voiceMode', on: boolean) {
     if (!draft) return
+    if (tier === 'voiceMode') {
+      draft.voiceMode = on ? { ...draft.medium, reasoningEffort: 'low' } : null
+      if (on) custom.voiceMode = custom.medium
+      return
+    }
     draft[tier] = on ? { ...draft.medium } : null
     if (on) custom[tier] = custom.medium
   }
 
-  function pick(tier: ModelTier, value: string) {
+  function pick(tier: AdminLangTier, value: string) {
     const config = configOf(tier)
     if (!config) return
     if (value === '__custom') {
@@ -101,7 +123,7 @@
     config.baseUrl = value === '' ? null : value
   }
 
-  function keyed(tier: ModelTier): boolean {
+  function keyed(tier: AdminLangTier): boolean {
     const config = view?.settings[tier]
     return !!config && !!view?.keyed.includes(endpointOf(config.baseUrl))
   }
@@ -119,11 +141,11 @@
     for (const [tier, key] of words) {
       if (!(await admin.setModelKey(tier, key))) return
     }
-    keys = { large: '', medium: '', small: '' }
+    keys = { large: '', medium: '', small: '', voiceMode: '' }
     saved = 'Saved.'
   }
 
-  async function removeKey(tier: ModelTier) {
+  async function removeKey(tier: AdminLangTier) {
     saved = null
     await admin.clearModelKey(tier)
   }
@@ -174,6 +196,16 @@
                 checked={config !== null}
                 disabled={locked}
                 onchange={(e) => toggle('small', e.currentTarget.checked)}
+              />
+              <span>On</span>
+            </label>
+          {:else if card.tier === 'voiceMode'}
+            <label class="check-row compact">
+              <input
+                type="checkbox"
+                checked={config !== null}
+                disabled={locked}
+                onchange={(e) => toggle('voiceMode', e.currentTarget.checked)}
               />
               <span>On</span>
             </label>
@@ -252,6 +284,8 @@
           </p>
         {:else if card.tier === 'large'}
           <p class="hint">Research runs on the Medium model.</p>
+        {:else if card.tier === 'voiceMode'}
+          <p class="hint">Spoken turns run on the Medium model.</p>
         {:else}
           <p class="hint">
             Off: none of this is done. It never falls back to a bigger model, since these run as

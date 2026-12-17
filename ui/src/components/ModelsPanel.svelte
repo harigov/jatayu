@@ -4,9 +4,9 @@
   // Application settings rather than the assistant's -- the assistant is one
   // of three things here that ask a model, and its own tab is about who it is
   // and how it behaves. A tab for each kind of model, because one column of
-  // seven cards was taller than any window and the Save ended up a long
-  // scroll from the card being changed. Language holds three cards, largest
-  // first, each opening with what it is used for, because that is what
+  // eight cards was taller than any window and the Save ended up a long
+  // scroll from the card being changed. Language holds three sizes and the
+  // Voice mode card, each opening with what it is used for, because that is what
   // decides which model belongs in it; then the decision model, speech, the
   // voice and the image model, one tab each -- platform choices too, made
   // here once rather than inside the first feature that needed them. The
@@ -87,6 +87,7 @@
     large: '',
     medium: '',
     small: '',
+    voiceMode: '',
     decision: '',
     speech: '',
     voice: '',
@@ -156,7 +157,7 @@
   /** Every (kind, address) the draft's cards could ask a list of. */
   function listsWanted(d: ModelSettings): [ModelKind, string | null][] {
     const wanted: [ModelKind, string | null][] = []
-    for (const tier of ['large', 'medium', 'small'] as const) {
+    for (const tier of ['large', 'medium', 'small', 'voiceMode'] as const) {
       const c = d[tier]
       if (c) wanted.push(['chat', endpointOf(c.baseUrl)])
     }
@@ -230,8 +231,10 @@
     'Sulafat',
   ]
 
+  type LangTier = ModelTier | 'voiceMode'
+
   type Card = {
-    tier: ModelTier
+    tier: LangTier
     title: string
     /** What it is used for -- the first thing a card says. */
     uses: string
@@ -297,6 +300,16 @@
         'Low at most: these run as you type, and thinking comes out of the few tokens and seconds a quick answer is given.',
       efforts: SMALL_EFFORTS,
     },
+    {
+      tier: 'voiceMode',
+      title: 'Voice mode',
+      uses: 'Spoken turns: voice mode at the desk, calls and voice messages. When off they use the Medium model and its reasoning effort.',
+      fresh: { model: 'gpt-5.1-mini', temperature: null, maxTokens: null, reasoningEffort: 'low' },
+      placeholder: 'gpt-5.1-mini',
+      effortHint:
+        'How long it thinks before it speaks. Low is enough to understand the request and its consequences without making the wait feel long.',
+      efforts: EFFORTS,
+    },
   ]
 
   /**
@@ -311,6 +324,17 @@
   function toggle(card: Card, on: boolean) {
     const tier = card.tier
     if (!draft || !card.fresh || tier === 'medium') return
+    if (tier === 'voiceMode') {
+      draft.voiceMode = on
+        ? {
+            provider: 'openAi',
+            baseUrl: draft.medium.baseUrl,
+            ...card.fresh,
+            model: draft.medium.model || card.fresh.model,
+          }
+        : null
+      return
+    }
     draft[tier] = on ? { provider: 'openAi', baseUrl: draft.medium.baseUrl, ...card.fresh } : null
   }
 
@@ -416,12 +440,12 @@
     { value: 'llm', label: 'A language model (any OpenAI-compatible chat address)' },
   ]
 
-  function configOf(tier: ModelTier): LLMConfig | null {
+  function configOf(tier: LangTier): LLMConfig | null {
     return draft?.[tier] ?? null
   }
 
   /** Where the tier points as saved -- what a key command acts on. */
-  function savedEndpoint(tier: ModelTier): string | null {
+  function savedEndpoint(tier: LangTier): string | null {
     const saved = models.settings?.[tier]
     return saved ? endpointOf(saved.baseUrl) : null
   }
@@ -1003,7 +1027,8 @@
   <div class="panes">
     {#if sub === 'language'}
       <p class="hint">
-        Three models, one for each size of work, each with its own provider and model name.
+        Three models, one for each size of work, and a Voice mode card for spoken turns — each with
+        its own provider and model name.
       </p>
 
       {#each CARDS as card (card.tier)}
@@ -1029,6 +1054,8 @@
             <p class="hint">
               {#if card.tier === 'large'}
                 Off: research runs on the Medium model.
+              {:else if card.tier === 'voiceMode'}
+                Off: spoken turns use the Medium model and its reasoning effort.
               {:else}
                 Off: none of this is done. It never falls back to a bigger model — these run as you
                 type, and a bill at the assistant's rates for every keystroke is not one anybody

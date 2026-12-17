@@ -31,6 +31,15 @@ goes into the same thread as what is typed.
 - **Voices are a setting**, the sixth card in Settings → Models: OpenAI, any
   server that speaks OpenAI's `/v1/audio/speech` (how open-source voices such as
   Kokoro run), or Phonon 31M or Kokoro 82M on this computer.
+- **Spoken turns have their own model card and think by default** (Dec 2026).
+  **Voice mode**, in the Language tab, is an optional `LLMConfig`
+  (`ModelSettings.voice_mode`): when set, a spoken turn -- voice mode at the
+  desk, a call or a voice message -- uses its model and reasoning effort;
+  when unset it uses Medium's model with its effort capped at Low. It starts
+  at Low effort, and `model_for_turn` no longer strips reasoning from a spoken
+  turn. The typed assistant also
+  starts at Low (`DEFAULT_ASSISTANT_EFFORT`); an old vault with no effort set
+  is upgraded once on unlock. See `models.md`.
 - **Phonon 31M for the built-in voice:** the best small open voice in blind tests
   (Artificial Analysis Elo 1110, tied with OpenAI's tts-1 HD), Apache-2.0 weights,
   and a pure Rust runtime, `ptts`, with no native library and no phonemiser. About

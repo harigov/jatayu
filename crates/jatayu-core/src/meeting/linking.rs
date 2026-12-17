@@ -146,7 +146,9 @@ evidence:
   Zoom. If a meeting's own link is a different service from the program, \
   that counts against it.
 
-A call that only overlaps a meeting in time but is about something else with \
+Before you decide, think privately through the times, people, subject and \
+program, and put only the conclusion and the evidence in the answer -- never \
+your reasoning. A call that only overlaps a meeting in time but is about something else with \
 other people is not that meeting: answer none. Several calls can follow one \
 another in the same slot, and a call can run well past the meeting it began \
 as. Where a meeting is marked as already recorded, a separate short call \

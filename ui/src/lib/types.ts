@@ -4626,9 +4626,9 @@ export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | '
 /** Which of the three models. */
 export type ModelTier = 'large' | 'medium' | 'small'
 
-/** One of the seven cards in Settings → Models: a tier, the decision model,
- *  the speech model, the voice, or the image model. */
-export type ModelSlot = ModelTier | 'decision' | 'speech' | 'voice' | 'image'
+/** One of the cards in Settings → Models: a tier, the spoken-assistant model,
+ *  the decision model, the speech model, the voice, or the image model. */
+export type ModelSlot = ModelTier | 'voiceMode' | 'decision' | 'speech' | 'voice' | 'image'
 
 /**
  * How a decision model is reached -- `jatayu_core::llm::DecisionApi`.
@@ -4685,6 +4685,12 @@ export interface ModelSettings {
    * assistant's rates would be a bill nobody could account for.
    */
   small: LLMConfig | null
+  /**
+   * The assistant's model on a spoken turn -- voice mode at the desk, calls
+   * and voice messages. Absent or `null`: those run on `medium` and inherit
+   * its reasoning effort. Left out of the record when unset.
+   */
+  voiceMode?: LLMConfig | null
   /** Sorts mail into the Mail sorting categories, in place of `small`. */
   decision: DecisionConfig | null
   /**
@@ -4703,6 +4709,9 @@ export interface ModelSettings {
    * when unset. See `jatayu_core::imagegen`.
    */
   image?: ImageConfig | null
+  /** Internal one-time marker; absent on records written before the default
+   *  reasoning effort existed. */
+  reasoningDefaults?: boolean | null
 }
 
 /** What every models command answers. */

@@ -177,7 +177,7 @@ function seed(): MockAdmin {
         model: 'gpt-5.1-mini',
         temperature: null,
         maxTokens: null,
-        reasoningEffort: null,
+        reasoningEffort: 'low',
       },
       small: {
         provider: 'openAi',
@@ -187,10 +187,12 @@ function seed(): MockAdmin {
         maxTokens: 1024,
         reasoningEffort: null,
       },
+      voiceMode: null,
       decision: null,
       speech: null,
       voice: null,
       image: null,
+      reasoningDefaults: true,
     },
     keys: new Set(['https://api.openai.com/v1']),
   }
@@ -219,7 +221,7 @@ function findUser(handle: unknown): AdminUser {
 
 /** The endpoints the three tiers point at, which is what a key is filed under. */
 function endpointsOf(settings: ModelSettings): string[] {
-  return [settings.large, settings.medium, settings.small]
+  return [settings.large, settings.medium, settings.small, settings.voiceMode]
     .filter((t): t is NonNullable<typeof t> => t != null)
     .map((t) => endpointOf(t.baseUrl))
 }
@@ -238,7 +240,10 @@ function modelsView(): ModelSettingsView {
 
 function slotEndpoint(tier: unknown): string {
   const s = current().settings
-  const config = tier === 'large' || tier === 'medium' || tier === 'small' ? s[tier] : null
+  const config =
+    tier === 'large' || tier === 'medium' || tier === 'small' || tier === 'voiceMode'
+      ? s[tier]
+      : null
   if (!config) throw new VaultError('invalid', 'That slot is not set to a model.')
   return endpointOf(config.baseUrl)
 }

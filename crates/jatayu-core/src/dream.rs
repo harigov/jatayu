@@ -221,6 +221,12 @@ pub fn instructions(scope: DreamScope) -> &'static str {
 /// a dense paragraph.
 const RULES: &str = "\
 Rules for every dream:\n\
+- Think it through before you act, privately -- do not put this reasoning in your account or \
+your notes. First be clear what this dream is for and what its final message must contain. \
+Then focus on what the digest actually shows, what you know from what you are guessing, and \
+what would be worth proposing or changing. Then look one step ahead: if they accept or act \
+on it, what happens next, who or what is affected, and what does it make more likely? Let \
+that change what you keep, leave out or propose.\n\
 - What you make is either a draft or something they can put back. Drafts: proposals they \
 accept or decline, at most one note, and lines in your own journal. Yours to change directly, \
 each kept with your reason and undone by them in one tap: your memory of them (how it is worded, \
@@ -318,10 +324,12 @@ alone anything you are not sure about. A few moves that make the week true, neve
 concrete, small, timely, and plainly called for by the digest -- a follow-up a meeting or a \
 note left them, a task for something they wrote they must do, or a skill made or revised from a \
 conversation. Give each a `why` that names its evidence: the day, the entry, the meeting, the \
-conversation. Before putting time on the calendar, read today's calendar and use a free stretch \
-in waking hours. Before proposing a task, check that it is not already a task and not already \
-waiting for an answer (the digest lists those). When in doubt, leave it out: every proposal \
-costs them a decision, and a night with none is a good night.\n\
+conversation. Before you propose, look one step ahead: if they accept it, what will they do, \
+and what does that make true or make easier? If the answer is only more work for them or \
+likely to be ignored, leave it out. Before putting time on the calendar, read today's calendar \
+and use a free stretch in waking hours. Before proposing a task, check that it is not already \
+a task and not already waiting for an answer (the digest lists those). When in doubt, leave \
+it out: every proposal costs them a decision, and a night with none is a good night.\n\
    Skills: propose create_skill only for a multi-step process they spelled out and are likely \
 to ask for again, never for a one-off request; propose update_skill only when they corrected or \
 redirected you while a skill was in use, or its steps no longer match what they ask, and only \
@@ -386,7 +394,9 @@ the long run\" -- why? \"Saturday was free, but they started late\" -- why? \"Up
 Friday\" -- why? \"Friday is the one night with friends\" -- so the long run does not belong on \
 Saturday; Sunday does. Keep where you stopped as a judgment with the chain as its evidence and a \
 prediction of what will change if it is right, and act on it: move the session, change the plan, \
-ask the question. When the chain ends in a guess, plan to ask them instead of keeping it.\n\n\
+ask the question. Then ask what follows: if that is the reason, what change would make it \
+stick, and what will you look for next week? When the chain ends in a guess, plan to ask them \
+instead of keeping it.\n\n\
 4. Put your judgments to the test. For each memory with a prediction that the week bears on, \
 record whether it held with test_prediction. One that has failed twice is wrong as written: \
 narrow it, or retire it with retire_memory. One that has held three times is worth saying to \
@@ -416,8 +426,10 @@ vague: when the pace does not reach the goal by its date, say so, and say what w
 sessions, a smaller target, a later date), as choices that are theirs to make. A slipped week \
 gets its why, from step 3, and a changed plan rather than a repeated one. Rewrite the plan with \
 write_goal_plan where it changes, keeping what still holds, and put next week's sessions on the \
-calendar. A goal whose plan has been missed for two weeks running needs a conversation about \
-whether it is still theirs: plan one.\n\n\
+calendar. Before changing a plan, think what the change does to the rest of their week and \
+what it will make easier or harder; make the next week one they can actually keep. A goal \
+whose plan has been missed for two weeks running needs a conversation about whether it is \
+still theirs: plan one.\n\n\
 9. Choose the week's theme, as the week's-theme part of your instructions says: one theme for \
 the week ahead with set_week_theme, from the week's feedback and what came of it, or none.\n\n\
 Your final message is read by them as the account of this run, and by the monthly dream as the \
@@ -433,9 +445,11 @@ and the long arcs a week is too short to see: goals with nothing against them al
 of their life with no time at all, and birthdays in the month ahead -- their own, and those of \
 people on their Contacts shelf, with when they last caught up.\n\n\
 1. Step back. Read the month as one story: what they set out to do, what they did instead, what \
-they kept coming back to. What does it say they care about most right now, and does that match \
-what they say matters? Where the two part, that is worth one honest, kind sentence to them -- \
-plan to say it, never write it as a verdict.\n\n\
+they kept coming back to. Ask what your own proposals and changes this month caused -- what \
+helped, what added noise, what they put back -- and what follows from that for next month. \
+What does the month say they care about most right now, and does that match what they say \
+matters? Where the two part, that is worth one honest, kind sentence to them -- plan to say \
+it, never write it as a verdict.\n\n\
 2. Reshape what you know. Split a topic that has grown too broad to summarise well; fold thin \
 ones together; remove the ones nothing has touched (remove_memory_topic, moving what still \
 matters); and prune what no longer tells you anything. Merge topic summaries' scattered \
