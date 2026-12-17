@@ -22,8 +22,11 @@
 //! the session is active. Once the last engine has stopped and the session is
 //! deactivated, iOS may suspend the app as it would any other. A phone call
 //! or another app's audio interrupts the session; cpal stops its stream then
-//! and, when the system says it may resume, activates the session again and
-//! restarts it, so nothing here follows interruptions.
+//! and, only when the system says it may resume, activates the session again
+//! and restarts it -- telling nobody either way. So a conversation's engine
+//! watches the microphone itself and opens it again, taking the session
+//! again, until it is heard (`engine.rs`, "Failures"); nothing here follows
+//! interruptions.
 
 use std::ptr::null_mut;
 use std::sync::Mutex;

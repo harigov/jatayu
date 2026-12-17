@@ -103,6 +103,10 @@ pub fn run() {
             // What keeps a conversation, a reading and a dictation going with
             // the phone locked, on Android. See `audio::platform`.
             audio::platform::install(app.handle());
+            // The conversation shown live outside the app -- the Dynamic
+            // Island, Android's status bar -- and its Mute and End. See
+            // `voice::live`.
+            voice::install_live(app.handle());
             // The phone's own half: its settings, and the sync that sends
             // what it saw to the computer and hands the guard its limits --
             // the first shortly, then every ten minutes. See `phone`.

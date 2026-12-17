@@ -835,7 +835,7 @@
      more. */
   .stack {
     width: 100%;
-    max-width: 400px;
+    max-width: 360px;
     max-height: 100vh;
     margin-left: auto;
     overflow-x: hidden;
@@ -848,7 +848,7 @@
     display: none;
   }
 
-  /* 400 logical pixels wide: the cards 376, and 12 pixels either side for
+  /* 360 logical pixels wide: the cards 336, and 12 pixels either side for
      their shadows, which a window clips at its edge. A little more below,
      where the shadows fall. The padding is only there while there are cards:
      an empty stack is no height at all. */

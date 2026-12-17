@@ -45,6 +45,11 @@ targets:
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
+      # The conversation's Live Activity: its attributes and button intents.
+      # App Intents reads an intent's metadata only from the app target's own
+      # sources, not from the Swift inside libapp.a, so the file is compiled
+      # here as well as into the plugin and into JatayuLive.
+      - path: ../../../jatayu-phone/ios/Sources/LiveVoice.swift
     info:
       path: jatayu-app_iOS/Info.plist
       properties:
@@ -82,6 +87,8 @@ targets:
       base:
         CODE_SIGN_ENTITLEMENTS: jatayu-app_iOS/jatayu-app_iOS.entitlements
         ENABLE_BITCODE: false
+        # The app target had no Swift of its own until LiveVoice.swift.
+        SWIFT_VERSION: "5.0"
         ARCHS: [arm64]
         VALID_ARCHS: arm64 
         LIBRARY_SEARCH_PATHS[arch=x86_64]: $(inherited) $(PROJECT_DIR)/Externals/x86_64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
@@ -94,6 +101,9 @@ targets:
       # plugin uses the relay only when NotificationService.appex is there.
       - target: NotificationService
         embed: true
+      # Draws the conversation's Live Activity (Dynamic Island, Lock Screen).
+      - target: JatayuLive
+        embed: true
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -105,6 +115,9 @@ targets:
       - sdk: WebKit.framework
       # What the jatayu-phone plugin's Swift (inside libapp.a) uses. Swift
       # links them by itself as well; named so the app says what it needs.
+      # ActivityKit is iOS 16.1 and the app runs on 16.0, so it is weak.
+      - sdk: ActivityKit.framework
+        weak: true
       - sdk: DeviceActivity.framework
       - sdk: FamilyControls.framework
       - sdk: HealthKit.framework
@@ -154,6 +167,57 @@ targets:
     # tauri-cli writes into the app's own Info.plist before every build. This
     # copies it over the placeholder in the built extension, after Xcode has
     # written that and before it signs. The same step is in guard.yml.
+    postBuildScripts:
+      - name: Version from the app
+        script: |
+          set -eu
+          app="${SRCROOT:?}/jatayu-app_iOS/Info.plist"
+          built="${TARGET_BUILD_DIR:?}/${INFOPLIST_PATH:?}"
+          short=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app")
+          build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app")
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $short" -c "Set :CFBundleVersion $build" "$built"
+        inputFiles:
+          - $(SRCROOT)/jatayu-app_iOS/Info.plist
+        basedOnDependencyAnalysis: false
+
+
+  # ---- the conversation's Live Activity -----------------------------------------
+  #
+  # docs/plans/phone.md, "A conversation shown live". A widget extension that
+  # only draws the Dynamic Island and the Lock Screen; the plugin starts and
+  # updates the activity. Same naming rule as NotificationService (no "_iOS").
+  # Its floor is iOS 16.2, which ActivityKit's content API needs; the app runs
+  # on 16.0 and the plugin checks before it starts one. LiveVoice.swift is the
+  # plugin's, compiled into the plugin, here and the app target. No
+  # entitlements: it reads nothing of the app's, only what the activity is
+  # given.
+  JatayuLive:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: JatayuLive
+      - path: ../../../jatayu-phone/ios/Sources/LiveVoice.swift
+    info:
+      path: JatayuLive/Info.plist
+      properties:
+        CFBundleDisplayName: Jatayu
+        CFBundleShortVersionString: 1.0.0
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.jatayu.Jatayu.JatayuLive
+        DEVELOPMENT_TEAM: BJMKQ36FF6
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.0"
+    # The same step as NotificationService's: the App Store requires the
+    # extension's version to be the app's.
     postBuildScripts:
       - name: Version from the app
         script: |

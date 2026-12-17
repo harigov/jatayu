@@ -8,10 +8,17 @@
   // recording, for a smoothing nobody could see at twenty readings a second.
   import { barScale, isQuiet } from './cards'
 
-  let { levels }: { levels: readonly number[] } = $props()
+  let {
+    levels,
+    small = false,
+  }: {
+    levels: readonly number[]
+    /** Inside a live card's top strip, beside the microphone button. */
+    small?: boolean
+  } = $props()
 </script>
 
-<span class="meter" class:quiet={isQuiet(levels)} aria-hidden="true">
+<span class="meter" class:small class:quiet={isQuiet(levels)} aria-hidden="true">
   {#each levels as level, i (i)}
     <i style:transform="scaleY({barScale(level)})"></i>
   {/each}
@@ -32,6 +39,15 @@
     height: 100%;
     border-radius: 2px;
     background: var(--meter, var(--kind));
+  }
+
+  .meter.small {
+    height: 14px;
+    gap: 2px;
+  }
+
+  .meter.small i {
+    width: 2px;
   }
 
   /* Nothing said lately: the whole meter breathes, one layer, instead of

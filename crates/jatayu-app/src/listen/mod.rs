@@ -253,10 +253,15 @@ async fn try_start(
                 let _ = channel.send(ListenEvent::Trouble { message });
                 let _ = input.send(ListenInput::Stop);
             }
-            EngineEvent::Microphone(_) => {}
+            EngineEvent::Microphone(_) | EngineEvent::Interrupted(_) => {}
         })
     };
-    let options = EngineOptions { microphone: false, speaker: true, echo_cancellation: false };
+    let options = EngineOptions {
+        microphone: false,
+        speaker: true,
+        echo_cancellation: false,
+        recovers: false,
+    };
     let engine = match AudioEngine::start(options, None, sink).await {
         Ok(engine) => Arc::new(engine),
         Err(e) => {
