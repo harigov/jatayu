@@ -317,7 +317,7 @@ async fn the_brief_is_asked_to_lead_with_a_bottom_line_and_not_to_repeat_itself_
     let user = first_user_message(&model);
     let marker = user.find(DIGEST_MARKER).expect("the marker");
     let (own, digest) = user.split_at(marker);
-    assert!(own.contains("<the bottom line: one to three short lines"), "{own}");
+    assert!(own.contains("<the bottom line: one short paragraph of one to three complete sentences"), "{own}");
     assert!(own.contains("Judgement, not inventory."), "{own}");
     assert!(
         own.contains("Do not reuse the tidbit; repeat a point only if it still matters"),
