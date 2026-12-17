@@ -212,12 +212,21 @@ goes into the same thread as what is typed.
     clips stay one or two sentences, since each is started as soon as its
     sentence is whole; holding a clip behind audio for more words is not
     done yet.
-- **Phonon's own temperature, and a seed per sentence** (Nov 23 2026).
-  `ptts` used temperature 0.3 and one fixed seed for every sentence; Phonon's
-  config asks for 0.8. It is now 0.7, and each sentence is seeded from its
-  own words. Measured, neither changes much -- not how well Parakeet hears it,
-  how far the pitch moves, or the length of a clip -- so the joining above is
-  what to listen for.
+- **One voice from clip to clip** (Dec 16 2026). The owner heard the voice
+  change subtly every time synthesis ran, even within one conversation.
+  Phonon draws each clip's sound from noise. Each sentence had been seeded
+  from its own words, with temperature 0.7, so every clip began from a
+  different noise field: over ten seeds on three sentences, that moved a
+  clip's median pitch by up to 3.7 semitones and its speaker embedding further
+  from the speaker's mean (cosine 0.83) than lower temperature did. The
+  temperature is now `ptts`'s own 0.3 (cosine 0.87, pitch held nearer), and
+  a speaker's seed is its name, not its words: every clip that speaker says
+  starts from the same noise, while another speaker gets another. The narrator
+  still joins sentences into as few clips as playback time allows. `ptts`
+  resets its flow state on every request, so there is no acoustic state to
+  continue from one clip to the next; this is the continuity the engine
+  allows. Kokoro is already deterministic for a speaker and its phonemes;
+  cloud voices are stateless.
 - **Words it would say wrong are said the person's way.** A spoken reply
   writes a word the voice is likely to get wrong as `{word|respelling}` --
   plain letters, hyphens between syllables, the stressed one in capitals:
@@ -262,7 +271,7 @@ meant to be built on them without new plumbing.
 | `live` | A stream of audio into ordered, timed words as they are said |
 | `transcribe` | Chunks of a recording into timed segments, the meeting pipeline's backends |
 | `local` | The sherpa-onnx models on this computer |
-| `expect` | The words a recogniser is told to expect, gathered from the vault for what the listening is for |
+| `expect` | The words a recogniser is told to expect, gathered from the vault and the conversation just had for what the listening is for |
 | `hotwords` | How Parakeet is told them: sherpa-onnx's hotwords and the vocabulary it cuts them with |
 | `synth` | Words into audio, through any configured voice, Phonon and Kokoro included |
 | `tempo` | Speech sped up or slowed down without changing its pitch, for the local voice |
@@ -293,6 +302,26 @@ and `speech::expect` gathers them from the vault.
   meeting: the person's own words first, then its invite's names, companies,
   place and agenda words (`words::for_meeting`). A podcast: its show and title.
   The person's own list from Settings → Meetings goes everywhere.
+- **Unusual words from the conversation just had** (Dec 16 2026). A name or
+  code said once in a conversation was not in the vault's ten-minute snapshot
+  when it came up again. A listener for a conversation or a dictation now
+  remembers its last 12 turns -- the person's words, the assistant's reply and
+  what is read aloud, up to 600 characters each -- through
+  `ExpectedWords::remember` (reached by voice mode, the in-conversation
+  dictation and a voice note's pieces). From each turn it takes only the
+  unusual words (`words::recent_unusual_words`: capitals mid-sentence --
+  a spoken turn is prose, not a title, so "Call Mireille" names her -- acronyms
+  and codes with digits), never every long word: an everyday word is one the
+  recogniser already knows, and boosting it is a chance to hear it where
+  nothing like it was said. A reply is remembered once it finishes (what was
+  heard of one talked over), and something read aloud as it is dropped or
+  finishes. Recent words fill six boosted places and eight in the prompt,
+  after the assistant's and person's own words and before the day's people; a
+  `Recent: ...` list is in the prompt and in the read-back guard, so a
+  recogniser on a server is sent these words in its prompt as it is sent the
+  vault's. The wake word's listener remembers nothing: only the name it
+  answers to is expected there. The pseudo-label and read-back rule in
+  `Expected::read_back_in` cover it like every other list.
 - **Not everything is a word to boost.** A first name that is an everyday word
   too ("Will", "Grace") is boosted only as part of the whole name; times and
   ordinals ("10am", "2nd") and the words of a title written in capitals are not

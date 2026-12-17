@@ -95,6 +95,9 @@ pub enum LiveEvent {
 #[derive(Clone)]
 pub struct LiveControl {
     input: mpsc::UnboundedSender<ListenerInput>,
+    /// The recogniser this stream listens with, for what it is told next:
+    /// see [`UtteranceTranscriber::remember`].
+    transcriber: Arc<dyn UtteranceTranscriber>,
 }
 
 impl LiveControl {
@@ -111,6 +114,12 @@ impl LiveControl {
     /// Forget anything half heard. See the module doc for what that leaves.
     pub fn reset(&self) {
         let _ = self.input.send(ListenerInput::Reset);
+    }
+
+    /// Remember a turn of the conversation for its unusual words, so the
+    /// recogniser expects them the next time it listens.
+    pub fn remember(&self, text: &str) {
+        self.transcriber.remember(text);
     }
 }
 
@@ -130,8 +139,9 @@ impl LiveTranscription {
         let (events_tx, events) = mpsc::unbounded_channel();
         let (heard_tx, heard) = mpsc::unbounded_channel();
         let input = detect::spawn_detector(detector, move |found| heard_tx.send(found).is_ok());
+        let control = LiveControl { input, transcriber: transcriber.clone() };
         tokio::spawn(work(heard, events_tx, transcriber));
-        Self { control: LiveControl { input }, events }
+        Self { control, events }
     }
 }
 
@@ -667,6 +677,24 @@ mod tests {
         let LiveTranscription { control, mut events } = live;
         feed_n(&control, 2);
         assert_eq!(confidences(&mut events, 6).await, [None, None]);
+    }
+
+    #[tokio::test]
+    async fn remembering_a_turn_reaches_the_recogniser() {
+        struct Recording(Mutex<Vec<String>>);
+        impl UtteranceTranscriber for Recording {
+            fn hear<'a>(&'a self, _samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
+                Box::pin(async { Ok(String::new()) })
+            }
+            fn remember(&self, text: &str) {
+                self.0.lock().unwrap().push(text.to_string());
+            }
+        }
+        let (listening, _) = detector(vec![]);
+        let recorder = Arc::new(Recording(Mutex::new(Vec::new())));
+        let live = LiveTranscription::start(listening, recorder.clone());
+        live.control.remember("Ask Mireille about Zephyr.");
+        assert_eq!(*recorder.0.lock().unwrap(), ["Ask Mireille about Zephyr.".to_string()]);
     }
 
     #[tokio::test]

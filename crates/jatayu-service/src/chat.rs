@@ -914,6 +914,7 @@ impl Service {
             if said.is_empty() {
                 continue;
             }
+            ears.remember(said);
             words.push(said.to_string());
             // The least sure stretch speaks for the note: one misheard word
             // is enough to pass on the wrong thing.

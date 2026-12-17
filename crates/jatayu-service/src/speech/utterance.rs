@@ -75,6 +75,14 @@ pub trait UtteranceTranscriber: Send + Sync {
         })
     }
 
+    /// Remember words just heard or said in this conversation, so their
+    /// unusual ones are expected the next time it is listened to (see
+    /// [`ExpectedWords::remember`]). A recogniser that keeps no such list
+    /// does nothing with them.
+    fn remember(&self, text: &str) {
+        let _ = text;
+    }
+
     /// Start getting ready to hear, in the background, for a caller that is
     /// about to listen: the words to expect are gathered, and a recogniser on
     /// this computer starts loading, which takes seconds. Must be called on a
@@ -312,6 +320,10 @@ impl UtteranceTranscriber for WholeUtterances {
         Box::pin(async move { self.hear_whole(samples).await })
     }
 
+    fn remember(&self, text: &str) {
+        self.words.remember(text);
+    }
+
     fn warm(&self) {
         gather_early(&self.words);
     }
@@ -406,6 +418,10 @@ impl UtteranceTranscriber for LocalUtterances {
 
     fn hear_scored<'a>(&'a self, samples: &'a [i16]) -> BoxFuture<'a, CommandResult<HeardWords>> {
         Box::pin(async move { self.hear_local(samples).await })
+    }
+
+    fn remember(&self, text: &str) {
+        self.words.remember(text);
     }
 
     fn warm(&self) {
