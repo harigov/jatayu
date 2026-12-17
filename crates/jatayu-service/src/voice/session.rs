@@ -766,6 +766,16 @@ impl TurnState {
     }
 }
 
+impl Drop for TurnState {
+    /// A turn that is dropped with the session, without `on_turn_done` having
+    /// run, still cancels the decision model request it started.
+    fn drop(&mut self) {
+        if let Some(task) = self.decision_task.take() {
+            task.abort();
+        }
+    }
+}
+
 /// Something a turn asked to have read aloud, being read.
 ///
 /// Its text comes from a task of its own, one piece each time the session
