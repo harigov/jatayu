@@ -510,15 +510,9 @@ pub fn unusual_words(text: &str) -> Vec<String> {
             .collect();
         let capitalised = |w: &&str| w.chars().next().is_some_and(char::is_uppercase);
         // Title case capitalises every word but the short ones ("with",
-        // "of"), so two or more longer words after the sentence's first --
-        // which is capitalised whatever it is -- all capitalised, is it.
-        // Leaving the first out lets "Email Mireille" name Mireille, while
-        // "Weekly Product Sync" is still a title and names none.
-        let long: Vec<&&str> = words
-            .iter()
-            .skip(1)
-            .filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 4)
-            .collect();
+        // "of"), so two or more longer words, all capitalised, is it.
+        let long: Vec<&&str> =
+            words.iter().filter(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 4).collect();
         let title_case = long.len() >= 2 && long.iter().all(|w| capitalised(w));
         // A line mostly in capitals is shouted ("URGENT CALL WITH ME at
         // 10am"): its capitals say nothing about any one word. Two words in
@@ -1082,7 +1076,6 @@ mod tests {
     #[test]
     fn unusual_words_are_capitals_mid_sentence_acronyms_and_codes() {
         assert_eq!(unusual_words("Lunch with Petra"), strings(&["Petra"]));
-        assert_eq!(unusual_words("Email Mireille"), strings(&["Mireille"]));
         assert_eq!(unusual_words("Weekly Product Sync"), Vec::<String>::new());
         assert_eq!(unusual_words("Plan the Q3 OKRs on GitHub"), strings(&["Q3", "OKRs", "GitHub"]));
         assert_eq!(unusual_words("Call on Monday. Then I rest"), Vec::<String>::new());
