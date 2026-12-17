@@ -1191,7 +1191,9 @@ async fn dictation(
 ) -> Answer<Response> {
     check_protocol(&headers)?;
     let Authed { ctx, rt, .. } = authenticate(&server, transport, &headers).await?;
-    ctx.require(Scope::Agent)?;
+    if !ctx.holds(Scope::Agent) {
+        ctx.require(Scope::Keyboard)?;
+    }
     let service = rt.service.clone();
     let holder = Holder::of(transport, &ctx, &headers);
     Ok(upgrade.on_upgrade(move |socket| async move {
@@ -1472,7 +1474,14 @@ struct BlobQuery {
 fn write_only(ctx: &Ctx) -> bool {
     !ctx.scopes.is_empty()
         && ctx.scopes.iter().all(|s| {
-            matches!(s, Scope::Heartbeats | Scope::HealthIngest | Scope::Clip | Scope::Ask)
+            matches!(
+                s,
+                Scope::Heartbeats
+                    | Scope::HealthIngest
+                    | Scope::Clip
+                    | Scope::Ask
+                    | Scope::Keyboard
+            )
         })
 }
 

@@ -261,7 +261,7 @@ pub async fn rewrite_in(
     // whitespace included, so that what replaces it joins nothing to its
     // neighbours: see `domains::writing::rewrap`.
     let assist =
-        rewrite_text(service, action, instruction, text.to_string(), clean_app(app)).await?;
+        rewrite_text(service, action, instruction, text.to_string(), clean_app(app), None).await?;
     Ok(Written { id: assist.id, text: assist.result })
 }
 

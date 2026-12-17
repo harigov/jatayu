@@ -5201,8 +5201,12 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "from": {
+            "description": "Earliest date, inclusive. Applied per kind: an entry's day, a note's last update, a task's or project's due date, a finished library item's finish date, a mail's date, or a file's date. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
           "journal_id": {
-            "description": "Restrict to one journal. Narrows the search to that journal's entries — cannot be combined with scope \"notes\".",
+            "description": "Restrict journal entries to this journal. Cannot be combined with notes.",
             "type": "string"
           },
           "limit": {
@@ -5210,17 +5214,37 @@
             "type": "integer"
           },
           "query": {
-            "description": "Words to look for. Full-text over entry titles and bodies, and over note titles and bodies.",
+            "description": "Words to look for across titles, bodies, notes and metadata. Unquoted words match word prefixes (deep finds deepseek).",
             "type": "string"
           },
           "scope": {
-            "description": "What kind of writing to search. Defaults to everything.",
+            "description": "Legacy alias for types, limited to entries and notes. Defaults to everything when neither scope nor types is given.",
             "enum": [
               "everything",
               "entries",
               "notes"
             ],
             "type": "string"
+          },
+          "to": {
+            "description": "Latest date, inclusive, using the same date as from. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "types": {
+            "description": "Kinds of record to search. Omit for every kind. One of: entries, notes, tasks, projects, library, mail, files.",
+            "items": {
+              "enum": [
+                "entries",
+                "notes",
+                "tasks",
+                "projects",
+                "library",
+                "mail",
+                "files"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5338,7 +5362,7 @@
             "type": "integer"
           },
           "query": {
-            "description": "The same search syntax the mail app's own search box takes: from:, to:, subject:, has:attachment, is:unread, is:starred, before:, after:, in:<mailbox>, label:<name>, \"a quoted phrase\", a leading - to exclude, OR between groups. Free words with no keyword search subject, body and addresses, and every one must appear: search for two or three distinctive words (a name, an order number), not a whole question.",
+            "description": "The same search syntax the mail app's own search box takes: from:, to:, subject:, has:attachment, is:unread, is:starred, before:, after:, in:<mailbox>, label:<name>, \"a quoted phrase\", a leading - to exclude, OR between groups. Free words with no keyword search subject, body, labels and addresses (subject, from, to and cc) as word prefixes -- deep finds deepseek -- and every one must appear: search for two or three distinctive words (a name, an order number), not a whole question.",
             "type": "string"
           }
         },
