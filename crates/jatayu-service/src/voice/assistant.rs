@@ -240,6 +240,37 @@ impl VoiceAssistant for ServiceAssistant {
             typist.type_text(text).await
         })
     }
+
+    /// Pick the kind of work for the few words said while the assistant
+    /// works, when a decision model is switched on and ready. Any failure --
+    /// none set, not ready, refused, or an answer naming no option -- is
+    /// `None`, and the session deals a phrase as it always did.
+    fn choose_errand(
+        &self,
+        request: String,
+        recent: String,
+        wait: std::time::Duration,
+    ) -> BoxFuture<'static, Option<super::phrases::Errand>> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            let vault = service.require().ok()?;
+            let decision = vault.decision_access().ok()?;
+            if crate::mail::followup::decision_not_ready(&decision).is_some() {
+                return None;
+            }
+            let content = super::phrases::errand_content(&request, &recent, wait);
+            let options = super::phrases::errand_options();
+            let choice = crate::decision::choose(
+                &decision,
+                &content,
+                super::phrases::ERRAND_INSTRUCTIONS,
+                &options,
+            )
+            .await
+            .ok()?;
+            super::phrases::Errand::from_decision(&choice.name)
+        })
+    }
 }
 
 /// `prompt` without the wake word at its start, as a local wake session's

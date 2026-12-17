@@ -258,6 +258,20 @@ pub trait VoiceAssistant: Send + Sync {
         let _ = text;
         Box::pin(async { Err("There is nothing here to type into.".to_string()) })
     }
+    /// Pick the kind of work `request` most likely needs for the few words
+    /// said while the assistant works, using a decision model when one is
+    /// available. `recent` is the conversation before this request, and
+    /// `wait` how long the answer is expected to take. `None` to deal a
+    /// phrase without a decision model.
+    fn choose_errand(
+        &self,
+        request: String,
+        recent: String,
+        wait: std::time::Duration,
+    ) -> BoxFuture<'static, Option<phrases::Errand>> {
+        let _ = (request, recent, wait);
+        Box::pin(async { None })
+    }
 }
 
 /// What a session is built from.

@@ -203,6 +203,21 @@ const OVERRUN: Duration = Duration::from_millis(800);
 const FILLER_SOONEST: Duration = Duration::from_millis(1200);
 const FILLER_LATEST: Duration = Duration::from_millis(2500);
 
+/// How much of a wait must still be expected ahead for the working sound to
+/// start at once. A gap of a second or so passes in silence, which is less
+/// distracting than a pulse; a wait of several seconds is filled.
+const WORTH_PULSE: Duration = Duration::from_secs(2);
+
+/// The bounds on when the working sound begins for a wait expected to be
+/// short that runs over: never before this much of the wait has passed, and
+/// never later than a silence anybody would wonder about.
+const PULSE_SOONEST: Duration = Duration::from_millis(1500);
+const PULSE_LATEST: Duration = Duration::from_millis(2500);
+
+/// How many recent things the person said are kept to give the decision model
+/// something to read a follow-up against.
+const RECENT_PROMPTS: usize = 3;
+
 /// Until anything has been timed ([`super::timing`]): how long a turn's first
 /// words, and the model's next words after its tools, are taken to take. A
 /// quick model's, so that a new session neither thinks aloud in front of a
@@ -215,6 +230,7 @@ const STEP_UNTIL_TIMED: Duration = Duration::from_millis(1000);
 fn tool_until_timed(errand: Errand) -> Duration {
     Duration::from_millis(match errand {
         Errand::Web => 2500,
+        Errand::Weather => 1500,
         Errand::Mail | Errand::Finding | Errand::Changing => 800,
         Errand::Calendar => 400,
         Errand::Tasks => 300,
@@ -378,6 +394,18 @@ fn filler_delay(expected: Duration) -> Duration {
     }
 }
 
+/// (12) How long into a wait expected to take `expected` the working sound
+/// begins: at once for a wait that will be long, and only once a shorter one
+/// has run over -- and never before [`PULSE_SOONEST`], so a gap of a second
+/// is left silent and one of several seconds is filled.
+fn pulse_delay(expected: Duration) -> Duration {
+    if expected >= WORTH_PULSE {
+        Duration::ZERO
+    } else {
+        (expected + OVERRUN).clamp(PULSE_SOONEST, PULSE_LATEST)
+    }
+}
+
 /// (6) How long after the last thing played a phrase may follow `said`
 /// already said in a turn: `again_after`, doubled for each said after the
 /// first.
@@ -460,6 +488,8 @@ fn spawn_with(parts: VoiceParts, pacing: Pacing) -> VoiceLink {
         phrasebook,
         to_rehearse,
         pacing,
+        working_since: None,
+        recent_prompts: VecDeque::new(),
         misheard_at: None,
         trouble_at: None,
         tones: 0,
@@ -484,6 +514,9 @@ enum Internal {
     ReadingPiece { reading: u64, piece: Option<CommandResult<Piece>> },
     /// A stretch of a dictation has been typed, or could not be.
     Typed { dictation: u64, text: String, result: Result<(), String> },
+    /// The decision model picked the kind of work a turn most likely needs,
+    /// for the few words said while it waits.
+    PhraseChosen { turn: u64, errand: Option<Errand> },
 }
 
 /// What was true when somebody began talking, which is when it has to be
@@ -641,6 +674,12 @@ struct TurnState {
     /// Something of it has been queued to be said: a phrase, a sentence of
     /// the reply, a question.
     spoken: bool,
+    /// When the last thing of its was queued to be made into speech, for the
+    /// working sound while the voice makes it.
+    queued_at: Option<Instant>,
+    /// The task asking the decision model which kind of work this is, aborted
+    /// once the turn is over so a late answer is not waited for.
+    decision_task: Option<tokio::task::AbortHandle>,
     /// (6) Until when the working sound holds off for it while it has said
     /// nothing: the moment its first few words were due, which come first.
     quiet_until: Option<Instant>,
@@ -692,6 +731,8 @@ impl TurnState {
             failed: false,
             began: Instant::now(),
             spoken: false,
+            queued_at: None,
+            decision_task: None,
             quiet_until: None,
             due: None,
             timing: Some((Instant::now(), Timed::FirstWords)),
@@ -848,6 +889,8 @@ enum Wake {
     Update,
     /// [`Session::phrase_at`] came.
     Phrase,
+    /// [`Session::working_at`] came: the working sound may begin.
+    Working,
     /// The narrator's first clip has waited long enough for a second
     /// sentence, or what the transport was given is overdue.
     Narrate,
@@ -939,6 +982,12 @@ struct Session {
     /// them takes nothing from a reply.
     to_rehearse: Vec<&'static str>,
     pacing: Pacing,
+    /// When the current stretch of working silence began, while nothing of
+    /// the session's is playing: the wait the working sound is timed from.
+    working_since: Option<Instant>,
+    /// What the person said in the last few turns, oldest first, for the
+    /// decision model that picks a phrase kind.
+    recent_prompts: VecDeque<String>,
     /// When [`MISHEARD`] was last said.
     misheard_at: Option<Instant>,
     /// When the trouble tone last sounded.
@@ -962,6 +1011,7 @@ async fn run(
         let goodbye_at = s.goodbye_at;
         let update_at = s.update_at;
         let phrase_at = s.phrase_at();
+        let working_at = s.working_at();
         let narrate_at = s.narrator.wake_at();
         let wake = tokio::select! {
             // Stop is read before anything else, and what was heard last: it
@@ -974,6 +1024,7 @@ async fn run(
             () = wait_until(goodbye_at) => Wake::Goodbye,
             () = wait_until(update_at) => Wake::Update,
             () = wait_until(phrase_at) => Wake::Phrase,
+            () = wait_until(working_at) => Wake::Working,
             () = wait_until(narrate_at) => Wake::Narrate,
         };
         match wake {
@@ -998,6 +1049,8 @@ async fn run(
             // 6. A moment for a few words while the turn works -- or for
             // the working sound, which held off for them, to begin.
             Wake::Phrase => s.phrase_due(),
+            // 12. A short wait has run over: the working sound may begin.
+            Wake::Working => {}
             // A clip waited long enough for more to be said with it -- or
             // the transport never said it played what it was given, and it
             // is taken as played rather than waited on for ever.
@@ -1063,19 +1116,21 @@ impl Session {
         // turn that has said nothing waits for the moment its first few words
         // are due (6): those come first, and the sound is for a wait that goes
         // on after them -- and a reply whose words arrive in the meantime
-        // needed neither. Told before the state, so a transport never hears
-        // it over the person.
+        // needed neither. Nor for a short wait: a gap of a second is left in
+        // silence, and the pulse begins only for a wait expected to be long or
+        // one that has run on ([`pulse_delay`]). Told before the state, so a
+        // transport never hears it over the person.
         // Nor while dictating (17): what they say is being typed, which takes
         // no time worth filling, and there is no turn to wait for.
-        let working = !self.stopping
-            && self.dictation.is_none()
-            && matches!(
-                state,
-                VoiceState::Understanding | VoiceState::Thinking | VoiceState::Speaking
-            )
-            && !self.narrator.playing()
-            && !self.paused
-            && !self.holding_the_working_sound();
+        let silent = self.working_eligible(state);
+        if silent {
+            self.working_since.get_or_insert_with(Instant::now);
+        } else {
+            self.working_since = None;
+        }
+        let working = silent
+            && !self.holding_the_working_sound()
+            && self.pulse_after().is_some_and(|at| at <= Instant::now());
         self.set_working(working);
         // Phrases are rehearsed while only listening: making one alongside a
         // reply could hold up a sentence of it on a voice on this computer.
@@ -1293,6 +1348,36 @@ impl Session {
             Internal::Typed { dictation, text, result } => {
                 self.on_typed(dictation, text, result).await;
             }
+            Internal::PhraseChosen { turn, errand } => self.on_phrase_chosen(turn, errand),
+        }
+    }
+
+    /// (6) The decision model said what kind of work the turn is. If the
+    /// first few words are still ahead and nothing else has given the turn
+    /// something to say, they are dealt for that kind instead of thinking,
+    /// and the next for it is made ready at once.
+    fn on_phrase_chosen(&mut self, turn: u64, errand: Option<Errand>) {
+        let Some(errand) = errand else { return };
+        let now = Instant::now();
+        let applies = self.turn.as_ref().is_some_and(|t| {
+            t.id == turn
+                && !t.done
+                && !t.cancelling
+                && !t.failed
+                && !t.spoken
+                && t.due.is_some_and(|(at, current)| current == Errand::Thinking && at > now)
+        });
+        if !applies {
+            return;
+        }
+        if let Some(t) = self.turn.as_mut()
+            && let Some((at, _)) = t.due
+        {
+            t.due = Some((at, errand));
+        }
+        if self.pacing.filler != Filler::Never {
+            let next = self.phrasebook.peek(errand);
+            self.voice.rehearse(next.to_string());
         }
     }
 
@@ -1501,6 +1586,11 @@ impl Session {
         self.emit(VoiceEvent::Heard { text: said.text.clone() });
         let id = self.next_turn;
         self.next_turn += 1;
+        let recent = self.recent_prompts.iter().cloned().collect::<Vec<_>>().join(" | ");
+        self.recent_prompts.push_back(said.text.clone());
+        while self.recent_prompts.len() > RECENT_PROMPTS {
+            self.recent_prompts.pop_front();
+        }
         let mut turn = TurnState::new(id);
         // 6. When a few words are said for it, if it has nothing to say by
         // then; the working sound waits for them.
@@ -1508,6 +1598,19 @@ impl Session {
             let at = turn.began + after;
             turn.quiet_until = Some(at);
             turn.due = Some((at, Errand::Thinking));
+            // 6. Ask a decision model, when there is one, what kind of work
+            // the request needs, so the words that come fit it. Asked now,
+            // while the wait is still ahead, so the answer is ready by the
+            // moment the words are due; if it is late or fails, the
+            // phrasebook deals a thinking phrase as before.
+            let wait = self.pacing.first_words() + self.making_first_sentence();
+            let decision = self.assistant.choose_errand(said.text.clone(), recent, wait);
+            let tx = self.tx.clone();
+            let task = tokio::spawn(async move {
+                let errand = decision.await;
+                let _ = tx.send(Internal::PhraseChosen { turn: id, errand });
+            });
+            turn.decision_task = Some(task.abort_handle());
         }
         self.turn = Some(turn);
         self.confirm = None;
@@ -1539,6 +1642,9 @@ impl Session {
     async fn on_turn_done(&mut self, turn: u64, result: CommandResult<TurnOutcome>) {
         let Some(t) = self.turn.as_mut().filter(|t| t.id == turn) else { return };
         t.done = true;
+        if let Some(task) = t.decision_task.take() {
+            task.abort();
+        }
         let cancelling = t.cancelling;
         // Whatever the turn said is all it will say.
         self.narrator.flush();
@@ -2183,6 +2289,67 @@ impl Session {
             .is_some_and(|t| !t.spoken && t.quiet_until.is_some_and(|at| at > Instant::now()))
     }
 
+    /// (12) Whether a session in `state` is working with nothing of its own
+    /// playing or held, so that a wait in it may call for the working sound.
+    fn working_eligible(&self, state: VoiceState) -> bool {
+        !self.stopping
+            && self.dictation.is_none()
+            && matches!(
+                state,
+                VoiceState::Understanding | VoiceState::Thinking | VoiceState::Speaking
+            )
+            && !self.narrator.playing()
+            && !self.paused
+    }
+
+    /// (12) When the working sound may begin for the silent wait under way:
+    /// now for a wait expected to be long, and after it has run over for a
+    /// short one; held until a turn's first few words have been due, and
+    /// never before a wait has had its moment.
+    fn pulse_after(&self) -> Option<Instant> {
+        let since = self.working_since?;
+        if self.holding_the_working_sound() {
+            return self.working_turn().and_then(|t| t.quiet_until);
+        }
+        let (anchor, expected) = self.expected_wait_under_way();
+        Some(anchor.max(since) + pulse_delay(expected))
+    }
+
+    /// (12) When the loop next wakes for the working sound: only while it is
+    /// off and its moment is still ahead, so a wait already pulsing or one
+    /// whose moment has passed wakes for nothing.
+    fn working_at(&self) -> Option<Instant> {
+        if self.working || !self.working_eligible(self.derive_state()) {
+            return None;
+        }
+        let at = self.pulse_after()?;
+        (at > Instant::now()).then_some(at)
+    }
+
+    /// (12) What the silent wait under way is expected to be, and when it
+    /// began: the tool and the model's step after it while a tool runs, the
+    /// model's first words or next step while it is timed, the voice making a
+    /// queued sentence while nothing is ready, and no expectation at all for a
+    /// transcription or reading with nothing timed.
+    fn expected_wait_under_way(&self) -> (Instant, Duration) {
+        if let Some(t) = self.working_turn() {
+            if let Some((name, began)) = t.tools.values().min_by_key(|(_, began)| *began) {
+                return (*began, self.pacing.tool(name) + self.pacing.step());
+            }
+            if let Some((since, what)) = t.timing {
+                let expected = match what {
+                    Timed::FirstWords => self.pacing.first_words() + self.making_first_sentence(),
+                    Timed::Step => self.pacing.step() + self.making_first_sentence(),
+                };
+                return (since, expected);
+            }
+            if let Some(queued) = t.queued_at {
+                return (queued, self.making_first_sentence());
+            }
+        }
+        (self.working_since.unwrap_or_else(Instant::now), Duration::ZERO)
+    }
+
     /// (6) The turn has given the voice something to say, or called a tool:
     /// what was being timed is over, and how long it took is kept.
     fn something_to_say(&mut self) {
@@ -2432,6 +2599,7 @@ impl Session {
     fn enqueue(&mut self, text: String, kind: Kind) -> u64 {
         if let Some(t) = self.turn.as_mut().filter(|t| !t.done) {
             t.spoken = true;
+            t.queued_at = Some(Instant::now());
         }
         let text = if kind == Kind::Reply { text } else { script::inert(&text) };
         if kind == Kind::Question {
@@ -2844,6 +3012,11 @@ mod tests {
         type_fails: Mutex<Option<String>>,
         /// How long typing a stretch takes, as a paste does.
         type_takes: Mutex<Option<Duration>>,
+        /// What the decision model picks for a request, when it is asked.
+        errand_choice: Mutex<Option<Errand>>,
+        /// Every request put to the decision model: the words, what came
+        /// before them, and how long the answer is expected to take.
+        errand_requests: Mutex<Vec<(String, String, Duration)>>,
     }
 
     struct FakeAssistant(Arc<Record>);
@@ -2960,6 +3133,19 @@ mod tests {
                     Ok(piece)
                 });
                 Ok(stream.boxed())
+            })
+        }
+
+        fn choose_errand(
+            &self,
+            request: String,
+            recent: String,
+            wait: Duration,
+        ) -> BoxFuture<'static, Option<Errand>> {
+            let record = self.0.clone();
+            Box::pin(async move {
+                record.errand_requests.lock().unwrap().push((request, recent, wait));
+                *record.errand_choice.lock().unwrap()
             })
         }
     }
@@ -4144,6 +4330,18 @@ mod tests {
     }
 
     #[test]
+    fn the_working_sound_is_left_off_for_a_short_wait_and_comes_for_a_long_one() {
+        // Long waits are filled at once.
+        assert_eq!(pulse_delay(Duration::from_secs(5)), Duration::ZERO);
+        assert_eq!(pulse_delay(WORTH_PULSE), Duration::ZERO);
+        // A gap of about a second stays silent unless it runs over.
+        assert_eq!(pulse_delay(Duration::from_secs(1)), Duration::from_millis(1800));
+        assert_eq!(pulse_delay(Duration::ZERO), PULSE_SOONEST);
+        let nearly_long = pulse_delay(WORTH_PULSE - Duration::from_millis(1));
+        assert!(nearly_long >= PULSE_SOONEST && nearly_long <= PULSE_LATEST, "{nearly_long:?}");
+    }
+
+    #[test]
     fn phrases_come_further_apart_the_more_have_been_said() {
         let again = Duration::from_secs(5);
         assert_eq!(spacing(again, 0), again);
@@ -4194,6 +4392,46 @@ mod tests {
         assert!(asked.elapsed() < FILLER_SOONEST, "said at once, not after the old wait");
         let said = rig.said();
         assert!(said.iter().any(|s| Errand::Thinking.phrases().contains(&s.as_str())), "{said:?}");
+        stop_and_drain(&mut rig).await;
+    }
+
+    #[tokio::test]
+    async fn a_decision_model_picks_the_kind_of_work_the_filler_fits() {
+        let pacing = Pacing { filler: Filler::After(Duration::from_millis(100)), ..QUIET };
+        let slow = Script { events: vec![started("m1")], hang: true, finish: None, error: None };
+        let mut rig = Rig::start_paced(vec![slow], &["how is the weather today"], pacing).await;
+        *rig.record.errand_choice.lock().unwrap() = Some(Errand::Weather);
+        // Wait for the thinking phrase rehearsed at start, then watch only
+        // what is made for this turn.
+        eventually("a rehearsed thinking phrase", || {
+            rig.said().iter().any(|s| Errand::Thinking.phrases().contains(&s.as_str()))
+        })
+        .await;
+        let before = rig.said().len();
+        rig.talk();
+        rig.next_play().await;
+        let made = rig.said()[before..].to_vec();
+        assert!(made.iter().any(|s| Errand::Weather.phrases().contains(&s.as_str())), "{made:?}");
+        assert!(made.iter().all(|s| !Errand::Thinking.phrases().contains(&s.as_str())), "{made:?}");
+        {
+            let requests = rig.record.errand_requests.lock().unwrap();
+            assert_eq!(requests.len(), 1);
+            assert_eq!(requests[0].0, "how is the weather today");
+            assert!(requests[0].2 > Duration::ZERO, "the expected wait is given");
+        }
+        stop_and_drain(&mut rig).await;
+    }
+
+    #[tokio::test]
+    async fn a_filler_with_no_decision_model_is_dealt_as_before() {
+        let pacing = Pacing { filler: Filler::After(Duration::from_millis(100)), ..QUIET };
+        let slow = Script { events: vec![started("m1")], hang: true, finish: None, error: None };
+        let mut rig = Rig::start_paced(vec![slow], &["what is the weather"], pacing).await;
+        rig.talk();
+        rig.next_play().await;
+        let said = rig.said();
+        assert!(said.iter().any(|s| Errand::Thinking.phrases().contains(&s.as_str())), "{said:?}");
+        assert_eq!(rig.record.errand_requests.lock().unwrap().len(), 1);
         stop_and_drain(&mut rig).await;
     }
 
@@ -4649,22 +4887,24 @@ mod tests {
         );
         for (state, on) in &states {
             match state {
-                VoiceState::Understanding | VoiceState::Thinking => {
+                VoiceState::Thinking => {
                     assert!(*on, "{state:?} in {states:?}");
                 }
-                // Until the first of the reply has been made into a voice.
-                VoiceState::Speaking => {}
+                // A quick transcription or a reply's first words being made
+                // are left in silence until they run on.
+                VoiceState::Understanding | VoiceState::Speaking => {}
                 _ => assert!(!*on, "{state:?} in {states:?}"),
             }
         }
         // Off by the time anything is played, and off at the end.
         let first_play = rig.seen.iter().position(|o| matches!(o, VoiceOutput::Play { .. }));
-        let off_after = rig
-            .seen
-            .iter()
-            .skip(first_play.unwrap())
-            .any(|o| matches!(o, VoiceOutput::Working(false)));
-        assert!(off_after);
+        assert!(
+            !rig.seen
+                .iter()
+                .skip(first_play.unwrap())
+                .any(|o| matches!(o, VoiceOutput::Working(true))),
+            "no pulse once the reply is playing"
+        );
         let last = rig.seen.iter().rev().find_map(|o| match o {
             VoiceOutput::Working(on) => Some(*on),
             _ => None,
@@ -4698,6 +4938,32 @@ mod tests {
     /// A turn that is still working, with nothing said yet.
     fn long_reply_after_a_tool() -> Script {
         Script { events: vec![started("m1")], hang: true, finish: Some("m1"), error: None }
+    }
+
+    #[tokio::test]
+    async fn a_gap_of_a_second_is_left_without_the_working_sound() {
+        let mut rig =
+            Rig::start_paced(vec![short_reply("m1", "Yes.")], &["is it ready"], QUICK).await;
+        *rig.record.between.lock().unwrap() = Some(Duration::from_millis(300));
+        rig.talk();
+        rig.play_out().await;
+        assert!(
+            !rig.seen.iter().any(|o| matches!(o, VoiceOutput::Working(true))),
+            "a short wait is silent: {:?}",
+            rig.seen
+        );
+    }
+
+    #[tokio::test]
+    async fn a_quick_wait_that_runs_on_gets_the_working_sound_after_a_while() {
+        let stuck = Script { events: vec![started("m1")], hang: true, finish: None, error: None };
+        let mut rig = Rig::start_paced(vec![stuck], &["what is the weather"], QUICK).await;
+        let asked = Instant::now();
+        rig.talk();
+        rig.until("working", |o| matches!(o, VoiceOutput::Working(true))).await;
+        assert!(asked.elapsed() >= PULSE_SOONEST, "{:?}", asked.elapsed());
+        assert!(asked.elapsed() < Duration::from_secs(3), "{:?}", asked.elapsed());
+        stop_and_drain(&mut rig).await;
     }
 
     // ---- reading aloud -----------------------------------------------------

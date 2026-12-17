@@ -86,13 +86,13 @@ goes into the same thread as what is typed.
   mechanical: a person says "let me see" or "let me check your calendar". So
   the session says a few words of its own (`voice::phrases`), and the pulse is
   for a wait that goes on after them:
-  - a turn that has said nothing 1.2 s after it began says a thinking phrase
-    ("Hmm, let me think."), and the pulse holds off until then;
-  - a tool says a phrase for what it touches, mail, calendar, tasks, the web,
-    the vault's own words, or a change, which promises nothing ("Okay, one
-    sec."), since the call may still be asked about or fail;
+  - a turn that has said nothing 1.2 s after it began says a phrase, and the
+    pulse holds off until then;
+  - a tool says a phrase for what it touches, mail, calendar, tasks, weather,
+    the web, the vault's own words, or a change, which promises nothing
+    ("Okay, one sec."), since the call may still be asked about or fail;
   - the first words of a turn come at once; later ones only for a tool
-    starting 5 s or more after the last thing played, and at most three a
+    starting 5 s or more after the last thing played, and at most four a
     turn.
 
   The words come from the app, not the model. Asked to say "let me check"
@@ -101,7 +101,13 @@ goes into the same thread as what is typed.
   covers the wait before its first word. So each errand has several phrases,
   dealt in a fresh shuffle each round so none comes twice running, and the next
   one is made into a voice while the session is only listening
-  (`voice::rehearse`), so it plays the moment it is wanted. The note to a
+  (`voice::rehearse`), so it plays the moment it is wanted. When a decision
+  model is switched on and ready, it is asked at the start of the turn to pick
+  the kind of work the request most likely needs (`Errand::decision_name`,
+  `phrases::errand_content`), given the person's words, recent turns and the
+  wait expected, so a weather question hears "Let me check the weather." rather
+  than "Hmm, let me think."; if it is late or fails, a thinking phrase is
+  dealt as before. Tool phrases always use the tool's own errand. The note to a
   spoken turn tells the model the voice fills waits and not to say it is
   checking. When it does anyway, its words count as the turn's first, and a
   tool call ends the text before it, so they are said before the call rather
@@ -396,14 +402,18 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
    not part of it.
 6. **While it works.** `ToolPreparing` or `ToolStarted` first ends the text
    before the call (the splitter's held tail is a sentence), then says a phrase
-   for `Errand::of(name)` (never for `end_voice_mode`). A turn that has queued
-   nothing to say `FILLER_AFTER` (1.2 s) after it began says an
-   `Errand::Thinking` phrase. Either only while the turn is working, nothing is
-   queued or playing, nobody is talking or being understood and no question
-   waits; the turn's first words at once, later ones `AGAIN_AFTER` (5 s) after
-   the last thing played, at most `MAX_PHRASES` (3). `Phrasebook` deals them;
-   the next for the same errand, and at start a thinking one, is rehearsed once
-   the session is `Listening`.
+   for `Errand::of(name)` (never for `end_voice_mode`). At the start of a turn
+   that may need a filler, `VoiceAssistant::choose_errand` asks a decision
+   model (when one is configured and ready) for the kind of work the request
+   needs, given the words, recent turns and expected wait; an answer changes
+   the due first filler from `Errand::Thinking` to that errand and rehearses
+   its phrase. A turn that has queued nothing to say `FILLER_AFTER` (1.2 s)
+   after it began says the due phrase. Either only while the turn is working,
+   nothing is queued or playing, nobody is talking or being understood and no
+   question waits; the turn's first words at once, later ones `AGAIN_AFTER`
+   (5 s) after the last thing played, at most `MAX_PHRASES` (4). `Phrasebook`
+   deals them; the next for the same errand, and at start a thinking one, is
+   rehearsed once the session is `Listening`.
 7. **Confirmations.** On `ConfirmationRequired`:
    - `may_answer_aloud(kind)`: queue `question(kind, subject)`, state `Asking` once
      it has played. Only speech whose `Started` came after that `Played` counts, so
@@ -451,7 +461,11 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
     `Understanding`, `Thinking` or `Speaking` with nothing yet handed to the
     transport to play (`Narrator::playing`), nothing held, and no turn waiting
     for its moment to think aloud (6); `false` as soon
-    as anything plays, the person talks, or the session stops. Sent before the
+    as anything plays, the person talks, or the session stops. It is timed to
+    the wait like the phrases: a wait expected to be at least `WORTH_PULSE`
+    (2 s) starts it at once, while a shorter one -- a gap of a second -- is
+    left silent unless it runs over (`pulse_delay`, between `PULSE_SOONEST`
+    1.5 s and `PULSE_LATEST` 2.5 s). Sent before the
     state it goes with. The detector stays `Open` for it: most of it is
     silence, a desktop without a speaker plays none of it, and a short "stop"
     said while a slow tool runs must be heard. The desktop mixes `cue::Bed` into the speaker queue
