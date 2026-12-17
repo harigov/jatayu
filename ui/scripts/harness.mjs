@@ -76,7 +76,10 @@ export async function load(paths, opts = {}) {
  * alone rather than shadowed by a stub weaker than the real thing.
  */
 const DEFAULT_STUBS = {
-  window: {},
+  window: {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  },
   localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
   matchMedia: () => ({
     matches: false,

@@ -470,7 +470,7 @@ async fn recent_conversations(
             }
         }
     }
-    hits.sort_by(|a, b| b.0.cmp(&a.0));
+    hits.sort_by_key(|hit| std::cmp::Reverse(hit.0));
 
     let mut seen = HashSet::new();
     let mut blocks = Vec::new();
