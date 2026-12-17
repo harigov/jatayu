@@ -13,7 +13,7 @@ use super::Vault;
 use crate::error::{Error, Result};
 use crate::imagegen::{ImageAccess, ImageConfig};
 use crate::llm::{
-    DecisionAccess, MODEL_KEYS_OWNER_ID, MODEL_KEYS_OWNER_KIND, ModelAccess, ModelKeys,
+    DecisionAccess, LLMConfig, MODEL_KEYS_OWNER_ID, MODEL_KEYS_OWNER_KIND, ModelAccess, ModelKeys,
     ModelSettings, ModelSlot, ModelSources, ModelTier, server_acknowledgement,
 };
 use crate::speech::{SpeechAccess, SpeechConfig, VoiceAccess, VoiceConfig};
@@ -73,13 +73,18 @@ impl Vault {
     /// new address clears the tick like a tier does.
     pub fn save_model_settings(&self, settings: &ModelSettings) -> Result<()> {
         self.writable()?;
+        // Any save from this build has seen the reasoning default, so the
+        // one-time upgrade never runs again over what the person chose here
+        // -- even an earlier build later saving this record without the field.
+        let mut settings = settings.clone();
+        settings.reasoning_defaults = Some(true);
         let (before, fewer) = self.write(|u| {
             let store = u.store.as_ref();
             let old = Models::read(store)?.settings;
             settings.validate_changed_from(&old)?;
             let before = old.acknowledgement_name();
             let fewer = settings.all_endpoints().iter().all(|e| old.all_endpoints().contains(e));
-            store.put_model_settings(settings)?;
+            store.put_model_settings(&settings)?;
             let endpoints = settings.all_endpoints();
             let mut keys = read_keys(store)?;
             let had = keys.len();
@@ -100,6 +105,25 @@ impl Vault {
             }
         }
         Ok(())
+    }
+
+    /// Bring a vault saved before the default reasoning effort up to it, once:
+    /// an unset Medium effort becomes [`DEFAULT_ASSISTANT_EFFORT`], and the
+    /// marker is written so a later choice of the provider's default is left
+    /// alone. Answers whether it changed anything; saves nothing otherwise.
+    pub fn upgrade_model_settings(&self) -> Result<usize> {
+        self.writable()?;
+        self.write(|u| {
+            let store = u.store.as_ref();
+            let models = Models::read(store)?;
+            let mut settings = models.settings.clone();
+            if !settings.bring_reasoning_defaults_up_to_date() {
+                return Ok(0);
+            }
+            settings.validate_changed_from(&models.settings)?;
+            store.put_model_settings(&settings)?;
+            Ok(1)
+        })
     }
 
     /// Store the key for the endpoint `slot` points at, replacing any key
@@ -187,32 +211,41 @@ impl Vault {
 
     /// [`Vault::model_access`] from this person's own settings.
     fn own_model_access(&self, models: &Models, tier: ModelTier) -> Result<ModelAccess> {
-        {
-            let (used, config) =
-                models.settings.resolve(tier).ok_or_else(|| switched_off(tier.into()))?;
-            config.validate().map_err(|e| match e {
-                Error::Invalid(why) => Error::Invalid(format!(
-                    "the {} model cannot be used: {why}; fix it in Settings → Models",
-                    used.label().to_lowercase()
-                )),
-                other => other,
-            })?;
-            let key = models.key_for(config.endpoint()).map(str::to_string);
-            if key.is_none() && config.needs_key() {
-                return Err(Error::Invalid(format!(
-                    "no API key is set for the {} model's endpoint ({}); add one in Settings → \
-                     Models",
-                    used.label().to_lowercase(),
-                    config.endpoint()
-                )));
+        let (used, config) =
+            models.settings.resolve(tier).ok_or_else(|| switched_off(tier.into()))?;
+        llm_access(models, config, used.label().to_lowercase(), used)
+    }
+
+    /// The assistant's model on a spoken turn: the person's own Voice mode
+    /// card when it has one, else their Medium model, with the key where that
+    /// model points.
+    ///
+    /// A voice turn is an ordinary assistant turn, so it may use every tool
+    /// Medium does, including mail; its endpoint therefore counts in
+    /// [`ModelSettings::acknowledgement_name`] like a tier's.
+    ///
+    /// On a server holding several people's vaults, an unset Voice mode and
+    /// unset Medium are answered by the server's own, as Large is.
+    pub fn voice_mode_access(&self) -> Result<ModelAccess> {
+        let shared = self.shared_models();
+        let own = self.read(|u| {
+            let models = Models::read(u.store.as_ref())?;
+            if shared.is_some()
+                && models.settings.voice_mode_unset()
+                && models.settings.medium_unset()
+            {
+                return Ok(None);
             }
-            Ok(ModelAccess {
-                tier: used,
-                config: config.clone(),
-                key,
-                acknowledgement: models.settings.acknowledgement_name(),
-                meter: None,
-            })
+            own_voice_mode_access(&models).map(Some)
+        })?;
+        match (own, shared) {
+            (Some(access), _) => Ok(access),
+            (None, Some(shared)) => {
+                let mut access = shared.voice_mode_access()?;
+                access.acknowledgement = server_acknowledgement(&access.acknowledgement);
+                Ok(access)
+            }
+            (None, None) => Err(no_server_models()),
         }
     }
 
@@ -464,11 +497,61 @@ impl Vault {
     }
 }
 
+/// A language-model card's configuration checked and turned into a
+/// [`ModelAccess`], with the key for where it points. `name` is how an error
+/// names the card ("medium", "voice mode").
+fn llm_access(
+    models: &Models,
+    config: &LLMConfig,
+    name: String,
+    tier: ModelTier,
+) -> Result<ModelAccess> {
+    config.validate().map_err(|e| match e {
+        Error::Invalid(why) => Error::Invalid(format!(
+            "the {name} model cannot be used: {why}; fix it in Settings → Models"
+        )),
+        other => other,
+    })?;
+    let key = models.key_for(config.endpoint()).map(str::to_string);
+    if key.is_none() && config.needs_key() {
+        return Err(Error::Invalid(format!(
+            "no API key is set for the {name} model's endpoint ({}); add one in Settings → \
+             Models",
+            config.endpoint()
+        )));
+    }
+    Ok(ModelAccess {
+        tier,
+        config: config.clone(),
+        key,
+        acknowledgement: models.settings.acknowledgement_name(),
+        meter: None,
+    })
+}
+
+/// [`Vault::voice_mode_access`] from this person's own settings: the Voice
+/// mode card when set, otherwise Medium -- capped at the voice default so a
+/// high typed-chat effort does not become silence on a call.
+fn own_voice_mode_access(models: &Models) -> Result<ModelAccess> {
+    match &models.settings.voice_mode {
+        Some(config) => llm_access(models, config, "voice mode".into(), ModelTier::Medium),
+        None => {
+            let mut config = models.settings.medium.clone();
+            let cap = crate::llm::DEFAULT_VOICE_EFFORT;
+            if config.model.reasoning_effort.is_some_and(|effort| effort > cap) {
+                config.model.reasoning_effort = Some(cap);
+            }
+            llm_access(models, &config, "medium".into(), ModelTier::Medium)
+        }
+    }
+}
+
 /// Every slot, in the order the pane draws them.
-const ALL_SLOTS: [ModelSlot; 7] = [
+const ALL_SLOTS: [ModelSlot; 8] = [
     ModelSlot::Large,
     ModelSlot::Medium,
     ModelSlot::Small,
+    ModelSlot::VoiceMode,
     ModelSlot::Decision,
     ModelSlot::Speech,
     ModelSlot::Voice,
@@ -494,6 +577,7 @@ fn served_by(server: &ModelSettings, slot: ModelSlot, own: &ModelSettings) -> bo
         ModelSlot::Large => serves_tier(own, ModelTier::Large),
         ModelSlot::Medium => true,
         ModelSlot::Small => !server.small_unset(),
+        ModelSlot::VoiceMode => own.voice_mode_unset() && own.medium_unset(),
         ModelSlot::Decision => !server.decision_unset(),
         ModelSlot::Speech => !server.speech_unset(),
         ModelSlot::Voice => !server.voice_unset(),

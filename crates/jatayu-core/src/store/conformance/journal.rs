@@ -592,6 +592,7 @@ fn the_models_round_trip_and_start_unsaved(store: &dyn JournalStore) {
             },
             model: crate::llm::LLMModelConfig::quick(),
         }),
+        voice_mode: None,
         decision: Some(crate::llm::DecisionConfig {
             api: crate::llm::DecisionApi::OpenAi,
             url: Some("https://api.openai.com/v1/decisions".into()),
@@ -613,6 +614,7 @@ fn the_models_round_trip_and_start_unsaved(store: &dyn JournalStore) {
             speed: 1.25,
         }),
         image: None,
+        reasoning_defaults: None,
     };
     match store.put_model_settings(&mine) {
         Ok(()) => {}

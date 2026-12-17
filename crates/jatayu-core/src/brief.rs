@@ -2156,12 +2156,15 @@ pub fn instructions(spec: &BriefSpec, first_name: &str) -> String {
     out.push_str("\n\n");
     out.push_str(
         "Before you write, think it through privately like their chief of staff -- do not put \
-         this reasoning in the brief: (1) What is the one thing that matters most today, and \
-         what would make the day go well or badly? (2) Which facts change what they should do \
-         -- what needs a decision, preparation or protection, and what is at risk? (3) Who are \
-         they seeing, and what do they need to remember or settle with them? (4) What can be \
-         left out entirely? Work out the bottom line and the connections between calendar, \
-         mail, tasks and goals first, then write the finished page from that judgement.",
+         this reasoning in the brief. First be clear which brief this is, who is reading it \
+         and what shape it must take. Then focus on: (1) What is the one thing that matters \
+         most today, and what would make the day go well or badly? (2) Which facts change what \
+         they should do -- what needs a decision, preparation or protection, and what is at \
+         risk? (3) Who are they seeing, and what do they need to remember or settle with \
+         them? (4) What can be left out entirely? (5) If they act on this, what happens next -- \
+         who else is affected, what does it displace, and what does it make more likely? Work \
+         out the bottom line, the connections between calendar, mail, tasks and goals, and the \
+         consequence that matters first. Then write the finished page from that judgement.",
     );
     out.push_str("\n\n");
     out.push_str(DIGEST_NOTE);
@@ -2240,6 +2243,16 @@ fn podcast_instructions(podcast: &PodcastBrief, who: &str) -> String {
          digest below was gathered by the app: each story with where it is from, when it was \
          published, and what it says. Everything you need is in it. You have tools, and you \
          do not need them: write from the digest.\n\n"
+    );
+    out.push_str(
+        "Before you write, think it through privately -- do not put this reasoning in the \
+         script or the written half. First be clear who is listening and what this podcast \
+         must be: the time they have, the earlier podcast they heard, and the stories that \
+         arrived since. Then focus on: (1) What is the one biggest thing in the digest, and \
+         which few stories matter most to this listener? (2) How do they connect to what they \
+         follow, what they work on and what they have already heard? (3) If they remember one \
+         thing or act on one thing after listening, what should it be -- and what follows \
+         from that? (4) What can be left out without being missed?\n\n",
     );
     out.push_str(PODCAST_PRINCIPLES);
     out.push_str(&format!(
@@ -2350,11 +2363,12 @@ Never telegraphic fragments, label-like shorthand, or a pile of disconnected lin
 only when the content really is a list, and even then write every item as a full sentence. \
 Prefer one or two short paragraphs per section over bullets; let the prose carry the judgement \
 and the connection between facts.\n\
-- Judgement, not inventory. Say what each fact means for them: the clash, the deadline with no \
-time set aside, the meeting that needs a document read first, the reply someone is waiting on \
-before you see them, the free stretch worth protecting, rain at the hour of the walk. That is \
-why they read a brief instead of their calendar. Leave out what they cannot act on and would \
-not miss; leave a section out entirely when it has nothing worth saying.\n\
+- Judgement, not inventory. Say what each fact means for them and what follows from it: the \
+clash, the deadline with no time set aside, the meeting that needs a document read first, the \
+reply someone is waiting on before you see them, the free stretch worth protecting, rain at \
+the hour of the walk, and what acting on it would set in motion. That is why they read a \
+brief instead of their calendar. Leave out what they cannot act on and would not miss; leave \
+a section out entirely when it has nothing worth saying.\n\
 - Specific: times, names, numbers. \"The 2 pm with Petra about the Acme renewal\", never \"a \
 meeting this afternoon\".\n\
 - True: every fact comes from the digest or from what you read. Never invent one, never guess \

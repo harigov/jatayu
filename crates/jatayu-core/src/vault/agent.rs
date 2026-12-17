@@ -195,6 +195,19 @@ impl Vault {
         Ok((settings, model))
     }
 
+    /// The settings and the model a spoken assistant turn runs on: the
+    /// assistant's Voice mode card when set, else its Medium model. Same
+    /// switch and validation as [`Vault::agent_credentials`].
+    pub fn spoken_agent_credentials(&self) -> Result<(AgentSettings, ModelAccess)> {
+        let settings = self.agent_settings()?;
+        if !settings.enabled {
+            return Err(Error::Invalid("the assistant is switched off".into()));
+        }
+        settings.validate()?;
+        let model = self.voice_mode_access()?;
+        Ok((settings, model))
+    }
+
     /// The small model, for a quick ask.
     ///
     /// A separate door because it opens on a different condition: the quick

@@ -4417,7 +4417,7 @@ let modelSettings: ModelSettings = {
     model: 'gpt-5.1-mini',
     temperature: null,
     maxTokens: null,
-    reasoningEffort: null,
+    reasoningEffort: 'low',
   },
   small: {
     provider: 'openAi',
@@ -4427,10 +4427,12 @@ let modelSettings: ModelSettings = {
     maxTokens: 1024,
     reasoningEffort: null,
   },
+  voiceMode: null,
   decision: null,
   speech: null,
   voice: null,
   image: null,
+  reasoningDefaults: true,
 }
 const modelKeys = new Set<string>(['https://api.openai.com/v1'])
 
@@ -4458,7 +4460,7 @@ function mockModelEndpoints(): string[] {
   const decision = modelSettings.decision ? mockDecisionEndpoint(modelSettings.decision) : null
   return [
     ...new Set([
-      ...[modelSettings.large, modelSettings.medium, modelSettings.small]
+      ...[modelSettings.large, modelSettings.medium, modelSettings.small, modelSettings.voiceMode]
         .filter((t): t is LLMConfig => t != null)
         .map((t) => mockEndpoint(t.baseUrl)),
       ...(decision ? [decision] : []),
@@ -8514,6 +8516,7 @@ export const mockInvoke = async <T>(
       const before = modelSettingsView().acknowledgement
       const beforeEndpoints = mockModelEndpoints()
       modelSettings = structuredClone(args.settings as ModelSettings)
+      modelSettings.voiceMode ??= null
       modelSettings.decision ??= null
       modelSettings.speech ??= null
       modelSettings.voice ??= null

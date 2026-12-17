@@ -5289,7 +5289,7 @@ fn their_priorities_are_read_from_the_vault_in_their_order_without_what_is_set_a
 }
 
 #[test]
-fn a_spoken_turn_sends_no_reasoning_effort_whatever_the_tier_says() {
+fn a_spoken_turn_keeps_the_reasoning_effort_its_model_sets() {
     use jatayu_core::llm::{LLMModelConfig, ReasoningEffort};
     let tier = LLMModelConfig {
         model: "m".into(),
@@ -5297,17 +5297,26 @@ fn a_spoken_turn_sends_no_reasoning_effort_whatever_the_tier_says() {
         max_tokens: Some(900),
         reasoning_effort: Some(ReasoningEffort::High),
     };
-    let spoken = model_for_turn(&tier, true, None);
-    assert_eq!(spoken.reasoning_effort, None);
+    let spoken = model_for_turn(&tier, true, None, false);
+    assert_eq!(spoken.reasoning_effort, Some(ReasoningEffort::High));
     assert_eq!(
         (spoken.model.as_str(), spoken.temperature, spoken.max_tokens),
         ("m", Some(0.2), Some(900)),
         "nothing else about the model changes"
     );
     // Typed turns keep what the tier says, as does a tier that says nothing.
-    assert_eq!(model_for_turn(&tier, false, None).reasoning_effort, Some(ReasoningEffort::High));
-    let unset = LLMModelConfig { reasoning_effort: None, ..tier };
-    assert_eq!(model_for_turn(&unset, true, None).reasoning_effort, None);
+    assert_eq!(
+        model_for_turn(&tier, false, None, false).reasoning_effort,
+        Some(ReasoningEffort::High)
+    );
+    let unset = LLMModelConfig { reasoning_effort: None, ..tier.clone() };
+    assert_eq!(model_for_turn(&unset, true, None, false).reasoning_effort, None);
+    // A per-turn effort still overrides the model card for either kind of turn.
+    let low = Some(ReasoningEffort::Low);
+    assert_eq!(model_for_turn(&tier, true, low, false).reasoning_effort, low);
+    assert_eq!(model_for_turn(&tier, false, low, false).reasoning_effort, low);
+    // Once both are refused, the turn asks for no reasoning at all.
+    assert_eq!(model_for_turn(&tier, true, None, true).reasoning_effort, None);
 }
 
 // ---- background jobs: what a turn is told about them -------------------------
