@@ -12029,7 +12029,7 @@
                 "type": "null"
               }
             ],
-            "description": "How hard the model thinks on a run, over the tier's own setting --\nsee [`crate::llm::ReasoningEffort`]. `None` is the tier's. Every dream\nthinks at [`DREAM_EFFORT`]; nothing else sets this yet."
+            "description": "How hard the model thinks on a run, over the tier's own setting --\nsee [`crate::llm::ReasoningEffort`]. `None` is the tier's. Every dream\nthinks at [`DREAM_EFFORT`], and every brief at [`BRIEF_EFFORT`]."
           },
           "enabled": {
             "type": "boolean"
@@ -13876,7 +13876,7 @@
             "type": "null"
           }
         ],
-        "description": "How hard the model thinks on a run, over the tier's own setting --\nsee [`crate::llm::ReasoningEffort`]. `None` is the tier's. Every dream\nthinks at [`DREAM_EFFORT`]; nothing else sets this yet."
+        "description": "How hard the model thinks on a run, over the tier's own setting --\nsee [`crate::llm::ReasoningEffort`]. `None` is the tier's. Every dream\nthinks at [`DREAM_EFFORT`], and every brief at [`BRIEF_EFFORT`]."
       },
       "enabled": {
         "type": "boolean"
@@ -18891,6 +18891,11 @@
           {
             "const": "compose",
             "description": "Written, not rewritten: the `original` is what the person asked for\nout loud (\"write that I'm not feeling well and will reach out\ntomorrow\"), [`WritingAssist::instruction`] says what kind of message\n(an email, a chat message, a text) and to whom, and the `result` is the\nmessage, in their voice, typed where they were typing. Nothing was\nselected, so the `original` is held to [`MAX_REQUEST_CHARS`] rather than\na selection's [`MAX_TEXT_CHARS`].",
+            "type": "string"
+          },
+          {
+            "const": "agent",
+            "description": "Agentic writing: the `original` is an instruction to the assistant,\nwhich may use its tools to look things up, reason and draw a diagram\nbefore answering. The `result` is the finished output.",
             "type": "string"
           }
         ]

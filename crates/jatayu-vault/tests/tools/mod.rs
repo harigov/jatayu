@@ -27,6 +27,7 @@ mod proactive;
 mod purpose;
 mod routines;
 mod screentime;
+mod search;
 mod tasks;
 mod time;
 mod time_sensitive;

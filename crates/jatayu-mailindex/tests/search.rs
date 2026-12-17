@@ -98,6 +98,90 @@ fn keys(page: &jatayu_core::SearchPage) -> Vec<String> {
 }
 
 #[test]
+fn partial_words_match_as_prefixes_in_body_subject_sender_and_labels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mi = open(tmp.path());
+    let mut matching = Doc::new("m1", date_ts(2024, 1, 3));
+    matching.subject = "DeepSeek release notes";
+    matching.from = "DeepSeek Team <noreply@deepseek.com>";
+    matching.body = "the model is fast";
+    matching.labels = vec!["Project DeepSeek"];
+    let mut unrelated = Doc::new("m2", date_ts(2024, 1, 2));
+    unrelated.subject = "Quarterly report";
+    unrelated.from = "Alice <alice@example.com>";
+    unrelated.body = "nothing about that here";
+    index_and_commit(&mi, vec![matching.build(), unrelated.build()]);
+
+    for query in ["deep", "subject:deep", "from:deep", "from:noreply@deep"] {
+        let hits = mi.search(&MailQuery::parse(query), 10, None).unwrap();
+        assert_eq!(keys(&hits), ["m1"], "query {query:?}");
+    }
+    // A whitespace-separated word inside a label is found by free text too.
+    let label = mi.search(&MailQuery::parse("rel"), 10, None).unwrap();
+    assert_eq!(keys(&label), ["m1"]);
+    let label_partial = mi.search(&MailQuery::parse("rele"), 10, None).unwrap();
+    assert_eq!(keys(&label_partial), ["m1"]);
+
+    // Quoted phrases remain exact: a truncated phrase is not a match.
+    let truncated = mi.search(&MailQuery::parse(r#"subject:"deepseek rel""#), 10, None).unwrap();
+    assert!(truncated.hits.is_empty(), "{truncated:?}");
+    let phrase = mi.search(&MailQuery::parse(r#"subject:"deepseek release""#), 10, None).unwrap();
+    assert_eq!(keys(&phrase), ["m1"]);
+}
+
+#[test]
+fn full_addresses_do_not_cross_recipient_boundaries_or_match_extensions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mi = open(tmp.path());
+    let mut d1 = Doc::new("m1", date_ts(2024, 1, 2));
+    d1.from = "other@other.com";
+    d1.to = "alice@other.com, bob@example.com";
+    let mut d2 = Doc::new("m2", date_ts(2024, 1, 1));
+    d2.from = "alice@example.com.evil";
+    index_and_commit(&mi, vec![d1.build(), d2.build()]);
+
+    let cross = mi.search(&MailQuery::parse("to:alice@example.com"), 10, None).unwrap();
+    assert!(cross.hits.is_empty(), "{cross:?}");
+    let extension = mi.search(&MailQuery::parse("from:alice@example.com"), 10, None).unwrap();
+    assert!(extension.hits.is_empty(), "{extension:?}");
+}
+
+#[test]
+fn an_inclusive_date_range_includes_the_boundary_days() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mi = open(tmp.path());
+    index_and_commit(
+        &mi,
+        vec![
+            Doc::new("jan", date_ts(2024, 1, 1)).build(),
+            Doc::new("feb", date_ts(2024, 2, 1)).build(),
+            Doc::new("mar", date_ts(2024, 3, 1)).build(),
+        ],
+    );
+
+    let query = MailQuery {
+        any_of: vec![jatayu_core::QueryGroup {
+            clauses: vec![
+                jatayu_core::Clause {
+                    op: jatayu_core::QueryOp::OnOrAfter(date_ts(2024, 1, 1)),
+                    negate: false,
+                },
+                jatayu_core::Clause {
+                    op: jatayu_core::QueryOp::OnOrBefore(
+                        Timestamp::from_microsecond(date_ts(2024, 2, 1).as_microsecond() - 1)
+                            .unwrap(),
+                    ),
+                    negate: false,
+                },
+            ],
+        }],
+        accounts: Vec::new(),
+    };
+    let hits = mi.search(&query, 10, None).unwrap();
+    assert_eq!(keys(&hits), ["jan"]);
+}
+
+#[test]
 fn from_operator_matches_a_name_word_and_the_bare_address() {
     let tmp = tempfile::tempdir().unwrap();
     let mi = open(tmp.path());

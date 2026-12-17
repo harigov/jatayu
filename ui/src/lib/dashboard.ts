@@ -181,8 +181,8 @@ export const NEEDS = [
    * The daily briefs: the routines behind them and what they last wrote.
    * Not one of the reads `refresh`'s `Promise.all` fetches, for the reason
    * `proposals` is not: the briefs store loads and reloads itself, since the
-   * Brief page and Settings → Briefs draw from it too. Declaring the need is
-   * what makes "Today's brief" ask it to.
+   * Brief panel and Settings → Briefs draw from it too. Declaring the need is
+   * what makes the Brief panel ask it to.
    */
   'brief',
   /**
@@ -257,10 +257,10 @@ export const WIDGETS = {
   //
   // The brief first: it is the one card that is already a reading of the
   // others -- the day, who is on it, what is due, what is waiting -- and the
-  // way into the Brief page, where the whole of it is.
+  // full brief opens as an expandable panel inside it.
   brief: {
-    label: "Today's brief",
-    note: 'The newest brief the assistant wrote: the day in a sentence, its counts and timeline, and a way to read or hear the rest.',
+    label: 'Brief',
+    note: 'The newest brief the assistant wrote: the day in a sentence, its counts and timeline, and the full brief in an expandable panel.',
     group: 'Today',
     app: 'assistant',
     icon: 'newspaper',
@@ -923,7 +923,7 @@ export function addWidget(
  *
  * The nine after "What's going on" arrived together, Karma first, as the
  * cards that make the Overview a home page -- and in the order listed, which is the order
- * they land in at the top of the page: see `introduce`. "Today's brief"
+ * they land in at the top of the page: see `introduce`. The Brief card
  * came after them, with the briefs themselves, so it lands alone on top of
  * a page that has already seen the rest. "Priorities" came with the assistant's day, and "One thing to try" with feedback.
  */

@@ -711,13 +711,15 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
     case 'rewrite_selection': {
       const how = arg(args, 'how')
       const [doing, did, todo]: [string, string, string] =
-        how === 'simplify'
-          ? ['Simplifying', 'Simplified', 'Simplify']
-          : how === 'concise'
-            ? ['Shortening', 'Shortened', 'Shorten']
-            : how === 'grammar'
-              ? ['Correcting', 'Corrected', 'Correct']
-              : ['Rewriting', 'Rewrote', 'Rewrite']
+        how === 'ask'
+          ? ['Asking', 'Asked', 'Ask']
+          : how === 'simplify'
+            ? ['Simplifying', 'Simplified', 'Simplify']
+            : how === 'concise'
+              ? ['Shortening', 'Shortened', 'Shorten']
+              : how === 'grammar'
+                ? ['Correcting', 'Corrected', 'Correct']
+                : ['Rewriting', 'Rewrote', 'Rewrite']
       return {
         text: running ? doing : done ? did : todo,
         detail: 'the selected text',

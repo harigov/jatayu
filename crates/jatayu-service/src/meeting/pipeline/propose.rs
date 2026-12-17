@@ -41,7 +41,13 @@ under person is the one who will do it. Mine: the owner is them -- their \
 name, an email address of theirs, or \"You\" or \"Me\" -- or it is theirs \
 together with others (\"Sam and Petra\"). Not mine: it names somebody else, \
 even somebody who shares their first name, a team or group that does not name \
-them, or nobody (\"Unassigned\").";
+them, or nobody (\"Unassigned\"). \
+Before answering, think privately and carefully through the evidence: (1) \
+who the step says will do it, and whether that is a name, address, \"You\" or \
+\"Me\", a shared name, a group, or nobody; (2) whether that owner is this \
+person alone, this person with others, somebody else, or not assigned; and \
+(3) what in the step could make the obvious reading wrong. Use that chain of \
+reasoning only to choose. Do not put your reasoning in the answer.";
 
 /// Propose the owner's next steps from `body`. `on` dates a step that names
 /// a month and a day without a year. `others` are the other people invited,
@@ -370,5 +376,7 @@ mod tests {
     fn the_decision_models_instructions_guard_a_shared_first_name() {
         assert!(INSTRUCTIONS.contains("even somebody who shares their first name"));
         assert!(INSTRUCTIONS.contains("\"You\" or \"Me\""));
+        assert!(INSTRUCTIONS.contains("think privately and carefully"));
+        assert!(INSTRUCTIONS.contains("Do not put your reasoning in the answer"));
     }
 }

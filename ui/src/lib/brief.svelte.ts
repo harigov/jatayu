@@ -3,8 +3,8 @@
 // The daily podcast is the fourth kind: a brief whose product is a script
 // and its audio, played in the player rather than read aloud by Listen.
 //
-// Drawn in three places from this one store: the Overview's Brief page, the
-// brief card on its Home page, and Settings → Briefs. A `routine` or
+// Drawn in two places from this one store: the Brief panel on the Overview
+// and Settings → Briefs. A `routine` or
 // `routineRun` change reloads it (the `assistant` target in
 // `live.svelte.ts`), so a brief the scheduler finishes at seven appears
 // without anybody pressing anything. See `docs/plans/briefs.md`.
@@ -63,8 +63,8 @@ class BriefState {
 
   /**
    * The newest brief of the day: a morning, evening or weekly one. Not the
-   * daily podcast, which is made in the small hours and is not what Home's
-   * card or the Brief page opens on -- it has its own pill.
+   * daily podcast, which is made in the small hours and is not what the
+   * Overview's Brief panel opens on -- it has its own pill.
    */
   get latest(): RoutineRun | null {
     return this.briefs.find((r) => !!r.brief && r.brief.kind !== 'podcast') ?? null

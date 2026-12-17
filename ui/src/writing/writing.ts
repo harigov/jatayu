@@ -33,6 +33,7 @@ export const CHOICES: readonly Choice[] = [
   { action: 'improve', label: 'Improve this', key: '1', doing: 'Improving' },
   { action: 'grammar', label: 'Correct grammar', key: '2', doing: 'Correcting' },
   { action: 'concise', label: 'Make it concise', key: '3', doing: 'Shortening' },
+  { action: 'agent', label: 'Ask Jatayu', key: '4', doing: 'Thinking' },
 ]
 
 /** The choice a key picks, if it picks one. */

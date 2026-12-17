@@ -373,7 +373,7 @@ async fn a_custom_rewrite_puts_their_words_to_the_model_and_keeps_the_record() {
     assert_eq!(text, "Milk and eggs,\nand some bread.\n");
 
     let (system, user) = model.first();
-    assert!(system.contains("careful editor"), "{system}");
+    assert!(system.contains("finest editors"), "{system}");
     assert!(user.contains("Their words: make it friendlier"), "{user}");
     assert!(user.contains("Keep it exactly as it is"), "{user}");
     assert!(user.ends_with("The text to rewrite:\nMilk, eggs\nand bread."), "{user}");

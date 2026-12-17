@@ -1758,9 +1758,12 @@ pub(super) fn unattended_context(reach: &Reach) -> String {
 /// only read ([`Turn::read_only`]) that is not a job's, which has its own
 /// context.
 pub(super) const BRIEF_RUN: &str = "This is one of the briefs the app writes for them on a schedule. \
-     Nobody is watching and nobody can answer a question, so do not ask one. Your final \
-     message is the brief, in the shape its instructions give: the app takes it apart and \
-     sends each half where it belongs, so write nothing before or after it.";
+     Follow the brief's own instructions for its purpose and shape: a written brief or a podcast \
+     script, not a chat reply; where the general reply guidance asks for a few sentences or no \
+     headings, the brief's own instructions and shape win. Nobody is watching and nobody can \
+     answer a question, so do not ask one. Your final message is the brief, in the shape its \
+     instructions give: the app takes it apart and sends each piece where it belongs, so write \
+     nothing before or after it.";
 
 /// What a dream's run is told in place of [`unattended_context`], whose "write
 /// it as a note" pushed a dream towards a note its own instructions limit to

@@ -826,6 +826,33 @@
     {
       "args": [
         {
+          "name": "text",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "app",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "context",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "ask_assistant",
+      "orScope": "keyboard",
+      "returns": "WritingAssist",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "RecordingId"
@@ -3404,6 +3431,11 @@
           "type": "string | null"
         },
         {
+          "name": "context",
+          "required": false,
+          "type": "string | null"
+        },
+        {
           "name": "clean",
           "required": false,
           "type": "boolean"
@@ -3412,7 +3444,7 @@
       "changes": null,
       "effect": "write",
       "name": "dictate",
-      "orScope": null,
+      "orScope": "keyboard",
       "returns": "WritingAssist",
       "scope": "quick",
       "sensitive": false,
@@ -3747,6 +3779,11 @@
           "name": "spoken",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "recipients",
+          "required": false,
+          "type": "MailAddress[]"
         }
       ],
       "changes": null,
@@ -9358,12 +9395,17 @@
           "name": "app",
           "required": false,
           "type": "string | null"
+        },
+        {
+          "name": "context",
+          "required": false,
+          "type": "string | null"
         }
       ],
       "changes": null,
       "effect": "write",
       "name": "rewrite_selection",
-      "orScope": null,
+      "orScope": "keyboard",
       "returns": "WritingAssist",
       "scope": "quick",
       "sensitive": false,

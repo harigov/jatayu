@@ -1838,7 +1838,7 @@ async fn store_bodies<S: MailSession>(
                     fresh.snippet = message.snippet.clone();
                     fresh.has_attachments = message.has_attachments;
                     fresh.invite = message.invite.clone();
-                    let doc = mail_doc(account_id, mailbox_id, &fresh, &body.model_text());
+                    let doc = mail_doc_from_body(account_id, mailbox_id, &fresh, body);
                     (IngestMessage { message: fresh, mailbox: mailbox_id, uid: *uid }, doc)
                 })
                 .collect();
@@ -2157,6 +2157,25 @@ pub(crate) fn mail_doc(
     message: &Message,
     body_text: &str,
 ) -> MailDoc {
+    // `MailDoc::body_text` is what the index tokenises, not what a reader
+    // shows, so it also carries metadata that has no field of its own:
+    // recipients a message was blind-copied to, reply-to addresses and the
+    // stored snippet. Subject, senders, recipients and labels have dedicated
+    // fields in the schema.
+    let mut text = String::from(body_text);
+    for extra in [
+        message.bcc.iter().map(display_address).collect::<Vec<_>>().join(", "),
+        message.reply_to.iter().map(display_address).collect::<Vec<_>>().join(", "),
+        message.snippet.clone(),
+    ] {
+        if extra.trim().is_empty() {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(&extra);
+    }
     MailDoc {
         message_key: message.id.to_string(),
         thread_key: message.thread_id.to_string(),
@@ -2166,13 +2185,35 @@ pub(crate) fn mail_doc(
         to: message.to.iter().map(display_address).collect::<Vec<_>>().join(", "),
         cc: message.cc.iter().map(display_address).collect::<Vec<_>>().join(", "),
         subject: message.subject.clone(),
-        body_text: body_text.to_string(),
+        body_text: text,
         labels: message.labels.clone(),
         date: message.date,
         has_attachment: message.has_attachments,
         unread: message.flags.unread(),
         starred: message.flags.flagged,
     }
+}
+
+/// [`mail_doc`] for a message whose sealed [`Body`] is in hand, so the names
+/// of its attachments are searchable as well as its body and the metadata on
+/// the message itself.
+pub(crate) fn mail_doc_from_body(
+    account_id: AccountId,
+    mailbox_id: MailboxId,
+    message: &Message,
+    body: &Body,
+) -> MailDoc {
+    let mut doc = mail_doc(account_id, mailbox_id, message, &body.model_text());
+    for part in &body.parts {
+        let Some(name) = part.filename.as_deref().map(str::trim).filter(|n| !n.is_empty()) else {
+            continue;
+        };
+        if !doc.body_text.is_empty() {
+            doc.body_text.push('\n');
+        }
+        doc.body_text.push_str(name);
+    }
+    doc
 }
 
 #[cfg(test)]

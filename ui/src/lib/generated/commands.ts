@@ -547,6 +547,10 @@ export interface Commands {
   applyMetadata: { args: { id: ItemId; result: SearchResult; overwrite: boolean }; result: Item }
   applyMoneyRules: { args: { ruleId?: MoneyRuleId | null }; result: number }
   archive: { args: { threads: ThreadId[] }; result: Op[] }
+  askAssistant: {
+    args: { text: string; app?: string | null; context?: string | null }
+    result: WritingAssist
+  }
   askRecording: { args: { id: RecordingId; question: string }; result: RecordingAnswer }
   assistantDay: { args: Record<string, never>; result: AssistantDay }
   attachOauthSignIn: {
@@ -732,7 +736,10 @@ export interface Commands {
   deleteVoiceprint: { args: { id: VoiceprintId }; result: void }
   deleteWorkout: { args: { id: WorkoutId }; result: void }
   deliverOauthCode: { args: { state: string; code: string }; result: DeliveredCode }
-  dictate: { args: { text: string; app?: string | null; clean?: boolean }; result: WritingAssist }
+  dictate: {
+    args: { text: string; app?: string | null; context?: string | null; clean?: boolean }
+    result: WritingAssist
+  }
   discardDraft: { args: { id: DraftId }; result: void }
   discardRecording: { args: { id: RecordingId }; result: void }
   discoverFeeds: { args: { url: string }; result: FoundFeed[] }
@@ -759,6 +766,7 @@ export interface Commands {
       currentText?: string | null
       identity?: string | null
       spoken?: boolean
+      recipients?: MailAddress[]
     }
     result: WrittenText
   }
@@ -1217,7 +1225,7 @@ export interface Commands {
   }
   rewriteMeetingNote: { args: { noteId: NoteId; templateId: TemplateId }; result: string }
   rewriteSelection: {
-    args: { text: string; action: WritingAction; app?: string | null }
+    args: { text: string; action: WritingAction; app?: string | null; context?: string | null }
     result: WritingAssist
   }
   ringingCalls: { args: Record<string, never>; result: Ring[] }
@@ -1544,6 +1552,7 @@ export const COMMAND_NAMES = {
   applyMetadata: 'apply_metadata',
   applyMoneyRules: 'apply_money_rules',
   archive: 'archive',
+  askAssistant: 'ask_assistant',
   askRecording: 'ask_recording',
   assistantDay: 'assistant_day',
   attachOauthSignIn: 'attach_oauth_sign_in',
@@ -2243,6 +2252,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'apply_metadata',
   'apply_money_rules',
   'archive',
+  'ask_assistant',
   'ask_recording',
   'assistant_day',
   'attach_oauth_sign_in',
@@ -2932,6 +2942,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'apply_metadata',
   'apply_money_rules',
   'archive',
+  'ask_assistant',
   'attach_oauth_sign_in',
   'await_connection_sign_in',
   'begin_connection_sign_in',

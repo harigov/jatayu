@@ -1,28 +1,28 @@
 <script lang="ts">
-  // The brief page: the morning, evening or weekly brief, read as a page --
-  // and the daily podcast, played from it.
+  // The Brief panel: the morning, evening or weekly brief, read inside its
+  // expandable Overview card -- and the daily podcast, played from it.
   //
   // A brief is a short document -- the shape of the day in one sentence,
-  // then a few sections of the model's prose -- and the page is laid out
+  // then a few sections of the model's prose -- and the panel is laid out
   // like one: a reading column for the words, and the pictures, which are
   // drawn from the digest the brief was written from rather than by the
   // model, a little wider beside them. Bottom line first, so the headline
-  // is the loudest thing on the page and the counts under it the next.
+  // is the loudest thing in the panel and the counts under it the next.
   //
-  // Above it, in the action pane, the things to do with a brief: hear it
-  // (the player in the top bar reads the spoken version), make one now, and
-  // change what it covers and when (Settings → Briefs). Older briefs are a
-  // step back through the run log, which is all a brief's history is, and
-  // the bar under the pane steps through them. See `docs/plans/briefs.md`.
+  // Above it, its controls: switch kind, step through older briefs in the run
+  // log, hear it through the player in the top bar, make one now, and change
+  // what it covers and when (Settings → Briefs). The same controls work on a
+  // phone, inside the expanded panel. See `docs/plans/briefs.md`.
   //
   // The daily podcast is a brief too, and its listen slot is what plays it:
   // the audio goes to the player -- the one in the top bar, which goes on when
-  // somebody leaves the page -- and Up Next is among the pane's actions, with
+  // somebody closes the panel -- and Up Next is among its controls, with
   // the show notes and the script it was recorded from below. Until its
-  // audio is made the page says so.
+  // audio is made the panel says so.
 
   import { onMount } from 'svelte'
   import { agent } from '../lib/agent.svelte'
+  import { askByVoice } from '../lib/action-pane.svelte'
   import { assistant } from '../lib/assistant.svelte'
   import {
     KIND_INFO,
@@ -42,13 +42,7 @@
   import { listening } from '../lib/listen.svelte'
   import { renderMarkdown } from '../lib/markdown'
   import { panels } from '../lib/panels.svelte'
-  import { details, phone } from '../lib/phone.svelte'
-  import { inTopBar } from '../lib/topbar.svelte'
-  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
-  import type { TopBarAction } from '../lib/topbar'
-  import { askByVoice } from '../lib/action-pane.svelte'
-  import type { ActionPaneSpec } from '../lib/action-pane'
-  import { overview } from '../lib/overview.svelte'
+  import { details } from '../lib/phone.svelte'
   import { player } from '../lib/player.svelte'
   import { app } from '../lib/state.svelte'
   import { isoDate } from '../lib/time'
@@ -62,8 +56,6 @@
     type RoutineRunId,
   } from '../lib/types'
   import { upnext } from '../lib/upnext.svelte'
-  import ActionPane from './ActionPane.svelte'
-  import ListBar from './ListBar.svelte'
   import BriefFigure from './BriefFigure.svelte'
   import BriefStats from './BriefStats.svelte'
   import BriefTimeline from './BriefTimeline.svelte'
@@ -72,10 +64,13 @@
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
 
+  const { panel = 'brief' }: { panel?: string } = $props()
+  const prefix = $derived(`brief-${panel.replace(/[^a-zA-Z0-9_-]/g, '-')}`)
+
   onMount(() => {
     // Once, where the store keeps itself current from then on (a routine or
-    // a run changing reloads it): coming back to this page reads nothing
-    // again. See `visit`.
+    // a run changing reloads it): reopening the panel reads nothing again.
+    // See `visit`.
     void briefs.visit()
     // Whether the podcast is already in Up Next is read from it.
     void upnext.load()
@@ -135,6 +130,7 @@
   const anyRoutine = $derived(BRIEF_KINDS.some((k) => briefs.routineOf(k) !== undefined))
   const making = $derived(briefs.isMaking(kind))
   const hearing = $derived(run ? briefs.isListening(run) : false)
+  const askVoice = $derived(askByVoice())
 
   function pickKind(k: BriefKind) {
     chosen = k
@@ -259,138 +255,102 @@
   const greetingLine = $derived(
     digest ? greeting(digest.firstName, digest.madeAt ? new Date(digest.madeAt) : undefined) : '',
   )
-
-  // ── A phone's top bar ────────────────────────────────────────────────
-  //
-  // Which brief and which day are the bar's title and its chevrons; the
-  // other pages and the other kinds of brief are behind the title. What to do
-  // with the brief is the action pane's, below.
-
-  /** The one bar over the brief: Home, and the kinds of brief where there is
-   *  more than one (else Brief itself, open), the date of the one open with
-   *  the way to older and newer, and back to the latest. */
-  const listSpec = $derived<ListBarSpec>({
-    title: 'Brief',
-    detail: KIND_INFO[kind].name,
-    views: [
-      { id: 'home', label: 'Home', on: false, run: () => (overview.page = 'home') },
-      ...(kinds.length > 1
-        ? kinds.map((k) => ({
-            id: k,
-            label: KIND_SHORT[k],
-            busy: briefs.isMaking(k),
-            on: k === kind,
-            run: () => pickKind(k),
-          }))
-        : [{ id: 'brief', label: 'Brief', on: true, run: () => (overview.page = 'brief') }]),
-    ],
-    viewsLabel: 'Which brief',
-    step: brief
-      ? {
-          prev: {
-            label: 'An older brief',
-            disabled: !older,
-            run: () => older && (picked = older.id),
-          },
-          next: {
-            label: 'A newer brief',
-            disabled: !newer,
-            run: () => newer && (picked = newer.id),
-          },
-          today: { label: 'Latest', disabled: !newer, run: () => (picked = null) },
-          label: friendlyDate(brief.day),
-        }
-      : undefined,
-    more: () => [{ label: 'Log a habit…', icon: 'plus', run: () => (overview.wantsLog = true) }],
-  })
-
-  inTopBar(() => {
-    const bar = toTopBar(listSpec)
-    return {
-      ...bar,
-      detail: brief ? `${KIND_SHORT[kind]} · ${friendlyDate(brief.day)}` : KIND_SHORT[kind],
-    }
-  })
-
-  // ── What can be done with it ─────────────────────────────────────────
-  //
-  // A podcast is played, from the pane's listen slot: the player in the top
-  // bar, with its own speed and place. Listen would only say its words in
-  // the voice again.
-
-  const listenAction = $derived.by((): TopBarAction | null => {
-    if (!run) return null
-    if (podcast) {
-      if (!audioRef) return null
-      return {
-        id: 'listen',
-        label: playing ? 'Pause the podcast' : current ? 'Resume the podcast' : 'Play the podcast',
-        icon: playing ? 'pause' : 'play',
-        on: playing || undefined,
-        run: playPodcast,
-      }
-    }
-    return {
-      id: 'listen',
-      label: !listening.available
-        ? 'Listening works on your computer for now'
-        : hearing
-          ? 'Stop reading it aloud'
-          : 'Read this brief aloud',
-      icon: hearing ? 'stop' : 'play',
-      on: hearing || undefined,
-      disabled: !listening.available,
-      run: listen,
-    }
-  })
-
-  const actionSpec = $derived<ActionPaneSpec>({
-    listen: listenAction,
-    main: run
-      ? {
-          id: 'make',
-          label: making
-            ? kind === 'podcast'
-              ? 'Making your podcast…'
-              : 'Writing your brief…'
-            : 'Make one now',
-          icon: 'sparkle',
-          busy: making,
-          disabled: making,
-          run: () => makeNow(),
-        }
-      : null,
-    voice: askByVoice(),
-    actions: [
-      !!audioRef && {
-        id: 'upnext',
-        label: queued ? 'It is in Up Next' : 'Play it after what is queued',
-        icon: 'queue-add',
-        on: queued,
-        disabled: queued,
-        run: queuePodcast,
-      },
-      { id: 'settings', label: 'Brief settings', icon: 'settings', run: openSettings },
-    ],
-    more: newer
-      ? () => [{ label: 'The latest brief', icon: 'refresh', run: () => (picked = null) }]
-      : undefined,
-  })
 </script>
 
 <div class="briefs">
-  <!-- A phone has the title and the steps in its top bar: `inTopBar`, above;
-       its pane floats at the foot of the page, below. -->
-  {#if briefs.enabled && !phone.on}
-    <div class="pane-home">
-      <ActionPane spec={actionSpec} label="Actions for this brief" />
-    </div>
-  {/if}
-  {#if !phone.on}
-    <ListBar spec={listSpec} />
-  {/if}
-
   <div class="scroll body">
+    {#if briefs.enabled && briefs.loaded}
+      <div class="controls">
+        {#if kinds.length > 1}
+          <div class="kinds" role="group" aria-label="Which brief">
+            {#each kinds as k (k)}
+              <button
+                class="kind"
+                class:on={k === kind}
+                aria-pressed={k === kind}
+                onclick={() => pickKind(k)}
+              >
+                {KIND_SHORT[k]}
+                {#if briefs.isMaking(k)}<span class="spinner" aria-hidden="true"></span>{/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        {#if run}
+          <div class="step" role="group" aria-label="Brief history">
+            <button
+              class="btn btn-sm"
+              aria-label="An older brief"
+              disabled={!older}
+              onclick={() => older && (picked = older.id)}
+            >
+              <span class="back"><Icon name="chevron" size={13} /></span>
+            </button>
+            <span class="when">{brief ? friendlyDate(brief.day) : ''}</span>
+            <button
+              class="btn btn-sm"
+              aria-label="A newer brief"
+              disabled={!newer}
+              onclick={() => newer && (picked = newer.id)}
+            >
+              <Icon name="chevron" size={13} />
+            </button>
+            {#if newer}
+              <button class="btn btn-sm" onclick={() => (picked = null)}>Latest</button>
+            {/if}
+          </div>
+        {/if}
+        <div class="tools">
+          {#if run && !podcast}
+            <button
+              class="btn btn-sm"
+              aria-pressed={hearing}
+              disabled={!listening.available}
+              title={listening.available
+                ? hearing
+                  ? 'Stop reading it aloud'
+                  : 'Hear it, as it was written to be heard'
+                : 'Listening works on your computer for now.'}
+              onclick={listen}
+            >
+              <Icon name={hearing ? 'stop' : 'play'} size={13} />
+              {hearing ? 'Stop' : 'Listen'}
+            </button>
+          {:else if podcast && audioRef}
+            <button class="btn btn-sm" onclick={playPodcast}>
+              <Icon name={playing ? 'pause' : 'play'} size={13} />
+              {playing ? 'Pause' : current ? 'Resume' : 'Play'}
+            </button>
+            <button class="btn btn-sm" disabled={queued} onclick={queuePodcast}>
+              <Icon name="queue-add" size={13} />
+              {queued ? 'In Up Next' : 'Play next'}
+            </button>
+          {/if}
+          <button class="btn btn-sm btn-primary" disabled={making} onclick={() => makeNow()}>
+            {#if making}<span class="spinner on-accent" aria-hidden="true"></span>{/if}
+            {making ? 'Making it…' : 'Make one now'}
+          </button>
+          {#if askVoice}
+            <button
+              class="btn btn-sm"
+              disabled={askVoice.disabled}
+              title={askVoice.label}
+              onclick={() => {
+                if (askVoice) askVoice.run?.()
+              }}
+            >
+              <Icon name="mic" size={13} />
+              Ask
+            </button>
+          {/if}
+          <button class="btn btn-sm" onclick={openSettings}>
+            <Icon name="settings" size={13} />
+            Settings
+          </button>
+        </div>
+      </div>
+    {/if}
+
     {#if briefs.error}
       <p class="oops" role="alert">
         <span class="oops-icon"><Icon name="alert" size={14} weight={1.8} /></span>
@@ -424,11 +384,11 @@
       {/if}
 
       {#key run.id}
-        <article class="page" aria-labelledby="brief-headline">
+        <article class="page" aria-labelledby={`${prefix}-headline`}>
           <header class="hero text">
             <p class="kicker">{KIND_INFO[brief.kind].name} · {briefDay(brief.day)}</p>
             {#if greetingLine}<p class="greet">{greetingLine}</p>{/if}
-            <h1 class="headline" id="brief-headline">
+            <h1 class="headline" id={`${prefix}-headline`}>
               <!-- Safe by construction: `renderMarkdown` escapes its input
                    before any pattern runs (see `lib/markdown.ts`). -->
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -447,7 +407,6 @@
 
           {#if podcast}
             {#if !audioRef}
-              <!-- Playing it and lining it up are the pane's. -->
               <div class="text listen" role="group" aria-label="The podcast">
                 {#if recording}
                   <p class="recording" role="status">
@@ -463,9 +422,10 @@
               </div>
             {/if}
           {:else}
-            <div class="wide stats">
+            <details class="fold glance wide">
+              <summary>At a glance</summary>
               <BriefStats {digest} />
-            </div>
+            </details>
           {/if}
 
           {#each brief.parts as part, i (i)}
@@ -473,34 +433,22 @@
             <section
               class="part"
               class:intro={!section && !part.title}
-              aria-labelledby={section || part.title ? `brief-part-${i}` : undefined}
+              aria-labelledby={section || part.title ? `${prefix}-part-${i}` : undefined}
               aria-label={section || part.title ? undefined : 'Introduction'}
             >
               {#if section || part.title}
                 <h2
                   class="part-title text"
-                  id="brief-part-{i}"
+                  id={`${prefix}-part-{i}`}
                   style="--tint: {section ? SECTION_TINT[section] : 'var(--accent)'}"
                 >
                   {#if section}
                     <span class="mark" aria-hidden="true">
-                      <Icon name={SECTION_INFO[section].icon} size={15} weight={1.7} />
+                      <Icon name={SECTION_INFO[section].icon} size={14} weight={1.7} />
                     </span>
                   {/if}
                   <span>{part.title || (section ? sectionTitle(section, brief.kind) : '')}</span>
                 </h2>
-              {/if}
-
-              {#if section && hasFigure(section, digest)}
-                <div class="wide figure">
-                  {#if section === 'schedule'}
-                    <BriefTimeline {digest} />
-                  {:else if section === 'week'}
-                    <BriefWeek {digest} />
-                  {:else}
-                    <BriefFigure {section} {digest} />
-                  {/if}
-                </div>
               {/if}
 
               {#if part.body.trim()}
@@ -509,12 +457,30 @@
                   {@html renderMarkdown(part.body)}
                 </div>
               {/if}
+
+              {#if section && hasFigure(section, digest)}
+                <details class="fold figure-fold wide">
+                  <summary
+                    >At a glance: {part.title ||
+                      (section ? sectionTitle(section, brief.kind) : '')}</summary
+                  >
+                  <div class="figure">
+                    {#if section === 'schedule'}
+                      <BriefTimeline {digest} />
+                    {:else if section === 'week'}
+                      <BriefWeek {digest} />
+                    {:else}
+                      <BriefFigure {section} {digest} />
+                    {/if}
+                  </div>
+                </details>
+              {/if}
             </section>
           {/each}
 
           {#if podcast?.script && podcast.script.lines.length > 0}
-            <section class="part" aria-labelledby="brief-script">
-              <h2 class="part-title text" id="brief-script" style="--tint: var(--app-feed)">
+            <section class="part" aria-labelledby={`${prefix}-script`}>
+              <h2 class="part-title text" id={`${prefix}-script`} style="--tint: var(--app-feed)">
                 <span class="mark" aria-hidden="true">
                   <Icon name="podcast" size={15} weight={1.7} />
                 </span>
@@ -618,34 +584,17 @@
       </EmptyState>
     {/if}
   </div>
-  {#if briefs.enabled && phone.on}
-    <div class="pane-home">
-      <ActionPane spec={actionSpec} label="Actions for this brief" />
-    </div>
-  {/if}
 </div>
 
 <style>
   .briefs {
-    /* The Overview's column below its bar: the body under the bar
-       scrolls, the pane stands outside it. */
-    flex: 1;
     display: flex;
     flex-direction: column;
     min-width: 0;
-    min-height: 0;
-    background: var(--bg);
     --tint: var(--app-overview);
     /* The reading column, and the wider one the pictures take. */
     --text-w: 660px;
     --wide-w: 880px;
-  }
-
-  /* ── The bar ──────────────────────────────────────────────────────── */
-
-  /* Not a box of its own: the pane is the column's. */
-  .pane-home {
-    display: contents;
   }
 
   /* The ring is the global `.spinner`; this only colours it for a button
@@ -655,14 +604,75 @@
     opacity: 1;
   }
 
+  /* ── The panel controls ───────────────────────────────────────────── */
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-6);
+    padding-bottom: var(--sp-4);
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+  }
+  .kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+  }
+  .kind {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: 28px;
+    padding: 0 var(--sp-3);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .kind:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .kind.on {
+    border-color: var(--border);
+    background: var(--bg-sunken);
+    color: var(--fg);
+  }
+  .step,
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .tools {
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .when {
+    min-width: 5.5rem;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+  .back {
+    display: grid;
+    place-items: center;
+    rotate: 180deg;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+  }
+
   /* ── The page ─────────────────────────────────────────────────────── */
 
   .body {
-    flex: 1;
     display: flex;
     flex-direction: column;
     min-height: 0;
-    padding: var(--sp-8) var(--sp-6) var(--fab-clear);
+    padding: 0;
   }
 
   .text {
@@ -725,7 +735,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
-    margin-bottom: var(--sp-6);
+    margin-bottom: var(--sp-8);
+    padding-bottom: var(--sp-6);
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
   }
   .kicker {
     margin: 0;
@@ -746,10 +758,10 @@
     margin: 0;
     color: var(--fg);
     font-family: var(--font-read);
-    font-size: clamp(var(--text-xl), 2.4vw + 10px, 30px);
+    font-size: clamp(var(--text-xl), 2.8vw + 12px, 38px);
     font-weight: 600;
-    letter-spacing: -0.012em;
-    line-height: 1.28;
+    letter-spacing: -0.018em;
+    line-height: 1.22;
     text-wrap: balance;
   }
   /* What the headline marks as the one thing that matters: heavier, with a
@@ -778,8 +790,69 @@
     color: var(--fg-faint);
   }
 
-  .stats {
-    margin-bottom: var(--sp-8);
+  /* A figure, a count or a forecast is kept behind a quiet fold: the brief is
+     read first as prose, and the picture is there when somebody wants it. */
+  .fold {
+    margin: 0 auto var(--sp-6);
+  }
+  .fold > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: fit-content;
+    padding: 5px var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-raised);
+    color: var(--fg-subtle);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    cursor: pointer;
+    list-style: none;
+    transition:
+      color var(--fast) var(--ease),
+      border-color var(--fast) var(--ease);
+  }
+  .fold > summary::-webkit-details-marker {
+    display: none;
+  }
+  .fold > summary::before {
+    content: '+';
+    color: var(--fg-faint);
+    font-size: 1.1em;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .fold[open] > summary::before {
+    content: '−';
+  }
+  .fold > summary:hover {
+    color: var(--fg-muted);
+    border-color: var(--border-strong);
+  }
+  .fold[open] > summary {
+    margin-bottom: var(--sp-4);
+    color: var(--fg-muted);
+  }
+  .glance > summary {
+    display: flex;
+    margin-inline: auto;
+  }
+  .glance > :global(.stats) {
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+  }
+  .figure-fold > .figure {
+    padding: var(--sp-4) var(--sp-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
   }
 
   /* Where the podcast has no audio, what it says instead of the figures a
@@ -818,10 +891,14 @@
     gap: var(--sp-4);
   }
   .part + .part {
-    margin-top: var(--sp-10);
+    margin-top: var(--sp-8);
+    padding-top: var(--sp-8);
+    border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
   }
   .part.intro + .part {
-    margin-top: var(--sp-8);
+    margin-top: var(--sp-6);
+    padding-top: 0;
+    border-top: 0;
   }
 
   /* In the reading column, as the words under it are (`.text`): only the
@@ -833,9 +910,10 @@
     gap: var(--sp-3);
     margin-block: 0;
     color: var(--fg);
+    font-family: var(--font-ui);
     font-size: var(--text-md);
     font-weight: 650;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
     line-height: var(--leading-tight);
   }
   /* The section's mark, in the colour of the app its facts are from, the
@@ -844,11 +922,11 @@
     display: grid;
     flex: none;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 9px;
-    background: color-mix(in oklab, var(--tint) 18%, transparent);
-    color: color-mix(in oklab, var(--tint) 85%, var(--fg));
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--tint) 14%, transparent);
+    color: color-mix(in oklab, var(--tint) 82%, var(--fg));
   }
 
   .figure {
@@ -861,14 +939,15 @@
     color: var(--fg);
     font-family: var(--font-read);
     font-size: var(--text-prose);
-    line-height: 1.6;
+    letter-spacing: 0.002em;
+    line-height: 1.72;
     overflow-wrap: break-word;
   }
   .prose :global(> *) {
     margin: 0;
   }
   .prose :global(> * + *) {
-    margin-top: 0.75em;
+    margin-top: 0.9em;
   }
   .prose :global(strong) {
     font-weight: 650;
@@ -878,7 +957,7 @@
     padding-left: 1.3em;
   }
   .prose :global(li + li) {
-    margin-top: 0.3em;
+    margin-top: 0.4em;
   }
   .prose :global(li::marker) {
     color: var(--fg-faint);
@@ -970,10 +1049,23 @@
      margins of a reading column, and what a finger presses is 40 px tall at
      least. */
   :global([data-phone]) .body {
-    padding: var(--sp-4) var(--sp-4) var(--fab-clear);
+    padding: 0;
   }
-  :global([data-phone]) .stats {
+  :global([data-phone]) .kind,
+  :global([data-phone]) .controls .btn,
+  :global([data-phone]) .fold > summary {
+    min-height: 40px;
+  }
+  :global([data-phone]) .kind {
+    height: auto;
+    padding: 0 var(--sp-4);
+  }
+  :global([data-phone]) .fold {
     margin-bottom: var(--sp-6);
+  }
+  :global([data-phone]) .glance > :global(.stats),
+  :global([data-phone]) .figure-fold > .figure {
+    padding: var(--sp-3);
   }
   :global([data-phone]) .part + .part {
     margin-top: var(--sp-8);

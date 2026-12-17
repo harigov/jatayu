@@ -752,6 +752,7 @@ mod refusal_tests {
             vec![Scope::Heartbeats],
             vec![Scope::HealthIngest],
             vec![Scope::Heartbeats, Scope::HealthIngest],
+            vec![Scope::Keyboard],
         ] {
             let (token, _) = server.registry.issue("Collector", scopes.clone(), false).unwrap();
             let (status, answer) = open_events(&server, Transport::Network, Some(&token)).await;

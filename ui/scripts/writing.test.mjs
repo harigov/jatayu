@@ -46,7 +46,7 @@ assert.ok(long.length <= 90 && long.endsWith('…'), 'a long selection is cut wi
 
 assert.deepEqual(
   CHOICES.map((c) => c.action),
-  ['improve', 'grammar', 'concise'],
+  ['improve', 'grammar', 'concise', 'agent'],
 )
 assert.equal(choiceForKey('2').action, 'grammar')
 assert.equal(choiceForKey('x'), undefined)

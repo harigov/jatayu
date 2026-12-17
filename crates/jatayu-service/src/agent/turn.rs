@@ -890,6 +890,10 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // Nobody is watching a scheduled run or a job, and the two are alike in
     // every way the gate and the tools care about.
     let nobody_watching = unattended.is_some() || job.is_some();
+    // A reply that is the whole view may be asked from a panel with no person
+    // to answer a confirmation -- the writing popup, for one. The gate has to
+    // decline rather than wait on a channel that draws no question.
+    let nobody_to_ask = nobody_watching || (reach.reply_is_the_view && reach.asker.is_none());
 
     // Stoppable from the first moment, and for exactly as long as this
     // function runs -- the guard takes the switch out of the registry on
@@ -1196,7 +1200,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         service: service.clone(),
         conversation,
         from_chat: via.is_some(),
-        unattended: nobody_watching,
+        unattended: nobody_to_ask,
         job: job.is_some(),
         withheld: withheld.clone(),
         project,
@@ -1372,13 +1376,13 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         // The switch is "don't ask me while I am here". A scheduled run and
         // a job have nobody there, so they still stop, whatever it says, and
         // a job's follow-up was not asked for by anybody who is.
-        confirm_web: settings.confirm_web || nobody_watching || follow_up.is_some(),
-        watched: !nobody_watching && follow_up.is_none(),
+        confirm_web: settings.confirm_web || nobody_to_ask || follow_up.is_some(),
+        watched: !nobody_to_ask && follow_up.is_none(),
         spoken_request: said.spoken_request,
         chat_request: said.chat_request,
         earlier_reply,
         woken,
-        unattended: nobody_watching,
+        unattended: nobody_to_ask,
         job: job.is_some(),
         withheld: withheld.clone(),
         research: job

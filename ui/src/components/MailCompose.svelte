@@ -152,6 +152,9 @@
    * nothing later in `draft` this component is meant to follow.
    */
   let working = $state<Draft>(untrack(() => ({ ...draft })))
+  /** Set while an assistant's or another window's version is being put in
+   *  place, so the editor's `onUpdate` does not autosave it straight back. */
+  let applyingExternal = false
 
   /**
    * The quoted parent of a reply or forward -- "On … wrote:" and the
@@ -167,7 +170,7 @@
    * Superhuman fold theirs, and sent exactly as it was quoted.
    */
   const initialBody = untrack(() => splitQuoted(working.bodyHtml))
-  const quotedHtml = initialBody.quoted
+  let quotedHtml = $state(initialBody.quoted)
   let showQuote = $state(false)
 
   const quoteSrcdoc = $derived(quotedHtml ? quoteDocument(quotedHtml, app.dark, app.frame) : '')
@@ -525,6 +528,7 @@
    * `saver` -- so anything that reads the body calls `syncBody()` first.
    */
   function touch() {
+    if (applyingExternal) return
     edited = true
     // What the model is reading is not what is written now, and its answer
     // would be about the old words. Send reads "Send" again; it is pressed
@@ -862,6 +866,38 @@
     if (editor) working.bodyHtml = joinQuoted(withoutEmptySignature(editor.getHTML()), quotedHtml)
   }
 
+  /**
+   * Take a newer copy of this draft from the store -- written by the
+   * assistant or another window while this sheet is open. Never over words
+   * of the person's that have not reached the vault yet: those stay and the
+   * ordinary save path settles them.
+   */
+  let seenDraft = untrack(() => draft)
+  $effect(() => {
+    const fresh = draft
+    if (fresh === seenDraft) return
+    seenDraft = fresh
+    if (fresh.id !== working.id) return
+    if (fresh.updatedAt === working.updatedAt) return
+    if (moving || saver.isPending(working.id)) return
+    const split = splitQuoted(fresh.bodyHtml)
+    applyingExternal = true
+    try {
+      working = { ...fresh }
+      quotedHtml = split.quoted
+      editor?.commands.setContent(split.own)
+    } finally {
+      applyingExternal = false
+    }
+    dropChecks()
+    // A recipient the assistant changed is unfolded so it is not a surprise
+    // hidden behind the reply's first line.
+    if (fresh.recipientsChangedBy) {
+      showFields = true
+      showCcBcc = true
+    }
+  })
+
   // ── writing help ─────────────────────────────────────────────────
   //
   // `draft_with_ai` and `improve_writing` both answer a `WrittenText` meant
@@ -957,6 +993,10 @@
         currentText: ownText() || null,
         identity: working.identity,
         spoken,
+        recipients: [...working.to, ...working.cc, ...working.bcc].map((a) => ({
+          name: a.name,
+          email: a.email,
+        })),
       })
       const ed = editor
       if (ed) aiNote = { previousHtml: replaceOwnPart(ed, result.bodyHtml) }

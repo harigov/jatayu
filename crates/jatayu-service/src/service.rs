@@ -1043,12 +1043,16 @@ impl Service {
         // that merely reads must not answer the same phone.
         if vault.is_writable() {
             crate::chat::reconcile(self, &vault);
-            // Dreams made before every dream thought hard -- on the large
-            // model, at `DREAM_EFFORT` -- brought up to date, once each.
-            if vault.supports_routines()
-                && let Err(e) = vault.upgrade_dream_routines()
-            {
-                tracing::warn!(error = %e, "could not bring the dreams up to date");
+            // Dreams and briefs made before their current defaults -- the
+            // dream at `DREAM_EFFORT`, the brief at `BRIEF_EFFORT` -- are
+            // brought up to date, once each.
+            if vault.supports_routines() {
+                if let Err(e) = vault.upgrade_dream_routines() {
+                    tracing::warn!(error = %e, "could not bring the dreams up to date");
+                }
+                if let Err(e) = vault.upgrade_brief_routines() {
+                    tracing::warn!(error = %e, "could not bring the briefs up to date");
+                }
             }
         }
         // A recording stuck in `Stage::Recording` with nothing left to
@@ -1869,7 +1873,13 @@ impl Service {
             effort: None,
         })
         .await?;
-        self.announce_turn(&turned, args.conversation_id, ctx.origin());
+        // Not `ctx.origin()`: a write the assistant makes on a window's
+        // behalf is not the window's own write. Stamping it with the caller's
+        // origin makes that window drop the change as one it already drew,
+        // leaving an open note, draft or task on screen until something else
+        // reads it again. `"assistant"` is a caller every window treats as
+        // somebody else, so even the one that asked refreshes what is open.
+        self.announce_turn(&turned, args.conversation_id, Some("assistant".to_string()));
         Ok(())
     }
 
@@ -1880,9 +1890,10 @@ impl Service {
     /// a phone) because it is the half of a turn that must not differ between
     /// them: both are the assistant writing into a vault with a window open
     /// in front of somebody, and a window refreshes from what it is told.
-    /// `origin` is the only thing that does -- the caller's own for the rail,
-    /// `"chat"` for a chat -- so a window can tell a write it made from one
-    /// made on its behalf.
+    /// `origin` is the only thing that does -- `"assistant"` for the rail and
+    /// background work, `"voice"`, `"writing"` or `"chat"` for the other ways
+    /// in -- so every window, including the one that asked, treats a write
+    /// the assistant made as somebody else's and updates what it is showing.
     ///
     /// What its tools wrote comes first, then the thread itself. The
     /// assistant reaches the vault directly rather than back through

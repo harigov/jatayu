@@ -670,7 +670,7 @@ class CalendarState {
         this.calendars = calendars
         this.#calendarsKnown = true
         this.events = events
-        this.blocks = blocks
+        this.blocks = this.#mergeBlocks(blocks)
         this.dueTasks = dueTasks
         this.openTasks = openTasks
         this.projects = projects
@@ -717,10 +717,18 @@ class CalendarState {
       // screen belongs to a day that is not. Nothing is needed at the other
       // end: a block starting on the last day is already loaded, and its
       // spill has no column to be drawn in.
-      this.blocks = await api.blocks({ from: addDays(from, -1), to })
+      this.blocks = this.#mergeBlocks(await api.blocks({ from: addDays(from, -1), to }))
     } catch (e) {
       await quietly(e)
     }
+  }
+
+  /** A block being dragged or edited here has not been written yet: keep the
+   *  copy on screen until its save lands, the same way `todo` does for a task
+   *  while an assistant's change arrives. */
+  #mergeBlocks(blocks: TimeBlock[]): TimeBlock[] {
+    const shown = new Map(this.blocks.map((b) => [b.id, b]))
+    return blocks.map((b) => (this.#saves.isPending(b.id) ? (shown.get(b.id) ?? b) : b))
   }
 
   // ── what the grid draws ──────────────────────────────────────────────

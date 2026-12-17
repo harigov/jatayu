@@ -21,7 +21,7 @@
 use std::sync::Arc;
 
 use jatayu_core::id::{AccountId, DraftId, MailMessageId, ThreadId};
-use jatayu_core::mail::{MailWriting, VoiceLearning};
+use jatayu_core::mail::{Address, MailWriting, VoiceLearning};
 use serde::{Deserialize, Serialize};
 
 use crate::command;
@@ -96,6 +96,10 @@ pub struct DraftWithAiArgs {
     /// is told to read it as machine-transcribed speech.
     #[serde(default)]
     pub spoken: bool,
+    /// Who the new message is addressed to, when the compose sheet knows:
+    /// lets the prompt reason about the relationship and tone.
+    #[serde(default)]
+    pub recipients: Vec<Address>,
 }
 
 async fn draft_with_ai(
@@ -111,6 +115,7 @@ async fn draft_with_ai(
         args.current_text,
         args.identity,
         args.spoken,
+        args.recipients,
     )
     .await
 }
@@ -303,6 +308,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("currentText", "string | null", false),
             ("identity", "string | null", false),
             ("spoken", "boolean", false),
+            ("recipients", "MailAddress[]", false),
         ],
         run: draft_with_ai,
     },
