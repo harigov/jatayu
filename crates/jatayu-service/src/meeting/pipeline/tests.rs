@@ -544,6 +544,63 @@ async fn a_call_nobody_joined_leaves_no_note() {
     assert!(seen.notices.lock().unwrap().is_empty(), "no notes-ready notice");
 }
 
+/// A draft the person wrote in is theirs: an empty call with their words
+/// keeps the note, takes the marker out, and does not mark it as the
+/// pipeline's own.
+#[tokio::test]
+async fn an_empty_call_keeps_a_draft_the_person_wrote_in() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let id = seed_recording(&vault, &audio, 0, 0);
+    let mut recording = vault.recording(id).unwrap();
+    recording.stage = Stage::Summarising;
+    vault.save_recording(&recording).unwrap();
+    let seen = Arc::new(Seen::default());
+    super::draft::ensure_draft(&vault, id, seen.as_ref()).await.unwrap();
+    let note_id = vault.recording(id).unwrap().note_id.unwrap();
+    edit_note(&vault, note_id, "Mine", "Ask Petra about the launch");
+
+    let summariser = Arc::new(Recorder {
+        answer: "## Summary\nNothing recorded.\n".into(),
+        asked: Mutex::new(Vec::new()),
+    });
+    run_all(&vault, &audio, id, summariser.clone(), &seen).await.unwrap();
+
+    let recording = vault.recording(id).unwrap();
+    assert_eq!(recording.stage, Stage::Done);
+    assert_eq!(recording.note_id, Some(note_id));
+    let note = vault.note(note_id).unwrap();
+    let body = note.body.to_markdown();
+    assert!(body.contains("Ask Petra about the launch"), "{body}");
+    assert!(!body.contains("Nothing recorded"), "{body}");
+    assert!(!super::draft::has_marker(&body), "{body}");
+    assert_ne!(recording.note_written_at, Some(note.updated_at), "not the pipeline's own");
+    assert!(summariser.asked.lock().unwrap().is_empty());
+}
+
+/// With no assistant configured, an empty call is still not a failure with a
+/// Retry banner: it simply leaves no note.
+#[tokio::test]
+async fn an_empty_call_needs_no_assistant_to_leave_no_note() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let id = seed_recording(&vault, &audio, 0, 0);
+    let source: Arc<dyn AudioSource> = audio.clone();
+    let mut recording = vault.recording(id).unwrap();
+    recording.stage = Stage::Summarising;
+    vault.save_recording(&recording).unwrap();
+    let seen = Arc::new(Seen::default());
+    super::draft::ensure_draft(&vault, id, seen.as_ref()).await.unwrap();
+    let events: Arc<dyn crate::events::EventSink> = seen.clone();
+
+    run_recording(vault.clone(), source, id, None, events).await.unwrap();
+
+    let recording = vault.recording(id).unwrap();
+    assert_eq!(recording.stage, Stage::Done);
+    assert_eq!(recording.note_id, None);
+    assert!(vault.all_notes().unwrap().is_empty(), "the draft is gone too");
+}
+
 #[tokio::test]
 async fn retrying_transcription_skips_chunks_already_marked_done() {
     let (_dir, vault) = test_vault();
@@ -958,6 +1015,14 @@ async fn a_calendars_area_becomes_the_notes_purpose() {
     vault.save_calendar(&calendar).unwrap();
 
     recording.stage = Stage::Summarising;
+    recording.partial.push(TrackSegment {
+        track: Track::Mic,
+        start_ms: 100,
+        end_ms: 1_900,
+        text: "the launch is in May".into(),
+        speaker_hint: None,
+        hint_scope: 0,
+    });
     vault.save_recording(&recording).unwrap();
 
     let source: Arc<dyn AudioSource> = audio.clone();
@@ -1644,6 +1709,7 @@ async fn finish_landing_while_the_early_attempt_is_still_running_still_reaches_d
 
     let audio = Arc::new(FakeAudio::new());
     let id = seed_recording(&vault, &audio, 1, 0);
+    test_hooks::skip_vad(id);
     let mut recording = vault.recording(id).unwrap();
     recording.stage = Stage::Recording;
     vault.save_recording(&recording).unwrap();

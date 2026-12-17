@@ -664,32 +664,52 @@ pub(crate) fn release_note(vault: &Vault, recording: &Recording) -> CommandResul
 /// changes to announce.
 pub(crate) fn finish_empty(vault: &Vault, recording: &Recording) -> CommandResult<Vec<Change>> {
     let mut changes = Vec::new();
+    let mut detach = false;
     if let Some(note_id) = recording.note_id {
         let sharing = crate::meeting::spool::related_recordings(vault, recording)?
             .into_iter()
             .any(|r| r.id != recording.id && r.note_id == Some(note_id));
         if sharing {
-            changes.extend(release_note(vault, recording)?);
+            // The note is the other part's: only this part's share of it
+            // goes. A later part releases its lines and marker; an earlier
+            // part just stops pointing at it.
+            if recording.continues.is_some() {
+                changes.extend(release_note(vault, recording)?);
+            }
+            detach = true;
         } else if let Ok(note) = vault.note(note_id) {
             if untouched(&note, recording.note_written_at) {
                 vault.discard_note(note_id)?;
                 changes.push(change(Kind::Note, Op::Deleted, note_id));
+                detach = true;
             } else {
                 let markdown = note.body.to_markdown();
                 let (body, found) = swap_marker(&markdown, None);
-                if found
-                    && save_edited(vault, &note, |n| n.body = RichDoc::from_markdown(&body))?
-                        .is_some()
-                {
-                    changes.push(change(Kind::Note, Op::Updated, note_id));
+                if found {
+                    let mut next = note.clone();
+                    next.body = RichDoc::from_markdown(&body);
+                    next.updated_at = later_than(note.updated_at);
+                    // Not through `save_edited`: its stamp would make a note
+                    // carrying the person's words look like the pipeline's own.
+                    match vault.save_note(&next, Some(note.updated_at)) {
+                        Ok(()) => changes.push(change(Kind::Note, Op::Updated, note_id)),
+                        Err(e) if is_conflict(&e) => {}
+                        Err(e) => return Err(e.into()),
+                    }
                 }
             }
+        } else {
+            detach = true;
         }
     }
     crate::meeting::spool::mutate_recording(vault, recording.id, |r| {
         r.stage = Stage::Done;
-        if r.note_id.is_none() {
+        if detach || r.note_id.is_none() {
+            r.note_id = None;
             r.note_written_at = None;
+            if r.continues.is_some() {
+                r.continues = None;
+            }
         }
         r.chunks.clear();
         r.partial.clear();
