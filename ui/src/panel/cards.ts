@@ -358,7 +358,7 @@ export function blocksBudget(screenHeight: number, cards: number, chrome: number
  * foot until then.
  */
 export function cardChrome(
-  card: Pick<Panel, 'body' | 'blocks' | 'actions'>,
+  card: Pick<Panel, 'body' | 'blocks' | 'actions'> & Partial<Pick<Panel, 'owner' | 'meter'>>,
   boxOpen: (input: PanelInput) => boolean = () => true,
 ): number {
   /** Between the parts of a card: `--sp-3`. */
@@ -394,6 +394,9 @@ export function cardChrome(
     }
   }
   if ((card.actions?.length ?? 0) > 0 || hasFolded(card.blocks) || tucked) height += GAP + 32
+  // A live card's controls sit under a hairline when there is something
+  // above them: 10 more between the line and the controls.
+  if (card.owner === 'recording' && card.meter === true && body.length > 0) height += 10
   return height
 }
 
@@ -486,7 +489,7 @@ export function toneMark(tone: PanelTone): ToneMark {
 }
 
 /** The marks the page draws itself, for the few things the app's line icons have no drawing of. */
-export type GlyphName = IconName | 'open' | 'join' | 'send'
+export type GlyphName = IconName | 'open' | 'join' | 'send' | 'note-new' | 'note-split'
 
 const ACTION_GLYPHS: Record<string, GlyphName> = {
   reply: 'reply',
@@ -504,6 +507,37 @@ const ACTION_GLYPHS: Record<string, GlyphName> = {
   send: 'send',
   sparkle: 'sparkle',
   later: 'clock',
+  noteNew: 'note-new',
+  noteSplit: 'note-split',
+}
+
+/**
+ * Whether a card is drawn live: a recording under way, with its level. Its
+ * state, clock, level and microphone sit along the top in one strip, and its
+ * foot is only the ways to write and the buttons that end or split it.
+ */
+export function isLive(card: Pick<Panel, 'owner' | 'meter'>): boolean {
+  return card.owner === 'recording' && card.meter
+}
+
+/**
+ * A live card's buttons: its microphone button (`mute`), drawn beside the
+ * level it silences, and the rest along the foot, in the order drawn. Every
+ * other card keeps all its buttons in the foot.
+ */
+export function liveActions(card: Pick<Panel, 'owner' | 'meter' | 'actions'>): {
+  mic: PanelAction | null
+  foot: PanelAction[]
+} {
+  const drawn = drawnOrder(card.actions)
+  if (!isLive(card)) return { mic: null, foot: drawn }
+  const mic = drawn.find((a) => a.id === 'mute') ?? null
+  return { mic, foot: drawn.filter((a) => a !== mic) }
+}
+
+/** Whether a card says its microphone is muted: an activity in the `muted` mode. */
+export function isMuted(card: Pick<Panel, 'blocks'>): boolean {
+  return (card.blocks ?? []).some((b) => b.type === 'activity' && b.mode === 'muted')
 }
 
 /** A button's mark, from the fixed set `PanelAction.icon` names; none for one it does not know. */
@@ -1091,6 +1125,21 @@ export function tuckButtons(input: Pick<PanelInput, 'id' | 'submit' | 'modes'>):
   if (modes.length > 0)
     return modes.map((m) => ({ mode: m.id, label: m.label, glyph: glyph(m.id) }))
   return [{ mode: input.id, label: input.submit, glyph: glyph(input.id) }]
+}
+
+/**
+ * What a tucked box's button does, for its tooltip where it is drawn as a
+ * mark alone: the placeholder of the mode it opens ("Ask about the meeting so
+ * far"), without the trailing ellipsis; the label where there is none.
+ */
+export function tuckHint(
+  input: Pick<PanelInput, 'placeholder' | 'modes'>,
+  mode: string,
+  label: string,
+): string {
+  const placeholder = input.modes?.find((m) => m.id === mode)?.placeholder ?? input.placeholder
+  const hint = (placeholder ?? '').replace(/[\s.\u2026]+$/u, '').trim()
+  return hint === '' ? label : hint
 }
 
 /** Every box on the cards, by `inputKey`. */

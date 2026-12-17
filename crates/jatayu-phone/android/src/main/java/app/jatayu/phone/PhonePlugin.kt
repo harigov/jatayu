@@ -57,6 +57,8 @@ import java.lang.reflect.InvocationTargetException
  * | `speechHear` | recognises 16 kHz mono audio on the phone | `{segments: [{startMs, endMs, text}]}` |
  * | `speechSay` | speaks text into samples | `{pcm, sampleRate}` |
  * | `audioHold` | says what the app does with sound (`microphone`, `speaker`), so [AudioService] keeps it going with the screen off | `{started}` |
+ * | `liveVoice` | shows the conversation's state (`{live: {phase, muted, sinceMs} \| null}`) in [AudioService]'s notification, a Live Update on Android 16 ([LiveVoice]) | `{}` |
+ * | `watchLive` | sends each press on that notification's buttons (`{action: "mute" \| "end"}`) through a channel ([LiveVoiceReceiver]) | `{}` |
  * | `lockStatus` | whether the phone can ask who holds it ([AppLock]) | `{method, reason}` |
  * | `lockAsk` | shows the system's prompt for `reason` | `{outcome, why}` |
  * | `lockWatch` | starts or stops noting time away and blanking the recent-apps picture, per `on` | `{}` |
@@ -627,6 +629,39 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject().put("started", started))
   }
 
+  // ----- A conversation shown live ---------------------------------------------------
+
+  /**
+   * Keeps the conversation's state and has [AudioService] show it, or --
+   * given `null` -- show its plain notification again. If the service is not
+   * running the state is only kept, and used when it next goes into the
+   * foreground; `audioHold` alone decides whether it runs.
+   */
+  @Command
+  fun liveVoice(invoke: Invoke) {
+    val args = args(invoke)
+    val live = if (args.isNull("live")) null else args.optJSONObject("live")
+    LiveVoice.state = live?.let {
+      LiveState(
+        phase = it.optString("phase", ""),
+        muted = it.optBoolean("muted", false),
+        sinceMs = it.optLong("sinceMs", System.currentTimeMillis()),
+      )
+    }
+    AudioService.refresh()
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun watchLive(invoke: Invoke) {
+    try {
+      LiveVoice.channel = invoke.parseArgs(WatchArgs::class.java).handler
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("Presses on the live conversation could not be watched: ${describe(e)}")
+    }
+  }
+
   // ----- Sign-in ----------------------------------------------------------------
 
   @Command
@@ -804,7 +839,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 }
 
-/** `watchOpened`'s arguments: the Rust channel every tap is sent through. */
+/** `watchOpened`'s and `watchLive`'s arguments: the Rust channel every tap or press is sent through. */
 class WatchArgs {
   lateinit var handler: Channel
 }

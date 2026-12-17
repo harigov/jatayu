@@ -1083,9 +1083,14 @@ async fn hear(
         EngineEvent::Failed(message) => {
             let _ = inbox.send(Msg::Trouble(message));
         }
-        EngineEvent::Played(_) => {}
+        EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
     });
-    let options = EngineOptions { microphone: true, speaker: false, echo_cancellation: false };
+    let options = EngineOptions {
+        microphone: true,
+        speaker: false,
+        echo_cancellation: false,
+        recovers: false,
+    };
     let cleanup = crate::microphone::cleanup(&state.session().as_session()).await;
     let mut engine = match AudioEngine::start(options, cleanup, sink).await {
         Ok(engine) => Some(engine),
