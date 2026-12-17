@@ -22,6 +22,11 @@
   // - along the bottom edge, the time left before the card goes by itself,
   //   draining, and stopped while the card is held: the pointer on it, someone
   //   typing in it, or words in its box not yet sent.
+  //
+  // A recording under way (`isLive`) is drawn live: the clock in the strip,
+  // and one row of controls, marks alone, with the level and the microphone
+  // at its left. Folded, it is not a card but a capsule at the right -- the
+  // dot, the clock, the level, Stop and the way back -- as a recorder's is.
   import { onMount } from 'svelte'
   import Logo from '../components/Logo.svelte'
   import Symbol from '../components/Symbol.svelte'
@@ -45,13 +50,15 @@
     actionGlyph,
     closeLabel,
     drawnBlocks,
-    drawnOrder,
     expiryKey,
     expiryView,
     fitBudget,
     hasFolded,
     inputMode,
+    isLive,
+    isMuted,
     kindLook,
+    liveActions,
     silence,
     splitBlocks,
     splitCount,
@@ -59,6 +66,7 @@
     toneColour,
     toneMark,
     tuckButtons,
+    tuckHint,
   } from './cards'
   import type { Decision, Panel, PanelAction, PanelCheck, PanelInput, Proposal } from './panel'
 
@@ -136,7 +144,19 @@
   const count = $derived(card.count ? splitCount(card.count) : null)
   const parts = $derived(splitBlocks(drawnBlocks(card.blocks, open)))
   const foldable = $derived(hasFolded(card.blocks))
-  const actions = $derived(drawnOrder(card.actions))
+  /**
+   * A recording under way: its state, clock, level and microphone in one strip
+   * along the top, and only the ways to write and to end or split it below.
+   */
+  const live = $derived(isLive(card))
+  const buttons = $derived(liveActions(card))
+  const actions = $derived(buttons.foot)
+  const mic = $derived(buttons.mic)
+  const muted = $derived(isMuted(card))
+  /** The button that ends it, on the small one too. */
+  const stop = $derived(actions.find((a) => a.primary) ?? null)
+  /** A live card folded: not a card at all but a capsule, as a recorder's is. */
+  const mini = $derived(live && folded)
   const expiry = $derived(expiryView(card.expires))
   const stick = $derived(sticksToBottom(parts.body))
   /** A message with its question lifted out: about eight lines of it, then it scrolls. */
@@ -235,6 +255,8 @@
 
 <section
   class="card"
+  class:live
+  class:mini
   class:asks={card.owner === 'ask'}
   class:folded
   class:held={(expiry?.held ?? false) || holding}
@@ -244,195 +266,271 @@
   style:--blocks-max="{fitBudget(budget, card, headHeight)}px"
   aria-label="{card.kicker}: {card.title}"
 >
-  <header class="head" data-grip bind:clientHeight={headHeight}>
-    <div class="mast">
-      <span class="brand" title="Drag to move the panel · double-click to put it back">
-        <Logo size={14} />
-        <span>Jatayu</span>
-      </span>
-      <span class="kicker">
-        {#if mark === 'dot'}
-          <span class="dot" aria-hidden="true"></span>
-        {:else if mark === 'check'}
-          <Glyph name="tick" size={12} weight={2.25} />
-        {:else if mark === 'alert'}
-          <Glyph name="alert" size={12} weight={2.25} />
-        {/if}
-        <span class="said">{card.kicker}</span>
-      </span>
-      {#if card.busy}
-        <span class="pc-spinner busy" role="status" aria-label="Working"></span>
+  {#snippet micControl()}
+    <span class="mic" class:muted>
+      <LevelMeter levels={muted ? QUIET : (levels ?? QUIET)} small />
+      {#if mic}
+        <button
+          type="button"
+          class="mic-button"
+          aria-label={mic.label}
+          title={mic.label}
+          disabled={locked}
+          onclick={() => onpress(mic)}
+        >
+          <Glyph name={muted ? 'mic-off' : 'mic'} size={14} weight={2} />
+        </button>
+      {/if}
+    </span>
+  {/snippet}
+
+  {#if mini}
+    <!-- The capsule: the dot, the clock and the level, the microphone and
+         Stop, and the button that brings the card back. Moved by its body. -->
+    <div class="capsule" data-grip title="{card.title} · drag to move">
+      <span class="dot" aria-hidden="true"></span>
+      {#each parts.head as { key, block } (key)}
+        {#if block.type === 'clock'}<ClockBlock {block} compact />{/if}
+      {/each}
+      {@render micControl()}
+      {#if stop}
+        <button
+          type="button"
+          class="capsule-stop"
+          aria-label={stop.label}
+          title={stop.label}
+          disabled={locked}
+          onclick={() => onpress(stop)}
+        >
+          <span class="square" aria-hidden="true"></span>
+        </button>
       {/if}
       <button
         type="button"
         class="fold"
-        aria-expanded={!folded}
-        aria-label={folded ? 'Unfold the card' : 'Fold the card'}
-        title={folded ? 'Unfold' : 'Fold'}
+        aria-expanded="false"
+        aria-label="Show the whole card"
+        title="Show the whole card"
         onclick={onfold}
       >
         <Glyph name="chevron" size={14} weight={2} />
       </button>
-      <button
-        type="button"
-        class="close"
-        aria-label={closeLabel(card)}
-        title={closeLabel(card)}
-        onclick={onclose}
-      >
-        <Glyph name="close" size={13} weight={2} />
-      </button>
     </div>
-    <div class="lead">
-      <span class="symbol" aria-hidden="true"><Symbol name={look.symbol} size={20} /></span>
-      <div class="titles" class:whole>
-        <h2 class="title" bind:this={titleEl}>{card.title}</h2>
-        {#if card.body && !folded}<p class="body" bind:this={bodyEl}>{card.body}</p>{/if}
-        {#if (clamped || whole) && !folded}
-          <button type="button" class="all" aria-expanded={whole} onclick={() => (whole = !whole)}>
-            {whole ? 'Show less' : 'Show all'}
-          </button>
+  {:else}
+    <header class="head" data-grip bind:clientHeight={headHeight}>
+      <div class="mast">
+        <span class="brand" title="Drag to move the panel · double-click to put it back">
+          <Logo size={14} />
+          <span>Jatayu</span>
+        </span>
+        <span class="kicker">
+          {#if mark === 'dot'}
+            <span class="dot" aria-hidden="true"></span>
+          {:else if mark === 'check'}
+            <Glyph name="tick" size={12} weight={2.25} />
+          {:else if mark === 'alert'}
+            <Glyph name="alert" size={12} weight={2.25} />
+          {/if}
+          <span class="said">{card.kicker}</span>
+          {#if live}
+            {#each parts.head as { key, block } (key)}
+              {#if block.type === 'clock'}<ClockBlock {block} compact />{/if}
+            {/each}
+          {/if}
+        </span>
+        {#if card.busy}
+          <span class="pc-spinner busy" role="status" aria-label="Working"></span>
+        {/if}
+        <button
+          type="button"
+          class="fold"
+          aria-expanded={!folded}
+          aria-label={live ? 'Make it small' : folded ? 'Unfold the card' : 'Fold the card'}
+          title={live ? 'Make it small' : folded ? 'Unfold' : 'Fold'}
+          onclick={onfold}
+        >
+          <Glyph name="chevron" size={14} weight={2} />
+        </button>
+        <button
+          type="button"
+          class="close"
+          aria-label={closeLabel(card)}
+          title={closeLabel(card)}
+          onclick={onclose}
+        >
+          <Glyph name="close" size={13} weight={2} />
+        </button>
+      </div>
+      <div class="lead">
+        <span class="symbol" aria-hidden="true"><Symbol name={look.symbol} size={20} /></span>
+        <div class="titles" class:whole>
+          <h2 class="title" bind:this={titleEl}>{card.title}</h2>
+          {#if card.body && !folded}<p class="body" bind:this={bodyEl}>{card.body}</p>{/if}
+          {#if (clamped || whole) && !folded}
+            <button
+              type="button"
+              class="all"
+              aria-expanded={whole}
+              onclick={() => (whole = !whole)}
+            >
+              {whole ? 'Show less' : 'Show all'}
+            </button>
+          {/if}
+        </div>
+        {#if card.meter && !live}
+          <LevelMeter levels={levels ?? QUIET} />
+        {/if}
+        {#if !live}
+          {#each parts.head as { key, block } (key)}
+            {#if block.type === 'clock'}
+              <ClockBlock {block} />
+            {/if}
+          {/each}
+        {/if}
+        {#if count}
+          <p class="count">
+            <span class="num">{count.value}</span>
+            {#if count.unit}<span class="unit">{count.unit}</span>{/if}
+          </p>
         {/if}
       </div>
-      {#if card.meter}
-        <LevelMeter levels={levels ?? QUIET} />
+    </header>
+
+    {#if !folded}
+      {#if parts.top.length > 0}
+        <div class="now">
+          {#each parts.top as { key, block } (key)}
+            {#if block.type === 'activity'}
+              <ActivityBlock {block} />
+            {/if}
+          {/each}
+        </div>
       {/if}
-      {#each parts.head as { key, block } (key)}
-        {#if block.type === 'clock'}
-          <ClockBlock {block} />
-        {/if}
-      {/each}
-      {#if count}
-        <p class="count">
-          <span class="num">{count.value}</span>
-          {#if count.unit}<span class="unit">{count.unit}</span>{/if}
-        </p>
+
+      {#if parts.body.length > 0}
+        <div class="scroll" class:fades class:brief bind:this={scroller} onscroll={scrolled}>
+          {#each parts.body as { key, block } (key)}
+            {#if block.type === 'conversation'}
+              <ConversationBlock {block} compact={live} />
+            {:else if block.type === 'event'}
+              <EventBlock {block} cardTitle={card.title} />
+            {:else if block.type === 'mail'}
+              <MailBlock {block} cardTitle={card.title} />
+            {:else if block.type === 'people'}
+              <PeopleBlock {block} {open} {ontoggle} />
+            {:else if block.type === 'task'}
+              {@const action = block.check}
+              <TaskBlock
+                {block}
+                view={action === undefined ? null : checkOf({ action, done: block.done })}
+                oncheck={() => {
+                  if (action !== undefined) oncheck({ action, done: block.done })
+                }}
+              />
+            {:else if block.type === 'note'}
+              <NoteBlock {block} cardTitle={card.title} />
+            {:else if block.type === 'text'}
+              <TextBlock {block} context={card.owner === 'ask'} />
+            {:else if block.type === 'quote'}
+              <QuoteBlock {block} />
+            {:else if block.type === 'list'}
+              <ListBlock {block} {checkOf} {oncheck} marks={live} />
+            {:else if block.type === 'proposals'}
+              <ProposalsBlock {block} viewOf={proposalOf} {ondecide} />
+            {/if}
+          {/each}
+        </div>
       {/if}
-    </div>
-  </header>
 
-  {#if !folded}
-    {#if parts.top.length > 0}
-      <div class="now">
-        {#each parts.top as { key, block } (key)}
-          {#if block.type === 'activity'}
-            <ActivityBlock {block} />
-          {/if}
-        {/each}
-      </div>
-    {/if}
+      {@const pinned = parts.pinned.filter(
+        ({ block }) => block.type !== 'input' || inputOf(block).open,
+      )}
+      {#if pinned.length > 0}
+        <div class="pinned">
+          {#each pinned as { key, block } (key)}
+            {#if block.type === 'choices'}
+              <ChoicesBlock {block} {locked} {onpress} />
+            {:else if block.type === 'input'}
+              {@const box = inputOf(block)}
+              <InputBlock
+                {block}
+                draft={box.draft}
+                picked={box.picked}
+                locked={box.locked}
+                ondraft={(text: string) => ondraft(block, text)}
+                onmode={(mode: string) => onmode(block, mode)}
+                onsubmit={(text: string) => onsubmit(block, text)}
+              />
+            {/if}
+          {/each}
+        </div>
+      {/if}
 
-    {#if parts.body.length > 0}
-      <div class="scroll" class:fades class:brief bind:this={scroller} onscroll={scrolled}>
-        {#each parts.body as { key, block } (key)}
-          {#if block.type === 'conversation'}
-            <ConversationBlock {block} />
-          {:else if block.type === 'event'}
-            <EventBlock {block} cardTitle={card.title} />
-          {:else if block.type === 'mail'}
-            <MailBlock {block} cardTitle={card.title} />
-          {:else if block.type === 'people'}
-            <PeopleBlock {block} {open} {ontoggle} />
-          {:else if block.type === 'task'}
-            {@const action = block.check}
-            <TaskBlock
-              {block}
-              view={action === undefined ? null : checkOf({ action, done: block.done })}
-              oncheck={() => {
-                if (action !== undefined) oncheck({ action, done: block.done })
-              }}
-            />
-          {:else if block.type === 'note'}
-            <NoteBlock {block} cardTitle={card.title} />
-          {:else if block.type === 'text'}
-            <TextBlock {block} context={card.owner === 'ask'} />
-          {:else if block.type === 'quote'}
-            <QuoteBlock {block} />
-          {:else if block.type === 'list'}
-            <ListBlock {block} {checkOf} {oncheck} />
-          {:else if block.type === 'proposals'}
-            <ProposalsBlock {block} viewOf={proposalOf} {ondecide} />
-          {/if}
-        {/each}
-      </div>
-    {/if}
-
-    {@const pinned = parts.pinned.filter(
-      ({ block }) => block.type !== 'input' || inputOf(block).open,
-    )}
-    {#if pinned.length > 0}
-      <div class="pinned">
-        {#each pinned as { key, block } (key)}
-          {#if block.type === 'choices'}
-            <ChoicesBlock {block} {locked} {onpress} />
-          {:else if block.type === 'input'}
-            {@const box = inputOf(block)}
-            <InputBlock
-              {block}
-              draft={box.draft}
-              picked={box.picked}
-              locked={box.locked}
-              ondraft={(text: string) => ondraft(block, text)}
-              onmode={(mode: string) => onmode(block, mode)}
-              onsubmit={(text: string) => onsubmit(block, text)}
-            />
-          {/if}
-        {/each}
-      </div>
-    {/if}
-
-    {#if foldable || actions.length > 0 || tucked.length > 0}
-      <footer
-        class="foot"
-        class:under={pinned.length > 0}
-        class:quiet={pinned.length > 0 && !actions.some((a) => a.primary)}
-      >
-        {#each tucked as input (input.id)}
-          {@const box = inputOf(input)}
-          {@const current = box.open ? (inputMode(input, box.picked).mode ?? input.id) : null}
-          <span class="tucks" role="group" aria-label="Write on the card">
-            {#each tuckButtons(input) as tuck (tuck.mode)}
-              <!-- Puts the caret in the box: `data-keyboard`, so the press
+      {#if foldable || actions.length > 0 || tucked.length > 0}
+        <footer
+          class="foot"
+          class:under={pinned.length > 0}
+          class:ruled={live && parts.body.length > 0}
+          class:quiet={pinned.length > 0 && !actions.some((a) => a.primary)}
+        >
+          {#if live}{@render micControl()}{/if}
+          {#each tucked as input (input.id)}
+            {@const box = inputOf(input)}
+            {@const current = box.open ? (inputMode(input, box.picked).mode ?? input.id) : null}
+            <span class="tucks" role="group" aria-label="Write on the card">
+              {#each tuckButtons(input) as tuck (tuck.mode)}
+                <!-- Puts the caret in the box: `data-keyboard`, so the press
                    asks for the keyboard (see `wantsKeyboard`), and a press
                    that keeps it in the box when the box is open already. -->
+                <button
+                  type="button"
+                  class="tuck"
+                  class:on={current === tuck.mode}
+                  aria-pressed={current === tuck.mode}
+                  aria-label={live ? tuck.label : undefined}
+                  title={live ? tuckHint(input, tuck.mode, tuck.label) : undefined}
+                  data-keyboard
+                  onmousedown={(e) => e.preventDefault()}
+                  onclick={() => onopen(input, tuck.mode)}
+                >
+                  <Glyph name={tuck.glyph} size={live ? 15 : 14} weight={1.9} />
+                  {#if !live}<span>{tuck.label}</span>{/if}
+                </button>
+              {/each}
+            </span>
+          {/each}
+          {#if foldable}
+            <button type="button" class="more" aria-expanded={open} onclick={ontoggle}>
+              {open ? 'Less' : 'More'}
+              <span class="turn" class:open><Glyph name="chevron" size={12} weight={2.25} /></span>
+            </button>
+          {/if}
+          <span class="actions">
+            {#each actions as action (action.id)}
+              {@const glyph = actionGlyph(action.icon)}
+              {@const bare = live && glyph !== null}
               <button
                 type="button"
-                class="tuck"
-                class:on={current === tuck.mode}
-                aria-pressed={current === tuck.mode}
-                data-keyboard
-                onmousedown={(e) => e.preventDefault()}
-                onclick={() => onopen(input, tuck.mode)}
+                class="act"
+                class:bare
+                class:primary={action.primary}
+                class:danger={action.danger}
+                aria-label={bare ? action.label : undefined}
+                title={bare ? action.label : undefined}
+                disabled={locked}
+                onclick={() => onpress(action)}
               >
-                <Glyph name={tuck.glyph} size={14} weight={1.9} />
-                <span>{tuck.label}</span>
+                {#if bare && glyph === 'stop'}
+                  <span class="square" aria-hidden="true"></span>
+                {:else if glyph}
+                  <Glyph name={glyph} size={bare ? 16 : 15} weight={1.9} />
+                {/if}
+                {#if !bare}<span>{action.label}</span>{/if}
               </button>
             {/each}
           </span>
-        {/each}
-        {#if foldable}
-          <button type="button" class="more" aria-expanded={open} onclick={ontoggle}>
-            {open ? 'Less' : 'More'}
-            <span class="turn" class:open><Glyph name="chevron" size={12} weight={2.25} /></span>
-          </button>
-        {/if}
-        <span class="actions">
-          {#each actions as action (action.id)}
-            {@const glyph = actionGlyph(action.icon)}
-            <button
-              type="button"
-              class="act"
-              class:primary={action.primary}
-              class:danger={action.danger}
-              disabled={locked}
-              onclick={() => onpress(action)}
-            >
-              {#if glyph}<Glyph name={glyph} size={15} weight={1.9} />{/if}
-              <span>{action.label}</span>
-            </button>
-          {/each}
-        </span>
-      </footer>
+        </footer>
+      {/if}
     {/if}
   {/if}
 
@@ -615,6 +713,166 @@
   }
 
   .folded .fold :global(svg) {
+    transform: rotate(90deg);
+  }
+
+  /* ── a recording under way ──────────────────────────────────────────── */
+
+  /* ── a recording under way ──────────────────────────────────────────── */
+
+  /* One scale for the whole card: 14 at the sides, 12 above and below and
+     between its parts, 8 under the strip, 10 inside the control row. */
+  .card.live {
+    padding: 12px 14px;
+  }
+
+  .live .scroll {
+    margin: 0 -14px;
+    padding: 0 14px;
+  }
+
+  /* The app's mark alone: the strip says what is happening, not whose. */
+  .live .brand span,
+  .live .brand::after {
+    display: none;
+  }
+
+  .live .kicker {
+    gap: 6px;
+  }
+
+  /* The clock after the state, set off by a hairline, in the strip's size. */
+  .live .kicker :global(.clock) {
+    padding-left: 6px;
+    border-left: 1px solid var(--border-strong);
+  }
+
+  /* Recording: the dot breathes, as a tally light does. */
+  .live .dot {
+    width: 7px;
+    height: 7px;
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--tone) 18%, transparent);
+    animation: pc-breathe 2s ease-in-out infinite;
+  }
+
+  .live .title {
+    font-size: var(--text-base);
+    font-weight: 650;
+  }
+
+  .live .symbol {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-md);
+  }
+
+  .live .titles {
+    min-height: 28px;
+  }
+
+  /* The level and the button that silences it, as one control: a pill whose
+     bars stop and whose button turns red while the meeting cannot hear. */
+  .mic {
+    flex: none;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px 0 11px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--kind) 10%, transparent);
+    --meter: color-mix(in oklab, var(--kind) 85%, var(--fg));
+  }
+
+  .mic.muted {
+    background: color-mix(in oklab, var(--danger) 12%, transparent);
+    --meter: color-mix(in oklab, var(--danger) 35%, transparent);
+  }
+
+  .mic-button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: color-mix(in oklab, var(--kind) 70%, var(--fg));
+    cursor: pointer;
+    transition:
+      background var(--fast) var(--ease),
+      color var(--fast) var(--ease);
+  }
+
+  .mic-button:hover {
+    background: var(--float);
+    color: var(--fg);
+  }
+
+  .muted .mic-button {
+    background: var(--danger);
+    color: var(--fg-on-danger);
+  }
+
+  .mic-button:disabled,
+  .capsule-stop:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  /* ── made small: a capsule at the right, as a recorder's is ───────────── */
+
+  .card.mini {
+    width: fit-content;
+    margin-left: auto;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    background-image: none;
+  }
+
+  .capsule {
+    height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 10px;
+    font-size: var(--text-xs);
+    line-height: 1;
+  }
+
+  /* Inside the capsule the level needs no ground of its own. */
+  .capsule .mic {
+    height: 28px;
+    padding-left: 9px;
+  }
+
+  .capsule-stop {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--fg-on-accent);
+    cursor: pointer;
+  }
+
+  .capsule-stop:hover {
+    background: var(--accent-hover);
+  }
+
+  .capsule .fold {
+    width: 28px;
+    height: 28px;
+    margin: 0;
+  }
+
+  /* Pointing down: there is more to see. */
+  .capsule .fold :global(svg) {
     transform: rotate(90deg);
   }
 
@@ -957,6 +1215,85 @@
 
   .turn.open {
     transform: rotate(-90deg);
+  }
+
+  /* A live card's foot is its controls, each a mark alone with its name as
+     a tooltip: the level and microphone, the ways to write as one segmented
+     control, and at the right the quiet buttons and Stop. Under a hairline,
+     12 below what is above it and 10 above the controls, when something is. */
+  .live .foot {
+    gap: 8px;
+  }
+
+  /* Under an open box: 10 between it and the controls, as under the line. */
+  .live .foot.under {
+    margin-top: -2px;
+  }
+
+  .live .foot.ruled:not(.under) {
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .live .tucks {
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--fg) 6%, transparent);
+  }
+
+  .live .tuck {
+    width: 36px;
+    height: 28px;
+    justify-content: center;
+    padding: 0;
+    color: var(--fg-muted);
+  }
+
+  .live .tuck:hover {
+    background: color-mix(in oklab, var(--fg) 7%, transparent);
+  }
+
+  .live .tuck.on {
+    background: var(--float);
+    color: var(--fg);
+    box-shadow:
+      0 0 0 1px var(--border),
+      var(--shadow-sm);
+  }
+
+  .live .actions {
+    gap: 4px;
+  }
+
+  /* Stop, alone: a solid square, as every recorder's is. */
+  .square {
+    width: 10px;
+    height: 10px;
+    border-radius: 2.5px;
+    background: currentColor;
+  }
+
+  .act.bare {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .live .act.bare:not(.primary):not(.danger) {
+    background: transparent;
+  }
+
+  .live .act.bare:not(.primary):not(.danger) :global(svg) {
+    color: var(--fg-muted);
+  }
+
+  .live .act.bare:not(.primary):not(.danger):hover {
+    background: color-mix(in oklab, var(--fg) 7%, transparent);
+  }
+
+  .live .act.bare:not(.primary):not(.danger):hover :global(svg) {
+    color: var(--fg);
   }
 
   /* ── the time left ────────────────────────────────────────────────────── */

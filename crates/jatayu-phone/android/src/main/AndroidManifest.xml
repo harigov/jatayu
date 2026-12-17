@@ -37,6 +37,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- A conversation shown live: on Android 16 the ongoing notification of
+         AudioService asks to be promoted to a chip in the status bar (a Live
+         Update), which needs this permission. It is granted at install and
+         shows the state only (Listening, Muted, the time), never a word said. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
     <!-- Signing in through the browser: a short foreground service keeps the
          app's process running while the provider's page is in front, so the
          code sent back to the app's own loopback address is heard
@@ -122,6 +128,12 @@
             android:name="app.jatayu.phone.SignInService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- The Mute and End buttons of the live conversation notification.
+             Only its own pending intents reach it. -->
+        <receiver
+            android:name="app.jatayu.phone.LiveVoiceReceiver"
+            android:exported="false" />
 
         <receiver
             android:name="app.jatayu.phone.BootReceiver"

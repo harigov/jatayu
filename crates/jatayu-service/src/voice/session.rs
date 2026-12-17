@@ -431,6 +431,7 @@ fn spawn_with(parts: VoiceParts, pacing: Pacing) -> VoiceLink {
         control,
         state: VoiceState::Starting,
         muted: false,
+        interrupted: false,
         stopping: false,
         screen: None,
         mode: DetectorMode::Open,
@@ -871,6 +872,9 @@ struct Session {
 
     state: VoiceState,
     muted: bool,
+    /// The microphone is taken ([`VoiceInput::Interrupted`]): nothing is
+    /// listened to, and playback is held.
+    interrupted: bool,
     /// The end has begun, and nothing new may start.
     stopping: bool,
     screen: Option<OnScreen>,
@@ -1113,7 +1117,9 @@ impl Session {
         let waiting_on_turn = self.turn.as_ref().is_some_and(|t| !t.done)
             || self.reading.is_some()
             || !self.to_read.is_empty();
-        if self.speaking {
+        if self.interrupted {
+            VoiceState::Interrupted
+        } else if self.speaking {
             VoiceState::Hearing
         } else if self.understanding > 0 {
             VoiceState::Understanding
@@ -1135,7 +1141,7 @@ impl Session {
     async fn on_input(&mut self, input: VoiceInput) {
         match input {
             VoiceInput::Audio(samples) => {
-                if !self.muted {
+                if !self.muted && !self.interrupted {
                     self.control.feed(samples);
                 }
             }
@@ -1151,6 +1157,29 @@ impl Session {
                         self.utterances.remove(&id);
                     }
                     self.resume_if_paused();
+                }
+            }
+            // 18. Taken, whatever was half heard is forgotten, as when muted,
+            // and what is being said is held where it is rather than played
+            // to nobody: a hold of its own, which no answer to what was heard
+            // lets go of. Back, it plays on from there.
+            VoiceInput::Interrupted(taken) => {
+                if taken == self.interrupted || self.stopping {
+                    return;
+                }
+                self.interrupted = taken;
+                if taken {
+                    self.control.reset();
+                    self.speaking = false;
+                    if let Some(id) = self.talking.take() {
+                        self.utterances.remove(&id);
+                    }
+                    self.paused = false;
+                    self.narrator.pause();
+                    self.send(VoiceOutput::Pause);
+                } else {
+                    self.narrator.resume();
+                    self.send(VoiceOutput::Resume);
                 }
             }
             VoiceInput::Screen(screen) => self.screen = screen.map(|s| *s),
@@ -1213,7 +1242,9 @@ impl Session {
     async fn on_live(&mut self, event: LiveEvent) {
         match event {
             LiveEvent::Started { utterance } => {
-                if self.muted {
+                // Nobody we can hear: muted, or the microphone is taken (18)
+                // and what began before it was is still in the detector.
+                if self.muted || self.interrupted {
                     return;
                 }
                 self.speaking = true;
@@ -1235,7 +1266,7 @@ impl Session {
                 }
             }
             LiveEvent::Ended { utterance, .. } => {
-                if self.muted {
+                if self.muted || self.interrupted {
                     self.utterances.remove(&utterance);
                     return;
                 }
@@ -1813,6 +1844,8 @@ impl Session {
     ///   says itself -- a reply, something read aloud -- goes on playing, and
     ///   so does an update. (While muted nobody can be heard to talk over it,
     ///   but they chose that, and can unmute or press stop.)
+    /// - The microphone is **not taken** (18): the person is on a call, and
+    ///   it waits until they are back.
     /// - No turn is running -- one that has ended counts, and its reply is
     ///   then all in the narrator, so "nothing outstanding" below is also
     ///   "the reply has played".
@@ -1831,6 +1864,7 @@ impl Session {
     ///   for the dictation to be over.
     fn at_a_gap(&self) -> bool {
         !self.stopping
+            && !self.interrupted
             && !self.ending
             && self.dictation.is_none()
             && !self.speaking
@@ -2702,6 +2736,11 @@ impl Session {
         self.narrator.clear();
         self.paused = false;
         self.send(VoiceOutput::Clear);
+        // Clearing lets go of the transport's hold; one for a microphone
+        // that is still taken is put back, for what is said next.
+        if self.interrupted {
+            self.send(VoiceOutput::Pause);
+        }
     }
 
     /// Let held playback go on, unless somebody is talking again by now: their
@@ -4520,6 +4559,26 @@ mod tests {
         assert_eq!(rig.heard_texts(), ["hello"]);
         let heard = rig.states().iter().filter(|s| **s == VoiceState::Hearing).count();
         assert_eq!(heard, 1, "only the unmuted speech was heard");
+    }
+
+    #[tokio::test]
+    async fn a_microphone_taken_by_a_call_holds_the_conversation_until_it_is_back() {
+        let mut rig = Rig::start(Vec::new(), &["hello"]).await;
+        rig.send(VoiceInput::Interrupted(true));
+        rig.until("the hold", |o| matches!(o, VoiceOutput::Pause)).await;
+        rig.until("the state", |o| {
+            matches!(o, VoiceOutput::Event(VoiceEvent::State { state: VoiceState::Interrupted }))
+        })
+        .await;
+        // Whatever the call's line sends is nobody talking to us.
+        rig.talk();
+        rig.send(VoiceInput::Interrupted(false));
+        rig.until("the hold let go", |o| matches!(o, VoiceOutput::Resume)).await;
+        rig.talk();
+        rig.until("the words", |o| matches!(o, VoiceOutput::Event(VoiceEvent::Heard { .. }))).await;
+        assert_eq!(rig.heard_texts(), ["hello"]);
+        let heard = rig.states().iter().filter(|s| **s == VoiceState::Hearing).count();
+        assert_eq!(heard, 1, "only what was said after the call was heard");
     }
 
     #[test]

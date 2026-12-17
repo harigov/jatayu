@@ -222,10 +222,15 @@ async fn try_start(
             EngineEvent::Failed(message) => {
                 let _ = input.send(DictationInput::Failed(message));
             }
-            EngineEvent::Played(_) => {}
+            EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
         })
     };
-    let options = EngineOptions { microphone: true, speaker: false, echo_cancellation: false };
+    let options = EngineOptions {
+        microphone: true,
+        speaker: false,
+        echo_cancellation: false,
+        recovers: false,
+    };
     let engine = match shell::start_engine(options, &session, sink).await {
         Ok(engine) => Arc::new(engine),
         Err(e) => {

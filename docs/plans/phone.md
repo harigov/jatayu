@@ -413,6 +413,83 @@ of at most 20,000 entries. The cursor (tokens or anchors, serialised, and
 on Android what was sent for each record) is committed only after the
 computer took every call; a read that is not committed is read again.
 
+### A conversation shown live (`live`)
+
+While the person talks to the assistant, the phone shows the conversation
+outside the app: on an iPhone a **Live Activity** (the Dynamic Island, and
+the Lock Screen); on Android a **Live Update** -- the ongoing notification
+promoted to a chip in the status bar on Android 16, and the same
+notification, with its timer and buttons, before it. Hari's choices
+(Dec 16 2026): **the state only, never a word** of the conversation (the Lock
+Screen is seen by whoever holds the phone); **the conversation only**, not
+reading aloud or dictation.
+
+| command | args | answers |
+|---|---|---|
+| `liveVoice` | `{live: LiveVoice \| null}` | `{}`; null takes it down |
+| `watchLive` | `{handler: Channel}` | `{}`; every press is then sent as `{action: "mute" \| "end"}` |
+
+`LiveVoice` is `{phase, muted, sinceMs}`:
+
+* `phase`: `starting` | `listening` | `hearing` | `thinking` | `speaking` |
+  `waiting` (on a tap in the app) | `paused` (a call or another app has the
+  microphone). The session's states map onto them in the shell:
+  `understanding` and `thinking` are `thinking`, `asking` is `listening`,
+  `waitingForClick` is `waiting`, `interrupted` is `paused`.
+* `muted`: nothing the person says is heard.
+* `sinceMs`: when the conversation began (Unix ms). Both phones count the
+  time up from it themselves -- `Text(timerInterval:)` on iOS, a chronometer
+  on Android -- so the shell sends only changes, never a tick.
+
+What each phase reads as, on both phones:
+
+| phase | word | iOS mark (SF Symbol) | colour |
+|---|---|---|---|
+| starting | Starting | `ellipsis` | secondary |
+| listening | Listening | `waveform` | accent (Jatayu amber `#E8913A`) |
+| hearing | Hearing you | `waveform` (bold) | accent |
+| thinking | Thinking | `sparkles` | violet `#9B7BFF` |
+| speaking | Speaking | `speaker.wave.2.fill` | teal `#3FC1B0` |
+| waiting | Waiting for you | `hand.tap` | secondary |
+| paused | Paused | `pause.circle.fill` | secondary |
+| *muted* (over any) | Muted | `mic.slash.fill` | red |
+
+Each call replaces the last. The shell coalesces: the native side is told
+the latest state once the previous call has answered, so a flicker between
+listening and hearing never queues up.
+
+**iOS.** `ActivityKit`, iOS 16.2 and later -- the content API
+(`ActivityContent`) is 16.2, and the widget extension's floor with it; the
+app runs on 16.0, and below 16.2 `liveVoice` answers `unsupported`. The attributes and the button intent are
+in `crates/jatayu-phone/ios/Sources/LiveVoice.swift`, compiled into three
+places that must agree on the type names: the plugin (which starts, updates
+and ends the activity), the widget extension `JatayuLive`
+(`gen/apple/JatayuLive`, which draws it), and the app target itself (App
+Intents reads the intents' metadata only from the app's own sources, not
+from `libapp.a`). `LiveVoiceAttributes` holds nothing fixed; its
+`ContentState` is the `LiveVoice` above. The buttons (iOS 17 and later) are
+`LiveActivityIntent`s, run by the system in the app's process; their
+`perform` posts `app.jatayu.liveVoice.press` on `NotificationCenter` with
+`["action": "mute" | "end"]`, and the plugin, once `watchLive` was called,
+sends that through the channel. An activity left over from a run that was
+killed is ended when the plugin first loads. `NSSupportsLiveActivities` is
+in `Info.ios.plist`.
+
+**Android.** `AudioService` already runs a foreground service with an
+ongoing notification while a conversation has the microphone; `liveVoice`
+turns that same notification (same id, same channel) into the live one, and
+`null` turns it back into the plain one, which the service keeps while it
+has sound. The live one: title the phase's word (`Jatayu · Listening`),
+text "Voice chat · tap to open", a chronometer from `sinceMs`
+(`setUsesChronometer`, `setWhen`), and two actions, Mute/Unmute and End,
+whose `PendingIntent`s go to an unexported `LiveVoiceReceiver` that hands
+the press to the channel. On Android 16 (API 36) it is built with
+`Notification.Builder` and asks to be promoted
+(`setRequestPromotedOngoing(true)`, `setShortCriticalText` = "Muted" while
+muted, otherwise the chronometer shows in the chip;
+`POST_PROMOTED_NOTIFICATIONS` in the manifest). The channel stays at
+`IMPORTANCE_LOW`, so it never makes a sound.
+
 ### The shell (`crates/jatayu-app/src/phone`)
 
 `PhoneConfig`, `phone.json` in the app's config directory:

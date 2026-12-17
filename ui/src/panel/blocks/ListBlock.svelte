@@ -9,15 +9,21 @@
     block,
     checkOf,
     oncheck,
+    marks = false,
   }: {
     block: Extract<PanelBlock, { type: 'list' }>
+    /**
+     * Each item's second line is a short mark -- the minute a note was taken
+     * at -- set at the end of its line rather than under it.
+     */
+    marks?: boolean
     /** How a box is drawn: ticked or not, and whether it is waiting on the shell. */
     checkOf: (check: PanelCheck) => { done: boolean; locked: boolean }
     oncheck: (check: PanelCheck) => void
   } = $props()
 </script>
 
-<section class="list">
+<section class="list" class:marks>
   <h3 class="pc-label">{block.heading}</h3>
   <ul>
     {#each block.items as item, i (i)}
@@ -159,5 +165,29 @@
   .detail {
     font-size: var(--text-xs);
     color: var(--fg-muted);
+  }
+
+  /* Marks: the words and their minute on one line, the minute right-aligned
+     and quiet, so a column of notes reads as a log. */
+  .marks ul {
+    gap: 6px;
+  }
+
+  .marks .words {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--sp-3);
+  }
+
+  .marks .text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .marks .detail {
+    flex: none;
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 </style>

@@ -375,9 +375,9 @@ pub(crate) fn card(live: &Live) -> Panel {
     // it is being kept apart, which is pressed once.
     if !live.stopping && !live.separating {
         panel.actions.push(if live.continues || live.follows {
-            Action::new("separate", "Separate note")
+            Action::new("separate", "Separate note").icon("noteSplit")
         } else {
-            Action::new("renew", "New note")
+            Action::new("renew", "New note").icon("noteNew")
         });
     }
     panel

@@ -48,7 +48,7 @@ Renderers, both drawing the same `Vec<Panel>`:
 
 * **Webview** (`panel/window.rs`, page `ui/panel.html` + `ui/src/panel/`):
   everywhere but Wayland, and Wayland's fallback. Label `panel`. Top-right,
-  width 380, height = what the page reports through `panel_resize`.
+  width 360, height = what the page reports through `panel_resize`.
   Events `jatayu://panel/state` (whole stack) and
   `jatayu://panel/level` (`{id, level}`). Commands `panel_state`,
   `panel_action {id, action, copied}`, `panel_resize {height}` -- named only
@@ -60,6 +60,24 @@ Renderers, both drawing the same `Vec<Panel>`:
   stdout `{"ready":true}` then `Pressed{id, action, copied}`. Only it may set
   the clipboard on Wayland when a Copy button is pressed (it is the window
   that was clicked), so it does so itself and says `copied: true`.
+
+A recording under way (`owner: recording` with `meter`) is drawn **live**
+(`cards.ts` `isLive`/`liveActions`/`isMuted`/`tuckHint`), after the compact
+recorders of Wispr Flow and Granola:
+
+* **Card**: a strip -- the app's mark, the breathing dot, "Taking notes" and
+  the clock -- then the title, the notes with their minute at the end of each
+  line, the questions at the notes' size, and one row of controls under a
+  hairline, every one a mark alone with its name as tooltip: the level and the
+  microphone (`mute`; red, bars stopped, while a `muted` activity says so),
+  Note/Ask as a segmented control, then New note / Separate note (`noteNew`,
+  `noteSplit`) and Stop (a solid square on the accent). One spacing scale:
+  14 at the sides, 12 between parts and at the ends, 8 under the strip, 10
+  between the hairline and the controls.
+* **Made small** (the fold button, "Make it small"): no card at all but a
+  capsule at the right of the panel, 40 px tall -- the dot, the clock, the
+  level and microphone, Stop, and the chevron that brings the card back. It
+  is moved by its body, as the card by its head.
 
 At most `MAX_SHOWN` (3) cards are drawn; the rest wait in the stack.
 A card lists its buttons primary first; both renderers draw them left to
@@ -289,7 +307,7 @@ host in this process (panel/window.rs)      host in the child (panel/child.rs, W
 
 Used in the app process and, unchanged, in the child process.
 
-* **Width** 400 logical px (cards 376 + 12 px of shadow room each side).
+* **Width** 360 logical px (cards 336 + 12 px of shadow room each side).
 * **Placement**: the corner (top-right of the primary monitor's work area,
   16 px in) until the person drags it; then where they let go, remembered in
   `panel-place.json` (`place::Place {x, y, moved}`, physical px, top-left),

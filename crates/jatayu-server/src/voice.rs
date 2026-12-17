@@ -19,6 +19,9 @@
 //!                           and "device", what it hears and speaks with
 //!                           itself: see [`crate::engine`])
 //!                           {"type":"played","utterance":n}, muted, screen, stop,
+//!                           interrupted {interrupted} (the microphone was taken
+//!                           by a call or another app, or is back; a computer
+//!                           too old to know it reads it as nothing),
 //!                           focus {app} (the app with the keyboard changed),
 //!                           spoken {text}, chime (the wake word's first words),
 //!                           typeResult / selectionResult (answers, below)
@@ -105,6 +108,10 @@ pub enum ClientMessage {
     },
     Muted {
         muted: bool,
+    },
+    /// The microphone was taken, or is back: [`VoiceInput::Interrupted`].
+    Interrupted {
+        interrupted: bool,
     },
     Screen {
         #[serde(default)]
@@ -205,6 +212,7 @@ fn input_frame(input: VoiceInput) -> Option<Frame> {
         }
         VoiceInput::Played { utterance } => text(&ClientMessage::Played { utterance }),
         VoiceInput::Muted(muted) => text(&ClientMessage::Muted { muted }),
+        VoiceInput::Interrupted(interrupted) => text(&ClientMessage::Interrupted { interrupted }),
         VoiceInput::Screen(on_screen) => text(&ClientMessage::Screen {
             on_screen: on_screen.and_then(|s| serde_json::to_value(*s).ok()),
         }),
@@ -252,6 +260,9 @@ pub async fn relay_with(
                     }
                     Ok(ClientMessage::Muted { muted }) => {
                         let _ = input.send(VoiceInput::Muted(muted));
+                    }
+                    Ok(ClientMessage::Interrupted { interrupted }) => {
+                        let _ = input.send(VoiceInput::Interrupted(interrupted));
                     }
                     Ok(ClientMessage::Screen { on_screen }) => {
                         let _ = input.send(screen(on_screen));
@@ -645,6 +656,8 @@ mod tests {
         assert!(matches!(w.session_in.recv().await, Some(VoiceInput::Played { utterance: 7 })));
         w.client.input.send(VoiceInput::Muted(true)).unwrap();
         assert!(matches!(w.session_in.recv().await, Some(VoiceInput::Muted(true))));
+        w.client.input.send(VoiceInput::Interrupted(true)).unwrap();
+        assert!(matches!(w.session_in.recv().await, Some(VoiceInput::Interrupted(true))));
     }
 
     #[tokio::test]

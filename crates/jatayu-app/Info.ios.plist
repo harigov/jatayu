@@ -60,6 +60,15 @@
     <string>audio</string>
   </array>
   <!--
+    Live Activities, so a conversation with the assistant shows on the
+    Dynamic Island and the Lock Screen: its state and how long it has gone
+    on, never a word of it (docs/plans/phone.md, "A conversation shown
+    live"). Without this key ActivityKit refuses every request. The widget
+    extension that draws it is JatayuLive (gen/apple/project.yml).
+  -->
+  <key>NSSupportsLiveActivities</key>
+  <true/>
+  <!--
     The UIScene lifecycle. An app built with the iOS 27 SDK that has not
     adopted it is killed at launch
     (_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption). tao
