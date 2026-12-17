@@ -62,6 +62,11 @@ pub enum VoiceState {
     Asking,
     /// The assistant is waiting on a card only a click can answer.
     WaitingForClick,
+    /// The microphone was taken -- a phone call, another app -- or went
+    /// away: nothing is heard and nothing is said until it is back, and then
+    /// the conversation carries on where it was. See
+    /// [`VoiceInput::Interrupted`].
+    Interrupted,
 }
 
 /// What a session tells the interface. On the wire to the webview.
@@ -124,6 +129,13 @@ pub enum VoiceInput {
     Played { utterance: u64 },
     /// While muted nothing is listened to, and what is being said goes on.
     Muted(bool),
+    /// The microphone was taken -- a phone call, another app -- or went
+    /// away (`true`), and the transport is getting it back; then it is back
+    /// (`false`). Meanwhile nothing is listened to, as when muted, and what
+    /// is being said is held, to carry on from where it was: the person is
+    /// on a call, and on a phone the speaker was taken with the microphone.
+    /// The turn under way goes on, and its reply waits behind the hold.
+    Interrupted(bool),
     /// What the person has on screen now, for the next turn. Boxed: what
     /// is on screen is far the largest thing a transport hands a session.
     Screen(Option<Box<OnScreen>>),

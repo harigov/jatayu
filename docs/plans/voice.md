@@ -550,6 +550,16 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
     emits `Dictation { active: false }` first. The real assistant types
     through the conversation's typist, with no line break when the wake word
     opened it.
+18. **The microphone taken.** A phone call, or another app that takes the
+    audio, stops an iPhone's microphone without a word, hands an Android app
+    silence, and can reroute or pull a computer's. The transport says so,
+    `VoiceInput::Interrupted(true)`, and the session forgets what was half
+    heard (as muting does), ignores the microphone, holds playback where it
+    is (`Pause`, a hold of its own that no answer lets go of, and that a
+    `Clear` meanwhile puts back), says no update, and shows
+    `VoiceState::Interrupted`. The turn under way goes on; its reply waits
+    behind the hold. `Interrupted(false)` lets it go (`Resume`), and the
+    conversation carries on where it was.
 
 ## The desktop transport (`jatayu-app/src/voice`)
 
@@ -558,3 +568,12 @@ microphone is resampled to 16 kHz, cleaned by `sonora` in 10 ms frames with what
 was actually played as the reference, and sent as `VoiceInput::Audio`. `Play`
 audio is resampled to the output device's rate and queued. Voice and meeting
 recording refuse each other: there is one microphone.
+
+A conversation's engine `recovers` (`audio/engine.rs`, "Failures"): the
+microphone is watched, and nothing from it for 1.5 s (3 s after opening), on
+Android nothing but exact zeros for 2 s, or a stream that dies, is the
+microphone taken -- `VoiceInput::Interrupted(true)` -- after which a stopped
+stream is opened again, the default devices on the same playback queue (made
+again for a new rate), every 3 s until it is heard; then
+`Interrupted(false)`. Over a connection it is the client's `interrupted`
+message.

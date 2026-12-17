@@ -960,7 +960,15 @@ cd crates/jatayu-app/gen/apple
 xcodegen generate          # rewrites the pbxproj from project.yml
 ```
 
-and commit the regenerated project with it. Once the Screen Time grant has
+and commit the regenerated project with it. The conversation's Live Activity
+is the app extension `JatayuLive` (`gen/apple/JatayuLive`, drawn by WidgetKit;
+iOS 16.2 and later), embedded in the app like NotificationService and sharing
+`jatayu-phone/ios/Sources/LiveVoice.swift` with the plugin and the app target.
+`NSSupportsLiveActivities` is in `Info.ios.plist`. Adding it changed
+`project.yml` but not the pbxproj, which is generated on the Mac: run
+`xcodegen generate` there before the next build, or the app has no extension
+and no Live Activity. The iOS job in `platforms.yml` builds the extension, the
+only place its Swift is compiled in CI. Once the Screen Time grant has
 come, put its entitlements back and `include: [guard.yml]` at the top of
 `project.yml` first.
 

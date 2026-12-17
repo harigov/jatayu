@@ -820,6 +820,9 @@ pub fn build(state: &State) -> Panel {
     }
 }
 
+/// What the card says while a call or another app has the microphone.
+const INTERRUPTED: &str = "Paused while the microphone is in use";
+
 /// The title for what the session is doing.
 fn phase_title(phase: VoiceState) -> &'static str {
     match phase {
@@ -831,6 +834,7 @@ fn phase_title(phase: VoiceState) -> &'static str {
         VoiceState::Speaking => "Speaking",
         VoiceState::Asking => "Say yes or no",
         VoiceState::WaitingForClick => "Needs your OK",
+        VoiceState::Interrupted => "Paused",
     }
 }
 
@@ -847,6 +851,11 @@ fn phase_mode(phase: VoiceState) -> (Mode, Option<String>) {
         VoiceState::Thinking => Mode::Thinking,
         VoiceState::Speaking => Mode::Speaking,
         VoiceState::Asking | VoiceState::WaitingForClick => Mode::Waiting,
+        // Another app or a call has the microphone: as good as off, and said
+        // so, since nobody here turned it off.
+        VoiceState::Interrupted => {
+            return (Mode::Muted, Some(INTERRUPTED.to_string()));
+        }
     };
     (mode, None)
 }

@@ -17,7 +17,7 @@
   /**
    * How the light behaves. Several states share one: waiting on you to speak
    * is the same gentle breathing whether it is your turn or your answer; the
-   * click it cannot hear is the one that stands still.
+   * click it cannot hear, and a microphone a call has taken, stand still.
    */
   const look = $derived(
     voice.muted

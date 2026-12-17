@@ -346,7 +346,11 @@ const SAMPLES: Record<string, () => Panel> = {
         ],
       },
     ],
-    actions: [act('stop', 'Stop', { primary: true, icon: 'stop' }), act('renew', 'New note')],
+    actions: [
+      act('stop', 'Stop', { primary: true, icon: 'stop' }),
+      act('mute', 'Mute', { icon: 'micOff' }),
+      act('renew', 'New note', { icon: 'noteNew' }),
+    ],
   }),
 
   // The same, just begun: nothing written or asked yet, so nothing but the
@@ -376,7 +380,11 @@ const SAMPLES: Record<string, () => Panel> = {
         ],
       },
     ],
-    actions: [act('stop', 'Stop', { primary: true, icon: 'stop' }), act('renew', 'New note')],
+    actions: [
+      act('stop', 'Stop', { primary: true, icon: 'stop' }),
+      act('mute', 'Mute', { icon: 'micOff' }),
+      act('renew', 'New note', { icon: 'noteNew' }),
+    ],
   }),
 
   // Notes written, with the action items found in them.
@@ -511,7 +519,43 @@ const SAMPLES: Record<string, () => Panel> = {
     ],
     actions: [
       act('stop', 'Stop', { primary: true, icon: 'stop' }),
-      act('separate', 'Separate note'),
+      act('mute', 'Mute', { icon: 'micOff' }),
+      act('separate', 'Separate note', { icon: 'noteSplit' }),
+    ],
+  }),
+
+  // Muted in the meeting: the level stops, the microphone button turns red,
+  // and the card says why nothing is being heard.
+  muted: () => ({
+    id: 'recording:mock:muted',
+    owner: 'recording',
+    kind: 'meeting',
+    tone: 'listening',
+    kicker: 'Taking notes',
+    title: 'Weekly planning',
+    meter: true,
+    busy: false,
+    blocks: [
+      { type: 'activity', mode: 'muted', label: 'Muted in the meeting' },
+      { type: 'clock', sinceMs: minutesAgo(31.2) },
+      {
+        type: 'input',
+        id: 'note',
+        placeholder: 'Add a note',
+        submit: 'Add',
+        multiline: false,
+        busy: false,
+        tucked: true,
+        modes: [
+          { id: 'note', label: 'Note', placeholder: 'Add a note', submit: 'Add' },
+          { id: 'ask', label: 'Ask', placeholder: 'Ask about the meeting so far', submit: 'Ask' },
+        ],
+      },
+    ],
+    actions: [
+      act('stop', 'Stop', { primary: true, icon: 'stop' }),
+      act('mute', 'Unmute', { icon: 'mic' }),
+      act('renew', 'New note', { icon: 'noteNew' }),
     ],
   }),
 

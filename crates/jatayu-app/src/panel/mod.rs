@@ -703,8 +703,10 @@ pub struct Action {
     pub danger: bool,
     /// A mark beside the label, from a fixed set the renderer knows:
     /// `reply`, `archive`, `read`, `open`, `close`, `check`, `x`, `copy`,
-    /// `join`, `mic`, `micOff`, `stop`, `send`, `sparkle`, `later`. One it
-    /// does not know draws no mark.
+    /// `join`, `mic`, `micOff`, `stop`, `send`, `sparkle`, `later`,
+    /// `noteNew`, `noteSplit`. One it does not know draws no mark. A live
+    /// card (a recording under way) draws its buttons as the mark alone,
+    /// the label as its tooltip, so each of its buttons wants one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// Text the renderer puts on the clipboard itself when the button is

@@ -463,6 +463,14 @@ export let onShowInMain: (handler: (asked: ShowInMain) => void) => void = () => 
  */
 export let onTalk: (handler: (active: boolean) => void) => void = () => {}
 
+/**
+ * Register a handler for the conversation being muted (`true`) or unmuted
+ * (`false`) from outside the window: the Mute button on a phone's Dynamic
+ * Island or Live Update -- see `crates/jatayu-app/src/voice/live.rs`'s
+ * `MUTED_EVENT`. Outside Tauri there is no island, so this is a no-op.
+ */
+export let onVoiceMuted: (handler: (muted: boolean) => void) => void = () => {}
+
 // ── Meeting capture, from the Tauri shell ───────────────────────────────
 //
 // Three events the native capture code raises, per `docs/plans/meeting-notes.md`
@@ -689,6 +697,9 @@ if (SHELL) {
   }
   onTalk = (handler) => {
     void listen<boolean>('jatayu://talk', (e) => handler(e.payload))
+  }
+  onVoiceMuted = (handler) => {
+    void listen<boolean>('jatayu://voice/muted', (e) => handler(e.payload))
   }
   onMeetingStatus = (handler) => {
     void listen<CaptureStatus | null>('meeting-status', (e) => handler(e.payload))

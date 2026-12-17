@@ -75,6 +75,20 @@
 //! A device that goes away or breaks mid-session is not reopened: the sink is
 //! told which one it was, in [`EngineEvent::Failed`], and the engine closes
 //! both. A new one is one press of the microphone button away.
+//!
+//! Unless the engine was asked to get them back ([`EngineOptions::recovers`]),
+//! as a conversation is: a phone call, or another app that takes the audio,
+//! stops an iPhone's microphone without a word -- cpal follows the
+//! interruption, and restarts the stream only if iOS says it may, and tells
+//! nobody either way -- Android hands an app a call has priority over
+//! silence, and a computer's microphone can be pulled out or rerouted. So the
+//! microphone is watched ([`MicWatch`]): nothing at all from it for a moment
+//! ([`STALLED`]), or on Android nothing but exact zeros ([`SILENCED`]), or a
+//! stream that dies, and the sink is told it was taken
+//! ([`EngineEvent::Interrupted`]). A stream that stopped is opened again, the
+//! default devices with the same queue, every [`OPENING`] until one hears
+//! something, and the sink is told it is back. Nothing ends the engine but
+//! being told to.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError};
@@ -108,6 +122,24 @@ const POLL: Duration = Duration::from_millis(5);
 /// How long a reading may stay paused before a phone is let go of: see
 /// [`Rest`].
 const REST_AFTER: Duration = Duration::from_secs(60);
+
+/// How long a running microphone may send nothing at all before it is taken
+/// to have been taken from us: its callbacks come every few milliseconds.
+const STALLED: Duration = Duration::from_millis(1500);
+
+/// How long a microphone just opened has to send its first block, and so how
+/// often one that was taken is tried again. Longer than [`STALLED`]: a
+/// Bluetooth headset switching to its microphone takes a second or two.
+const OPENING: Duration = Duration::from_secs(3);
+
+/// How long nothing but exact zeros means the microphone was taken, where it
+/// does: see [`ZEROS_MEAN_TAKEN`].
+const SILENCED: Duration = Duration::from_secs(2);
+
+/// Android does not stop the capture a phone call has priority over; it
+/// hands it silence, exact zeros, which no real microphone sends. Elsewhere a
+/// headset's noise gate can send zeros in a quiet room, so they mean nothing.
+const ZEROS_MEAN_TAKEN: bool = cfg!(target_os = "android");
 
 /// The audio session, shared by the engine and its thread.
 type Session = Arc<Mutex<Option<platform::Hold>>>;
@@ -170,6 +202,10 @@ pub struct EngineOptions {
     /// Take what the speaker played out of what the microphone hears. It
     /// needs both devices, and does nothing without them.
     pub echo_cancellation: bool,
+    /// Get the devices back when the microphone is taken or goes away,
+    /// rather than fail: see the module doc, "Failures". For a microphone
+    /// open for as long as somebody is talking; nothing without one.
+    pub recovers: bool,
 }
 
 impl EngineOptions {
@@ -193,6 +229,11 @@ pub enum EngineEvent {
     /// A device failed and the engine has stopped, in words for the person.
     /// The last event there will be.
     Failed(String),
+    /// The microphone was taken -- a phone call, another app -- or went
+    /// away (`true`), and the engine is getting it back; then it is back
+    /// (`false`). Only from an engine that [`recovers`](EngineOptions::recovers).
+    /// What was queued to play is still queued.
+    Interrupted(bool),
 }
 
 /// Where an engine's events go. Called on the engine thread, so it must not
@@ -463,9 +504,17 @@ struct Opened {
     /// loop takes the queue's lock only then.
     finished: Arc<AtomicBool>,
     latencies: Arc<Latencies>,
+    /// Where the streams send their events: kept for streams opened again.
+    tx: SyncSender<Event>,
+    /// The rate what is in the queue was made for: the speaker's.
+    queue_rate: Option<u32>,
 }
 
-fn open(host: &cpal::Host, options: EngineOptions) -> Result<Opened, AudioError> {
+/// A default device and the configuration it runs at.
+type Found = Option<(cpal::Device, SupportedStreamConfig)>;
+
+/// The default microphone and speaker, each only if asked for.
+fn devices(host: &cpal::Host, options: EngineOptions) -> Result<(Found, Found), AudioError> {
     let microphone = if options.microphone {
         let device =
             host.default_input_device().ok_or_else(|| AudioError("no microphone found".into()))?;
@@ -486,7 +535,12 @@ fn open(host: &cpal::Host, options: EngineOptions) -> Result<Opened, AudioError>
     } else {
         None
     };
+    Ok((microphone, speaker))
+}
 
+fn open(host: &cpal::Host, options: EngineOptions) -> Result<Opened, AudioError> {
+    let (microphone, speaker) = devices(host, options)?;
+    let queue_rate = speaker.as_ref().map(|(_, config)| config.sample_rate());
     let (tx, events) = std::sync::mpsc::sync_channel::<Event>(CHANNEL_CAPACITY);
     // A speaker can play the sound of working and the listening sound, made
     // now for its rate rather than when first wanted, under the lock its
@@ -516,7 +570,52 @@ fn open(host: &cpal::Host, options: EngineOptions) -> Result<Opened, AudioError>
         .map(|(device, config)| build_microphone(&device, &config, &latencies, tx.clone()))
         .transpose()?;
 
-    Ok(Opened { speaker, microphone, events, queue, finished, latencies })
+    Ok(Opened { speaker, microphone, events, queue, finished, latencies, tx, queue_rate })
+}
+
+/// Close the devices and open the defaults again, playing on from the same
+/// queue, for a microphone that was taken or went away.
+///
+/// The session is taken again before the old hold is given back, so it is
+/// never let go of between: on an iPhone taking it is what makes it active
+/// again once a call has let go of it, and letting go would tell the music
+/// it interrupted to carry on.
+fn reopen(
+    host: &cpal::Host,
+    options: EngineOptions,
+    opened: &mut Opened,
+    session: &Session,
+) -> Result<(), AudioError> {
+    // The old streams first: a phone has one microphone to give.
+    opened.microphone = None;
+    opened.speaker = None;
+    // What they sent last was at their rates, which may be gone.
+    while opened.events.try_recv().is_ok() {}
+    let held = platform::Hold::take(options.microphone, options.speaker);
+    drop(lock(session).replace(held));
+
+    let (microphone, speaker) = devices(host, options)?;
+    if let Some((device, config)) = speaker {
+        let rate = config.sample_rate();
+        if let Some(from) = opened.queue_rate
+            && from != rate
+        {
+            lock(&opened.queue).retime(from, rate, Bed::new(rate), listening_chime(rate));
+        }
+        opened.queue_rate = Some(rate);
+        let playing = Playing {
+            queue: &opened.queue,
+            finished: &opened.finished,
+            latencies: &opened.latencies,
+            reference: options.cancels_echo(),
+        };
+        opened.speaker = Some(build_speaker(&device, &config, &playing, opened.tx.clone())?);
+    }
+    if let Some((device, config)) = microphone {
+        opened.microphone =
+            Some(build_microphone(&device, &config, &opened.latencies, opened.tx.clone())?);
+    }
+    Ok(())
 }
 
 /// The microphone: every callback downmixed to mono and pushed through `tx`,
@@ -689,7 +788,7 @@ fn run(
 ) {
     let host = cpal::default_host();
     tracing::info!(host = %host.id().name(), ?options, "audio: starting");
-    let opened = match open(&host, options) {
+    let mut opened = match open(&host, options) {
         Ok(opened) => opened,
         Err(e) => {
             tracing::warn!(error = %e, "audio: could not open the devices");
@@ -715,11 +814,18 @@ fn run(
         // Nobody is waiting any more; the start was abandoned.
         return;
     }
+    if options.recovers && opened.microphone.is_some() {
+        pipeline.recovery = Some(Recovery {
+            watch: MicWatch::new(Instant::now(), ZEROS_MEAN_TAKEN),
+            session: session.clone(),
+            options,
+        });
+    }
     // Only a reading rests: a microphone is open for somebody who may speak.
     if platform::RESTS && opened.microphone.is_none() {
         pipeline.rest = Some(Rest { session, paused: None, resting: false });
     }
-    let failure = pipeline.run(&opened, &sink, &control);
+    let failure = pipeline.run(&mut opened, &host, &sink, &control);
     pipeline.end(&sink);
     if let Some(message) = failure {
         tracing::warn!(%message, "audio: stopped");
@@ -794,6 +900,11 @@ struct Pipeline {
     noise_handed_over: bool,
     /// Letting go of the phone while paused, where that is done.
     rest: Option<Rest>,
+    /// Getting the devices back when the microphone is taken, where asked.
+    recovery: Option<Recovery>,
+    /// The rates the resamplers were made for: the microphone's, the
+    /// speaker's.
+    rates: (Option<u32>, Option<u32>),
     /// Told to finish rather than stop: who to tell when it has.
     finishing: Option<tokio::sync::oneshot::Sender<()>>,
     /// Batches dropped because that thread had fallen this far behind.
@@ -832,6 +943,8 @@ impl Pipeline {
             worker: None,
             noise_handed_over: false,
             rest: None,
+            recovery: None,
+            rates: (microphone_rate, speaker_rate),
             finishing: None,
             dropped: 0,
             resampled: Vec::new(),
@@ -951,7 +1064,8 @@ impl Pipeline {
     /// returned, as words for the person.
     fn run(
         &mut self,
-        opened: &Opened,
+        opened: &mut Opened,
+        host: &cpal::Host,
         sink: &EngineSink,
         control: &Receiver<Control>,
     ) -> Option<String> {
@@ -992,13 +1106,29 @@ impl Pipeline {
                         give_back(&opened.speaker, samples);
                     }
                     Event::Mic(samples) => {
+                        if let Some(recovery) = &mut self.recovery
+                            && recovery.watch.heard(Instant::now(), &samples)
+                        {
+                            tracing::info!("audio: the microphone is back");
+                            sink(EngineEvent::Interrupted(false));
+                        }
                         self.hear_microphone(&samples, sink);
                         give_back(&opened.microphone, samples);
                     }
                     Event::Fault { device, kind, message } => {
                         tracing::warn!(device = device.name(), ?kind, %message, "audio: stream error");
-                        if is_fatal(kind) {
+                        if !is_fatal(kind) {
+                            continue;
+                        }
+                        let Some(recovery) = &mut self.recovery else {
                             return Some(format!("{} stopped working: {message}", device.title()));
+                        };
+                        if recovery.watch.broke() {
+                            tracing::info!(
+                                device = device.name(),
+                                "audio: getting the devices back"
+                            );
+                            sink(EngineEvent::Interrupted(true));
                         }
                     }
                 }
@@ -1010,6 +1140,17 @@ impl Pipeline {
 
             if let Some(rest) = &mut self.rest {
                 rest.look(opened);
+            }
+
+            match self.recovery.as_mut().and_then(|r| r.watch.look(Instant::now())) {
+                Some(Step::Lost) => {
+                    tracing::info!(
+                        "audio: the microphone went quiet: taken by a call or another app, or gone"
+                    );
+                    sink(EngineEvent::Interrupted(true));
+                }
+                Some(Step::Reopen) => self.reopen(host, opened),
+                None => {}
             }
 
             if last_refresh.elapsed() >= DELAY_REFRESH {
@@ -1106,6 +1247,57 @@ impl Pipeline {
         }
     }
 
+    /// Open the devices again, for a microphone that was taken: see
+    /// [`reopen`]. One that cannot be opened yet is tried again later.
+    fn reopen(&mut self, host: &cpal::Host, opened: &mut Opened) {
+        let Some(recovery) = &self.recovery else {
+            return;
+        };
+        match reopen(host, recovery.options, opened, &recovery.session) {
+            Ok(()) => {
+                tracing::debug!("audio: the devices are open again");
+                self.retune(opened);
+            }
+            Err(e) => tracing::debug!(error = %e, "audio: the devices cannot be opened again yet"),
+        }
+    }
+
+    /// The devices were opened again, maybe others, at other rates: the
+    /// resamplers are made for their rates, and the canceller starts afresh,
+    /// the echo having a new way from the speaker to the microphone.
+    fn retune(&mut self, opened: &Opened) {
+        if let Some(rate) = opened.microphone.as_ref().map(|side| side.rate)
+            && self.rates.0 != Some(rate)
+        {
+            match StreamResampler::new(rate, SAMPLE_RATE) {
+                Ok(resampler) => {
+                    self.microphone = Some(resampler);
+                    self.rates.0 = Some(rate);
+                }
+                Err(e) => tracing::warn!(error = %e, "audio: no resampler for the microphone"),
+            }
+        }
+        if let Some(rate) = opened.speaker.as_ref().map(|side| side.rate)
+            && self.rates.1 != Some(rate)
+        {
+            self.rates.1 = Some(rate);
+            if let Some(echo) = &mut self.echo {
+                match StreamResampler::new(rate, SAMPLE_RATE) {
+                    Ok(resampler) => echo.reference = resampler,
+                    Err(e) => tracing::warn!(error = %e, "audio: no resampler for the speaker"),
+                }
+            }
+        }
+        if let Some(echo) = &mut self.echo {
+            echo.last_delay = None;
+        }
+        let cleaning = if self.echo.is_some() { Cleaning::Echo } else { Cleaning::Noise };
+        self.cleaner = self
+            .microphone
+            .as_ref()
+            .map(|_| Canceller::with_noise_suppression(cleaning, !self.noise_handed_over));
+    }
+
     fn refresh_delay(&mut self, opened: &Opened) {
         let (Some(echo), Some(microphone), Some(cleaner)) =
             (self.echo.as_mut(), self.microphone.as_ref(), self.cleaner.as_mut())
@@ -1127,6 +1319,99 @@ impl Pipeline {
             echo.last_delay = Some(delay);
             cleaner.set_delay_ms(delay);
         }
+    }
+}
+
+// ---- a microphone taken ------------------------------------------------
+
+/// What an engine that [`recovers`](EngineOptions::recovers) needs to.
+struct Recovery {
+    watch: MicWatch,
+    /// Taken again with the devices: see [`reopen`].
+    session: Session,
+    options: EngineOptions,
+}
+
+/// What [`MicWatch::look`] says to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// The microphone has just been found taken: tell the sink.
+    Lost,
+    /// It is taken and its stream has stopped: open the devices again.
+    Reopen,
+}
+
+/// Whether the microphone is being heard, from when its blocks come and
+/// what is in them. Pure, so it is tested without a device.
+///
+/// Taken when no block has come by the deadline -- [`STALLED`] after the last,
+/// [`OPENING`] after the stream opened -- or, where [`ZEROS_MEAN_TAKEN`], when
+/// every block for [`SILENCED`] was exact zeros, or when a stream died (the
+/// speaker's too: a phone gives both back together). While taken, a stream
+/// that died or sends nothing is opened again, at most every [`OPENING`], so
+/// a device that fails as it opens is not hammered; one that sends zeros is
+/// alive, and only waited on. Back with the first block that is not zeros,
+/// once whatever died has been opened again.
+struct MicWatch {
+    /// When the next block is due.
+    due: Instant,
+    /// Since when every block has been exact zeros, where that counts.
+    zeros: Option<Instant>,
+    taken: bool,
+    /// A stream died and has not been opened again since.
+    broken: bool,
+    /// The soonest the devices may be opened again.
+    next_try: Instant,
+    zeros_mean_taken: bool,
+}
+
+impl MicWatch {
+    fn new(now: Instant, zeros_mean_taken: bool) -> Self {
+        Self {
+            due: now + OPENING,
+            zeros: None,
+            taken: false,
+            broken: false,
+            next_try: now,
+            zeros_mean_taken,
+        }
+    }
+
+    /// A block came. Whether it brings the microphone back.
+    fn heard(&mut self, now: Instant, samples: &[f32]) -> bool {
+        self.due = now + STALLED;
+        if self.zeros_mean_taken && samples.iter().all(|&s| s == 0.0) {
+            self.zeros.get_or_insert(now);
+            return false;
+        }
+        self.zeros = None;
+        !self.broken && std::mem::take(&mut self.taken)
+    }
+
+    /// A stream died. Whether that is news, the microphone not already being
+    /// taken.
+    fn broke(&mut self) -> bool {
+        self.broken = true;
+        !std::mem::replace(&mut self.taken, true)
+    }
+
+    /// Between blocks: what to do now, if anything.
+    fn look(&mut self, now: Instant) -> Option<Step> {
+        if !self.taken {
+            let silenced = self.zeros.is_some_and(|since| now - since >= SILENCED);
+            if now >= self.due || silenced {
+                self.taken = true;
+                return Some(Step::Lost);
+            }
+            return None;
+        }
+        if (self.broken || now >= self.due) && now >= self.next_try {
+            self.broken = false;
+            self.due = now + OPENING;
+            self.next_try = now + OPENING;
+            return Some(Step::Reopen);
+        }
+        None
     }
 }
 
@@ -1409,6 +1694,58 @@ mod tests {
     }
 
     #[test]
+    fn a_microphone_that_goes_quiet_is_taken_and_opened_again_until_it_is_heard() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut watch = MicWatch::new(start, false);
+        assert_eq!(watch.look(at(2_000)), None, "a stream just opened has a while to begin");
+        assert!(!watch.heard(at(2_500), &[0.1]));
+        assert_eq!(watch.look(at(3_900)), None, "blocks are coming");
+        assert_eq!(watch.look(at(4_000)), Some(Step::Lost), "none for a moment and a half");
+        assert_eq!(watch.look(at(4_005)), Some(Step::Reopen), "its stream stopped");
+        assert_eq!(watch.look(at(5_000)), None, "the new one has a while to begin");
+        assert_eq!(watch.look(at(7_005)), Some(Step::Reopen), "and is tried again");
+        assert!(watch.heard(at(7_100), &[0.0, 0.2]), "back with the first block");
+        assert_eq!(watch.look(at(7_200)), None);
+        assert!(!watch.heard(at(7_300), &[0.1]), "back is said once");
+    }
+
+    #[test]
+    fn exact_zeros_are_a_microphone_taken_only_where_they_mean_that() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut gated = MicWatch::new(start, false);
+        let mut android = MicWatch::new(start, true);
+        for ms in (0..=3_000).step_by(20) {
+            assert!(!gated.heard(at(ms), &[0.0; 4]));
+            assert!(!android.heard(at(ms), &[0.0; 4]));
+            assert_eq!(gated.look(at(ms)), None, "a quiet room through a noise gate");
+        }
+        assert_eq!(android.look(at(3_000)), Some(Step::Lost), "a call has the microphone");
+        assert_eq!(android.look(at(3_010)), None, "its stream runs: nothing to reopen");
+        assert!(!android.heard(at(3_020), &[0.0; 4]), "still the call");
+        assert!(android.heard(at(3_040), &[0.0, 0.01]), "the call is over");
+    }
+
+    #[test]
+    fn a_stream_that_dies_is_opened_again_at_once_and_then_at_the_usual_pace() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut watch = MicWatch::new(start, false);
+        assert!(!watch.heard(at(100), &[0.1]));
+        assert!(watch.broke(), "news");
+        assert!(
+            !watch.heard(at(201), &[0.1]),
+            "the microphone still sends, but the speaker died with it: not back yet"
+        );
+        assert_eq!(watch.look(at(205)), Some(Step::Reopen));
+        assert!(!watch.broke(), "the new stream failing too is not news");
+        assert_eq!(watch.look(at(300)), None, "nor hammered");
+        assert_eq!(watch.look(at(3_205)), Some(Step::Reopen));
+        assert!(watch.heard(at(3_300), &[0.1]), "back");
+    }
+
+    #[test]
     fn speech_is_made_ready_for_the_resampler_at_full_scale_range() {
         assert_eq!(to_f32(&[0, 16384, -32768]), vec![0.0, 0.5, -1.0]);
     }
@@ -1419,6 +1756,7 @@ mod tests {
             microphone,
             speaker,
             echo_cancellation,
+            recovers: false,
         };
         assert!(options(true, true, true).cancels_echo());
         assert!(!options(true, true, false).cancels_echo());
@@ -1496,7 +1834,12 @@ mod tests {
     #[tokio::test]
     async fn an_engine_asked_for_no_device_is_refused_without_opening_any() {
         let (sink, _heard) = collecting();
-        let options = EngineOptions { microphone: false, speaker: false, echo_cancellation: true };
+        let options = EngineOptions {
+            microphone: false,
+            speaker: false,
+            echo_cancellation: true,
+            recovers: false,
+        };
         let refused = AudioEngine::start(options, None, sink).await.err().expect("nothing to open");
         assert!(refused.0.contains("no audio device"), "{refused}");
     }
@@ -1514,7 +1857,12 @@ mod tests {
         let sink: EngineSink = Arc::new(move |event| {
             let _ = tx.send(event);
         });
-        let options = EngineOptions { microphone: true, speaker: true, echo_cancellation: true };
+        let options = EngineOptions {
+            microphone: true,
+            speaker: true,
+            echo_cancellation: true,
+            recovers: false,
+        };
         let engine = AudioEngine::start(options, None, sink).await.expect("the devices open");
         let tone = |seconds: f32| -> Vec<i16> {
             (0..(seconds * 24_000.0) as usize)
@@ -1536,6 +1884,7 @@ mod tests {
                 }
                 Ok(Some(EngineEvent::Played(utterance))) => played.push(utterance),
                 Ok(Some(EngineEvent::Failed(message))) => panic!("trouble: {message}"),
+                Ok(Some(EngineEvent::Interrupted(_))) => {}
                 Err(_) => {}
                 Ok(None) => break,
             }

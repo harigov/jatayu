@@ -135,9 +135,9 @@ static GATE: Gate = Gate::new();
 /// keyed by this label, and a test holds the three together.
 pub(crate) const LABEL: &str = "panel";
 
-/// The panel's width, in logical pixels: a card 376 wide and 12 either side
+/// The panel's width, in logical pixels: a card 336 wide and 12 either side
 /// for its shadow. Its height until the page says how tall its cards are.
-const WIDTH: f64 = 400.0;
+const WIDTH: f64 = 360.0;
 const HEIGHT: f64 = 176.0;
 /// Inset of the corner from the top right of the work area.
 const MARGIN: f64 = 16.0;

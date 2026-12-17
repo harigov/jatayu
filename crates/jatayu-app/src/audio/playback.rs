@@ -117,6 +117,30 @@ impl PlaybackQueue {
         self.segments.push_back(Segment { utterance, samples, position: 0 });
     }
 
+    /// The speaker was opened again at another rate: what is left of each
+    /// utterance, the sound of working (`bed`, made for `to`; on if the old
+    /// one was) and the listening sound (`chime`) are made for it. Allocates,
+    /// so only on the engine thread, never in the callback.
+    pub fn retime(&mut self, from: u32, to: u32, mut bed: Bed, chime: Vec<f32>) {
+        for segment in &mut self.segments {
+            let rest = &segment.samples[segment.position.min(segment.samples.len())..];
+            let again = super::resample::clip(rest, from, to).unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "audio: could not retime what was queued");
+                rest.to_vec()
+            });
+            segment.samples = again;
+            segment.position = 0;
+        }
+        if let Some(old) = &self.bed {
+            bed.set(old.is_on());
+            self.bed = Some(bed);
+        }
+        if !self.chime.is_empty() {
+            self.chime_at = chime.len();
+            self.chime = chime;
+        }
+    }
+
     /// Hold where it is. [`fill`](Self::fill) gives silence until resumed.
     pub fn pause(&mut self) {
         self.paused = true;
@@ -227,6 +251,23 @@ mod tests {
         let (mut done, mut spent) = (Vec::new(), Vec::new());
         queue.take_finished(&mut done, &mut spent);
         done
+    }
+
+    #[test]
+    fn a_speaker_opened_again_at_another_rate_plays_on_from_where_it_was() {
+        let mut queue = PlaybackQueue::with_working_sound(Bed::new(48_000));
+        queue.set_working(true);
+        queue.push(1, vec![0.1; 4_800]);
+        queue.push(2, vec![0.1; 4_800]);
+        let mut out = vec![0.0; 2_400];
+        queue.fill(&mut out);
+        queue.retime(48_000, 24_000, Bed::new(24_000), Vec::new());
+        let left = queue.queued();
+        assert!((3_500..=3_700).contains(&left), "half the rate, what was left of both: {left}");
+        assert!(queue.bed.as_ref().is_some_and(Bed::is_on), "still working");
+        let mut out = vec![0.0; left + 10];
+        queue.fill(&mut out);
+        assert_eq!(finished(&mut queue), vec![1, 2], "both still finish, in order");
     }
 
     #[test]

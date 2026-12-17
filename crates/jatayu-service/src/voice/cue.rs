@@ -161,6 +161,11 @@ impl Bed {
         Self { samples: working_loop(sample_rate), position: 0, on: false, fading: 0, fade }
     }
 
+    /// Whether it was last told to play.
+    pub fn is_on(&self) -> bool {
+        self.on
+    }
+
     /// Play it, or stop. Starting begins a round from its pause, so a short
     /// wait is quiet; stopping fades out whatever is sounding.
     pub fn set(&mut self, on: bool) {

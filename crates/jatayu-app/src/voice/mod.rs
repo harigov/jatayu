@@ -64,6 +64,12 @@ mod mobile;
 #[cfg(mobile)]
 use mobile as shell;
 
+// What the conversation is doing, kept for the phone's Dynamic Island and
+// Live Update. Kept on a desktop too, and told to nobody there.
+mod live;
+#[cfg(mobile)]
+pub use live::install as install_live;
+
 // A debug build on Android can be handed a recording in place of the
 // microphone; every other build hears the microphone as it is.
 #[cfg(not(all(debug_assertions, target_os = "android")))]
@@ -192,6 +198,7 @@ impl Held {
             VoiceInput::Chime => self.chime = true,
             // The desktop never asks the session to say something of its own.
             VoiceInput::Audio(_)
+            | VoiceInput::Interrupted(_)
             | VoiceInput::Played { .. }
             | VoiceInput::Say(_)
             | VoiceInput::Update(_) => {}
@@ -395,7 +402,9 @@ async fn try_start(
         .send(VoiceInput::Screen(on_screen.as_ref().and_then(OnScreen::lenient).map(Box::new)));
 
     // What the devices report goes to the session, and a device failing is
-    // told to whoever is listening and ends the session.
+    // told to whoever is listening and ends the session. The microphone being
+    // taken -- a phone call, another app -- does not: the engine gets it back,
+    // and the session holds the conversation meanwhile.
     let sink: EngineSink = {
         let outlet = outlet.clone();
         let input = input.clone();
@@ -415,9 +424,13 @@ async fn try_start(
                 outlet.send(VoiceEvent::Trouble { message });
                 let _ = input.send(VoiceInput::Stop);
             }
+            EngineEvent::Interrupted(taken) => {
+                let _ = input.send(VoiceInput::Interrupted(taken));
+            }
         })
     };
-    let options = EngineOptions { microphone: true, speaker: true, echo_cancellation: true };
+    let options =
+        EngineOptions { microphone: true, speaker: true, echo_cancellation: true, recovers: true };
     let engine = match shell::start_engine(options, &state.session().as_session(), sink).await {
         Ok(engine) => Arc::new(engine),
         Err(e) => {
@@ -444,6 +457,9 @@ async fn try_start(
         }));
         held
     };
+    // Shown live on a phone from now on, muted if the window asked for that
+    // while the session was being opened.
+    live::begin(held.muted.unwrap_or(false));
     held.deliver(&input);
 
     tauri::async_runtime::spawn(pump(app.clone(), id, output, input, engine, outlet));
@@ -476,8 +492,14 @@ async fn pump(
     while let Some(message) = output.recv().await {
         match message {
             VoiceOutput::Event(event) => {
+                if let VoiceEvent::State { state } = &event {
+                    live::state(*state);
+                }
                 if matches!(event, VoiceEvent::Ended { .. }) {
                     engine.stop();
+                    // Before the slot is free: once it is, another
+                    // conversation may begin and be shown.
+                    live::end();
                     release(app.state::<AppState>().voice(), id);
                     let _ = outlet.send(event);
                     ended = true;
@@ -514,6 +536,7 @@ async fn pump(
     }
     if !ended {
         engine.stop();
+        live::end();
         release(app.state::<AppState>().voice(), id);
         let _ = outlet.send(VoiceEvent::Ended {
             error: Some("The conversation stopped unexpectedly.".to_string()),
@@ -636,6 +659,7 @@ pub fn window_closing(app: &AppHandle, label: &str) {
 #[tauri::command]
 pub async fn voice_set_muted(state: State<'_, AppState>, muted: bool) -> CommandResult<()> {
     send_or_hold(state.voice(), VoiceInput::Muted(muted));
+    live::muted(muted);
     Ok(())
 }
 

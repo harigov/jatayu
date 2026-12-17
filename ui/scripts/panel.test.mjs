@@ -384,6 +384,67 @@ check('a mail tool is mail’s', m.toolLook('mail'), {
 check('tasks are the tasks app’s', m.toolLook('tasks').colour, 'var(--app-todo)')
 check('a tool with no mark of its own is the assistant’s', m.toolLook('generic').symbol, 'sparkle')
 
+// A recording under way is drawn live: its microphone beside the level.
+const liveCard = {
+  owner: 'recording',
+  meter: true,
+  actions: [action('stop', 'Stop', { primary: true }), action('mute', 'Mute'), action('renew')],
+}
+ok('a recording with its level is live', m.isLive(liveCard))
+ok('a stopped one is not', !m.isLive({ ...liveCard, meter: false }))
+ok('nor voice typing, which has a level too', !m.isLive({ ...liveCard, owner: 'voice' }))
+check('a live card’s mute is its microphone', m.liveActions(liveCard).mic?.id, 'mute')
+check(
+  'and the rest stay along the foot, primary rightmost',
+  m.liveActions(liveCard).foot.map((a) => a.id),
+  ['renew', 'stop'],
+)
+check(
+  'any other card keeps every button in its foot',
+  m.liveActions({ ...liveCard, owner: 'voice' }).foot.map((a) => a.id),
+  ['mute', 'renew', 'stop'],
+)
+check(
+  'a live card with no mute has no microphone button',
+  m.liveActions({ ...liveCard, actions: [] }).mic,
+  null,
+)
+ok(
+  'muted is said by a muted activity',
+  m.isMuted({ blocks: [{ type: 'activity', mode: 'muted' }] }),
+)
+ok('and not otherwise', !m.isMuted({ blocks: [{ type: 'clock', sinceMs: 0 }] }))
+check(
+  'a live card’s controls sit 10 further under a hairline when there is something above them',
+  m.cardChrome({ ...liveCard, blocks: [list('Your notes', 1)] }) -
+    m.cardChrome({ ...liveCard, owner: 'voice', blocks: [list('Your notes', 1)] }),
+  10,
+)
+check(
+  'but not with nothing above them',
+  m.cardChrome(liveCard),
+  m.cardChrome({ ...liveCard, owner: 'voice' }),
+)
+check('New note has its mark', m.actionGlyph('noteNew'), 'note-new')
+check('and Separate note its own', m.actionGlyph('noteSplit'), 'note-split')
+const askMode = {
+  id: 'ask',
+  label: 'Ask',
+  placeholder: 'Ask about the meeting so far\u2026',
+  submit: 'Ask',
+}
+check(
+  'a mark alone is named by the placeholder of what it opens',
+  m.tuckHint({ placeholder: 'Add a note', modes: [askMode] }, 'ask', 'Ask'),
+  'Ask about the meeting so far',
+)
+check(
+  'or by the box’s own',
+  m.tuckHint({ placeholder: 'Add a note...' }, 'note', 'Note'),
+  'Add a note',
+)
+check('or by its label', m.tuckHint({ placeholder: '' }, 'note', 'Note'), 'Note')
+
 check('listening moves like a voice', m.modeLook('listening').motion, 'bars')
 check('thinking waits in dots', m.modeLook('thinking').motion, 'dots')
 check('speaking is a wave', m.modeLook('speaking').motion, 'wave')
