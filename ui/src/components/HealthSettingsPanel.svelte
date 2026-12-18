@@ -478,7 +478,7 @@
               </button>
             {/each}
           </div>
-          <small>Fitzpatrick I–VI. Used for the body drawn on the dashboard.</small>
+          <small>Fitzpatrick I–VI.</small>
         </div>
       </div>
 
@@ -527,26 +527,6 @@
             <small>Uses measured weight and body fat.</small>
           </span>
         </label>
-
-        <div class="setting">
-          <span>Style</span>
-          <div class="style-opts" role="group" aria-label="Body style">
-            <button
-              type="button"
-              class="choice"
-              class:on={profile?.look.style === 'skin'}
-              aria-pressed={profile?.look.style === 'skin'}
-              onclick={() => saveLook({ style: 'skin' })}>Skin</button
-            >
-            <button
-              type="button"
-              class="choice"
-              class:on={profile?.look.style === 'glass'}
-              aria-pressed={profile?.look.style === 'glass'}
-              onclick={() => saveLook({ style: 'glass' })}>Glass</button
-            >
-          </div>
-        </div>
       </div>
 
       <label class="setting">
@@ -946,31 +926,6 @@
     outline-offset: 2px;
     box-shadow: none;
   }
-  .style-opts {
-    display: flex;
-    gap: var(--sp-1);
-    padding: 3px;
-    border-radius: 17px;
-    background: var(--bg-sunken);
-    width: fit-content;
-  }
-  .choice {
-    height: 28px;
-    padding: 0 var(--sp-3);
-    border-radius: 999px;
-    font-size: var(--text-sm);
-    font-weight: 550;
-    color: var(--fg-subtle);
-  }
-  .choice:hover {
-    color: var(--fg);
-  }
-  .choice.on {
-    background: var(--bg-raised);
-    color: var(--fg);
-    box-shadow: var(--shadow-sm);
-  }
-
   .form {
     display: flex;
     flex-direction: column;

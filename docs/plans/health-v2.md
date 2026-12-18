@@ -1292,12 +1292,24 @@ departs from the plan above:
   an old one healed is its own record. An imported check-in is
   range-checked and scored from its answers.
 - **Body.** `scripts/body/build.py` builds `ui/public/body/body.glb`
-  (1.46 MB, 15 morph targets, quantised) from MakeHuman's CC0 assets; the
-  person's left is +x. Chest and abdominals split at 3.1 dm. Region tints are
-  looked up per vertex so edges blend. "Fresh" muscles take only a faint
-  tint; recovering and fatigued carry the colour. No wheel zoom: a wheel
-  listener slows every pane's scrolling on WebKitGTK (`lib/wheel.ts`) and
-  would hijack the dashboard's scroll, so zoom is pinch and − / + buttons.
+  (1.45 MB, 15 morph targets, quantised, sparse where a target leaves the
+  head, hands and feet alone) from MakeHuman's CC0 assets; the person's
+  left is +x. Chest and abdominals split at 3.1 dm. "Fresh" muscles take
+  only a faint tint; recovering and fatigued carry the colour. No wheel
+  zoom: a wheel listener slows every pane's scrolling on WebKitGTK
+  (`lib/wheel.ts`) and would hijack the dashboard's scroll, so zoom is pinch
+  and − / + buttons.
+- **One look (Dec 18).** The first look, a skin-toned figure, read as
+  dated; of five looks drawn side by side Hari picked frosted glass on a
+  deep navy stage, in both themes. Skin and Glass are gone as a setting,
+  and skin tone no longer colours the body (it stays a profile fact). The
+  build styles the mesh (the face smoothed, the arms lowered, both linear
+  so every target follows), relaxes the region painting into smooth
+  borders (each region's field diffused, edges placed where two fields
+  cross), and ships the borders as a second mesh of lines with the same
+  targets, plus each vertex's distance to its border, from which a muscle's
+  glow fades in. The glass draws its depth first, so only the nearest
+  surface shows.
 - **Dashboard and insights.** As planned; the mood comparison is said in
   points on its -3..3 scale (a percentage of a mean near zero means
   nothing), at least 0.3 points apart. Baselines read the days before a

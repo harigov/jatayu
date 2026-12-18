@@ -4,7 +4,7 @@
 // Nothing here touches three.js or the DOM, so `ui/scripts/body.test.mjs`
 // checks it directly.
 
-import { SKIN_TONES, ageYears } from './health'
+import { ageYears } from './health'
 import type { BodyRegion, Freshness, HealthProfile, Latest, Muscle, Sex } from './types'
 
 export interface BodyShape {
@@ -18,8 +18,6 @@ export interface BodyShape {
   weight: number
   /** -1 slight .. 0 average .. 1 muscular. */
   muscle: number
-  /** CSS colour for the skin. */
-  skin: string
 }
 
 export interface SexHeights {
@@ -46,6 +44,8 @@ export interface BodyMeta {
   regions: BodyRegionPoint[]
   anchors: Record<string, [number, number, number]>
   leftAxis?: string
+  /** Where the mesh's `_EDGE` distances are capped, in metres. */
+  edgeCapM?: number
 }
 
 export interface BodyReadings {
@@ -60,15 +60,12 @@ export interface RegionTint {
   strength: number
 }
 
-export const NEUTRAL_SKIN = SKIN_TONES[2]?.color ?? '#d08b5b'
-
 export const NEUTRAL_SHAPE: BodyShape = {
   build: 0.5,
   age: 35,
   heightCm: null,
   weight: 0,
   muscle: 0,
-  skin: NEUTRAL_SKIN,
 }
 
 function clamp(value: number, lo: number, hi: number): number {
@@ -217,7 +214,6 @@ export function shapeFromProfile(
   const born = profile?.birthDate
   const age = born && today ? (ageYears(born, today) ?? 35) : 35
   const heightCm = profile?.heightCm ?? null
-  const tone = SKIN_TONES.find((item) => item.tone === profile?.skinTone) ?? SKIN_TONES[2]
   const shapeFromWeight = profile?.look?.shapeFromWeight ?? false
   let weight = 0
   let muscle = 0
@@ -240,7 +236,6 @@ export function shapeFromProfile(
     heightCm,
     weight,
     muscle,
-    skin: tone?.color ?? NEUTRAL_SKIN,
   }
 }
 

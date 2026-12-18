@@ -114,7 +114,6 @@ const femaleOldHeavy = morphInfluences(
     heightCm: 195,
     weight: 1,
     muscle: -1,
-    skin: NEUTRAL_SHAPE.skin,
   },
   heights,
 )
@@ -142,7 +141,6 @@ const maleSplit = morphInfluences(
     heightCm: 245,
     weight: 0.5,
     muscle: 0.5,
-    skin: NEUTRAL_SHAPE.skin,
   },
   heights,
 )
@@ -167,7 +165,6 @@ check('no profile is neutral', blank, {
   heightCm: null,
   weight: 0,
   muscle: 0,
-  skin: health.SKIN_TONES[2].color,
 })
 
 const profile = {
@@ -175,16 +172,12 @@ const profile = {
   birthDate: '1980-06-15',
   heightCm: 180,
   skinTone: 5,
-  look: { build: null, shapeFromWeight: false, style: 'skin' },
+  look: { build: null, shapeFromWeight: false },
 }
 const shaped = shapeFromProfile(profile, { weightKg: 90, leanMassKg: 65 }, '2026-12-18')
 check('profile sex sets build when build is null', shaped.build, 1)
 check('profile age from birth date', shaped.age, 46)
-check(
-  'profile height and skin tone',
-  [shaped.heightCm, shaped.skin],
-  [180, health.SKIN_TONES[4].color],
-)
+check('profile height', shaped.heightCm, 180)
 check('shapeFromWeight off ignores readings', [shaped.weight, shaped.muscle], [0, 0])
 
 const weighted = shapeFromProfile(
@@ -197,7 +190,7 @@ check('shapeFromWeight uses BMI', weighted.weight, bmiToWeight(bmi))
 check('shapeFromWeight uses lean mass', weighted.muscle, muscleFromLean(65, 180, 1))
 
 const directBmi = shapeFromProfile(
-  { ...profile, look: { build: 1, shapeFromWeight: true, style: 'skin' } },
+  { ...profile, look: { build: 1, shapeFromWeight: true } },
   { bmi: 35 },
   '2026-12-18',
 )

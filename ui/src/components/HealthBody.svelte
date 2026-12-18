@@ -21,12 +21,14 @@
     MUSCLES,
     bodyRegionName,
     formatNumber,
+    muscleName,
     newId,
     sideName,
   } from '../lib/health'
   import { health } from '../lib/health.svelte'
   import { plural, relativeTime } from '../lib/format'
   import { addDays, todayIso } from '../lib/time'
+  import StatTile from './StatTile.svelte'
   import type {
     BodyRegion,
     Freshness,
@@ -78,7 +80,6 @@
   const range = $derived(
     health.settings?.training ?? { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
   )
-  const style = $derived(profile?.look?.style ?? 'skin')
 
   let readings = $state<BodyReadings>({})
   let summary = $state<TrainingSummary | null>(null)
@@ -338,13 +339,96 @@
       : ''
   }
 
+  // ── the side panel: the lens in numbers ────────────────────────────────
+
+  const totalSets = $derived((summary?.volume ?? []).reduce((sum, row) => sum + row.sets, 0))
+  const sessionCount = $derived(summary?.sessions.length ?? 0)
+  const musclesWorked = $derived((summary?.volume ?? []).filter((row) => row.sets > 0).length)
+
+  /** The muscles lens's key: what each colour on the body means, and which
+   *  muscles are wearing it. */
+  interface MuscleGroup {
+    key: string
+    label: string
+    color: string | null
+    muscles: Muscle[]
+  }
+
+  const muscleGroups = $derived.by((): MuscleGroup[] => {
+    if (bySets) {
+      const low = range.weeklySetsLow
+      const high = Math.max(range.weeklySetsHigh, low)
+      const sorted: Record<'over' | 'within' | 'under' | 'none', Muscle[]> = {
+        over: [],
+        within: [],
+        under: [],
+        none: [],
+      }
+      for (const muscle of MUSCLES) {
+        const sets = weekSets.get(muscle)?.sets ?? 0
+        if (sets <= 0) sorted.none.push(muscle)
+        else if (sets < low) sorted.under.push(muscle)
+        else if (sets <= high) sorted.within.push(muscle)
+        else sorted.over.push(muscle)
+      }
+      return [
+        { key: 'over', label: `Over ${high} sets`, color: 'var(--danger)', muscles: sorted.over },
+        {
+          key: 'within',
+          label: `${low}–${high} sets`,
+          color: 'var(--success)',
+          muscles: sorted.within,
+        },
+        {
+          key: 'under',
+          label: `Under ${low} sets`,
+          color: 'var(--warning)',
+          muscles: sorted.under,
+        },
+        { key: 'none', label: 'None this week', color: null, muscles: sorted.none },
+      ]
+    }
+    const sorted: Record<TintState, Muscle[]> = {
+      fatigued: [],
+      recovering: [],
+      fresh: [],
+      untrained: [],
+    }
+    for (const muscle of MUSCLES) sorted[stateForMuscle(muscle)].push(muscle)
+    return (['fatigued', 'recovering', 'fresh', 'untrained'] as const).map((state) => ({
+      key: state,
+      label: STATE_WORDS[state],
+      color: MUSCLE_TINT_TABLE[state]?.color ?? null,
+      muscles: sorted[state],
+    }))
+  })
+
+  const mostWorked = $derived(
+    (summary?.volume ?? [])
+      .filter((row) => row.sets > 0)
+      .slice()
+      .sort((a, b) => b.sets - a.sets)
+      .slice(0, 3),
+  )
+
+  const readinessWord = $derived.by(() => {
+    const score = readiness?.score
+    if (score == null) return ''
+    return score >= 75 ? 'Ready' : score >= 50 ? 'Moderate' : 'Take it easy'
+  })
+
+  const activeInjuries = $derived(
+    entries.filter((entry) => entry.kind.type === 'injury' && !entry.kind.healed),
+  )
+
+  const latestPain = $derived(recentPain[0] ?? null)
+
   // ── the scene ──────────────────────────────────────────────────────────
 
   let stage = $state<HTMLDivElement | null>(null)
   let canvas = $state<HTMLCanvasElement | null>(null)
   let scene = $state<BodyScene | null>(null)
   let failed = $state(false)
-  let createdStyle = ''
   let buildToken = 0
   let alive = true
   let resizeObserver: ResizeObserver | null = null
@@ -367,19 +451,18 @@
     })
   }
 
-  async function buildScene(nextStyle: 'skin' | 'glass') {
+  async function buildScene() {
     if (!canvas) return
     const token = ++buildToken
     try {
       const mod = await import('../lib/body-scene')
       if (!alive || !canvas || token !== buildToken) return
-      const made = await mod.createBodyScene(canvas, { style: nextStyle })
+      const made = await mod.createBodyScene(canvas)
       if (!alive || token !== buildToken) {
         made.dispose()
         return
       }
       scene?.dispose()
-      createdStyle = nextStyle
       scene = made
       failed = false
       made.onPick((hit) => {
@@ -399,16 +482,9 @@
     }
   }
 
-  function rebuildScene(nextStyle: 'skin' | 'glass') {
-    scene?.dispose()
-    scene = null
-    anchorPoints = {}
-    void buildScene(nextStyle)
-  }
-
   onMount(() => {
     alive = true
-    void buildScene(style)
+    void buildScene()
     resizeObserver = new ResizeObserver(() => {
       scene?.resize()
       scheduleAnchors()
@@ -424,11 +500,6 @@
     resizeObserver = null
     scene?.dispose()
     scene = null
-  })
-
-  $effect(() => {
-    const next = style
-    if (scene && createdStyle && next !== createdStyle) rebuildScene(next)
   })
 
   $effect(() => {
@@ -604,191 +675,291 @@
     </div>
   </div>
 
-  <div class="stage" bind:this={stage}>
-    {#if !failed}
-      <canvas
-        bind:this={canvas}
-        class="body-canvas"
-        aria-label="3D body for the selected lens"
-        onpointermove={() => {
-          if (lens === 'recovery') scheduleAnchors()
-        }}
-        onpointerup={() => {
-          if (lens === 'recovery') scheduleAnchors()
-        }}
-      ></canvas>
-      {#if lens === 'recovery'}
-        {#each callouts as callout (callout.key)}
-          <div
-            class="callout"
-            class:out-left={callout.key === 'heart'}
-            class:out-right={callout.key !== 'heart'}
-            class:hidden={!callout.visible}
-            style="left: {callout.x}px; top: {callout.y}px"
-            aria-hidden={!callout.visible}
-          >
-            <b>{callout.title}</b>
-            {#each callout.lines as line, i (i)}
-              <span>{line}</span>
+  <div class="layout">
+    <div class="viewer">
+      <div class="stage" bind:this={stage}>
+        {#if !failed}
+          <canvas
+            bind:this={canvas}
+            class="body-canvas"
+            aria-label="3D body for the selected lens"
+            onpointermove={() => {
+              if (lens === 'recovery') scheduleAnchors()
+            }}
+            onpointerup={() => {
+              if (lens === 'recovery') scheduleAnchors()
+            }}
+          ></canvas>
+          {#if lens === 'recovery'}
+            {#each callouts as callout (callout.key)}
+              <div
+                class="callout"
+                class:out-left={callout.key === 'heart'}
+                class:out-right={callout.key !== 'heart'}
+                class:hidden={!callout.visible}
+                style="left: {callout.x}px; top: {callout.y}px"
+                aria-hidden={!callout.visible}
+              >
+                <b>{callout.title}</b>
+                {#each callout.lines as line, i (i)}
+                  <span>{line}</span>
+                {/each}
+              </div>
+            {/each}
+          {/if}
+        {:else}
+          <p class="fallback">The 3D view is not available here. Every region is listed below.</p>
+        {/if}
+      </div>
+
+      {#if !failed}
+        <div class="views">
+          <div class="view-group" role="group" aria-label="Body view">
+            {#each VIEWS as view (view.value)}
+              <button type="button" class="view-btn" onclick={() => snap(view.value)}>
+                {view.label}
+              </button>
             {/each}
           </div>
-        {/each}
+          <div class="view-group" role="group" aria-label="Zoom">
+            <button
+              type="button"
+              class="view-btn"
+              aria-label="Zoom out"
+              title="Zoom out"
+              onclick={() => zoom(1 / 1.25)}>−</button
+            >
+            <button
+              type="button"
+              class="view-btn"
+              aria-label="Zoom in"
+              title="Zoom in"
+              onclick={() => zoom(1.25)}>+</button
+            >
+          </div>
+        </div>
       {/if}
-    {:else}
-      <p class="fallback">The 3D view is not available here. Every region is listed below.</p>
-    {/if}
+    </div>
 
-    {#if !failed}
-      <div class="views" role="group" aria-label="Body view">
-        {#each VIEWS as view (view.value)}
-          <button type="button" class="view-btn" onclick={() => snap(view.value)}>
-            {view.label}
-          </button>
-        {/each}
-        <button
-          type="button"
-          class="view-btn"
-          aria-label="Zoom out"
-          title="Zoom out"
-          onclick={() => zoom(1 / 1.25)}>−</button
-        >
-        <button
-          type="button"
-          class="view-btn"
-          aria-label="Zoom in"
-          title="Zoom in"
-          onclick={() => zoom(1.25)}>+</button
-        >
-      </div>
-    {/if}
-  </div>
-
-  <div class="lens-bar">
-    {#if lens === 'muscles'}
-      <label class="toggle">
-        <input type="checkbox" bind:checked={bySets} />
-        <span>Weekly sets</span>
-      </label>
-      <span class="quiet">Target {range.weeklySetsLow}–{range.weeklySetsHigh} sets a week</span>
-    {:else if lens === 'recovery'}
-      <span class="quiet">
-        {#if readiness?.score != null}
-          Readiness {readiness.score} today
-        {:else}
-          No readiness score yet
-        {/if}
-      </span>
-    {:else}
-      <span class="quiet">
-        {recentPain.length === 0
-          ? 'No pain entries in the last 30 days'
-          : `${plural(recentPain.length, 'pain entry', 'pain entries')} in the last 30 days`}
-      </span>
-    {/if}
-  </div>
-
-  <div class="details" aria-live="polite">
-    {#if !picked}
-      <p class="quiet">Pick a region on the body or in the list to see it here.</p>
-    {:else if lens === 'muscles'}
-      <div class="detail-head">
-        <b>{bodyRegionName(picked.region)}</b>
-        <span class="chip">{sideName(picked.side)}</span>
-      </div>
-      {#if pickedMuscle}
-        <p class="detail-line">
-          {STATE_WORDS[stateForMuscle(pickedMuscle)]}
-          {#if lastTrained.get(pickedMuscle)}
-            · last trained {relativeTime(lastTrained.get(pickedMuscle)!)}
-          {/if}
-        </p>
-        <p class="detail-line">
-          {formatNumber(weekSets.get(pickedMuscle)?.sets ?? 0, 1)}
-          {(weekSets.get(pickedMuscle)?.sets ?? 0) === 1 ? 'set' : 'sets'} this week
-        </p>
-        {#if (topExercises[pickedMuscle] ?? []).length > 0}
-          <p class="detail-line">
-            Top exercises:
-            {(topExercises[pickedMuscle] ?? [])
-              .map((item) => `${item.name} (${formatNumber(item.sets, 1)})`)
-              .join(', ')}
-          </p>
-        {:else}
-          <p class="detail-line quiet">No exercises logged for it this week.</p>
-        {/if}
-        <button class="btn btn-primary" onclick={() => void health.startSession()}>
-          Log a workout
-        </button>
-      {:else}
-        <p class="detail-line quiet">This region has no training muscles.</p>
-      {/if}
-    {:else if lens === 'recovery'}
-      <div class="detail-head">
-        <b>{bodyRegionName(picked.region)}</b>
-        <span class="chip">{sideName(picked.side)}</span>
-      </div>
-      <p class="detail-line">
-        {#if readiness?.score != null}
-          Whole-body readiness {readiness.score} / 100
-        {:else}
-          No readiness score yet
-        {/if}
-      </p>
-      {#if (readiness?.parts ?? []).length > 0}
-        <ul class="parts">
-          {#each readiness?.parts ?? [] as part (part.key)}
+    <div class="side">
+      {#if lens === 'muscles'}
+        <div class="tiles">
+          <StatTile
+            label="Sets this week"
+            value={formatNumber(totalSets, 1)}
+            note={sessionCount > 0
+              ? `in ${plural(sessionCount, 'session', 'sessions')}`
+              : 'No sessions yet'}
+          />
+          <StatTile
+            label="Muscles worked"
+            value={`${musclesWorked}`}
+            note={`of ${MUSCLES.length} this week`}
+          />
+        </div>
+        <div class="lens-bar">
+          <label class="toggle">
+            <input type="checkbox" bind:checked={bySets} />
+            <span>Colour by weekly sets</span>
+          </label>
+          <span class="quiet">Target {range.weeklySetsLow}–{range.weeklySetsHigh} a week</span>
+        </div>
+        <ul class="key" aria-label="What the colours mean">
+          {#each muscleGroups as group (group.key)}
             <li>
-              <span>{part.label}</span>
-              <span>{formatNumber(part.value, 1)} {part.unit}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    {:else}
-      <div class="detail-head">
-        <b>{bodyRegionName(picked.region)}</b>
-        <span class="chip">{sideName(picked.side)}</span>
-      </div>
-      {#if pickedEntries.length > 0}
-        <ul class="picked-entries">
-          {#each pickedEntries as entry (entry.id)}
-            <li>
-              {#if entry.kind.type === 'pain'}
-                Pain {entry.kind.intensity}/10 · {sideName(entry.kind.side)}
-              {:else if entry.kind.type === 'injury'}
-                {entry.kind.name} · {sideName(entry.kind.side)}
-                {#if entry.kind.healed}· healed{:else}· active{/if}
-                {#if entry.kind.avoidLoading}· avoid loading{/if}
+              <span
+                class="swatch"
+                class:empty={!group.color}
+                style={group.color ? `background: ${group.color}` : undefined}
+              ></span>
+              <span class="key-label">{group.label}</span>
+              <span class="key-count">{group.muscles.length}</span>
+              {#if group.muscles.length > 0}
+                <span class="key-muscles">
+                  {#each group.muscles as muscle (muscle)}
+                    <button
+                      type="button"
+                      class="muscle-link"
+                      onclick={() => pickRegion(regionForMuscle(muscle))}
+                    >
+                      {muscleName(muscle)}
+                    </button>
+                  {/each}
+                </span>
               {/if}
             </li>
           {/each}
         </ul>
-      {:else}
-        <p class="detail-line quiet">Nothing logged in this region.</p>
-      {/if}
-      <form
-        class="log-pain"
-        onsubmit={(e) => {
-          e.preventDefault()
-          void logPainHere()
-        }}
-      >
-        <h3 class="eyebrow">Log pain here</h3>
-        <p class="detail-line">
-          {bodyRegionName(picked.region)} · {sideName(picked.side)}
-        </p>
-        <label class="form-row small">
-          <span>Intensity (0–10)</span>
-          <input class="field" type="number" min="0" max="10" step="1" bind:value={painIntensity} />
-        </label>
-        <button class="btn btn-primary" disabled={savingPain}>
-          {savingPain ? 'Saving…' : 'Log pain here'}
-        </button>
-        {#if painSaved}
-          <span class="saved" role="status">Pain logged.</span>
+        {#if mostWorked.length > 0}
+          <p class="quiet">
+            Most worked:
+            {mostWorked
+              .map((row) => `${muscleName(row.muscle)} ${formatNumber(row.sets, 1)}`)
+              .join(' · ')}
+          </p>
         {/if}
-      </form>
-    {/if}
+      {:else if lens === 'recovery'}
+        <div class="tiles">
+          <StatTile
+            label="Readiness"
+            value={readiness?.score != null ? `${readiness.score}` : '—'}
+            unit={readiness?.score != null ? '/ 100' : undefined}
+            note={readinessWord || 'Not enough readings yet'}
+          />
+          {#if recoveryLatest.oxygen_saturation}
+            <StatTile
+              label="Oxygen"
+              value={health.display('oxygen_saturation', recoveryLatest.oxygen_saturation.value)}
+              units
+              note="Latest reading"
+            />
+          {/if}
+        </div>
+        {#if (readiness?.parts ?? []).length > 0}
+          <ul class="parts" aria-label="What readiness is made of">
+            {#each readiness?.parts ?? [] as part (part.key)}
+              <li>
+                <span>{part.label}</span>
+                <span class="part-value">{formatNumber(part.value, 1)} {part.unit}</span>
+                <span class="part-base">baseline {formatNumber(part.baseline, 1)}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {:else}
+        <div class="tiles">
+          <StatTile
+            label="Pain, last 30 days"
+            value={`${recentPain.length}`}
+            note={latestPain && latestPain.kind.type === 'pain'
+              ? `Latest ${bodyRegionName(latestPain.kind.region)} ${latestPain.kind.intensity}/10, ${relativeTime(latestPain.at)}`
+              : 'None logged'}
+          />
+          <StatTile
+            label="Active injuries"
+            value={`${activeInjuries.length}`}
+            note={activeInjuries.length > 0 ? 'Shown in red on the body' : 'None'}
+          />
+        </div>
+        {#if activeInjuries.length > 0}
+          <ul class="key" aria-label="Active injuries">
+            {#each activeInjuries as entry (entry.id)}
+              {#if entry.kind.type === 'injury'}
+                {@const region = entry.kind.region}
+                <li>
+                  <span class="swatch" style="background: var(--danger)"></span>
+                  <span class="key-label">{entry.kind.name}</span>
+                  <span class="key-count"></span>
+                  <span class="key-muscles">
+                    <button type="button" class="muscle-link" onclick={() => pickRegion(region)}>
+                      {bodyRegionName(region)}
+                    </button>
+                    {#if entry.kind.avoidLoading}<span class="quiet">avoid loading</span>{/if}
+                  </span>
+                </li>
+              {/if}
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+
+      <div class="details" aria-live="polite">
+        {#if !picked}
+          <p class="quiet">Pick a region on the body or in the list to see it here.</p>
+        {:else if lens === 'muscles'}
+          <div class="detail-head">
+            <b>{bodyRegionName(picked.region)}</b>
+            <span class="chip">{sideName(picked.side)}</span>
+          </div>
+          {#if pickedMuscle}
+            <p class="detail-line">
+              {STATE_WORDS[stateForMuscle(pickedMuscle)]}
+              {#if lastTrained.get(pickedMuscle)}
+                · last trained {relativeTime(lastTrained.get(pickedMuscle)!)}
+              {/if}
+            </p>
+            <p class="detail-line">
+              {formatNumber(weekSets.get(pickedMuscle)?.sets ?? 0, 1)}
+              {(weekSets.get(pickedMuscle)?.sets ?? 0) === 1 ? 'set' : 'sets'} this week
+            </p>
+            {#if (topExercises[pickedMuscle] ?? []).length > 0}
+              <p class="detail-line">
+                Top exercises:
+                {(topExercises[pickedMuscle] ?? [])
+                  .map((item) => `${item.name} (${formatNumber(item.sets, 1)})`)
+                  .join(', ')}
+              </p>
+            {:else}
+              <p class="detail-line quiet">No exercises logged for it this week.</p>
+            {/if}
+            <button class="btn btn-primary" onclick={() => void health.startSession()}>
+              Log a workout
+            </button>
+          {:else}
+            <p class="detail-line quiet">This region has no training muscles.</p>
+          {/if}
+        {:else if lens === 'recovery'}
+          <div class="detail-head">
+            <b>{bodyRegionName(picked.region)}</b>
+            <span class="chip">{sideName(picked.side)}</span>
+          </div>
+          <p class="detail-line">
+            Readiness is for the whole body; no region has a score of its own.
+          </p>
+        {:else}
+          <div class="detail-head">
+            <b>{bodyRegionName(picked.region)}</b>
+            <span class="chip">{sideName(picked.side)}</span>
+          </div>
+          {#if pickedEntries.length > 0}
+            <ul class="picked-entries">
+              {#each pickedEntries as entry (entry.id)}
+                <li>
+                  {#if entry.kind.type === 'pain'}
+                    Pain {entry.kind.intensity}/10 · {sideName(entry.kind.side)}
+                  {:else if entry.kind.type === 'injury'}
+                    {entry.kind.name} · {sideName(entry.kind.side)}
+                    {#if entry.kind.healed}· healed{:else}· active{/if}
+                    {#if entry.kind.avoidLoading}· avoid loading{/if}
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="detail-line quiet">Nothing logged in this region.</p>
+          {/if}
+          <form
+            class="log-pain"
+            onsubmit={(e) => {
+              e.preventDefault()
+              void logPainHere()
+            }}
+          >
+            <h3 class="eyebrow">Log pain here</h3>
+            <p class="detail-line">
+              {bodyRegionName(picked.region)} · {sideName(picked.side)}
+            </p>
+            <label class="form-row small">
+              <span>Intensity (0–10)</span>
+              <input
+                class="field"
+                type="number"
+                min="0"
+                max="10"
+                step="1"
+                bind:value={painIntensity}
+              />
+            </label>
+            <button class="btn btn-primary" disabled={savingPain}>
+              {savingPain ? 'Saving…' : 'Log pain here'}
+            </button>
+            {#if painSaved}
+              <span class="saved" role="status">Pain logged.</span>
+            {/if}
+          </form>
+        {/if}
+      </div>
+    </div>
   </div>
 
   <details class="regions" bind:open={listOpen}>
@@ -818,6 +989,84 @@
     flex-direction: column;
     gap: var(--sp-3);
     min-width: 0;
+    container: body-card / inline-size;
+  }
+  /* The body takes a column of its own, the lens's numbers the rest; on a
+     narrow card they stack. */
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+  }
+  @container body-card (min-width: 680px) {
+    .layout {
+      grid-template-columns: minmax(280px, 400px) minmax(0, 1fr);
+      align-items: start;
+    }
+  }
+  .viewer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    gap: var(--sp-3);
+  }
+  .key {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .key li {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--sp-2);
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .swatch.empty {
+    box-shadow: inset 0 0 0 1.5px var(--border-strong);
+  }
+  .key-label {
+    color: var(--fg);
+    font-size: var(--text-sm);
+    font-weight: 550;
+  }
+  .key-count {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .key-muscles {
+    grid-column: 2 / span 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .muscle-link {
+    padding: 0;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .muscle-link:hover {
+    color: var(--fg);
+    text-decoration: underline;
   }
   .card-head {
     display: flex;
@@ -844,13 +1093,15 @@
     background: color-mix(in oklab, var(--app-health, var(--accent)) 18%, transparent);
     color: var(--fg);
   }
+  /* The glass body's stage: deep navy in either theme, the light gathered
+     behind the figure. */
   .stage {
     position: relative;
     width: 100%;
     height: min(62vh, 520px);
     min-height: 340px;
     border-radius: var(--radius-md);
-    background: color-mix(in oklab, var(--bg-sunken) 60%, transparent);
+    background: radial-gradient(90% 70% at 50% 32%, #1e3352 0%, #0d1726 62%, #070c15 100%);
     overflow: hidden;
   }
   .body-canvas {
@@ -864,16 +1115,18 @@
     cursor: grabbing;
   }
   .views {
-    position: absolute;
-    top: var(--sp-2);
-    right: var(--sp-2);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+  .view-group {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
   }
-  .view-btn {
-    background: color-mix(in oklab, var(--card) 82%, transparent);
-    border: 1px solid var(--border);
+  .view-btn:hover {
+    color: var(--fg);
   }
   .callout {
     position: absolute;
@@ -881,7 +1134,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    max-width: 210px;
+    max-width: 160px;
     padding: 6px 9px;
     border-radius: var(--radius-sm);
     background: var(--card);
@@ -905,7 +1158,7 @@
     position: absolute;
     top: 50%;
     width: 28px;
-    border-top: 1px solid var(--border-strong);
+    border-top: 1px solid rgb(191 224 255 / 0.45);
   }
   .callout.out-left::after {
     left: 100%;
@@ -922,7 +1175,7 @@
   .fallback {
     margin: 0;
     padding: var(--sp-5);
-    color: var(--fg-subtle);
+    color: rgb(255 255 255 / 0.72);
     font-size: var(--text-sm);
   }
   .lens-bar {
@@ -980,15 +1233,25 @@
   .parts {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 6px;
     font-size: var(--text-sm);
     color: var(--fg-muted);
   }
   .parts li {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     gap: var(--sp-3);
-    min-width: 180px;
+  }
+  .part-value {
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .part-base {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    align-self: center;
   }
   .log-pain {
     display: flex;
@@ -1074,10 +1337,6 @@
     .stage {
       height: 60vh;
       min-height: 300px;
-    }
-    .views {
-      top: 6px;
-      right: 6px;
     }
   }
 </style>
