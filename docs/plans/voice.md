@@ -31,6 +31,15 @@ goes into the same thread as what is typed.
 - **Voices are a setting**, the sixth card in Settings → Models: OpenAI, any
   server that speaks OpenAI's `/v1/audio/speech` (how open-source voices such as
   Kokoro run), or Phonon 31M or Kokoro 82M on this computer.
+- **Spoken turns have their own model card and think by default** (Dec 2026).
+  **Voice mode**, in the Language tab, is an optional `LLMConfig`
+  (`ModelSettings.voice_mode`): when set, a spoken turn -- voice mode at the
+  desk, a call or a voice message -- uses its model and reasoning effort;
+  when unset it uses Medium's model with its effort capped at Low. It starts
+  at Low effort, and `model_for_turn` no longer strips reasoning from a spoken
+  turn. The typed assistant also
+  starts at Low (`DEFAULT_ASSISTANT_EFFORT`); an old vault with no effort set
+  is upgraded once on unlock. See `models.md`.
 - **Phonon 31M for the built-in voice:** the best small open voice in blind tests
   (Artificial Analysis Elo 1110, tied with OpenAI's tts-1 HD), Apache-2.0 weights,
   and a pure Rust runtime, `ptts`, with no native library and no phonemiser. About
@@ -86,13 +95,13 @@ goes into the same thread as what is typed.
   mechanical: a person says "let me see" or "let me check your calendar". So
   the session says a few words of its own (`voice::phrases`), and the pulse is
   for a wait that goes on after them:
-  - a turn that has said nothing 1.2 s after it began says a thinking phrase
-    ("Hmm, let me think."), and the pulse holds off until then;
-  - a tool says a phrase for what it touches, mail, calendar, tasks, the web,
-    the vault's own words, or a change, which promises nothing ("Okay, one
-    sec."), since the call may still be asked about or fail;
+  - a turn that has said nothing 1.2 s after it began says a phrase, and the
+    pulse holds off until then;
+  - a tool says a phrase for what it touches, mail, calendar, tasks, weather,
+    the web, the vault's own words, or a change, which promises nothing
+    ("Okay, one sec."), since the call may still be asked about or fail;
   - the first words of a turn come at once; later ones only for a tool
-    starting 5 s or more after the last thing played, and at most three a
+    starting 5 s or more after the last thing played, and at most four a
     turn.
 
   The words come from the app, not the model. Asked to say "let me check"
@@ -101,7 +110,13 @@ goes into the same thread as what is typed.
   covers the wait before its first word. So each errand has several phrases,
   dealt in a fresh shuffle each round so none comes twice running, and the next
   one is made into a voice while the session is only listening
-  (`voice::rehearse`), so it plays the moment it is wanted. The note to a
+  (`voice::rehearse`), so it plays the moment it is wanted. When a decision
+  model is switched on and ready, it is asked at the start of the turn to pick
+  the kind of work the request most likely needs (`Errand::decision_name`,
+  `phrases::errand_content`), given the person's words, recent turns and the
+  wait expected, so a weather question hears "Let me check the weather." rather
+  than "Hmm, let me think."; if it is late or fails, a thinking phrase is
+  dealt as before. Tool phrases always use the tool's own errand. The note to a
   spoken turn tells the model the voice fills waits and not to say it is
   checking. When it does anyway, its words count as the turn's first, and a
   tool call ends the text before it, so they are said before the call rather
@@ -212,12 +227,21 @@ goes into the same thread as what is typed.
     clips stay one or two sentences, since each is started as soon as its
     sentence is whole; holding a clip behind audio for more words is not
     done yet.
-- **Phonon's own temperature, and a seed per sentence** (Nov 23 2026).
-  `ptts` used temperature 0.3 and one fixed seed for every sentence; Phonon's
-  config asks for 0.8. It is now 0.7, and each sentence is seeded from its
-  own words. Measured, neither changes much -- not how well Parakeet hears it,
-  how far the pitch moves, or the length of a clip -- so the joining above is
-  what to listen for.
+- **One voice from clip to clip** (Dec 16 2026). The owner heard the voice
+  change subtly every time synthesis ran, even within one conversation.
+  Phonon draws each clip's sound from noise. Each sentence had been seeded
+  from its own words, with temperature 0.7, so every clip began from a
+  different noise field: over ten seeds on three sentences, that moved a
+  clip's median pitch by up to 3.7 semitones and its speaker embedding further
+  from the speaker's mean (cosine 0.83) than lower temperature did. The
+  temperature is now `ptts`'s own 0.3 (cosine 0.87, pitch held nearer), and
+  a speaker's seed is its name, not its words: every clip that speaker says
+  starts from the same noise, while another speaker gets another. The narrator
+  still joins sentences into as few clips as playback time allows. `ptts`
+  resets its flow state on every request, so there is no acoustic state to
+  continue from one clip to the next; this is the continuity the engine
+  allows. Kokoro is already deterministic for a speaker and its phonemes;
+  cloud voices are stateless.
 - **Words it would say wrong are said the person's way.** A spoken reply
   writes a word the voice is likely to get wrong as `{word|respelling}` --
   plain letters, hyphens between syllables, the stressed one in capitals:
@@ -262,7 +286,7 @@ meant to be built on them without new plumbing.
 | `live` | A stream of audio into ordered, timed words as they are said |
 | `transcribe` | Chunks of a recording into timed segments, the meeting pipeline's backends |
 | `local` | The sherpa-onnx models on this computer |
-| `expect` | The words a recogniser is told to expect, gathered from the vault for what the listening is for |
+| `expect` | The words a recogniser is told to expect, gathered from the vault and the conversation just had for what the listening is for |
 | `hotwords` | How Parakeet is told them: sherpa-onnx's hotwords and the vocabulary it cuts them with |
 | `synth` | Words into audio, through any configured voice, Phonon and Kokoro included |
 | `tempo` | Speech sped up or slowed down without changing its pitch, for the local voice |
@@ -293,6 +317,26 @@ and `speech::expect` gathers them from the vault.
   meeting: the person's own words first, then its invite's names, companies,
   place and agenda words (`words::for_meeting`). A podcast: its show and title.
   The person's own list from Settings → Meetings goes everywhere.
+- **Unusual words from the conversation just had** (Dec 16 2026). A name or
+  code said once in a conversation was not in the vault's ten-minute snapshot
+  when it came up again. A listener for a conversation or a dictation now
+  remembers its last 12 turns -- the person's words, the assistant's reply and
+  what is read aloud, up to 600 characters each -- through
+  `ExpectedWords::remember` (reached by voice mode, the in-conversation
+  dictation and a voice note's pieces). From each turn it takes only the
+  unusual words (`words::recent_unusual_words`: capitals mid-sentence --
+  a spoken turn is prose, not a title, so "Call Mireille" names her -- acronyms
+  and codes with digits), never every long word: an everyday word is one the
+  recogniser already knows, and boosting it is a chance to hear it where
+  nothing like it was said. A reply is remembered once it finishes (what was
+  heard of one talked over), and something read aloud as it is dropped or
+  finishes. Recent words fill six boosted places and eight in the prompt,
+  after the assistant's and person's own words and before the day's people; a
+  `Recent: ...` list is in the prompt and in the read-back guard, so a
+  recogniser on a server is sent these words in its prompt as it is sent the
+  vault's. The wake word's listener remembers nothing: only the name it
+  answers to is expected there. The pseudo-label and read-back rule in
+  `Expected::read_back_in` cover it like every other list.
 - **Not everything is a word to boost.** A first name that is an everyday word
   too ("Will", "Grace") is boosted only as part of the whole name; times and
   ordinals ("10am", "2nd") and the words of a title written in capitals are not
@@ -367,14 +411,18 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
    not part of it.
 6. **While it works.** `ToolPreparing` or `ToolStarted` first ends the text
    before the call (the splitter's held tail is a sentence), then says a phrase
-   for `Errand::of(name)` (never for `end_voice_mode`). A turn that has queued
-   nothing to say `FILLER_AFTER` (1.2 s) after it began says an
-   `Errand::Thinking` phrase. Either only while the turn is working, nothing is
-   queued or playing, nobody is talking or being understood and no question
-   waits; the turn's first words at once, later ones `AGAIN_AFTER` (5 s) after
-   the last thing played, at most `MAX_PHRASES` (3). `Phrasebook` deals them;
-   the next for the same errand, and at start a thinking one, is rehearsed once
-   the session is `Listening`.
+   for `Errand::of(name)` (never for `end_voice_mode`). At the start of a turn
+   that may need a filler, `VoiceAssistant::choose_errand` asks a decision
+   model (when one is configured and ready) for the kind of work the request
+   needs, given the words, recent turns and expected wait; an answer changes
+   the due first filler from `Errand::Thinking` to that errand and rehearses
+   its phrase. A turn that has queued nothing to say `FILLER_AFTER` (1.2 s)
+   after it began says the due phrase. Either only while the turn is working,
+   nothing is queued or playing, nobody is talking or being understood and no
+   question waits; the turn's first words at once, later ones `AGAIN_AFTER`
+   (5 s) after the last thing played, at most `MAX_PHRASES` (4). `Phrasebook`
+   deals them; the next for the same errand, and at start a thinking one, is
+   rehearsed once the session is `Listening`.
 7. **Confirmations.** On `ConfirmationRequired`:
    - `may_answer_aloud(kind)`: queue `question(kind, subject)`, state `Asking` once
      it has played. Only speech whose `Started` came after that `Played` counts, so
@@ -422,7 +470,11 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
     `Understanding`, `Thinking` or `Speaking` with nothing yet handed to the
     transport to play (`Narrator::playing`), nothing held, and no turn waiting
     for its moment to think aloud (6); `false` as soon
-    as anything plays, the person talks, or the session stops. Sent before the
+    as anything plays, the person talks, or the session stops. It is timed to
+    the wait like the phrases: a wait expected to be at least `WORTH_PULSE`
+    (2 s) starts it at once, while a shorter one -- a gap of a second -- is
+    left silent unless it runs over (`pulse_delay`, between `PULSE_SOONEST`
+    1.5 s and `PULSE_LATEST` 2.5 s). Sent before the
     state it goes with. The detector stays `Open` for it: most of it is
     silence, a desktop without a speaker plays none of it, and a short "stop"
     said while a slow tool runs must be heard. The desktop mixes `cue::Bed` into the speaker queue
@@ -507,6 +559,16 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
     emits `Dictation { active: false }` first. The real assistant types
     through the conversation's typist, with no line break when the wake word
     opened it.
+18. **The microphone taken.** A phone call, or another app that takes the
+    audio, stops an iPhone's microphone without a word, hands an Android app
+    silence, and can reroute or pull a computer's. The transport says so,
+    `VoiceInput::Interrupted(true)`, and the session forgets what was half
+    heard (as muting does), ignores the microphone, holds playback where it
+    is (`Pause`, a hold of its own that no answer lets go of, and that a
+    `Clear` meanwhile puts back), says no update, and shows
+    `VoiceState::Interrupted`. The turn under way goes on; its reply waits
+    behind the hold. `Interrupted(false)` lets it go (`Resume`), and the
+    conversation carries on where it was.
 
 ## The desktop transport (`jatayu-app/src/voice`)
 
@@ -515,3 +577,12 @@ microphone is resampled to 16 kHz, cleaned by `sonora` in 10 ms frames with what
 was actually played as the reference, and sent as `VoiceInput::Audio`. `Play`
 audio is resampled to the output device's rate and queued. Voice and meeting
 recording refuse each other: there is one microphone.
+
+A conversation's engine `recovers` (`audio/engine.rs`, "Failures"): the
+microphone is watched, and nothing from it for 1.5 s (3 s after opening), on
+Android nothing but exact zeros for 2 s, or a stream that dies, is the
+microphone taken -- `VoiceInput::Interrupted(true)` -- after which a stopped
+stream is opened again, the default devices on the same playback queue (made
+again for a new rate), every 3 s until it is heard; then
+`Interrupted(false)`. Over a connection it is the client's `interrupted`
+message.

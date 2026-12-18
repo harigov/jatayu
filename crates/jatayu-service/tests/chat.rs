@@ -886,22 +886,38 @@ async fn the_assistant_asks_for_the_reasoning_effort_its_model_is_set_to() {
         serde_json::from_str(request.split_once("\r\n\r\n").expect("a body").1).unwrap()
     };
 
+    // A fresh Medium card asks for some reasoning and therefore sends no
+    // temperature -- the setting it was given is the endpoint's own default.
     svc.chat_turn(via(), ConversationId::new(), "hello".into(), Vec::new(), silent())
         .await
         .unwrap();
     let asked = body(&model.requests.lock().unwrap()[0]);
-    assert!(asked.get("reasoning_effort").is_none(), "unset sends nothing");
-    assert_eq!(asked["temperature"], 0.2);
+    assert_eq!(asked["reasoning_effort"], "low", "a fresh assistant thinks some");
+    assert!(asked.get("temperature").is_none());
 
-    models.medium.model.reasoning_effort = Some(jatayu_core::llm::ReasoningEffort::High);
+    // An explicitly unset effort sends nothing and the temperature goes
+    // through: the provider's own default, for a model that takes no effort.
+    models.medium.model.reasoning_effort = None;
+    models.medium.model.temperature = Some(0.2);
     vault.save_model_settings(&models).unwrap();
-
     svc.chat_turn(via(), ConversationId::new(), "hello again".into(), Vec::new(), silent())
         .await
         .unwrap();
     let requests = model.requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 2);
     let asked = body(&requests[1]);
+    assert!(asked.get("reasoning_effort").is_none(), "unset sends nothing");
+    assert_eq!(asked["temperature"], 0.2);
+
+    models.medium.model.reasoning_effort = Some(jatayu_core::llm::ReasoningEffort::High);
+    vault.save_model_settings(&models).unwrap();
+
+    svc.chat_turn(via(), ConversationId::new(), "hello a third time".into(), Vec::new(), silent())
+        .await
+        .unwrap();
+    let requests = model.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 3);
+    let asked = body(&requests[2]);
     assert_eq!(asked["reasoning_effort"], "high");
     assert!(asked.get("temperature").is_none(), "a reasoning model picks its own");
 }

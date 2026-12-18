@@ -13,17 +13,29 @@
   import { lastTurns, showsName } from '../cards'
   import type { PanelBlock } from '../panel'
 
-  let { block }: { block: Extract<PanelBlock, { type: 'conversation' }> } = $props()
+  let {
+    block,
+    compact = false,
+  }: {
+    block: Extract<PanelBlock, { type: 'conversation' }>
+    /**
+     * On a live card, beside the notes: their size, and no "You" over the
+     * person's own words -- the bubble at the right says whose they are.
+     */
+    compact?: boolean
+  } = $props()
 
   const turns = $derived(lastTurns(block.turns))
 </script>
 
-<ol class="turns" aria-live="polite">
+<ol class="turns" class:compact aria-live="polite">
   {#each turns as turn, i (i)}
     {@const named = showsName(turns, i)}
     {#if turn.who === 'you'}
       <li class="you" class:named>
-        {#if named}<span class="who">You</span>{/if}
+        {#if named && !compact}<span class="who">You</span>{:else if named}<span class="sr"
+            >You</span
+          >{/if}
         <p class="bubble">
           {turn.text}{#if turn.pending}<span class="pc-caret" aria-hidden="true"></span>{/if}
         </p>
@@ -67,6 +79,24 @@
     font-size: var(--text-base);
     line-height: var(--leading-snug);
     overflow-wrap: anywhere;
+  }
+
+  .compact {
+    font-size: var(--text-sm);
+  }
+
+  .compact .bubble {
+    padding: 5px 10px 6px;
+    border-radius: 12px 12px 4px 12px;
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* A new speaker is a new paragraph; the same one carrying on is not. */

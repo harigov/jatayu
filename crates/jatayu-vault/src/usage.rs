@@ -754,6 +754,17 @@ impl SharedModels for MeteredModels {
         Ok(access)
     }
 
+    fn voice_mode_access(&self) -> Result<ModelAccess> {
+        let mut access = self.inner.voice_mode_access()?;
+        let kind = Kind::Medium;
+        let local = access.config.connection.is_local();
+        self.gate(kind, local)?;
+        if !local {
+            access.meter = self.meter(kind);
+        }
+        Ok(access)
+    }
+
     fn decision_access(&self) -> Result<DecisionAccess> {
         let mut access = self.inner.decision_access()?;
         let local = access.config.is_local();

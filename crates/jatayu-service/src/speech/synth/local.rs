@@ -5,17 +5,17 @@
 //! without it can still be configured with a local voice and is told, when it
 //! tries to load one, that it cannot.
 //!
-//! # How freely Phonon says a sentence
+//! # One voice from clip to clip
 //!
 //! Phonon draws each moment of a sentence from noise, and two settings decide
 //! how that noise is used. The temperature is how far from the most likely
-//! next moment the model may go ([`TEMPERATURE`]). The seed is which noise it
-//! gets: `ptts` gives every sentence the same one unless told otherwise, so
-//! every sentence began from the same noise; each is now seeded from its own
-//! words ([`seed_for`]). Neither moves the tune of a sentence much: how a
-//! sentence rises and falls is mostly the model's reading of its words, and
-//! what most made a reply sound read out was each sentence being made on its
-//! own ([`crate::speech::narrate`] says them together).
+//! next moment the model may go ([`TEMPERATURE`]): kept low so a voice does
+//! not wander in pitch and timbre between clips. The seed is which noise it
+//! gets. Seeding each sentence from its own words made every clip begin from
+//! a different noise field, and with that the voice moved subtly even within
+//! one conversation. Each speaker now has one seed for the life of the app
+//! ([`seed_for`]), so every clip it says starts from the same noise; what
+//! changes is the words and their reading, not the voice.
 
 use super::Synthesiser;
 use crate::error::{CommandError, CommandResult, codes};
@@ -23,26 +23,13 @@ use jatayu_core::speech::PHONON_SPEAKERS;
 use std::sync::Arc;
 
 /// How far from its most likely next moment of sound Phonon may go. `ptts`
-/// uses 0.3 unless told; Phonon's own config asks for 0.8. Measured on twelve
-/// replies in two speakers, 0.3 to 0.8 changed neither how well Parakeet
-/// heard them (0.4 to 1.2% of words, the same name missed at each) nor how
-/// far the pitch moved (within a tenth of a semitone) nor the length of a
-/// clip (by a sixth of a second at most): the difference is in the detail of
-/// the sound, near enough what the model was made with.
+/// uses 0.3 unless told; Phonon's own config asks for 0.8. Measured on three
+/// sentences over ten seeds, 0.7 moved a clip's median pitch by up to 3.7
+/// semitones and its speaker embedding from the speaker's mean further than
+/// 0.3 did (cosine 0.83 against 0.87): 0.3 keeps the voice nearer the same
+/// sound from one run to the next while Parakeet hears it as well.
 #[cfg_attr(not(feature = "speech"), allow(dead_code))]
-const TEMPERATURE: f32 = 0.7;
-
-/// The seed `text`'s noise is drawn from: its own words. Each sentence is
-/// said its own way, and the same sentence the same way every time, so one
-/// that comes out wrong can be made again to hear why. FNV-1a, whose every
-/// value is fixed by its definition: the standard library's hasher may change
-/// between Rust releases, and the promise with it.
-#[cfg_attr(not(feature = "speech"), allow(dead_code))]
-fn seed_for(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
-}
+const TEMPERATURE: f32 = 0.3;
 
 /// The name Phonon knows speaker number `speaker` by. Settings refuse a
 /// number past the last speaker, so one here is a config that skipped them,
@@ -60,6 +47,18 @@ fn speaker_name(speaker: u32) -> CommandResult<&'static str> {
             )
         },
     )
+}
+
+/// The seed a speaker's noise is drawn from: the speaker's own name. One seed
+/// for every clip the speaker says, so the voice starts from the same noise
+/// each time; different speakers keep different seeds. FNV-1a, whose every
+/// value is fixed by its definition: the standard library's hasher may change
+/// between Rust releases, and the promise with it.
+#[cfg_attr(not(feature = "speech"), allow(dead_code))]
+fn seed_for(speaker: &str) -> u64 {
+    speaker.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// The voice, loaded, as a [`Synthesiser`]. It is loaded here so that a voice
@@ -418,7 +417,7 @@ mod engine {
             // MAX_CLIP characters, about 70 tokens.
             let options = ptts::synth::SpeechOptions::default()
                 .voice(self.speaker)
-                .seed(seed_for(&text))
+                .seed(seed_for(self.speaker))
                 .max_tokens_per_chunk(ptts::plan::MAX_FIT_TOKENS);
             let (pcm, sample_rate) = {
                 let tts = engine.tts.lock().unwrap_or_else(|e| e.into_inner());
@@ -464,11 +463,10 @@ mod tests {
     }
 
     #[test]
-    fn each_sentence_has_a_seed_of_its_own_and_keeps_it() {
-        let first = seed_for("Okay, I've moved it to Friday.");
-        assert_eq!(first, seed_for("Okay, I've moved it to Friday."));
-        assert_ne!(first, seed_for("Okay, I've moved it to Thursday."));
-        assert_ne!(first, seed_for("Let me see."));
+    fn a_speaker_keeps_one_seed_for_every_clip_it_says() {
+        let harper = seed_for("Harper");
+        assert_eq!(harper, seed_for("Harper"), "the same speaker, the same noise");
+        assert_ne!(harper, seed_for("Everly"), "another speaker starts from other noise");
         // FNV-1a's own published value: no toolchain can move it.
         assert_eq!(seed_for("a"), 0xaf63_dc4c_8601_ec8c);
     }

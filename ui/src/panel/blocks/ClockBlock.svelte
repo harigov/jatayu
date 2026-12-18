@@ -6,7 +6,14 @@
   import { clockText } from '../cards'
   import type { PanelBlock } from '../panel'
 
-  let { block }: { block: Extract<PanelBlock, { type: 'clock' }> } = $props()
+  let {
+    block,
+    compact = false,
+  }: {
+    block: Extract<PanelBlock, { type: 'clock' }>
+    /** On one line with the kicker, in its size, rather than large beside the title. */
+    compact?: boolean
+  } = $props()
 
   let now = $state(Date.now())
 
@@ -25,7 +32,7 @@
   const text = $derived(clockText(block.sinceMs, now))
 </script>
 
-<p class="clock" role="timer" aria-label="{block.label ?? 'Running for'} {text}">
+<p class="clock" class:compact role="timer" aria-label="{block.label ?? 'Running for'} {text}">
   {#if block.label}<span class="label">{block.label}</span>{/if}
   <time>{text}</time>
 </p>
@@ -53,5 +60,16 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
     color: var(--fg);
+  }
+
+  .clock.compact {
+    margin-left: 0;
+  }
+
+  .compact time {
+    font-size: inherit;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--fg-muted);
   }
 </style>

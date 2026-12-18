@@ -222,6 +222,12 @@ sent, lines they said in meetings, and messages they wrote to their assistant \
 the samples, each under a key such as m1, t2 or c3, with where it was written \
 and to whom. Answer with the `submit` function exactly once.
 
+Before you answer, think it through privately -- do not put this reasoning in the answer. First \
+be clear what you are judging: how they communicate, not what they said or who they are. Then \
+focus on what recurs across the samples and which of it would actually help them; then look one \
+step ahead: if they try the small thing you suggest, what will they do differently, and how \
+would you see it next week? Then answer with `submit`.
+
 1. Patterns. Return the few patterns that recur in HOW they communicate, \
 not in what they say:
 - clarity: the point or the ask is buried or vague, the reader has to guess \

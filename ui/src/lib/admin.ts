@@ -531,9 +531,11 @@ export function monthLabel(month: string): string {
 
 // ── Shared models ────────────────────────────────────────────────────────
 
-/** The three language tiers the page edits. Decision, speech, voice and image
- *  are shown read-only and edited with `jatayu admin models` on the server. */
-export const EDITABLE_TIERS: readonly ModelTier[] = ['large', 'medium', 'small']
+/** The language tiers and Voice mode the page edits. Decision, speech, voice
+ *  and image are shown read-only and edited with `jatayu admin models` on the
+ *  server. */
+export type AdminLangTier = ModelTier | 'voiceMode'
+export const EDITABLE_TIERS: readonly AdminLangTier[] = ['large', 'medium', 'small', 'voiceMode']
 
 /**
  * The settings to send after editing the three tiers: a deep copy of what the
@@ -542,12 +544,14 @@ export const EDITABLE_TIERS: readonly ModelTier[] = ['large', 'medium', 'small']
  */
 export function withTiers(
   current: ModelSettings,
-  edited: Pick<ModelSettings, 'large' | 'medium' | 'small'>,
+  edited: Pick<ModelSettings, 'large' | 'medium' | 'small' | 'voiceMode'>,
 ): ModelSettings {
   const copy = structuredClone(current)
   copy.large = edited.large ? { ...edited.large } : null
   copy.medium = { ...edited.medium }
   copy.small = edited.small ? { ...edited.small } : null
+  if (edited.voiceMode) copy.voiceMode = { ...edited.voiceMode }
+  else delete copy.voiceMode
   return copy
 }
 

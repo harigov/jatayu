@@ -278,6 +278,7 @@ check('the edit lands', [proposed.medium.model, proposed.small.model], ['m2', 's
 check('decision is unchanged', proposed.decision, current.decision)
 check('speech is unchanged', proposed.speech, current.speech)
 ok('the original is not mutated', current.medium.model === 'm' && current.small === null)
+ok('an unset Voice mode stays out of the record', !('voiceMode' in proposed))
 ok(
   'a model name alone is not an endpoint change',
   !a.endpointsChanged(

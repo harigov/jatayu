@@ -3,7 +3,9 @@
 //! the same domain exercised through `dispatch` the way a model would.
 
 mod support;
-use jatayu_core::llm::{LLMConfig, LLMProviderConfig, ModelSettings, ModelTier};
+use jatayu_core::llm::{
+    LLMConfig, LLMModelConfig, LLMProviderConfig, ModelSettings, ModelTier, ReasoningEffort,
+};
 use support::vault;
 
 #[test]
@@ -357,10 +359,12 @@ fn a_key_belongs_to_its_endpoint_and_not_to_its_tier() {
         large: Some(LLMConfig { connection: openrouter.clone(), ..LLMConfig::large() }),
         medium: LLMConfig::medium(),
         small: Some(LLMConfig::small()),
+        voice_mode: None,
         decision: None,
         speech: None,
         voice: None,
         image: None,
+        reasoning_defaults: None,
     };
     vault.save_model_settings(&models).unwrap();
     vault.set_model_key(ModelTier::Medium, "sk-openai").unwrap();
@@ -657,4 +661,62 @@ fn a_partial_settings_change_keeps_the_rest() {
     });
     assert!(refused.is_err(), "the record is still validated");
     assert_eq!(vault.agent_settings().unwrap().max_steps, jatayu_core::agent::DEFAULT_MAX_STEPS);
+}
+
+/// Spoken turns take the Voice mode card when it is set, and otherwise the
+/// assistant's Medium model with its effort capped at the voice default; a
+/// later unset effort is left alone because a save records the new default.
+#[test]
+fn spoken_turns_use_the_voice_mode_card_or_capped_medium() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut agent = vault.agent_settings().unwrap();
+    agent.enabled = true;
+    vault.save_agent_settings(&agent).unwrap();
+
+    let local = |model: &str, effort: Option<ReasoningEffort>| LLMConfig {
+        connection: LLMProviderConfig {
+            base_url: Some("http://localhost:11434/v1".into()),
+            ..Default::default()
+        },
+        model: LLMModelConfig {
+            model: model.into(),
+            reasoning_effort: effort,
+            ..LLMModelConfig::assistant()
+        },
+    };
+    let models = ModelSettings { medium: local("medium-local", None), ..ModelSettings::default() };
+    vault.save_model_settings(&models).unwrap();
+
+    // No Voice mode card: spoken turns follow Medium, and there is nothing to upgrade on a save.
+    let medium = vault.spoken_agent_credentials().unwrap().1;
+    assert_eq!(medium.config.model.model, "medium-local");
+    assert_eq!(medium.config.model.reasoning_effort, None, "an unset effort stays unset");
+    assert_eq!(vault.upgrade_model_settings().unwrap(), 0);
+
+    // A high typed-chat effort is capped for spoken turns that inherit Medium.
+    let mut models = vault.model_settings().unwrap();
+    models.medium.model.reasoning_effort = Some(ReasoningEffort::High);
+    vault.save_model_settings(&models).unwrap();
+    assert_eq!(
+        vault.spoken_agent_credentials().unwrap().1.config.model.reasoning_effort,
+        Some(ReasoningEffort::Low),
+        "voice does not inherit High's silence"
+    );
+
+    // A Voice mode card of its own is what spoken turns use, as set.
+    let mut models = vault.model_settings().unwrap();
+    models.voice_mode = Some(local("voice-local", Some(ReasoningEffort::High)));
+    vault.save_model_settings(&models).unwrap();
+    let spoken = vault.spoken_agent_credentials().unwrap().1;
+    assert_eq!(spoken.config.model.model, "voice-local");
+    assert_eq!(spoken.config.model.reasoning_effort, Some(ReasoningEffort::High));
+
+    // The marker written by a save keeps a later unset effort from being
+    // changed on the next unlock.
+    let mut models = vault.model_settings().unwrap();
+    models.medium.model.reasoning_effort = None;
+    vault.save_model_settings(&models).unwrap();
+    assert_eq!(vault.upgrade_model_settings().unwrap(), 0);
+    assert_eq!(vault.model_settings().unwrap().medium.model.reasoning_effort, None);
 }

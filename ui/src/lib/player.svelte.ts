@@ -58,7 +58,7 @@ import {
   type Timeline,
 } from './listen-stream'
 import { notify } from './notify.svelte'
-import { playRequestForEpisode, playRequestForFile } from './podcast'
+import { nextEpisode, playRequestForEpisode, playRequestForFile } from './podcast'
 import { reader } from './reader.svelte'
 import { sleep } from './sleep.svelte'
 import { app, errorMessage } from './state.svelte'
@@ -77,7 +77,7 @@ import {
   type Span,
   type Story,
 } from './types'
-import { upnext } from './upnext.svelte'
+import { refKey, upnext } from './upnext.svelte'
 
 /** The speeds the player offers. */
 export const PLAYER_SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2, 2.5] as const
@@ -239,6 +239,37 @@ export interface PlayRequest {
   reading?: Reading | null
 }
 
+/** What the fallback tree chose to play next. */
+type NextPlay = { kind: 'play'; request: PlayRequest } | { kind: 'listen'; item: QueueItem }
+
+/** Up Next as it stood before the finish report: what follows, and what was already there. */
+interface QueueSnapshot {
+  inQueue: boolean
+  successor: string | null
+  refs: Set<string>
+}
+
+/** A Feed story as the queue's shape, for reading an article aloud. */
+function storyItem(story: Story, sourceTitle: string): QueueItem {
+  const item: QueueItem = {
+    entry: {
+      id: '',
+      what: { type: 'story', id: story.id },
+      title: story.title.trim() || 'Untitled',
+      source: sourceTitle,
+      mode: 'listen',
+      durationMs: story.media?.durationMs ?? null,
+      addedBy: 'recommended',
+      addedAt: new Date().toISOString(),
+      sortOrder: 0,
+    },
+    story,
+    sourceTitle,
+    downloading: false,
+  }
+  return item
+}
+
 /** What the element says went wrong, in words. */
 function mediaErrorText(error: MediaError | null): string {
   switch (error?.code) {
@@ -280,6 +311,8 @@ class Player {
   #pendingStart: number | null = null
   /** Which `play` is the newest. A slow lookup for an older one must not start it. */
   #token = 0
+  /** Bumped by a pause, voice or dictation: a fallback lookup must not start after one. */
+  #pauseEpoch = 0
 
   /** The stretch being played, in ms of the recording. `null` while none is. */
   #heardFrom: number | null = null
@@ -689,15 +722,31 @@ class Player {
     return true
   }
 
-  /** Play what comes after the current thing in Up Next. */
+  /** Play what comes after the current thing, by the fallback tree. */
   async playNext(): Promise<void> {
-    const what = this.current?.what ?? this.#listened
+    const current = this.current
+    const token = this.#token
+    const epoch = this.#pauseEpoch
+    const what = current?.what ?? this.#listened
     const next = this.#nextOf(what)
-    if (next) await this.playItem(next)
-    else this.stop()
+    if (next) {
+      await this.playItem(next)
+      return
+    }
+    if (what) {
+      const fallback = await this.#fallback(current, what, token)
+      if (this.#token !== token || this.#pauseEpoch !== epoch) return
+      if (current && this.current !== current) return
+      if (fallback) {
+        await this.#start(fallback)
+        return
+      }
+    }
+    this.stop()
   }
 
   pause(): void {
+    this.#pauseEpoch += 1
     this.#el?.pause()
   }
 
@@ -945,12 +994,29 @@ class Player {
   async finish(): Promise<void> {
     const current = this.current
     if (!current) return
-    const next = this.#nextOf(current.what)
+    const token = this.#token
+    const epoch = this.#pauseEpoch
+    const snapshot = this.#queueSnapshot(current.what)
+    const asleep = sleep.takeEnd()
+    const autoplay = upnext.settings?.autoplay ?? true
     await this.#reportFinished(current, this.positionMs)
     // Asked for something else while the report was on its way: leave it be.
-    if (this.current !== current) return
-    if (next) await this.playItem(next)
-    else this.stop()
+    if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
+    if (asleep || !autoplay) {
+      if (this.current === current) this.stop()
+      return
+    }
+    await upnext.load()
+    if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
+    const next = this.#nextQueueItem(snapshot)
+    if (next) {
+      await this.playItem(next)
+      return
+    }
+    const fallback = await this.#fallback(current, current.what, token)
+    if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
+    if (fallback) await this.#start(fallback)
+    else if (this.current === current) this.stop()
   }
 
   /** Stop and unload, reporting progress first. */
@@ -1074,6 +1140,9 @@ class Player {
   async #ended(): Promise<void> {
     const current = this.current
     if (!current) return
+    const token = this.#token
+    const epoch = this.#pauseEpoch
+    const snapshot = this.#queueSnapshot(current.what)
     this.playing = false
     this.#setSessionState('paused')
     const end = this.durationMs > 0 ? this.durationMs : this.positionMs
@@ -1081,15 +1150,261 @@ class Player {
     // The sleep timer was waiting for this one to end: it stays where it
     // finished, and nothing after it starts.
     const asleep = sleep.takeEnd()
-    const next =
-      !asleep && current.fromQueue && (upnext.settings?.autoplay ?? true)
-        ? this.#nextOf(current.what)
-        : null
+    const autoplay = upnext.settings?.autoplay ?? true
     await this.#reportFinished(current, end)
     // Something else was started while the report was on its way.
-    if (this.current !== current) return
-    if (next) await this.playItem(next)
-    else if (current.fromQueue && !asleep) this.stop()
+    if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
+    if (asleep || !autoplay) {
+      if (current.fromQueue && !asleep) this.stop()
+      return
+    }
+    // Reloaded after the report: a finish may have removed the entry and
+    // topped Up Next up from Recommended, and the next choice must see that.
+    await upnext.load()
+    if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
+    const next = this.#nextQueueItem(snapshot)
+    if (next) {
+      await this.playItem(next)
+      return
+    }
+    const fallback = await this.#fallback(current, current.what, token)
+    if (this.current !== current || this.#token !== token || this.#pauseEpoch !== epoch) return
+    if (fallback) {
+      await this.#start(fallback)
+      return
+    }
+    if (current.fromQueue) this.stop()
+  }
+
+  /** Up Next as it stands before a finish: what follows `what`, and what was already there. */
+  #queueSnapshot(what: ContentRef): QueueSnapshot {
+    const refs = new Set(upnext.items.map((i) => refKey(i.entry.what)))
+    const at = upnext.items.findIndex((i) => refKey(i.entry.what) === refKey(what))
+    const after = at >= 0 ? upnext.items[at + 1] : undefined
+    return {
+      inQueue: at >= 0,
+      successor: after ? refKey(after.entry.what) : null,
+      refs,
+    }
+  }
+
+  /** What follows the snapshot in the reloaded Up Next, past episodes still downloading. */
+  #nextQueueItem(snapshot: QueueSnapshot): QueueItem | null {
+    if (snapshot.inQueue) {
+      if (snapshot.successor) {
+        const at = upnext.items.findIndex((i) => refKey(i.entry.what) === snapshot.successor)
+        if (at >= 0) {
+          const found = this.#playableAt(at)
+          if (found) return found
+        }
+      }
+      // The finish may have queued something new -- Recommended, by autofill.
+      for (let at = 0; at < upnext.items.length; at++) {
+        if (snapshot.refs.has(refKey(upnext.items[at]!.entry.what))) continue
+        const found = this.#playableAt(at)
+        if (found) return found
+      }
+      return null
+    }
+    return this.#playableAt(0)
+  }
+
+  /** The first entry at or after `start` that can be played now. */
+  #playableAt(start: number): QueueItem | null {
+    for (let at = start; at < upnext.items.length; at++) {
+      const item = upnext.items[at]!
+      if (item.play || !item.story?.media) return item
+    }
+    return null
+  }
+
+  /** Start something the fallback tree chose: a file in the player or an article read aloud. */
+  async #start(target: NextPlay): Promise<void> {
+    if (target.kind === 'listen') {
+      const what = target.item.entry.what
+      await this.#listen(target.item, upnext.isQueued(what))
+      return
+    }
+    await this.play({ ...target.request, fromQueue: upnext.isQueued(target.request.what) })
+  }
+
+  /** Whether a lookup that began for `current` may still start what it found. */
+  #still(current: PlayRequest | null, token: number): boolean {
+    return this.#token === token && (current === null || this.current === current)
+  }
+
+  /**
+   * What to play when Up Next has nothing next, in order: the best of
+   * Recommended, then the next episode of the same show or the latest thing
+   * in the Feed that can be played.
+   */
+  async #fallback(
+    current: PlayRequest | null,
+    what: ContentRef,
+    token: number,
+  ): Promise<NextPlay | null> {
+    const recommended = await this.#recommendedTarget(current, what, token)
+    if (recommended) return recommended
+    if (!this.#still(current, token)) return null
+    return await this.#feedTarget(current, what, token)
+  }
+
+  /** The first item in Recommended (best first) that can be played now. */
+  async #recommendedTarget(
+    current: PlayRequest | null,
+    what: ContentRef,
+    token: number,
+  ): Promise<NextPlay | null> {
+    const picked = await this.#pickRecommended(current, what, token)
+    if (picked) return picked
+    if (!this.#still(current, token)) return null
+    await upnext.loadRecommended()
+    if (!this.#still(current, token)) return null
+    return await this.#pickRecommended(current, what, token)
+  }
+
+  async #pickRecommended(
+    current: PlayRequest | null,
+    what: ContentRef,
+    token: number,
+  ): Promise<NextPlay | null> {
+    const currentId = what.type === 'story' ? what.id : null
+    for (const rec of upnext.recommended) {
+      const story = rec.story
+      const ref: ContentRef = { type: 'story', id: story.id }
+      if (
+        rec.queued ||
+        upnext.isQueued(ref) ||
+        story.id === currentId ||
+        story.read ||
+        story.expired ||
+        upnext.progressOf(ref)?.finished
+      ) {
+        continue
+      }
+      const target = await this.#storyTarget(story, rec.sourceTitle, current, token)
+      if (!this.#still(current, token)) return null
+      if (target) return target
+    }
+    return null
+  }
+
+  /** The next episode of the show, else the latest playable podcast or Feed story. */
+  async #feedTarget(
+    current: PlayRequest | null,
+    what: ContentRef,
+    token: number,
+  ): Promise<NextPlay | null> {
+    const story = await this.#storyFor(what, current, token)
+    if (!this.#still(current, token)) return null
+    if (story?.media) {
+      const [page, show] = await Promise.all([
+        api.stories({ sources: [story.sourceId], limit: 500 }).catch(() => null),
+        this.#sourceQuietly(story),
+      ])
+      if (!this.#still(current, token)) return null
+      const next = page ? nextEpisode(page.stories, story) : null
+      if (next) {
+        const target = await this.#storyTarget(
+          next,
+          show ? sourceLabel(show) : '',
+          current,
+          token,
+          show,
+        )
+        if (!this.#still(current, token)) return null
+        if (target) return target
+      }
+    }
+    let page
+    try {
+      page = await api.stories({ unreadOnly: true, limit: 500 })
+    } catch {
+      return null
+    }
+    if (!this.#still(current, token)) return null
+    const currentId = what.type === 'story' ? what.id : null
+    const when = (s: Story) => {
+      const at = Date.parse(s.publishedAt)
+      return Number.isFinite(at) ? at : 0
+    }
+    const stories = page.stories
+      .filter((s) => s.id !== currentId && !s.read && !s.expired)
+      .sort((a, b) => when(b) - when(a) || b.id.localeCompare(a.id))
+    // A podcast episode that is already downloaded comes before an article.
+    for (const s of stories) {
+      if (!s.media || !s.files?.media) continue
+      const show = await this.#sourceQuietly(s)
+      if (!this.#still(current, token)) return null
+      const target = await this.#storyTarget(s, show ? sourceLabel(show) : '', current, token, show)
+      if (!this.#still(current, token)) return null
+      if (target) return target
+    }
+    for (const s of stories) {
+      if (s.media) continue
+      const show = await this.#sourceQuietly(s)
+      if (!this.#still(current, token)) return null
+      const target = await this.#storyTarget(s, show ? sourceLabel(show) : '', current, token, show)
+      if (!this.#still(current, token)) return null
+      if (target) return target
+    }
+    return null
+  }
+
+  /** What `what` is, from the Feed, Up Next, Recommended or the service. */
+  async #storyFor(
+    what: ContentRef,
+    current: PlayRequest | null,
+    token: number,
+  ): Promise<Story | null> {
+    if (what.type !== 'story') return null
+    const known =
+      feed.stories.find((s) => s.id === what.id) ??
+      upnext.itemFor(what)?.story ??
+      upnext.recommended.find((r) => r.story.id === what.id)?.story
+    if (known) return known
+    try {
+      const story = await api.story(what.id)
+      if (!this.#still(current, token)) return null
+      return story
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * How to play `story`: its downloaded recording, or its article read aloud.
+   * `null` when it is an episode with no file to play yet, or its file is
+   * known to be gone.
+   */
+  async #storyTarget(
+    story: Story,
+    sourceTitle: string,
+    current: PlayRequest | null,
+    token: number,
+    show?: NewsSource | null,
+  ): Promise<NextPlay | null> {
+    if (story.media && !story.files?.media) return null
+    const file = story.media ? story.files?.media : story.files?.audio
+    if (!file) {
+      return { kind: 'listen', item: storyItem(story, sourceTitle) }
+    }
+    await upnext.checkLinks([file])
+    if (!this.#still(current, token)) return null
+    if (upnext.linkedFile(file) === null) return null
+    const source = show === undefined ? await this.#sourceQuietly(story) : show
+    if (!this.#still(current, token)) return null
+    const ref: ContentRef = { type: 'story', id: story.id }
+    const progress = upnext.progressOf(ref)
+    const started = !!progress && !progress.finished && (progress.positionMs ?? 0) > 0
+    const request = playRequestForEpisode(
+      story,
+      sourceTitle || (source ? sourceLabel(source) : ''),
+      source?.podcast,
+      source?.icon ? mediaUrl(source.icon) : null,
+      started,
+    )
+    return request ? { kind: 'play', request } : null
   }
 
   /** The sleep timer's fade: the element at `level` of the chosen volume. */
@@ -1126,10 +1441,17 @@ class Player {
     }
     // An episode whose file cannot be found -- trashed or deleted in Files --
     // is fetched again rather than left saying it cannot be read.
-    const what = this.current.what
+    const current = this.current
+    const what = current.what
     if (what.type === 'story' && el.error?.code === 2) {
-      this.error = 'This episode’s file is gone; it is being downloaded again.'
-      void upnext.download(what.id)
+      void api
+        .story(what.id)
+        .then((story) => {
+          if (this.current !== current || !story.media) return
+          this.error = 'This episode’s file is gone; it is being downloaded again.'
+          void upnext.download(what.id)
+        })
+        .catch(() => {})
     }
   }
 
@@ -1347,7 +1669,7 @@ class Player {
 
   // ── an article, heard ────────────────────────────────────────────────
 
-  async #listen(item: QueueItem): Promise<void> {
+  async #listen(item: QueueItem, fromQueue = true): Promise<void> {
     const what = item.entry.what
     if (what.type !== 'story') return
     if (!listening.available) {
@@ -1358,7 +1680,12 @@ class Player {
     // In a browser this player reads it, from where it was left, and Up
     // Next goes on after it.
     if (listening.streamed) {
-      await this.playListen({ type: 'story', storyId: what.id }, item.entry.title, undefined, true)
+      await this.playListen(
+        { type: 'story', storyId: what.id },
+        item.entry.title,
+        undefined,
+        fromQueue,
+      )
       return
     }
     // What was playing is put down first; Listen's own start would pause it,
@@ -1370,6 +1697,7 @@ class Player {
 
   /** Listen is starting: the media pauses, and a session not the queue's ends the queue's claim. */
   #listenStarting(source: ListenSource): void {
+    this.#pauseEpoch += 1
     if (this.playing) this.pause()
     const mine = this.#listened
     if (mine && !(source.type === 'story' && mine.type === 'story' && source.storyId === mine.id)) {
@@ -1391,11 +1719,36 @@ class Player {
     if (source.type !== 'story') return
     const what: ContentRef = { type: 'story', id: source.storyId }
     const mine = queued?.type === 'story' && queued.id === source.storyId
-    const next = mine && !asleep && (upnext.settings?.autoplay ?? true) ? this.#nextOf(what) : null
+    const token = this.#token
+    const epoch = this.#pauseEpoch
+    const snapshot = this.#queueSnapshot(what)
+    const autoplay = upnext.settings?.autoplay ?? true
     await upnext.report({ what, mode: 'listen', finished: true })
     // Something was started while the report was on its way.
-    if (!mine || this.current || listening.active) return
-    if (next) await this.playItem(next)
+    if (
+      !mine ||
+      this.current ||
+      listening.active ||
+      this.#token !== token ||
+      this.#pauseEpoch !== epoch
+    ) {
+      return
+    }
+    if (asleep || !autoplay) return
+    await upnext.load()
+    if (this.current || listening.active || this.#token !== token || this.#pauseEpoch !== epoch) {
+      return
+    }
+    const next = this.#nextQueueItem(snapshot)
+    if (next) {
+      await this.playItem(next)
+      return
+    }
+    const fallback = await this.#fallback(null, what, token)
+    if (this.current || listening.active || this.#token !== token || this.#pauseEpoch !== epoch) {
+      return
+    }
+    if (fallback) await this.#start(fallback)
   }
 
   // ── a conversation ───────────────────────────────────────────────────
@@ -1455,6 +1808,7 @@ class Player {
    * paused.
    */
   pauseForVoice(): void {
+    this.#pauseEpoch += 1
     const media = this.playing && this.current ? this.current.what : null
     const reading = listening.active && listening.state !== 'paused' ? listening.source : null
     if (media) this.pause()
@@ -1470,6 +1824,7 @@ class Player {
   /** Dictation has begun, or is over: as for a conversation. */
   #dictating(on: boolean): void {
     if (on) {
+      this.#pauseEpoch += 1
       if (this.#held) return
       this.pauseForVoice()
       // In the app dictating ends a reading (`dictation_start` stops it: the

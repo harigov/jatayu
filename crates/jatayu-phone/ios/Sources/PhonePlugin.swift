@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Six things only the iPhone can do:
+// Seven things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -21,6 +21,18 @@
 //   keeps the app running while the person signs in (AuthSession.swift).
 // - Notifications: showing them in front or behind, hearing a tap, and
 //   registering with Apple for pushes (Notifications.swift).
+// - The conversation shown live: a Live Activity in the Dynamic Island and
+//   on the Lock Screen, state only and never a word, with Mute and End
+//   buttons from iOS 17 (LiveVoice.swift, drawn by the JatayuLive widget
+//   extension; the commands are at the end of this file).
+//
+// The commands, by the name Rust calls them: `status`, `request`,
+// `usageSince`, `setGuard`, `pickApps`, `healthRead`, `healthCommit`,
+// `healthReset`, `setBadge`, the notification and app lock commands in their
+// own files, and `liveVoice` (`{live: {phase, muted, sinceMs} | null}`, null
+// takes the activity down; `unsupported` below iOS 16.2 or with Live
+// Activities off) and `watchLive` (`{handler: Channel}`; each button pressed
+// is sent as `{"action": "mute" | "end"}`).
 //
 // Nothing here talks to the computer: the shell does, over its own
 // connection, and asks this plugin only to read and to apply.
@@ -30,6 +42,7 @@
 // query, the main thread) answers from a task of its own and returns at
 // once, so that queue is never held.
 
+import ActivityKit
 import DeviceActivity
 import FamilyControls
 import Foundation
@@ -113,6 +126,27 @@ struct CommitArgs: Decodable {
   let cursor: String
 }
 
+/// `jatayu_phone::LiveVoice` inside `{live: ...}`; `live` is null (or
+/// missing) to take the activity down.
+struct LiveArgs: Decodable {
+  struct State: Decodable {
+    let phase: String
+    let muted: Bool
+    let sinceMs: Int64
+  }
+  let live: State?
+}
+
+struct LiveWatchArgs: Decodable {
+  /// A Rust `Channel`: every button pressed is sent through it.
+  let handler: Channel
+}
+
+/// What goes through that channel: `{"action": "mute"}` or `{"action": "end"}`.
+struct LivePressOut: Encodable {
+  let action: String
+}
+
 // ---- answers -----------------------------------------------------------------
 
 /// `jatayu_phone::NativeStatus`. Every field Rust requires is always
@@ -170,6 +204,7 @@ class PhonePlugin: Plugin {
 
   override func load(webview: WKWebView) {
     Notifications.shared.install()
+    endLeftoverLiveActivities()
   }
 
   static let usageUnavailable = "Reading app usage needs iOS 26.4 and Screen Time access with data"
@@ -552,11 +587,109 @@ class PhonePlugin: Plugin {
   /// `{}`, for the commands that answer nothing but that they were done.
   static var emptyAnswer: JsonObject { [:] }
 
+  // ---- the conversation shown live ----------------------------------------------
+
+  /// Show the conversation on the Dynamic Island and the Lock Screen, change
+  /// what they show, or -- `live: null` -- take it down. Starts an activity
+  /// when there is none, and updates the one there is otherwise: each call
+  /// replaces the last. `unsupported` where the phone cannot (iOS before
+  /// 16.2, or Live Activities turned off for the app in Settings), which the
+  /// shell lives with. ActivityKit's content API is iOS 16.2; 16.1's older
+  /// calls are not used, so below 16.2 there is no activity.
+  @objc public func liveVoice(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(LiveArgs.self)
+    guard #available(iOS 16.2, *) else {
+      invoke.reject("Live Activities need iOS 16.2", code: "unsupported")
+      return
+    }
+    if let live = args.live {
+      guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+        invoke.reject("Live Activities are turned off for Jatayu", code: "unsupported")
+        return
+      }
+      let state = LiveVoiceAttributes.ContentState(
+        phase: live.phase, muted: live.muted, sinceMs: live.sinceMs)
+      Task {
+        let content = ActivityContent(state: state, staleDate: nil)
+        if let activity = Activity<LiveVoiceAttributes>.activities.first {
+          await activity.update(content)
+          invoke.resolve(Self.emptyAnswer)
+        } else {
+          do {
+            _ = try Activity<LiveVoiceAttributes>.request(
+              attributes: LiveVoiceAttributes(), content: content, pushType: nil)
+            invoke.resolve(Self.emptyAnswer)
+          } catch {
+            invoke.reject("The conversation could not be shown live: \(error.localizedDescription)")
+          }
+        }
+      }
+    } else {
+      Task {
+        for activity in Activity<LiveVoiceAttributes>.activities {
+          await activity.end(nil, dismissalPolicy: .immediate)
+        }
+        invoke.resolve(Self.emptyAnswer)
+      }
+    }
+  }
+
+  /// Hear the buttons on the activity from now on: each press is sent
+  /// through the channel. The intents post on `NotificationCenter`
+  /// (LiveVoice.swift) from the app's own process, wherever the person was
+  /// when they pressed.
+  @objc public func watchLive(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(LiveWatchArgs.self)
+    LivePresses.shared.watch(args.handler)
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  /// An activity left over from a run that was killed would show a
+  /// conversation that is not going on, its timer still counting. The plugin
+  /// loads once a run, before any conversation.
+  func endLeftoverLiveActivities() {
+    guard #available(iOS 16.2, *) else { return }
+    Task {
+      for activity in Activity<LiveVoiceAttributes>.activities {
+        await activity.end(nil, dismissalPolicy: .immediate)
+      }
+    }
+  }
+
   // ---- shared --------------------------------------------------------------------
 
   /// Milliseconds since the epoch, as Rust counts them.
   static func millis(_ date: Date) -> Int64 {
     Int64((date.timeIntervalSince1970 * 1000).rounded())
+  }
+}
+
+/// Sends the buttons pressed on the live activity through the channel of
+/// `watchLive`. One for the app; the observer is added with the first
+/// channel and lives as long as the app does.
+final class LivePresses {
+  static let shared = LivePresses()
+
+  private let lock = NSLock()
+  private var channel: Channel?
+  private var observing = false
+
+  func watch(_ channel: Channel) {
+    lock.lock()
+    self.channel = channel
+    let add = !observing
+    observing = true
+    lock.unlock()
+    guard add else { return }
+    NotificationCenter.default.addObserver(
+      forName: LiveVoicePress.name, object: nil, queue: nil
+    ) { [weak self] note in
+      guard let self, let action = note.userInfo?[LiveVoicePress.actionKey] as? String else { return }
+      self.lock.lock()
+      let channel = self.channel
+      self.lock.unlock()
+      _ = try? channel?.send(LivePressOut(action: action))
+    }
   }
 }
 

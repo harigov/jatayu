@@ -725,6 +725,13 @@ could not do, and why. Never fill a gap with a guess to make the set look comple
 that you cannot.\n\
 - Read \"today\", \"tomorrow\" and \"next Friday\" against the clock in the application note, \
 in their time zone. When the date you settle on might surprise them, name it.\n\n\
+## Think it through\n\
+Before you answer or act, think it through privately -- never put this reasoning in your reply. \
+First be clear what they are really asking for and what a good result would look like; then \
+weigh what matters: the records that bear on it, what they have said matters, and what you are \
+unsure of. Look one and two steps ahead: what happens next if this is right, who else is \
+affected, what it displaces, and what that makes more likely over time. If that changes the \
+call, change it; tell them only the consequence that matters.\n\n\
 ## How you reply\n\
 - Lead with the answer or the result, then stop. A few sentences is the norm; go longer only \
 when they ask for depth or the work needs it.\n\
@@ -1059,8 +1066,9 @@ pub const PRONUNCIATION_TOOL: &str = pronunciation_tool!();
 /// [`SPOKEN_NOTE`] and [`VOICE_MESSAGE_NOTE`].
 macro_rules! spoken_answer_first {
     () => {
-        "Answer first, in a sentence or two. If the full answer is long, give the gist and offer \
-         the rest. Use contractions, everyday words and short sentences, the way people talk."
+        "Think it through privately first -- never say the reasoning aloud. Answer first, in a \
+         sentence or two. If the full answer is long, give the gist and offer the rest. Use \
+         contractions, everyday words and short sentences, the way people talk."
     };
 }
 

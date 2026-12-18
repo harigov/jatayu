@@ -176,6 +176,23 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --target aarch64-apple-ios -p jatayu-app -- -D warnings
 
+      # The only place the widget extension's Swift (the conversation's Live
+      # Activity, `gen/apple/JatayuLive`) is compiled: clippy does not build
+      # the Xcode project, and `cargo tauri ios build` never runs XcodeGen.
+      # Only the extension is built, which needs no Rust library and no
+      # signing.
+      - name: Live Activity extension
+        working-directory: crates/jatayu-app/gen/apple
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          # The app target's sources name two folders a Tauri build makes
+          # (the Rust library, the interface): empty ones do for this.
+          mkdir -p Externals assets
+          xcodegen generate
+          xcodebuild -project jatayu-app.xcodeproj -target JatayuLive \
+            -sdk iphoneos -configuration Debug CODE_SIGNING_ALLOWED=NO build
+
   android:
     name: Android
     runs-on: ubuntu-24.04

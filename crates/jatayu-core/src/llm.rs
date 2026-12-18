@@ -1,7 +1,8 @@
 //! The models this application asks, and where each of them is.
 //!
 //! Application configuration rather than the assistant's. There are three
-//! sizes of work here and three models for them:
+//! sizes of work here and three models for them, plus a Voice mode card for
+//! spoken turns that falls back to Medium when it is not set:
 //!
 //! - **Large** writes up a research job: a long, unattended turn that reads
 //!   pages and leaves a note behind, where the answer is worth paying for.
@@ -54,9 +55,10 @@
 //! from the single-connection shape -- names exactly what it named before,
 //! and nobody's acknowledgement is lost to the upgrade.
 //!
-//! # Two cards that are not tiers
+//! # The other cards
 //!
-//! Beside the three sizes of work, Settings → Models holds a decision model
+//! Beside the three sizes of work, Settings → Models holds the spoken
+//! assistant's own LLM card ([`ModelSettings::voice_mode`]), a decision model
 //! ([`DecisionConfig`]), which answers with probabilities rather than prose,
 //! and the speech model ([`SpeechConfig`]), which turns speech into text.
 //! Both are here, rather than with the first feature that needed them, for
@@ -354,10 +356,12 @@ where
 /// is whatever the provider last decided: OpenAI's `gpt-5.1` defaults to
 /// `none`, which is no reasoning at all, so an assistant on it that was
 /// never told otherwise plans a multi-step job without thinking first --
-/// the "lazy" it reads as. Nothing is sent unless somebody picks a level,
-/// because a model that does not reason can refuse the field outright
-/// (Ollama does, for a model without thinking), and a setting that worked
-/// yesterday must not start failing because this one was added.
+/// the "lazy" it reads as. The assistant and voice mode start at
+/// [`DEFAULT_ASSISTANT_EFFORT`] / [`DEFAULT_VOICE_EFFORT`] (`low`); an
+/// explicit `None` still sends nothing, for a model that does not reason --
+/// Ollama models without thinking can refuse the field outright, so the
+/// local preset and a local endpoint's upgrade leave it unset, and a refused
+/// effort is asked again without it once or twice rather than failing a turn.
 ///
 /// One spelling for every endpoint, and every value any of them takes:
 /// OpenRouter reads the same top-level field as OpenAI and maps it onto
@@ -398,6 +402,21 @@ pub enum ReasoningEffort {
 /// by keystroke.
 pub const SMALL_MAX_EFFORT: ReasoningEffort = ReasoningEffort::Low;
 
+/// How hard the assistant thinks by default on a typed chat turn.
+///
+/// The endpoint's own default is not a middle setting -- OpenAI's `gpt-5.1`
+/// defaults to no reasoning at all -- and an assistant asked to answer or act
+/// without thinking reads as lazy. Low gives it room to work through the
+/// request without making every reply wait; the Models pane can raise or
+/// lower it per card.
+pub const DEFAULT_ASSISTANT_EFFORT: ReasoningEffort = ReasoningEffort::Low;
+
+/// How hard the assistant thinks by default on a spoken turn. Kept as its own
+/// default because a voice turn is heard as it is written: enough thinking to
+/// understand the request and its consequences, not enough to make the wait
+/// feel long.
+pub const DEFAULT_VOICE_EFFORT: ReasoningEffort = ReasoningEffort::Low;
+
 impl Default for LLMModelConfig {
     fn default() -> Self {
         Self::assistant()
@@ -434,7 +453,7 @@ impl LLMModelConfig {
             model: DEFAULT_MODEL.into(),
             temperature: None,
             max_tokens: None,
-            reasoning_effort: None,
+            reasoning_effort: Some(DEFAULT_ASSISTANT_EFFORT),
         }
     }
 
@@ -538,6 +557,18 @@ impl LLMConfig {
     /// What the small model starts as when it is switched on.
     pub fn small() -> Self {
         Self { connection: LLMProviderConfig::default(), model: LLMModelConfig::quick() }
+    }
+
+    /// What the spoken-assistant card starts as when switched on: the
+    /// assistant's own model, asked to think at [`DEFAULT_VOICE_EFFORT`].
+    pub fn voice_mode() -> Self {
+        Self {
+            connection: LLMProviderConfig::default(),
+            model: LLMModelConfig {
+                reasoning_effort: Some(DEFAULT_VOICE_EFFORT),
+                ..LLMModelConfig::assistant()
+            },
+        }
     }
 
     pub fn endpoint(&self) -> &str {
@@ -782,11 +813,11 @@ impl DecisionConfig {
     }
 }
 
-/// One of the seven cards in Settings → Models, for the commands that act on
-/// a card's key: the three tiers, the decision model, the speech model, the
-/// voice and the picture model.
+/// One of the cards in Settings → Models, for the commands that act on a
+/// card's key: the three tiers, the spoken assistant's model, the decision
+/// model, the speech model, the voice and the picture model.
 ///
-/// Separate from [`ModelTier`] because none of the last three is a size of
+/// Separate from [`ModelTier`] because none of the last cards is a size of
 /// the same work. Nothing resolves to them and they resolve to nothing;
 /// every `match` over the tiers would otherwise grow arms that had to say so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -795,6 +826,8 @@ pub enum ModelSlot {
     Large,
     Medium,
     Small,
+    /// The assistant's model on a spoken turn, when it has one of its own.
+    VoiceMode,
     Decision,
     Speech,
     Voice,
@@ -807,6 +840,7 @@ impl ModelSlot {
             Self::Large => "Large",
             Self::Medium => "Medium",
             Self::Small => "Small",
+            Self::VoiceMode => "Voice mode",
             Self::Decision => "Decision",
             Self::Speech => "Speech",
             Self::Voice => "Voice",
@@ -846,6 +880,15 @@ pub struct ModelSettings {
     /// fall back to [`medium`](Self::medium); see the module docs.
     #[serde(default)]
     pub small: Option<LLMConfig>,
+    /// The assistant's model on a spoken turn -- voice mode at the desk, a
+    /// call and a voice message. `None` means those run on
+    /// [`medium`](Self::medium) and inherit its reasoning effort.
+    ///
+    /// Left out of the record when unset, so a vault that never chose one
+    /// keeps the record it had; one this build cannot read reads as `None`,
+    /// as for [`speech`](Self::speech).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known")]
+    pub voice_mode: Option<LLMConfig>,
     /// What sorts mail into the categories under Settings → Mail sorting, in
     /// place of Small. `None` leaves sorting on Small, as before there was
     /// one. See [`DecisionConfig`]. One this build cannot read -- a way of
@@ -872,6 +915,12 @@ pub struct ModelSettings {
     /// as for [`voice`](Self::voice).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "known")]
     pub image: Option<ImageConfig>,
+    /// Internal one-time marker that the vault's model cards were brought up
+    /// to the default reasoning effort introduced for the assistant and voice
+    /// mode. Absent on a record written before that default existed; read by
+    /// [`Vault::upgrade_model_settings`](crate::Vault::upgrade_model_settings).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_defaults: Option<bool>,
 }
 
 impl Default for ModelSettings {
@@ -880,10 +929,12 @@ impl Default for ModelSettings {
             large: None,
             medium: LLMConfig::medium(),
             small: None,
+            voice_mode: None,
             decision: None,
             speech: None,
             voice: None,
             image: None,
+            reasoning_defaults: Some(true),
         }
     }
 }
@@ -913,6 +964,12 @@ impl ModelSettings {
                  choose Low or less, or the provider's default"
                     .into(),
             ));
+        }
+        if let Some(voice_mode) = &self.voice_mode {
+            voice_mode.validate().map_err(|e| match e {
+                Error::Invalid(why) => Error::Invalid(format!("Voice mode: {why}")),
+                other => other,
+            })?;
         }
         if let Some(decision) = &self.decision {
             decision.validate().map_err(|e| match e {
@@ -993,11 +1050,28 @@ impl ModelSettings {
             ModelSlot::Large => self.large.as_ref().map(LLMConfig::endpoint),
             ModelSlot::Medium => Some(self.medium.endpoint()),
             ModelSlot::Small => self.small.as_ref().map(LLMConfig::endpoint),
+            ModelSlot::VoiceMode => self.voice_mode.as_ref().map(LLMConfig::endpoint),
             ModelSlot::Decision => self.decision.as_ref().and_then(DecisionConfig::endpoint),
             ModelSlot::Speech => self.speech.as_ref().and_then(SpeechConfig::endpoint),
             ModelSlot::Voice => self.voice.as_ref().and_then(VoiceConfig::endpoint),
             ModelSlot::Image => self.image.as_ref().and_then(ImageConfig::endpoint),
         }
+    }
+
+    /// Bring a record written before the default reasoning effort up to it,
+    /// once: an unset Medium effort becomes [`DEFAULT_ASSISTANT_EFFORT`] on a
+    /// remote endpoint, and the marker is set so a later explicit choice is
+    /// left alone. A model on this machine keeps no effort, since it may not
+    /// take reasoning at all. Answers whether it changed anything.
+    pub(crate) fn bring_reasoning_defaults_up_to_date(&mut self) -> bool {
+        if self.reasoning_defaults.is_some() {
+            return false;
+        }
+        if self.medium.model.reasoning_effort.is_none() && !self.medium.connection.is_local() {
+            self.medium.model.reasoning_effort = Some(DEFAULT_ASSISTANT_EFFORT);
+        }
+        self.reasoning_defaults = Some(true);
+        true
     }
 
     /// Whether Large has not been set, so it runs on Medium.
@@ -1007,8 +1081,21 @@ impl ModelSettings {
 
     /// Whether Medium is still what a fresh install has: nobody changed it.
     /// Medium is never `None`, so "not set" is "equal to the default".
+    ///
+    /// A record written before the default reasoning effort, or one left at
+    /// the provider's default, carries no effort where the default now has
+    /// `Low`; both are still the same Medium choice for a shared server.
     pub fn medium_unset(&self) -> bool {
-        self.medium == LLMConfig::medium()
+        let base = LLMConfig::medium();
+        self.medium.connection == base.connection
+            && self.medium.model.model == base.model.model
+            && self.medium.model.temperature == base.model.temperature
+            && self.medium.model.max_tokens == base.model.max_tokens
+            && self
+                .medium
+                .model
+                .reasoning_effort
+                .is_none_or(|effort| Some(effort) == base.model.reasoning_effort)
     }
 
     /// Whether Small has not been set.
@@ -1019,6 +1106,11 @@ impl ModelSettings {
     /// Whether the decision model has not been set.
     pub fn decision_unset(&self) -> bool {
         self.decision.is_none()
+    }
+
+    /// Whether the spoken assistant has no model of its own and follows Medium.
+    pub fn voice_mode_unset(&self) -> bool {
+        self.voice_mode.is_none()
     }
 
     /// Whether the speech model has not been set.
@@ -1043,6 +1135,7 @@ impl ModelSettings {
             ModelSlot::Large => self.large_unset(),
             ModelSlot::Medium => self.medium_unset(),
             ModelSlot::Small => self.small_unset(),
+            ModelSlot::VoiceMode => self.voice_mode_unset(),
             ModelSlot::Decision => self.decision_unset(),
             ModelSlot::Speech => self.speech_unset(),
             ModelSlot::Voice => self.voice_unset(),
@@ -1086,6 +1179,7 @@ impl ModelSettings {
             .iter()
             .filter_map(|t| self.get(*t))
             .map(LLMConfig::endpoint)
+            .chain(self.voice_mode.iter().map(LLMConfig::endpoint))
             .chain(self.decision.as_ref().and_then(DecisionConfig::endpoint))
             .collect();
         all.sort_unstable();
@@ -1230,6 +1324,11 @@ pub fn model_settings_aad() -> Vec<u8> {
 /// vault's own settings, exactly as before.
 pub trait SharedModels: Send + Sync {
     fn model_access(&self, tier: ModelTier) -> crate::error::Result<ModelAccess>;
+    /// The server's spoken-assistant model. A server with no Voice mode card
+    /// of its own answers with its Medium model.
+    fn voice_mode_access(&self) -> crate::error::Result<ModelAccess> {
+        self.model_access(ModelTier::Medium)
+    }
     fn decision_access(&self) -> crate::error::Result<DecisionAccess>;
     fn speech_access(&self) -> crate::error::Result<crate::speech::SpeechAccess>;
     fn voice_access(&self) -> crate::error::Result<crate::speech::VoiceAccess>;
@@ -1486,9 +1585,42 @@ mod tests {
     fn a_new_vault_has_a_medium_model_and_nothing_else() {
         let s = ModelSettings::default();
         assert_eq!(s.medium.model.model, DEFAULT_MODEL);
+        assert_eq!(s.medium.model.reasoning_effort, Some(DEFAULT_ASSISTANT_EFFORT));
         assert!(s.large.is_none(), "research runs on the assistant's model until somebody says");
         assert!(s.small.is_none(), "somebody has to ask for a paid feature");
+        assert!(
+            s.voice_mode.is_none(),
+            "spoken turns share Medium until given a card of their own"
+        );
+        assert_eq!(s.reasoning_defaults, Some(true));
         assert!(s.validate().is_ok());
+    }
+
+    #[test]
+    fn the_voice_mode_card_is_its_own_llm_card_with_a_low_default() {
+        let mut s = ModelSettings::default();
+        assert!(s.voice_mode_unset());
+        assert_eq!(s.endpoint_of(ModelSlot::VoiceMode), None);
+        assert!(serde_json::to_value(&s).unwrap().get("voiceMode").is_none());
+
+        let voice = LLMConfig::voice_mode();
+        assert_eq!(voice.model.model, DEFAULT_MODEL);
+        assert_eq!(voice.model.reasoning_effort, Some(DEFAULT_VOICE_EFFORT));
+        let mut card = voice.clone();
+        card.connection.base_url = Some("https://voice.example.com/v1".into());
+        s.voice_mode = Some(card.clone());
+        assert!(!s.voice_mode_unset());
+        assert_eq!(s.endpoint_of(ModelSlot::VoiceMode), Some("https://voice.example.com/v1"));
+        assert!(s.endpoints().contains(&"https://voice.example.com/v1"));
+        assert!(s.acknowledgement_name().contains("voice.example.com"));
+        let back: ModelSettings =
+            serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+        // The card is validated under its own name.
+        s.voice_mode.as_mut().unwrap().model.model = " ".into();
+        let err = s.validate().unwrap_err().to_string();
+        assert!(err.contains("Voice mode"), "{err}");
+        assert_eq!(serde_json::to_value(ModelSlot::VoiceMode).unwrap(), "voiceMode");
     }
 
     #[test]
@@ -1509,6 +1641,46 @@ mod tests {
     }
 
     #[test]
+    fn medium_unset_survives_the_new_default_but_not_a_real_change() {
+        let mut s = ModelSettings::default();
+        assert!(s.medium_unset());
+        // A record before the default carried no effort: still the same Medium.
+        s.medium.model.reasoning_effort = None;
+        assert!(s.medium_unset());
+        // Any explicit effort other than the default is a person's choice.
+        s.medium.model.reasoning_effort = Some(ReasoningEffort::High);
+        assert!(!s.medium_unset());
+        s.medium.model.reasoning_effort = Some(DEFAULT_ASSISTANT_EFFORT);
+        s.medium.model.model = "mine".into();
+        assert!(!s.medium_unset());
+    }
+
+    #[test]
+    fn the_reasoning_default_upgrade_runs_once_and_skips_local_models() {
+        let mut old = ModelSettings::default();
+        old.medium.model.reasoning_effort = None;
+        old.reasoning_defaults = None;
+        assert!(old.bring_reasoning_defaults_up_to_date());
+        assert_eq!(old.medium.model.reasoning_effort, Some(DEFAULT_ASSISTANT_EFFORT));
+        assert_eq!(old.reasoning_defaults, Some(true));
+        assert!(!old.bring_reasoning_defaults_up_to_date(), "once only");
+
+        // An explicit provider default after the upgrade is left alone.
+        old.medium.model.reasoning_effort = None;
+        assert!(!old.bring_reasoning_defaults_up_to_date());
+        assert_eq!(old.medium.model.reasoning_effort, None);
+
+        // A model on this machine may not take the effort at all: it keeps none.
+        let mut local = ModelSettings::default();
+        local.medium.connection.base_url = Some("http://localhost:11434/v1".into());
+        local.medium.model.reasoning_effort = None;
+        local.reasoning_defaults = None;
+        assert!(local.bring_reasoning_defaults_up_to_date());
+        assert_eq!(local.medium.model.reasoning_effort, None);
+        assert_eq!(local.reasoning_defaults, Some(true));
+    }
+
+    #[test]
     fn a_tier_travels_flat_on_the_wire() {
         let s = ModelSettings {
             large: None,
@@ -1525,10 +1697,12 @@ mod tests {
                 },
             },
             small: Some(LLMConfig::small()),
+            voice_mode: None,
             decision: None,
             speech: None,
             voice: None,
             image: None,
+            reasoning_defaults: None,
         };
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!(json["medium"]["baseUrl"], "https://openrouter.ai/api/v1");
@@ -1644,10 +1818,12 @@ mod tests {
                 large: large.map(at),
                 medium: at(medium),
                 small: small.map(at),
+                voice_mode: None,
                 decision: None,
                 speech: None,
                 voice: None,
                 image: None,
+                reasoning_defaults: None,
             };
             assert_eq!(s.acknowledgement_name(), want);
         }

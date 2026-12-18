@@ -37,7 +37,8 @@ import type {
 export type ProviderId = 'openai' | 'google' | 'anthropic' | 'openrouter' | 'local' | 'custom'
 
 /** One slot of `ModelSettings` a preset can fill. */
-export type SlotId = 'large' | 'medium' | 'small' | 'decision' | 'speech' | 'voice' | 'image'
+export type SlotId =
+  'large' | 'medium' | 'small' | 'voiceMode' | 'decision' | 'speech' | 'voice' | 'image'
 
 export interface ProviderPreset {
   id: ProviderId
@@ -57,6 +58,7 @@ export const SLOTS: { id: SlotId; label: string }[] = [
   { id: 'large', label: 'Large' },
   { id: 'medium', label: 'Medium' },
   { id: 'small', label: 'Small' },
+  { id: 'voiceMode', label: 'Voice mode' },
   { id: 'decision', label: 'Decision' },
   { id: 'speech', label: 'Speech to text' },
   { id: 'voice', label: 'Voice' },
@@ -270,7 +272,9 @@ function chatConfig(
     // sends none there; elsewhere it is the quick-ask card's own default.
     temperature: tier === 'small' && preset !== 'anthropic' ? 0 : null,
     maxTokens: tier === 'small' ? 1024 : null,
-    reasoningEffort: null,
+    // The assistant thinks at Low by default; voice mode inherits the same
+    // default unless its own card says otherwise.
+    reasoningEffort: tier === 'medium' && preset !== 'local' ? 'low' : null,
   }
 }
 
@@ -308,6 +312,10 @@ function slotAt(
       const model = bestChat(preset, slot, lists.chat)
       return model ? chatConfig(slot, chatUrl, model, preset) : null
     }
+    case 'voiceMode':
+      // Onboarding leaves Voice mode unset so spoken turns follow Medium;
+      // its own card is chosen later in Settings → Models.
+      return undefined
     case 'decision': {
       switch (preset) {
         case 'openai': {
@@ -476,6 +484,7 @@ export function blankSettings(base: ModelSettings): ModelSettings {
     ...base,
     large: null,
     small: null,
+    voiceMode: null,
     decision: null,
     speech: null,
     voice: null,
@@ -571,7 +580,8 @@ export function slotEndpoint(settings: ModelSettings, slot: SlotId): string | nu
   switch (slot) {
     case 'large':
     case 'medium':
-    case 'small': {
+    case 'small':
+    case 'voiceMode': {
       const c = settings[slot]
       return c ? endpointOf(c.baseUrl) : null
     }
@@ -592,6 +602,7 @@ export function slotModel(settings: ModelSettings, slot: SlotId): string | null 
     case 'large':
     case 'medium':
     case 'small':
+    case 'voiceMode':
       return settings[slot]?.model ?? null
     case 'decision':
       return settings.decision?.model ?? null
@@ -616,7 +627,8 @@ export function withSlotModel(settings: ModelSettings, slot: SlotId, model: stri
   switch (slot) {
     case 'large':
     case 'medium':
-    case 'small': {
+    case 'small':
+    case 'voiceMode': {
       const c = next[slot]
       if (c) c.model = model
       break

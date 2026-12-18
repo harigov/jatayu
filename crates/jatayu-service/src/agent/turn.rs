@@ -342,8 +342,8 @@ pub struct Turn {
     pub read_only: bool,
     /// How hard the model thinks on this turn, over its tier's own setting.
     /// `None` is the tier's. A routine passes its own [`Routine::effort`] --
-    /// every dream thinks hard. Ignored on a spoken turn, which
-    /// never reasons.
+    /// every dream and brief thinks hard. A spoken turn uses its Voice mode
+    /// card's own setting.
     ///
     /// [`Routine::effort`]: jatayu_core::Routine::effort
     pub effort: Option<jatayu_core::llm::ReasoningEffort>,
@@ -907,8 +907,23 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // the follow-up to a job included: that is the assistant talking to the
     // person again, in their own conversation. Unless the caller chose: a
     // routine says which model it runs on.
-    let tier = tier.unwrap_or(if job.is_some() { ModelTier::Large } else { ModelTier::Medium });
-    let (settings, access) = vault.agent_credentials(tier)?;
+    let chosen_tier =
+        tier.unwrap_or(if job.is_some() { ModelTier::Large } else { ModelTier::Medium });
+    let (settings, access) = if spoken && tier.is_none() {
+        vault.spoken_agent_credentials()?
+    } else {
+        vault.agent_credentials(chosen_tier)?
+    };
+    // Which effort the first request sends: a turn's own override when it
+    // differs from the card, else the card's own, else none. The stages let
+    // a refused effort fall back to the card's and then to no effort.
+    let effort_stage = if effort.is_some_and(|e| Some(e) != access.config.model.reasoning_effort) {
+        0
+    } else if access.config.model.reasoning_effort.is_some() {
+        1
+    } else {
+        2
+    };
     // The ceiling is this turn's own if the caller gave one -- and never
     // nothing, which would end the turn before it began.
     let max_steps = max_steps.unwrap_or(settings.max_steps).max(1) as usize;
@@ -1220,7 +1235,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         },
         read_only,
         effort,
-        effort_refused: Arc::default(),
+        effort_refused: Arc::new(AtomicU8::new(effort_stage)),
         kits: loads,
         counted: Arc::default(),
         kept: Arc::default(),
@@ -1449,11 +1464,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // still shown what it did. A panel reply is read from its reply alone
     // too: the card draws no tools.
     let last_word = nobody_watching || via.is_some() || reach.reply_is_the_view;
-    // Asked to think harder than its tier sets -- every dream is -- the turn
-    // may fall back to the tier's own effort if the provider refuses it.
-    let effort_fallback =
-        (!spoken && meta.effort.is_some() && meta.effort != access.config.model.reasoning_effort)
-            .then_some(&*meta.effort_refused);
+    // A provider that refuses any effort this turn sent is asked again with
+    // less: the card's own, then none. A turn already at stage 2 never retries.
+    let effort_fallback = Some(&*meta.effort_refused);
     let streamed = stream(
         agent,
         &rebuild,
@@ -1479,8 +1492,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         .map_err(|mut e| {
             // What was actually sent: a routine's effort over the tier's,
             // unless the provider already refused that.
-            let model =
-                &*super::prompt::model_for_turn(&access.config.model, spoken, meta.effort_now());
+            let model = &*super::prompt::model_for_turn(
+                &access.config.model,
+                spoken,
+                meta.effort_now(),
+                meta.strip_effort(),
+            );
             // The person's share of the server's models ran out mid-turn: the
             // sentence is made plain below, so say it with the code too, or a
             // routine could not tell "later" from "failed".
