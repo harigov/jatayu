@@ -63,7 +63,14 @@ secret() { # name, value on stdin: a new version, the secret made if missing
 }
 if [ $# -eq 2 ]; then
   secret jatayu-relay-apns-key <"$keyfile"
-  if ! g secrets versions access latest --secret jatayu-relay-secret >/dev/null 2>&1; then
+  # Made only when there is provably none: a failure to look (a lapsed
+  # sign-in, a missing permission) must stop here, not replace the secret.
+  enabled=""
+  if g secrets describe jatayu-relay-secret >/dev/null 2>&1; then
+    enabled=$(g secrets versions list jatayu-relay-secret --filter state=enabled \
+      --limit 1 --format 'value(name)') || die "could not read jatayu-relay-secret's versions"
+  fi
+  if [ -z "$enabled" ]; then
     openssl rand -hex 32 | tr -d '\n' | secret jatayu-relay-secret
   fi
 fi

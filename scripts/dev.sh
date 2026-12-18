@@ -20,16 +20,16 @@ if ! command -v cargo-tauri >/dev/null 2>&1; then
     exit 1
 fi
 
-# Release unless JATAYU_PROFILE=dev: one tree of build output, target/release.
-# The release profile is tuned to rebuild quickly (see Cargo.toml). A release
-# build has no web inspector unless asked, so it is asked for here.
-RELEASE=(--release --features devtools)
-[ "${JATAYU_PROFILE:-release}" = release ] || RELEASE=()
+# Under the `checked` profile (Cargo.toml: optimised, with debug assertions,
+# so the inspector and the other development behaviour stay), into
+# target/checked, unless JATAYU_PROFILE names another: `dev` for a debug
+# build. `tauri dev` runs `cargo run` with what follows `--`.
+CARGO=(-- --profile "${JATAYU_PROFILE:-checked}")
 
 cd crates/jatayu-app
 if command -v systemd-run >/dev/null 2>&1 &&
    systemd-run --user --scope -q -p MemoryMax=64M -- /bin/true >/dev/null 2>&1; then
     exec systemd-run --user --scope --quiet --collect \
-        -p MemoryMax="$MEM" -p MemorySwapMax=0 -- cargo tauri dev ${RELEASE[@]+"${RELEASE[@]}"}
+        -p MemoryMax="$MEM" -p MemorySwapMax=0 -- cargo tauri dev "${CARGO[@]}"
 fi
-exec cargo tauri dev ${RELEASE[@]+"${RELEASE[@]}"}
+exec cargo tauri dev "${CARGO[@]}"

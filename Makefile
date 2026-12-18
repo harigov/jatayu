@@ -60,12 +60,13 @@ ui: $(UI_DIR)/node_modules ## Run the interface alone in a browser, on its mock 
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
 
 # The cargo profile everything here builds under -- `run`, `test`, `lint`,
-# `fix`, `cli` and the test-* targets: `release` unless asked for another, so
-# there is one tree of build output, `target/release`, and not a second
-# debug one beside it (which grew past 90 GB of incremental caches and test
-# binaries). A debug build only when asked: `make test PROFILE=dev`. The
-# scripts take the same choice as JATAYU_PROFILE.
-PROFILE ?= release
+# `fix`, `cli` and the test-* targets: `checked`, release's optimisation with
+# debug assertions (Cargo.toml), into target/checked. Not the debug profile,
+# whose tree grew past 90 GB of incremental caches and test binaries: that
+# one only when asked, `make test PROFILE=dev`. `build` and `dist` build
+# what ships, `release` and `dist`. The scripts take the same choice as
+# JATAYU_PROFILE.
+PROFILE ?= checked
 CARGO_PROFILE := --profile $(PROFILE)
 export JATAYU_PROFILE := $(PROFILE)
 

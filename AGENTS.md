@@ -1,11 +1,14 @@
 # Working in this repository
 
-**Build release only.** Pass `--release` to every `cargo build`, `test`,
-`check`, `clippy` and `run` (or use `make` and `scripts/test.sh`, which do it
-for you). Everything then goes into `target/release`. A debug tree,
-`target/debug`, is built only when somebody asks for one -- `PROFILE=dev` for
-`make`, `JATAYU_PROFILE=dev` for the scripts, or plain `cargo` without
-`--release` -- because it grew past 90 GB and filled the disk. Never free space
-with `cargo clean --target`, which takes all of `target/` with it.
+**No debug builds unless asked.** Pass `--profile checked` to every
+`cargo test`, `check`, `clippy`, `build` and `run` (or use `make` and
+`scripts/test.sh`, which do it for you). `checked` is release's
+optimisation with debug assertions on (see `Cargo.toml`), so the checks
+behind `cfg(debug_assertions)` still run; it builds into `target/checked`.
+`--release` is for building what ships (`make build`, the Docker image, the
+phone apps). The debug profile, `target/debug`, only when somebody asks for
+it -- `PROFILE=dev` for `make`, `JATAYU_PROFILE=dev` for the scripts -- because
+its tree grew past 90 GB and filled the disk. Never free space with
+`cargo clean --target`, which takes all of `target/` with it.
 
 Shipping a change: `.agents/skills/ship/SKILL.md`.

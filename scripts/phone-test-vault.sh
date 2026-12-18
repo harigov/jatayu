@@ -32,9 +32,9 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 export JATAYU_PASSWORD=phone-test-pass
 
-K="${JATAYU_BIN:-${CARGO_TARGET_DIR:-$ROOT/target}/release/jatayu}"
+K="${JATAYU_BIN:-${CARGO_TARGET_DIR:-$ROOT/target}/checked/jatayu}"
 if [ ! -x "$K" ]; then
-  echo "No CLI at $K: build it with cargo build --release -p jatayu-cli, or set JATAYU_BIN." >&2
+  echo "No CLI at $K: build it with cargo build --profile checked -p jatayu-cli, or set JATAYU_BIN." >&2
   exit 1
 fi
 V="$T/vault"
