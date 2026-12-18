@@ -249,19 +249,20 @@ function finish(kind, story) {
   mockSaveNewsSource({ ...longform, found: true })
   assert.equal(byId('src-longform').source.found, undefined, 'nor can a save find one')
 
-  // Category: a show cannot also be marked a feed, and a feed marked as one
-  // keeps no podcast settings.
+  // Category: marking a show a feed keeps its podcast settings, for the
+  // episodes it already downloaded; clearing notPodcast makes it a show again.
   mockSaveNewsSource({
     ...longform,
     podcast: { author: 'Me', directoryId: null },
     notPodcast: true,
   })
   assert.equal(byId('src-longform').source.podcast?.author, 'Me')
-  assert.equal(byId('src-longform').source.notPodcast, undefined)
-  mockSaveNewsSource({ ...byId('src-longform').source, podcast: null, notPodcast: true })
-  assert.equal(byId('src-longform').source.podcast, undefined)
   assert.equal(byId('src-longform').source.notPodcast, true)
   mockSaveNewsSource({ ...byId('src-longform').source, notPodcast: false })
+  assert.equal(byId('src-longform').source.podcast?.author, 'Me')
+  assert.equal(byId('src-longform').source.notPodcast, undefined)
+  mockSaveNewsSource({ ...byId('src-longform').source, podcast: null })
+  assert.equal(byId('src-longform').source.podcast, undefined)
   assert.equal(byId('src-longform').source.notPodcast, undefined)
 
   assert.throws(() => mockSaveNewsSource({ ...tldr, id: 'nope' }), { code: 'notFound' })

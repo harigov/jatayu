@@ -666,7 +666,7 @@ fn announce_stored(svc: &Arc<Service>, source: &NewsSource, stored: &Stored) {
 async fn learn(vault: &Arc<Vault>, source: &NewsSource, feed: &FeedFacts, first: bool) -> bool {
     let id = source.id;
     let becomes = feed.podcast && !source.not_podcast && source.podcast.is_none();
-    let is_show = (feed.podcast && !source.not_podcast) || source.podcast.is_some();
+    let is_show = (feed.podcast && !source.not_podcast) || source.is_podcast();
     let wants_icon = first && is_show && source.icon.is_none() && !feed.image_url.is_empty();
     let wants_site = is_show && source.site_url.is_empty() && !feed.site_url.is_empty();
     if !becomes && !wants_icon && !wants_site {
@@ -693,7 +693,7 @@ async fn learn(vault: &Arc<Vault>, source: &NewsSource, feed: &FeedFacts, first:
                 stored.podcast = Some(PodcastSettings { author, ..PodcastSettings::default() });
                 changed = true;
             }
-            let is_show = stored.podcast.is_some();
+            let is_show = stored.is_podcast();
             if let Some(icon) = icon
                 && is_show
                 && stored.icon.is_none()
@@ -786,7 +786,7 @@ fn store_items(
     // a podcast: after that, the stories it stores are born with theirs, and
     // looking each listed episode up again at every refresh would be
     // two hundred reads to find nothing to do.
-    let backfill = source.podcast.is_none();
+    let backfill = source.podcast.is_none() && !source.not_podcast;
     let mut known: HashSet<String> = vault.story_keys(source.id)?.into_iter().collect();
     let mut batch: Vec<(Story, Option<StoryBody>)> = Vec::new();
     let mut published = Vec::new();
@@ -1140,7 +1140,6 @@ mod tests {
             discussion_url: "https://news.ycombinator.com/item?id=1".into(),
             origin: BodyOrigin::Feed,
             media: None,
-            carries_media: false,
         };
         let now = at("2026-10-11T12:00:00Z");
         let (story, body) = build(&source, "key".into(), "Post".into(), item, now);

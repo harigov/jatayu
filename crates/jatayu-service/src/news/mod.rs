@@ -263,10 +263,6 @@ pub struct Incoming {
     /// The episode this item is, when it carries something to hear or watch:
     /// a playable enclosure, with what the feed said about it. Absolute.
     pub media: Option<Enclosure>,
-    /// Whether the item names audio or video content at all, even something
-    /// not playable as an episode (a legacy Flash player URL): counted when
-    /// deciding whether the feed is a podcast.
-    pub carries_media: bool,
 }
 
 /// A whole feed, as [`parse::parse_feed`] read it.

@@ -185,9 +185,9 @@ function compareText(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: 'base' }) || (a < b ? -1 : a > b ? 1 : 0)
 }
 
-/** Is this source a show? A web feed whose items turned out to be episodes. */
+/** Is this source a show? A web feed whose items turned out to be episodes, unless marked a feed. */
 export function isPodcastSource(source: NewsSource | undefined | null): boolean {
-  return !!source?.podcast
+  return !!source?.podcast && !source.notPodcast
 }
 
 /** The shows among `sources`, in the order they were given. */
@@ -196,13 +196,13 @@ export function podcastSources(sources: SourceSummary[]): SourceSummary[] {
 }
 
 /**
- * Which chip a source is under: a podcast when it has a show's settings, a
- * newsletter when it reads mail, a feed otherwise. The same answer as the
- * service's `NewsSource::kind_group`, so a count made here and one made there
- * are about the same set.
+ * Which chip a source is under: a podcast when it is a show and has not been
+ * marked a feed, a newsletter when it reads mail, a feed otherwise. The same
+ * answer as the service's `NewsSource::kind_group`, so a count made here and
+ * one made there are about the same set.
  */
 export function kindOf(source: NewsSource): FeedKind {
-  if (source.podcast) return 'podcast'
+  if (isPodcastSource(source)) return 'podcast'
   const type = source.kind.type
   return type === 'mail' || type === 'newsletters' ? 'newsletter' : 'feed'
 }

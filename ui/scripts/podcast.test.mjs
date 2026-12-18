@@ -148,6 +148,7 @@ const MIN = 60_000
   assert.equal(enclosureKind({ mime: '', url: 'https://x.example/EP.M4V' }), 'video')
   assert.equal(enclosureKind({ mime: '', url: 'https://x.example/ep.mov' }), 'video')
   assert.equal(enclosureKind({ mime: '', url: 'https://x.example/ep.mkv' }), 'video')
+  assert.equal(enclosureKind({ mime: '', url: 'https://x.example/ep.ogv' }), 'video')
   assert.equal(
     enclosureKind({ mime: 'application/octet-stream', url: 'https://x.example/ep.webm#t=1' }),
     'video',
@@ -598,6 +599,11 @@ const show = { author: 'A' }
   assert.equal(isPodcastSource(source('blog')), false)
   assert.equal(isPodcastSource(source('pod', { podcast: show })), true)
   assert.equal(isPodcastSource(source('pod', { podcast: null })), false)
+  assert.equal(
+    isPodcastSource(source('pod', { podcast: show, notPodcast: true })),
+    false,
+    'marked a feed',
+  )
   assert.equal(isPodcastSource(null), false)
   assert.equal(isPodcastSource(undefined), false)
 

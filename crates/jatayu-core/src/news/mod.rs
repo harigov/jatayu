@@ -140,8 +140,9 @@ pub struct NewsSource {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub podcast: Option<PodcastSettings>,
     /// Somebody said this is a feed, not a podcast: the refresher's
-    /// auto-classification leaves it alone. Set when a show is turned back
-    /// into a feed, and cleared when a feed is made a show.
+    /// auto-classification leaves it alone, and any podcast settings are
+    /// kept for the episodes already downloaded (their keep rules). Cleared
+    /// when it is made a show again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_podcast: bool,
     /// A newsletter the Newsletters source found, rather than one a person
@@ -230,7 +231,7 @@ impl NewsSource {
 
     /// Whether this is a podcast.
     pub fn is_podcast(&self) -> bool {
-        self.podcast.is_some()
+        self.podcast.is_some() && !self.not_podcast
     }
 
     /// The retention that applies: this source's own, or the default.
@@ -249,7 +250,7 @@ impl NewsSource {
 
     /// The sidebar's kind for this source.
     pub fn kind_group(&self) -> FeedKind {
-        if self.podcast.is_some() {
+        if self.is_podcast() {
             FeedKind::Podcast
         } else if self.kind.is_mail() {
             FeedKind::Newsletter
@@ -262,7 +263,7 @@ impl NewsSource {
     /// for a podcast (an article from its transcript, as since the podcasts
     /// work) and off for everything else.
     pub fn summarizes(&self) -> bool {
-        self.automation.summarize.unwrap_or(self.podcast.is_some())
+        self.automation.summarize.unwrap_or(self.is_podcast())
     }
 
     /// Does a mute word drop a story with this title?
@@ -721,6 +722,22 @@ mod tests {
             json,
             serde_json::json!({ "type": "hackerNews", "list": "top", "minPoints": 100 })
         );
+    }
+
+    #[test]
+    fn a_show_marked_a_feed_is_a_feed_but_keeps_its_podcast_settings() {
+        let mut s = NewsSource::new(SourceKind::Web { url: "https://x.example/feed".into() }, "X");
+        s.podcast = Some(PodcastSettings::default());
+        assert!(s.is_podcast());
+        assert_eq!(s.kind_group(), FeedKind::Podcast);
+        assert!(s.summarizes());
+        s.not_podcast = true;
+        assert!(!s.is_podcast());
+        assert_eq!(s.kind_group(), FeedKind::Feed);
+        assert!(!s.summarizes());
+        assert!(s.podcast.is_some(), "the settings stay for downloaded episodes");
+        s.not_podcast = false;
+        assert!(s.is_podcast(), "and the show comes back as it was");
     }
 
     #[test]

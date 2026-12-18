@@ -183,7 +183,7 @@ impl DocFormat {
             "rtf" => DocFormat::Rtf,
             "mp3" | "m4a" | "m4b" | "aac" | "flac" | "wav" | "ogg" | "oga" | "opus" | "aiff"
             | "aif" | "mka" | "weba" => DocFormat::Audio,
-            "mp4" | "m4v" | "mov" | "mkv" | "webm" | "3gp" => DocFormat::Video,
+            "mp4" | "m4v" | "mov" | "mkv" | "webm" | "ogv" | "3gp" => DocFormat::Video,
             "jpg" | "jpeg" | "png" | "webp" | "gif" | "bmp" | "heic" | "heif" => DocFormat::Image,
             _ => return None,
         })

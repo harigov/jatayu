@@ -351,7 +351,8 @@ assert.equal(feed.visible.length, 30)
   notify.dismiss(toast.id)
 
   // A feed can be told it is a podcast, and a podcast told it is a feed.
-  // The second answer is remembered, so a refresh does not turn it back.
+  // The second answer is remembered, so a refresh does not turn it back, and
+  // its podcast settings stay for the episodes already downloaded.
   const blog = sourceNamed('Longform Weekly')
   await feed.setPodcastKind(blog.source.id, true)
   assert.equal(kindOf(sourceNamed('Longform Weekly').source), 'podcast', 'categorised as a show')
@@ -359,6 +360,12 @@ assert.equal(feed.visible.length, 30)
   await feed.setPodcastKind(blog.source.id, false)
   assert.equal(kindOf(sourceNamed('Longform Weekly').source), 'feed', 'and back to a feed')
   assert.equal(sourceNamed('Longform Weekly').source.notPodcast, true, 'remembered as a feed')
+  assert.ok(sourceNamed('Longform Weekly').source.podcast, 'its show settings stay with it')
+  await feed.saveSource({
+    ...sourceNamed('Longform Weekly').source,
+    podcast: null,
+    notPodcast: false,
+  })
 
   await feed.setFilter('all')
   await feed.setKind('all')

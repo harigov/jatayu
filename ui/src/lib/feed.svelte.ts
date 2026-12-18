@@ -1574,18 +1574,19 @@ class FeedState {
   /** Whether a source is a podcast: a feed whose items are episodes. */
   isPodcast(source: SourceSummary | NewsSource): boolean {
     const record = 'source' in source ? source.source : source
-    return !!record.podcast
+    return !!record.podcast && !record.notPodcast
   }
 
   /**
    * Say a web source is a podcast, or that it is only a feed. A show keeps
    * or starts its own podcast settings; a feed is remembered as one so the
-   * refresher's auto-classification leaves it alone.
+   * refresher's auto-classification leaves it alone, and its saved podcast
+   * settings stay for the episodes already downloaded.
    */
   async setPodcastKind(sourceId: NewsSourceId, on: boolean): Promise<void> {
     const found = this.sources.find((s) => s.source.id === sourceId)?.source
     if (!found || found.kind.type !== 'web') return
-    if (on ? !!found.podcast : !found.podcast) return
+    if (on ? this.isPodcast(found) : !found.podcast && found.notPodcast) return
     const current = $state.snapshot(found)
     if (on) {
       await this.saveSource({
@@ -1594,7 +1595,7 @@ class FeedState {
         notPodcast: false,
       })
     } else {
-      await this.saveSource({ ...current, podcast: null, notPodcast: true })
+      await this.saveSource({ ...current, notPodcast: true })
     }
   }
 

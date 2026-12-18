@@ -8674,7 +8674,7 @@
         "type": "array"
       },
       "notPodcast": {
-        "description": "Somebody said this is a feed, not a podcast: the refresher's\nauto-classification leaves it alone. Set when a show is turned back\ninto a feed, and cleared when a feed is made a show.",
+        "description": "Somebody said this is a feed, not a podcast: the refresher's\nauto-classification leaves it alone, and any podcast settings are\nkept for the episodes already downloaded (their keep rules). Cleared\nwhen it is made a show again.",
         "type": "boolean"
       },
       "paused": {

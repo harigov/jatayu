@@ -399,6 +399,11 @@ assert.deepEqual(Object.keys(KIND_NONE).sort(), ['feed', 'newsletter', 'podcast'
   )
   assert.equal(kindOf(source('pod', { podcast: show })), 'podcast', 'a show')
   assert.equal(kindOf(source('pod', { podcast: null })), 'feed', 'no settings, no show')
+  assert.equal(
+    kindOf(source('pod', { podcast: show, notPodcast: true })),
+    'feed',
+    'a show marked a feed is a feed',
+  )
   assert.equal(kindOf(source('m', { kind: mail('a@b.example') })), 'newsletter', 'a sender')
   assert.equal(
     kindOf(source('m', { kind: mail('a@b.example', 'The Download'), found: true })),

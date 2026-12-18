@@ -115,7 +115,7 @@ export function enclosureKind(media: Pick<Enclosure, 'mime' | 'url'>): Enclosure
   if (mime.startsWith('video/')) return 'video'
   if (mime.startsWith('audio/')) return 'audio'
   const path = (media.url ?? '').split(/[?#]/)[0]!.toLowerCase()
-  return ['.mp4', '.m4v', '.mov', '.webm', '.mkv'].some((ext) => path.endsWith(ext))
+  return ['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.ogv'].some((ext) => path.endsWith(ext))
     ? 'video'
     : 'audio'
 }

@@ -213,8 +213,8 @@
   }
 
   /** What a source's mark is: its kind's. */
-  function sourceIcon(source: Pick<NewsSource, 'kind' | 'podcast'>): IconName {
-    if (source.podcast) return 'podcast'
+  function sourceIcon(source: Pick<NewsSource, 'kind' | 'podcast' | 'notPodcast'>): IconName {
+    if (source.podcast && !source.notPodcast) return 'podcast'
     return source.kind.type === 'mail' || source.kind.type === 'newsletters' ? 'mail' : 'rss'
   }
 

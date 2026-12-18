@@ -287,6 +287,7 @@ fn to_transcribe(vault: &Vault, story: &Story) -> CommandResult<Option<Job>> {
     let policy = vault
         .news_source(story.source_id)
         .ok()
+        .filter(|source| source.is_podcast())
         .and_then(|source| source.podcast)
         .map_or(defaults.transcribe, |show| PodcastPolicy::of(&show, &defaults).transcribe);
     Ok((policy == TranscribePolicy::WhenPlayed).then_some(Job::Story(story.id)))
