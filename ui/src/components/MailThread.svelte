@@ -54,7 +54,7 @@
   import { accounts } from '../lib/accounts.svelte'
   import { files } from '../lib/files.svelte'
   import { menu } from '../lib/menu.svelte'
-  import type { MenuItem } from '../lib/menu'
+  import { SEP, type MenuItem } from '../lib/menu'
   import { notify } from '../lib/notify.svelte'
   import { listening } from '../lib/listen.svelte'
   import { app, handle } from '../lib/state.svelte'
@@ -77,8 +77,11 @@
     /** Replies on their way, or sent and not synced back yet: drawn open
      *  after the messages, as the messages they are about to be. */
     sending?: Draft[]
+    /** Rows for a message's sender -- what right-clicking their name offers,
+     *  and what the open message's menu ends with. */
+    senderMenu?: (message: MailMessageDetail) => MenuItem[]
   }
-  let { messages, expanded, sending = [] }: Props = $props()
+  let { messages, expanded, sending = [], senderMenu }: Props = $props()
 
   /** What a reply on its way says about itself. */
   function sendingWord(draft: Draft): string {
@@ -392,6 +395,7 @@
   /** What answering one message offers on a phone, where its three buttons
    *  are a menu of their own rather than a row of icons beside the date. */
   function answerMenu(message: MailMessageDetail): MenuItem[] {
+    const sender = senderMenu?.(message) ?? []
     return [
       ...(listening.available
         ? [
@@ -405,6 +409,7 @@
       { label: 'Reply', icon: 'reply', run: () => void mail.reply(message.id, false) },
       { label: 'Reply all', icon: 'reply-all', run: () => void mail.reply(message.id, true) },
       { label: 'Forward', icon: 'forward', run: () => void mail.forward(message.id) },
+      ...(sender.length > 0 ? [SEP, ...sender] : []),
     ]
   }
 
@@ -555,6 +560,15 @@
         <button
           class="toggle"
           onclick={() => toggle(message.id)}
+          oncontextmenu={(e) => {
+            const target = e.target instanceof Element ? e.target : null
+            if (!target?.closest('.from')) return
+            const items = senderMenu?.(message)
+            if (!items?.length) return
+            e.preventDefault()
+            e.stopPropagation()
+            menu.show(e, items)
+          }}
           aria-expanded={isOpen}
           title={formatAddresses([message.from])}
         >

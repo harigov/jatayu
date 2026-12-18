@@ -79,6 +79,7 @@
     MailAddress,
     MailCategory,
     MailMessageDetail,
+    SenderRef,
     Thread,
     ThreadDetail,
     ThreadId,
@@ -97,6 +98,7 @@
   import MailLabelPicker from './MailLabelPicker.svelte'
   import MailScheduled from './MailScheduled.svelte'
   import MailOutbox from './MailOutbox.svelte'
+  import MailRemoveAll from './MailRemoveAll.svelte'
   import MailReplyBar from './MailReplyBar.svelte'
   import MailSnoozePicker from './MailSnoozePicker.svelte'
   import MailThread from './MailThread.svelte'
@@ -532,6 +534,61 @@
     return other ?? t.participants.at(-1) ?? null
   }
 
+  /** The sender a row's "Remove all" names: who `vipSenderFor` finds, unless
+   *  that is one of the account's own addresses (there is nobody else to
+   *  remove). */
+  function removeSenderFor(t: Thread): MailAddress | null {
+    const who = vipSenderFor(t)
+    if (!who) return null
+    if (accounts.ownAddresses(t.accountId).has(who.email.toLowerCase())) return null
+    return who
+  }
+
+  let removeAllAsk = $state<{ senders: SenderRef[]; withUnsubscribe: boolean } | null>(null)
+
+  function openRemoveAll(senders: SenderRef[], withUnsubscribe: boolean) {
+    if (senders.length === 0) return
+    removeAllAsk = { senders, withUnsubscribe }
+  }
+
+  /** The two "Remove all" rows for a menu: the plain move to Trash, and --
+   *  where Unsubscribe… is offered for this list -- the same with asking the
+   *  sender to stop. A sender named on two accounts is still one name. */
+  function removeAllItems(senders: { ref: SenderRef; name: string }[]): (MenuItem | false)[] {
+    if (senders.length === 0) return []
+    const names = new Set(senders.map((s) => s.ref.email.toLowerCase()))
+    const [only] = senders
+    const who =
+      names.size === 1 && only ? only.name || only.ref.email : plural(names.size, 'sender')
+    const refs = senders.map((s) => s.ref)
+    return [
+      {
+        label: `Remove all from ${who}…`,
+        icon: 'trash',
+        danger: true,
+        run: () => openRemoveAll(refs, false),
+      },
+      unsubscribable && {
+        label: `Remove all from ${who} and unsubscribe…`,
+        icon: 'mail-x',
+        danger: true,
+        run: () => openRemoveAll(refs, true),
+      },
+    ]
+  }
+
+  /** The "Remove all" rows for one message's sender, for the open thread's
+   *  sender menu. Empty when it is one of the account's own addresses. */
+  function senderRemoveItems(message: MailMessageDetail): MenuItem[] {
+    if (accounts.ownAddresses(message.accountId).has(message.from.email.toLowerCase())) return []
+    return removeAllItems([
+      {
+        ref: { account: message.accountId, email: message.from.email },
+        name: message.from.name || message.from.email,
+      },
+    ]).filter((item): item is MenuItem => !!item)
+  }
+
   /** A row's date column. Snoozed rows have no heading to name the day, and say
    *  when they come back. */
   function rowDate(t: Thread): string {
@@ -541,6 +598,7 @@
 
   function rowMenu(t: Thread): MenuItem[] {
     const vip = vipSenderFor(t)
+    const removeWho = removeSenderFor(t)
     return tidyMenu([
       { label: 'Open', icon: 'inbox', run: () => void mail.openThreadById(t.id) },
       // No Ctrl-click on a phone: a long press picks the first, and a tap
@@ -590,6 +648,16 @@
         icon: 'mail-x',
         run: () => (mail.wantsUnsubscribe = [t.id]),
       },
+      ...removeAllItems(
+        removeWho
+          ? [
+              {
+                ref: { account: t.accountId, email: removeWho.email },
+                name: removeWho.name || removeWho.email,
+              },
+            ]
+          : [],
+      ),
       { label: 'Archive', icon: 'layers', run: () => void mail.archive(t.id) },
       ...deleteItems([t.id]),
     ])
@@ -752,6 +820,22 @@
    *  at the top count: a nudge is in no other list to be found in. */
   const pickedThreads = $derived(mail.shownThreads.filter((t) => mail.checked.has(t.id)))
 
+  /** The senders of the picked rows that "Remove all" can act on, each once. */
+  const pickedRemoveSenders = $derived.by(() => {
+    const byKey = new Map<string, { ref: SenderRef; name: string }>()
+    for (const t of pickedThreads) {
+      const who = removeSenderFor(t)
+      if (!who) continue
+      const key = `${t.accountId}\n${who.email.toLowerCase()}`
+      if (byKey.has(key)) continue
+      byKey.set(key, {
+        ref: { account: t.accountId, email: who.email },
+        name: who.name || who.email,
+      })
+    }
+    return [...byKey.values()]
+  })
+
   /** Everything the bulk pane and a picked row's own menu offer, for every
    *  picked thread at once. Move to… only lists one account's folders, so
    *  it is left out when the picked threads span two accounts. */
@@ -798,6 +882,7 @@
         icon: 'mail-x',
         run: () => (mail.wantsUnsubscribe = ids),
       },
+      ...removeAllItems(pickedRemoveSenders),
       { label: 'Archive', icon: 'layers', run: () => void mail.archiveMany(ids) },
       ...deleteItems(ids),
     ])
@@ -2092,7 +2177,12 @@
           {#if phone.on}
             {@render subjectBlock(open)}
           {/if}
-          <MailThread messages={threadMessages} expanded={mail.expanded} sending={open.sending} />
+          <MailThread
+            messages={threadMessages}
+            expanded={mail.expanded}
+            sending={open.sending}
+            senderMenu={senderRemoveItems}
+          />
           {#if draftCards.length > 0}
             <MailThreadDrafts drafts={draftCards} />
           {/if}
@@ -2163,6 +2253,14 @@
     confirmLabel={`Empty ${mailboxDisplayName(mail.wantsEmpty)}`}
     onconfirm={() => void confirmEmpty()}
     oncancel={() => (mail.wantsEmpty = null)}
+  />
+{/if}
+
+{#if removeAllAsk}
+  <MailRemoveAll
+    senders={removeAllAsk.senders}
+    withUnsubscribe={removeAllAsk.withUnsubscribe}
+    onclose={() => (removeAllAsk = null)}
   />
 {/if}
 

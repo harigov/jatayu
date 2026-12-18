@@ -71,6 +71,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import MailRemoveAll from './MailRemoveAll.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
 
   let {
@@ -150,6 +151,9 @@
   /** What an unsubscribe left over: pages to open, and senders it could not
    *  reach. Listed until the person says they are done. */
   let leftOver = $state.raw<UnsubscribeOutcome[] | null>(null)
+  /** "Remove all…" for a row's sender: every account the row names, asked in
+   *  MailRemoveAll's own dialog, since its counts are the whole mailbox's. */
+  let removingAll = $state<SenderRef[] | null>(null)
 
   // A phone's back button closes the question over the dialog first, then
   // the dialog, as Escape does.
@@ -301,6 +305,10 @@
 
   function nameOf(sender: InboxSender): string {
     return sender.name || sender.email
+  }
+
+  function removeAllFrom(sender: InboxSender) {
+    removingAll = sender.accounts.map((account) => ({ account, email: sender.email }))
   }
 
   /** "from Petra Raman, The Economist and 3 others" -- the toast's own line. */
@@ -984,6 +992,15 @@
               <Icon name="trash" size={13} />
               Trash
             </button>
+            <button
+              class="act remove"
+              title="Remove all from {nameOf(s)} in every folder…"
+              disabled={busy || loading}
+              onclick={() => removeAllFrom(s)}
+            >
+              <Icon name="trash" size={13} />
+              Remove all…
+            </button>
           </li>
         {/each}
       </ul>
@@ -1055,6 +1072,21 @@
     send={sendUnsubscribe}
     onclose={() => {
       leftOver = null
+      dialog?.focus()
+    }}
+  />
+{/if}
+
+{#if removingAll}
+  <MailRemoveAll
+    senders={removingAll}
+    ondone={() => {
+      const acted = new Set(removingAll?.map((r) => r.email) ?? [])
+      selected = new Set([...selected].filter((email) => !acted.has(email)))
+      void load(filters(), true)
+    }}
+    onclose={() => {
+      removingAll = null
       dialog?.focus()
     }}
   />
@@ -1336,7 +1368,8 @@
     background: var(--bg-active);
     color: var(--fg);
   }
-  .act.danger:hover {
+  .act.danger:hover,
+  .act.remove:hover {
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
   }
@@ -1492,7 +1525,8 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'pick pick unsub'
-      'tally archive trash';
+      'tally tally tally'
+      'archive remove trash';
     align-items: center;
     gap: 0 var(--sp-2);
     padding: var(--sp-1) var(--sp-4) var(--sp-2);
@@ -1518,6 +1552,7 @@
   }
   :global([data-phone]) .sender .act {
     grid-area: archive;
+    justify-self: start;
     height: 40px;
     padding: 0 var(--sp-3);
     border: 1px solid var(--border);
@@ -1526,6 +1561,10 @@
   /* Each row is a grid of its own, so the last column is as wide as the
      wider of Trash and the way out above it; both keep to their own width
      at its right-hand edge rather than stretching to fill it. */
+  :global([data-phone]) .sender .act.remove {
+    grid-area: remove;
+    justify-self: center;
+  }
   :global([data-phone]) .sender .act.danger {
     grid-area: trash;
     justify-self: end;

@@ -387,6 +387,7 @@ import type {
   SearchMailResult,
   SearchRequest,
   SearchResult,
+  SenderMail,
   SenderRef,
   SeriesQuery,
   SeriesResult,
@@ -1420,6 +1421,7 @@ export interface Commands {
     }
     result: void
   }
+  senderMail: { args: { senders: SenderRef[] }; result: SenderMail[] }
   separateRecording: { args: { id: RecordingId; title?: string | null }; result: Recording }
   setAgentAccess: {
     args: { id: AccountId; caller: AgentCallerKind; access: AgentMailAccess }
@@ -2166,6 +2168,7 @@ export const COMMAND_NAMES = {
   seedAreas: 'seed_areas',
   sendDraft: 'send_draft',
   sendMessage: 'send_message',
+  senderMail: 'sender_mail',
   separateRecording: 'separate_recording',
   setAgentAccess: 'set_agent_access',
   setAutoLock: 'set_auto_lock',
@@ -2888,6 +2891,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'search_sources',
   'seed_areas',
   'send_draft',
+  'sender_mail',
   'separate_recording',
   'set_agent_access',
   'set_auto_lock',

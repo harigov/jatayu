@@ -60,6 +60,7 @@ import type {
   ThreadPage,
   OutboxItem,
   ScheduledSend,
+  SenderMail,
   SenderRef,
   UnsubscribeOffer,
   UnsubscribeOutcome,
@@ -2476,6 +2477,66 @@ export function mockUnsubscribe(
     a.email.localeCompare(b.email) ||
     a.account.localeCompare(b.account)
   return [...asked.sort(order), ...unoffered.sort(order)]
+}
+
+/**
+ * `sender_mail {senders}`: every thread from each sender in their account, in
+ * every mailbox but Trash and Spam, split into what moves and what stays
+ * because the person wrote in it or starred it -- newest threads first, with
+ * the newest display name and how unsubscribing would go.
+ */
+export function mockSenderMail(senders: SenderRef[]): SenderMail[] {
+  const excluded = new Set(
+    mailboxes.filter((m) => m.role === 'trash' || m.role === 'spam').map((m) => m.id),
+  )
+  const out: SenderMail[] = []
+  const seen = new Set<string>()
+  for (const ref of senders) {
+    const email = ref.email.trim().toLowerCase()
+    const key = `${ref.account}\n${email}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const theirs: MailMessage[] = []
+    const remove: { id: ThreadId; date: string }[] = []
+    let kept = 0
+    for (const t of seed.threads) {
+      if (t.accountId !== ref.account) continue
+      const filed = seed.threadMailboxes.get(t.id) ?? []
+      if (!filed.some((id) => !excluded.has(id))) continue
+      const msgs = messagesOf(t.id)
+      const fromThem = msgs.filter(
+        (m) =>
+          !m.flags.draft &&
+          m.from.email.trim().toLowerCase() === email &&
+          filed.some((id) => !excluded.has(id)),
+      )
+      if (fromThem.length === 0) continue
+      theirs.push(...fromThem)
+      const wrote = msgs.some((m) => !m.flags.draft && OWN.has(m.from.email.toLowerCase()))
+      if (wrote || t.starred) kept += 1
+      else remove.push({ id: t.id, date: t.lastDate })
+    }
+    theirs.sort((a, b) => b.date.localeCompare(a.date))
+    const named = theirs.find((m) => m.from.name.trim())
+    let unsubscribe: UnsubscribeVia | null = null
+    for (const m of theirs) {
+      const way = unsubscribeWay(m.unsubscribe)
+      if (way) {
+        unsubscribe = way.via
+        break
+      }
+    }
+    remove.sort((a, b) => b.date.localeCompare(a.date))
+    out.push({
+      account: ref.account,
+      email,
+      ...(named ? { name: named.from.name.trim() } : {}),
+      threads: remove.slice(0, 20_000).map((r) => r.id),
+      kept,
+      ...(unsubscribe ? { unsubscribe } : {}),
+    })
+  }
+  return out
 }
 
 /**

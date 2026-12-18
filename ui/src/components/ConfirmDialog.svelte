@@ -7,6 +7,7 @@
     detail = '',
     confirmLabel = 'Delete',
     danger = true,
+    confirmDisabled = false,
     onconfirm,
     oncancel,
   }: {
@@ -15,6 +16,8 @@
     confirmLabel?: string
     /** Style the confirming button as destructive. */
     danger?: boolean
+    /** Refuse confirming while something is still being read or done. */
+    confirmDisabled?: boolean
     onconfirm: () => void
     oncancel: () => void
   } = $props()
@@ -33,8 +36,12 @@
          Enter on a dialog you have not finished reading should not be the
          thing that deletes an entry. Tab reaches the other one in one step. -->
     <button class="btn" use:focusOnMount onclick={oncancel}>Cancel</button>
-    <button class="btn" class:btn-danger={danger} class:btn-primary={!danger} onclick={onconfirm}
-      >{confirmLabel}</button
+    <button
+      class="btn"
+      class:btn-danger={danger}
+      class:btn-primary={!danger}
+      disabled={confirmDisabled}
+      onclick={onconfirm}>{confirmLabel}</button
     >
   </div>
 </Sheet>

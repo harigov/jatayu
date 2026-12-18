@@ -11,6 +11,17 @@
 //! here is the window, which accounts, who "you" are, and which threads are
 //! still in each Inbox -- and of those, which are the kind asked for.
 //!
+//! The second read, `sender_mail`, answers "Remove all from a sender": every
+//! thread from one address in one account, in every folder but Trash and
+//! Spam, split into the ones to move and the ones kept because the person
+//! wrote in them or starred them. It asks the search index first and
+//! confirms every candidate against the thread's own messages -- the index
+//! files a message under one mailbox only, and its `from:` clause can match
+//! a display name or a partial address, so neither is the answer by itself.
+//! When the index is not ready, it falls back to reading the account's stored
+//! messages. Nothing here writes either: the interface hands the named
+//! threads to the ordinary trash and unsubscribe commands.
+//!
 //! # Narrowing it down
 //!
 //! Three filters, each optional and all of them together: an inbox tab
@@ -74,7 +85,7 @@
 //! decrypts the same messages to count the same senders for the Overview,
 //! and `list_threads`, whose rows these thread ids are.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::command;
@@ -85,11 +96,14 @@ use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::cleanup::{self, InboxSender};
-use jatayu_core::mail::{Category, Mailbox, MailboxRole, Message};
+use jatayu_core::mail::{Category, Mailbox, MailboxRole, Message, UnsubscribeVia};
 use jatayu_core::packstore::PackStore;
 use jatayu_core::store::mail::ThreadFilter;
+use jatayu_core::{Clause, MailQuery, MailSearch, QueryGroup, QueryOp, TextMatch};
 use jiff::{SignedDuration, Timestamp};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+use super::mail::SenderRef;
 
 /// The longest window `inbox_senders` will count in days: a year. Past
 /// that, a caller asks for no window at all -- `days` left out -- which
@@ -295,6 +309,275 @@ fn read_unsubscribe(
     }
 }
 
+/// The most threads one sender's `sender_mail` answer names. Quick Cleanup
+/// tops out at as many as one Inbox can hold; a decade of a busy sender's
+/// archived mail is still bounded here so one press of Remove all cannot
+/// grow without limit.
+const MAX_SENDER_THREADS: usize = 20_000;
+
+/// How many search hits one page asks the index for while collecting a
+/// sender's threads. Results come newest first, so capping the threads found
+/// keeps the newest ones.
+const SENDER_SEARCH_PAGE: usize = 500;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SenderMailArgs {
+    /// The senders to look for, each in one account.
+    pub senders: Vec<SenderRef>,
+}
+
+/// One sender's mail in one account, as "Remove all from …" sees it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SenderMail {
+    pub account: AccountId,
+    /// Lower-cased and trimmed.
+    pub email: String,
+    /// The display name on their newest message that carried one, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The threads to move to Trash, newest first.
+    pub threads: Vec<ThreadId>,
+    /// Threads left alone: the person wrote in them, or starred them.
+    pub kept: u32,
+    /// How unsubscribing from them would go, as `InboxSender` says it, so the
+    /// interface can offer it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsubscribe: Option<UnsubscribeVia>,
+}
+
+/// Every thread from each sender in their account, in every folder except
+/// Trash and Spam: what a "Remove all from …" press would move and what it
+/// would leave, without writing anything.
+async fn sender_mail(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SenderMailArgs,
+) -> CommandResult<Vec<SenderMail>> {
+    let vault = svc.require()?;
+    let packs = svc.packs();
+    let index = svc.mail_index();
+    blocking(move || {
+        if !vault.supports_accounts() {
+            return Ok(Vec::new());
+        }
+        let mut results = Vec::new();
+        let mut seen = HashSet::new();
+        let mut reads = 0usize;
+        for sender in args.senders {
+            let email = sender.email.trim().to_lowercase();
+            let key = (sender.account, crate::arrivals::mailbox_key(&email));
+            if !seen.insert(key) {
+                continue;
+            }
+            results.push(sender_mail_for(
+                &vault,
+                packs.as_deref(),
+                index.as_deref(),
+                sender.account,
+                email,
+                &mut reads,
+            )?);
+        }
+        Ok(results)
+    })
+    .await
+}
+
+/// [`sender_mail`]'s work for one sender.
+fn sender_mail_for(
+    vault: &Vault,
+    packs: Option<&dyn PackStore>,
+    index: Option<&dyn MailSearch>,
+    account: AccountId,
+    email: String,
+    reads: &mut usize,
+) -> CommandResult<SenderMail> {
+    let empty = |email: String| SenderMail {
+        account,
+        email,
+        name: None,
+        threads: Vec::new(),
+        kept: 0,
+        unsubscribe: None,
+    };
+    let account_record = match vault.account(account) {
+        Ok(record) => record,
+        Err(jatayu_core::Error::NotFound { .. }) => return Ok(empty(email)),
+        Err(e) => return Err(e.into()),
+    };
+    let own = crate::mail::address::own_mailboxes(&account_record);
+    let sender_key = crate::arrivals::mailbox_key(&email);
+    let excluded: HashSet<MailboxId> =
+        vault.mailboxes(account)?.into_iter().filter(|m| m.role.empties()).map(|m| m.id).collect();
+    let candidates = candidate_threads(vault, index, account, &email)?;
+
+    // Which messages still live somewhere other than Trash or Spam: a thread
+    // reached only there has nothing to remove.
+    let mut filed_outside = HashSet::new();
+    for (_, message, mailbox, _) in vault.mail_thread_filings(&candidates)? {
+        if !excluded.contains(&mailbox) {
+            filed_outside.insert(message);
+        }
+    }
+
+    let mut kept = 0u32;
+    let mut remove: Vec<(Timestamp, ThreadId)> = Vec::new();
+    let mut sender_messages: Vec<Message> = Vec::new();
+    for id in candidates {
+        let (thread, messages) = match vault.thread(id) {
+            Ok(found) => found,
+            Err(jatayu_core::Error::NotFound { .. }) => continue,
+            Err(e) => return Err(e.into()),
+        };
+        let theirs: Vec<&Message> = messages
+            .iter()
+            .filter(|m| {
+                !is_draft(m)
+                    && crate::arrivals::mailbox_key(&m.from.email) == sender_key
+                    && filed_outside.contains(&m.id)
+            })
+            .collect();
+        if theirs.is_empty() {
+            continue;
+        }
+        sender_messages.extend(theirs.into_iter().cloned());
+        let wrote = messages
+            .iter()
+            .any(|m| !is_draft(m) && crate::mail::address::is_own(&m.from.email, &own));
+        if wrote || thread.starred {
+            kept += 1;
+        } else {
+            remove.push((thread.last_date, thread.id));
+        }
+    }
+
+    // Newest first, so a capped answer keeps the most recent conversations
+    // and the unsubscribe looks at the newest mail first.
+    remove.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    let threads: Vec<ThreadId> =
+        remove.into_iter().take(MAX_SENDER_THREADS).map(|(_, id)| id).collect();
+
+    sender_messages.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
+    let name = sender_messages
+        .iter()
+        .map(|m| m.from.name.trim())
+        .find(|name| !name.is_empty())
+        .map(str::to_string);
+    let unsubscribe = unsubscribe_via(&sender_messages, packs, reads);
+
+    Ok(SenderMail { account, email, name, threads, kept, unsubscribe })
+}
+
+/// Candidate thread ids for one sender: the search index when it is usable
+/// and names anything, else a walk of the account's stored messages. An empty
+/// index answer falls through to the walk, because a fresh or partly filled
+/// index cannot be told apart from a sender with no mail.
+fn candidate_threads(
+    vault: &Vault,
+    index: Option<&dyn MailSearch>,
+    account: AccountId,
+    email: &str,
+) -> jatayu_core::Result<Vec<ThreadId>> {
+    if let Some(index) = index
+        && !index.rebuild_needed()
+        && let Some(ids) = index_threads(index, account, email)
+        && !ids.is_empty()
+    {
+        return Ok(ids);
+    }
+    fallback_threads(vault, account, email)
+}
+
+/// Ask the search index for messages from `email` in `account`. No `in:`
+/// clause is used: searching the whole account reaches every folder, and the
+/// confirmation step leaves Trash and Spam out.
+fn index_threads(index: &dyn MailSearch, account: AccountId, email: &str) -> Option<Vec<ThreadId>> {
+    let query = MailQuery {
+        any_of: vec![QueryGroup {
+            clauses: vec![Clause {
+                op: QueryOp::From(TextMatch { text: email.trim().to_lowercase(), phrase: false }),
+                negate: false,
+            }],
+        }],
+        accounts: vec![account.to_string()],
+    };
+    let mut seen = HashSet::new();
+    let mut found = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = index.search(&query, SENDER_SEARCH_PAGE, cursor).ok()?;
+        for hit in page.hits {
+            let Ok(id) = hit.thread_key.parse::<ThreadId>() else { continue };
+            if seen.insert(id) {
+                found.push(id);
+                if found.len() >= MAX_SENDER_THREADS {
+                    return Some(found);
+                }
+            }
+        }
+        match page.next {
+            Some(next) => cursor = Some(next),
+            None => return Some(found),
+        }
+    }
+}
+
+/// Walk the account's stored messages for `email`'s threads, newest first.
+/// Slower than the index, and what runs when the index has nothing to say;
+/// `mail_between` already leaves Spam out, and the confirmation step removes
+/// what is in Trash.
+fn fallback_threads(
+    vault: &Vault,
+    account: AccountId,
+    email: &str,
+) -> jatayu_core::Result<Vec<ThreadId>> {
+    let key = crate::arrivals::mailbox_key(email);
+    let mut newest: HashMap<ThreadId, (Timestamp, MailMessageId)> = HashMap::new();
+    for message in vault.mail_between(account, Timestamp::MIN, Timestamp::MAX)? {
+        if is_draft(&message) || crate::arrivals::mailbox_key(&message.from.email) != key {
+            continue;
+        }
+        let entry = newest.entry(message.thread_id).or_insert((message.date, message.id));
+        if (message.date, message.id) > *entry {
+            *entry = (message.date, message.id);
+        }
+    }
+    let mut ids: Vec<(Timestamp, MailMessageId, ThreadId)> =
+        newest.into_iter().map(|(id, (date, message))| (date, message, id)).collect();
+    ids.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+    Ok(ids.into_iter().take(MAX_SENDER_THREADS).map(|(_, _, id)| id).collect())
+}
+
+/// Whether `message` is a draft -- by flag, or by Gmail's `\Draft` label.
+fn is_draft(message: &Message) -> bool {
+    message.flags.draft || message.labels.iter().any(|label| label == "\\Draft")
+}
+
+/// How unsubscribing from a sender would go: the newest kept header, or the
+/// newest message's own bytes when none kept one -- the same rule
+/// [`read_unsubscribe`] applies to Quick Cleanup's rows, sharing its budget.
+fn unsubscribe_via(
+    messages: &[Message],
+    packs: Option<&dyn PackStore>,
+    reads: &mut usize,
+) -> Option<UnsubscribeVia> {
+    if let Some(via) = messages.iter().filter_map(|m| m.unsubscribe.as_ref()).find_map(|h| h.via())
+    {
+        return Some(via);
+    }
+    let newest = messages.first()?;
+    let packs = packs?;
+    if unsubscribe::reads_bytes(Some(packs), newest) {
+        if *reads >= MAX_HEADER_READS {
+            return None;
+        }
+        *reads += 1;
+    }
+    unsubscribe::header_of(Some(packs), newest).and_then(|h| h.via())
+}
+
 /// The mailbox that is an account's Inbox: the one synced with
 /// [`MailboxRole::Inbox`] -- on Gmail, the `\Inbox` label's row, see
 /// `crate::mail::sync::discovery` -- or, on a server that never said which of
@@ -400,20 +683,28 @@ fn inbox_threads(
     }
 }
 
-pub static COMMANDS: &[crate::command::Command] = &[command! {
-    name: "inbox_senders", scope: Mail, effect: Read,
-    args: InboxSendersArgs, returns: "InboxSender[]",
-    signature: &[
-        ("days", "number | null", false),
-        ("accounts", "AccountId[] | null", false),
-        ("limit", "number | null", false),
-        ("category", "MailCategory | null", false),
-        ("sortedAs", "string | null", false),
-        ("query", "string | null", false),
-        ("olderThanDays", "number | null", false),
-    ],
-    run: inbox_senders,
-}];
+pub static COMMANDS: &[crate::command::Command] = &[
+    command! {
+        name: "inbox_senders", scope: Mail, effect: Read,
+        args: InboxSendersArgs, returns: "InboxSender[]",
+        signature: &[
+            ("days", "number | null", false),
+            ("accounts", "AccountId[] | null", false),
+            ("limit", "number | null", false),
+            ("category", "MailCategory | null", false),
+            ("sortedAs", "string | null", false),
+            ("query", "string | null", false),
+            ("olderThanDays", "number | null", false),
+        ],
+        run: inbox_senders,
+    },
+    command! {
+        name: "sender_mail", scope: Mail, effect: Read,
+        args: SenderMailArgs, returns: "SenderMail[]",
+        signature: &[("senders", "SenderRef[]", true)],
+        run: sender_mail,
+    },
+];
 
 #[cfg(test)]
 mod tests {

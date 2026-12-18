@@ -53,6 +53,7 @@ import type {
   ReplySuggestions,
   OutboxItem,
   ScheduledSend,
+  SenderMail,
   SenderRef,
   UnsubscribeOffer,
   UnsubscribeOutcome,
@@ -316,6 +317,10 @@ export const inboxSenders = (args: InboxSendersArgs): Promise<InboxSender[]> =>
  *  future mail there; answers how many messages moved. */
 export const setSenderCategory = (senders: SenderRef[], category: MailCategory): Promise<number> =>
   api.setSenderCategory(senders, category)
+
+/** Every thread from each sender in their account, in every folder but Trash
+ *  and Spam, for "Remove all from …". Nothing is written. */
+export const senderMail = (senders: SenderRef[]): Promise<SenderMail[]> => api.senderMail(senders)
 
 // ── Unsubscribing ──────────────────────────────────────────────────────
 

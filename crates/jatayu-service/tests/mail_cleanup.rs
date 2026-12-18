@@ -373,6 +373,64 @@ async fn inbox_senders_lists_past_fifty_when_asked() {
 }
 
 #[tokio::test]
+async fn sender_mail_finds_every_folder_but_spam_and_trash_and_keeps_replies_and_stars() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc, "me@example.com");
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    let archive = seed_mailbox(&svc, account, "Archive", MailboxRole::Archive);
+    let trash = seed_mailbox(&svc, account, "Trash", MailboxRole::Trash);
+    let spam = seed_mailbox(&svc, account, "Spam", MailboxRole::Spam);
+
+    let (inbox_thread, inbox_message) =
+        seed_as(&svc, account, inbox, 1, "news@example.com", 2, None);
+    let archive_thread = seed(&svc, account, archive, 1, "news@example.com", 3);
+    seed(&svc, account, trash, 1, "news@example.com", 4);
+    seed(&svc, account, spam, 1, "news@example.com", 5);
+
+    // One conversation the person replied in, and one they starred: both stay.
+    let replied = seed(&svc, account, inbox, 2, "news@example.com", 6);
+    seed_into(&svc, replied, account, inbox, 3, "me@example.com", 5, None);
+    let starred = seed(&svc, account, inbox, 4, "news@example.com", 7);
+    let vault = svc.get().unwrap();
+    vault
+        .update_message_flags(inbox, 4, MessageFlags { flagged: true, ..MessageFlags::default() })
+        .unwrap();
+    let header = ListUnsubscribe::parse("<https://example.com/u>", None);
+    vault.set_message_unsubscribe(inbox_message, header).unwrap();
+    seed(&svc, account, inbox, 5, "other@example.com", 1);
+
+    let answer = call(
+        &svc,
+        "sender_mail",
+        json!({ "senders": [{ "account": account, "email": " News@Example.com " }] }),
+    )
+    .await;
+    let rows = answer.as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{answer}");
+    let row = &rows[0];
+    assert_eq!(row["account"], json!(account));
+    assert_eq!(row["email"], "news@example.com");
+    assert_eq!(row["name"], "Sender");
+    assert_eq!(row["unsubscribe"], "web");
+    assert_eq!(row["kept"], 2, "replied and starred: {row}");
+    let threads: Vec<&str> =
+        row["threads"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+    assert_eq!(threads, [inbox_thread.to_string(), archive_thread.to_string()]);
+    assert!(!threads.contains(&replied.to_string().as_str()), "a reply keeps the thread");
+    assert!(!threads.contains(&starred.to_string().as_str()), "a star keeps the thread");
+
+    // A sender with no mail is still one answer, with nothing to move.
+    let none = call(
+        &svc,
+        "sender_mail",
+        json!({ "senders": [{ "account": account, "email": "nobody@example.com" }] }),
+    )
+    .await;
+    assert_eq!(none[0]["threads"], json!([]));
+    assert_eq!(none[0]["kept"], 0);
+}
+
+#[tokio::test]
 async fn list_threads_across_merges_every_named_inbox_and_refuses_a_flood() {
     let (svc, _dir) = service();
     let work = seed_account(&svc, "me@example.com");

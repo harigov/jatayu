@@ -11842,6 +11842,23 @@
     {
       "args": [
         {
+          "name": "senders",
+          "required": true,
+          "type": "SenderRef[]"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "sender_mail",
+      "orScope": null,
+      "returns": "SenderMail[]",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "RecordingId"

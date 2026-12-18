@@ -3021,6 +3021,9 @@ export const api = {
    *  (1..365, `null` for all of it), most first -- narrowed by account, by
    *  kind of mail and by name, see `InboxSendersArgs`. */
   inboxSenders: (args: InboxSendersArgs) => call('inboxSenders', args),
+  /** Every thread from each sender in their account, in every folder but
+   *  Trash and Spam: what "Remove all from …" would move and what it keeps. */
+  senderMail: (senders: SenderRef[]) => call('senderMail', { senders }),
   /** File every message from these senders under `category`, and keep
    *  their future mail there. Answers how many messages moved. */
   setSenderCategory: (senders: SenderRef[], category: MailCategory) =>

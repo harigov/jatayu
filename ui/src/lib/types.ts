@@ -3087,6 +3087,26 @@ export interface SenderRef {
 }
 
 /**
+ * One sender's mail in one account, as `sender_mail` finds it for "Remove all
+ * from …": every thread some non-draft message of theirs is in, in every folder
+ * except Trash and Spam, split into what would move and what stays.
+ */
+export interface SenderMail {
+  account: AccountId
+  /** Lower-cased and trimmed. */
+  email: string
+  /** Their display name on their newest message that carried one, if any. */
+  name?: string | null
+  /** Conversations to move to Trash, newest first. */
+  threads: ThreadId[]
+  /** Conversations left alone: you wrote in them, or starred them. */
+  kept: number
+  /** How unsubscribing from them would go; absent when their mail names no
+   *  way out. */
+  unsubscribe?: UnsubscribeVia | null
+}
+
+/**
  * A thread, exactly as `jatayu_core::mail::Thread` carries it.
  *
  * `snippet`, `starred` and `hasAttachments` are aggregates

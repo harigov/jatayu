@@ -306,6 +306,7 @@ import {
   mockPreviewAttachment,
   mockGetThread,
   mockInboxSenders,
+  mockSenderMail,
   mockSetSenderCategory,
   mockUnsubscribe,
   mockUnsubscribeOffer,
@@ -9349,6 +9350,10 @@ export const mockInvoke = async <T>(
         args.filter as ThreadFilter | undefined,
         strArray(args.threads),
       ) as T
+
+    case 'sender_mail':
+      requireUnlocked()
+      return mockSenderMail(Array.isArray(args.senders) ? (args.senders as SenderRef[]) : []) as T
 
     case 'inbox_senders':
       requireUnlocked()
