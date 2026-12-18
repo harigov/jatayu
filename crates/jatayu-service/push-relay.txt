@@ -1,1 +1,1 @@
-https://jatayu-relay-988298294820.us-central1.run.app
+https://relay.getjatayu.app
