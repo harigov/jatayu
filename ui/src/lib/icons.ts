@@ -290,6 +290,10 @@ export const ICONS = {
   // button that folds it away and brings it back.
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/>' + '<path d="M9.5 4v16"/>',
 
+  // The same window with its right-hand panel ruled off: the calendar's
+  // rail, folded from the list bar.
+  sidebarRight: '<rect x="3" y="4" width="18" height="16" rx="2"/>' + '<path d="M14.5 4v16"/>',
+
   // Hidden: the eye with the stroke through it. For a calendar that is
   // still subscribed but not drawn.
   hidden:

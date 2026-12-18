@@ -11,6 +11,7 @@
 // same object, and a debounced write puts it on disk.
 
 import { api } from './api'
+import { announceBlockOnThisComputer } from './calendar-visibility'
 import { Autosave } from './autosave'
 import { seen, type Showing } from './onscreen'
 import { purpose } from './purpose.svelte'
@@ -1490,6 +1491,7 @@ class TodoState {
       // book against if it was refused, which has been said already.
       if ((await this.#created(id)) === false) return
       await api.saveBlock(block)
+      announceBlockOnThisComputer()
       this.detailBlocks = [...this.detailBlocks, block].sort((a, b) =>
         a.start.localeCompare(b.start),
       )

@@ -166,6 +166,13 @@
   // account -- as opposed to a `.ics` file, which has nowhere to.
   const anySubscribed = $derived(calendar.calendars.some((c) => c.origin.type !== 'file'))
 
+  /**
+   * Whether new events made without choosing a calendar go here: no account
+   * calendar is the default (or the one that was can no longer take them),
+   * and this computer has not been switched off.
+   */
+  const localDefault = $derived(calendar.thisComputerOn && calendar.defaultCalendar === null)
+
   /** Feeds and imported files: the flat list, exactly as before phase 6. */
   const plainCalendars = $derived(calendar.calendars.filter((c) => c.origin.type !== 'account'))
 
@@ -253,6 +260,28 @@
           putDrawerAway()
         },
       },
+    ])
+  }
+
+  /**
+   * What a right-click on this computer's own calendar offers. It has no
+   * feed to refresh, colour or area of its own -- those belong to the
+   * projects its blocks point at -- so this is the same visibility switch
+   * every calendar row has, and the default choice when it is not in force.
+   */
+  function localCalendarMenu(): MenuItem[] {
+    return tidyMenu([
+      {
+        label: calendar.thisComputerVisible ? 'Hide from the grid' : 'Show on the grid',
+        icon: calendar.thisComputerVisible ? 'hidden' : 'calendar',
+        run: () => calendar.setThisComputerVisible(!calendar.thisComputerVisible),
+      },
+      !localDefault &&
+        calendar.thisComputerOn && {
+          label: 'Use for new events',
+          icon: 'star',
+          run: () => calendar.setDefaultCalendar(null),
+        },
     ])
   }
 
@@ -381,6 +410,43 @@
       {/if}
     </div>
   {/snippet}
+
+  <!-- This computer is a calendar too: the one every event becomes when no
+       account calendar is chosen, and the only one with no record of its
+       own to say whether it is drawn. Its row is here so it can be hidden
+       and shown like any other. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+  <div
+    class="side-row"
+    class:hidden={!calendar.thisComputerVisible}
+    onclick={keepDrawer}
+    oncontextmenu={(e) => menu.show(e, localCalendarMenu())}
+  >
+    <button
+      class="tick"
+      style="--dot: var(--accent)"
+      title={calendar.thisComputerVisible ? 'Hide from the grid' : 'Show on the grid'}
+      aria-pressed={calendar.thisComputerVisible}
+      onclick={() => calendar.setThisComputerVisible(!calendar.thisComputerVisible)}
+    >
+      <span class="swatch" aria-hidden="true"></span>
+    </button>
+    <button
+      class="side-text"
+      title={localDefault
+        ? 'Your own time on this computer. New events go here.'
+        : 'Your own time on this computer'}
+      onclick={() => calendar.setThisComputerVisible(!calendar.thisComputerVisible)}
+    >
+      <span class="cname">This computer</span>
+      <span class="cmeta">
+        Your own time
+        {#if localDefault}
+          <span class="deftag">Default</span>
+        {/if}
+      </span>
+    </button>
+  </div>
 
   {#each plainCalendars as cal (cal.id)}
     {@render calendarRow(cal)}

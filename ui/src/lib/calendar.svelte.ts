@@ -27,6 +27,7 @@
 // becomes is the default calendar's say -- see `newEvent`.
 
 import { api } from './api'
+import { SHOW_THIS_COMPUTER } from './calendar-visibility'
 import type { DayMove } from './day-move'
 import { dayHeading, timeOfDay } from './format'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
@@ -34,7 +35,7 @@ import { notify } from './notify.svelte'
 import { seen, type Showing } from './onscreen'
 import { ask, quick } from './quick.svelte'
 import { Autosave } from './autosave'
-import { pref } from './prefs'
+import { onOffPref, pref } from './prefs'
 import { edited, proposals, recordAs } from './proposals.svelte'
 import { carryRule, dayIn, matchPreset, midnightIn, sameRecurrence } from './recurrence'
 import { app, errorMessage, handle, isLocked, quietly } from './state.svelte'
@@ -105,6 +106,22 @@ const viewPref = pref<View | null>(
   (raw) => (raw === 'day' || raw === 'week' || raw === 'month' ? raw : null),
   null,
 )
+
+/** Whether the right-hand rail -- the timer and what is not scheduled -- is
+ *  folded away beside the grid. Desktop chrome, remembered across launches
+ *  and kept in step between windows; a phone has no rail to fold (its rail
+ *  is a page). */
+const railFoldedPref = pref<boolean>(
+  'jatayu.calendar.rail.folded',
+  (raw) => raw === 'on',
+  false,
+  (v) => (v ? 'on' : 'off'),
+)
+
+/** Whether this computer's own time blocks are drawn on the grid. The account
+ *  calendars carry this on their records; this computer has no record of its
+ *  own to carry it, so it is remembered here like the view. */
+const thisComputerVisiblePref = onOffPref('jatayu.calendar.thisComputerVisible')
 
 /**
  * Anything the grid can draw in a time slot, reduced to what drawing needs.
@@ -352,6 +369,20 @@ class CalendarState {
    *  a new event starts on it. Let go when the month moves (`MonthGrid`). */
   picked = $state<string | null>(null)
   weekStart = $state<number>(localeWeekStart())
+  /** The right-hand rail is folded away on a desktop. */
+  railFolded = $state<boolean>(railFoldedPref.get())
+  /** This computer's own events -- its time blocks -- are drawn on the grid. */
+  thisComputerVisible = $state<boolean>(thisComputerVisiblePref.get())
+  /**
+   * Bumped whenever something is opened in the rail. A folded rail listens
+   * to this rather than to a string of what is selected, so selecting the
+   * same thing again -- or a new draft when a draft was already open --
+   * still asks for the rail to come back.
+   */
+  openCount = $state<number>(0)
+  /** Whether the calendar view is mounted, so an open from outside it -- the
+   *  Overview, the glance strip -- can unfold the rail before it is shown. */
+  #railViewMounted = false
 
   // ── what has been loaded for it ──────────────────────────────────────
   calendars = $state<CalendarInfo[]>([])
@@ -473,7 +504,23 @@ class CalendarState {
     // This window's own accept does not come back as a change event -- see
     // `proposals.svelte.ts` -- so the store that just gained a block tells
     // itself to reload.
-    proposals.onAccepted('block', () => this.refresh())
+    proposals.onAccepted('block', (p) => {
+      if (p.payload.type === 'create') this.#showThisComputer()
+      return this.refresh()
+    })
+    // These two are window chrome held in local storage; keep other windows
+    // of the same vault on this computer in step when one of them changes
+    // them. (Across devices there is no record to carry them, unlike an
+    // account calendar's own `visible`.)
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', (event) => {
+        if (event.key === 'jatayu.calendar.rail.folded') this.railFolded = event.newValue === 'on'
+        if (event.key === 'jatayu.calendar.thisComputerVisible') {
+          this.setThisComputerVisible(event.newValue !== 'off')
+        }
+      })
+      window.addEventListener(SHOW_THIS_COMPUTER, () => this.setThisComputerVisible(true))
+    }
   }
 
   /**
@@ -497,6 +544,10 @@ class CalendarState {
 
   set selection(next: Selection) {
     this.#selection = next
+    if (next !== null) {
+      this.openCount += 1
+      if (!this.#railViewMounted) this.setRailFolded(false)
+    }
     if (next?.kind !== 'draft') this.draft = null
     if (next?.kind !== 'event' || next.id !== this.editing?.id) this.editing = null
   }
@@ -597,6 +648,21 @@ class CalendarState {
     this.view = view
     viewPref.set(view)
     void this.refresh()
+  }
+
+  /** The calendar view is on screen, or has just gone. */
+  setRailViewMounted(mounted: boolean) {
+    this.#railViewMounted = mounted
+  }
+
+  /** Fold or unfold the right-hand rail, remembering it across launches. */
+  setRailFolded(folded: boolean) {
+    this.railFolded = folded
+    railFoldedPref.set(folded)
+  }
+
+  toggleRail() {
+    this.setRailFolded(!this.railFolded)
   }
 
   /** Move one page forward or back, in the unit the view is made of. */
@@ -855,15 +921,17 @@ class CalendarState {
    * because an event with no time is not a shape in a timeline and drawing
    * it as a 24-hour bar buries the day underneath it.
    */
-  slotsOn(iso: string): Slot[] {
+  slotsOn(iso: string, includeHidden = false): Slot[] {
     const out: Slot[] = []
     const dayStart = 0
     const dayEnd = 24 * 60
     // `offsetInDay`'s arithmetic, with the day's midnight worked out once.
     const midnight = startOfDay(iso).getTime()
 
-    out.push(...this.blockSlots(midnight))
-    out.push(...this.ghostBlockSlots(midnight))
+    if (this.thisComputerVisible || includeHidden) {
+      out.push(...this.blockSlots(midnight))
+      out.push(...this.ghostBlockSlots(midnight))
+    }
     out.push(...this.readingSlots(midnight))
     const live = this.liveSlot(iso)
     if (live) out.push(live)
@@ -1200,7 +1268,7 @@ class CalendarState {
     return this.entryDays.has(iso)
   }
 
-  /** Minutes booked on `iso`, for the day header. */
+  /** Minutes booked on `iso`, for the day header. Hidden calendars are left out. */
   minutesOn(iso: string): number {
     return this.#sumOn(iso, () => true)
   }
@@ -1208,18 +1276,26 @@ class CalendarState {
   /**
    * Minutes of `iso` that count as time spent: blocks the vault has
    * settled as such (see `blockKindFor`), and the timer. For the rail's tally.
+   * Counts this computer's blocks even while its calendar is hidden: hiding
+   * a calendar from the grid must not erase the timer's "logged today".
    */
   spentOn(iso: string): number {
-    return this.#sumOn(iso, (b) => b.kind === 'actual')
+    return this.#sumOn(iso, (b) => b.kind === 'actual', true)
   }
 
-  #sumOn(iso: string, counts: (b: TimeBlock) => boolean): number {
+  #sumOn(iso: string, counts: (b: TimeBlock) => boolean, includeHidden = false): number {
     let minutes = 0
-    for (const b of this.blocks) {
-      if (b.localDate === iso && !b.allDay && counts(b)) minutes += minutesBetween(b.start, b.end)
+    if (includeHidden || this.thisComputerVisible) {
+      for (const b of this.blocks) {
+        if (b.localDate === iso && !b.allDay && counts(b)) {
+          minutes += minutesBetween(b.start, b.end)
+        }
+      }
     }
     // Whatever is running counts towards its day as it happens, or the
-    // header would read "nothing" through an afternoon of solid work.
+    // header would read "nothing" through an afternoon of solid work. It is
+    // drawn as a live slot even while this computer is hidden, so the day
+    // header keeps counting it too.
     if (this.timer && isoDate(new Date(this.timer.since)) === iso) {
       minutes += this.runningMinutes
     }
@@ -1293,6 +1369,8 @@ class CalendarState {
   selectProposal(p: Proposal) {
     this.selection = null
     this.#selectedProposalId = p.id
+    this.openCount += 1
+    if (!this.#railViewMounted) this.setRailFolded(false)
   }
 
   closeProposal() {
@@ -1349,6 +1427,7 @@ class CalendarState {
       })
       if (opts.title) block.title = opts.title
       await api.saveBlock(block)
+      this.#showThisComputer()
       this.blocks = [...this.blocks, block]
       if (opts.select !== false) this.selection = { kind: 'block', id: block.id }
       void todo.refreshStats()
@@ -1708,6 +1787,7 @@ class CalendarState {
     block.notes = draft.description
     if (draft.recurrence) await api.saveBlockSeries(block, draft.recurrence)
     else await api.saveBlock(block)
+    this.#showThisComputer()
     void todo.refreshStats()
     return block
   }
@@ -2269,7 +2349,9 @@ class CalendarState {
     // full -- and the last resort is the end of the window rather than
     // nothing happening.
     for (const day of this.days.slice(this.days.indexOf(iso))) {
-      const taken = this.slotsOn(day)
+      // Hidden time blocks still hold their slots: hiding this computer is a
+      // view choice and must not double-book what is already planned there.
+      const taken = this.slotsOn(day, true)
         .map((s) => [s.start, s.end] as const)
         .sort((a, b) => a[0] - b[0])
       let start = day === iso ? floor : 9 * 60
@@ -2655,7 +2737,33 @@ class CalendarState {
     }
   }
 
-  async toggleVisible(id: CalendarId) {
+  /**
+   * Writing a block to this computer makes its calendar visible again, so a
+   * new event, booked task or tracked session is never hidden the moment it
+   * is saved.
+   */
+  #showThisComputer() {
+    this.setThisComputerVisible(true)
+  }
+
+  /** Show or hide this computer's own time blocks on the grid. */
+  setThisComputerVisible(visible: boolean) {
+    if (this.thisComputerVisible !== visible) {
+      this.thisComputerVisible = visible
+      thisComputerVisiblePref.set(visible)
+    }
+    if (!visible && this.selection?.kind === 'block') this.selection = null
+  }
+
+  /**
+   * Show or hide a calendar on the grid: an account or subscribed calendar,
+   * or -- with `null` -- this computer's own time blocks.
+   */
+  async toggleVisible(id: CalendarId | null) {
+    if (id === null) {
+      this.setThisComputerVisible(!this.thisComputerVisible)
+      return
+    }
     const calendar = this.calendars.find((c) => c.id === id)
     if (!calendar) return
     calendar.visible = !calendar.visible

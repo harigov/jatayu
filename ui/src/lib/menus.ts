@@ -541,6 +541,12 @@ export function blockMenu(block: TimeBlock): MenuItem[] {
         })),
       },
     SEP,
+    {
+      label: 'Hide “This computer”',
+      icon: 'hidden',
+      run: () => calendar.setThisComputerVisible(false),
+    },
+    SEP,
     block.series
       ? {
           label: 'Delete',

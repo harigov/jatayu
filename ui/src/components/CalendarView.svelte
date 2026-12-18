@@ -17,6 +17,7 @@
   import TimeGrid from './TimeGrid.svelte'
   import MonthGrid from './MonthGrid.svelte'
   import EventDetail from './EventDetail.svelte'
+  import PaneResizer from './PaneResizer.svelte'
   import TrackNow from './TrackNow.svelte'
   import type { IconName } from '../lib/icons'
 
@@ -25,14 +26,18 @@
   // to the calendar is the moment this store can learn about them. `start`
   // only runs once in a session; this runs every time the app is shown.
   onMount(() => {
+    calendar.setRailViewMounted(true)
     void calendar.refreshReadings()
     void calendar.reloadCalendars()
+    return () => calendar.setRailViewMounted(false)
   })
 
   // Every pending block proposal in the window on screen -- the week grid's
   // ghosts and the month grid's chips both come from here -- is seen the
-  // moment it is drawn.
+  // moment it is drawn. While this computer is hidden they are not drawn, so
+  // they are not marked as seen either.
   $effect(() => {
+    if (!calendar.thisComputerVisible) return
     const [from, to] = calendar.range
     const shown = proposals.inRange(from, to, 'block')
     if (shown.length > 0) void proposals.markSeen(shown)
@@ -131,6 +136,77 @@
   const listing = $derived(details.isOpen('calendar'))
   const layered = $derived(phone.on && (opened || listing))
 
+  /** The desktop rail wrapper, for a drag to set its width on. */
+  let side = $state<HTMLElement | null>(null)
+  // Something opened in a folded rail opens it: the rail is where an event,
+  // a draft or a proposal is read and changed, so selecting one while the
+  // rail is away brings it back rather than leaving the click with nowhere
+  // to show its answer. Reception is deferred while a pointer is held so
+  // selecting a block at the start of a drag does not reflow the grid under
+  // the pointer, and a drag that moves does not open it at all. Remounting
+  // the view (an app switch) starts from the current count, so an already
+  // open selection does not unfold a rail somebody folded.
+  let lastOpenCount = calendar.openCount
+  let wasDesktop = !phone.on
+  let pointer: { x: number; y: number; moved: boolean } | null = null
+  let revealPending = false
+  $effect(() => {
+    const desktop = !phone.on
+    const count = calendar.openCount
+    const shouldReveal =
+      desktop && calendar.railFolded && (count !== lastOpenCount || (!wasDesktop && opened))
+    lastOpenCount = count
+    wasDesktop = desktop
+    if (!shouldReveal) return
+    if (pointer) {
+      revealPending = true
+      return
+    }
+    calendar.setRailFolded(false)
+  })
+  $effect(() => {
+    if (typeof window === 'undefined') return
+    const down = (e: PointerEvent) => {
+      pointer = { x: e.clientX, y: e.clientY, moved: false }
+      revealPending = false
+    }
+    const move = (e: PointerEvent) => {
+      if (
+        pointer &&
+        !pointer.moved &&
+        Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) > 4
+      ) {
+        pointer = { ...pointer, moved: true }
+      }
+    }
+    const up = () => {
+      const dragged = pointer?.moved ?? false
+      pointer = null
+      if (!revealPending) return
+      revealPending = false
+      if (dragged || phone.on || !calendar.railFolded) return
+      // After the gesture handler has run, so the drop is worked out in the
+      // layout it began in and the rail reflows the grid only once it is over.
+      setTimeout(() => {
+        if (!phone.on && calendar.railFolded) calendar.setRailFolded(false)
+      }, 0)
+    }
+    const cancel = () => {
+      pointer = null
+      revealPending = false
+    }
+    window.addEventListener('pointerdown', down, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', cancel, true)
+    return () => {
+      window.removeEventListener('pointerdown', down, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', cancel, true)
+    }
+  })
+
   // What the header held: where this is, the totals, the views, the steps,
   // new, today, and the list of what is not scheduled. The pages laid over
   // the grid say their own.
@@ -165,6 +241,13 @@
     // Beside a pointer the list is the rail's own, shown whenever nothing
     // else is open in it.
     actions: [
+      !phone.on && {
+        id: 'rail',
+        label: calendar.railFolded ? 'Show the side panel' : 'Hide the side panel',
+        icon: 'sidebarRight',
+        on: !calendar.railFolded,
+        run: () => calendar.toggleRail(),
+      },
       phone.on && {
         id: 'unscheduled',
         label: 'Not scheduled',
@@ -269,11 +352,28 @@
     {/if}
   </div>
 
-  <div class="side">
+  <div
+    class="side"
+    class:folded={!phone.on && calendar.railFolded}
+    inert={!phone.on && calendar.railFolded}
+    aria-hidden={!phone.on && calendar.railFolded ? 'true' : undefined}
+    bind:this={side}
+  >
     <!-- On a phone the timer is under the heading of the page of what is not
          scheduled, where it is started (`EventDetail`). -->
     {#if !phone.on}<TrackNow />{/if}
     <EventDetail />
+    {#if !phone.on}
+      <PaneResizer
+        edge="left"
+        cssVar="--calendar-rail-w"
+        storageKey="pane-w:calendar-rail"
+        defaultWidth={366}
+        min={280}
+        max={640}
+        scope={() => side}
+      />
+    {/if}
   </div>
 </main>
 
@@ -293,9 +393,21 @@
     flex-direction: column;
   }
   .side {
+    position: relative;
+    /* A preferred width the rail can shrink from when the window is narrow:
+       `max-width` leaves the grid (and its list bar) 420px when there is room
+       for both, and the 240px minimum lets the rail give way rather than
+       spill past the edge when there is not. */
+    flex: 0 1 var(--calendar-rail-w, var(--list-w));
+    width: var(--calendar-rail-w, var(--list-w));
+    min-width: min(240px, 100%);
+    max-width: max(min(240px, 100%), calc(100% - 420px));
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  .side.folded {
+    display: none;
   }
   /* The rail is one column: the timer sits above the panel, and the panel
      scrolls under it rather than pushing it off screen. */
@@ -344,8 +456,14 @@
   :global([data-phone]) .cal {
     position: relative;
   }
+  :global([data-phone]) .pane {
+    min-width: 0;
+  }
   :global([data-phone]) .side {
     display: none;
+    width: auto;
+    min-width: 0;
+    max-width: none;
   }
   :global([data-phone]) .cal.layered .side {
     display: flex;
