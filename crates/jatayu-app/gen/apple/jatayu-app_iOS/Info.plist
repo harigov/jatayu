@@ -21,7 +21,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Jatayu uses the camera only when you take a photo to add to an entry, a note or Files, or scan the code another computer shows to connect to it.</string>
+	<string>Jatayu uses the camera only when you take a photo to add to an entry, a note, Health or Files, or scan the code another computer shows to connect to it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Jatayu connects to the computer that holds your vault, on your network or your tailnet. Nothing else on the network is contacted.</string>
 	<key>NSMicrophoneUsageDescription</key>

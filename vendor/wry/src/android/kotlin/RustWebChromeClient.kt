@@ -12,11 +12,12 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.DialogInterface
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
+import android.os.Parcelable
 import android.provider.MediaStore
 import android.view.View
 import android.webkit.*
@@ -386,12 +387,24 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
         intent.type = validTypes[0]
       }
     }
+    // Jatayu: a field that takes images offers the camera beside the files,
+    // as iOS and Chrome do, rather than only when the page asks for the
+    // camera alone (`capture`), which would take the files away.
+    val camera = if (acceptsImages(fileChooserParams)) cameraIntent() else null
+    val launched = if (camera == null) intent else {
+      Intent.createChooser(intent, null)
+        .putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf<Parcelable>(camera.first))
+    }
     try {
       activityListener = object : ActivityResultListener {
         override fun onActivityResult(result: ActivityResult?) {
           val res: Array<Uri?>?
           val resultIntent = result?.data
-          if (result?.resultCode == Activity.RESULT_OK && resultIntent!!.clipData != null) {
+          val ok = result?.resultCode == Activity.RESULT_OK
+          val shot = camera?.second
+          if (ok && shot != null && tookPhoto(resultIntent, shot.uri)) {
+            res = arrayOf(shot.uri)
+          } else if (ok && resultIntent?.clipData != null) {
             val numFiles = resultIntent.clipData!!.itemCount
             res = arrayOfNulls(numFiles)
             for (i in 0 until numFiles) {
@@ -403,12 +416,76 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
               resultIntent
             )
           }
+          // The empty file made for a photo that was not taken.
+          if (shot != null && res?.contains(shot.uri) != true) shot.file.delete()
           filePathCallback.onReceiveValue(res)
         }
       }
-      activityLauncher.launch(intent)
+      activityLauncher.launch(launched)
     } catch (e: ActivityNotFoundException) {
+      camera?.second?.file?.delete()
       filePathCallback.onReceiveValue(null)
+    }
+  }
+
+  /** A photo the camera is to write, as a file and the address it is given. */
+  private class Shot(val file: File, val uri: Uri)
+
+  /**
+   * Whether a field takes images: one of its types is an image type, or any
+   * type, or it names none and so takes anything.
+   */
+  private fun acceptsImages(params: FileChooserParams): Boolean {
+    val types = params.acceptTypes.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    if (types.isEmpty()) return true
+    val mtm = MimeTypeMap.getSingleton()
+    return types.any { type ->
+      val mime = if (type.startsWith(".")) mtm.getMimeTypeFromExtension(type.substring(1)) else type
+      mime == "*/*" || mime?.startsWith("image/") == true
+    }
+  }
+
+  /**
+   * The camera, asked to write a photo into a new file, or null when there is
+   * no camera app or it may not be used: with the CAMERA permission declared
+   * and not granted, starting the camera throws, and a person choosing a file
+   * should not be asked for the camera first.
+   */
+  private fun cameraIntent(): Pair<Intent, Shot>? {
+    if (!isMediaCaptureSupported) return null
+    val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+    if (intent.resolveActivity(activity.packageManager) == null) return null
+    val shot = try {
+      val file = createImageFile(activity)
+      Shot(file, FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", file))
+    } catch (e: Exception) {
+      Logger.warn(Logger.tags("FileChooser"), "No file for a photo: " + e.message)
+      return null
+    }
+    intent.putExtra(MediaStore.EXTRA_OUTPUT, shot.uri)
+    // Through a chooser the output's grant is not added for us, as it is
+    // when the camera is started directly.
+    intent.clipData = ClipData.newRawUri("", shot.uri)
+    intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return Pair(intent, shot)
+  }
+
+  /**
+   * Whether a chooser's answer is the camera's: it names no file (a camera
+   * writes where it was told and says nothing), or names the one it was told
+   * to write, and that file is not empty.
+   */
+  private fun tookPhoto(result: Intent?, uri: Uri): Boolean {
+    val named = result?.data
+    val clip = result?.clipData
+    val camera = (named == null && clip == null) ||
+      named == uri ||
+      (clip != null && (0 until clip.itemCount).any { clip.getItemAt(it).uri == uri })
+    if (!camera) return false
+    return try {
+      activity.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length != 0L } ?: false
+    } catch (e: Exception) {
+      false
     }
   }
 
@@ -475,10 +552,17 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
 
   @Throws(IOException::class)
   private fun createImageFile(activity: Activity): File {
-    // Create an image file name
+    // Jatayu: in the app's own cache, not its external files, where any app
+    // with storage access could read them -- a photo of a meal or a body is
+    // the person's own. The page reads it when it is sent, which may be some
+    // minutes after it was taken, so a photo is kept a day and cleared the
+    // next time one is taken.
+    val storageDir = File(activity.cacheDir, "camera")
+    storageDir.mkdirs()
+    val stale = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+    storageDir.listFiles()?.forEach { if (it.lastModified() < stale) it.delete() }
     val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss").format(Date())
     val imageFileName = "JPEG_" + timeStamp + "_"
-    val storageDir = activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
     return File.createTempFile(imageFileName, ".jpg", storageDir)
   }
 

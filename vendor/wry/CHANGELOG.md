@@ -17,6 +17,20 @@ macOS behave as Linux already did. The new window handler still decides --
 Jatayu's opens web addresses in the system browser and makes no window --
 and a webview without one gets no window, as before.
 
+And one change on Android, in `src/android/kotlin/RustWebChromeClient.kt`:
+a file field that takes images (`accept="image/*"`, or no `accept` at all)
+opens one chooser with the camera app beside the gallery and files, as iOS
+and Chrome offer "Take photo". Upstream opens the camera only for a field
+with `capture`, and then only the camera, so on Android a photo of a meal,
+a medicine or a body could be chosen from files but never taken. The
+camera's photo is written to the app's own cache (`cacheDir/camera`, cleared
+of anything over a day old when the next photo is taken) instead of its
+external files, where any app with storage access could read it; that is
+true of a `capture` field's photo too. The app's manifest
+(`crates/jatayu-app/gen/android`) asks to see camera apps, which Android 11
+and later hide otherwise. No camera permission: the camera app takes the
+photo.
+
 Also removed from the published package: `.cargo/`, `.gitignore`,
 `Cargo.toml.orig`, `renovate.json`, `.license_template`, `.cargo-ok`,
 `.cargo_vcs_info.json` and `Cargo.lock`. And `Cargo.toml` allows the

@@ -5,6 +5,16 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- A photo field offers the camera app beside the files (vendor/wry's
+         RustWebChromeClient), which Android 11 and later hide from an app
+         that does not ask. The camera app takes the photo, so no camera
+         permission is needed. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:fullBackupContent="false"
