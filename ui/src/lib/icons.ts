@@ -346,6 +346,15 @@ export const ICONS = {
     '<circle cx="8.5" cy="8.5" r="1.5"/>' +
     '<path d="m20.5 15-4-4L7 20.5"/>',
 
+  // A viewfinder's four corners round a line: scanning a code with the
+  // camera, the phone's way to take a pairing link off a computer's screen.
+  scan:
+    '<path d="M3.5 8V5.5a2 2 0 0 1 2-2H8"/>' +
+    '<path d="M16 3.5h2.5a2 2 0 0 1 2 2V8"/>' +
+    '<path d="M20.5 16v2.5a2 2 0 0 1-2 2H16"/>' +
+    '<path d="M8 20.5H5.5a2 2 0 0 1-2-2V16"/>' +
+    '<path d="M7 12h10"/>',
+
   // The Files app and a folder in it: a tabbed folder, closed.
   folder:
     '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',

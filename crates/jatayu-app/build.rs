@@ -232,6 +232,8 @@ const PHONE_COMMANDS: &[&str] = &[
     "phone_sync",
     "phone_pick_apps",
     "phone_set_device",
+    // The camera, reading the code another computer shows to pair with.
+    "phone_scan_code",
     // This phone's notifications: the system's, and how the computer reaches
     // this phone.
     "phone_notify",

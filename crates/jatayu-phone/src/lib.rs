@@ -41,6 +41,8 @@
 //!   iPhone, an app-private file on Android.
 //! - `lock`: **the app lock.** Asking who is holding the phone, with the
 //!   system's own prompt, and noting how long the app was out of sight.
+//! - `scan`: **scanning a code** with the camera: the QR code another
+//!   computer shows for pairing.
 //!
 //! The native code is in `android/` (Kotlin) and `ios/` (Swift). Nothing here
 //! talks to the computer: the shell (`jatayu-app/src/phone`) does that over
@@ -62,6 +64,7 @@ mod live;
 mod lock;
 mod native;
 mod notify;
+mod scan;
 mod speech;
 mod status;
 mod usage;

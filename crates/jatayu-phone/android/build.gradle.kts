@@ -58,6 +58,10 @@ dependencies {
     // appcompat above.
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
+    // Scanning the code a computer shows to connect to it: the scanner's
+    // screen comes from Google Play services, so the app needs no camera
+    // permission.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     // The keyboard's pinned HTTPS and dictation WebSocket client.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

@@ -188,6 +188,8 @@ pub fn run() {
             phone::commands::phone_sync,
             phone::commands::phone_pick_apps,
             phone::commands::phone_set_device,
+            // The camera, for the code another computer shows to pair with.
+            phone::commands::phone_scan_code,
             // This phone's notifications, shown by the system, and how the
             // computer reaches it. See `phone::notify_shell`.
             phone::notify_shell::phone_notify,
