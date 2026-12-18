@@ -179,6 +179,9 @@
  *   --bg-raised      a card, a field, a popover; must stay legible over text
  *   --bg-panel       a side panel inside the content
  *   --bg-hover, --bg-active, --bg-selected
+ *   --section-tint   the tint behind the Inbox's "Needs your reply" and
+ *                    "Invites" bands (about 7% accent in light themes, 12% in
+ *                    dark ones)
  *   --card           an opaque card, for what is drawn in a frame -- a mail
  *                    body -- whose document cannot see the backdrop or these
  *                    tokens, and is handed this colour to stand on instead

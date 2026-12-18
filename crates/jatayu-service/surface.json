@@ -7133,6 +7133,23 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "account",
+          "required": false,
+          "type": "AccountId | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "mail_invites",
+      "orScope": null,
+      "returns": "InviteList",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",

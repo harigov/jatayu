@@ -75,6 +75,29 @@ pub struct MailSorting {
     /// of the Inbox -- see [`super::follow_up`].
     #[serde(default)]
     pub follow_up: super::FollowUpSettings,
+    /// How invitations are treated in the Inbox.
+    #[serde(default)]
+    pub invites: InviteSettings,
+}
+
+/// Settings for calendar invitations in the Inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct InviteSettings {
+    /// Archive an invite once the person has answered it here.
+    #[serde(default = "yes")]
+    pub archive_answered: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for InviteSettings {
+    fn default() -> Self {
+        Self { archive_answered: true }
+    }
 }
 
 fn default_window_days() -> u32 {
@@ -91,6 +114,7 @@ impl Default for MailSorting {
             categories: starting_categories(),
             window_days: DEFAULT_WINDOW_DAYS,
             follow_up: super::FollowUpSettings::default(),
+            invites: InviteSettings::default(),
         }
     }
 }

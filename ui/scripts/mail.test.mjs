@@ -66,6 +66,8 @@ const {
   followUpScope,
   followUpRows,
   followUpsFirst,
+  inviteRows,
+  inviteRowWhen,
   withFollowUpSections,
   followUpDays,
   followUpPill,
@@ -1418,7 +1420,7 @@ assert.equal(followUpScope(null), null)
     'replies, then nudges, then the dates -- and r1 only at the top',
   )
   const labels = drawn.filter((r) => r.type === 'header').map((r) => r.label)
-  assert.deepEqual(labels.slice(0, 2), ['Needs your reply', 'Follow up'])
+  assert.deepEqual(labels.slice(0, 2), ['Needs your reply · 2', 'Follow up'])
   // `MailView`'s own `rowKey`: two rows with one key freeze a keyed list.
   const keys = drawn.map((r) => (r.type === 'header' ? `header:${r.key}` : r.thread.id))
   assert.equal(new Set(keys).size, keys.length, 'no key twice')
@@ -1439,6 +1441,87 @@ assert.equal(followUpScope(null), null)
     withFollowUpSections(empty, list, byLastDate, now),
     withDateSections(list, byLastDate, now),
     'nothing at the top: the date sections alone',
+  )
+
+  // Invitations: their own section between replies and nudges, one thread
+  // drawn once even when it is in both lists, and both headings carry counts.
+  const inviteThread = (id, extra = {}) => ({
+    ...waiting(id, 'reply', extra),
+    invite: {
+      message: `${id}-message`,
+      method: 'request',
+      start: '2026-09-15T14:00:00',
+      end: '2026-09-15T15:00:00',
+      allDay: false,
+      myResponse: null,
+    },
+  })
+  const invites = [inviteThread('i1'), inviteThread('r2', { category: 'priority' })]
+  const withInvites = {
+    ...followUpRows(followUps, null, new Set()),
+    invite: inviteRows(invites, null, new Set()),
+  }
+  assert.deepEqual(
+    withInvites.reply.map((t) => t.id),
+    ['r1', 'r2'],
+    'replies still include the one also invited',
+  )
+  assert.deepEqual(
+    withInvites.invite?.map((t) => t.id),
+    ['i1', 'r2'],
+    'the invitation section keeps its own order',
+  )
+  assert.deepEqual(
+    inviteRows(invites, 'priority', new Set()).map((t) => t.id),
+    ['r2'],
+    'invitations narrow by the tab and toggles as replies do',
+  )
+  assert.deepEqual(
+    followUpsFirst(withInvites, list).map((t) => t.id),
+    ['r1', 'i1', 'r2', 'n1', 'a', 'b'].filter((id, i, a) => a.indexOf(id) === i),
+    'keys walk replies, then invites, then nudges, each thread once',
+  )
+  const inviteDrawn = withFollowUpSections(withInvites, list, byLastDate, now)
+  const inviteNamed = (r) => {
+    if (r.type === 'header') return `#${r.key}`
+    if (r.invite) return `invite:${r.thread.id}`
+    return r.followUp ? `${r.followUp}:${r.thread.id}` : r.thread.id
+  }
+  assert.deepEqual(
+    inviteDrawn.map(inviteNamed),
+    [
+      '#followups:reply',
+      'reply:r1',
+      '#followups:invites',
+      'invite:i1',
+      'invite:r2',
+      '#followups:nudge',
+      'nudge:n1',
+      '#today',
+      'a',
+      '#yesterday',
+      'b',
+    ],
+    'replies, invites, then nudges -- r2 only under Invites',
+  )
+  assert.deepEqual(
+    inviteDrawn
+      .filter((r) => r.type === 'header')
+      .map((r) => r.label)
+      .slice(0, 3),
+    ['Needs your reply · 1', 'Invites · 2', 'Follow up'],
+    'the two tinted headings show their counts',
+  )
+  const timedInvite = new Date(2026, 8, 15, 14, 0)
+  assert.match(
+    inviteRowWhen({ start: timedInvite.toISOString(), allDay: false }, now),
+    /^Tomorrow · \d/,
+    'an invitation row shows its event day and time through the app formatters',
+  )
+  assert.equal(
+    inviteRowWhen({ start: '2026-09-15T00:00:00Z', allDay: true }, now),
+    'Tomorrow',
+    'an all-day invitation shows its day',
   )
 
   // How long each has waited.

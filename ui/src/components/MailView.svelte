@@ -17,6 +17,7 @@
     followUpScope,
     followUpStall,
     isBulkCategory,
+    inviteRowWhen,
     isSnoozedMailbox,
     isUnifiedMailbox,
     mailboxDisplayName,
@@ -290,6 +291,7 @@
    *  `mail.followUpRows`. */
   const followUpRows = $derived(mail.followUpRows)
   const followUpCount = $derived(followUpRows.reply.length + followUpRows.nudge.length)
+  const inviteCount = $derived(followUpRows.invite?.length ?? 0)
 
   /** The list column's own rows, headings interleaved, an Inbox's follow-ups
    *  in sections of their own above the dates -- never grouped in the
@@ -303,7 +305,7 @@
   /** Nothing to draw at all: no rows of the mailbox's own, and nothing
    *  waiting at the top -- which a tab with no mail of its own can still
    *  have, in a nudge. */
-  const listEmpty = $derived(mail.threads.length === 0 && followUpCount === 0)
+  const listEmpty = $derived(mail.threads.length === 0 && followUpCount === 0 && inviteCount === 0)
   const searchRows = $derived<ListRow[]>(withDateSections(mail.searchResults, (t) => t.lastDate))
 
   /**
@@ -364,6 +366,37 @@
    *  spelled out for the same reason `threadOf` is. */
   function followUpOf(row: Extract<ListRow, { type: 'thread' }>): FollowUpKind | null {
     return row.followUp ?? null
+  }
+
+  /** Whether a thread row is an invitation row. */
+  function inviteOf(row: Extract<ListRow, { type: 'thread' }>): boolean {
+    return row.invite === true
+  }
+
+  /** Which tinted band a row belongs to, for the two sections that share
+   *  the same background: the replies, the invitations, or none. */
+  function bandOf(row: ListRow): 'reply' | 'invites' | null {
+    if (row.type === 'header') {
+      if (row.key === 'followups:reply') return 'reply'
+      if (row.key === 'followups:invites') return 'invites'
+      return null
+    }
+    if (row.invite) return 'invites'
+    if (row.followUp === 'reply') return 'reply'
+    return null
+  }
+
+  /** Whether the band ends at this row, so it can round off its bottom. */
+  function bandEndsAt(index: number, band: 'reply' | 'invites' | null): boolean {
+    if (!band) return false
+    const next = listRows[index + 1]
+    return !next || bandOf(next) !== band
+  }
+
+  function answerInvite(t: Thread, response: 'accepted' | 'tentative' | 'declined') {
+    const invite = t.invite
+    if (!invite) return
+    void mail.respondToInvite(invite.message, response)
   }
 
   /** (p) TODO: only the inbox has a split to tab through -- see
@@ -1703,13 +1736,25 @@
             selectedId={mail.selectedThread}
             onEndReached={() => void mail.loadMore()}
           >
-            {#snippet children(row: ListRow)}
+            {#snippet children(row: ListRow, index: number)}
+              {@const band = bandOf(row)}
+              {@const bandEnd = bandEndsAt(index, band)}
               {#if row.type === 'header'}
-                <div class="date-section" aria-hidden="true">{row.label}</div>
+                <div
+                  class="date-section"
+                  class:band={band !== null}
+                  class:band-start={band !== null}
+                  class:band-end={band !== null && bandEnd}
+                  aria-hidden="true"
+                >
+                  {row.label}
+                </div>
               {:else}
                 {@const kind = followUpOf(row)}
-                {#if kind}
-                  {@render followUpRow(threadOf(row), kind)}
+                {#if inviteOf(row)}
+                  {@render inviteRow(threadOf(row), bandEnd)}
+                {:else if kind}
+                  {@render followUpRow(threadOf(row), kind, bandEnd)}
                 {:else}
                   {@render threadRow(threadOf(row), null)}
                 {/if}
@@ -1750,7 +1795,7 @@
     </SwipeRow>
   {/snippet}
 
-  {#snippet threadButton(t: Thread, followUp: FollowUpKind | null)}
+  {#snippet threadButton(t: Thread, followUp: FollowUpKind | null, invite = false, bandEnd = false)}
     {@const picked = mail.checked.has(t.id)}
     {@const preview = snippetText(t.snippet)}
     {@const sorted = sorting.categoryOf(t)}
@@ -1761,6 +1806,9 @@
       class:checked={picked}
       class:unread={t.unreadCount > 0}
       class:follow={followUp !== null}
+      class:invite
+      class:band={followUp === 'reply' || invite}
+      class:band-end={bandEnd}
       aria-current={mail.selectedThread === t.id ? 'true' : undefined}
       aria-pressed={picked ? true : undefined}
       onmousedown={noTextRange}
@@ -1810,7 +1858,9 @@
             ><Icon name="paperclip" size={12} /><span class="sr-only">Has an attachment</span></span
           >
         {/if}
-        <span class="date">{rowDate(t)}</span>
+        <span class="date">
+          {#if invite && t.invite}{inviteRowWhen(t.invite)}{:else}{rowDate(t)}{/if}
+        </span>
         {#if unifiedView}
           <span
             class="acct"
@@ -1826,14 +1876,14 @@
   <!-- A row in a follow-up section at the top of the Inbox: the ordinary row,
      and beside it -- not inside it, a button cannot hold another -- the tick
      that says it is not needed, in a gutter the row leaves for it. -->
-  {#snippet followUpRow(t: Thread, kind: FollowUpKind)}
+  {#snippet followUpRow(t: Thread, kind: FollowUpKind, bandEnd = false)}
     <SwipeRow
       toRight={() => swipeRight(t)}
       toLeft={() => swipeLeft(t)}
       disabled={mail.checked.size > 0}
     >
       <div class="follow-row">
-        {@render threadButton(t, kind)}
+        {@render threadButton(t, kind, false, bandEnd)}
         <button
           class="follow-done"
           title="Not needed — take it off the top"
@@ -1842,6 +1892,45 @@
         >
           <Icon name="close" size={13} />
         </button>
+      </div>
+    </SwipeRow>
+  {/snippet}
+
+  <!-- An invitation waiting for an answer: the ordinary row with its event's
+     day and time in the date column, and the three answers in a strip under
+     it -- siblings of the row, not children, so a click answers without
+     opening the conversation. -->
+  {#snippet inviteRow(t: Thread, bandEnd = false)}
+    <SwipeRow
+      toRight={() => swipeRight(t)}
+      toLeft={() => swipeLeft(t)}
+      disabled={mail.checked.size > 0}
+    >
+      <div class="invite-row">
+        {@render threadButton(t, null, true, bandEnd)}
+        <div class="invite-actions">
+          <button
+            class="invite-act"
+            onclick={(e) => {
+              e.stopPropagation()
+              answerInvite(t, 'accepted')
+            }}>Accept</button
+          >
+          <button
+            class="invite-act"
+            onclick={(e) => {
+              e.stopPropagation()
+              answerInvite(t, 'tentative')
+            }}>Maybe</button
+          >
+          <button
+            class="invite-act"
+            onclick={(e) => {
+              e.stopPropagation()
+              answerInvite(t, 'declined')
+            }}>Decline</button
+          >
+        </div>
       </div>
     </SwipeRow>
   {/snippet}
@@ -2238,6 +2327,17 @@
     font-weight: 500;
     color: var(--fg-subtle);
   }
+  /* "Needs your reply" and "Invites", and the rows under them, sit on one
+     tinted band each, inset to the list's own row margins. */
+  .date-section.band {
+    margin-inline: var(--sp-2);
+    padding: var(--sp-3) var(--sp-3) var(--sp-1) var(--sp-5);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    background: var(--section-tint);
+  }
+  .date-section.band.band-end {
+    border-radius: var(--radius-lg);
+  }
 
   /* Each row is the shared `.list-row` card (app.css's "Lists"); what is
      here is the thread row's own layout inside it. Two lines in the column's
@@ -2265,6 +2365,24 @@
   }
   /* Picked, one of several: the same tint as the open row, a shade deeper. */
   .row.checked {
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+  }
+  /* A row in one of the tinted bands: square between neighbours, rounded at
+     the bottom of the band, with hover, selection and picking still on top. */
+  .row.band {
+    border-radius: 0;
+    background: var(--section-tint);
+  }
+  .row.band.band-end {
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  }
+  .row.band:hover {
+    background: var(--bg-hover);
+  }
+  .row.band.sel {
+    background: var(--bg-selected);
+  }
+  .row.band.checked {
     background: color-mix(in oklab, var(--accent) 18%, transparent);
   }
   .dot,
@@ -2408,6 +2526,45 @@
   /* Hovering the tick is still hovering the row it belongs to. */
   .follow-row:hover .row:not(.sel):not(.checked) {
     background: var(--bg-hover);
+  }
+
+  /* An invitation row and its answers. Room is left under the row's two
+     lines for the three small buttons, which sit in that space rather than
+     inside the row button so answering never opens the thread. */
+  .invite-row {
+    position: relative;
+  }
+  .row.invite {
+    padding-bottom: calc(var(--sp-2) + 28px);
+  }
+  .invite-row:hover .row:not(.sel):not(.checked) {
+    background: var(--bg-hover);
+  }
+  .invite-actions {
+    position: absolute;
+    right: calc(var(--sp-2) + var(--sp-3));
+    bottom: var(--sp-2);
+    display: flex;
+    gap: 6px;
+  }
+  .invite-act {
+    padding: 2px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-raised);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    transition:
+      background var(--fast) var(--ease),
+      color var(--fast) var(--ease),
+      border-color var(--fast) var(--ease);
+  }
+  .invite-act:hover,
+  .invite-act:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+    outline: none;
   }
   .follow-done {
     position: absolute;

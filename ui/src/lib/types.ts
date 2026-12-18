@@ -2952,6 +2952,22 @@ export interface MailInvite {
   recurrence?: string | null
 }
 
+/**
+ * The invitation a thread is about: the newest message in it carrying a
+ * request or a cancellation. Mirrors `jatayu_core::mail::ThreadInvite`.
+ */
+export interface ThreadInvite {
+  /** The message carrying the invitation. */
+  message: MailMessageId
+  /** A request or a cancellation, never a reply or a counter. */
+  method: 'request' | 'cancel'
+  start: string
+  end: string
+  allDay: boolean
+  /** This vault's own reply, when one has been sent. */
+  myResponse?: 'accepted' | 'tentative' | 'declined' | 'needsAction' | null
+}
+
 export interface MailMessage {
   id: MailMessageId
   accountId: AccountId
@@ -3097,6 +3113,9 @@ export interface Thread {
   starred: boolean
   /** True when any message in the thread has at least one attachment. */
   hasAttachments: boolean
+  /** The invite this thread is about, from the newest message carrying a
+   *  request or a cancellation. Absent when it has none. */
+  invite?: ThreadInvite | null
   /** Which Mail sorting category a decision model sorted it into, if any. */
   sortedAs?: SortedAs | null
   /** When a decision model was last asked about it -- `SortMark`. */
@@ -3136,6 +3155,12 @@ export interface FollowUpList {
   threads: Thread[]
 }
 
+/** `mail_invites`: unanswered invitations in the Inbox. */
+export interface InviteList {
+  /** Each with `invite` set: newest first. */
+  threads: Thread[]
+}
+
 /** `jatayu_core::mail::SortMark`. */
 export interface SortMark {
   messageCount: number
@@ -3170,6 +3195,14 @@ export interface MailSorting {
   /** Follow-ups at the top of the Inbox. Absent from a record saved before
    *  they existed; the backend reads that as the defaults. */
   followUp?: FollowUpSettings
+  /** How invitations are treated in the Inbox. */
+  invites?: InviteSettings
+}
+
+/** `jatayu_core::mail::InviteSettings`. */
+export interface InviteSettings {
+  /** Archive an invite once the person has answered it here. On by default. */
+  archiveAnswered: boolean
 }
 
 /** Settings → Mail sorting, "Follow-ups" -- `jatayu_core::mail::FollowUpSettings`. */

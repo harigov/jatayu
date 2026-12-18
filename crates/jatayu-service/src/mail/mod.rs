@@ -35,6 +35,7 @@ pub mod check;
 pub mod companies;
 pub(crate) mod deadlines;
 pub mod followup;
+pub mod invites;
 pub(crate) mod judge;
 pub mod outbox;
 pub mod preview;

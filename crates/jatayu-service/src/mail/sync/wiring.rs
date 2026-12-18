@@ -165,6 +165,7 @@ pub(crate) fn open(svc: &Arc<Service>, vault: &Arc<Vault>) -> Option<tokio::task
     if vault.is_writable() {
         register_account_tasks(svc, vault);
         backfill_contacts(vault, contacts);
+        backfill_thread_invites(vault);
     }
     opened
 }
@@ -625,6 +626,25 @@ fn backfill_contacts(vault: &Arc<Vault>, contacts: Arc<crate::mail::sync::contac
             Ok(false) => {}
             Err(e) => {
                 tracing::warn!(error = %e, "could not count stored mail into the contact book")
+            }
+        }
+    });
+}
+
+/// Run the one-off invitation backfill off the calling thread, as
+/// [`backfill_contacts`] runs its own: a walk and decrypt of the last sixty
+/// days of mail accounts, once per vault. Later unlocks pay one check.
+fn backfill_thread_invites(vault: &Arc<Vault>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+    let vault = vault.clone();
+    runtime.spawn(async move {
+        let result =
+            crate::service::blocking(move || Ok(crate::mail::invites::backfill(&vault)?)).await;
+        match result {
+            Ok(true) => tracing::info!("recorded invitations on stored threads"),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, "could not backfill invitations on stored threads")
             }
         }
     });

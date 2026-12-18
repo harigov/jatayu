@@ -3242,6 +3242,42 @@
           }
         }
       },
+      "mail_backfills": {
+        "checks": [],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "name",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "done_us",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {
+          "<pk:name>": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "name",
+                "desc": 0
+              }
+            ],
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          }
+        }
+      },
       "mail_category_rules": {
         "checks": [],
         "columns": [
@@ -7421,5 +7457,5 @@
     "triggers": {},
     "views": {}
   },
-  "user_version": 5
+  "user_version": 6
 }

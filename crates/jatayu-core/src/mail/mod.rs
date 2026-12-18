@@ -59,7 +59,7 @@ pub use outbox::{
 };
 pub use rate_limit::{RateLimitState, TokenBucket};
 pub use records::*;
-pub use sorting::{MailSorting, SortCategory, SortMark, SortedAs};
+pub use sorting::{InviteSettings, MailSorting, SortCategory, SortMark, SortedAs};
 pub use unsubscribe::{ListUnsubscribe, UnsubscribeVia};
 pub use writing::{MailWriting, SendCheck};
 

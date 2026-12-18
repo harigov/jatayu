@@ -234,6 +234,16 @@
     }
   }
 
+  /** How many replies wait on the person beside an Inbox row: all accounts'
+   *  on the unified row, that account's on its own. */
+  function repliesWaiting(row: Row): number {
+    if (row.role !== 'inbox') return 0
+    const replies = mail.followUps.filter((t) => t.followUp?.kind === 'reply')
+    return row.unified
+      ? replies.length
+      : replies.filter((t) => t.accountId === row.accountId).length
+  }
+
   // ── What a right-click offers ─────────────────────────────────────
   //
   // The same three layers every other sidebar has: the list's own blank
@@ -456,6 +466,7 @@
   {/if}
 
   {#snippet mailboxRow(row: Row, nested = false)}
+    {@const waiting = repliesWaiting(row)}
     <button
       class="side-row"
       class:sel={row.sel}
@@ -465,6 +476,13 @@
     >
       <span class="side-icon"><Symbol name={row.icon} size={17} /></span>
       <span class="side-text">{row.label}</span>
+      {#if waiting > 0}
+        <span
+          class="needs-reply"
+          title="{waiting} {waiting === 1 ? 'needs' : 'need'} your reply"
+          aria-label="{waiting} {waiting === 1 ? 'needs' : 'need'} your reply">{waiting}</span
+        >
+      {/if}
       {#if row.role === 'drafts' && pendingSends > 0}
         <span
           class="ghost-badge"
@@ -592,6 +610,17 @@
     display: flex;
     color: var(--accent);
     opacity: 0.85;
+  }
+  /* A quiet count of the replies waiting on the person beside the Inbox. */
+  .needs-reply {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--section-tint);
+    color: var(--accent);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
 
   /* Sync now, per heading and per account: shown on hover, since every

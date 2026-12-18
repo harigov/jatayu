@@ -506,6 +506,43 @@ pub struct Invite {
     pub recurrence: Option<String>,
 }
 
+/// The calendar invitation a thread is about: the newest message in the
+/// thread carrying a request or a cancellation. A lighter record than
+/// [`Invite`] -- the event's title, organiser and attendees stay on the
+/// message -- so a list can show an invite waiting for an answer without
+/// opening every thread.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadInvite {
+    pub message: MailMessageId,
+    pub method: InviteMethod,
+    pub start: Timestamp,
+    pub end: Timestamp,
+    pub all_day: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_response: Option<AttendeeResponse>,
+}
+
+impl ThreadInvite {
+    /// The thread mark a message's [`Invite`] makes, for a request or a
+    /// cancellation; `None` for a reply or a counter, which are not
+    /// invitations the thread is waiting on an answer to.
+    pub fn from_invite(message: MailMessageId, invite: &Invite) -> Option<Self> {
+        match invite.method {
+            InviteMethod::Request | InviteMethod::Cancel => Some(Self {
+                message,
+                method: invite.method,
+                start: invite.start,
+                end: invite.end,
+                all_day: invite.all_day,
+                my_response: invite.my_response,
+            }),
+            InviteMethod::Reply | InviteMethod::Counter => None,
+        }
+    }
+}
+
 // ---- bodies -----------------------------------------------------------
 
 /// One part of a message's raw bytes: an attachment, or an inline image
@@ -777,6 +814,11 @@ pub struct Thread {
     /// thread no decision model has sorted, or one that has moved on since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sorted_as: Option<super::SortedAs>,
+    /// The invite this thread is about, from the newest message in it that
+    /// carries one (a request or a cancellation), so the Inbox can show
+    /// invites waiting for an answer without opening every thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<super::ThreadInvite>,
     /// When a decision model was last asked about this thread, whatever it
     /// answered -- see [`super::SortMark`]. `None`: never.
     #[serde(default, skip_serializing_if = "Option::is_none")]

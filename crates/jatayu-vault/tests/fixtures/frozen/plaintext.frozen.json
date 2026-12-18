@@ -2645,6 +2645,9 @@
         "on": true,
         "windowDays": 14
       },
+      "invites": {
+        "archiveAnswered": true
+      },
       "windowDays": 45
     }
   },

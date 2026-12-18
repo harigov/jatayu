@@ -4722,6 +4722,9 @@
         "on": true,
         "windowDays": 14
       },
+      "invites": {
+        "archiveAnswered": true
+      },
       "windowDays": 45
     }
   },
@@ -4857,6 +4860,14 @@
       },
       "hasAttachments": true,
       "id": "00000000-0000-0000-0000-0000000f427b",
+      "invite": {
+        "allDay": false,
+        "end": "2027-01-15T08:01:24Z",
+        "message": "00000000-0000-0000-0000-0000000f427a",
+        "method": "request",
+        "myResponse": "accepted",
+        "start": "2027-01-15T08:01:23Z"
+      },
       "lastDate": "2027-01-15T08:01:22Z",
       "messageCount": 1,
       "participants": [

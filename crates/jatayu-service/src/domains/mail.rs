@@ -1431,10 +1431,13 @@ fn respond_to_invite_inner(
 
     vault.save_draft(&draft)?;
     let not_before = now + undo_send_delay(None);
-    vault.queue_draft_send(draft.id, not_before, origin)?;
+    vault.queue_draft_send(draft.id, not_before, origin.clone())?;
 
     inv.my_response = Some(attendee_response);
     vault.set_message_invite(message.id, Some(inv))?;
+    if origin == Origin::Person && vault.mail_sorting()?.invites.archive_answered {
+        vault.apply_thread_ops(&[message.thread_id], OpKind::Archive, origin)?;
+    }
 
     Ok((message.account_id, message.thread_id))
 }
@@ -1465,7 +1468,7 @@ async fn respond_to_invite(
     })
     .await?;
 
-    svc.notify_outbox(account_id);
+    svc.notify_mail_write(account_id);
     svc.events().changed(Change {
         kind: Kind::Thread,
         op: crate::events::Op::Updated,
@@ -1517,7 +1520,7 @@ pub(crate) fn respond_to_invite_for_tool(
     )
     .map_err(to_core_error)?;
 
-    svc.notify_outbox(account_id);
+    svc.notify_mail_write(account_id);
     svc.events().changed(Change {
         kind: Kind::Thread,
         op: crate::events::Op::Updated,

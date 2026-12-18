@@ -49,6 +49,7 @@ use crate::id::{AccountId, BlobId, DraftId, MailMessageId, MailboxId, OpId, Thre
 use crate::mail::{
     Body, Category, CategoryRules, CategorySource, ContactBook, Draft, DraftState, Invite,
     MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, RemoteImageSettings, Thread,
+    ThreadInvite,
 };
 use crate::packstore::PackRef;
 use jiff::Timestamp;
@@ -967,6 +968,12 @@ pub trait MailStore: Send + Sync {
     /// is local-only, per the plan's phase 7 section.
     fn set_thread_snoozed_until(&self, thread: ThreadId, until: Option<Timestamp>) -> Result<()>;
 
+    /// Set (or clear, with `None`) the invitation mark on `thread` -- see
+    /// [`crate::mail::Thread::invite`]. What ingest, the one-off backfill and
+    /// [`crate::Vault::set_message_invite`] write through; a thread this store
+    /// does not have is a no-op.
+    fn set_thread_invite(&self, thread: ThreadId, invite: Option<ThreadInvite>) -> Result<()>;
+
     /// Record that `jatayu_service::mail::ai`'s categorisation pass has now
     /// asked about `thread`, at `message_count` -- see
     /// [`crate::mail::Thread::ai_categorize_asked_at_count`]. A no-op if
@@ -1299,6 +1306,16 @@ pub trait MailStore: Send + Sync {
         ids: &[MailMessageId],
         corrections: &[(crate::mail::CategoryMatch, Category)],
     ) -> Result<u32>;
+
+    // ---- one-off backfills ------------------------------------------------
+
+    /// Whether the one-off backfill named `name` has already run for this
+    /// vault -- see [`MailStore::mark_backfill_done`].
+    fn backfill_done(&self, name: &str) -> Result<bool>;
+
+    /// Remember that the one-off backfill named `name` has run, once per
+    /// vault. Marking the same name twice is harmless.
+    fn mark_backfill_done(&self, name: &str) -> Result<()>;
 
     // ---- sorting by a decision model ------------------------------------
 

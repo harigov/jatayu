@@ -189,6 +189,7 @@ import type {
   IngestReport,
   InterviewAnswers,
   InterviewDraft,
+  InviteList,
   Item,
   ItemId,
   ItemQuery,
@@ -1070,6 +1071,7 @@ export interface Commands {
   }
   mailActivity: { args: { from: string; to: string; tz?: string }; result: MailActivity }
   mailFollowUps: { args: { account?: AccountId | null }; result: FollowUpList }
+  mailInvites: { args: { account?: AccountId | null }; result: InviteList }
   mailSorting: { args: Record<string, never>; result: MailSortingView }
   mailUnreadBadges: { args: { targets: UnreadTarget[] }; result: UnreadBadge[] }
   mailWriting: { args: Record<string, never>; result: MailWriting }
@@ -1931,6 +1933,7 @@ export const COMMAND_NAMES = {
   mailActionsByOrigin: 'mail_actions_by_origin',
   mailActivity: 'mail_activity',
   mailFollowUps: 'mail_follow_ups',
+  mailInvites: 'mail_invites',
   mailSorting: 'mail_sorting',
   mailUnreadBadges: 'mail_unread_badges',
   mailWriting: 'mail_writing',
@@ -2653,6 +2656,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mail_actions_by_origin',
   'mail_activity',
   'mail_follow_ups',
+  'mail_invites',
   'mail_sorting',
   'mail_unread_badges',
   'mail_writing',

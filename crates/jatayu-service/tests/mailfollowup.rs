@@ -22,8 +22,8 @@ use jatayu_core::llm::{
     DecisionApi, DecisionConfig, LLMConfig, LLMModelConfig, ModelSettings, ModelSlot,
 };
 use jatayu_core::mail::{
-    Address, Body, Category, CategorySource, ContactBook, FollowUpKind, Mailbox, MailboxRole,
-    Message, MessageFlags,
+    Address, AttendeeResponse, Body, Category, CategorySource, ContactBook, FollowUpKind, Invite,
+    InviteAttendee, InviteMethod, Mailbox, MailboxRole, Message, MessageFlags,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -664,6 +664,64 @@ async fn follow_ups_show_who_waits_on_you_and_whom_you_wait_on_but_never_a_pitch
     jatayu_service::mail::ai::categorize_tick(&env.svc).await;
     assert_eq!(asked(&fake), before, "a second tick asks nothing: {:?}", fake.seen());
     assert_eq!(shown(&env.svc).await.len(), 2);
+}
+
+#[tokio::test]
+async fn an_invite_is_never_a_follow_up_and_leaves_the_invites_list_once_answered() {
+    let fake = fake_decisions().await;
+    let env = env(&fake.url);
+    let vault = env.svc.get().unwrap();
+    let thread = ThreadId::new();
+    let now = Timestamp::now();
+    let mut message = mail(&env, thread, ADA, &[ME], "Team offsite", DAY);
+    message.invite = Some(Invite {
+        uid: "offsite@example.com".into(),
+        method: InviteMethod::Request,
+        summary: "Team offsite".into(),
+        start: now + SignedDuration::from_hours(48),
+        end: now + SignedDuration::from_hours(49),
+        all_day: false,
+        location: None,
+        organizer: Address::bare(ADA),
+        attendees: vec![InviteAttendee {
+            address: Address::bare(ME),
+            response: AttendeeResponse::NeedsAction,
+        }],
+        my_response: Some(AttendeeResponse::NeedsAction),
+        recurrence: None,
+    });
+    store(&env, env.inbox, 1, &message, "Are you coming to the offsite?");
+    let (t, _) = vault.thread(thread).unwrap();
+    assert_eq!(t.invite.as_ref().map(|i| i.message), Some(message.id));
+
+    jatayu_service::mail::ai::categorize_tick(&env.svc).await;
+
+    assert!(
+        !fake.subjects(Question::Reply).iter().any(|s| s == "Team offsite"),
+        "an invite is never asked about as a reply: {:?}",
+        fake.subjects(Question::Reply)
+    );
+    assert!(
+        shown(&env.svc).await.iter().all(|(subject, _)| subject != "Team offsite"),
+        "an invite is never listed as a follow-up"
+    );
+
+    let invites =
+        jatayu_service::mail::invites::invites(&env.svc, Some(env.account.id)).await.unwrap();
+    assert_eq!(invites.len(), 1, "the unanswered future invite is listed");
+    assert_eq!(invites[0].id, thread);
+    assert_eq!(invites[0].invite.as_ref().map(|i| i.message), Some(message.id));
+
+    // Answering it changes the message's own invite; the thread's mark and
+    // the list follow at once.
+    let mut answered = message.invite.clone().unwrap();
+    answered.my_response = Some(AttendeeResponse::Accepted);
+    vault.set_message_invite(message.id, Some(answered)).unwrap();
+    let (t, _) = vault.thread(thread).unwrap();
+    assert_eq!(t.invite.and_then(|i| i.my_response), Some(AttendeeResponse::Accepted));
+    let invites =
+        jatayu_service::mail::invites::invites(&env.svc, Some(env.account.id)).await.unwrap();
+    assert!(invites.is_empty(), "an answered invite leaves the list");
 }
 
 #[tokio::test]

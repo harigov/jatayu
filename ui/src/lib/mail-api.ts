@@ -33,6 +33,7 @@ import type {
   FollowUpList,
   InboxSender,
   InboxSendersArgs,
+  InviteList,
   MailAddress,
   MailAttachment,
   MailboxId,
@@ -127,6 +128,8 @@ export async function unreadBadgesListed(targets: UnreadTarget[]): Promise<Unrea
  *  account's for "All inboxes" (`null`). Reply ones first, newest first. */
 export const followUps = (account: AccountId | null): Promise<FollowUpList> =>
   api.mailFollowUps(account)
+/** Unanswered invitations in the Inbox, `account`'s or every account's. */
+export const invites = (account: AccountId | null): Promise<InviteList> => api.mailInvites(account)
 /** "Not needed": the thread's follow-up goes until something new arrives. */
 export const dismissFollowUp = (id: ThreadId): Promise<void> => api.dismissFollowUp(id)
 

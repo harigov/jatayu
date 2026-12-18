@@ -314,6 +314,7 @@ import {
   mockListMailboxes,
   mockListThreads,
   mockListThreadsAcross,
+  mockMailInvites,
   mockThreadsListed,
   mockMailActionsByOrigin,
   mockMailActivity,
@@ -9378,6 +9379,9 @@ export const mockInvoke = async <T>(
     case 'mail_follow_ups':
       requireUnlocked()
       return mockFollowUps(args.account == null ? null : str(args.account)) as T
+    case 'mail_invites':
+      requireUnlocked()
+      return mockMailInvites(args.account == null ? null : str(args.account)) as T
     case 'dismiss_follow_up':
       requireUnlocked()
       mockDismissFollowUp(str(args.id))

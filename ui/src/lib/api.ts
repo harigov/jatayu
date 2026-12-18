@@ -2896,6 +2896,8 @@ export const api = {
    *  every mail account's when `account` is omitted. */
   mailFollowUps: (account?: AccountId | null) =>
     call('mailFollowUps', { account: account ?? null }),
+  /** Unanswered invitations in the Inbox. */
+  mailInvites: (account?: AccountId | null) => call('mailInvites', { account: account ?? null }),
   dismissFollowUp: (id: ThreadId) => call('dismissFollowUp', { id }),
 
   // ── Mail sorting: the categories a decision model sorts into ─────────

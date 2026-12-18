@@ -56,6 +56,8 @@ pub fn run_mail_suite(store: &dyn JournalStore) {
     a_follow_up_lasts_until_somebody_answers(store);
     a_follow_up_is_not_written_over_a_thread_that_moved_on(store);
     a_follow_up_needs_the_same_newest_message_not_only_the_same_count(store);
+    a_thread_knows_its_newest_invite(store);
+    mail_backfills_remember_what_is_done(store);
     a_tie_on_date_still_labels_the_message_listed_last(store);
     removing_forty_thousand_uids_does_not_hit_the_parameter_limit(store);
     deleting_a_mailbox_with_forty_thousand_messages_does_not_hit_the_parameter_limit(store);
@@ -1516,6 +1518,7 @@ fn mail_sorting_round_trips(store: &dyn JournalStore) {
             nudge_after_days: 5,
             deadlines: false,
         },
+        invites: crate::mail::InviteSettings { archive_answered: false },
     };
     m.put_mail_sorting(&mine).unwrap();
     assert_eq!(m.mail_sorting().unwrap(), mine);
@@ -1760,6 +1763,111 @@ fn a_follow_up_needs_the_same_newest_message_not_only_the_same_count(store: &dyn
     assert_eq!(m.thread(thread_id).unwrap().0.follow_up, None);
 
     cleanup_account(store, account);
+}
+
+/// The thread's invite mark follows the newest request or cancellation
+/// ingested into it, and `set_thread_invite` writes or clears it directly.
+fn a_thread_knows_its_newest_invite(store: &dyn JournalStore) {
+    use crate::mail::{Invite, InviteMethod, ThreadInvite};
+
+    let m = mail_store(store);
+    let account = AccountId::new();
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    m.put_mailbox(&inbox).unwrap();
+
+    let thread_id = ThreadId::new();
+    let now = Timestamp::now();
+    let invite = |method: InviteMethod, uid: &str| Invite {
+        uid: uid.into(),
+        method,
+        summary: "Standup".into(),
+        start: now + SignedDuration::from_hours(1),
+        end: now + SignedDuration::from_hours(2),
+        all_day: false,
+        location: None,
+        organizer: Address::bare("organiser@example.com"),
+        attendees: Vec::new(),
+        my_response: Some(AttendeeResponse::NeedsAction),
+        recurrence: None,
+    };
+    let mut request = message(account, thread_id, "Standup", "ada@example.com", now);
+    request.invite = Some(invite(InviteMethod::Request, "request@example.com"));
+    m.ingest(account, vec![IngestMessage { message: request.clone(), mailbox: inbox.id, uid: 1 }])
+        .unwrap();
+    let (thread, _) = m.thread(thread_id).unwrap();
+    let mark = thread.invite.clone().expect("the request marks the thread");
+    assert_eq!(mark.message, request.id);
+    assert_eq!(mark.method, InviteMethod::Request);
+    assert_eq!(mark.my_response, Some(AttendeeResponse::NeedsAction));
+
+    // An older invitation does not take the mark over.
+    let mut older = message(
+        account,
+        thread_id,
+        "Older",
+        "ada@example.com",
+        now - SignedDuration::from_hours(1),
+    );
+    older.invite = Some(invite(InviteMethod::Cancel, "older@example.com"));
+    m.ingest(account, vec![IngestMessage { message: older, mailbox: inbox.id, uid: 2 }]).unwrap();
+    assert_eq!(m.thread(thread_id).unwrap().0.invite, Some(mark.clone()));
+
+    // A reply or counter is not an invitation the thread waits on.
+    let mut reply = message(
+        account,
+        thread_id,
+        "Re: Standup",
+        "ada@example.com",
+        now + SignedDuration::from_hours(1),
+    );
+    reply.invite = Some(invite(InviteMethod::Reply, "reply@example.com"));
+    m.ingest(account, vec![IngestMessage { message: reply, mailbox: inbox.id, uid: 3 }]).unwrap();
+    assert_eq!(m.thread(thread_id).unwrap().0.invite, Some(mark.clone()));
+
+    // A newer cancellation does.
+    let mut cancel = message(
+        account,
+        thread_id,
+        "Cancelled",
+        "ada@example.com",
+        now + SignedDuration::from_hours(2),
+    );
+    cancel.invite = Some(invite(InviteMethod::Cancel, "cancel@example.com"));
+    m.ingest(account, vec![IngestMessage { message: cancel.clone(), mailbox: inbox.id, uid: 4 }])
+        .unwrap();
+    let (thread, _) = m.thread(thread_id).unwrap();
+    let cancelled = thread.invite.expect("the cancellation is now the mark");
+    assert_eq!(cancelled.message, cancel.id);
+    assert_eq!(cancelled.method, InviteMethod::Cancel);
+
+    // And the direct setter writes and clears it.
+    let wanted = ThreadInvite {
+        message: request.id,
+        method: InviteMethod::Request,
+        start: now,
+        end: now + SignedDuration::from_mins(30),
+        all_day: true,
+        my_response: None,
+    };
+    m.set_thread_invite(thread_id, Some(wanted.clone())).unwrap();
+    assert_eq!(m.thread(thread_id).unwrap().0.invite, Some(wanted));
+    m.set_thread_invite(thread_id, None).unwrap();
+    assert_eq!(m.thread(thread_id).unwrap().0.invite, None);
+    m.set_thread_invite(ThreadId::new(), None).unwrap();
+
+    cleanup_account(store, account);
+}
+
+/// A one-off backfill's mark is remembered until written, and marking it
+/// again is harmless.
+fn mail_backfills_remember_what_is_done(store: &dyn JournalStore) {
+    let m = mail_store(store);
+    let name = format!("test-{}", ThreadId::new());
+    assert!(!m.backfill_done(&name).unwrap());
+    m.mark_backfill_done(&name).unwrap();
+    assert!(m.backfill_done(&name).unwrap());
+    m.mark_backfill_done(&name).unwrap();
+    assert!(!m.backfill_done(&format!("other-{}", ThreadId::new())).unwrap());
 }
 
 /// [`MailStore::sort_message`] files the message and labels its thread in

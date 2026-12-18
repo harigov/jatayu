@@ -30,6 +30,7 @@ import {
   followUpRows as pickFollowUpRows,
   followUpScope,
   followUpsFirst,
+  inviteRows as pickInviteRows,
   isSnoozedMailbox,
   isUnifiedMailbox,
   keepLingering,
@@ -335,9 +336,12 @@ class MailState {
    * reaches, and a nudge is from Sent. Read through `followUps`.
    */
   #followUps = $state.raw<Thread[]>([])
-  /** Whose follow-ups those are -- an account's id, `''` for every
-   *  account's, `null` for nobody's -- so one Inbox's never show for a moment
-   *  under another while that one's are on their way. */
+  /** The open Inbox's unanswered invitations, as `mail_invites` last gave
+   *  them, for the section beside the follow-ups. Read through `invites`. */
+  #invites = $state.raw<Thread[]>([])
+  /** Whose follow-ups and invitations those are -- an account's id, `''`
+   *  for every account's, `null` for nobody's -- so one Inbox's never show
+   *  for a moment under another while that one's are on their way. */
   #followUpsFor: string | null = null
   #followUpGeneration = 0
   nextCursor = $state<string | null>(null)
@@ -458,6 +462,7 @@ class MailState {
     this.unifiedMailboxes = []
     this.threads = []
     this.#followUps = []
+    this.#invites = []
     this.#followUpsFor = null
     this.#followUpGeneration += 1
     this.nextCursor = null
@@ -1122,13 +1127,19 @@ class MailState {
     if (owner !== this.#followUpsFor) {
       this.#followUpsFor = owner
       this.#followUps = []
+      this.#invites = []
     }
     if (!scope) return
     try {
-      const { threads } = await mailApi.followUps(scope.account)
+      const [{ threads }, { threads: invites }] = await Promise.all([
+        mailApi.followUps(scope.account),
+        mailApi.invites(scope.account),
+      ])
       if (generation !== this.#followUpGeneration) return
       const next = reuseRows(threads, this.#followUps)
       if (next !== this.#followUps) this.#followUps = next
+      const nextInvites = reuseRows(invites, this.#invites)
+      if (nextInvites !== this.#invites) this.#invites = nextInvites
     } catch (e) {
       await quietly(e)
     }
@@ -1144,12 +1155,22 @@ class MailState {
     return this.#followUps
   }
 
-  /** The follow-ups drawn at the top, for the tab and toggles on -- see
-   *  `mail.ts`'s `followUpRows`. A row read or unstarred here keeps its
-   *  place, as it does in the list below. */
+  /** The invitations for the Inbox on screen: none over a search or a list
+   *  of sends, as for the follow-ups. */
+  get invites(): readonly Thread[] {
+    if (this.sendsView !== null || this.searchQuery.trim()) return []
+    return this.#invites
+  }
+
+  /** The follow-ups and invitations drawn at the top, for the tab and
+   *  toggles on -- see `mail.ts`'s `followUpRows` and `inviteRows`. A row
+   *  read or unstarred here keeps its place, as it does in the list below. */
   get followUpRows(): FollowUpRows {
     const tab = mailboxHasTabs(this.mailbox) ? this.category : null
-    return pickFollowUpRows(this.followUps, tab, this.only, this.#lingering)
+    return {
+      ...pickFollowUpRows(this.followUps, tab, this.only, this.#lingering),
+      invite: pickInviteRows(this.invites, tab, this.only, this.#lingering),
+    }
   }
 
   /**
@@ -1576,6 +1597,7 @@ class MailState {
     // The top of the Inbox too: its rows are copies of their own, and a nudge
     // is drawn nowhere else.
     const followBefores: Thread[] = []
+    const inviteBefores: Thread[] = []
     for (const id of ids) {
       const { rows, before } = applyRowPatch(this.threads, id, patch)
       this.threads = rows
@@ -1592,6 +1614,11 @@ class MailState {
         this.#followUps = followRows
         followBefores.push(followBefore)
       }
+      const { rows: inviteRows, before: inviteBefore } = applyRowPatch(this.#invites, id, patch)
+      if (inviteBefore) {
+        this.#invites = inviteRows
+        inviteBefores.push(inviteBefore)
+      }
     }
     // A row this stops matching stays listed; one it matches again does not
     // need to be, should it be read elsewhere later. Both undone if this fails.
@@ -1600,7 +1627,7 @@ class MailState {
     if (this.only.size > 0) {
       // Each thread once, wherever it is drawn.
       const touched = new Map(
-        [...followBefores, ...befores].map((t): [ThreadId, Thread] => [t.id, t]),
+        [...followBefores, ...inviteBefores, ...befores].map((t): [ThreadId, Thread] => [t.id, t]),
       )
       for (const before of touched.values()) {
         const stopsMatching = !matchesOnly({ ...before, ...patch }, this.only)
@@ -1633,6 +1660,9 @@ class MailState {
       for (const before of followBefores) {
         this.#followUps = revertRow(this.#followUps, before.id, before)
       }
+      for (const before of inviteBefores) {
+        this.#invites = revertRow(this.#invites, before.id, before)
+      }
       if (openBefore && this.openThread?.thread.id === openBefore.id) {
         this.openThread = { ...this.openThread, thread: openBefore }
       }
@@ -1663,6 +1693,7 @@ class MailState {
     const searchRemoved: { row: Thread; index: number }[] = []
     // Archived, trashed or snoozed, a thread is done with: off the top too.
     const followRemoved: { row: Thread; index: number }[] = []
+    const inviteRemoved: { row: Thread; index: number }[] = []
     for (const id of ids) {
       const out = removeRow(this.threads, id)
       this.threads = out.rows
@@ -1674,6 +1705,11 @@ class MailState {
       if (followOut.removed) {
         this.#followUps = followOut.rows
         followRemoved.push(followOut.removed)
+      }
+      const inviteOut = removeRow(this.#invites, id)
+      if (inviteOut.removed) {
+        this.#invites = inviteOut.rows
+        inviteRemoved.push(inviteOut.removed)
       }
     }
     try {
@@ -1687,6 +1723,9 @@ class MailState {
       }
       for (const r of followRemoved.reverse()) {
         this.#followUps = restoreRow(this.#followUps, r)
+      }
+      for (const r of inviteRemoved.reverse()) {
+        this.#invites = restoreRow(this.#invites, r)
       }
       await handle(e)
       return false
@@ -1720,7 +1759,8 @@ class MailState {
         const row =
           this.threads.find((t) => t.id === id) ??
           this.searchResults.find((t) => t.id === id) ??
-          this.#followUps.find((t) => t.id === id)
+          this.#followUps.find((t) => t.id === id) ??
+          this.#invites.find((t) => t.id === id)
         const account =
           row?.accountId ??
           (this.openThread?.thread.id === id ? this.openThread.thread.accountId : undefined)
@@ -1811,6 +1851,7 @@ class MailState {
               unreadCount: 0,
             }).rows
             this.#followUps = applyRowPatch(this.#followUps, thread, { unreadCount: 0 }).rows
+            this.#invites = applyRowPatch(this.#invites, thread, { unreadCount: 0 }).rows
           }
           done += ids.length
           cursor = page.nextCursor ?? null
@@ -1986,9 +2027,11 @@ class MailState {
     const removed = removedFrom(this.threads)
     const searchRemoved = removedFrom(this.searchResults)
     const followRemoved = removedFrom(this.#followUps)
+    const inviteRemoved = removedFrom(this.#invites)
     this.threads = this.threads.filter((t) => !gone.has(t.id))
     this.searchResults = this.searchResults.filter((t) => !gone.has(t.id))
     this.#followUps = this.#followUps.filter((t) => !gone.has(t.id))
+    this.#invites = this.#invites.filter((t) => !gone.has(t.id))
     let sent = 0
     try {
       while (sent < unique.length) {
@@ -2004,6 +2047,7 @@ class MailState {
       this.threads = this.threads.filter((t) => !gone.has(t.id))
       this.searchResults = this.searchResults.filter((t) => !gone.has(t.id))
       this.#followUps = this.#followUps.filter((t) => !gone.has(t.id))
+      this.#invites = this.#invites.filter((t) => !gone.has(t.id))
       if (this.loading) void this.refresh()
       return true
     } catch (e) {
@@ -2018,6 +2062,7 @@ class MailState {
       this.threads = putBack(this.threads, removed)
       this.searchResults = putBack(this.searchResults, searchRemoved)
       this.#followUps = putBack(this.#followUps, followRemoved)
+      this.#invites = putBack(this.#invites, inviteRemoved)
       await handle(e)
       return false
     } finally {
@@ -2178,6 +2223,7 @@ class MailState {
     }
     try {
       await mailApi.respondToInvite(messageId, response)
+      await this.refreshFollowUps()
     } catch (e) {
       if (before) this.openThread = before
       await handle(e)
@@ -2717,6 +2763,7 @@ class MailState {
         this.threads = this.threads.filter((t) => t.id !== id)
         this.searchResults = this.searchResults.filter((t) => t.id !== id)
         this.#followUps = this.#followUps.filter((t) => t.id !== id)
+        this.#invites = this.#invites.filter((t) => t.id !== id)
       },
       onUpserted: (id) => {
         this.#forgetDetails([id])
@@ -2915,7 +2962,10 @@ class MailState {
   async #patchOne(id: ThreadId) {
     const open = this.openThread?.thread.id === id
     const drawn =
-      open || this.threads.some((t) => t.id === id) || this.#followUps.some((t) => t.id === id)
+      open ||
+      this.threads.some((t) => t.id === id) ||
+      this.#followUps.some((t) => t.id === id) ||
+      this.#invites.some((t) => t.id === id)
     if (!drawn) return
     const version = open ? ++this.#openVersion : this.#openVersion
     try {
@@ -2924,6 +2974,9 @@ class MailState {
       // gone from the fresh copy, and so is its row there.
       if (this.#followUps.some((t) => t.id === id)) {
         this.#followUps = this.#followUps.map((t) => (t.id === id ? detail.thread : t))
+      }
+      if (this.#invites.some((t) => t.id === id)) {
+        this.#invites = this.#invites.map((t) => (t.id === id ? detail.thread : t))
       }
       const at = this.threads.findIndex((t) => t.id === id)
       if (at >= 0 && !sameJson(this.threads[at], detail.thread)) {

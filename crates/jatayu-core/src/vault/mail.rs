@@ -19,9 +19,9 @@ use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{AccountId, DraftId, MailMessageId, MailboxId, OpId, ThreadId};
 use crate::mail::{
-    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, DraftState,
-    Mailbox, MailboxRole, Message, MessageFlags, Op, OpKind, OpState, OpTarget, Origin,
-    RemoteImageSettings, Thread, apply_optimistic,
+    AttendeeResponse, Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook,
+    Draft, DraftState, Mailbox, MailboxRole, Message, MessageFlags, Op, OpKind, OpState, OpTarget,
+    Origin, RemoteImageSettings, Thread, ThreadInvite, apply_optimistic,
 };
 use crate::packstore::{PackRef, PackStore};
 use crate::record::RecordKind;
@@ -515,8 +515,16 @@ impl Vault {
         invite: Option<crate::mail::Invite>,
     ) -> Result<()> {
         self.writable()?;
-        self.with_mail(move |m| m.set_message_invite(id, invite))?;
+        let response = invite.as_ref().and_then(|i| i.my_response);
+        let thread = self.write(|u| {
+            let mail = u.mail()?;
+            mail.set_message_invite(id, invite.clone())?;
+            sync_thread_invite_response(mail, id, response)
+        })?;
         self.wrote(RecordKind::MailMessage, id);
+        if let Some(thread) = thread {
+            self.wrote(RecordKind::Thread, thread);
+        }
         Ok(())
     }
 
@@ -533,15 +541,20 @@ impl Vault {
     /// nothing to revert, and this must never manufacture one.
     pub fn revert_invite_response(&self, message_id: MailMessageId) -> Result<()> {
         self.writable()?;
-        let changed = self.with_mail(|m| {
-            let message = m.get_message(message_id)?;
-            let Some(mut invite) = message.invite else { return Ok(false) };
+        let (changed, thread) = self.write(|u| {
+            let mail = u.mail()?;
+            let message = mail.get_message(message_id)?;
+            let Some(mut invite) = message.invite else { return Ok((false, None)) };
             invite.my_response = None;
-            m.set_message_invite(message_id, Some(invite))?;
-            Ok(true)
+            mail.set_message_invite(message_id, Some(invite))?;
+            let thread = sync_thread_invite_response(mail, message_id, None)?;
+            Ok((true, thread))
         })?;
         if changed {
             self.wrote(RecordKind::MailMessage, message_id);
+        }
+        if let Some(thread) = thread {
+            self.wrote(RecordKind::Thread, thread);
         }
         Ok(())
     }
@@ -817,8 +830,21 @@ impl Vault {
         self.with_mail(|m| m.messages_filed_in(mailbox, threads))
     }
 
+    /// Whether the one-off backfill named `name` has already run -- see
+    /// [`crate::store::mail::MailStore::backfill_done`].
+    pub fn mail_backfill_done(&self, name: &str) -> Result<bool> {
+        self.with_mail(|m| m.backfill_done(name))
+    }
+
+    /// Record that the one-off backfill named `name` has run -- see
+    /// [`crate::store::mail::MailStore::mark_backfill_done`].
+    pub fn mark_mail_backfill_done(&self, name: &str) -> Result<()> {
+        self.writable()?;
+        self.with_mail(|m| m.mark_backfill_done(name))
+    }
+
     /// `account`'s messages dated in `[from, to)`, spam left out -- see
-    /// [`MailStore::messages_between`].
+    /// [`crate::store::mail::MailStore::messages_between`].
     pub fn mail_between(
         &self,
         account: AccountId,
@@ -1182,6 +1208,14 @@ impl Vault {
     pub fn set_thread_ai_priority_asked(&self, thread: ThreadId, message_count: u32) -> Result<()> {
         self.writable()?;
         self.with_mail(|m| m.set_thread_ai_priority_asked(thread, message_count))
+    }
+
+    /// See [`crate::store::mail::MailStore::set_thread_invite`].
+    pub fn set_thread_invite(&self, thread: ThreadId, invite: Option<ThreadInvite>) -> Result<()> {
+        self.writable()?;
+        self.with_mail(|m| m.set_thread_invite(thread, invite))?;
+        self.wrote(RecordKind::Thread, thread);
+        Ok(())
     }
 
     /// The follow-up pass's answer for one thread -- see
@@ -2036,6 +2070,25 @@ fn delete_forever_from(
         .collect();
     mail.hide_and_enqueue(from.id, &ops)?;
     Ok(ops)
+}
+
+/// Keep the thread's invite mark in step with the message it names when
+/// that message's own `my_response` changes -- what `respond_to_invite` and
+/// its revert write through the message.
+fn sync_thread_invite_response(
+    mail: &dyn MailStore,
+    message: MailMessageId,
+    response: Option<AttendeeResponse>,
+) -> Result<Option<ThreadId>> {
+    let Some(thread_id) = mail.thread_of(message)? else { return Ok(None) };
+    let (thread, _) = mail.thread(thread_id)?;
+    let Some(mut mark) = thread.invite else { return Ok(None) };
+    if mark.message != message || mark.my_response == response {
+        return Ok(None);
+    }
+    mark.my_response = response;
+    mail.set_thread_invite(thread_id, Some(mark))?;
+    Ok(Some(thread_id))
 }
 
 fn inbox_mailbox(mail: &dyn MailStore, account: AccountId) -> Result<Option<MailboxId>> {

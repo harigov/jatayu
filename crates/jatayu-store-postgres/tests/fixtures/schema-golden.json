@@ -2279,6 +2279,33 @@
           "CREATE UNIQUE INDEX logs_pkey ON <schema>.logs USING btree (id)"
         ]
       },
+      "mail_backfills": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "name",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "done_us",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (name)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX mail_backfills_pkey ON <schema>.mail_backfills USING btree (name)"
+        ]
+      },
       "mail_category_rules": {
         "columns": [
           {

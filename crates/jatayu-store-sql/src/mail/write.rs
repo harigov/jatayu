@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
     Address, Category, CategoryMatch, CategoryRules, CategorySource, Invite, MailboxRole, Message,
-    MessageFlags, Op, OpTarget, SortedAs, Thread,
+    MessageFlags, Op, OpTarget, SortedAs, Thread, ThreadInvite,
     categorize::{self, CategorizeInput},
 };
 use jatayu_core::packstore::PackRef;
@@ -32,7 +32,7 @@ use jatayu_core::store::mail::{IngestMessage, LocalChange, MailStore, message_aa
 
 use crate::conn::{Sql, SqlExt, Value, Where};
 use crate::record::upsert_stmt;
-use crate::{SqlStore, from_us, placeholders, vals};
+use crate::{SqlStore, from_us, placeholders, to_us, vals};
 
 /// A batch of [`IngestMessage`]s closes at this many rows -- "a few hundred,
 /// committed per batch," per the plan's own words for the first sync pass.
@@ -98,6 +98,9 @@ pub(super) fn ingest(
         }
         for (thread_id, hints) in &touched {
             recompute_thread(store, tx.as_mut(), *thread_id, hints)?;
+        }
+        for im in batch {
+            mark_thread_invite(store, tx.as_mut(), &im.message)?;
         }
         tx.commit()?;
     }
@@ -600,6 +603,53 @@ pub(super) fn apply_and_enqueue(
         tx.execute(&sql, &args)?;
     }
     tx.commit()
+}
+
+/// Record a message's invitation on its thread when it is at least as new as
+/// the thread's current invite, as ingest does for every message carrying a
+/// request or a cancellation.
+fn mark_thread_invite(store: &SqlStore, tx: &mut dyn Sql, message: &Message) -> Result<()> {
+    let Some(invite) = message.invite.as_ref() else { return Ok(()) };
+    let Some(mark) = ThreadInvite::from_invite(message.id, invite) else { return Ok(()) };
+    let Some(row) = tx.query_opt(
+        "SELECT data FROM threads WHERE id = ?1",
+        &vals![message.thread_id.to_string()],
+    )?
+    else {
+        return Ok(());
+    };
+    let mut thread: Thread = store.unseal(&thread_aad(message.thread_id), &row.bytes(0)?)?;
+    if let Some(current) = &thread.invite
+        && current.message != message.id
+    {
+        let current_date = match tx.query_opt(
+            "SELECT date_us FROM mail_messages WHERE id = ?1",
+            &vals![current.message.to_string()],
+        )? {
+            Some(row) => Some(row.i64(0)?),
+            None => None,
+        };
+        if current_date.is_some_and(|date| to_us(message.date) < date) {
+            return Ok(());
+        }
+    }
+    if thread.invite.as_ref() == Some(&mark) {
+        return Ok(());
+    }
+    thread.invite = Some(mark);
+    let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
+    let (sql, args) = upsert_stmt(&thread, sealed);
+    tx.execute(&sql, &args)?;
+    Ok(())
+}
+
+/// See [`jatayu_core::store::mail::MailStore::set_thread_invite`].
+pub(super) fn set_thread_invite(
+    store: &SqlStore,
+    thread: ThreadId,
+    invite: Option<ThreadInvite>,
+) -> Result<()> {
+    patch_thread(store, thread, |t| t.invite = invite)
 }
 
 /// See [`jatayu_core::store::mail::MailStore::set_thread_snoozed_until`].
@@ -1390,6 +1440,7 @@ fn seed_thread(
             ai_auto_draft_asked_at_count: None,
             ai_priority_asked_at_count: None,
             sorted_as: None,
+            invite: None,
             ai_sorted: None,
             follow_up: None,
             follow_up_asked: None,
@@ -1441,6 +1492,7 @@ fn seed_thread(
         ai_auto_draft_asked_at_count: None,
         ai_priority_asked_at_count: None,
         sorted_as: None,
+        invite: None,
         ai_sorted: None,
         follow_up: None,
         follow_up_asked: None,

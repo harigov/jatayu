@@ -294,7 +294,7 @@ export { dateSection, sectioner, type DateSection } from './format'
  *  row can carry its pill and its "Not needed". */
 export type ListRow =
   | { type: 'header'; key: string; label: string }
-  | { type: 'thread'; thread: Thread; followUp?: FollowUpKind }
+  | { type: 'thread'; thread: Thread; followUp?: FollowUpKind; invite?: true }
 
 /**
  * Interleaves `dateSection` headings ahead of each run of threads that
@@ -365,6 +365,8 @@ export function followUpScope(
 export interface FollowUpRows {
   reply: Thread[]
   nudge: Thread[]
+  /** Invitations waiting for an answer, newest first. */
+  invite?: Thread[]
 }
 
 /**
@@ -400,16 +402,65 @@ export function followUpRows(
 }
 
 /**
- * The threads in the order the list draws them: the follow-ups at the top,
- * then the mailbox's own without the ones already drawn above. What `j`/`k`,
- * Shift+click and Mod+A all walk, so the keys go where the eye does. `threads`
- * itself when there is nothing at the top.
+ * The invitations drawn at the top, for the tab and toggles on -- a thread
+ * filed under its own tab or every one on All, narrowed by the toggles as
+ * the list is. A thread already drawn once is never twice, and one without
+ * its `invite` mark is left out.
+ */
+export function inviteRows(
+  invites: readonly Thread[],
+  category: MailCategory | null,
+  only: ReadonlySet<MailOnly>,
+  keep: ReadonlySet<ThreadId> = new Set(),
+): Thread[] {
+  const rows: Thread[] = []
+  const seen = new Set<ThreadId>()
+  for (const thread of invites) {
+    if (!thread.invite || seen.has(thread.id)) continue
+    seen.add(thread.id)
+    if (!matchesOnly(thread, only) && !keep.has(thread.id)) continue
+    if (category !== null && thread.category !== category) continue
+    rows.push(thread)
+  }
+  return rows
+}
+
+/**
+ * The event's day and time for an invitation row, in the app's own date and
+ * time format: the date for an all-day event, the date and start time for a
+ * timed one.
+ */
+export function inviteRowWhen(
+  invite: Pick<MailInvite, 'start' | 'allDay'>,
+  now = new Date(),
+): string {
+  if (invite.allDay) return friendlyDate(invite.start.slice(0, 10), now)
+  const start = new Date(invite.start)
+  return `${friendlyDate(isoDate(start), now)} · ${timeOfDay(start)}`
+}
+
+/**
+ * The threads in the order the list draws them: the follow-ups and invites
+ * at the top, then the mailbox's own without the ones already drawn above.
+ * What `j`/`k`, Shift+click and Mod+A all walk, so the keys go where the eye
+ * does. `threads` itself when there is nothing at the top.
  */
 export function followUpsFirst(rows: FollowUpRows, threads: readonly Thread[]): readonly Thread[] {
-  const top = [...rows.reply, ...rows.nudge]
+  const invites = rows.invite ?? []
+  const inviteIds = new Set(invites.map((t) => t.id))
+  const top: Thread[] = []
+  const seen = new Set<ThreadId>()
+  for (const thread of [
+    ...rows.reply.filter((t) => !inviteIds.has(t.id)),
+    ...invites,
+    ...rows.nudge,
+  ]) {
+    if (seen.has(thread.id)) continue
+    seen.add(thread.id)
+    top.push(thread)
+  }
   if (top.length === 0) return threads
-  const drawn = new Set(top.map((t) => t.id))
-  return [...top, ...threads.filter((t) => !drawn.has(t.id))]
+  return [...top, ...threads.filter((t) => !seen.has(t.id))]
 }
 
 /** The headings over the follow-ups, keyed apart from anything `dateSection`
@@ -418,14 +469,17 @@ const FOLLOW_UP_HEADINGS: Record<FollowUpKind, { key: string; label: string }> =
   reply: { key: 'followups:reply', label: 'Needs your reply' },
   nudge: { key: 'followups:nudge', label: 'Follow up' },
 }
+const INVITES_HEADING = { key: 'followups:invites', label: 'Invites' }
 
 /**
- * The list column's rows with the follow-ups first: "Needs your reply" over
- * the replies, "Follow up" over the nudges -- each heading only over rows of
- * its own -- then `withDateSections` over the rest of `threads`, without any
- * thread already drawn above. A thread twice in one keyed list is the
- * `each_key_duplicate` error that stops `{#each}` drawing, so this is where
- * that is made impossible, whatever it is handed.
+ * The list column's rows with the follow-ups first: "Needs your reply · N"
+ * over the replies, "Invites · N" over the invitations, "Follow up" over the
+ * nudges -- each heading only over rows of its own -- then
+ * `withDateSections` over the rest of `threads`, without any thread already
+ * drawn above. A thread in both reply and invites is drawn once, under
+ * Invites. A thread twice in one keyed list is the `each_key_duplicate`
+ * error that stops `{#each}` drawing, so this is where that is made
+ * impossible, whatever it is handed.
  */
 export function withFollowUpSections(
   rows: FollowUpRows,
@@ -435,13 +489,38 @@ export function withFollowUpSections(
 ): ListRow[] {
   const out: ListRow[] = []
   const drawn = new Set<ThreadId>()
-  for (const kind of ['reply', 'nudge'] as const) {
-    const fresh = rows[kind].filter((t) => !drawn.has(t.id))
+  const invites = rows.invite ?? []
+  const inviteIds = new Set(invites.map((t) => t.id))
+  const groups: { kind: FollowUpKind | 'invite'; rows: Thread[] }[] = [
+    { kind: 'reply', rows: rows.reply.filter((t) => !inviteIds.has(t.id)) },
+    { kind: 'invite', rows: invites },
+    { kind: 'nudge', rows: rows.nudge },
+  ]
+  for (const group of groups) {
+    const fresh: Thread[] = []
+    for (const thread of group.rows) {
+      if (drawn.has(thread.id) || fresh.some((t) => t.id === thread.id)) continue
+      fresh.push(thread)
+    }
     if (fresh.length === 0) continue
-    out.push({ type: 'header', ...FOLLOW_UP_HEADINGS[kind] })
+    if (group.kind === 'invite') {
+      out.push({
+        type: 'header',
+        ...INVITES_HEADING,
+        label: `${INVITES_HEADING.label} · ${fresh.length}`,
+      })
+      for (const thread of fresh) {
+        drawn.add(thread.id)
+        out.push({ type: 'thread', thread, invite: true })
+      }
+      continue
+    }
+    const heading = FOLLOW_UP_HEADINGS[group.kind]
+    const label = group.kind === 'reply' ? `${heading.label} · ${fresh.length}` : heading.label
+    out.push({ type: 'header', key: heading.key, label })
     for (const thread of fresh) {
       drawn.add(thread.id)
-      out.push({ type: 'thread', thread, followUp: kind })
+      out.push({ type: 'thread', thread, followUp: group.kind })
     }
   }
   if (drawn.size === 0) return withDateSections(threads, dateOf, now)

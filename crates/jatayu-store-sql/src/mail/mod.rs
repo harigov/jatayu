@@ -21,7 +21,7 @@ use jatayu_core::id::{
 use jatayu_core::mail::{
     Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, Invite,
     MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget, RemoteImageSettings,
-    Thread,
+    Thread, ThreadInvite,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::{
@@ -937,6 +937,10 @@ impl MailStore for SqlStore {
         write::set_thread_snoozed_until(self, thread, until)
     }
 
+    fn set_thread_invite(&self, thread: ThreadId, invite: Option<ThreadInvite>) -> Result<()> {
+        write::set_thread_invite(self, thread, invite)
+    }
+
     fn set_thread_ai_categorize_asked(&self, thread: ThreadId, message_count: u32) -> Result<()> {
         write::set_thread_ai_categorize_asked(self, thread, message_count)
     }
@@ -1279,6 +1283,21 @@ impl MailStore for SqlStore {
     }
 
     // ---- sorting by a decision model -------------------------------------
+
+    fn backfill_done(&self, name: &str) -> Result<bool> {
+        let row =
+            self.read().query_opt("SELECT 1 FROM mail_backfills WHERE name = ?1", &vals![name])?;
+        Ok(row.is_some())
+    }
+
+    fn mark_backfill_done(&self, name: &str) -> Result<()> {
+        self.write().execute(
+            "INSERT INTO mail_backfills (name, done_us) VALUES (?1, ?2)
+             ON CONFLICT (name) DO UPDATE SET done_us = ?2",
+            &vals![name, to_us(Timestamp::now())],
+        )?;
+        Ok(())
+    }
 
     fn mail_sorting(&self) -> Result<MailSorting> {
         let sealed = self.read().sealed("SELECT data FROM mail_sorting WHERE id = 1", &[])?;

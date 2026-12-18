@@ -762,7 +762,11 @@ pub async fn follow_ups(
                         FollowUpKind::Reply => inbox && !filed_as_mass_mail(&thread),
                         FollowUpKind::Nudge => true,
                     };
-                    if shown && f.since >= window_start && seen.insert(thread.id) {
+                    if shown
+                        && thread.invite.is_none()
+                        && f.since >= window_start
+                        && seen.insert(thread.id)
+                    {
                         found.push((f, thread));
                     }
                 }
@@ -778,7 +782,9 @@ pub async fn follow_ups(
 /// arrives in the thread.
 pub async fn dismiss_follow_up(service: &Arc<Service>, thread: ThreadId) -> CommandResult<()> {
     let vault = service.require()?;
-    blocking(move || Ok(vault.dismiss_follow_up(thread)?)).await
+    blocking(move || Ok(vault.dismiss_follow_up(thread)?)).await?;
+    service.state.glance.forget_needs_you();
+    Ok(())
 }
 
 /// A thread to put a question about, as it was read.
@@ -1310,7 +1316,7 @@ pub(crate) async fn waits_on_reply(
     let newest = newest(messages)?;
     let last = &messages[newest];
     let own = own_mailboxes(account);
-    if mine(last, &own) {
+    if mine(last, &own) || thread.invite.is_some() {
         return Some(false);
     }
     let judge = usable_decision(vault, account)?;
@@ -1715,6 +1721,9 @@ fn plan(
     if thread.follow_up_asked.is_some_and(|m| m.message == last.id) {
         return Plan::Remark;
     }
+    if thread.invite.is_some() || last.invite.is_some() {
+        return Plan::Skip;
+    }
     if last.date < now - days(sorting.follow_up.window_days) {
         return Plan::Skip;
     }
@@ -1753,6 +1762,7 @@ fn plainly_unanswerable(thread: &Thread, last: &Message, own: &HashSet<String>) 
     // write; the thread's mirrors the newest message, which may be a draft.
     let filed = last.category.or(thread.category);
     filed.is_some_and(Category::is_bulk)
+        || last.invite.is_some()
         || looks_like_notification_sender(&last.from.email)
         || addressed(last, own).is_none()
 }
@@ -2030,6 +2040,7 @@ mod tests {
             ai_auto_draft_asked_at_count: None,
             ai_priority_asked_at_count: None,
             sorted_as: None,
+            invite: None,
             ai_sorted: Some(SortMark { message_count: count, at: now() }),
             follow_up: None,
             follow_up_asked: None,

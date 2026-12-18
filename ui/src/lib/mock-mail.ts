@@ -28,6 +28,7 @@ import type {
   FollowUpList,
   InboxSender,
   InboxSendersArgs,
+  InviteList,
   ListUnsubscribe,
   MailActionByOrigin,
   MailAddress,
@@ -54,6 +55,7 @@ import type {
   Thread,
   ThreadDetail,
   ThreadFilter,
+  ThreadInvite,
   ThreadId,
   ThreadPage,
   OutboxItem,
@@ -604,6 +606,23 @@ function buildSeed(): Seeded {
     const snoozedUntil = i % 13 === 0 ? iso(-24) : null // a small handful, due back tomorrow
     const starred = msgIds.some((id) => messages.get(id)!.flags.flagged)
     const hasAttachments = msgIds.some((id) => messages.get(id)!.hasAttachments)
+    const inviteMessage = msgIds
+      .map((id) => messages.get(id)!)
+      .filter((m) => m.invite)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .at(-1)
+    const threadInvite: ThreadInvite | null =
+      inviteMessage?.invite &&
+      (inviteMessage.invite.method === 'request' || inviteMessage.invite.method === 'cancel')
+        ? {
+            message: inviteMessage.id,
+            method: inviteMessage.invite.method,
+            start: inviteMessage.invite.start,
+            end: inviteMessage.invite.end,
+            allDay: inviteMessage.invite.allDay,
+            myResponse: inviteMessage.invite.myResponse ?? null,
+          }
+        : null
     const thread: Thread = {
       id: threadId,
       accountId: account,
@@ -617,6 +636,7 @@ function buildSeed(): Seeded {
       snippet: last.snippet,
       starred,
       hasAttachments,
+      invite: threadInvite,
       // Half the inbox has been through the decision model, so the label a
       // sorted row carries is there to look at.
       sortedAs:
@@ -1072,6 +1092,34 @@ export function mockFollowUps(account: AccountId | null): FollowUpList {
       .filter((t) => t.followUp?.kind === kind)
       .sort((a, b) => b.lastDate.localeCompare(a.lastDate))
   return { threads: [...order('reply'), ...order('nudge')].map((t) => ({ ...t })) }
+}
+
+/**
+ * `mail_invites`: Inbox threads whose newest invitation is an unanswered
+ * request whose event has not ended, `account`'s or every account's, newest
+ * first. An all-day event counts until the end of its day.
+ */
+export function mockMailInvites(account: AccountId | null): InviteList {
+  const now = Date.now()
+  const from = (t: Thread, role: MailboxRole) =>
+    (seed.threadMailboxes.get(t.id) ?? []).includes(mailboxId(t.accountId, role))
+  const waiting = seed.threads.filter((t) => {
+    if (account && t.accountId !== account) return false
+    if (t.snoozedUntil != null || !from(t, 'inbox')) return false
+    const invite = t.invite
+    if (!invite || invite.method !== 'request') return false
+    if (invite.myResponse != null && invite.myResponse !== 'needsAction') return false
+    const end = invite.allDay
+      ? Math.max(Date.parse(invite.end), Date.parse(invite.start) + 86_400_000)
+      : Date.parse(invite.end)
+    return now < end
+  })
+  return {
+    threads: waiting
+      .sort((a, b) => b.lastDate.localeCompare(a.lastDate))
+      .slice(0, 50)
+      .map((t) => ({ ...t })),
+  }
 }
 
 /** `dismiss_follow_up`: gone until something new arrives in the thread. */
@@ -1592,6 +1640,7 @@ export function mockDefaultSorting(): MailSorting {
     ],
     windowDays: 30,
     followUp: { on: true, windowDays: 14, nudgeAfterDays: 3 },
+    invites: { archiveAnswered: true },
   }
 }
 
@@ -1631,7 +1680,8 @@ export function mockSaveMailSorting(sorting: MailSorting): void {
       `a nudge waits at least a day, and less than the ${windowDays} days follow-ups look back`,
     )
   }
-  mockSorting = structuredClone({ ...sorting, followUp })
+  const invites = { archiveAnswered: true, ...sorting.invites }
+  mockSorting = structuredClone({ ...sorting, followUp, invites })
 }
 
 export function mockOlderSortViews(): OlderSortView[] {
@@ -1728,6 +1778,14 @@ export function mockRespondToInvite(
     attendees: message.invite.attendees.map((a) =>
       a.address.email === ME.email ? { ...a, response } : a,
     ),
+  }
+  const at = seed.threads.findIndex((t) => t.invite?.message === messageId)
+  const thread = seed.threads[at]
+  if (thread?.invite) {
+    seed.threads[at] = {
+      ...thread,
+      invite: { ...thread.invite, myResponse: response },
+    }
   }
 }
 
