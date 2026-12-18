@@ -685,8 +685,10 @@
   })
 
   $effect(() => {
-    // New readings move the cards; draw the hairlines once they have.
+    // New readings, and the picked region's card opening or closing above
+    // them, move the cards; draw the hairlines once they have moved.
     void vitals
+    void picked
     scheduleAnchors()
   })
 
@@ -794,38 +796,41 @@
             {/each}
           </svg>
         {/if}
-        <div class="views">
-          <div class="view-group" role="group" aria-label="Body view">
-            {#each VIEWS as view (view.value)}
-              <button type="button" class="view-btn" onclick={() => snap(view.value)}>
-                {view.label}
-              </button>
-            {/each}
-          </div>
-          <div class="view-group" role="group" aria-label="Zoom">
-            <button
-              type="button"
-              class="view-btn"
-              aria-label="Zoom out"
-              title="Zoom out"
-              onclick={() => zoom(1 / 1.25)}>−</button
-            >
-            <button
-              type="button"
-              class="view-btn"
-              aria-label="Zoom in"
-              title="Zoom in"
-              onclick={() => zoom(1.25)}>+</button
-            >
-          </div>
-        </div>
       {:else}
         <p class="fallback">The 3D view is not available here. Every region is listed below.</p>
       {/if}
     </div>
 
+    {#if !failed}
+      <div class="views">
+        <div class="view-group" role="group" aria-label="Body view">
+          {#each VIEWS as view (view.value)}
+            <button type="button" class="view-btn" onclick={() => snap(view.value)}>
+              {view.label}
+            </button>
+          {/each}
+        </div>
+        <div class="view-group" role="group" aria-label="Zoom">
+          <button
+            type="button"
+            class="view-btn"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onclick={() => zoom(1 / 1.25)}>−</button
+          >
+          <button
+            type="button"
+            class="view-btn"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onclick={() => zoom(1.25)}>+</button
+          >
+        </div>
+      </div>
+    {/if}
+
     <div class="hud">
-      <div class="column">
+      <div class="column" onscroll={scheduleAnchors}>
         {#if lens === 'muscles'}
           <section class="panel" aria-labelledby="body-week">
             <h3 class="panel-title" id="body-week">This week</h3>
@@ -1004,7 +1009,7 @@
         {/if}
       </div>
 
-      <div class="column">
+      <div class="column" onscroll={scheduleAnchors}>
         <div class="details-slot" aria-live="polite">
           {#if picked}
             <section class="panel details" aria-labelledby="body-picked">
@@ -1339,13 +1344,13 @@
     stroke: #0d1726;
     stroke-width: 2;
   }
+  /* Under the canvas, never over the figure: a tap on the feet is a tap on
+     the feet. */
   .views {
-    position: absolute;
-    left: 50%;
-    bottom: 12px;
-    transform: translateX(-50%);
     display: flex;
+    justify-content: center;
     gap: 6px;
+    padding: 2px 12px 12px;
     white-space: nowrap;
   }
   .view-group {
@@ -1368,22 +1373,34 @@
     color: var(--fg);
   }
 
-  /* Narrow: the panels under the body, two abreast when there is room. */
+  /* Narrow: the panels under the body, a picked region's card first so a
+     tap on the body answers right under it; two columns when there is
+     room. */
   .hud {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 10px;
     padding: 0 12px 12px;
   }
   .column {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
+    display: contents;
+  }
+  .details-slot {
+    order: -1;
   }
   @container body-card (min-width: 520px) {
     .hud {
+      display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+    .details-slot {
+      order: 0;
     }
   }
   /* Wide: the body fills the console and the panels float either side of
@@ -1394,8 +1411,24 @@
     }
     .stage {
       position: absolute;
-      inset: 0;
+      inset: 0 0 46px;
       height: auto;
+    }
+    .views {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
+      padding: 0;
+    }
+    /* Between the panels, where the body would be. */
+    .fallback {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: calc(100% - 560px);
+      transform: translate(-50%, -50%);
+      text-align: center;
     }
     .hud {
       position: absolute;
