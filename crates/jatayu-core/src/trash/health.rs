@@ -69,6 +69,12 @@ pub struct TrashedWorkout {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TrashedHealthEntry {
+    pub entry: crate::health::HealthEntry,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TrashedMoneyCategory {
     pub category: crate::money::MoneyCategory,
     /// The transactions that lost this category, with how each had been

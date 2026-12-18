@@ -10,8 +10,8 @@
 use super::TrashPayload;
 use crate::error::Result;
 use crate::trash::health::{
-    TrashedAllergy, TrashedCondition, TrashedDose, TrashedFood, TrashedLab, TrashedMeal,
-    TrashedMedication, TrashedMoneyCategory, TrashedMoneyRule, TrashedWorkout,
+    TrashedAllergy, TrashedCondition, TrashedDose, TrashedFood, TrashedHealthEntry, TrashedLab,
+    TrashedMeal, TrashedMedication, TrashedMoneyCategory, TrashedMoneyRule, TrashedWorkout,
 };
 use crate::vault::Vault;
 
@@ -67,6 +67,12 @@ impl TrashPayload for TrashedFood {
 impl TrashPayload for TrashedWorkout {
     fn restore(self, vault: &Vault) -> Result<()> {
         vault.restore_workout(self)
+    }
+}
+
+impl TrashPayload for TrashedHealthEntry {
+    fn restore(self, vault: &Vault) -> Result<()> {
+        vault.restore_health_entry(self)
     }
 }
 

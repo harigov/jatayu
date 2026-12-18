@@ -2,3 +2,5 @@
 dist
 node_modules
 package-lock.json
+# The 3D body, written by scripts/body/build.py.
+public/body

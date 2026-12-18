@@ -49,7 +49,9 @@ export type SymbolName =
   | 'send'
   | 'health-today'
   | 'health-activity'
+  | 'health-training'
   | 'health-sleep'
+  | 'health-mind'
   | 'health-vitals'
   | 'health-nutrition'
   | 'health-medications'
@@ -366,10 +368,27 @@ export const SYMBOLS: Partial<Record<SymbolName, SymbolArt>> = {
       '<path fill-rule="evenodd" d="M12 5.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4Zm0 2.7a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Z"/>',
     mark: '<circle cx="12" cy="12" r="1.7"/>',
   },
+  // A dumbbell: two plates over a bar, for Training.
+  'health-training': {
+    back:
+      '<rect x="2.5" y="8.2" width="4.2" height="7.6" rx="1.4"/>' +
+      '<rect x="17.3" y="8.2" width="4.2" height="7.6" rx="1.4"/>',
+    front:
+      '<rect x="6.2" y="6.2" width="4.4" height="11.6" rx="1.5"/>' +
+      '<rect x="13.4" y="6.2" width="4.4" height="11.6" rx="1.5"/>' +
+      '<rect x="4.5" y="10.7" width="15" height="2.6" rx="1.3"/>',
+  },
   // The moon, and a star beside it.
   'health-sleep': {
     back: '<circle cx="17.6" cy="6.4" r="1.7"/>',
     front: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  },
+  // A head in profile with a small spark, for Mind.
+  'health-mind': {
+    back: '<circle cx="14.2" cy="6.4" r="2"/>',
+    front:
+      '<path d="M12 3.6c-4.4 0-7.8 3.1-7.8 7.2 0 2.6 1.4 4.6 3.4 5.8v2.6c0 1 .8 1.8 1.8 1.8h3.2c1 0 1.8-.8 1.8-1.8V17c3.2-.8 5.4-3.4 5.4-6.4 0-3.9-3.4-7-7.8-7Z"/>',
+    cut: '<path class="s" d="M12 7.2c-1.2 0-2.2.9-2.2 2.1 0 1 .7 1.7 1.5 2v1.5M12 7.2c1.2 0 2.2.9 2.2 2.1 0 1-.7 1.7-1.5 2v1.5"/>',
   },
   // A heart with its pulse.
   'health-vitals': {

@@ -277,6 +277,16 @@ impl Kit {
                 "carb",
                 "meal",
                 "ate",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "snack",
+                "vitamin",
+                "vitamins",
+                "mineral",
+                "minerals",
+                "multivitamin",
+                "protein shake",
                 "nutrition",
                 "diet",
                 "doctor",
@@ -292,6 +302,48 @@ impl Kit {
                 "health",
                 "weigh",
                 "weight",
+                "gym",
+                "sets",
+                "reps",
+                "rep",
+                "lift",
+                "lifted",
+                "lifting",
+                "bench",
+                "squat",
+                "deadlift",
+                "curls",
+                "push-ups",
+                "pull-ups",
+                "plank",
+                "training",
+                "muscle",
+                "muscles",
+                "sore",
+                "recovery",
+                "readiness",
+                "recovered",
+                "mood",
+                "feel",
+                "feeling",
+                "felt",
+                "anxious",
+                "anxiety",
+                "stressed",
+                "stress",
+                "depressed",
+                "sad",
+                "happy",
+                "meditate",
+                "meditated",
+                "meditation",
+                "mindful",
+                "breathing exercise",
+                "pain",
+                "hurts",
+                "ache",
+                "injury",
+                "injured",
             ],
             Kit::Money => &[
                 "spent",
@@ -567,7 +619,8 @@ impl Kit {
             | Shown::HealthDocument(_)
             | Shown::LabResult(_)
             | Shown::Workout(_)
-            | Shown::Meal(_) => Some(Kit::Health),
+            | Shown::Meal(_)
+            | Shown::HealthEntry(_) => Some(Kit::Health),
             Shown::Shelf(_) | Shown::Item(_) => Some(Kit::Library),
             Shown::Tracker(_) => Some(Kit::Trackers),
             Shown::Area(_) | Shown::Goal(_) => Some(Kit::Goals),
@@ -1127,6 +1180,7 @@ mod tests {
         assert_eq!(kits("How did I sleep this week?"), vec![Kit::Health]);
         assert_eq!(kits("what's my A1C trend"), vec![Kit::Health]);
         assert_eq!(kits("I ate two eggs for breakfast"), vec![Kit::Health]);
+        assert_eq!(kits("lunch"), vec![Kit::Health]);
         assert_eq!(kits("How much did I spend on food last month?"), vec![Kit::Money]);
         // A podcast's words are searched like any recording's, which is Files'.
         assert_eq!(kits("What was in that podcast episode?"), vec![Kit::Feed, Kit::Files]);

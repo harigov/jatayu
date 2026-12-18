@@ -75,25 +75,30 @@ use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
 use crate::health::connectors;
-use crate::health::{brief, extract, food, import, photo};
+use crate::health::{brief, extract, food, import, label, photo};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::error::Error;
 use jatayu_core::health::connect::hae;
 use jatayu_core::health::connect::phone::{self, PhoneHealthBatch};
 use jatayu_core::health::metric::{self, MetricEntry};
+use jatayu_core::health::micros::{self, MicroInfo};
+use jatayu_core::health::reference::{self, FoodMatch};
+use jatayu_core::health::training::{self, ExerciseInfo};
 use jatayu_core::health::{
     ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
-    ConnectorWay, DayTimeline, DocKind, Dose, DueDose, Food, FoodHit, GlucoseReport, HealthBatch,
-    HealthConnect, HealthDay, HealthDocument, HealthIngestReport, HealthKeys, HealthKeysInfo,
-    HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES,
-    MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric, NutritionDay,
-    PushHeaders, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight, SourceStatus,
-    TemplateChoice, TemplateInfo, TemplateKey, VisitBrief, Workout, WorkoutDetail,
+    ConnectorWay, DayTimeline, DocKind, Dose, DueDose, ExerciseSession, Food, FoodHit,
+    GlucoseReport, HealthBatch, HealthConnect, HealthDashboard, HealthDay, HealthDocument,
+    HealthEntry, HealthIngestReport, HealthKeys, HealthKeysInfo, HealthSettings, HealthSource,
+    ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading,
+    Meal, MealItem, MealResponse, Medication, Metric, MindSummary, NutritionDay, OwnExercise,
+    PushHeaders, Readiness, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight,
+    SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, TrainingRoutine,
+    TrainingSummary, VisitBrief, Workout, WorkoutDetail, WorkoutZones,
 };
 use jatayu_core::id::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
-    MealId, MedicationId, WorkoutId,
+    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
@@ -172,6 +177,52 @@ pub struct Ref<T> {
 #[serde(rename_all = "camelCase")]
 pub struct SaveSettings {
     pub settings: HealthSettings,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseLibraryQuery {
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub muscle: Option<training::Muscle>,
+    #[serde(default)]
+    pub common_only: bool,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingRange {
+    pub from: Date,
+    pub to: Date,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseHistoryQuery {
+    pub exercise: String,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadinessQuery {
+    pub date: Date,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveOwnExercise {
+    pub exercise: OwnExercise,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveTrainingRoutine {
+    pub routine: TrainingRoutine,
 }
 
 #[derive(Deserialize)]
@@ -287,6 +338,16 @@ pub struct Day {
     pub date: Date,
     /// An IANA zone; empty is the system's.
     pub tz: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DashboardQuery {
+    pub date: Date,
+    pub days: u32,
+    /// An IANA zone; empty is the system's.
+    #[serde(default)]
+    pub tz: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -479,6 +540,14 @@ pub struct Query {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FoodReferenceQuery {
+    pub query: String,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Barcode {
     pub code: String,
 }
@@ -493,6 +562,38 @@ pub struct SaveFood {
 #[serde(rename_all = "camelCase")]
 pub struct SaveMeal {
     pub meal: Meal,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveHealthEntry {
+    pub entry: HealthEntry,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntriesQuery {
+    #[serde(default)]
+    pub from: Option<Timestamp>,
+    #[serde(default)]
+    pub to: Option<Timestamp>,
+    #[serde(default)]
+    pub kinds: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MindRange {
+    pub from: Date,
+    pub to: Date,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meditation {
+    pub minutes: f64,
+    #[serde(default)]
+    pub at: Option<Timestamp>,
 }
 
 #[derive(Deserialize)]
@@ -531,12 +632,140 @@ async fn health_settings(
     svc.on_vault(|vault| vault.health_settings()).await
 }
 
+/// Every vitamin, mineral and other nutrient the app knows, with its daily
+/// figure under each yardstick and its upper limit.
+async fn nutrient_catalog(
+    _svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<Vec<MicroInfo>> {
+    Ok(micros::catalog())
+}
+
+/// Search the built-in FNDDS reference table by name.
+async fn search_food_references(
+    _svc: Arc<Service>,
+    _ctx: Ctx,
+    args: FoodReferenceQuery,
+) -> CommandResult<Vec<FoodMatch>> {
+    let query = query_text(&args.query)?;
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let limit = args.limit.unwrap_or(8).clamp(1, 20) as usize;
+    Ok(reference::search(&query, limit))
+}
+
 async fn save_health_settings(
     svc: Arc<Service>,
     _ctx: Ctx,
     args: SaveSettings,
 ) -> CommandResult<()> {
     svc.on_vault(move |vault| vault.save_health_settings(&args.settings)).await
+}
+
+// ---- exercise library and training -----------------------------------------
+
+async fn exercise_library(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ExerciseLibraryQuery,
+) -> CommandResult<Vec<ExerciseInfo>> {
+    let query = query_text(args.query.as_deref().unwrap_or(""))?;
+    let limit = usize::try_from(args.limit.unwrap_or(50).clamp(1, 200)).unwrap_or(50);
+    svc.on_vault(move |vault| {
+        let settings = vault.health_settings()?;
+        Ok(training::search_with_own(
+            &query,
+            args.muscle,
+            args.common_only,
+            limit,
+            &settings.exercises,
+        ))
+    })
+    .await
+}
+
+async fn training_summary(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: TrainingRange,
+) -> CommandResult<TrainingSummary> {
+    dates(args.from, args.to)?;
+    svc.on_vault(move |vault| vault.training_summary(args.from, args.to)).await
+}
+
+async fn exercise_history(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ExerciseHistoryQuery,
+) -> CommandResult<Vec<ExerciseSession>> {
+    let query = query_text(&args.exercise)?;
+    if query.is_empty() {
+        return Err(CommandError::new(codes::INVALID, "name an exercise"));
+    }
+    let limit = usize::try_from(args.limit.unwrap_or(10).clamp(1, 50)).unwrap_or(10);
+    svc.on_vault(move |vault| {
+        let settings = vault.health_settings()?;
+        let key = if training::exercise(&query).is_some() {
+            query.clone()
+        } else if let Some(own) =
+            settings.exercises.iter().find(|e| e.id == query || e.name.eq_ignore_ascii_case(&query))
+        {
+            own.id.clone()
+        } else if let Some(best) = training::best_exercise(&query) {
+            best.id
+        } else {
+            query.clone()
+        };
+        let workouts = vault.all_workouts()?;
+        Ok(training::exercise_history(&workouts, &key, limit))
+    })
+    .await
+}
+
+async fn health_readiness(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ReadinessQuery,
+) -> CommandResult<Readiness> {
+    svc.on_vault(move |vault| vault.health_readiness(args.date, "")).await
+}
+
+async fn workout_zones(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<WorkoutId>,
+) -> CommandResult<WorkoutZones> {
+    svc.on_vault(move |vault| vault.workout_zones(args.id)).await
+}
+
+async fn save_own_exercise(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveOwnExercise,
+) -> CommandResult<OwnExercise> {
+    svc.on_vault(move |vault| vault.save_own_exercise(&args.exercise)).await
+}
+
+async fn delete_own_exercise(svc: Arc<Service>, _ctx: Ctx, args: Ref<String>) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_own_exercise(&args.id)).await
+}
+
+async fn save_training_routine(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveTrainingRoutine,
+) -> CommandResult<TrainingRoutine> {
+    svc.on_vault(move |vault| vault.save_training_routine(&args.routine)).await
+}
+
+async fn delete_training_routine(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<String>,
+) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_training_routine(&args.id)).await
 }
 
 // ---- sources ---------------------------------------------------------------
@@ -1108,6 +1337,19 @@ async fn health_today(svc: Arc<Service>, _ctx: Ctx, args: Day) -> CommandResult<
     svc.on_vault(move |vault| vault.health_today(args.date, &args.tz).map(scrub_day)).await
 }
 
+async fn health_dashboard(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: DashboardQuery,
+) -> CommandResult<HealthDashboard> {
+    let tz = args.tz.unwrap_or_default();
+    time_zone(&tz)?;
+    if !matches!(args.days, 7 | 30 | 90) {
+        return Err(CommandError::new(codes::INVALID, "days is 7, 30 or 90"));
+    }
+    svc.on_vault(move |vault| vault.health_dashboard(args.date, args.days, &tz)).await
+}
+
 async fn health_series(svc: Arc<Service>, _ctx: Ctx, args: Series) -> CommandResult<SeriesResult> {
     let query = args.query;
     time_zone(&query.tz)?;
@@ -1510,6 +1752,63 @@ async fn accept_document_labs(
     Ok(saved)
 }
 
+// ---- mind ------------------------------------------------------------------
+
+async fn list_health_entries(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: EntriesQuery,
+) -> CommandResult<Vec<HealthEntry>> {
+    let to = args.to.unwrap_or_else(Timestamp::now);
+    let from = args.from.unwrap_or_else(|| {
+        to.checked_sub(SignedDuration::from_hours(24 * (MAX_RANGE_DAYS - 1))).unwrap_or(to)
+    });
+    instants(from, to, MAX_RANGE_DAYS)?;
+    let mut kinds = Vec::new();
+    for word in args.kinds.unwrap_or_default() {
+        match word.trim() {
+            "mood" | "checkin" | "pain" | "injury" => kinds.push(word.trim().to_string()),
+            other => {
+                return Err(CommandError::new(
+                    codes::INVALID,
+                    format!("{other:?} is not a kind of health entry"),
+                ));
+            }
+        }
+    }
+    let mut rows = svc.on_vault(move |vault| vault.list_health_entries(from, to)).await?;
+    if !kinds.is_empty() {
+        rows.retain(|entry| kinds.iter().any(|k| k == entry.kind_key()));
+    }
+    Ok(rows)
+}
+
+async fn save_health_entry(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveHealthEntry,
+) -> CommandResult<HealthEntry> {
+    svc.on_vault(move |vault| vault.save_health_entry(&args.entry)).await
+}
+
+async fn delete_health_entry(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<HealthEntryId>,
+) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_health_entry(args.id)).await
+}
+
+async fn mind_summary(svc: Arc<Service>, _ctx: Ctx, args: MindRange) -> CommandResult<MindSummary> {
+    dates(args.from, args.to)?;
+    svc.on_vault(move |vault| vault.mind_summary(args.from, args.to)).await
+}
+
+async fn log_meditation(svc: Arc<Service>, _ctx: Ctx, args: Meditation) -> CommandResult<()> {
+    let at = args.at.unwrap_or_else(Timestamp::now);
+    svc.on_vault(move |vault| vault.log_meditation(at, args.minutes)).await
+}
+
 // ---- foods and meals -------------------------------------------------------
 
 async fn list_foods(svc: Arc<Service>, _ctx: Ctx, args: Query) -> CommandResult<Vec<Food>> {
@@ -1577,6 +1876,17 @@ async fn estimate_meal_photo(
 ) -> CommandResult<Vec<MealItem>> {
     let vault = svc.require_unlocked()?;
     photo::estimate(&svc, vault, args.photo).await
+}
+
+/// The supplement's name, brand, serving and what one serving holds, read
+/// from a photograph of its label. Lines that cannot be placed are kept apart.
+async fn read_supplement_label(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Photo,
+) -> CommandResult<SupplementLabel> {
+    let vault = svc.require_unlocked()?;
+    label::read(&svc, vault, args.photo).await
 }
 
 async fn meal_response(
@@ -1697,11 +2007,91 @@ pub static COMMANDS: &[crate::command::Command] = &[
         run: health_settings,
     },
     command! {
+        name: "nutrient_catalog", scope: Health, effect: Read,
+        args: Nothing, returns: "MicroInfo[]", signature: &[],
+        run: nutrient_catalog,
+    },
+    command! {
+        name: "search_food_references", scope: Health, effect: Read,
+        args: FoodReferenceQuery, returns: "FoodMatch[]",
+        signature: &[("query", "string", true), ("limit", "number | null", false)],
+        run: search_food_references,
+    },
+    command! {
         name: "save_health_settings", scope: Health, effect: Write,
         change: Settings / Updated,
         args: SaveSettings, returns: "void",
         signature: &[("settings", "HealthSettings", true)],
         run: save_health_settings,
+    },
+    command! {
+        name: "exercise_library", scope: Health, effect: Read,
+        args: ExerciseLibraryQuery, returns: "ExerciseInfo[]",
+        signature: &[
+            ("query", "string | null", false),
+            ("muscle", "Muscle | null", false),
+            ("commonOnly", "boolean", false),
+            ("limit", "number | null", false),
+        ],
+        run: exercise_library,
+    },
+    command! {
+        name: "training_summary", scope: Health, effect: Read,
+        args: TrainingRange, returns: "TrainingSummary",
+        signature: &[("from", "string", true), ("to", "string", true)],
+        run: training_summary,
+    },
+    command! {
+        name: "exercise_history", scope: Health, effect: Read,
+        args: ExerciseHistoryQuery, returns: "ExerciseSession[]",
+        signature: &[("exercise", "string", true), ("limit", "number | null", false)],
+        run: exercise_history,
+    },
+    command! {
+        name: "health_readiness", scope: Health, effect: Read,
+        args: ReadinessQuery, returns: "Readiness",
+        signature: &[("date", "string", true)],
+        run: health_readiness,
+    },
+    command! {
+        name: "workout_zones", scope: Health, effect: Read,
+        args: Ref<WorkoutId>, returns: "WorkoutZones",
+        signature: &[("id", "WorkoutId", true)],
+        run: workout_zones,
+    },
+    command! {
+        name: "save_own_exercise", scope: Health, effect: Write,
+        change: Settings / Updated,
+        id: |a: &SaveOwnExercise| (!a.exercise.id.is_empty()).then(|| a.exercise.id.clone()),
+        args: SaveOwnExercise, returns: "OwnExercise",
+        signature: &[("exercise", "OwnExercise", true)],
+        run: save_own_exercise,
+    },
+    command! {
+        name: "delete_own_exercise", scope: Health, effect: Destructive,
+        change: Settings / Updated,
+        id: |a: &Ref<String>| Some(a.id.clone()),
+        args: Ref<String>, returns: "void",
+        signature: &[("id", "string", true)],
+        run: delete_own_exercise,
+    },
+    command! {
+        name: "save_training_routine", scope: Health, effect: Write,
+        change: Settings / Updated,
+        id: |a: &SaveTrainingRoutine| {
+            (!a.routine.id.is_empty()).then(|| a.routine.id.clone())
+        },
+        args: SaveTrainingRoutine, returns: "TrainingRoutine",
+        signature: &[("routine", "TrainingRoutine", true)],
+        run: save_training_routine,
+    },
+    command! {
+        name: "delete_training_routine", scope: Health, effect: Destructive,
+        change: Settings / Updated,
+        id: |a: &Ref<String>| Some(a.id.clone()),
+        args: Ref<String>, returns: "void",
+        signature: &[("id", "string", true)],
+        run: delete_training_routine,
     },
     // ---- sources ----
     command! {
@@ -1880,6 +2270,16 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Day, returns: "HealthDay",
         signature: &[("date", "string", true), ("tz", "string", true)],
         run: health_today,
+    },
+    command! {
+        name: "health_dashboard", scope: Health, effect: Read,
+        args: DashboardQuery, returns: "HealthDashboard",
+        signature: &[
+            ("date", "string", true),
+            ("days", "number", true),
+            ("tz", "string", false),
+        ],
+        run: health_dashboard,
     },
     command! {
         name: "health_series", scope: Health, effect: Read,
@@ -2231,6 +2631,46 @@ pub static COMMANDS: &[crate::command::Command] = &[
         signature: &[("id", "HealthDocumentId", true), ("labs", "LabResult[]", true)],
         run: accept_document_labs,
     },
+    // ---- mind ----
+    command! {
+        name: "list_health_entries", scope: Health, effect: Read,
+        args: EntriesQuery, returns: "HealthEntry[]",
+        signature: &[
+            ("from", "string | null", false),
+            ("to", "string | null", false),
+            ("kinds", "string[] | null", false),
+        ],
+        run: list_health_entries,
+    },
+    command! {
+        name: "save_health_entry", scope: Health, effect: Write,
+        change: HealthEntry / Updated,
+        id: |a: &SaveHealthEntry| Some(a.entry.id.to_string()),
+        args: SaveHealthEntry, returns: "HealthEntry",
+        signature: &[("entry", "HealthEntry", true)],
+        run: save_health_entry,
+    },
+    command! {
+        name: "delete_health_entry", scope: Health, effect: Destructive,
+        change: HealthEntry / Deleted,
+        id: |a: &Ref<HealthEntryId>| Some(a.id.to_string()),
+        args: Ref<HealthEntryId>, returns: "void",
+        signature: &[("id", "HealthEntryId", true)],
+        run: delete_health_entry,
+    },
+    command! {
+        name: "mind_summary", scope: Health, effect: Read,
+        args: MindRange, returns: "MindSummary",
+        signature: &[("from", "string", true), ("to", "string", true)],
+        run: mind_summary,
+    },
+    command! {
+        name: "log_meditation", scope: Health, effect: Write,
+        change: HealthSample / Updated,
+        args: Meditation, returns: "void",
+        signature: &[("minutes", "number", true), ("at", "string | null", false)],
+        run: log_meditation,
+    },
     // ---- foods and meals ----
     command! {
         name: "list_foods", scope: Health, effect: Read,
@@ -2293,6 +2733,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Photo, returns: "MealItem[]",
         signature: &[("photo", "FileId", true)],
         run: estimate_meal_photo,
+    },
+    command! {
+        name: "read_supplement_label", scope: Health, effect: Read,
+        args: Photo, returns: "SupplementLabel",
+        signature: &[("photo", "FileId", true)],
+        run: read_supplement_label,
     },
     command! {
         name: "meal_response", scope: Health, effect: Read,

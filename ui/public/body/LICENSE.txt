@@ -1,0 +1,1 @@
+Body mesh and shape targets from MakeHuman (makehumancommunity.org), CC0 1.0. Derived by scripts/body/build.py.

@@ -298,7 +298,7 @@ export const RELOAD = {
     void upnext.workChanged()
     return files.changed()
   },
-  // A medication, a condition, a lab result, a meal or a workout changed on
+  // A medication, a condition, a lab result, a meal, a mind entry or a workout changed on
   // another machine, or a source was edited. Read again only while Health is
   // the app on screen, and only once it has been opened since the vault was:
   // otherwise it is marked stale and reads in full when it is next opened,
@@ -546,6 +546,7 @@ export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
   allergy: 'health',
   food: 'health',
   meal: 'health',
+  healthEntry: 'health',
   healthSample: 'healthSamples',
   trash: 'trash',
   // A standing request made or ended, a choice changed, being away. The

@@ -83,16 +83,17 @@ use jatayu_core::files::{
 use jatayu_core::health::{
     Activity, Allergy, AllergyKind, AutomationSeen, CarePlan, CareTarget, Code, Condition,
     ConditionStatus, Connector, DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin,
-    DoseStatus, ExtractionState, FhirEntry, Food, FoodSource, HealthDocument, HealthKeys,
-    HealthSource, LabFlag, LabOrigin, LabResult, LabSchedule, ManualReading, Meal, MealItem,
-    MealSlot, Measure, MedKind, MedRule, MedSchedule, MedStatus, Medication, Metric, Nutrients,
-    RoutePoint, Serving, Severity, SourceStatus, Stat, Supply, TemplateKey, Workout,
+    DoseStatus, EntryKind, ExtractionState, FhirEntry, Food, FoodSource, HealthDocument,
+    HealthEntry, HealthKeys, HealthSource, LabFlag, LabOrigin, LabResult, LabSchedule,
+    ManualReading, Meal, MealItem, MealSlot, Measure, MedKind, MedRule, MedSchedule, MedStatus,
+    Medication, Metric, Nutrients, RoutePoint, Serving, Severity, SourceStatus, Stat, Supply,
+    TemplateKey, Workout,
 };
 use jatayu_core::id::{
     AlbumId, AllergyId, BankAccountId, BankLinkId, ChatLinkId, ConditionId, ConnectionId,
-    ConsumptionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId, LabResultId, MealId,
-    MedicationId, MoneyCategoryId, MoneyRuleId, NoticeId, QueueEntryId, ScreenAppId,
-    ScreenCategoryId, ScreenSpanId, SkillId, TrashId, TxnId, WorkoutId, WritingId,
+    ConsumptionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId, HealthSourceId,
+    LabResultId, MealId, MedicationId, MoneyCategoryId, MoneyRuleId, NoticeId, QueueEntryId,
+    ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, TrashId, TxnId, WorkoutId, WritingId,
 };
 use jatayu_core::job::JobUpdate;
 use jatayu_core::karma::{
@@ -2142,6 +2143,7 @@ impl More<'_> {
             external_id: format!("fixture-external-{tag}"),
             route: Some(route),
             note: "A fixture run.".into(),
+            exercises: Vec::new(),
             key: format!("fixture-workout-key-{tag}"),
             hidden: false,
             created_at: self.clock.next(),
@@ -2211,6 +2213,7 @@ impl More<'_> {
                 MedRule::WithFood { minutes: 15 },
             ],
             tags: vec!["thyroid".into()],
+            contents: None,
             status: MedStatus::Active,
             started: Some(date),
             stopped: None,
@@ -2377,9 +2380,26 @@ impl More<'_> {
                 nutrients,
                 estimated: true,
                 doubt: "might be a pear".into(),
+                reference: None,
             }],
             photo: Some(sealed),
             note: "quick".into(),
+            created_at: self.clock.next(),
+            updated_at: self.clock.next(),
+        };
+
+        let entry_id: HealthEntryId = self.ids.next();
+        let entry = HealthEntry {
+            id: entry_id,
+            at: self.clock.next(),
+            offset_min: 0,
+            kind: EntryKind::Mood {
+                valence: 2,
+                feelings: vec!["calm".into()],
+                about: vec!["health".into()],
+                momentary: false,
+            },
+            note: "Fixture mood".into(),
             created_at: self.clock.next(),
             updated_at: self.clock.next(),
         };
@@ -2394,7 +2414,8 @@ impl More<'_> {
                 health.put_document(&document)?;
                 health.put_labs(std::slice::from_ref(&lab))?;
                 health.put_food(&food)?;
-                health.put_meal(&meal)
+                health.put_meal(&meal)?;
+                health.put_health_entry(&entry)
             })
             .unwrap();
         vault

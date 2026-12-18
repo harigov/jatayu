@@ -28,8 +28,17 @@ import type {
   Condition,
   Connector,
   ConnectorInfo,
+  DailyValues,
   DocKind,
+  ExerciseInfo,
+  BodyRegion,
+  ExerciseMeasure,
   Food,
+  HealthEntry,
+  Instrument,
+  Side,
+  FoodMatch,
+  HealthProfile,
   HealthUnits,
   LabResult,
   Meal,
@@ -38,10 +47,17 @@ import type {
   MedRule,
   MedSchedule,
   Medication,
+  MicroInfo,
   Metric,
   MetricEntry,
+  Muscle,
   Nutrients,
+  OwnExercise,
+  SetKind,
   SleepStage,
+  TrainingRoutine,
+  Workout,
+  WorkSet,
 } from './types'
 
 /** The colour the window tints itself while Health is open. */
@@ -642,6 +658,164 @@ export function isGlucoseCondition(condition: Condition): boolean {
 
 export const NO_NUTRIENTS: Nutrients = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, extra: {} }
 
+/** The six Fitzpatrick skin tones, for the swatches in Settings and the body
+ *  drawn on the dashboard. Data, not theme colours: a person's skin does not
+ *  change with the interface's light or dark theme. */
+export const SKIN_TONES: readonly { tone: number; label: string; color: string }[] = [
+  { tone: 1, label: 'I', color: '#ffdbb4' },
+  { tone: 2, label: 'II', color: '#edb98a' },
+  { tone: 3, label: 'III', color: '#d08b5b' },
+  { tone: 4, label: 'IV', color: '#ae5d29' },
+  { tone: 5, label: 'V', color: '#694d3a' },
+  { tone: 6, label: 'VI', color: '#2c1b18' },
+]
+
+/** Whole years old on `today`, as the vault works it out: zero for a date in
+ *  the future, and a birthday later in the year not yet counted. */
+export function ageYears(birthDate: string, today: string): number | null {
+  const born = birthDate.split('-').map(Number)
+  const now = today.split('-').map(Number)
+  if (born.length !== 3 || now.length !== 3 || born.some((n) => !Number.isFinite(n))) {
+    return null
+  }
+  const [by, bm, bd] = born as [number, number, number]
+  const [ty, tm, td] = now as [number, number, number]
+  let age = ty - by
+  if (tm < bm || (tm === bm && td < bd)) age -= 1
+  return Math.max(0, age)
+}
+
+/** Which yardstick of daily figures applies: the person's own choice, or the
+ *  one their sex and age imply. No sex is the food label's Daily Values, as
+ *  `HealthSettings::daily_values` does on the Rust side. */
+export function dailyValuesFor(
+  profile: HealthProfile | null | undefined,
+  today: string,
+): DailyValues {
+  const sex = profile?.sex ?? null
+  if (!sex) return 'label'
+  const age = profile?.birthDate ? ageYears(profile.birthDate, today) : null
+  const plus = age !== null && age >= 51
+  if (sex === 'female') return plus ? 'woman51Plus' : 'womanUnder51'
+  return plus ? 'man51Plus' : 'manUnder51'
+}
+
+/** The day's figure for `micro` under `values`, or `null` when it has none
+ *  (every `Info` nutrient, and anything the catalogue leaves out). */
+export function microDaily(micro: MicroInfo, values: DailyValues): number | null {
+  return micro.daily[values] ?? null
+}
+
+/** Whether `values` is the over-51 yardstick, for choosing an upper limit. */
+function overFifty(values: DailyValues): boolean {
+  return values === 'man51Plus' || values === 'woman51Plus'
+}
+
+/** The upper limit for `micro` under `values`, or `null` where it has none.
+ *  The label's Daily Values use the under-51 limit, as the core does. */
+export function microUpper(micro: MicroInfo, values: DailyValues): number | null {
+  const upper = micro.upper
+  if (!upper) return null
+  return overFifty(values) ? upper.from51 : upper.under51
+}
+
+/** Whether a supplement's contents hold anything worth counting. */
+export function hasContents(contents: Nutrients | null | undefined): boolean {
+  if (!contents) return false
+  if (contents.kcal > 0 || contents.proteinG > 0 || contents.carbsG > 0 || contents.fatG > 0) {
+    return true
+  }
+  for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+    if ((contents[key] ?? 0) > 0) return true
+  }
+  return Object.values(contents.extra ?? {}).some((v) => v > 0)
+}
+
+/** A label's serving, "2 softgels" or "1 tablet": its count and its unit as
+ *  printed, or `null` when it does not start with a number. */
+export function parseServing(serving: string): { count: number; unit: string } | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(.*?)\s*$/.exec(serving)
+  if (!m) return null
+  const count = Number((m[1] ?? '').replace(',', '.'))
+  if (!Number.isFinite(count) || count <= 0) return null
+  return { count, unit: m[2] ?? '' }
+}
+
+/** Whether two dose units name the same thing, one or many: "softgel" and
+ *  "Softgels", "gummy" and "gummies". */
+export function sameDoseUnit(a: string, b: string): boolean {
+  const one = (u: string) =>
+    u
+      .trim()
+      .toLowerCase()
+      .replace(/ies$/, 'y')
+      .replace(/([^s])s$/, '$1')
+  return one(a) === one(b)
+}
+
+/** `contents` times `factor`, kept to the millionth: what a label gives for a
+ *  serving of two, for a dose of one. */
+export function scaleContents(contents: Nutrients, factor: number): Nutrients {
+  const f = (n: number) => Math.round(n * factor * 1_000_000) / 1_000_000
+  const out: Nutrients = {
+    kcal: f(contents.kcal),
+    proteinG: f(contents.proteinG),
+    carbsG: f(contents.carbsG),
+    fatG: f(contents.fatG),
+    extra: {},
+  }
+  for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+    const value = contents[key]
+    if (value !== null && value !== undefined) out[key] = f(value)
+  }
+  for (const [key, value] of Object.entries(contents.extra ?? {})) out.extra[key] = f(value)
+  return out
+}
+
+/** An item given the USDA table's food for its weight: the table's nutrients
+ *  replace the item's vitamins and minerals (`tableKeys`, the catalogue's
+ *  keys; any other extra it carried stays), and fill the optional ones the
+ *  item did not have (fibre, sugar, saturated fat, sodium), leaving its
+ *  energy and macronutrients as they were logged. An item that already had
+ *  a row is changing rows: the new row's optional values replace the old
+ *  row's, since what it filled cannot be told from what was typed. */
+export function applyFoodReference(
+  item: MealItem,
+  match: FoodMatch,
+  tableKeys: readonly string[],
+): MealItem {
+  const changing = item.reference != null
+  const base = changing ? clearFoodReference(item, tableKeys) : item
+  const scaled = scaleNutrients(match.food.per100g, base.grams ?? 0)
+  const nutrients: Nutrients = {
+    ...base.nutrients,
+    extra: { ...base.nutrients.extra, ...scaled.extra },
+  }
+  for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+    if (scaled[key] == null) continue
+    if (changing || nutrients[key] === null || nutrients[key] === undefined) {
+      nutrients[key] = scaled[key]
+    }
+  }
+  return {
+    ...base,
+    nutrients,
+    reference: { fdcId: match.food.fdcId, name: match.food.name },
+  }
+}
+
+/** An item taken off the USDA table: the table's nutrient keys are cleared
+ *  from `extra` (anything else it carried stays) and its reference is gone. */
+export function clearFoodReference(item: MealItem, keys: readonly string[]): MealItem {
+  const extra = { ...item.nutrients.extra }
+  for (const key of keys) delete extra[key]
+  return {
+    ...item,
+    nutrients: { ...item.nutrients, extra },
+    reference: null,
+  }
+}
+
 /** To the hundredth: what a plate's arithmetic is worth, and no floating-point
  *  tail (`0.1 + 0.2`) in what is stored. */
 function hundredths(n: number): number {
@@ -888,4 +1062,529 @@ export function boldParts(text: string): { text: string; bold: boolean }[] {
   }
   if (at < text.length) parts.push({ text: text.slice(at), bold: false })
   return parts
+}
+
+// ── training ─────────────────────────────────────────────────────────────
+//
+// Added for the Training view: the exercise names, the open-session rule and
+// the arithmetic a session is shown by. Sets store kilograms; the components
+// convert with `toDisplay`/`fromDisplay` for the weight metric, as every
+// other number does.
+
+/** The source a workout typed in here is filed under, as `MANUAL_SOURCE` in
+ *  the core. */
+export const MANUAL_SOURCE = 'Jatayu'
+
+/** Every muscle the exercise library knows, in the core's order. */
+export const MUSCLES: readonly Muscle[] = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lower_back',
+  'middle_back',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+]
+
+const MUSCLE_NAMES: Record<Muscle, string> = {
+  abdominals: 'Abdominals',
+  abductors: 'Abductors',
+  adductors: 'Adductors',
+  biceps: 'Biceps',
+  calves: 'Calves',
+  chest: 'Chest',
+  forearms: 'Forearms',
+  glutes: 'Glutes',
+  hamstrings: 'Hamstrings',
+  lats: 'Lats',
+  lower_back: 'Lower back',
+  middle_back: 'Middle back',
+  neck: 'Neck',
+  quadriceps: 'Quadriceps',
+  shoulders: 'Shoulders',
+  traps: 'Traps',
+  triceps: 'Triceps',
+}
+
+/** "Lower back", "Quadriceps". */
+export function muscleName(muscle: Muscle): string {
+  return MUSCLE_NAMES[muscle] ?? muscle
+}
+
+const MEASURE_NAMES: Record<ExerciseMeasure, string> = {
+  weightReps: 'Weight × reps',
+  reps: 'Reps',
+  time: 'Time',
+  distanceTime: 'Distance and time',
+}
+
+/** "Weight × reps", "Reps", "Time", "Distance and time". */
+export function measureName(measure: ExerciseMeasure): string {
+  return MEASURE_NAMES[measure] ?? measure
+}
+
+/** One of the person's own exercises, in the shape the library's rows are
+ *  read in -- category "custom", no instructions. */
+export function ownExerciseInfo(exercise: OwnExercise): ExerciseInfo {
+  return {
+    id: exercise.id,
+    name: exercise.name,
+    category: 'custom',
+    equipment: exercise.equipment,
+    level: '',
+    mechanic: '',
+    primary: [...exercise.primary],
+    secondary: [...exercise.secondary],
+    measure: exercise.measure,
+    common: false,
+    own: true,
+    instructions: [],
+  }
+}
+
+/** How recently a set must have been logged for a session to be open. */
+export const OPEN_SESSION_MINUTES = 90
+
+/** When the last set of a session was: the latest set's `doneAt` (else the
+ *  workout's own end). `null` when the workout has no sets. */
+export function sessionLastSetAt(workout: Pick<Workout, 'end' | 'exercises'>): string | null {
+  let latest: number | null = null
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      const at = Date.parse(set.doneAt ?? workout.end)
+      if (Number.isFinite(at) && (latest === null || at > latest)) latest = at
+    }
+  }
+  return latest === null ? null : new Date(latest).toISOString()
+}
+
+/**
+ * The session a "Resume workout" button continues: the newest workout that
+ * is not hidden, has sets, and whose last set was logged under ninety minutes
+ * ago. A logged session merged onto a watch workout counts too -- after the
+ * merge it is simply a workout with exercises and recent sets. `now` is the
+ * clock it is read against.
+ */
+export function openSession(
+  workouts: readonly Workout[],
+  now: Date | string = new Date(),
+): Workout | null {
+  const nowMs = typeof now === 'string' ? Date.parse(now) : now.getTime()
+  if (!Number.isFinite(nowMs)) return null
+  let best: { workout: Workout; last: number; updated: number } | null = null
+  for (const workout of workouts) {
+    if (workout.hidden) continue
+    if (!workout.exercises || workout.exercises.length === 0) continue
+    let last: number | null = null
+    for (const log of workout.exercises) {
+      for (const set of log.sets ?? []) {
+        const at = Date.parse(set.doneAt ?? workout.end)
+        if (Number.isFinite(at) && (last === null || at > last)) last = at
+      }
+    }
+    if (last === null) continue
+    const ago = nowMs - last
+    if (ago < 0 || ago > OPEN_SESSION_MINUTES * 60_000) continue
+    const updated = Date.parse(workout.updatedAt)
+    const updatedMs = Number.isFinite(updated) ? updated : 0
+    if (
+      !best ||
+      last > best.last ||
+      (last === best.last && updatedMs > best.updated) ||
+      (last === best.last && updatedMs === best.updated && workout.id > best.workout.id)
+    ) {
+      best = { workout, last, updated: updatedMs }
+    }
+  }
+  return best?.workout ?? null
+}
+
+/** A fresh session for the logger, flagged as one typed in here. */
+export function newSession(at: Date = new Date()): Workout {
+  const stamp = at.toISOString()
+  return {
+    id: newId(),
+    activity: 'strength_training',
+    name: '',
+    start: stamp,
+    end: stamp,
+    offsetMin: -at.getTimezoneOffset(),
+    activeEnergyKcal: null,
+    totalEnergyKcal: null,
+    distanceM: null,
+    elevationUpM: null,
+    avgHr: null,
+    maxHr: null,
+    effort: null,
+    indoor: null,
+    source: MANUAL_SOURCE,
+    sourceId: null,
+    externalId: '',
+    route: null,
+    note: '',
+    exercises: [],
+    key: '',
+    hidden: false,
+    createdAt: stamp,
+    updatedAt: stamp,
+  }
+}
+
+/** When a session's first and last completed set were. The workout's own
+ *  start and end stand when no set has been marked done. */
+export function sessionTimes(workout: Pick<Workout, 'start' | 'end' | 'exercises'>): {
+  start: string
+  end: string
+} {
+  let first: number | null = null
+  let last: number | null = null
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      if (!set.doneAt) continue
+      const at = Date.parse(set.doneAt)
+      if (!Number.isFinite(at)) continue
+      if (first === null || at < first) first = at
+      if (last === null || at > last) last = at
+    }
+  }
+  if (first === null || last === null) return { start: workout.start, end: workout.end }
+  return { start: new Date(first).toISOString(), end: new Date(last).toISOString() }
+}
+
+/** Move `workout.start` and `workout.end` to its completed sets, when it has
+ *  any; otherwise leave them alone. */
+export function recomputeSessionTimes(workout: Workout): void {
+  const hasDone = (workout.exercises ?? []).some((log) =>
+    (log.sets ?? []).some((set) => !!set.doneAt),
+  )
+  if (!hasDone) return
+  const { start, end } = sessionTimes(workout)
+  workout.start = start
+  workout.end = end
+}
+
+/** Working (not warm-up, drop or failure is working too) sets done in a
+ *  session; warm-ups are not counted, as `training.rs` counts them. */
+export function sessionWorkingSets(workout: Pick<Workout, 'exercises'>): number {
+  let count = 0
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      if (set.kind !== 'warmup') count += 1
+    }
+  }
+  return count
+}
+
+/** Kilograms lifted in a session's working sets: weight times reps where
+ *  both are known. Bodyweight sets add nothing, as they need no plate. */
+export function sessionVolumeKg(workout: Pick<Workout, 'exercises'>): number {
+  let total = 0
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      if (set.kind === 'warmup') continue
+      const weight = set.weightKg
+      const reps = set.reps
+      if (weight != null && reps != null && weight > 0 && reps > 0) total += weight * reps
+    }
+  }
+  return Math.round(total * 10) / 10
+}
+
+/** A blank set for a measure whose fields do not fit the row's copy. */
+export function blankSet(kind: SetKind = 'working'): WorkSet {
+  return {
+    reps: null,
+    weightKg: null,
+    seconds: null,
+    metres: null,
+    rpe: null,
+    kind,
+    doneAt: null,
+  }
+}
+
+/** The same numbers for a new set, not yet done. */
+export function copySet(set: WorkSet): WorkSet {
+  return {
+    reps: set.reps ?? null,
+    weightKg: set.weightKg ?? null,
+    seconds: set.seconds ?? null,
+    metres: set.metres ?? null,
+    rpe: set.rpe ?? null,
+    kind: set.kind,
+    doneAt: null,
+  }
+}
+
+/** A routine made from a completed session: one item per exercise, with its
+ *  working-set count and the first working set's numbers. */
+export function routineFromWorkout(workout: Workout, name: string): TrainingRoutine {
+  const items = []
+  for (const log of workout.exercises ?? []) {
+    const working = (log.sets ?? []).filter((set) => set.kind !== 'warmup')
+    const source = working.length > 0 ? working : (log.sets ?? [])
+    const first = source[0]
+    if (!first) continue
+    items.push({
+      exercise: log.exercise,
+      name: log.name,
+      sets: source.length,
+      reps: first.reps ?? null,
+      weightKg: first.weightKg ?? null,
+      seconds: first.seconds ?? null,
+    })
+  }
+  return { id: '', name: name.trim(), items }
+}
+
+// ── Mind ────────────────────────────────────────────────────────────────
+
+/** The feelings chip list, in the plan's order. */
+export const MOOD_FEELINGS: readonly string[] = [
+  'amazed',
+  'amused',
+  'brave',
+  'calm',
+  'confident',
+  'content',
+  'excited',
+  'grateful',
+  'happy',
+  'hopeful',
+  'joyful',
+  'passionate',
+  'peaceful',
+  'proud',
+  'relieved',
+  'satisfied',
+  'angry',
+  'annoyed',
+  'anxious',
+  'ashamed',
+  'disappointed',
+  'discouraged',
+  'drained',
+  'embarrassed',
+  'frustrated',
+  'guilty',
+  'hopeless',
+  'irritated',
+  'lonely',
+  'overwhelmed',
+  'sad',
+  'scared',
+  'stressed',
+  'worried',
+  'indifferent',
+]
+
+/** The "What's affecting you?" chip list. */
+export const MOOD_ABOUT: readonly string[] = [
+  'health',
+  'fitness',
+  'self-care',
+  'hobbies',
+  'identity',
+  'spirituality',
+  'community',
+  'family',
+  'friends',
+  'partner',
+  'dating',
+  'tasks',
+  'work',
+  'education',
+  'travel',
+  'weather',
+  'current events',
+  'money',
+]
+
+/** Apple's seven-point mood scale, very unpleasant to very pleasant. */
+export const MOOD_SCALE: readonly { valence: number; label: string; cue: string }[] = [
+  { valence: -3, label: 'Very unpleasant', cue: '▼▼▼' },
+  { valence: -2, label: 'Unpleasant', cue: '▼▼' },
+  { valence: -1, label: 'Slightly unpleasant', cue: '▼' },
+  { valence: 0, label: 'Neutral', cue: '●' },
+  { valence: 1, label: 'Slightly pleasant', cue: '▲' },
+  { valence: 2, label: 'Pleasant', cue: '▲▲' },
+  { valence: 3, label: 'Very pleasant', cue: '▲▲▲' },
+]
+
+export function moodWord(valence: number): string {
+  return MOOD_SCALE.find((m) => m.valence === Math.round(valence))?.label ?? 'Neutral'
+}
+
+/** Body regions in the Rust `BodyRegion` order (the body mesh's order). */
+export const BODY_REGIONS: readonly BodyRegion[] = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lowerBack',
+  'middleBack',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+  'head',
+  'hand',
+  'foot',
+  'elbow',
+  'wrist',
+  'knee',
+  'ankle',
+  'hip',
+]
+
+const BODY_REGION_LABELS: Record<BodyRegion, string> = {
+  abdominals: 'Abdominals',
+  abductors: 'Abductors',
+  adductors: 'Adductors',
+  biceps: 'Biceps',
+  calves: 'Calves',
+  chest: 'Chest',
+  forearms: 'Forearms',
+  glutes: 'Glutes',
+  hamstrings: 'Hamstrings',
+  lats: 'Lats',
+  lowerBack: 'Lower back',
+  middleBack: 'Middle back',
+  neck: 'Neck',
+  quadriceps: 'Quadriceps',
+  shoulders: 'Shoulders',
+  traps: 'Traps',
+  triceps: 'Triceps',
+  head: 'Head',
+  hand: 'Hand',
+  foot: 'Foot',
+  elbow: 'Elbow',
+  wrist: 'Wrist',
+  knee: 'Knee',
+  ankle: 'Ankle',
+  hip: 'Hip',
+}
+
+export function bodyRegionName(region: BodyRegion): string {
+  return BODY_REGION_LABELS[region] ?? region
+}
+
+export const BODY_SIDES: readonly { value: Side; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'both', label: 'Both' },
+  { value: 'centre', label: 'Centre' },
+]
+
+export function sideName(side: Side | undefined): string {
+  return BODY_SIDES.find((s) => s.value === (side ?? 'both'))?.label ?? 'Both'
+}
+
+/** The two fortnightly check-ins, with their published wording and bands. */
+export interface InstrumentInfo {
+  instrument: Instrument
+  label: string
+  prompt: string
+  questions: readonly string[]
+  maxScore: number
+  bands: readonly string[]
+}
+
+export const INSTRUMENTS: readonly InstrumentInfo[] = [
+  {
+    instrument: 'phq9',
+    label: 'PHQ-9',
+    prompt:
+      'Over the last 2 weeks, how often have you been bothered by any of the following problems?',
+    questions: [
+      'Little interest or pleasure in doing things',
+      'Feeling down, depressed, or hopeless',
+      'Trouble falling or staying asleep, or sleeping too much',
+      'Feeling tired or having little energy',
+      'Poor appetite or overeating',
+      'Feeling bad about yourself — or that you are a failure or have let yourself or your family down',
+      'Trouble concentrating on things, such as reading the newspaper or watching television',
+      'Moving or speaking so slowly that other people could have noticed? Or the opposite — being so fidgety or restless that you have been moving around a lot more than usual',
+      'Thoughts that you would be better off dead or of hurting yourself in some way',
+    ],
+    maxScore: 27,
+    bands: ['minimal', 'mild', 'moderate', 'moderately severe', 'severe'],
+  },
+  {
+    instrument: 'gad7',
+    label: 'GAD-7',
+    prompt: 'Over the last 2 weeks, how often have you been bothered by the following problems?',
+    questions: [
+      'Feeling nervous, anxious, or on edge',
+      'Not being able to stop or control worrying',
+      'Worrying too much about different things',
+      'Trouble relaxing',
+      'Being so restless that it is hard to sit still',
+      'Becoming easily annoyed or irritable',
+      'Feeling afraid as if something awful might happen',
+    ],
+    maxScore: 21,
+    bands: ['minimal', 'mild', 'moderate', 'severe'],
+  },
+]
+
+export const CHECKIN_ANSWERS: readonly { label: string; value: number }[] = [
+  { label: 'Not at all', value: 0 },
+  { label: 'Several days', value: 1 },
+  { label: 'More than half the days', value: 2 },
+  { label: 'Nearly every day', value: 3 },
+]
+
+export const CHECKIN_DISCLAIMER = 'A screening, not a diagnosis.'
+
+export const SUPPORT_LINES: readonly string[] = [
+  "If you're thinking about hurting yourself, you deserve support now.",
+  'In the US, call or text 988.',
+  'Elsewhere, findahelpline.com lists free, confidential lines.',
+  "If you're in danger, call your local emergency number.",
+]
+
+export function instrumentInfo(instrument: Instrument): InstrumentInfo {
+  return INSTRUMENTS.find((i) => i.instrument === instrument) ?? INSTRUMENTS[0]!
+}
+
+export function checkinBand(instrument: Instrument, score: number): string {
+  if (score <= 4) return 'minimal'
+  if (score <= 9) return 'mild'
+  if (score <= 14) return 'moderate'
+  if (instrument === 'phq9') {
+    if (score <= 19) return 'moderately severe'
+    return 'severe'
+  }
+  return 'severe'
+}
+
+/** A PHQ-9's ninth answer above zero needs support shown at once. */
+export function entryNeedsSupport(entry: HealthEntry): boolean {
+  return (
+    entry.kind.type === 'checkin' &&
+    entry.kind.instrument === 'phq9' &&
+    (entry.kind.answers[8] ?? 0) > 0
+  )
+}
+
+export function checkinScore(answers: readonly number[]): number {
+  return answers.reduce((sum, a) => sum + a, 0)
 }

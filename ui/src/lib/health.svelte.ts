@@ -33,19 +33,27 @@ import {
   DEFAULT_UNITS,
   HEALTH_ACCENT,
   METRICS,
+  MUSCLES,
+  blankSet,
   connectorName,
+  copySet,
   VITALS_METRICS,
   bucketFor,
   dayInstants,
   digitsFor,
   formatMetric,
+  fromDisplay,
   isGlucoseCondition,
   isPhoneApp,
   newId,
   newMeal,
   newMedication,
+  newSession as freshSession,
+  openSession,
+  ownExerciseInfo,
   rangeLabel as labelOfRange,
   rangeOf,
+  recomputeSessionTimes,
   stepAnchor,
   toDisplay as convert,
   unitFor,
@@ -75,10 +83,13 @@ import type {
   FileId,
   Food,
   FoodHit,
+  FoodMatch,
   GlucoseReport,
+  HealthDashboard,
   HealthDay,
   HealthDocument,
   HealthDocumentId,
+  HealthEntry,
   HealthKeysInfo,
   HealthSettings,
   HealthSource,
@@ -91,15 +102,25 @@ import type {
   SignInFields,
   LabTrend,
   Latest,
+  ExerciseInfo,
+  ExerciseLog,
+  Muscle,
+  OwnExercise,
+  TrainingRoutine,
+  TrainingSummary,
+  WorkoutZones,
+  WorkSet,
   ManualReading,
   Meal,
   MealId,
   MealItem,
   MealResponse,
   Medication,
+  MindSummary,
   MedicationId,
   Metric,
   MetricEntry,
+  MicroInfo,
   NutritionDay,
   PushSetup,
   RuleAlert,
@@ -107,6 +128,7 @@ import type {
   SeriesResult,
   SleepNight,
   Stat,
+  SupplementLabel,
   TemplateChoice,
   TemplateInfo,
   TemplateKey,
@@ -120,7 +142,9 @@ import type {
 export const HEALTH_VIEWS = [
   'today',
   'activity',
+  'training',
   'sleep',
+  'mind',
   'vitals',
   'nutrition',
   'medications',
@@ -252,6 +276,18 @@ async function pdfText(file: FileId): Promise<string | undefined> {
 /** What to read again after a write. */
 type Reload = 'pane' | 'basics' | 'both' | 'none'
 
+/** A copy of a workout and its sets that can be edited without touching what
+ *  is on screen. */
+function plainWorkout(workout: Workout): Workout {
+  return {
+    ...workout,
+    exercises: (workout.exercises ?? []).map((log) => ({
+      ...log,
+      sets: log.sets.map((set) => ({ ...set })),
+    })),
+  }
+}
+
 class HealthState {
   // ── navigation ───────────────────────────────────────────────────────
 
@@ -275,6 +311,9 @@ class HealthState {
   // ── always loaded ────────────────────────────────────────────────────
 
   catalog = $state<MetricEntry[]>([])
+  /** The vitamins, minerals and other nutrients the vault measures, in its
+   *  order; the same list the catalogue carries beside the metrics. */
+  micros = $state<MicroInfo[]>([])
   settings = $state<HealthSettings | null>(null)
   sources = $state<HealthSource[]>([])
   keys = $state<HealthKeysInfo | null>(null)
@@ -304,11 +343,27 @@ class HealthState {
   // ── per pane ─────────────────────────────────────────────────────────
 
   today = $state<HealthDay | null>(null)
+  /** Everything the dashboard draws, in one answer. */
+  dashboard = $state<HealthDashboard | null>(null)
+  /** How many days the dashboard's trends cover. */
+  dashboardDays = $state<7 | 30 | 90>(30)
   timeline = $state<DayTimeline | null>(null)
   activity = $state<ActivityDay[]>([])
   workouts = $state<Workout[]>([])
   workout = $state<WorkoutDetail | null>(null)
+  workoutZones = $state<WorkoutZones | null>(null)
+  training = $state<TrainingSummary | null>(null)
+  trainingSessions = $state<Workout[]>([])
+  /** Exercises already resolved in this window, by id, for the logger and
+   *  the workout detail. */
+  exerciseInfo = $state<Record<string, ExerciseInfo>>({})
+  /** The session the workout logger has open, if any. */
+  logger = $state<Workout | null>(null)
+  /** The finished session whose summary is on screen, if any. */
+  sessionSummary = $state<Workout | null>(null)
   sleep = $state<SleepNight[]>([])
+  mind = $state<MindSummary | null>(null)
+  healthEntries = $state<HealthEntry[]>([])
   series = $state<SeriesResult | null>(null)
   latest = $state<Latest[]>([])
   glucose = $state<GlucoseReport | null>(null)
@@ -375,6 +430,15 @@ class HealthState {
   /** The timer between two asks of a running import. Armed only by an
    *  import, and cleared when it ends and when the vault locks. */
   #importTimer: ReturnType<typeof setTimeout> | null = null
+  /** Writes of the workout logger, one at a time, each change saved as soon
+   *  as it is made. A change made while one is saving waits for its answer so
+   *  a merge that moves the session onto another workout is kept. */
+  #loggerQueue: { apply: (workout: Workout) => void; resolve: (saved: Workout | null) => void }[] =
+    []
+  #loggerBusy = false
+  #loggerPending = 0
+  #loggerWaiters: (() => void)[] = []
+  #loggerGen = 0
 
   constructor() {
     // Registered once, here, as Money's are: the view calls `start` on
@@ -432,7 +496,9 @@ class HealthState {
     const where: Record<HealthView, string> = {
       today: `their health summary for ${day}`,
       activity: `their activity and workouts for ${span}`,
+      training: 'their training, recent sessions, records and load',
       sleep: `their sleep for ${span}`,
+      mind: 'their mood, meditation, check-ins, aches and injuries',
       vitals: `their vitals for ${span}`,
       nutrition: `their meals and nutrition for ${span}`,
       medications: 'their medications, when each is due, and their allergies',
@@ -597,6 +663,7 @@ class HealthState {
     this.editingMedication = null
     this.readingOpen = false
     this.catalog = []
+    this.micros = []
     this.settings = null
     this.sources = []
     this.connectors = []
@@ -606,11 +673,20 @@ class HealthState {
     this.keys = null
     this.importStatus = null
     this.today = null
+    this.dashboard = null
     this.timeline = null
     this.activity = []
     this.workouts = []
     this.workout = null
+    this.workoutZones = null
+    this.training = null
+    this.trainingSessions = []
+    this.exerciseInfo = {}
+    this.sessionSummary = null
+    this.#clearLogger()
     this.sleep = []
+    this.mind = null
+    this.healthEntries = []
     this.series = null
     this.seriesSecond = null
     this.latest = []
@@ -669,6 +745,8 @@ class HealthState {
   create(): void {
     if (this.view === 'nutrition') {
       this.editingMeal = newMeal()
+    } else if (this.view === 'training') {
+      void this.startSession()
     } else if (this.view === 'medications') {
       const last = this.medications.reduce((n, m) => Math.max(n, m.sortOrder + 1), 0)
       this.editingMedication = newMedication(last)
@@ -693,6 +771,13 @@ class HealthState {
     // A window reaching past today is cut back to the one holding today.
     if (this.from > todayIso()) this.anchor = todayIso()
     if (HEALTH_RANGE_VIEWS.includes(this.view)) void this.#loadPane(true)
+  }
+
+  /** How many days the dashboard's trends cover: 7, 30 or 90. */
+  setDashboardDays(days: 7 | 30 | 90): void {
+    if (days === this.dashboardDays) return
+    this.dashboardDays = days
+    if (this.view === 'today') void this.#loadPane(true)
   }
 
   /** One window back (-1) or forward (+1) -- on Today, one day. */
@@ -814,8 +899,39 @@ class HealthState {
 
   async saveWorkout(workout: Workout): Promise<Workout | null> {
     if (!app.supportsHealth) return null
+    const sentId = workout.id
     const plain = { ...$state.snapshot(workout), updatedAt: new Date().toISOString() }
-    return this.#save('The workout could not be saved', () => api.saveWorkout(plain))
+    const saved = await this.#save('The workout could not be saved', () => api.saveWorkout(plain))
+    if (saved) this.#adoptWorkout(sentId, saved)
+    return saved
+  }
+
+  /**
+   * The vault has answered a workout save. It may answer a different workout
+   * than the one sent -- a logged session overlapping a watch's strength
+   * workout is moved onto it and the logged row deleted -- so whatever holds
+   * the open workout updates to the id it gave back.
+   */
+  #adoptWorkout(sentId: WorkoutId, saved: Workout): void {
+    const replace = (list: Workout[]): Workout[] => {
+      const next = list.filter((w) => w.id !== sentId || sentId === saved.id)
+      const at = next.findIndex((w) => w.id === saved.id)
+      if (at >= 0) next[at] = saved
+      else next.push(saved)
+      return next
+    }
+    if (this.workouts.length > 0) this.workouts = replace(this.workouts)
+    if (this.trainingSessions.length > 0 || (saved.exercises?.length ?? 0) > 0) {
+      const next = this.trainingSessions.filter((w) => w.id !== sentId || sentId === saved.id)
+      const at = next.findIndex((w) => w.id === saved.id)
+      if (at >= 0) next[at] = saved
+      else if ((saved.exercises?.length ?? 0) > 0) next.unshift(saved)
+      this.trainingSessions = next
+    }
+    if (this.workout && this.workout.workout.id === sentId) {
+      this.workout = { ...this.workout, workout: saved }
+    }
+    if (this.workoutId === sentId && sentId !== saved.id) this.workoutId = saved.id
   }
 
   deleteWorkout(workout: Workout): void {
@@ -830,6 +946,439 @@ class HealthState {
         }
       },
     )
+  }
+
+  // ── training and the workout logger ─────────────────────────────────
+  //
+  // Added for the Training view. The logger's changes are queued one save at
+  // a time: each is shown at once, then sent, and if the vault answers with
+  // a different workout (a merge onto a watch's strength workout) the next
+  // save continues from that one -- its id, times and exercises -- rather
+  // than from the copy the interface started with.
+
+  /** A weight in the shown unit, back in kilograms for storage. */
+  weightKg(value: number): number {
+    return Math.round(fromDisplay('weight', value, this.#unitsNow()) * 1000) / 1000
+  }
+
+  /** Search the bundled exercise library, own exercises included. */
+  async searchExercises(
+    query: string,
+    muscle: Muscle | null = null,
+    commonOnly = false,
+    limit = 30,
+  ): Promise<ExerciseInfo[]> {
+    if (!app.supportsHealth) return []
+    try {
+      const rows = await api.exerciseLibrary(query.trim() || null, muscle, commonOnly, limit)
+      this.#cacheExercises(rows)
+      return rows
+    } catch (e) {
+      await this.#fail(e, 'The exercises could not be searched')
+      return []
+    }
+  }
+
+  /** An exercise already known here: a result picked earlier or one of the
+   *  person's own. */
+  exerciseFor(id: string): ExerciseInfo | undefined {
+    const known = this.exerciseInfo[id]
+    if (known) return known
+    const own = this.settings?.exercises.find((e) => e.id === id)
+    return own ? ownExerciseInfo(own) : undefined
+  }
+
+  #cacheExercises(rows: readonly ExerciseInfo[]): void {
+    if (rows.length === 0) return
+    const next = { ...this.exerciseInfo }
+    for (const row of rows) next[row.id] = row
+    this.exerciseInfo = next
+  }
+
+  /** Look one exercise up by its id and logged name, remembering it. */
+  async loadExercise(id: string, name = ''): Promise<ExerciseInfo | null> {
+    const known = this.exerciseFor(id)
+    if (known) return known
+    if (!app.supportsHealth) return null
+    try {
+      const rows = await api.exerciseLibrary(name.trim() || id, null, false, 10)
+      const found =
+        rows.find((e) => e.id === id) ??
+        (name ? rows.find((e) => e.name.toLowerCase() === name.toLowerCase()) : undefined) ??
+        null
+      if (found) this.#cacheExercises([found])
+      return found
+    } catch (e) {
+      await quietly(e)
+      return null
+    }
+  }
+
+  /** The exercises of the recent sessions, newest first and once each. */
+  async recentExercises(): Promise<ExerciseInfo[]> {
+    const seen = new Set<string>()
+    const out: ExerciseInfo[] = []
+    const sessions = [...this.trainingSessions].sort(
+      (a, b) => Date.parse(b.start) - Date.parse(a.start),
+    )
+    for (const workout of sessions) {
+      for (const log of workout.exercises ?? []) {
+        if (seen.has(log.exercise)) continue
+        seen.add(log.exercise)
+        const info = await this.loadExercise(log.exercise, log.name)
+        if (info) out.push(info)
+      }
+    }
+    return out
+  }
+
+  /** The working sets of the last session before this one that logged the
+   *  exercise, for the logger's "last time" hints. */
+  previousSets(exercise: string, excludeWorkoutId: string | null = null): WorkSet[] {
+    const exclude = new Set([excludeWorkoutId, this.logger?.id].filter((id): id is string => !!id))
+    const sessions = [...this.trainingSessions, ...this.workouts]
+      .filter((w) => !w.hidden && !exclude.has(w.id) && (w.exercises?.length ?? 0) > 0)
+      .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))
+    for (const workout of sessions) {
+      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      if (log && log.sets.length > 0) {
+        const working = log.sets.filter((s) => s.kind !== 'warmup')
+        return (working.length > 0 ? working : log.sets).map((s) => ({ ...s }))
+      }
+    }
+    return []
+  }
+
+  /** The muscles a workout's exercises work, primary first, in the library's
+   *  order. Resolves exercises it does not know yet. */
+  async musclesForWorkout(workout: Workout): Promise<Muscle[]> {
+    const primary = new Set<Muscle>()
+    const secondary = new Set<Muscle>()
+    for (const log of workout.exercises ?? []) {
+      const info = await this.loadExercise(log.exercise, log.name)
+      if (!info) continue
+      for (const m of info.primary) primary.add(m)
+      for (const m of info.secondary) secondary.add(m)
+    }
+    const out: Muscle[] = []
+    for (const m of MUSCLES) if (primary.has(m)) out.push(m)
+    for (const m of MUSCLES) if (!primary.has(m) && secondary.has(m)) out.push(m)
+    return out
+  }
+
+  async saveOwnExercise(exercise: OwnExercise): Promise<OwnExercise | null> {
+    if (!app.supportsHealth) return null
+    const plain = $state.snapshot(exercise)
+    const saved = await this.#save(
+      'The exercise could not be saved',
+      () => api.saveOwnExercise(plain),
+      'basics',
+    )
+    if (saved) this.#cacheExercises([ownExerciseInfo(saved)])
+    return saved
+  }
+
+  async deleteOwnExercise(id: string): Promise<boolean> {
+    if (!app.supportsHealth) return false
+    const done = await this.#drop(
+      'The exercise could not be deleted',
+      () => api.deleteOwnExercise(id),
+      'basics',
+    )
+    if (done) {
+      const next = { ...this.exerciseInfo }
+      delete next[id]
+      this.exerciseInfo = next
+    }
+    return done
+  }
+
+  async saveRoutine(routine: TrainingRoutine): Promise<TrainingRoutine | null> {
+    if (!app.supportsHealth) return null
+    const plain = $state.snapshot(routine)
+    plain.name = plain.name.trim()
+    return this.#save(
+      'The routine could not be saved',
+      () => api.saveTrainingRoutine(plain),
+      'basics',
+    )
+  }
+
+  deleteRoutine(routine: TrainingRoutine): void {
+    const id = routine.id
+    this.#confirm(
+      `Delete “${routine.name}”?`,
+      'The routine is taken off your routines. Workouts logged from it stay.',
+      'Delete',
+      async () => {
+        await this.#drop(
+          'The routine could not be deleted',
+          () => api.deleteTrainingRoutine(id),
+          'basics',
+        )
+      },
+    )
+  }
+
+  /** Open the logger: resume the open session when there is one, else start
+   *  a new one. */
+  async startSession(): Promise<Workout | null> {
+    if (!app.supportsHealth) return null
+    if (this.logger) return this.logger
+    this.sessionSummary = null
+    const today = todayIso()
+    const span = dayInstants(addDays(today, -2), today)
+    let recent: Workout[] = []
+    try {
+      recent = await api.listWorkouts(span.from, new Date().toISOString())
+    } catch (e) {
+      await this.#fail(e, 'The workout could not be opened')
+      return null
+    }
+    const open = openSession(recent, new Date())
+    const session = open ? plainWorkout(open) : freshSession()
+    this.logger = session
+    this.#loggerGen++
+    return session
+  }
+
+  /** Start from a routine: its exercises and sets are put in place as
+   *  placeholders (numbers filled, none marked done). */
+  async startSessionFromRoutine(routine: TrainingRoutine): Promise<Workout | null> {
+    if (!app.supportsHealth) return null
+    if (this.logger && (this.logger.exercises?.length ?? 0) > 0) await this.#loggerSettled()
+    const base =
+      this.logger && (this.logger.exercises?.length ?? 0) === 0
+        ? plainWorkout(this.logger)
+        : freshSession()
+    const exercises: ExerciseLog[] = []
+    for (const item of routine.items) {
+      const sets: WorkSet[] = []
+      for (let i = 0; i < Math.max(0, Math.floor(item.sets)); i++) {
+        sets.push({
+          reps: item.reps ?? null,
+          weightKg: item.weightKg ?? null,
+          seconds: item.seconds ?? null,
+          metres: null,
+          rpe: null,
+          kind: 'working',
+          doneAt: null,
+        })
+      }
+      if (sets.length === 0) continue
+      exercises.push({ exercise: item.exercise, name: item.name, sets, note: '' })
+    }
+    if (exercises.length === 0) return this.logger
+    base.name = routine.name
+    base.exercises = exercises
+    this.logger = base
+    this.#loggerGen++
+    this.sessionSummary = null
+    return this.#enqueueSession(() => {})
+  }
+
+  /** Close the logger without a summary. Every change is already saved. */
+  async closeSession(): Promise<void> {
+    if (!this.logger) return
+    await this.#loggerSettled()
+    if (!this.logger) return
+    this.#loggerGen++
+    this.logger = null
+    if (this.view === 'training') await this.#loadPane(true)
+  }
+
+  /** Finish the session, closing the logger and keeping its summary on
+   *  screen. */
+  async finishSession(): Promise<Workout | null> {
+    if (!this.logger) return null
+    await this.#loggerSettled()
+    if (!this.logger) return null
+    const done = plainWorkout(this.logger)
+    this.#loggerGen++
+    this.logger = null
+    if ((done.exercises?.length ?? 0) === 0) {
+      this.sessionSummary = null
+      if (this.view === 'training') await this.#loadPane(true)
+      return done
+    }
+    if (this.view === 'training') await this.#loadPane(true)
+    this.sessionSummary = done
+    return done
+  }
+
+  dismissSummary(): void {
+    this.sessionSummary = null
+  }
+
+  addExerciseToSession(exercise: ExerciseInfo | OwnExercise): Promise<Workout | null> {
+    if (!this.logger) return Promise.resolve(null)
+    const info = 'category' in exercise ? exercise : ownExerciseInfo(exercise)
+    this.#cacheExercises([info])
+    return this.#enqueueSession((workout) => {
+      workout.exercises ??= []
+      if (!workout.exercises.some((log) => log.exercise === info.id)) {
+        workout.exercises.push({ exercise: info.id, name: info.name, sets: [], note: '' })
+      }
+    })
+  }
+
+  removeExerciseFromSession(exercise: string): Promise<Workout | null> {
+    return this.#enqueueSession((workout) => {
+      workout.exercises = (workout.exercises ?? []).filter((log) => log.exercise !== exercise)
+    })
+  }
+
+  /** Add a set to an exercise; without one given, copy the last set. */
+  addSetToSession(exercise: string, set?: WorkSet): Promise<Workout | null> {
+    return this.#enqueueSession((workout) => {
+      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      if (!log) return
+      log.sets ??= []
+      const last = log.sets[log.sets.length - 1]
+      log.sets.push(
+        set ? { ...set, doneAt: set.doneAt ?? null } : last ? copySet(last) : blankSet(),
+      )
+    })
+  }
+
+  updateSetInSession(
+    exercise: string,
+    index: number,
+    patch: Partial<WorkSet>,
+  ): Promise<Workout | null> {
+    return this.#enqueueSession((workout) => {
+      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      const set = log?.sets[index]
+      if (!log || !set) return
+      log.sets[index] = { ...set, ...patch }
+    })
+  }
+
+  /** Tick a set off, or untick it. Ticking stamps `doneAt` at `at` (now by
+   *  default), which moves the session's start and end. */
+  setSetDone(
+    exercise: string,
+    index: number,
+    done = true,
+    at: Date = new Date(),
+  ): Promise<Workout | null> {
+    return this.updateSetInSession(exercise, index, { doneAt: done ? at.toISOString() : null })
+  }
+
+  setSetWarmup(exercise: string, index: number, warmup: boolean): Promise<Workout | null> {
+    return this.#enqueueSession((workout) => {
+      const set = (workout.exercises ?? []).find((e) => e.exercise === exercise)?.sets[index]
+      if (!set) return
+      if (warmup) set.kind = 'warmup'
+      else if (set.kind === 'warmup') set.kind = 'working'
+    })
+  }
+
+  removeSetFromSession(exercise: string, index: number): Promise<Workout | null> {
+    return this.#enqueueSession((workout) => {
+      const log = (workout.exercises ?? []).find((e) => e.exercise === exercise)
+      if (!log || !log.sets[index]) return
+      log.sets.splice(index, 1)
+      if (log.sets.length === 0) {
+        workout.exercises = (workout.exercises ?? []).filter((e) => e !== log)
+      }
+    })
+  }
+
+  #enqueueSession(change: (workout: Workout) => void): Promise<Workout | null> {
+    const current = this.logger
+    if (!current) return Promise.resolve(null)
+    this.#loggerPending += 1
+    const result = new Promise<Workout | null>((resolve) => {
+      this.#loggerQueue.push({ apply: change, resolve })
+      change(current)
+      recomputeSessionTimes(current)
+    })
+    void this.#drainSession()
+    return result
+  }
+
+  #resolveBatch(
+    batch: { apply: (workout: Workout) => void; resolve: (saved: Workout | null) => void }[],
+    saved: Workout | null,
+  ): void {
+    if (batch.length === 0) return
+    this.#loggerPending = Math.max(0, this.#loggerPending - batch.length)
+    for (const item of batch) item.resolve(saved)
+  }
+
+  #settleLogger(): void {
+    if (this.#loggerBusy || this.#loggerQueue.length > 0 || this.#loggerPending > 0) return
+    for (const done of this.#loggerWaiters.splice(0)) done()
+  }
+
+  #loggerSettled(): Promise<void> {
+    if (!this.#loggerBusy && this.#loggerQueue.length === 0 && this.#loggerPending === 0) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => this.#loggerWaiters.push(resolve))
+  }
+
+  #clearLogger(): void {
+    this.logger = null
+    this.#loggerGen++
+    const queued = this.#loggerQueue
+    this.#loggerQueue = []
+    this.#loggerPending = 0
+    this.#loggerBusy = false
+    for (const item of queued) item.resolve(null)
+    for (const done of this.#loggerWaiters.splice(0)) done()
+  }
+
+  async #drainSession(): Promise<void> {
+    if (this.#loggerBusy) return
+    if (!this.logger || this.#loggerQueue.length === 0) {
+      this.#settleLogger()
+      return
+    }
+    this.#loggerBusy = true
+    const token = this.#loggerGen
+    const batch = this.#loggerQueue
+    this.#loggerQueue = []
+    const plain = plainWorkout(this.logger)
+    plain.updatedAt = new Date().toISOString()
+    const saved = await this.#save(
+      'The workout could not be saved',
+      () => api.saveWorkout(plain),
+      'none',
+    )
+    if (token !== this.#loggerGen) {
+      this.#resolveBatch(batch, null)
+      this.#loggerBusy = false
+      return
+    }
+    if (!saved) {
+      const queued = this.#loggerQueue
+      this.#loggerQueue = []
+      this.#resolveBatch(batch, null)
+      this.#resolveBatch(queued, null)
+      this.#loggerBusy = false
+      this.#settleLogger()
+      return
+    }
+    if (this.#loggerQueue.length === 0) {
+      this.logger = plainWorkout(saved)
+      this.#adoptWorkout(plain.id, saved)
+      this.#resolveBatch(batch, this.logger)
+    } else {
+      // New changes arrived while this was saving. Continue from the answered
+      // workout -- it may have a new id and moved exercises -- and replay the
+      // changes it has not seen on top of it.
+      const base = plainWorkout(saved)
+      for (const item of this.#loggerQueue) item.apply(base)
+      recomputeSessionTimes(base)
+      this.logger = base
+      this.#adoptWorkout(plain.id, saved)
+      this.#resolveBatch(batch, base)
+    }
+    this.#loggerBusy = false
+    if (this.#loggerQueue.length > 0) void this.#drainSession()
+    else this.#settleLogger()
   }
 
   /** Make a tracker for `metric` so it shows on the Overview and can carry
@@ -1154,6 +1703,19 @@ class HealthState {
     }
   }
 
+  /** The USDA table's foods for a meal item's name: what fills its vitamins
+   *  and minerals when the table's match is right. */
+  async searchFoodReferences(query: string, limit = 8): Promise<FoodMatch[]> {
+    const text = query.trim()
+    if (!app.supportsHealth || !text) return []
+    try {
+      return await api.searchFoodReferences(text, limit)
+    } catch (e) {
+      await this.#fail(e, 'The foods could not be searched')
+      return []
+    }
+  }
+
   async lookupBarcode(code: string): Promise<FoodHit | null> {
     const text = code.trim()
     if (!app.supportsHealth || !text) return null
@@ -1229,6 +1791,26 @@ class HealthState {
     )
   }
 
+  /** Read a supplement label from its photo. The picture is sealed in Files
+   *  for the read and gone again afterwards: a label photo is not kept with
+   *  the supplement, only what was read from it. */
+  async readSupplementLabel(file: File): Promise<SupplementLabel | null> {
+    if (!app.supportsHealth) return null
+    return this.#save(
+      'The label could not be read',
+      async () => {
+        const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
+        if (!entry) throw new Error('The picture could not be added.')
+        try {
+          return await api.readSupplementLabel(entry.id)
+        } finally {
+          await this.discardFiles([entry.id])
+        }
+      },
+      'none',
+    )
+  }
+
   async mealResponse(id: MealId): Promise<MealResponse | null> {
     if (!app.supportsHealth) return null
     try {
@@ -1239,7 +1821,56 @@ class HealthState {
     }
   }
 
+  // ── mind ─────────────────────────────────────────────────────────────
+
+  async saveHealthEntry(entry: HealthEntry): Promise<HealthEntry | null> {
+    if (!app.supportsHealth) return null
+    const plain = { ...$state.snapshot(entry), updatedAt: new Date().toISOString() }
+    if (!plain.createdAt) plain.createdAt = plain.updatedAt
+    return this.#save('The entry could not be saved', () => api.saveHealthEntry(plain))
+  }
+
+  async logMeditation(minutes: number, at?: string): Promise<boolean> {
+    if (!app.supportsHealth) return false
+    return this.#drop('The meditation session could not be saved', () =>
+      api.logMeditation(minutes, at),
+    )
+  }
+
+  deleteHealthEntry(entry: HealthEntry): void {
+    const id = entry.id
+    const what =
+      entry.kind.type === 'mood'
+        ? 'this mood'
+        : entry.kind.type === 'checkin'
+          ? `this ${entry.kind.instrument === 'phq9' ? 'PHQ-9' : 'GAD-7'} check-in`
+          : entry.kind.type === 'pain'
+            ? 'this pain entry'
+            : `the injury “${entry.kind.name}”`
+    this.#confirm(
+      `Delete ${what}?`,
+      'It is deleted from this vault for good.',
+      'Delete',
+      async () => {
+        await this.#drop('The entry could not be deleted', () => api.deleteHealthEntry(id))
+      },
+    )
+  }
+
   // ── sources and settings ─────────────────────────────────────────────
+
+  /** The latest height reading, in metres, for Settings' "From your
+   *  readings" line; `null` when nothing has measured one. */
+  async latestHeight(): Promise<number | null> {
+    if (!app.supportsHealth) return null
+    try {
+      const [reading] = await api.healthLatest(['height'], todayIso())
+      return reading?.value ?? null
+    } catch (e) {
+      await quietly(e)
+      return null
+    }
+  }
 
   async saveSettings(settings: HealthSettings): Promise<void> {
     if (!app.supportsHealth) return
@@ -1722,16 +2353,19 @@ class HealthState {
       // The sidebar lists every condition and counts the doses due now
       // whichever pane is open, so both are read with the basics rather than
       // only by the panes that draw them in full.
-      const [catalog, settings, sources, connectors, conditions, dosesDue] = await Promise.all([
-        this.catalog.length === 0 ? api.healthCatalog() : Promise.resolve(null),
-        api.healthSettings(),
-        api.listHealthSources(),
-        api.healthConnectors(),
-        api.listConditions(),
-        api.dosesDue(todayIso(), localZone()),
-      ])
+      const [catalog, micros, settings, sources, connectors, conditions, dosesDue] =
+        await Promise.all([
+          this.catalog.length === 0 ? api.healthCatalog() : Promise.resolve(null),
+          this.micros.length === 0 ? api.nutrientCatalog() : Promise.resolve(null),
+          api.healthSettings(),
+          api.listHealthSources(),
+          api.healthConnectors(),
+          api.listConditions(),
+          api.dosesDue(todayIso(), localZone()),
+        ])
       if (!this.#basicsGen.isCurrent(token)) return
       if (catalog) this.catalog = catalog
+      if (micros) this.micros = micros
       this.settings = settings
       this.sources = sources
       this.connectors = connectors
@@ -1754,20 +2388,27 @@ class HealthState {
     }
   }
 
-  /** The open workout's heart rate and route. */
+  /** The open workout's heart rate, route and heart-rate zones. */
   async #loadWorkout(): Promise<void> {
     const token = this.#workoutGen.next()
     const id = this.workoutId
     if (!id || !app.supportsHealth) {
       this.workout = null
+      this.workoutZones = null
       return
     }
     try {
-      const detail = await api.getWorkout(id)
-      if (this.#workoutGen.isCurrent(token)) this.workout = detail
+      const [detail, zones] = await Promise.all([
+        api.getWorkout(id),
+        api.workoutZones(id).catch(() => null),
+      ])
+      if (!this.#workoutGen.isCurrent(token)) return
+      this.workout = detail
+      this.workoutZones = zones
     } catch (e) {
       if (!this.#workoutGen.isCurrent(token)) return
       this.workout = null
+      this.workoutZones = null
       await quietly(e)
     }
   }
@@ -1810,10 +2451,15 @@ class HealthState {
     switch (view) {
       case 'today': {
         const date = this.date
-        const [day, due] = await Promise.all([api.healthToday(date, tz), api.dosesDue(date, tz)])
+        const [day, due, dashboard] = await Promise.all([
+          api.healthToday(date, tz),
+          api.dosesDue(date, tz),
+          api.healthDashboard(date, this.dashboardDays, tz),
+        ])
         if (!isCurrent()) return
         this.today = day
         this.dosesDue = due
+        this.dashboard = dashboard
         return
       }
       case 'activity': {
@@ -1829,10 +2475,36 @@ class HealthState {
         if (this.workoutId) void this.#loadWorkout()
         return
       }
+      case 'training': {
+        // This week's sets against the person's range, and the last eight
+        // weeks of sessions for "Recent" and the load chart.
+        const weekFrom = addDays(today, -6)
+        const recentFrom = addDays(today, -55)
+        const [week, recent] = await Promise.all([
+          api.trainingSummary(weekFrom, today),
+          api.trainingSummary(recentFrom, today),
+        ])
+        if (!isCurrent()) return
+        this.training = week
+        this.trainingSessions = recent.sessions
+        return
+      }
       case 'sleep': {
         const { from, to } = this
         const nights = await api.healthSleep(from, to, tz)
         if (isCurrent()) this.sleep = nights
+        return
+      }
+      case 'mind': {
+        const from = addDays(today, -29)
+        const span = dayInstants(addDays(today, -364), today)
+        const [summary, entries] = await Promise.all([
+          api.mindSummary(from, today),
+          api.listHealthEntries(span.from, span.to),
+        ])
+        if (!isCurrent()) return
+        this.mind = summary
+        this.healthEntries = entries
         return
       }
       case 'vitals': {
@@ -1863,15 +2535,21 @@ class HealthState {
       case 'nutrition': {
         const { from, to } = this
         const span = dayInstants(from, to)
-        const [meals, nutrition, foods] = await Promise.all([
+        // Supplements are logged as doses of the person's medications, so the
+        // meal editor needs both lists whichever range the pane shows.
+        const [meals, nutrition, foods, medications, doses] = await Promise.all([
           api.listMeals(span.from, span.to),
           api.healthNutrition(from, to, tz),
           api.listFoods(''),
+          api.listMedications(),
+          api.listDoses(span.from, span.to),
         ])
         if (!isCurrent()) return
         this.meals = meals
         this.nutrition = nutrition
         this.foods = foods
+        this.medications = medications
+        this.doses = doses
         return
       }
       case 'medications': {

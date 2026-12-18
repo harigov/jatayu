@@ -41,6 +41,7 @@ import {
   labKey,
   newId,
   sendsOnItsOwn,
+  checkinBand,
   connectorName,
   scaleNutrients,
   slotName,
@@ -68,13 +69,20 @@ import type {
   DueDose,
   Food,
   FoodHit,
+  FoodMatch,
+  FoodRef,
+  MicroInfo,
+  SupplementLabel,
   GlucoseEvent,
   GlucoseReport,
+  HealthDashboard,
   HealthDay,
   HealthDocument,
+  HealthEntry,
   HealthSettings,
   HealthSource,
   ImportStatus,
+  Insight,
   LabDue,
   LabResult,
   LabTrend,
@@ -84,6 +92,7 @@ import type {
   MealItem,
   MealResponse,
   Medication,
+  MindSummary,
   Metric,
   MetricEntry,
   MetricGroup,
@@ -109,11 +118,24 @@ import type {
   VisitBrief,
   Workout,
   WorkoutDetail,
+  WorkSet,
   Activity,
   BucketSize,
   CareTarget,
   LabSchedule,
   Measure,
+  ExerciseInfo,
+  ExerciseSession,
+  Freshness,
+  Muscle,
+  OwnExercise,
+  PersonalRecord,
+  Readiness,
+  TrainingRoutine,
+  TrainingSummary,
+  TrendPoint,
+  TrendSeries,
+  WorkoutZones,
 } from './types'
 import { VaultError } from './types'
 
@@ -370,6 +392,7 @@ let documents: HealthDocument[] = []
 let allergies: Allergy[] = []
 let foods: Food[] = []
 let meals: Meal[] = []
+const mindEntries: HealthEntry[] = []
 let workouts: Workout[] = []
 let nights: Night[] = []
 let fdcKey = ''
@@ -411,6 +434,7 @@ function ensure(): void {
   buildMedications()
   buildDoses()
   buildCare()
+  buildMind()
   buildSources()
   for (const list of samples.values()) list.sort((a, b) => a.t - b.t)
 }
@@ -454,6 +478,261 @@ function food(
     createdAt: stamp,
     updatedAt: stamp,
   }
+}
+
+/** What a serving of each seed food holds beyond energy and the macros:
+ *  the same MICROS keys the vault's FNDDS table uses. Copied here so the mock
+ *  draws the same vitamins and minerals card as the vault. */
+const FOOD_MICROS: Record<string, Record<string, number>> = {
+  'f-oats': {
+    calcium_mg: 10,
+    iron_mg: 0.9,
+    magnesium_mg: 27,
+    phosphorus_mg: 77,
+    potassium_mg: 70,
+    zinc_mg: 1,
+    copper_mg: 0.07,
+    selenium_ug: 7.4,
+    vitamin_e_mg: 0.08,
+    thiamin_mg: 0.12,
+    riboflavin_mg: 0.02,
+    niacin_mg: 0.23,
+    vitamin_b6_mg: 0.005,
+    folate_ug: 6,
+    choline_mg: 7,
+  },
+  'f-egg': {
+    calcium_mg: 50,
+    iron_mg: 1.2,
+    magnesium_mg: 10,
+    phosphorus_mg: 172,
+    potassium_mg: 126,
+    zinc_mg: 1.05,
+    copper_mg: 0.013,
+    selenium_ug: 30.8,
+    vitamin_a_ug: 149,
+    vitamin_e_mg: 1.03,
+    vitamin_d_ug: 2.2,
+    thiamin_mg: 0.07,
+    riboflavin_mg: 0.51,
+    niacin_mg: 0.06,
+    vitamin_b6_mg: 0.12,
+    vitamin_b12_ug: 1.1,
+    folate_ug: 35,
+    choline_mg: 294,
+    vitamin_k_ug: 0.3,
+    cholesterol_mg: 373,
+  },
+  'f-yogurt': {
+    calcium_mg: 110,
+    iron_mg: 0.05,
+    magnesium_mg: 11,
+    phosphorus_mg: 135,
+    potassium_mg: 141,
+    zinc_mg: 0.52,
+    copper_mg: 0.016,
+    selenium_ug: 9.9,
+    vitamin_a_ug: 27,
+    vitamin_e_mg: 0.03,
+    vitamin_c_mg: 0.5,
+    thiamin_mg: 0.04,
+    riboflavin_mg: 0.28,
+    niacin_mg: 0.15,
+    vitamin_b6_mg: 0.06,
+    vitamin_b12_ug: 0.37,
+    folate_ug: 7,
+    choline_mg: 15,
+    vitamin_k_ug: 0.2,
+    cholesterol_mg: 13,
+  },
+  'f-banana': {
+    calcium_mg: 5,
+    iron_mg: 0.26,
+    magnesium_mg: 27,
+    phosphorus_mg: 22,
+    potassium_mg: 358,
+    zinc_mg: 0.15,
+    copper_mg: 0.078,
+    selenium_ug: 1,
+    vitamin_a_ug: 3,
+    vitamin_e_mg: 0.1,
+    vitamin_c_mg: 8.7,
+    thiamin_mg: 0.03,
+    riboflavin_mg: 0.07,
+    niacin_mg: 0.67,
+    vitamin_b6_mg: 0.37,
+    folate_ug: 20,
+    choline_mg: 9.8,
+  },
+  'f-rice': {
+    calcium_mg: 10,
+    iron_mg: 0.2,
+    magnesium_mg: 12,
+    phosphorus_mg: 43,
+    potassium_mg: 35,
+    zinc_mg: 0.49,
+    copper_mg: 0.07,
+    selenium_ug: 7.5,
+    thiamin_mg: 0.02,
+    riboflavin_mg: 0.01,
+    niacin_mg: 0.4,
+    vitamin_b6_mg: 0.05,
+    folate_ug: 3,
+    choline_mg: 2,
+  },
+  'f-dal': {
+    calcium_mg: 19,
+    iron_mg: 3.3,
+    magnesium_mg: 36,
+    phosphorus_mg: 180,
+    potassium_mg: 369,
+    zinc_mg: 1.4,
+    copper_mg: 0.25,
+    selenium_ug: 2.8,
+    vitamin_e_mg: 0.11,
+    vitamin_c_mg: 1.5,
+    thiamin_mg: 0.17,
+    riboflavin_mg: 0.07,
+    niacin_mg: 1.1,
+    vitamin_b6_mg: 0.18,
+    folate_ug: 181,
+    choline_mg: 32,
+    vitamin_k_ug: 1.7,
+  },
+  'f-chapati': {
+    calcium_mg: 34,
+    iron_mg: 2.8,
+    magnesium_mg: 50,
+    phosphorus_mg: 150,
+    potassium_mg: 200,
+    zinc_mg: 1.2,
+    copper_mg: 0.2,
+    selenium_ug: 20,
+    vitamin_e_mg: 0.5,
+    thiamin_mg: 0.25,
+    riboflavin_mg: 0.08,
+    niacin_mg: 2.5,
+    vitamin_b6_mg: 0.1,
+    folate_ug: 40,
+    choline_mg: 20,
+  },
+  'f-chicken': {
+    calcium_mg: 15,
+    iron_mg: 1,
+    magnesium_mg: 29,
+    phosphorus_mg: 228,
+    potassium_mg: 256,
+    zinc_mg: 1,
+    copper_mg: 0.05,
+    selenium_ug: 26,
+    vitamin_a_ug: 9,
+    vitamin_e_mg: 0.27,
+    vitamin_d_ug: 0.1,
+    thiamin_mg: 0.07,
+    riboflavin_mg: 0.12,
+    niacin_mg: 13.7,
+    vitamin_b6_mg: 0.6,
+    vitamin_b12_ug: 0.3,
+    folate_ug: 4,
+    choline_mg: 85,
+    vitamin_k_ug: 0.3,
+    cholesterol_mg: 85,
+  },
+  'f-paneer': {
+    calcium_mg: 208,
+    iron_mg: 0.2,
+    magnesium_mg: 20,
+    phosphorus_mg: 330,
+    potassium_mg: 100,
+    zinc_mg: 2.4,
+    copper_mg: 0.02,
+    selenium_ug: 15,
+    vitamin_a_ug: 180,
+    vitamin_e_mg: 0.5,
+    vitamin_d_ug: 0.5,
+    thiamin_mg: 0.04,
+    riboflavin_mg: 0.2,
+    niacin_mg: 0.1,
+    vitamin_b6_mg: 0.05,
+    vitamin_b12_ug: 1.5,
+    folate_ug: 20,
+    choline_mg: 15,
+    vitamin_k_ug: 1.5,
+    cholesterol_mg: 60,
+  },
+  'f-veg': {
+    calcium_mg: 30,
+    iron_mg: 0.8,
+    magnesium_mg: 18,
+    phosphorus_mg: 55,
+    potassium_mg: 220,
+    zinc_mg: 0.4,
+    copper_mg: 0.08,
+    selenium_ug: 1.5,
+    vitamin_a_ug: 380,
+    vitamin_e_mg: 1.2,
+    vitamin_k_ug: 60,
+    vitamin_c_mg: 25,
+    thiamin_mg: 0.06,
+    riboflavin_mg: 0.09,
+    niacin_mg: 0.7,
+    vitamin_b6_mg: 0.15,
+    folate_ug: 45,
+    choline_mg: 20,
+  },
+  'f-almonds': {
+    calcium_mg: 269,
+    iron_mg: 3.7,
+    magnesium_mg: 270,
+    phosphorus_mg: 481,
+    potassium_mg: 733,
+    zinc_mg: 3.1,
+    copper_mg: 1.03,
+    selenium_ug: 4.1,
+    vitamin_e_mg: 25.6,
+    thiamin_mg: 0.2,
+    riboflavin_mg: 1.14,
+    niacin_mg: 3.6,
+    vitamin_b6_mg: 0.14,
+    folate_ug: 44,
+    choline_mg: 52,
+  },
+  'f-apple': {
+    calcium_mg: 6,
+    iron_mg: 0.12,
+    magnesium_mg: 5,
+    phosphorus_mg: 11,
+    potassium_mg: 107,
+    zinc_mg: 0.04,
+    copper_mg: 0.03,
+    selenium_ug: 0.1,
+    vitamin_a_ug: 3,
+    vitamin_e_mg: 0.18,
+    vitamin_c_mg: 4.6,
+    thiamin_mg: 0.02,
+    riboflavin_mg: 0.03,
+    niacin_mg: 0.09,
+    vitamin_b6_mg: 0.04,
+    folate_ug: 3,
+    choline_mg: 3.4,
+    vitamin_k_ug: 2.2,
+  },
+}
+
+/** The FNDDS-style food each seed food's meals are matched to. */
+const FOOD_REFERENCES: Record<string, FoodRef> = {
+  'f-oats': { fdcId: 173904, name: 'Oatmeal, cooked' },
+  'f-egg': { fdcId: 173424, name: 'Egg, whole, boiled' },
+  'f-yogurt': { fdcId: 170894, name: 'Yogurt, Greek, plain' },
+  'f-banana': { fdcId: 173944, name: 'Banana, raw' },
+  'f-rice': { fdcId: 168878, name: 'Rice, white, cooked' },
+  'f-dal': { fdcId: 172423, name: 'Dal, cooked lentils' },
+  'f-chapati': { fdcId: 174081, name: 'Chapati' },
+  'f-chicken': { fdcId: 171534, name: 'Chicken, breast, grilled' },
+  'f-paneer': { fdcId: 170858, name: 'Paneer' },
+  'f-veg': { fdcId: 169242, name: 'Vegetables, mixed, steamed' },
+  'f-almonds': { fdcId: 170567, name: 'Almonds' },
+  'f-apple': { fdcId: 171688, name: 'Apple, raw' },
 }
 
 function buildFoods(): void {
@@ -516,6 +795,10 @@ function buildFoods(): void {
       { name: '1 apple', grams: 182 },
     ]),
   ]
+  for (const f of foods) {
+    const extra = FOOD_MICROS[f.id]
+    if (extra) f.per100g = { ...f.per100g, extra: { ...extra } }
+  }
 }
 
 type Recipe = { name: string; parts: [string, number, string][] }
@@ -616,7 +899,8 @@ function makeMeal(
   for (const [id, amount, unit] of recipe.parts) {
     const f = foods.find((x) => x.id === id)
     const item = f ? itemFor(f, amount, unit) : null
-    if (item) items.push(item)
+    const ref = FOOD_REFERENCES[id]
+    if (item) items.push(ref ? { ...item, reference: { ...ref } } : item)
   }
   const stamp = iso(t)
   return {
@@ -859,7 +1143,762 @@ function buildWorkouts(): void {
       })
     }
   })
+  buildTrainingSessions()
   workouts.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+}
+
+/** Two weeks of logged strength sessions -- Monday upper body, Wednesday
+ *  lower body -- so the Training view, its records and the logger have
+ *  something to draw in the browser. The more recent week lifts a little
+ *  heavier, so a personal record or two comes out of the seed. */
+function buildTrainingSessions(): void {
+  const strengthSets = (
+    weight: number,
+    reps: number,
+    count = 3,
+    warmup = true,
+  ): {
+    reps?: number | null
+    weightKg?: number | null
+    seconds?: number | null
+    kind: 'working' | 'warmup'
+  }[] => {
+    const sets: {
+      reps?: number | null
+      weightKg?: number | null
+      seconds?: number | null
+      kind: 'working' | 'warmup'
+    }[] = []
+    if (warmup) sets.push({ reps: 10, weightKg: round(weight * 0.6, 1), kind: 'warmup' })
+    for (let i = 0; i < count; i++) sets.push({ reps, weightKg: weight, kind: 'working' })
+    return sets
+  }
+  const upper = (older: boolean) => [
+    {
+      exercise: 'Barbell_Bench_Press_-_Medium_Grip',
+      name: 'Barbell Bench Press - Medium Grip',
+      sets: strengthSets(older ? 75 : 80, 8),
+    },
+    {
+      exercise: 'Bent_Over_Barbell_Row',
+      name: 'Bent Over Barbell Row',
+      sets: strengthSets(older ? 60 : 65, 8),
+    },
+    {
+      exercise: 'Barbell_Shoulder_Press',
+      name: 'Barbell Shoulder Press',
+      sets: strengthSets(older ? 42.5 : 45, 10),
+    },
+    {
+      exercise: 'Triceps_Pushdown',
+      name: 'Triceps Pushdown',
+      sets: strengthSets(older ? 25 : 27.5, 12),
+    },
+    {
+      exercise: 'Plank',
+      name: 'Plank',
+      sets: [
+        { reps: null, weightKg: null, seconds: older ? 45 : 60, kind: 'working' as const },
+        { reps: null, weightKg: null, seconds: older ? 45 : 60, kind: 'working' as const },
+      ],
+    },
+  ]
+  const lower = (older: boolean) => [
+    {
+      exercise: 'Barbell_Squat',
+      name: 'Barbell Squat',
+      sets: strengthSets(older ? 95 : 100, 5),
+    },
+    {
+      exercise: 'Romanian_Deadlift',
+      name: 'Romanian Deadlift',
+      sets: strengthSets(older ? 80 : 85, 8),
+    },
+    {
+      exercise: 'Leg_Press',
+      name: 'Leg Press',
+      sets: strengthSets(older ? 160 : 180, 10),
+    },
+    {
+      exercise: 'Standing_Calf_Raises',
+      name: 'Standing Calf Raises',
+      sets: strengthSets(older ? 70 : 75, 12),
+    },
+    {
+      exercise: 'Pushups',
+      name: 'Pushups',
+      sets: [
+        { reps: older ? 14 : 16, weightKg: null, seconds: null, kind: 'working' as const },
+        { reps: older ? 12 : 15, weightKg: null, seconds: null, kind: 'working' as const },
+      ],
+    },
+  ]
+  for (let back = 1; back <= 14; back++) {
+    const day = addDays(TODAY, -back)
+    const dow = startOfDay(day).getDay()
+    if (dow !== 1 && dow !== 3) continue
+    const r = prng(hash(`training:${day}`))
+    const older = back > 7
+    const start = at(day, 18, 0) + Math.floor(r() * 15) * MIN
+    const lines = dow === 1 ? upper(older) : lower(older)
+    let clock = start
+    const exercises = lines.map((line) => {
+      const sets: WorkSet[] = line.sets.map((set) => {
+        clock += 2 * MIN
+        return {
+          reps: set.reps ?? null,
+          weightKg: set.weightKg ?? null,
+          seconds: set.seconds ?? null,
+          metres: null,
+          rpe: null,
+          kind: set.kind,
+          doneAt: iso(clock),
+        }
+      })
+      return { exercise: line.exercise, name: line.name, sets, note: '' }
+    })
+    const end = clock
+    if (end > NOW) continue
+    const stamp = iso(end)
+    workouts.push({
+      id: nextId('wk'),
+      activity: 'strength_training',
+      name: dow === 1 ? 'Upper body' : 'Lower body',
+      start: iso(start),
+      end: stamp,
+      offsetMin: -startOfDay(day).getTimezoneOffset(),
+      activeEnergyKcal: round(180 + r() * 50),
+      totalEnergyKcal: round(220 + r() * 50),
+      avgHr: round(110 + r() * 15),
+      maxHr: round(140 + r() * 15),
+      effort: round(7 + r(), 1),
+      indoor: true,
+      source: TYPED,
+      sourceId: null,
+      externalId: '',
+      note: '',
+      exercises,
+      key: '',
+      hidden: false,
+      createdAt: stamp,
+      updatedAt: stamp,
+    })
+  }
+}
+
+// ── training and readiness ───────────────────────────────────────────────
+
+const MUSCLES: Muscle[] = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lower_back',
+  'middle_back',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+]
+
+function mockExercise(
+  id: string,
+  name: string,
+  equipment: string,
+  category: string,
+  primary: Muscle[],
+  secondary: Muscle[],
+  measure: ExerciseInfo['measure'],
+): ExerciseInfo {
+  return {
+    id,
+    name,
+    category,
+    equipment,
+    level: 'intermediate',
+    mechanic: 'compound',
+    primary,
+    secondary,
+    measure,
+    common: true,
+    own: false,
+    instructions: ['Do the movement with control and full range.'],
+  }
+}
+
+const EXERCISE_LIBRARY: ExerciseInfo[] = [
+  mockExercise(
+    'Barbell_Bench_Press_-_Medium_Grip',
+    'Barbell Bench Press - Medium Grip',
+    'barbell',
+    'strength',
+    ['chest'],
+    ['triceps', 'shoulders'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Dumbbell_Bench_Press',
+    'Dumbbell Bench Press',
+    'dumbbell',
+    'strength',
+    ['chest'],
+    ['triceps', 'shoulders'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Pushups',
+    'Pushups',
+    'body only',
+    'strength',
+    ['chest'],
+    ['triceps', 'shoulders'],
+    'reps',
+  ),
+  mockExercise(
+    'Barbell_Squat',
+    'Barbell Squat',
+    'barbell',
+    'strength',
+    ['quadriceps'],
+    ['glutes', 'hamstrings', 'lower_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Goblet_Squat',
+    'Goblet Squat',
+    'kettlebells',
+    'strength',
+    ['quadriceps'],
+    ['glutes', 'calves'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Bodyweight_Squat',
+    'Bodyweight Squat',
+    'body only',
+    'strength',
+    ['quadriceps'],
+    ['glutes'],
+    'reps',
+  ),
+  mockExercise(
+    'Barbell_Deadlift',
+    'Barbell Deadlift',
+    'barbell',
+    'strength',
+    ['lower_back'],
+    ['glutes', 'hamstrings', 'traps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Romanian_Deadlift',
+    'Romanian Deadlift',
+    'barbell',
+    'strength',
+    ['hamstrings'],
+    ['glutes', 'lower_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Leg_Press',
+    'Leg Press',
+    'machine',
+    'strength',
+    ['quadriceps'],
+    ['glutes', 'hamstrings'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Leg_Extensions',
+    'Leg Extensions',
+    'machine',
+    'strength',
+    ['quadriceps'],
+    [],
+    'weightReps',
+  ),
+  mockExercise(
+    'Lying_Leg_Curls',
+    'Lying Leg Curls',
+    'machine',
+    'strength',
+    ['hamstrings'],
+    ['calves'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Standing_Calf_Raises',
+    'Standing Calf Raises',
+    'machine',
+    'strength',
+    ['calves'],
+    [],
+    'weightReps',
+  ),
+  mockExercise(
+    'Bent_Over_Barbell_Row',
+    'Bent Over Barbell Row',
+    'barbell',
+    'strength',
+    ['middle_back'],
+    ['lats', 'biceps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'One-Arm_Dumbbell_Row',
+    'One-Arm Dumbbell Row',
+    'dumbbell',
+    'strength',
+    ['middle_back'],
+    ['lats', 'biceps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Pullups',
+    'Pullups',
+    'body only',
+    'strength',
+    ['lats'],
+    ['middle_back', 'biceps'],
+    'reps',
+  ),
+  mockExercise('Chin-Up', 'Chin-Up', 'body only', 'strength', ['lats'], ['biceps'], 'reps'),
+  mockExercise(
+    'Barbell_Shoulder_Press',
+    'Barbell Shoulder Press',
+    'barbell',
+    'strength',
+    ['shoulders'],
+    ['triceps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Side_Lateral_Raise',
+    'Side Lateral Raise',
+    'dumbbell',
+    'strength',
+    ['shoulders'],
+    ['traps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Face_Pull',
+    'Face Pull',
+    'cable',
+    'strength',
+    ['shoulders'],
+    ['middle_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Barbell_Curl',
+    'Barbell Curl',
+    'barbell',
+    'strength',
+    ['biceps'],
+    ['forearms'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Hammer_Curls',
+    'Hammer Curls',
+    'dumbbell',
+    'strength',
+    ['biceps'],
+    ['forearms'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Triceps_Pushdown',
+    'Triceps Pushdown',
+    'cable',
+    'strength',
+    ['triceps'],
+    [],
+    'weightReps',
+  ),
+  mockExercise(
+    'Dips_-_Triceps_Version',
+    'Dips - Triceps Version',
+    'body only',
+    'strength',
+    ['triceps'],
+    ['chest', 'shoulders'],
+    'reps',
+  ),
+  mockExercise('Plank', 'Plank', 'body only', 'strength', ['abdominals'], ['shoulders'], 'time'),
+  mockExercise('Crunches', 'Crunches', 'body only', 'strength', ['abdominals'], [], 'reps'),
+  mockExercise(
+    'Hanging_Leg_Raise',
+    'Hanging Leg Raise',
+    'body only',
+    'strength',
+    ['abdominals'],
+    ['forearms'],
+    'reps',
+  ),
+  mockExercise(
+    'One-Arm_Kettlebell_Swings',
+    'One-Arm Kettlebell Swings',
+    'kettlebells',
+    'strength',
+    ['hamstrings'],
+    ['glutes', 'lower_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Running_Treadmill',
+    'Running, Treadmill',
+    'machine',
+    'cardio',
+    ['quadriceps'],
+    ['calves', 'hamstrings'],
+    'distanceTime',
+  ),
+  mockExercise(
+    'Bicycling_Stationary',
+    'Bicycling, Stationary',
+    'machine',
+    'cardio',
+    ['quadriceps'],
+    ['calves'],
+    'distanceTime',
+  ),
+  mockExercise(
+    'Rowing_Stationary',
+    'Rowing, Stationary',
+    'machine',
+    'cardio',
+    ['quadriceps'],
+    ['middle_back', 'lats'],
+    'distanceTime',
+  ),
+  mockExercise(
+    'Childs_Pose',
+    "Child's Pose",
+    'body only',
+    'stretching',
+    ['lower_back'],
+    ['lats'],
+    'time',
+  ),
+  mockExercise(
+    'Hamstring_Stretch',
+    'Hamstring Stretch',
+    'other',
+    'stretching',
+    ['hamstrings'],
+    [],
+    'time',
+  ),
+]
+
+function ownExerciseInfo(exercise: OwnExercise): ExerciseInfo {
+  return {
+    id: exercise.id,
+    name: exercise.name,
+    category: 'custom',
+    equipment: exercise.equipment,
+    level: '',
+    mechanic: '',
+    primary: exercise.primary,
+    secondary: exercise.secondary,
+    measure: exercise.measure,
+    common: false,
+    own: true,
+    instructions: [],
+  }
+}
+
+function exerciseInfoFor(id: string): ExerciseInfo | undefined {
+  const library = EXERCISE_LIBRARY.find((e) => e.id === id)
+  if (library) return library
+  const own = settings.exercises.find((e) => e.id === id)
+  return own ? ownExerciseInfo(own) : undefined
+}
+
+function compactExercise(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function exerciseLibrary(
+  query: string | null,
+  muscle: Muscle | null,
+  commonOnly: boolean,
+  limit: number | null,
+): ExerciseInfo[] {
+  const q = (query ?? '').trim()
+  const tokens = q
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  const qc = compactExercise(q)
+  const all = [...EXERCISE_LIBRARY, ...settings.exercises.map(ownExerciseInfo)]
+    .filter((e) => !commonOnly || e.common)
+    .filter((e) => muscle === null || e.primary.includes(muscle) || e.secondary.includes(muscle))
+    .map((e) => {
+      const name = compactExercise(e.name)
+      const cover =
+        tokens.length === 0 ? 1 : tokens.filter((t) => name.includes(t)).length / tokens.length
+      return { e, cover, exact: qc !== '' && name === qc, common: e.common }
+    })
+    .filter((r) => tokens.length === 0 || r.cover > 0)
+  all.sort(
+    (a, b) =>
+      Number(b.exact) - Number(a.exact) ||
+      b.cover - a.cover ||
+      Number(b.common) - Number(a.common) ||
+      a.e.name.length - b.e.name.length ||
+      a.e.name.localeCompare(b.e.name),
+  )
+  const n = limit === null || !Number.isFinite(limit) ? 50 : Math.max(1, Math.min(200, limit))
+  return all.slice(0, n).map((r) => r.e)
+}
+
+function oneRepMax(weightKg: number, reps: number): number | null {
+  if (!(weightKg > 0) || reps < 1 || reps > 12) return null
+  return weightKg * (1 + reps / 30)
+}
+
+function halfLifeHours(muscle: Muscle): number {
+  return [
+    'quadriceps',
+    'hamstrings',
+    'glutes',
+    'lower_back',
+    'chest',
+    'lats',
+    'middle_back',
+  ].includes(muscle)
+    ? 30
+    : 20
+}
+
+function exerciseHistory(query: string, limit: number): ExerciseSession[] {
+  const q = query.trim().toLowerCase()
+  const best = exerciseLibrary(query, null, false, 1)[0]
+  const key = EXERCISE_LIBRARY.some((e) => e.id === query)
+    ? query
+    : (settings.exercises.find((e) => e.id === query || e.name.toLowerCase() === q)?.id ??
+      best?.id ??
+      query)
+  const sessions: ExerciseSession[] = []
+  for (const w of workouts) {
+    for (const log of w.exercises ?? []) {
+      if (log.exercise !== key && log.name.toLowerCase() !== q) continue
+      const working = log.sets.filter((s) => s.kind !== 'warmup')
+      let bestE1rm: number | null = null
+      let volume = 0
+      for (const s of working) {
+        if (s.weightKg != null && s.reps != null) {
+          volume += s.weightKg * s.reps
+          const e1 = oneRepMax(s.weightKg, s.reps)
+          if (e1 !== null && (bestE1rm === null || e1 > bestE1rm)) bestE1rm = e1
+        }
+      }
+      sessions.push({
+        workoutId: w.id,
+        at: w.start,
+        sets: working.length,
+        bestE1rm,
+        volumeKg: round(volume, 1),
+      })
+    }
+  }
+  sessions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  return sessions.slice(0, Math.max(1, limit))
+}
+
+function sessionEffort(w: Workout): number {
+  return clamp(w.effort ?? 5, 1, 10)
+}
+
+function trainingSummary(from: string, to: string): TrainingSummary {
+  checkRange(from, to)
+  const inRange = (when: string) => dayOf(Date.parse(when)) >= from && dayOf(Date.parse(when)) <= to
+  const volumeMap = new Map<Muscle, { sets: number; last?: string }>(
+    MUSCLES.map((m) => [m, { sets: 0 }]),
+  )
+  const sumMap = new Map<Muscle, number>(MUSCLES.map((m) => [m, 0]))
+  for (const w of workouts) {
+    for (const log of w.exercises ?? []) {
+      const info = exerciseInfoFor(log.exercise)
+      const primary = info?.primary ?? []
+      const secondary = (info?.secondary ?? []).filter((m) => !primary.includes(m))
+      for (const set of log.sets) {
+        if (set.kind === 'warmup') continue
+        const when = set.doneAt ?? w.end
+        if (inRange(when)) {
+          for (const m of primary) {
+            const row = volumeMap.get(m)!
+            row.sets += 1
+            if (!row.last || when > row.last) row.last = when
+          }
+          for (const m of secondary) {
+            const row = volumeMap.get(m)!
+            row.sets += 0.5
+            if (!row.last || when > row.last) row.last = when
+          }
+        }
+        const hours = Math.max(0, (NOW - Date.parse(when)) / HOUR)
+        const effort = set.rpe == null ? 1 : clamp(set.rpe / 8, 0.6, 1.25)
+        for (const m of primary) {
+          sumMap.set(m, (sumMap.get(m) ?? 0) + effort * 2 ** (-hours / halfLifeHours(m)))
+        }
+        for (const m of secondary) {
+          sumMap.set(m, (sumMap.get(m) ?? 0) + 0.5 * effort * 2 ** (-hours / halfLifeHours(m)))
+        }
+      }
+    }
+  }
+  const volume = MUSCLES.map((muscle) => {
+    const row = volumeMap.get(muscle)!
+    return {
+      muscle,
+      sets: round(row.sets, 1),
+      ...(row.last ? { lastTrained: row.last } : {}),
+    }
+  })
+  const freshness = MUSCLES.map((muscle) => {
+    const energy = (sumMap.get(muscle) ?? 0) / 10
+    const fatigue = clamp(energy, 0, 1)
+    const state: Freshness = fatigue < 0.3 ? 'fresh' : fatigue < 0.7 ? 'recovering' : 'fatigued'
+    let recoveredAt: string | undefined
+    if (energy > 0.3) {
+      const hours = halfLifeHours(muscle) * Math.log2(energy / 0.3)
+      recoveredAt = iso(NOW + Math.max(0, hours) * HOUR)
+    }
+    return {
+      muscle,
+      fatigue: round(fatigue, 2),
+      state,
+      ...(recoveredAt ? { recoveredAt } : {}),
+    }
+  })
+  const records: PersonalRecord[] = []
+  const ordered = [...workouts].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+  const best = new Map<
+    string,
+    { name: string; weight?: PersonalRecord; e1rm?: PersonalRecord; reps?: PersonalRecord }
+  >()
+  for (const w of ordered) {
+    for (const log of w.exercises ?? []) {
+      let row = best.get(log.exercise)
+      if (!row) {
+        row = { name: log.name }
+        best.set(log.exercise, row)
+      }
+      for (const set of log.sets) {
+        if (set.kind === 'warmup') continue
+        const atStamp = set.doneAt ?? w.end
+        const consider = (
+          slot: 'weight' | 'e1rm' | 'reps',
+          kind: PersonalRecord['kind'],
+          value: number,
+        ) => {
+          if (value <= 0) return
+          const held = row[slot]
+          if (!held || value > held.value) {
+            row[slot] = {
+              exercise: log.exercise,
+              name: log.name,
+              kind,
+              value,
+              at: atStamp,
+              workoutId: w.id,
+            }
+          }
+        }
+        if (set.weightKg != null) consider('weight', 'heaviestWeight', set.weightKg)
+        if (set.weightKg != null && set.reps != null) {
+          const e1 = oneRepMax(set.weightKg, set.reps)
+          if (e1 !== null) consider('e1rm', 'bestE1rm', e1)
+        }
+        if (set.reps != null) consider('reps', 'mostReps', set.reps)
+      }
+    }
+  }
+  for (const row of best.values()) {
+    if (row.weight) records.push(row.weight)
+    if (row.e1rm) records.push(row.e1rm)
+    if (row.reps) records.push(row.reps)
+  }
+  records.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const byDayMap = new Map<string, number>()
+  for (const w of workouts) {
+    const day = dayOf(Date.parse(w.start))
+    if (day < addDays(TODAY, -55) || day > TODAY) continue
+    const minutes = Math.max(0, (Date.parse(w.end) - Date.parse(w.start)) / MIN)
+    byDayMap.set(day, (byDayMap.get(day) ?? 0) + sessionEffort(w) * minutes)
+  }
+  const byDay: [string, number][] = Array.from({ length: 56 }, (_, i) => {
+    const day = addDays(TODAY, i - 55)
+    return [day, round(byDayMap.get(day) ?? 0, 1)]
+  })
+  const sumDays = (n: number) => byDay.slice(56 - n).reduce((sum, [, value]) => sum + value, 0)
+  const acute = sumDays(7)
+  const chronic = sumDays(28) / 4
+  const ratio = chronic > 0 ? acute / chronic : null
+  const band =
+    ratio === null ? 'unknown' : ratio > 1.3 ? 'building' : ratio < 0.8 ? 'easing' : 'steady'
+  const sessions = workouts
+    .filter(
+      (w) =>
+        (w.exercises?.length ?? 0) > 0 &&
+        dayOf(Date.parse(w.start)) >= from &&
+        dayOf(Date.parse(w.start)) <= to,
+    )
+    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))
+  return {
+    volume,
+    freshness,
+    records: records.slice(0, 10),
+    load: {
+      acute: round(acute, 1),
+      chronic: round(chronic, 1),
+      ratio: ratio === null ? null : round(ratio, 2),
+      band,
+      byDay,
+    },
+    sessions,
+  }
+}
+
+function readiness(date: string): Readiness {
+  const parts = [
+    { key: 'hrv', label: 'HRV', value: 62, baseline: 58, unit: 'ms', score: 61 },
+    {
+      key: 'resting_hr',
+      label: 'Resting heart rate',
+      value: 55,
+      baseline: 57,
+      unit: 'bpm',
+      score: 60,
+    },
+    { key: 'sleep', label: 'Sleep', value: 82, baseline: 78, unit: 'score', score: 82 },
+  ]
+  const score = round(
+    0.35 * parts[0]!.score + 0.2 * parts[1]!.score + 0.3 * parts[2]!.score + 0.15 * 70,
+  )
+  return { date, score, parts }
+}
+
+function workoutZones(id: string): WorkoutZones {
+  const w = workouts.find((item) => item.id === id)
+  if (!w) throw notFound('workout')
+  const minutes = Math.max(1, (Date.parse(w.end) - Date.parse(w.start)) / MIN)
+  const parts = [0.08, 0.25, 0.35, 0.22, 0.1]
+  return {
+    maxHr: 190,
+    minutes: parts.map((p) => round(minutes * p, 1)),
+  }
 }
 
 function routeOf(w: Workout): RoutePoint[] {
@@ -1164,6 +2203,13 @@ function buildMedications(): void {
       strength: '600 mg',
       schedule: { type: 'daily', times: ['13:00:00'] },
       tags: ['calcium'],
+      contents: {
+        kcal: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatG: 0,
+        extra: { calcium_mg: 600, vitamin_d_ug: 10 },
+      },
       supply: { remaining: 40, refillDays: 10, lastRefill: addDays(TODAY, -20) },
       sortOrder: 2,
     }),
@@ -1673,6 +2719,279 @@ function usePages(doc: HealthDocument): void {
   }
 }
 
+// ── mind ─────────────────────────────────────────────────────────────────
+
+function buildMind(): void {
+  const stamp = (daysAgo: number, hour = 20): string => iso(at(addDays(TODAY, -daysAgo), hour))
+  // Moods over the last thirty days, a few days with two entries.
+  const valences: [number, number, string[], string[]][] = [
+    [1, 2, ['calm', 'content'], ['work']],
+    [3, 3, ['happy', 'grateful'], ['family']],
+    [5, 1, ['relaxed', 'hopeful'], ['health']],
+    [8, -1, ['tired', 'drained'], ['work']],
+    [10, 2, ['proud', 'satisfied'], ['fitness']],
+    [12, 0, ['indifferent'], ['tasks']],
+    [15, -2, ['anxious', 'stressed'], ['work', 'money']],
+    [17, 1, ['calm'], ['friends']],
+    [20, 3, ['joyful', 'excited'], ['hobbies']],
+    [22, 2, ['content', 'peaceful'], ['travel']],
+    [25, 0, ['tired'], ['weather']],
+    [27, -1, ['annoyed'], ['current events']],
+    [29, 1, ['hopeful'], ['health']],
+  ]
+  for (const [daysAgo, valence, feelings, about] of valences) {
+    const when = stamp(daysAgo, 19)
+    mindEntries.push({
+      id: nextId('entry'),
+      at: when,
+      offsetMin: -new Date().getTimezoneOffset(),
+      kind: { type: 'mood', valence, feelings, about, momentary: false },
+      note: '',
+      createdAt: when,
+      updatedAt: when,
+    })
+  }
+  // Check-ins from a few weeks ago: one of each, not due until fourteen days on.
+  const checkinAt = stamp(20, 9)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: checkinAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: {
+      type: 'checkin',
+      instrument: 'phq9',
+      answers: [1, 1, 0, 0, 0, 0, 1, 0, 0],
+      score: 3,
+      needsSupport: false,
+    },
+    note: '',
+    createdAt: checkinAt,
+    updatedAt: checkinAt,
+  })
+  const gadAt = stamp(20, 9)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: gadAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: {
+      type: 'checkin',
+      instrument: 'gad7',
+      answers: [1, 0, 1, 1, 0, 0, 0],
+      score: 3,
+      needsSupport: false,
+    },
+    note: '',
+    createdAt: gadAt,
+    updatedAt: gadAt,
+  })
+  // One ache and one old injury, for the list below the mind card.
+  const painAt = stamp(6, 18)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: painAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: { type: 'pain', region: 'knee', side: 'left', intensity: 4, quality: 'ache' },
+    note: '',
+    createdAt: painAt,
+    updatedAt: painAt,
+  })
+  const injuryAt = stamp(40, 10)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: injuryAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: {
+      type: 'injury',
+      region: 'ankle',
+      side: 'right',
+      name: 'twisted ankle',
+      since: addDays(TODAY, -40),
+      healed: addDays(TODAY, -25),
+      avoidLoading: false,
+    },
+    note: '',
+    createdAt: injuryAt,
+    updatedAt: injuryAt,
+  })
+  // Meditation minutes: a short streak ending today, and a few earlier days.
+  for (let daysAgo = 0; daysAgo < 30; daysAgo++) {
+    if (daysAgo === 0 || daysAgo === 1 || daysAgo === 2) {
+      put('mindful_minutes', Date.parse(stamp(daysAgo, 7)), 10 * MIN, 10, TYPED)
+    } else if (daysAgo % 4 === 0) {
+      put('mindful_minutes', Date.parse(stamp(daysAgo, 7)), 15 * MIN, 15, TYPED)
+    }
+  }
+  mindEntries.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+function mindSummary(from: string, to: string): MindSummary {
+  checkRange(from, to)
+  const byDay = new Map<string, { minutes: number; sessions: number }>()
+  const mindful = samples.get('mindful_minutes') ?? []
+  for (const s of mindful) {
+    const day = dayOf(s.t)
+    if (day < from || day > to) continue
+    const slot = byDay.get(day) ?? { minutes: 0, sessions: 0 }
+    slot.minutes += s.v
+    slot.sessions += 1
+    byDay.set(day, slot)
+  }
+  const mindfulByDay = [...byDay.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, v]) => ({ date, minutes: round(v.minutes, 1), sessions: v.sessions }))
+  const sessions = [...byDay.values()].reduce((n, v) => n + v.sessions, 0)
+  // The streak can reach before the requested range: look back a year.
+  const recent = new Map<string, number>()
+  for (const s of mindful) {
+    const day = dayOf(s.t)
+    if (day <= TODAY && day >= addDays(TODAY, -366)) {
+      recent.set(day, (recent.get(day) ?? 0) + s.v)
+    }
+  }
+  const has = (day: string) => (recent.get(day) ?? 0) > 0
+  let cursor: string | null = has(TODAY)
+    ? TODAY
+    : has(addDays(TODAY, -1))
+      ? addDays(TODAY, -1)
+      : null
+  let streak = 0
+  while (cursor && has(cursor)) {
+    streak++
+    cursor = addDays(cursor, -1)
+  }
+  const moodSums = new Map<string, { sum: number; count: number }>()
+  const latest = new Map<string, HealthEntry>()
+  for (const entry of mindEntries) {
+    if (entry.kind.type === 'mood') {
+      const day = dayOf(Date.parse(entry.at))
+      if (day >= from && day <= to) {
+        const slot = moodSums.get(day) ?? { sum: 0, count: 0 }
+        slot.sum += entry.kind.valence
+        slot.count += 1
+        moodSums.set(day, slot)
+      }
+    } else if (entry.kind.type === 'checkin') {
+      const found = latest.get(entry.kind.instrument)
+      if (!found || found.at <= entry.at) latest.set(entry.kind.instrument, entry)
+    }
+  }
+  const moodByDay = [...moodSums.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, v]) => ({ date, mean: round(v.sum / v.count, 2), count: v.count }))
+  const latestCheckins = (['phq9', 'gad7'] as const)
+    .map((instrument) => {
+      const entry = latest.get(instrument)
+      if (!entry || entry.kind.type !== 'checkin') return null
+      const score = checkinScoreOf(entry)
+      return {
+        id: entry.id,
+        at: entry.at,
+        instrument,
+        score,
+        band: checkinBand(instrument, score),
+        needsSupport: instrument === 'phq9' && (entry.kind.answers[8] ?? 0) > 0,
+      }
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+  const checkinsOn = settings.mind?.checkins ?? false
+  const now = Date.now()
+  const due = (['phq9', 'gad7'] as const).filter((instrument) => {
+    if (!checkinsOn) return false
+    const entry = latest.get(instrument)
+    if (!entry) return true
+    return now - Date.parse(entry.at) >= 14 * DAY
+  })
+  return { from, to, mindfulByDay, streak, sessions, moodByDay, latestCheckins, due }
+}
+
+function checkinScoreOf(entry: HealthEntry): number {
+  return entry.kind.type === 'checkin' ? entry.kind.answers.reduce((a, b) => a + b, 0) : 0
+}
+
+function saveHealthEntry(input: HealthEntry): HealthEntry {
+  const entry = wire(input)
+  if (!entry.id) entry.id = nextId('entry')
+  if (!Number.isFinite(Date.parse(entry.at))) throw invalid('An entry needs a time.')
+  if ((entry.note ?? '').length > 5000) throw invalid('That note is too long.')
+  const kind = entry.kind
+  if (!kind || typeof kind !== 'object') throw invalid('An entry needs a kind.')
+  if (kind.type === 'mood') {
+    if (!Number.isInteger(kind.valence) || kind.valence < -3 || kind.valence > 3) {
+      throw invalid('A mood runs from -3 to 3.')
+    }
+    kind.feelings = (kind.feelings ?? []).map((w) => w.trim().toLowerCase()).filter(Boolean)
+    kind.about = (kind.about ?? []).map((w) => w.trim().toLowerCase()).filter(Boolean)
+    kind.momentary = kind.momentary ?? false
+  } else if (kind.type === 'checkin') {
+    const want = kind.instrument === 'phq9' ? 9 : kind.instrument === 'gad7' ? 7 : 0
+    if (!want) throw invalid('A check-in is PHQ-9 or GAD-7.')
+    if (!Array.isArray(kind.answers) || kind.answers.length !== want) {
+      throw invalid(`A ${kind.instrument === 'phq9' ? 'PHQ-9' : 'GAD-7'} needs ${want} answers.`)
+    }
+    if (kind.answers.some((a) => !Number.isInteger(a) || a < 0 || a > 3)) {
+      throw invalid('Each check-in answer is 0 to 3.')
+    }
+    kind.score = kind.answers.reduce((a, b) => a + b, 0)
+    kind.needsSupport = kind.instrument === 'phq9' && (kind.answers[8] ?? 0) > 0
+  } else if (kind.type === 'pain') {
+    if (!Number.isInteger(kind.intensity) || kind.intensity < 0 || kind.intensity > 10) {
+      throw invalid('Pain intensity runs from 0 to 10.')
+    }
+    kind.side = kind.side ?? 'both'
+    kind.quality = kind.quality ?? ''
+  } else if (kind.type === 'injury') {
+    kind.name = (kind.name ?? '').trim()
+    if (!kind.name) throw invalid('An injury needs a name.')
+    if (!isDay(kind.since)) throw invalid('An injury needs the day it began.')
+    if (kind.healed && kind.healed < kind.since)
+      throw invalid('An injury cannot heal before it began.')
+    kind.side = kind.side ?? 'both'
+    kind.avoidLoading = kind.avoidLoading ?? false
+  } else {
+    throw invalid('That is not a kind of health entry.')
+  }
+  const now = new Date().toISOString()
+  const at = mindEntries.findIndex((e) => e.id === entry.id)
+  if (at >= 0) {
+    entry.createdAt = mindEntries[at]!.createdAt
+    mindEntries[at] = entry
+  } else {
+    entry.createdAt = entry.createdAt || now
+    mindEntries.push(entry)
+  }
+  entry.updatedAt = now
+  mindEntries.sort((a, b) => a.at.localeCompare(b.at))
+  return wire(entry)
+}
+
+function listHealthEntries(
+  fromArg: string | null,
+  toArg: string | null,
+  kinds: string[] | null,
+): HealthEntry[] {
+  const to = toArg ? Date.parse(toArg) : Date.now()
+  const from = fromArg ? Date.parse(fromArg) : to - (MAX_RANGE_DAYS - 1) * DAY
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) {
+    throw invalid('A range is two instants.')
+  }
+  if (to - from > MAX_RANGE_DAYS * DAY) throw invalid('At most 800 days at once.')
+  return mindEntries.filter((entry) => {
+    const at = Date.parse(entry.at)
+    if (at < from || at >= to) return false
+    return !kinds || kinds.length === 0 || kinds.includes(entry.kind.type)
+  })
+}
+
+function logMeditation(minutes: number, atArg: string | null): void {
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) {
+    throw invalid("A meditation session's length must be between 0 and 1440 minutes.")
+  }
+  const when = atArg ? Date.parse(atArg) : Date.now()
+  if (!Number.isFinite(when)) throw invalid('A session needs a time.')
+  put('mindful_minutes', when, Math.round(minutes * MIN), minutes, TYPED)
+  ;(samples.get('mindful_minutes') ?? []).sort((a, b) => a.t - b.t)
+}
+
 // ── sources and settings ─────────────────────────────────────────────────
 
 function buildSources(): void {
@@ -1686,6 +3005,7 @@ function buildSources(): void {
       length: 'cm',
     },
     goals: { moveKcal: 500, exerciseMin: 30, standHours: 12, steps: 8000, sleepHours: 8 },
+    profile: { look: { shapeFromWeight: false, style: 'skin' } },
     nutrition: {
       kcal: 2000,
       proteinG: 90,
@@ -1695,6 +3015,10 @@ function buildSources(): void {
       sodiumMg: 2300,
       carbsPerMealG: 60,
     },
+    exercises: [],
+    routines: [],
+    training: { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
+    mind: { checkins: false },
     priority: [WATCH, PHONE, DEXCOM],
     priorityByMetric: {},
     glucoseLow: 70,
@@ -2137,14 +3461,39 @@ function sleepNights(from: string, to: string): SleepNight[] {
   return nights.filter((n) => n.date >= from && n.date <= to).map(nightRecord)
 }
 
+/** What the day's taken supplement doses held: a dose on the local day, not
+ *  hidden, of a medication with contents, scaled by its amount as the vault
+ *  does. */
+function supplementDay(date: string): { nutrients: Nutrients; doses: number } {
+  const taken: Nutrients[] = []
+  let count = 0
+  for (const dose of doses) {
+    if (dose.status !== 'taken' || dose.hidden) continue
+    if (dayOf(Date.parse(dose.at)) !== date) continue
+    const med = medications.find((m) => m.id === dose.medicationId)
+    const contents = med?.contents
+    if (!med || !contents) continue
+    const scale = dose.amount && dose.amount > 0 && med.dose > 0 ? dose.amount / med.dose : 1
+    taken.push(scaleNutrients(contents, scale * 100))
+    count += 1
+  }
+  return { nutrients: sumNutrients(taken), doses: count }
+}
+
 function nutritionDays(from: string, to: string): NutritionDay[] {
   return eachDay(from, to).map((date) => {
     const todays = meals.filter((m) => dayOf(Date.parse(m.at)) === date)
+    const items = todays.flatMap((m) => m.items)
+    const supplements = supplementDay(date)
     return {
       date,
-      logged: sumNutrients(todays.flatMap((m) => m.items.map((i) => i.nutrients))),
+      logged: sumNutrients(items.map((i) => i.nutrients)),
       imported: sumNutrients([]),
       meals: todays.length,
+      items: items.length,
+      itemsWithMicros: items.filter((i) => Object.keys(i.nutrients.extra).length > 0).length,
+      supplements: supplements.nutrients,
+      supplementDoses: supplements.doses,
     }
   })
 }
@@ -2581,6 +3930,250 @@ function conditionReport(id: string, date: string): ConditionReport {
   }
 }
 
+function trendFromDaily(
+  daily: Map<string, number>,
+  reference: 'smoothed' | 'baseline' | null,
+  window = 7,
+): TrendPoint[] {
+  const days = [...daily.keys()].sort()
+  return days.map((date) => {
+    const value = daily.get(date) as number
+    if (!reference) return { date, value: round(value, 2) }
+    const start = addDays(date, -(window - 1))
+    const recent = days.filter((d) => d >= start && d <= date).map((d) => daily.get(d) as number)
+    const mean = recent.reduce((a, b) => a + b, 0) / recent.length
+    return { date, value: round(value, 2), reference: round(mean, 2) }
+  })
+}
+
+function dashboardInsights(
+  from: string,
+  to: string,
+  sleepScores: Map<string, number>,
+  hrv: Map<string, number>,
+  mood: Map<string, number>,
+): Insight[] {
+  const mealsFrom = addDays(from, -1)
+  const alcohol = new Map<string, number>()
+  const lateCaffeine = new Set<string>()
+  for (const meal of meals) {
+    const day = dayOf(Date.parse(meal.at))
+    if (day < mealsFrom || day > to) continue
+    const total = (key: string) =>
+      meal.items.reduce((sum, item) => sum + (item.nutrients.extra?.[key] ?? 0), 0)
+    const alcoholG = total('alcohol_g')
+    if (alcoholG > 0) alcohol.set(day, (alcohol.get(day) ?? 0) + alcoholG)
+    if (new Date(meal.at).getHours() >= 14 && total('caffeine_mg') >= 50) lateCaffeine.add(day)
+  }
+  const workoutDays = new Set(
+    workouts.map((w) => dayOf(Date.parse(w.start))).filter((day) => day >= from && day <= to),
+  )
+  const alcoholOn = (day: string) => (alcohol.get(day) ?? 0) >= 28
+  const compare = (
+    key: string,
+    outcomes: Map<string, number>,
+    first: (day: string) => boolean,
+    second: (day: string) => boolean,
+    words: (pct: number, direction: string, withDays: number, otherDays: number) => string,
+  ): Insight | null => {
+    const a: number[] = []
+    const b: number[] = []
+    for (const [date, value] of outcomes) {
+      if (!Number.isFinite(value)) continue
+      if (first(date)) a.push(value)
+      else if (second(date)) b.push(value)
+    }
+    if (a.length < 7 || b.length < 7) return null
+    const meanA = a.reduce((x, y) => x + y, 0) / a.length
+    const meanB = b.reduce((x, y) => x + y, 0) / b.length
+    if (Math.abs(meanB) < 1e-12) return null
+    const diff = ((meanA - meanB) / Math.abs(meanB)) * 100
+    if (Math.abs(diff) < 5 - 1e-9) return null
+    const pct = Math.abs(Math.round(diff))
+    const direction = diff >= 0 ? 'higher' : 'lower'
+    return {
+      key,
+      text: words(pct, direction, a.length, b.length),
+      withDays: a.length,
+      otherDays: b.length,
+      differencePercent: round(diff, 1),
+    }
+  }
+  const previous = (night: string) => addDays(night, -1)
+  const found: (Insight | null)[] = [
+    compare(
+      'alcohol_hrv',
+      hrv,
+      (night) => alcoholOn(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your HRV tended to be ${pct}% ${dir} after the ${withN} nights you had 2+ drinks than after the other ${other}.`,
+    ),
+    compare(
+      'alcohol_sleep',
+      sleepScores,
+      (night) => alcoholOn(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your sleep score tended to be ${pct}% ${dir} after the ${withN} nights you had 2+ drinks than after the other ${other}.`,
+    ),
+    compare(
+      'caffeine_sleep',
+      sleepScores,
+      (night) => lateCaffeine.has(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your sleep score tended to be ${pct}% ${dir} after the ${withN} days you had caffeine after 2 pm than after the other ${other}.`,
+    ),
+    compare(
+      'workout_sleep',
+      sleepScores,
+      (night) => workoutDays.has(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your sleep score tended to be ${pct}% ${dir} after the ${withN} workout days than after the other ${other} rest days.`,
+    ),
+    compare(
+      'sleep_mood',
+      mood,
+      (day) => (sleepScores.get(day) ?? -1) >= 70,
+      (day) => sleepScores.has(day) && (sleepScores.get(day) as number) < 70,
+      (pct, dir, withN, other) =>
+        `Your mood tended to be ${pct}% ${dir} after the ${withN} nights you slept well (score 70 or more) than after the other ${other}.`,
+    ),
+  ]
+  return found.filter((row): row is Insight => row !== null)
+}
+
+function healthDashboard(date: string, days: number, _tz?: string | null): HealthDashboard {
+  if (!isDay(date)) throw invalid('A day is a date.')
+  if (![7, 30, 90].includes(days)) throw invalid('days is 7, 30 or 90')
+  const from = addDays(date, -(days - 1))
+  const foodDays = nutritionDays(from, date)
+  const nutrition = foodDays.find((d) => d.date === date) ?? nutritionDays(date, date)[0]!
+  const served = sleepNights(from, date)
+  const sleepScores = new Map(
+    served.filter((n) => n.score != null).map((n) => [n.date, n.score as number]),
+  )
+  const hrv = new Map(served.filter((n) => n.hrvMs != null).map((n) => [n.date, n.hrvMs as number]))
+  const mind = mindSummary(from, date)
+  const mood = new Map(mind.moodByDay.map((d) => [d.date, d.mean]))
+  const training = trainingSummary(from, date)
+
+  const trends: TrendSeries[] = []
+  const weight = dailyValues('weight', { type: 'auto' }, from, date)
+  if (weight.size > 0) {
+    trends.push({
+      key: 'weight',
+      label: 'Weight',
+      metric: 'weight',
+      unit: ENTRY.get('weight')?.unit ?? 'kg',
+      reference: 'smoothed',
+      points: trendFromDaily(weight, 'smoothed', 7),
+    })
+  }
+  const resting = dailyValues('resting_heart_rate', { type: 'auto' }, from, date)
+  if (resting.size > 0) {
+    trends.push({
+      key: 'resting_hr',
+      label: 'Resting heart rate',
+      metric: 'resting_heart_rate',
+      unit: ENTRY.get('resting_heart_rate')?.unit ?? 'count/min',
+      reference: 'baseline',
+      points: trendFromDaily(resting, 'baseline', 30),
+    })
+  }
+  const variability = dailyValues('heart_rate_variability', { type: 'auto' }, from, date)
+  if (variability.size > 0) {
+    trends.push({
+      key: 'hrv',
+      label: 'HRV',
+      metric: 'heart_rate_variability',
+      unit: ENTRY.get('heart_rate_variability')?.unit ?? 'ms',
+      reference: 'baseline',
+      points: trendFromDaily(variability, 'baseline', 30),
+    })
+  }
+  const scores: TrendPoint[] = served
+    .filter((n) => n.score != null)
+    .map((n) => ({ date: n.date, value: round(n.score as number, 1) }))
+  if (scores.length > 0) {
+    trends.push({
+      key: 'sleep_score',
+      label: 'Sleep score',
+      unit: 'score',
+      points: scores,
+    })
+  }
+  const load: TrendPoint[] = training.load.byDay
+    .filter(([day]) => day >= from && day <= date)
+    .map(([day, value]) => ({ date: day, value }))
+  if (load.some((p) => p.value > 0)) {
+    trends.push({
+      key: 'training_load',
+      label: 'Training load',
+      unit: 'points',
+      points: load,
+    })
+  }
+  const vo2 = dailyValues('vo2_max', { type: 'auto' }, addDays(date, -364), date)
+  if (vo2.size > 0) {
+    trends.push({
+      key: 'vo2_max',
+      label: 'VO2 max',
+      metric: 'vo2_max',
+      unit: ENTRY.get('vo2_max')?.unit ?? 'mL/kg/min',
+      points: trendFromDaily(vo2, null),
+    })
+  }
+  const glucose = dailyValues('blood_glucose', { type: 'inRange', low: 70, high: 180 }, from, date)
+  if (glucose.size > 0) {
+    trends.push({
+      key: 'glucose_in_range',
+      label: 'Glucose time in range',
+      unit: '%',
+      points: [...glucose.entries()].map(([day, share]) => ({
+        date: day,
+        value: round(clamp(share * 100, 0, 100), 1),
+      })),
+    })
+  }
+  if (mind.moodByDay.length > 0) {
+    trends.push({
+      key: 'mood',
+      label: 'Mood',
+      unit: 'valence',
+      points: mind.moodByDay.map((d) => ({ date: d.date, value: d.mean })),
+    })
+  }
+  const mindful = dailyValues('mindful_minutes', SUM, from, date)
+  if (mindful.size > 0) {
+    trends.push({
+      key: 'mindful_minutes',
+      label: 'Mindful minutes',
+      metric: 'mindful_minutes',
+      unit: ENTRY.get('mindful_minutes')?.unit ?? 'min',
+      points: trendFromDaily(mindful, null),
+    })
+  }
+  return {
+    date,
+    days,
+    readiness: readiness(date),
+    training,
+    mind,
+    nutrition,
+    nutritionCoverage: {
+      daysWithMeals: foodDays.filter((d) => d.meals > 0).length,
+      items: foodDays.reduce((n, d) => n + d.items, 0),
+      itemsWithMicros: foodDays.reduce((n, d) => n + d.itemsWithMicros, 0),
+    },
+    dosesDue: dayDoses(date),
+    trends,
+    insights: dashboardInsights(from, date, sleepScores, hrv, mood),
+  }
+}
+
 function healthToday(date: string): HealthDay {
   if (!isDay(date)) throw invalid('A day is a date.')
   const night = nights.find((n) => n.date === date)
@@ -2798,38 +4391,159 @@ const LOOKUP: {
 }[] = [
   {
     name: 'Hummus, commercial',
-    per100g: nutrients(166, 7.9, 14.3, 9.6, { fiberG: 6 }),
+    per100g: nutrients(166, 7.9, 14.3, 9.6, {
+      fiberG: 6,
+      extra: {
+        calcium_mg: 38,
+        iron_mg: 2.4,
+        magnesium_mg: 71,
+        phosphorus_mg: 110,
+        potassium_mg: 228,
+        zinc_mg: 1.8,
+        copper_mg: 0.4,
+        selenium_ug: 2.6,
+        vitamin_e_mg: 0.6,
+        thiamin_mg: 0.18,
+        riboflavin_mg: 0.06,
+        niacin_mg: 0.58,
+        vitamin_b6_mg: 0.2,
+        folate_ug: 83,
+        choline_mg: 30,
+        vitamin_k_ug: 49,
+      },
+    }),
     fdcId: 174,
     serving: '2 tbsp',
     grams: 30,
   },
   {
     name: 'Salmon, Atlantic, cooked',
-    per100g: nutrients(206, 22, 0, 12.4),
+    per100g: nutrients(206, 22, 0, 12.4, {
+      extra: {
+        calcium_mg: 12,
+        iron_mg: 0.3,
+        magnesium_mg: 30,
+        phosphorus_mg: 240,
+        potassium_mg: 380,
+        zinc_mg: 0.4,
+        selenium_ug: 40,
+        vitamin_a_ug: 12,
+        vitamin_d_ug: 13,
+        riboflavin_mg: 0.14,
+        niacin_mg: 8.6,
+        vitamin_b6_mg: 0.65,
+        vitamin_b12_ug: 3.2,
+        folate_ug: 25,
+        choline_mg: 80,
+        cholesterol_mg: 55,
+      },
+    }),
     fdcId: 175,
     serving: '1 fillet',
     grams: 154,
   },
   {
     name: 'Quinoa, cooked',
-    per100g: nutrients(120, 4.4, 21.3, 1.9, { fiberG: 2.8 }),
+    per100g: nutrients(120, 4.4, 21.3, 1.9, {
+      fiberG: 2.8,
+      extra: {
+        calcium_mg: 17,
+        iron_mg: 1.5,
+        magnesium_mg: 64,
+        phosphorus_mg: 152,
+        potassium_mg: 172,
+        zinc_mg: 1.1,
+        copper_mg: 0.19,
+        selenium_ug: 2.8,
+        vitamin_e_mg: 0.63,
+        thiamin_mg: 0.1,
+        riboflavin_mg: 0.11,
+        niacin_mg: 0.46,
+        vitamin_b6_mg: 0.12,
+        folate_ug: 42,
+        choline_mg: 23,
+      },
+    }),
     fdcId: 176,
     serving: '1 cup',
     grams: 185,
   },
   {
     name: 'Avocado',
-    per100g: nutrients(160, 2, 8.5, 14.7, { fiberG: 6.7 }),
+    per100g: nutrients(160, 2, 8.5, 14.7, {
+      fiberG: 6.7,
+      extra: {
+        calcium_mg: 12,
+        iron_mg: 0.55,
+        magnesium_mg: 29,
+        phosphorus_mg: 52,
+        potassium_mg: 485,
+        zinc_mg: 0.64,
+        copper_mg: 0.19,
+        selenium_ug: 0.4,
+        vitamin_a_ug: 7,
+        vitamin_e_mg: 2,
+        vitamin_c_mg: 10,
+        thiamin_mg: 0.07,
+        riboflavin_mg: 0.13,
+        niacin_mg: 1.74,
+        vitamin_b6_mg: 0.26,
+        folate_ug: 81,
+        choline_mg: 14,
+        vitamin_k_ug: 21,
+      },
+    }),
     fdcId: 177,
     serving: '1 avocado',
     grams: 201,
   },
   {
     name: 'Sweet potato, baked',
-    per100g: nutrients(90, 2, 20.7, 0.2, { fiberG: 3.3 }),
+    per100g: nutrients(90, 2, 20.7, 0.2, {
+      fiberG: 3.3,
+      extra: {
+        calcium_mg: 30,
+        iron_mg: 0.7,
+        magnesium_mg: 25,
+        phosphorus_mg: 47,
+        potassium_mg: 337,
+        zinc_mg: 0.3,
+        copper_mg: 0.15,
+        selenium_ug: 0.8,
+        vitamin_a_ug: 787,
+        vitamin_e_mg: 0.71,
+        vitamin_c_mg: 2.4,
+        thiamin_mg: 0.08,
+        riboflavin_mg: 0.06,
+        niacin_mg: 0.56,
+        vitamin_b6_mg: 0.21,
+        folate_ug: 6,
+        choline_mg: 13,
+      },
+    }),
     fdcId: 178,
     serving: '1 medium',
     grams: 114,
+  },
+  {
+    name: 'Oatmeal, cooked',
+    per100g: {
+      ...nutrients(71, 2.5, 12, 1.5, { fiberG: 1.7 }),
+      extra: { ...FOOD_MICROS['f-oats'] },
+    },
+    fdcId: 173904,
+    serving: '1 cup',
+    grams: 234,
+  },
+  {
+    name: 'Dal, cooked lentils',
+    per100g: {
+      ...nutrients(116, 9, 20.1, 0.4, { fiberG: 7.9 }),
+      extra: { ...FOOD_MICROS['f-dal'] },
+    },
+    fdcId: 172423,
+    serving: '1 cup',
+    grams: 198,
   },
 ]
 
@@ -2869,6 +4583,135 @@ function listFoods(query: string): Food[] {
         b.useCount - a.useCount ||
         a.name.localeCompare(b.name),
     )
+}
+
+const DV_KEYS = ['label', 'manUnder51', 'man51Plus', 'womanUnder51', 'woman51Plus'] as const
+
+function micro(
+  key: string,
+  label: string,
+  unit: string,
+  group: MicroInfo['group'],
+  kind: MicroInfo['kind'],
+  columns: [number, number, number, number, number] | null,
+  upper?: MicroInfo['upper'],
+): MicroInfo {
+  const daily: Record<string, number> = {}
+  if (columns) DV_KEYS.forEach((name, i) => (daily[name] = columns[i] as number))
+  return { key, label, unit, group, kind, daily, ...(upper ? { upper } : {}) }
+}
+
+/** The vitamins, minerals and other nutrients: the app's own catalogue,
+ *  copied here so the mock draws the same rows as the vault. */
+const NUTRIENT_CATALOG: MicroInfo[] = [
+  micro('vitamin_a_ug', 'Vitamin A', 'µg', 'vitamin', 'aim', [900, 900, 900, 700, 700]),
+  micro('vitamin_c_mg', 'Vitamin C', 'mg', 'vitamin', 'aim', [90, 90, 90, 75, 75], {
+    under51: 2000,
+    from51: 2000,
+    scope: 'total',
+  }),
+  micro('vitamin_d_ug', 'Vitamin D', 'µg', 'vitamin', 'aim', [20, 15, 15, 15, 15], {
+    under51: 100,
+    from51: 100,
+    scope: 'total',
+  }),
+  micro('vitamin_e_mg', 'Vitamin E', 'mg', 'vitamin', 'aim', [15, 15, 15, 15, 15], {
+    under51: 1000,
+    from51: 1000,
+    scope: 'supplementsOnly',
+  }),
+  micro('vitamin_k_ug', 'Vitamin K', 'µg', 'vitamin', 'aim', [120, 120, 120, 90, 90]),
+  micro('thiamin_mg', 'Thiamin (B1)', 'mg', 'vitamin', 'aim', [1.2, 1.2, 1.2, 1.1, 1.1]),
+  micro('riboflavin_mg', 'Riboflavin (B2)', 'mg', 'vitamin', 'aim', [1.3, 1.3, 1.3, 1.1, 1.1]),
+  micro('niacin_mg', 'Niacin (B3)', 'mg', 'vitamin', 'aim', [16, 16, 16, 14, 14], {
+    under51: 35,
+    from51: 35,
+    scope: 'supplementsOnly',
+  }),
+  micro('vitamin_b6_mg', 'Vitamin B6', 'mg', 'vitamin', 'aim', [1.7, 1.3, 1.7, 1.3, 1.5], {
+    under51: 100,
+    from51: 100,
+    scope: 'total',
+  }),
+  micro('folate_ug', 'Folate', 'µg', 'vitamin', 'aim', [400, 400, 400, 400, 400], {
+    under51: 1000,
+    from51: 1000,
+    scope: 'supplementsOnly',
+  }),
+  micro('vitamin_b12_ug', 'Vitamin B12', 'µg', 'vitamin', 'aim', [2.4, 2.4, 2.4, 2.4, 2.4]),
+  micro('choline_mg', 'Choline', 'mg', 'vitamin', 'aim', [550, 550, 550, 425, 425], {
+    under51: 3500,
+    from51: 3500,
+    scope: 'total',
+  }),
+  micro('calcium_mg', 'Calcium', 'mg', 'mineral', 'aim', [1300, 1000, 1000, 1000, 1200], {
+    under51: 2500,
+    from51: 2000,
+    scope: 'total',
+  }),
+  micro('iron_mg', 'Iron', 'mg', 'mineral', 'aim', [18, 8, 8, 18, 8], {
+    under51: 45,
+    from51: 45,
+    scope: 'total',
+  }),
+  micro('magnesium_mg', 'Magnesium', 'mg', 'mineral', 'aim', [420, 420, 420, 320, 320], {
+    under51: 350,
+    from51: 350,
+    scope: 'supplementsOnly',
+  }),
+  micro('phosphorus_mg', 'Phosphorus', 'mg', 'mineral', 'aim', [1250, 700, 700, 700, 700], {
+    under51: 4000,
+    from51: 4000,
+    scope: 'total',
+  }),
+  micro('potassium_mg', 'Potassium', 'mg', 'mineral', 'aim', [4700, 3400, 3400, 2600, 2600]),
+  micro('zinc_mg', 'Zinc', 'mg', 'mineral', 'aim', [11, 11, 11, 8, 8], {
+    under51: 40,
+    from51: 40,
+    scope: 'total',
+  }),
+  micro('copper_mg', 'Copper', 'mg', 'mineral', 'aim', [0.9, 0.9, 0.9, 0.9, 0.9], {
+    under51: 10,
+    from51: 10,
+    scope: 'total',
+  }),
+  micro('selenium_ug', 'Selenium', 'µg', 'mineral', 'aim', [55, 55, 55, 55, 55], {
+    under51: 400,
+    from51: 400,
+    scope: 'total',
+  }),
+  micro('cholesterol_mg', 'Cholesterol', 'mg', 'other', 'limit', [300, 300, 300, 300, 300]),
+  micro('caffeine_mg', 'Caffeine', 'mg', 'other', 'info', null),
+  micro('alcohol_g', 'Alcohol', 'g', 'other', 'info', null),
+]
+
+function searchFoodReferences(query: string, limit?: number): FoodMatch[] {
+  const q = query.trim().toLowerCase()
+  const most = Math.max(1, Math.min(limit ?? 8, 20))
+  return LOOKUP.filter((f) => !q || f.name.toLowerCase().includes(q))
+    .slice(0, most)
+    .map((f, i) => ({
+      food: { fdcId: f.fdcId, name: f.name, per100g: f.per100g },
+      score: 1 - i * 0.01,
+      cover: 1,
+    }))
+}
+
+function readSupplementLabel(photo: string): SupplementLabel {
+  if (!mockCatalogFile(photo)) throw notFound('photo')
+  return {
+    name: 'Daily Multivitamin',
+    brand: 'Acme',
+    serving: '1 tablet',
+    contents: {
+      ...nutrients(0, 0, 0, 0),
+      extra: { vitamin_c_mg: 90, vitamin_d_ug: 25, iron_mg: 18 },
+    },
+    other: [
+      { name: 'Ferrous sulfate', amount: 325, unit: 'mg' },
+      { name: 'Probiotic blend', amount: 10, unit: 'mg' },
+    ],
+  }
 }
 
 function searchFoods(query: string): FoodHit[] {
@@ -3207,8 +5050,19 @@ const CONNECTOR_INFOS: ConnectorInfo[] = [
 /** Every vault command this file answers; each wants the vault open. */
 export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'health_catalog',
+  'nutrient_catalog',
+  'search_food_references',
   'health_settings',
   'save_health_settings',
+  'exercise_library',
+  'training_summary',
+  'exercise_history',
+  'health_readiness',
+  'workout_zones',
+  'save_own_exercise',
+  'delete_own_exercise',
+  'save_training_routine',
+  'delete_training_routine',
   'list_health_sources',
   'save_health_source',
   'delete_health_source',
@@ -3227,6 +5081,7 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'save_health_keys',
   'clear_health_keys',
   'health_today',
+  'health_dashboard',
   'health_series',
   'health_samples',
   'health_latest',
@@ -3279,7 +5134,13 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'save_meal',
   'delete_meal',
   'estimate_meal_photo',
+  'read_supplement_label',
   'meal_response',
+  'list_health_entries',
+  'save_health_entry',
+  'delete_health_entry',
+  'mind_summary',
+  'log_meditation',
   'health_visit_brief',
 ])
 
@@ -3300,6 +5161,15 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
   switch (cmd) {
     case 'health_catalog':
       return wire(CATALOG)
+    case 'nutrient_catalog':
+      return wire(NUTRIENT_CATALOG)
+    case 'search_food_references':
+      return wire(
+        searchFoodReferences(
+          str(args.query),
+          typeof args.limit === 'number' ? args.limit : undefined,
+        ),
+      )
     case 'health_settings':
       return wire(settings)
     case 'save_health_settings': {
@@ -3311,7 +5181,78 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       if (!['kcal', 'kJ'].includes(next.units.energy)) throw invalid('Energy is kcal or kJ.')
       if (!['C', 'F'].includes(next.units.temperature)) throw invalid('Temperature is C or F.')
       if (!['cm', 'in'].includes(next.units.length)) throw invalid('Length is cm or in.')
-      settings = next
+      settings = {
+        ...next,
+        exercises: settings.exercises,
+        routines: settings.routines,
+        training: next.training ?? settings.training,
+        mind: next.mind ?? settings.mind,
+      }
+      return undefined
+    }
+    case 'exercise_library': {
+      return wire(
+        exerciseLibrary(
+          strOrNull(args.query),
+          strOrNull(args.muscle) as Muscle | null,
+          Boolean(args.commonOnly),
+          typeof args.limit === 'number' ? args.limit : null,
+        ),
+      )
+    }
+    case 'training_summary':
+      return wire(trainingSummary(str(args.from), str(args.to)))
+    case 'exercise_history':
+      return wire(
+        exerciseHistory(str(args.exercise), typeof args.limit === 'number' ? args.limit : 10),
+      )
+    case 'health_readiness':
+      return wire(readiness(str(args.date)))
+    case 'workout_zones':
+      return wire(workoutZones(str(args.id)))
+    case 'save_own_exercise': {
+      const input = wire(args.exercise as OwnExercise)
+      const name = (input.name ?? '').trim()
+      if (!name) throw invalid('An exercise needs a name.')
+      const saved: OwnExercise = {
+        id: input.id || `own:${nextId('own')}`,
+        name,
+        primary: input.primary ?? [],
+        secondary: input.secondary ?? [],
+        measure: input.measure ?? 'weightReps',
+        equipment: input.equipment ?? '',
+      }
+      const at = settings.exercises.findIndex((e) => e.id === saved.id)
+      if (at >= 0) settings.exercises[at] = saved
+      else settings.exercises.push(saved)
+      return wire(saved)
+    }
+    case 'delete_own_exercise': {
+      const id = str(args.id)
+      const at = settings.exercises.findIndex((e) => e.id === id)
+      if (at < 0) throw invalid('No such exercise.')
+      settings.exercises.splice(at, 1)
+      return undefined
+    }
+    case 'save_training_routine': {
+      const input = wire(args.routine as TrainingRoutine)
+      const name = (input.name ?? '').trim()
+      if (!name) throw invalid('A routine needs a name.')
+      const saved: TrainingRoutine = {
+        id: input.id || `routine:${nextId('routine')}`,
+        name,
+        items: (input.items ?? []).map((i) => ({ ...i })),
+      }
+      const at = settings.routines.findIndex((r) => r.id === saved.id)
+      if (at >= 0) settings.routines[at] = saved
+      else settings.routines.push(saved)
+      return wire(saved)
+    }
+    case 'delete_training_routine': {
+      const id = str(args.id)
+      const at = settings.routines.findIndex((r) => r.id === id)
+      if (at < 0) throw invalid('No such routine.')
+      settings.routines.splice(at, 1)
       return undefined
     }
     case 'list_health_sources':
@@ -3503,6 +5444,14 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
 
     case 'health_today':
       return wire(healthToday(str(args.date)))
+    case 'health_dashboard':
+      return wire(
+        healthDashboard(
+          str(args.date),
+          typeof args.days === 'number' ? args.days : Number(args.days),
+          strOrNull(args.tz ?? null),
+        ),
+      )
     case 'health_series':
       return wire(series(args.query as SeriesQuery))
     case 'health_samples': {
@@ -3562,10 +5511,30 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
     case 'save_workout': {
       const workout = wire(args.workout as Workout)
       needId(workout, 'workout')
-      if (Date.parse(workout.end) <= Date.parse(workout.start))
-        throw invalid('A workout ends after it starts.')
-      workout.updatedAt = new Date().toISOString()
-      return wire(upsert(workouts, workout))
+      if (Date.parse(workout.end) < Date.parse(workout.start))
+        throw invalid('A workout cannot end before it starts.')
+      const held = workouts.find((w) => w.id === workout.id)
+      const own = held
+        ? held.sourceId == null && held.externalId === ''
+        : workout.sourceId == null && workout.externalId === ''
+      const now = new Date().toISOString()
+      if (own) {
+        workout.source = TYPED
+        workout.sourceId = null
+        workout.externalId = ''
+      } else if (held) {
+        workout.source = held.source
+      }
+      if (held) {
+        workout.createdAt = held.createdAt
+        if (!workout.key) workout.key = held.key
+      } else if (!workout.createdAt) {
+        workout.createdAt = now
+      }
+      workout.updatedAt = now
+      const saved = upsert(workouts, workout)
+      workouts.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+      return wire(saved)
     }
     case 'delete_workout':
       remove(workouts, str(args.id), 'workout')
@@ -3792,8 +5761,31 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
         guess('Green salad', 80, nutrients(20, 1.4, 3.6, 0.2)),
       ])
     }
+    case 'read_supplement_label':
+      return wire(readSupplementLabel(str(args.photo)))
     case 'meal_response':
       return wire(mealResponse(str(args.id)))
+    case 'list_health_entries':
+      return wire(
+        listHealthEntries(
+          strOrNull(args.from ?? null),
+          strOrNull(args.to ?? null),
+          Array.isArray(args.kinds) ? (args.kinds as string[]) : null,
+        ),
+      )
+    case 'save_health_entry':
+      return wire(saveHealthEntry(args.entry as HealthEntry))
+    case 'delete_health_entry':
+      remove(mindEntries, str(args.id), 'entry')
+      return undefined
+    case 'mind_summary':
+      return wire(mindSummary(str(args.from), str(args.to)))
+    case 'log_meditation':
+      logMeditation(
+        typeof args.minutes === 'number' ? args.minutes : Number(args.minutes),
+        strOrNull(args.at ?? null),
+      )
+      return undefined
     case 'health_visit_brief':
       return wire(visitBrief(strOrNull(args.conditionId), str(args.since)))
 

@@ -2609,6 +2609,26 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "HealthEntryId"
+        }
+      ],
+      "changes": {
+        "kind": "healthEntry",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_health_entry",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "metric",
           "required": true,
           "type": "Metric"
@@ -2991,6 +3011,26 @@
         {
           "name": "id",
           "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "destructive",
+      "name": "delete_own_exercise",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
           "type": "ProjectId"
         }
       ],
@@ -3293,6 +3333,26 @@
       "orScope": null,
       "returns": "number",
       "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "destructive",
+      "name": "delete_training_routine",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -3989,6 +4049,60 @@
       "name": "estimate_meal_photo",
       "orScope": null,
       "returns": "MealItem[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "exercise",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "exercise_history",
+      "orScope": null,
+      "returns": "ExerciseSession[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "query",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "muscle",
+          "required": false,
+          "type": "Muscle | null"
+        },
+        {
+          "name": "commonOnly",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "exercise_library",
+      "orScope": null,
+      "returns": "ExerciseInfo[]",
       "scope": "health",
       "sensitive": false,
       "streams": false
@@ -4797,6 +4911,33 @@
           "type": "string"
         },
         {
+          "name": "days",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "tz",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "health_dashboard",
+      "orScope": null,
+      "returns": "HealthDashboard",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "date",
+          "required": true,
+          "type": "string"
+        },
+        {
           "name": "tz",
           "required": true,
           "type": "string"
@@ -4894,6 +5035,23 @@
       "name": "health_nutrition",
       "orScope": null,
       "returns": "NutritionDay[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "date",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "health_readiness",
+      "orScope": null,
+      "returns": "Readiness",
       "scope": "health",
       "sensitive": false,
       "streams": false
@@ -5931,6 +6089,33 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "from",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "to",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "kinds",
+          "required": false,
+          "type": "string[] | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "list_health_entries",
+      "orScope": null,
+      "returns": "HealthEntry[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -6695,6 +6880,31 @@
     {
       "args": [
         {
+          "name": "minutes",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "at",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": {
+        "kind": "healthSample",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "log_meditation",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "trackerId",
           "required": true,
           "type": "TrackerId"
@@ -7269,6 +7479,28 @@
       "orScope": null,
       "returns": "number",
       "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "from",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "mind_summary",
+      "orScope": null,
+      "returns": "MindSummary",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -7945,6 +8177,17 @@
       "orScope": null,
       "returns": "NoticeSource[]",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "nutrient_catalog",
+      "orScope": null,
+      "returns": "MicroInfo[]",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -8634,6 +8877,23 @@
       "orScope": null,
       "returns": "ArchiveManifest",
       "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "photo",
+          "required": true,
+          "type": "FileId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "read_supplement_label",
+      "orScope": null,
+      "returns": "SupplementLabel",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -10085,6 +10345,26 @@
     {
       "args": [
         {
+          "name": "entry",
+          "required": true,
+          "type": "HealthEntry"
+        }
+      ],
+      "changes": {
+        "kind": "healthEntry",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_health_entry",
+      "orScope": null,
+      "returns": "HealthEntry",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "fdcKey",
           "required": true,
           "type": "string"
@@ -10605,6 +10885,26 @@
     {
       "args": [
         {
+          "name": "exercise",
+          "required": true,
+          "type": "OwnExercise"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_own_exercise",
+      "orScope": null,
+      "returns": "OwnExercise",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "pauses",
           "required": true,
           "type": "Pause[]"
@@ -10967,6 +11267,26 @@
     {
       "args": [
         {
+          "name": "routine",
+          "required": true,
+          "type": "TrainingRoutine"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_training_routine",
+      "orScope": null,
+      "returns": "TrainingRoutine",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "notes",
           "required": true,
           "type": "string"
@@ -11222,6 +11542,28 @@
       "orScope": null,
       "returns": "FeedHit[]",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "search_food_references",
+      "orScope": null,
+      "returns": "FoodMatch[]",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -13025,6 +13367,28 @@
     {
       "args": [
         {
+          "name": "from",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "training_summary",
+      "orScope": null,
+      "returns": "TrainingSummary",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "StoryId"
@@ -13664,6 +14028,23 @@
       "orScope": null,
       "returns": "WebSearchInfo",
       "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "WorkoutId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "workout_zones",
+      "orScope": null,
+      "returns": "WorkoutZones",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },

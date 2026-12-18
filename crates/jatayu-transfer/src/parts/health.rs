@@ -7,6 +7,7 @@
 //!     doses.csv               one row per dose taken or skipped
 //!     labs.csv                one row per lab result
 //!     meals.csv               one row per meal, its items as JSON in the last column
+//!     entries.csv             one row per Mind entry, its kind as JSON in the detail column
 //!     medications.json        the medications, whole
 //!     conditions.json         the conditions and their care plans, whole
 //!     allergies.json          the allergies, whole
@@ -77,7 +78,7 @@
 //!
 //! # Reading it back
 //!
-//! Medications, conditions, lab results, allergies, foods, meals and
+//! Medications, conditions, lab results, allergies, foods, meals, mind entries and
 //! documents merge by id, the way every part's records do: one already here is
 //! left alone, or overwritten under [`Mode::Replace`]. Doses do too, but only
 //! the ones typed in here or tapped from a reminder -- a dose that was a
@@ -106,12 +107,13 @@ use crate::text::{Csv, Row, Table, safe_name};
 use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
 use jatayu_core::files::{FileOrigin, RefKind, RefOwner};
 use jatayu_core::health::{
-    Allergy, Condition, DocFile, DocSource, Dose, ExtractionState, Food, HealthDocument,
-    HealthSettings, LabResult, Meal, MealItem, Medication, Metric, Nutrients, Workout,
+    Allergy, Condition, DocFile, DocSource, Dose, EntryKind, ExtractionState, Food, HealthDocument,
+    HealthEntry, HealthSettings, LabResult, Meal, MealItem, Medication, Metric, Nutrients, Workout,
 };
 use jatayu_core::store::JournalStore;
 use jatayu_core::{
-    Error, FileId, HealthDocumentId, HealthStore, LabResultId, MealId, MedicationId, Result,
+    Error, FileId, HealthDocumentId, HealthEntryId, HealthStore, LabResultId, MealId, MedicationId,
+    Result,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -126,7 +128,7 @@ static SPEC: Spec = Spec {
     label: "Health",
     summary: "Everything your watch and phone measured, workouts, medications and the doses you \
               logged, conditions and their care plans, lab results, clinical documents, \
-              allergies, foods and meals.",
+              allergies, foods, meals and Mind entries.",
     format: "CSV for samples and logs, JSON for everything else, documents as their own files",
     media: true,
     imports: true,
@@ -136,6 +138,7 @@ const WORKOUTS: &str = "workouts.csv";
 const DOSES: &str = "doses.csv";
 const LABS: &str = "labs.csv";
 const MEALS: &str = "meals.csv";
+const ENTRIES: &str = "entries.csv";
 const MEDICATIONS: &str = "medications.json";
 const CONDITIONS: &str = "conditions.json";
 const ALLERGIES: &str = "allergies.json";
@@ -213,6 +216,8 @@ const MEAL_COLUMNS: &[&str] = &[
     "updated_at",
     "id",
 ];
+const ENTRY_COLUMNS: &[&str] =
+    &["at", "offset_min", "kind", "note", "detail", "created_at", "updated_at", "id"];
 
 /// How many days of one metric are read at a time. See the module doc.
 const SAMPLE_DAYS: i64 = 31;
@@ -247,6 +252,7 @@ impl Portable for HealthPart {
         let count = health.workouts(from, to)?.iter().filter(|w| !w.hidden).count()
             + health.doses(from, to, None)?.iter().filter(|d| !d.hidden).count()
             + health.meals(from, to)?.len()
+            + health.health_entries(from, to)?.len()
             + health.list_sources()?.len()
             + health.list_medications()?.len()
             + health.list_conditions()?.len()
@@ -264,6 +270,7 @@ impl Portable for HealthPart {
         export_doses(health, out)?;
         export_labs(health, out)?;
         export_meals(store, health, out, opts)?;
+        export_entries(health, out)?;
 
         let medications = health.list_medications()?;
         if !medications.is_empty() {
@@ -323,6 +330,7 @@ impl Portable for HealthPart {
         read_labs(health, src, mode, &mut report)?;
         read_doses(health, src, mode, &mut report)?;
         read_meals(store, health, src, mode, &mut report)?;
+        read_entries(health, src, mode, &mut report)?;
         Ok(report)
     }
 }
@@ -540,6 +548,95 @@ fn meal_row(meal: &Meal, photo: &str) -> Result<Vec<String>> {
         meal.updated_at.to_string(),
         meal.id.to_string(),
     ])
+}
+
+fn export_entries(health: &dyn HealthStore, out: &mut Files<'_>) -> Result<()> {
+    let entries = health.health_entries(Timestamp::MIN, Timestamp::MAX)?;
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let mut csv = Csv::new(ENTRY_COLUMNS);
+    for entry in &entries {
+        let kind = match &entry.kind {
+            EntryKind::Mood { .. } => "mood",
+            EntryKind::Checkin { .. } => "checkin",
+            EntryKind::Pain { .. } => "pain",
+            EntryKind::Injury { .. } => "injury",
+        };
+        csv.row(&[
+            entry.at.to_string(),
+            entry.offset_min.to_string(),
+            kind.to_string(),
+            text(&entry.note),
+            serde_json::to_string(&entry.kind)?,
+            entry.created_at.to_string(),
+            entry.updated_at.to_string(),
+            entry.id.to_string(),
+        ]);
+    }
+    out.records(ENTRIES, csv.finish(), entries.len() as u64)
+}
+
+fn read_entry(row: &Row<'_>, now: Timestamp) -> std::result::Result<HealthEntry, String> {
+    let at = row
+        .parse::<Timestamp>("at")
+        .ok_or_else(|| "a health entry needs the time it happened".to_string())?;
+    let detail = row.get("detail").trim();
+    if detail.is_empty() {
+        return Err("a health entry needs its kind in the detail column".to_string());
+    }
+    let kind = serde_json::from_str::<EntryKind>(detail)
+        .map_err(|e| format!("its kind could not be read: {e}"))?;
+    let mut entry = HealthEntry {
+        id: id_of::<HealthEntryId>(row)?,
+        at,
+        offset_min: row.parse("offset_min").unwrap_or(0),
+        kind,
+        note: cell(row, "note"),
+        created_at: row.parse("created_at").unwrap_or(now),
+        updated_at: row.parse("updated_at").unwrap_or(now),
+    };
+    if let Some(why) = entry.out_of_range() {
+        return Err(why.to_string());
+    }
+    // A check-in's score and safety flag come from its answers, never the file.
+    entry.recompute();
+    Ok(entry)
+}
+
+fn read_entries(
+    health: &dyn HealthStore,
+    src: &Part<'_>,
+    mode: Mode,
+    report: &mut Report,
+) -> Result<()> {
+    let Some(table) = table(src, ENTRIES, "at", report) else { return Ok(()) };
+    let now = Timestamp::now();
+    let mut unread = Unread::new(ENTRIES);
+    let mut seen = BTreeSet::new();
+    for (n, row) in table.rows().enumerate() {
+        let entry = match read_entry(&row, now) {
+            Ok(entry) => entry,
+            Err(why) => {
+                unread.row(report, n + 2, why);
+                continue;
+            }
+        };
+        if !seen.insert(entry.id) {
+            report.problem(ENTRIES, format!("row {}: {} is already in the file", n + 2, entry.id));
+            continue;
+        }
+        let stored = found(health.get_health_entry(entry.id))?;
+        let mut landing = land(stored, || entry.clone(), mode);
+        let Some(target) = landing.as_mut() else {
+            report.landed(&landing);
+            continue;
+        };
+        health.put_health_entry(target)?;
+        report.landed(&landing);
+    }
+    unread.finish(report);
+    Ok(())
 }
 
 /// What `document.json` says about one file: enough to find it and to read it
@@ -1211,6 +1308,7 @@ fn read_meal(row: &Row<'_>, now: Timestamp) -> std::result::Result<Meal, String>
                     nutrients: totals,
                     estimated: false,
                     doubt: String::new(),
+                    reference: None,
                 }]
             } else {
                 Vec::new()
@@ -1333,6 +1431,7 @@ mod tests {
             nutrients: Nutrients { kcal, ..Nutrients::default() },
             estimated: false,
             doubt: String::new(),
+            reference: None,
         };
         let meal = Meal {
             id: MealId::new(),

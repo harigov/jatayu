@@ -16,12 +16,15 @@ use support::vault;
 
 use jatayu_core::health::connect::{apple, phone as native};
 use jatayu_core::health::{
-    Activity, BucketSize, Connector, HealthBatch, HealthIngestReport, HealthKeys, HealthSettings,
-    HealthSource, ManualReading, Metric, PushHeaders, RawSample, RawWorkout, RoutePoint,
-    SamplePoint, SeriesQuery, SeriesResult, SourceStatus, Stat, Workout,
+    Activity, BucketSize, Connector, EntryKind, ExerciseLog, HealthBatch, HealthEntry,
+    HealthIngestReport, HealthKeys, HealthSettings, HealthSource, ManualReading, Meal, MealItem,
+    Metric, Nutrients, OwnExercise, PushHeaders, RawSample, RawWorkout, RoutePoint, RoutineItem,
+    SamplePoint, SeriesQuery, SeriesResult, SetKind, SourceStatus, Stat, TrainingRoutine, WorkSet,
+    Workout,
 };
 use jatayu_core::{
-    Error, HealthSourceId, ReadingQuery, Tracker, TrackerKind, TrackerSource, Vault, WorkoutId,
+    Error, HealthEntryId, HealthSourceId, MealId, ReadingQuery, Tracker, TrackerKind,
+    TrackerSource, Vault, WorkoutId,
 };
 use jiff::civil::{Date, date};
 use jiff::tz::TimeZone;
@@ -506,6 +509,7 @@ fn typed(activity: Activity, start: Timestamp, end: Timestamp) -> Workout {
         external_id: String::new(),
         route: None,
         note: String::new(),
+        exercises: Vec::new(),
         key: String::new(),
         hidden: false,
         created_at: now,
@@ -1180,6 +1184,55 @@ const EXPORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </HealthData>
 "#;
 
+/// Apple's `<Me>`: the profile fields an export carries.
+const PROFILE_EXPORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_US">
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="1980-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeIII"/>
+</HealthData>
+"#;
+
+#[test]
+fn an_export_fills_only_the_profile_fields_that_were_still_empty() {
+    use jatayu_core::health::Sex;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let export = a_source(&vault, Connector::APPLE_EXPORT, "Apple Health export");
+
+    let mut report = HealthIngestReport::default();
+    for batch in from_export(PROFILE_EXPORT) {
+        report.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+    }
+    assert_eq!(report.profile_filled, ["sex", "birthDate", "skinTone"]);
+    let profile = vault.health_settings().unwrap().profile;
+    assert_eq!(profile.sex, Some(Sex::Male));
+    assert_eq!(profile.birth_date, Some(date(1980, 1, 1)));
+    assert_eq!(profile.skin_tone, Some(3));
+
+    // A second import changes nothing and says so.
+    let mut again = HealthIngestReport::default();
+    for batch in from_export(PROFILE_EXPORT) {
+        again.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+    }
+    assert!(again.profile_filled.is_empty());
+
+    // What the person set stays, and only the empty fields fill in.
+    let mut settings = vault.health_settings().unwrap();
+    settings.profile.sex = Some(Sex::Female);
+    settings.profile.birth_date = None;
+    settings.profile.skin_tone = Some(5);
+    vault.save_health_settings(&settings).unwrap();
+    let mut third = HealthIngestReport::default();
+    for batch in from_export(PROFILE_EXPORT) {
+        third.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+    }
+    assert_eq!(third.profile_filled, ["birthDate"]);
+    let profile = vault.health_settings().unwrap().profile;
+    assert_eq!(profile.sex, Some(Sex::Female));
+    assert_eq!(profile.birth_date, Some(date(1980, 1, 1)));
+    assert_eq!(profile.skin_tone, Some(5));
+}
+
 fn from_export(xml: &str) -> Vec<HealthBatch> {
     let mut batches = Vec::new();
     apple::read_export_xml(
@@ -1583,4 +1636,433 @@ fn deleting_a_fetched_source_forgets_its_state() {
     // What it brought stays.
     let glucose = vault.health_glucose(day(10), day(10), "UTC").unwrap();
     assert_eq!(glucose.readings, 1);
+}
+
+// ---- training: settings preservation and merging -----------------------------
+
+#[test]
+fn saving_the_whole_settings_keeps_the_stored_exercises_and_routines() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let stored = vault.health_settings().unwrap();
+    let own = vault
+        .save_own_exercise(&OwnExercise {
+            id: String::new(),
+            name: "Landmine press".into(),
+            primary: vec![jatayu_core::health::Muscle::Chest],
+            secondary: vec![jatayu_core::health::Muscle::Triceps],
+            measure: jatayu_core::health::training::Measure::WeightReps,
+            equipment: "barbell".into(),
+        })
+        .unwrap();
+    assert!(own.id.starts_with("own:"), "{}", own.id);
+    let routine = vault
+        .save_training_routine(&TrainingRoutine {
+            id: String::new(),
+            name: "Push day".into(),
+            items: vec![RoutineItem {
+                exercise: "Barbell_Bench_Press_-_Medium_Grip".into(),
+                name: "Barbell Bench Press - Medium Grip".into(),
+                sets: 3,
+                reps: Some(8),
+                weight_kg: Some(80.0),
+                seconds: None,
+            }],
+        })
+        .unwrap();
+    assert!(routine.id.starts_with("routine:"), "{}", routine.id);
+
+    // A window holding the settings from before either save cannot undo them.
+    let mut stale = stored;
+    stale.stale_hours = 12;
+    stale.exercises.clear();
+    stale.routines.clear();
+    vault.save_health_settings(&stale).unwrap();
+    let after = vault.health_settings().unwrap();
+    assert_eq!(after.exercises, vec![own.clone()]);
+    assert_eq!(after.routines, vec![routine.clone()]);
+    assert_eq!(after.stale_hours, 12);
+
+    // And the settings save cannot overwrite them from its argument either.
+    let mut forged = after.clone();
+    forged.exercises = Vec::new();
+    forged.routines = Vec::new();
+    vault.save_health_settings(&forged).unwrap();
+    let after = vault.health_settings().unwrap();
+    assert_eq!(after.exercises, vec![own.clone()]);
+    assert_eq!(after.routines, vec![routine.clone()]);
+
+    vault.delete_own_exercise(&own.id).unwrap();
+    vault.delete_training_routine(&routine.id).unwrap();
+    let after = vault.health_settings().unwrap();
+    assert!(after.exercises.is_empty(), "{:?}", after.exercises);
+    assert!(after.routines.is_empty(), "{:?}", after.routines);
+    assert!(vault.delete_own_exercise(&own.id).is_err(), "deleting a missing one says so");
+}
+
+fn logged_session(start: Timestamp, end: Timestamp) -> Workout {
+    let now = Timestamp::now();
+    Workout {
+        id: WorkoutId::new(),
+        activity: Activity::StrengthTraining,
+        name: String::new(),
+        start,
+        end,
+        offset_min: 0,
+        active_energy_kcal: None,
+        total_energy_kcal: None,
+        distance_m: None,
+        elevation_up_m: None,
+        avg_hr: None,
+        max_hr: None,
+        effort: None,
+        indoor: None,
+        source: "Jatayu".into(),
+        source_id: None,
+        external_id: String::new(),
+        route: None,
+        note: String::new(),
+        exercises: vec![ExerciseLog {
+            exercise: "Barbell_Bench_Press_-_Medium_Grip".into(),
+            name: "Barbell Bench Press - Medium Grip".into(),
+            sets: vec![WorkSet {
+                reps: Some(8),
+                weight_kg: Some(80.0),
+                seconds: None,
+                metres: None,
+                rpe: None,
+                kind: SetKind::Working,
+                done_at: Some(start),
+            }],
+            note: String::new(),
+        }],
+        key: String::new(),
+        hidden: false,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn strength_raw(start: Timestamp, end: Timestamp) -> RawWorkout {
+    RawWorkout {
+        activity: Activity::StrengthTraining,
+        name: "Watch strength".into(),
+        start,
+        end,
+        offset_min: 0,
+        active_energy_kcal: Some(200.0),
+        total_energy_kcal: None,
+        distance_m: None,
+        elevation_up_m: None,
+        avg_hr: Some(120.0),
+        max_hr: Some(150.0),
+        effort: None,
+        indoor: Some(true),
+        source: "Test Watch".into(),
+        external_id: "strength-1".into(),
+        route: Vec::new(),
+        heart_rate: Vec::new(),
+    }
+}
+
+#[test]
+fn a_logged_session_first_is_moved_onto_a_pushed_workout_and_reingesting_keeps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let start = at(5, 7);
+    let end = at(5, 8);
+    let logged_start = start + SignedDuration::from_mins(10);
+    let logged_end = start + SignedDuration::from_mins(40);
+    let logged = vault.save_workout(&logged_session(logged_start, logged_end)).unwrap();
+    assert_eq!(logged.exercises.len(), 1);
+
+    let batch = HealthBatch { workouts: vec![strength_raw(start, end)], ..Default::default() };
+    let report = vault.ingest_health(phone.id, batch, None).unwrap();
+    assert_eq!(report.workouts_added, 1);
+    let held = listed(&vault);
+    assert_eq!(held.len(), 1, "the logged one was deleted: {held:?}");
+    let source = &held[0];
+    assert!(source.id != logged.id);
+    assert!(source.source_id.is_some());
+    assert_eq!(source.exercises.len(), 1);
+    assert_eq!(source.exercises[0].sets[0].reps, Some(8));
+
+    // Edit the source workout's note, then let the watch push the same
+    // workout again: the note and the exercises both stay.
+    let edited =
+        vault.save_workout(&Workout { note: "Felt strong".into(), ..source.clone() }).unwrap();
+    assert_eq!(edited.note, "Felt strong");
+    let again = vault
+        .ingest_health(
+            phone.id,
+            HealthBatch { workouts: vec![strength_raw(start, end)], ..Default::default() },
+            None,
+        )
+        .unwrap();
+    assert_eq!(again.workouts_added, 0);
+    let after = listed(&vault);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].note, "Felt strong");
+    assert_eq!(after[0].exercises.len(), 1);
+    assert_eq!(after[0].exercises[0].sets[0].weight_kg, Some(80.0));
+}
+
+#[test]
+fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let start = at(5, 7);
+    let end = at(5, 8);
+    let batch = HealthBatch {
+        workouts: vec![RawWorkout {
+            activity: Activity::FunctionalTraining,
+            external_id: "functional-1".into(),
+            ..strength_raw(start, end)
+        }],
+        ..Default::default()
+    };
+    vault.ingest_health(phone.id, batch, None).unwrap();
+    let source = listed(&vault)[0].clone();
+
+    let logged = logged_session(
+        at(5, 7).checked_add(SignedDuration::from_mins(10)).unwrap(),
+        at(5, 7).checked_add(SignedDuration::from_mins(40)).unwrap(),
+    );
+    let saved = vault.save_workout(&logged).unwrap();
+    assert_eq!(saved.id, source.id, "the logged session moved onto the source workout");
+    let after = listed(&vault);
+    assert_eq!(after.len(), 1, "no separate logged row: {after:?}");
+    assert_eq!(after[0].exercises.len(), 1);
+    assert_eq!(after[0].exercises[0].sets[0].reps, Some(8));
+
+    // A window that has not seen the merge saves the same session again,
+    // with one more set: the held set is not added twice, the new one is.
+    let mut more = logged.clone();
+    let mut second = more.exercises[0].sets[0].clone();
+    second.done_at = Some(at(5, 7).checked_add(SignedDuration::from_mins(15)).unwrap());
+    second.reps = Some(6);
+    more.exercises[0].sets.push(second);
+    let saved = vault.save_workout(&more).unwrap();
+    assert_eq!(saved.id, source.id);
+    let after = listed(&vault);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].exercises.len(), 1, "one bench press, not two");
+    let reps: Vec<Option<u32>> = after[0].exercises[0].sets.iter().map(|s| s.reps).collect();
+    assert_eq!(reps, [Some(8), Some(6)]);
+
+    // Equal sets are counted, not collapsed: two more of the same six reps
+    // logged at once land as two, and saving them again adds none.
+    let mut repeats = more.clone();
+    let third = repeats.exercises[0].sets[1].clone();
+    repeats.exercises[0].sets.push(third.clone());
+    repeats.exercises[0].sets.push(third);
+    vault.save_workout(&repeats).unwrap();
+    vault.save_workout(&repeats).unwrap();
+    let after = listed(&vault);
+    let reps: Vec<Option<u32>> = after[0].exercises[0].sets.iter().map(|s| s.reps).collect();
+    assert_eq!(reps, [Some(8), Some(6), Some(6), Some(6)]);
+
+    // A workout of another kind does not swallow a logged session.
+    let mut run = strength_raw(at(6, 7), at(6, 8));
+    run.activity = Activity::Running;
+    run.external_id = "run-1".into();
+    vault
+        .ingest_health(phone.id, HealthBatch { workouts: vec![run], ..Default::default() }, None)
+        .unwrap();
+    let separate = logged_session(
+        at(6, 7).checked_add(SignedDuration::from_mins(5)).unwrap(),
+        at(6, 7).checked_add(SignedDuration::from_mins(30)).unwrap(),
+    );
+    let saved = vault.save_workout(&separate).unwrap();
+    assert_ne!(
+        saved.id,
+        listed(&vault).iter().find(|w| w.activity == Activity::Running).unwrap().id
+    );
+    assert_eq!(listed(&vault).len(), 3, "run, source strength and the logged session");
+}
+
+// ---- the dashboard and comparisons --------------------------------------------
+
+fn meal_with_extra(vault: &Vault, at_stamp: Timestamp, key: &str, amount: f64) {
+    let meal = Meal {
+        id: MealId::new(),
+        at: at_stamp,
+        offset_min: 0,
+        slot: Default::default(),
+        name: "Logged".into(),
+        items: vec![MealItem {
+            food_id: None,
+            name: "Logged".into(),
+            amount: 100.0,
+            unit: "g".into(),
+            grams: Some(100.0),
+            nutrients: Nutrients {
+                extra: std::collections::BTreeMap::from([(key.to_string(), amount)]),
+                ..Default::default()
+            },
+            estimated: false,
+            doubt: String::new(),
+            reference: None,
+        }],
+        photo: None,
+        note: String::new(),
+        created_at: at_stamp,
+        updated_at: at_stamp,
+    };
+    vault.save_meal(&meal).unwrap();
+}
+
+#[test]
+fn the_dashboard_gathers_every_section_and_leaves_empty_series_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let today = Timestamp::now().to_zoned(TimeZone::UTC).date();
+    let ago = |n: i64| today.checked_sub(jiff::Span::new().days(n)).unwrap();
+    let stamp = |d: Date, h: i8| TimeZone::UTC.to_timestamp(d.at(h, 0, 0, 0)).unwrap();
+
+    let mut samples = vec![
+        sample(Metric::Weight, stamp(ago(2), 7), 80.5, "Scale"),
+        sample(Metric::Weight, stamp(ago(0), 7), 80.0, "Scale"),
+        sample(Metric::RestingHeartRate, stamp(ago(20), 7), 70.0, "Watch"),
+        sample(Metric::RestingHeartRate, stamp(ago(2), 7), 56.0, "Watch"),
+        sample(Metric::RestingHeartRate, stamp(ago(0), 7), 55.0, "Watch"),
+        sample(Metric::Vo2Max, stamp(ago(3), 8), 42.0, "Watch"),
+        lasting(Metric::MindfulMinutes, stamp(ago(1), 7), 600, 10.0, "Jatayu"),
+        sample(Metric::BloodGlucose, stamp(ago(0), 8), 100.0, "CGM"),
+        sample(
+            Metric::BloodGlucose,
+            stamp(ago(0), 8).checked_add(SignedDuration::from_secs(300)).unwrap(),
+            115.0,
+            "CGM",
+        ),
+    ];
+    // Two weeks of nights, with the older seven after a drinking day and a
+    // lower HRV.
+    for i in 0..14 {
+        let night = ago(13 - i);
+        let prev = ago(14 - i);
+        samples.push(lasting(Metric::SleepStage, stamp(prev, 23), 8 * 3600, 3.0, "Watch"));
+        samples.push(sample(
+            Metric::HeartRateVariability,
+            stamp(night, 2),
+            if i < 7 { 40.0 } else { 50.0 },
+            "Watch",
+        ));
+        if i < 7 {
+            meal_with_extra(&vault, stamp(prev, 20), "alcohol_g", 30.0);
+        }
+    }
+    ingest(&vault, &phone, samples);
+    let run = Workout {
+        id: WorkoutId::new(),
+        activity: Activity::Running,
+        name: "Run".into(),
+        start: stamp(ago(1), 7),
+        end: stamp(ago(1), 8),
+        offset_min: 0,
+        active_energy_kcal: Some(300.0),
+        total_energy_kcal: None,
+        distance_m: Some(6000.0),
+        elevation_up_m: None,
+        avg_hr: Some(140.0),
+        max_hr: Some(160.0),
+        effort: Some(6.0),
+        indoor: None,
+        source: "Jatayu".into(),
+        source_id: None,
+        external_id: String::new(),
+        route: None,
+        note: String::new(),
+        exercises: Vec::new(),
+        key: String::new(),
+        hidden: false,
+        created_at: stamp(ago(1), 8),
+        updated_at: stamp(ago(1), 8),
+    };
+    vault.save_workout(&run).unwrap();
+    // A run long before, inside only the 90-day window.
+    vault
+        .save_workout(&Workout {
+            id: WorkoutId::new(),
+            start: stamp(ago(80), 7),
+            end: stamp(ago(80), 8),
+            created_at: stamp(ago(80), 8),
+            updated_at: stamp(ago(80), 8),
+            ..run.clone()
+        })
+        .unwrap();
+    let mood_at = stamp(ago(0), 12);
+    vault
+        .save_health_entry(&HealthEntry {
+            id: HealthEntryId::new(),
+            at: mood_at,
+            offset_min: 0,
+            kind: EntryKind::Mood {
+                valence: 2,
+                feelings: vec!["calm".into()],
+                about: Vec::new(),
+                momentary: false,
+            },
+            note: String::new(),
+            created_at: mood_at,
+            updated_at: mood_at,
+        })
+        .unwrap();
+
+    // The comparisons say the HRV was lower after the seven drinking days.
+    let insights = vault.health_insights(today, "UTC").unwrap();
+    let hrv = insights.iter().find(|i| i.key == "alcohol_hrv").expect("an HRV comparison");
+    assert_eq!((hrv.with_days, hrv.other_days), (7, 7));
+    assert!(hrv.text.contains("tended to be 20% lower"), "{}", hrv.text);
+
+    let dashboard = vault.health_dashboard(today, 30, "UTC").unwrap();
+    assert_eq!((dashboard.date, dashboard.days), (today, 30));
+    assert_eq!(dashboard.readiness.date, today);
+    assert!(!dashboard.training.load.by_day.is_empty());
+    assert_eq!(dashboard.mind.to, today);
+    assert_eq!(dashboard.nutrition.date, today);
+    assert_eq!(dashboard.nutrition_coverage.items, 7);
+    assert!(dashboard.insights.iter().any(|i| i.key == "alcohol_hrv"));
+    let keys: Vec<&str> = dashboard.trends.iter().map(|t| t.key.as_str()).collect();
+    for expected in [
+        "weight",
+        "resting_hr",
+        "hrv",
+        "sleep_score",
+        "training_load",
+        "vo2_max",
+        "glucose_in_range",
+        "mood",
+        "mindful_minutes",
+    ] {
+        assert!(keys.contains(&expected), "{expected} missing from {keys:?}");
+    }
+    let weight = dashboard.trends.iter().find(|t| t.key == "weight").unwrap();
+    assert_eq!(weight.points.len(), 2);
+    assert!(weight.points.iter().all(|p| p.reference.is_some()));
+    let glucose = dashboard.trends.iter().find(|t| t.key == "glucose_in_range").unwrap();
+    assert!(glucose.points.iter().all(|p| p.value == 100.0));
+
+    // A week's baseline is still thirty days long: it reads the days before
+    // the window, and shows only the window's days.
+    let week = vault.health_dashboard(today, 7, "UTC").unwrap();
+    let resting = week.trends.iter().find(|t| t.key == "resting_hr").unwrap();
+    assert_eq!(resting.points.iter().map(|p| p.date).collect::<Vec<_>>(), [ago(2), ago(0)]);
+    assert_eq!(resting.points[0].reference, Some(63.0), "{:?}", resting.points);
+    // The load chart covers the whole window, not only the summary's 56 days.
+    let quarter = vault.health_dashboard(today, 90, "UTC").unwrap();
+    let load = quarter.trends.iter().find(|t| t.key == "training_load").unwrap();
+    assert_eq!(load.points.len(), 90);
+    assert_eq!(load.points[0].date, ago(89));
+    let old_run = load.points.iter().find(|p| p.date == ago(80)).unwrap();
+    assert!(old_run.value > 0.0, "{old_run:?}");
+
+    // A vault with nothing in it has no trend series at all.
+    let empty_dir = tempfile::tempdir().unwrap();
+    let empty = support::vault(empty_dir.path()).health_dashboard(today, 7, "UTC").unwrap();
+    assert!(empty.trends.is_empty(), "{:?}", empty.trends);
+    assert!(vault.health_dashboard(today, 14, "UTC").is_err(), "days is 7, 30 or 90");
 }

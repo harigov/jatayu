@@ -68,13 +68,23 @@ import type {
   DocKind,
   Dose,
   DoseId,
+  ExerciseInfo,
+  ExerciseSession,
   Food,
   FoodId,
   HealthDocument,
   HealthDocumentId,
+  HealthEntry,
+  HealthEntryId,
   HealthSettings,
   HealthSource,
   HealthSourceId,
+  Muscle,
+  OwnExercise,
+  Readiness,
+  TrainingRoutine,
+  TrainingSummary,
+  WorkoutZones,
   ImportStatus,
   LabResult,
   LabResultId,
@@ -3457,8 +3467,37 @@ export const api = {
   // write-only token, and no window sends one.
 
   healthCatalog: () => call('healthCatalog', {}),
+  /** Every vitamin, mineral and other nutrient the app knows, with its daily
+   *  figures under each yardstick and its upper limit. */
+  nutrientCatalog: () => call('nutrientCatalog', {}),
+  /** Search the built-in USDA FNDDS reference table by name. */
+  searchFoodReferences: (query: string, limit?: number) =>
+    call('searchFoodReferences', { query, limit }),
   healthSettings: () => call('healthSettings', {}),
   saveHealthSettings: (settings: HealthSettings) => call('saveHealthSettings', { settings }),
+  /** Search the bundled exercise library, own exercises included. */
+  exerciseLibrary: (
+    query: string | null = null,
+    muscle: Muscle | null = null,
+    commonOnly = false,
+    limit: number | null = null,
+  ): Promise<ExerciseInfo[]> =>
+    call('exerciseLibrary', {
+      query: query ?? undefined,
+      muscle: muscle ?? undefined,
+      commonOnly,
+      limit: limit ?? undefined,
+    }),
+  trainingSummary: (from: string, to: string): Promise<TrainingSummary> =>
+    call('trainingSummary', { from, to }),
+  exerciseHistory: (exercise: string, limit: number | null = null): Promise<ExerciseSession[]> =>
+    call('exerciseHistory', { exercise, limit: limit ?? undefined }),
+  healthReadiness: (date: string): Promise<Readiness> => call('healthReadiness', { date }),
+  workoutZones: (id: WorkoutId): Promise<WorkoutZones> => call('workoutZones', { id }),
+  saveOwnExercise: (exercise: OwnExercise) => call('saveOwnExercise', { exercise }),
+  deleteOwnExercise: (id: string) => call('deleteOwnExercise', { id }),
+  saveTrainingRoutine: (routine: TrainingRoutine) => call('saveTrainingRoutine', { routine }),
+  deleteTrainingRoutine: (id: string) => call('deleteTrainingRoutine', { id }),
   listHealthSources: () => call('listHealthSources', {}),
   /** Name and paused only; what arrival learned (`status`) is kept as stored. */
   saveHealthSource: (source: HealthSource) => call('saveHealthSource', { source }),
@@ -3517,6 +3556,8 @@ export const api = {
   clearHealthKeys: () => call('clearHealthKeys', {}),
 
   healthToday: (date: string, tz: string) => call('healthToday', { date, tz }),
+  healthDashboard: (date: string, days: number, tz: string) =>
+    call('healthDashboard', { date, days, tz }),
   healthSeries: (query: SeriesQuery) => call('healthSeries', { query }),
   /** Every sample of a metric between two instants -- at most three days. */
   healthSamples: (metric: Metric, from: string, to: string) =>
@@ -3606,7 +3647,16 @@ export const api = {
   /** A picture added through Files (sealed, origin `health`), sent to the
    *  model: foods and grams, every item an estimate. */
   estimateMealPhoto: (photo: FileId) => call('estimateMealPhoto', { photo }),
+  /** A picture of a supplement label, read by the medium model. */
+  readSupplementLabel: (photo: FileId) => call('readSupplementLabel', { photo }),
   mealResponse: (id: MealId) => call('mealResponse', { id }),
+  listHealthEntries: (from?: string, to?: string, kinds?: string[] | null) =>
+    call('listHealthEntries', { from, to, kinds: kinds ?? undefined }),
+  saveHealthEntry: (entry: HealthEntry) => call('saveHealthEntry', { entry }),
+  deleteHealthEntry: (id: HealthEntryId) => call('deleteHealthEntry', { id }),
+  mindSummary: (from: string, to: string) => call('mindSummary', { from, to }),
+  logMeditation: (minutes: number, at?: string) =>
+    call('logMeditation', { minutes, at: at ?? undefined }),
   /** A summary for a clinic visit, from the vault's own numbers. */
   healthVisitBrief: (conditionId: ConditionId | null, since: string, tz: string) =>
     call('healthVisitBrief', { conditionId: conditionId ?? undefined, since, tz }),

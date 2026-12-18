@@ -27,12 +27,21 @@
   // Nothing on this page advises a dose or a schedule.
 
   import { health } from '../lib/health.svelte'
-  import { ruleText, scheduleText } from '../lib/health'
+  import { parseServing, ruleText, sameDoseUnit, scaleContents, scheduleText } from '../lib/health'
   import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatInstantTime, friendlyDate } from '../lib/format'
   import { isoDate, todayIso } from '../lib/time'
-  import type { MedKind, MedRule, MedSchedule, MedStatus, Medication, Supply } from '../lib/types'
+  import type {
+    LabelLine,
+    MedKind,
+    MedRule,
+    MedSchedule,
+    MedStatus,
+    Medication,
+    Nutrients,
+    Supply,
+  } from '../lib/types'
   import Icon from './Icon.svelte'
 
   const KINDS: { value: MedKind; label: string }[] = [
@@ -71,6 +80,168 @@
   let med = $state<Medication>(structuredClone(base))
   let saving = $state(false)
   let formError = $state('')
+
+  // ── What one dose contains ──────────────────────────────────────────────
+  //
+  // A supplement stays a Medication; its contents are what one dose -- the
+  // medication's dose of its unit -- holds. The rows edit the catalogue's
+  // nutrient keys in `extra`, keeping any macronutrients a label read gave.
+
+  interface ContentRow {
+    key: string
+    /** In the catalogue's own unit (µg for vitamin D, whatever the toggle). */
+    amount: number
+    /** Whether this row is being typed in IU, for vitamin D only. */
+    iu: boolean
+  }
+
+  function rowsFrom(contents: Nutrients | null | undefined): ContentRow[] {
+    if (!contents) return []
+    const order = new Map(health.micros.map((m, i) => [m.key, i] as const))
+    return Object.entries(contents.extra ?? {})
+      .sort((a, b) => (order.get(a[0]) ?? 999) - (order.get(b[0]) ?? 999))
+      .map(([key, amount]) => ({ key, amount: Number(amount) || 0, iu: false }))
+  }
+
+  let baseContents = $state<Nutrients | null>(base.contents ? structuredClone(base.contents) : null)
+  let contentRows = $state<ContentRow[]>(rowsFrom(base.contents))
+  let notRead = $state<LabelLine[]>([])
+  let readingLabel = $state(false)
+  let labelError = $state('')
+  let servingNote = $state('')
+  let labelInput = $state<HTMLInputElement | null>(null)
+  let showContents = $state(base.kind === 'supplement')
+
+  const microGroups = $derived(
+    [
+      { id: 'vitamin', label: 'Vitamins' },
+      { id: 'mineral', label: 'Minerals' },
+      { id: 'other', label: 'Other' },
+    ]
+      .map((g) => ({ ...g, rows: health.micros.filter((m) => m.group === g.id) }))
+      .filter((g) => g.rows.length > 0),
+  )
+  const catalogByKey = $derived(new Map(health.micros.map((m) => [m.key, m] as const)))
+  const hasUnused = $derived(health.micros.some((m) => !contentRows.some((r) => r.key === m.key)))
+
+  const doseNote = $derived.by(() => {
+    const amount = Number(med.dose)
+    const n = Number.isFinite(amount) ? String(Math.round(amount * 100) / 100) : '1'
+    const unit = med.doseUnit.trim()
+    return unit ? `${n} ${unit}` : n
+  })
+
+  function usedElsewhere(key: string, index: number): boolean {
+    return contentRows.some((row, i) => i !== index && row.key === key)
+  }
+
+  function rowInput(row: ContentRow): number {
+    const value = row.iu ? row.amount * 40 : row.amount
+    return Math.round(value * 100) / 100
+  }
+
+  function setRowKey(i: number, key: string) {
+    const row = contentRows[i]
+    if (!row) return
+    contentRows[i] = { ...row, key, iu: key === 'vitamin_d_ug' ? row.iu : false }
+  }
+
+  function setRowAmount(i: number, value: number) {
+    const row = contentRows[i]
+    if (!row || !Number.isFinite(value) || value < 0) return
+    const amount = row.iu ? value / 40 : value
+    contentRows[i] = { ...row, amount: Math.round(amount * 1_000_000) / 1_000_000 }
+  }
+
+  function toggleIu(i: number) {
+    const row = contentRows[i]
+    if (!row || row.key !== 'vitamin_d_ug') return
+    contentRows[i] = { ...row, iu: !row.iu }
+  }
+
+  function addRow() {
+    const next = health.micros.find((m) => !contentRows.some((r) => r.key === m.key))
+    if (!next) return
+    contentRows = [...contentRows, { key: next.key, amount: 0, iu: false }]
+  }
+
+  function removeRow(i: number) {
+    contentRows = contentRows.filter((_, j) => j !== i)
+  }
+
+  function plainNumber(n: number): string {
+    if (!Number.isFinite(n)) return ''
+    return String(Math.round(n * 1000) / 1000)
+  }
+
+  function buildContents(): Nutrients | null {
+    const extra: Record<string, number> = {}
+    for (const row of contentRows) {
+      if (!row.key) continue
+      if (!Number.isFinite(row.amount) || row.amount <= 0) continue
+      extra[row.key] = Math.round(row.amount * 1_000_000) / 1_000_000
+    }
+    const baseN = baseContents
+    let hasMacros = false
+    if (baseN) {
+      if (baseN.kcal > 0 || baseN.proteinG > 0 || baseN.carbsG > 0 || baseN.fatG > 0) {
+        hasMacros = true
+      }
+      for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+        if ((baseN[key] ?? 0) > 0) hasMacros = true
+      }
+    }
+    if (Object.keys(extra).length === 0 && !hasMacros) return null
+    const out: Nutrients = {
+      kcal: baseN?.kcal ?? 0,
+      proteinG: baseN?.proteinG ?? 0,
+      carbsG: baseN?.carbsG ?? 0,
+      fatG: baseN?.fatG ?? 0,
+      extra,
+    }
+    for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+      const value = baseN?.[key]
+      if (value !== null && value !== undefined) out[key] = value
+    }
+    return out
+  }
+
+  async function onLabelFile(e: Event & { currentTarget: EventTarget & HTMLInputElement }) {
+    const file = e.currentTarget.files?.[0]
+    e.currentTarget.value = ''
+    if (!file) return
+    readingLabel = true
+    labelError = ''
+    try {
+      const label = await health.readSupplementLabel(file)
+      if (!label) {
+        labelError = 'The label could not be read. You can add the nutrients by hand.'
+        return
+      }
+      // The panel's amounts are for its serving. A new supplement takes the
+      // serving as its dose; one whose dose is in the same unit has the
+      // amounts scaled to it; otherwise the serving is shown to check.
+      let contents = label.contents
+      servingNote = ''
+      const serving = parseServing(label.serving)
+      const unit = med.doseUnit.trim()
+      const dose = Number(med.dose)
+      if (serving && !unit) {
+        med.dose = serving.count
+        med.doseUnit = serving.unit
+      } else if (serving && sameDoseUnit(unit, serving.unit) && dose > 0) {
+        if (dose !== serving.count) contents = scaleContents(contents, dose / serving.count)
+      } else if (label.serving.trim()) {
+        servingNote = `The label’s amounts are for ${label.serving.trim()}. Check they are for one dose (${doseNote}).`
+      }
+      baseContents = contents
+      contentRows = rowsFrom(contents)
+      notRead = label.other ?? []
+      if (!med.name.trim() && label.name.trim()) med.name = label.name.trim()
+    } finally {
+      readingLabel = false
+    }
+  }
 
   function close() {
     health.editingMedication = null
@@ -254,6 +425,7 @@
   async function save() {
     formError = ''
     const draft = $state.snapshot(med)
+    draft.contents = buildContents()
     const name = draft.name.trim()
     if (!name) {
       formError = 'Give the medication a name.'
@@ -400,6 +572,130 @@
         </div>
       </div>
     </div>
+
+    <!-- What one dose contains -->
+    {#if med.kind !== 'supplement'}
+      <button
+        type="button"
+        class="btn btn-outline btn-sm more"
+        aria-expanded={showContents}
+        onclick={() => (showContents = !showContents)}
+      >
+        <Icon name="more" size={13} />
+        {showContents ? 'Less' : 'More'}
+      </button>
+    {/if}
+    {#if med.kind === 'supplement' || showContents}
+      <div class="contents-head">
+        <h3 class="eyebrow">What one dose contains</h3>
+        <span class="dose-note">one dose: {doseNote}</span>
+      </div>
+      <p class="hint small">
+        For a supplement, what one dose holds, from its label. Vitamin D can be typed in IU and is
+        kept in µg.
+      </p>
+      <div class="label-read">
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          disabled={readingLabel}
+          onclick={() => labelInput?.click()}
+        >
+          <Icon name="image" size={13} />
+          {readingLabel ? 'Reading the label…' : 'Read from label photo'}
+        </button>
+        <input
+          class="hidden"
+          type="file"
+          accept="image/*"
+          tabindex="-1"
+          aria-hidden="true"
+          bind:this={labelInput}
+          onchange={(e) => void onLabelFile(e)}
+        />
+      </div>
+      {#if labelError}<p class="error" role="alert">{labelError}</p>{/if}
+      {#if servingNote}<p class="hint small">{servingNote}</p>{/if}
+      {#if notRead.length > 0}
+        <div class="not-read">
+          <ul>
+            {#each notRead as line, i (i)}
+              <li>
+                Not read: {line.name}
+                {plainNumber(line.amount)}{line.unit ? ` ${line.unit}` : ''}
+              </li>
+            {/each}
+          </ul>
+          <p class="hint small">
+            These lines were not matched to a nutrient. Enter the nutrient amount above if you know
+            it.
+          </p>
+        </div>
+      {/if}
+      {#if contentRows.length > 0}
+        <ul class="content-rows">
+          {#each contentRows as row, i (i)}
+            {@const info = catalogByKey.get(row.key)}
+            <li class="content-row">
+              <label class="sr" for="content-key-{i}">Nutrient {i + 1}</label>
+              <select
+                id="content-key-{i}"
+                class="field small grow"
+                value={row.key}
+                onchange={(e) => setRowKey(i, e.currentTarget.value)}
+              >
+                {#if !info}<option value={row.key}>{row.key}</option>{/if}
+                {#each microGroups as g (g.id)}
+                  <optgroup label={g.label}>
+                    {#each g.rows as m (m.key)}
+                      <option value={m.key} disabled={usedElsewhere(m.key, i)}>{m.label}</option>
+                    {/each}
+                  </optgroup>
+                {/each}
+              </select>
+              <input
+                class="field small amount"
+                type="number"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                value={rowInput(row)}
+                aria-label="Amount of {info?.label ?? row.key}"
+                oninput={(e) => setRowAmount(i, e.currentTarget.valueAsNumber)}
+              />
+              {#if row.key === 'vitamin_d_ug'}
+                <button
+                  type="button"
+                  class="unit-toggle"
+                  aria-label="Vitamin D unit: {row.iu ? 'IU' : 'µg'}; switch unit"
+                  title="Switch between IU and µg"
+                  onclick={() => toggleIu(i)}>{row.iu ? 'IU' : 'µg'}</button
+                >
+              {:else}
+                <span class="unit">{info?.unit ?? ''}</span>
+              {/if}
+              <button
+                type="button"
+                class="icon-btn danger"
+                aria-label="Remove nutrient {i + 1}"
+                title="Remove"
+                onclick={() => removeRow(i)}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <button
+        type="button"
+        class="btn btn-outline btn-sm add-nutrient"
+        disabled={!hasUnused}
+        onclick={addRow}
+      >
+        <Icon name="plus" size={13} /> Add nutrient
+      </button>
+    {/if}
 
     <!-- When -->
     <h3 class="eyebrow">When</h3>
@@ -826,6 +1122,96 @@
     margin-bottom: var(--sp-1);
   }
 
+  .more {
+    margin-top: var(--sp-4);
+  }
+  .contents-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-3);
+    margin: var(--sp-5) 0 var(--sp-2);
+  }
+  .contents-head .eyebrow {
+    margin: 0;
+  }
+  .dose-note {
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  .hidden {
+    display: none;
+  }
+  .label-read {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-top: var(--sp-2);
+  }
+  .not-read {
+    margin-top: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    border-radius: var(--radius);
+    background: color-mix(in oklab, var(--warning) 10%, transparent);
+  }
+  .not-read ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--text-sm);
+    color: var(--fg);
+  }
+  .content-rows {
+    margin: var(--sp-2) 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .content-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .content-row .field.amount {
+    flex: none;
+    width: 5.5em;
+  }
+  .unit {
+    flex: none;
+    min-width: 2.2em;
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .unit-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.8em;
+    height: 32px;
+    padding: 0 var(--sp-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .unit-toggle:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .add-nutrient {
+    margin-top: var(--sp-2);
+  }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1110,6 +1496,20 @@
   }
   :global([data-phone]) .add-rule .field.grow {
     flex: 1 1 100%;
+  }
+  :global([data-phone]) .content-row {
+    flex-wrap: wrap;
+  }
+  :global([data-phone]) .content-row .field.grow {
+    flex: 1 1 100%;
+  }
+  :global([data-phone]) .content-row .field.amount {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  :global([data-phone]) .unit-toggle {
+    height: 40px;
   }
   :global([data-phone]) .sheet-row {
     flex-wrap: wrap;

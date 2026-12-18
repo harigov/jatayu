@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Health's half of the sidebar: its eight panes, the conditions being
+  // Health's half of the sidebar: its nine panes, the conditions being
   // managed under Conditions, and the way to Health's settings.
   //
   // Each condition is a row of its own under Conditions that opens straight
@@ -17,9 +17,11 @@
   import Symbol from './Symbol.svelte'
 
   const LABELS: Record<HealthView, string> = {
-    today: 'Today',
+    today: 'Dashboard',
     activity: 'Activity',
+    training: 'Training',
     sleep: 'Sleep',
+    mind: 'Mind',
     vitals: 'Vitals',
     nutrition: 'Nutrition',
     medications: 'Medications',

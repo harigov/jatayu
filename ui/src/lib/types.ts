@@ -8481,6 +8481,7 @@ export type HealthDocumentId = string
 export type AllergyId = string
 export type FoodId = string
 export type MealId = string
+export type HealthEntryId = string
 
 export type Metric =
   | 'steps'
@@ -8761,6 +8762,7 @@ export interface HealthIngestReport {
   dosesAdded: number
   dosesUnmatched: number
   documentsAdded: number
+  profileFilled?: string[]
   skipped: Record<string, number>
   first?: string | null
   last?: string | null
@@ -8810,6 +8812,8 @@ export interface ActivityGoals {
   sleepHours: number
 }
 
+export type DailyValues = 'label' | 'manUnder51' | 'man51Plus' | 'womanUnder51' | 'woman51Plus'
+
 export interface NutritionTargets {
   kcal?: number | null
   proteinG?: number | null
@@ -8818,12 +8822,121 @@ export interface NutritionTargets {
   fiberG?: number | null
   sodiumMg?: number | null
   carbsPerMealG?: number | null
+  dailyValues?: DailyValues | null
+}
+
+export type Sex = 'female' | 'male'
+export type BodyStyle = 'skin' | 'glass'
+
+export interface BodyLook {
+  build?: number | null
+  shapeFromWeight: boolean
+  style: BodyStyle
+}
+
+export interface HealthProfile {
+  sex?: Sex | null
+  birthDate?: string | null
+  heightCm?: number | null
+  skinTone?: number | null
+  look: BodyLook
+}
+
+export type SetKind = 'working' | 'warmup' | 'drop' | 'failure'
+
+export interface WorkSet {
+  reps?: number | null
+  weightKg?: number | null
+  seconds?: number | null
+  metres?: number | null
+  rpe?: number | null
+  kind: SetKind
+  doneAt?: string | null
+}
+
+export interface ExerciseLog {
+  /** A library id, or an own exercise's id ("own:<uuid>"). */
+  exercise: string
+  name: string
+  sets: WorkSet[]
+  note: string
+}
+
+export type Muscle =
+  | 'abdominals'
+  | 'abductors'
+  | 'adductors'
+  | 'biceps'
+  | 'calves'
+  | 'chest'
+  | 'forearms'
+  | 'glutes'
+  | 'hamstrings'
+  | 'lats'
+  | 'lower_back'
+  | 'middle_back'
+  | 'neck'
+  | 'quadriceps'
+  | 'shoulders'
+  | 'traps'
+  | 'triceps'
+
+export type ExerciseMeasure = 'weightReps' | 'reps' | 'time' | 'distanceTime'
+
+export interface ExerciseInfo {
+  id: string
+  name: string
+  category: string
+  equipment: string
+  level: string
+  mechanic: string
+  primary: Muscle[]
+  secondary: Muscle[]
+  measure: ExerciseMeasure
+  common: boolean
+  own: boolean
+  instructions: string[]
+}
+
+export interface OwnExercise {
+  id: string
+  name: string
+  primary: Muscle[]
+  secondary: Muscle[]
+  measure: ExerciseMeasure
+  equipment: string
+}
+
+export interface RoutineItem {
+  exercise: string
+  name: string
+  sets: number
+  reps?: number | null
+  weightKg?: number | null
+  seconds?: number | null
+}
+
+export interface TrainingRoutine {
+  id: string
+  name: string
+  items: RoutineItem[]
+}
+
+export interface TrainingSettings {
+  weeklySetsLow: number
+  weeklySetsHigh: number
+  restSeconds: number
 }
 
 export interface HealthSettings {
   units: HealthUnits
   goals: ActivityGoals
+  profile: HealthProfile
   nutrition: NutritionTargets
+  exercises: OwnExercise[]
+  routines: TrainingRoutine[]
+  training: TrainingSettings
+  mind: MindSettings
   /** Source names, most trusted first. */
   priority: string[]
   priorityByMetric: Partial<Record<Metric, string[]>>
@@ -8883,6 +8996,7 @@ export interface Workout {
   externalId: string
   route?: BlobId | null
   note: string
+  exercises?: ExerciseLog[]
   key: string
   /** Deleted by the person, kept so the key still matches when the phone
    *  sends it again. Left out of every list and report. */
@@ -8902,6 +9016,78 @@ export interface WorkoutDetail {
   workout: Workout
   heartRate: SamplePoint[]
   route: RoutePoint[]
+}
+
+export interface MuscleVolume {
+  muscle: Muscle
+  sets: number
+  lastTrained?: string | null
+}
+
+export type Freshness = 'fresh' | 'recovering' | 'fatigued'
+
+export interface MuscleState {
+  muscle: Muscle
+  fatigue: number
+  state: Freshness
+  recoveredAt?: string | null
+}
+
+export interface ExerciseSession {
+  workoutId: WorkoutId
+  at: string
+  sets: number
+  bestE1rm?: number | null
+  volumeKg: number
+}
+
+export type PersonalRecordKind = 'heaviestWeight' | 'bestE1rm' | 'mostReps'
+
+export interface PersonalRecord {
+  exercise: string
+  name: string
+  kind: PersonalRecordKind
+  value: number
+  at: string
+  workoutId: WorkoutId
+}
+
+export type LoadBand = 'building' | 'steady' | 'easing' | 'unknown'
+
+export interface TrainingLoad {
+  acute: number
+  chronic: number
+  ratio?: number | null
+  band: LoadBand
+  byDay: [string, number][]
+}
+
+export interface TrainingSummary {
+  volume: MuscleVolume[]
+  freshness: MuscleState[]
+  records: PersonalRecord[]
+  load: TrainingLoad
+  sessions: Workout[]
+}
+
+export interface WorkoutZones {
+  maxHr: number
+  minutes: number[]
+}
+
+export interface ReadinessPart {
+  key: string
+  label: string
+  value: number
+  baseline: number
+  unit: string
+  score: number
+}
+
+export interface Readiness {
+  date: string
+  score?: number | null
+  parts: ReadinessPart[]
 }
 
 export type MedKind = 'prescription' | 'overTheCounter' | 'supplement'
@@ -8949,6 +9135,7 @@ export interface Medication {
   schedule: MedSchedule
   rules: MedRule[]
   tags: string[]
+  contents?: Nutrients | null
   status: MedStatus
   started?: string | null
   stopped?: string | null
@@ -9226,6 +9413,52 @@ export interface Serving {
   grams: number
 }
 
+export interface SupplementLabel {
+  name: string
+  brand: string
+  serving: string
+  contents: Nutrients
+  other: LabelLine[]
+}
+
+export interface LabelLine {
+  name: string
+  amount: number
+  unit: string
+}
+
+export type MicroGroup = 'vitamin' | 'mineral' | 'other'
+export type MicroKind = 'aim' | 'limit' | 'info'
+export type UpperScope = 'total' | 'supplementsOnly'
+
+export interface UpperInfo {
+  under51: number
+  from51: number
+  scope: UpperScope
+}
+
+export interface MicroInfo {
+  key: string
+  label: string
+  unit: string
+  group: MicroGroup
+  kind: MicroKind
+  daily: Record<string, number>
+  upper?: UpperInfo | null
+}
+
+export interface ReferenceFood {
+  fdcId: number
+  name: string
+  per100g: Nutrients
+}
+
+export interface FoodMatch {
+  food: ReferenceFood
+  score: number
+  cover: number
+}
+
 export type FoodSource =
   | { type: 'own' }
   | { type: 'usda'; fdcId: number }
@@ -9269,6 +9502,12 @@ export interface MealItem {
    *  might be, the range its portion could be in, or that its energy and
    *  nutrients disagree). Left out when there is none. */
   doubt?: string
+  reference?: FoodRef | null
+}
+
+export interface FoodRef {
+  fdcId: number
+  name: string
 }
 
 export interface Meal {
@@ -9290,6 +9529,10 @@ export interface NutritionDay {
   logged: Nutrients
   imported: Nutrients
   meals: number
+  items: number
+  itemsWithMicros: number
+  supplements: Nutrients
+  supplementDoses: number
 }
 
 export interface MealResponse {
@@ -9302,6 +9545,113 @@ export interface MealResponse {
   iauc?: number | null
   points: SamplePoint[]
   carbsG: number
+}
+
+export interface MindSettings {
+  checkins: boolean
+}
+
+export type Instrument = 'phq9' | 'gad7'
+export type Side = 'left' | 'right' | 'both' | 'centre'
+export type BodyRegion =
+  | 'abdominals'
+  | 'abductors'
+  | 'adductors'
+  | 'biceps'
+  | 'calves'
+  | 'chest'
+  | 'forearms'
+  | 'glutes'
+  | 'hamstrings'
+  | 'lats'
+  | 'lowerBack'
+  | 'middleBack'
+  | 'neck'
+  | 'quadriceps'
+  | 'shoulders'
+  | 'traps'
+  | 'triceps'
+  | 'head'
+  | 'hand'
+  | 'foot'
+  | 'elbow'
+  | 'wrist'
+  | 'knee'
+  | 'ankle'
+  | 'hip'
+
+export type EntryKind =
+  | {
+      type: 'mood'
+      valence: number
+      feelings?: string[]
+      about?: string[]
+      momentary?: boolean
+    }
+  | {
+      type: 'checkin'
+      instrument: Instrument
+      answers: number[]
+      score: number
+      needsSupport?: boolean
+    }
+  | {
+      type: 'pain'
+      region: BodyRegion
+      side?: Side
+      intensity: number
+      quality?: string
+    }
+  | {
+      type: 'injury'
+      region: BodyRegion
+      side?: Side
+      name: string
+      since: string
+      healed?: string | null
+      avoidLoading?: boolean
+    }
+
+export interface HealthEntry {
+  id: HealthEntryId
+  at: string
+  offsetMin: number
+  kind: EntryKind
+  note: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MindfulDay {
+  date: string
+  minutes: number
+  sessions: number
+}
+
+export interface MoodDay {
+  date: string
+  mean: number
+  count: number
+}
+
+export interface LatestCheckin {
+  id: HealthEntryId
+  at: string
+  instrument: Instrument
+  score: number
+  band: string
+  needsSupport: boolean
+}
+
+export interface MindSummary {
+  from: string
+  to: string
+  mindfulByDay: MindfulDay[]
+  streak: number
+  sessions: number
+  moodByDay: MoodDay[]
+  latestCheckins: LatestCheckin[]
+  due: Instrument[]
 }
 
 export interface ActivityDay {
@@ -9411,6 +9761,52 @@ export interface HealthDay {
   alerts: RuleAlert[]
   labsDue: LabDue[]
   staleSources: HealthSource[]
+}
+
+export type TrendReference = 'smoothed' | 'baseline'
+
+export interface TrendPoint {
+  date: string
+  value: number
+  /** A trailing 7-day mean or 30-day baseline, when the series has one. */
+  reference?: number | null
+}
+
+export interface TrendSeries {
+  key: string
+  label: string
+  /** The metric whose units the values are in, when it is a metric reading. */
+  metric?: Metric | null
+  unit: string
+  reference?: TrendReference | null
+  points: TrendPoint[]
+}
+
+export interface NutritionCoverage {
+  daysWithMeals: number
+  items: number
+  itemsWithMicros: number
+}
+
+export interface Insight {
+  key: string
+  text: string
+  withDays: number
+  otherDays: number
+  differencePercent: number
+}
+
+export interface HealthDashboard {
+  date: string
+  days: number
+  readiness: Readiness
+  training: TrainingSummary
+  mind: MindSummary
+  nutrition: NutritionDay
+  nutritionCoverage: NutritionCoverage
+  dosesDue: DueDose[]
+  trends: TrendSeries[]
+  insights: Insight[]
 }
 
 export interface VisitBrief {

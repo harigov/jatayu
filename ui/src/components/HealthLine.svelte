@@ -39,6 +39,8 @@
     to?: string
     /** Draw dots at each point (lab results), not a continuous line. */
     dots?: boolean
+    /** A second, quieter line: a trailing mean or a baseline. */
+    reference?: { at: string; value: number }[]
   }
 
   const {
@@ -53,6 +55,7 @@
     from,
     to,
     dots = false,
+    reference = [],
   }: Props = $props()
 
   type Row = Props['series'][number] & { t: number }
@@ -97,6 +100,15 @@
 
   const vis = $derived(rows.filter((p) => p.t >= extent.a && p.t <= extent.b))
 
+  type RefRow = { t: number; value: number }
+  const refRows = $derived<RefRow[]>(
+    reference
+      .map((p): RefRow => ({ t: ms(p.at), value: p.value }))
+      .filter((p) => Number.isFinite(p.t) && Number.isFinite(p.value))
+      .sort((a, b) => a.t - b.t),
+  )
+  const refVis = $derived(refRows.filter((p) => p.t >= extent.a && p.t <= extent.b))
+
   // ── the value axis ─────────────────────────────────────────────────────
 
   const yr = $derived.by(() => {
@@ -105,6 +117,10 @@
     for (const p of vis) {
       lo = Math.min(lo, p.min ?? p.value, p.value)
       hi = Math.max(hi, p.max ?? p.value, p.value)
+    }
+    for (const p of refVis) {
+      lo = Math.min(lo, p.value)
+      hi = Math.max(hi, p.value)
     }
     if (band) {
       lo = Math.min(lo, band.low)
@@ -215,6 +231,12 @@
           .join(''),
   )
 
+  const refLine = $derived(
+    refVis.length > 1
+      ? `M${refVis.map((p) => `${xOf(p.t).toFixed(1)},${yOf(p.value).toFixed(1)}`).join('L')}`
+      : '',
+  )
+
   /** The min-to-max band behind a series that carries one. */
   const area = $derived(
     dots
@@ -307,7 +329,7 @@
   const tipX = $derived(activeRow ? Math.min(Math.max(xOf(activeRow.t), 90), W - 90) : 0)
 
   const ariaLabel = $derived(
-    `${unit ? `${unit}, ` : ''}${vis.length} readings, arrow keys move between them`,
+    `${unit ? `${unit}, ` : ''}${vis.length} readings${reference.length > 0 ? ' with a reference line' : ''}, arrow keys move between them`,
   )
 
   function nearest(e: MouseEvent): number | null {
@@ -382,7 +404,10 @@
             y2={yOf(t)}
             class={t === ticks[0] ? 'base' : 'grid'}
           />
-          <text x={gutter - 6} y={yOf(t) + 4} text-anchor="end" class="t">{tick(t)}</text>
+          <!-- A tick at the very top would sit on the unit's label. -->
+          {#if !unit || yOf(t) > PAD_TOP + 2}
+            <text x={gutter - 6} y={yOf(t) + 4} text-anchor="end" class="t">{tick(t)}</text>
+          {/if}
         {/each}
 
         {#if band}
@@ -412,6 +437,7 @@
         {/each}
 
         {#if area}<path d={area} class="spread" />{/if}
+        {#if refLine}<path d={refLine} class="reference" />{/if}
         {#if line}<path d={line} class="trace" />{/if}
 
         {#each dotRows as p, i (i)}
@@ -496,6 +522,14 @@
     fill: none;
     stroke: var(--c);
     stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .reference {
+    fill: none;
+    stroke: var(--fg-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
     stroke-linejoin: round;
     stroke-linecap: round;
   }

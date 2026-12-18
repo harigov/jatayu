@@ -36,6 +36,48 @@
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
+    "type": "Allergy",
+    "field": "kind",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Allergy",
+    "field": "notes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Allergy",
+    "field": "reaction",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Allergy",
+    "field": "severity",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Area",
+    "field": "archived",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Area",
+    "field": "notes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Area",
+    "field": "sortOrder",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
     "type": "BankAccount",
     "field": "hidden",
     "kind": "optionality",
@@ -168,10 +210,64 @@
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
+    "type": "Condition",
+    "field": "codes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Condition",
+    "field": "notes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Condition",
+    "field": "plan",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Condition",
+    "field": "status",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
     "type": "Conversation",
     "field": "runId",
     "kind": "field-only-in-rust",
     "reason": "Links a routine run's transcript back to the run; the history list only reads title/createdAt/updatedAt, so it was never added to the UI type."
+  },
+  {
+    "type": "Dose",
+    "field": "hidden",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Dose",
+    "field": "key",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Dose",
+    "field": "note",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Dose",
+    "field": "origin",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Dose",
+    "field": "status",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
     "type": "Draft",
@@ -289,37 +385,7 @@
   },
   {
     "type": "FilesSettings",
-    "field": "encrypted",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "FilesSettings",
-    "field": "namePlaces",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "FilesSettings",
-    "field": "trashDays",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "FilesSettings",
-    "field": "indexDocuments",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "FilesSettings",
-    "field": "transcribeRecordings",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "FilesSettings",
-    "field": "transcribeMusic",
+    "field": "catalogueFiles",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -331,7 +397,13 @@
   },
   {
     "type": "FilesSettings",
-    "field": "catalogueFiles",
+    "field": "encrypted",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "FilesSettings",
+    "field": "indexDocuments",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -343,7 +415,67 @@
   },
   {
     "type": "FilesSettings",
+    "field": "namePlaces",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "FilesSettings",
     "field": "skipFolders",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "FilesSettings",
+    "field": "transcribeMusic",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "FilesSettings",
+    "field": "transcribeRecordings",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "FilesSettings",
+    "field": "trashDays",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Food",
+    "field": "barcode",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Food",
+    "field": "brand",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Food",
+    "field": "favorite",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Food",
+    "field": "servings",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Food",
+    "field": "source",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Food",
+    "field": "useCount",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -356,6 +488,156 @@
   {
     "type": "Goal",
     "field": "sortOrder",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "conditionIds",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "externalId",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "extraction",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "extractionError",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "fhir",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "files",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "kind",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "notes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "pendingLabs",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "provider",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthDocument",
+    "field": "text",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "doseReminders",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "exercises",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "goals",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "nutrition",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "priority",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "priorityByMetric",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "profile",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "routines",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "staleHours",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "training",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "units",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSource",
+    "field": "paused",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSource",
+    "field": "status",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSource",
+    "field": "tokenId",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -386,6 +668,12 @@
   {
     "type": "Item",
     "field": "favourite",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Item",
+    "field": "files",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -434,12 +722,6 @@
   {
     "type": "Item",
     "field": "tags",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Item",
-    "field": "files",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -540,6 +822,60 @@
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
+    "type": "LabResult",
+    "field": "code",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "flag",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "lab",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "note",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "origin",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "panel",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "refText",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "text",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "LabResult",
+    "field": "unit",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
     "type": "LogEntry",
     "field": "event",
     "kind": "optionality",
@@ -598,6 +934,150 @@
     "field": "pseudo",
     "kind": "field-only-in-ts",
     "reason": "types.ts's own comment says it: synthetic, set only by the mock for its \"Starred\"/\"Snoozed\" views and by the interface for its \"All accounts\" rows, never sent by the real backend."
+  },
+  {
+    "type": "Meal",
+    "field": "items",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Meal",
+    "field": "name",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Meal",
+    "field": "note",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Meal",
+    "field": "offsetMin",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Meal",
+    "field": "slot",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "codes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "conditionIds",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "dose",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "doseUnit",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "form",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "history",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "kind",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "notes",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "pharmacy",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "prescriber",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "remind",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "rules",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "schedule",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "sortOrder",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "sourceNames",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "status",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "stopReason",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "strength",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Medication",
+    "field": "tags",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
     "type": "Memory",
@@ -822,24 +1302,6 @@
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
-    "type": "Area",
-    "field": "archived",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Area",
-    "field": "notes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Area",
-    "field": "sortOrder",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
     "type": "Routine",
     "field": "graceMinutes",
     "kind": "optionality",
@@ -931,13 +1393,13 @@
   },
   {
     "type": "ScreenTimeSettings",
-    "field": "titleDays",
+    "field": "keepTitles",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
     "type": "ScreenTimeSettings",
-    "field": "keepTitles",
+    "field": "titleDays",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -1016,6 +1478,24 @@
   {
     "type": "Task",
     "field": "tags",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Template",
+    "field": "tags",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Template",
+    "field": "title",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "Template",
+    "field": "uses",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
@@ -1201,12 +1681,6 @@
   },
   {
     "type": "VoiceprintInfo",
-    "field": "voiceSample",
-    "kind": "field-only-in-rust",
-    "reason": "The owner's recorded voice itself, for taking other voices out of the microphone in the shell; VoiceprintInfo says only whether there is one (hasSample)."
-  },
-  {
-    "type": "VoiceprintInfo",
     "field": "hasSample",
     "kind": "field-only-in-ts",
     "reason": "Derived by the service from voiceSample, which never leaves it, so Settings can say whether a voice must be recorded again."
@@ -1218,460 +1692,10 @@
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   },
   {
-    "type": "Template",
-    "field": "tags",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Template",
-    "field": "title",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Template",
-    "field": "uses",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Allergy",
-    "field": "kind",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Allergy",
-    "field": "notes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Allergy",
-    "field": "reaction",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Allergy",
-    "field": "severity",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Condition",
-    "field": "codes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Condition",
-    "field": "notes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Condition",
-    "field": "plan",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Condition",
-    "field": "status",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Dose",
-    "field": "hidden",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Dose",
-    "field": "key",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Dose",
-    "field": "note",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Dose",
-    "field": "origin",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Dose",
-    "field": "status",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Food",
-    "field": "barcode",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Food",
-    "field": "brand",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Food",
-    "field": "favorite",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Food",
-    "field": "servings",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Food",
-    "field": "source",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Food",
-    "field": "useCount",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "conditionIds",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "externalId",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "extraction",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "extractionError",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "fhir",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "files",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "kind",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "notes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "pendingLabs",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "provider",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthDocument",
-    "field": "text",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "doseReminders",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "goals",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "nutrition",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "priority",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "priorityByMetric",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "staleHours",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSettings",
-    "field": "units",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSource",
-    "field": "paused",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSource",
-    "field": "status",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "HealthSource",
-    "field": "tokenId",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "code",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "flag",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "lab",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "note",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "origin",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "panel",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "refText",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "text",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "LabResult",
-    "field": "unit",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Meal",
-    "field": "items",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Meal",
-    "field": "name",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Meal",
-    "field": "note",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Meal",
-    "field": "offsetMin",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Meal",
-    "field": "slot",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "codes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "conditionIds",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "dose",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "doseUnit",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "form",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "history",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "kind",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "notes",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "pharmacy",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "prescriber",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "remind",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "rules",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "schedule",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "sortOrder",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "sourceNames",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "status",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "stopReason",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "strength",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
-  },
-  {
-    "type": "Medication",
-    "field": "tags",
-    "kind": "optionality",
-    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+    "type": "VoiceprintInfo",
+    "field": "voiceSample",
+    "kind": "field-only-in-rust",
+    "reason": "The owner's recorded voice itself, for taking other voices out of the microphone in the shell; VoiceprintInfo says only whether there is one (hasSample)."
   },
   {
     "type": "Workout",
@@ -1712,6 +1736,24 @@
   {
     "type": "Workout",
     "field": "source",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthEntry",
+    "field": "note",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthEntry",
+    "field": "offsetMin",
+    "kind": "optionality",
+    "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
+  },
+  {
+    "type": "HealthSettings",
+    "field": "mind",
     "kind": "optionality",
     "reason": "serde(default) without skip_serializing_if relaxes *deserialising* an older sealed record; the field is still always serialised, so types.ts is right to leave it required. schemars marks every #[serde(default)] field optional in the generated schema regardless of skip_serializing_if, which is where this diverges -- see the note atop crates/jatayu-core/src/schema.rs."
   }

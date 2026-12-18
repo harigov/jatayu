@@ -21,5 +21,6 @@ pub mod connectors;
 pub mod extract;
 pub mod food;
 pub mod import;
+pub mod label;
 pub mod photo;
 pub mod reminders;

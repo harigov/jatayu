@@ -1649,6 +1649,7 @@
     "kind": "health_settings",
     "record": {
       "doseReminders": false,
+      "exercises": [],
       "glucoseHigh": 180.0,
       "glucoseLow": 70.0,
       "goals": {
@@ -1657,6 +1658,9 @@
         "sleepHours": 8.0,
         "standHours": 12.0,
         "steps": 9000.0
+      },
+      "mind": {
+        "checkins": false
       },
       "nutrition": {
         "carbsG": null,
@@ -1675,7 +1679,19 @@
           "Fixture Phone"
         ]
       },
+      "profile": {
+        "look": {
+          "shapeFromWeight": false,
+          "style": "skin"
+        }
+      },
+      "routines": [],
       "staleHours": 12,
+      "training": {
+        "restSeconds": 90,
+        "weeklySetsHigh": 20,
+        "weeklySetsLow": 10
+      },
       "units": {
         "distance": "km",
         "energy": "kcal",

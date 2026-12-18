@@ -66,17 +66,17 @@
 
 use jatayu_core::error::{Error, Result};
 use jatayu_core::health::{
-    Allergy, Condition, Dose, Food, HealthDocument, HealthSettings, HealthSource, LabResult, Meal,
-    Medication, SeriesDay, SeriesSummary, Workout,
+    Allergy, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings, HealthSource,
+    LabResult, Meal, Medication, SeriesDay, SeriesSummary, Workout,
 };
 use jatayu_core::id::{
-    AllergyId, BlobId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
-    MealId, MedicationId, WorkoutId,
+    AllergyId, BlobId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jatayu_core::store::health::{
     HealthStore, SeriesExtent, SeriesRow, allergy_aad, condition_aad, dose_aad, food_aad,
-    health_document_aad, health_series_aad, health_settings_aad, health_source_aad,
-    health_summary_aad, lab_result_aad, meal_aad, medication_aad, workout_aad,
+    health_document_aad, health_entry_aad, health_series_aad, health_settings_aad,
+    health_source_aad, health_summary_aad, lab_result_aad, meal_aad, medication_aad, workout_aad,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -226,6 +226,20 @@ impl Record for Meal {
 
     fn columns(&self) -> Vec<(&'static str, Value)> {
         // When it was eaten. Not what, how much, the slot, or the photograph.
+        vec![
+            ("at_us", to_us(self.at).to_value()),
+            ("created_us", to_us(self.created_at).to_value()),
+            ("updated_us", to_us(self.updated_at).to_value()),
+        ]
+    }
+}
+
+impl Record for HealthEntry {
+    const TABLE: &'static str = "health_entries";
+
+    fn columns(&self) -> Vec<(&'static str, Value)> {
+        // When it happened, and when it was saved. Not a mood, an answer, a
+        // pain or an injury -- all of that is sealed.
         vec![
             ("at_us", to_us(self.at).to_value()),
             ("created_us", to_us(self.created_at).to_value()),
@@ -794,6 +808,30 @@ impl HealthStore for SqlStore {
         Ok(())
     }
 
+    // ---- mind entries ---------------------------------------------------
+
+    fn health_entries(&self, from: Timestamp, to: Timestamp) -> Result<Vec<HealthEntry>> {
+        let rows = self.read().records(
+            "SELECT id, data FROM health_entries WHERE at_us >= ?1 AND at_us < ?2
+             ORDER BY at_us, id",
+            &vals![to_us(from), to_us(to)],
+        )?;
+        self.collect(rows, health_entry_aad)
+    }
+
+    fn get_health_entry(&self, id: HealthEntryId) -> Result<HealthEntry> {
+        self.get(id)
+    }
+
+    fn put_health_entry(&self, entry: &HealthEntry) -> Result<()> {
+        self.upsert(entry)
+    }
+
+    fn delete_health_entry(&self, id: HealthEntryId) -> Result<()> {
+        self.delete_by_id::<HealthEntry>(id)?;
+        Ok(())
+    }
+
     // ---- blobs ----------------------------------------------------------
 
     fn blob_refs(&self) -> Result<Vec<BlobId>> {
@@ -932,6 +970,14 @@ mod tests {
         }))
     }
 
+    fn health_entry() -> HealthEntry {
+        from(json!({
+            "id": HealthEntryId::new(), "at": T, "note": WORD,
+            "kind": { "type": "mood", "valence": 2, "feelings": [WORD] },
+            "createdAt": T, "updatedAt": T,
+        }))
+    }
+
     #[test]
     fn the_clear_columns_are_exactly_the_ones_v30_declares() {
         // `upsert_stmt` writes `columns()` into the table by name, so a
@@ -948,6 +994,7 @@ mod tests {
         assert_eq!(names(&allergy()), declared(Allergy::TABLE));
         assert_eq!(names(&food()), declared(Food::TABLE));
         assert_eq!(names(&meal()), declared(Meal::TABLE));
+        assert_eq!(names(&health_entry()), declared(HealthEntry::TABLE));
     }
 
     #[test]
@@ -981,6 +1028,7 @@ mod tests {
             ("allergy", allergy().columns()),
             ("food", food().columns()),
             ("meal", meal().columns()),
+            ("health entry", health_entry().columns()),
         ];
         for (record, columns) in all {
             for (name, value) in columns {

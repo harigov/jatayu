@@ -36,13 +36,17 @@ use crate::health::chunk::{
 use crate::health::report::{self, ACTIVITY_METRICS};
 use crate::health::{
     Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, CONNECTOR_STATE_OWNER_KIND,
-    Condition, ConditionStatus, Connector, DayTimeline, GlucoseReport, HEALTH_KEY_LABEL,
-    HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDay, HealthIngestReport, HealthKeys, HealthKeysInfo,
-    HealthSettings, HealthSource, LabDue, LabResult, Latest, MAX_BATCH_SAMPLES,
-    MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading, Medication, Metric,
-    Nutrients, NutritionDay, PushHeaders, RawSample, RawWorkout, RoutePoint, SamplePoint,
-    SeriesPoint, SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, Workout,
-    WorkoutDetail, glucose, sleep, templates, units,
+    Condition, ConditionStatus, Connector, DayTimeline, EntryKind, ExerciseLog, GlucoseReport,
+    HEALTH_KEY_LABEL, HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDashboard, HealthDay,
+    HealthIngestReport, HealthKeys, HealthKeysInfo, HealthProfile, HealthSettings, HealthSource,
+    Insight, InsightInputs, Instrument, LabDue, LabResult, Latest, LatestCheckin,
+    MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading,
+    Medication, Metric, MindSummary, MindfulDay, MoodDay, Nutrients, NutritionCoverage,
+    NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout, Readiness, ReadinessDay,
+    ReadinessInputs, RoutePoint, RoutineItem, SamplePoint, SeriesPoint, SeriesQuery, SeriesResult,
+    SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine, TrainingSummary, TrendPoint,
+    TrendReference, TrendSeries, WorkSet, Workout, WorkoutDetail, WorkoutZones, glucose, insights,
+    mind, readiness, sleep, templates, training, units,
 };
 use crate::id::{BlobId, HealthSourceId, WorkoutId};
 use crate::record::RecordKind;
@@ -79,6 +83,14 @@ const MAX_ERROR: usize = 500;
 /// The longest food-lookup key that is taken as one. api.data.gov's are
 /// forty characters.
 const MAX_KEY: usize = 200;
+/// The most exercises one workout may log, and sets one exercise in it.
+const MAX_EXERCISES: usize = 100;
+const MAX_SETS: usize = 200;
+/// The most own exercises a person may keep.
+const MAX_OWN_EXERCISES: usize = 100;
+/// The most routines a person may keep, and items one routine may hold.
+const MAX_ROUTINES: usize = 100;
+const MAX_ROUTINE_ITEMS: usize = 100;
 /// The longest range of raw samples one read answers.
 const RAW_DAYS: i32 = 3;
 /// The owner id of the food-lookup keys in `record_secrets`: the vault's.
@@ -121,11 +133,115 @@ impl Vault {
     /// priority list at most 50 names of at most 200 characters, stale
     /// hours at most 720) and saved. Priority names are trimmed and blanks
     /// and repeats dropped, so the list a person sees is the one that
-    /// ranks.
+    /// ranks. The stored own exercises and routines are kept as they are:
+    /// only their own commands change them, so a window holding stale
+    /// settings cannot undo one.
     pub fn save_health_settings(&self, settings: &HealthSettings) -> Result<()> {
         self.writable()?;
-        let settings = checked_settings(settings)?;
-        self.write_in(&self.gates.health, |u| u.health()?.put_health_settings(&settings))
+        let checked = checked_settings(settings)?;
+        self.write_in(&self.gates.health, |u| {
+            let health = u.health()?;
+            let held = health.health_settings()?;
+            let next =
+                HealthSettings { exercises: held.exercises, routines: held.routines, ..checked };
+            health.put_health_settings(&next)
+        })
+    }
+
+    /// Save one of the person's own exercises, minting an id when it is new.
+    /// The stored settings are read and written in one locked write, so
+    /// another window's stale save cannot undo it.
+    pub fn save_own_exercise(&self, exercise: &OwnExercise) -> Result<OwnExercise> {
+        self.writable()?;
+        let mut cleaned = exercise.clone();
+        cleaned.id = match exercise.id.trim() {
+            "" => format!("own:{}", uuid::Uuid::now_v7()),
+            id => id.to_string(),
+        };
+        cleaned.name = name_text("an exercise's name", &exercise.name)?;
+        cleaned.equipment = person_text("an exercise's equipment", &exercise.equipment, MAX_NAME)?;
+        if cleaned.primary.len() + cleaned.secondary.len() > 50 {
+            return Err(Error::Invalid("an exercise has too many muscles".into()));
+        }
+        let saved = cleaned.clone();
+        self.write_in(&self.gates.health, |u| {
+            let health = u.health()?;
+            let mut settings = health.health_settings()?;
+            match settings.exercises.iter().position(|e| e.id == saved.id) {
+                Some(at) => settings.exercises[at] = saved.clone(),
+                None => {
+                    if settings.exercises.len() >= MAX_OWN_EXERCISES {
+                        return Err(Error::Invalid("too many own exercises".into()));
+                    }
+                    settings.exercises.push(saved.clone());
+                }
+            }
+            health.put_health_settings(&checked_settings(&settings)?)
+        })?;
+        Ok(cleaned)
+    }
+
+    /// Remove one of the person's own exercises from their settings.
+    pub fn delete_own_exercise(&self, id: &str) -> Result<()> {
+        self.writable()?;
+        let id = id.trim();
+        if id.is_empty() {
+            return Err(Error::Invalid("an exercise id cannot be blank".into()));
+        }
+        self.write_in(&self.gates.health, |u| {
+            let health = u.health()?;
+            let mut settings = health.health_settings()?;
+            let before = settings.exercises.len();
+            settings.exercises.retain(|e| e.id != id);
+            if settings.exercises.len() == before {
+                return Err(Error::Invalid("no such exercise".into()));
+            }
+            health.put_health_settings(&checked_settings(&settings)?)
+        })
+    }
+
+    /// Save one workout routine, minting an id when it is new.
+    pub fn save_training_routine(&self, routine: &TrainingRoutine) -> Result<TrainingRoutine> {
+        self.writable()?;
+        let mut cleaned = cleaning_routine(routine)?;
+        if cleaned.id.is_empty() {
+            cleaned.id = format!("routine:{}", uuid::Uuid::now_v7());
+        }
+        let saved = cleaned.clone();
+        self.write_in(&self.gates.health, |u| {
+            let health = u.health()?;
+            let mut settings = health.health_settings()?;
+            match settings.routines.iter().position(|r| r.id == saved.id) {
+                Some(at) => settings.routines[at] = saved.clone(),
+                None => {
+                    if settings.routines.len() >= MAX_ROUTINES {
+                        return Err(Error::Invalid("too many routines".into()));
+                    }
+                    settings.routines.push(saved.clone());
+                }
+            }
+            health.put_health_settings(&checked_settings(&settings)?)
+        })?;
+        Ok(cleaned)
+    }
+
+    /// Remove one workout routine from the person's settings.
+    pub fn delete_training_routine(&self, id: &str) -> Result<()> {
+        self.writable()?;
+        let id = id.trim();
+        if id.is_empty() {
+            return Err(Error::Invalid("a routine id cannot be blank".into()));
+        }
+        self.write_in(&self.gates.health, |u| {
+            let health = u.health()?;
+            let mut settings = health.health_settings()?;
+            let before = settings.routines.len();
+            settings.routines.retain(|r| r.id != id);
+            if settings.routines.len() == before {
+                return Err(Error::Invalid("no such routine".into()));
+            }
+            health.put_health_settings(&checked_settings(&settings)?)
+        })
     }
 
     // ---- sources --------------------------------------------------------
@@ -465,8 +581,16 @@ impl Vault {
                 return Err(Error::Invalid("paused".into()));
             }
             let settings = health.health_settings()?;
-            let HealthBatch { samples, workouts, doses, documents, retract, skipped, rejected } =
-                batch;
+            let HealthBatch {
+                samples,
+                workouts,
+                doses,
+                documents,
+                retract,
+                skipped,
+                rejected,
+                profile,
+            } = batch;
             let carried = (samples.len() + workouts.len() + doses.len() + documents.len()) as u64;
             let mut tally =
                 HealthIngestReport { skipped, samples_rejected: rejected, ..Default::default() };
@@ -502,6 +626,13 @@ impl Vault {
             }
             if !documents.is_empty() {
                 tally.documents_added = file_documents(u.store.as_ref(), documents)?;
+            }
+            if let Some(incoming) = profile {
+                let mut updated = settings.clone();
+                tally.profile_filled = fill_profile(&mut updated.profile, &incoming);
+                if !tally.profile_filled.is_empty() {
+                    health.put_health_settings(&checked_settings(&updated)?)?;
+                }
             }
 
             let status = &mut connection.status;
@@ -639,7 +770,6 @@ impl Vault {
     /// diastolic from `second`. A value no such reading could have is
     /// refused rather than filed, since a person is there to correct it.
     pub fn add_health_reading(&self, reading: &ManualReading) -> Result<()> {
-        self.writable()?;
         let tz = zone_of(&reading.tz, &self.zone())?;
         let offset_min = i16::try_from(tz.to_offset(reading.at).seconds() / 60).unwrap_or(0);
         let taken = |metric: Metric, value: f64| RawSample {
@@ -663,6 +793,38 @@ impl Vault {
             }
             (_, None) => {}
         }
+        self.file_manual_samples(samples)
+    }
+
+    /// A meditation session typed in here: an interval sample of
+    /// `mindful_minutes` from `at` for `minutes`, filed under the source
+    /// "Jatayu" through the same code as [`Vault::add_health_reading`].
+    pub fn log_meditation(&self, at: Timestamp, minutes: f64) -> Result<()> {
+        if !minutes.is_finite() || minutes <= 0.0 || minutes > 24.0 * 60.0 {
+            return Err(Error::Invalid(
+                "a meditation session's length must be between 0 and 1440 minutes".into(),
+            ));
+        }
+        let tz = zone_of("", &self.zone())?;
+        let offset_min = i16::try_from(tz.to_offset(at).seconds() / 60).unwrap_or(0);
+        let secs = (minutes * 60.0).round() as i64;
+        let end = at.checked_add(SignedDuration::from_secs(secs)).unwrap_or(at);
+        let sample = RawSample {
+            metric: Metric::MindfulMinutes,
+            start: at,
+            end,
+            value: minutes,
+            unit: "min".into(),
+            source: MANUAL_SOURCE.to_string(),
+            offset_min,
+        };
+        self.file_manual_samples(vec![sample])
+    }
+
+    /// File samples a person typed in by hand, through [`Intake`] and
+    /// [`file_samples`] -- the one door every manual reading takes.
+    fn file_manual_samples(&self, samples: Vec<RawSample>) -> Result<()> {
+        self.writable()?;
         let mut intake = Intake::new(MANUAL_SOURCE);
         if !samples.iter().all(|s| intake.take(s)) {
             return Err(Error::Invalid(
@@ -756,6 +918,87 @@ impl Vault {
 
     // ---- reports --------------------------------------------------------
 
+    /// Every workout a person has not deleted, for training records and
+    /// load that look back further than one list call.
+    pub fn all_workouts(&self) -> Result<Vec<Workout>> {
+        let from = Timestamp::from_second(-2_000_000_000).unwrap_or(Timestamp::MIN);
+        let to = Timestamp::from_second(4_000_000_000).unwrap_or(Timestamp::MAX);
+        self.with_health(|h| h.workouts(from, to).map(shown))
+    }
+
+    /// Training volume, freshness, records, load and the sessions with
+    /// exercises over local dates `from..=to`.
+    pub fn training_summary(&self, from: Date, to: Date) -> Result<TrainingSummary> {
+        range_days(from, to)?;
+        let zone = zone_of("", &self.zone())?;
+        let (start, end) = day_bounds(from, to, &zone);
+        let end_inclusive = end.checked_sub(SignedDuration::from_micros(1)).unwrap_or(end);
+        let settings = self.health_settings()?;
+        let all = self.all_workouts()?;
+        let volume =
+            training::muscle_volume_with_own(&all, start, end_inclusive, &settings.exercises);
+        let now = Timestamp::now();
+        let today = now.to_zoned(zone.clone()).date();
+        let freshness = training::muscle_freshness_with_own(&all, now, &settings.exercises);
+        let mut records = training::records(&all);
+        records.truncate(10);
+        let age = settings.profile.age_on(today);
+        let resting_hr = self
+            .health_latest(&[Metric::RestingHeartRate], today)?
+            .into_iter()
+            .next()
+            .map(|l| l.value);
+        let load = training::training_load(&all, today, age, resting_hr);
+        let mut sessions: Vec<Workout> = all
+            .iter()
+            .filter(|w| !w.exercises.is_empty() && w.start >= start && w.start < end)
+            .cloned()
+            .collect();
+        sessions.sort_by_key(|s| std::cmp::Reverse(s.start));
+        Ok(TrainingSummary { volume, freshness, records, load, sessions })
+    }
+
+    /// Each day's training load over local dates `from..=to`, oldest first.
+    fn daily_training_load(&self, from: Date, to: Date) -> Result<Vec<(Date, f64)>> {
+        let zone = zone_of("", &self.zone())?;
+        // A day either side: a workout's day is its own local date.
+        let (start, end) = day_bounds(minus_days(from, 1), to.tomorrow().unwrap_or(to), &zone);
+        let workouts = self.with_health(|h| h.workouts(start, end).map(shown))?;
+        let settings = self.health_settings()?;
+        let age = settings.profile.age_on(to);
+        let resting_hr = self
+            .health_latest(&[Metric::RestingHeartRate], to)?
+            .into_iter()
+            .next()
+            .map(|l| l.value);
+        Ok(training::daily_loads(&workouts, from, to, age, resting_hr))
+    }
+
+    /// The heart-rate zones of one workout, in minutes, and the maximum
+    /// heart rate they were measured against.
+    pub fn workout_zones(&self, id: WorkoutId) -> Result<WorkoutZones> {
+        let detail = self.workout_detail(id)?;
+        let zone = zone_of("", &self.zone())?;
+        let now = Timestamp::now();
+        let today = now.to_zoned(zone).date();
+        let settings = self.health_settings()?;
+        let age = settings.profile.age_on(today);
+        let max_hr = match age {
+            Some(age) => training::max_heart_rate(Some(age), &[], today),
+            None => {
+                let all = self.all_workouts()?;
+                training::max_heart_rate(None, &all, today)
+            }
+        };
+        let minutes = training::hr_zones(
+            &detail.heart_rate,
+            detail.workout.start,
+            detail.workout.end,
+            max_hr,
+        );
+        Ok(WorkoutZones { max_hr, minutes })
+    }
+
     pub fn health_activity(&self, from: Date, to: Date, tz: &str) -> Result<Vec<ActivityDay>> {
         range_days(from, to)?;
         activity_between(self, from, to, &zone_of(tz, &self.zone())?)
@@ -766,6 +1009,435 @@ impl Vault {
         range_days(from, to)?;
         let settings = self.health_settings()?;
         sleep_between(self, from, to, &zone_of(tz, &self.zone())?, &settings)
+    }
+
+    /// Readiness for one local day: the night's HRV, resting heart rate,
+    /// sleep score, wrist temperature and breathing rate against the thirty
+    /// days before. A part with fewer than seven baseline days is left out.
+    pub fn health_readiness(&self, date: Date, tz: &str) -> Result<Readiness> {
+        let zone = zone_of(tz, &self.zone())?;
+        let from = minus_days(date, 30);
+        let nights: BTreeMap<Date, SleepNight> =
+            self.health_sleep(from, date, tz)?.into_iter().map(|n| (n.date, n)).collect();
+        let resting = self.health_daily(Metric::RestingHeartRate, Stat::Mean, from, date, tz)?;
+        let mut days: Vec<ReadinessDay> = Vec::new();
+        let mut day = from;
+        loop {
+            let mut entry =
+                ReadinessDay { resting_hr: resting.get(&day).copied(), ..Default::default() };
+            if let Some(night) = nights.get(&day) {
+                entry.hrv_ms = night.hrv_ms;
+                entry.respiratory_rate = night.respiratory_rate;
+                entry.sleep_score = night.score;
+                if let (Some(start), Some(end)) = (night.sleep_start, night.sleep_end) {
+                    let temps = samples_in(self, Metric::WristTemperature, start, end)?;
+                    entry.wrist_temp_c = mean_of(temps.iter().map(|p| p.value));
+                }
+            } else {
+                // No sleep: HRV is read over 00:00 to 08:00 local.
+                let start = day_start(day, &zone);
+                let end = zone.to_timestamp(day.at(8, 0, 0, 0)).ok();
+                if let (Some(start), Some(end)) = (start, end) {
+                    let hrv = samples_in(self, Metric::HeartRateVariability, start, end)?;
+                    entry.hrv_ms = mean_of(hrv.iter().map(|p| p.value));
+                }
+            }
+            days.push(entry);
+            if day >= date {
+                break;
+            }
+            match day.tomorrow() {
+                Ok(next) => day = next,
+                Err(_) => break,
+            }
+        }
+        let today = days.pop().unwrap_or_default();
+        let baseline = days;
+        Ok(readiness::readiness(date, &ReadinessInputs { day: today, baseline }))
+    }
+
+    /// The Mind page's summary over local dates `from..=to`: mindful minutes
+    /// and sessions by day, the current streak, mood by day, the latest
+    /// check-in of each instrument and which check-ins are due now.
+    pub fn mind_summary(&self, from: Date, to: Date) -> Result<MindSummary> {
+        range_days(from, to)?;
+        let zone = zone_of("", &self.zone())?;
+        let settings = self.health_settings()?;
+        let now = Timestamp::now();
+        let today = now.to_zoned(zone.clone()).date();
+        let mindful_daily = self.health_daily(Metric::MindfulMinutes, Stat::Sum, from, to, "")?;
+        // Sessions in the range: one per mindful_minutes sample starting on a
+        // local day in it.
+        let (start, end) = day_bounds(from, to, &zone);
+        let (first, last) = report::utc_span(from, to);
+        let series_keys = in_series(self, |health, key| {
+            Ok((health.series_days(&series_hash(key, Metric::MindfulMinutes), first, last)?,))
+        })?;
+        let mut sessions_by_day: BTreeMap<Date, u32> = BTreeMap::new();
+        for day in &series_keys.0 {
+            for sample in &day.samples {
+                let Ok(at) = Timestamp::from_second(sample.start) else { continue };
+                if at < start || at >= end {
+                    continue;
+                }
+                let local = at.to_zoned(zone.clone()).date();
+                *sessions_by_day.entry(local).or_default() += 1;
+            }
+        }
+        let mindful_by_day: Vec<MindfulDay> = mindful_daily
+            .iter()
+            .map(|(&date, &minutes)| MindfulDay {
+                date,
+                minutes,
+                sessions: sessions_by_day.get(&date).copied().unwrap_or(0),
+            })
+            .collect();
+        let sessions = sessions_by_day.values().sum();
+        // The streak can start before `from`, so look back a year from today.
+        let streak_from = minus_days(today, 366);
+        let recent =
+            self.health_daily(Metric::MindfulMinutes, Stat::Sum, streak_from, today, "")?;
+        let has = |day: Date| recent.get(&day).is_some_and(|m| *m > 0.0);
+        let mut streak = 0u32;
+        let mut cursor = if has(today) {
+            Some(today)
+        } else if let Ok(yesterday) = today.yesterday()
+            && has(yesterday)
+        {
+            Some(yesterday)
+        } else {
+            None
+        };
+        while let Some(day) = cursor {
+            if has(day) {
+                streak += 1;
+                cursor = day.yesterday().ok();
+            } else {
+                cursor = None;
+            }
+        }
+        let entries = self.list_health_entries(Timestamp::MIN, Timestamp::MAX)?;
+        let mut mood_sums: BTreeMap<Date, (f64, u32)> = BTreeMap::new();
+        let mut latest: BTreeMap<Instrument, LatestCheckin> = BTreeMap::new();
+        for entry in &entries {
+            match &entry.kind {
+                EntryKind::Mood { valence, .. } => {
+                    let date = entry.at.to_zoned(zone.clone()).date();
+                    if date >= from && date <= to {
+                        let slot = mood_sums.entry(date).or_insert((0.0, 0));
+                        slot.0 += f64::from(*valence);
+                        slot.1 += 1;
+                    }
+                }
+                EntryKind::Checkin { instrument, answers, .. } => {
+                    let score = instrument.score(answers);
+                    let row = LatestCheckin {
+                        id: entry.id,
+                        at: entry.at,
+                        instrument: *instrument,
+                        score,
+                        band: instrument.band(score).to_string(),
+                        needs_support: instrument.needs_support(answers),
+                    };
+                    match latest.get(instrument) {
+                        Some(existing) if existing.at >= entry.at => {}
+                        _ => {
+                            latest.insert(*instrument, row);
+                        }
+                    }
+                }
+                EntryKind::Pain { .. } | EntryKind::Injury { .. } => {}
+            }
+        }
+        let mood_by_day: Vec<MoodDay> = mood_sums
+            .into_iter()
+            .map(|(date, (sum, count))| MoodDay { date, mean: sum / f64::from(count), count })
+            .collect();
+        let latest_checkins: Vec<LatestCheckin> =
+            Instrument::ALL.iter().filter_map(|i| latest.get(i).cloned()).collect();
+        let due: Vec<Instrument> = if settings.mind.checkins {
+            Instrument::ALL
+                .iter()
+                .copied()
+                .filter(|i| {
+                    let last = latest.get(i).map(|l| l.at);
+                    mind::checkin_due(&settings.mind, *i, last, now)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(MindSummary {
+            from,
+            to,
+            mindful_by_day,
+            streak,
+            sessions,
+            mood_by_day,
+            latest_checkins,
+            due,
+        })
+    }
+
+    /// The comparisons over the 90 days ending on `date`: drinking days,
+    /// late caffeine, workout days, and the mood after a better night's
+    /// sleep, each against the other days. Nothing is said unless both groups
+    /// have at least seven days and differ by at least five percent.
+    pub fn health_insights(&self, date: Date, tz: &str) -> Result<Vec<Insight>> {
+        let zone = zone_of(tz, &self.zone())?;
+        let from = minus_days(date, 89);
+        let inputs = self.insight_inputs(from, date, tz, &zone)?;
+        Ok(insights::insights(&inputs))
+    }
+
+    fn insight_inputs(
+        &self,
+        from: Date,
+        to: Date,
+        tz: &str,
+        zone: &TimeZone,
+    ) -> Result<InsightInputs> {
+        let mut inputs = InsightInputs::default();
+        // Meals and workouts one day before the range, so the next night of
+        // its first day is classified too.
+        let meals_from = minus_days(from, 1);
+        let (start, end) = day_bounds(meals_from, to, zone);
+        for meal in self.list_meals(start, end)? {
+            let at = meal.at.to_zoned(zone.clone());
+            let day = at.date();
+            let total = crate::health::nutrition::meal_total(&meal);
+            if let Some(grams) = total.extra.get("alcohol_g").copied().filter(|g| g.is_finite())
+                && grams > 0.0
+            {
+                *inputs.alcohol_g.entry(day).or_default() += grams;
+            }
+            let caffeine = total.extra.get("caffeine_mg").copied().unwrap_or(0.0);
+            if at.hour() >= i8::try_from(insights::LATE_CAFFEINE_HOUR).unwrap_or(14)
+                && caffeine.is_finite()
+                && caffeine >= insights::LATE_CAFFEINE_MG
+            {
+                inputs.late_caffeine.insert(day);
+            }
+        }
+        for workout in self.all_workouts()? {
+            let day = workout.start.to_zoned(zone.clone()).date();
+            if day >= from && day <= to {
+                inputs.workout_days.insert(day);
+            }
+        }
+        for night in self.health_sleep(from, to, tz)? {
+            if let Some(score) = night.score.filter(|s| s.is_finite()) {
+                inputs.sleep_score.insert(night.date, score);
+            }
+            if let Some(hrv) = night.hrv_ms.filter(|h| h.is_finite()) {
+                inputs.hrv_ms.insert(night.date, hrv);
+            }
+        }
+        for day in self.mind_summary(from, to)?.mood_by_day {
+            inputs.mood.insert(day.date, day.mean);
+        }
+        Ok(inputs)
+    }
+
+    /// Everything the dashboard draws in one read: readiness, training, mind,
+    /// today's food and the range's vitamin coverage, medicines due, trends
+    /// and the comparisons. `days` is 7, 30 or 90.
+    pub fn health_dashboard(&self, date: Date, days: u32, tz: &str) -> Result<HealthDashboard> {
+        if !matches!(days, 7 | 30 | 90) {
+            return Err(Error::Invalid("days is 7, 30 or 90".into()));
+        }
+        // Refuse a zone it can't read before reading anything.
+        zone_of(tz, &self.zone())?;
+        let from = minus_days(date, i64::from(days) - 1);
+        let readiness = self.health_readiness(date, tz)?;
+        let training = self.training_summary(from, date)?;
+        let mind = self.mind_summary(from, date)?;
+        let days_food = self.health_nutrition(from, date, tz)?;
+        let nutrition = days_food
+            .iter()
+            .find(|day| day.date == date)
+            .cloned()
+            .unwrap_or_else(|| empty_nutrition(date));
+        let nutrition_coverage = NutritionCoverage {
+            days_with_meals: days_food.iter().filter(|d| d.meals > 0).count() as u32,
+            items: days_food.iter().map(|d| d.items).sum(),
+            items_with_micros: days_food.iter().map(|d| d.items_with_micros).sum(),
+        };
+        let doses_due = or_nothing(self.doses_due(date, tz))?;
+        let trends = self.dashboard_trends(from, date, tz, &mind)?;
+        let insights = self.health_insights(date, tz)?;
+        Ok(HealthDashboard {
+            date,
+            days,
+            readiness,
+            training,
+            mind,
+            nutrition,
+            nutrition_coverage,
+            doses_due,
+            trends,
+            insights,
+        })
+    }
+
+    fn dashboard_trends(
+        &self,
+        from: Date,
+        date: Date,
+        tz: &str,
+        mind: &MindSummary,
+    ) -> Result<Vec<TrendSeries>> {
+        let mut trends = Vec::new();
+        let daily =
+            |metric: Metric, stat: Stat, start: Date, end: Date| -> Result<BTreeMap<Date, f64>> {
+                self.health_daily(metric, stat, start, end, tz)
+            };
+
+        // A trailing mean reads the days before the window too, so the first
+        // day's baseline is as long as the last day's.
+        let trailing = |metric: Metric, window: i64| -> Result<Vec<TrendPoint>> {
+            let values = daily(metric, Stat::Auto, minus_days(from, window - 1), date)?;
+            Ok(with_trailing_mean(&values, window, from))
+        };
+
+        let points = trailing(Metric::Weight, 7)?;
+        if !points.is_empty() {
+            trends.push(TrendSeries {
+                key: "weight".into(),
+                label: "Weight".into(),
+                metric: Some(Metric::Weight),
+                unit: Metric::Weight.info().unit.to_string(),
+                reference: Some(TrendReference::Smoothed),
+                points,
+            });
+        }
+
+        let points = trailing(Metric::RestingHeartRate, 30)?;
+        if !points.is_empty() {
+            trends.push(TrendSeries {
+                key: "resting_hr".into(),
+                label: "Resting heart rate".into(),
+                metric: Some(Metric::RestingHeartRate),
+                unit: Metric::RestingHeartRate.info().unit.to_string(),
+                reference: Some(TrendReference::Baseline),
+                points,
+            });
+        }
+
+        let points = trailing(Metric::HeartRateVariability, 30)?;
+        if !points.is_empty() {
+            trends.push(TrendSeries {
+                key: "hrv".into(),
+                label: "HRV".into(),
+                metric: Some(Metric::HeartRateVariability),
+                unit: Metric::HeartRateVariability.info().unit.to_string(),
+                reference: Some(TrendReference::Baseline),
+                points,
+            });
+        }
+
+        let nights = self.health_sleep(from, date, tz)?;
+        let scores: Vec<TrendPoint> = nights
+            .into_iter()
+            .filter_map(|night| {
+                night.score.filter(|s| s.is_finite()).map(|score| TrendPoint {
+                    date: night.date,
+                    value: score,
+                    reference: None,
+                })
+            })
+            .collect();
+        if !scores.is_empty() {
+            trends.push(TrendSeries {
+                key: "sleep_score".into(),
+                label: "Sleep score".into(),
+                metric: None,
+                unit: "score".into(),
+                reference: None,
+                points: scores,
+            });
+        }
+
+        // The summary's load is the 56 days to today; the chart is the
+        // window, which can be longer or further back.
+        let load: Vec<TrendPoint> = self
+            .daily_training_load(from, date)?
+            .into_iter()
+            .map(|(day, value)| TrendPoint { date: day, value, reference: None })
+            .collect();
+        if load.iter().any(|p| p.value > 0.0) {
+            trends.push(TrendSeries {
+                key: "training_load".into(),
+                label: "Training load".into(),
+                metric: None,
+                unit: "points".into(),
+                reference: None,
+                points: load,
+            });
+        }
+
+        let year_from = minus_days(date, 364);
+        let vo2 = daily(Metric::Vo2Max, Stat::Auto, year_from, date)?;
+        if !vo2.is_empty() {
+            trends.push(TrendSeries {
+                key: "vo2_max".into(),
+                label: "VO2 max".into(),
+                metric: Some(Metric::Vo2Max),
+                unit: Metric::Vo2Max.info().unit.to_string(),
+                reference: None,
+                points: plain_points(&vo2),
+            });
+        }
+
+        let glucose =
+            daily(Metric::BloodGlucose, Stat::InRange { low: 70, high: 180 }, from, date)?;
+        if !glucose.is_empty() {
+            let points: Vec<TrendPoint> = glucose
+                .iter()
+                .map(|(day, share)| TrendPoint {
+                    date: *day,
+                    value: (share * 100.0).clamp(0.0, 100.0),
+                    reference: None,
+                })
+                .collect();
+            trends.push(TrendSeries {
+                key: "glucose_in_range".into(),
+                label: "Glucose time in range".into(),
+                metric: None,
+                unit: "%".into(),
+                reference: None,
+                points,
+            });
+        }
+
+        let mood: Vec<TrendPoint> = mind
+            .mood_by_day
+            .iter()
+            .map(|day| TrendPoint { date: day.date, value: day.mean, reference: None })
+            .collect();
+        if !mood.is_empty() {
+            trends.push(TrendSeries {
+                key: "mood".into(),
+                label: "Mood".into(),
+                metric: None,
+                unit: "valence".into(),
+                reference: None,
+                points: mood,
+            });
+        }
+
+        let mindful = daily(Metric::MindfulMinutes, Stat::Sum, from, date)?;
+        if !mindful.is_empty() {
+            trends.push(TrendSeries {
+                key: "mindful_minutes".into(),
+                label: "Mindful minutes".into(),
+                metric: Some(Metric::MindfulMinutes),
+                unit: Metric::MindfulMinutes.info().unit.to_string(),
+                reference: None,
+                points: plain_points(&mindful),
+            });
+        }
+        Ok(trends)
     }
 
     pub fn health_glucose(&self, from: Date, to: Date, tz: &str) -> Result<GlucoseReport> {
@@ -921,15 +1593,19 @@ impl Vault {
         })
     }
 
-    /// A workout typed in, or an edit (name, note, activity). One a source
-    /// brought keeps everything the source measured -- its times, numbers,
-    /// route and key -- so the next arrival of it still finds it, and takes
-    /// only the name, note and activity. One typed in here may change any of
-    /// its numbers; two of those cannot share an activity, start and end.
+    /// A workout typed in, or an edit (name, note, activity, exercises). One
+    /// a source brought keeps everything the source measured -- its times,
+    /// numbers, route and key -- so the next arrival of it still finds it,
+    /// and takes only the name, note, activity and exercises. One typed in
+    /// here may change any of its numbers; two of those cannot share an
+    /// activity, start and end. A logged session overlapping a source
+    /// strength-like workout is merged onto it and the logged row is
+    /// deleted.
     pub fn save_workout(&self, workout: &Workout) -> Result<Workout> {
         self.writable()?;
         let name = person_text("a workout's name", &workout.name, MAX_NAME)?;
         let note = person_text("a note", &workout.note, MAX_NOTE)?;
+        let exercises = clean_exercises(&workout.exercises)?;
         if workout.end < workout.start {
             return Err(Error::Invalid("a workout cannot end before it starts".into()));
         }
@@ -946,6 +1622,8 @@ impl Vault {
             return Err(Error::Invalid("a workout's numbers cannot be negative".into()));
         }
         let now = Timestamp::now();
+        // The logged row a merge removed, announced beside the one it went to.
+        let mut gone: Option<WorkoutId> = None;
         let saved = self.write_in(&self.gates.health, |u| {
             let key = u.subkey(HEALTH_KEY_LABEL);
             let health = u.health()?;
@@ -954,6 +1632,31 @@ impl Vault {
                 Err(Error::NotFound { .. }) => None,
                 Err(e) => return Err(e),
             };
+            let own_source =
+                held.as_ref().is_none_or(|h| h.source_id.is_none() && h.external_id.is_empty());
+            if own_source
+                && !exercises.is_empty()
+                && let Some(mut source) =
+                    overlapping_source(health, workout.start, workout.end, Some(workout.id))?
+            {
+                merge_exercises(&mut source.exercises, exercises.clone());
+                // The session's own name and note, where the watch gave none.
+                if source.name.trim().is_empty() {
+                    source.name = name.clone();
+                }
+                if source.note.trim().is_empty() {
+                    source.note = note.clone();
+                }
+                source.updated_at = now;
+                health.put_workouts(std::slice::from_ref(&source))?;
+                if let Some(old) = &held
+                    && old.id != source.id
+                {
+                    health.delete_workout(old.id)?;
+                    gone = Some(old.id);
+                }
+                return Ok(source);
+            }
             let typed = |created_at: Timestamp, route: Option<BlobId>| Workout {
                 id: workout.id,
                 activity: workout.activity,
@@ -974,6 +1677,7 @@ impl Vault {
                 external_id: String::new(),
                 route,
                 note: note.clone(),
+                exercises: exercises.clone(),
                 key: workout_key(&key, workout.activity, workout.start, workout.end),
                 hidden: false,
                 created_at,
@@ -984,6 +1688,7 @@ impl Vault {
                     activity: workout.activity,
                     name: name.clone(),
                     note: note.clone(),
+                    exercises: exercises.clone(),
                     updated_at: now,
                     ..held
                 },
@@ -1000,6 +1705,9 @@ impl Vault {
             Ok(saved)
         })?;
         self.wrote(RecordKind::Workout, saved.id);
+        if let Some(gone) = gone {
+            self.wrote(RecordKind::Workout, gone);
+        }
         Ok(saved)
     }
 
@@ -1167,6 +1875,27 @@ fn in_series<T>(
         let health = u.health()?;
         f(health, &key)
     })
+}
+
+fn plain_points(daily: &BTreeMap<Date, f64>) -> Vec<TrendPoint> {
+    daily
+        .iter()
+        .map(|(date, value)| TrendPoint { date: *date, value: *value, reference: None })
+        .collect()
+}
+
+/// Each day from `from` on with the trailing mean over `window` days ending
+/// on it. `daily` holds the `window - 1` days before `from` too.
+fn with_trailing_mean(daily: &BTreeMap<Date, f64>, window: i64, from: Date) -> Vec<TrendPoint> {
+    daily
+        .range(from..)
+        .map(|(date, value)| {
+            let start = minus_days(*date, window - 1);
+            let values: Vec<f64> = daily.range(start..=*date).map(|(_, v)| *v).collect();
+            let mean = values.iter().sum::<f64>() / values.len() as f64;
+            TrendPoint { date: *date, value: *value, reference: Some(mean) }
+        })
+        .collect()
 }
 
 /// Activity days `from..=to` from each activity metric's day and the
@@ -1338,7 +2067,16 @@ fn empty_activity(date: Date) -> ActivityDay {
 }
 
 fn empty_nutrition(date: Date) -> NutritionDay {
-    NutritionDay { date, logged: Nutrients::default(), imported: Nutrients::default(), meals: 0 }
+    NutritionDay {
+        date,
+        logged: Nutrients::default(),
+        imported: Nutrients::default(),
+        meals: 0,
+        items: 0,
+        items_with_micros: 0,
+        supplements: Nutrients::default(),
+        supplement_doses: 0,
+    }
 }
 
 /// The tests of `conditions` (those not resolved) that are overdue or due
@@ -1720,6 +2458,7 @@ impl Filing<'_> {
                         external_id: String::new(),
                         route: None,
                         note: String::new(),
+                        exercises: Vec::new(),
                         key: dedupe.clone(),
                         hidden: false,
                         created_at: self.now,
@@ -1732,10 +2471,47 @@ impl Filing<'_> {
                 }
             }
         }
+        // A session logged here that overlaps a strength-like workout from
+        // a source is moved onto it, and the logged row goes.
+        let mut moved: HashSet<WorkoutId> = HashSet::new();
+        for row in &mut rows {
+            if row.source_id.is_none() || !strength_like(row.activity) {
+                continue;
+            }
+            let nearby = self.health.workouts(
+                row.start.checked_sub(SignedDuration::from_secs(1)).unwrap_or(row.start),
+                row.end.checked_add(SignedDuration::from_secs(1)).unwrap_or(row.end),
+            )?;
+            for candidate in nearby {
+                if candidate.source_id.is_some()
+                    || !candidate.external_id.is_empty()
+                    || candidate.exercises.is_empty()
+                    || candidate.hidden
+                    || moved.contains(&candidate.id)
+                    || !overlaps(row.start, row.end, candidate.start, candidate.end)
+                {
+                    continue;
+                }
+                if row.name.trim().is_empty() {
+                    row.name = candidate.name;
+                }
+                if row.note.trim().is_empty() {
+                    row.note = candidate.note;
+                }
+                merge_exercises(&mut row.exercises, candidate.exercises);
+                row.updated_at = self.now;
+                moved.insert(candidate.id);
+            }
+        }
+        for id in &moved {
+            self.health.delete_workout(*id)?;
+        }
         if !rows.is_empty() {
             self.health.put_workouts(&rows)?;
         }
-        Ok(rows.into_iter().map(|w| w.id).collect())
+        // The logged rows that went are written too: a window showing one
+        // drops it.
+        Ok(rows.into_iter().map(|w| w.id).chain(moved).collect())
     }
 
     /// The workout this source filed before under the same external id, when
@@ -1865,6 +2641,209 @@ fn keep(field: &mut String, value: &str) {
 }
 
 // ---- validation -------------------------------------------------------------
+
+/// Fill only the profile fields that are still empty from `incoming`,
+/// answering the names of the fields filled. A field the person already set
+/// is never overwritten.
+fn fill_profile(held: &mut HealthProfile, incoming: &HealthProfile) -> Vec<String> {
+    let mut filled = Vec::new();
+    if held.sex.is_none() && incoming.sex.is_some() {
+        held.sex = incoming.sex;
+        filled.push("sex".to_string());
+    }
+    if held.birth_date.is_none() && incoming.birth_date.is_some() {
+        held.birth_date = incoming.birth_date;
+        filled.push("birthDate".to_string());
+    }
+    if held.height_cm.is_none() && incoming.height_cm.is_some() {
+        held.height_cm = incoming.height_cm;
+        filled.push("heightCm".to_string());
+    }
+    if held.skin_tone.is_none() && incoming.skin_tone.is_some() {
+        held.skin_tone = incoming.skin_tone;
+        filled.push("skinTone".to_string());
+    }
+    filled
+}
+
+/// One exercise's sets as they will be stored: ids and names bounded, every
+/// number finite and not negative, and an RPE between 1 and 10.
+fn clean_exercises(exercises: &[ExerciseLog]) -> Result<Vec<ExerciseLog>> {
+    if exercises.len() > MAX_EXERCISES {
+        return Err(Error::Invalid(format!("a workout can log at most {MAX_EXERCISES} exercises")));
+    }
+    let mut cleaned = Vec::with_capacity(exercises.len());
+    for exercise in exercises {
+        let id = exercise.exercise.trim();
+        if id.is_empty() {
+            return Err(Error::Invalid("an exercise log needs an exercise".into()));
+        }
+        if exercise.sets.len() > MAX_SETS {
+            return Err(Error::Invalid(format!("one exercise can log at most {MAX_SETS} sets")));
+        }
+        let mut sets = Vec::with_capacity(exercise.sets.len());
+        for set in &exercise.sets {
+            let non_negative = |what: &str, value: Option<f64>| -> Result<Option<f64>> {
+                match value {
+                    Some(v) if !(v.is_finite() && v >= 0.0) => {
+                        Err(Error::Invalid(format!("a set's {what} cannot be negative")))
+                    }
+                    other => Ok(other),
+                }
+            };
+            let weight_kg = non_negative("weight", set.weight_kg)?;
+            let seconds = non_negative("time", set.seconds)?;
+            let metres = non_negative("distance", set.metres)?;
+            if let Some(rpe) = set.rpe
+                && !(rpe.is_finite() && (1.0..=10.0).contains(&rpe))
+            {
+                return Err(Error::Invalid("an RPE is between 1 and 10".into()));
+            }
+            sets.push(WorkSet { weight_kg, seconds, metres, ..set.clone() });
+        }
+        cleaned.push(ExerciseLog {
+            exercise: id.to_string(),
+            name: person_text("an exercise's name", &exercise.name, MAX_NAME)?,
+            sets,
+            note: person_text("a note", &exercise.note, MAX_NOTE)?,
+        });
+    }
+    Ok(cleaned)
+}
+
+/// One routine checked before it is stored.
+fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRoutine> {
+    if routine.items.len() > MAX_ROUTINE_ITEMS {
+        return Err(Error::Invalid(format!(
+            "a routine can hold at most {MAX_ROUTINE_ITEMS} exercises"
+        )));
+    }
+    let mut items = Vec::with_capacity(routine.items.len());
+    for item in &routine.items {
+        let exercise = item.exercise.trim();
+        if exercise.is_empty() {
+            return Err(Error::Invalid("a routine item needs an exercise".into()));
+        }
+        let weight_kg = match item.weight_kg {
+            Some(v) if !(v.is_finite() && v >= 0.0) => {
+                return Err(Error::Invalid("a routine's weight cannot be negative".into()));
+            }
+            other => other,
+        };
+        let seconds = match item.seconds {
+            Some(v) if !(v.is_finite() && v >= 0.0) => {
+                return Err(Error::Invalid("a routine's time cannot be negative".into()));
+            }
+            other => other,
+        };
+        items.push(RoutineItem {
+            exercise: exercise.to_string(),
+            name: person_text("an exercise's name", &item.name, MAX_NAME)?,
+            sets: item.sets,
+            reps: item.reps,
+            weight_kg,
+            seconds,
+        });
+    }
+    Ok(TrainingRoutine {
+        id: routine.id.trim().to_string(),
+        name: name_text("a routine's name", &routine.name)?,
+        items,
+    })
+}
+
+/// `from`'s exercises moved onto `into`: an exercise already there takes
+/// only the sets it does not already hold, so saving the same logged session
+/// twice -- a window that has not yet seen the merge -- adds nothing twice.
+/// Sets are counted, not just matched: three equal sets of ten arriving
+/// where one is held add two, so repeated sets are never collapsed.
+fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
+    for log in from {
+        match into.iter_mut().find(|held| held.exercise == log.exercise) {
+            Some(held) => {
+                let before = held.sets.clone();
+                let mut arriving: Vec<&WorkSet> = Vec::new();
+                for set in &log.sets {
+                    let seen = arriving.iter().filter(|s| **s == set).count();
+                    let held_already = before.iter().filter(|s| *s == set).count();
+                    if seen >= held_already {
+                        held.sets.push(set.clone());
+                    }
+                    arriving.push(set);
+                }
+                if held.note.is_empty() {
+                    held.note = log.note;
+                }
+            }
+            None => into.push(log),
+        }
+    }
+}
+
+/// Whether an activity is one a logged strength session merges into.
+fn strength_like(activity: Activity) -> bool {
+    matches!(
+        activity,
+        Activity::StrengthTraining
+            | Activity::FunctionalTraining
+            | Activity::CoreTraining
+            | Activity::Hiit
+    )
+}
+
+/// Whether two spans of time share a moment, touching instants included.
+fn overlaps(a_start: Timestamp, a_end: Timestamp, b_start: Timestamp, b_end: Timestamp) -> bool {
+    if a_start == a_end {
+        b_start <= a_start && a_start <= b_end
+    } else if b_start == b_end {
+        a_start <= b_start && b_start <= a_end
+    } else {
+        a_start < b_end && b_start < a_end
+    }
+}
+
+/// The source-backed strength-like workout a logged session overlaps, if
+/// there is one; nearest start wins.
+fn overlapping_source(
+    health: &dyn HealthStore,
+    start: Timestamp,
+    end: Timestamp,
+    ignore: Option<WorkoutId>,
+) -> Result<Option<Workout>> {
+    let from = start.checked_sub(SignedDuration::from_secs(1)).unwrap_or(start);
+    let to = end.checked_add(SignedDuration::from_secs(1)).unwrap_or(end);
+    let mut found: Vec<Workout> = health
+        .workouts(from, to)?
+        .into_iter()
+        .filter(|w| {
+            w.source_id.is_some()
+                && !w.hidden
+                && strength_like(w.activity)
+                && Some(w.id) != ignore
+                && overlaps(w.start, w.end, start, end)
+        })
+        .collect();
+    found.sort_by_key(|w| {
+        let distance = (w.start.as_second() - start.as_second()).abs();
+        (distance, w.id)
+    });
+    Ok(found.into_iter().next())
+}
+
+/// Samples of one metric between two instants, without the public range cap.
+fn samples_in(
+    vault: &Vault,
+    metric: Metric,
+    from: Timestamp,
+    to: Timestamp,
+) -> Result<Vec<SamplePoint>> {
+    in_series(vault, |health, key| samples_between(health, &series_hash(key, metric), from, to))
+}
+
+fn mean_of(values: impl Iterator<Item = f64>) -> Option<f64> {
+    let values: Vec<f64> = values.filter(|v| v.is_finite()).collect();
+    (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
+}
 
 /// The settings as they will be stored: every part checked, priority names
 /// trimmed and tidied.

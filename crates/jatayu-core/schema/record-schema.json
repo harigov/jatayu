@@ -4510,6 +4510,252 @@
     "title": "HealthDocument",
     "type": "object"
   },
+  "HealthEntry": {
+    "$defs": {
+      "BodyRegion": {
+        "description": "A part of the body: the seventeen training muscles first, in\n[`Muscle::ALL`]'s order, then the other regions. Phase 6's body mesh files\nthem by this order, so it must not move.",
+        "enum": [
+          "abdominals",
+          "abductors",
+          "adductors",
+          "biceps",
+          "calves",
+          "chest",
+          "forearms",
+          "glutes",
+          "hamstrings",
+          "lats",
+          "lowerBack",
+          "middleBack",
+          "neck",
+          "quadriceps",
+          "shoulders",
+          "traps",
+          "triceps",
+          "head",
+          "hand",
+          "foot",
+          "elbow",
+          "wrist",
+          "knee",
+          "ankle",
+          "hip"
+        ],
+        "type": "string"
+      },
+      "EntryKind": {
+        "oneOf": [
+          {
+            "description": "Apple's scale: -3 very unpleasant .. 3 very pleasant.",
+            "properties": {
+              "about": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "feelings": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "momentary": {
+                "default": false,
+                "type": "boolean"
+              },
+              "type": {
+                "const": "mood",
+                "type": "string"
+              },
+              "valence": {
+                "format": "int8",
+                "maximum": 127,
+                "minimum": -128,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "valence"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "answers": {
+                "items": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "instrument": {
+                "$ref": "#/$defs/Instrument"
+              },
+              "needsSupport": {
+                "default": false,
+                "type": "boolean"
+              },
+              "score": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "checkin",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "instrument",
+              "answers",
+              "score"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "intensity": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "quality": {
+                "default": "",
+                "type": "string"
+              },
+              "region": {
+                "$ref": "#/$defs/BodyRegion"
+              },
+              "side": {
+                "$ref": "#/$defs/Side",
+                "default": "both"
+              },
+              "type": {
+                "const": "pain",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "region",
+              "intensity"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "avoidLoading": {
+                "default": false,
+                "type": "boolean"
+              },
+              "healed": {
+                "format": "date",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "region": {
+                "$ref": "#/$defs/BodyRegion"
+              },
+              "side": {
+                "$ref": "#/$defs/Side",
+                "default": "both"
+              },
+              "since": {
+                "format": "date",
+                "type": "string"
+              },
+              "type": {
+                "const": "injury",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "region",
+              "name",
+              "since"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Instrument": {
+        "description": "Which two-week screening a check-in is.",
+        "enum": [
+          "phq9",
+          "gad7"
+        ],
+        "type": "string"
+      },
+      "Side": {
+        "description": "Which side of the body a pain or injury is on.",
+        "enum": [
+          "left",
+          "right",
+          "both",
+          "centre"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One entry in Mind: a mood, a check-in, a pain or an injury.",
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "#/$defs/EntryKind"
+      },
+      "note": {
+        "default": "",
+        "type": "string"
+      },
+      "offsetMin": {
+        "default": 0,
+        "format": "int16",
+        "maximum": 32767,
+        "minimum": -32768,
+        "type": "integer"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "at",
+      "kind",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "HealthEntry",
+    "type": "object"
+  },
   "HealthSettings": {
     "$defs": {
       "ActivityGoals": {
@@ -4543,6 +4789,104 @@
           "steps",
           "sleepHours"
         ],
+        "type": "object"
+      },
+      "BodyLook": {
+        "description": "How the body on the dashboard is shaped and drawn.",
+        "properties": {
+          "build": {
+            "description": "0.0 feminine .. 1.0 masculine. `None` follows `sex` (0.0 / 1.0), or\n0.5 when sex is not set. Separate from `sex` so a body can look the\nway the person does without changing their reference values.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "shapeFromWeight": {
+            "default": false,
+            "description": "Shape the body from measured weight and body fat. Off by default.",
+            "type": "boolean"
+          },
+          "style": {
+            "$ref": "#/$defs/BodyStyle",
+            "default": "skin"
+          }
+        },
+        "type": "object"
+      },
+      "BodyStyle": {
+        "enum": [
+          "skin",
+          "glass"
+        ],
+        "type": "string"
+      },
+      "DailyValues": {
+        "description": "Whose daily figures to measure against.",
+        "oneOf": [
+          {
+            "enum": [
+              "manUnder51",
+              "man51Plus",
+              "womanUnder51",
+              "woman51Plus"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "label",
+            "description": "The food label's Daily Values: one figure for every adult.",
+            "type": "string"
+          }
+        ]
+      },
+      "HealthProfile": {
+        "description": "Who the person is, for reference values and for the body drawn on the\ndashboard. Every field is optional; nothing is guessed.",
+        "properties": {
+          "birthDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "heightCm": {
+            "description": "`None` means the latest Height reading.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "look": {
+            "$ref": "#/$defs/BodyLook",
+            "default": {
+              "shapeFromWeight": false,
+              "style": "skin"
+            }
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sex"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For reference values: daily nutrient figures, heart-rate zones."
+          },
+          "skinTone": {
+            "description": "Fitzpatrick type 1..=6, as Apple Health stores it.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "HealthUnits": {
@@ -4583,6 +4927,49 @@
         ],
         "type": "object"
       },
+      "Measure": {
+        "description": "How a set is measured, by default, for an exercise.",
+        "enum": [
+          "weightReps",
+          "reps",
+          "time",
+          "distanceTime"
+        ],
+        "type": "string"
+      },
+      "MindSettings": {
+        "description": "Mind's settings: whether two-week check-ins are wanted at all. They are\noff until the person turns them on, and no reminder is ever sent for them.",
+        "properties": {
+          "checkins": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Muscle": {
+        "description": "The muscles the library knows, in the order every list uses.",
+        "enum": [
+          "abdominals",
+          "abductors",
+          "adductors",
+          "biceps",
+          "calves",
+          "chest",
+          "forearms",
+          "glutes",
+          "hamstrings",
+          "lats",
+          "lower_back",
+          "middle_back",
+          "neck",
+          "quadriceps",
+          "shoulders",
+          "traps",
+          "triceps"
+        ],
+        "type": "string"
+      },
       "NutritionTargets": {
         "description": "Daily nutrition targets. `None` is \"no target\".",
         "properties": {
@@ -4602,6 +4989,17 @@
               "number",
               "null"
             ]
+          },
+          "dailyValues": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DailyValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose daily figures vitamins and minerals are measured against.\n`None` is automatic, from the profile's sex and age."
           },
           "fatG": {
             "default": null,
@@ -4645,6 +5043,136 @@
           }
         },
         "type": "object"
+      },
+      "OwnExercise": {
+        "description": "One of the person's own exercises, for what the library lacks.",
+        "properties": {
+          "equipment": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "default": "",
+            "type": "string"
+          },
+          "measure": {
+            "$ref": "#/$defs/Measure",
+            "default": "weightReps"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "primary": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Muscle"
+            },
+            "type": "array"
+          },
+          "secondary": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Muscle"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RoutineItem": {
+        "description": "One planned exercise in a workout routine.",
+        "properties": {
+          "exercise": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sets": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Sex": {
+        "enum": [
+          "female",
+          "male"
+        ],
+        "type": "string"
+      },
+      "TrainingRoutine": {
+        "description": "A named workout routine: the exercises and numbers to start from.",
+        "properties": {
+          "id": {
+            "default": "",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/RoutineItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TrainingSettings": {
+        "description": "Training preferences: weekly working sets per muscle and the rest timer.",
+        "properties": {
+          "restSeconds": {
+            "default": 90,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weeklySetsHigh": {
+            "default": 20,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weeklySetsLow": {
+            "default": 10,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4653,6 +5181,14 @@
         "default": true,
         "description": "Remind at a dose's time; off silences every medication.",
         "type": "boolean"
+      },
+      "exercises": {
+        "default": [],
+        "description": "The person's own exercises, changed only through their own commands.",
+        "items": {
+          "$ref": "#/$defs/OwnExercise"
+        },
+        "type": "array"
       },
       "glucoseHigh": {
         "format": "double",
@@ -4677,6 +5213,12 @@
           "sleepHours": 8.0,
           "standHours": 12.0,
           "steps": 8000.0
+        }
+      },
+      "mind": {
+        "$ref": "#/$defs/MindSettings",
+        "default": {
+          "checkins": false
         }
       },
       "nutrition": {
@@ -4710,12 +5252,37 @@
         "description": "Per-metric overrides of `priority`.",
         "type": "object"
       },
+      "profile": {
+        "$ref": "#/$defs/HealthProfile",
+        "default": {
+          "look": {
+            "shapeFromWeight": false,
+            "style": "skin"
+          }
+        }
+      },
+      "routines": {
+        "default": [],
+        "description": "Workout routines, changed only through their own commands.",
+        "items": {
+          "$ref": "#/$defs/TrainingRoutine"
+        },
+        "type": "array"
+      },
       "staleHours": {
         "default": 24,
         "description": "Warn when nothing has arrived for this many hours from a source that\nsends by itself -- Health Auto Export, this app's own phone build, or a\nconnector fetching on a timer ([`HealthSource::arrives_unasked`],\nsilence measured from [`HealthSource::heard_at`]). A paused source is\nnever warned of. 0 never warns.",
         "format": "uint32",
         "minimum": 0,
         "type": "integer"
+      },
+      "training": {
+        "$ref": "#/$defs/TrainingSettings",
+        "default": {
+          "restSeconds": 90,
+          "weeklySetsHigh": 20,
+          "weeklySetsLow": 10
+        }
       },
       "units": {
         "$ref": "#/$defs/HealthUnits",
@@ -7280,6 +7847,26 @@
   },
   "Meal": {
     "$defs": {
+      "FoodRef": {
+        "description": "Which row of the reference table a meal item took its nutrients from.",
+        "properties": {
+          "fdcId": {
+            "description": "FoodData Central's id for the row ([`reference::get`]).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The row's name, as it was when the item took it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fdcId",
+          "name"
+        ],
+        "type": "object"
+      },
       "MealItem": {
         "properties": {
           "amount": {
@@ -7316,6 +7903,17 @@
           "nutrients": {
             "$ref": "#/$defs/Nutrients",
             "description": "For this amount, worked out when it was logged, so a later edit of\nthe food does not rewrite what was eaten."
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FoodRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reference-table food ([`reference`]) its vitamins and minerals --\nand any of fibre, sugar, saturated fat and sodium it was not given --\nwere taken from, scaled to its grams. `None` for an item from a saved\nfood, and for one no row matched well enough."
           },
           "unit": {
             "description": "A serving's name, or `g` / `ml`.",
@@ -7701,6 +8299,71 @@
         ],
         "type": "string"
       },
+      "Nutrients": {
+        "description": "Nutrients for some amount of food. Energy, protein, carbohydrate and fat\nalways; the rest when the source knew.",
+        "properties": {
+          "carbsG": {
+            "format": "double",
+            "type": "number"
+          },
+          "extra": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "default": {},
+            "description": "Anything else, by name (\"calcium_mg\", \"caffeine_mg\").",
+            "type": "object"
+          },
+          "fatG": {
+            "format": "double",
+            "type": "number"
+          },
+          "fiberG": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kcal": {
+            "format": "double",
+            "type": "number"
+          },
+          "proteinG": {
+            "format": "double",
+            "type": "number"
+          },
+          "satFatG": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sodiumMg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sugarG": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kcal",
+          "proteinG",
+          "carbsG",
+          "fatG"
+        ],
+        "type": "object"
+      },
       "Supply": {
         "properties": {
           "lastRefill": {
@@ -7745,6 +8408,17 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "contents": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Nutrients"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What one dose holds (one dose is this medication's `dose` of\n`dose_unit`). Meant for supplements; allowed on any kind."
       },
       "createdAt": {
         "format": "date-time",
@@ -18711,6 +19385,97 @@
       "BlobId": {
         "description": "Content address of an attachment payload.\n\nBlobs are content-addressed with BLAKE3 so that the same photo dropped into\ntwo entries is stored once, and so that a corrupted blob is detectable.\n\nIn an encrypted vault the address is BLAKE3 *keyed* by a subkey of the\nvault's own key -- see [`BlobId::keyed`] and `blobstore::address` -- not\nthe bare hash. The address is the one thing about a blob that is never\nsealed: it is a file's name on disk and a column on a Postgres server.\nA bare hash of the plaintext would let anybody holding a copy check it\nagainst files they already have -- a site's favicon, a book's cover, a\nnewsletter's picture -- and so learn which sites are followed, which books\nare on a shelf and which stories were opened, which is exactly what the\nencryption is there to keep. Keyed, the same bytes still get the same\naddress within one vault, and a different one in every other.",
         "type": "string"
+      },
+      "ExerciseLog": {
+        "description": "One exercise's sets within a workout.",
+        "properties": {
+          "exercise": {
+            "default": "",
+            "description": "A library id, or an own exercise's id (\"own:<uuid>\").",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "As it was called when logged.",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "type": "string"
+          },
+          "sets": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/WorkSet"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SetKind": {
+        "description": "What kind of set this was. Working is the default; a warm-up does not\ncount towards volume or freshness.",
+        "enum": [
+          "working",
+          "warmup",
+          "drop",
+          "failure"
+        ],
+        "type": "string"
+      },
+      "WorkSet": {
+        "description": "One set done in a workout. Every number is optional because the exercise\nmay be measured by weight and reps, reps alone, time, or distance and time.",
+        "properties": {
+          "doneAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/$defs/SetKind",
+            "default": "working"
+          },
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rpe": {
+            "description": "Rate of perceived exertion, 1..=10.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -18760,6 +19525,13 @@
       "end": {
         "format": "date-time",
         "type": "string"
+      },
+      "exercises": {
+        "description": "The exercises logged in this session, empty for a watch's workout\nuntil one is merged onto it.",
+        "items": {
+          "$ref": "#/$defs/ExerciseLog"
+        },
+        "type": "array"
       },
       "externalId": {
         "default": "",

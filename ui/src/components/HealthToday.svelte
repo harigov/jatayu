@@ -17,15 +17,17 @@
   // went, never whether that is good; timing notes are notices after the
   // fact, and the assistant is never the one to change a dose.
 
-  import { health } from '../lib/health.svelte'
+  import { health, type HealthView } from '../lib/health.svelte'
   import { pullToRefresh } from '../lib/pull-refresh'
   import {
     activityName,
     durationText,
+    formatNumber,
     GLUCOSE_BANDS,
     GLUCOSE_COLORS,
     glucoseBandName,
     heardAt,
+    moodWord,
     SLEEP_STAGE_COLORS,
     stageName,
     sumNutrients,
@@ -39,6 +41,8 @@
   import Figure from './Figure.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import HealthBody from './HealthBody.svelte'
+  import HealthTrends from './HealthTrends.svelte'
   import Meter from './Meter.svelte'
   import ShareBar from './ShareBar.svelte'
   import StatTile from './StatTile.svelte'
@@ -259,6 +263,99 @@
     ]
   })
 
+  // ── the dashboard's strip ──────────────────────────────────────────────
+  //
+  // One tile per thing worth a glance, and each one opens the pane that
+  // says more about it.
+
+  interface StripTile {
+    key: string
+    label: string
+    value: string
+    note: string
+    view: HealthView
+  }
+
+  const dashboard = $derived(health.dashboard)
+
+  const stripTiles = $derived.by((): StripTile[] => {
+    if (!day) return []
+    const board = dashboard
+    const readiness = board?.readiness
+    const latestMood =
+      board?.mind.moodByDay.find((m) => m.date === day.date) ?? board?.mind.moodByDay.at(-1)
+    const dueList = board?.dosesDue ?? day.dosesDue
+    const pending = dueList.filter((d) => !d.dose).length
+    return [
+      {
+        key: 'readiness',
+        label: 'Readiness',
+        value: readiness?.score != null ? String(readiness.score) : '—',
+        note: readiness?.score != null ? 'out of 100' : 'Not enough data',
+        view: 'training',
+      },
+      {
+        key: 'sleep',
+        label: 'Last night',
+        value: night ? durationText(night.asleepMin) : '—',
+        note: night
+          ? typeof night.score === 'number'
+            ? `Sleep score ${Math.round(night.score)}`
+            : 'No sleep score'
+          : 'No sleep recorded',
+        view: 'sleep',
+      },
+      {
+        key: 'activity',
+        label: 'Activity',
+        value: act
+          ? act.activeKcal > 0
+            ? health.display('active_energy', act.activeKcal)
+            : act.steps > 0
+              ? `${count(act.steps)} steps`
+              : '—'
+          : '—',
+        note: act
+          ? act.activeKcal > 0
+            ? `${count(act.steps)} steps`
+            : act.exerciseMin > 0
+              ? durationText(act.exerciseMin)
+              : 'Nothing recorded'
+          : 'Nothing recorded',
+        view: 'activity',
+      },
+      {
+        key: 'food',
+        label: 'Eaten today',
+        value: showFood && eaten ? health.display('dietary_energy', eaten.kcal) : '—',
+        note:
+          showFood && eaten
+            ? `Protein ${health.display('dietary_protein', eaten.proteinG)}`
+            : 'Nothing logged',
+        view: 'nutrition',
+      },
+      {
+        key: 'mood',
+        label: 'Mood',
+        value: latestMood ? formatNumber(latestMood.mean, 1) : '—',
+        note: latestMood ? moodWord(latestMood.mean) : 'No mood logged',
+        view: 'mind',
+      },
+      {
+        key: 'medicines',
+        label: 'Medicines due',
+        value: String(pending),
+        note:
+          pending > 0
+            ? `${pending === 1 ? 'dose' : 'doses'} to take`
+            : dueList.length > 0
+              ? 'All logged'
+              : 'Nothing due',
+        view: 'medications',
+      },
+    ]
+  })
+
   // ── glucose ────────────────────────────────────────────────────────────
 
   const glucose = $derived(day?.glucose && day.glucose.readings > 0 ? day.glucose : null)
@@ -307,7 +404,9 @@
       !!glucose ||
       alerts.length > 0 ||
       labs.length > 0 ||
-      workouts.length > 0,
+      workouts.length > 0 ||
+      (dashboard?.trends.length ?? 0) > 0 ||
+      (dashboard?.insights.length ?? 0) > 0,
   )
 
   function heard(s: HealthSource): string {
@@ -336,6 +435,43 @@
             <button class="link" onclick={openSettings}>Open Health settings</button>
           </span>
         </p>
+      {/if}
+
+      {#if stripTiles.length > 0}
+        <section class="card page-card top-strip-card" aria-label="Today at a glance">
+          <div class="top-strip">
+            {#each stripTiles as tile (tile.key)}
+              <div class="strip-tile">
+                <StatTile
+                  label={tile.label}
+                  value={tile.value}
+                  note={tile.note}
+                  onpick={() => health.setView(tile.view)}
+                />
+              </div>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      <HealthBody initialLens="muscles" />
+
+      {#if dashboard}
+        <HealthTrends series={dashboard.trends} days={health.dashboardDays} date={dashboard.date} />
+        <section class="card page-card insights" aria-labelledby="ht-insights">
+          <h2 class="eyebrow" id="ht-insights">Insights</h2>
+          {#if dashboard.insights.length > 0}
+            <ul class="insight-list">
+              {#each dashboard.insights.slice(0, 3) as insight (insight.key)}
+                <li>{insight.text}</li>
+              {/each}
+            </ul>
+          {:else}
+            <p class="quiet">
+              Not enough days to compare yet: each comparison needs a week on both sides.
+            </p>
+          {/if}
+        </section>
       {/if}
 
       {#if due.length > 0}
@@ -678,6 +814,32 @@
     color: var(--fg-subtle);
   }
 
+  .top-strip-card {
+    gap: var(--sp-2);
+  }
+  .top-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: var(--sp-4) var(--sp-5);
+  }
+  .strip-tile {
+    min-width: 0;
+    display: flex;
+  }
+  .insights {
+    gap: var(--sp-2);
+  }
+  .insight-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0;
+    padding-left: 1.1em;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+
   .link {
     color: var(--accent);
     font-size: var(--text-sm);
@@ -920,6 +1082,19 @@
   :global([data-phone]) .tiles.wide {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-3) var(--sp-4);
+  }
+  :global([data-phone]) .top-strip {
+    display: flex;
+    gap: var(--sp-3);
+    overflow-x: auto;
+    padding-bottom: var(--sp-2);
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+  }
+  :global([data-phone]) .strip-tile {
+    flex: 0 0 auto;
+    width: 9rem;
+    scroll-snap-align: start;
   }
   :global([data-phone]) .link,
   :global([data-phone]) .card-link {

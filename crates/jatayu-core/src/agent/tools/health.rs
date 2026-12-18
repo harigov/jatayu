@@ -1,21 +1,24 @@
 //! Health: what a watch measured, what they take, eat and live with, and the
 //! papers their clinicians gave them.
 //!
-//! Twenty-two tools over the vault's health records -- see
-//! `docs/plans/health.md` for the records themselves. Eighteen read
-//! (a day, a series, raw readings, workouts, sleep, glucose, medications and
-//! their doses, conditions and where they stand, labs, documents, meals,
-//! nutrition, a meal's glucose response, the numbers for a visit); four write
-//! something the person tells the assistant happened (a meal eaten, a dose
-//! taken, a measurement, a lab result). Every rule below is a decision about
-//! what a model may be handed or may do.
+//! Thirty-one tools over the vault's health records -- see
+//! `docs/plans/health.md` for the records themselves. Twenty-two read
+//! (a day, a series, raw readings, workouts, training, readiness, mind, sleep,
+//! glucose, medications and their doses, conditions and where they stand,
+//! labs, documents, meals, nutrition, a meal's glucose response, the numbers
+//! for a visit, comparisons over the last ninety days); nine write something
+//! the person tells the assistant happened (a meal eaten, a dose taken, a
+//! measurement, a lab result, sets logged, a mood, a meditation, a pain, an
+//! injury). Check-ins are never filled in or saved here: they are answered on
+//! the Mind page.
+//! Every rule below is a decision about what a model may be handed or may do.
 //!
 //! # Not a medical device
 //!
 //! No tool starts, stops or changes a medication or a dose, edits a care plan
 //! or a condition, accepts what was read out of a document, or deletes
 //! anything. A dose is a clinician's call and the plan is the person's; the
-//! assistant reads the numbers out and records what it is told. The four
+//! assistant reads the numbers out and records what it is told. The nine
 //! writes are ordinary writes -- recoverable by hand on the Health screens --
 //! so none asks first.
 //!
@@ -66,18 +69,25 @@ use serde_json::{Map, Value, json};
 
 use super::{
     Args, Hears, Keeps, MAX_LIMIT, Tool, ToolContext, Window, day, decimal, done, empty_schema,
-    flag, limit_arg, one_line, one_of, schema, text, truncate_chars,
+    flag, limit_arg, list, number, one_line, one_of, schema, text, truncate_chars,
 };
 use crate::error::{Error, Result};
+use crate::files::{FileOrigin, ImportOptions};
 use crate::health::glucose as ranges;
+use crate::health::micros::MICROS;
 use crate::health::{
-    ActivityDay, Adherence, Allergy, BucketSize, Condition, ConditionReport, Dose, DoseOrigin,
-    DoseStatus, DueDose, FoodSource, GlucoseReport, HealthDocument, HealthSettings, HealthSource,
-    LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading, Meal, MealItem, MealSlot,
-    Measure, MedSchedule, Medication, Metric, Nutrients, RuleAlert, SleepNight, Stat,
-    TargetStanding, Workout, nutrition, report, rules, schedule, units,
+    Activity, ActivityDay, Adherence, Allergy, BodyRegion, BucketSize, Condition, ConditionReport,
+    Dose, DoseOrigin, DoseStatus, DueDose, EntryKind, ExerciseLog, FoodSource, GlucoseReport,
+    HealthDocument, HealthEntry, HealthSettings, HealthSource, LabDue, LabFlag, LabOrigin,
+    LabResult, Latest, ManualReading, Meal, MealItem, MealSlot, Measure, MedSchedule, Medication,
+    Metric, MindSummary, Nutrients, NutritionDay, OwnExercise, RuleAlert, SetKind, Side,
+    SleepNight, Stat, TargetStanding, WorkSet, Workout, estimate, micros, mind, nutrition, report,
+    rules, schedule, training, units,
 };
-use crate::id::{DoseId, FoodId, LabResultId, MealId, MedicationId};
+use crate::id::{
+    DoseId, FileId, FoodId, HealthEntryId, LabResultId, MealId, MedicationId, WorkoutId,
+};
+use crate::model::MediaKind;
 use crate::text::one_line_ellipsized;
 
 /// How many characters of a stranger's name, title or line one row carries.
@@ -114,6 +124,8 @@ const MAX_NUTRIENT: f64 = 10_000.0;
 /// The longest a name, a note or a text the person's half may be given.
 const NAME_CAP: usize = 200;
 const NOTE_CAP: usize = 1_000;
+/// The longest doubt a model may put on one estimated item.
+const DOUBT_CAP: usize = 300;
 
 /// The metrics a person types in by hand: the ones a home device or a
 /// notebook gives. The rest come from a watch and a typed one would only
@@ -253,6 +265,86 @@ pub(super) static TOOLS: &[Tool] = &[
              are typed in by them; you cannot add or change one. A workout's own name and its \
              source are under untrusted_text.",
             run_list_workouts
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "training",
+            Read,
+            Health,
+            schema(
+                vec![
+                    (
+                        "days",
+                        json!({ "type": "integer", "description": "How many days back to count. Defaults to 7." })
+                    ),
+                    ("exercise", text("One exercise to show the last session of: its name or id.")),
+                ],
+                &[]
+            ),
+            "Their training: this week's sets per muscle against their weekly range, how fresh \
+             each muscle is (a rough model, not a measurement), the last session of `exercise` \
+             with its sets when named, recent personal records, and the training load band \
+             (building, steady or easing). Workouts come from their watch or phone or are typed \
+             in; you can log sets with log_sets, not change a workout.",
+            run_training
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "readiness",
+            Read,
+            Health,
+            schema(vec![("date", day("The day to judge. Defaults to today."))], &[]),
+            "How ready they look today: a 0 to 100 score and the parts behind it -- HRV, resting \
+             heart rate, last night's sleep score, wrist temperature and breathing rate -- each \
+             against their own last thirty days, with the mean it was compared with. Parts with \
+             too few baseline days are left out, and there is no score unless HRV or resting \
+             heart rate is present beside another part. This is a rough reading of their own \
+             numbers, not medical advice: read the numbers out and never diagnose.",
+            run_readiness
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "mind",
+            Read,
+            Health,
+            schema(
+                vec![(
+                    "days",
+                    json!({ "type": "integer", "description": "How many days back to count. Defaults to 30." })
+                )],
+                &[]
+            ),
+            "Their mind over the last days: mindful minutes and meditation sessions by day with \
+             the current streak, mood by day on Apple's -3 to 3 scale, the latest PHQ-9 and GAD-7 \
+             check-in with its score, band and needs_support flag, and which check-ins are due. \
+             Check-ins are answered by the person on the Mind page, not in chat: offer to open \
+             it, never fill one in or save one. A check-in is a screening, not a diagnosis \
+             (\"A screening, not a diagnosis.\"); when a returned check-in has needs_support, \
+             answer with care and include the support lines in the answer, and never diagnose.",
+            run_mind
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "health_insights",
+            Read,
+            Health,
+            schema(vec![("date", day("Last day of the 90-day window. Defaults to today."))], &[]),
+            "Comparisons over the last 90 days: whether HRV or sleep score differed after days \
+             with two or more drinks, whether sleep score differed after late caffeine or on \
+             workout days compared with rest days, and whether mood differed after a better \
+             night's sleep. Only comparisons with at least seven days in each group and a \
+             difference of at least five percent are reported, worded as things that tended to \
+             be higher or lower, with both counts. These are associations, never causes: read \
+             them plainly and never diagnose from them.",
+            run_health_insights
         )
     },
     Tool {
@@ -575,6 +667,7 @@ pub(super) static TOOLS: &[Tool] = &[
                     ),
                     ("name", text("A name for the meal, if it has one: 'Lunch with Sam'.")),
                     ("note", text("Anything worth noting alongside it.")),
+                    ("picture", flag("true to keep the picture they just sent with this meal")),
                 ],
                 &["items"]
             ),
@@ -583,9 +676,13 @@ pub(super) static TOOLS: &[Tool] = &[
              sodium_mg when known) if you know them from a label or they said so. An item without \
              nutrients is matched by name to a food they have saved and scaled by its grams; one \
              that is neither gets your own best estimate, passed with estimated true so it is \
-             never mistaken for a measurement. Time defaults to now and the slot to the time of \
-             day. Do it when they tell you what they ate, not on a guess; they can correct it in \
-             Health. Not for a tracker's reading (log_reading).",
+             never mistaken for a measurement. When they send a photo of a meal, estimate each \
+             item from the picture -- grams, kcal, protein, carbs, fat and fibre -- counting the \
+             oil, butter and sugar a dish was evidently made with; write `lookup` in the table's \
+             style, set `estimated` true and `picture` true. A label you can read is the best \
+             source for that item. Time defaults to now and the slot to the time of day. Do it \
+             when they tell you what they ate, not on a guess; they can correct it in Health. Not \
+             for a tracker's reading (log_reading).",
             run_log_meal
         )
     },
@@ -705,6 +802,177 @@ pub(super) static TOOLS: &[Tool] = &[
             run_add_lab_result
         )
     },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_sets",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("exercises", sets_schema()),
+                    (
+                        "at",
+                        text(
+                            "When they did it, as a date and time in their time zone like \
+                             2026-09-08 18:30. Defaults to now."
+                        )
+                    ),
+                    (
+                        "muscles",
+                        json!({
+                            "type": "array",
+                            "description": "For an exercise the library lacks: its primary \
+                                muscles, as names from the exercise library (chest, biceps, \
+                                quadriceps, and so on).",
+                            "items": { "type": "string" }
+                        })
+                    ),
+                ],
+                &["exercises"]
+            ),
+            "Record sets they actually did, one exercise or several, in the open session or a \
+             new one. A name from the exercise library is matched to it; a name the library \
+             lacks needs `muscles` so it can be saved as their own exercise, otherwise it is \
+             refused. Weight is in kilograms or pounds (`unit`), converted and stored in \
+             kilograms. 'Same again' means repeat the last set the previous answer showed. Log \
+             what they say happened, never a plan; they can correct it in Health. For voice, \
+             answer in a few words.",
+            run_log_sets
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_mood",
+            Write,
+            Health,
+            schema(
+                vec![
+                    (
+                        "valence",
+                        number("How they feel, from -3 (very unpleasant) to 3 (very pleasant).")
+                    ),
+                    (
+                        "feelings",
+                        list("Words for the feeling, such as calm, happy, anxious, drained.")
+                    ),
+                    (
+                        "about",
+                        list("What is affecting them, such as work, family, health, friends.")
+                    ),
+                    (
+                        "momentary",
+                        flag("True when this is a passing moment rather than the whole day.")
+                    ),
+                    ("note", text("Anything worth noting alongside it.")),
+                    (
+                        "at",
+                        text(
+                            "When, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now."
+                        )
+                    ),
+                ],
+                &["valence"]
+            ),
+            "Record a mood they tell you about, as they say it: valence from -3 (very unpleasant) \
+             to 3 (very pleasant), optional feelings and what is affecting them, a note and a \
+             time (default now). Record what they say; never infer a mood they did not name. \
+             Check-ins are not moods and are filled in on the Mind page, not in chat.",
+            run_log_mood
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_meditation",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("minutes", decimal("How long the session lasted, in minutes.")),
+                    (
+                        "at",
+                        text(
+                            "When it began, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now."
+                        )
+                    ),
+                ],
+                &["minutes"]
+            ),
+            "Record a meditation or breathing session they did, with its length in minutes and \
+             when it began (default now). It is filed as mindful minutes beside the watch's own \
+             sessions; never invent a session they did not do.",
+            run_log_meditation
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_pain",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("region", text("Where it hurts, such as knee, lower back, head, shoulder.")),
+                    (
+                        "side",
+                        one_of(
+                            "Which side, when it matters. Defaults to both.",
+                            &["left", "right", "both", "centre"]
+                        )
+                    ),
+                    ("intensity", number("How bad it is, from 0 to 10.")),
+                    ("quality", text("What it feels like: sharp, dull, throbbing, tight.")),
+                    (
+                        "at",
+                        text(
+                            "When, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now."
+                        )
+                    ),
+                ],
+                &["region", "intensity"]
+            ),
+            "Record a pain they tell you about: the body region, optional side, intensity from 0 \
+             to 10, optional quality and when (default now). Record it as they say it; never \
+             diagnose a cause. For an injury, use set_injury.",
+            run_log_pain
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "set_injury",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("region", text("The body region injured, such as ankle, knee, lower back.")),
+                    (
+                        "side",
+                        one_of(
+                            "Which side. Defaults to both.",
+                            &["left", "right", "both", "centre"]
+                        )
+                    ),
+                    ("name", text("What the injury is, as they call it: 'twisted ankle'.")),
+                    ("since", day("The day it began. Defaults to today.")),
+                    ("healed", day("The day it healed, when they say it has.")),
+                    (
+                        "avoid_loading",
+                        flag("True when training that region should be avoided while it heals.")
+                    ),
+                ],
+                &["region", "name"]
+            ),
+            "Record or update an injury they tell you about, keyed by region and side: its name, \
+             the day it began (default today), optionally the day it healed, and whether to \
+             avoid loading that region. Saving again for the same region and side updates the \
+             one that hasn't healed, and what you leave out keeps its value. Record what they \
+             say; never diagnose one.",
+            run_set_injury
+        )
+    },
 ];
 
 // ---- the person's frame -----------------------------------------------------
@@ -714,11 +982,12 @@ pub(super) static TOOLS: &[Tool] = &[
 struct Frame {
     settings: HealthSettings,
     zone: TimeZone,
+    today: Date,
 }
 
 impl Frame {
     fn read(ctx: &ToolContext<'_>) -> Result<Frame> {
-        Ok(Frame { settings: ctx.vault.health_settings()?, zone: ctx.zone() })
+        Ok(Frame { settings: ctx.vault.health_settings()?, zone: ctx.zone(), today: ctx.today })
     }
 
     /// The unit `metric` is shown in.
@@ -800,6 +1069,27 @@ impl Frame {
         put(&mut m, "sugar_g", n.sugar_g.map(|v| round(v, 1)));
         put(&mut m, "sat_fat_g", n.sat_fat_g.map(|v| round(v, 1)));
         put(&mut m, "sodium_mg", n.sodium_mg.map(|v| round(v, 0)));
+        let values = self.settings.daily_values(self.today);
+        let micros: Vec<Value> = MICROS
+            .iter()
+            .filter_map(|micro| {
+                let amount = *n.extra.get(micro.key)?;
+                let mut row = Map::new();
+                row.insert("nutrient".into(), json!(micro.key));
+                row.insert("label".into(), json!(micro.label));
+                row.insert("amount".into(), json!(two_sig(amount)));
+                row.insert("unit".into(), json!(micro.unit));
+                if let Some(daily) = micro.daily(values)
+                    && daily > 0.0
+                {
+                    row.insert("daily_percent".into(), json!(round(amount / daily * 100.0, 0)));
+                }
+                Some(Value::Object(row))
+            })
+            .collect();
+        if !micros.is_empty() {
+            m.insert("vitamins_minerals".into(), json!(micros));
+        }
         Value::Object(m)
     }
 
@@ -922,6 +1212,57 @@ impl Frame {
         Value::Object(m)
     }
 
+    /// One set, field by field, with weight in their unit.
+    fn work_set(&self, set: &WorkSet, at: bool) -> Value {
+        let mut m = Map::new();
+        put(&mut m, "reps", set.reps);
+        if let Some(kg) = set.weight_kg {
+            m.insert("weight".into(), json!(self.convert(Metric::Weight, kg)));
+            m.insert("unit".into(), json!(self.unit(Metric::Weight)));
+        }
+        put(&mut m, "seconds", set.seconds.map(|v| round(v, 1)));
+        put(&mut m, "metres", set.metres.map(|v| round(v, 1)));
+        put(&mut m, "rpe", set.rpe.map(|v| round(v, 1)));
+        if set.kind != SetKind::Working {
+            m.insert("kind".into(), json!(set_kind_word(set.kind)));
+        }
+        if at && let Some(done) = set.done_at {
+            m.insert("at".into(), json!(self.at(done)));
+        }
+        Value::Object(m)
+    }
+
+    fn exercise_log(&self, log: &ExerciseLog) -> Value {
+        let mut m = Map::new();
+        m.insert("exercise".into(), json!(log.exercise));
+        m.insert("name".into(), json!(log.name));
+        m.insert(
+            "sets".into(),
+            json!(log.sets.iter().map(|s| self.work_set(s, true)).collect::<Vec<_>>()),
+        );
+        put_text(&mut m, "note", &log.note);
+        Value::Object(m)
+    }
+
+    fn record(&self, r: &training::PersonalRecord) -> Value {
+        let mut m = Map::new();
+        m.insert("exercise".into(), json!(r.exercise));
+        m.insert("name".into(), json!(r.name));
+        m.insert("kind".into(), json!(r.kind));
+        match r.kind {
+            training::PersonalRecordKind::MostReps => {
+                m.insert("value".into(), json!(round(r.value, 0)));
+                m.insert("unit".into(), json!("reps"));
+            }
+            _ => {
+                m.insert("value".into(), json!(self.convert(Metric::Weight, r.value)));
+                m.insert("unit".into(), json!(self.unit(Metric::Weight)));
+            }
+        }
+        m.insert("at".into(), json!(self.at(r.at)));
+        Value::Object(m)
+    }
+
     fn workout(&self, w: &Workout) -> Value {
         let mut m = Map::new();
         m.insert("id".into(), json!(w.id.to_string()));
@@ -950,6 +1291,12 @@ impl Frame {
         put(&mut m, "effort", w.effort.map(|v| round(v, 1)));
         put(&mut m, "indoor", w.indoor);
         put_text(&mut m, "note", &w.note);
+        if !w.exercises.is_empty() {
+            m.insert(
+                "exercises".into(),
+                json!(w.exercises.iter().map(|e| self.exercise_log(e)).collect::<Vec<_>>()),
+            );
+        }
         put(
             &mut m,
             "untrusted_text",
@@ -1126,6 +1473,7 @@ impl Frame {
         m.insert("amount".into(), json!(round(i.amount, 2)));
         put(&mut m, "grams", i.grams.map(|g| round(g, 0)));
         m.insert("nutrients".into(), self.nutrients(&i.nutrients));
+        put(&mut m, "reference", i.reference.as_ref().map(|r| r.name.as_str()));
         if i.estimated {
             m.insert("estimated".into(), json!(true));
         }
@@ -1228,6 +1576,17 @@ impl Frame {
 
 // ---- small helpers --------------------------------------------------------------
 
+/// `value` to two significant figures: a microgram of selenium in a portion
+/// still shows, and no more is known.
+fn two_sig(value: f64) -> f64 {
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    let scale = 10f64.powi(1 - magnitude);
+    (value * scale).round() / scale
+}
+
 /// `value` to `places` decimal places, so a model never reads 0.1 + 0.2.
 fn round(value: f64, places: i32) -> f64 {
     let scale = 10f64.powi(places);
@@ -1264,6 +1623,16 @@ fn strangers(words: &[(&str, &str)]) -> Option<Value> {
         }
     }
     (!m.is_empty()).then_some(Value::Object(m))
+}
+
+/// A set's kind in a word.
+fn set_kind_word(kind: SetKind) -> &'static str {
+    match kind {
+        SetKind::Working => "working",
+        SetKind::Warmup => "warmup",
+        SetKind::Drop => "drop",
+        SetKind::Failure => "failure",
+    }
 }
 
 /// A dose's state in a word.
@@ -1815,6 +2184,248 @@ fn run_list_workouts(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(out)
 }
 
+fn run_training(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let days = args.opt_u32("days").unwrap_or(7).clamp(1, 90);
+    let to = ctx.today;
+    let from = to.checked_sub(jiff::Span::new().days(i64::from(days) - 1)).unwrap_or(to);
+    let frame = Frame::read(ctx)?;
+    let summary = ctx.vault.training_summary(from, to)?;
+    let setting = &frame.settings.training;
+    let mut out = Map::new();
+    out.insert("from".into(), json!(from.to_string()));
+    out.insert("to".into(), json!(to.to_string()));
+    out.insert("days".into(), json!(days));
+    out.insert(
+        "weekly_range".into(),
+        json!({ "low": setting.weekly_sets_low, "high": setting.weekly_sets_high }),
+    );
+    out.insert(
+        "volume".into(),
+        json!(
+            summary
+                .volume
+                .iter()
+                .map(|v| json!({
+                    "muscle": v.muscle,
+                    "name": v.muscle.label(),
+                    "sets": round(v.sets, 1),
+                    "last_trained": v.last_trained.map(|t| frame.at(t)),
+                }))
+                .collect::<Vec<_>>()
+        ),
+    );
+    out.insert(
+        "freshness".into(),
+        json!(
+            summary
+                .freshness
+                .iter()
+                .map(|m| {
+                    let mut row = Map::new();
+                    row.insert("muscle".into(), json!(m.muscle));
+                    row.insert("name".into(), json!(m.muscle.label()));
+                    row.insert("fatigue".into(), json!(round(m.fatigue, 2)));
+                    row.insert("state".into(), json!(m.state));
+                    put(&mut row, "recovered_at", m.recovered_at.map(|t| frame.at(t)));
+                    Value::Object(row)
+                })
+                .collect::<Vec<_>>()
+        ),
+    );
+    out.insert(
+        "records".into(),
+        json!(summary.records.iter().map(|r| frame.record(r)).collect::<Vec<_>>()),
+    );
+    out.insert(
+        "load".into(),
+        json!({
+            "acute": round(summary.load.acute, 1),
+            "chronic": round(summary.load.chronic, 1),
+            "ratio": summary.load.ratio.map(|v| round(v, 2)),
+            "band": summary.load.band,
+        }),
+    );
+    if let Some(raw) = args.opt_str("exercise") {
+        let query = one_line(raw);
+        let key = exercise_key(&frame.settings.exercises, &query);
+        let workouts = ctx.vault.all_workouts()?;
+        let mut found: Option<(&Workout, &ExerciseLog)> = None;
+        for w in &workouts {
+            for log in &w.exercises {
+                if (log.exercise == key || log.name.eq_ignore_ascii_case(&query))
+                    && found.is_none_or(|(fw, _)| w.start > fw.start)
+                {
+                    found = Some((w, log));
+                }
+            }
+        }
+        match found {
+            Some((w, log)) => {
+                let mut row = Map::new();
+                row.insert("name".into(), json!(log.name));
+                row.insert("at".into(), json!(frame.at(w.start)));
+                row.insert(
+                    "sets".into(),
+                    json!(log.sets.iter().map(|s| frame.work_set(s, true)).collect::<Vec<_>>()),
+                );
+                put_text(&mut row, "note", &log.note);
+                out.insert("last_session".into(), Value::Object(row));
+            }
+            None => {
+                out.insert(
+                    "last_session".into(),
+                    json!({ "note": format!("No session logged for {query}.") }),
+                );
+            }
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+fn run_health_insights(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let date = args.opt_date("date")?.unwrap_or(ctx.today);
+    let found = ctx.vault.health_insights(date, ctx.tz)?;
+    let from = date.checked_sub(jiff::Span::new().days(89)).unwrap_or(date);
+    let rows: Vec<Value> = found
+        .iter()
+        .map(|insight| {
+            json!({
+                "comparison": insight.key,
+                "tended_to": insight.text,
+                "with_days": insight.with_days,
+                "other_days": insight.other_days,
+                "difference_percent": round(insight.difference_percent, 1),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "from": from.to_string(),
+        "to": date.to_string(),
+        "insights": rows,
+        "note": "Associations between days, not causes. Not medical advice.",
+    }))
+}
+
+fn run_readiness(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let date = args.opt_date("date")?.unwrap_or(ctx.today);
+    let frame = Frame::read(ctx)?;
+    let report = ctx.vault.health_readiness(date, ctx.tz)?;
+    let parts: Vec<Value> = report
+        .parts
+        .iter()
+        .map(|p| {
+            let (value, baseline, unit) = if p.key == "wrist_temperature" {
+                (
+                    round(frame.convert(Metric::WristTemperature, p.value), 2),
+                    round(frame.convert(Metric::WristTemperature, p.baseline), 2),
+                    frame.unit(Metric::WristTemperature),
+                )
+            } else {
+                (round(p.value, 1), round(p.baseline, 1), p.unit.clone())
+            };
+            json!({
+                "key": p.key,
+                "label": p.label,
+                "value": value,
+                "baseline": baseline,
+                "unit": unit,
+                "score": p.score,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "date": report.date.to_string(),
+        "score": report.score,
+        "parts": parts,
+        "note": "Not medical advice: a rough reading of their own numbers.",
+    }))
+}
+
+fn run_mind(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let frame = Frame::read(ctx)?;
+    let days = args.opt_u32("days").unwrap_or(30).clamp(1, 366);
+    let to = ctx.today;
+    let from = to.checked_sub(jiff::Span::new().days(i64::from(days - 1))).unwrap_or(to);
+    let summary: MindSummary = ctx.vault.mind_summary(from, to)?;
+    let mindful: Vec<Value> = summary
+        .mindful_by_day
+        .iter()
+        .map(|d| json!({ "date": d.date.to_string(), "minutes": round(d.minutes, 1), "sessions": d.sessions }))
+        .collect();
+    let moods: Vec<Value> = summary
+        .mood_by_day
+        .iter()
+        .map(|d| json!({ "date": d.date.to_string(), "mean": round(d.mean, 2), "count": d.count }))
+        .collect();
+    let mut needs_support = false;
+    let checkins: Vec<Value> = summary
+        .latest_checkins
+        .iter()
+        .map(|c| {
+            needs_support |= c.needs_support;
+            json!({
+                "id": c.id.to_string(),
+                "instrument": c.instrument.key(),
+                "label": c.instrument.label(),
+                "at": frame.at(c.at),
+                "score": c.score,
+                "max_score": c.instrument.max_score(),
+                "band": c.band,
+                "needs_support": c.needs_support,
+                "disclaimer": mind::DISCLAIMER,
+            })
+        })
+        .collect();
+    let due: Vec<&str> = summary.due.iter().map(|i| i.key()).collect();
+    let mut words = format!(
+        "In the last {days} days: {} meditation session{} (current streak {} day{}).",
+        summary.sessions,
+        if summary.sessions == 1 { "" } else { "s" },
+        summary.streak,
+        if summary.streak == 1 { "" } else { "s" },
+    );
+    if let Some(latest) = summary.mood_by_day.last() {
+        words.push_str(&format!(
+            " Latest mood day {} ({} entry{}, mean {}).",
+            latest.date,
+            latest.count,
+            if latest.count == 1 { "" } else { "s" },
+            round(latest.mean, 1)
+        ));
+    }
+    for checkin in &summary.latest_checkins {
+        words.push_str(&format!(
+            " {} {} ({}), {}.",
+            checkin.instrument.label(),
+            checkin.score,
+            checkin.band,
+            mind::DISCLAIMER
+        ));
+    }
+    if !summary.due.is_empty() {
+        let labels: Vec<&str> = summary.due.iter().map(|i| i.label()).collect();
+        words.push_str(&format!(" Due: {}.", labels.join(", ")));
+    }
+    let mut out = json!({
+        "from": from.to_string(),
+        "to": to.to_string(),
+        "mindful_by_day": mindful,
+        "streak": summary.streak,
+        "sessions": summary.sessions,
+        "mood_by_day": moods,
+        "latest_checkins": checkins,
+        "due": due,
+        "disclaimer": mind::DISCLAIMER,
+        "summary": words,
+        "note": "Check-ins are filled in on the Mind page, not in chat; offer to open it. Never diagnose.",
+    });
+    if needs_support {
+        out["needs_support"] = json!(true);
+        out["support_lines"] = json!(mind::SUPPORT_LINES);
+    }
+    Ok(out)
+}
+
 fn run_sleep_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = bounded(ctx, args, 6, MAX_REPORT_DAYS)?;
     let frame = Frame::read(ctx)?;
@@ -2232,6 +2843,34 @@ fn run_list_meals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(out)
 }
 
+/// The mean of a set of nutrients: each field, optional field and micro sum
+/// divided by how many there are.
+fn mean_nutrients<'a>(all: impl IntoIterator<Item = &'a Nutrients>) -> Nutrients {
+    let values: Vec<&Nutrients> = all.into_iter().collect();
+    if values.is_empty() {
+        return Nutrients::default();
+    }
+    let n = values.len() as f64;
+    let mut total = nutrition::sum(values);
+    total.kcal /= n;
+    total.protein_g /= n;
+    total.carbs_g /= n;
+    total.fat_g /= n;
+    let divide = |value: &mut Option<f64>| {
+        if let Some(value) = value {
+            *value /= n;
+        }
+    };
+    divide(&mut total.fiber_g);
+    divide(&mut total.sugar_g);
+    divide(&mut total.sat_fat_g);
+    divide(&mut total.sodium_mg);
+    for value in total.extra.values_mut() {
+        *value /= n;
+    }
+    total
+}
+
 fn run_nutrition_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = bounded(ctx, args, 6, MAX_REPORT_DAYS)?;
     let frame = Frame::read(ctx)?;
@@ -2243,31 +2882,56 @@ fn run_nutrition_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value>
             m.insert("date".into(), json!(d.date.to_string()));
             m.insert("meals".into(), json!(d.meals));
             m.insert("logged".into(), frame.nutrients(&d.logged));
+            if d.supplement_doses > 0 {
+                m.insert("supplements".into(), frame.nutrients(&d.supplements));
+                m.insert("supplement_doses".into(), json!(d.supplement_doses));
+            }
             if d.imported.kcal > 0.0 {
                 m.insert("from_other_apps".into(), frame.nutrients(&d.imported));
             }
             Value::Object(m)
         })
         .collect();
-    let counted: Vec<&crate::health::NutritionDay> = days.iter().filter(|d| d.meals > 0).collect();
+    let counted: Vec<&NutritionDay> = days.iter().filter(|d| d.meals > 0).collect();
+    let items: u32 = days.iter().map(|d| d.items).sum();
+    let with_micros: u32 = days.iter().map(|d| d.items_with_micros).sum();
     let mut out = json!({
         "from": from.to_string(),
         "to": to.to_string(),
         "targets": frame.targets(),
         "days": rows,
+        "items": items,
+        "items_with_micros": with_micros,
     });
+    if items > 0 && with_micros * 5 < items * 4 {
+        out["coverage"] = json!(format!(
+            "only {with_micros} of {items} foods logged had vitamins and minerals; the rest are \
+             not counted"
+        ));
+    }
     if !counted.is_empty() {
-        let n = counted.len() as f64;
-        let mean =
-            |pick: fn(&Nutrients) -> f64| counted.iter().map(|d| pick(&d.logged)).sum::<f64>() / n;
-        let average = Nutrients {
-            kcal: mean(|x| x.kcal),
-            protein_g: mean(|x| x.protein_g),
-            carbs_g: mean(|x| x.carbs_g),
-            fat_g: mean(|x| x.fat_g),
-            ..Default::default()
-        };
+        let average = mean_nutrients(counted.iter().map(|d| &d.logged));
+        let supplement_average = mean_nutrients(counted.iter().map(|d| &d.supplements));
+        let values = frame.settings.daily_values(frame.today);
+        let over: Vec<Value> = MICROS
+            .iter()
+            .filter_map(|micro| {
+                let food = average.extra.get(micro.key).copied().unwrap_or(0.0);
+                let supplements = supplement_average.extra.get(micro.key).copied().unwrap_or(0.0);
+                let amount = micros::over_upper(micro.key, food, supplements, values)?;
+                Some(json!({
+                    "nutrient": micro.key,
+                    "label": micro.label,
+                    "unit": micro.unit,
+                    "amount": two_sig(amount),
+                }))
+            })
+            .collect();
+        if !over.is_empty() {
+            out["over_upper"] = json!(over);
+        }
         out["average_over_days_with_meals"] = frame.nutrients(&average);
+        out["supplements_over_days_with_meals"] = frame.nutrients(&supplement_average);
         out["days_with_meals"] = json!(counted.len());
     }
     Ok(out)
@@ -2391,6 +3055,52 @@ fn run_visit_facts(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 // ---- writes -----------------------------------------------------------------------
 
+/// The `exercises` argument of `log_sets`.
+fn sets_schema() -> Value {
+    let number = |desc: &str| json!({ "type": "number", "description": desc });
+    json!({
+        "type": "array",
+        "description": "The exercises and their sets, one entry per exercise, at most 30.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "exercise": {
+                    "type": "string",
+                    "description": "The exercise, by name or library id.",
+                },
+                "sets": {
+                    "type": "array",
+                    "description": "The sets done, in order, at most 200.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "reps": number("Repetitions."),
+                            "weight": number(
+                                "Weight lifted, in `unit` (or in their own weight unit)."
+                            ),
+                            "unit": {
+                                "type": "string",
+                                "enum": ["kg", "lb"],
+                                "description": "The weight's unit: kg or lb.",
+                            },
+                            "seconds": number("Seconds held or done."),
+                            "metres": number("Distance in metres."),
+                            "rpe": number("Rate of perceived exertion, from 1 to 10."),
+                            "warmup": {
+                                "type": "boolean",
+                                "description": "True for a warm-up set."
+                            },
+                        },
+                        "additionalProperties": false,
+                    },
+                },
+            },
+            "required": ["exercise", "sets"],
+            "additionalProperties": false,
+        },
+    })
+}
+
 /// The `items` argument of `log_meal`.
 fn meal_items_schema() -> Value {
     let number = |desc: &str| json!({ "type": "number", "description": desc });
@@ -2403,6 +3113,17 @@ fn meal_items_schema() -> Value {
                 "name": {
                     "type": "string",
                     "description": "What it is, as they would say it: 'oatmeal', 'two eggs'.",
+                },
+                "lookup": {
+                    "type": "string",
+                    "description": "The food as USDA's FNDDS table would name it: the food \
+                        first, then its form and how it was cooked -- 'Rice, white, cooked, no \
+                        added fat', 'Chicken curry', 'Coffee, Cappuccino', 'Egg, whole, fried'.",
+                },
+                "doubt": {
+                    "type": "string",
+                    "description": "What else it might be, or the range its portion could be \
+                        in; only when unsure.",
                 },
                 "grams": number("How much, in grams (millilitres for a drink)."),
                 "kcal": number(
@@ -2485,8 +3206,20 @@ fn meal_items(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Items> {
         let number = |key: &str, max: f64| item_number(args, entry, key, n, max);
         let grams = number("grams", MAX_GRAMS)?;
         let estimated = entry.get("estimated").and_then(Value::as_bool).unwrap_or(false);
+        let lookup = entry
+            .get("lookup")
+            .and_then(Value::as_str)
+            .map(one_line)
+            .map(|s| truncate_chars(&s, NAME_CAP))
+            .unwrap_or_default();
+        let said_doubt = entry
+            .get("doubt")
+            .and_then(Value::as_str)
+            .map(one_line)
+            .map(|s| truncate_chars(&s, DOUBT_CAP))
+            .unwrap_or_default();
 
-        let item = if let Some(kcal) = number("kcal", MAX_NUTRIENT)? {
+        let mut item = if let Some(kcal) = number("kcal", MAX_NUTRIENT)? {
             MealItem {
                 food_id: None,
                 name: name.to_string(),
@@ -2506,6 +3239,7 @@ fn meal_items(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Items> {
                 },
                 estimated,
                 doubt: String::new(),
+                reference: None,
             }
         } else {
             let saved = ctx.vault.list_foods(name)?;
@@ -2545,11 +3279,555 @@ fn meal_items(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Items> {
             out.matched += 1;
             item
         };
+        if item.food_id.is_none() {
+            let lookup = lookup.trim();
+            nutrition::enrich(&mut item, (!lookup.is_empty()).then_some(lookup));
+        }
+        if item.estimated {
+            item.doubt = estimate::doubt_for(said_doubt, &item.name, &item.nutrients);
+        } else if !said_doubt.is_empty() {
+            item.doubt = said_doubt;
+        }
         if item.estimated {
             out.estimated += 1;
         }
         out.items.push(item);
     }
+    Ok(out)
+}
+
+/// What happened to the picture the person sent with a meal.
+struct KeptPicture {
+    file: Option<FileId>,
+    reason: Option<String>,
+}
+
+/// The newest picture in this conversation, sent by the person in the last
+/// thirty minutes, imported as a sealed Health file. Never fails the meal:
+/// what went wrong is said in `reason`.
+fn keep_picture(ctx: &ToolContext<'_>, now: Timestamp) -> KeptPicture {
+    let no = |reason: &str| KeptPicture { file: None, reason: Some(reason.to_string()) };
+    let Some(conversation) = ctx.conversation else {
+        return no("there is no conversation to take a picture from");
+    };
+    let messages = match ctx.vault.messages(conversation) {
+        Ok(messages) => messages,
+        Err(_) => return no("the conversation's pictures could not be read"),
+    };
+    let since = now.checked_sub(SignedDuration::from_mins(30)).unwrap_or(Timestamp::MIN);
+    let picture = messages
+        .iter()
+        .filter(|m| {
+            m.role == crate::MessageRole::User && m.created_at >= since && m.created_at <= now
+        })
+        .filter_map(|m| {
+            m.attachments
+                .iter()
+                .rev()
+                .find(|a| a.kind == MediaKind::Image)
+                .map(|a| (m.created_at, a))
+        })
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, attachment)| attachment);
+    let Some(attachment) = picture else {
+        return no("no picture was sent in the last 30 minutes");
+    };
+    let bytes = match ctx.vault.blob(attachment.blob) {
+        Ok(bytes) => bytes,
+        Err(_) => return no("the picture could not be read"),
+    };
+    let filename = if attachment.filename.trim().is_empty() {
+        "meal.jpg"
+    } else {
+        attachment.filename.as_str()
+    };
+    let options = ImportOptions { encrypted: Some(true), ..ImportOptions::new(FileOrigin::Health) };
+    match ctx.vault.import_bytes(&bytes, filename, &options) {
+        Ok(entry) => KeptPicture { file: Some(entry.id), reason: None },
+        Err(_) => no("the picture could not be saved"),
+    }
+}
+
+fn compact_name(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+fn own_match(own: &[OwnExercise], query: &str) -> Option<OwnExercise> {
+    let query = query.trim();
+    let compact = compact_name(query);
+    own.iter()
+        .find(|e| {
+            e.id == query
+                || e.name.eq_ignore_ascii_case(query)
+                || (!compact.is_empty() && compact_name(&e.name) == compact)
+        })
+        .cloned()
+}
+
+fn exercise_key(own: &[OwnExercise], query: &str) -> String {
+    if training::exercise(query).is_some() {
+        query.to_string()
+    } else if let Some(own) = own_match(own, query) {
+        own.id
+    } else if let Some(best) = training::best_exercise(query) {
+        best.id
+    } else {
+        query.to_string()
+    }
+}
+
+fn muscle_from_name(raw: &str) -> Option<training::Muscle> {
+    let normalized = raw.trim().to_lowercase().replace([' ', '-'], "_");
+    match normalized.as_str() {
+        "abs" => Some(training::Muscle::Abdominals),
+        "quads" => Some(training::Muscle::Quadriceps),
+        "hams" => Some(training::Muscle::Hamstrings),
+        "glute" => Some(training::Muscle::Glutes),
+        "calf" => Some(training::Muscle::Calves),
+        "shoulder" => Some(training::Muscle::Shoulders),
+        "bicep" => Some(training::Muscle::Biceps),
+        "tricep" => Some(training::Muscle::Triceps),
+        "lat" => Some(training::Muscle::Lats),
+        "trap" => Some(training::Muscle::Traps),
+        "forearm" => Some(training::Muscle::Forearms),
+        "pecs" => Some(training::Muscle::Chest),
+        "abductor" => Some(training::Muscle::Abductors),
+        "adductor" => Some(training::Muscle::Adductors),
+        _ => serde_json::from_value(json!(normalized)).ok(),
+    }
+}
+
+fn parse_muscles(args: &Args<'_>) -> Result<Vec<training::Muscle>> {
+    let raw = args.strings("muscles");
+    let mut out = Vec::new();
+    for name in raw {
+        let Some(muscle) = muscle_from_name(&name) else {
+            let allowed: Vec<&str> = training::Muscle::ALL.iter().map(|m| m.key()).collect();
+            return Err(args.bad(format!(
+                "`muscles` named {name:?}, which is not a muscle. Use one of: {}",
+                allowed.join(", ")
+            )));
+        };
+        if !out.contains(&muscle) {
+            out.push(muscle);
+        }
+    }
+    Ok(out)
+}
+
+fn set_number(
+    args: &Args<'_>,
+    entry: &Map<String, Value>,
+    key: &str,
+    exercise: usize,
+    set: usize,
+    max: f64,
+) -> Result<Option<f64>> {
+    let value = match entry.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Number(x)) => x.as_f64(),
+        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
+        Some(_) => None,
+    };
+    match value {
+        Some(v) if v.is_finite() && (0.0..=max).contains(&v) => Ok(Some(v)),
+        _ => Err(args.bad(format!(
+            "exercise {exercise} set {set}: `{key}` must be a number from 0 to {max}"
+        ))),
+    }
+}
+
+fn set_reps(
+    args: &Args<'_>,
+    entry: &Map<String, Value>,
+    exercise: usize,
+    set: usize,
+) -> Result<Option<u32>> {
+    let Some(value) = set_number(args, entry, "reps", exercise, set, 100_000.0)? else {
+        return Ok(None);
+    };
+    if value.fract() != 0.0 {
+        return Err(
+            args.bad(format!("exercise {exercise} set {set}: `reps` must be a whole number"))
+        );
+    }
+    Ok(Some(value as u32))
+}
+
+fn measure_from_sets(sets: &[WorkSet]) -> training::Measure {
+    if sets.iter().any(|s| s.metres.is_some()) {
+        training::Measure::DistanceTime
+    } else if sets.iter().all(|s| s.reps.is_none() && s.weight_kg.is_none())
+        && sets.iter().any(|s| s.seconds.is_some())
+    {
+        training::Measure::Time
+    } else if sets.iter().any(|s| s.weight_kg.is_some()) {
+        training::Measure::WeightReps
+    } else {
+        training::Measure::Reps
+    }
+}
+
+fn recompute_session_times(session: &mut Workout, fallback: Timestamp) {
+    let times: Vec<Timestamp> =
+        session.exercises.iter().flat_map(|e| e.sets.iter()).filter_map(|s| s.done_at).collect();
+    if let Some(first) = times.iter().min().copied() {
+        let last = times.iter().max().copied().unwrap_or(first);
+        session.start = first;
+        session.end = last;
+    } else {
+        session.start = fallback;
+        session.end = fallback;
+    }
+}
+
+fn describe_set(frame: &Frame, set: &WorkSet) -> String {
+    let mut bits: Vec<String> = Vec::new();
+    if let Some(reps) = set.reps {
+        bits.push(format!("{reps} reps"));
+    }
+    if let Some(kg) = set.weight_kg {
+        bits.push(format!(
+            "{} {}",
+            round(frame.convert(Metric::Weight, kg), 1),
+            frame.unit(Metric::Weight)
+        ));
+    }
+    if let Some(seconds) = set.seconds {
+        bits.push(format!("{} s", round(seconds, 1)));
+    }
+    if let Some(metres) = set.metres {
+        bits.push(format!("{} m", round(metres, 1)));
+    }
+    if let Some(rpe) = set.rpe {
+        bits.push(format!("RPE {}", round(rpe, 1)));
+    }
+    if bits.is_empty() { "a set".to_string() } else { bits.join(" ") }
+}
+
+fn record_kind_key(kind: training::PersonalRecordKind) -> &'static str {
+    match kind {
+        training::PersonalRecordKind::HeaviestWeight => "heaviestWeight",
+        training::PersonalRecordKind::BestE1rm => "bestE1rm",
+        training::PersonalRecordKind::MostReps => "mostReps",
+    }
+}
+
+fn run_log_sets(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let Some(Value::Array(raw_exercises)) = args.get("exercises") else {
+        return Err(args.bad("`exercises` is required: what they did, one entry per exercise"));
+    };
+    if raw_exercises.is_empty() || raw_exercises.len() > 30 {
+        return Err(args.bad("`exercises` takes from 1 to 30 exercises"));
+    }
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 86_400)?;
+    let muscles = parse_muscles(args)?;
+    let before = ctx.vault.all_workouts()?;
+    let mut own = ctx.vault.health_settings()?.exercises;
+    let mut logs: Vec<ExerciseLog> = Vec::new();
+    let mut new_sets: Vec<(String, String, WorkSet)> = Vec::new();
+
+    for (i, raw_exercise) in raw_exercises.iter().enumerate() {
+        let n = i + 1;
+        let Some(entry) = raw_exercise.as_object() else {
+            return Err(args.bad(format!("exercise {n} must be an object")));
+        };
+        let raw_name = entry
+            .get("exercise")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| args.bad(format!("exercise {n} needs an `exercise` name")))?;
+        if raw_name.chars().count() > NAME_CAP {
+            return Err(args.bad(format!("exercise {n}'s name is too long")));
+        }
+        let Some(Value::Array(raw_sets)) = entry.get("sets") else {
+            return Err(args.bad(format!("exercise {n} needs its `sets`")));
+        };
+        if raw_sets.is_empty() || raw_sets.len() > 200 {
+            return Err(args.bad(format!("exercise {n} takes from 1 to 200 sets")));
+        }
+        let mut sets: Vec<WorkSet> = Vec::with_capacity(raw_sets.len());
+        for (j, raw_set) in raw_sets.iter().enumerate() {
+            let m = j + 1;
+            let Some(set) = raw_set.as_object() else {
+                return Err(args.bad(format!("exercise {n} set {m} must be an object")));
+            };
+            let reps = set_reps(args, set, n, m)?;
+            let weight = set_number(args, set, "weight", n, m, 100_000.0)?;
+            let default_unit = frame.unit(Metric::Weight);
+            let unit_raw =
+                set.get("unit").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+            let weight_kg = match weight {
+                None => None,
+                Some(w) => {
+                    let unit = unit_raw.unwrap_or(default_unit.as_str());
+                    if !matches!(unit.to_lowercase().as_str(), "kg" | "lb" | "lbs") {
+                        return Err(args.bad(format!(
+                            "exercise {n} set {m}: `unit` must be kg or lb, not {unit:?}"
+                        )));
+                    }
+                    let kg = units::to_canonical(Metric::Weight, w, unit).ok_or_else(|| {
+                        args.bad(format!("exercise {n} set {m}: weight could not be read"))
+                    })?;
+                    Some(kg)
+                }
+            };
+            let seconds = set_number(args, set, "seconds", n, m, 1_000_000.0)?;
+            let metres = set_number(args, set, "metres", n, m, 1_000_000.0)?;
+            let rpe = match set_number(args, set, "rpe", n, m, 10.0)? {
+                Some(r) if r >= 1.0 => Some(r),
+                Some(_) => {
+                    return Err(args.bad(format!("exercise {n} set {m}: `rpe` is from 1 to 10")));
+                }
+                None => None,
+            };
+            let warmup = set.get("warmup").and_then(Value::as_bool).unwrap_or(false);
+            if reps.is_none() && weight_kg.is_none() && seconds.is_none() && metres.is_none() {
+                return Err(
+                    args.bad(format!("exercise {n} set {m}: give reps, weight, seconds or metres"))
+                );
+            }
+            sets.push(WorkSet {
+                reps,
+                weight_kg,
+                seconds,
+                metres,
+                rpe,
+                kind: if warmup { SetKind::Warmup } else { SetKind::Working },
+                done_at: Some(at),
+            });
+        }
+        // The same order as reading their history back: a library id, then
+        // their own exercise by name, then the closest library name. Their own
+        // comes before a near-miss in the library.
+        let (exercise_id, name) = if let Some(info) = training::exercise(raw_name) {
+            (info.id, info.name)
+        } else if let Some(matched) = own_match(&own, raw_name) {
+            (matched.id, matched.name)
+        } else if let Some(info) = training::best_exercise(raw_name) {
+            (info.id, info.name)
+        } else if !muscles.is_empty() {
+            let created = ctx.vault.save_own_exercise(&OwnExercise {
+                id: String::new(),
+                name: raw_name.to_string(),
+                primary: muscles.clone(),
+                secondary: Vec::new(),
+                measure: measure_from_sets(&sets),
+                equipment: "other".to_string(),
+            })?;
+            own.push(created.clone());
+            (created.id, created.name)
+        } else {
+            let allowed: Vec<&str> = training::Muscle::ALL.iter().map(|m| m.key()).collect();
+            return Err(args.bad(format!(
+                "exercise {n} ({raw_name:?}) is not in the exercise library. Give `muscles` \
+                 (one or more of: {}) so it can be saved as their own exercise.",
+                allowed.join(", ")
+            )));
+        };
+        for set in &sets {
+            new_sets.push((exercise_id.clone(), name.clone(), set.clone()));
+        }
+        if let Some(existing) = logs.iter_mut().find(|l| l.exercise == exercise_id) {
+            existing.sets.extend(sets);
+        } else {
+            logs.push(ExerciseLog { exercise: exercise_id, name, sets, note: String::new() });
+        }
+    }
+
+    let last_set_at = |w: &Workout| -> Option<Timestamp> {
+        w.exercises.iter().flat_map(|e| e.sets.iter()).map(|s| s.done_at.unwrap_or(w.end)).max()
+    };
+    // A session already merged onto a watch's workout is still the open one:
+    // its sets go on there rather than starting a second session beside it.
+    let open = before
+        .iter()
+        .filter(|w| !w.hidden && !w.exercises.is_empty())
+        .filter_map(|w| {
+            let last = last_set_at(w)?;
+            let ago = at.as_second() - last.as_second();
+            (0..=90 * 60).contains(&ago).then_some((last, w))
+        })
+        .max_by_key(|(last, w)| (*last, w.updated_at, w.id));
+
+    let saved = match open {
+        Some((_, existing)) => {
+            let mut session = existing.clone();
+            for log in logs {
+                if let Some(held) =
+                    session.exercises.iter_mut().find(|e| e.exercise == log.exercise)
+                {
+                    held.sets.extend(log.sets);
+                } else {
+                    session.exercises.push(log);
+                }
+            }
+            recompute_session_times(&mut session, at);
+            ctx.vault.save_workout(&session)?
+        }
+        None => {
+            let mut session = Workout {
+                id: WorkoutId::new(),
+                activity: Activity::StrengthTraining,
+                name: String::new(),
+                start: at,
+                end: at,
+                offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+                active_energy_kcal: None,
+                total_energy_kcal: None,
+                distance_m: None,
+                elevation_up_m: None,
+                avg_hr: None,
+                max_hr: None,
+                effort: None,
+                indoor: None,
+                source: crate::health::chunk::MANUAL_SOURCE.to_string(),
+                source_id: None,
+                external_id: String::new(),
+                route: None,
+                note: String::new(),
+                exercises: logs,
+                key: String::new(),
+                hidden: false,
+                created_at: now,
+                updated_at: now,
+            };
+            recompute_session_times(&mut session, at);
+            ctx.vault.save_workout(&session)?
+        }
+    };
+
+    let previous = training::records(&before);
+    let previous_best = |exercise: &str, kind: training::PersonalRecordKind| -> f64 {
+        previous
+            .iter()
+            .filter(|r| r.exercise == exercise && r.kind == kind)
+            .map(|r| r.value)
+            .fold(0.0_f64, f64::max)
+    };
+    let mut broken: BTreeMap<(String, &'static str), (String, training::PersonalRecordKind, f64)> =
+        BTreeMap::new();
+    let mut consider =
+        |exercise: &str, name: &str, kind: training::PersonalRecordKind, value: f64| {
+            if value <= previous_best(exercise, kind) {
+                return;
+            }
+            let key = (exercise.to_string(), record_kind_key(kind));
+            let entry = broken.entry(key).or_insert_with(|| (name.to_string(), kind, value));
+            if value > entry.2 {
+                entry.2 = value;
+            }
+        };
+    for (exercise, name, set) in &new_sets {
+        if set.kind == SetKind::Warmup {
+            continue;
+        }
+        if let Some(weight) = set.weight_kg.filter(|w| *w > 0.0) {
+            consider(exercise, name, training::PersonalRecordKind::HeaviestWeight, weight);
+        }
+        if let (Some(weight), Some(reps)) = (set.weight_kg, set.reps)
+            && let Some(e1rm) = training::one_rep_max(weight, reps)
+        {
+            consider(exercise, name, training::PersonalRecordKind::BestE1rm, e1rm);
+        }
+        if let Some(reps) = set.reps.filter(|r| *r > 0) {
+            consider(exercise, name, training::PersonalRecordKind::MostReps, f64::from(reps));
+        }
+    }
+    let broken_rows: Vec<Value> = broken
+        .iter()
+        .map(|((exercise, _), (name, kind, value))| {
+            let row = training::PersonalRecord {
+                exercise: exercise.clone(),
+                name: name.clone(),
+                kind: *kind,
+                value: *value,
+                at,
+                workout_id: saved.id,
+            };
+            frame.record(&row)
+        })
+        .collect();
+
+    let after = ctx.vault.all_workouts()?;
+    let day = frame.date_of(at);
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut exercises: Vec<Value> = Vec::new();
+    for (exercise, name, _) in &new_sets {
+        if !seen.insert(exercise.clone()) {
+            continue;
+        }
+        let mut sets_today = 0usize;
+        for w in &after {
+            for log in &w.exercises {
+                if log.exercise != *exercise {
+                    continue;
+                }
+                for set in &log.sets {
+                    let when = set.done_at.unwrap_or(w.end);
+                    if frame.date_of(when) == day {
+                        sets_today += 1;
+                    }
+                }
+            }
+        }
+        let last_set = saved
+            .exercises
+            .iter()
+            .filter(|e| e.exercise == *exercise)
+            .flat_map(|e| e.sets.iter())
+            .last();
+        let mut row = Map::new();
+        row.insert("name".into(), json!(name));
+        row.insert("exercise_id".into(), json!(exercise));
+        row.insert("sets_today".into(), json!(sets_today));
+        if let Some(set) = last_set {
+            row.insert("last_set".into(), frame.work_set(set, true));
+        }
+        exercises.push(Value::Object(row));
+    }
+
+    let mut groups: Vec<(String, String, Vec<&WorkSet>)> = Vec::new();
+    for (exercise, name, set) in &new_sets {
+        if let Some(group) = groups.iter_mut().find(|g| g.0 == *exercise) {
+            group.2.push(set);
+        } else {
+            groups.push((exercise.clone(), name.clone(), vec![set]));
+        }
+    }
+    let parts: Vec<String> = groups
+        .iter()
+        .map(|(_, name, sets)| {
+            let last = sets.last().map(|s| describe_set(&frame, s)).unwrap_or_default();
+            format!(
+                "{name} {} set{} (last {last})",
+                sets.len(),
+                if sets.len() == 1 { "" } else { "s" }
+            )
+        })
+        .collect();
+    let summary = truncate_chars(
+        &one_line(&format!(
+            "Logged {} set{}: {}.",
+            new_sets.len(),
+            if new_sets.len() == 1 { "" } else { "s" },
+            parts.join("; ")
+        )),
+        300,
+    );
+
+    let mut out = done("logged", "exercise sets", &summary, saved.id.to_string())?;
+    out["session_id"] = json!(saved.id.to_string());
+    out["activity"] = json!(saved.activity);
+    out["start"] = json!(frame.at(saved.start));
+    out["end"] = json!(frame.at(saved.end));
+    out["exercises"] = json!(exercises);
+    out["records_broken"] = json!(broken_rows);
+    out["summary"] = json!(summary);
     Ok(out)
 }
 
@@ -2567,6 +3845,11 @@ fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         return Err(args.bad("`name` or `note` is too long"));
     }
 
+    let kept = if args.bool_or("picture", false) {
+        keep_picture(ctx, now)
+    } else {
+        KeptPicture { file: None, reason: None }
+    };
     let meal = Meal {
         id: MealId::new(),
         at,
@@ -2574,24 +3857,270 @@ fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         slot,
         name,
         items: resolved.items,
-        photo: None,
+        photo: kept.file,
         note,
         created_at: now,
         updated_at: now,
     };
-    let saved = ctx.vault.save_meal(&meal)?;
+    let saved = match ctx.vault.save_meal(&meal) {
+        Ok(saved) => saved,
+        Err(e) => {
+            if let Some(photo) = meal.photo {
+                ctx.vault.release_health_files(&[photo]);
+            }
+            return Err(e);
+        }
+    };
 
     let label = format!("{} at {}", saved.slot.word(), local.strftime("%H:%M"));
     let mut out = done("logged", "meal", &label, saved.id.to_string())?;
     out["at"] = json!(frame.at(saved.at));
     out["items"] = json!(saved.items.len());
     out["total"] = frame.nutrients(&nutrition::meal_total(&saved));
+    out["references"] = json!(
+        saved
+            .items
+            .iter()
+            .map(|i| i.reference.as_ref().map_or("no match", |r| r.name.as_str()))
+            .collect::<Vec<_>>()
+    );
+    out["photo_kept"] = json!(saved.photo.is_some());
+    if let Some(reason) = kept.reason {
+        out["photo_reason"] = json!(reason);
+    }
     if resolved.matched > 0 {
         out["matched_to_saved_foods"] = json!(resolved.matched);
     }
     if resolved.estimated > 0 {
         out["estimated_items"] = json!(resolved.estimated);
     }
+    Ok(out)
+}
+
+fn whole_number(args: &Args<'_>, key: &str, low: i64, high: i64) -> Result<i64> {
+    let value = args
+        .opt_f64(key)
+        .filter(|v| v.is_finite() && (v - v.round()).abs() < 1e-9)
+        .ok_or_else(|| args.bad(format!("`{key}` is required and must be a whole number")))?;
+    let whole = value.round() as i64;
+    if whole < low || whole > high {
+        return Err(args.bad(format!("`{key}` must be from {low} to {high}")));
+    }
+    Ok(whole)
+}
+
+fn region_arg(args: &Args<'_>, key: &str, required: bool) -> Result<Option<BodyRegion>> {
+    let Some(raw) = args.opt_str(key) else {
+        if required {
+            return Err(args.bad(format!("`{key}` is required")));
+        }
+        return Ok(None);
+    };
+    let normalize = |s: &str| -> String {
+        s.chars().filter(|c| c.is_ascii_alphanumeric()).flat_map(char::to_lowercase).collect()
+    };
+    let wanted = normalize(raw);
+    let found = BodyRegion::ALL
+        .iter()
+        .copied()
+        .find(|r| normalize(r.key()) == wanted || normalize(r.label()) == wanted);
+    match found {
+        Some(region) => Ok(Some(region)),
+        None => {
+            let allowed: Vec<&str> = BodyRegion::ALL.iter().map(|r| r.key()).collect();
+            Err(args.bad(format!(
+                "`{key}` named {raw:?}, which is not a body region. Use one of: {}",
+                allowed.join(", ")
+            )))
+        }
+    }
+}
+
+fn note_arg(args: &Args<'_>) -> Result<String> {
+    let note = args.opt_str("note").map(|n| n.trim().to_string()).unwrap_or_default();
+    if note.chars().count() > NOTE_CAP {
+        return Err(args.bad(format!("`note` is longer than {NOTE_CAP} characters")));
+    }
+    Ok(note)
+}
+
+fn run_log_mood(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let valence = whole_number(args, "valence", -3, 3)? as i8;
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 300)?;
+    let feelings = args.strings("feelings");
+    let about = args.strings("about");
+    if feelings.len() > 50 || about.len() > 50 {
+        return Err(args.bad("at most 50 feelings and 50 things affecting them can be given"));
+    }
+    let note = note_arg(args)?;
+    let entry = HealthEntry {
+        id: HealthEntryId::new(),
+        at,
+        offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+        kind: EntryKind::Mood {
+            valence,
+            feelings,
+            about,
+            momentary: args.bool_or("momentary", false),
+        },
+        note,
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = ctx.vault.save_health_entry(&entry)?;
+    let label = format!("Mood {valence} at {}", frame.at(saved.at));
+    let mut out = done("logged", "mood", &label, saved.id.to_string())?;
+    out["at"] = json!(frame.at(saved.at));
+    out["valence"] = json!(valence);
+    Ok(out)
+}
+
+fn run_log_meditation(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let minutes = args
+        .opt_f64("minutes")
+        .filter(|m| m.is_finite() && *m > 0.0 && *m <= 1_440.0)
+        .ok_or_else(|| args.bad("`minutes` is required and must be from 0 to 1440"))?;
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 300)?;
+    ctx.vault.log_meditation(at, minutes)?;
+    Ok(json!({
+        "ok": true,
+        "action": "logged",
+        "kind": "meditation",
+        "name": format!("{} min meditation", round(minutes, 1)),
+        "minutes": round(minutes, 1),
+        "at": frame.at(at),
+    }))
+}
+
+fn run_log_pain(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let region = region_arg(args, "region", true)?.expect("required");
+    let side =
+        args.opt_enum::<Side>("side", &["left", "right", "both", "centre"])?.unwrap_or_default();
+    let intensity = whole_number(args, "intensity", 0, 10)? as u8;
+    let quality = args.opt_str("quality").map(|q| q.trim().to_string()).unwrap_or_default();
+    if quality.chars().count() > NAME_CAP {
+        return Err(args.bad(format!("`quality` is longer than {NAME_CAP} characters")));
+    }
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 300)?;
+    let entry = HealthEntry {
+        id: HealthEntryId::new(),
+        at,
+        offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+        kind: EntryKind::Pain { region, side, intensity, quality },
+        note: String::new(),
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = ctx.vault.save_health_entry(&entry)?;
+    let label = format!("{} pain at {}", region.label(), frame.at(saved.at));
+    let mut out = done("logged", "pain", &label, saved.id.to_string())?;
+    out["at"] = json!(frame.at(saved.at));
+    out["region"] = json!(region.key());
+    out["side"] = json!(side.key());
+    out["intensity"] = json!(intensity);
+    Ok(out)
+}
+
+fn run_set_injury(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let region = region_arg(args, "region", true)?.expect("required");
+    let side =
+        args.opt_enum::<Side>("side", &["left", "right", "both", "centre"])?.unwrap_or_default();
+    let name = args.str("name")?.trim().to_string();
+    if name.chars().count() > NAME_CAP {
+        return Err(args.bad(format!("`name` is longer than {NAME_CAP} characters")));
+    }
+    let given_since = args.opt_date("since")?;
+    let given_healed = args.opt_date("healed")?;
+    let given_avoid = args.opt_bool("avoid_loading");
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    // The injury this call is about: the newest one in that place that hasn't
+    // healed, or, when they say when it healed and none is open, the newest
+    // healed one (a correction). A new injury where an old one healed gets
+    // its own record rather than overwriting the old one.
+    let in_place: Vec<HealthEntry> = ctx
+        .vault
+        .list_health_entries(Timestamp::MIN, Timestamp::MAX)?
+        .into_iter()
+        .filter(|e| {
+            matches!(
+                e.kind,
+                EntryKind::Injury { region: r, side: s, .. } if r == region && s == side
+            )
+        })
+        .collect();
+    let newest = |open: bool| {
+        in_place
+            .iter()
+            .filter(
+                |e| matches!(e.kind, EntryKind::Injury { healed, .. } if healed.is_none() == open),
+            )
+            .max_by_key(|e| (e.at, e.updated_at))
+    };
+    let existing = newest(true).or_else(|| given_healed.and_then(|_| newest(false)));
+    // What they didn't say keeps what the record already holds.
+    let (held_since, held_healed, held_avoid) = match existing.map(|e| &e.kind) {
+        Some(EntryKind::Injury { since, healed, avoid_loading, .. }) => {
+            (Some(*since), *healed, Some(*avoid_loading))
+        }
+        _ => (None, None, None),
+    };
+    let since = given_since.or(held_since).unwrap_or(ctx.today);
+    let healed = given_healed.or(held_healed);
+    if let Some(healed) = healed
+        && healed < since
+    {
+        return Err(args.bad("`healed` is before `since`"));
+    }
+    let avoid_loading = given_avoid.or(held_avoid).unwrap_or(false);
+    let action = if existing.is_some() { "updated" } else { "logged" };
+    let entry = match existing {
+        Some(old) => HealthEntry {
+            kind: EntryKind::Injury {
+                region,
+                side,
+                name: name.clone(),
+                since,
+                healed,
+                avoid_loading,
+            },
+            updated_at: now,
+            ..old.clone()
+        },
+        None => HealthEntry {
+            id: HealthEntryId::new(),
+            at: now,
+            offset_min: (now.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+            kind: EntryKind::Injury {
+                region,
+                side,
+                name: name.clone(),
+                since,
+                healed,
+                avoid_loading,
+            },
+            note: String::new(),
+            created_at: now,
+            updated_at: now,
+        },
+    };
+    let saved = ctx.vault.save_health_entry(&entry)?;
+    let label = format!("{} ({} {})", name, side.key(), region.label());
+    let mut out = done(action, "injury", &label, saved.id.to_string())?;
+    out["region"] = json!(region.key());
+    out["side"] = json!(side.key());
+    out["since"] = json!(since.to_string());
+    out["healed"] = json!(healed.map(|d| d.to_string()));
+    out["avoid_loading"] = json!(avoid_loading);
     Ok(out)
 }
 
@@ -2951,16 +4480,29 @@ mod tests {
         }
     }
 
-    /// The module docs' promises, held against the catalogue: eighteen reads
-    /// and four writes, nothing deletes, and none of them can be proposed by
-    /// a dream, which has no business drafting somebody's doses.
+    /// The module docs' promises, held against the catalogue: twenty-two
+    /// reads and nine writes, nothing deletes, and none of them can be
+    /// proposed by a dream, which has no business drafting somebody's doses.
     #[test]
-    fn the_health_tools_are_reads_and_four_ordinary_writes_and_none_deletes() {
+    fn the_health_tools_are_reads_and_nine_ordinary_writes_and_none_deletes() {
         let health: Vec<_> = catalog().iter().filter(|t| t.domain == Domain::Health).collect();
         let writes: Vec<&str> =
             health.iter().filter(|t| t.effect == Effect::Write).map(|t| t.name).collect();
-        assert_eq!(writes, ["log_meal", "log_dose", "log_health_reading", "add_lab_result"]);
-        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 18);
+        assert_eq!(
+            writes,
+            [
+                "log_meal",
+                "log_dose",
+                "log_health_reading",
+                "add_lab_result",
+                "log_sets",
+                "log_mood",
+                "log_meditation",
+                "log_pain",
+                "set_injury",
+            ]
+        );
+        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 22);
         for tool in &health {
             assert!(
                 matches!(tool.effect, Effect::Read | Effect::Write),
@@ -2968,9 +4510,18 @@ mod tests {
                 tool.name,
                 tool.effect
             );
-            for never in ["delete", "remove", "stop", "start", "change", "edit", "update", "set_"] {
-                assert!(!tool.name.contains(never), "{} is named for {never}", tool.name);
+            // By whole word, so `log_meditation` is not taken for an edit.
+            let words: Vec<&str> = tool.name.split('_').collect();
+            for never in ["delete", "remove", "stop", "start", "change", "edit", "update"] {
+                assert!(!words.contains(&never), "{} is named for {never}", tool.name);
             }
+            // The one `set_` is an injury the person describes; nothing sets
+            // a dose, a medication or a plan.
+            assert!(
+                words[0] != "set" || tool.name == "set_injury",
+                "{} sets something only a person may",
+                tool.name
+            );
             assert!(!tool.can_propose(), "{} has no proposal form", tool.name);
         }
     }

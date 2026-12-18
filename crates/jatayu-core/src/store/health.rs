@@ -45,12 +45,12 @@
 
 use crate::error::Result;
 use crate::health::{
-    Allergy, Condition, Dose, Food, HealthDocument, HealthSettings, HealthSource, LabResult, Meal,
-    Medication, SeriesDay, SeriesSummary, Workout,
+    Allergy, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings, HealthSource,
+    LabResult, Meal, Medication, SeriesDay, SeriesSummary, Workout,
 };
 use crate::id::{
-    AllergyId, BlobId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
-    MealId, MedicationId, WorkoutId,
+    AllergyId, BlobId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -185,6 +185,14 @@ pub trait HealthStore: Send + Sync {
     fn put_meal(&self, meal: &Meal) -> Result<()>;
     fn delete_meal(&self, id: MealId) -> Result<()>;
 
+    // ---- mind entries ---------------------------------------------------
+
+    /// Entries with `from <= at < to`, in time order.
+    fn health_entries(&self, from: Timestamp, to: Timestamp) -> Result<Vec<HealthEntry>>;
+    fn get_health_entry(&self, id: HealthEntryId) -> Result<HealthEntry>;
+    fn put_health_entry(&self, entry: &HealthEntry) -> Result<()>;
+    fn delete_health_entry(&self, id: HealthEntryId) -> Result<()>;
+
     // ---- blobs ----------------------------------------------------------
 
     /// Every blob a health record holds. See the module docs.
@@ -249,6 +257,10 @@ pub fn food_aad(id: FoodId) -> Vec<u8> {
 
 pub fn meal_aad(id: MealId) -> Vec<u8> {
     format!("jatayu.meal.v1:{id}").into_bytes()
+}
+
+pub fn health_entry_aad(id: HealthEntryId) -> Vec<u8> {
+    format!("jatayu.health_entry.v1:{id}").into_bytes()
 }
 
 #[cfg(test)]

@@ -29,15 +29,16 @@ use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
 use crate::health::{
     Adherence, Allergy, CarePlan, CareTarget, Code, Condition, ConditionReport, ConditionStatus,
-    DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin, DoseStatus, DueDose,
-    ExtractionState, Food, HealthDocument, LabOrigin, LabResult, LabTrend, MAX_RANGE_DAYS, Meal,
-    MealItem, MealResponse, Measure, MedRule, MedSchedule, MedStatus, Medication, Metric,
-    Nutrients, NutritionDay, RawDocument, RawDose, RuleAlert, Stat, TargetStanding, TemplateChoice,
-    TemplateInfo, TemplateKey, VisitFacts, glucose, nutrition, rules, schedule, templates,
+    DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin, DoseStatus, DueDose, EntryKind,
+    ExtractionState, Food, HealthDocument, HealthEntry, LabOrigin, LabResult, LabTrend,
+    MAX_RANGE_DAYS, Meal, MealItem, MealResponse, Measure, MedRule, MedSchedule, MedStatus,
+    Medication, Metric, Nutrients, NutritionDay, RawDocument, RawDose, RuleAlert, Stat,
+    TargetStanding, TemplateChoice, TemplateInfo, TemplateKey, VisitFacts, glucose, nutrition,
+    rules, schedule, templates,
 };
 use crate::id::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, LabResultId, MealId,
-    MedicationId, TrackerId,
+    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId, LabResultId,
+    MealId, MedicationId, TrackerId,
 };
 use crate::record::RecordKind;
 use crate::store::JournalStore;
@@ -45,8 +46,8 @@ use crate::store::health::HealthStore;
 use crate::tracker::{TRACKER_COLORS, Tracker, TrackerKind};
 use crate::trash::Trashed;
 use crate::trash::health::{
-    TrashedAllergy, TrashedCondition, TrashedDose, TrashedFood, TrashedLab, TrashedMeal,
-    TrashedMedication,
+    TrashedAllergy, TrashedCondition, TrashedDose, TrashedFood, TrashedHealthEntry, TrashedLab,
+    TrashedMeal, TrashedMedication,
 };
 use crate::vault::Vault;
 use crate::vault::session::{Domain, pick_domain};
@@ -1321,6 +1322,62 @@ impl Vault {
         self.release_health_files(&photo.into_iter().collect::<Vec<_>>());
     }
 
+    // ---- mind entries ---------------------------------------------------
+
+    /// Every mind entry (mood, check-in, pain, injury) with `from <= at < to`,
+    /// oldest first.
+    pub fn list_health_entries(&self, from: Timestamp, to: Timestamp) -> Result<Vec<HealthEntry>> {
+        self.with_health(|h| h.health_entries(from, to))
+    }
+
+    /// Insert or update a mind entry. A check-in's score and safety flag are
+    /// recomputed from its answers, never trusted as sent.
+    pub fn save_health_entry(&self, entry: &HealthEntry) -> Result<HealthEntry> {
+        self.writable()?;
+        let mut entry = entry.clone();
+        clean_entry(&mut entry)?;
+        let saved = self.write_in(&self.gates.health, |u| {
+            let health = health_of(u.store.as_ref())?;
+            let now = Timestamp::now();
+            let stored = existing(health.get_health_entry(entry.id))?;
+            entry.created_at = stored.as_ref().map_or(now, |s| s.created_at);
+            entry.updated_at = now;
+            health.put_health_entry(&entry)?;
+            Ok(entry.clone())
+        })?;
+        self.wrote(RecordKind::HealthEntry, saved.id);
+        Ok(saved)
+    }
+
+    /// Delete a mind entry, keeping it in Recently deleted first.
+    pub fn delete_health_entry(&self, id: HealthEntryId) -> Result<()> {
+        self.writable()?;
+        if let Some(entry) = self.with_health(|h| existing(h.get_health_entry(id)))? {
+            let title = entry_title(&entry);
+            self.keep_deleted(
+                id.to_string(),
+                title,
+                Some(entry.at.to_string()),
+                Trashed::HealthEntry(TrashedHealthEntry { entry }),
+            )?;
+        }
+        self.write_in(&self.gates.health, |u| {
+            health_of(u.store.as_ref())?.delete_health_entry(id)
+        })?;
+        self.wrote(RecordKind::HealthEntry, id);
+        Ok(())
+    }
+
+    /// Put a deleted mind entry back, as it was, under its own id.
+    pub(in crate::vault) fn restore_health_entry(&self, kept: TrashedHealthEntry) -> Result<()> {
+        self.writable()?;
+        self.write_in(&self.gates.health, |u| {
+            health_of(u.store.as_ref())?.put_health_entry(&kept.entry)
+        })?;
+        self.wrote(RecordKind::HealthEntry, kept.entry.id);
+        Ok(())
+    }
+
     // ---- putting back from Recently deleted -----------------------------
     //
     // Straight to the store, under the old ids and with the old timestamps:
@@ -1442,12 +1499,14 @@ impl Vault {
         let margin = SignedDuration::from_secs(24 * 3600);
         let (from_t, to_t) =
             (start.checked_sub(margin).unwrap_or(start), end.checked_add(margin).unwrap_or(end));
-        let meals = self.with_health(|h| h.meals(from_t, to_t))?;
+        let (meals, doses, medications) = self.with_health(|h| {
+            Ok((h.meals(from_t, to_t)?, h.doses(from_t, to_t, None)?, h.list_medications()?))
+        })?;
         let mut imported = BTreeMap::new();
         for metric in nutrition::DIETARY_METRICS {
             imported.insert(*metric, self.health_daily(*metric, Stat::Sum, from, to, tz)?);
         }
-        Ok(nutrition::days(&meals, &imported, from, to, &zone))
+        Ok(nutrition::days(&meals, &doses, &medications, &imported, from, to, &zone))
     }
 
     /// What glucose did after a meal: the readings from half an hour before
@@ -2032,6 +2091,9 @@ fn clean_medication(medication: &mut Medication) -> Result<()> {
     clean_schedule(&mut medication.schedule)?;
     clean_rules(&mut medication.rules)?;
     medication.tags = clean_tags("a tag", &medication.tags)?;
+    if let Some(contents) = &mut medication.contents {
+        clean_contents(contents)?;
+    }
     medication.stop_reason =
         person_text("a reason for stopping", &medication.stop_reason, MAX_NOTES)?;
     medication.prescriber = person_text("a prescriber", &medication.prescriber, MAX_NAME)?;
@@ -2059,6 +2121,40 @@ fn clean_medication(medication: &mut Medication) -> Result<()> {
     }
     medication.source_names = names;
     dedupe(&mut medication.condition_ids);
+    Ok(())
+}
+
+/// What one dose of a medication or supplement holds: known nutrient names
+/// and amounts that are not negative.
+fn clean_contents(contents: &mut Nutrients) -> Result<()> {
+    contents.kcal = not_negative("an energy amount", contents.kcal)?;
+    contents.protein_g = not_negative("a protein amount", contents.protein_g)?;
+    contents.carbs_g = not_negative("a carbohydrate amount", contents.carbs_g)?;
+    contents.fat_g = not_negative("a fat amount", contents.fat_g)?;
+    let fields = [
+        ("fiber_g", contents.fiber_g),
+        ("sugar_g", contents.sugar_g),
+        ("sat_fat_g", contents.sat_fat_g),
+        ("sodium_mg", contents.sodium_mg),
+    ];
+    for (name, value) in fields {
+        if let Some(value) = value
+            && !(value.is_finite() && value >= 0.0)
+        {
+            return Err(Error::Invalid(format!("{name} must be a number above or equal to zero")));
+        }
+    }
+    for (key, value) in contents.extra.iter_mut() {
+        if crate::health::micros::find(key).is_none() {
+            let known: Vec<&str> = crate::health::micros::MICROS.iter().map(|m| m.key).collect();
+            return Err(Error::Invalid(format!(
+                "unknown nutrient {key:?}; known keys are kcal, protein_g, carbs_g, fat_g, \
+                 fiber_g, sugar_g, sat_fat_g, sodium_mg, {}",
+                known.join(", ")
+            )));
+        }
+        *value = not_negative("a nutrient amount", *value)?;
+    }
     Ok(())
 }
 
@@ -2173,6 +2269,82 @@ fn clean_food(food: &mut Food) -> Result<()> {
     Ok(())
 }
 
+/// Check a mind entry's fields and recompute what is derived (a check-in's
+/// score and safety flag).
+fn clean_entry(entry: &mut HealthEntry) -> Result<()> {
+    entry.note = person_text("a note", &entry.note, MAX_NOTES)?;
+    if entry.offset_min.unsigned_abs() > MAX_OFFSET_MIN {
+        return Err(Error::Invalid("a time zone is at most 18 hours from UTC".into()));
+    }
+    match &mut entry.kind {
+        EntryKind::Mood { valence, feelings, about, .. } => {
+            if !(-3..=3).contains(valence) {
+                return Err(Error::Invalid(
+                    "a mood runs from -3 (very unpleasant) to 3 (very pleasant)".into(),
+                ));
+            }
+            *feelings = clean_words("a feeling", feelings)?;
+            *about = clean_words("what is affecting you", about)?;
+        }
+        EntryKind::Checkin { instrument, answers, score, needs_support } => {
+            let want = instrument.answer_count();
+            if answers.len() != want {
+                return Err(Error::Invalid(format!(
+                    "a {} check-in needs {want} answers",
+                    instrument.label()
+                )));
+            }
+            if answers.iter().any(|a| *a > 3) {
+                return Err(Error::Invalid("each check-in answer is 0 to 3".into()));
+            }
+            *score = instrument.score(answers);
+            *needs_support = instrument.needs_support(answers);
+        }
+        EntryKind::Pain { intensity, quality, .. } => {
+            if *intensity > 10 {
+                return Err(Error::Invalid("pain intensity runs from 0 to 10".into()));
+            }
+            *quality = person_text("a pain's quality", quality, MAX_NAME)?;
+        }
+        EntryKind::Injury { name, since, healed, .. } => {
+            *name = name_text("an injury's name", name)?;
+            if let Some(healed) = healed
+                && healed < since
+            {
+                return Err(Error::Invalid("an injury cannot heal before it began".into()));
+            }
+        }
+    }
+    entry.recompute();
+    Ok(())
+}
+
+fn clean_words(what: &str, words: &[String]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for word in words {
+        let word = person_text(what, word, MAX_SHORT)?.to_lowercase();
+        if !word.is_empty() && !out.contains(&word) {
+            out.push(word);
+        }
+    }
+    if out.len() > MAX_TAGS * 2 {
+        return Err(Error::Invalid(format!("at most {} can be chosen", MAX_TAGS * 2)));
+    }
+    Ok(out)
+}
+
+fn entry_title(entry: &HealthEntry) -> String {
+    if !entry.note.trim().is_empty() {
+        return entry.note.lines().next().unwrap_or(&entry.note).trim().to_string();
+    }
+    match &entry.kind {
+        EntryKind::Mood { .. } => "Mood".into(),
+        EntryKind::Checkin { instrument, .. } => instrument.label().into(),
+        EntryKind::Pain { region, .. } => format!("Pain · {}", region.label()),
+        EntryKind::Injury { name, .. } => name.clone(),
+    }
+}
+
 fn clean_item(item: &mut MealItem) -> Result<()> {
     item.name = name_text("a food's name", &item.name)?;
     item.amount = not_negative("an amount", item.amount)?;
@@ -2225,6 +2397,7 @@ mod tests {
             schedule: MedSchedule::default(),
             rules: Vec::new(),
             tags: Vec::new(),
+            contents: None,
             status: MedStatus::Active,
             started: None,
             stopped: None,

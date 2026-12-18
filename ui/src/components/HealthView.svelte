@@ -1,6 +1,6 @@
 <script lang="ts">
   // Health's main pane: a heading, the stretch of time it is looking at, and
-  // whichever of the eight panes the sidebar has chosen.
+  // whichever of the nine panes the sidebar has chosen.
   //
   // The heading is drawn here once for every pane, so moving between them
   // never moves the title. What sits beside it follows the pane: Today steps
@@ -34,11 +34,13 @@
   import HealthActivity from './HealthActivity.svelte'
   import HealthConditions from './HealthConditions.svelte'
   import HealthMedications from './HealthMedications.svelte'
+  import HealthMind from './HealthMind.svelte'
   import HealthNutrition from './HealthNutrition.svelte'
   import HealthReadingDialog from './HealthReadingDialog.svelte'
   import HealthRecords from './HealthRecords.svelte'
   import HealthSleep from './HealthSleep.svelte'
   import HealthToday from './HealthToday.svelte'
+  import HealthTraining from './HealthTraining.svelte'
   import HealthVitals from './HealthVitals.svelte'
   import Icon from './Icon.svelte'
 
@@ -49,9 +51,11 @@
   const view = $derived(health.view)
 
   const TITLES: Record<Pane, string> = {
-    today: 'Today',
+    today: 'Dashboard',
     activity: 'Activity',
+    training: 'Training',
     sleep: 'Sleep',
+    mind: 'Mind',
     vitals: 'Vitals',
     nutrition: 'Nutrition',
     medications: 'Medications',
@@ -198,8 +202,12 @@
     <HealthToday />
   {:else if view === 'activity'}
     <HealthActivity />
+  {:else if view === 'training'}
+    <HealthTraining />
   {:else if view === 'sleep'}
     <HealthSleep />
+  {:else if view === 'mind'}
+    <HealthMind />
   {:else if view === 'vitals'}
     <HealthVitals />
   {:else if view === 'nutrition'}

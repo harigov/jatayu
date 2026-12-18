@@ -564,6 +564,7 @@ mod tests {
                     nutrients: Nutrients { carbs_g, ..Nutrients::default() },
                     estimated: false,
                     doubt: String::new(),
+                    reference: None,
                 })
                 .collect(),
             photo: None,

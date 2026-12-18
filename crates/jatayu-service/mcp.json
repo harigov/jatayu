@@ -2191,6 +2191,25 @@
     {
       "domain": "health",
       "effect": "read",
+      "name": "health_insights",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "Last day of the 90-day window. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Health insights"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
       "name": "health_readings",
       "parameters": {
         "additionalProperties": false,
@@ -3673,6 +3692,10 @@
                   "description": "Carbohydrate, in grams.",
                   "type": "number"
                 },
+                "doubt": {
+                  "description": "What else it might be, or the range its portion could be in; only when unsure.",
+                  "type": "string"
+                },
                 "estimated": {
                   "description": "True when the nutrients are your own estimate rather than a label's or a weighed food's.",
                   "type": "boolean"
@@ -3692,6 +3715,10 @@
                 "kcal": {
                   "description": "Energy in kilocalories, whatever unit they read. Give it with protein_g, carbs_g and fat_g.",
                   "type": "number"
+                },
+                "lookup": {
+                  "description": "The food as USDA's FNDDS table would name it: the food first, then its form and how it was cooked -- 'Rice, white, cooked, no added fat', 'Chicken curry', 'Coffee, Cappuccino', 'Egg, whole, fried'.",
+                  "type": "string"
                 },
                 "name": {
                   "description": "What it is, as they would say it: 'oatmeal', 'two eggs'.",
@@ -3729,6 +3756,10 @@
             "description": "Anything worth noting alongside it.",
             "type": "string"
           },
+          "picture": {
+            "description": "true to keep the picture they just sent with this meal",
+            "type": "boolean"
+          },
           "slot": {
             "description": "Which meal. Defaults from the time of day.",
             "enum": [
@@ -3748,6 +3779,122 @@
       "scope": "health",
       "sensitivity": "ordinary",
       "title": "Log meal"
+    },
+    {
+      "domain": "health",
+      "effect": "write",
+      "name": "log_meditation",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it began, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now.",
+            "type": "string"
+          },
+          "minutes": {
+            "description": "How long the session lasted, in minutes.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "minutes"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Log meditation"
+    },
+    {
+      "domain": "health",
+      "effect": "write",
+      "name": "log_mood",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "description": "What is affecting them, such as work, family, health, friends.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "at": {
+            "description": "When, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now.",
+            "type": "string"
+          },
+          "feelings": {
+            "description": "Words for the feeling, such as calm, happy, anxious, drained.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "momentary": {
+            "description": "True when this is a passing moment rather than the whole day.",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "Anything worth noting alongside it.",
+            "type": "string"
+          },
+          "valence": {
+            "description": "How they feel, from -3 (very unpleasant) to 3 (very pleasant).",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "valence"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Log mood"
+    },
+    {
+      "domain": "health",
+      "effect": "write",
+      "name": "log_pain",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now.",
+            "type": "string"
+          },
+          "intensity": {
+            "description": "How bad it is, from 0 to 10.",
+            "type": "integer"
+          },
+          "quality": {
+            "description": "What it feels like: sharp, dull, throbbing, tight.",
+            "type": "string"
+          },
+          "region": {
+            "description": "Where it hurts, such as knee, lower back, head, shoulder.",
+            "type": "string"
+          },
+          "side": {
+            "description": "Which side, when it matters. Defaults to both.",
+            "enum": [
+              "left",
+              "right",
+              "both",
+              "centre"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "region",
+          "intensity"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Log pain"
     },
     {
       "domain": "trackers",
@@ -3782,6 +3929,94 @@
       "scope": "trackers",
       "sensitivity": "ordinary",
       "title": "Log reading"
+    },
+    {
+      "domain": "health",
+      "effect": "write",
+      "name": "log_sets",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When they did it, as a date and time in their time zone like 2026-09-08 18:30. Defaults to now.",
+            "type": "string"
+          },
+          "exercises": {
+            "description": "The exercises and their sets, one entry per exercise, at most 30.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "exercise": {
+                  "description": "The exercise, by name or library id.",
+                  "type": "string"
+                },
+                "sets": {
+                  "description": "The sets done, in order, at most 200.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "metres": {
+                        "description": "Distance in metres.",
+                        "type": "number"
+                      },
+                      "reps": {
+                        "description": "Repetitions.",
+                        "type": "number"
+                      },
+                      "rpe": {
+                        "description": "Rate of perceived exertion, from 1 to 10.",
+                        "type": "number"
+                      },
+                      "seconds": {
+                        "description": "Seconds held or done.",
+                        "type": "number"
+                      },
+                      "unit": {
+                        "description": "The weight's unit: kg or lb.",
+                        "enum": [
+                          "kg",
+                          "lb"
+                        ],
+                        "type": "string"
+                      },
+                      "warmup": {
+                        "description": "True for a warm-up set.",
+                        "type": "boolean"
+                      },
+                      "weight": {
+                        "description": "Weight lifted, in `unit` (or in their own weight unit).",
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "exercise",
+                "sets"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "muscles": {
+            "description": "For an exercise the library lacks: its primary muscles, as names from the exercise library (chest, biceps, quadriceps, and so on).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "exercises"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Log sets"
     },
     {
       "domain": "files",
@@ -4183,6 +4418,25 @@
       "scope": "agent",
       "sensitivity": "ordinary",
       "title": "Merge memories"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
+      "name": "mind",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How many days back to count. Defaults to 30.",
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Mind"
     },
     {
       "domain": "mail",
@@ -4778,6 +5032,25 @@
       "scope": "mail",
       "sensitivity": "ordinary",
       "title": "Read thread"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
+      "name": "readiness",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day to judge. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Readiness"
     },
     {
       "domain": "news",
@@ -5574,6 +5847,54 @@
       "title": "Set growth focus"
     },
     {
+      "domain": "health",
+      "effect": "write",
+      "name": "set_injury",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "avoid_loading": {
+            "description": "True when training that region should be avoided while it heals.",
+            "type": "boolean"
+          },
+          "healed": {
+            "description": "The day it healed, when they say it has. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "name": {
+            "description": "What the injury is, as they call it: 'twisted ankle'.",
+            "type": "string"
+          },
+          "region": {
+            "description": "The body region injured, such as ankle, knee, lower back.",
+            "type": "string"
+          },
+          "side": {
+            "description": "Which side. Defaults to both.",
+            "enum": [
+              "left",
+              "right",
+              "both",
+              "centre"
+            ],
+            "type": "string"
+          },
+          "since": {
+            "description": "The day it began. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "region",
+          "name"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Set injury"
+    },
+    {
       "domain": "agent",
       "effect": "write",
       "name": "set_next_wake",
@@ -6218,6 +6539,29 @@
       "scope": "trackers",
       "sensitivity": "ordinary",
       "title": "Tracker summary"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
+      "name": "training",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How many days back to count. Defaults to 7.",
+            "type": "integer"
+          },
+          "exercise": {
+            "description": "One exercise to show the last session of: its name or id.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Training"
     },
     {
       "domain": "files",

@@ -162,8 +162,7 @@ impl Facts<'_> {
                 continue;
             }
             let Some(other_medication) = self.by_id.get(&other.medication_id) else { continue };
-            let carries = |tag: &String| wanted.contains(&tag.trim().to_lowercase());
-            if !other_medication.tags.iter().any(carries) {
+            if !wanted.iter().any(|tag| carries_tag(other_medication, tag)) {
                 continue;
             }
             let pair = if dose.id <= other.id { (dose.id, other.id) } else { (other.id, dose.id) };
@@ -187,6 +186,26 @@ impl Facts<'_> {
         }
         alerts
     }
+}
+
+/// Whether `medication` carries `tag`: one of its own tags, or a supplement
+/// whose contents hold more than nothing of the element (`calcium`, `iron`).
+/// The derived tag is only ever read, never written into the record.
+fn carries_tag(medication: &Medication, tag: &str) -> bool {
+    let wanted = tag.trim().to_lowercase();
+    if medication.tags.iter().any(|held| held.trim().to_lowercase() == wanted) {
+        return true;
+    }
+    let key = match wanted.as_str() {
+        "calcium" => "calcium_mg",
+        "iron" => "iron_mg",
+        _ => return false,
+    };
+    medication
+        .contents
+        .as_ref()
+        .and_then(|contents| contents.extra.get(key))
+        .is_some_and(|amount| amount.is_finite() && *amount > 0.0)
 }
 
 fn hours_to_minutes(hours: f64) -> i64 {
@@ -395,6 +414,33 @@ mod tests {
             dose(&untagged, t(8, 45), DoseStatus::Taken),
         ];
         assert!(check(&[levo, vitamin_d, untagged], &doses, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_supplement_s_iron_counts_as_the_iron_tag_without_writing_it() {
+        let levo = levothyroxine();
+        let mut multivitamin = med("Multivitamin", &[], Vec::new());
+        let mut contents = crate::health::Nutrients::default();
+        contents.extra.insert("iron_mg".into(), 18.0);
+        multivitamin.contents = Some(contents);
+        let doses = [
+            dose(&levo, t(8, 0), DoseStatus::Taken),
+            dose(&multivitamin, t(9, 0), DoseStatus::Taken),
+        ];
+        let alerts = check(&[levo.clone(), multivitamin.clone()], &doses, &[]);
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].other_medication_id, Some(multivitamin.id));
+        assert!(multivitamin.tags.is_empty(), "the tag is read, never written");
+
+        // Nothing in the contents means no tag.
+        let mut empty = med("Empty", &[], Vec::new());
+        let mut contents = crate::health::Nutrients::default();
+        contents.extra.insert("iron_mg".into(), 0.0);
+        contents.extra.insert("calcium_mg".into(), 0.0);
+        empty.contents = Some(contents);
+        let doses =
+            [dose(&levo, t(8, 0), DoseStatus::Taken), dose(&empty, t(9, 0), DoseStatus::Taken)];
+        assert!(check(&[levo, empty], &doses, &[]).is_empty());
     }
 
     #[test]

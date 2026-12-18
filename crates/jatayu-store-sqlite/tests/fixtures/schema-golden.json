@@ -2011,6 +2011,78 @@
           }
         }
       },
+      "health_entries": {
+        "checks": [],
+        "columns": [
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "id",
+            "notnull": 1,
+            "pk": 1,
+            "type": "TEXT"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "at_us",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "created_us",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "updated_us",
+            "notnull": 1,
+            "pk": 0,
+            "type": "INTEGER"
+          },
+          {
+            "default": null,
+            "hidden": 0,
+            "name": "data",
+            "notnull": 1,
+            "pk": 0,
+            "type": "BLOB"
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": {
+          "<pk:id>": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "id",
+                "desc": 0
+              }
+            ],
+            "origin": "pk",
+            "partial": 0,
+            "unique": 1
+          },
+          "health_entries_by_at": {
+            "columns": [
+              {
+                "coll": "BINARY",
+                "column": "at_us",
+                "desc": 0
+              }
+            ],
+            "origin": "c",
+            "partial": 0,
+            "unique": 0
+          }
+        }
+      },
       "health_foods": {
         "checks": [],
         "columns": [
@@ -7277,5 +7349,5 @@
     "triggers": {},
     "views": {}
   },
-  "user_version": 3
+  "user_version": 4
 }

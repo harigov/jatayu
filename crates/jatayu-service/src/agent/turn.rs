@@ -497,6 +497,11 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             "log_dose" => Kind::Dose,
             "log_health_reading" => Kind::HealthSample,
             "add_lab_result" => Kind::LabResult,
+            "log_meditation" => Kind::HealthSample,
+            "log_mood" | "log_pain" | "set_injury" => Kind::HealthEntry,
+            // A session of sets. An own exercise it saved along the way is in
+            // Health's settings, which a workout's reload reads again too.
+            "log_sets" => Kind::Workout,
             _ => match tool.domain {
                 tools::Domain::Journals => Kind::Entry,
                 tools::Domain::Notes => Kind::Note,

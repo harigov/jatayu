@@ -15,16 +15,26 @@
   // nothing else about the workout changes.
 
   import { health } from '../lib/health.svelte'
-  import { activityName, durationText } from '../lib/health'
+  import {
+    activityName,
+    blankSet,
+    copySet,
+    durationText,
+    formatNumber,
+    muscleName,
+  } from '../lib/health'
   import { dateFormat, formatInstantTime } from '../lib/format'
   import { minutesBetween } from '../lib/time'
   import { phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import { askByVoice } from '../lib/action-pane.svelte'
   import type { ActionPaneSpec } from '../lib/action-pane'
+  import type { ExerciseLog, Muscle, Workout, WorkSet } from '../lib/types'
   import ActionPane from './ActionPane.svelte'
   import HealthLine from './HealthLine.svelte'
+  import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import ShareBar from './ShareBar.svelte'
   import StatTile from './StatTile.svelte'
 
   // The name is in large type on the page, so a phone's bar holds only the way back.
@@ -59,26 +69,172 @@
   let name = $state('')
   let note = $state('')
   let saving = $state(false)
+  let exercises = $state<ExerciseLog[]>([])
+  let muscles = $state<Muscle[]>([])
   let seen: string | null = null
+  /** The last workout the vault answered for this open detail, so an edit
+   *  made while one is saving continues from that rather than a stale copy. */
+  let latest: Workout | null = null
+  let savingSets = $state(false)
+  let setsAgain = false
+
+  function cloneLogs(logs: ExerciseLog[] | undefined): ExerciseLog[] {
+    return (logs ?? []).map((log) => ({
+      ...log,
+      sets: log.sets.map((set) => ({ ...set })),
+    }))
+  }
+
   $effect(() => {
     const id = w?.id ?? null
     if (id !== seen) {
       seen = id
       name = w?.name ?? ''
       note = w?.note ?? ''
+      exercises = cloneLogs(w?.exercises)
+      latest = null
     }
   })
 
-  const dirty = $derived(!!w && (name.trim() !== w.name || note !== w.note))
+  $effect(() => {
+    for (const log of w?.exercises ?? []) {
+      if (!health.exerciseFor(log.exercise)) void health.loadExercise(log.exercise, log.name)
+    }
+  })
+
+  $effect(() => {
+    const current = w
+    if (!current) {
+      muscles = []
+      return
+    }
+    let gone = false
+    void health.musclesForWorkout(current).then((found) => {
+      if (!gone) muscles = found
+    })
+    return () => {
+      gone = true
+    }
+  })
+
+  const dirty = $derived(
+    !!w &&
+      (name.trim() !== w.name ||
+        note !== w.note ||
+        JSON.stringify($state.snapshot(exercises)) !== JSON.stringify(w.exercises ?? [])),
+  )
 
   async function save() {
-    if (!w || !dirty || saving) return
+    const source = latest ?? w
+    if (!source || (name.trim() === source.name && note === source.note) || saving) return
     saving = true
     try {
-      await health.saveWorkout({ ...w, name: name.trim(), note })
+      const saved = await health.saveWorkout({
+        ...$state.snapshot(source),
+        name: name.trim(),
+        note,
+        exercises: $state.snapshot(exercises),
+      })
+      if (saved) latest = saved
     } finally {
       saving = false
     }
+  }
+
+  /** Save the exercises after a change, one save at a time. */
+  async function saveSets(change?: () => void) {
+    if (!w) return
+    if (change) change()
+    if (savingSets) {
+      setsAgain = true
+      return
+    }
+    savingSets = true
+    try {
+      do {
+        setsAgain = false
+        const source = latest ?? w
+        if (!source) break
+        const saved = await health.saveWorkout({
+          ...$state.snapshot(source),
+          exercises: $state.snapshot(exercises),
+        })
+        if (!saved) break
+        latest = saved
+        if (!setsAgain) exercises = cloneLogs(saved.exercises)
+      } while (setsAgain)
+    } finally {
+      savingSets = false
+    }
+  }
+
+  function updateSet(
+    logIndex: number,
+    setIndex: number,
+    change: (set: WorkSet) => Partial<WorkSet>,
+  ) {
+    void saveSets(() => {
+      const log = exercises[logIndex]
+      const set = log?.sets[setIndex]
+      if (!log || !set) return
+      log.sets[setIndex] = { ...set, ...change(set) }
+    })
+  }
+
+  function typedSet(
+    field: 'weightKg' | 'reps' | 'seconds' | 'metres' | 'rpe',
+    raw: string,
+  ): Partial<WorkSet> | null {
+    const text = raw.trim().replace(',', '.')
+    if (text === '') return { [field]: null }
+    const n = Number(text)
+    if (!Number.isFinite(n) || n < 0) return null
+    if (field === 'weightKg') return { weightKg: health.weightKg(n) }
+    if (field === 'reps') return { reps: Math.round(n) }
+    if (field === 'rpe') return { rpe: Math.min(10, Math.max(1, n)) }
+    if (field === 'seconds') return { seconds: n }
+    return { metres: n }
+  }
+
+  function setNumber(
+    logIndex: number,
+    setIndex: number,
+    field: 'weightKg' | 'reps' | 'seconds' | 'metres' | 'rpe',
+    raw: string,
+  ) {
+    const patch = typedSet(field, raw)
+    if (!patch) return
+    updateSet(logIndex, setIndex, () => patch)
+  }
+
+  function toggleWarmup(logIndex: number, setIndex: number) {
+    updateSet(logIndex, setIndex, (set) => ({
+      kind: set.kind === 'warmup' ? 'working' : 'warmup',
+    }))
+  }
+
+  function addSet(logIndex: number) {
+    void saveSets(() => {
+      const log = exercises[logIndex]
+      if (!log) return
+      const last = log.sets[log.sets.length - 1]
+      log.sets.push(last ? copySet(last) : blankSet())
+    })
+  }
+
+  function removeSet(logIndex: number, setIndex: number) {
+    void saveSets(() => {
+      const log = exercises[logIndex]
+      if (!log || !log.sets[setIndex]) return
+      log.sets.splice(setIndex, 1)
+      if (log.sets.length === 0) exercises.splice(logIndex, 1)
+    })
+  }
+
+  function removeExercise(logIndex: number) {
+    void saveSets(() => {
+      if (exercises[logIndex]) exercises.splice(logIndex, 1)
+    })
   }
 
   // ── what it was ────────────────────────────────────────────────────────
@@ -190,6 +346,28 @@
     })),
   )
 
+  // ── heart-rate zones ──────────────────────────────────────────────────
+
+  const ZONE_BOUNDS = ['50–60%', '60–70%', '70–80%', '80–90%', '90%+']
+  const ZONE_COLORS = [
+    'var(--info)',
+    'var(--aqi-1)',
+    'var(--star)',
+    'var(--warning)',
+    'var(--danger)',
+  ]
+  const zones = $derived(health.workoutZones)
+  const zoneSlices = $derived.by(() => {
+    if (!zones) return []
+    return zones.minutes.map((min, i) => ({
+      id: `z${i + 1}`,
+      name: `Z${i + 1} · ${ZONE_BOUNDS[i] ?? ''}`,
+      value: min,
+      label: `${formatNumber(min, min >= 10 ? 0 : 1)} min`,
+      color: ZONE_COLORS[i] ?? 'var(--info)',
+    }))
+  })
+
   // ── the route ──────────────────────────────────────────────────────────
 
   const MAX_POINTS = 1500
@@ -276,6 +454,189 @@
             from={w.start}
             to={w.end}
           />
+        </section>
+      {/if}
+
+      {#if zones}
+        <section class="card page-card" aria-labelledby="hw-zones">
+          <h2 class="eyebrow" id="hw-zones">Heart-rate zones</h2>
+          <p class="meta">Against a maximum of {Math.round(zones.maxHr)} bpm</p>
+          <ShareBar slices={zoneSlices} empty="No heart rate recorded for this workout." />
+        </section>
+      {/if}
+
+      {#if exercises.length > 0}
+        <section class="card page-card" aria-labelledby="hw-exercises">
+          <div class="card-head">
+            <h2 class="eyebrow" id="hw-exercises">Exercises</h2>
+            {#if savingSets}<span class="saving-sets">Saving…</span>{/if}
+          </div>
+          {#if muscles.length > 0}
+            <div class="muscles-worked">
+              <span class="field-label">Muscles worked</span>
+              <ul class="muscle-list">
+                {#each muscles as muscle (muscle)}
+                  <li>{muscleName(muscle)}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+          {#each exercises as log, logIndex (log.exercise)}
+            {@const info = health.exerciseFor(log.exercise)}
+            {@const measure = info?.measure ?? 'weightReps'}
+            <div class="ex-block">
+              <div class="ex-head">
+                <div>
+                  <h3 class="ex-name">{log.name}</h3>
+                  {#if info && info.primary.length > 0}
+                    <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
+                  {/if}
+                </div>
+                <button
+                  class="icon-btn danger"
+                  aria-label="Remove {log.name}"
+                  title="Remove exercise"
+                  onclick={() => removeExercise(logIndex)}
+                >
+                  <Icon name="trash" size={14} />
+                </button>
+              </div>
+              <div class="sets measure-{measure}">
+                <div class="set-head">
+                  <span>Set</span>
+                  {#if measure === 'weightReps'}
+                    <span>Weight ({health.displayUnit('weight') || 'kg'})</span>
+                    <span>Reps</span>
+                  {:else if measure === 'reps'}
+                    <span>Reps</span>
+                  {:else if measure === 'time'}
+                    <span>Time (s)</span>
+                  {:else}
+                    <span>Distance (m)</span>
+                    <span>Time (s)</span>
+                  {/if}
+                  <span></span>
+                </div>
+                {#each log.sets as set, setIndex (setIndex)}
+                  <div class="set-row">
+                    <span class="set-num">{setIndex + 1}</span>
+                    {#if measure === 'weightReps'}
+                      <input
+                        class="field cell"
+                        type="number"
+                        inputmode="decimal"
+                        min="0"
+                        step="any"
+                        aria-label="Weight for {log.name}, set {setIndex + 1}"
+                        value={set.weightKg != null
+                          ? String(health.toDisplay('weight', set.weightKg))
+                          : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'weightKg', e.currentTarget.value)}
+                      />
+                      <input
+                        class="field cell"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        step="1"
+                        aria-label="Reps for {log.name}, set {setIndex + 1}"
+                        value={set.reps != null ? String(set.reps) : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'reps', e.currentTarget.value)}
+                      />
+                    {:else if measure === 'reps'}
+                      <input
+                        class="field cell"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        step="1"
+                        aria-label="Reps for {log.name}, set {setIndex + 1}"
+                        value={set.reps != null ? String(set.reps) : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'reps', e.currentTarget.value)}
+                      />
+                    {:else if measure === 'time'}
+                      <input
+                        class="field cell"
+                        type="number"
+                        inputmode="decimal"
+                        min="0"
+                        step="any"
+                        aria-label="Seconds for {log.name}, set {setIndex + 1}"
+                        value={set.seconds != null ? String(set.seconds) : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'seconds', e.currentTarget.value)}
+                      />
+                    {:else}
+                      <input
+                        class="field cell"
+                        type="number"
+                        inputmode="decimal"
+                        min="0"
+                        step="any"
+                        aria-label="Metres for {log.name}, set {setIndex + 1}"
+                        value={set.metres != null ? String(set.metres) : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'metres', e.currentTarget.value)}
+                      />
+                      <input
+                        class="field cell"
+                        type="number"
+                        inputmode="decimal"
+                        min="0"
+                        step="any"
+                        aria-label="Seconds for {log.name}, set {setIndex + 1}"
+                        value={set.seconds != null ? String(set.seconds) : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'seconds', e.currentTarget.value)}
+                      />
+                    {/if}
+                    <span class="set-actions">
+                      {#if set.doneAt}
+                        <span class="done-mark" title="Done at {formatInstantTime(set.doneAt)}">
+                          <Icon name="check" size={14} />
+                        </span>
+                      {/if}
+                      <button
+                        class="set-btn warm"
+                        class:on={set.kind === 'warmup'}
+                        aria-label="Warm-up for {log.name}, set {setIndex + 1}"
+                        aria-pressed={set.kind === 'warmup'}
+                        title="Warm-up"
+                        onclick={() => toggleWarmup(logIndex, setIndex)}>W</button
+                      >
+                      <input
+                        class="field cell rpe-cell"
+                        type="number"
+                        inputmode="decimal"
+                        min="1"
+                        max="10"
+                        step="0.5"
+                        placeholder="RPE"
+                        aria-label="RPE for {log.name}, set {setIndex + 1}"
+                        value={set.rpe != null ? String(set.rpe) : ''}
+                        onchange={(e) =>
+                          setNumber(logIndex, setIndex, 'rpe', e.currentTarget.value)}
+                      />
+                      <button
+                        class="set-btn danger"
+                        aria-label="Delete {log.name}, set {setIndex + 1}"
+                        title="Delete set"
+                        onclick={() => removeSet(logIndex, setIndex)}
+                      >
+                        <Icon name="trash" size={13} />
+                      </button>
+                    </span>
+                  </div>
+                {/each}
+              </div>
+              <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(logIndex)}>
+                <Icon name="plus" size={13} /> Set
+              </button>
+            </div>
+          {/each}
         </section>
       {/if}
 
@@ -435,8 +796,174 @@
     gap: var(--sp-2);
   }
 
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+  }
+  .saving-sets {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .muscles-worked {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .muscles-worked .field-label {
+    margin: 0;
+  }
+  .muscle-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .muscle-list li {
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-sunken);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .ex-block {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding-top: var(--sp-3);
+    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+  }
+  .ex-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+  .ex-name {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: 620;
+    color: var(--fg);
+  }
+  .ex-muscles {
+    margin: 2px 0 0;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .icon-btn {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-sm);
+    color: var(--fg-subtle);
+  }
+  .icon-btn.danger:hover {
+    background: color-mix(in oklab, var(--danger) 12%, transparent);
+    color: var(--danger);
+  }
+  .sets {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .set-head,
+  .set-row {
+    display: grid;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .measure-weightReps .set-head,
+  .measure-weightReps .set-row,
+  .measure-distanceTime .set-head,
+  .measure-distanceTime .set-row {
+    grid-template-columns: 1.8em minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+  .measure-reps .set-head,
+  .measure-reps .set-row,
+  .measure-time .set-head,
+  .measure-time .set-row {
+    grid-template-columns: 1.8em minmax(0, 1fr) auto;
+  }
+  .set-head {
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .set-num {
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .field.cell {
+    height: 34px;
+    padding: 0 var(--sp-2);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .field.cell.rpe-cell {
+    width: 58px;
+  }
+  .set-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .done-mark {
+    display: grid;
+    place-items: center;
+    color: var(--success);
+  }
+  .set-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-raised);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 650;
+  }
+  .set-btn:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .set-btn.warm.on {
+    color: var(--warning);
+    border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
+    background: color-mix(in oklab, var(--warning) 12%, var(--bg-raised));
+  }
+  .set-btn.danger:hover {
+    color: var(--danger);
+    background: color-mix(in oklab, var(--danger) 12%, transparent);
+  }
+  .add-set {
+    align-self: flex-start;
+  }
+
   :global([data-phone]) .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-3) var(--sp-4);
+  }
+  :global([data-phone]) .set-head {
+    display: none;
+  }
+  :global([data-phone]) .field.cell {
+    height: 40px;
+  }
+  :global([data-phone]) .field.cell.rpe-cell {
+    width: 54px;
+  }
+  :global([data-phone]) .set-btn {
+    width: 34px;
+    height: 34px;
   }
 </style>

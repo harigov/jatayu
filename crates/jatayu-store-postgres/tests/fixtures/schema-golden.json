@@ -1410,6 +1410,55 @@
           "CREATE UNIQUE INDEX health_doses_pkey ON <schema>.health_doses USING btree (id)"
         ]
       },
+      "health_entries": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "at_us",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "created_us",
+            "nullable": "NO",
+            "ordinal_position": 3
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "updated_us",
+            "nullable": "NO",
+            "ordinal_position": 4
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 5
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE INDEX health_entries_by_at ON <schema>.health_entries USING btree (at_us)",
+          "CREATE UNIQUE INDEX health_entries_pkey ON <schema>.health_entries USING btree (id)"
+        ]
+      },
       "health_foods": {
         "columns": [
           {

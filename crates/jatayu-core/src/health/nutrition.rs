@@ -6,7 +6,9 @@
 //! was eaten.
 
 use super::metric::Metric;
-use super::{Food, Meal, MealItem, Nutrients, NutritionDay};
+use super::micros::{self, MicroGroup};
+use super::reference::{self, ReferenceFood};
+use super::{Dose, DoseStatus, Food, FoodRef, Meal, MealItem, Medication, Nutrients, NutritionDay};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use std::collections::BTreeMap;
@@ -52,7 +54,73 @@ pub fn item(food: &Food, amount: f64, unit: &str) -> Option<MealItem> {
         nutrients: scale(&food.per_100g, grams),
         estimated: false,
         doubt: String::new(),
+        reference: None,
     })
+}
+
+/// Whether `n` holds any vitamin or mineral.
+pub fn has_micros(n: &Nutrients) -> bool {
+    n.extra.keys().any(|k| micros::find(k).is_some_and(|m| m.group != MicroGroup::Other))
+}
+
+/// `item` given `food`'s vitamins and minerals for its grams, and whichever
+/// of fibre, sugar, saturated fat and sodium it had not been given.
+///
+/// Energy and the three macronutrients stay the item's own: an estimate of a
+/// dish as served counts the oil it was cooked in and the portion on the
+/// plate, which a table's row cannot know. An item without grams is left
+/// alone -- there is nothing to scale the row by.
+pub fn apply_reference(item: &mut MealItem, food: &ReferenceFood) {
+    let Some(grams) = item.grams.filter(|g| g.is_finite() && *g > 0.0) else { return };
+    let scaled = scale(&food.per_100g, grams);
+    let n = &mut item.nutrients;
+    n.fiber_g = n.fiber_g.or(scaled.fiber_g.map(tidy));
+    n.sugar_g = n.sugar_g.or(scaled.sugar_g.map(tidy));
+    n.sat_fat_g = n.sat_fat_g.or(scaled.sat_fat_g.map(tidy));
+    n.sodium_mg = n.sodium_mg.or(scaled.sodium_mg.map(tidy));
+    for (key, value) in scaled.extra {
+        n.extra.insert(key, tidy(value));
+    }
+    item.reference = Some(FoodRef { fdc_id: food.fdc_id, name: food.name.clone() });
+}
+
+/// Take `item`'s reference row away, and the table's values with it. What
+/// it was given itself (fibre, sodium ... ) cannot be told from what the row
+/// filled in, and stays.
+pub fn clear_reference(item: &mut MealItem) {
+    for key in &reference::COLUMNS[8..] {
+        item.nutrients.extra.remove(*key);
+    }
+    item.reference = None;
+}
+
+/// Give `item` a reference row, if it has none, is not from a saved food (a
+/// saved food has its own values) and has grams: the row `lookup` names --
+/// the food in the table's own words, "Rice, white, cooked" -- or failing
+/// that, the row its name names. Nothing when no row matches well enough
+/// ([`reference::best`]). Whether the item has a row now.
+pub fn enrich(item: &mut MealItem, lookup: Option<&str>) -> bool {
+    if item.reference.is_some() {
+        return true;
+    }
+    if item.food_id.is_some() || item.grams.is_none_or(|g| g <= 0.0) {
+        return false;
+    }
+    let lookup = lookup.map(str::trim).filter(|l| !l.is_empty());
+    let found = lookup.and_then(reference::best).or_else(|| reference::best(&item.name));
+    match found {
+        Some(m) => {
+            apply_reference(item, &m.food);
+            true
+        }
+        None => false,
+    }
+}
+
+/// To three decimal places: a microgram of selenium in a gram of food still
+/// shows, and no more is known.
+fn tidy(value: f64) -> f64 {
+    (value * 1000.0).round() / 1000.0
 }
 
 /// What one of `unit` weighs for `food`, and the unit spelt the way it is
@@ -105,13 +173,16 @@ pub fn meal_total(meal: &Meal) -> Nutrients {
     sum(meal.items.iter().map(|i| &i.nutrients))
 }
 
-/// Each local day `from..=to`: what was logged here, and what other apps
-/// wrote to the phone (`imported`: each dietary metric's daily values).
-/// A day with meals logged here counts only those -- imported dietary
-/// samples are for days nothing was logged here, so nothing is counted
-/// twice.
+/// Each local day `from..=to`: what was logged here, what other apps wrote
+/// to the phone (`imported`: each dietary metric's daily values), and what
+/// the day's taken supplement doses held. A day with meals logged here
+/// counts only those -- imported dietary samples are for days nothing was
+/// logged here, so nothing is counted twice. `logged` stays food only;
+/// supplements are apart because their upper limits are their own.
 pub fn days(
     meals: &[Meal],
+    doses: &[Dose],
+    medications: &[Medication],
     imported: &BTreeMap<Metric, BTreeMap<Date, f64>>,
     from: Date,
     to: Date,
@@ -122,6 +193,36 @@ pub fn days(
         by_day.entry(tz.to_datetime(meal.at).date()).or_default().push(meal);
     }
 
+    let mut supplements_by_day: BTreeMap<Date, (Nutrients, u32)> = BTreeMap::new();
+    for dose in doses {
+        if dose.status != DoseStatus::Taken || dose.hidden {
+            continue;
+        }
+        let Some(medication) = medications.iter().find(|m| m.id == dose.medication_id) else {
+            continue;
+        };
+        let Some(contents) = &medication.contents else { continue };
+        let day = tz.to_datetime(dose.at).date();
+        if day < from || day > to {
+            continue;
+        }
+        let factor = match dose.amount {
+            Some(amount)
+                if amount.is_finite()
+                    && amount > 0.0
+                    && medication.dose.is_finite()
+                    && medication.dose > 0.0 =>
+            {
+                amount / medication.dose
+            }
+            _ => 1.0,
+        };
+        let held = scale(contents, factor * 100.0);
+        let entry = supplements_by_day.entry(day).or_default();
+        entry.0 = sum([&entry.0, &held]);
+        entry.1 = entry.1.saturating_add(1);
+    }
+
     let mut out = Vec::new();
     let mut date = from;
     while date <= to {
@@ -129,11 +230,18 @@ pub fn days(
         let totals: Vec<Nutrients> = ate.iter().map(|meal| meal_total(meal)).collect();
         let from_phone =
             if ate.is_empty() { imported_on(imported, date) } else { Nutrients::default() };
+        let items = ate.iter().flat_map(|meal| &meal.items);
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let (supplements, supplement_doses) = supplements_by_day.remove(&date).unwrap_or_default();
         out.push(NutritionDay {
             date,
             logged: sum(&totals),
             imported: from_phone,
-            meals: u32::try_from(ate.len()).unwrap_or(u32::MAX),
+            meals: count(ate.len()),
+            items: count(items.clone().count()),
+            items_with_micros: count(items.filter(|i| has_micros(&i.nutrients)).count()),
+            supplements,
+            supplement_doses,
         });
         match date.tomorrow() {
             Ok(next) => date = next,
@@ -174,8 +282,8 @@ pub const DIETARY_METRICS: &[Metric] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::health::schedule::fixtures::meal;
-    use crate::health::{FoodSource, Serving};
+    use crate::health::schedule::fixtures::{dose, meal, medication};
+    use crate::health::{FoodSource, MedSchedule, Serving};
     use crate::id::FoodId;
     use jiff::Timestamp;
     use jiff::civil::date;
@@ -226,6 +334,7 @@ mod tests {
             nutrients: nutrients(kcal, 0.0, carbs_g, 0.0),
             estimated: false,
             doubt: String::new(),
+            reference: None,
         }];
         meal
     }
@@ -371,7 +480,7 @@ mod tests {
         // Not a dietary metric the day reads.
         imported.entry(Metric::Steps).or_default().insert(nov14, 9000.0);
 
-        let range = days(&meals, &imported, nov14, nov17, &la);
+        let range = days(&meals, &[], &[], &imported, nov14, nov17, &la);
         let dates: Vec<Date> = range.iter().map(|d| d.date).collect();
         assert_eq!(dates, [nov14, nov15, nov16, nov17]);
 
@@ -406,15 +515,65 @@ mod tests {
     fn every_day_in_the_range_is_there_even_when_empty_and_a_backwards_range_is_none() {
         let utc = TimeZone::UTC;
         let empty = BTreeMap::new();
-        let week = days(&[], &empty, date(2026, 11, 9), date(2026, 11, 15), &utc);
+        let week = days(&[], &[], &[], &empty, date(2026, 11, 9), date(2026, 11, 15), &utc);
         assert_eq!(week.len(), 7);
         assert!(week.iter().all(|d| d.meals == 0
             && d.logged == Nutrients::default()
-            && d.imported == Nutrients::default()));
+            && d.imported == Nutrients::default()
+            && d.supplements == Nutrients::default()
+            && d.supplement_doses == 0));
 
-        let one = days(&[], &empty, date(2026, 11, 9), date(2026, 11, 9), &utc);
+        let one = days(&[], &[], &[], &empty, date(2026, 11, 9), date(2026, 11, 9), &utc);
         assert_eq!(one.len(), 1);
-        assert!(days(&[], &empty, date(2026, 11, 10), date(2026, 11, 9), &utc).is_empty());
+        assert!(
+            days(&[], &[], &[], &empty, date(2026, 11, 10), date(2026, 11, 9), &utc).is_empty()
+        );
+    }
+
+    #[test]
+    fn a_day_counts_taken_supplement_doses_scaled_and_apart_from_food() {
+        let utc = TimeZone::UTC;
+        let day = date(2026, 11, 16);
+        let mut multi = medication("Multivitamin", MedSchedule::AsNeeded);
+        multi.dose = 2.0;
+        multi.contents = Some(Nutrients {
+            extra: BTreeMap::from([("calcium_mg".to_string(), 500.0)]),
+            ..Nutrients::default()
+        });
+        let mut extra = medication("Other", MedSchedule::AsNeeded);
+        extra.contents = Some(Nutrients { kcal: 10.0, ..Nutrients::default() });
+
+        let taken = |amount: Option<f64>| {
+            let mut d = dose(&multi, "2026-11-16T08:00:00Z".parse().unwrap(), DoseStatus::Taken);
+            d.amount = amount;
+            d
+        };
+        let half = taken(Some(1.0));
+        let mut skipped =
+            dose(&multi, "2026-11-16T12:00:00Z".parse().unwrap(), DoseStatus::Skipped);
+        skipped.amount = Some(2.0);
+        let mut hidden = taken(Some(2.0));
+        hidden.hidden = true;
+        hidden.at = "2026-11-16T13:00:00Z".parse().unwrap();
+        let other = dose(&extra, "2026-11-16T09:00:00Z".parse().unwrap(), DoseStatus::Taken);
+        let outside = dose(&multi, "2026-11-17T08:00:00Z".parse().unwrap(), DoseStatus::Taken);
+
+        let range = days(
+            &[],
+            &[half, skipped, hidden, other, outside],
+            &[multi, extra],
+            &BTreeMap::new(),
+            day,
+            day,
+            &utc,
+        );
+        assert_eq!(range.len(), 1);
+        let d = &range[0];
+        assert_eq!(d.logged, Nutrients::default(), "food stays food");
+        assert_eq!(d.supplement_doses, 2);
+        // 500 mg × (1 of 2-dose tablet) + the other supplement's 10 kcal.
+        assert_eq!(d.supplements.extra.get("calcium_mg"), Some(&250.0));
+        assert_eq!(d.supplements.kcal, 10.0);
     }
 
     #[test]

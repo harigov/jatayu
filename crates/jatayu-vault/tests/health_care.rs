@@ -11,15 +11,16 @@ use support::vault;
 use jatayu_core::files::{FileOrigin, FileStatus, ImportOptions, RefKind};
 use jatayu_core::health::templates;
 use jatayu_core::health::{
-    Adherence, Allergy, AllergyKind, CarePlan, CareTarget, Code, Condition, ConditionStatus,
-    Connector, DocKind, Dose, DoseChange, DoseOrigin, DoseStatus, ExtractionState, Food,
-    FoodSource, HealthBatch, HealthSource, LabFlag, LabOrigin, LabResult, LabSchedule, Meal,
-    MealItem, MealSlot, Measure, MedKind, MedSchedule, MedStatus, Medication, Metric, Nutrients,
-    RawDose, Severity, SourceStatus, Stat, Supply, TemplateChoice, TemplateKey,
+    Adherence, Allergy, AllergyKind, BodyRegion, CarePlan, CareTarget, Code, Condition,
+    ConditionStatus, Connector, DocKind, Dose, DoseChange, DoseOrigin, DoseStatus, EntryKind,
+    ExtractionState, Food, FoodSource, HealthBatch, HealthEntry, HealthSource, Instrument, LabFlag,
+    LabOrigin, LabResult, LabSchedule, Meal, MealItem, MealSlot, Measure, MedKind, MedSchedule,
+    MedStatus, Medication, Metric, MindSettings, Nutrients, RawDose, Severity, Side, SourceStatus,
+    Stat, Supply, TemplateChoice, TemplateKey,
 };
 use jatayu_core::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthSourceId, LabResultId, MealId,
-    MedicationId, TrackerKind, Vault,
+    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthEntryId, HealthSourceId, LabResultId,
+    MealId, MedicationId, TrackerKind, Vault,
 };
 use jiff::civil::{Date, Time};
 use jiff::{Span, Timestamp};
@@ -52,6 +53,7 @@ fn medication(name: &str) -> Medication {
         schedule: MedSchedule::Daily { times: vec![Time::constant(8, 0, 0, 0)] },
         rules: Vec::new(),
         tags: Vec::new(),
+        contents: None,
         status: MedStatus::Active,
         started: None,
         stopped: None,
@@ -175,6 +177,7 @@ fn eaten(food: &Food, kcal: f64) -> MealItem {
         nutrients: Nutrients { kcal, ..Default::default() },
         estimated: false,
         doubt: String::new(),
+        reference: None,
     }
 }
 
@@ -1091,4 +1094,141 @@ fn a_file_health_did_not_add_is_neither_a_page_nor_a_photo() {
     let mut renamed = saved.clone();
     renamed.name = "Rice bowl".into();
     assert_eq!(vault.save_meal(&renamed).unwrap().name, "Rice bowl");
+}
+
+// ---- mind --------------------------------------------------------------------
+
+fn mind_entry(kind: EntryKind, at: Timestamp) -> HealthEntry {
+    HealthEntry {
+        id: HealthEntryId::new(),
+        at,
+        offset_min: 0,
+        kind,
+        note: String::new(),
+        created_at: at,
+        updated_at: at,
+    }
+}
+
+#[test]
+fn a_health_entry_is_checked_and_a_checkins_score_is_recomputed() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let now = Timestamp::now();
+
+    let mut mood = mind_entry(
+        EntryKind::Mood { valence: 4, feelings: vec![], about: vec![], momentary: false },
+        now,
+    );
+    assert_eq!(vault.save_health_entry(&mood).unwrap_err().code(), "invalid");
+    mood.kind = EntryKind::Mood {
+        valence: -2,
+        feelings: vec!["Drained".into(), "drained".into()],
+        about: vec!["Work".into()],
+        momentary: true,
+    };
+    let saved = vault.save_health_entry(&mood).unwrap();
+    match &saved.kind {
+        EntryKind::Mood { feelings, about, .. } => {
+            assert_eq!(feelings, &vec!["drained".to_string()]);
+            assert_eq!(about, &vec!["work".to_string()]);
+        }
+        other => panic!("wrong kind: {other:?}"),
+    }
+
+    let bad_pain = mind_entry(
+        EntryKind::Pain {
+            region: BodyRegion::Knee,
+            side: Side::Left,
+            intensity: 11,
+            quality: String::new(),
+        },
+        now,
+    );
+    assert_eq!(vault.save_health_entry(&bad_pain).unwrap_err().code(), "invalid");
+
+    let too_few = mind_entry(
+        EntryKind::Checkin {
+            instrument: Instrument::Gad7,
+            answers: vec![0; 9],
+            score: 0,
+            needs_support: false,
+        },
+        now,
+    );
+    assert_eq!(vault.save_health_entry(&too_few).unwrap_err().code(), "invalid");
+
+    let mut checkin = mind_entry(
+        EntryKind::Checkin {
+            instrument: Instrument::Phq9,
+            answers: vec![1, 0, 0, 0, 0, 0, 0, 0, 1],
+            score: 0,
+            needs_support: false,
+        },
+        now,
+    );
+    checkin.note = "a hard week".into();
+    let saved = vault.save_health_entry(&checkin).unwrap();
+    assert!(saved.needs_support());
+    match &saved.kind {
+        EntryKind::Checkin { score, needs_support, .. } => {
+            assert_eq!(*score, 2, "the score is recomputed");
+            assert!(*needs_support, "the ninth answer flags support");
+        }
+        other => panic!("wrong kind: {other:?}"),
+    }
+
+    assert_eq!(vault.list_health_entries(Timestamp::MIN, Timestamp::MAX).unwrap().len(), 2);
+}
+
+#[test]
+fn meditation_is_a_mindful_minutes_interval_and_the_summary_adds_it_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let now = Timestamp::now();
+    let today = jiff::Zoned::now().date();
+    let sessions = [days_ago(2), days_ago(1), today];
+    for (i, date) in sessions.iter().enumerate() {
+        vault.log_meditation(at(*date, 10 + i as i8, 0), 15.0).unwrap();
+    }
+    let points =
+        vault.health_samples(Metric::MindfulMinutes, at(today, 11, 30), at(today, 13, 0)).unwrap();
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].value, 15.0);
+    assert_eq!(points[0].source, "Jatayu");
+    assert_eq!(
+        points[0].end.as_second() - points[0].start.as_second(),
+        900,
+        "a session is an interval of its minutes"
+    );
+
+    let mut settings = vault.health_settings().unwrap();
+    settings.mind = MindSettings { checkins: true };
+    vault.save_health_settings(&settings).unwrap();
+    let summary = vault.mind_summary(days_ago(29), today).unwrap();
+    assert_eq!(summary.sessions, 3);
+    assert_eq!(summary.streak, 3, "three days ending today");
+    assert!(summary.mindful_by_day.iter().any(|d| d.date == today && d.minutes >= 15.0));
+    assert_eq!(summary.due, vec![Instrument::Phq9, Instrument::Gad7]);
+
+    vault
+        .save_health_entry(&mind_entry(
+            EntryKind::Checkin {
+                instrument: Instrument::Phq9,
+                answers: vec![0; 9],
+                score: 0,
+                needs_support: false,
+            },
+            now,
+        ))
+        .unwrap();
+    let summary = vault.mind_summary(days_ago(29), today).unwrap();
+    assert_eq!(summary.due, vec![Instrument::Gad7]);
+    let latest = summary.latest_checkins.iter().find(|c| c.instrument == Instrument::Phq9).unwrap();
+    assert_eq!(latest.band, "minimal");
+    assert!(!latest.needs_support);
+
+    settings.mind = MindSettings { checkins: false };
+    vault.save_health_settings(&settings).unwrap();
+    assert!(vault.mind_summary(days_ago(29), today).unwrap().due.is_empty());
 }
