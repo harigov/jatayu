@@ -46,6 +46,21 @@ export function automationFromForm(source: NewsSource, form: AutomationForm): Au
   }
 }
 
+/**
+ * The automation to store for a settings form. A switch nobody touched and
+ * that opened on its kind's default stays the default (`null`), even when a
+ * refresh changed the source's kind while the dialog was open.
+ */
+export function automationForSave(
+  source: NewsSource,
+  form: AutomationForm,
+  untouchedAtDefault: boolean,
+): Automation {
+  const automation = automationFromForm(source, form)
+  if (untouchedAtDefault) automation.summarize = null
+  return automation
+}
+
 // ── Clean-up ────────────────────────────────────────────────────────────
 
 /**

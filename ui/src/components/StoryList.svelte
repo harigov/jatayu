@@ -32,6 +32,7 @@
     KIND_LABELS,
     KIND_NONE,
     bylineParts,
+    feedListRows,
     hostOf,
     inProgressLine,
     isHackerNews,
@@ -43,7 +44,8 @@
     scopeUnread,
     sourceLabel,
   } from '../lib/feed'
-  import { relativeTime } from '../lib/format'
+  import type { FeedListRow } from '../lib/feed'
+  import { relativeTime, rowDate } from '../lib/format'
   import { inProgress } from '../lib/inprogress.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
@@ -71,6 +73,12 @@
   let { under = false }: { under?: boolean } = $props()
 
   const rows = $derived(feed.visible)
+  /** Newest first (and not the progress list's own order): the only order a run of date headings fits. */
+  const sectioned = $derived(feed.filter !== 'progress' && feed.sort === 'newest')
+  /** The column's rows: stories, with a date heading ahead of each run. */
+  const listRows = $derived<FeedListRow[]>(
+    sectioned ? feedListRows(rows) : rows.map((story) => ({ type: 'story' as const, story })),
+  )
   const title = $derived(scopeTitle(feed.scope, feed.sources, feed.kind))
   const unread = $derived(scopeUnread(feed.scope, feed.sources, feed.kind))
   /** Newest or For me on every list; Points as well where a source has them. No choice under In progress. */
@@ -163,12 +171,12 @@
     return story.title.trim() || hostOf(story.url) || 'Untitled'
   }
 
-  /** "Source · author · 3 hours ago". */
+  /** "Source · author · 3 hours ago", or the time or short date under its date heading. */
   function meta(story: Story): string {
     const source = feed.sourceOf(story)
     return [
       ...bylineParts(story, source ? sourceLabel(source.source) : ''),
-      relativeTime(story.publishedAt),
+      sectioned ? rowDate(story.publishedAt) : relativeTime(story.publishedAt),
     ].join(' · ')
   }
 
@@ -178,8 +186,16 @@
     return feed.interestOf(story.id)?.reasons[0] ?? ''
   }
 
-  function rowKey(story: Story): string {
-    return story.id
+  function rowKey(row: FeedListRow): string {
+    return row.type === 'header' ? `header:${row.key}` : row.story.id
+  }
+
+  /** A story row's story. Spelled out rather than read as `row.story` under the
+   *  template's `{:else}`, for the reason `MailView.svelte`'s `threadOf` gives:
+   *  the type-aware lint cannot carry the `row.type === 'header'` narrowing
+   *  into an `{:else}` branch. */
+  function storyOf(row: Extract<FeedListRow, { type: 'story' }>): Story {
+    return row.story
   }
 
   // ── What a right-click offers ─────────────────────────────────────────
@@ -469,28 +485,34 @@
       use:pullToRefresh={{ refresh: refreshScope }}
     >
       <VirtualList
-        items={rows}
+        items={listRows}
         getKey={rowKey}
         selectedId={feed.selected}
         onEndReached={() => void feed.loadMore()}
       >
-        {#snippet children(story: Story)}
-          {#if phone.on}
-            {@const source = feed.sourceOf(story)}
-            <StoryRow
-              {story}
-              source={source?.source}
-              name={source ? sourceLabel(source.source) : ''}
-              scoped={feed.scope.kind === 'source'}
-              read={story.read}
-              selected={feed.selected === story.id}
-              open={() => void feed.open(story.id)}
-              why={whyLine(story)}
-              entry={progressById.get(story.id)}
-              menuItems={() => rowMenu(story)}
-            />
+        {#snippet children(row: FeedListRow)}
+          {#if row.type === 'header'}
+            <div class="date-section" aria-hidden="true">{row.label}</div>
           {:else}
-            {@render storyRow(story)}
+            {@const story = storyOf(row)}
+            {#if phone.on}
+              {@const source = feed.sourceOf(story)}
+              <StoryRow
+                {story}
+                source={source?.source}
+                name={source ? sourceLabel(source.source) : ''}
+                scoped={feed.scope.kind === 'source'}
+                read={story.read}
+                selected={feed.selected === story.id}
+                open={() => void feed.open(story.id)}
+                why={whyLine(story)}
+                entry={progressById.get(story.id)}
+                when={sectioned ? rowDate(story.publishedAt) : undefined}
+                menuItems={() => rowMenu(story)}
+              />
+            {:else}
+              {@render storyRow(story)}
+            {/if}
           {/if}
         {/snippet}
       </VirtualList>
@@ -720,6 +742,15 @@
     gap: var(--sp-3);
     padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5);
   }
+  /* A date heading over a run of rows, as Mail's list draws one: never a
+     button, never focusable, lined up with the row's text. */
+  .date-section {
+    padding: var(--sp-4) var(--sp-5) var(--sp-1) calc(var(--sp-2) + var(--sp-5));
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--fg-subtle);
+  }
+
   /* The hairline between rows, starting under the text rather than the face,
      so the column of icons stays one unbroken edge. */
   .row::after {
@@ -900,6 +931,9 @@
 
   /* A row: the unread dot in the gutter, and the round control for an
      episode a finger's size at its end. */
+  :global([data-phone]) .date-section {
+    padding: var(--sp-3) var(--sp-4) var(--sp-1);
+  }
   :global([data-phone]) .row {
     padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-5);
   }

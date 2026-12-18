@@ -79,7 +79,6 @@ import type {
   NewsletterSender,
   PodcastGenre,
   PodcastHit,
-  PodcastSettings,
   RefreshReport,
   SourceSummary,
   Story,
@@ -1575,25 +1574,29 @@ class FeedState {
   /** Whether a source is a podcast: a feed whose items are episodes. */
   isPodcast(source: SourceSummary | NewsSource): boolean {
     const record = 'source' in source ? source.source : source
-    return !!record.podcast
+    return !!record.podcast && !record.notPodcast
   }
 
   /**
-   * Change one show's own say over downloads and keeping. `null` takes every
-   * override away -- the show follows the Feed's defaults again -- and keeps it
-   * a podcast, with what the directory said about it.
+   * Say a web source is a podcast, or that it is only a feed. A show keeps
+   * or starts its own podcast settings; a feed is remembered as one so the
+   * refresher's auto-classification leaves it alone, and its saved podcast
+   * settings stay for the episodes already downloaded.
    */
-  async savePodcastSettings(
-    sourceId: NewsSourceId,
-    settings: PodcastSettings | null,
-  ): Promise<void> {
+  async setPodcastKind(sourceId: NewsSourceId, on: boolean): Promise<void> {
     const found = this.sources.find((s) => s.source.id === sourceId)?.source
-    if (!found) return
-    const before = found.podcast
-    const podcast: PodcastSettings = settings
-      ? $state.snapshot(settings)
-      : { author: before?.author ?? '', directoryId: before?.directoryId ?? null }
-    await this.saveSource({ ...$state.snapshot(found), podcast })
+    if (!found || found.kind.type !== 'web') return
+    if (on ? this.isPodcast(found) : !this.isPodcast(found)) return
+    const current = $state.snapshot(found)
+    if (on) {
+      await this.saveSource({
+        ...current,
+        podcast: current.podcast ?? { author: '', directoryId: null },
+        notPodcast: false,
+      })
+    } else {
+      await this.saveSource({ ...current, notPodcast: true })
+    }
   }
 
   // ── the directory ────────────────────────────────────────────────────

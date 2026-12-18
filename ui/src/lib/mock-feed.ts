@@ -1157,6 +1157,11 @@ export function mockSaveNewsSource(updated: NewsSource): void {
   const next: NewsSource = { ...structuredClone(updated), updatedAt: new Date().toISOString() }
   if (found) next.found = true
   else delete next.found
+  // As the service stores it: absent while nobody said it is a feed; podcast
+  // settings stay when a show is marked a feed, for the episodes it downloaded.
+  if (next.notPodcast) next.notPodcast = true
+  else delete next.notPodcast
+  if (!next.podcast) delete next.podcast
   sources[at] = next
 }
 
@@ -1308,6 +1313,7 @@ function addFresh(src: NewsSource, hoursAgo: number): Story {
   }
   const hn = src.kind.type === 'hackerNews'
   const id = nextId('story')
+  const show = src.podcast && !src.notPodcast ? src.podcast : null
   const episode = src.podcast
     ? enclosure({
         url: `https://cdn.${hostOf(src.siteUrl || 'https://example.com')}/${id}.${src.id === FRAME ? 'mp4' : 'mp3'}`,
@@ -1337,7 +1343,7 @@ function addFresh(src: NewsSource, hoursAgo: number): Story {
   // A story the judge has not seen yet.
   unranked.push(id)
   if (made.hasBody) bodies.set(id, made.media ? showNotes(made) : articleBody(made, 3))
-  if (made.media && src.podcast) newEpisode(made, src.podcast.queueNew === true)
+  if (made.media && show) newEpisode(made, show.queueNew === true)
   // A source that summarises what it brings asks for it as the story arrives.
   if (!made.media && made.hasBody && src.automation?.summarize === true) {
     queueWork({ kind: 'summary', storyId: id, title: made.title })
@@ -2156,7 +2162,8 @@ export function mockListDownloads(): DownloadStatus[] {
 /** A refresh found an episode: shows that say so put it in Up Next, and the policy fetches it. */
 function newEpisode(made: Story, queueNew: boolean): void {
   const src = sources.find((s) => s.id === made.sourceId)
-  const policy = src?.podcast?.download ?? settings.podcasts.download
+  const policy =
+    (src?.podcast && !src.notPodcast ? src.podcast.download : null) ?? settings.podcasts.download
   if (policy.type !== 'off') requestDownload(made.id)
   if (queueNew) {
     ensureQueue()
@@ -2688,7 +2695,8 @@ function itemOf(entry: QueueEntry): QueueItem {
       const media = s.media
       const file = media ? s.files?.media : s.files?.audio
       if (file) {
-        const intro = (sources.find((x) => x.id === s.sourceId)?.podcast?.skipIntroS ?? 0) * 1000
+        const owner = sources.find((x) => x.id === s.sourceId)
+        const intro = (owner && !owner.notPodcast ? (owner.podcast?.skipIntroS ?? 0) : 0) * 1000
         item.play = {
           fileId: file,
           kind: media?.mime.startsWith('video') ? 'video' : 'audio',

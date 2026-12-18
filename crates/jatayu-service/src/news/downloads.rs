@@ -146,8 +146,10 @@ const TITLE_BYTES: usize = 120;
 const SHOW_BYTES: usize = 80;
 
 /// The extensions of audio and video a file name may be given.
-const MEDIA_EXTENSIONS: &[&str] =
-    &["mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "mp4", "m4v", "mov", "webm", "mkv"];
+const MEDIA_EXTENSIONS: &[&str] = &[
+    "mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac", "aiff", "aif", "mp4", "m4v", "mov",
+    "webm", "mkv", "ogv",
+];
 
 // ── What is going on ─────────────────────────────────────────────────────
 
@@ -535,7 +537,8 @@ async fn download(
             let source = vault.news_source(story.source_id);
             let show = source.as_ref().map(|s| s.title.clone()).unwrap_or_default();
             // Whether the show's policy is to transcribe an episode the moment
-            // it is here. A source that cannot be read is a show with no policy.
+            // it is here. A source that cannot be read, or has no saved show
+            // settings, has no policy.
             let transcribe = source
                 .ok()
                 .and_then(|s| vault.podcast_policy(&s).ok().flatten())
@@ -889,6 +892,12 @@ async fn apply_policies(
         let vault = vault.clone();
         move || {
             let found = vault.news_source(source)?;
+            // A show turned back into a feed keeps its podcast settings for
+            // the files already downloaded, but new stories get no show
+            // policy.
+            if !found.is_podcast() {
+                return Ok(None);
+            }
             let Some(policy) = vault.podcast_policy(&found)? else { return Ok(None) };
             // A source whose every story is one of these has never had
             // another: this is its first look, and it brought the whole of
@@ -1487,12 +1496,18 @@ fn extension_for(url: &str, mime: &str, kind: EnclosureKind) -> &'static str {
     let mime = mime.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
     match mime.as_str() {
         "audio/mpeg" | "audio/mp3" | "audio/mpeg3" | "audio/x-mpeg" => "mp3",
-        "audio/mp4" | "audio/x-m4a" | "audio/m4a" => "m4a",
+        "audio/mp4" | "audio/x-m4a" | "audio/m4a" | "application/x-m4a" => "m4a",
+        "application/mp4" => match kind {
+            EnclosureKind::Audio => "m4a",
+            EnclosureKind::Video => "mp4",
+        },
         "audio/aac" | "audio/aacp" => "aac",
-        "audio/ogg" | "application/ogg" => "ogg",
+        "audio/ogg" | "application/ogg" | "application/x-ogg" => "ogg",
+        "video/ogg" => "ogv",
         "audio/opus" => "opus",
         "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
         "audio/flac" | "audio/x-flac" => "flac",
+        "audio/aiff" | "audio/x-aiff" => "aiff",
         "video/mp4" => "mp4",
         "video/x-m4v" => "m4v",
         "video/quicktime" => "mov",
@@ -1576,6 +1591,15 @@ mod tests {
         assert_eq!(ext("https://example.com/e/12", "audio/mpeg; charset=binary", audio), "mp3");
         assert_eq!(ext("https://example.com/e/12", "video/quicktime", EnclosureKind::Video), "mov");
         assert_eq!(ext("https://example.com/e/12", "audio/ogg", audio), "ogg");
+        assert_eq!(ext("https://example.com/e/12", "application/ogg", audio), "ogg");
+        assert_eq!(ext("https://example.com/e/12", "application/x-ogg", audio), "ogg");
+        assert_eq!(ext("https://example.com/e/12", "application/x-m4a", audio), "m4a");
+        assert_eq!(ext("https://example.com/e/12", "application/mp4", audio), "m4a");
+        assert_eq!(ext("https://example.com/e/12", "application/mp4", EnclosureKind::Video), "mp4");
+        assert_eq!(ext("https://example.com/e/12", "video/ogg", EnclosureKind::Video), "ogv");
+        assert_eq!(ext("https://example.com/e/12", "audio/aiff", audio), "aiff");
+        assert_eq!(ext("https://example.com/e/ep.ogv", "", EnclosureKind::Video), "ogv");
+        assert_eq!(ext("https://example.com/e/ep.aiff", "", audio), "aiff");
         // An extension that is not audio or video is not trusted.
         assert_eq!(ext("https://example.com/e/12.php", "audio/opus", audio), "opus");
         // Nothing said at all.
@@ -2109,6 +2133,33 @@ mod end_to_end {
     }
 
     #[tokio::test]
+    async fn a_show_marked_a_feed_keeps_its_transcribe_on_download_setting() {
+        let server = Server::start([("/ep.mp3", Reply::ok("audio/mpeg", vec![1u8; 1000]))]).await;
+        let f = fixture();
+        let mut show = follow(
+            &f.vault,
+            "Turned Back",
+            Some(PodcastSettings {
+                transcribe: Some(TranscribePolicy::WhenDownloaded),
+                ..PodcastSettings::default()
+            }),
+        );
+        show.not_podcast = true;
+        f.vault.save_news_source(&show).unwrap();
+        let ep = episode(&f.vault, &show, "Ep", "2026-03-09T12:00:00Z", &server.url("/ep.mp3"));
+
+        fetch(&f, &ep, anywhere()).await;
+        let queued = crate::news::transcribe::status(&f.svc);
+        assert!(
+            queued.iter().any(|work| {
+                work.kind == crate::news::WorkKind::Transcript && work.story_id == Some(ep.id)
+            }),
+            "its saved policy still applies to an episode it downloads: {queued:?}"
+        );
+        files::settled().await;
+    }
+
+    #[tokio::test]
     async fn a_download_that_goes_wrong_says_why_and_links_nothing() {
         let server = Server::start([
             ("/gone.mp3", Reply::status(404)),
@@ -2553,6 +2604,48 @@ mod end_to_end {
         assert_eq!(swept.files, [older_file]);
         assert!(linked(&f.vault, &newer).is_some());
         assert_eq!(linked(&f.vault, &older), None);
+    }
+
+    #[tokio::test]
+    async fn a_show_marked_a_feed_keeps_its_keep_rules_for_episodes_already_downloaded() {
+        let f = fixture();
+        let after_three = PodcastSettings {
+            keep: Some(KeepPolicy::AfterPlayed { days: 3 }),
+            ..Default::default()
+        };
+        let mut show = follow(&f.vault, "Turned Back", Some(after_three));
+        let (played, file) = downloaded(&f, &show, "played long ago", "2026-01-01T00:00:00Z");
+        finished(&f.vault, &played, 10);
+        show.not_podcast = true;
+        f.vault.save_news_source(&show).unwrap();
+
+        assert_eq!(sweep(&f.svc).await.unwrap(), 1, "its saved keep rule still applies");
+        assert_eq!(linked(&f.vault, &played), None);
+        assert!(f.vault.file(file).unwrap().status.is_trashed());
+    }
+
+    #[tokio::test]
+    async fn a_show_marked_a_feed_gets_no_download_or_queue_policy_for_new_stories() {
+        let f = fixture();
+        let all = PodcastSettings {
+            download: Some(DownloadPolicy::All),
+            queue_new: Some(true),
+            ..Default::default()
+        };
+        let mut show = follow(&f.vault, "Turned Back", Some(all));
+        let story = episode(
+            &f.vault,
+            &show,
+            "new one",
+            "2026-03-01T00:00:00Z",
+            "https://cdn.example/e.mp3",
+        );
+        show.not_podcast = true;
+        f.vault.save_news_source(&show).unwrap();
+
+        apply_policies(&f.svc, show.id, vec![story.id]).await.unwrap();
+        assert!(status(&f.svc).is_empty(), "nothing downloaded");
+        assert!(f.vault.queue().unwrap().is_empty(), "nothing queued");
     }
 
     #[tokio::test]

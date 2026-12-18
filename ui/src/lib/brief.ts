@@ -321,9 +321,16 @@ export function toggleSource(
   return sources.includes(id) ? sources : [...sources, id]
 }
 
+/** A source that is a show: podcast settings, and not marked a feed. */
+function isShow(source: Pick<NewsSource, 'podcast' | 'notPodcast'>): boolean {
+  return !!source.podcast && !source.notPodcast
+}
+
 /** What a source is, in a word, for the list of what the podcast is made from. */
-export function sourceKindLabel(source: Pick<NewsSource, 'kind' | 'podcast'>): string {
-  if (source.podcast) return 'Podcast'
+export function sourceKindLabel(
+  source: Pick<NewsSource, 'kind' | 'podcast' | 'notPodcast'>,
+): string {
+  if (isShow(source)) return 'Podcast'
   switch (source.kind.type) {
     case 'mail':
       return 'Newsletter'
@@ -337,14 +344,14 @@ export function sourceKindLabel(source: Pick<NewsSource, 'kind' | 'podcast'>): s
 }
 
 /** Where a kind of source goes in the list: podcasts first, then newsletters, then the rest. */
-function sourceRank(source: Pick<NewsSource, 'kind' | 'podcast'>): number {
-  if (source.podcast) return 0
+function sourceRank(source: Pick<NewsSource, 'kind' | 'podcast' | 'notPodcast'>): number {
+  if (isShow(source)) return 0
   return source.kind.type === 'mail' || source.kind.type === 'newsletters' ? 1 : 2
 }
 
 /** A source as a list holds it: with what the sidebar draws beside it. */
 interface Choosable {
-  source: Pick<NewsSource, 'kind' | 'podcast' | 'title'>
+  source: Pick<NewsSource, 'kind' | 'podcast' | 'notPodcast' | 'title'>
 }
 
 /** The Feed's sources as the podcast's list offers them: podcasts first, each group by title. */

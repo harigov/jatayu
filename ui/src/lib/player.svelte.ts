@@ -46,7 +46,7 @@ import { pinned } from './appwindow'
 import { dictation } from './dictation.svelte'
 import { isIOS } from './platform'
 import { isReadable } from './documents'
-import { sourceLabel } from './feed'
+import { isPodcastSource, sourceLabel } from './feed'
 import { feed } from './feed.svelte'
 import { library } from './library.svelte'
 import { listening } from './listen.svelte'
@@ -932,7 +932,7 @@ class Player {
       request = playRequestForEpisode(
         story,
         show ? sourceLabel(show) : '',
-        show?.podcast,
+        isPodcastSource(show) ? show?.podcast : null,
         show?.icon ? mediaUrl(show.icon) : null,
         true,
       )
@@ -1400,7 +1400,7 @@ class Player {
     const request = playRequestForEpisode(
       story,
       sourceTitle || (source ? sourceLabel(source) : ''),
-      source?.podcast,
+      isPodcastSource(source) ? source?.podcast : null,
       source?.icon ? mediaUrl(source.icon) : null,
       started,
     )
@@ -1640,7 +1640,7 @@ class Player {
     if (!story) return { speed: null, artwork: null }
     const show = await this.#sourceOf(story)
     return {
-      speed: show?.podcast?.speed ?? null,
+      speed: isPodcastSource(show) ? (show?.podcast?.speed ?? null) : null,
       artwork: show?.icon ? mediaUrl(show.icon) : null,
     }
   }

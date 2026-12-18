@@ -16,9 +16,8 @@
   // Feed's default" -- saved as no choice at all, so the show goes on
   // following the defaults if they change -- or a choice of its own, and the
   // default is named in the option so nobody has to go to Settings → Feed to
-  // learn what "default" is. A show is listed apart from the folders, so it is
-  // not asked which folder it is in, and the article fetching a feed of
-  // links needs means nothing for a recording.
+  // learn what "default" is. A web feed's category is the person's to say, and
+  // the article fetching a feed of links needs means nothing for a recording.
   //
   // How long stories are kept is the same kind of choice, and so is whether a
   // source summarises what it brings: its kind's default, shown, or its own. A
@@ -31,13 +30,14 @@
 
   import { onMount, untrack } from 'svelte'
   import {
+    automationForSave,
     automationForm,
-    automationFromForm,
     defaultRetention,
     isMailSender,
     retentionForm,
     retentionFromForm,
     retentionLabel,
+    summarizeDefault,
     type AutomationForm,
     type RetentionForm,
   } from '../lib/automation'
@@ -61,8 +61,8 @@
   import {
     downloadPolicyLabel,
     keepPolicyLabel,
+    podcastCategory,
     podcastForm,
-    podcastFromForm,
     speedLabel,
     transcribePolicyLabel,
     type PodcastForm,
@@ -98,11 +98,21 @@
   const fromSender = isMailSender(original)
   const found = original.found === true
 
-  // ── A podcast's own say ────────────────────────────────────────────────
+  // ── Feed or podcast ────────────────────────────────────────────────────
+  //
+  // A web feed's category is the person's to say: the refresher guesses from
+  // what the items carry, and gets a show with an odd enclosure wrong.
+  // Choosing Feed also remembers the answer so the next refresh does not
+  // turn it back into a podcast; its saved podcast settings are kept for the
+  // episodes already downloaded.
 
-  const show = original.podcast ?? null
-  const isShow = show !== null
-  let form = $state<PodcastForm>(podcastForm(show ?? { author: '' }))
+  const saved = original.podcast ?? null
+  let category = $state<'feed' | 'podcast'>(
+    isWeb && saved !== null && original.notPodcast !== true ? 'podcast' : 'feed',
+  )
+  const isShow = $derived(category === 'podcast')
+  let categoryChosen = $state(false)
+  let form = $state<PodcastForm>(podcastForm(saved ?? { author: '' }))
 
   // The defaults the options name. Loaded if the Feed's settings have not
   // been yet; until they are, a podcast's option says only that it is the
@@ -117,6 +127,16 @@
   // ── What is done with each new story ───────────────────────────────────
 
   let auto = $state<AutomationForm>(automationForm(original))
+  /** The summarize switch was changed by hand, so changing category leaves it. */
+  let autoEdited = $state(false)
+  /** It opened on its kind's default, so it can follow a change of category. */
+  const autoStartedAtDefault = untrack(() => auto.summarize === summarizeDefault(original))
+
+  function chooseCategory(next: 'feed' | 'podcast') {
+    category = next
+    categoryChosen = true
+    if (!autoEdited && autoStartedAtDefault) auto.summarize = next === 'podcast'
+  }
 
   // ── How long stories are kept ──────────────────────────────────────────
 
@@ -142,7 +162,9 @@
   /** Where it comes from, in words, so the dialog says what it is about. */
   const following =
     kind.type === 'web'
-      ? [show?.author.trim(), kind.url].filter(Boolean).join(' · ')
+      ? [original.notPodcast ? '' : (saved?.author.trim() ?? ''), kind.url]
+          .filter(Boolean)
+          .join(' · ')
       : kind.type === 'mail'
         ? `${kind.name?.trim() || 'Newsletters'} from ${kind.sender}, read in Mail`
         : kind.type === 'newsletters'
@@ -160,8 +182,19 @@
     // wrote in the meantime is lost.
     const current = feed.sources.find((s) => s.source.id === original.id)?.source ?? original
     const base: NewsSource = $state.snapshot(current)
-    const next: NewsSource = {
+    // Changes a refresh made while the dialog was open (a feed turning out to
+    // be a show) are kept unless the person chose the category themselves.
+    const { podcast, notPodcast } = isWeb
+      ? podcastCategory(base, original, categoryChosen, isShow, form)
+      : { podcast: base.podcast ?? null, notPodcast: base.notPodcast ?? false }
+    const categorized: NewsSource = {
       ...base,
+      podcast,
+      notPodcast,
+    }
+    const automation = automationForSave(categorized, auto, !autoEdited && autoStartedAtDefault)
+    const next: NewsSource = {
+      ...categorized,
       title: title.trim(),
       folder: folder.trim(),
       images,
@@ -170,22 +203,12 @@
       mute: parseMute(mute),
       // The defaults are stored as no choice at all, so a source nobody has
       // set anything on keeps following them if they ever change.
-      retention: retentionFromForm(keep, original, cleanup),
-      automation: automationFromForm(original, auto),
+      retention: retentionFromForm(keep, categorized, cleanup),
+      automation,
       trashMail: fromSender ? trashMail : false,
       paused,
     }
     await feed.saveSource(next)
-    // After the source, and only if it changed: the show's settings are their
-    // own write, over what the store holds now.
-    const stored = current.podcast ?? show
-    if (stored) {
-      const wanted = podcastFromForm(stored, form)
-      const before = podcastFromForm(stored, podcastForm(stored))
-      if (JSON.stringify(wanted) !== JSON.stringify(before)) {
-        await feed.savePodcastSettings(original.id, wanted)
-      }
-    }
     saving = false
     onclose()
   }
@@ -272,22 +295,40 @@
       use:focusOnMount
     />
 
-    {#if !isShow}
-      <label class="field-label spaced" for="src-folder">Folder</label>
-      <input
-        id="src-folder"
+    {#if isWeb}
+      <label class="field-label spaced" for="src-category">Categorize as</label>
+      <select
+        id="src-category"
         class="field"
-        list="src-folders"
-        placeholder="None"
-        autocomplete="off"
-        bind:value={folder}
-      />
-      <datalist id="src-folders">
-        {#each folders as name (name)}
-          <option value={name}></option>
-        {/each}
-      </datalist>
+        value={category}
+        onchange={(e) => chooseCategory(e.currentTarget.value as 'feed' | 'podcast')}
+      >
+        <option value="feed">Feed</option>
+        <option value="podcast">Podcast</option>
+      </select>
+      <p class="hint under">
+        {#if isShow}
+          A show: its episodes can be downloaded, lined up in Up Next and transcribed.
+        {:else}
+          A feed of articles. Choose Podcast for a show whose stories are audio or video.
+        {/if}
+      </p>
     {/if}
+
+    <label class="field-label spaced" for="src-folder">Folder</label>
+    <input
+      id="src-folder"
+      class="field"
+      list="src-folders"
+      placeholder="None"
+      autocomplete="off"
+      bind:value={folder}
+    />
+    <datalist id="src-folders">
+      {#each folders as name (name)}
+        <option value={name}></option>
+      {/each}
+    </datalist>
 
     <div class="switches">
       <label class="check-row">
@@ -341,7 +382,7 @@
 
     <div class="switches under">
       <label class="check-row">
-        <input type="checkbox" bind:checked={auto.summarize} />
+        <input type="checkbox" bind:checked={auto.summarize} onchange={() => (autoEdited = true)} />
         <span>
           <b>{isShow ? 'Write an article from each transcript' : 'Summarise new stories'}</b>
           <small>

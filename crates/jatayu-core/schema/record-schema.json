@@ -8673,6 +8673,10 @@
         },
         "type": "array"
       },
+      "notPodcast": {
+        "description": "Somebody said this is a feed, not a podcast: the refresher's\nauto-classification leaves it alone, and any podcast settings are\nkept for the episodes already downloaded (their keep rules). Cleared\nwhen it is made a show again.",
+        "type": "boolean"
+      },
       "paused": {
         "default": false,
         "description": "Stop asking. A source that has failed for thirty days in a row pauses\nitself; a person can pause one too.",

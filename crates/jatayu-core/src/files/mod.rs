@@ -157,7 +157,7 @@ impl FileKind {
             "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "avif" | "bmp" | "tif"
             | "tiff" | "svg" | "dng" | "cr2" | "cr3" | "nef" | "arw" | "orf" | "rw2" | "raf"
             | "pef" | "srw" => FileKind::Image,
-            "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "3gp" | "mts" | "m2ts" => {
+            "mp4" | "m4v" | "mov" | "mkv" | "webm" | "ogv" | "avi" | "3gp" | "mts" | "m2ts" => {
                 FileKind::Video
             }
             "mp3" | "m4a" | "m4b" | "aac" | "flac" | "wav" | "ogg" | "oga" | "opus" | "aiff"

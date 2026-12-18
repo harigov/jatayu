@@ -38,6 +38,7 @@
     selected = false,
     why = '',
     entry,
+    when,
     canDelete = true,
     open,
     menuItems,
@@ -56,6 +57,8 @@
     why?: string
     /** Under the In progress chip: how far along it is, with a hairline under the row's lines. */
     entry?: InProgress
+    /** The row's date, when a heading over it has already named the day: the time or a short date. */
+    when?: string
     /** Swiping to delete, for a list the store's delete takes the row out of. */
     canDelete?: boolean
     open: () => void
@@ -67,7 +70,7 @@
   const queued = $derived(upnext.isQueued(ref))
   const title = $derived(story.title.trim() || hostOf(story.url) || 'Untitled')
   const points = $derived(pointsLine(story))
-  const age = $derived(shortAge(story.publishedAt))
+  const age = $derived(when ?? shortAge(story.publishedAt))
   const lead = $derived(scoped ? distinctAuthor(story, name) : name)
 
   // Read here and not passed in: a row asks the stores for what is true of

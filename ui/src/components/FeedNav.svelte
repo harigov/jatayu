@@ -277,6 +277,8 @@
     const site = siteOf(source)
     const letter = isMailSender(source)
     const found = letter && source.found === true
+    const web = source.kind.type === 'web'
+    const show = isPodcastSource(source)
     return tidyMenu([
       { label: 'Refresh', icon: 'refresh', run: () => void feed.refresh(id) },
       {
@@ -293,6 +295,11 @@
       SEP,
       { label: 'Settings…', icon: 'settings', run: () => (editing = summary) },
       site !== '' && { label: 'Open site', icon: 'globe', run: () => void openExternal(site) },
+      web && {
+        label: show ? 'Treat as a feed' : 'Treat as a podcast',
+        icon: show ? 'newspaper' : 'podcast',
+        run: () => void feed.setPodcastKind(id, !show),
+      },
       SEP,
       // Reads a few of its issues with the decision model, for the one answer a
       // newsletter can be wrong about: what it is.

@@ -244,6 +244,11 @@ check('letting go of what is not there changes nothing', toggleSource(['a'], 'z'
 const web = { type: 'web', url: 'https://example.com/feed' }
 check('a show is a podcast', sourceKindLabel({ kind: web, podcast: { speed: null } }), 'Podcast')
 check(
+  'a show marked a feed is a feed',
+  sourceKindLabel({ kind: web, podcast: { speed: null }, notPodcast: true }),
+  'Feed',
+)
+check(
   'a sender is a newsletter',
   sourceKindLabel({ kind: { type: 'mail', sender: 'a@b.c' } }),
   'Newsletter',
