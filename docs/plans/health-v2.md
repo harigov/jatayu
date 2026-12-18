@@ -1310,6 +1310,16 @@ departs from the plan above:
   targets, plus each vertex's distance to its border, from which a muscle's
   glow fades in. The glass draws its depth first, so only the nearest
   surface shows.
+- **The body's console (Dec 18).** The body no longer takes the card's
+  width. It sits in the middle of one dark console with the lens's numbers
+  in panels either side: the week's sets, a split bar of muscle states and
+  each muscle's sets against the target band (Muscles); a readiness ring
+  with its parts, and heart and lungs cards drawn to the chest by
+  hairlines (Recovery); recent aches and active injuries (Pain). A picked
+  region's card opens at the top of the right column. The console is dark
+  in every theme and carries the dark theme's status colours, which the
+  tints read too. Under 800px the panels stack under the body, a picked
+  region's card first.
 - **Dashboard and insights.** As planned; the mood comparison is said in
   points on its -3..3 scale (a percentage of a mean near zero means
   nothing), at least 0.3 points apart. Baselines read the days before a
