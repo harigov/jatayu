@@ -24,6 +24,7 @@
   } from '../lib/health'
   import { dateFormat, formatInstantTime, plural, relativeTime } from '../lib/format'
   import type { Freshness, PersonalRecord, TrainingLoad } from '../lib/types'
+  import HealthBody from './HealthBody.svelte'
   import HealthLoadChart from './HealthLoadChart.svelte'
   import HealthWorkoutLogger from './HealthWorkoutLogger.svelte'
   import HealthWorkoutSummary from './HealthWorkoutSummary.svelte'
@@ -131,6 +132,8 @@
         <p class="quiet">Log sets as you go; every change is saved.</p>
       {/if}
     </div>
+
+    <HealthBody initialLens="muscles" />
 
     {#if !summary}
       <Loading centred />

@@ -33,6 +33,7 @@
   import { addDays, isoDate, todayIso } from '../lib/time'
   import type { BodyRegion, EntryKind, HealthEntry, Instrument, Side } from '../lib/types'
   import ColumnChart from './ColumnChart.svelte'
+  import HealthBody from './HealthBody.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
 
@@ -702,6 +703,8 @@
           {/each}
         {/if}
       </section>
+
+      <HealthBody initialLens="pain" />
 
       <section class="card page-card" aria-labelledby="mind-aches">
         <div class="card-head">

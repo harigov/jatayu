@@ -16,6 +16,8 @@
   // vibrates only.
 
   import { onDestroy } from 'svelte'
+  import { api } from '../lib/api'
+  import { injuriesMetBy, type LoadingInjury } from '../lib/body'
   import { health } from '../lib/health.svelte'
   import { MUSCLES, blankSet, copySet, formatNumber, measureName, muscleName } from '../lib/health'
   import { trapFocus } from '../lib/focus'
@@ -36,6 +38,32 @@
   const session = $derived(health.logger)
   const exercises = $derived(session?.exercises ?? [])
   const weightUnit = $derived(health.displayUnit('weight') || 'kg')
+
+  // Active injuries marked avoid-loading, so an exercise that works their
+  // muscles can be flagged before a set is logged.
+  let avoidInjuries = $state<LoadingInjury[]>([])
+
+  $effect(() => {
+    if (!session) return
+    let gone = false
+    const load = async () => {
+      try {
+        const rows = await api.listHealthEntries(undefined, undefined, ['injury'])
+        if (gone) return
+        avoidInjuries = rows.flatMap((entry) =>
+          entry.kind.type === 'injury' && !entry.kind.healed && entry.kind.avoidLoading
+            ? [{ region: entry.kind.region, name: entry.kind.name }]
+            : [],
+        )
+      } catch {
+        if (!gone) avoidInjuries = []
+      }
+    }
+    void load()
+    return () => {
+      gone = true
+    }
+  })
 
   // Resolve the exercises already in the session, for their measure and
   // primary muscles.
@@ -452,6 +480,15 @@
             <h3 class="ex-name" id={`ex-${log.exercise}`}>{log.name}</h3>
             {#if info && info.primary.length > 0}
               <p class="ex-muscles">{info.primary.map(muscleName).join(', ')}</p>
+            {/if}
+            {#if info}
+              {@const met = injuriesMetBy(info, avoidInjuries)}
+              {#if met.length > 0}
+                <p class="injury-flag" role="note">
+                  <Icon name="alert" size={13} />
+                  Avoid loading: {met.map((injury) => injury.name).join(', ')}
+                </p>
+              {/if}
             {/if}
           </div>
           <button
@@ -892,6 +929,15 @@
     margin: 2px 0 0;
     color: var(--fg-subtle);
     font-size: var(--text-xs);
+  }
+  .injury-flag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 3px 0 0;
+    color: var(--danger);
+    font-size: var(--text-xs);
+    font-weight: 600;
   }
   .last-time {
     margin: 0;

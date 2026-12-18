@@ -1,0 +1,396 @@
+{
+  "targetNames": [
+    "male",
+    "f_old",
+    "f_heavy",
+    "f_light",
+    "f_muscular",
+    "f_slight",
+    "f_tall",
+    "f_short",
+    "m_old",
+    "m_heavy",
+    "m_light",
+    "m_muscular",
+    "m_slight",
+    "m_tall",
+    "m_short"
+  ],
+  "heights": {
+    "female": {
+      "min": 123.2,
+      "base": 159.9,
+      "max": 232.1
+    },
+    "male": {
+      "min": 136.4,
+      "base": 173.0,
+      "max": 245.3
+    }
+  },
+  "regions": [
+    {
+      "region": "abdominals",
+      "name": "Abdominals",
+      "centre": [
+        -0.0004,
+        0.1694,
+        0.103
+      ],
+      "normal": [
+        -0.004,
+        -0.1798,
+        0.9837
+      ]
+    },
+    {
+      "region": "abductors",
+      "name": "Abductors",
+      "centre": [
+        0.0,
+        -0.051,
+        0.0741
+      ],
+      "normal": [
+        -0.0,
+        0.3038,
+        0.9527
+      ]
+    },
+    {
+      "region": "adductors",
+      "name": "Adductors",
+      "centre": [
+        -0.0,
+        -0.165,
+        0.0589
+      ],
+      "normal": [
+        -0.0022,
+        -0.7566,
+        0.6538
+      ]
+    },
+    {
+      "region": "biceps",
+      "name": "Biceps",
+      "centre": [
+        -0.0,
+        0.3554,
+        0.0484
+      ],
+      "normal": [
+        0.0,
+        -0.1883,
+        0.9821
+      ]
+    },
+    {
+      "region": "calves",
+      "name": "Calves",
+      "centre": [
+        -0.0,
+        -0.5013,
+        0.0243
+      ],
+      "normal": [
+        0.0018,
+        -0.6611,
+        0.7503
+      ]
+    },
+    {
+      "region": "chest",
+      "name": "Chest",
+      "centre": [
+        -0.0,
+        0.3835,
+        0.1162
+      ],
+      "normal": [
+        0.0,
+        0.1012,
+        0.9949
+      ]
+    },
+    {
+      "region": "forearms",
+      "name": "Forearms",
+      "centre": [
+        -0.0,
+        0.2334,
+        0.0666
+      ],
+      "normal": [
+        0.0,
+        -0.0981,
+        0.9952
+      ]
+    },
+    {
+      "region": "glutes",
+      "name": "Glutes",
+      "centre": [
+        -0.0011,
+        -0.0135,
+        -0.04
+      ],
+      "normal": [
+        -0.0098,
+        -0.1618,
+        -0.9868
+      ]
+    },
+    {
+      "region": "hamstrings",
+      "name": "Hamstrings",
+      "centre": [
+        0.0,
+        -0.2198,
+        0.0002
+      ],
+      "normal": [
+        -0.0,
+        -0.1163,
+        -0.9932
+      ]
+    },
+    {
+      "region": "lats",
+      "name": "Lats",
+      "centre": [
+        0.0,
+        0.3743,
+        -0.0264
+      ],
+      "normal": [
+        -0.0,
+        -0.2409,
+        -0.9705
+      ]
+    },
+    {
+      "region": "lowerBack",
+      "name": "Lower back",
+      "centre": [
+        -0.0,
+        0.1308,
+        -0.0255
+      ],
+      "normal": [
+        -0.0006,
+        0.1723,
+        -0.985
+      ]
+    },
+    {
+      "region": "middleBack",
+      "name": "Middle back",
+      "centre": [
+        0.0,
+        0.3342,
+        -0.0386
+      ],
+      "normal": [
+        -0.0,
+        -0.1453,
+        -0.9894
+      ]
+    },
+    {
+      "region": "neck",
+      "name": "Neck",
+      "centre": [
+        -0.0,
+        0.5593,
+        0.0274
+      ],
+      "normal": [
+        -0.0,
+        0.7333,
+        0.6799
+      ]
+    },
+    {
+      "region": "quadriceps",
+      "name": "Quadriceps",
+      "centre": [
+        0.0009,
+        -0.1455,
+        0.1002
+      ],
+      "normal": [
+        0.0073,
+        0.0145,
+        0.9999
+      ]
+    },
+    {
+      "region": "shoulders",
+      "name": "Shoulders",
+      "centre": [
+        -0.0,
+        0.4821,
+        0.038
+      ],
+      "normal": [
+        0.0,
+        0.8694,
+        0.4942
+      ]
+    },
+    {
+      "region": "traps",
+      "name": "Traps",
+      "centre": [
+        -0.0,
+        0.5062,
+        -0.0371
+      ],
+      "normal": [
+        0.0,
+        0.4208,
+        -0.9071
+      ]
+    },
+    {
+      "region": "triceps",
+      "name": "Triceps",
+      "centre": [
+        -0.0,
+        0.3464,
+        -0.009
+      ],
+      "normal": [
+        -0.0,
+        -0.1011,
+        -0.9949
+      ]
+    },
+    {
+      "region": "head",
+      "name": "Head",
+      "centre": [
+        0.0,
+        0.6563,
+        0.095
+      ],
+      "normal": [
+        0.0,
+        -0.3542,
+        0.9352
+      ]
+    },
+    {
+      "region": "hand",
+      "name": "Hand",
+      "centre": [
+        0.0,
+        0.0801,
+        0.2327
+      ],
+      "normal": [
+        -0.0,
+        -0.3884,
+        0.9215
+      ]
+    },
+    {
+      "region": "foot",
+      "name": "Foot",
+      "centre": [
+        -0.0,
+        -0.7994,
+        0.1319
+      ],
+      "normal": [
+        -0.0,
+        0.5251,
+        0.8511
+      ]
+    },
+    {
+      "region": "elbow",
+      "name": "Elbow",
+      "centre": [
+        -0.0,
+        0.2669,
+        0.0106
+      ],
+      "normal": [
+        -0.0,
+        -0.2274,
+        -0.9738
+      ]
+    },
+    {
+      "region": "wrist",
+      "name": "Wrist",
+      "centre": [
+        0.0,
+        0.1546,
+        0.1556
+      ],
+      "normal": [
+        -0.0,
+        0.989,
+        -0.1477
+      ]
+    },
+    {
+      "region": "knee",
+      "name": "Knee",
+      "centre": [
+        -0.0,
+        -0.3319,
+        0.0483
+      ],
+      "normal": [
+        0.0,
+        -0.931,
+        0.365
+      ]
+    },
+    {
+      "region": "ankle",
+      "name": "Ankle",
+      "centre": [
+        0.0,
+        -0.7143,
+        0.0185
+      ],
+      "normal": [
+        -0.0,
+        -0.0552,
+        -0.9985
+      ]
+    },
+    {
+      "region": "hip",
+      "name": "Hip",
+      "centre": [
+        0.0043,
+        0.1195,
+        0.0577
+      ],
+      "normal": [
+        0.0631,
+        0.5387,
+        0.8401
+      ]
+    }
+  ],
+  "anchors": {
+    "heart": [
+      0.035,
+      0.4135,
+      0.066
+    ],
+    "lungs": [
+      -0.02,
+      0.4535,
+      0.056
+    ]
+  },
+  "leftAxis": "+x"
+}
