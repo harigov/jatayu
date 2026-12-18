@@ -1557,6 +1557,29 @@ fn log_sets_converts_pounds_makes_an_own_exercise_with_muscles_and_refuses_witho
         .expect("the logged exercise");
     let weight = log.sets[0].weight_kg.unwrap();
     assert!((weight - 45.359237).abs() < 1e-4, "{weight}");
+
+    // Their own exercise by its name wins over a near name in the library.
+    let paused = "Bench press (Smith, paused)";
+    assert!(jatayu_core::health::training::best_exercise(paused).is_some(), "a near miss");
+    let mine = vault
+        .save_own_exercise(&jatayu_core::health::OwnExercise {
+            id: String::new(),
+            name: paused.into(),
+            primary: vec![jatayu_core::health::Muscle::Chest],
+            secondary: Vec::new(),
+            measure: Default::default(),
+            equipment: "machine".into(),
+        })
+        .unwrap();
+    let logged = call(
+        &vault,
+        "log_sets",
+        json!({
+            "at": at.to_string(),
+            "exercises": [{ "exercise": paused, "sets": [{ "reps": 5, "weight": 60 }] }],
+        }),
+    );
+    assert_eq!(logged["exercises"][0]["exercise_id"], mine.id.as_str(), "{logged}");
 }
 
 #[test]
@@ -1628,10 +1651,17 @@ fn mind_writes_are_recorded_as_told_and_a_checkin_is_never_saved_for_them() {
         "log_pain",
         json!({ "region": "lower back", "side": "left", "intensity": 6, "quality": "ache" }),
     );
+    let began = super::support::TODAY.saturating_sub(jiff::Span::new().days(20)).to_string();
     let injury = call(
         &vault,
         "set_injury",
-        json!({ "region": "ankle", "side": "right", "name": "twisted ankle", "avoid_loading": true }),
+        json!({
+            "region": "ankle",
+            "side": "right",
+            "name": "twisted ankle",
+            "since": began,
+            "avoid_loading": true,
+        }),
     );
     let injury_id = injury["id"].as_str().unwrap().to_string();
     let updated = call(
@@ -1646,7 +1676,19 @@ fn mind_writes_are_recorded_as_told_and_a_checkin_is_never_saved_for_them() {
     );
     assert_eq!(updated["id"], injury_id, "the same region and side updates the same injury");
     assert_eq!(updated["action"], "updated");
+    assert_eq!(updated["since"], began, "what the update leaves out keeps its value");
+    assert_eq!(updated["avoid_loading"], true, "{updated}");
     assert_eq!(vault.list_health_entries(Timestamp::MIN, Timestamp::MAX).unwrap().len(), 3);
+    // A new injury where the old one healed is its own record.
+    let again = call(
+        &vault,
+        "set_injury",
+        json!({ "region": "ankle", "side": "right", "name": "sprained ankle" }),
+    );
+    assert_eq!(again["action"], "logged", "{again}");
+    assert_ne!(again["id"], injury_id);
+    assert_eq!(again["since"], super::support::TODAY.to_string());
+    assert_eq!(vault.list_health_entries(Timestamp::MIN, Timestamp::MAX).unwrap().len(), 4);
 
     // A PHQ-9 with question 9 above zero is flagged needs_support, with the
     // support lines verbatim, wherever it is returned.

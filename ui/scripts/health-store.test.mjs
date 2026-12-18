@@ -85,7 +85,10 @@ const {
   microDaily,
   microUpper,
   newMeal,
+  parseServing,
   rangeOf,
+  sameDoseUnit,
+  scaleContents,
 } = helpers
 const { addDays, localeWeekStart, todayIso } = timeModule
 const { tracking } = trackingModule
@@ -588,10 +591,11 @@ assert.ok(health.doses.length > 0, 'the nutrition pane reads supplement doses to
     amount: 100,
     unit: 'g',
     grams: 100,
-    nutrients: { kcal: 120, proteinG: 4.4, carbsG: 21.3, fatG: 1.9, extra: {} },
+    nutrients: { kcal: 120, proteinG: 4.4, carbsG: 21.3, fatG: 1.9, extra: { creatine_g: 5 } },
     estimated: false,
   }
-  const matched = applyFoodReference(raw, matches[0])
+  const tableKeys = health.micros.map((m) => m.key)
+  const matched = applyFoodReference(raw, matches[0], tableKeys)
   assert.equal(matched.reference.fdcId, matches[0].food.fdcId)
   assert.equal(matched.reference.name, matches[0].food.name)
   assert.equal(
@@ -605,9 +609,43 @@ assert.ok(health.doses.length > 0, 'the nutrition pane reads supplement doses to
     'and missing fibre is filled',
   )
   assert.equal(matched.nutrients.kcal, 120, 'while the item’s own energy stays')
+  assert.equal(matched.nutrients.extra.creatine_g, 5, 'an extra not from the table stays')
+  // Changing rows takes the new row's values, not the old row's leftovers.
+  const other = (await health.searchFoodReferences('avocado', 8)).find(
+    (m) => m.food.fdcId !== matches[0].food.fdcId && m.food.per100g.fiberG != null,
+  )
+  assert.ok(other, 'another row with fibre')
+  const changed = applyFoodReference(matched, other, tableKeys)
+  assert.equal(changed.reference.fdcId, other.food.fdcId)
+  const near = (a, b) => (a == null ? b == null : Math.abs(a - b) < 0.01)
+  assert.ok(near(changed.nutrients.fiberG, other.food.per100g.fiberG), 'the new row’s fibre')
+  assert.equal(changed.nutrients.extra.creatine_g, 5)
+  for (const key of Object.keys(matched.nutrients.extra)) {
+    if (key === 'creatine_g') continue
+    assert.ok(
+      near(changed.nutrients.extra[key], other.food.per100g.extra[key]),
+      `${key} is the new row’s`,
+    )
+  }
   const cleared = clearFoodReference(matched, Object.keys(matches[0].food.per100g.extra))
   assert.equal(cleared.reference, null)
   assert.equal(cleared.nutrients.extra.calcium_mg, undefined, 'the table’s keys are cleared')
+}
+{
+  // A label's serving, and the same dose unit one or many.
+  assert.deepEqual(parseServing('2 softgels'), { count: 2, unit: 'softgels' })
+  assert.deepEqual(parseServing(' 1.5 scoops '), { count: 1.5, unit: 'scoops' })
+  assert.equal(parseServing('one tablet'), null)
+  assert.ok(sameDoseUnit('Softgels', 'softgel'))
+  assert.ok(sameDoseUnit('gummies', 'Gummy'))
+  assert.ok(!sameDoseUnit('tablet', 'capsule'))
+  const half = scaleContents(
+    { kcal: 10, proteinG: 0, carbsG: 2, fatG: 0, sodiumMg: 5, extra: { vitamin_d_ug: 50 } },
+    0.5,
+  )
+  assert.equal(half.extra.vitamin_d_ug, 25, 'a serving of two softgels is halved for one')
+  assert.equal(half.sodiumMg, 2.5)
+  assert.equal(half.kcal, 5)
 }
 {
   const label = await health.readSupplementLabel(

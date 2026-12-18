@@ -587,7 +587,7 @@ fn read_entry(row: &Row<'_>, now: Timestamp) -> std::result::Result<HealthEntry,
     }
     let kind = serde_json::from_str::<EntryKind>(detail)
         .map_err(|e| format!("its kind could not be read: {e}"))?;
-    Ok(HealthEntry {
+    let mut entry = HealthEntry {
         id: id_of::<HealthEntryId>(row)?,
         at,
         offset_min: row.parse("offset_min").unwrap_or(0),
@@ -595,7 +595,13 @@ fn read_entry(row: &Row<'_>, now: Timestamp) -> std::result::Result<HealthEntry,
         note: cell(row, "note"),
         created_at: row.parse("created_at").unwrap_or(now),
         updated_at: row.parse("updated_at").unwrap_or(now),
-    })
+    };
+    if let Some(why) = entry.out_of_range() {
+        return Err(why.to_string());
+    }
+    // A check-in's score and safety flag come from its answers, never the file.
+    entry.recompute();
+    Ok(entry)
 }
 
 fn read_entries(

@@ -27,7 +27,7 @@
   // Nothing on this page advises a dose or a schedule.
 
   import { health } from '../lib/health.svelte'
-  import { ruleText, scheduleText } from '../lib/health'
+  import { parseServing, ruleText, sameDoseUnit, scaleContents, scheduleText } from '../lib/health'
   import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatInstantTime, friendlyDate } from '../lib/format'
@@ -108,6 +108,7 @@
   let notRead = $state<LabelLine[]>([])
   let readingLabel = $state(false)
   let labelError = $state('')
+  let servingNote = $state('')
   let labelInput = $state<HTMLInputElement | null>(null)
   let showContents = $state(base.kind === 'supplement')
 
@@ -217,8 +218,24 @@
         labelError = 'The label could not be read. You can add the nutrients by hand.'
         return
       }
-      baseContents = label.contents
-      contentRows = rowsFrom(label.contents)
+      // The panel's amounts are for its serving. A new supplement takes the
+      // serving as its dose; one whose dose is in the same unit has the
+      // amounts scaled to it; otherwise the serving is shown to check.
+      let contents = label.contents
+      servingNote = ''
+      const serving = parseServing(label.serving)
+      const unit = med.doseUnit.trim()
+      const dose = Number(med.dose)
+      if (serving && !unit) {
+        med.dose = serving.count
+        med.doseUnit = serving.unit
+      } else if (serving && sameDoseUnit(unit, serving.unit) && dose > 0) {
+        if (dose !== serving.count) contents = scaleContents(contents, dose / serving.count)
+      } else if (label.serving.trim()) {
+        servingNote = `The label’s amounts are for ${label.serving.trim()}. Check they are for one dose (${doseNote}).`
+      }
+      baseContents = contents
+      contentRows = rowsFrom(contents)
       notRead = label.other ?? []
       if (!med.name.trim() && label.name.trim()) med.name = label.name.trim()
     } finally {
@@ -598,6 +615,7 @@
         />
       </div>
       {#if labelError}<p class="error" role="alert">{labelError}</p>{/if}
+      {#if servingNote}<p class="hint small">{servingNote}</p>{/if}
       {#if notRead.length > 0}
         <div class="not-read">
           <ul>

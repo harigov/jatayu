@@ -843,17 +843,10 @@ pub fn training_load(
     resting_hr: Option<f64>,
 ) -> TrainingLoad {
     let first = minus_days(today, 55);
-    let mut loads: BTreeMap<Date, f64> = BTreeMap::new();
-    for workout in workouts {
-        let date = workout_date(workout);
-        if date < first || date > today {
-            continue;
-        }
-        *loads.entry(date).or_insert(0.0) += session_load(workout, profile_age, resting_hr);
-    }
+    let by_day = daily_loads(workouts, first, today, profile_age, resting_hr);
     let day_sum = |days: i64| -> f64 {
         let start = minus_days(today, days - 1);
-        loads.range(start..=today).map(|(_, v)| *v).sum()
+        by_day.iter().filter(|(d, _)| *d >= start).map(|(_, v)| *v).sum()
     };
     let acute = day_sum(7);
     let chronic = day_sum(28) / 4.0;
@@ -864,16 +857,36 @@ pub fn training_load(
         Some(r) if r < 0.8 => LoadBand::Easing,
         Some(_) => LoadBand::Steady,
     };
-    let mut by_day = Vec::with_capacity(56);
-    let mut d = first;
-    while d <= today {
+    TrainingLoad { acute, chronic, ratio, band, by_day }
+}
+
+/// Each day's training load over `from..=to`, oldest first, with a zero for
+/// a day without a session.
+pub fn daily_loads(
+    workouts: &[Workout],
+    from: Date,
+    to: Date,
+    profile_age: Option<u32>,
+    resting_hr: Option<f64>,
+) -> Vec<(Date, f64)> {
+    let mut loads: BTreeMap<Date, f64> = BTreeMap::new();
+    for workout in workouts {
+        let date = workout_date(workout);
+        if date < from || date > to {
+            continue;
+        }
+        *loads.entry(date).or_insert(0.0) += session_load(workout, profile_age, resting_hr);
+    }
+    let mut by_day = Vec::new();
+    let mut d = from;
+    while d <= to {
         by_day.push((d, loads.get(&d).copied().unwrap_or(0.0)));
         match d.tomorrow() {
             Ok(next) => d = next,
             Err(_) => break,
         }
     }
-    TrainingLoad { acute, chronic, ratio, band, by_day }
+    by_day
 }
 
 /// Maximum heart rate for zones: from age when known (`208 − 0.7 × age`),

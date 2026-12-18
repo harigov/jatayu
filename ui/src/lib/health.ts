@@ -731,23 +731,74 @@ export function hasContents(contents: Nutrients | null | undefined): boolean {
   return Object.values(contents.extra ?? {}).some((v) => v > 0)
 }
 
-/** An item given the USDA table's food for its weight: the table's nutrients
- *  replace the item's vitamins and minerals, and fill the optional ones the
- *  item did not have (fibre, sugar, saturated fat, sodium), leaving its
- *  energy and macronutrients as they were logged. */
-export function applyFoodReference(item: MealItem, match: FoodMatch): MealItem {
-  const scaled = scaleNutrients(match.food.per100g, item.grams ?? 0)
-  const nutrients: Nutrients = {
-    ...item.nutrients,
-    extra: { ...scaled.extra },
+/** A label's serving, "2 softgels" or "1 tablet": its count and its unit as
+ *  printed, or `null` when it does not start with a number. */
+export function parseServing(serving: string): { count: number; unit: string } | null {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(.*?)\s*$/.exec(serving)
+  if (!m) return null
+  const count = Number((m[1] ?? '').replace(',', '.'))
+  if (!Number.isFinite(count) || count <= 0) return null
+  return { count, unit: m[2] ?? '' }
+}
+
+/** Whether two dose units name the same thing, one or many: "softgel" and
+ *  "Softgels", "gummy" and "gummies". */
+export function sameDoseUnit(a: string, b: string): boolean {
+  const one = (u: string) =>
+    u
+      .trim()
+      .toLowerCase()
+      .replace(/ies$/, 'y')
+      .replace(/([^s])s$/, '$1')
+  return one(a) === one(b)
+}
+
+/** `contents` times `factor`, kept to the millionth: what a label gives for a
+ *  serving of two, for a dose of one. */
+export function scaleContents(contents: Nutrients, factor: number): Nutrients {
+  const f = (n: number) => Math.round(n * factor * 1_000_000) / 1_000_000
+  const out: Nutrients = {
+    kcal: f(contents.kcal),
+    proteinG: f(contents.proteinG),
+    carbsG: f(contents.carbsG),
+    fatG: f(contents.fatG),
+    extra: {},
   }
   for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
-    if ((nutrients[key] === null || nutrients[key] === undefined) && scaled[key] != null) {
+    const value = contents[key]
+    if (value !== null && value !== undefined) out[key] = f(value)
+  }
+  for (const [key, value] of Object.entries(contents.extra ?? {})) out.extra[key] = f(value)
+  return out
+}
+
+/** An item given the USDA table's food for its weight: the table's nutrients
+ *  replace the item's vitamins and minerals (`tableKeys`, the catalogue's
+ *  keys; any other extra it carried stays), and fill the optional ones the
+ *  item did not have (fibre, sugar, saturated fat, sodium), leaving its
+ *  energy and macronutrients as they were logged. An item that already had
+ *  a row is changing rows: the new row's optional values replace the old
+ *  row's, since what it filled cannot be told from what was typed. */
+export function applyFoodReference(
+  item: MealItem,
+  match: FoodMatch,
+  tableKeys: readonly string[],
+): MealItem {
+  const changing = item.reference != null
+  const base = changing ? clearFoodReference(item, tableKeys) : item
+  const scaled = scaleNutrients(match.food.per100g, base.grams ?? 0)
+  const nutrients: Nutrients = {
+    ...base.nutrients,
+    extra: { ...base.nutrients.extra, ...scaled.extra },
+  }
+  for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+    if (scaled[key] == null) continue
+    if (changing || nutrients[key] === null || nutrients[key] === undefined) {
       nutrients[key] = scaled[key]
     }
   }
   return {
-    ...item,
+    ...base,
     nutrients,
     reference: { fdcId: match.food.fdcId, name: match.food.name },
   }

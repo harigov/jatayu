@@ -967,8 +967,9 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Record or update an injury they tell you about, keyed by region and side: its name, \
              the day it began (default today), optionally the day it healed, and whether to \
-             avoid loading that region. Saving again for the same region and side updates it. \
-             Record what they say; never diagnose one.",
+             avoid loading that region. Saving again for the same region and side updates the \
+             one that hasn't healed, and what you leave out keeps its value. Record what they \
+             say; never diagnose one.",
             run_set_injury
         )
     },
@@ -3600,10 +3601,15 @@ fn run_log_sets(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 done_at: Some(at),
             });
         }
-        let (exercise_id, name) = if let Some(info) = training::best_exercise(raw_name) {
+        // The same order as reading their history back: a library id, then
+        // their own exercise by name, then the closest library name. Their own
+        // comes before a near-miss in the library.
+        let (exercise_id, name) = if let Some(info) = training::exercise(raw_name) {
             (info.id, info.name)
         } else if let Some(matched) = own_match(&own, raw_name) {
             (matched.id, matched.name)
+        } else if let Some(info) = training::best_exercise(raw_name) {
+            (info.id, info.name)
         } else if !muscles.is_empty() {
             let created = ctx.vault.save_own_exercise(&OwnExercise {
                 id: String::new(),
@@ -3618,7 +3624,8 @@ fn run_log_sets(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         } else {
             let allowed: Vec<&str> = training::Muscle::ALL.iter().map(|m| m.key()).collect();
             return Err(args.bad(format!(
-                "exercise {n} ({raw_name:?}) is not in the exercise library. Give `muscles`                  (one or more of: {}) so it can be saved as their own exercise.",
+                "exercise {n} ({raw_name:?}) is not in the exercise library. Give `muscles` \
+                 (one or more of: {}) so it can be saved as their own exercise.",
                 allowed.join(", ")
             )));
         };
@@ -4031,17 +4038,16 @@ fn run_set_injury(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     if name.chars().count() > NAME_CAP {
         return Err(args.bad(format!("`name` is longer than {NAME_CAP} characters")));
     }
-    let since = args.opt_date("since")?.unwrap_or(ctx.today);
-    let healed = args.opt_date("healed")?;
-    if let Some(healed) = healed
-        && healed < since
-    {
-        return Err(args.bad("`healed` is before `since`"));
-    }
-    let avoid_loading = args.bool_or("avoid_loading", false);
+    let given_since = args.opt_date("since")?;
+    let given_healed = args.opt_date("healed")?;
+    let given_avoid = args.opt_bool("avoid_loading");
     let frame = Frame::read(ctx)?;
     let now = Timestamp::now();
-    let existing = ctx
+    // The injury this call is about: the newest one in that place that hasn't
+    // healed, or, when they say when it healed and none is open, the newest
+    // healed one (a correction). A new injury where an old one healed gets
+    // its own record rather than overwriting the old one.
+    let in_place: Vec<HealthEntry> = ctx
         .vault
         .list_health_entries(Timestamp::MIN, Timestamp::MAX)?
         .into_iter()
@@ -4051,30 +4057,61 @@ fn run_set_injury(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
                 EntryKind::Injury { region: r, side: s, .. } if r == region && s == side
             )
         })
-        .max_by_key(|e| (e.at, e.updated_at))
-        .map(|e| e.id);
-    let (id, action) = match existing {
-        Some(id) => (id, "updated"),
-        None => (HealthEntryId::new(), "logged"),
+        .collect();
+    let newest = |open: bool| {
+        in_place
+            .iter()
+            .filter(
+                |e| matches!(e.kind, EntryKind::Injury { healed, .. } if healed.is_none() == open),
+            )
+            .max_by_key(|e| (e.at, e.updated_at))
     };
-    let at = if existing.is_some() {
-        ctx.vault
-            .list_health_entries(Timestamp::MIN, Timestamp::MAX)?
-            .into_iter()
-            .find(|e| e.id == id)
-            .map(|e| e.at)
-            .unwrap_or(now)
-    } else {
-        now
+    let existing = newest(true).or_else(|| given_healed.and_then(|_| newest(false)));
+    // What they didn't say keeps what the record already holds.
+    let (held_since, held_healed, held_avoid) = match existing.map(|e| &e.kind) {
+        Some(EntryKind::Injury { since, healed, avoid_loading, .. }) => {
+            (Some(*since), *healed, Some(*avoid_loading))
+        }
+        _ => (None, None, None),
     };
-    let entry = HealthEntry {
-        id,
-        at,
-        offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
-        kind: EntryKind::Injury { region, side, name: name.clone(), since, healed, avoid_loading },
-        note: String::new(),
-        created_at: now,
-        updated_at: now,
+    let since = given_since.or(held_since).unwrap_or(ctx.today);
+    let healed = given_healed.or(held_healed);
+    if let Some(healed) = healed
+        && healed < since
+    {
+        return Err(args.bad("`healed` is before `since`"));
+    }
+    let avoid_loading = given_avoid.or(held_avoid).unwrap_or(false);
+    let action = if existing.is_some() { "updated" } else { "logged" };
+    let entry = match existing {
+        Some(old) => HealthEntry {
+            kind: EntryKind::Injury {
+                region,
+                side,
+                name: name.clone(),
+                since,
+                healed,
+                avoid_loading,
+            },
+            updated_at: now,
+            ..old.clone()
+        },
+        None => HealthEntry {
+            id: HealthEntryId::new(),
+            at: now,
+            offset_min: (now.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+            kind: EntryKind::Injury {
+                region,
+                side,
+                name: name.clone(),
+                since,
+                healed,
+                avoid_loading,
+            },
+            note: String::new(),
+            created_at: now,
+            updated_at: now,
+        },
     };
     let saved = ctx.vault.save_health_entry(&entry)?;
     let label = format!("{} ({} {})", name, side.key(), region.label());

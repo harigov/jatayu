@@ -1852,6 +1852,18 @@ fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
     let reps: Vec<Option<u32>> = after[0].exercises[0].sets.iter().map(|s| s.reps).collect();
     assert_eq!(reps, [Some(8), Some(6)]);
 
+    // Equal sets are counted, not collapsed: two more of the same six reps
+    // logged at once land as two, and saving them again adds none.
+    let mut repeats = more.clone();
+    let third = repeats.exercises[0].sets[1].clone();
+    repeats.exercises[0].sets.push(third.clone());
+    repeats.exercises[0].sets.push(third);
+    vault.save_workout(&repeats).unwrap();
+    vault.save_workout(&repeats).unwrap();
+    let after = listed(&vault);
+    let reps: Vec<Option<u32>> = after[0].exercises[0].sets.iter().map(|s| s.reps).collect();
+    assert_eq!(reps, [Some(8), Some(6), Some(6), Some(6)]);
+
     // A workout of another kind does not swallow a logged session.
     let mut run = strength_raw(at(6, 7), at(6, 8));
     run.activity = Activity::Running;
@@ -1914,6 +1926,7 @@ fn the_dashboard_gathers_every_section_and_leaves_empty_series_out() {
     let mut samples = vec![
         sample(Metric::Weight, stamp(ago(2), 7), 80.5, "Scale"),
         sample(Metric::Weight, stamp(ago(0), 7), 80.0, "Scale"),
+        sample(Metric::RestingHeartRate, stamp(ago(20), 7), 70.0, "Watch"),
         sample(Metric::RestingHeartRate, stamp(ago(2), 7), 56.0, "Watch"),
         sample(Metric::RestingHeartRate, stamp(ago(0), 7), 55.0, "Watch"),
         sample(Metric::Vo2Max, stamp(ago(3), 8), 42.0, "Watch"),
@@ -1943,32 +1956,42 @@ fn the_dashboard_gathers_every_section_and_leaves_empty_series_out() {
         }
     }
     ingest(&vault, &phone, samples);
+    let run = Workout {
+        id: WorkoutId::new(),
+        activity: Activity::Running,
+        name: "Run".into(),
+        start: stamp(ago(1), 7),
+        end: stamp(ago(1), 8),
+        offset_min: 0,
+        active_energy_kcal: Some(300.0),
+        total_energy_kcal: None,
+        distance_m: Some(6000.0),
+        elevation_up_m: None,
+        avg_hr: Some(140.0),
+        max_hr: Some(160.0),
+        effort: Some(6.0),
+        indoor: None,
+        source: "Jatayu".into(),
+        source_id: None,
+        external_id: String::new(),
+        route: None,
+        note: String::new(),
+        exercises: Vec::new(),
+        key: String::new(),
+        hidden: false,
+        created_at: stamp(ago(1), 8),
+        updated_at: stamp(ago(1), 8),
+    };
+    vault.save_workout(&run).unwrap();
+    // A run long before, inside only the 90-day window.
     vault
         .save_workout(&Workout {
             id: WorkoutId::new(),
-            activity: Activity::Running,
-            name: "Run".into(),
-            start: stamp(ago(1), 7),
-            end: stamp(ago(1), 8),
-            offset_min: 0,
-            active_energy_kcal: Some(300.0),
-            total_energy_kcal: None,
-            distance_m: Some(6000.0),
-            elevation_up_m: None,
-            avg_hr: Some(140.0),
-            max_hr: Some(160.0),
-            effort: Some(6.0),
-            indoor: None,
-            source: "Jatayu".into(),
-            source_id: None,
-            external_id: String::new(),
-            route: None,
-            note: String::new(),
-            exercises: Vec::new(),
-            key: String::new(),
-            hidden: false,
-            created_at: stamp(ago(1), 8),
-            updated_at: stamp(ago(1), 8),
+            start: stamp(ago(80), 7),
+            end: stamp(ago(80), 8),
+            created_at: stamp(ago(80), 8),
+            updated_at: stamp(ago(80), 8),
+            ..run.clone()
         })
         .unwrap();
     let mood_at = stamp(ago(0), 12);
@@ -2022,6 +2045,20 @@ fn the_dashboard_gathers_every_section_and_leaves_empty_series_out() {
     assert!(weight.points.iter().all(|p| p.reference.is_some()));
     let glucose = dashboard.trends.iter().find(|t| t.key == "glucose_in_range").unwrap();
     assert!(glucose.points.iter().all(|p| p.value == 100.0));
+
+    // A week's baseline is still thirty days long: it reads the days before
+    // the window, and shows only the window's days.
+    let week = vault.health_dashboard(today, 7, "UTC").unwrap();
+    let resting = week.trends.iter().find(|t| t.key == "resting_hr").unwrap();
+    assert_eq!(resting.points.iter().map(|p| p.date).collect::<Vec<_>>(), [ago(2), ago(0)]);
+    assert_eq!(resting.points[0].reference, Some(63.0), "{:?}", resting.points);
+    // The load chart covers the whole window, not only the summary's 56 days.
+    let quarter = vault.health_dashboard(today, 90, "UTC").unwrap();
+    let load = quarter.trends.iter().find(|t| t.key == "training_load").unwrap();
+    assert_eq!(load.points.len(), 90);
+    assert_eq!(load.points[0].date, ago(89));
+    let old_run = load.points.iter().find(|p| p.date == ago(80)).unwrap();
+    assert!(old_run.value > 0.0, "{old_run:?}");
 
     // A vault with nothing in it has no trend series at all.
     let empty_dir = tempfile::tempdir().unwrap();

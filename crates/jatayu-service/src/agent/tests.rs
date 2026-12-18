@@ -5768,6 +5768,25 @@ fn the_tools_that_start_or_change_a_job_ring_the_worker_and_the_rest_do_not() {
     }
 }
 
+/// Each health write is announced as what it saved, so the record a window
+/// patches is the right kind: sets are a workout, not a meal.
+#[test]
+fn health_writes_are_announced_as_what_they_saved() {
+    let out = written(&[
+        ran_with_id("log_sets", Some("w-1")),
+        ran_with_id("log_meal", Some("m-1")),
+        ran_with_id("set_injury", Some("e-1")),
+    ]);
+    assert_eq!(
+        out,
+        vec![
+            (Kind::Workout, vec!["w-1".to_string()]),
+            (Kind::Meal, vec!["m-1".to_string()]),
+            (Kind::HealthEntry, vec!["e-1".to_string()]),
+        ]
+    );
+}
+
 /// Starting and cancelling a job write, and say which job: the
 /// interface routes the change to the Assistant app's list of them, and
 /// the id lets one open card refresh rather than all of them.

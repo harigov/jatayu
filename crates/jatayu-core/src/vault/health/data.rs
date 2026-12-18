@@ -958,6 +958,22 @@ impl Vault {
         Ok(TrainingSummary { volume, freshness, records, load, sessions })
     }
 
+    /// Each day's training load over local dates `from..=to`, oldest first.
+    fn daily_training_load(&self, from: Date, to: Date) -> Result<Vec<(Date, f64)>> {
+        let zone = zone_of("", &self.zone())?;
+        // A day either side: a workout's day is its own local date.
+        let (start, end) = day_bounds(minus_days(from, 1), to.tomorrow().unwrap_or(to), &zone);
+        let workouts = self.with_health(|h| h.workouts(start, end).map(shown))?;
+        let settings = self.health_settings()?;
+        let age = settings.profile.age_on(to);
+        let resting_hr = self
+            .health_latest(&[Metric::RestingHeartRate], to)?
+            .into_iter()
+            .next()
+            .map(|l| l.value);
+        Ok(training::daily_loads(&workouts, from, to, age, resting_hr))
+    }
+
     /// The heart-rate zones of one workout, in minutes, and the maximum
     /// heart rate they were measured against.
     pub fn workout_zones(&self, id: WorkoutId) -> Result<WorkoutZones> {
@@ -1230,7 +1246,8 @@ impl Vault {
         if !matches!(days, 7 | 30 | 90) {
             return Err(Error::Invalid("days is 7, 30 or 90".into()));
         }
-        let zone = zone_of(tz, &self.zone())?;
+        // Refuse a zone it can't read before reading anything.
+        zone_of(tz, &self.zone())?;
         let from = minus_days(date, i64::from(days) - 1);
         let readiness = self.health_readiness(date, tz)?;
         let training = self.training_summary(from, date)?;
@@ -1247,7 +1264,7 @@ impl Vault {
             items_with_micros: days_food.iter().map(|d| d.items_with_micros).sum(),
         };
         let doses_due = or_nothing(self.doses_due(date, tz))?;
-        let trends = self.dashboard_trends(from, date, tz, &zone, &training, &mind)?;
+        let trends = self.dashboard_trends(from, date, tz, &mind)?;
         let insights = self.health_insights(date, tz)?;
         Ok(HealthDashboard {
             date,
@@ -1268,8 +1285,6 @@ impl Vault {
         from: Date,
         date: Date,
         tz: &str,
-        _zone: &TimeZone,
-        training: &TrainingSummary,
         mind: &MindSummary,
     ) -> Result<Vec<TrendSeries>> {
         let mut trends = Vec::new();
@@ -1278,9 +1293,15 @@ impl Vault {
                 self.health_daily(metric, stat, start, end, tz)
             };
 
-        let weight = daily(Metric::Weight, Stat::Auto, from, date)?;
-        if !weight.is_empty() {
-            let points = with_trailing_mean(&weight, 7);
+        // A trailing mean reads the days before the window too, so the first
+        // day's baseline is as long as the last day's.
+        let trailing = |metric: Metric, window: i64| -> Result<Vec<TrendPoint>> {
+            let values = daily(metric, Stat::Auto, minus_days(from, window - 1), date)?;
+            Ok(with_trailing_mean(&values, window, from))
+        };
+
+        let points = trailing(Metric::Weight, 7)?;
+        if !points.is_empty() {
             trends.push(TrendSeries {
                 key: "weight".into(),
                 label: "Weight".into(),
@@ -1291,9 +1312,8 @@ impl Vault {
             });
         }
 
-        let resting = daily(Metric::RestingHeartRate, Stat::Auto, from, date)?;
-        if !resting.is_empty() {
-            let points = with_trailing_mean(&resting, 30);
+        let points = trailing(Metric::RestingHeartRate, 30)?;
+        if !points.is_empty() {
             trends.push(TrendSeries {
                 key: "resting_hr".into(),
                 label: "Resting heart rate".into(),
@@ -1304,9 +1324,8 @@ impl Vault {
             });
         }
 
-        let hrv = daily(Metric::HeartRateVariability, Stat::Auto, from, date)?;
-        if !hrv.is_empty() {
-            let points = with_trailing_mean(&hrv, 30);
+        let points = trailing(Metric::HeartRateVariability, 30)?;
+        if !points.is_empty() {
             trends.push(TrendSeries {
                 key: "hrv".into(),
                 label: "HRV".into(),
@@ -1339,12 +1358,12 @@ impl Vault {
             });
         }
 
-        let load: Vec<TrendPoint> = training
-            .load
-            .by_day
-            .iter()
-            .filter(|(day, _)| *day >= from && *day <= date)
-            .map(|(day, value)| TrendPoint { date: *day, value: *value, reference: None })
+        // The summary's load is the 56 days to today; the chart is the
+        // window, which can be longer or further back.
+        let load: Vec<TrendPoint> = self
+            .daily_training_load(from, date)?
+            .into_iter()
+            .map(|(day, value)| TrendPoint { date: day, value, reference: None })
             .collect();
         if load.iter().any(|p| p.value > 0.0) {
             trends.push(TrendSeries {
@@ -1603,6 +1622,8 @@ impl Vault {
             return Err(Error::Invalid("a workout's numbers cannot be negative".into()));
         }
         let now = Timestamp::now();
+        // The logged row a merge removed, announced beside the one it went to.
+        let mut gone: Option<WorkoutId> = None;
         let saved = self.write_in(&self.gates.health, |u| {
             let key = u.subkey(HEALTH_KEY_LABEL);
             let health = u.health()?;
@@ -1619,12 +1640,20 @@ impl Vault {
                     overlapping_source(health, workout.start, workout.end, Some(workout.id))?
             {
                 merge_exercises(&mut source.exercises, exercises.clone());
+                // The session's own name and note, where the watch gave none.
+                if source.name.trim().is_empty() {
+                    source.name = name.clone();
+                }
+                if source.note.trim().is_empty() {
+                    source.note = note.clone();
+                }
                 source.updated_at = now;
                 health.put_workouts(std::slice::from_ref(&source))?;
                 if let Some(old) = &held
                     && old.id != source.id
                 {
                     health.delete_workout(old.id)?;
+                    gone = Some(old.id);
                 }
                 return Ok(source);
             }
@@ -1676,6 +1705,9 @@ impl Vault {
             Ok(saved)
         })?;
         self.wrote(RecordKind::Workout, saved.id);
+        if let Some(gone) = gone {
+            self.wrote(RecordKind::Workout, gone);
+        }
         Ok(saved)
     }
 
@@ -1852,10 +1884,11 @@ fn plain_points(daily: &BTreeMap<Date, f64>) -> Vec<TrendPoint> {
         .collect()
 }
 
-/// Each day's value with the trailing mean over `window` days ending on it.
-fn with_trailing_mean(daily: &BTreeMap<Date, f64>, window: i64) -> Vec<TrendPoint> {
+/// Each day from `from` on with the trailing mean over `window` days ending
+/// on it. `daily` holds the `window - 1` days before `from` too.
+fn with_trailing_mean(daily: &BTreeMap<Date, f64>, window: i64, from: Date) -> Vec<TrendPoint> {
     daily
-        .iter()
+        .range(from..)
         .map(|(date, value)| {
             let start = minus_days(*date, window - 1);
             let values: Vec<f64> = daily.range(start..=*date).map(|(_, v)| *v).collect();
@@ -2459,6 +2492,12 @@ impl Filing<'_> {
                 {
                     continue;
                 }
+                if row.name.trim().is_empty() {
+                    row.name = candidate.name;
+                }
+                if row.note.trim().is_empty() {
+                    row.note = candidate.note;
+                }
                 merge_exercises(&mut row.exercises, candidate.exercises);
                 row.updated_at = self.now;
                 moved.insert(candidate.id);
@@ -2470,7 +2509,9 @@ impl Filing<'_> {
         if !rows.is_empty() {
             self.health.put_workouts(&rows)?;
         }
-        Ok(rows.into_iter().map(|w| w.id).collect())
+        // The logged rows that went are written too: a window showing one
+        // drops it.
+        Ok(rows.into_iter().map(|w| w.id).chain(moved).collect())
     }
 
     /// The workout this source filed before under the same external id, when
@@ -2714,14 +2755,21 @@ fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRoutine> {
 /// `from`'s exercises moved onto `into`: an exercise already there takes
 /// only the sets it does not already hold, so saving the same logged session
 /// twice -- a window that has not yet seen the merge -- adds nothing twice.
+/// Sets are counted, not just matched: three equal sets of ten arriving
+/// where one is held add two, so repeated sets are never collapsed.
 fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
     for log in from {
         match into.iter_mut().find(|held| held.exercise == log.exercise) {
             Some(held) => {
-                for set in log.sets {
-                    if !held.sets.contains(&set) {
-                        held.sets.push(set);
+                let before = held.sets.clone();
+                let mut arriving: Vec<&WorkSet> = Vec::new();
+                for set in &log.sets {
+                    let seen = arriving.iter().filter(|s| **s == set).count();
+                    let held_already = before.iter().filter(|s| *s == set).count();
+                    if seen >= held_already {
+                        held.sets.push(set.clone());
                     }
+                    arriving.push(set);
                 }
                 if held.note.is_empty() {
                     held.note = log.note;

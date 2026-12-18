@@ -147,7 +147,11 @@
   function pickReference(i: number, match: FoodMatch) {
     const item = items[i]
     if (!item) return
-    items[i] = applyFoodReference(item, match)
+    items[i] = applyFoodReference(
+      item,
+      match,
+      health.micros.map((m) => m.key),
+    )
     closePicker()
   }
 
@@ -652,7 +656,10 @@
                   <button class="link" onclick={() => openPicker(i)}>Change</button>
                   <button class="link" onclick={() => removeReference(i)}>Remove</button>
                 </p>
-              {:else if item.grams != null}
+              {:else if item.grams != null && !item.foodId}
+                <!-- A saved food carries its own label's vitamins; the core
+                     never matches one to the table, and a new amount rebuilds
+                     the item from the food. -->
                 <div class="reference">
                   <button class="link" onclick={() => openPicker(i)}
                     >Find vitamins and minerals</button

@@ -669,6 +669,45 @@ fn a_hand_made_archive_lands_what_it_can_and_names_the_rest() {
 }
 
 #[test]
+fn an_imported_check_in_is_checked_and_scored_from_its_answers() {
+    let kept = HealthEntryId::new();
+    let csv_field = |v: serde_json::Value| format!("\"{}\"", v.to_string().replace('"', "\"\""));
+    let honest = csv_field(json!({
+        "type": "checkin", "instrument": "phq9", "answers": [1, 1, 0, 0, 0, 0, 0, 0, 1],
+        "score": 99, "needsSupport": false,
+    }));
+    let impossible = csv_field(json!({
+        "type": "checkin", "instrument": "phq9", "answers": [200, 200], "score": 0,
+    }));
+    let entries = format!(
+        "at,offset_min,kind,note,detail,created_at,updated_at,id\r\n\
+         {T1},0,checkin,,{honest},{T0},{T1},{kept}\r\n\
+         {T1},0,checkin,,{impossible},{T0},{T1},{}\r\n",
+        HealthEntryId::new(),
+    );
+    let mut files = BTreeMap::new();
+    files.insert("health/entries.csv".to_string(), entries.into_bytes());
+    let archive = zip::Reader::from_files(files);
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = vault(dir.path());
+    let reports = jatayu_transfer::import(&target, &archive, &health_part(), Mode::Skip).unwrap();
+    let report = &reports[0];
+    assert_eq!(report.added, 1, "{report:?}");
+    assert_eq!(report.problems.len(), 1, "{:#?}", report.problems);
+    let landed = every_entry(&target);
+    assert_eq!(landed.len(), 1);
+    assert_eq!(landed[0].id, kept);
+    match &landed[0].kind {
+        jatayu_core::health::EntryKind::Checkin { score, needs_support, .. } => {
+            assert_eq!(*score, 3, "the score comes from the answers, not the file");
+            assert!(*needs_support, "the ninth answer above zero needs support");
+        }
+        other => panic!("wrong kind: {other:?}"),
+    }
+}
+
+#[test]
 fn a_vault_that_never_used_health_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

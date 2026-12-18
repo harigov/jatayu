@@ -121,8 +121,10 @@ impl Instrument {
     }
 
     /// The score the answers add up to; never trusted from a stored field.
+    /// Answers that were never checked cannot overflow it.
     pub fn score(self, answers: &[u8]) -> u8 {
-        answers.iter().sum()
+        let sum: u32 = answers.iter().map(|&a| u32::from(a)).sum();
+        u8::try_from(sum).unwrap_or(u8::MAX)
     }
 
     /// The band a score falls in, in the published cut-offs.
@@ -383,6 +385,33 @@ impl HealthEntry {
             EntryKind::Checkin { .. } => "checkin",
             EntryKind::Pain { .. } => "pain",
             EntryKind::Injury { .. } => "injury",
+        }
+    }
+
+    /// What is out of range in this entry, if anything: a mood outside -3..=3,
+    /// a check-in with the wrong number of answers or one above 3, a pain
+    /// above 10, an injury healed before it began. The vault refuses these on
+    /// save; an import checks them with this.
+    pub fn out_of_range(&self) -> Option<&'static str> {
+        match &self.kind {
+            EntryKind::Mood { valence, .. } if !(-3..=3).contains(valence) => {
+                Some("a mood runs from -3 to 3")
+            }
+            EntryKind::Checkin { instrument, answers, .. }
+                if answers.len() != instrument.answer_count() =>
+            {
+                Some("a check-in has the wrong number of answers")
+            }
+            EntryKind::Checkin { answers, .. } if answers.iter().any(|a| *a > 3) => {
+                Some("each check-in answer is 0 to 3")
+            }
+            EntryKind::Pain { intensity, .. } if *intensity > 10 => {
+                Some("pain intensity runs from 0 to 10")
+            }
+            EntryKind::Injury { since, healed: Some(healed), .. } if healed < since => {
+                Some("an injury cannot heal before it began")
+            }
+            _ => None,
         }
     }
 
