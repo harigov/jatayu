@@ -51,7 +51,8 @@ use crate::auth::{Leniency, Registry, bearer};
 use crate::host::{Authed, Host, UserRuntime};
 use crate::sse::Broadcaster;
 use crate::wire::{
-    EnrollRequest, Hello, LoginRequest, PairRequest, Paired, headers as wire_headers, path,
+    EnrollRequest, Hello, KeyboardToken, KeyboardTokenRequest, KeyboardTokenRevoked, LoginRequest,
+    PairRequest, Paired, headers as wire_headers, path,
 };
 
 /// Largest JSON body a command may arrive in.
@@ -221,6 +222,7 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
             // default for some later route can never widen what a stranger with
             // no token may make this server buffer.
             .route(path::PAIR, post(pair).layer(DefaultBodyLimit::max(UNAUTHENTICATED_BODY_BYTES)))
+            .route(path::KEYBOARD_TOKEN, post(keyboard_token).delete(keyboard_token_revoke))
             .route(path::EVENTS, get(events))
             // The two routes collectors speak to, for a machine with no copy of
             // this application running: a heartbeats token, no protocol header,
@@ -722,6 +724,81 @@ async fn pair(
     let (token, device_id, _) =
         server.registry.pair_taken(taken, &body.device_name, body.scopes, throttle)?;
     Ok(Json(Paired { token, device_id, protocol: PROTOCOL, user: None }))
+}
+
+/// `POST /v1/keyboard/token`: a paired phone (or another fully paired client)
+/// minting a keyboard-only child token for itself. Only a client holding the
+/// whole vault may do this; the child it gets is limited to `Scope::Keyboard`
+/// and revoked whenever its parent is.
+async fn keyboard_token(
+    State((server, transport)): Ctxt,
+    headers: HeaderMap,
+    Json(body): Json<KeyboardTokenRequest>,
+) -> Answer<Json<KeyboardToken>> {
+    check_protocol(&headers)?;
+    let Authed { ctx, .. } = authenticate(&server, transport, &headers).await?;
+    if transport == Transport::Web {
+        return Err(CommandError::new(
+            jatayu_service::error::codes::FORBIDDEN,
+            "a browser session may not mint a keyboard token",
+        )
+        .into());
+    }
+    let parent = match &ctx.caller {
+        Caller::Device(id) | Caller::Desktop(id) => id.clone(),
+        _ => {
+            return Err(CommandError::new(
+                jatayu_service::error::codes::FORBIDDEN,
+                "only a paired device may set up a keyboard",
+            )
+            .into());
+        }
+    };
+    if !ctx.holds(Scope::All) {
+        return Err(CommandError::new(
+            jatayu_service::error::codes::FORBIDDEN,
+            "only a fully paired device may set up a keyboard",
+        )
+        .into());
+    }
+    let (token, device_id) = server.registry.issue_keyboard_token(&parent, body.name.as_deref())?;
+    Ok(Json(KeyboardToken { token, device_id }))
+}
+
+/// `DELETE /v1/keyboard/token`: forget the keyboard's child token on the
+/// computer as well as on the phone. The same full-token caller may do it.
+async fn keyboard_token_revoke(
+    State((server, transport)): Ctxt,
+    headers: HeaderMap,
+) -> Answer<Json<KeyboardTokenRevoked>> {
+    check_protocol(&headers)?;
+    let Authed { ctx, .. } = authenticate(&server, transport, &headers).await?;
+    if transport == Transport::Web {
+        return Err(CommandError::new(
+            jatayu_service::error::codes::FORBIDDEN,
+            "a browser session may not revoke a keyboard token",
+        )
+        .into());
+    }
+    let parent = match &ctx.caller {
+        Caller::Device(id) | Caller::Desktop(id) => id.clone(),
+        _ => {
+            return Err(CommandError::new(
+                jatayu_service::error::codes::FORBIDDEN,
+                "only a paired device may revoke a keyboard token",
+            )
+            .into());
+        }
+    };
+    if !ctx.holds(Scope::All) {
+        return Err(CommandError::new(
+            jatayu_service::error::codes::FORBIDDEN,
+            "only a fully paired device may revoke a keyboard token",
+        )
+        .into());
+    }
+    let revoked = server.registry.revoke_keyboard_tokens(&parent)?;
+    Ok(Json(KeyboardTokenRevoked { revoked }))
 }
 
 /// A pairing code taken out while its password is checked, put back when it

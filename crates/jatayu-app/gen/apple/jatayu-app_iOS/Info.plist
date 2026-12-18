@@ -73,5 +73,7 @@
 	<string>Jatayu switches dark mode on or off through System Events when you ask the assistant to.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>JatayuKeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)app.jatayu.Jatayu.shared</string>
 </dict>
 </plist>

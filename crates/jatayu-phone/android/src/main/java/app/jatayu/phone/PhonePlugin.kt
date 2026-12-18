@@ -801,6 +801,55 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject())
   }
 
+  // ----- The custom keyboard -----------------------------------------------------
+
+  @Command
+  fun keyboardStore(invoke: Invoke) {
+    val config = args(invoke).optJSONObject("config")
+    if (config == null) {
+      invoke.reject("The keyboard setup had no connection to keep")
+      return
+    }
+    try {
+      KeyboardStore.save(
+        context,
+        KeyboardConnection(
+          host = config.optString("host", ""),
+          fingerprint = config.optString("fingerprint", ""),
+          name = config.optString("name", ""),
+          user = config.optString("user", ""),
+          token = config.optString("token", ""),
+          deviceId = config.optString("deviceId", ""),
+          connectionId = config.optString("connectionId", ""),
+        ),
+      )
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("The keyboard could not be set up: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun keyboardClear(invoke: Invoke) {
+    KeyboardStore.clear(context)
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun keyboardConnection(invoke: Invoke) {
+    invoke.resolve(JSObject().put("connectionId", KeyboardStore.load(context)?.connectionId ?: ""))
+  }
+
+  @Command
+  fun keyboardOpenSettings(invoke: Invoke) {
+    try {
+      activity.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("Could not open the keyboard settings: ${describe(e)}")
+    }
+  }
+
   /** A text argument; none when absent, `null` or blank. */
   private fun text(args: JSObject, name: String): String? =
     if (args.isNull(name)) null else args.optString(name, "").takeIf { it.isNotBlank() }

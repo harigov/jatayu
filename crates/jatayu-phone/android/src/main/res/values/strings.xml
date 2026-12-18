@@ -58,4 +58,5 @@
     <string name="jatayu_phone_health_reads">Jatayu reads what Health Connect holds for you: steps, distance, energy, floors, heart rate and resting heart rate, VO₂ max, breathing rate, blood oxygen, weight, height, body fat, lean mass, body temperature, blood pressure, blood glucose, water, nutrition, sleep and workouts. It reads only the kinds you allow, and never writes anything.</string>
     <string name="jatayu_phone_health_where">What it reads goes to one place: the computer this phone is paired with, where your Jatayu vault is, into its Health app. It travels over the pairing\'s encrypted connection and is kept there, sealed in your vault. Nobody else receives it, and it is never used for advertising.</string>
     <string name="jatayu_phone_health_stop">To stop, turn the permissions off in Health Connect, or remove the source in Jatayu → Health → Sources. What was sent stays in the vault until you delete it there.</string>
+    <string name="jatayu_keyboard_label">Jatayu keyboard</string>
 </resources>

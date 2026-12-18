@@ -235,6 +235,10 @@ async fn a_keyboard_ask_reads_the_vault_and_offers_no_tool_that_writes_or_reache
         for name in &names {
             if let Some(tool) = tools::find(name) {
                 assert_eq!(tool.effect, Effect::Read, "{name} changes something");
+                assert!(
+                    !tools::PRIVATE_DOMAINS.contains(&tool.domain),
+                    "{name} reads a private domain from the keyboard"
+                );
             } else {
                 assert!(
                     ["summarize_thread", "meeting_brief"].contains(&name.as_str()),
@@ -253,6 +257,8 @@ async fn a_keyboard_ask_reads_the_vault_and_offers_no_tool_that_writes_or_reache
             "draw_illustration",
             "type_text",
             "start_research",
+            "health_today",
+            "list_transactions",
         ] {
             assert!(!names.contains(&banned.to_string()), "{banned}: {names:?}");
         }

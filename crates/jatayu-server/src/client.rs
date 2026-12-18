@@ -137,7 +137,10 @@ pub struct Connection {
 }
 
 pub use crate::wire::{Hello, ServerEvent};
-use crate::wire::{PairRequest, Paired, headers as wire_headers, path, protocol_headers};
+use crate::wire::{
+    KeyboardToken, KeyboardTokenRequest, PairRequest, Paired, headers as wire_headers, path,
+    protocol_headers,
+};
 
 pub struct RemoteClient {
     http: reqwest::Client,
@@ -315,6 +318,35 @@ impl RemoteClient {
         protocol_headers(self.http.request(method, format!("{}{path}", self.base)))
             .header("authorization", format!("Bearer {}", self.token))
             .header(wire_headers::CLIENT, &self.connection.id)
+    }
+
+    /// Ask the server to mint a keyboard-only child token for this paired
+    /// connection. The returned token reaches only the writing commands and
+    /// streaming dictation, and is revoked with this connection's device row.
+    pub async fn keyboard_token(&self, name: Option<&str>) -> CommandResult<KeyboardToken> {
+        let request = KeyboardTokenRequest {
+            name: name.map(str::trim).filter(|n| !n.is_empty()).map(str::to_string),
+        };
+        let response = self
+            .request(reqwest::Method::POST, path::KEYBOARD_TOKEN)
+            .json(&request)
+            .send()
+            .await
+            .map_err(transport)?
+            .error_for_body()
+            .await?;
+        response.json().await.map_err(transport)
+    }
+
+    /// Revoke this connection's keyboard child tokens on the computer.
+    pub async fn revoke_keyboard_token(&self) -> CommandResult<()> {
+        self.request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN)
+            .send()
+            .await
+            .map_err(transport)?
+            .error_for_body()
+            .await?;
+        Ok(())
     }
 
     /// Run a command on the machine holding the vault.

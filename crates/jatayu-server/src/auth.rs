@@ -154,6 +154,12 @@ pub struct Device {
     /// never in [`DeviceInfo`]. See `jatayu_core::vault::device_key`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unlock: Option<jatayu_core::DeviceWrap>,
+    /// The paired device whose keyboard this token is, if it is one: a
+    /// keyboard-only child token ([`Registry::issue_keyboard_token`]), tied
+    /// to that device's row and revoked with it. `None` for every ordinary
+    /// device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -172,6 +178,7 @@ impl std::fmt::Debug for Device {
             .field("desktop", &self.desktop)
             .field("user", &self.user)
             .field("admin", &self.admin)
+            .field("parent", &self.parent)
             .field("unlock", &self.unlock.as_ref().map(|_| "<wrapped key>"))
             .finish_non_exhaustive()
     }
@@ -216,6 +223,30 @@ pub struct DeviceInfo {
     pub expired: bool,
     /// Paired as a desk: see [`Device::desktop`].
     pub desktop: bool,
+}
+
+/// `id` and every device descending from it (keyboard child tokens, and
+/// anything like them later): one revocation takes the whole tree.
+pub(super) fn gone_with_children(
+    devices: &[Device],
+    id: &str,
+) -> std::collections::HashSet<String> {
+    let mut gone = std::collections::HashSet::from([id.to_string()]);
+    loop {
+        let more: Vec<String> = devices
+            .iter()
+            .filter(|d| {
+                !gone.contains(&d.id)
+                    && d.parent.as_ref().is_some_and(|parent| gone.contains(parent))
+            })
+            .map(|d| d.id.clone())
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        gone.extend(more);
+    }
+    gone
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -733,6 +764,81 @@ impl Registry {
         }
     }
 
+    /// Mint a keyboard-only child token for a paired phone (or another paired
+    /// client that already holds the whole vault).
+    ///
+    /// The child holds only [`Scope::Keyboard`], names the same person as its
+    /// parent on a shared server, and is revoked whenever its parent is. An
+    /// old child of the same parent is revoked first, so setting the keyboard
+    /// up again does not leave a second live token behind.
+    pub fn issue_keyboard_token(
+        &self,
+        parent_id: &str,
+        name: Option<&str>,
+    ) -> CommandResult<(String, String)> {
+        let token = random_token();
+        let now = jiff::Timestamp::now();
+        let child_name = name.unwrap_or("Jatayu keyboard");
+        let mut devices = lock(&self.devices);
+        let parent = devices
+            .iter()
+            .find(|d| d.id == parent_id)
+            .ok_or_else(|| CommandError::new("unauthorized", "this device is not paired"))?;
+        if parent.mcp
+            || parent.admin
+            || !Scope::All.granted_by(&parent.scopes)
+            || parent.parent.is_some()
+        {
+            return Err(CommandError::new(
+                "forbidden",
+                "only a fully paired device may set up a keyboard",
+            ));
+        }
+        let parent_user = parent.user;
+        let device = Device {
+            id: uuid::Uuid::now_v7().to_string(),
+            name: clean_name(child_name),
+            token_hash: hash(&token),
+            scopes: vec![Scope::Keyboard],
+            created: now,
+            last_seen: now,
+            mcp: false,
+            desktop: false,
+            user: parent_user,
+            admin: false,
+            unlock: None,
+            parent: Some(parent_id.to_string()),
+        };
+        let id = device.id.clone();
+        devices.retain(|d| d.parent.as_deref() != Some(parent_id));
+        devices.push(device);
+        self.save_locked(&devices)?;
+        Ok((token, id))
+    }
+
+    /// Revoke the keyboard child tokens this paired client made; answers how
+    /// many were removed.
+    pub fn revoke_keyboard_tokens(&self, parent_id: &str) -> CommandResult<usize> {
+        let mut devices = lock(&self.devices);
+        let gone: Vec<String> = devices
+            .iter()
+            .filter(|d| d.parent.as_deref() == Some(parent_id))
+            .map(|d| d.id.clone())
+            .collect();
+        if gone.is_empty() {
+            return Ok(0);
+        }
+        devices.retain(|d| d.parent.as_deref() != Some(parent_id));
+        {
+            let mut proofs = lock(&self.proofs);
+            for id in &gone {
+                proofs.remove(id);
+            }
+        }
+        self.save_locked(&devices)?;
+        Ok(gone.len())
+    }
+
     /// Mint a token for a client that has no code to present.
     ///
     /// The minting half of [`Registry::pair`], lifted out because pairing is
@@ -820,6 +926,7 @@ impl Registry {
             user,
             admin,
             unlock: None,
+            parent: None,
         };
         let id = device.id.clone();
         let mut devices = lock(&self.devices);
@@ -1027,9 +1134,15 @@ impl Registry {
     pub fn revoke(&self, id: &str) -> CommandResult<bool> {
         let mut devices = lock(&self.devices);
         let before = devices.len();
-        devices.retain(|d| d.id != id);
+        // A keyboard token is tied to the device that made it: revoking the
+        // phone or another paired client takes its children with it, up to
+        // however deep the chain happens to be.
+        let gone = gone_with_children(&devices, id);
+        devices.retain(|d| !gone.contains(&d.id));
         let removed = devices.len() != before;
-        lock(&self.proofs).remove(id);
+        for gone_id in &gone {
+            lock(&self.proofs).remove(gone_id);
+        }
         if removed {
             // Inside the guard, so nothing can write an older snapshot over
             // this one and put the device back. See `save_locked`.
@@ -1724,5 +1837,32 @@ mod tests {
         assert_eq!(guesser(&session), session);
         assert_eq!(guesser("web-peer:100.64.0.9"), "web-peer:100.64.0.9");
         assert_eq!(guesser("device.with.dots"), "device.with.dots");
+    }
+    #[test]
+    fn a_keyboard_token_is_keyboard_only_and_goes_with_its_parent() {
+        let (registry, _dir) = registry();
+        let code = registry.new_pairing_code();
+        let (parent, parent_id) = registry.pair(&code, "Phone", vec![Scope::All]).unwrap();
+        let (keyboard, keyboard_id) = registry.issue_keyboard_token(&parent_id, None).unwrap();
+        let ctx = registry.authenticate(&keyboard).unwrap();
+        assert!(ctx.holds(Scope::Keyboard));
+        assert!(!ctx.holds(Scope::All), "never the phone's own reach");
+        assert!(!ctx.holds(Scope::Quick) && !ctx.holds(Scope::Agent));
+        assert_eq!(registry.devices().len(), 2);
+
+        // A keyboard token cannot make another keyboard token.
+        let refused = registry.issue_keyboard_token(&keyboard_id, None).unwrap_err();
+        assert_eq!(refused.code, "forbidden");
+
+        // Setting it up again replaces the old child.
+        let (second, _) = registry.issue_keyboard_token(&parent_id, Some("Keyboard 2")).unwrap();
+        assert!(registry.authenticate(&keyboard).is_err(), "the old keyboard token is gone");
+        assert!(registry.authenticate(&second).is_ok());
+
+        // Revoking the phone takes its keyboard with it.
+        assert!(registry.revoke(&parent_id).unwrap());
+        assert!(registry.authenticate(&second).is_err());
+        assert!(registry.devices().is_empty());
+        assert!(registry.authenticate(&parent).is_err());
     }
 }

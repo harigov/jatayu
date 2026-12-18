@@ -516,6 +516,42 @@ Every icon comes from the SVGs in `crates/jatayu-app/icons/` and `make icons`
   `icon-maskable-512.png` are `icon-ios.svg` flattened onto `#161a4d`, made
   once by hand the way the iOS set is.
 
+## The keyboard
+
+Jatayu has its own keyboard on both phones: a Swift keyboard extension
+(`gen/apple/JatayuKeyboard`) and an Android `InputMethodService`
+(`jatayu-phone/android/.../JatayuKeyboardService.kt`, in its own `:keyboard`
+process). It is voice- and context-first, with a compact QWERTY that still
+types when the computer is out of reach.
+
+- **Setup.** Settings → Vault → Security → *Jatayu keyboard* asks the paired
+  computer for a keyboard-only child token (`POST /v1/keyboard/token`). The
+  token reaches only writing help and `/v1/dictation`; the phone's full token
+  never leaves the app. On iOS the connection goes in the App Group and the
+  token in the shared Keychain; on Android both are in the app-private
+  `keyboard.json` (excluded from backup and device transfer). Revoking the
+  phone also revokes its keyboard.
+- **Using it.** Dictate streams 16 kHz audio over `/v1/dictation`; Rewrite
+  sends the selection (or the text before the cursor) to `rewrite_selection`;
+  Ask sends the spoken instruction to read-only `ask_assistant`. All three
+  send bounded text around the cursor as context and show a preview before
+  inserting anything, with Undo. Ask never sees Money or Health.
+- **iOS microphone.** The extension has no microphone API of its own: a
+  hidden preloaded `WKWebView` captures it with `getUserMedia` and passes
+  PCM to native Swift, which uses the keyboard token. If capture is not
+  available the keyboard says so and typing still works. Plain typing works
+  without Full Access; AI controls explain when Full Access is needed.
+- **Privacy and locks.** Context is sent only when a button is pressed and is
+  not stored by the keyboard itself. The vault keeps keyboard requests in the
+  writing tools' history as it keeps other writing help: the instruction and
+  result (and the selection or transcript), while an Ask turn's prompt -- which
+  carries the bounded context -- is part of that assistant conversation's
+  history. AI and context are off while the phone is locked and in Android
+  password/number or incognito fields. The keyboard extension's App ID,
+  `app.jatayu.Jatayu.JatayuKeyboard`, needs the App Group; build notes are in
+  `gen/apple/project.yml`, and the iOS job in `platforms.yml` compiles it with
+  XcodeGen.
+
 ## Voice
 
 Talking to the assistant on the phone is the desktop's own voice transport

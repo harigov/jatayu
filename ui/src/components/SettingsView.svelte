@@ -66,6 +66,7 @@
   import { onboarding } from '../lib/onboarding.svelte'
   import { APP_ORDER, APPS } from '../lib/apps'
   import AppLockCard from './AppLockCard.svelte'
+  import KeyboardCard from './KeyboardCard.svelte'
   import AssistantPanes from './AssistantPanes.svelte'
   import AdminTokenSetup from './AdminTokenSetup.svelte'
   import Connect from './Connect.svelte'
@@ -1086,6 +1087,7 @@
               label="Vault sections"
             />
           {/if}
+          {#if vaultSub === 'security' && mobileShell}<KeyboardCard />{/if}
           {#if vaultSub === 'security' && mobileShell}<AppLockCard />{/if}
           {#if vaultSub === 'security' && !status?.encrypted}
             <!-- The vault has no password: there is nothing else to lock. -->

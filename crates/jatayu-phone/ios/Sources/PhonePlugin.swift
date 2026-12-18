@@ -142,6 +142,21 @@ struct LiveWatchArgs: Decodable {
   let handler: Channel
 }
 
+/// `jatayu_phone::KeyboardConfig` inside `{config: ...}`: where the keyboard
+/// connects, how the computer's certificate is pinned, and its own token.
+struct KeyboardStoreArgs: Decodable {
+  struct Config: Decodable {
+    let host: String
+    let fingerprint: String
+    let name: String
+    let user: String
+    let token: String
+    let deviceId: String
+    let connectionId: String?
+  }
+  let config: Config
+}
+
 /// What goes through that channel: `{"action": "mute"}` or `{"action": "end"}`.
 struct LivePressOut: Encodable {
   let action: String
@@ -653,6 +668,46 @@ class PhonePlugin: Plugin {
       for activity in Activity<LiveVoiceAttributes>.activities {
         await activity.end(nil, dismissalPolicy: .immediate)
       }
+    }
+  }
+
+  // ---- the custom keyboard ----------------------------------------------------
+
+  /// Save the keyboard's connection in the App Group and its token in the
+  /// shared keychain. The token in this call is the keyboard-only child token,
+  /// never the app's own.
+  @objc public func keyboardStore(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(KeyboardStoreArgs.self)
+    let config = KeyboardShared.Config(
+      host: args.config.host, fingerprint: args.config.fingerprint, name: args.config.name,
+      user: args.config.user, deviceId: args.config.deviceId,
+      connectionId: args.config.connectionId ?? "")
+    do {
+      try KeyboardShared.saveConfig(config)
+      try KeyboardShared.saveToken(args.config.token)
+      invoke.resolve(Self.emptyAnswer)
+    } catch {
+      invoke.reject("The keyboard could not be set up: \(error.localizedDescription)")
+    }
+  }
+
+  @objc public func keyboardClear(_ invoke: Invoke) throws {
+    KeyboardShared.clear()
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  @objc public func keyboardConnection(_ invoke: Invoke) throws {
+    invoke.resolve(["connectionId": KeyboardShared.loadConfig()?.connectionId ?? ""])
+  }
+
+  /// This app's page in Settings, where the keyboard and Full Access are
+  /// enabled.
+  @objc public func keyboardOpenSettings(_ invoke: Invoke) throws {
+    DispatchQueue.main.async {
+      if let url = URL(string: UIApplication.openSettingsURLString) {
+        UIApplication.shared.open(url)
+      }
+      invoke.resolve(Self.emptyAnswer)
     }
   }
 

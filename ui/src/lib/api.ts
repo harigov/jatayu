@@ -900,6 +900,9 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_sync',
   'phone_pick_apps',
   'phone_set_device',
+  'keyboard_setup',
+  'keyboard_clear',
+  'keyboard_open_settings',
   // The number on the icon, on an iPhone's Home Screen (`phone::badge`).
   'set_badge',
   // This phone's notifications: the system's question, the push address
@@ -3274,6 +3277,15 @@ export const api = {
     invoke<PhoneStatus>('phone_pick_apps', { limitId, name }),
   /** The name this phone's app usage is filed under in Screen time. */
   phoneSetDevice: (device: string) => invoke<PhoneStatus>('phone_set_device', { device }),
+
+  // ── The custom keyboard ─────────────────────────────────────────────
+  //
+  // Only on the phone app (`mobileShell`). `keyboardSetup` asks the paired
+  // computer for a keyboard-only child token and stores the connection where
+  // the keyboard process reads it; the token never reaches the page.
+  keyboardSetup: () => invoke<{ host: string; name: string; deviceId: string }>('keyboard_setup'),
+  keyboardClear: () => invoke<void>('keyboard_clear'),
+  keyboardOpenSettings: () => invoke<void>('keyboard_open_settings'),
 
   // ── This phone's notifications ─────────────────────────────────────
   //

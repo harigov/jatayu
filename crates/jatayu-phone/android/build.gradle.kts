@@ -59,6 +59,8 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    // The keyboard's pinned HTTPS and dictation WebSocket client.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub under JVM tests; the limits arrive as
     // JSON, so the tests need the real thing.

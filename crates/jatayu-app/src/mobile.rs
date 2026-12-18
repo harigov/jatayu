@@ -200,6 +200,11 @@ pub fn run() {
             // The icon's badge: the desktop's command of the same name, for
             // the Home Screen. See `phone::badge`.
             phone::badge::set_badge,
+            // The custom keyboard: mint its narrow token and keep its
+            // connection where the keyboard process reads it.
+            phone::commands::keyboard_setup,
+            phone::commands::keyboard_open_settings,
+            phone::commands::keyboard_clear,
             // Who is holding the phone, asked before anything is shown. See
             // `applock`.
             applock::commands::app_lock_status,

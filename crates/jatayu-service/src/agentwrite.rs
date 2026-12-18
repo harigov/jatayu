@@ -21,6 +21,7 @@
 use std::sync::Arc;
 
 use jatayu_core::Vault;
+use jatayu_core::agent::tools::PRIVATE_DOMAINS;
 use jatayu_core::id::ConversationId;
 use jatayu_core::llm::ModelTier;
 use jatayu_core::writing::{self, WritingAction, WritingAssist};
@@ -125,8 +126,12 @@ pub(crate) async fn write(
 
     let conversation = ConversationId::new();
     let sink: crate::agent::Sink = Arc::new(|_: AgentEvent| {});
+    let caller_withheld = match mode {
+        WriteMode::ReadOnly => PRIVATE_DOMAINS.to_vec(),
+        WriteMode::Full => Vec::new(),
+    };
     let turn = Turn {
-        caller_withheld: Vec::new(),
+        caller_withheld,
         spoken_confidence: None,
         service: service.clone(),
         vault: vault.clone(),
@@ -150,7 +155,7 @@ pub(crate) async fn write(
         job: None,
         follow_up: None,
         about_job: None,
-        max_steps: None,
+        max_steps: (mode == WriteMode::ReadOnly).then_some(4),
         tier: None,
         read_only: mode == WriteMode::ReadOnly,
         effort: None,

@@ -67,6 +67,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 1.0.0
         CFBundleVersion: "1"
+        JatayuKeychainAccessGroup: $(AppIdentifierPrefix)app.jatayu.Jatayu.shared
         # The privacy texts (local network, microphone, camera, Health) are
         # merged in from crates/jatayu-app/Info.ios.plist on every build.
     # Kept by hand, with no `properties:` here, so XcodeGen leaves the file
@@ -103,6 +104,10 @@ targets:
         embed: true
       # Draws the conversation's Live Activity (Dynamic Island, Lock Screen).
       - target: JatayuLive
+        embed: true
+      # The custom keyboard: voice, rewrite and read-only Ask, with its own
+      # narrow token in the shared keychain.
+      - target: JatayuKeyboard
         embed: true
       - framework: libapp.a
         embed: false
@@ -167,6 +172,62 @@ targets:
     # tauri-cli writes into the app's own Info.plist before every build. This
     # copies it over the placeholder in the built extension, after Xcode has
     # written that and before it signs. The same step is in guard.yml.
+    postBuildScripts:
+      - name: Version from the app
+        script: |
+          set -eu
+          app="${SRCROOT:?}/jatayu-app_iOS/Info.plist"
+          built="${TARGET_BUILD_DIR:?}/${INFOPLIST_PATH:?}"
+          short=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app")
+          build=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$app")
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $short" -c "Set :CFBundleVersion $build" "$built"
+        inputFiles:
+          - $(SRCROOT)/jatayu-app_iOS/Info.plist
+        basedOnDependencyAnalysis: false
+
+
+  # ---- the custom keyboard ------------------------------------------------------
+  #
+  # A keyboard extension embedded in the app. Native UIKit keys and preview;
+  # a hidden WKWebView only captures the microphone (the iOS 26+ getUserMedia
+  # workaround) and native Swift talks to the paired vault with the keyboard
+  # token in the shared keychain. Its name must not contain "_iOS", for the
+  # same reason NotificationService's must not.
+  JatayuKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JatayuKeyboard
+      - path: ../../../jatayu-phone/ios/Sources/KeyboardShared.swift
+    info:
+      path: JatayuKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Jatayu
+        CFBundleShortVersionString: 1.0.0
+        CFBundleVersion: "1"
+        NSMicrophoneUsageDescription: Jatayu uses the microphone when you dictate from its keyboard.
+        JatayuKeychainAccessGroup: $(AppIdentifierPrefix)app.jatayu.Jatayu.shared
+        NSExtension:
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: JatayuKeyboard/JatayuKeyboard.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: app.jatayu.Jatayu.JatayuKeyboard
+        DEVELOPMENT_TEAM: BJMKQ36FF6
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.0"
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: WebKit.framework
+      - sdk: Security.framework
+      - sdk: AVFoundation.framework
+      - sdk: CryptoKit.framework
     postBuildScripts:
       - name: Version from the app
         script: |

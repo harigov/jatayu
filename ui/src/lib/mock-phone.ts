@@ -40,6 +40,9 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_sync',
   'phone_pick_apps',
   'phone_set_device',
+  'keyboard_setup',
+  'keyboard_clear',
+  'keyboard_open_settings',
 ])
 
 /** Now, by the page's clock -- which the phone check stops at one moment, so
@@ -249,6 +252,11 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
     case 'phone_set_device':
       device = str(args.device).trim().slice(0, 100)
       return status()
+    case 'keyboard_setup':
+      return { host: 'computer:7397', name: 'Vault', deviceId: 'keyboard-mock' }
+    case 'keyboard_clear':
+    case 'keyboard_open_settings':
+      return {}
   }
   throw new VaultError('unsupported', `The mock phone has no ${cmd}.`)
 }
