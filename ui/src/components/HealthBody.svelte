@@ -325,11 +325,7 @@
       const muscle = muscleRegion.get(region)
       return muscle ? STATE_WORDS[stateForMuscle(muscle)] : ''
     }
-    if (lens === 'recovery') {
-      const score = readiness?.score
-      if (score == null) return ''
-      return score >= 75 ? 'Ready' : score >= 50 ? 'Moderate' : 'Take it easy'
-    }
+    if (lens === 'recovery') return readinessWord
     const injured = entries.some(
       (entry) => entry.kind.type === 'injury' && !entry.kind.healed && entry.kind.region === region,
     )
@@ -341,7 +337,19 @@
 
   // ── the side panel: the lens in numbers ────────────────────────────────
 
-  const totalSets = $derived((summary?.volume ?? []).reduce((sum, row) => sum + row.sets, 0))
+  // The sets done, warm-ups aside. Not the sum of `volume`, which counts a
+  // set once for each muscle it works (half for a secondary one).
+  const totalSets = $derived(
+    (summary?.sessions ?? []).reduce(
+      (sum, workout) =>
+        sum +
+        (workout.exercises ?? []).reduce(
+          (n, log) => n + log.sets.filter((set) => set.kind !== 'warmup').length,
+          0,
+        ),
+      0,
+    ),
+  )
   const sessionCount = $derived(summary?.sessions.length ?? 0)
   const musclesWorked = $derived((summary?.volume ?? []).filter((row) => row.sets > 0).length)
 
@@ -746,7 +754,7 @@
         <div class="tiles">
           <StatTile
             label="Sets this week"
-            value={formatNumber(totalSets, 1)}
+            value={`${totalSets}`}
             note={sessionCount > 0
               ? `in ${plural(sessionCount, 'session', 'sessions')}`
               : 'No sessions yet'}
@@ -820,7 +828,9 @@
             {#each readiness?.parts ?? [] as part (part.key)}
               <li>
                 <span>{part.label}</span>
-                <span class="part-value">{formatNumber(part.value, 1)} {part.unit}</span>
+                <span class="part-value"
+                  >{formatNumber(part.value, 1)}{part.unit === 'score' ? '' : ` ${part.unit}`}</span
+                >
                 <span class="part-base">baseline {formatNumber(part.baseline, 1)}</span>
               </li>
             {/each}
