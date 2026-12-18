@@ -555,6 +555,39 @@ export function podcastForm(settings: PodcastSettings): PodcastForm {
   }
 }
 
+/**
+ * The podcast settings and category to store for a web source's settings form.
+ * `base` is the source as the store holds it now, `original` as the dialog
+ * opened. A category nobody chose keeps whatever a refresh wrote; a show
+ * marked a feed keeps its saved settings for the episodes already downloaded.
+ */
+export function podcastCategory(
+  base: { podcast?: PodcastSettings | null; notPodcast?: boolean },
+  original: { podcast?: PodcastSettings | null; notPodcast?: boolean },
+  chosen: boolean,
+  show: boolean,
+  form: PodcastForm,
+): { podcast: PodcastSettings | null; notPodcast: boolean } {
+  const saved = original.podcast ?? null
+  let podcast = base.podcast ?? null
+  let notPodcast = base.notPodcast ?? false
+  if (chosen) {
+    if (show) {
+      podcast = podcastFromForm(base.podcast ?? saved ?? { author: '' }, form)
+      notPodcast = false
+    } else {
+      notPodcast = true
+    }
+  } else if (show && saved !== null) {
+    podcast = podcastFromForm(base.podcast ?? saved, form)
+    notPodcast = false
+  } else if (!show && original.notPodcast === true) {
+    podcast = base.podcast ?? saved
+    notPodcast = true
+  }
+  return { podcast, notPodcast }
+}
+
 /** The overrides a form says, laid over `base` -- which keeps what the form has no field for. */
 export function podcastFromForm(base: PodcastSettings, form: PodcastForm): PodcastSettings {
   let download: DownloadPolicy | null = null

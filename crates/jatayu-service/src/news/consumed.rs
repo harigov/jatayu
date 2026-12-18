@@ -287,7 +287,6 @@ fn to_transcribe(vault: &Vault, story: &Story) -> CommandResult<Option<Job>> {
     let policy = vault
         .news_source(story.source_id)
         .ok()
-        .filter(|source| source.is_podcast())
         .and_then(|source| source.podcast)
         .map_or(defaults.transcribe, |show| PodcastPolicy::of(&show, &defaults).transcribe);
     Ok((policy == TranscribePolicy::WhenPlayed).then_some(Job::Story(story.id)))
@@ -1025,6 +1024,19 @@ mod tests {
         vault.update_story_files(ep.id, |f| f.transcript = Some(FileId::new())).unwrap();
         assert_eq!(ask(&ep), None);
         assert_eq!(ask(&stored_story(&vault, &plain, "Post", false)), None);
+
+        // A show marked as a feed keeps its own word on transcribing.
+        let mut turned = show(
+            &vault,
+            "Turned Back",
+            Some(PodcastSettings {
+                transcribe: Some(TranscribePolicy::Off),
+                ..PodcastSettings::default()
+            }),
+        );
+        turned.not_podcast = true;
+        vault.save_news_source(&turned).unwrap();
+        assert_eq!(ask(&stored_story(&vault, &turned, "Ep", true)), None);
 
         // An episode in a feed nobody followed as a show: the Feed's defaults.
         let blog = show(&vault, "Blog", None);

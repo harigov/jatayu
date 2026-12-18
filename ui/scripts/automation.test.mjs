@@ -13,6 +13,7 @@ import { load } from './harness.mjs'
 const { module: automation, close } = await load('/src/lib/automation.ts')
 
 const {
+  automationForSave,
   automationForm,
   automationFromForm,
   defaultRetention,
@@ -90,6 +91,19 @@ assert.deepEqual(
   automationFromForm(show(), { summarize: true, audio: true }),
   { summarize: null, audio: false },
   'a podcast ignores audio, so none is kept for it',
+)
+
+// A dialog left on its default keeps following the default, even if a refresh
+// gave the source a new kind while it was open.
+assert.deepEqual(
+  automationForSave(show(), { summarize: false, audio: false }, true),
+  { summarize: null, audio: false },
+  'the untouched switch stays the default for the kind it became',
+)
+assert.deepEqual(
+  automationForSave(show(), { summarize: false, audio: false }, false),
+  { summarize: false, audio: false },
+  'a switch somebody moved is kept',
 )
 
 // Opening a form and saving it untouched changes nothing about what is stored.

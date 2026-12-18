@@ -2695,7 +2695,8 @@ function itemOf(entry: QueueEntry): QueueItem {
       const media = s.media
       const file = media ? s.files?.media : s.files?.audio
       if (file) {
-        const intro = (sources.find((x) => x.id === s.sourceId)?.podcast?.skipIntroS ?? 0) * 1000
+        const owner = sources.find((x) => x.id === s.sourceId)
+        const intro = (owner && !owner.notPodcast ? (owner.podcast?.skipIntroS ?? 0) : 0) * 1000
         item.play = {
           fileId: file,
           kind: media?.mime.startsWith('video') ? 'video' : 'audio',

@@ -216,7 +216,10 @@ fn story_playable(
 ) -> Option<Playable> {
     let enclosure = story.media.as_ref().filter(|m| m.is_playable())?;
     let file_id = media.filter(|f| matches!(f.status, FileStatus::Present))?.id;
-    let intro = source.and_then(|s| s.podcast.as_ref()).and_then(|p| p.skip_intro_s);
+    let intro = source
+        .filter(|s| s.is_podcast())
+        .and_then(|s| s.podcast.as_ref())
+        .and_then(|p| p.skip_intro_s);
     Some(Playable {
         file_id,
         kind: enclosure.kind(),

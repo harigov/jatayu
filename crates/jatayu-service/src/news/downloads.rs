@@ -537,11 +537,10 @@ async fn download(
             let source = vault.news_source(story.source_id);
             let show = source.as_ref().map(|s| s.title.clone()).unwrap_or_default();
             // Whether the show's policy is to transcribe an episode the moment
-            // it is here. A source that cannot be read, or is a feed, has no
-            // policy.
+            // it is here. A source that cannot be read, or has no saved show
+            // settings, has no policy.
             let transcribe = source
                 .ok()
-                .filter(|s| s.is_podcast())
                 .and_then(|s| vault.podcast_policy(&s).ok().flatten())
                 .is_some_and(|p| p.transcribe == TranscribePolicy::WhenDownloaded);
             let present = story.files.media.is_some_and(|file| is_present(&vault, file));
@@ -2130,6 +2129,33 @@ mod end_to_end {
         request(&f.svc, ep.id).unwrap();
         assert!(status(&f.svc).is_empty());
         assert_eq!(server.hits(), 1);
+        files::settled().await;
+    }
+
+    #[tokio::test]
+    async fn a_show_marked_a_feed_keeps_its_transcribe_on_download_setting() {
+        let server = Server::start([("/ep.mp3", Reply::ok("audio/mpeg", vec![1u8; 1000]))]).await;
+        let f = fixture();
+        let mut show = follow(
+            &f.vault,
+            "Turned Back",
+            Some(PodcastSettings {
+                transcribe: Some(TranscribePolicy::WhenDownloaded),
+                ..PodcastSettings::default()
+            }),
+        );
+        show.not_podcast = true;
+        f.vault.save_news_source(&show).unwrap();
+        let ep = episode(&f.vault, &show, "Ep", "2026-03-09T12:00:00Z", &server.url("/ep.mp3"));
+
+        fetch(&f, &ep, anywhere()).await;
+        let queued = crate::news::transcribe::status(&f.svc);
+        assert!(
+            queued.iter().any(|work| {
+                work.kind == crate::news::WorkKind::Transcript && work.story_id == Some(ep.id)
+            }),
+            "its saved policy still applies to an episode it downloads: {queued:?}"
+        );
         files::settled().await;
     }
 

@@ -30,8 +30,8 @@
 
   import { onMount, untrack } from 'svelte'
   import {
+    automationForSave,
     automationForm,
-    automationFromForm,
     defaultRetention,
     isMailSender,
     retentionForm,
@@ -61,8 +61,8 @@
   import {
     downloadPolicyLabel,
     keepPolicyLabel,
+    podcastCategory,
     podcastForm,
-    podcastFromForm,
     speedLabel,
     transcribePolicyLabel,
     type PodcastForm,
@@ -184,28 +184,15 @@
     const base: NewsSource = $state.snapshot(current)
     // Changes a refresh made while the dialog was open (a feed turning out to
     // be a show) are kept unless the person chose the category themselves.
-    let podcast = base.podcast ?? null
-    let notPodcast = base.notPodcast ?? false
-    if (isWeb && categoryChosen) {
-      if (isShow) {
-        podcast = podcastFromForm(base.podcast ?? saved ?? { author: '' }, form)
-        notPodcast = false
-      } else {
-        notPodcast = true
-      }
-    } else if (isWeb && isShow && saved !== null) {
-      podcast = podcastFromForm(base.podcast ?? saved, form)
-      notPodcast = false
-    } else if (isWeb && !isShow && original.notPodcast === true) {
-      // Kept as saved: a show marked a feed keeps its podcast settings.
-      podcast = base.podcast ?? saved
-      notPodcast = true
-    }
+    const { podcast, notPodcast } = isWeb
+      ? podcastCategory(base, original, categoryChosen, isShow, form)
+      : { podcast: base.podcast ?? null, notPodcast: base.notPodcast ?? false }
     const categorized: NewsSource = {
       ...base,
       podcast,
       notPodcast,
     }
+    const automation = automationForSave(categorized, auto, !autoEdited && autoStartedAtDefault)
     const next: NewsSource = {
       ...categorized,
       title: title.trim(),
@@ -217,7 +204,7 @@
       // The defaults are stored as no choice at all, so a source nobody has
       // set anything on keeps following them if they ever change.
       retention: retentionFromForm(keep, categorized, cleanup),
-      automation: automationFromForm(categorized, auto),
+      automation,
       trashMail: fromSender ? trashMail : false,
       paused,
     }
