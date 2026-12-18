@@ -838,11 +838,7 @@ fn full_settings() -> HealthSettings {
             birth_date: Some(date(1990, 5, 4)),
             height_cm: Some(170.0),
             skin_tone: Some(4),
-            look: crate::health::BodyLook {
-                build: Some(0.25),
-                shape_from_weight: true,
-                style: crate::health::BodyStyle::Glass,
-            },
+            look: crate::health::BodyLook { build: Some(0.25), shape_from_weight: true },
         },
         nutrition: NutritionTargets {
             kcal: Some(2_100.0),

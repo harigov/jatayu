@@ -1,7 +1,8 @@
 // The 3D body: one MakeHuman mesh with shape targets baked on the CPU, muscle
 // regions read from a per-vertex attribute and looked up in a 32×1 tint
-// texture. Loaded on demand, like `companion-scene.ts`, so three.js is only
-// paid for by views that draw the body.
+// texture, drawn as frosted glass with each muscle group outlined. Loaded on
+// demand, like `companion-scene.ts`, so three.js is only paid for by views
+// that draw the body.
 //
 // Coordinates: the mesh is in metres, +y up, +z the person's front, and +x
 // the person's **left**. That last sign is what picking uses: a hit with
@@ -12,16 +13,20 @@ import {
   Color,
   DataTexture,
   DirectionalLight,
-  DoubleSide,
   Float32BufferAttribute,
+  FrontSide,
   Group,
   HemisphereLight,
+  LessEqualDepth,
+  LineBasicMaterial,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
-  MeshStandardMaterial,
+  MeshPhysicalMaterial,
   NearestFilter,
   NeutralToneMapping,
   PerspectiveCamera,
+  PMREMGenerator,
   RGBAFormat,
   Raycaster,
   Scene,
@@ -33,6 +38,7 @@ import {
   type Box3,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { BODY_REGIONS } from './health'
 import {
   morphInfluences,
@@ -56,9 +62,33 @@ export interface BodyScene {
   dispose(): void
 }
 
-export interface BodySceneOptions {
-  style: 'skin' | 'glass'
-}
+// The look: frosted glass on a deep stage (the stage is the page's; see
+// `HealthBody.svelte`). Nearly clear face on, gathering toward its edges,
+// every muscle group outlined, a worked muscle glowing inside it.
+const GLASS = {
+  colour: '#6f8fbf',
+  roughness: 0.25,
+  clearcoat: 0.5,
+  /** The studio's image light, for the clear coat. */
+  env: 0.8,
+  hemi: ['#dbe8ff', '#1a2840', 0.5],
+  key: ['#ffffff', 0.6],
+  /** Behind and to the side: the edge light that lifts the figure off its stage. */
+  rim: ['#9fd0ff', 1.4],
+  /** A muscle's glow at full strength. Its strength is raised to `curve`,
+   *  so a faint tint stays faint; the glow fades in from the muscle's edge
+   *  over `feather` metres, from `edgeFloor` of itself. */
+  glow: 3.0,
+  curve: 1.25,
+  feather: 0.05,
+  edgeFloor: 0.2,
+  /** The bright edge where the surface turns away: colour, strength, falloff. */
+  fresnel: ['#cfe6ff', 1.3, 2.2],
+  /** Opacity face on. */
+  clear: 0.03,
+  /** The muscle outlines: colour and opacity. */
+  outline: ['#bfe0ff', 0.2],
+} as const
 
 const GLB_URL = () => new URL('/body/body.glb', document.baseURI).href
 const META_URL = () => new URL('/body/body.json', document.baseURI).href
@@ -89,10 +119,7 @@ interface Pointer {
  * Build the scene and load the mesh. Rejects when WebGL or the assets are not
  * available, so the component can fall back to its region list.
  */
-export async function createBodyScene(
-  canvas: HTMLCanvasElement,
-  opts: BodySceneOptions,
-): Promise<BodyScene> {
+export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodyScene> {
   let renderer: WebGLRenderer
   try {
     renderer = new WebGLRenderer({
@@ -109,13 +136,18 @@ export async function createBodyScene(
   renderer.setClearColor(0x000000, 0)
 
   const scene = new Scene()
-  scene.add(new HemisphereLight(0xfff7ee, 0x8b96a8, 1.15))
-  const key = new DirectionalLight(0xfff2e2, 2.0)
-  key.position.set(-1.4, 2.2, 3.2)
+  // A studio's light from every side, for the clear coat.
+  const pmrem = new PMREMGenerator(renderer)
+  const studio = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  scene.environment = studio
+  scene.environmentIntensity = GLASS.env
+  scene.add(new HemisphereLight(GLASS.hemi[0], GLASS.hemi[1], GLASS.hemi[2]))
+  const key = new DirectionalLight(GLASS.key[0], GLASS.key[1])
+  key.position.set(-1.6, 2.6, 2.8)
   scene.add(key)
-  const fill = new DirectionalLight(0xe8f0ff, 0.8)
-  fill.position.set(2.2, 1.2, -2.4)
-  scene.add(fill)
+  const rim = new DirectionalLight(GLASS.rim[0], GLASS.rim[1])
+  rim.position.set(2.4, 1.6, -2.6)
+  scene.add(rim)
 
   const camera = new PerspectiveCamera(28, 1, 0.05, 30)
   const root = new Group()
@@ -129,9 +161,11 @@ export async function createBodyScene(
   const meta = (await metaResponse.json()) as BodyMeta
 
   const meshes: Mesh[] = []
+  const lineNodes: LineSegments[] = []
   gltf.scene.traverse((node) => {
     const candidate = node as Mesh
     if (candidate.isMesh) meshes.push(candidate)
+    else if ((node as LineSegments).isLineSegments) lineNodes.push(node as LineSegments)
   })
   const foundMesh = meshes[0]
   if (!foundMesh) throw new Error('The body mesh is missing.')
@@ -164,6 +198,32 @@ export async function createBodyScene(
   // dequantisation), and this scene bakes them on the CPU anyway.
   geometry.morphAttributes = {}
   bodyMesh.updateMorphTargets()
+
+  // The muscle outlines: a second mesh of lines with the same targets.
+  const contourLines = lineNodes[0] ?? null
+  const contourDeltas = new Map<string, Float32Array>()
+  let contourBaseQ = new Float32Array(0)
+  if (contourLines) {
+    contourLines.removeFromParent()
+    root.add(contourLines)
+    const linePos = contourLines.geometry.getAttribute('position') as BufferAttribute
+    const lineScale = normalisedScale(linePos)
+    contourBaseQ = new Float32Array(linePos.count * 3)
+    for (let i = 0; i < contourBaseQ.length; i++) {
+      contourBaseQ[i] = Number(linePos.array[i]) * lineScale
+    }
+    const lineMorphs = contourLines.geometry.morphAttributes.position ?? []
+    for (let t = 0; t < targetNames.length; t++) {
+      const attr = lineMorphs[t] as BufferAttribute | undefined
+      if (!attr) continue
+      const qScale = normalisedScale(attr)
+      const delta = new Float32Array(attr.count * 3)
+      for (let i = 0; i < delta.length; i++) delta[i] = Number(attr.array[i]) * qScale
+      contourDeltas.set(targetNames[t]!, delta)
+    }
+    contourLines.geometry.morphAttributes = {}
+    contourLines.updateMorphTargets()
+  }
 
   const regionAttr = geometry.getAttribute('_region') as BufferAttribute | undefined
   if (!regionAttr) throw new Error('The body mesh has no _REGION attribute.')
@@ -230,8 +290,6 @@ export async function createBodyScene(
   tintTexture.needsUpdate = true
 
   let rawTints: Partial<Record<BodyRegion, RegionTint>> = {}
-  const glassColour = resolveColour('var(--fg-subtle)')
-  const rimColour = resolveColour('var(--app-health, var(--accent))')
   const markerColour = resolveColour('var(--danger)')
 
   function writeTints() {
@@ -243,11 +301,14 @@ export async function createBodyScene(
       if (i < BODY_REGIONS.length) {
         const spec = rawTints[BODY_REGIONS[i]!]
         if (spec && spec.strength > 0) {
+          // Premultiplied, so a tint fading into an untinted neighbour
+          // fades in strength rather than darkening toward black.
           const colour = resolveColour(spec.color)
-          r = Math.round(colour.r * 255)
-          g = Math.round(colour.g * 255)
-          b = Math.round(colour.b * 255)
-          a = Math.round(clamp(spec.strength, 0, 1) * 255)
+          const strength = clamp(spec.strength, 0, 1)
+          r = Math.round(colour.r * strength * 255)
+          g = Math.round(colour.g * strength * 255)
+          b = Math.round(colour.b * strength * 255)
+          a = Math.round(strength * 255)
         }
       }
       tintData[i * 4] = r
@@ -258,58 +319,119 @@ export async function createBodyScene(
     tintTexture.needsUpdate = true
   }
 
-  const material = new MeshStandardMaterial({
-    color: NEUTRAL_SHAPE.skin,
-    roughness: opts.style === 'glass' ? 0.28 : 0.82,
+  const edgeCap = meta.edgeCapM ?? 0.06
+  const hasEdge = !!geometry.getAttribute('_edge')
+  const material = new MeshPhysicalMaterial({
+    color: GLASS.colour,
+    roughness: GLASS.roughness,
     metalness: 0,
-    side: DoubleSide,
-    transparent: opts.style === 'glass',
-    opacity: opts.style === 'glass' ? 0.24 : 1,
-    depthWrite: true,
+    clearcoat: GLASS.clearcoat,
+    clearcoatRoughness: 0.35,
+    side: FrontSide,
+    transparent: true,
+    // Drawn over its own depth (below), so only the nearest surface shows
+    // and nothing inside the body does.
+    depthWrite: false,
+    depthFunc: LessEqualDepth,
+    // Pushed back a hair so the outlines drawn on the surface always win.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   })
-  const glassUniform = { value: opts.style === 'glass' ? 1 : 0 }
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTintMap = { value: tintTexture }
-    shader.uniforms.uGlass = glassUniform
-    shader.uniforms.uGlassColor = { value: glassColour }
-    shader.uniforms.uRimColor = { value: rimColour }
+    shader.uniforms.uGlow = { value: GLASS.glow }
+    shader.uniforms.uCurve = { value: GLASS.curve }
+    shader.uniforms.uFeather = { value: hasEdge ? GLASS.feather : 0 }
+    shader.uniforms.uEdgeFloor = { value: GLASS.edgeFloor }
+    shader.uniforms.uEdgeCap = { value: edgeCap }
+    shader.uniforms.uFresnelColour = { value: new Color(GLASS.fresnel[0]) }
+    shader.uniforms.uFresnel = { value: new Vector2(GLASS.fresnel[1], GLASS.fresnel[2]) }
+    shader.uniforms.uClear = { value: GLASS.clear }
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float _region;\nuniform sampler2D uTintMap;\nvarying vec4 vRegionTint;\nvarying vec3 vBodyNormal;',
+        `#include <common>
+        attribute float _region;
+        ${hasEdge ? 'attribute float _edge;' : ''}
+        uniform sampler2D uTintMap;
+        varying vec4 vRegionTint;
+        varying float vEdge;`,
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nfloat regionId = clamp(_region, 0.0, 31.0);\nvRegionTint = texture2D(uTintMap, vec2((regionId + 0.5) / 32.0, 0.5));\nvBodyNormal = normalize(normalMatrix * normal);',
+        `#include <begin_vertex>
+        float regionId = clamp(_region, 0.0, 31.0);
+        vRegionTint = texture2D(uTintMap, vec2((regionId + 0.5) / 32.0, 0.5));
+        vEdge = ${hasEdge ? '_edge' : '1.0'};`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform float uGlass;
-        uniform vec3 uGlassColor;
-        uniform vec3 uRimColor;
+        uniform float uGlow;
+        uniform float uCurve;
+        uniform float uFeather;
+        uniform float uEdgeFloor;
+        uniform float uEdgeCap;
+        uniform vec3 uFresnelColour;
+        uniform vec2 uFresnel;
+        uniform float uClear;
         varying vec4 vRegionTint;
-        varying vec3 vBodyNormal;`,
+        varying float vEdge;`,
       )
       .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        // Looked up per vertex (above) so a tint blends across a region's
-        // edge: an id interpolated across a triangle passes through others.
-        vec4 regionTint = vRegionTint;
-        if (uGlass > 0.5) {
-          vec3 glassBase = mix(uGlassColor, regionTint.rgb, regionTint.a);
-          vec3 viewDir = normalize(vViewPosition);
-          float fres = pow(1.0 - abs(dot(normalize(vBodyNormal), viewDir)), 2.4);
-          diffuseColor.rgb = mix(glassBase, uRimColor, fres);
-          diffuseColor.a = clamp(0.11 + fres * 0.62, 0.0, 1.0);
-        } else {
-          diffuseColor.rgb = mix(diffuseColor.rgb, regionTint.rgb, regionTint.a);
-        }`,
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        // The tint is looked up per vertex so it blends across a region's
+        // edge, then faded in from that edge so a muscle reads as a shape,
+        // not a patch. Clamped: at a triangle's rim, multisampling can read
+        // a varying a hair outside its range, and pow() of a negative is not
+        // a number.
+        float tintAlpha = clamp(vRegionTint.a, 0.0, 1.0);
+        vec3 tintColour = clamp(vRegionTint.rgb / max(vRegionTint.a, 0.004), 0.0, 1.0);
+        float feather = uFeather > 0.0 ? smoothstep(0.0, uFeather, vEdge * uEdgeCap) : 1.0;
+        float tintAmount = pow(tintAlpha, uCurve) * mix(uEdgeFloor, 1.0, feather);
+        float facing = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        float rimLight = pow(1.0 - facing, uFresnel.y);
+        totalEmissiveRadiance += uFresnelColour * rimLight * uFresnel.x;
+        totalEmissiveRadiance += tintColour * tintAmount * uGlow;`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `// Nearly clear face on, more solid toward the edges and where a
+        // muscle glows.
+        diffuseColor.a = clamp(uClear + rimLight * 0.75 + tintAmount * 0.6, 0.0, 1.0);
+        #include <opaque_fragment>`,
       )
   }
-  material.customProgramCacheKey = () => `jatayu-body-${opts.style}`
+  material.customProgramCacheKey = () => `jatayu-body-glass-${hasEdge}`
+
+  // The glass draws its depth first, so its own far side and the inside of
+  // the body never show through.
+  const depthMaterial = new MeshBasicMaterial({
+    colorWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  })
+  const depthOnly = new Mesh(geometry, depthMaterial)
+  depthOnly.renderOrder = -2
+  bodyMesh.add(depthOnly)
+  bodyMesh.renderOrder = 1
+
+  // The outlines, drawn over the glass.
+  const contourMaterial = new LineBasicMaterial({
+    color: GLASS.outline[0],
+    transparent: true,
+    opacity: GLASS.outline[1],
+    depthWrite: false,
+  })
+  if (contourLines) {
+    contourLines.material = contourMaterial
+    contourLines.renderOrder = 2
+  }
+
   bodyMesh.material = material
   writeTints()
 
@@ -410,10 +532,16 @@ export async function createBodyScene(
     geometry.computeBoundingBox()
     geometry.computeBoundingSphere()
     bodyMesh.scale.setScalar(nodeScale * uniformScale)
-    try {
-      material.color.setStyle(shape.skin)
-    } catch {
-      material.color.setStyle(NEUTRAL_SHAPE.skin)
+    if (contourLines) {
+      const baked = new Float32Array(contourBaseQ)
+      for (const [name, delta] of contourDeltas) {
+        const weight = influences[name] ?? 0
+        if (weight === 0) continue
+        for (let i = 0; i < baked.length; i++) baked[i]! += weight * delta[i]!
+      }
+      contourLines.geometry.setAttribute('position', new Float32BufferAttribute(baked, 3))
+      contourLines.geometry.computeBoundingSphere()
+      contourLines.scale.setScalar(nodeScale * uniformScale)
     }
     const meshScale = nodeScale * uniformScale
     const box = geometry.boundingBox as Box3 | null
@@ -641,8 +769,6 @@ export async function createBodyScene(
   // ── Theme changes ──────────────────────────────────────────────────────
 
   function refreshTheme() {
-    glassColour.copy(resolveColour('var(--fg-subtle)'))
-    rimColour.copy(resolveColour('var(--app-health, var(--accent))'))
     markerColour.copy(resolveColour('var(--danger)'))
     markerMaterial.color.copy(markerColour)
     // Re-run the tint lookup with the new CSS variables.
@@ -741,6 +867,11 @@ export async function createBodyScene(
       tintTexture.dispose()
       geometry.dispose()
       material.dispose()
+      depthMaterial.dispose()
+      contourLines?.geometry.dispose()
+      contourMaterial.dispose()
+      studio.dispose()
+      pmrem.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
     },

@@ -2981,8 +2981,7 @@
       },
       "profile": {
         "look": {
-          "shapeFromWeight": false,
-          "style": "skin"
+          "shapeFromWeight": false
         }
       },
       "routines": [],

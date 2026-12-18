@@ -3005,7 +3005,7 @@ function buildSources(): void {
       length: 'cm',
     },
     goals: { moveKcal: 500, exerciseMin: 30, standHours: 12, steps: 8000, sleepHours: 8 },
-    profile: { look: { shapeFromWeight: false, style: 'skin' } },
+    profile: { look: { shapeFromWeight: false } },
     nutrition: {
       kcal: 2000,
       proteinG: 90,

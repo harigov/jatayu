@@ -238,6 +238,317 @@ def load_weights(cache: Path, count: int = 13380):
     return bone
 
 
+def load_bone_weights(cache: Path, count: int = 13380) -> dict:
+    """Every bone's weight on every body vertex, as dense arrays."""
+    path = ensure_file(cache, "makehuman/data/rigs/default_weights.mhw")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    out = {}
+    for name, rows in doc["weights"].items():
+        arr = np.zeros(count, dtype=np.float64)
+        for index, weight in rows:
+            if index < count:
+                arr[index] = float(weight)
+        out[name] = arr
+    return out
+
+
+def bone_subtree(cache: Path, root: str) -> set:
+    """`root` and every bone below it in MakeHuman's default rig."""
+    path = ensure_file(cache, "makehuman/data/rigs/default.mhskel")
+    bones = json.loads(path.read_text(encoding="utf-8"))["bones"]
+    found = {root}
+    grew = True
+    while grew:
+        grew = False
+        for name, bone in bones.items():
+            if name not in found and bone.get("parent") in found:
+                found.add(name)
+                grew = True
+    return found
+
+
+def subtree_weight(weights: dict, bones: set, count: int = 13380) -> np.ndarray:
+    total = np.zeros(count, dtype=np.float64)
+    for name in bones:
+        if name in weights:
+            total += weights[name]
+    return np.clip(total, 0.0, 1.0)
+
+
+# ── Styling the mesh: a relaxed pose and a sculpted head ──────────────────
+#
+# Every step here is linear in the vertex positions -- smoothing is a fixed
+# average of neighbours, and the pose turns each arm about a pivot that is
+# itself an average of vertices -- so the same step applied to a shape
+# target's delta gives exactly the delta of the styled shapes, and blending
+# targets in the browser stays exact.
+
+# How far each arm hangs out from straight down, in degrees.
+ARM_HANG_DEG = 11.0
+
+
+def edge_lists(tris: np.ndarray):
+    """Each undirected mesh edge once, as two index arrays."""
+    pairs = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    pairs = np.sort(pairs, axis=1)
+    pairs = np.unique(pairs, axis=0)
+    return pairs[:, 0], pairs[:, 1]
+
+
+def neighbour_mean(v: np.ndarray, ei: np.ndarray, ej: np.ndarray, degree: np.ndarray):
+    total = np.zeros_like(v)
+    np.add.at(total, ei, v[ej])
+    np.add.at(total, ej, v[ei])
+    return total / np.maximum(degree, 1)[:, None]
+
+
+def smoothing(tris: np.ndarray, mask: np.ndarray, iterations: int):
+    """Taubin smoothing (shrinks nothing) where `mask` is above zero."""
+    ei, ej = edge_lists(tris)
+    degree = np.bincount(ei, minlength=len(mask)) + np.bincount(ej, minlength=len(mask))
+    m = mask[:, None]
+
+    def apply(v: np.ndarray) -> np.ndarray:
+        v = v.copy()
+        for _ in range(iterations):
+            for factor in (0.5, -0.53):
+                v = v + factor * m * (neighbour_mean(v, ei, ej, degree) - v)
+        return v
+
+    return apply
+
+
+def arm_pose(base: np.ndarray, weights: dict, cache: Path, side: str):
+    """Lower one arm from MakeHuman's A-pose to hang `ARM_HANG_DEG` out.
+
+    Linear blend skinning with the rig's own weights: every vertex turns
+    about the shoulder by the share of its weight in the upper arm's
+    subtree. The pivot is the mean of the shoulder's transition ring.
+    """
+    w = subtree_weight(weights, bone_subtree(cache, f"upperarm01.{side}"))
+    ring = np.where((w > 0.35) & (w < 0.65))[0]
+    hand = np.where(subtree_weight(weights, bone_subtree(cache, f"wrist.{side}")) > 0.9)[0]
+    pivot = base[ring].mean(axis=0)
+    arm = base[hand].mean(axis=0) - pivot
+    out_now = math.degrees(math.atan2(abs(arm[0]), -arm[1]))
+    turn = math.radians(out_now - ARM_HANG_DEG)
+    # The person's left is +x: its arm turns clockwise (seen from the front)
+    # to come down, the right arm the other way.
+    phi = -turn if side == "L" else turn
+    c, s_ = math.cos(phi), math.sin(phi)
+    rot = np.array([[c, -s_, 0.0], [s_, c, 0.0], [0.0, 0.0, 1.0]])
+    lin = rot - np.eye(3)
+
+    def apply(v: np.ndarray) -> np.ndarray:
+        p = v[ring].mean(axis=0)
+        return v + w[:, None] * ((v - p) @ lin.T)
+
+    print(f"arm {side}: {out_now:.1f} deg out, turned to {ARM_HANG_DEG:.1f}", file=sys.stderr)
+    return apply
+
+
+def styling(base: np.ndarray, tris: np.ndarray, cache: Path):
+    """The step every shape goes through before it is written."""
+    weights = load_bone_weights(cache)
+    head = subtree_weight(weights, bone_subtree(cache, "head"))
+    breasts = subtree_weight(weights, {"breast.L", "breast.R"})
+    hands = subtree_weight(
+        weights, bone_subtree(cache, "wrist.L") | bone_subtree(cache, "wrist.R")
+    )
+    feet = subtree_weight(
+        weights, bone_subtree(cache, "foot.L") | bone_subtree(cache, "foot.R")
+    )
+    # A face without features: the head smoothed hard, fading out down the
+    # neck; the breasts, hands and feet lightly, for a sculpted surface.
+    face = smoothing(tris, np.clip((head - 0.25) / 0.5, 0.0, 1.0), 70)
+    soft = smoothing(
+        tris, np.clip(np.maximum.reduce([breasts * 0.9, hands * 0.6, feet * 0.6]), 0, 1), 12
+    )
+    smoothed_base = soft(face(base))
+    left = arm_pose(smoothed_base, weights, cache, "L")
+    right = arm_pose(smoothed_base, weights, cache, "R")
+
+    def apply(v: np.ndarray) -> np.ndarray:
+        return right(left(soft(face(v))))
+
+    return apply
+
+
+def smooth_regions(tris: np.ndarray, regions: np.ndarray, iterations: int):
+    """Each region as a field: one inside it, nought outside, diffused over
+    the mesh `iterations` times. A vertex takes the region whose field is
+    strongest, so the painting's sawtooth edges relax into smooth curves,
+    and the fields say where between two vertices an edge runs.
+
+    Answers the new labels and a function giving, for an edge between two
+    vertices of different regions, how far along it the edge between the
+    regions lies (0 at the first vertex, 1 at the second)."""
+    ei, ej = edge_lists(tris)
+    n = len(regions)
+    degree = np.bincount(np.concatenate([ei, ej]), minlength=n).astype(np.float64)
+    present = np.unique(regions)
+    column = {int(r): k for k, r in enumerate(present.tolist())}
+    field = np.zeros((n, len(present)), dtype=np.float64)
+    field[np.arange(n), [column[int(r)] for r in regions.tolist()]] = 1.0
+    painted = field.copy()
+    for _ in range(iterations):
+        field = 0.5 * field + 0.5 * neighbour_mean(field, ei, ej, degree)
+    # Each field on its own scale, so a narrow band (an elbow, an ankle)
+    # is as strong at its middle as a broad muscle is at its own and is not
+    # swallowed; and a little of the painting kept, so no edge wanders far.
+    field = field / np.maximum(field.max(axis=0, keepdims=True), 1e-9) + REGION_KEEP * painted
+    labels = present[field.argmax(axis=1)].astype(regions.dtype)
+
+    def crossing(i: int, j: int) -> float:
+        ci, cj = column[int(labels[i])], column[int(labels[j])]
+        di = field[i, ci] - field[i, cj]
+        dj = field[j, ci] - field[j, cj]
+        if di - dj <= 1e-12:
+            return 0.5
+        return float(np.clip(di / (di - dj), 0.08, 0.92))
+
+    return labels, crossing
+
+
+# How far the region painting relaxes: passes of diffusion over the mesh.
+REGION_SMOOTHING = 80
+REGION_KEEP = 0.1
+# And how far the outlines then relax along their own length.
+LINE_SMOOTHING = 6
+
+
+# Regions before this index are muscles; a contour is drawn on an edge only
+# when one side of it is one. The joints, hands, feet and head get none
+# between themselves.
+FIRST_NON_MUSCLE = REGIONS.index("head")
+
+
+def contour_points(tris: np.ndarray, regions: np.ndarray, crossing):
+    """Lines along the edges between regions, by marching triangles.
+
+    Each point is a fixed blend of mesh vertices -- where the edge between
+    two regions crosses a mesh edge, or the middle of three such crossings
+    in a triangle where three regions meet -- so it follows every shape
+    exactly. Answers the points (each a tuple of (vertex, weight) pairs) and
+    the segments as pairs of point indices."""
+    points = []
+    index_of = {}
+
+    def point(key, blend):
+        if key not in index_of:
+            index_of[key] = len(points)
+            points.append(blend)
+        return index_of[key]
+
+    def cross_blend(i, j):
+        t = crossing(i, j)
+        return ((i, 1.0 - t), (j, t))
+
+    def cross(i, j):
+        a, b_ = (i, j) if i < j else (j, i)
+        return point(("e", a, b_), cross_blend(a, b_))
+
+    def drawn(la, lb):
+        return la != lb and (la < FIRST_NON_MUSCLE or lb < FIRST_NON_MUSCLE)
+
+    segments = []
+    for t, (a, b_, c) in enumerate(tris.tolist()):
+        la, lb, lc = int(regions[a]), int(regions[b_]), int(regions[c])
+        if la == lb == lc:
+            continue
+        if la != lb and lb != lc and la != lc:
+            blend = {}
+            for i, j in ((a, b_), (b_, c), (c, a)):
+                for v, w in cross_blend(i, j):
+                    blend[v] = blend.get(v, 0.0) + w / 3.0
+            centre = point(("t", t), tuple(blend.items()))
+            for (i, j, li, lj) in ((a, b_, la, lb), (b_, c, lb, lc), (c, a, lc, la)):
+                if drawn(li, lj):
+                    segments.append((cross(i, j), centre))
+            continue
+        # Two share a region: the line runs between the two edges that
+        # leave it for the third.
+        if la == lb:
+            odd, x, y, lo, lx = c, a, b_, lc, la
+        elif lb == lc:
+            odd, x, y, lo, lx = a, b_, c, la, lb
+        else:
+            odd, x, y, lo, lx = b_, a, c, lb, la
+        if drawn(lo, lx):
+            segments.append((cross(odd, x), cross(odd, y)))
+    return points, np.asarray(segments, dtype=np.int64)
+
+
+def average_points(v: np.ndarray, points) -> np.ndarray:
+    out = np.zeros((len(points), 3), dtype=np.float64)
+    for k, blend in enumerate(points):
+        for vertex, weight in blend:
+            out[k] += weight * v[vertex]
+    return out
+
+
+def line_smoothing(count: int, segments: np.ndarray, iterations: int) -> np.ndarray:
+    """A matrix that relaxes the outlines along their own length: each point
+    that sits in the middle of a line moves toward its two neighbours,
+    Taubin-style so a closed ring does not shrink; points where three lines
+    meet stay put. Linear, so the same matrix serves the base and every
+    target."""
+    neighbours = [[] for _ in range(count)]
+    for a, b_ in segments.tolist():
+        neighbours[a].append(b_)
+        neighbours[b_].append(a)
+    step = {}
+    for factor in (0.5, -0.53):
+        m = np.eye(count)
+        for k, near in enumerate(neighbours):
+            if len(near) == 2:
+                m[k, k] = 1.0 - factor
+                m[k, near[0]] += factor / 2
+                m[k, near[1]] += factor / 2
+        step[factor] = m
+    out = np.eye(count)
+    for _ in range(iterations):
+        out = step[-0.53] @ (step[0.5] @ out)
+    return out
+
+
+def edge_distance(
+    base_m: np.ndarray, tris: np.ndarray, regions: np.ndarray, crossing, cap_m: float
+):
+    """Each vertex's distance along the surface to the nearest edge between
+    two regions, in metres, capped at `cap_m`. What draws a muscle group's
+    outline and feathers its colour in from the edge."""
+    import heapq
+
+    ei, ej = edge_lists(tris)
+    n = len(base_m)
+    lengths = np.linalg.norm(base_m[ei] - base_m[ej], axis=1)
+    nbrs = [[] for _ in range(n)]
+    for a, b_, length in zip(ei.tolist(), ej.tolist(), lengths.tolist()):
+        nbrs[a].append((b_, length))
+        nbrs[b_].append((a, length))
+    dist = np.full(n, np.inf)
+    heap = []
+    differs = regions[ei] != regions[ej]
+    for a, b_, length in zip(ei[differs].tolist(), ej[differs].tolist(), lengths[differs].tolist()):
+        # The edge between the regions crosses this one where the fields do.
+        t = crossing(a, b_)
+        for v, d in ((a, t * length), (b_, (1.0 - t) * length)):
+            if d < dist[v]:
+                dist[v] = d
+                heapq.heappush(heap, (d, v))
+    while heap:
+        d, v = heapq.heappop(heap)
+        if d > dist[v] or d > cap_m:
+            continue
+        for u, length in nbrs[v]:
+            nd = d + length
+            if nd < dist[u]:
+                dist[u] = nd
+                heapq.heappush(heap, (nd, u))
+    return np.minimum(dist, cap_m)
+
+
 # ── Macro blending ────────────────────────────────────────────────────────
 
 
@@ -815,6 +1126,14 @@ def render_shapes_sheet(shapes, tris, out_dir: Path):
 # ── glTF / GLB ────────────────────────────────────────────────────────────
 
 
+# How far in from a region's edge the edge attribute measures, in metres.
+EDGE_CAP_M = 0.06
+
+
+def edge_bytes_of(edges_m: np.ndarray) -> np.ndarray:
+    return np.rint(np.clip(edges_m / EDGE_CAP_M, 0.0, 1.0) * 255.0).astype(np.uint8)
+
+
 def quantise(values: np.ndarray):
     q = np.rint(values * 32767.0).astype(np.int32)
     q = np.clip(q, -32767, 32767).astype(np.int16)
@@ -827,7 +1146,9 @@ def write_glb(
     deltas_m: list,
     target_names: list,
     regions: np.ndarray,
+    edges_m: np.ndarray,
     tris: np.ndarray,
+    contour=None,
 ):
     bbox_min = base_m.min(axis=0)
     bbox_max = base_m.max(axis=0)
@@ -839,6 +1160,7 @@ def write_glb(
 
     indices = tris.astype(np.uint16).reshape(-1)
     region_bytes = regions.astype(np.uint8)
+    edge_bytes = edge_bytes_of(edges_m)
 
     # Binary buffer: base positions, regions, indices, then each target.
     chunks = []
@@ -890,6 +1212,19 @@ def write_glb(
     )
     region_accessor = len(accessors) - 1
 
+    # Custom _EDGE attribute: distance to a region's edge, 0..EDGE_CAP_M.
+    edge_view = add_view(edge_bytes.tobytes(), 34962)
+    accessors.append(
+        {
+            "bufferView": edge_view,
+            "componentType": 5121,
+            "normalized": True,
+            "count": int(len(edge_bytes)),
+            "type": "SCALAR",
+        }
+    )
+    edge_accessor = len(accessors) - 1
+
     # Indices UNSIGNED_SHORT (13,380 vertices < 65,536).
     index_view = add_view(indices.astype("<u2").tobytes(), 34963)
     accessors.append(
@@ -902,21 +1237,84 @@ def write_glb(
     )
     index_accessor = len(accessors) - 1
 
-    targets = []
-    for q_delta in q_deltas:
-        view = add_view(q_delta.astype("<i2").tobytes(), 34962)
+    def add_delta(q_delta: np.ndarray) -> int:
+        """A target's deltas. Most targets leave the head, hands and feet
+        where they are; when enough vertices do not move, only the ones
+        that do are written (a sparse accessor, zero elsewhere)."""
+        accessor = {
+            "componentType": 5122,
+            "normalized": True,
+            "count": int(len(q_delta)),
+            "type": "VEC3",
+            "min": [int(v) for v in q_delta.min(axis=0)],
+            "max": [int(v) for v in q_delta.max(axis=0)],
+        }
+        moved = np.flatnonzero(np.abs(q_delta).sum(axis=1) > 0)
+        # Sparse costs 8 bytes a moved vertex against 6 for every vertex.
+        if len(moved) * 8 < len(q_delta) * 6:
+            accessor["sparse"] = {
+                "count": int(len(moved)),
+                "indices": {
+                    "bufferView": add_view(moved.astype("<u2").tobytes()),
+                    "componentType": 5123,
+                },
+                "values": {"bufferView": add_view(q_delta[moved].astype("<i2").tobytes())},
+            }
+        else:
+            accessor["bufferView"] = add_view(q_delta.astype("<i2").tobytes(), 34962)
+        accessors.append(accessor)
+        return len(accessors) - 1
+
+    targets = [{"POSITION": add_delta(q_delta)} for q_delta in q_deltas]
+
+    # The contours: a second mesh of lines, on the same node transform, with
+    # the same targets in the same order.
+    meshes_extra = []
+    if contour is not None:
+        line_base, line_deltas, segments = contour
+        assert len(line_base) < 65536, "too many contour points for 16-bit indices"
+        q_line = quantise((line_base - centre) / node_scale)
+        line_view = add_view(q_line.astype("<i2").tobytes(), 34962)
         accessors.append(
             {
-                "bufferView": view,
+                "bufferView": line_view,
                 "componentType": 5122,
                 "normalized": True,
-                "count": int(len(q_delta)),
+                "count": int(len(q_line)),
                 "type": "VEC3",
-                "min": [int(v) for v in q_delta.min(axis=0)],
-                "max": [int(v) for v in q_delta.max(axis=0)],
+                "min": [int(v) for v in q_line.min(axis=0)],
+                "max": [int(v) for v in q_line.max(axis=0)],
             }
         )
-        targets.append({"POSITION": len(accessors) - 1})
+        line_pos = len(accessors) - 1
+        seg_view = add_view(segments.astype("<u2").reshape(-1).tobytes(), 34963)
+        accessors.append(
+            {
+                "bufferView": seg_view,
+                "componentType": 5123,
+                "count": int(segments.size),
+                "type": "SCALAR",
+            }
+        )
+        seg_index = len(accessors) - 1
+        line_targets = [
+            {"POSITION": add_delta(quantise(delta / node_scale))} for delta in line_deltas
+        ]
+        meshes_extra.append(
+            {
+                "name": "contours",
+                "primitives": [
+                    {
+                        "attributes": {"POSITION": line_pos},
+                        "indices": seg_index,
+                        "mode": 1,
+                        "targets": line_targets,
+                    }
+                ],
+                "weights": [0.0] * len(line_targets),
+                "extras": {"targetNames": target_names},
+            }
+        )
 
     total_len = sum(len(c) for c in chunks)
     binary = b"".join(chunks)
@@ -928,21 +1326,26 @@ def write_glb(
         },
         "extensionsUsed": ["KHR_mesh_quantization"],
         "scene": 0,
-        "scenes": [{"nodes": [0]}],
+        "scenes": [{"nodes": list(range(1 + len(meshes_extra)))}],
         "nodes": [
             {
-                "mesh": 0,
-                "name": "body",
+                "mesh": m,
+                "name": "body" if m == 0 else "contours",
                 "translation": [float(v) for v in centre],
                 "scale": [node_scale, node_scale, node_scale],
             }
+            for m in range(1 + len(meshes_extra))
         ],
         "meshes": [
             {
                 "name": "body",
                 "primitives": [
                     {
-                        "attributes": {"POSITION": pos_accessor, "_REGION": region_accessor},
+                        "attributes": {
+                            "POSITION": pos_accessor,
+                            "_REGION": region_accessor,
+                            "_EDGE": edge_accessor,
+                        },
                         "indices": index_accessor,
                         "targets": targets,
                     }
@@ -950,7 +1353,8 @@ def write_glb(
                 "weights": [0.0] * len(targets),
                 "extras": {"targetNames": target_names},
             }
-        ],
+        ]
+        + meshes_extra,
         "accessors": accessors,
         "bufferViews": views,
         "buffers": [{"byteLength": total_len}],
@@ -977,6 +1381,7 @@ def self_check_glb(
     deltas_m: list,
     target_names: list,
     regions: np.ndarray,
+    edges_m: np.ndarray,
     tris: np.ndarray,
 ):
     raw = path.read_bytes()
@@ -991,21 +1396,31 @@ def self_check_glb(
     assert bin_tag == b"BIN\x00"
     binary = raw[offset + 8 : offset + 8 + bin_len]
 
+    dtypes = {5121: "<u1", 5123: "<u2", 5122: "<i2"}
+
+    def read_view(view_index, dtype, count):
+        view = doc["bufferViews"][view_index]
+        return np.frombuffer(binary, dtype=dtype, count=count, offset=view["byteOffset"])
+
     def read_accessor(index):
         acc = doc["accessors"][index]
-        view = doc["bufferViews"][acc["bufferView"]]
-        dtype = {
-            5121: "<u1",
-            5123: "<u2",
-            5122: "<i2",
-        }[acc["componentType"]]
+        dtype = dtypes[acc["componentType"]]
         item = 3 if acc["type"] == "VEC3" else 1
-        arr = np.frombuffer(
-            binary,
-            dtype=dtype,
-            count=acc["count"] * item,
-            offset=view["byteOffset"],
-        )
+        if "bufferView" in acc:
+            arr = read_view(acc["bufferView"], dtype, acc["count"] * item)
+        else:
+            arr = np.zeros(acc["count"] * item, dtype=dtype)
+        sparse = acc.get("sparse")
+        if sparse:
+            at = read_view(
+                sparse["indices"]["bufferView"],
+                dtypes[sparse["indices"]["componentType"]],
+                sparse["count"],
+            ).astype(np.int64)
+            values = read_view(sparse["values"]["bufferView"], dtype, sparse["count"] * item)
+            arr = arr.copy().reshape(-1, item)
+            arr[at] = values.reshape(-1, item)
+            arr = arr.reshape(-1)
         return arr.reshape((acc["count"], item)) if item > 1 else arr
 
     node = doc["nodes"][0]
@@ -1018,6 +1433,8 @@ def self_check_glb(
     assert pos_err < 1e-4, f"base position error {pos_err}"
     reg = read_accessor(prim["attributes"]["_REGION"])
     assert np.array_equal(reg, regions), "regions round-trip mismatch"
+    edge = read_accessor(prim["attributes"]["_EDGE"])
+    assert np.array_equal(edge, edge_bytes_of(edges_m)), "edges round-trip mismatch"
     idx = read_accessor(prim["indices"]).astype(np.int64).reshape(-1, 3)
     assert np.array_equal(idx, tris), "index round-trip mismatch"
     assert doc["meshes"][0]["extras"]["targetNames"] == target_names
@@ -1092,9 +1509,14 @@ def main():
     }
     print("heights (cm):", json.dumps(heights))
 
-    # Region painting on the exported base (female, young, average).
-    normals = cell_centres(female_base, tris)
-    regions = assign_regions(female_base, normals, bones, joints)
+    # Region painting on the base as MakeHuman poses it (female, young,
+    # average): the painting reads its joints and bones.
+    regions = assign_regions(female_base, cell_centres(female_base, tris), bones, joints)
+    regions, crossing = smooth_regions(tris, regions, REGION_SMOOTHING)
+    # Then every shape is styled: arms lowered, the head sculpted.
+    style = styling(female_base, tris, cache)
+    styled_female = style(female_base)
+    normals = cell_centres(styled_female, tris)
     counts = {REGIONS[r]: int((regions == r).sum()) for r in range(len(REGIONS))}
     none_count = int((regions == 255).sum())
     print("region vertex counts:", counts, "none:", none_count)
@@ -1118,15 +1540,32 @@ def main():
         ("m_short", shapes_dm["m_short"] - male_base),
     ]
     target_names = [name for name, _ in target_defs]
-    deltas_m = [delta / 10.0 for _, delta in target_defs]
-    base_m = female_base / 10.0
+    deltas_m = [style(delta) / 10.0 for _, delta in target_defs]
+    base_m = styled_female / 10.0
+    edges_m = edge_distance(base_m, tris, regions, crossing, EDGE_CAP_M)
+    points, segments = contour_points(tris, regions, crossing)
+    relax = line_smoothing(len(points), segments, LINE_SMOOTHING)
+    vertex_normals = cell_centres(base_m, tris)
+    line_normals = relax @ average_points(vertex_normals, points)
+    line_normals /= np.maximum(np.linalg.norm(line_normals, axis=1, keepdims=True), 1e-9)
+    # A hair proud of the skin, so the surface never hides a line.
+    line_base = relax @ average_points(base_m, points) + 0.0015 * line_normals
+    line_deltas = [relax @ average_points(delta, points) for delta in deltas_m]
+    print(f"contours: {len(points)} points, {len(segments)} segments")
 
     PUBLIC.mkdir(parents=True, exist_ok=True)
     glb_path = PUBLIC / "body.glb"
     node_scale, centre = write_glb(
-        glb_path, base_m, deltas_m, target_names, regions, tris
+        glb_path,
+        base_m,
+        deltas_m,
+        target_names,
+        regions,
+        edges_m,
+        tris,
+        (line_base, line_deltas, segments),
     )
-    self_check_glb(glb_path, base_m, deltas_m, target_names, regions, tris)
+    self_check_glb(glb_path, base_m, deltas_m, target_names, regions, edges_m, tris)
     print(f"wrote {glb_path} ({glb_path.stat().st_size / 1e6:.3f} MB)")
 
     # Region centres and outward normals, plus heart/lungs anchors.
@@ -1182,6 +1621,7 @@ def main():
             "lungs": [round(float(v), 4) for v in lungs],
         },
         "leftAxis": "+x",
+        "edgeCapM": EDGE_CAP_M,
     }
     (PUBLIC / "body.json").write_text(
         json.dumps(body_json, indent=2) + "\n", encoding="utf-8"
@@ -1193,7 +1633,7 @@ def main():
     )
 
     # Debug PNGs in the cache directory.
-    render_region_sheet(female_base, tris, regions, cache)
+    render_region_sheet(styled_female, tris, regions, cache)
     render_shapes_sheet(
         {
             "female": shapes_dm["female"],

@@ -8826,12 +8826,10 @@ export interface NutritionTargets {
 }
 
 export type Sex = 'female' | 'male'
-export type BodyStyle = 'skin' | 'glass'
 
 export interface BodyLook {
   build?: number | null
   shapeFromWeight: boolean
-  style: BodyStyle
 }
 
 export interface HealthProfile {

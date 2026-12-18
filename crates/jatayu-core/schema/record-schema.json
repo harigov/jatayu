@@ -4792,7 +4792,7 @@
         "type": "object"
       },
       "BodyLook": {
-        "description": "How the body on the dashboard is shaped and drawn.",
+        "description": "How the body on the dashboard is shaped.",
         "properties": {
           "build": {
             "description": "0.0 feminine .. 1.0 masculine. `None` follows `sex` (0.0 / 1.0), or\n0.5 when sex is not set. Separate from `sex` so a body can look the\nway the person does without changing their reference values.",
@@ -4806,20 +4806,9 @@
             "default": false,
             "description": "Shape the body from measured weight and body fat. Off by default.",
             "type": "boolean"
-          },
-          "style": {
-            "$ref": "#/$defs/BodyStyle",
-            "default": "skin"
           }
         },
         "type": "object"
-      },
-      "BodyStyle": {
-        "enum": [
-          "skin",
-          "glass"
-        ],
-        "type": "string"
       },
       "DailyValues": {
         "description": "Whose daily figures to measure against.",
@@ -4861,8 +4850,7 @@
           "look": {
             "$ref": "#/$defs/BodyLook",
             "default": {
-              "shapeFromWeight": false,
-              "style": "skin"
+              "shapeFromWeight": false
             }
           },
           "sex": {
@@ -5256,8 +5244,7 @@
         "$ref": "#/$defs/HealthProfile",
         "default": {
           "look": {
-            "shapeFromWeight": false,
-            "style": "skin"
+            "shapeFromWeight": false
           }
         }
       },

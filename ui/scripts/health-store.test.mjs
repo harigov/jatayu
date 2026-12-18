@@ -1297,7 +1297,7 @@ await until('the allergy list loads', () => health.allergies.length === 1)
       birthDate: '1970-01-01',
       heightCm: 165,
       skinTone: 3,
-      look: { build: 0.25, shapeFromWeight: true, style: 'glass' },
+      look: { build: 0.25, shapeFromWeight: true },
     },
     nutrition: { ...health.settings.nutrition, dailyValues: 'label' },
   })
@@ -1305,7 +1305,6 @@ await until('the allergy list loads', () => health.allergies.length === 1)
   assert.equal(health.settings.profile.heightCm, 165)
   assert.equal(health.settings.profile.skinTone, 3)
   assert.equal(health.settings.profile.look.shapeFromWeight, true)
-  assert.equal(health.settings.profile.look.style, 'glass')
   assert.equal(health.settings.nutrition.dailyValues, 'label')
   assert.equal((await api.healthSettings()).profile.look.build, 0.25, 'and the vault kept it')
   assert.equal(SKIN_TONES.length, 6)

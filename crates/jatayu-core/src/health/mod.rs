@@ -802,8 +802,8 @@ pub enum Sex {
     Male,
 }
 
-/// How the body on the dashboard is shaped and drawn.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// How the body on the dashboard is shaped.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct BodyLook {
@@ -815,23 +815,8 @@ pub struct BodyLook {
     /// Shape the body from measured weight and body fat. Off by default.
     #[serde(default)]
     pub shape_from_weight: bool,
-    #[serde(default)]
-    pub style: BodyStyle,
-}
-
-impl Default for BodyLook {
-    fn default() -> Self {
-        Self { build: None, shape_from_weight: false, style: BodyStyle::Skin }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub enum BodyStyle {
-    #[default]
-    Skin,
-    Glass,
+    // Earlier builds also stored a `style`, skin or glass. The body has one
+    // look now, and serde passes over the old field when it reads one.
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2579,6 +2564,19 @@ mod tests {
             json["refHigh"] = h.into();
         }
         serde_json::from_value(json).expect("a lab result")
+    }
+
+    #[test]
+    fn a_body_look_saved_with_the_old_style_still_reads() {
+        let look: BodyLook = serde_json::from_value(serde_json::json!({
+            "build": 0.25,
+            "shapeFromWeight": true,
+            "style": "glass",
+        }))
+        .expect("a body look from before the one look");
+        assert_eq!(look, BodyLook { build: Some(0.25), shape_from_weight: true });
+        let written = serde_json::to_value(&look).unwrap();
+        assert_eq!(written, serde_json::json!({ "build": 0.25, "shapeFromWeight": true }));
     }
 
     #[test]
