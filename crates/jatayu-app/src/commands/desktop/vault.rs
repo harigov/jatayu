@@ -73,6 +73,49 @@ pub async fn set_opens_itself(
     .await
 }
 
+/// For a window on a vault on another computer: say whether signing in to
+/// this computer is the lock, so the window stops locking itself when left
+/// alone. Answers with what the setting now is.
+///
+/// The counterpart of [`set_opens_itself`] for a vault that is not here. That
+/// switch keeps this computer's vault's key in its keychain; this one keeps
+/// nothing, because nothing more is needed -- the token that reads the vault
+/// is in the keychain already (`remotes`), and the window's own lock only
+/// ever covered the screen. The vault on the other computer, and when it
+/// forgets its key, are that computer's: a vault locked there still asks for
+/// its password here.
+///
+/// The password is asked for on the way on, for the reason
+/// `set_opens_itself` gives, and checked by the other computer
+/// (`verify_password`, through the same lockout every guess goes through).
+/// Off asks nothing: it only makes this window stricter.
+#[tauri::command]
+pub async fn set_trusts_login(
+    state: State<'_, AppState>,
+    on: bool,
+    password: Option<String>,
+) -> CommandResult<bool> {
+    let remote = crate::commands::this_remote(&state)?;
+    let id = remote.client.connection().id.clone();
+    if on {
+        let password = password.filter(|p| !p.is_empty()).ok_or_else(|| {
+            CommandError::new(jatayu_service::error::codes::INVALID, "enter your vault password")
+        })?;
+        remote
+            .client
+            .call(
+                &jatayu_service::Ctx::local(),
+                "verify_password",
+                serde_json::json!({ "password": password }),
+            )
+            .await?;
+    }
+    // Off the async runtime with the other file writes: small, but a disk
+    // that is slow to answer must not hold a Tauri worker.
+    blocking(move || remotes::set_trusts_login(&id, on)).await?;
+    Ok(on)
+}
+
 /// Whether `JATAYU_FORCE_REMOTE` asks for the network path. Only `1`: a
 /// variable that is set to anything else, or empty, is not a request.
 fn forced(value: Option<&std::ffi::OsStr>) -> bool {
@@ -364,6 +407,7 @@ pub(in crate::commands) async fn bootstrap_local(
         protocol: jatayu_service::PROTOCOL,
         remotes: remotes::list(),
         remote: None,
+        trusts_login: false,
         mobile: false,
     })
 }

@@ -1806,6 +1806,13 @@ export interface Bootstrap {
    */
   opensItself: boolean
   /**
+   * A window on a vault on another computer: the person said that signing in
+   * to this computer is the lock, so the window does not lock itself when
+   * left alone. Always false on a vault here (that is `opensItself`), on a
+   * phone (the app lock) and in a browser.
+   */
+  trustsLogin: boolean
+  /**
    * The phone shell: always a remote client, so setup offers pairing and
    * never a vault of its own. Absent from a browser on web access.
    */

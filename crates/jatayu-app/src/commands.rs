@@ -94,6 +94,11 @@ pub struct Bootstrap {
     /// opens without a password when the process starts. Off unless somebody
     /// turned it on; see `autounlock`.
     pub opens_itself: bool,
+    /// A window on a vault on another computer: whether the person said that
+    /// signing in to this computer is the lock, so the window does not lock
+    /// itself when left alone. Always false for a vault on this computer,
+    /// whose own switch is `opens_itself`. See `remotes::trusts_login`.
+    pub trusts_login: bool,
     /// The phone shell: always a remote client, so the setup screen offers
     /// the vaults it has paired with and a pairing link, and never a vault of
     /// its own. Also what tells the interface to lay itself out for a phone
@@ -136,6 +141,9 @@ async fn remote_bootstrap(state: &AppState) -> Bootstrap {
             }
             None => false,
         },
+        // A phone has the app lock for this instead, and never offers it.
+        trusts_login: !shell::MOBILE
+            && session.connection().is_some_and(|c| remotes::trusts_login(&c.id)),
         mobile: shell::MOBILE,
     }
 }

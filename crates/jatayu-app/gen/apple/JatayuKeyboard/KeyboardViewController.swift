@@ -296,20 +296,26 @@ final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScrip
     keysStack.addArrangedSubview(row)
   }
 
+  // A width tied to another view is activated only once both views are in
+  // the row: activating a constraint between views with no common ancestor
+  // throws, which kills the extension before iOS can show it.
+
   private func addShiftRow() {
     let row = UIStackView()
     row.axis = .horizontal
     row.spacing = 3
-    row.distribution = .fillEqually
+    // Not .fillEqually, which would fight the wider Shift and Del.
+    row.distribution = .fill
     let shiftKey = keyButton("Shift")
-    shiftKey.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.15).isActive = true
     shiftKey.addAction(UIAction { [weak self] _ in self?.toggleShift() }, for: .touchUpInside)
     row.addArrangedSubview(shiftKey)
+    var letters: [UIButton] = []
     for letter in "zxcvbnm" {
       let button = keyButton(String(letter))
       let text = String(letter)
       button.addAction(UIAction { [weak self] _ in self?.commit(text) }, for: .touchUpInside)
       letterButtons.append((button, text))
+      letters.append(button)
       row.addArrangedSubview(button)
     }
     let delete = keyButton("Del")
@@ -319,18 +325,22 @@ final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScrip
     }, for: .touchUpInside)
     row.addArrangedSubview(delete)
     keysStack.addArrangedSubview(row)
+    guard let first = letters.first else { return }
+    var widths = letters.dropFirst().map { $0.widthAnchor.constraint(equalTo: first.widthAnchor) }
+    widths.append(shiftKey.widthAnchor.constraint(equalTo: first.widthAnchor, multiplier: 1.4))
+    widths.append(delete.widthAnchor.constraint(equalTo: shiftKey.widthAnchor))
+    NSLayoutConstraint.activate(widths)
   }
 
   private func addBottomRow() {
     let row = UIStackView()
     row.axis = .horizontal
     row.spacing = 3
-    row.distribution = .fillProportionally
+    row.distribution = .fill
     let globe = keyButton("Globe")
     globe.addAction(UIAction { [weak self] _ in self?.advanceToNextInputMode() }, for: .touchUpInside)
     row.addArrangedSubview(globe)
     let space = keyButton("Space")
-    space.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.5).isActive = true
     space.addAction(UIAction { [weak self] _ in self?.commit(" ") }, for: .touchUpInside)
     row.addArrangedSubview(space)
     let enter = keyButton("Return")
@@ -340,6 +350,10 @@ final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScrip
     }, for: .touchUpInside)
     row.addArrangedSubview(enter)
     keysStack.addArrangedSubview(row)
+    NSLayoutConstraint.activate([
+      space.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.5),
+      globe.widthAnchor.constraint(equalTo: enter.widthAnchor),
+    ])
   }
 
   private func toggleShift() {

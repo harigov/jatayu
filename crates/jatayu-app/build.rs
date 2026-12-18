@@ -172,6 +172,7 @@ const APP_COMMANDS: &[&str] = &[
     "media_address",
     // This process's own furniture.
     "set_opens_itself",
+    "set_trusts_login",
     "ready_to_close",
     "set_tray_menu",
     "hide_tray",
