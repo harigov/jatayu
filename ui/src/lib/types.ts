@@ -1806,6 +1806,13 @@ export interface Bootstrap {
    */
   opensItself: boolean
   /**
+   * A window on a vault on another computer: the person said that signing in
+   * to this computer is the lock, so the window does not lock itself when
+   * left alone. Always false on a vault here (that is `opensItself`), on a
+   * phone (the app lock) and in a browser.
+   */
+  trustsLogin: boolean
+  /**
    * The phone shell: always a remote client, so setup offers pairing and
    * never a vault of its own. Absent from a browser on web access.
    */
@@ -6728,6 +6735,8 @@ export interface NewsSource {
   addedByAssistant?: boolean
   /** A podcast: its own say over downloads and keeping. Absent for anything else. */
   podcast?: PodcastSettings | null
+  /** Marked as a feed by the person, so the refresher's auto-classification leaves it a feed. */
+  notPodcast?: boolean
   /** Found by the Newsletters source rather than followed: unfollowing it says it is not a newsletter. */
   found?: boolean
   /** Mail sources only: move an issue's email to Trash when it is cleaned up (unless starred). */

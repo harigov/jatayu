@@ -51,6 +51,7 @@ const {
   storyText,
   topStories,
   unfollowDetail,
+  feedListRows,
 } = feed
 
 // ── fixtures ─────────────────────────────────────────────────────────────
@@ -247,6 +248,75 @@ assert.equal(isWebUrl(''), false)
   assert.deepEqual(ids(sortStories([], 'points')), [])
 }
 
+// ── date sections over the story list ──────────────────────────────────
+
+{
+  // 2026-09-14 is a Monday; the 17th is a Thursday, so Tuesday the 15th is
+  // earlier in the same week.
+  const monday = new Date('2026-09-14T10:00:00')
+  const rows = feedListRows(
+    [
+      story('today', { publishedAt: '2026-09-14T09:00:00' }),
+      story('today2', { publishedAt: '2026-09-14T08:00:00' }),
+      story('yesterday', { publishedAt: '2026-09-13T12:00:00' }),
+      story('lastweek', { publishedAt: '2026-09-10T12:00:00' }),
+      story('lastmonth', { publishedAt: '2026-08-25T12:00:00' }),
+      story('july', { publishedAt: '2026-07-15T12:00:00' }),
+    ],
+    monday,
+  )
+  assert.deepEqual(
+    rows.map((row) => (row.type === 'header' ? `#${row.label}` : row.story.id)),
+    [
+      '#Today',
+      'today',
+      'today2',
+      '#Yesterday',
+      'yesterday',
+      '#Last week',
+      'lastweek',
+      '#Last month',
+      'lastmonth',
+      '#July',
+      'july',
+    ],
+    'one heading per run, in the mail list’s own words and order',
+  )
+  assert.deepEqual(
+    feedListRows(
+      [
+        story('today', { publishedAt: '2026-09-17T09:00:00' }),
+        story('yesterday', { publishedAt: '2026-09-16T12:00:00' }),
+        story('tuesday', { publishedAt: '2026-09-15T12:00:00' }),
+      ],
+      new Date('2026-09-17T10:00:00'),
+    ).map((row) => (row.type === 'header' ? row.label : row.story.id)),
+    ['Today', 'today', 'Yesterday', 'yesterday', 'Earlier this week', 'tuesday'],
+  )
+  assert.deepEqual(feedListRows([], monday), [], 'nothing followed, no headings')
+  assert.deepEqual(
+    feedListRows([story('bad', { publishedAt: 'not a date' })], monday),
+    [
+      { type: 'header', key: 'earlier', label: 'Earlier' },
+      { type: 'story', story: story('bad', { publishedAt: 'not a date' }) },
+    ],
+    'a story with no usable date still has a heading to sit under',
+  )
+  assert.deepEqual(
+    feedListRows(
+      [
+        story('bad', { publishedAt: 'not a date' }),
+        story('today', { publishedAt: '2026-09-14T09:00:00' }),
+      ],
+      monday,
+    ).map((row) => (row.type === 'header' ? row.label : row.story.id)),
+    ['Earlier', 'bad', 'Today', 'today'],
+    'a story after one with no date still gets its own heading',
+  )
+  const keys = rows.filter((r) => r.type === 'header').map((r) => r.key)
+  assert.equal(new Set(keys).size, keys.length, 'each heading key is distinct')
+}
+
 // ── search ───────────────────────────────────────────────────────────────
 
 {
@@ -329,6 +399,11 @@ assert.deepEqual(Object.keys(KIND_NONE).sort(), ['feed', 'newsletter', 'podcast'
   )
   assert.equal(kindOf(source('pod', { podcast: show })), 'podcast', 'a show')
   assert.equal(kindOf(source('pod', { podcast: null })), 'feed', 'no settings, no show')
+  assert.equal(
+    kindOf(source('pod', { podcast: show, notPodcast: true })),
+    'feed',
+    'a show marked a feed is a feed',
+  )
   assert.equal(kindOf(source('m', { kind: mail('a@b.example') })), 'newsletter', 'a sender')
   assert.equal(
     kindOf(source('m', { kind: mail('a@b.example', 'The Download'), found: true })),

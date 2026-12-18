@@ -3,12 +3,12 @@
 // and `habits.ts` are tested -- see those for the harness.
 
 import {
-  dateFormat,
   daysBetween,
   friendlyDate,
   plural,
   relativeTime,
   rowDate,
+  sectioner,
   timeOfDay,
   weekdayShort,
 } from './format'
@@ -281,85 +281,10 @@ export function scheduledSendLabel(sendAt: string): string {
 
 // ── Date sections over the thread list ──────────────────────────────────
 //
-// Today, Yesterday, Earlier this week, Last week, Earlier this month, Last
-// month, then every month still within this calendar year by name alone
-// ("August"), and month-and-year once the year itself is no longer implied
-// ("December 2025"). Weeks start Monday, irrespective of locale: a list of
-// section headings is read as English prose ("Last week"), not as a
-// calendar grid, where the week's own start day actually matters.
-//
-// Built for `instant` always at or before `now` -- a thread's own
-// `lastDate` -- and not meant for a future instant: the Snoozed view's own
-// `snoozedUntil` groups no other way than by not grouping at all
-// (`MailView.svelte`'s own choice, not this function's).
+// The headings and the arithmetic are `format.ts`'s, shared with the Feed's
+// list; what is here is which field a thread groups by (`withDateSections`).
 
-export interface DateSection {
-  key: string
-  label: string
-}
-
-export function dateSection(instant: string, now = new Date()): DateSection {
-  return { ...sectioner(now)(instant) }
-}
-
-const TODAY: Readonly<DateSection> = Object.freeze({ key: 'today', label: 'Today' })
-const YESTERDAY: Readonly<DateSection> = Object.freeze({ key: 'yesterday', label: 'Yesterday' })
-const THIS_WEEK: Readonly<DateSection> = Object.freeze({
-  key: 'thisWeek',
-  label: 'Earlier this week',
-})
-const LAST_WEEK: Readonly<DateSection> = Object.freeze({ key: 'lastWeek', label: 'Last week' })
-const THIS_MONTH: Readonly<DateSection> = Object.freeze({
-  key: 'thisMonth',
-  label: 'Earlier this month',
-})
-const LAST_MONTH: Readonly<DateSection> = Object.freeze({ key: 'lastMonth', label: 'Last month' })
-
-/**
- * `dateSection` for many instants against one `now`: the boundaries are
- * worked out once, and each instant is then a handful of number compares. A
- * list of a thousand rows is grouped again every time a row in it changes.
- *
- * Every boundary is a local midnight, so comparing the instant itself with
- * one says the same as comparing the start of its day, which is what the
- * calendar-day arithmetic used to work out per row.
- */
-export function sectioner(now: Date): (instant: string) => Readonly<DateSection> {
-  const today = startOfDay(isoDate(now))
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
-  const mondayOffset = (now.getDay() + 6) % 7 // days since this week's own Monday
-  const thisWeekStart = new Date(today)
-  thisWeekStart.setDate(thisWeekStart.getDate() - mondayOffset)
-  const lastWeekStart = new Date(thisWeekStart)
-  lastWeekStart.setDate(lastWeekStart.getDate() - 7)
-  const bounds: [number, Readonly<DateSection>][] = [
-    [today.getTime(), TODAY],
-    [yesterday.getTime(), YESTERDAY],
-    [thisWeekStart.getTime(), THIS_WEEK],
-    [lastWeekStart.getTime(), LAST_WEEK],
-    [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), THIS_MONTH],
-    [new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), LAST_MONTH],
-  ]
-  const months = new Map<string, Readonly<DateSection>>()
-  return (instant) => {
-    const at = new Date(instant)
-    const t = at.getTime()
-    for (const [from, section] of bounds) if (t >= from) return section
-    const key = `${at.getFullYear()}-${at.getMonth()}`
-    let month = months.get(key)
-    if (!month) {
-      const monthName = dateFormat({ month: 'long' }).format(at)
-      month = Object.freeze(
-        at.getFullYear() === now.getFullYear()
-          ? { key, label: monthName }
-          : { key, label: `${monthName} ${at.getFullYear()}` },
-      )
-      months.set(key, month)
-    }
-    return month
-  }
-}
+export { dateSection, sectioner, type DateSection } from './format'
 
 /** One row `MailView.svelte`'s list column actually draws: a thread, or a
  *  `dateSection` heading ahead of a run of them. Never selectable on its

@@ -59,6 +59,7 @@ pub(super) async fn bootstrap_local(
         remotes: remotes::list(),
         remote: None,
         opens_itself: false,
+        trusts_login: false,
         mobile: true,
     })
 }

@@ -37,6 +37,7 @@ const {
   playRequestForEpisode,
   playRequestForFile,
   playRequestForStory,
+  podcastCategory,
   podcastForm,
   podcastFromForm,
   policyNumber,
@@ -148,6 +149,7 @@ const MIN = 60_000
   assert.equal(enclosureKind({ mime: '', url: 'https://x.example/EP.M4V' }), 'video')
   assert.equal(enclosureKind({ mime: '', url: 'https://x.example/ep.mov' }), 'video')
   assert.equal(enclosureKind({ mime: '', url: 'https://x.example/ep.mkv' }), 'video')
+  assert.equal(enclosureKind({ mime: '', url: 'https://x.example/ep.ogv' }), 'video')
   assert.equal(
     enclosureKind({ mime: 'application/octet-stream', url: 'https://x.example/ep.webm#t=1' }),
     'video',
@@ -568,6 +570,37 @@ function file(over = {}) {
   // What the form has no field for is left as it was.
   assert.equal(podcastFromForm({ ...own, directoryId: 'x' }, ownForm).directoryId, 'x')
   assert.equal(podcastFromForm(own, ownForm).author, 'Somebody')
+
+  // The category form: chosen or not, and what a refresh wrote while open.
+  const plainForm = podcastForm({ author: '' })
+  assert.deepEqual(
+    podcastCategory({}, {}, false, false, plainForm),
+    { podcast: null, notPodcast: false },
+    'a feed left a feed',
+  )
+  assert.deepEqual(
+    podcastCategory({ podcast: { author: 'Detected' } }, {}, false, false, plainForm),
+    { podcast: { author: 'Detected' }, notPodcast: false },
+    'a show a refresh detected while the dialog was open is kept',
+  )
+  assert.deepEqual(
+    podcastCategory({}, { podcast: own }, false, true, ownForm),
+    { podcast: own, notPodcast: false },
+    'a show left a show saves what its form says',
+  )
+  assert.deepEqual(
+    podcastCategory({ podcast: own }, { podcast: own }, true, false, ownForm),
+    { podcast: own, notPodcast: true },
+    'a show marked a feed keeps its settings for what it downloaded',
+  )
+  assert.deepEqual(
+    podcastCategory({}, { podcast: { author: '' } }, true, true, plainForm),
+    {
+      podcast: { ...podcastFromForm({ author: '' }, plainForm) },
+      notPodcast: false,
+    },
+    'a feed marked a show starts its settings',
+  )
 }
 
 // ── shows in the sidebar ─────────────────────────────────────────────────
@@ -598,6 +631,11 @@ const show = { author: 'A' }
   assert.equal(isPodcastSource(source('blog')), false)
   assert.equal(isPodcastSource(source('pod', { podcast: show })), true)
   assert.equal(isPodcastSource(source('pod', { podcast: null })), false)
+  assert.equal(
+    isPodcastSource(source('pod', { podcast: show, notPodcast: true })),
+    false,
+    'marked a feed',
+  )
   assert.equal(isPodcastSource(null), false)
   assert.equal(isPodcastSource(undefined), false)
 

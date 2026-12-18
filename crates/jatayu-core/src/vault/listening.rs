@@ -159,8 +159,10 @@ impl Vault {
         Ok(settings)
     }
 
-    /// What applies to `source`, if it is a podcast: its own settings over
-    /// the Feed's defaults.
+    /// What applies to `source`, if it has podcast settings: its own over
+    /// the Feed's defaults. Kept for a show marked `not_podcast` too, so the
+    /// episodes already downloaded still follow their keep rules; callers
+    /// that act on new stories check [`NewsSource::is_podcast`].
     pub fn podcast_policy(&self, source: &NewsSource) -> Result<Option<PodcastPolicy>> {
         let Some(show) = &source.podcast else { return Ok(None) };
         let defaults = self.feed_settings()?.podcasts;

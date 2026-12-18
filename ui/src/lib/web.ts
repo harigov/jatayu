@@ -326,6 +326,7 @@ export async function webInvoke<T>(cmd: string, args?: Args, requestId?: string)
       remotes: [],
       remote: null,
       opensItself: false,
+      trustsLogin: false,
     }
     return boot as T
   }

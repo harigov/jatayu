@@ -7,7 +7,7 @@
 // the typed lint cannot see what a `.svelte` file exports.
 import { mediaUrl } from './api'
 import { feed } from './feed.svelte'
-import { sourceLabel } from './feed'
+import { isPodcastSource, sourceLabel } from './feed'
 import { files } from './files.svelte'
 import { player } from './player.svelte'
 import { playRequestForEpisode } from './podcast'
@@ -42,7 +42,7 @@ export function playEpisode(story: Story): boolean {
   const request = playRequestForEpisode(
     story,
     source ? sourceLabel(source) : '',
-    source?.podcast,
+    isPodcastSource(source) ? source?.podcast : null,
     source?.icon ? mediaUrl(source.icon) : null,
     started,
   )

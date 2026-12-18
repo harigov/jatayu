@@ -1,9 +1,11 @@
 <script lang="ts">
-  // A pane's own right-edge handle: drag to resize, double-click to reset,
-  // arrow keys when it has focus. Written once so the sidebar and the Mail
-  // app's thread list -- the two panes a person actually wants narrower or
-  // wider some days and not others -- share one dragging, one keyboard and
-  // one persistence story rather than three slightly different ones.
+  // A pane's own edge handle: drag to resize, double-click to reset, arrow
+  // keys when it has focus. Written once so the sidebar, the Mail app's
+  // thread list and the calendar's rail -- the panes a person actually wants
+  // narrower or wider some days and not others -- share one dragging, one
+  // keyboard and one persistence story rather than several slightly
+  // different ones. A pane on the left of the window is dragged by its right
+  // edge; one on the right by its left edge, hence `edge`.
   //
   // Deliberately not `width = $bindable()`: the one thing every caller
   // actually wants out of this is the CSS variable its own stylesheet
@@ -36,6 +38,7 @@
     min,
     max,
     scope,
+    edge = 'right',
   }: {
     /** The custom property this pane's own width already comes from. */
     cssVar: string
@@ -50,10 +53,26 @@
      * keyboard does.
      */
     scope?: () => HTMLElement | null
+    /** Which outer edge of the pane this handle sits on. A left-hand pane
+     *  is resized by its right edge and grows as the pointer moves right; a
+     *  right-hand pane is resized by its left edge and grows as it moves
+     *  left. */
+    edge?: 'left' | 'right'
   } = $props()
+
+  /** The sign a drag or an arrow key moves the width by. */
+  const inward = $derived(edge === 'left' ? -1 : 1)
 
   function clamp(n: number): number {
     return Math.min(max, Math.max(min, n))
+  }
+
+  /** What the pane is drawn at right now, which can be narrower than the
+   *  saved width when the window has squeezed it -- a drag or an arrow key
+   *  starts from here so it does not waste its first steps closing the gap. */
+  function shownWidth(): number {
+    const measured = scope?.()?.getBoundingClientRect().width
+    return measured && Number.isFinite(measured) ? clamp(measured) : width
   }
 
   function readStored(): number {
@@ -98,14 +117,14 @@
   function onPointerDown(e: PointerEvent) {
     dragging = true
     startClientX = e.clientX
-    startWidth = width
+    startWidth = shownWidth()
     held = scope?.() ?? document.documentElement
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
   function onPointerMove(e: PointerEvent) {
     if (!dragging) return
-    width = clamp(startWidth + (e.clientX - startClientX))
+    width = clamp(startWidth + inward * (e.clientX - startClientX))
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
@@ -140,7 +159,7 @@
   function onKeydown(e: KeyboardEvent) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
-    width = clamp(width + (e.key === 'ArrowRight' ? 16 : -16))
+    width = clamp(shownWidth() + inward * (e.key === 'ArrowRight' ? 16 : -16))
     apply(width)
     persist(width)
   }
@@ -152,6 +171,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="resizer"
+  class:left={edge === 'left'}
   class:dragging
   role="separator"
   aria-orientation="vertical"
@@ -186,6 +206,11 @@
     cursor: col-resize;
     touch-action: none;
     z-index: 5;
+  }
+  .resizer.left {
+    right: auto;
+    left: 0;
+    justify-content: flex-start;
   }
   .resizer:focus-visible {
     outline: none;

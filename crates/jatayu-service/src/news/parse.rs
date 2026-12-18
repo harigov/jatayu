@@ -261,7 +261,6 @@ fn item(
         // the next is what it says.
         identity = format!("text:{}", blake3::hash(summary.as_bytes()).to_hex());
     }
-
     Some(Incoming {
         identity,
         title,
@@ -996,6 +995,9 @@ mod tests {
     #[test]
     fn a_video_with_only_a_media_description_is_summarised_by_it() {
         // The shape of a YouTube channel's feed: everything is in media:group.
+        // Its Flash player URL is no file to download, so the channel stays a
+        // feed; the person can still choose Podcast and the summaries keep
+        // working for it.
         let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"
             xmlns:media="http://search.yahoo.com/mrss/">
             <title>Channel</title>
@@ -1015,6 +1017,8 @@ mod tests {
         let feed = parse(xml, "https://www.youtube.com/feeds/videos.xml?channel_id=x");
         assert!(feed.items[0].summary.contains("What the video is about."));
         assert_eq!(feed.items[0].image_url, "https://i.ytimg.com/vi/abc/hq.jpg");
+        assert!(!feed.podcast, "a Flash player URL is not an episode to download");
+        assert!(feed.items[0].media.is_none());
     }
 
     #[test]
@@ -1341,6 +1345,19 @@ mod tests {
     }
 
     #[test]
+    fn a_feed_of_ogg_episodes_is_a_podcast() {
+        let xml = r#"<rss version="2.0"><channel><title>Ogg Radio</title>
+            <item><title>Two</title><link>https://ogg.example/2</link>
+              <enclosure url="https://ogg.example/2" type="application/ogg"/></item>
+            <item><title>One</title><link>https://ogg.example/1</link>
+              <enclosure url="https://ogg.example/1.ogg"/></item>
+            </channel></rss>"#;
+        let feed = parse(xml, "https://ogg.example/feed");
+        assert!(feed.podcast);
+        assert!(feed.items.iter().all(|item| item.media.is_some()));
+    }
+
+    #[test]
     fn an_atom_enclosure_link_is_the_episode() {
         let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom">
             <title>Atom Radio</title>
@@ -1419,6 +1436,20 @@ mod tests {
         assert_eq!(media.url, "https://x.example/a.mp3");
         assert_eq!((media.length, media.duration_ms), (Some(999), Some(90_000)));
         assert_eq!(feed.items[1].media, None);
+    }
+
+    #[test]
+    fn links_to_media_files_in_a_link_feed_do_not_make_it_a_podcast() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Links</title>
+            <entry><id>one</id><title>Video one</title>
+              <link rel="alternate" href="https://links.example/one.mp4"/></entry>
+            <entry><id>two</id><title>Audio two</title>
+              <link rel="alternate" href="https://links.example/two.mp3"/></entry>
+            </feed>"#;
+        let feed = parse(xml, "https://links.example/feed");
+        assert!(!feed.podcast, "an ordinary link is not an episode to download");
+        assert!(feed.items.iter().all(|item| item.media.is_none()));
     }
 
     #[test]

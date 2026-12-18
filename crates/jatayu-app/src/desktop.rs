@@ -522,6 +522,7 @@ pub fn run() {
             player::media_address,
             // This process's own furniture.
             commands::desktop::vault::set_opens_itself,
+            commands::desktop::vault::set_trusts_login,
             commands::desktop::furniture::ready_to_close,
             commands::desktop::furniture::set_tray_menu,
             commands::desktop::furniture::hide_tray,

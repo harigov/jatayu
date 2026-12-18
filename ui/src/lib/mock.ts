@@ -5469,6 +5469,14 @@ function summarizeNote(n: Note): NoteSummary {
 const MOCK_MULTI_USER = new URLSearchParams(location.search).has('multiuser')
 let mockRecoverySet = MOCK_MULTI_USER
 let mockRemoteUnlock = false
+/**
+ * `?remote=1`: a desktop window on a vault on another computer that holds one
+ * person's vault -- to review what Settings offers there (its own lock, not
+ * the other computer's key) without a second computer. Only what the
+ * answers lead to, as for `?multiuser=1`.
+ */
+const MOCK_REMOTE = !MOCK_MULTI_USER && new URLSearchParams(location.search).has('remote')
+let mockTrustsLogin = false
 
 /** The connection the mock attaches when somebody signs in. */
 function mockConnection(user: string): Connection {
@@ -6125,7 +6133,7 @@ export const mockInvoke = async <T>(
         // pretending to have paired devices here would be a screen that could
         // never be exercised against anything.
         remotes: [],
-        remote: MOCK_MULTI_USER ? mockConnection('alma') : null,
+        remote: MOCK_MULTI_USER ? mockConnection('alma') : MOCK_REMOTE ? mockConnection('') : null,
         // No keychain in a browser, and nothing to keep a key in, so the
         // switch itself always refuses -- see `set_opens_itself` below. The
         // state it leads to is still worth previewing, the same way
@@ -6134,6 +6142,7 @@ export const mockInvoke = async <T>(
         // two idle timers' controls for and what stops this window's own
         // screen timer.
         opensItself: new URLSearchParams(location.search).has('keychain') || mockRemoteUnlock,
+        trustsLogin: mockTrustsLogin,
       } satisfies Bootstrap as T
 
     case 'unlock':
@@ -6184,6 +6193,19 @@ export const mockInvoke = async <T>(
     case 'disable_remote_unlock':
       mockRemoteUnlock = false
       return false as T
+
+    case 'set_trusts_login':
+      if (!MOCK_REMOTE && !MOCK_MULTI_USER) {
+        throw new VaultError(
+          'unsupported',
+          'this window is looking at a vault on this computer; its key is kept here',
+        )
+      }
+      if (args.on && args.password !== PASSWORD) {
+        throw new VaultError('bad_password', 'incorrect password')
+      }
+      mockTrustsLogin = !!args.on
+      return mockTrustsLogin as T
 
     case 'set_recovery_code':
       if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
