@@ -444,21 +444,30 @@ fn cumulative(
     for s in &day.samples {
         let key = key_of(s.source);
         let (first, last) = span(s);
+        // What the earlier quarters took of this sample's value, whether or
+        // not they kept it: the last takes the remainder so the parts add
+        // back to the whole without floating-point drift.
+        let mut allocated = 0.0;
         for q in first..=last {
-            if best[q] != Some(key) {
-                continue;
-            }
             // Seconds of the sample inside quarter `q`. The first quarter
             // takes whatever came before it and the last whatever comes
             // after, so the parts always add up to the whole.
             let lo = if q == first { s.start } else { day_start + q as i64 * QUARTER_SECS };
             let hi = if q == last { end_of(s) } else { day_start + (q as i64 + 1) * QUARTER_SECS };
-            let (share, covered) = if s.secs == 0 {
-                (1.0, 0)
+            let covered = hi - lo;
+            let value = if s.secs == 0 {
+                s.value
+            } else if q == last {
+                s.value - allocated
             } else {
-                ((hi - lo) as f64 / f64::from(s.secs), hi - lo)
+                let part = s.value * (covered as f64 / f64::from(s.secs));
+                allocated += part;
+                part
             };
-            quarters[q].add(s.value * share, covered);
+            if best[q] != Some(key) {
+                continue;
+            }
+            quarters[q].add(value, if s.secs == 0 { 0 } else { covered });
         }
     }
     quarters
@@ -811,6 +820,16 @@ mod tests {
         assert_eq!((first.sum, first.covered), (50.0, 300));
         assert_eq!((second.sum, second.covered), (50.0, 300));
         assert_eq!(first.sum + second.sum, 100.0);
+    }
+
+    #[test]
+    fn a_cumulative_samples_parts_add_back_to_its_whole_exactly() {
+        let day = filed(Metric::MindfulMinutes, &[at(888, 720, 12.0, "Jatayu")]);
+        let summary = summarize(&day, Metric::MindfulMinutes, &default_rank);
+        let total: f64 = summary.buckets.iter().map(|b| b.sum).sum();
+        assert_eq!(total, 12.0);
+        assert_eq!(bucket_of(&summary, 0).sum, 0.2);
+        assert_eq!(bucket_of(&summary, 1).sum, 11.8);
     }
 
     #[test]
