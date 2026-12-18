@@ -69,6 +69,20 @@ export interface BodyReadings {
   bodyFatPct?: number | null
   /** When the body-fat reading was taken, for comparison with a check-in. */
   bodyFatAt?: string | null
+  /** When the newest weight or BMI reading was taken. */
+  weightAt?: string | null
+}
+
+/** How much older than the weight a body-fat reading may be and still shape
+ *  the body: an old one would hold the body at a weight long since left. */
+const BODY_FAT_BEHIND_WEIGHT_MS = 14 * 86_400_000
+
+function bodyFatCurrent(readings: BodyReadings): boolean {
+  if (!readings.weightAt) return true
+  const weight = Date.parse(readings.weightAt)
+  const fat = readings.bodyFatAt ? Date.parse(readings.bodyFatAt) : NaN
+  if (!Number.isFinite(weight)) return true
+  return Number.isFinite(fat) && fat >= weight - BODY_FAT_BEHIND_WEIGHT_MS
 }
 
 export interface RegionTint {
@@ -277,7 +291,10 @@ export function shapeFromProfile(
   const checkinFat =
     checkin?.bodyFatPct != null && Number.isFinite(checkin.bodyFatPct) ? checkin.bodyFatPct : null
   const readFat =
-    shapeFromWeight && readings?.bodyFatPct != null && Number.isFinite(readings.bodyFatPct)
+    shapeFromWeight &&
+    readings?.bodyFatPct != null &&
+    Number.isFinite(readings.bodyFatPct) &&
+    bodyFatCurrent(readings)
       ? readings.bodyFatPct
       : null
   let bodyFatPct: number | null = null
@@ -328,6 +345,9 @@ export function readingsFromLatest(latest: readonly Latest[]): BodyReadings {
   const by = new Map(latest.map((item) => [item.metric, item] as const))
   const heightM = by.get('height')?.value
   const bodyFat = by.get('body_fat')
+  const weighed = [by.get('weight')?.at, by.get('bmi')?.at]
+    .filter((at): at is string => !!at && Number.isFinite(Date.parse(at)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0]
   return {
     weightKg: by.get('weight')?.value ?? null,
     heightCm: heightM != null ? heightM * 100 : null,
@@ -335,6 +355,7 @@ export function readingsFromLatest(latest: readonly Latest[]): BodyReadings {
     bmi: by.get('bmi')?.value ?? null,
     bodyFatPct: bodyFat?.value ?? null,
     bodyFatAt: bodyFat?.at ?? null,
+    weightAt: weighed ?? null,
   }
 }
 

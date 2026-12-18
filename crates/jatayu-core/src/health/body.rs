@@ -190,10 +190,65 @@ pub struct BodyEstimate {
     pub compared_with: Option<BodyCheckinId>,
 }
 
+/// Fills what a new check-in leaves out from the one before it, so a group
+/// the photos did not show (a front photo hides the back) keeps its last
+/// size rather than falling back to average, and the body fat carries on.
+/// Answers the groups it filled.
+pub fn carry_forward(
+    sizes: &mut BTreeMap<SizeGroup, f64>,
+    body_fat_pct: &mut Option<f64>,
+    earlier: &BodyCheckin,
+) -> Vec<SizeGroup> {
+    let mut filled = Vec::new();
+    for (group, size) in &earlier.sizes {
+        if size.is_finite() && !sizes.contains_key(group) {
+            sizes.insert(*group, size.clamp(-1.0, 1.0));
+            filled.push(*group);
+        }
+    }
+    if body_fat_pct.is_none() {
+        *body_fat_pct = earlier.body_fat_pct.filter(|pct| pct.is_finite());
+    }
+    filled
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::error::Error;
+
+    #[test]
+    fn what_a_check_in_leaves_out_carries_on_from_the_one_before() {
+        let now = Timestamp::now();
+        let earlier = BodyCheckin {
+            id: BodyCheckinId::new(),
+            at: now,
+            offset_min: 0,
+            source: CheckinSource::Photos,
+            photos: Vec::new(),
+            body_fat_pct: Some(20.0),
+            sizes: BTreeMap::from([
+                (SizeGroup::Back, 0.4),
+                (SizeGroup::Arms, 0.2),
+                (SizeGroup::Calves, 0.3),
+            ]),
+            summary: String::new(),
+            note: String::new(),
+            created_at: now,
+            updated_at: now,
+        };
+        let mut sizes = BTreeMap::from([(SizeGroup::Arms, 0.3)]);
+        let mut fat = None;
+        let filled = carry_forward(&mut sizes, &mut fat, &earlier);
+        assert_eq!(filled, vec![SizeGroup::Back, SizeGroup::Calves]);
+        assert_eq!(sizes.get(&SizeGroup::Arms), Some(&0.3), "what was read is kept");
+        assert_eq!(sizes.get(&SizeGroup::Back), Some(&0.4));
+        assert_eq!(fat, Some(20.0));
+
+        let mut fat = Some(18.0);
+        carry_forward(&mut sizes, &mut fat, &earlier);
+        assert_eq!(fat, Some(18.0), "a body fat that was read is kept");
+    }
 
     #[test]
     fn the_groups_are_in_the_plans_order_and_name_their_regions() {

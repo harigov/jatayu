@@ -1192,6 +1192,11 @@ fn a_body_checkin_is_logged_listed_and_its_photos_kept_when_the_person_sent_them
     assert!(row.get("id").is_none(), "no file or record id is handed over");
     assert!(row.get("photos").unwrap().is_number());
 
+    // A body fat written as a fraction is sent back, not saved as 2 %.
+    assert!(
+        tools::dispatch(&ctx(&vault), "check_in_body", &json!({ "body_fat_pct": 0.18 })).is_err()
+    );
+
     // A picture sent in a conversation is kept as a sealed Health file.
     let chat = Conversation::new();
     vault.save_conversation(&chat).unwrap();
@@ -1223,6 +1228,12 @@ fn a_body_checkin_is_logged_listed_and_its_photos_kept_when_the_person_sent_them
     )
     .unwrap();
     assert_eq!(with_picture["photos_kept"], 1, "{with_picture}");
+    // What the new check-in left out carries on from the last one.
+    assert_eq!(with_picture["sizes"]["chest"], 0.25);
+    assert_eq!(with_picture["sizes"]["arms"], 1.0);
+    assert_eq!(with_picture["sizes"]["waist"], -0.15);
+    assert_eq!(with_picture["body_fat_pct"], 21.5);
+    assert_eq!(with_picture["sizes_kept_from_last_check_in"], json!(["arms", "waist"]));
     let checkin_id: jatayu_core::BodyCheckinId =
         with_picture["id"].as_str().unwrap().parse().unwrap();
     let saved = vault.list_body_checkins(None, None).unwrap();

@@ -206,8 +206,11 @@
     const fatNow =
       now?.bodyFatPct != null && Number.isFinite(now.bodyFatPct) ? now.bodyFatPct : null
     const fatDelta = fatThen !== null && fatNow !== null ? fatNow - fatThen : null
-    const weightThen = growthAtThen.weight?.value ?? null
-    const weightNow = growthAtNow.weight?.value ?? null
+    // The same reading at both ends (none taken between) is no change.
+    const weightPair =
+      growthAtThen.weight && growthAtNow.weight && growthAtThen.weight.at !== growthAtNow.weight.at
+    const weightThen = weightPair ? growthAtThen.weight!.value : null
+    const weightNow = weightPair ? growthAtNow.weight!.value : null
     const weightDelta = weightThen !== null && weightNow !== null ? weightNow - weightThen : null
     return {
       fatDelta,
@@ -231,7 +234,7 @@
     for (const item of GROWTH_GIRTHS) {
       const before = growthAtThen[item.metric]
       const after = growthAtNow[item.metric]
-      if (!before || !after) continue
+      if (!before || !after || before.at === after.at) continue
       const delta = after.value - before.value
       if (!Number.isFinite(delta)) continue
       rows.push({ ...item, delta, text: metricDelta(item.metric, delta) })
@@ -320,9 +323,9 @@
     let gone = false
     void Promise.all([api.healthLatest(metrics, thenDay), api.healthLatest(metrics, nowDay)])
       .then(([thenRows, nowRows]) => {
-        if (gone) return
-        growthAtThen = Object.fromEntries(thenRows.map((row) => [row.metric, row] as const))
-        growthAtNow = Object.fromEntries(nowRows.map((row) => [row.metric, row] as const))
+        if (gone || !growth.then || !growth.now) return
+        growthAtThen = nearCheckin(thenRows, growth.then)
+        growthAtNow = nearCheckin(nowRows, growth.now)
       })
       .catch(() => {
         if (gone) return
@@ -333,6 +336,18 @@
       gone = true
     }
   })
+
+  /** How long before a check-in a reading still describes that body. */
+  const READING_NEAR_MS = 14 * 86_400_000
+
+  /** The readings taken in the fortnight up to a check-in's day, by metric:
+   *  an older one says nothing about the body at that check-in. */
+  function nearCheckin(rows: Latest[], checkin: BodyCheckin): Record<string, Latest> {
+    const from = Date.parse(checkin.at) - READING_NEAR_MS
+    return Object.fromEntries(
+      rows.filter((row) => Date.parse(row.at) >= from).map((row) => [row.metric, row] as const),
+    )
+  }
 
   async function loadPain() {
     try {

@@ -280,6 +280,31 @@ check(
   [latestFat.bodyFatPct, latestFat.bodyFatAt],
   [19.5, '2026-12-16T08:00:00Z'],
 )
+check('readingsFromLatest dates the newest weighing', latest.weightAt, '2026-12-17T08:00:00Z')
+
+// A body-fat reading two years behind the scale does not hold the body at
+// that weight: BMI shapes it, as before body fat was read.
+const staleFat = shapeFromProfile(
+  { ...profile, look: { build: 1, shapeFromWeight: true } },
+  {
+    weightKg: 72,
+    heightCm: 178,
+    bodyFatPct: 30,
+    bodyFatAt: '2024-12-01T08:00:00Z',
+    weightAt: '2026-12-17T08:00:00Z',
+  },
+  '2026-12-18',
+)
+check('a body-fat reading far older than the weight is left out', staleFat.bodyFatPct, null)
+check(
+  'BMI shapes the body instead',
+  staleFat.weight,
+  shapeFromProfile(
+    { ...profile, look: { build: 1, shapeFromWeight: true } },
+    { weightKg: 72, heightCm: 178, weightAt: '2026-12-17T08:00:00Z' },
+    '2026-12-18',
+  ).weight,
+)
 
 function makeCheckin(id, at, extra = {}) {
   return {

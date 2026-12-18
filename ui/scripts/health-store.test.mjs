@@ -56,6 +56,7 @@ const {
     trackingModule,
     notifyModule,
     filesModule,
+    typesModule,
   ],
   close,
 } = await load(
@@ -68,6 +69,7 @@ const {
     '/src/lib/tracking.svelte.ts',
     '/src/lib/notify.svelte.ts',
     '/src/lib/files.ts',
+    '/src/lib/types.ts',
   ],
   { svelte: true },
 )
@@ -1849,13 +1851,23 @@ assert.equal(health.date, today)
   ])
   api.estimateBodyCheckin = answer
   assert.equal(failed.estimate, null)
-  assert.match(failed.error, /Set the sizes by hand/)
+  assert.match(failed.error, /the model is not available/, 'a missing model is said as it is')
   assert.equal(failed.photos.length, 1)
   assert.equal(
     (await api.getFile(failed.photos[0].file)).file.status.state,
     'present',
     'a failed estimate keeps the photo',
   )
+  // Only a read the model made nothing of is blamed on the photos.
+  api.estimateBodyCheckin = async () => {
+    throw new typesModule.VaultError('unreadable', 'The photos could not be read.')
+  }
+  const unread = await health.estimateCheckin([
+    { file: new File(['front'], 'unread-front.jpg', { type: 'image/jpeg' }), view: 'front' },
+  ])
+  api.estimateBodyCheckin = answer
+  assert.match(unread.error, /Set the sizes by hand/)
+  await health.cancelCheckin()
   const now = new Date().toISOString()
   const hand = await health.saveCheckin({
     id: crypto.randomUUID(),

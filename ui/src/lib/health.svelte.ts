@@ -142,6 +142,7 @@ import type {
   WorkoutDetail,
   WorkoutId,
 } from './types'
+import { VaultError } from './types'
 
 /** The panes of the app, as the sidebar lists them. */
 export const HEALTH_VIEWS = [
@@ -1958,7 +1959,15 @@ class HealthState {
           await handle(e)
           return { estimate: null, photos: uploaded, error: null, cancelled: false }
         }
-        return { estimate: null, photos: uploaded, error: CHECKIN_UNREADABLE, cancelled: false }
+        // Only a read the model made nothing of is about the photos; no
+        // model set up, a key refused or a timeout is said as it is.
+        const unreadable = e instanceof VaultError && e.code === 'unreadable'
+        return {
+          estimate: null,
+          photos: uploaded,
+          error: unreadable ? CHECKIN_UNREADABLE : errorMessage(e),
+          cancelled: false,
+        }
       }
     } catch (e) {
       if (run !== this.#checkinRun) {
@@ -1966,13 +1975,16 @@ class HealthState {
         if (ids.length > 0) await this.discardFiles(ids)
         return { estimate: null, photos: [], error: null, cancelled: true }
       }
-      if (isLocked(e)) await handle(e)
+      if (isLocked(e)) {
+        await handle(e)
+        return { estimate: null, photos: [], error: null, cancelled: false }
+      }
       const ids = uploaded.map((p) => p.file)
       if (ids.length > 0) await this.discardFiles(ids)
       return {
         estimate: null,
         photos: [],
-        error: 'The photos could not be added. Try again.',
+        error: `The photos could not be added. ${errorMessage(e)}`,
         cancelled: false,
       }
     } finally {

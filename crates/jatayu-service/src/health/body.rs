@@ -12,7 +12,7 @@ use crate::pictures;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::health::{BodyEstimate, Metric, PhotoView, SizeGroup, units};
-use jatayu_core::health::{CheckinPhoto, MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT};
+use jatayu_core::health::{CheckinPhoto, MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT, carry_forward};
 use jatayu_core::llm::ModelTier;
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -125,7 +125,8 @@ pub async fn estimate(
             // compare with are the newest that has any.
             let checkins = vault.list_body_checkins(None, Some(now))?;
             let prior = checkins.iter().max_by_key(|c| c.at).cloned();
-            let pictured = checkins.into_iter().filter(|c| !c.photos.is_empty()).max_by_key(|c| c.at);
+            let pictured =
+                checkins.into_iter().filter(|c| !c.photos.is_empty()).max_by_key(|c| c.at);
             let mut earlier = Vec::new();
             if let Some(pictured) = &pictured {
                 let ordered = pictured
@@ -261,6 +262,9 @@ pub async fn estimate(
     let access = model(&vault, ModelTier::Medium).await?;
     let answer = ask_with_pictures(&access, SYSTEM, &text, &pictures, schema(), TIMEOUT).await?;
     let mut estimate = estimate_from(&answer)?;
+    if let Some(prior) = &prior {
+        carry_forward(&mut estimate.sizes, &mut estimate.body_fat_pct, prior);
+    }
     estimate.compared_with = prior.map(|c| c.id);
     Ok(estimate)
 }

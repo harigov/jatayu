@@ -246,6 +246,8 @@
           error = `The measurements could not be saved. ${failed}`
           return
         }
+        // Saved as readings now, so reading again does not save them twice.
+        for (const key of Object.keys(measurements) as MeasureKey[]) measurements[key] = ''
       }
       readingPrior = latestWithPhotos()
       step = 'reading'

@@ -129,9 +129,13 @@ fn body_checkin_notice(
     )
 }
 
-/// Whether a check-in is due a reminder: every `every_weeks` weeks have
-/// passed since `newest`, and it is daytime. Answers the whole weeks since
-/// the check-in (the key's week count, so one notice a week) and the key.
+/// Whether a check-in is due a reminder: at least `every_weeks` weeks have
+/// passed since `newest`, today falls on the check-in's weekday, and it is
+/// daytime. Answers the whole weeks since the check-in and the key.
+///
+/// Only that one day of each week is due, so the reminder comes once a week
+/// until the person checks in again: what was announced is remembered for a
+/// day (`REMEMBER`), longer than the daytime window but not a week.
 fn body_checkin_due(
     id: BodyCheckinId,
     newest: Timestamp,
@@ -142,20 +146,15 @@ fn body_checkin_due(
     if every_weeks == 0 {
         return None;
     }
-    let elapsed = now.duration_since(newest);
-    if elapsed.is_negative() {
+    let local = now.to_zoned(zone.clone());
+    let days = local.date().since(newest.to_zoned(zone.clone()).date()).ok()?.get_days();
+    if days < 0 || days % 7 != 0 {
         return None;
     }
-    let week = 7 * 24 * 3600i64;
-    let weeks = elapsed.as_secs() / week;
-    if weeks < i64::from(every_weeks) {
+    let weeks = u32::try_from(days / 7).ok()?;
+    if weeks < u32::from(every_weeks) || !(9..20).contains(&local.hour()) {
         return None;
     }
-    let hour = now.to_zoned(zone.clone()).hour();
-    if !(9..20).contains(&hour) {
-        return None;
-    }
-    let weeks = u32::try_from(weeks).ok()?;
     Some((weeks, format!("body-checkin:{id}:{weeks}")))
 }
 
@@ -570,7 +569,7 @@ mod tests {
         let newest = at("2026-10-01T08:00:00Z");
         let zone = TimeZone::UTC;
         // Four weeks default: 27 days is not yet due, 28 days is.
-        assert_eq!(body_checkin_due(id, newest, 4, at("2026-10-28T08:00:00Z"), &zone), None);
+        assert_eq!(body_checkin_due(id, newest, 4, at("2026-10-28T10:00:00Z"), &zone), None);
         assert_eq!(
             body_checkin_due(id, newest, 4, at("2026-10-29T08:00:00Z"), &zone),
             None,
@@ -585,11 +584,26 @@ mod tests {
             None,
             "20:00 is no longer daytime"
         );
+        // The days between are not due, so a day's memory of the key is
+        // enough to say it once a week.
+        for day in ["2026-10-30", "2026-11-01", "2026-11-04"] {
+            assert_eq!(
+                body_checkin_due(id, newest, 4, at(&format!("{day}T10:00:00Z")), &zone),
+                None,
+                "{day} is not the check-in's weekday"
+            );
+        }
         // The key moves on with the week, so the next week is announced once more.
         let (weeks5, key5) =
             body_checkin_due(id, newest, 4, at("2026-11-05T10:00:00Z"), &zone).unwrap();
         assert_eq!(weeks5, 5);
         assert_ne!(key5, key);
+        // The weekday is the person's own: 23:30 in New York is already the
+        // next day in UTC.
+        let late = at("2026-10-02T03:30:00Z");
+        let new_york = TimeZone::get("America/New_York").unwrap();
+        assert!(body_checkin_due(id, late, 4, at("2026-10-29T14:00:00Z"), &new_york).is_some());
+        assert_eq!(body_checkin_due(id, late, 4, at("2026-10-30T14:00:00Z"), &new_york), None);
         // Off is off, and a check-in in the future is not due.
         assert_eq!(body_checkin_due(id, newest, 0, at("2026-11-05T10:00:00Z"), &zone), None);
         assert_eq!(body_checkin_due(id, newest, 4, at("2026-09-01T10:00:00Z"), &zone), None);

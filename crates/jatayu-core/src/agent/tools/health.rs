@@ -79,10 +79,11 @@ use crate::health::{
     Activity, ActivityDay, Adherence, Allergy, BodyCheckin, BodyRegion, BucketSize, CheckinPhoto,
     CheckinSource, Condition, ConditionReport, Dose, DoseOrigin, DoseStatus, DueDose, EntryKind,
     ExerciseLog, FoodSource, GlucoseReport, HealthDocument, HealthEntry, HealthSettings,
-    HealthSource, LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading, Meal, MealItem,
-    MealSlot, Measure, MedSchedule, Medication, Metric, MindSummary, Nutrients, NutritionDay,
-    OwnExercise, PhotoView, RuleAlert, SetKind, Side, SizeGroup, SleepNight, Stat, TargetStanding,
-    WorkSet, Workout, estimate, micros, mind, nutrition, report, rules, schedule, training, units,
+    HealthSource, LabDue, LabFlag, LabOrigin, LabResult, Latest, MAX_BODY_FAT_PCT,
+    MIN_BODY_FAT_PCT, ManualReading, Meal, MealItem, MealSlot, Measure, MedSchedule, Medication,
+    Metric, MindSummary, Nutrients, NutritionDay, OwnExercise, PhotoView, RuleAlert, SetKind, Side,
+    SizeGroup, SleepNight, Stat, TargetStanding, WorkSet, Workout, carry_forward, estimate, micros,
+    mind, nutrition, report, rules, schedule, training, units,
 };
 use crate::id::{
     BodyCheckinId, DoseId, FileId, FoodId, HealthEntryId, LabResultId, MealId, MedicationId,
@@ -4063,8 +4064,13 @@ fn run_check_in_body(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let local = now.to_zoned(frame.zone.clone());
     let body_fat_pct = match args.opt_f64("body_fat_pct") {
         None => None,
-        Some(v) if v.is_finite() => Some(v),
-        Some(_) => return Err(args.bad("`body_fat_pct` must be a number")),
+        Some(v) if (MIN_BODY_FAT_PCT..=MAX_BODY_FAT_PCT).contains(&v) => Some(v),
+        Some(_) => {
+            return Err(args.bad(format!(
+                "`body_fat_pct` is a percentage from {MIN_BODY_FAT_PCT} to {MAX_BODY_FAT_PCT} \
+                 (18 for 18 %, not 0.18)"
+            )));
+        }
     };
     let mut sizes = BTreeMap::new();
     match args.get("sizes") {
@@ -4095,6 +4101,14 @@ fn run_check_in_body(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         return Err(args.bad(format!("`summary` is longer than {NOTE_CAP} characters")));
     }
     let note = note_arg(args)?;
+    // A group the photos did not show keeps its last size, and the body fat
+    // carries on, rather than either falling back to average.
+    let mut body_fat_pct = body_fat_pct;
+    let carried =
+        match ctx.vault.list_body_checkins(None, Some(now))?.into_iter().max_by_key(|c| c.at) {
+            Some(last) => carry_forward(&mut sizes, &mut body_fat_pct, &last),
+            None => Vec::new(),
+        };
 
     let (photos, problems) = if args.bool_or("pictures", false) {
         keep_pictures(ctx, now)
@@ -4135,6 +4149,10 @@ fn run_check_in_body(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         out["body_fat_pct"] = json!(round(body_fat, 1));
     }
     out["sizes"] = json!(saved.sizes);
+    if !carried.is_empty() {
+        out["sizes_kept_from_last_check_in"] =
+            json!(carried.iter().map(|g| g.key()).collect::<Vec<_>>());
+    }
     Ok(out)
 }
 
