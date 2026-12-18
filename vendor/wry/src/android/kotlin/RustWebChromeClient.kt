@@ -402,7 +402,9 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
           val resultIntent = result?.data
           val ok = result?.resultCode == Activity.RESULT_OK
           val shot = camera?.second
-          if (ok && shot != null && tookPhoto(resultIntent, shot.uri)) {
+          // Only the camera writes to the shot's file, so a photo there means
+          // the camera was chosen and took one, whatever its answer names.
+          if (ok && shot != null && shot.file.length() > 0) {
             res = arrayOf(shot.uri)
           } else if (ok && resultIntent?.clipData != null) {
             val numFiles = resultIntent.clipData!!.itemCount
@@ -470,25 +472,6 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
     return Pair(intent, shot)
   }
 
-  /**
-   * Whether a chooser's answer is the camera's: it names no file (a camera
-   * writes where it was told and says nothing), or names the one it was told
-   * to write, and that file is not empty.
-   */
-  private fun tookPhoto(result: Intent?, uri: Uri): Boolean {
-    val named = result?.data
-    val clip = result?.clipData
-    val camera = (named == null && clip == null) ||
-      named == uri ||
-      (clip != null && (0 until clip.itemCount).any { clip.getItemAt(it).uri == uri })
-    if (!camera) return false
-    return try {
-      activity.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length != 0L } ?: false
-    } catch (e: Exception) {
-      false
-    }
-  }
-
   private fun getValidTypes(currentTypes: Array<String>): Array<String> {
     val validTypes: MutableList<String> = ArrayList()
     val mtm = MimeTypeMap.getSingleton()
@@ -552,9 +535,9 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
 
   @Throws(IOException::class)
   private fun createImageFile(activity: Activity): File {
-    // Jatayu: in the app's own cache, not its external files, where any app
-    // with storage access could read them -- a photo of a meal or a body is
-    // the person's own. The page reads it when it is sent, which may be some
+    // Jatayu: in the app's own cache, not its external files, which other
+    // apps with storage access can read on Android 10 and earlier -- a photo
+    // of a meal or a body is the person's own. The page reads it when it is sent, which may be some
     // minutes after it was taken, so a photo is kept a day and cleared the
     // next time one is taken.
     val storageDir = File(activity.cacheDir, "camera")

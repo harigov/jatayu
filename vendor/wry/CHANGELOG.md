@@ -25,8 +25,8 @@ with `capture`, and then only the camera, so on Android a photo of a meal,
 a medicine or a body could be chosen from files but never taken. The
 camera's photo is written to the app's own cache (`cacheDir/camera`, cleared
 of anything over a day old when the next photo is taken) instead of its
-external files, where any app with storage access could read it; that is
-true of a `capture` field's photo too. The app's manifest
+external files, which other apps with storage access can read on Android
+10 and earlier; that is true of a `capture` field's photo too. The app's manifest
 (`crates/jatayu-app/gen/android`) asks to see camera apps, which Android 11
 and later hide otherwise. No camera permission: the camera app takes the
 photo.
