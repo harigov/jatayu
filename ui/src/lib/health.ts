@@ -1588,3 +1588,17 @@ export function entryNeedsSupport(entry: HealthEntry): boolean {
 export function checkinScore(answers: readonly number[]): number {
   return answers.reduce((sum, a) => sum + a, 0)
 }
+
+/** A number typed into a settings field, a decimal comma taken as a point;
+ *  `null` for an empty or unreadable field. */
+export function typedNumber(raw: string): number | null {
+  const s = raw.trim().replace(',', '.')
+  if (s === '') return null
+  const n = Number(s)
+  return Number.isFinite(n) ? n : null
+}
+
+/** `n`, kept inside `min`..`max`. */
+export function clampTo(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n))
+}

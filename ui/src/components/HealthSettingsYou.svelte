@@ -9,41 +9,25 @@
   // left, kept inside what makes sense, and shown back as understood.
 
   import { health } from '../lib/health.svelte'
-  import { SKIN_TONES } from '../lib/health'
+  import { SKIN_TONES, clampTo, typedNumber } from '../lib/health'
   import { todayIso } from '../lib/time'
-  import type { BodyLook, HealthProfile, HealthSettings, Sex } from '../lib/types'
+  import type { BodyLook, HealthProfile, Sex } from '../lib/types'
 
   const settings = $derived(health.settings)
   const profile = $derived(settings?.profile)
 
-  function save(patch: Partial<HealthSettings>) {
-    const current = health.settings
-    if (!current) return
-    void health.saveSettings({ ...$state.snapshot(current), ...patch })
-  }
-
-  /** A typed number, or `null` for an empty or unreadable field. */
-  function typed(raw: string): number | null {
-    const s = raw.trim().replace(',', '.')
-    if (s === '') return null
-    const n = Number(s)
-    return Number.isFinite(n) ? n : null
-  }
-
-  function clamp(n: number, min: number, max: number): number {
-    return Math.min(max, Math.max(min, n))
-  }
-
   function saveProfile(patch: Partial<HealthProfile>) {
     const current = health.settings
     if (!current) return
-    save({ profile: { ...current.profile, ...patch } })
+    health.patchSettings({ profile: { ...current.profile, ...patch } })
   }
 
   function saveLook(patch: Partial<BodyLook>) {
     const current = health.settings
     if (!current) return
-    save({ profile: { ...current.profile, look: { ...current.profile.look, ...patch } } })
+    health.patchSettings({
+      profile: { ...current.profile, look: { ...current.profile.look, ...patch } },
+    })
   }
 
   /** The latest height reading, in metres, for the "From your readings" line. */
@@ -60,7 +44,7 @@
   })
 
   function saveHeight(input: HTMLInputElement) {
-    const value = typed(input.value)
+    const value = typedNumber(input.value)
     if (input.value.trim() === '') {
       input.value = ''
       if (profile?.heightCm != null) saveProfile({ heightCm: null })
@@ -70,7 +54,7 @@
       input.value = profile?.heightCm != null ? String(profile.heightCm) : ''
       return
     }
-    const next = Math.round(clamp(value, 50, 260) * 10) / 10
+    const next = Math.round(clampTo(value, 50, 260) * 10) / 10
     input.value = String(next)
     if (next !== profile?.heightCm) saveProfile({ heightCm: next })
   }

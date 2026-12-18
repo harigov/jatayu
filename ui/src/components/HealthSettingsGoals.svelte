@@ -11,35 +11,11 @@
   // left, kept inside what makes sense, and shown back as understood.
 
   import { health } from '../lib/health.svelte'
-  import { fromDisplay, toDisplay, unitFor } from '../lib/health'
-  import type {
-    ActivityGoals,
-    HealthSettings,
-    Metric,
-    NutritionTargets,
-    TrainingSettings,
-  } from '../lib/types'
+  import { clampTo, fromDisplay, toDisplay, typedNumber, unitFor } from '../lib/health'
+  import type { ActivityGoals, Metric, NutritionTargets, TrainingSettings } from '../lib/types'
   import Loading from './Loading.svelte'
 
   const settings = $derived(health.settings)
-
-  function save(patch: Partial<HealthSettings>) {
-    const current = health.settings
-    if (!current) return
-    void health.saveSettings({ ...$state.snapshot(current), ...patch })
-  }
-
-  /** A typed number, or `null` for an empty or unreadable field. */
-  function typed(raw: string): number | null {
-    const s = raw.trim().replace(',', '.')
-    if (s === '') return null
-    const n = Number(s)
-    return Number.isFinite(n) ? n : null
-  }
-
-  function clamp(n: number, min: number, max: number): number {
-    return Math.min(max, Math.max(min, n))
-  }
 
   /** A value for an input: converted for the shown unit, to one decimal at
    *  most, with no thousands separators (a field is not a label). */
@@ -79,15 +55,15 @@
     const current = health.settings
     if (!current) return
     const old = current.goals[g.key]
-    const n = typed(input.value)
+    const n = typedNumber(input.value)
     if (n === null) {
       input.value = shown(old, g.metric)
       return
     }
-    const canonical = clamp(g.metric ? fromDisplay(g.metric, n, current.units) : n, g.min, g.max)
+    const canonical = clampTo(g.metric ? fromDisplay(g.metric, n, current.units) : n, g.min, g.max)
     const next = g.key === 'sleepHours' ? Math.round(canonical * 2) / 2 : Math.round(canonical)
     input.value = shown(next, g.metric)
-    if (next !== old) save({ goals: { ...current.goals, [g.key]: next } })
+    if (next !== old) health.patchSettings({ goals: { ...current.goals, [g.key]: next } })
   }
 
   // ── nutrition targets ─────────────────────────────────────────────────
@@ -115,27 +91,27 @@
     const current = health.settings
     if (!current) return
     const old = current.nutrition[t.key] ?? null
-    const n = typed(input.value)
+    const n = typedNumber(input.value)
     // Empty means no target: a day is not measured against anything.
     if (input.value.trim() === '') {
       input.value = ''
-      if (old !== null) save({ nutrition: { ...current.nutrition, [t.key]: null } })
+      if (old !== null) health.patchSettings({ nutrition: { ...current.nutrition, [t.key]: null } })
       return
     }
     if (n === null) {
       input.value = shown(old, t.metric)
       return
     }
-    const canonical = clamp(t.metric ? fromDisplay(t.metric, n, current.units) : n, t.min, t.max)
+    const canonical = clampTo(t.metric ? fromDisplay(t.metric, n, current.units) : n, t.min, t.max)
     const next = Math.round(canonical)
     input.value = shown(next, t.metric)
-    if (next !== old) save({ nutrition: { ...current.nutrition, [t.key]: next } })
+    if (next !== old) health.patchSettings({ nutrition: { ...current.nutrition, [t.key]: next } })
   }
 
   function setDailyValues(raw: string) {
     const current = health.settings
     if (!current) return
-    save({
+    health.patchSettings({
       nutrition: {
         ...current.nutrition,
         dailyValues: raw === 'label' ? 'label' : null,
@@ -157,8 +133,8 @@
   /** A whole number inside `min`..`max`, or `null` when the field is empty or
    *  not a number (the caller then puts the old value back). */
   function wholeNumber(input: HTMLInputElement, min: number, max: number): number | null {
-    const n = typed(input.value)
-    return n === null ? null : Math.round(clamp(n, min, max))
+    const n = typedNumber(input.value)
+    return n === null ? null : Math.round(clampTo(n, min, max))
   }
 
   function saveSets(which: 'weeklySetsLow' | 'weeklySetsHigh', input: HTMLInputElement) {
@@ -179,7 +155,7 @@
       return
     }
     input.value = String(next)
-    if (next !== old) save({ training: { ...current.training, [which]: next } })
+    if (next !== old) health.patchSettings({ training: { ...current.training, [which]: next } })
   }
 
   function saveRest(input: HTMLInputElement) {
@@ -193,7 +169,7 @@
       return
     }
     input.value = String(next)
-    if (next !== old) save({ training: { ...current.training, restSeconds: next } })
+    if (next !== old) health.patchSettings({ training: { ...current.training, restSeconds: next } })
   }
 </script>
 

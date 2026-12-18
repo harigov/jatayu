@@ -8,29 +8,10 @@
   // left, kept inside what makes sense, and shown back as understood.
 
   import { health } from '../lib/health.svelte'
-  import { digitsFor, fromDisplay, toDisplay } from '../lib/health'
-  import type { HealthSettings } from '../lib/types'
+  import { clampTo, digitsFor, fromDisplay, toDisplay, typedNumber } from '../lib/health'
   import Loading from './Loading.svelte'
 
   const settings = $derived(health.settings)
-
-  function save(patch: Partial<HealthSettings>) {
-    const current = health.settings
-    if (!current) return
-    void health.saveSettings({ ...$state.snapshot(current), ...patch })
-  }
-
-  /** A typed number, or `null` for an empty or unreadable field. */
-  function typed(raw: string): number | null {
-    const s = raw.trim().replace(',', '.')
-    if (s === '') return null
-    const n = Number(s)
-    return Number.isFinite(n) ? n : null
-  }
-
-  function clamp(n: number, min: number, max: number): number {
-    return Math.min(max, Math.max(min, n))
-  }
 
   // ── glucose notices ───────────────────────────────────────────────────
 
@@ -46,7 +27,7 @@
   }
 
   function setGlucose(which: 'glucoseLow' | 'glucoseHigh', value: number | null) {
-    save(which === 'glucoseLow' ? { glucoseLow: value } : { glucoseHigh: value })
+    health.patchSettings(which === 'glucoseLow' ? { glucoseLow: value } : { glucoseHigh: value })
   }
 
   function saveGlucose(which: 'glucoseLow' | 'glucoseHigh', input: HTMLInputElement) {
@@ -59,12 +40,12 @@
       if (old !== null) setGlucose(which, null)
       return
     }
-    const n = typed(input.value)
+    const n = typedNumber(input.value)
     if (n === null) {
       input.value = glucoseShown(old)
       return
     }
-    const next = Math.round(clamp(fromDisplay('blood_glucose', n, current.units), 40, 400))
+    const next = Math.round(clampTo(fromDisplay('blood_glucose', n, current.units), 40, 400))
     const other = which === 'glucoseLow' ? current.glucoseHigh : current.glucoseLow
     const lowest = which === 'glucoseLow' ? next : other
     const highest = which === 'glucoseLow' ? other : next
@@ -84,10 +65,10 @@
   function saveStale(input: HTMLInputElement) {
     const current = health.settings
     if (!current) return
-    const n = typed(input.value)
-    const hours = n === null ? current.staleHours : Math.round(clamp(n, 1, 720))
+    const n = typedNumber(input.value)
+    const hours = n === null ? current.staleHours : Math.round(clampTo(n, 1, 720))
     input.value = String(hours)
-    if (hours !== current.staleHours) save({ staleHours: hours })
+    if (hours !== current.staleHours) health.patchSettings({ staleHours: hours })
   }
 </script>
 
@@ -101,7 +82,7 @@
         <input
           type="checkbox"
           checked={settings.doseReminders}
-          onchange={(e) => save({ doseReminders: e.currentTarget.checked })}
+          onchange={(e) => health.patchSettings({ doseReminders: e.currentTarget.checked })}
         />
         <span>
           <b>Remind me when a dose is due</b>

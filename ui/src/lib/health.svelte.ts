@@ -1872,6 +1872,14 @@ class HealthState {
     }
   }
 
+  /** Save some of the settings over the ones held now; nothing before
+   *  they have loaded. What each tab of Settings → Health saves with. */
+  patchSettings(patch: Partial<HealthSettings>): void {
+    const current = this.settings
+    if (!current) return
+    void this.saveSettings({ ...$state.snapshot(current), ...patch })
+  }
+
   async saveSettings(settings: HealthSettings): Promise<void> {
     if (!app.supportsHealth) return
     const plain = $state.snapshot(settings)

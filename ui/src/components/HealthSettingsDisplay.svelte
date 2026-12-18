@@ -12,7 +12,7 @@
 
   import { health } from '../lib/health.svelte'
   import { openExternal } from '../lib/open-external'
-  import type { HealthSettings, HealthUnits } from '../lib/types'
+  import type { HealthUnits } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
@@ -23,12 +23,6 @@
 
   const settings = $derived(health.settings)
   const keys = $derived(health.keys)
-
-  function save(patch: Partial<HealthSettings>) {
-    const current = health.settings
-    if (!current) return
-    void health.saveSettings({ ...$state.snapshot(current), ...patch })
-  }
 
   // ── units ─────────────────────────────────────────────────────────────
 
@@ -86,7 +80,7 @@
   function setUnit(key: keyof HealthUnits, value: string) {
     const current = health.settings
     if (!current) return
-    save({ units: { ...current.units, [key]: value } })
+    health.patchSettings({ units: { ...current.units, [key]: value } })
   }
 
   // ── food lookup key ───────────────────────────────────────────────────
