@@ -214,6 +214,22 @@ opt-level = 3
 # app at the same message on every launch.
 strip = true
 
+# What everyday work builds -- `make run`, `test`, `lint`, `fix`, `cli` and
+# `scripts/test.sh`, and what agents pass to cargo (AGENTS.md): release's
+# optimisation, with the checks a debug build has. Debug assertions keep
+# the checks behind `debug_assertions` (the write-declaration check on
+# every command, `debug_assert!`, overflow), and keep `make run` a
+# development app: the web inspector, the update feed overridable, a
+# console on Windows. Symbols stay, for a test's backtrace. In a directory of
+# its own, target/checked, so it never replaces the app `make build` leaves
+# in target/release. The debug profile is for when somebody asks for it: its
+# tree grew past 90 GB.
+[profile.checked]
+inherits = "release"
+debug-assertions = true
+overflow-checks = true
+strip = false
+
 # What a release ships: `make dist`, and `.github/workflows/release.yml`.
 # Built as `release` is, in a directory of its own, so that packing installers
 # does not touch the app being run in place: the bundler writes into the

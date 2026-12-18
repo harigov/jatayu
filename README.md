@@ -1065,6 +1065,12 @@ node ui/scripts/<name>.test.mjs    # one UI test file
 make test-speech                   # jatayu-service with speech,decisions: also builds llama.cpp
 ```
 
+`make`, `scripts/test.sh` and `scripts/dev.sh` build under the `checked`
+profile, into `target/checked`: release's optimisation with debug assertions
+on. There is no debug build unless you ask for one, with `PROFILE=dev` for
+`make` or `JATAYU_PROFILE=dev` for the scripts; its tree once grew past 90 GB.
+Pass `--profile checked` when you call cargo yourself.
+
 `scripts/test.sh` runs `cargo test` in a systemd user scope capped at
 `JATAYU_TEST_MEM` (default 6G) with swap off. `JATAYU_TEST_JOBS` (default 4)
 sets build jobs and `JATAYU_TEST_CPU` (default 400%) the CPU quota; macOS gets
