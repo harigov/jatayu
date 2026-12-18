@@ -476,7 +476,14 @@ departs from the plan above:
   is "Hip circumference".
 - **Estimate.** Starts from the newest check-in of either kind (its sizes
   and body fat are given to the model) and compares photos with the newest
-  check-in that has them.
+  check-in that has them. A group the model leaves out, and the body fat,
+  carry on from that check-in (`health::carry_forward`), in the estimate and
+  in the assistant's `check_in_body`, whose body fat must be 2 to 70. Only
+  an `unreadable` answer is blamed on the photos in the dialog; any other
+  failure (no model, a refused key) is said as it is.
+- **Reminder.** Due only on the check-in's weekday (in the person's zone),
+  once a week from `body_checkin_weeks` on, since what was announced is
+  remembered for a day.
 - **Model.** The 18 local targets took `body.glb` from 1.45 to 1.86 MB; the
   test's cap is 1.9 MB.
 - **Dialog.** The sliders grow from Average in the middle and mark the last
@@ -488,5 +495,8 @@ departs from the plan above:
   waist that came in) and otherwise sits under today's outline -- drawn
   through the body it turned the figure into a wireframe. Changes under
   0.025 are "same"; the glow runs from 0.24 at a change of 0.05 to 0.6 at
-  0.3. Rows with nothing to compare (weight with no readings at both ends)
-  are left out.
+  0.3. Weight and girth changes use only readings from the fortnight before
+  each check-in, and none when both ends are the same reading; rows with
+  nothing to compare are left out. On the dashboard, a body-fat reading
+  more than two weeks older than the newest weighing no longer shapes the
+  body (BMI does).
