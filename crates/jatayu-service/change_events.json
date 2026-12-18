@@ -1994,6 +1994,30 @@
       ]
     },
     {
+      "command": "save_body_checkin",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "bodyCheckin",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_body_checkin",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "bodyCheckin",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_health_entry",
       "events": [
         {

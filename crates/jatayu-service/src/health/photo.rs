@@ -231,7 +231,7 @@ fn item_from(entry: &Value) -> Option<(MealItem, String)> {
 
 /// `value` as a number between nought and `max`, whether the model wrote it
 /// as a number or as a string.
-fn bounded(value: &Value, max: f64) -> Option<f64> {
+pub(super) fn bounded(value: &Value, max: f64) -> Option<f64> {
     let n = match value {
         Value::Number(n) => n.as_f64()?,
         Value::String(s) => s.trim().parse::<f64>().ok()?,

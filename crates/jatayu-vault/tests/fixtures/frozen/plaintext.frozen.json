@@ -1648,6 +1648,7 @@
     "id": "singleton",
     "kind": "health_settings",
     "record": {
+      "bodyCheckinWeeks": 4,
       "doseReminders": false,
       "exercises": [],
       "glucoseHigh": 180.0,

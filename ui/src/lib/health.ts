@@ -54,6 +54,7 @@ import type {
   Nutrients,
   OwnExercise,
   SetKind,
+  SizeGroup,
   SleepStage,
   TrainingRoutine,
   Workout,
@@ -174,6 +175,13 @@ const UNIT_KIND: Partial<Record<Metric, keyof HealthUnits>> = {
   wrist_temperature: 'temperature',
   height: 'length',
   waist_circumference: 'length',
+  neck_circumference: 'length',
+  chest_circumference: 'length',
+  hip_circumference: 'length',
+  upper_arm_circumference: 'length',
+  forearm_circumference: 'length',
+  thigh_circumference: 'length',
+  calf_circumference: 'length',
 }
 
 /** mg/dL in one mmol/L of glucose. */
@@ -302,6 +310,13 @@ const DIGITS: Partial<Record<Metric, number>> = {
   insulin_bolus: 1,
   dietary_fiber: 1,
   waist_circumference: 1,
+  neck_circumference: 1,
+  chest_circumference: 1,
+  hip_circumference: 1,
+  upper_arm_circumference: 1,
+  forearm_circumference: 1,
+  thigh_circumference: 1,
+  calf_circumference: 1,
 }
 
 /** How many decimals `metric` is shown with under `units`. */
@@ -606,6 +621,13 @@ export const METRICS: readonly Metric[] = [
   'bmi',
   'height',
   'waist_circumference',
+  'neck_circumference',
+  'chest_circumference',
+  'hip_circumference',
+  'upper_arm_circumference',
+  'forearm_circumference',
+  'thigh_circumference',
+  'calf_circumference',
   'body_temperature',
   'wrist_temperature',
   'blood_pressure_systolic',
@@ -1484,6 +1506,32 @@ const BODY_REGION_LABELS: Record<BodyRegion, string> = {
 
 export function bodyRegionName(region: BodyRegion): string {
   return BODY_REGION_LABELS[region] ?? region
+}
+
+/** The nine shape groups, in the Rust `SizeGroup::ALL` order. */
+export const SIZE_GROUPS: readonly { value: SizeGroup; label: string }[] = [
+  { value: 'chest', label: 'Chest' },
+  { value: 'back', label: 'Back' },
+  { value: 'shoulders', label: 'Shoulders' },
+  { value: 'arms', label: 'Arms' },
+  { value: 'forearms', label: 'Forearms' },
+  { value: 'waist', label: 'Waist' },
+  { value: 'glutes', label: 'Glutes' },
+  { value: 'thighs', label: 'Thighs' },
+  { value: 'calves', label: 'Calves' },
+]
+
+/** The mesh regions each size group colours, matching `SizeGroup::regions`. */
+export const SIZE_GROUP_REGIONS: Record<SizeGroup, readonly BodyRegion[]> = {
+  chest: ['chest'],
+  back: ['lats', 'middleBack'],
+  shoulders: ['shoulders'],
+  arms: ['biceps', 'triceps'],
+  forearms: ['forearms'],
+  waist: ['abdominals'],
+  glutes: ['glutes'],
+  thighs: ['quadriceps', 'hamstrings', 'adductors', 'abductors'],
+  calves: ['calves'],
 }
 
 export const BODY_SIDES: readonly { value: Side; label: string }[] = [

@@ -12,11 +12,20 @@ const { module: body, close } = await load('/src/lib/body.ts')
 const { module: health } = await load('/src/lib/health.ts')
 
 const {
+  GROWTH_PERIODS,
+  GROWTH_TINT_FAINT,
+  GROWTH_TINT_FULL,
   MUSCLE_TINT_TABLE,
   NEUTRAL_SHAPE,
   bmiOf,
   bmiToWeight,
+  bodyFatToWeight,
   buildForSex,
+  checkinOn,
+  groupChange,
+  growthSpan,
+  growthTint,
+  growthTintStrength,
   heightMatch,
   injuriesMetBy,
   morphInfluences,
@@ -42,6 +51,26 @@ check('bmiToWeight 35 -> +1', bmiToWeight(35), 1)
 check('bmiToWeight 19.5 is halfway down', bmiToWeight(19.5), -0.5)
 check('bmiToWeight 28.5 is halfway up', bmiToWeight(28.5), 0.5)
 check('bmiToWeight clamps', [bmiToWeight(12), bmiToWeight(50)], [-1, 1])
+
+check('bodyFatToWeight neutral feminine 28%', bodyFatToWeight(28, 0), 0)
+check('bodyFatToWeight neutral masculine 18%', bodyFatToWeight(18, 1), 0)
+check('bodyFatToWeight neutral follows build', bodyFatToWeight(23, 0.5), 0)
+check(
+  'bodyFatToWeight +12 points is +1',
+  [bodyFatToWeight(40, 0), bodyFatToWeight(35, 0.5), bodyFatToWeight(30, 1)],
+  [1, 1, 1],
+)
+check(
+  'bodyFatToWeight -12 points is -1',
+  [bodyFatToWeight(16, 0), bodyFatToWeight(11, 0.5), bodyFatToWeight(6, 1)],
+  [-1, -1, -1],
+)
+check('bodyFatToWeight halfway', bodyFatToWeight(29, 0.5), 0.5)
+check(
+  'bodyFatToWeight clamps and rejects bad input',
+  [bodyFatToWeight(80, 0), bodyFatToWeight(0, 0), bodyFatToWeight(NaN, 0.5)],
+  [1, -1, 0],
+)
 
 ok(
   'muscleFromLean rises with lean mass',
@@ -156,6 +185,32 @@ check(
 )
 check('male tall at build 0.25 uses interpolated height', maleSplit.influences.m_tall > 0, true)
 
+const sized = morphInfluences(
+  {
+    ...NEUTRAL_SHAPE,
+    sizes: { chest: 0.6, arms: -0.4, waist: 2, thighs: -3 },
+  },
+  heights,
+)
+check(
+  'size influences split up and down and clamp',
+  [
+    sized.influences.chest_up,
+    sized.influences.chest_down,
+    sized.influences.arms_up,
+    sized.influences.arms_down,
+    sized.influences.waist_up,
+    sized.influences.waist_down,
+    sized.influences.thighs_up,
+    sized.influences.thighs_down,
+    sized.influences.back_up,
+    sized.influences.back_down,
+    sized.influences.calves_up,
+    sized.influences.calves_down,
+  ],
+  [0.6, 0, 0, 0.4, 1, 0, 0, 1, 0, 0, 0, 0],
+)
+
 // ── Profile to shape ────────────────────────────────────────────────────
 
 const blank = shapeFromProfile(null)
@@ -165,6 +220,8 @@ check('no profile is neutral', blank, {
   heightCm: null,
   weight: 0,
   muscle: 0,
+  sizes: {},
+  bodyFatPct: null,
 })
 
 const profile = {
@@ -179,6 +236,11 @@ check('profile sex sets build when build is null', shaped.build, 1)
 check('profile age from birth date', shaped.age, 46)
 check('profile height', shaped.heightCm, 180)
 check('shapeFromWeight off ignores readings', [shaped.weight, shaped.muscle], [0, 0])
+check(
+  'profile shape without a check-in has no sizes or fat',
+  [shaped.sizes, shaped.bodyFatPct],
+  [{}, null],
+)
 
 const weighted = shapeFromProfile(
   { ...profile, look: { ...profile.look, shapeFromWeight: true } },
@@ -209,6 +271,319 @@ check(
   [72, 55],
 )
 check('readingsFromLatest keeps BMI', latest.bmi, 22.7)
+
+const latestFat = readingsFromLatest([
+  { metric: 'body_fat', value: 19.5, at: '2026-12-16T08:00:00Z', source: 'manual' },
+])
+check(
+  'readingsFromLatest maps body_fat with its date',
+  [latestFat.bodyFatPct, latestFat.bodyFatAt],
+  [19.5, '2026-12-16T08:00:00Z'],
+)
+check('readingsFromLatest dates the newest weighing', latest.weightAt, '2026-12-17T08:00:00Z')
+
+// A body-fat reading two years behind the scale does not hold the body at
+// that weight: BMI shapes it, as before body fat was read.
+const staleFat = shapeFromProfile(
+  { ...profile, look: { build: 1, shapeFromWeight: true } },
+  {
+    weightKg: 72,
+    heightCm: 178,
+    bodyFatPct: 30,
+    bodyFatAt: '2024-12-01T08:00:00Z',
+    weightAt: '2026-12-17T08:00:00Z',
+  },
+  '2026-12-18',
+)
+check('a body-fat reading far older than the weight is left out', staleFat.bodyFatPct, null)
+check(
+  'BMI shapes the body instead',
+  staleFat.weight,
+  shapeFromProfile(
+    { ...profile, look: { build: 1, shapeFromWeight: true } },
+    { weightKg: 72, heightCm: 178, weightAt: '2026-12-17T08:00:00Z' },
+    '2026-12-18',
+  ).weight,
+)
+
+function makeCheckin(id, at, extra = {}) {
+  return {
+    id,
+    at,
+    offsetMin: 0,
+    source: 'hand',
+    photos: [],
+    bodyFatPct: null,
+    sizes: {},
+    summary: '',
+    note: '',
+    createdAt: at,
+    updatedAt: at,
+    ...extra,
+  }
+}
+
+const fatCheckin = makeCheckin('c1', '2026-12-10T10:00:00Z', {
+  bodyFatPct: 25,
+  sizes: { arms: 0.4, waist: -0.2 },
+})
+const checkinShape = shapeFromProfile(
+  profile,
+  { weightKg: 90, bodyFatPct: 15, bodyFatAt: '2026-12-17T08:00:00Z' },
+  '2026-12-18',
+  fatCheckin,
+)
+check('a check-in shapes sizes whether shapeFromWeight is on or off', checkinShape.sizes, {
+  arms: 0.4,
+  waist: -0.2,
+})
+check('check-in body fat is used when the setting is off', checkinShape.bodyFatPct, 25)
+check('body fat sets weight instead of BMI', checkinShape.weight, bodyFatToWeight(25, 1))
+check('readings still do not set muscle when shapeFromWeight is off', checkinShape.muscle, 0)
+
+const clampedCheckin = makeCheckin('c2', '2026-12-10T10:00:00Z', {
+  sizes: { arms: 5, back: NaN, calves: -2 },
+})
+check(
+  'check-in sizes clamp and drop non-finite values',
+  shapeFromProfile(profile, null, '2026-12-18', clampedCheckin).sizes,
+  { arms: 1, calves: -1 },
+)
+
+const weightedProfile = { ...profile, look: { ...profile.look, shapeFromWeight: true } }
+const newerReading = shapeFromProfile(
+  weightedProfile,
+  {
+    weightKg: 90,
+    bmi: 27.7,
+    bodyFatPct: 15,
+    bodyFatAt: '2026-12-17T08:00:00Z',
+  },
+  '2026-12-18',
+  fatCheckin,
+)
+check('a newer body-fat reading wins over the check-in', newerReading.bodyFatPct, 15)
+check(
+  'body fat sets weight instead of BMI with shapeFromWeight on',
+  newerReading.weight,
+  bodyFatToWeight(15, 1),
+)
+check(
+  'muscle comes from weight and body fat when no lean mass reading is present',
+  newerReading.muscle,
+  muscleFromLean(90 * (1 - 15 / 100), 180, 1),
+)
+
+const olderReading = shapeFromProfile(
+  weightedProfile,
+  {
+    weightKg: 90,
+    bmi: 27.7,
+    bodyFatPct: 15,
+    bodyFatAt: '2026-12-01T08:00:00Z',
+  },
+  '2026-12-18',
+  fatCheckin,
+)
+check('an older body-fat reading does not beat the check-in', olderReading.bodyFatPct, 25)
+
+const leanReading = shapeFromProfile(
+  weightedProfile,
+  {
+    weightKg: 90,
+    leanMassKg: 65,
+    bodyFatPct: 30,
+    bodyFatAt: '2026-12-17T08:00:00Z',
+  },
+  '2026-12-18',
+)
+check(
+  'a lean mass reading is preferred to one worked out from weight and fat',
+  leanReading.muscle,
+  muscleFromLean(65, 180, 1),
+)
+check(
+  'body fat from a reading sets weight without a check-in',
+  leanReading.weight,
+  bodyFatToWeight(30, 1),
+)
+
+const checkins = [
+  makeCheckin('late', '2026-12-10T23:30:00Z', { offsetMin: 120 }),
+  makeCheckin('mid', '2026-12-15T12:00:00Z'),
+  makeCheckin('future', '2026-12-20T08:00:00Z'),
+]
+check('checkinOn ignores check-ins after the day', checkinOn(checkins, '2026-12-18')?.id, 'mid')
+check('checkinOn uses the check-in on that day', checkinOn(checkins, '2026-12-15')?.id, 'mid')
+check('checkinOn uses its own offset for the local day', checkinOn(checkins, '2026-12-10'), null)
+check('checkinOn finds the earlier local day', checkinOn(checkins, '2026-12-11')?.id, 'late')
+check('checkinOn picks the newest by instant', checkinOn(checkins, '2026-12-25')?.id, 'future')
+
+// ── Growth ──────────────────────────────────────────────────────────────
+
+check(
+  'growthPeriods lists the four spans in order',
+  GROWTH_PERIODS.map((item) => item.value),
+  ['4w', '3m', '1y', 'all'],
+)
+
+const gCheckins = [
+  makeCheckin('old', '2026-09-01T10:00:00Z', {
+    bodyFatPct: 23,
+    sizes: { arms: 0.1, waist: 0.2 },
+  }),
+  makeCheckin('mid', '2026-11-01T10:00:00Z', {
+    bodyFatPct: 21,
+    sizes: { arms: 0.15, waist: 0.1 },
+  }),
+  makeCheckin('new', '2026-12-15T10:00:00Z', {
+    bodyFatPct: 19,
+    sizes: { arms: 0.25, waist: 0.02 },
+  }),
+]
+const span3m = growthSpan(gCheckins, '3m')
+check(
+  'growthSpan 3m takes the newest before the start',
+  [span3m.then?.id, span3m.now?.id, span3m.count],
+  ['old', 'new', 3],
+)
+const span4w = growthSpan(gCheckins, '4w')
+check(
+  'growthSpan 4w takes the newest before its start',
+  [span4w.then?.id, span4w.now?.id, span4w.count],
+  ['mid', 'new', 2],
+)
+const spanAll = growthSpan(gCheckins, 'all')
+check('growthSpan all starts at the first check-in', [spanAll.then?.id, spanAll.count], ['old', 3])
+const spanYear = growthSpan(gCheckins, '1y')
+check(
+  'growthSpan takes the first inside when none is before the start',
+  [spanYear.then?.id, spanYear.now?.id, spanYear.count],
+  ['old', 'new', 3],
+)
+const insideOnly = [
+  makeCheckin('first', '2026-11-20T10:00:00Z'),
+  makeCheckin('now', '2026-12-15T10:00:00Z'),
+]
+const spanInside = growthSpan(insideOnly, '4w')
+check(
+  'growthSpan falls back to the first check-in inside the period',
+  [spanInside.then?.id, spanInside.now?.id, spanInside.count],
+  ['first', 'now', 2],
+)
+const spanOlder = growthSpan(gCheckins, '4w', 'mid')
+check(
+  'growthSpan with a picked now ignores later check-ins',
+  [spanOlder.then?.id, spanOlder.now?.id, spanOlder.count],
+  ['old', 'mid', 2],
+)
+check(
+  'growthSpan sorts unordered check-ins',
+  growthSpan([...gCheckins].reverse(), '4w').then?.id,
+  'mid',
+)
+check(
+  'growthSpan ignores an invalid timestamp',
+  growthSpan([...gCheckins, makeCheckin('bad', 'not-a-date')], '4w').now?.id,
+  'new',
+)
+const oneCheckin = growthSpan([makeCheckin('only', '2026-12-15T10:00:00Z')], '3m')
+check(
+  'growthSpan with one check-in has no then',
+  [oneCheckin.then, oneCheckin.now?.id, oneCheckin.count],
+  [null, 'only', 1],
+)
+check('growthSpan with no check-ins is empty', growthSpan([], '3m'), {
+  then: null,
+  now: null,
+  count: 0,
+})
+
+const armsUp = groupChange('arms', { arms: 0.1 }, { arms: 0.17 })
+check(
+  'groupChange arms growth is fuller and good',
+  [armsUp.word, armsUp.good, Number(armsUp.delta.toFixed(2))],
+  ['fuller', true, 0.07],
+)
+check('groupChange intensity is delta over 0.3', Number(armsUp.intensity.toFixed(3)), 0.233)
+check(
+  'groupChange good direction wears success',
+  [armsUp.tint?.color, armsUp.tint?.strength === growthTintStrength(0.07)],
+  ['var(--success)', true],
+)
+const waistLeaner = groupChange('waist', { waist: 0.06 }, { waist: 0 })
+check(
+  'waist smaller is leaner and good',
+  [waistLeaner.word, waistLeaner.good, waistLeaner.tint?.color],
+  ['leaner', true, 'var(--success)'],
+)
+const waistFuller = groupChange('waist', { waist: 0.06 }, { waist: 0.1 })
+check(
+  'waist bigger is fuller and a warning',
+  [waistFuller.word, waistFuller.good, waistFuller.tint?.color],
+  ['fuller', false, 'var(--warning)'],
+)
+const armsDown = groupChange('arms', { arms: 0.2 }, { arms: 0.1 })
+check(
+  'a smaller muscle is a warning',
+  [armsDown.word, armsDown.good, armsDown.tint?.color],
+  ['leaner', false, 'var(--warning)'],
+)
+const sameChange = groupChange('chest', { chest: 0.2 }, { chest: 0.22 })
+check(
+  'a tiny change is same with no tint',
+  [sameChange.word, sameChange.good, sameChange.intensity, sameChange.tint],
+  ['same', null, 0, null],
+)
+const unknownChange = groupChange('back', { back: 0.2 }, {})
+check(
+  'a missing size is unknown',
+  [unknownChange.delta, unknownChange.word, unknownChange.tint],
+  [null, 'unknown', null],
+)
+const bigChange = groupChange('arms', { arms: -0.5 }, { arms: 0.5 })
+check('groupChange intensity clamps to 1', bigChange.intensity, 1)
+
+check(
+  'growth tint strength is 0 at rest or with bad input',
+  [growthTintStrength(0), growthTintStrength(null), growthTintStrength(NaN)],
+  [0, 0, 0],
+)
+check('growth tint strength 0.05 is faint', growthTintStrength(0.05), GROWTH_TINT_FAINT)
+check('growth tint strength 0.3 is full', growthTintStrength(0.3), GROWTH_TINT_FULL)
+check(
+  'growth tint strength clamps and is symmetric',
+  [growthTintStrength(0.9), growthTintStrength(-0.3), Number(growthTintStrength(0.15).toFixed(3))],
+  [
+    GROWTH_TINT_FULL,
+    GROWTH_TINT_FULL,
+    Number((GROWTH_TINT_FAINT + (GROWTH_TINT_FULL - GROWTH_TINT_FAINT) * 0.4).toFixed(3)),
+  ],
+)
+ok(
+  'growth tint strength rises with the change',
+  growthTintStrength(0.1) < growthTintStrength(0.2) &&
+    growthTintStrength(0.2) < growthTintStrength(0.3),
+)
+check(
+  'growth tint good direction is success',
+  [growthTint('arms', 0.2)?.color, growthTint('waist', -0.2)?.color],
+  ['var(--success)', 'var(--success)'],
+)
+check(
+  'growth tint other direction is warning',
+  [growthTint('arms', -0.2)?.color, growthTint('waist', 0.2)?.color],
+  ['var(--warning)', 'var(--warning)'],
+)
+ok(
+  'a warning is faint',
+  growthTint('arms', -0.2).strength > 0 && growthTint('arms', -0.2).strength < 0.3,
+)
+check(
+  'growth tint is nothing when unchanged',
+  [growthTint('arms', 0), growthTint('arms', null)],
+  [null, null],
+)
 
 // ── Tints, muscles and injuries ─────────────────────────────────────────
 
@@ -268,7 +643,7 @@ const metaUrl = new URL('../public/body/body.json', import.meta.url)
 const glbUrl = new URL('../public/body/body.glb', import.meta.url)
 const meta = JSON.parse(readFileSync(fileURLToPath(metaUrl), 'utf8'))
 const glbSize = statSync(fileURLToPath(glbUrl)).size
-ok(`body.glb is under 1.5 MB (${(glbSize / 1e6).toFixed(3)} MB)`, glbSize < 1_500_000)
+ok(`body.glb is under 1.9 MB (${(glbSize / 1e6).toFixed(3)} MB)`, glbSize < 1_900_000)
 check(
   'body.json has every morph target',
   [...meta.targetNames].sort(),
@@ -288,6 +663,24 @@ check(
     'm_slight',
     'm_tall',
     'male',
+    'chest_up',
+    'chest_down',
+    'back_up',
+    'back_down',
+    'shoulders_up',
+    'shoulders_down',
+    'arms_up',
+    'arms_down',
+    'forearms_up',
+    'forearms_down',
+    'waist_up',
+    'waist_down',
+    'glutes_up',
+    'glutes_down',
+    'thighs_up',
+    'thighs_down',
+    'calves_up',
+    'calves_down',
   ].sort(),
 )
 check(
@@ -310,6 +703,28 @@ check(
   meta.regions.map((r) => r.region),
   health.BODY_REGIONS,
 )
+check('SIZE_GROUPS has the nine groups in the Rust order and labels', health.SIZE_GROUPS, [
+  { value: 'chest', label: 'Chest' },
+  { value: 'back', label: 'Back' },
+  { value: 'shoulders', label: 'Shoulders' },
+  { value: 'arms', label: 'Arms' },
+  { value: 'forearms', label: 'Forearms' },
+  { value: 'waist', label: 'Waist' },
+  { value: 'glutes', label: 'Glutes' },
+  { value: 'thighs', label: 'Thighs' },
+  { value: 'calves', label: 'Calves' },
+])
+check('SIZE_GROUP_REGIONS matches the Rust regions', health.SIZE_GROUP_REGIONS, {
+  chest: ['chest'],
+  back: ['lats', 'middleBack'],
+  shoulders: ['shoulders'],
+  arms: ['biceps', 'triceps'],
+  forearms: ['forearms'],
+  waist: ['abdominals'],
+  glutes: ['glutes'],
+  thighs: ['quadriceps', 'hamstrings', 'adductors', 'abductors'],
+  calves: ['calves'],
+})
 check(
   'body.json has heart and lungs anchors',
   [meta.anchors.heart.length, meta.anchors.lungs.length, meta.leftAxis],

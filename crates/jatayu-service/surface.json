@@ -2351,6 +2351,26 @@
         {
           "name": "id",
           "required": true,
+          "type": "BodyCheckinId"
+        }
+      ],
+      "changes": {
+        "kind": "bodyCheckin",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_body_checkin",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
           "type": "CalendarId"
         }
       ],
@@ -4033,6 +4053,23 @@
       "orScope": null,
       "returns": "VoiceprintInfo",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "photos",
+          "required": true,
+          "type": "CheckinPhoto[]"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "estimate_body_checkin",
+      "orScope": null,
+      "returns": "BodyEstimate",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -5806,6 +5843,28 @@
       "orScope": null,
       "returns": "TimeBlock[]",
       "scope": "tasks",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "from",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "to",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "list_body_checkins",
+      "orScope": null,
+      "returns": "BodyCheckin[]",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -10049,6 +10108,26 @@
       "orScope": null,
       "returns": "TimeBlock[]",
       "scope": "tasks",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "checkin",
+          "required": true,
+          "type": "BodyCheckin"
+        }
+      ],
+      "changes": {
+        "kind": "bodyCheckin",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_body_checkin",
+      "orScope": null,
+      "returns": "BodyCheckin",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },

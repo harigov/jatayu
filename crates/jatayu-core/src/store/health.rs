@@ -45,11 +45,11 @@
 
 use crate::error::Result;
 use crate::health::{
-    Allergy, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings, HealthSource,
-    LabResult, Meal, Medication, SeriesDay, SeriesSummary, Workout,
+    Allergy, BodyCheckin, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings,
+    HealthSource, LabResult, Meal, Medication, SeriesDay, SeriesSummary, Workout,
 };
 use crate::id::{
-    AllergyId, BlobId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
+    AllergyId, BlobId, BodyCheckinId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
     HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jiff::Timestamp;
@@ -185,6 +185,18 @@ pub trait HealthStore: Send + Sync {
     fn put_meal(&self, meal: &Meal) -> Result<()>;
     fn delete_meal(&self, id: MealId) -> Result<()>;
 
+    // ---- body check-ins -------------------------------------------------
+
+    /// Check-ins with `from <= at < to` when bounded, oldest first.
+    fn body_checkins(
+        &self,
+        from: Option<Timestamp>,
+        to: Option<Timestamp>,
+    ) -> Result<Vec<BodyCheckin>>;
+    fn get_body_checkin(&self, id: BodyCheckinId) -> Result<BodyCheckin>;
+    fn put_body_checkin(&self, checkin: &BodyCheckin) -> Result<()>;
+    fn delete_body_checkin(&self, id: BodyCheckinId) -> Result<()>;
+
     // ---- mind entries ---------------------------------------------------
 
     /// Entries with `from <= at < to`, in time order.
@@ -259,6 +271,10 @@ pub fn meal_aad(id: MealId) -> Vec<u8> {
     format!("jatayu.meal.v1:{id}").into_bytes()
 }
 
+pub fn body_checkin_aad(id: BodyCheckinId) -> Vec<u8> {
+    format!("jatayu.body_checkin.v1:{id}").into_bytes()
+}
+
 pub fn health_entry_aad(id: HealthEntryId) -> Vec<u8> {
     format!("jatayu.health_entry.v1:{id}").into_bytes()
 }
@@ -285,6 +301,7 @@ mod tests {
             allergy_aad(AllergyId(id)),
             food_aad(FoodId(id)),
             meal_aad(MealId(id)),
+            body_checkin_aad(BodyCheckinId(id)),
         ];
         for (i, a) in labels.iter().enumerate() {
             for b in &labels[i + 1..] {

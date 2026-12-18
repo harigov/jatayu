@@ -57,7 +57,11 @@ import type {
   ActivityDay,
   AgpSlot,
   Allergy,
+  BodyCheckin,
+  BodyEstimate,
   CarePlan,
+  CheckinPhoto,
+  SizeGroup,
   Code,
   Condition,
   ConditionReport,
@@ -277,6 +281,13 @@ const CATALOG: MetricEntry[] = [
   entry('bmi', 'Body mass index', 'kg/m2', 'discrete', 'body', LAST),
   entry('height', 'Height', 'm', 'discrete', 'body', LAST),
   entry('waist_circumference', 'Waist circumference', 'm', 'discrete', 'body', LAST),
+  entry('neck_circumference', 'Neck circumference', 'm', 'discrete', 'body', LAST),
+  entry('chest_circumference', 'Chest circumference', 'm', 'discrete', 'body', LAST),
+  entry('hip_circumference', 'Hip circumference', 'm', 'discrete', 'body', LAST),
+  entry('upper_arm_circumference', 'Upper arm circumference', 'm', 'discrete', 'body', LAST),
+  entry('forearm_circumference', 'Forearm circumference', 'm', 'discrete', 'body', LAST),
+  entry('thigh_circumference', 'Thigh circumference', 'm', 'discrete', 'body', LAST),
+  entry('calf_circumference', 'Calf circumference', 'm', 'discrete', 'body', LAST),
   entry('body_temperature', 'Body temperature', 'degC', 'discrete', 'vitals', MEAN),
   entry('wrist_temperature', 'Wrist temperature', 'degC', 'discrete', 'vitals', MEAN),
   entry('blood_pressure_systolic', 'Blood pressure, systolic', 'mmHg', 'discrete', 'vitals', MEAN),
@@ -313,6 +324,13 @@ const PLAUSIBLE: Partial<Record<Metric, [number, number]>> = {
   body_fat: [2, 70],
   height: [0.5, 2.6],
   waist_circumference: [0.3, 2.5],
+  neck_circumference: [0.2, 0.8],
+  chest_circumference: [0.5, 2.0],
+  hip_circumference: [0.5, 2.2],
+  upper_arm_circumference: [0.15, 0.7],
+  forearm_circumference: [0.12, 0.6],
+  thigh_circumference: [0.3, 1.2],
+  calf_circumference: [0.2, 0.8],
   body_temperature: [30, 43],
   blood_pressure_systolic: [50, 260],
   blood_pressure_diastolic: [30, 160],
@@ -392,6 +410,7 @@ let documents: HealthDocument[] = []
 let allergies: Allergy[] = []
 let foods: Food[] = []
 let meals: Meal[] = []
+const bodyCheckins: BodyCheckin[] = []
 const mindEntries: HealthEntry[] = []
 let workouts: Workout[] = []
 let nights: Night[] = []
@@ -435,6 +454,7 @@ function ensure(): void {
   buildDoses()
   buildCare()
   buildMind()
+  buildBodyCheckins()
   buildSources()
   for (const list of samples.values()) list.sort((a, b) => a.t - b.t)
 }
@@ -969,6 +989,98 @@ function buildMeals(): void {
 
 function mealCarbs(meal: Meal): number {
   return meal.items.reduce((n, i) => n + i.nutrients.carbsG, 0)
+}
+
+// ── body check-ins ───────────────────────────────────────────────────────
+
+function buildBodyCheckins(): void {
+  bodyCheckins.length = 0
+  const months = [
+    {
+      daysAgo: 84,
+      bodyFatPct: 21,
+      sizes: {
+        chest: 0.04,
+        back: 0,
+        shoulders: 0,
+        arms: 0,
+        forearms: 0,
+        waist: 0.06,
+        glutes: 0,
+        thighs: 0.02,
+        calves: 0,
+      },
+      arm: 0.33,
+      waist: 0.86,
+      thigh: 0.56,
+      summary: 'Starting point: a steady build with room to grow.',
+    },
+    {
+      daysAgo: 52,
+      bodyFatPct: 20,
+      sizes: {
+        chest: 0.06,
+        back: 0.03,
+        shoulders: 0.07,
+        arms: 0.07,
+        forearms: 0.02,
+        waist: 0.03,
+        glutes: 0.01,
+        thighs: 0.04,
+        calves: 0.01,
+      },
+      arm: 0.34,
+      waist: 0.84,
+      thigh: 0.57,
+      summary: 'Arms and shoulders look a little fuller than last time. Waist is down slightly.',
+    },
+    {
+      daysAgo: 20,
+      bodyFatPct: 19,
+      sizes: {
+        chest: 0.08,
+        back: 0.06,
+        shoulders: 0.14,
+        arms: 0.14,
+        forearms: 0.04,
+        waist: 0,
+        glutes: 0.02,
+        thighs: 0.06,
+        calves: 0.02,
+      },
+      arm: 0.35,
+      waist: 0.82,
+      thigh: 0.58,
+      summary: 'Shoulders and arms have grown a little more, and the waist is a touch leaner.',
+    },
+  ]
+  for (const month of months) {
+    const t = at(addDays(TODAY, -month.daysAgo), 8, 30)
+    const stamp = iso(t)
+    const id = nextId('bodyCheckin')
+    const photo = mockHealthFile(`body-front-${month.daysAgo}.jpg`, 1_420_000, stamp)
+    bodyCheckins.push({
+      id,
+      at: stamp,
+      offsetMin: -new Date(t).getTimezoneOffset(),
+      source: 'photos',
+      photos: [{ file: photo.id, view: 'front' }],
+      bodyFatPct: month.bodyFatPct,
+      sizes: month.sizes,
+      summary: month.summary,
+      note: '',
+      createdAt: stamp,
+      updatedAt: stamp,
+    })
+    mockFileUsed(photo.id, {
+      owner: { kind: 'bodyCheckin', id },
+      title: month.summary,
+      when: stamp,
+    })
+    put('upper_arm_circumference', t, 0, month.arm, TYPED)
+    put('waist_circumference', t, 0, month.waist, TYPED)
+    put('thigh_circumference', t, 0, month.thigh, TYPED)
+  }
 }
 
 // ── sleep ────────────────────────────────────────────────────────────────
@@ -3019,6 +3131,7 @@ function buildSources(): void {
     routines: [],
     training: { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
     mind: { checkins: false },
+    bodyCheckinWeeks: 4,
     priority: [WATCH, PHONE, DEXCOM],
     priorityByMetric: {},
     glucoseLow: 70,
@@ -4767,6 +4880,113 @@ function lookupBarcode(code: string): FoodHit | null {
   }
 }
 
+const SIZE_GROUPS: SizeGroup[] = [
+  'chest',
+  'back',
+  'shoulders',
+  'arms',
+  'forearms',
+  'waist',
+  'glutes',
+  'thighs',
+  'calves',
+]
+
+function listBodyCheckins(fromArg: string | null, toArg: string | null): BodyCheckin[] {
+  const from = fromArg ? Date.parse(fromArg) : null
+  const to = toArg ? Date.parse(toArg) : null
+  if (
+    (from !== null && !Number.isFinite(from)) ||
+    (to !== null && !Number.isFinite(to)) ||
+    (from !== null && to !== null && to < from)
+  ) {
+    throw invalid('A range is two instants.')
+  }
+  return bodyCheckins
+    .filter((c) => {
+      const at = Date.parse(c.at)
+      return (from === null || at >= from) && (to === null || at < to)
+    })
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+}
+
+function estimateBodyCheckin(photos: CheckinPhoto[]): BodyEstimate {
+  if (!Array.isArray(photos) || photos.length === 0) throw invalid('Choose at least one photo.')
+  if (photos.length > 3) throw invalid('At most three photos can be read at once.')
+  for (const photo of photos) {
+    if (!photo || !mockCatalogFile(photo.file)) throw notFound('photo')
+  }
+  const prior = [...bodyCheckins]
+    .filter((c) => (c.photos?.length ?? 0) > 0 && Date.parse(c.at) <= Date.now())
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0]
+  const sizes: Partial<Record<SizeGroup, number>> = {}
+  for (const group of SIZE_GROUPS) {
+    const before = prior?.sizes?.[group] ?? 0
+    const bump = group === 'arms' || group === 'shoulders' ? 0.07 : group === 'waist' ? -0.02 : 0
+    sizes[group] = round(clamp(before + (prior ? bump : 0), -1, 1), 2)
+  }
+  const bodyFatPct = prior?.bodyFatPct != null ? round(Math.max(2, prior.bodyFatPct - 0.5), 1) : 20
+  return {
+    bodyFatPct,
+    sizes,
+    summary: prior
+      ? 'Arms and shoulders look a little fuller than last time, and the waist a touch leaner.'
+      : 'This sets a starting point to track from.',
+    problems: [],
+    comparedWith: prior?.id ?? null,
+  }
+}
+
+function saveBodyCheckin(input: BodyCheckin): BodyCheckin {
+  needId(input, 'check-in')
+  const checkin = wire(input)
+  if (!Number.isFinite(Date.parse(checkin.at))) throw invalid('A check-in needs a time.')
+  if (!['photos', 'hand'].includes(checkin.source))
+    throw invalid('A check-in was from photos or by hand.')
+  const photos = (checkin.photos ?? []).slice(0, 6)
+  const files = new Set<string>()
+  for (const photo of photos) {
+    if (files.has(photo.file)) throw invalid("A check-in's photos must be different files.")
+    files.add(photo.file)
+  }
+  checkin.photos = photos
+  const sizes: Partial<Record<SizeGroup, number>> = {}
+  for (const group of SIZE_GROUPS) {
+    const value = checkin.sizes?.[group]
+    if (value !== undefined && Number.isFinite(value)) sizes[group] = clamp(value, -1, 1)
+  }
+  checkin.sizes = sizes
+  if (checkin.bodyFatPct != null) {
+    if (!Number.isFinite(checkin.bodyFatPct)) checkin.bodyFatPct = null
+    else checkin.bodyFatPct = clamp(checkin.bodyFatPct, 2, 70)
+  }
+  checkin.summary = (checkin.summary ?? '').trim()
+  checkin.note = (checkin.note ?? '').trim()
+  const before = bodyCheckins.find((c) => c.id === checkin.id)
+  const now = new Date().toISOString()
+  if (before) {
+    const kept = new Set(photos.map((p) => p.file))
+    const dropped = (before.photos ?? []).map((p) => p.file).filter((f) => !kept.has(f))
+    if (dropped.length > 0) {
+      mockFilesReleased(dropped, { kind: 'bodyCheckin', id: checkin.id })
+    }
+    checkin.createdAt = before.createdAt
+  } else {
+    checkin.createdAt = checkin.createdAt || now
+  }
+  checkin.updatedAt = now
+  for (const photo of photos) {
+    mockFileUsed(photo.file, {
+      owner: { kind: 'bodyCheckin', id: checkin.id },
+      title: checkin.summary || 'Body check-in',
+      when: checkin.at,
+    })
+  }
+  upsert(bodyCheckins, checkin)
+  bodyCheckins.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  return checkin
+}
+
 function saveMeal(input: Meal): Meal {
   needId(input, 'meal')
   const meal = wire(input)
@@ -5136,6 +5356,10 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'estimate_meal_photo',
   'read_supplement_label',
   'meal_response',
+  'list_body_checkins',
+  'estimate_body_checkin',
+  'save_body_checkin',
+  'delete_body_checkin',
   'list_health_entries',
   'save_health_entry',
   'delete_health_entry',
@@ -5725,6 +5949,18 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       return wire(searchFoods(str(args.query)))
     case 'lookup_barcode':
       return wire(lookupBarcode(str(args.code)))
+    case 'list_body_checkins':
+      return wire(listBodyCheckins(strOrNull(args.from ?? null), strOrNull(args.to ?? null)))
+    case 'estimate_body_checkin':
+      return wire(estimateBodyCheckin((args.photos as CheckinPhoto[]) ?? []))
+    case 'save_body_checkin':
+      return wire(saveBodyCheckin(args.checkin as BodyCheckin))
+    case 'delete_body_checkin': {
+      const gone = remove(bodyCheckins, str(args.id), 'body check-in')
+      const files = (gone.photos ?? []).map((p) => p.file)
+      if (files.length > 0) mockFilesReleased(files, { kind: 'bodyCheckin', id: gone.id })
+      return undefined
+    }
     case 'list_meals': {
       const from = Date.parse(str(args.from))
       const to = Date.parse(str(args.to))

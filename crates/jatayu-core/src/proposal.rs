@@ -213,6 +213,7 @@ impl TryFrom<RecordKind> for ProposalKind {
             | RecordKind::Allergy
             | RecordKind::Food
             | RecordKind::Meal
+            | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => Err(()),
         }
     }
@@ -507,6 +508,7 @@ impl TryFrom<RecordKind> for AboutKind {
             | RecordKind::Allergy
             | RecordKind::Food
             | RecordKind::Meal
+            | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => Err(()),
         }
     }

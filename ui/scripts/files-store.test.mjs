@@ -844,6 +844,7 @@ app.section = 'files'
   const origins = new Set((await api.listFiles({ includeHidden: true })).files.map((f) => f.origin))
   for (const origin of origins) assert.ok(ORIGIN_LABELS[origin], `${origin} has a name`)
   assert.deepEqual(Object.keys(USE_LABELS).sort(), [
+    'bodyCheckin',
     'entry',
     'healthDocument',
     'item',
@@ -854,6 +855,7 @@ app.section = 'files'
   ])
   assert.equal(USE_LABELS.healthDocument, 'Health document')
   assert.equal(USE_LABELS.meal, 'Meal')
+  assert.equal(USE_LABELS.bodyCheckin, 'Body check-in')
 
   // Files can be told to leave Health's out, as the assistant's tools do.
   const without = await api.listFiles({ excludeOrigins: ['health'], text: 'lab.pdf' })

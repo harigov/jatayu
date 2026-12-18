@@ -45,6 +45,7 @@ export const KIND_LABELS: Record<TrashKind, string> = {
   condition: 'Condition',
   lab: 'Lab result',
   meal: 'Meal',
+  bodyCheckin: 'Body check-in',
   food: 'Food',
   workout: 'Workout',
   moneyCategory: 'Money category',

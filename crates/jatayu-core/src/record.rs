@@ -149,6 +149,8 @@ pub enum RecordKind {
     Food,
     /// A meal eaten -- see [`crate::health::Meal`].
     Meal,
+    /// A body check-in -- see [`crate::health::BodyCheckin`].
+    BodyCheckin,
     /// A mood, check-in, pain or injury -- see [`crate::health::HealthEntry`].
     HealthEntry,
 }
@@ -223,6 +225,7 @@ impl RecordKind {
             RecordKind::Allergy => "allergy",
             RecordKind::Food => "food",
             RecordKind::Meal => "meal",
+            RecordKind::BodyCheckin => "body_checkin",
             RecordKind::HealthEntry => "health_entry",
         }
     }
@@ -293,6 +296,7 @@ impl RecordKind {
             | RecordKind::Allergy
             | RecordKind::Food
             | RecordKind::Meal
+            | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => None,
         }
     }
@@ -361,6 +365,7 @@ impl RecordKind {
             | RecordKind::Allergy
             | RecordKind::Food
             | RecordKind::Meal
+            | RecordKind::BodyCheckin
             | RecordKind::HealthEntry => None,
         }
     }
@@ -440,6 +445,7 @@ impl RecordKind {
             RecordKind::Allergy => "allergy",
             RecordKind::Food => "food",
             RecordKind::Meal => "meal",
+            RecordKind::BodyCheckin => "body_checkin",
             RecordKind::HealthEntry => "health_entry",
         }
     }
@@ -535,6 +541,7 @@ record_descriptors! {
     crate::health::Allergy, Allergy, crate::id::AllergyId, crate::store::health::allergy_aad;
     crate::health::Food, Food, crate::id::FoodId, crate::store::health::food_aad;
     crate::health::Meal, Meal, crate::id::MealId, crate::store::health::meal_aad;
+    crate::health::BodyCheckin, BodyCheckin, crate::id::BodyCheckinId, crate::store::health::body_checkin_aad;
     crate::health::HealthEntry, HealthEntry, crate::id::HealthEntryId, crate::store::health::health_entry_aad;
 }
 
@@ -624,6 +631,7 @@ mod tests {
         check::<crate::health::Allergy>(id());
         check::<crate::health::Food>(id());
         check::<crate::health::Meal>(id());
+        check::<crate::health::BodyCheckin>(id());
         check::<crate::health::HealthEntry>(id());
     }
 
@@ -645,7 +653,7 @@ mod tests {
     /// Every kind, for the test above. Not `pub` -- nothing outside this
     /// module needs "all of them" as a list; `RecordDescriptor` impls are
     /// looked up by type, not iterated.
-    const ALL: [RecordKind; 58] = [
+    const ALL: [RecordKind; 59] = [
         RecordKind::Journal,
         RecordKind::Entry,
         RecordKind::Note,
@@ -703,6 +711,7 @@ mod tests {
         RecordKind::Allergy,
         RecordKind::Food,
         RecordKind::Meal,
+        RecordKind::BodyCheckin,
         RecordKind::HealthEntry,
     ];
 }

@@ -82,6 +82,7 @@ pub enum TrashKind {
     Condition,
     Lab,
     Meal,
+    BodyCheckin,
     Food,
     Workout,
     HealthEntry,
@@ -92,7 +93,7 @@ pub enum TrashKind {
 
 impl TrashKind {
     /// Every kind, for a test that means "every kind".
-    pub const ALL: [TrashKind; 32] = [
+    pub const ALL: [TrashKind; 33] = [
         TrashKind::Note,
         TrashKind::Template,
         TrashKind::WritingAssist,
@@ -119,6 +120,7 @@ impl TrashKind {
         TrashKind::Condition,
         TrashKind::Lab,
         TrashKind::Meal,
+        TrashKind::BodyCheckin,
         TrashKind::Food,
         TrashKind::Workout,
         TrashKind::HealthEntry,
@@ -156,6 +158,7 @@ impl TrashKind {
             TrashKind::Condition => "Condition",
             TrashKind::Lab => "Lab result",
             TrashKind::Meal => "Meal",
+            TrashKind::BodyCheckin => "Body check-in",
             TrashKind::Food => "Food",
             TrashKind::Workout => "Workout",
             TrashKind::HealthEntry => "Health entry",
@@ -187,6 +190,7 @@ impl TrashKind {
             | TrashKind::Condition
             | TrashKind::Lab
             | TrashKind::Meal
+            | TrashKind::BodyCheckin
             | TrashKind::Food
             | TrashKind::Workout
             | TrashKind::HealthEntry => Domain::Health,
@@ -263,6 +267,7 @@ pub enum Trashed {
     Condition(health::TrashedCondition),
     Lab(health::TrashedLab),
     Meal(health::TrashedMeal),
+    BodyCheckin(health::TrashedBodyCheckin),
     Food(health::TrashedFood),
     Workout(health::TrashedWorkout),
     HealthEntry(health::TrashedHealthEntry),
@@ -301,6 +306,7 @@ impl Trashed {
             Trashed::Condition(_) => TrashKind::Condition,
             Trashed::Lab(_) => TrashKind::Lab,
             Trashed::Meal(_) => TrashKind::Meal,
+            Trashed::BodyCheckin(_) => TrashKind::BodyCheckin,
             Trashed::Food(_) => TrashKind::Food,
             Trashed::Workout(_) => TrashKind::Workout,
             Trashed::HealthEntry(_) => TrashKind::HealthEntry,

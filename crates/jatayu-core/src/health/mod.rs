@@ -45,6 +45,7 @@
 //! person's own (a template suggests, the person confirms), alerts are
 //! notices after the fact, and a CGM's own alarms stay the safety alarm.
 
+pub mod body;
 pub mod chunk;
 pub mod connect;
 pub mod connector;
@@ -65,6 +66,10 @@ pub mod templates;
 pub mod training;
 pub mod units;
 
+pub use body::{
+    BodyCheckin, BodyEstimate, CheckinPhoto, CheckinSource, MAX_BODY_FAT_PCT, MAX_PHOTOS,
+    MIN_BODY_FAT_PCT, PhotoView, SizeGroup, carry_forward,
+};
 pub use connector::{
     CONNECTOR_STATE_OWNER_KIND, ConnectChoice, Connector, ConnectorInfo, ConnectorWay, FieldKind,
     FormField, HealthConnect, ImportForm, MAX_CONNECTOR_STATE, SignInForm, Writes,
@@ -856,6 +861,9 @@ pub struct HealthSettings {
     pub training: TrainingSettings,
     #[serde(default)]
     pub mind: MindSettings,
+    /// Remind for a body check-in every this many weeks; 0 is off.
+    #[serde(default = "body_checkin_weeks")]
+    pub body_checkin_weeks: u8,
     /// Remind at a dose's time; off silences every medication.
     #[serde(default = "yes")]
     pub dose_reminders: bool,
@@ -870,6 +878,10 @@ pub struct HealthSettings {
 
 fn yes() -> bool {
     true
+}
+
+fn body_checkin_weeks() -> u8 {
+    4
 }
 
 fn stale_hours() -> u32 {
@@ -911,6 +923,7 @@ impl Default for HealthSettings {
             routines: Vec::new(),
             training: TrainingSettings::default(),
             mind: MindSettings::default(),
+            body_checkin_weeks: body_checkin_weeks(),
             priority: Vec::new(),
             priority_by_metric: BTreeMap::new(),
             glucose_low: None,

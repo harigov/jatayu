@@ -102,6 +102,11 @@ impl Vault {
                         refs.push((RefOwner::new(RefKind::Meal, meal.id), photo));
                     }
                 }
+                for checkin in health.body_checkins(None, None)? {
+                    for photo in &checkin.photos {
+                        refs.push((RefOwner::new(RefKind::BodyCheckin, checkin.id), photo.file));
+                    }
+                }
             }
             if let Some(library) = u.store.library() {
                 for item in library.list_items(&ItemQuery::default())? {

@@ -10,8 +10,9 @@
 use super::TrashPayload;
 use crate::error::Result;
 use crate::trash::health::{
-    TrashedAllergy, TrashedCondition, TrashedDose, TrashedFood, TrashedHealthEntry, TrashedLab,
-    TrashedMeal, TrashedMedication, TrashedMoneyCategory, TrashedMoneyRule, TrashedWorkout,
+    TrashedAllergy, TrashedBodyCheckin, TrashedCondition, TrashedDose, TrashedFood,
+    TrashedHealthEntry, TrashedLab, TrashedMeal, TrashedMedication, TrashedMoneyCategory,
+    TrashedMoneyRule, TrashedWorkout,
 };
 use crate::vault::Vault;
 
@@ -54,6 +55,17 @@ impl TrashPayload for TrashedMeal {
     /// is let go of, and goes to the Files trash if nothing else uses it.
     fn release(&self, vault: &Vault) -> Result<()> {
         vault.release_meal_photo(self.meal.id, self.meal.photo);
+        Ok(())
+    }
+}
+
+impl TrashPayload for TrashedBodyCheckin {
+    fn restore(self, vault: &Vault) -> Result<()> {
+        vault.restore_body_checkin(self)
+    }
+
+    fn release(&self, vault: &Vault) -> Result<()> {
+        vault.release_body_checkin_photos(self.checkin.id, &self.checkin.photos);
         Ok(())
     }
 }

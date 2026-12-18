@@ -94,6 +94,29 @@
       </label>
       <label class="row-setting">
         <span>
+          <b>Body check-in reminder</b>
+          <small>
+            After you have checked in, a nudge every few weeks to take a few fresh photos.
+          </small>
+        </span>
+        <select
+          class="reminder-select"
+          value={settings.bodyCheckinWeeks}
+          onchange={(e) =>
+            health.patchSettings({ bodyCheckinWeeks: Number(e.currentTarget.value) })}
+        >
+          <option value={0}>Off</option>
+          <option value={2}>Every 2 weeks</option>
+          <option value={4}>Every 4 weeks</option>
+          {#if ![0, 2, 4].includes(settings.bodyCheckinWeeks)}
+            <option value={settings.bodyCheckinWeeks}>
+              Every {settings.bodyCheckinWeeks} weeks
+            </option>
+          {/if}
+        </select>
+      </label>
+      <label class="row-setting">
+        <span>
           <b>Tell me when a source goes quiet</b>
           <small>
             If the phone, say, has not sent anything for this long, you get one notice a day until
@@ -150,3 +173,10 @@
     </section>
   </div>
 {/if}
+
+<style>
+  .reminder-select {
+    flex: none;
+    min-width: 9.5rem;
+  }
+</style>

@@ -442,7 +442,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 4);
+        assert_eq!(v, 5);
     }
 }
 
@@ -457,7 +457,7 @@ fn a_version_1_database_steps_up_and_gains_the_new_tables() {
         let db = raw(dir.path());
         db.execute_batch(
             "DROP TABLE memory_topics; DROP TABLE assistant_changes; DROP TABLE vouch_book; \
-             DROP TABLE health_entries;",
+             DROP TABLE health_entries; DROP TABLE body_checkins;",
         )
         .unwrap();
         db.pragma_update(None, "user_version", 1i64).unwrap();
@@ -526,6 +526,31 @@ fn a_version_3_database_steps_up_and_gains_the_mind_entries_table() {
         )
         .unwrap();
     assert_eq!(n, 1, "health_entries must exist after the step");
+}
+
+#[test]
+fn a_version_4_database_steps_up_and_gains_the_body_checkins_table() {
+    // A vault made by a build before body check-ins: every table but
+    // body_checkins. Opening it adds that and keeps the rest.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE body_checkins;").unwrap();
+        db.pragma_update(None, "user_version", 4i64).unwrap();
+    }
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    let db = raw(dir.path());
+    let v = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let n: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'body_checkins'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 1, "body_checkins must exist after the step");
 }
 
 #[test]

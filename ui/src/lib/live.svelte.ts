@@ -546,6 +546,7 @@ export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
   allergy: 'health',
   food: 'health',
   meal: 'health',
+  bodyCheckin: 'health',
   healthEntry: 'health',
   healthSample: 'healthSamples',
   trash: 'trash',

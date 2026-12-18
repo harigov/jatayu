@@ -28,17 +28,17 @@ use crate::crypto::SecretKey;
 use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
 use crate::health::{
-    Adherence, Allergy, CarePlan, CareTarget, Code, Condition, ConditionReport, ConditionStatus,
-    DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin, DoseStatus, DueDose, EntryKind,
-    ExtractionState, Food, HealthDocument, HealthEntry, LabOrigin, LabResult, LabTrend,
-    MAX_RANGE_DAYS, Meal, MealItem, MealResponse, Measure, MedRule, MedSchedule, MedStatus,
-    Medication, Metric, Nutrients, NutritionDay, RawDocument, RawDose, RuleAlert, Stat,
-    TargetStanding, TemplateChoice, TemplateInfo, TemplateKey, VisitFacts, glucose, nutrition,
-    rules, schedule, templates,
+    Adherence, Allergy, BodyCheckin, CarePlan, CareTarget, CheckinPhoto, Code, Condition,
+    ConditionReport, ConditionStatus, DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin,
+    DoseStatus, DueDose, EntryKind, ExtractionState, Food, HealthDocument, HealthEntry, LabOrigin,
+    LabResult, LabTrend, MAX_RANGE_DAYS, Meal, MealItem, MealResponse, Measure, MedRule,
+    MedSchedule, MedStatus, Medication, Metric, Nutrients, NutritionDay, RawDocument, RawDose,
+    RuleAlert, Stat, TargetStanding, TemplateChoice, TemplateInfo, TemplateKey, VisitFacts,
+    glucose, nutrition, rules, schedule, templates,
 };
 use crate::id::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId, LabResultId,
-    MealId, MedicationId, TrackerId,
+    AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
+    LabResultId, MealId, MedicationId, TrackerId,
 };
 use crate::record::RecordKind;
 use crate::store::JournalStore;
@@ -46,8 +46,8 @@ use crate::store::health::HealthStore;
 use crate::tracker::{TRACKER_COLORS, Tracker, TrackerKind};
 use crate::trash::Trashed;
 use crate::trash::health::{
-    TrashedAllergy, TrashedCondition, TrashedDose, TrashedFood, TrashedHealthEntry, TrashedLab,
-    TrashedMeal, TrashedMedication,
+    TrashedAllergy, TrashedBodyCheckin, TrashedCondition, TrashedDose, TrashedFood,
+    TrashedHealthEntry, TrashedLab, TrashedMeal, TrashedMedication,
 };
 use crate::vault::Vault;
 use crate::vault::session::{Domain, pick_domain};
@@ -1322,6 +1322,112 @@ impl Vault {
         self.release_health_files(&photo.into_iter().collect::<Vec<_>>());
     }
 
+    // ---- body check-ins -------------------------------------------------
+
+    /// Check-ins with `from <= at < to` when bounded, oldest first.
+    pub fn list_body_checkins(
+        &self,
+        from: Option<Timestamp>,
+        to: Option<Timestamp>,
+    ) -> Result<Vec<BodyCheckin>> {
+        self.with_health(|h| h.body_checkins(from, to))
+    }
+
+    /// Insert or update a check-in. Sizes are clamped and non-finite numbers
+    /// dropped; photos are checked to be Health's own files and the ones the
+    /// save dropped are released.
+    pub fn save_body_checkin(&self, checkin: &BodyCheckin) -> Result<BodyCheckin> {
+        self.writable()?;
+        let mut checkin = checkin.clone();
+        clean_body_checkin(&mut checkin)?;
+        let carried: HashSet<FileId> = self.with_health(|h| {
+            Ok(existing(h.get_body_checkin(checkin.id))?
+                .map(|stored| stored.photos.into_iter().map(|p| p.file).collect())
+                .unwrap_or_default())
+        })?;
+        let new: Vec<FileId> =
+            checkin.photos.iter().map(|p| p.file).filter(|f| !carried.contains(f)).collect();
+        if !new.is_empty() {
+            self.health_files(&new)?;
+        }
+        let (saved, before) = self.write_in(&self.gates.health, |u| {
+            let health = health_of(u.store.as_ref())?;
+            let now = Timestamp::now();
+            let stored = existing(health.get_body_checkin(checkin.id))?;
+            let before: Vec<FileId> =
+                stored.iter().flat_map(|s| s.photos.iter().map(|p| p.file)).collect();
+            checkin.created_at = stored.as_ref().map_or(now, |s| s.created_at);
+            checkin.updated_at = now;
+            health.put_body_checkin(&checkin)?;
+            Ok((checkin.clone(), before))
+        })?;
+        let files: Vec<FileId> = saved.photos.iter().map(|p| p.file).collect();
+        self.track_file_refs(RefOwner::new(RefKind::BodyCheckin, saved.id), files.iter().copied());
+        let dropped: Vec<FileId> = before.into_iter().filter(|f| !files.contains(f)).collect();
+        self.release_health_files(&dropped);
+        self.wrote(RecordKind::BodyCheckin, saved.id);
+        Ok(saved)
+    }
+
+    /// Delete a check-in, keeping it in Recently deleted first. Its photos
+    /// stay held until the entry goes for good, as a meal's photograph does.
+    pub fn delete_body_checkin(&self, id: BodyCheckinId) -> Result<()> {
+        self.writable()?;
+        let mut kept = false;
+        if let Some(checkin) = self.with_health(|h| existing(h.get_body_checkin(id)))? {
+            let title = if checkin.summary.trim().is_empty() {
+                "Body check-in".to_string()
+            } else {
+                checkin.summary.lines().next().unwrap_or(&checkin.summary).trim().to_string()
+            };
+            kept = self
+                .keep_deleted(
+                    id.to_string(),
+                    title,
+                    Some(checkin.at.to_string()),
+                    Trashed::BodyCheckin(TrashedBodyCheckin { checkin }),
+                )?
+                .is_some();
+        }
+        let photos = self.write_in(&self.gates.health, |u| {
+            let h = health_of(u.store.as_ref())?;
+            let photos = existing(h.get_body_checkin(id))?.map(|c| c.photos).unwrap_or_default();
+            h.delete_body_checkin(id)?;
+            Ok(photos)
+        })?;
+        if !kept {
+            self.release_body_checkin_photos(id, &photos);
+        }
+        self.wrote(RecordKind::BodyCheckin, id);
+        Ok(())
+    }
+
+    /// Let go of a deleted check-in's photos: its references go, and each
+    /// file with them unless something else holds it. Called straight away
+    /// for a delete that kept nothing, and when its Recently deleted entry goes.
+    pub(in crate::vault) fn release_body_checkin_photos(
+        &self,
+        id: BodyCheckinId,
+        photos: &[CheckinPhoto],
+    ) {
+        self.drop_file_refs(RefOwner::new(RefKind::BodyCheckin, id));
+        let files: Vec<FileId> = photos.iter().map(|p| p.file).collect();
+        self.release_health_files(&files);
+    }
+
+    /// Put a deleted check-in back, holding its photos again.
+    pub(in crate::vault) fn restore_body_checkin(&self, kept: TrashedBodyCheckin) -> Result<()> {
+        self.writable()?;
+        self.write_in(&self.gates.health, |u| {
+            health_of(u.store.as_ref())?.put_body_checkin(&kept.checkin)
+        })?;
+        // The photos were held while the check-in could come back.
+        let files: Vec<FileId> = kept.checkin.photos.iter().map(|p| p.file).collect();
+        self.track_file_refs(RefOwner::new(RefKind::BodyCheckin, kept.checkin.id), files);
+        self.wrote(RecordKind::BodyCheckin, kept.checkin.id);
+        Ok(())
+    }
+
     // ---- mind entries ---------------------------------------------------
 
     /// Every mind entry (mood, check-in, pain, injury) with `from <= at < to`,
@@ -2343,6 +2449,16 @@ fn entry_title(entry: &HealthEntry) -> String {
         EntryKind::Pain { region, .. } => format!("Pain · {}", region.label()),
         EntryKind::Injury { name, .. } => name.clone(),
     }
+}
+
+fn clean_body_checkin(checkin: &mut BodyCheckin) -> Result<()> {
+    checkin.summary = person_text("a check-in's summary", &checkin.summary, MAX_NOTES)?;
+    checkin.note = person_text("a note", &checkin.note, MAX_NOTES)?;
+    if checkin.offset_min.unsigned_abs() > MAX_OFFSET_MIN {
+        return Err(Error::Invalid("a time zone is at most 18 hours from UTC".into()));
+    }
+    checkin.validate()?;
+    Ok(())
 }
 
 fn clean_item(item: &mut MealItem) -> Result<()> {

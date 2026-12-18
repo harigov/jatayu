@@ -15,14 +15,14 @@
 
 use jatayu_core::files::{FileOrigin, ImportOptions, RefKind};
 use jatayu_core::health::{
-    Allergy, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings, LabResult, Meal,
-    Medication,
+    Allergy, BodyCheckin, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings,
+    LabResult, Meal, Medication,
 };
 use jatayu_core::store::JournalStore;
 use jatayu_core::store::health::SeriesRow;
 use jatayu_core::{
-    AllergyId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId, HealthSourceId,
-    HealthStore, LabResultId, MealId, MedicationId, Vault, VaultConfig, WorkoutId,
+    AllergyId, BodyCheckinId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, HealthStore, LabResultId, MealId, MedicationId, Vault, VaultConfig, WorkoutId,
 };
 use jatayu_transfer::{Mode, Options, zip};
 use jiff::Timestamp;
@@ -46,6 +46,7 @@ const MIDNIGHT: i64 = 1_793_836_800;
 const REPORT: &[u8] = b"%PDF-1.4 a scanned lab report";
 const SCAN: &[u8] = b"\x89PNG\r\n\x1a\n not really a picture";
 const PLATE: &[u8] = b"\xff\xd8\xff not really a photograph of a plate";
+const BODY: &[u8] = b"\xff\xd8\xff not really a photograph of a person";
 
 fn vault(dir: &std::path::Path) -> Vault {
     jatayu_vault::create(
@@ -106,6 +107,10 @@ fn every_entry(vault: &Vault) -> Vec<HealthEntry> {
     with(vault, |h| h.health_entries(everything().0, everything().1).unwrap())
 }
 
+fn every_checkin(vault: &Vault) -> Vec<BodyCheckin> {
+    with(vault, |h| h.body_checkins(None, None).unwrap())
+}
+
 fn by_id<T, K: Ord>(mut list: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
     list.sort_by_key(key);
     list
@@ -121,6 +126,7 @@ struct Filled {
     labs: Vec<LabResult>,
     document: HealthDocument,
     meal: Meal,
+    checkin: BodyCheckin,
     entry: HealthEntry,
     /// The doses typed in or tapped from a reminder: the ones that come back.
     typed_doses: Vec<Dose>,
@@ -141,8 +147,12 @@ fn fill(vault: &Vault) -> Filled {
             ImportOptions { encrypted: Some(true), ..ImportOptions::new(FileOrigin::Health) };
         vault.import_bytes(bytes, name, &opts).unwrap().id
     };
-    let (report, scan, photo) =
-        (sealed(REPORT, "report.pdf"), sealed(SCAN, "page 2.png"), sealed(PLATE, "plate.jpg"));
+    let (report, scan, photo, body_photo) = (
+        sealed(REPORT, "report.pdf"),
+        sealed(SCAN, "page 2.png"),
+        sealed(PLATE, "plate.jpg"),
+        sealed(BODY, "body.jpg"),
+    );
     with_store(vault, |store| {
         let health = store.health().expect("a health store");
 
@@ -271,6 +281,15 @@ fn fill(vault: &Vault) -> Filled {
         }));
         health.put_meal(&meal).unwrap();
 
+        let checkin: BodyCheckin = make(json!({
+            "id": BodyCheckinId::new(), "at": T1, "offsetMin": -480, "source": "photos",
+            "photos": [{ "file": body_photo, "view": "front" }],
+            "bodyFatPct": 19.5, "sizes": { "arms": 0.2, "waist": -0.1 },
+            "summary": "Arms a little fuller.", "note": FORMULA,
+            "createdAt": T0, "updatedAt": T1,
+        }));
+        health.put_body_checkin(&checkin).unwrap();
+
         let entry: HealthEntry = make(json!({
             "id": HealthEntryId::new(), "at": T1, "offsetMin": -480,
             "kind": {
@@ -355,6 +374,7 @@ fn fill(vault: &Vault) -> Filled {
             labs: vec![tsh, odd],
             document,
             meal,
+            checkin,
             entry,
             typed_doses: vec![typed, reminded],
         }
@@ -454,9 +474,10 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
         .into_iter()
         .find(|p| p.id == "health")
         .expect("health is offered");
-    // A source, a workout, three doses, two medications, a condition, two
-    // results, a document, an allergy, a food, a meal and a Mind entry.
-    assert_eq!(part.records, 15);
+    // A source, a workout, four doses, two medications, a condition, two
+    // results, a document, an allergy, a food, a meal, a body check-in and a
+    // Mind entry.
+    assert_eq!(part.records, 16);
     assert!(part.media && part.imports);
 
     // Into a vault that has never heard of any of it.
@@ -467,9 +488,9 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
     let report = &reports[0];
     assert!(report.problems.is_empty(), "{report:?}");
     // Two medications, a condition, an allergy, a food, a document, two
-    // results, two doses, a meal and a Mind entry; and the one dose that was
-    // a source's event is left for the phone.
-    assert_eq!((report.added, report.skipped, report.replaced), (12, 1, 0), "{report:?}");
+    // results, two doses, a meal, a body check-in and a Mind entry; and the
+    // one dose that was a source's event is left for the phone.
+    assert_eq!((report.added, report.skipped, report.replaced), (13, 1, 0), "{report:?}");
 
     let meds = with(&target, |h| h.list_medications().unwrap());
     assert_eq!(meds, vec![filled.levothyroxine.clone(), filled.vitamin.clone()]);
@@ -495,6 +516,16 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
     let photo_entry = target.file(photo).unwrap();
     assert!(photo_entry.is_sealed() && photo_entry.origin == FileOrigin::Health);
     assert_eq!(target.file_uses(photo).unwrap()[0].owner.kind, RefKind::Meal);
+    let checkins = every_checkin(&target);
+    assert_eq!(checkins.len(), 1);
+    let no_photos = |c: &BodyCheckin| BodyCheckin { photos: Vec::new(), ..c.clone() };
+    assert_eq!(no_photos(&checkins[0]), no_photos(&filled.checkin));
+    let kept_photos = &checkins[0].photos;
+    assert_eq!(kept_photos.len(), 1);
+    assert_eq!(target.health_file_bytes(kept_photos[0].file).unwrap(), BODY);
+    let body_entry = target.file(kept_photos[0].file).unwrap();
+    assert!(body_entry.is_sealed() && body_entry.origin == FileOrigin::Health);
+    assert_eq!(target.file_uses(kept_photos[0].file).unwrap()[0].owner.kind, RefKind::BodyCheckin);
     let entries = every_entry(&target);
     assert_eq!(entries, vec![filled.entry.clone()], "every field of the Mind entry");
 
@@ -538,7 +569,7 @@ fn a_second_import_changes_nothing_and_replace_keeps_a_key_the_vault_gave() {
     let target_dir = tempfile::tempdir().unwrap();
     let target = vault(target_dir.path());
     let first = jatayu_transfer::import(&target, &archive, &health_part(), Mode::Skip).unwrap();
-    assert_eq!(first[0].added, 12, "{first:?}");
+    assert_eq!(first[0].added, 13, "{first:?}");
 
     // Nothing is added, nothing changes, and nothing is written twice: the
     // blobs of a document are not piled up either.
@@ -546,7 +577,7 @@ fn a_second_import_changes_nothing_and_replace_keeps_a_key_the_vault_gave() {
     let blobs = with_store(&target, |s| s.list_blobs().unwrap());
     let again = jatayu_transfer::import(&target, &archive, &health_part(), Mode::Skip).unwrap();
     assert!(again[0].problems.is_empty(), "{again:?}");
-    assert_eq!((again[0].added, again[0].skipped, again[0].replaced), (0, 13, 0), "{again:?}");
+    assert_eq!((again[0].added, again[0].skipped, again[0].replaced), (0, 14, 0), "{again:?}");
     assert_eq!(by_id(every_dose(&target), |d| d.id), doses);
     let now = by_id(with_store(&target, |s| s.list_blobs().unwrap()), |b| *b);
     assert_eq!(now, by_id(blobs, |b| *b));
@@ -566,7 +597,7 @@ fn a_second_import_changes_nothing_and_replace_keeps_a_key_the_vault_gave() {
     assert!(replaced[0].problems.is_empty(), "{replaced:?}");
     // Every record but the doses is written over; the doses, the same as the
     // file's, are left as they are.
-    assert_eq!((replaced[0].added, replaced[0].replaced), (0, 10), "{replaced:?}");
+    assert_eq!((replaced[0].added, replaced[0].replaced), (0, 11), "{replaced:?}");
     let med = with(&target, |h| h.get_medication(filled.levothyroxine.id).unwrap());
     assert_eq!(med, filled.levothyroxine);
     let dose = with(&target, |h| h.dose_by_key("a-key-this-vault-gave").unwrap());
@@ -605,6 +636,7 @@ fn without_attachments_a_document_comes_back_without_its_files() {
     assert_eq!(documents[0].text, filled.document.text, "the words came back");
     assert!(every_meal(&target)[0].photo.is_none());
     assert_eq!(every_meal(&target)[0].items, filled.meal.items);
+    assert!(every_checkin(&target)[0].photos.is_empty());
 
     // Read back over the vault it came from, replacing: an archive with no
     // bytes for a page or a photograph does not take away the ones there.
@@ -614,7 +646,18 @@ fn without_attachments_a_document_comes_back_without_its_files() {
     let documents = with(&source, |h| h.list_documents().unwrap());
     assert_eq!(documents[0].files, filled.document.files, "the pages it had");
     assert_eq!(every_meal(&source)[0].photo, filled.meal.photo, "and the photograph");
-    for file in documents[0].files.iter().map(|f| f.file).chain(filled.meal.photo) {
+    assert_eq!(
+        every_checkin(&source)[0].photos,
+        filled.checkin.photos,
+        "and the check-in's photos"
+    );
+    for file in documents[0]
+        .files
+        .iter()
+        .map(|f| f.file)
+        .chain(filled.meal.photo)
+        .chain(filled.checkin.photos.iter().map(|p| p.file))
+    {
         assert!(!source.file(file).unwrap().status.is_trashed(), "nothing went to the trash");
         assert_eq!(source.file_uses(file).unwrap().len(), 1, "and each is still used");
     }

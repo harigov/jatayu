@@ -21,7 +21,7 @@ use crate::health::connectors;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::health::{DueDose, HealthSource};
-use jatayu_core::id::MedicationId;
+use jatayu_core::id::{BodyCheckinId, MedicationId};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use std::collections::{HashMap, HashSet};
@@ -89,7 +89,73 @@ fn look(vault: &Vault, memory: &Announced, now: Timestamp) -> Vec<Notification> 
             Err(e) => tracing::warn!(code = e.code(), "could not look for quiet health sources"),
         }
     }
+    if let Some(notice) =
+        body_checkin_notice(vault, settings.body_checkin_weeks, now, &zone, announced)
+    {
+        notices.push(notice);
+    }
     notices
+}
+
+/// The newest check-in's reminder, when one is due this minute and has not
+/// been announced yet.
+fn body_checkin_notice(
+    vault: &Vault,
+    every_weeks: u8,
+    now: Timestamp,
+    zone: &TimeZone,
+    announced: &mut HashMap<String, Timestamp>,
+) -> Option<Notification> {
+    if every_weeks == 0 {
+        return None;
+    }
+    let newest = match vault.list_body_checkins(None, None) {
+        Ok(checkins) => checkins.into_iter().max_by_key(|c| c.at)?,
+        Err(e) => {
+            tracing::warn!(code = e.code(), "could not look for body check-ins to remind about");
+            return None;
+        }
+    };
+    let (weeks, key) = body_checkin_due(newest.id, newest.at, every_weeks, now, zone)?;
+    if announced.insert(key.clone(), now).is_some() {
+        return None;
+    }
+    Some(
+        Notification::new(Level::Info, "Time for a body check-in")
+            .body(format!("It has been {weeks} weeks. A few photos keep your progress going."))
+            .domain(Scope::Health)
+            .for_user()
+            .key(key),
+    )
+}
+
+/// Whether a check-in is due a reminder: at least `every_weeks` weeks have
+/// passed since `newest`, today falls on the check-in's weekday, and it is
+/// daytime. Answers the whole weeks since the check-in and the key.
+///
+/// Only that one day of each week is due, so the reminder comes once a week
+/// until the person checks in again: what was announced is remembered for a
+/// day (`REMEMBER`), longer than the daytime window but not a week.
+fn body_checkin_due(
+    id: BodyCheckinId,
+    newest: Timestamp,
+    every_weeks: u8,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> Option<(u32, String)> {
+    if every_weeks == 0 {
+        return None;
+    }
+    let local = now.to_zoned(zone.clone());
+    let days = local.date().since(newest.to_zoned(zone.clone()).date()).ok()?.get_days();
+    if days < 0 || days % 7 != 0 {
+        return None;
+    }
+    let weeks = u32::try_from(days / 7).ok()?;
+    if weeks < u32::from(every_weeks) || !(9..20).contains(&local.hour()) {
+        return None;
+    }
+    Some((weeks, format!("body-checkin:{id}:{weeks}")))
 }
 
 /// Every due time that could be announced now, with the medications that
@@ -495,6 +561,52 @@ mod tests {
         android.status.last_received_at = Some(at("2026-11-21T06:00:00Z"));
         assert_eq!(on("2026-11-21T12:00:00Z", &[android.clone()], &mut announced), 0);
         assert_eq!(on("2026-11-23T12:00:00Z", &[android], &mut announced), 1, "a new spell");
+    }
+
+    #[test]
+    fn a_body_checkin_reminder_is_due_after_weeks_in_daytime_and_once_a_week() {
+        let id = BodyCheckinId::new();
+        let newest = at("2026-10-01T08:00:00Z");
+        let zone = TimeZone::UTC;
+        // Four weeks default: 27 days is not yet due, 28 days is.
+        assert_eq!(body_checkin_due(id, newest, 4, at("2026-10-28T10:00:00Z"), &zone), None);
+        assert_eq!(
+            body_checkin_due(id, newest, 4, at("2026-10-29T08:00:00Z"), &zone),
+            None,
+            "before 9:00"
+        );
+        let (weeks, key) =
+            body_checkin_due(id, newest, 4, at("2026-10-29T09:00:00Z"), &zone).unwrap();
+        assert_eq!(weeks, 4);
+        assert_eq!(key, format!("body-checkin:{id}:4"));
+        assert_eq!(
+            body_checkin_due(id, newest, 4, at("2026-10-29T20:00:00Z"), &zone),
+            None,
+            "20:00 is no longer daytime"
+        );
+        // The days between are not due, so a day's memory of the key is
+        // enough to say it once a week.
+        for day in ["2026-10-30", "2026-11-01", "2026-11-04"] {
+            assert_eq!(
+                body_checkin_due(id, newest, 4, at(&format!("{day}T10:00:00Z")), &zone),
+                None,
+                "{day} is not the check-in's weekday"
+            );
+        }
+        // The key moves on with the week, so the next week is announced once more.
+        let (weeks5, key5) =
+            body_checkin_due(id, newest, 4, at("2026-11-05T10:00:00Z"), &zone).unwrap();
+        assert_eq!(weeks5, 5);
+        assert_ne!(key5, key);
+        // The weekday is the person's own: 23:30 in New York is already the
+        // next day in UTC.
+        let late = at("2026-10-02T03:30:00Z");
+        let new_york = TimeZone::get("America/New_York").unwrap();
+        assert!(body_checkin_due(id, late, 4, at("2026-10-29T14:00:00Z"), &new_york).is_some());
+        assert_eq!(body_checkin_due(id, late, 4, at("2026-10-30T14:00:00Z"), &new_york), None);
+        // Off is off, and a check-in in the future is not due.
+        assert_eq!(body_checkin_due(id, newest, 0, at("2026-11-05T10:00:00Z"), &zone), None);
+        assert_eq!(body_checkin_due(id, newest, 4, at("2026-09-01T10:00:00Z"), &zone), None);
     }
 
     #[test]

@@ -191,6 +191,8 @@ pub enum Shown {
     Workout(crate::id::WorkoutId),
     /// A meal in Health.
     Meal(crate::id::MealId),
+    /// A body check-in in Health.
+    BodyCheckin(crate::id::BodyCheckinId),
     /// A mind entry in Health.
     HealthEntry(crate::id::HealthEntryId),
 }
@@ -228,6 +230,7 @@ impl Shown {
             Shown::LabResult(_) => RecordKind::LabResult,
             Shown::Workout(_) => RecordKind::Workout,
             Shown::Meal(_) => RecordKind::Meal,
+            Shown::BodyCheckin(_) => RecordKind::BodyCheckin,
             Shown::HealthEntry(_) => RecordKind::HealthEntry,
         }
     }
@@ -1124,6 +1127,12 @@ fn line(ctx: &ToolContext<'_>, tz: &TimeZone, shown: Shown) -> Option<Said> {
                 .find(|m| m.id == id)?;
             let when = meal.at.to_zoned(tz.clone()).strftime("%A %-d %B %Y at %H:%M");
             Said::with_id(format!("the meal {id}, {} on {when}.", wire_words(&meal.slot)))
+        }
+        Shown::BodyCheckin(id) => {
+            let checkin =
+                vault.list_body_checkins(None, None).ok()?.into_iter().find(|c| c.id == id)?;
+            let when = checkin.at.to_zoned(tz.clone()).strftime("%A %-d %B %Y at %H:%M");
+            Said::with_id(format!("the body check-in {id} on {when}."))
         }
         Shown::HealthEntry(id) => {
             let entry = vault

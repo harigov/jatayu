@@ -66,16 +66,16 @@
 
 use jatayu_core::error::{Error, Result};
 use jatayu_core::health::{
-    Allergy, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings, HealthSource,
-    LabResult, Meal, Medication, SeriesDay, SeriesSummary, Workout,
+    Allergy, BodyCheckin, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings,
+    HealthSource, LabResult, Meal, Medication, SeriesDay, SeriesSummary, Workout,
 };
 use jatayu_core::id::{
-    AllergyId, BlobId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
+    AllergyId, BlobId, BodyCheckinId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId,
     HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jatayu_core::store::health::{
-    HealthStore, SeriesExtent, SeriesRow, allergy_aad, condition_aad, dose_aad, food_aad,
-    health_document_aad, health_entry_aad, health_series_aad, health_settings_aad,
+    HealthStore, SeriesExtent, SeriesRow, allergy_aad, body_checkin_aad, condition_aad, dose_aad,
+    food_aad, health_document_aad, health_entry_aad, health_series_aad, health_settings_aad,
     health_source_aad, health_summary_aad, lab_result_aad, meal_aad, medication_aad, workout_aad,
 };
 use jiff::Timestamp;
@@ -226,6 +226,19 @@ impl Record for Meal {
 
     fn columns(&self) -> Vec<(&'static str, Value)> {
         // When it was eaten. Not what, how much, the slot, or the photograph.
+        vec![
+            ("at_us", to_us(self.at).to_value()),
+            ("created_us", to_us(self.created_at).to_value()),
+            ("updated_us", to_us(self.updated_at).to_value()),
+        ]
+    }
+}
+
+impl Record for BodyCheckin {
+    const TABLE: &'static str = "body_checkins";
+
+    fn columns(&self) -> Vec<(&'static str, Value)> {
+        // When it was taken. Not a size, a body fat, a summary or a photo.
         vec![
             ("at_us", to_us(self.at).to_value()),
             ("created_us", to_us(self.created_at).to_value()),
@@ -808,6 +821,41 @@ impl HealthStore for SqlStore {
         Ok(())
     }
 
+    // ---- body check-ins -------------------------------------------------
+
+    fn body_checkins(
+        &self,
+        from: Option<Timestamp>,
+        to: Option<Timestamp>,
+    ) -> Result<Vec<BodyCheckin>> {
+        let mut w = Where::new();
+        if let Some(from) = from {
+            w = w.gte("at_us", to_us(from));
+        }
+        if let Some(to) = to {
+            w = w.lt("at_us", to_us(to));
+        }
+        let (where_sql, args) = w.finish();
+        let rows = self.read().records(
+            &format!("SELECT id, data FROM body_checkins WHERE {where_sql} ORDER BY at_us, id"),
+            &args,
+        )?;
+        self.collect(rows, body_checkin_aad)
+    }
+
+    fn get_body_checkin(&self, id: BodyCheckinId) -> Result<BodyCheckin> {
+        self.get(id)
+    }
+
+    fn put_body_checkin(&self, checkin: &BodyCheckin) -> Result<()> {
+        self.upsert(checkin)
+    }
+
+    fn delete_body_checkin(&self, id: BodyCheckinId) -> Result<()> {
+        self.delete_by_id::<BodyCheckin>(id)?;
+        Ok(())
+    }
+
     // ---- mind entries ---------------------------------------------------
 
     fn health_entries(&self, from: Timestamp, to: Timestamp) -> Result<Vec<HealthEntry>> {
@@ -857,6 +905,7 @@ mod tests {
     use super::*;
     use crate::dialect::Dialect;
     use crate::schema::baseline;
+    use jatayu_core::id::FileId;
     use serde_json::json;
 
     /// The columns `v30` declares for `table`, in order, `id` and `data` left
@@ -970,6 +1019,15 @@ mod tests {
         }))
     }
 
+    fn body_checkin() -> BodyCheckin {
+        from(json!({
+            "id": BodyCheckinId::new(), "at": T, "offsetMin": 0, "source": "photos",
+            "summary": WORD, "note": WORD, "bodyFatPct": 18.0, "sizes": { "arms": 0.2 },
+            "photos": [{ "file": FileId::new(), "view": "front" }],
+            "createdAt": T, "updatedAt": T,
+        }))
+    }
+
     fn health_entry() -> HealthEntry {
         from(json!({
             "id": HealthEntryId::new(), "at": T, "note": WORD,
@@ -994,6 +1052,7 @@ mod tests {
         assert_eq!(names(&allergy()), declared(Allergy::TABLE));
         assert_eq!(names(&food()), declared(Food::TABLE));
         assert_eq!(names(&meal()), declared(Meal::TABLE));
+        assert_eq!(names(&body_checkin()), declared(BodyCheckin::TABLE));
         assert_eq!(names(&health_entry()), declared(HealthEntry::TABLE));
     }
 
@@ -1028,6 +1087,7 @@ mod tests {
             ("allergy", allergy().columns()),
             ("food", food().columns()),
             ("meal", meal().columns()),
+            ("body checkin", body_checkin().columns()),
             ("health entry", health_entry().columns()),
         ];
         for (record, columns) in all {

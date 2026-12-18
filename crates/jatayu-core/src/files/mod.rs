@@ -1013,6 +1013,8 @@ pub enum RefKind {
     HealthDocument,
     /// A meal in Health: its photograph.
     Meal,
+    /// A body check-in in Health: its progress photographs.
+    BodyCheckin,
     /// A library item: the book's or the article's own files
     /// ([`crate::library::Item::files`]).
     Item,
@@ -1030,6 +1032,7 @@ impl RefKind {
             RefKind::Message => "message",
             RefKind::HealthDocument => "health_document",
             RefKind::Meal => "meal",
+            RefKind::BodyCheckin => "body_checkin",
             RefKind::Item => "item",
             RefKind::Story => "story",
         }
@@ -1042,6 +1045,7 @@ impl RefKind {
             RefKind::Message,
             RefKind::HealthDocument,
             RefKind::Meal,
+            RefKind::BodyCheckin,
             RefKind::Item,
             RefKind::Story,
         ]

@@ -411,6 +411,8 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     // in the adherence count as taken, and a meal as eaten. None is one of
     // the kinds a dream may propose.
     "log_meal",
+    // A dream may not check in.
+    "check_in_body",
     "log_dose",
     "log_health_reading",
     "add_lab_result",

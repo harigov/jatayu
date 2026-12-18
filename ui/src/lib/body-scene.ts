@@ -10,6 +10,7 @@
 
 import {
   BufferAttribute,
+  BufferGeometry,
   Color,
   DataTexture,
   DirectionalLight,
@@ -51,6 +52,8 @@ import type { BodyRegion, Side } from './types'
 
 export interface BodyScene {
   setShape(shape: BodyShape): void
+  /** A second, faint outline baked at another shape; null removes it. */
+  setGhost(shape: BodyShape | null): void
   setRegionTints(tints: Partial<Record<BodyRegion, RegionTint>>): void
   setMarkers(markers: { region: BodyRegion; side: Side; size: number; label: string }[]): void
   anchors(): Record<string, { x: number; y: number; visible: boolean }>
@@ -431,6 +434,20 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
     contourLines.material = contourMaterial
     contourLines.renderOrder = 2
   }
+  // A faint outline at an earlier shape (the Growth lens's ghost). It is
+  // depth-tested against the glass like the main outline, so the far side
+  // never shows through: what shows is where the earlier body stood outside
+  // today's -- a waist that has since come in -- and where they agree it
+  // sits under the main outline.
+  const ghostMaterial = new LineBasicMaterial({
+    color: 0xdcebff,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  })
+  let ghostLines: LineSegments | null = null
+  let ghostGeometry: BufferGeometry | null = null
+  let ghostShape: BodyShape | null = null
 
   bodyMesh.material = material
   writeTints()
@@ -560,6 +577,20 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
     layoutMarkers()
     updateCamera()
     render()
+  }
+
+  function bakeGhost() {
+    if (!ghostLines || !ghostGeometry || !ghostShape) return
+    const { influences, scale } = morphInfluences(ghostShape, meta.heights)
+    const baked = new Float32Array(contourBaseQ)
+    for (const [name, delta] of contourDeltas) {
+      const weight = influences[name] ?? 0
+      if (weight === 0) continue
+      for (let i = 0; i < baked.length; i++) baked[i]! += weight * delta[i]!
+    }
+    ghostGeometry.setAttribute('position', new Float32BufferAttribute(baked, 3))
+    ghostGeometry.computeBoundingSphere()
+    ghostLines.scale.setScalar(nodeScale * scale)
   }
 
   // ── Camera ─────────────────────────────────────────────────────────────
@@ -791,6 +822,30 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
     setShape(shape) {
       applyShape(shape)
     },
+    setGhost(shape) {
+      if (!contourLines) return
+      if (!shape) {
+        if (ghostLines?.parent) ghostLines.parent.remove(ghostLines)
+        ghostShape = null
+        render()
+        return
+      }
+      if (!ghostLines) {
+        ghostGeometry = contourLines.geometry.clone()
+        ghostGeometry.setAttribute(
+          'position',
+          new Float32BufferAttribute(new Float32Array(contourBaseQ), 3),
+        )
+        ghostLines = new LineSegments(ghostGeometry, ghostMaterial)
+        ghostLines.position.copy(contourLines.position)
+        // After the glass (1) and before the main outline (2).
+        ghostLines.renderOrder = 1.5
+      }
+      if (!ghostLines.parent) root.add(ghostLines)
+      ghostShape = shape
+      bakeGhost()
+      render()
+    },
     setRegionTints(tints) {
       rawTints = { ...tints }
       writeTints()
@@ -870,6 +925,8 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
       depthMaterial.dispose()
       contourLines?.geometry.dispose()
       contourMaterial.dispose()
+      ghostGeometry?.dispose()
+      ghostMaterial.dispose()
       studio.dispose()
       pmrem.dispose()
       renderer.dispose()

@@ -199,6 +199,20 @@
       "title": "Archive thread"
     },
     {
+      "domain": "health",
+      "effect": "read",
+      "name": "body_checkins",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Body checkins"
+    },
+    {
       "domain": "jobs",
       "effect": "write",
       "name": "cancel_job",
@@ -251,6 +265,102 @@
       "scope": "money",
       "sensitivity": "ordinary",
       "title": "Categorize transactions"
+    },
+    {
+      "domain": "health",
+      "effect": "write",
+      "name": "check_in_body",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "body_fat_pct": {
+            "description": "Estimated body fat percentage, 2 to 70.",
+            "type": "number"
+          },
+          "note": {
+            "description": "Anything worth noting alongside it.",
+            "type": "string"
+          },
+          "pictures": {
+            "description": "true to keep the photos they just sent with this check-in",
+            "type": "boolean"
+          },
+          "sizes": {
+            "additionalProperties": false,
+            "description": "The nine size groups, each from -1 to 1; leave out what you cannot see.",
+            "properties": {
+              "arms": {
+                "description": "Arms size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "back": {
+                "description": "Back size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "calves": {
+                "description": "Calves size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "chest": {
+                "description": "Chest size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "forearms": {
+                "description": "Forearms size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "glutes": {
+                "description": "Glutes size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "shoulders": {
+                "description": "Shoulders size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "thighs": {
+                "description": "Thighs size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              },
+              "waist": {
+                "description": "Waist size from -1 to 1; leave out if unknown.",
+                "maximum": 1,
+                "minimum": -1,
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "summary": {
+            "description": "One or two sentences to the person about what changed since the last check-in (or what this check-in sets as their starting point).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sizes",
+          "summary",
+          "pictures"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Check in body"
     },
     {
       "domain": "health",
@@ -2250,6 +2360,13 @@
               "bmi",
               "height",
               "waist_circumference",
+              "neck_circumference",
+              "chest_circumference",
+              "hip_circumference",
+              "upper_arm_circumference",
+              "forearm_circumference",
+              "thigh_circumference",
+              "calf_circumference",
               "body_temperature",
               "wrist_temperature",
               "blood_pressure_systolic",
@@ -2341,6 +2458,13 @@
               "bmi",
               "height",
               "waist_circumference",
+              "neck_circumference",
+              "chest_circumference",
+              "hip_circumference",
+              "upper_arm_circumference",
+              "forearm_circumference",
+              "thigh_circumference",
+              "calf_circumference",
               "body_temperature",
               "wrist_temperature",
               "blood_pressure_systolic",
@@ -3561,6 +3685,13 @@
               "bmi",
               "height",
               "waist_circumference",
+              "neck_circumference",
+              "chest_circumference",
+              "hip_circumference",
+              "upper_arm_circumference",
+              "forearm_circumference",
+              "thigh_circumference",
+              "calf_circumference",
               "body_temperature",
               "wrist_temperature",
               "blood_pressure_systolic",

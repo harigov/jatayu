@@ -1,24 +1,32 @@
 <script lang="ts">
   // The 3D body: a MakeHuman mesh whose shape follows the profile, tinted by
   // the lens selected -- muscles by freshness or weekly sets, recovery by
-  // readiness, pain by active injuries and markers. The canvas is lazily
-  // loaded with three.js; the collapsible list of every region is always
-  // present and is the accessible and no-WebGL way to use the body.
+  // readiness, pain by active injuries and markers, growth by what changed
+  // between check-ins. The canvas is lazily loaded with three.js; the
+  // collapsible list of every region is always present and is the accessible
+  // and no-WebGL way to use the body.
 
   import { onDestroy, onMount, untrack } from 'svelte'
-  import { api } from '../lib/api'
+  import { api, fileUrl } from '../lib/api'
   import {
+    GROWTH_PERIODS,
     MUSCLE_TINT_TABLE,
+    checkinOn,
+    groupChange,
+    growthSpan,
     readingsFromLatest,
     regionForMuscle,
     shapeFromProfile,
     type BodyReadings,
+    type GrowthPeriod,
     type RegionTint,
   } from '../lib/body'
   import type { BodyScene } from '../lib/body-scene'
   import {
     BODY_REGIONS,
     MUSCLES,
+    SIZE_GROUP_REGIONS,
+    SIZE_GROUPS,
     bodyRegionName,
     formatNumber,
     muscleName,
@@ -26,21 +34,26 @@
     sideName,
   } from '../lib/health'
   import { health } from '../lib/health.svelte'
-  import { plural, relativeTime } from '../lib/format'
+  import { dateFormat, plural, relativeTime } from '../lib/format'
   import { addDays, todayIso } from '../lib/time'
   import Figure from './Figure.svelte'
+  import HealthCompareDialog from './HealthCompareDialog.svelte'
+  import Icon from './Icon.svelte'
   import type {
+    BodyCheckin,
     BodyRegion,
     Freshness,
     HealthEntry,
     Latest,
+    Metric,
     Muscle,
     Readiness,
     Side,
+    SizeGroup,
     TrainingSummary,
   } from '../lib/types'
 
-  type Lens = 'muscles' | 'recovery' | 'pain'
+  type Lens = 'muscles' | 'recovery' | 'pain' | 'growth'
   type View = 'front' | 'back' | 'left' | 'right'
   type TintState = Freshness | 'untrained'
 
@@ -54,6 +67,17 @@
     { value: 'muscles', label: 'Muscles' },
     { value: 'recovery', label: 'Recovery' },
     { value: 'pain', label: 'Pain' },
+    { value: 'growth', label: 'Growth' },
+  ]
+  const GROWTH_GIRTHS: { metric: Metric; label: string }[] = [
+    { metric: 'upper_arm_circumference', label: 'Arm' },
+    { metric: 'waist_circumference', label: 'Waist' },
+    { metric: 'thigh_circumference', label: 'Thigh' },
+    { metric: 'forearm_circumference', label: 'Forearm' },
+    { metric: 'calf_circumference', label: 'Calf' },
+    { metric: 'chest_circumference', label: 'Chest' },
+    { metric: 'neck_circumference', label: 'Neck' },
+    { metric: 'hip_circumference', label: 'Hips' },
   ]
   const VIEWS: { value: View; label: string }[] = [
     { value: 'front', label: 'Front' },
@@ -68,10 +92,23 @@
     untrained: 'Untrained in 14 days',
   }
 
-  let lens = $state<Lens>(untrack(() => initialLens))
+  const startLens = untrack(() => initialLens)
+  let lens = $state<Lens>(startLens)
+  let lastInitial: Lens = startLens
   let bySets = $state(false)
   let picked = $state<{ region: BodyRegion; side: Side } | null>(null)
   let listOpen = $state(false)
+
+  $effect(() => {
+    // The dashboard opens on Growth once a fresh check-in lands, such as one
+    // just saved from the dialog over the same card.
+    if (initialLens === lastInitial) return
+    lastInitial = initialLens
+    if (initialLens === 'growth') {
+      lens = 'growth'
+      picked = null
+    }
+  })
 
   // ── data ───────────────────────────────────────────────────────────────
 
@@ -87,10 +124,133 @@
   let readiness = $state<Readiness | null>(null)
   let recoveryLatest = $state<Record<string, Latest>>({})
   let entries = $state<HealthEntry[]>([])
+  let growthPeriod = $state<GrowthPeriod>('3m')
+  let growthNowId = $state<string | null>(null)
+  let compareOpen = $state(false)
+  let growthAtThen = $state<Record<string, Latest>>({})
+  let growthAtNow = $state<Record<string, Latest>>({})
 
-  const shape = $derived(shapeFromProfile(profile, readings, today))
+  const growth = $derived(growthSpan(health.bodyCheckins, growthPeriod, growthNowId))
+  const checkin = $derived(lens === 'growth' ? growth.now : checkinOn(health.bodyCheckins, today))
+  const shape = $derived(
+    lens === 'growth' && growth.now
+      ? shapeFromProfile(profile, null, today, growth.now)
+      : shapeFromProfile(profile, readings, today, checkin),
+  )
+  const ghostShape = $derived(
+    lens === 'growth' && growth.then ? shapeFromProfile(profile, null, today, growth.then) : null,
+  )
 
   let topExercises = $state<Record<string, { name: string; sets: number }[]>>({})
+
+  function checkinDay(checkin: BodyCheckin): string {
+    const ms = Date.parse(checkin.at)
+    if (!Number.isFinite(ms)) return today
+    const offset = Number.isFinite(checkin.offsetMin) ? checkin.offsetMin : 0
+    return new Date(ms + offset * 60_000).toISOString().slice(0, 10)
+  }
+
+  function checkinDateLabel(checkin: BodyCheckin): string {
+    const day = checkinDay(checkin)
+    return dateFormat({
+      day: 'numeric',
+      month: 'short',
+      year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    }).format(new Date(`${day}T12:00:00`))
+  }
+
+  /** A change in points: "+1.4 points", "-1.5 points", "±0 points". */
+  function signedPoints(delta: number): string {
+    if (!Number.isFinite(delta)) return ''
+    const rounded = Math.round(delta * 10) / 10
+    if (rounded === 0) return '±0 points'
+    const word = Math.abs(rounded) === 1 ? 'point' : 'points'
+    return `${rounded > 0 ? '+' : '-'}${formatNumber(Math.abs(rounded), 1)} ${word}`
+  }
+
+  /** A change in a metric's shown unit: "+1.2 cm", "-0.8 kg". */
+  function metricDelta(metric: Metric, delta: number): string {
+    if (!Number.isFinite(delta)) return ''
+    const magnitude = health.display(metric, Math.abs(delta))
+    if (!magnitude) return ''
+    if (magnitude === health.display(metric, 0)) return `±${magnitude}`
+    return `${delta > 0 ? '+' : '-'}${magnitude}`
+  }
+
+  function frontPhoto(checkin: BodyCheckin | null | undefined) {
+    return checkin?.photos?.find((photo) => photo.view === 'front') ?? null
+  }
+
+  function thumbPhoto(checkin: BodyCheckin) {
+    return frontPhoto(checkin) ?? checkin.photos?.[0] ?? null
+  }
+
+  function growthGroupForRegion(region: BodyRegion): SizeGroup | null {
+    return (
+      SIZE_GROUPS.find((group) => SIZE_GROUP_REGIONS[group.value].includes(region))?.value ?? null
+    )
+  }
+
+  const growthGroups = $derived(
+    SIZE_GROUPS.map((group) => ({
+      ...group,
+      change: groupChange(group.value, growth.then?.sizes, growth.now?.sizes),
+    })),
+  )
+
+  const growthFacts = $derived.by(() => {
+    const then = growth.then
+    const now = growth.now
+    const fatThen =
+      then?.bodyFatPct != null && Number.isFinite(then.bodyFatPct) ? then.bodyFatPct : null
+    const fatNow =
+      now?.bodyFatPct != null && Number.isFinite(now.bodyFatPct) ? now.bodyFatPct : null
+    const fatDelta = fatThen !== null && fatNow !== null ? fatNow - fatThen : null
+    // The same reading at both ends (none taken between) is no change.
+    const weightPair =
+      growthAtThen.weight && growthAtNow.weight && growthAtThen.weight.at !== growthAtNow.weight.at
+    const weightThen = weightPair ? growthAtThen.weight!.value : null
+    const weightNow = weightPair ? growthAtNow.weight!.value : null
+    const weightDelta = weightThen !== null && weightNow !== null ? weightNow - weightThen : null
+    return {
+      fatDelta,
+      fatText: fatDelta !== null ? signedPoints(fatDelta) : '—',
+      fatFrom:
+        fatThen !== null && fatNow !== null
+          ? `${formatNumber(fatThen, 1)} → ${formatNumber(fatNow, 1)} %`
+          : '',
+      weightDelta,
+      weightText: weightDelta !== null ? metricDelta('weight', weightDelta) : '—',
+      weightFrom:
+        weightThen !== null && weightNow !== null
+          ? `${health.display('weight', weightThen)} → ${health.display('weight', weightNow)}`
+          : '',
+    }
+  })
+
+  const girthChanges = $derived.by(() => {
+    if (!growth.then || !growth.now) return []
+    const rows: { metric: Metric; label: string; delta: number; text: string }[] = []
+    for (const item of GROWTH_GIRTHS) {
+      const before = growthAtThen[item.metric]
+      const after = growthAtNow[item.metric]
+      if (!before || !after || before.at === after.at) continue
+      const delta = after.value - before.value
+      if (!Number.isFinite(delta)) continue
+      rows.push({ ...item, delta, text: metricDelta(item.metric, delta) })
+    }
+    return rows
+  })
+
+  const historyRows = $derived(
+    [...health.bodyCheckins].sort((a, b) => {
+      const at = Date.parse(a.at)
+      const bt = Date.parse(b.at)
+      return (Number.isFinite(bt) ? bt : 0) - (Number.isFinite(at) ? at : 0)
+    }),
+  )
+
+  const anyPhotos = $derived(health.bodyCheckins.some((checkin) => thumbPhoto(checkin) !== null))
 
   $effect(() => {
     if (!health.loaded) return
@@ -122,7 +282,7 @@
     }
     let gone = false
     void api
-      .healthLatest(['weight', 'height', 'lean_body_mass', 'bmi'], today)
+      .healthLatest(['weight', 'height', 'lean_body_mass', 'bmi', 'body_fat'], today)
       .then((rows) => {
         if (!gone) readings = readingsFromLatest(rows)
       })
@@ -150,6 +310,44 @@
       gone = true
     }
   })
+
+  $effect(() => {
+    if (!health.loaded || lens !== 'growth' || !growth.then || !growth.now) {
+      growthAtThen = {}
+      growthAtNow = {}
+      return
+    }
+    const metrics: Metric[] = ['weight', ...GROWTH_GIRTHS.map((item) => item.metric)]
+    const thenDay = checkinDay(growth.then)
+    const nowDay = checkinDay(growth.now)
+    let gone = false
+    void Promise.all([api.healthLatest(metrics, thenDay), api.healthLatest(metrics, nowDay)])
+      .then(([thenRows, nowRows]) => {
+        if (gone || !growth.then || !growth.now) return
+        growthAtThen = nearCheckin(thenRows, growth.then)
+        growthAtNow = nearCheckin(nowRows, growth.now)
+      })
+      .catch(() => {
+        if (gone) return
+        growthAtThen = {}
+        growthAtNow = {}
+      })
+    return () => {
+      gone = true
+    }
+  })
+
+  /** How long before a check-in a reading still describes that body. */
+  const READING_NEAR_MS = 14 * 86_400_000
+
+  /** The readings taken in the fortnight up to a check-in's day, by metric:
+   *  an older one says nothing about the body at that check-in. */
+  function nearCheckin(rows: Latest[], checkin: BodyCheckin): Record<string, Latest> {
+    const from = Date.parse(checkin.at) - READING_NEAR_MS
+    return Object.fromEntries(
+      rows.filter((row) => Date.parse(row.at) >= from).map((row) => [row.metric, row] as const),
+    )
+  }
 
   async function loadPain() {
     try {
@@ -270,6 +468,16 @@
       for (const region of BODY_REGIONS) out[region] = { ...tint }
       return out
     }
+    if (lens === 'growth') {
+      if (!growth.then || !growth.now) return out
+      for (const group of growthGroups) {
+        if (!group.change.tint) continue
+        for (const region of SIZE_GROUP_REGIONS[group.value]) {
+          out[region] = { ...group.change.tint }
+        }
+      }
+      return out
+    }
     for (const entry of entries) {
       if (entry.kind.type !== 'injury' || entry.kind.healed) continue
       const prev = out[entry.kind.region]
@@ -307,6 +515,15 @@
     if (lens === 'recovery') {
       return readiness?.score != null ? `Readiness ${readiness.score}` : 'No readiness score yet'
     }
+    if (lens === 'growth') {
+      const group = growthGroupForRegion(region)
+      if (!group) return '—'
+      if (!growth.then || !growth.now) return 'No comparison yet'
+      const change = groupChange(group, growth.then.sizes, growth.now.sizes)
+      if (change.delta === null) return 'Not set'
+      if (change.word === 'same') return 'Same'
+      return `${change.delta > 0 ? '+' : '-'}${formatNumber(Math.abs(change.delta), 2)} · ${change.word}`
+    }
     const pain = recentPain.filter(
       (entry) => entry.kind.type === 'pain' && entry.kind.region === region,
     ).length
@@ -326,6 +543,7 @@
       return muscle ? STATE_WORDS[stateForMuscle(muscle)] : ''
     }
     if (lens === 'recovery') return readinessWord
+    if (lens === 'growth') return growthGroupForRegion(region) ? 'Growth' : ''
     const injured = entries.some(
       (entry) => entry.kind.type === 'injury' && !entry.kind.healed && entry.kind.region === region,
     )
@@ -556,6 +774,7 @@
       })
       made.resize()
       made.setShape(shape)
+      made.setGhost(ghostShape)
       made.setRegionTints(tints)
       made.setMarkers(markers)
       refreshAnchors()
@@ -590,6 +809,11 @@
       scene.setShape(next)
       scheduleAnchors()
     }
+  })
+
+  $effect(() => {
+    const next = ghostShape
+    if (scene) scene.setGhost(next)
   })
 
   $effect(() => {
@@ -754,21 +978,30 @@
 <section class="card page-card body-card" aria-labelledby="body-title">
   <div class="card-head">
     <h2 class="eyebrow" id="body-title">Body</h2>
-    <div class="lenses" role="group" aria-label="Body lens">
-      {#each LENSES as item (item.value)}
-        <button
-          type="button"
-          class="lens"
-          class:on={lens === item.value}
-          aria-pressed={lens === item.value}
-          onclick={() => {
-            lens = item.value
-            picked = null
-          }}
-        >
-          {item.label}
-        </button>
-      {/each}
+    <div class="head-actions">
+      <div class="lenses" role="group" aria-label="Body lens">
+        {#each LENSES as item (item.value)}
+          <button
+            type="button"
+            class="lens"
+            class:on={lens === item.value}
+            aria-pressed={lens === item.value}
+            onclick={() => {
+              lens = item.value
+              picked = null
+            }}
+          >
+            {item.label}
+          </button>
+        {/each}
+      </div>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm checkin-btn"
+        onclick={() => (health.checkinOpen = true)}
+      >
+        Check in
+      </button>
     </div>
   </div>
 
@@ -831,7 +1064,133 @@
 
     <div class="hud">
       <div class="column" onscroll={scheduleAnchors}>
-        {#if lens === 'muscles'}
+        {#if lens === 'growth'}
+          {#if health.bodyCheckins.length === 0}
+            <section class="panel growth-empty" aria-labelledby="body-growth-empty">
+              <h3 class="panel-title" id="body-growth-empty">Growth</h3>
+              <p class="growth-empty-text">
+                See your progress. Take a front photo now and every few weeks; the body here will
+                grow with you.
+              </p>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm growth-action"
+                onclick={() => (health.checkinOpen = true)}
+              >
+                Check in
+              </button>
+            </section>
+          {:else}
+            <section class="panel" aria-labelledby="body-since">
+              <h3 class="panel-title" id="body-since">
+                {growth.then ? `Since ${checkinDateLabel(growth.then)}` : 'Growth'}
+              </h3>
+              {#if health.bodyCheckins.length > 1}
+                <div class="switch growth-switch" role="group" aria-label="Growth period">
+                  {#each GROWTH_PERIODS as item (item.value)}
+                    <button
+                      type="button"
+                      class:on={growthPeriod === item.value}
+                      aria-pressed={growthPeriod === item.value}
+                      onclick={() => (growthPeriod = item.value)}
+                    >
+                      {item.label}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+              {#if health.bodyCheckins.length === 1}
+                <p class="panel-note">Check in again in a few weeks to see what changed.</p>
+              {:else if !growth.then}
+                <p class="panel-note">
+                  No earlier check-in to compare with this one. Pick a later check-in.
+                </p>
+              {:else}
+                <div class="vital-rows">
+                  {#if growthFacts.fatDelta !== null}
+                    <div class="vital-row">
+                      <span class="vital-label">
+                        Body fat
+                        <small>{growthFacts.fatFrom}</small>
+                      </span>
+                      <span class="vital-value">{growthFacts.fatText}</span>
+                    </div>
+                  {/if}
+                  {#if growthFacts.weightDelta !== null}
+                    <div class="vital-row">
+                      <span class="vital-label">
+                        Weight
+                        <small>{growthFacts.weightFrom}</small>
+                      </span>
+                      <span class="vital-value">{growthFacts.weightText}</span>
+                    </div>
+                  {/if}
+                  <div class="vital-row">
+                    <span class="vital-label">Check-ins</span>
+                    <span class="vital-value">{growth.count}</span>
+                  </div>
+                </div>
+              {/if}
+              {#if growth.now?.summary}
+                <blockquote class="growth-quote">“{growth.now.summary}”</blockquote>
+              {/if}
+              {#if anyPhotos}
+                <div class="growth-actions">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline"
+                    onclick={() => (compareOpen = true)}
+                  >
+                    Compare photos
+                  </button>
+                </div>
+              {/if}
+            </section>
+
+            <section class="panel" aria-labelledby="body-history">
+              <h3 class="panel-title" id="body-history">History</h3>
+              <ul class="growth-history">
+                {#each historyRows as item (item.id)}
+                  {@const thumb = thumbPhoto(item)}
+                  <li class:on={growth.now?.id === item.id}>
+                    <button
+                      type="button"
+                      class="history-pick"
+                      aria-pressed={growth.now?.id === item.id}
+                      onclick={() => (growthNowId = item.id)}
+                    >
+                      {#if thumb}
+                        <img
+                          class="history-thumb"
+                          src={fileUrl(thumb.file)}
+                          alt=""
+                          loading="lazy"
+                        />
+                      {:else}
+                        <span class="history-thumb placeholder" aria-hidden="true">
+                          <Icon name="image" size={12} />
+                        </span>
+                      {/if}
+                      <span class="history-words">
+                        <span class="history-date">{checkinDateLabel(item)}</span>
+                        <small>{item.source === 'photos' ? 'Photos' : 'By hand'}</small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="history-delete"
+                      aria-label={`Delete check-in from ${checkinDateLabel(item)}`}
+                      title="Delete"
+                      onclick={() => health.deleteCheckin(item)}
+                    >
+                      <Icon name="trash" size={13} />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+        {:else if lens === 'muscles'}
           <section class="panel" aria-labelledby="body-week">
             <h3 class="panel-title" id="body-week">This week</h3>
             <div class="figures">
@@ -1068,6 +1427,10 @@
                 <p class="panel-note">
                   Readiness is for the whole body; no region has a score of its own.
                 </p>
+              {:else if lens === 'growth'}
+                <p class="panel-note">
+                  Growth compares the whole body by check-in; the numbers are in “By group”.
+                </p>
               {:else}
                 {#if pickedEntries.length > 0}
                   <ul class="history">
@@ -1113,7 +1476,56 @@
           {/if}
         </div>
 
-        {#if lens === 'muscles'}
+        {#if lens === 'growth'}
+          {#if health.bodyCheckins.length > 0}
+            <section class="panel" aria-labelledby="body-groups">
+              <h3 class="panel-title" id="body-groups">By group</h3>
+              {#if growth.then && growth.now}
+                <ul class="growth-groups">
+                  {#each growthGroups as group (group.value)}
+                    {@const change = group.change}
+                    <li class="growth-group-row">
+                      <span class="row-name">{group.label}</span>
+                      <span
+                        class="growth-bar"
+                        role="img"
+                        aria-label={`${group.label}: ${change.word}`}
+                      >
+                        <span class="growth-mid" aria-hidden="true"></span>
+                        {#if change.delta !== null && change.intensity > 0}
+                          <span
+                            class="growth-fill {change.delta > 0 ? 'right' : 'left'} {change.good
+                              ? 'good'
+                              : 'bad'}"
+                            style="width: {change.intensity * 50}%"
+                          ></span>
+                        {/if}
+                      </span>
+                      <span class="growth-word"
+                        >{change.word === 'unknown' ? '—' : change.word}</span
+                      >
+                    </li>
+                  {/each}
+                </ul>
+                {#if girthChanges.length > 0}
+                  <div class="growth-girths">
+                    <h4 class="panel-subtitle">Girths</h4>
+                    <ul class="girth-list">
+                      {#each girthChanges as row (row.metric)}
+                        <li>
+                          <span>{row.label}</span>
+                          <span class="girth-value">{row.text}</span>
+                        </li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
+              {:else}
+                <p class="panel-note">No earlier check-in to compare with this one.</p>
+              {/if}
+            </section>
+          {/if}
+        {:else if lens === 'muscles'}
           <section class="panel" aria-labelledby="body-sets">
             <div class="panel-head">
               <h3 class="panel-title" id="body-sets">Weekly sets</h3>
@@ -1244,6 +1656,15 @@
   </details>
 </section>
 
+{#if compareOpen}
+  <HealthCompareDialog
+    checkins={health.bodyCheckins}
+    thenId={growth.then?.id ?? null}
+    nowId={growth.now?.id ?? null}
+    onclose={() => (compareOpen = false)}
+  />
+{/if}
+
 <style>
   .body-card {
     display: flex;
@@ -1259,10 +1680,21 @@
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-3);
   }
+  .head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
   .lenses {
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-1);
+  }
+  .checkin-btn {
+    flex: none;
+    white-space: nowrap;
   }
   .lens {
     padding: 4px 10px;
@@ -1777,6 +2209,197 @@
     line-height: 1.2;
     text-align: right;
     --unit-size: 0.6em;
+  }
+
+  /* ── Growth ───────────────────────────────────────────────────────── */
+  .growth-switch {
+    margin-bottom: 2px;
+  }
+  .growth-switch button {
+    flex: 1;
+    padding: 2px 4px;
+    white-space: nowrap;
+  }
+  .growth-empty-text {
+    margin: 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: 1.45;
+  }
+  .growth-action {
+    align-self: flex-start;
+  }
+  .growth-quote {
+    margin: 0;
+    padding-left: 10px;
+    border-left: 2px solid var(--border);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .growth-actions {
+    display: flex;
+  }
+  .growth-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .growth-group-row {
+    display: grid;
+    grid-template-columns: minmax(0, 5.5em) minmax(0, 1fr) 3.2em;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-xs);
+  }
+  .growth-bar {
+    position: relative;
+    display: block;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--hud-track);
+  }
+  .growth-mid {
+    position: absolute;
+    left: 50%;
+    top: -2px;
+    bottom: -2px;
+    width: 1px;
+    transform: translateX(-0.5px);
+    background: rgb(255 255 255 / 0.3);
+  }
+  .growth-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+  .growth-fill.right {
+    left: 50%;
+    border-radius: 0 3px 3px 0;
+  }
+  .growth-fill.left {
+    right: 50%;
+    border-radius: 3px 0 0 3px;
+  }
+  .growth-fill.good {
+    background: var(--success);
+  }
+  .growth-fill.bad {
+    background: color-mix(in oklab, var(--warning) 42%, transparent);
+  }
+  .growth-word {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 550;
+    text-align: right;
+  }
+  .growth-girths {
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .panel-subtitle {
+    margin: 0 0 6px;
+    color: var(--fg-subtle);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .girth-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-xs);
+  }
+  .girth-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .girth-list li > span:first-child {
+    color: var(--fg-muted);
+  }
+  .girth-value {
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+  .growth-history {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 -6px;
+    padding: 0;
+    list-style: none;
+  }
+  .growth-history li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px;
+    border-radius: 7px;
+  }
+  .growth-history li:hover,
+  .growth-history li.on {
+    background: var(--bg-hover);
+  }
+  .growth-history li.on {
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .history-pick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 4px 6px;
+    border-radius: 7px;
+    color: var(--fg);
+    text-align: left;
+  }
+  .history-thumb {
+    width: 28px;
+    height: 34px;
+    flex: none;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--bg-sunken);
+    object-fit: cover;
+  }
+  .history-thumb.placeholder {
+    display: grid;
+    place-items: center;
+    color: var(--fg-subtle);
+  }
+  .history-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: var(--text-xs);
+    font-weight: 550;
+  }
+  .history-words small {
+    color: var(--fg-subtle);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .history-delete {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-right: 2px;
+    border-radius: 50%;
+    color: var(--fg-subtle);
+  }
+  .history-delete:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
   }
 
   .details-slot:empty {

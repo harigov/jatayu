@@ -14,7 +14,25 @@
     "m_muscular",
     "m_slight",
     "m_tall",
-    "m_short"
+    "m_short",
+    "chest_up",
+    "chest_down",
+    "back_up",
+    "back_down",
+    "shoulders_up",
+    "shoulders_down",
+    "arms_up",
+    "arms_down",
+    "forearms_up",
+    "forearms_down",
+    "waist_up",
+    "waist_down",
+    "glutes_up",
+    "glutes_down",
+    "thighs_up",
+    "thighs_down",
+    "calves_up",
+    "calves_down"
   ],
   "heights": {
     "female": {

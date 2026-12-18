@@ -10,12 +10,14 @@
 //! - [`extract`]: lab results read out of a clinical document by the large
 //!   model.
 //! - [`photo`]: a meal estimated from a photo by the medium model.
+//! - [`body`]: a body check-in estimated from progress photos by the medium model.
 //! - [`brief`]: a visit summary written by the large model from the vault's
 //!   own numbers.
 //! - [`connectors`]: the contract every connector meets (FreeStyle Libre,
 //!   LibreView, and one day plugins), the registry of them, and the one loop
 //!   that fetches every fetched one.
 
+pub mod body;
 pub mod brief;
 pub mod connectors;
 pub mod extract;
