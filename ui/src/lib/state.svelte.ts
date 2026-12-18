@@ -200,6 +200,14 @@ class AppState {
    * the key for a few quiet minutes has nothing left to protect.
    */
   opensItself = $state(false)
+  /**
+   * A window on a vault on another computer whose person said that signing in
+   * to this computer is the lock (`set_trusts_login`). The screen timer stands
+   * down for it as it does for `opensItself`. The key's clock is the other
+   * computer's and keeps running, so this window still tells it somebody is
+   * here (`touch`, and the wheel through `wheelWanted`).
+   */
+  trustsLogin = $state(false)
   /** Servers this copy has paired with, for the picker. */
   remotes = $state<Connection[]>([])
   /**
@@ -419,6 +427,7 @@ class AppState {
       this.remote = boot.remote
       this.remotes = boot.remotes
       this.opensItself = boot.opensItself
+      this.trustsLogin = boot.trustsLogin
       this.error = null
       // A phone is always looking at a computer's vault (`mobile.rs`), and
       // goes back to the one it last looked at, as a desktop window opens
@@ -550,7 +559,9 @@ class AppState {
     // here -- otherwise the unlock switch and the auto-lock gate would read
     // the vault this window had before.
     try {
-      this.opensItself = (await api.bootstrap()).opensItself
+      const boot = await api.bootstrap()
+      this.opensItself = boot.opensItself
+      this.trustsLogin = boot.trustsLogin
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }
@@ -1213,9 +1224,13 @@ class AppState {
    * screen timer below is told directly; the key's own timer is the
    * backend's to stop, on the same condition, so `#lockTimer`'s poll needs
    * no change here -- it keeps polling, and keeps hearing that the key is
-   * not going anywhere. Always false for a remote session -- the keychain in
-   * play there is the other machine's, not this one's -- so this changes
-   * nothing about a remote window's own screen timer.
+   * not going anywhere. For a remote session it is on only where this device
+   * keeps half of the key (`enable_remote_unlock`).
+   *
+   * `trustsLogin` is the same choice for a remote window that keeps no key:
+   * the screen timer does not hide the window, but the key's clock is the
+   * other computer's and still runs, so a conversation going on here still
+   * tells it somebody is about (`keepsAwake`, below).
    */
   private startLockTimers() {
     this.stopTimers()
@@ -1235,6 +1250,8 @@ class AppState {
         this.touch()
         return
       }
+      // Signing in to this computer is the lock: nothing to hide on a timer.
+      if (this.trustsLogin) return
       const since = Math.max(this.#idleSince, activeElsewhere())
       if (Date.now() - since >= seconds * 1000) void this.lockScreen()
     }, IDLE_POLL_MS)

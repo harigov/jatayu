@@ -698,6 +698,43 @@
     keyPassword = ''
     askingForKey = false
     askingRemoteKey = false
+    askingTrust = false
+  }
+
+  // The same choice for a window on a vault on another computer that keeps no
+  // half of its key: signing in here is the lock (`set_trusts_login`). On
+  // asks for the password and off does not, for the reason `setOpensItself`
+  // gives.
+  let trustsLogin = $state(app.trustsLogin)
+  let askingTrust = $state(false)
+
+  async function setTrustsLogin(on: boolean) {
+    notice = null
+    if (on) {
+      askingTrust = true
+      return
+    }
+    try {
+      trustsLogin = await api.setTrustsLogin(false, null)
+      app.trustsLogin = trustsLogin
+      notice = 'This window will lock itself again when left alone.'
+    } catch (err) {
+      notice = err instanceof Error ? err.message : String(err)
+    }
+  }
+
+  async function confirmTrustsLogin(e: Event) {
+    e.preventDefault()
+    try {
+      trustsLogin = await api.setTrustsLogin(true, keyPassword)
+      app.trustsLogin = trustsLogin
+      notice = 'This window stays open while you are signed in to this computer.'
+    } catch (err) {
+      notice = err instanceof Error ? err.message : String(err)
+    } finally {
+      keyPassword = ''
+      askingTrust = false
+    }
   }
 
   // The same switch for somebody's vault on a shared server: this device
@@ -1120,6 +1157,11 @@
                 {#if opensItself}
                   Off while the key is in this computer's keychain — signing in to this computer is
                   what unlocks it. Lock it yourself with {LOCK_SHORTCUT}.
+                {:else if trustsLogin}
+                  <!-- Not suspended: the choice is the vault's, and its other
+                       windows and devices still follow it. -->
+                  Not on this computer: signing in here is the lock (below). The vault's other windows
+                  and devices still hide what they are showing after this long.
                 {:else if appLock.on}
                   How long Jatayu may sit untouched before it covers itself and asks for
                   {methodName(appLock.view?.method)}.
@@ -1215,6 +1257,63 @@
               <!-- Beside it: how the server reaches this person after a
                    restart, while the vault is still shut. -->
               <WakeContactPanel />
+            {:else if app.remote && !isWeb && !mobileShell}
+              <!-- A vault on another computer that holds one person's vault.
+                   Its key is that computer's (the switch above is offered
+                   there); what is this computer's is this window's own lock,
+                   and the person may say their login here stands in for it.
+                   Driven by `trustsLogin` and put straight back by the
+                   handler, as the box below is by `opensItself`. -->
+              <section>
+                <h3 class="eyebrow">On this computer</h3>
+                <label class="check-row">
+                  <input
+                    type="checkbox"
+                    checked={trustsLogin}
+                    onchange={(e) => {
+                      e.currentTarget.checked = trustsLogin
+                      void setTrustsLogin(!trustsLogin)
+                    }}
+                  />
+                  <span>
+                    <b>Stay open while I'm signed in to this computer</b>
+                    <small>
+                      Signing in here is the lock: this window stops hiding itself when left alone.
+                      Lock it yourself with {LOCK_SHORTCUT} when you mean to.
+                    </small>
+                  </span>
+                </label>
+                <p class="hint risk">
+                  The vault is then only as safe as your login on this computer: anybody already
+                  sitting at this desk, logged in as you, can read it.
+                </p>
+                <p class="hint">
+                  The vault itself stays open or shut on the computer holding it. If it shuts there
+                  — that computer restarts, or forgets the key — this window asks for the password
+                  again. To keep it open there, turn on “Open without a password when the app
+                  starts” on that computer.
+                </p>
+                {#if askingTrust}
+                  <form onsubmit={confirmTrustsLogin}>
+                    <input
+                      class="field"
+                      type="password"
+                      placeholder="Your vault password"
+                      aria-label="Your vault password"
+                      bind:value={keyPassword}
+                      autocomplete="current-password"
+                      use:focusOnMount
+                    />
+                    <div class="row">
+                      <button class="btn" type="button" onclick={cancelOpensItself}>Cancel</button>
+                      <button class="btn btn-primary" type="submit" disabled={!keyPassword}>
+                        Stay open
+                      </button>
+                    </div>
+                  </form>
+                {/if}
+                {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+              </section>
             {:else if !isWeb && !mobileShell}
               <section>
                 <h3 class="eyebrow">Opening this vault</h3>
