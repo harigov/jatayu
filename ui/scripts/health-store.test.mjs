@@ -74,7 +74,19 @@ const {
 const { health, HEALTH_VIEWS, HEALTH_RANGES } = storeModule
 const { app } = stateModule
 const { api, callCommand } = apiModule
-const { METRICS, VITALS_METRICS, itemFor, newMeal, rangeOf } = helpers
+const {
+  METRICS,
+  VITALS_METRICS,
+  SKIN_TONES,
+  applyFoodReference,
+  clearFoodReference,
+  dailyValuesFor,
+  itemFor,
+  microDaily,
+  microUpper,
+  newMeal,
+  rangeOf,
+} = helpers
 const { addDays, localeWeekStart, todayIso } = timeModule
 const { tracking } = trackingModule
 const { notify } = notifyModule
@@ -127,6 +139,29 @@ assert.deepEqual(
   [...METRICS].sort(),
   'the vault’s catalogue is the one the interface lists',
 )
+assert.ok(health.micros.length >= 20, 'the vitamin and mineral catalogue is read with it')
+{
+  const calcium = health.micros.find((m) => m.key === 'calcium_mg')
+  assert.ok(calcium, 'calcium is one of them')
+  assert.equal(microDaily(calcium, 'label'), 1300)
+  assert.equal(microUpper(calcium, 'label'), 2500, 'the under-51 upper limit for label values')
+  assert.equal(microUpper(calcium, 'man51Plus'), 2000, 'and the 51+ one for an older man')
+  assert.equal(
+    microDaily(
+      health.micros.find((m) => m.key === 'caffeine_mg'),
+      'label',
+    ),
+    null,
+    'an info nutrient has no daily figure',
+  )
+  assert.equal(
+    microUpper(
+      health.micros.find((m) => m.key === 'caffeine_mg'),
+      'label',
+    ),
+    null,
+  )
+}
 assert.equal(health.settings?.units.glucose, 'mg/dL')
 assert.equal(health.sources.length, 2)
 assert.equal(health.sources.filter((s) => s.connector === 'healthAutoExport').length, 1)
@@ -364,6 +399,79 @@ assert.equal(health.nutrition.length, health.activity.length)
 assert.ok(health.nutrition.filter((d) => d.meals >= 3).length >= 27, 'three meals a day')
 assert.equal(health.foods.length, 12)
 assert.ok(health.meals.every((m) => m.items.length > 0))
+assert.ok(
+  health.meals.some((m) =>
+    m.items.some((i) => i.reference && Object.keys(i.nutrients.extra).length > 0),
+  ),
+  'seeded meals carry a table reference and its vitamins and minerals',
+)
+assert.ok(health.medications.some((m) => m.kind === 'supplement' && m.contents?.extra.calcium_mg))
+assert.ok(health.doses.length > 0, 'the nutrition pane reads supplement doses too')
+{
+  const withMicros = health.nutrition.find((d) => d.itemsWithMicros > 0)
+  assert.ok(withMicros, 'a day with matched foods')
+  assert.ok((withMicros.logged.extra.calcium_mg ?? 0) > 0)
+  const withSupp = health.nutrition.find((d) => d.supplementDoses > 0)
+  assert.ok(withSupp, 'a day with a supplement taken')
+  assert.ok((withSupp.supplements.extra.calcium_mg ?? 0) > 0)
+}
+{
+  assert.deepEqual(await health.searchFoodReferences('   '), [], 'nothing typed, nothing found')
+  const matches = await health.searchFoodReferences('quinoa', 8)
+  assert.ok(matches.length > 0, 'the table has quinoa')
+  assert.match(matches[0].food.name, /Quinoa/i)
+  assert.ok(Object.keys(matches[0].food.per100g.extra).length > 0)
+  const limited = await health.searchFoodReferences('a', 2)
+  assert.ok(limited.length <= 2 && limited.length > 0, 'the row limit is honoured')
+
+  const raw = {
+    foodId: null,
+    name: 'Quinoa',
+    amount: 100,
+    unit: 'g',
+    grams: 100,
+    nutrients: { kcal: 120, proteinG: 4.4, carbsG: 21.3, fatG: 1.9, extra: {} },
+    estimated: false,
+  }
+  const matched = applyFoodReference(raw, matches[0])
+  assert.equal(matched.reference.fdcId, matches[0].food.fdcId)
+  assert.equal(matched.reference.name, matches[0].food.name)
+  assert.equal(
+    matched.nutrients.extra.calcium_mg,
+    matches[0].food.per100g.extra.calcium_mg,
+    'extra comes from the row scaled to the grams',
+  )
+  assert.equal(
+    matched.nutrients.fiberG,
+    matches[0].food.per100g.fiberG,
+    'and missing fibre is filled',
+  )
+  assert.equal(matched.nutrients.kcal, 120, 'while the item’s own energy stays')
+  const cleared = clearFoodReference(matched, Object.keys(matches[0].food.per100g.extra))
+  assert.equal(cleared.reference, null)
+  assert.equal(cleared.nutrients.extra.calcium_mg, undefined, 'the table’s keys are cleared')
+}
+{
+  const label = await health.readSupplementLabel(
+    new File(['label'], 'supplement-label.jpg', { type: 'image/jpeg' }),
+  )
+  assert.ok(label)
+  assert.equal(label.brand, 'Acme')
+  assert.ok((label.contents.extra.vitamin_c_mg ?? 0) > 0)
+  assert.ok(
+    label.other.some((l) => /Ferrous sulfate/.test(l.name)),
+    'compound weights are not read',
+  )
+  assert.ok(
+    (await trashedHealthFiles()).some((f) => f.name === 'supplement-label.jpg'),
+    'the label photo is not kept: it went to the Files trash after the read',
+  )
+}
+{
+  const height = await health.latestHeight()
+  assert.ok(height !== null)
+  assert.equal(Math.round(height * 100), 178)
+}
 {
   const dinner = health.meals.find((m) => m.slot === 'dinner')
   const response = await health.mealResponse(dinner.id)
@@ -376,6 +484,18 @@ assert.ok(health.meals.every((m) => m.items.length > 0))
 // A meal saved shows.
 health.goToday()
 await until('this month’s meals load', () => health.nutrition.some((d) => d.date === today))
+{
+  // A supplement dose taken at a meal counts in that day's nutrition, apart
+  // from food, and taking it back takes it out again.
+  const before = health.nutrition.find((d) => d.date === today).supplements.extra.calcium_mg ?? 0
+  const dose = await health.logDose('med-calcium', { at: new Date().toISOString() })
+  assert.ok(dose)
+  const after = health.nutrition.find((d) => d.date === today).supplements.extra.calcium_mg ?? 0
+  assert.ok(Math.abs(after - before - 600) < 1, `a dose adds what it holds: ${after - before}`)
+  await health.deleteDose(dose)
+  const undone = health.nutrition.find((d) => d.date === today).supplements.extra.calcium_mg ?? 0
+  assert.ok(Math.abs(undone - before) < 1, 'and taking the dose back removes it')
+}
 const kcalBefore = health.nutrition.find((d) => d.date === today).logged.kcal
 health.create()
 assert.ok(health.editingMeal, 'on Nutrition the app bar’s new is a meal')
@@ -519,7 +639,14 @@ assert.deepEqual(health.editingMeal.items, [])
 // ── medications ──────────────────────────────────────────────────────
 
 health.setView('medications')
-await until('medications load', () => health.medications.length === 3 && health.doses.length > 0)
+await until(
+  'medications load',
+  () =>
+    health.medications.length === 3 &&
+    health.doses.length > 0 &&
+    health.allergies.length === 1 &&
+    health.alerts.length > 0,
+)
 assert.deepEqual(
   health.medications.map((m) => m.sortOrder),
   [0, 1, 2],
@@ -555,6 +682,26 @@ assert.equal(health.dosesDue.length, 4)
   assert.equal(health.medications.find((m) => m.id === 'med-calcium').supply.remaining, supply - 1)
   await health.deleteDose(saved)
   assert.ok(!health.doses.some((d) => d.id === saved.id), 'and out of them')
+}
+
+{
+  const supplement = health.medications.find((m) => m.id === 'med-calcium')
+  assert.ok(supplement.contents?.extra.calcium_mg, 'the seeded supplement says what one dose holds')
+  const saved = await health.saveMedication({
+    ...supplement,
+    contents: {
+      ...supplement.contents,
+      extra: { calcium_mg: 500, vitamin_d_ug: 20 },
+    },
+  })
+  assert.equal(saved.contents.extra.calcium_mg, 500)
+  assert.equal(saved.contents.extra.vitamin_d_ug, 20)
+  assert.equal(
+    health.medications.find((m) => m.id === 'med-calcium').contents.extra.calcium_mg,
+    500,
+    'and the changed contents are in the list',
+  )
+  await health.saveMedication(supplement)
 }
 
 // A medication made, saved, changed, and deleted -- asking first.
@@ -944,6 +1091,51 @@ await until('the allergy list loads', () => health.allergies.length === 1)
   assert.equal(health.settings.units.weight, 'lb', 'a refusal puts back what the vault has')
   await health.saveSettings(before)
   assert.equal(health.settings.units.weight, 'kg')
+}
+{
+  const before = JSON.parse(JSON.stringify(health.settings))
+  await health.saveSettings({
+    ...health.settings,
+    profile: {
+      sex: 'female',
+      birthDate: '1970-01-01',
+      heightCm: 165,
+      skinTone: 3,
+      look: { build: 0.25, shapeFromWeight: true, style: 'glass' },
+    },
+    nutrition: { ...health.settings.nutrition, dailyValues: 'label' },
+  })
+  assert.equal(health.settings.profile.sex, 'female')
+  assert.equal(health.settings.profile.heightCm, 165)
+  assert.equal(health.settings.profile.skinTone, 3)
+  assert.equal(health.settings.profile.look.shapeFromWeight, true)
+  assert.equal(health.settings.profile.look.style, 'glass')
+  assert.equal(health.settings.nutrition.dailyValues, 'label')
+  assert.equal((await api.healthSettings()).profile.look.build, 0.25, 'and the vault kept it')
+  assert.equal(SKIN_TONES.length, 6)
+  assert.deepEqual(
+    SKIN_TONES.map((t) => t.label),
+    ['I', 'II', 'III', 'IV', 'V', 'VI'],
+  )
+  assert.equal(
+    dailyValuesFor(
+      { sex: 'female', birthDate: '1975-12-18', look: before.profile.look },
+      '2026-12-17',
+    ),
+    'womanUnder51',
+    'the day before the 51st birthday is under 51',
+  )
+  assert.equal(
+    dailyValuesFor(
+      { sex: 'female', birthDate: '1975-12-17', look: before.profile.look },
+      '2026-12-17',
+    ),
+    'woman51Plus',
+  )
+  assert.equal(dailyValuesFor(null, '2026-12-17'), 'label', 'no sex follows the label')
+  await health.saveSettings(before)
+  assert.equal(health.settings.profile.sex, undefined)
+  assert.equal(health.settings.nutrition.dailyValues, undefined)
 }
 
 // ── the food database key ────────────────────────────────────────────
@@ -1378,6 +1570,7 @@ assert.equal(health.series, null)
 assert.equal(health.glucose, null)
 assert.equal(health.conditionReport, null)
 assert.equal(health.catalog.length, 0)
+assert.equal(health.micros.length, 0)
 assert.equal(health.settings, null)
 assert.equal(health.sources.length, 0)
 assert.equal(health.medications.length, 0)

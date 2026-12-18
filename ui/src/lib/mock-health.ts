@@ -69,6 +69,7 @@ import type {
   Food,
   FoodHit,
   FoodMatch,
+  FoodRef,
   MicroInfo,
   SupplementLabel,
   GlucoseEvent,
@@ -459,6 +460,261 @@ function food(
   }
 }
 
+/** What a serving of each seed food holds beyond energy and the macros:
+ *  the same MICROS keys the vault's FNDDS table uses. Copied here so the mock
+ *  draws the same vitamins and minerals card as the vault. */
+const FOOD_MICROS: Record<string, Record<string, number>> = {
+  'f-oats': {
+    calcium_mg: 10,
+    iron_mg: 0.9,
+    magnesium_mg: 27,
+    phosphorus_mg: 77,
+    potassium_mg: 70,
+    zinc_mg: 1,
+    copper_mg: 0.07,
+    selenium_ug: 7.4,
+    vitamin_e_mg: 0.08,
+    thiamin_mg: 0.12,
+    riboflavin_mg: 0.02,
+    niacin_mg: 0.23,
+    vitamin_b6_mg: 0.005,
+    folate_ug: 6,
+    choline_mg: 7,
+  },
+  'f-egg': {
+    calcium_mg: 50,
+    iron_mg: 1.2,
+    magnesium_mg: 10,
+    phosphorus_mg: 172,
+    potassium_mg: 126,
+    zinc_mg: 1.05,
+    copper_mg: 0.013,
+    selenium_ug: 30.8,
+    vitamin_a_ug: 149,
+    vitamin_e_mg: 1.03,
+    vitamin_d_ug: 2.2,
+    thiamin_mg: 0.07,
+    riboflavin_mg: 0.51,
+    niacin_mg: 0.06,
+    vitamin_b6_mg: 0.12,
+    vitamin_b12_ug: 1.1,
+    folate_ug: 35,
+    choline_mg: 294,
+    vitamin_k_ug: 0.3,
+    cholesterol_mg: 373,
+  },
+  'f-yogurt': {
+    calcium_mg: 110,
+    iron_mg: 0.05,
+    magnesium_mg: 11,
+    phosphorus_mg: 135,
+    potassium_mg: 141,
+    zinc_mg: 0.52,
+    copper_mg: 0.016,
+    selenium_ug: 9.9,
+    vitamin_a_ug: 27,
+    vitamin_e_mg: 0.03,
+    vitamin_c_mg: 0.5,
+    thiamin_mg: 0.04,
+    riboflavin_mg: 0.28,
+    niacin_mg: 0.15,
+    vitamin_b6_mg: 0.06,
+    vitamin_b12_ug: 0.37,
+    folate_ug: 7,
+    choline_mg: 15,
+    vitamin_k_ug: 0.2,
+    cholesterol_mg: 13,
+  },
+  'f-banana': {
+    calcium_mg: 5,
+    iron_mg: 0.26,
+    magnesium_mg: 27,
+    phosphorus_mg: 22,
+    potassium_mg: 358,
+    zinc_mg: 0.15,
+    copper_mg: 0.078,
+    selenium_ug: 1,
+    vitamin_a_ug: 3,
+    vitamin_e_mg: 0.1,
+    vitamin_c_mg: 8.7,
+    thiamin_mg: 0.03,
+    riboflavin_mg: 0.07,
+    niacin_mg: 0.67,
+    vitamin_b6_mg: 0.37,
+    folate_ug: 20,
+    choline_mg: 9.8,
+  },
+  'f-rice': {
+    calcium_mg: 10,
+    iron_mg: 0.2,
+    magnesium_mg: 12,
+    phosphorus_mg: 43,
+    potassium_mg: 35,
+    zinc_mg: 0.49,
+    copper_mg: 0.07,
+    selenium_ug: 7.5,
+    thiamin_mg: 0.02,
+    riboflavin_mg: 0.01,
+    niacin_mg: 0.4,
+    vitamin_b6_mg: 0.05,
+    folate_ug: 3,
+    choline_mg: 2,
+  },
+  'f-dal': {
+    calcium_mg: 19,
+    iron_mg: 3.3,
+    magnesium_mg: 36,
+    phosphorus_mg: 180,
+    potassium_mg: 369,
+    zinc_mg: 1.4,
+    copper_mg: 0.25,
+    selenium_ug: 2.8,
+    vitamin_e_mg: 0.11,
+    vitamin_c_mg: 1.5,
+    thiamin_mg: 0.17,
+    riboflavin_mg: 0.07,
+    niacin_mg: 1.1,
+    vitamin_b6_mg: 0.18,
+    folate_ug: 181,
+    choline_mg: 32,
+    vitamin_k_ug: 1.7,
+  },
+  'f-chapati': {
+    calcium_mg: 34,
+    iron_mg: 2.8,
+    magnesium_mg: 50,
+    phosphorus_mg: 150,
+    potassium_mg: 200,
+    zinc_mg: 1.2,
+    copper_mg: 0.2,
+    selenium_ug: 20,
+    vitamin_e_mg: 0.5,
+    thiamin_mg: 0.25,
+    riboflavin_mg: 0.08,
+    niacin_mg: 2.5,
+    vitamin_b6_mg: 0.1,
+    folate_ug: 40,
+    choline_mg: 20,
+  },
+  'f-chicken': {
+    calcium_mg: 15,
+    iron_mg: 1,
+    magnesium_mg: 29,
+    phosphorus_mg: 228,
+    potassium_mg: 256,
+    zinc_mg: 1,
+    copper_mg: 0.05,
+    selenium_ug: 26,
+    vitamin_a_ug: 9,
+    vitamin_e_mg: 0.27,
+    vitamin_d_ug: 0.1,
+    thiamin_mg: 0.07,
+    riboflavin_mg: 0.12,
+    niacin_mg: 13.7,
+    vitamin_b6_mg: 0.6,
+    vitamin_b12_ug: 0.3,
+    folate_ug: 4,
+    choline_mg: 85,
+    vitamin_k_ug: 0.3,
+    cholesterol_mg: 85,
+  },
+  'f-paneer': {
+    calcium_mg: 208,
+    iron_mg: 0.2,
+    magnesium_mg: 20,
+    phosphorus_mg: 330,
+    potassium_mg: 100,
+    zinc_mg: 2.4,
+    copper_mg: 0.02,
+    selenium_ug: 15,
+    vitamin_a_ug: 180,
+    vitamin_e_mg: 0.5,
+    vitamin_d_ug: 0.5,
+    thiamin_mg: 0.04,
+    riboflavin_mg: 0.2,
+    niacin_mg: 0.1,
+    vitamin_b6_mg: 0.05,
+    vitamin_b12_ug: 1.5,
+    folate_ug: 20,
+    choline_mg: 15,
+    vitamin_k_ug: 1.5,
+    cholesterol_mg: 60,
+  },
+  'f-veg': {
+    calcium_mg: 30,
+    iron_mg: 0.8,
+    magnesium_mg: 18,
+    phosphorus_mg: 55,
+    potassium_mg: 220,
+    zinc_mg: 0.4,
+    copper_mg: 0.08,
+    selenium_ug: 1.5,
+    vitamin_a_ug: 380,
+    vitamin_e_mg: 1.2,
+    vitamin_k_ug: 60,
+    vitamin_c_mg: 25,
+    thiamin_mg: 0.06,
+    riboflavin_mg: 0.09,
+    niacin_mg: 0.7,
+    vitamin_b6_mg: 0.15,
+    folate_ug: 45,
+    choline_mg: 20,
+  },
+  'f-almonds': {
+    calcium_mg: 269,
+    iron_mg: 3.7,
+    magnesium_mg: 270,
+    phosphorus_mg: 481,
+    potassium_mg: 733,
+    zinc_mg: 3.1,
+    copper_mg: 1.03,
+    selenium_ug: 4.1,
+    vitamin_e_mg: 25.6,
+    thiamin_mg: 0.2,
+    riboflavin_mg: 1.14,
+    niacin_mg: 3.6,
+    vitamin_b6_mg: 0.14,
+    folate_ug: 44,
+    choline_mg: 52,
+  },
+  'f-apple': {
+    calcium_mg: 6,
+    iron_mg: 0.12,
+    magnesium_mg: 5,
+    phosphorus_mg: 11,
+    potassium_mg: 107,
+    zinc_mg: 0.04,
+    copper_mg: 0.03,
+    selenium_ug: 0.1,
+    vitamin_a_ug: 3,
+    vitamin_e_mg: 0.18,
+    vitamin_c_mg: 4.6,
+    thiamin_mg: 0.02,
+    riboflavin_mg: 0.03,
+    niacin_mg: 0.09,
+    vitamin_b6_mg: 0.04,
+    folate_ug: 3,
+    choline_mg: 3.4,
+    vitamin_k_ug: 2.2,
+  },
+}
+
+/** The FNDDS-style food each seed food's meals are matched to. */
+const FOOD_REFERENCES: Record<string, FoodRef> = {
+  'f-oats': { fdcId: 173904, name: 'Oatmeal, cooked' },
+  'f-egg': { fdcId: 173424, name: 'Egg, whole, boiled' },
+  'f-yogurt': { fdcId: 170894, name: 'Yogurt, Greek, plain' },
+  'f-banana': { fdcId: 173944, name: 'Banana, raw' },
+  'f-rice': { fdcId: 168878, name: 'Rice, white, cooked' },
+  'f-dal': { fdcId: 172423, name: 'Dal, cooked lentils' },
+  'f-chapati': { fdcId: 174081, name: 'Chapati' },
+  'f-chicken': { fdcId: 171534, name: 'Chicken, breast, grilled' },
+  'f-paneer': { fdcId: 170858, name: 'Paneer' },
+  'f-veg': { fdcId: 169242, name: 'Vegetables, mixed, steamed' },
+  'f-almonds': { fdcId: 170567, name: 'Almonds' },
+  'f-apple': { fdcId: 171688, name: 'Apple, raw' },
+}
+
 function buildFoods(): void {
   foods = [
     food(
@@ -519,6 +775,10 @@ function buildFoods(): void {
       { name: '1 apple', grams: 182 },
     ]),
   ]
+  for (const f of foods) {
+    const extra = FOOD_MICROS[f.id]
+    if (extra) f.per100g = { ...f.per100g, extra: { ...extra } }
+  }
 }
 
 type Recipe = { name: string; parts: [string, number, string][] }
@@ -619,7 +879,8 @@ function makeMeal(
   for (const [id, amount, unit] of recipe.parts) {
     const f = foods.find((x) => x.id === id)
     const item = f ? itemFor(f, amount, unit) : null
-    if (item) items.push(item)
+    const ref = FOOD_REFERENCES[id]
+    if (item) items.push(ref ? { ...item, reference: { ...ref } } : item)
   }
   const stamp = iso(t)
   return {
@@ -1167,6 +1428,13 @@ function buildMedications(): void {
       strength: '600 mg',
       schedule: { type: 'daily', times: ['13:00:00'] },
       tags: ['calcium'],
+      contents: {
+        kcal: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatG: 0,
+        extra: { calcium_mg: 600, vitamin_d_ug: 10 },
+      },
       supply: { remaining: 40, refillDays: 10, lastRefill: addDays(TODAY, -20) },
       sortOrder: 2,
     }),
@@ -2141,10 +2409,30 @@ function sleepNights(from: string, to: string): SleepNight[] {
   return nights.filter((n) => n.date >= from && n.date <= to).map(nightRecord)
 }
 
+/** What the day's taken supplement doses held: a dose on the local day, not
+ *  hidden, of a medication with contents, scaled by its amount as the vault
+ *  does. */
+function supplementDay(date: string): { nutrients: Nutrients; doses: number } {
+  const taken: Nutrients[] = []
+  let count = 0
+  for (const dose of doses) {
+    if (dose.status !== 'taken' || dose.hidden) continue
+    if (dayOf(Date.parse(dose.at)) !== date) continue
+    const med = medications.find((m) => m.id === dose.medicationId)
+    const contents = med?.contents
+    if (!med || !contents) continue
+    const scale = dose.amount && dose.amount > 0 && med.dose > 0 ? dose.amount / med.dose : 1
+    taken.push(scaleNutrients(contents, scale * 100))
+    count += 1
+  }
+  return { nutrients: sumNutrients(taken), doses: count }
+}
+
 function nutritionDays(from: string, to: string): NutritionDay[] {
   return eachDay(from, to).map((date) => {
     const todays = meals.filter((m) => dayOf(Date.parse(m.at)) === date)
     const items = todays.flatMap((m) => m.items)
+    const supplements = supplementDay(date)
     return {
       date,
       logged: sumNutrients(items.map((i) => i.nutrients)),
@@ -2152,8 +2440,8 @@ function nutritionDays(from: string, to: string): NutritionDay[] {
       meals: todays.length,
       items: items.length,
       itemsWithMicros: items.filter((i) => Object.keys(i.nutrients.extra).length > 0).length,
-      supplements: sumNutrients([]),
-      supplementDoses: 0,
+      supplements: supplements.nutrients,
+      supplementDoses: supplements.doses,
     }
   })
 }
@@ -2807,38 +3095,159 @@ const LOOKUP: {
 }[] = [
   {
     name: 'Hummus, commercial',
-    per100g: nutrients(166, 7.9, 14.3, 9.6, { fiberG: 6 }),
+    per100g: nutrients(166, 7.9, 14.3, 9.6, {
+      fiberG: 6,
+      extra: {
+        calcium_mg: 38,
+        iron_mg: 2.4,
+        magnesium_mg: 71,
+        phosphorus_mg: 110,
+        potassium_mg: 228,
+        zinc_mg: 1.8,
+        copper_mg: 0.4,
+        selenium_ug: 2.6,
+        vitamin_e_mg: 0.6,
+        thiamin_mg: 0.18,
+        riboflavin_mg: 0.06,
+        niacin_mg: 0.58,
+        vitamin_b6_mg: 0.2,
+        folate_ug: 83,
+        choline_mg: 30,
+        vitamin_k_ug: 49,
+      },
+    }),
     fdcId: 174,
     serving: '2 tbsp',
     grams: 30,
   },
   {
     name: 'Salmon, Atlantic, cooked',
-    per100g: nutrients(206, 22, 0, 12.4),
+    per100g: nutrients(206, 22, 0, 12.4, {
+      extra: {
+        calcium_mg: 12,
+        iron_mg: 0.3,
+        magnesium_mg: 30,
+        phosphorus_mg: 240,
+        potassium_mg: 380,
+        zinc_mg: 0.4,
+        selenium_ug: 40,
+        vitamin_a_ug: 12,
+        vitamin_d_ug: 13,
+        riboflavin_mg: 0.14,
+        niacin_mg: 8.6,
+        vitamin_b6_mg: 0.65,
+        vitamin_b12_ug: 3.2,
+        folate_ug: 25,
+        choline_mg: 80,
+        cholesterol_mg: 55,
+      },
+    }),
     fdcId: 175,
     serving: '1 fillet',
     grams: 154,
   },
   {
     name: 'Quinoa, cooked',
-    per100g: nutrients(120, 4.4, 21.3, 1.9, { fiberG: 2.8 }),
+    per100g: nutrients(120, 4.4, 21.3, 1.9, {
+      fiberG: 2.8,
+      extra: {
+        calcium_mg: 17,
+        iron_mg: 1.5,
+        magnesium_mg: 64,
+        phosphorus_mg: 152,
+        potassium_mg: 172,
+        zinc_mg: 1.1,
+        copper_mg: 0.19,
+        selenium_ug: 2.8,
+        vitamin_e_mg: 0.63,
+        thiamin_mg: 0.1,
+        riboflavin_mg: 0.11,
+        niacin_mg: 0.46,
+        vitamin_b6_mg: 0.12,
+        folate_ug: 42,
+        choline_mg: 23,
+      },
+    }),
     fdcId: 176,
     serving: '1 cup',
     grams: 185,
   },
   {
     name: 'Avocado',
-    per100g: nutrients(160, 2, 8.5, 14.7, { fiberG: 6.7 }),
+    per100g: nutrients(160, 2, 8.5, 14.7, {
+      fiberG: 6.7,
+      extra: {
+        calcium_mg: 12,
+        iron_mg: 0.55,
+        magnesium_mg: 29,
+        phosphorus_mg: 52,
+        potassium_mg: 485,
+        zinc_mg: 0.64,
+        copper_mg: 0.19,
+        selenium_ug: 0.4,
+        vitamin_a_ug: 7,
+        vitamin_e_mg: 2,
+        vitamin_c_mg: 10,
+        thiamin_mg: 0.07,
+        riboflavin_mg: 0.13,
+        niacin_mg: 1.74,
+        vitamin_b6_mg: 0.26,
+        folate_ug: 81,
+        choline_mg: 14,
+        vitamin_k_ug: 21,
+      },
+    }),
     fdcId: 177,
     serving: '1 avocado',
     grams: 201,
   },
   {
     name: 'Sweet potato, baked',
-    per100g: nutrients(90, 2, 20.7, 0.2, { fiberG: 3.3 }),
+    per100g: nutrients(90, 2, 20.7, 0.2, {
+      fiberG: 3.3,
+      extra: {
+        calcium_mg: 30,
+        iron_mg: 0.7,
+        magnesium_mg: 25,
+        phosphorus_mg: 47,
+        potassium_mg: 337,
+        zinc_mg: 0.3,
+        copper_mg: 0.15,
+        selenium_ug: 0.8,
+        vitamin_a_ug: 787,
+        vitamin_e_mg: 0.71,
+        vitamin_c_mg: 2.4,
+        thiamin_mg: 0.08,
+        riboflavin_mg: 0.06,
+        niacin_mg: 0.56,
+        vitamin_b6_mg: 0.21,
+        folate_ug: 6,
+        choline_mg: 13,
+      },
+    }),
     fdcId: 178,
     serving: '1 medium',
     grams: 114,
+  },
+  {
+    name: 'Oatmeal, cooked',
+    per100g: {
+      ...nutrients(71, 2.5, 12, 1.5, { fiberG: 1.7 }),
+      extra: { ...FOOD_MICROS['f-oats'] },
+    },
+    fdcId: 173904,
+    serving: '1 cup',
+    grams: 234,
+  },
+  {
+    name: 'Dal, cooked lentils',
+    per100g: {
+      ...nutrients(116, 9, 20.1, 0.4, { fiberG: 7.9 }),
+      extra: { ...FOOD_MICROS['f-dal'] },
+    },
+    fdcId: 172423,
+    serving: '1 cup',
+    grams: 198,
   },
 ]
 
@@ -3002,7 +3411,10 @@ function readSupplementLabel(photo: string): SupplementLabel {
       ...nutrients(0, 0, 0, 0),
       extra: { vitamin_c_mg: 90, vitamin_d_ug: 25, iron_mg: 18 },
     },
-    other: [{ name: 'Probiotic blend', amount: 10, unit: 'mg' }],
+    other: [
+      { name: 'Ferrous sulfate', amount: 325, unit: 'mg' },
+      { name: 'Probiotic blend', amount: 10, unit: 'mg' },
+    ],
   }
 }
 

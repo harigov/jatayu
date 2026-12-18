@@ -75,6 +75,7 @@ import type {
   FileId,
   Food,
   FoodHit,
+  FoodMatch,
   GlucoseReport,
   HealthDay,
   HealthDocument,
@@ -100,6 +101,7 @@ import type {
   MedicationId,
   Metric,
   MetricEntry,
+  MicroInfo,
   NutritionDay,
   PushSetup,
   RuleAlert,
@@ -107,6 +109,7 @@ import type {
   SeriesResult,
   SleepNight,
   Stat,
+  SupplementLabel,
   TemplateChoice,
   TemplateInfo,
   TemplateKey,
@@ -275,6 +278,9 @@ class HealthState {
   // ── always loaded ────────────────────────────────────────────────────
 
   catalog = $state<MetricEntry[]>([])
+  /** The vitamins, minerals and other nutrients the vault measures, in its
+   *  order; the same list the catalogue carries beside the metrics. */
+  micros = $state<MicroInfo[]>([])
   settings = $state<HealthSettings | null>(null)
   sources = $state<HealthSource[]>([])
   keys = $state<HealthKeysInfo | null>(null)
@@ -597,6 +603,7 @@ class HealthState {
     this.editingMedication = null
     this.readingOpen = false
     this.catalog = []
+    this.micros = []
     this.settings = null
     this.sources = []
     this.connectors = []
@@ -1154,6 +1161,19 @@ class HealthState {
     }
   }
 
+  /** The USDA table's foods for a meal item's name: what fills its vitamins
+   *  and minerals when the table's match is right. */
+  async searchFoodReferences(query: string, limit = 8): Promise<FoodMatch[]> {
+    const text = query.trim()
+    if (!app.supportsHealth || !text) return []
+    try {
+      return await api.searchFoodReferences(text, limit)
+    } catch (e) {
+      await this.#fail(e, 'The foods could not be searched')
+      return []
+    }
+  }
+
   async lookupBarcode(code: string): Promise<FoodHit | null> {
     const text = code.trim()
     if (!app.supportsHealth || !text) return null
@@ -1229,6 +1249,26 @@ class HealthState {
     )
   }
 
+  /** Read a supplement label from its photo. The picture is sealed in Files
+   *  for the read and gone again afterwards: a label photo is not kept with
+   *  the supplement, only what was read from it. */
+  async readSupplementLabel(file: File): Promise<SupplementLabel | null> {
+    if (!app.supportsHealth) return null
+    return this.#save(
+      'The label could not be read',
+      async () => {
+        const [entry] = await addFiles([file], { origin: 'health', encrypted: true })
+        if (!entry) throw new Error('The picture could not be added.')
+        try {
+          return await api.readSupplementLabel(entry.id)
+        } finally {
+          await this.discardFiles([entry.id])
+        }
+      },
+      'none',
+    )
+  }
+
   async mealResponse(id: MealId): Promise<MealResponse | null> {
     if (!app.supportsHealth) return null
     try {
@@ -1240,6 +1280,19 @@ class HealthState {
   }
 
   // ── sources and settings ─────────────────────────────────────────────
+
+  /** The latest height reading, in metres, for Settings' "From your
+   *  readings" line; `null` when nothing has measured one. */
+  async latestHeight(): Promise<number | null> {
+    if (!app.supportsHealth) return null
+    try {
+      const [reading] = await api.healthLatest(['height'], todayIso())
+      return reading?.value ?? null
+    } catch (e) {
+      await quietly(e)
+      return null
+    }
+  }
 
   async saveSettings(settings: HealthSettings): Promise<void> {
     if (!app.supportsHealth) return
@@ -1722,16 +1775,19 @@ class HealthState {
       // The sidebar lists every condition and counts the doses due now
       // whichever pane is open, so both are read with the basics rather than
       // only by the panes that draw them in full.
-      const [catalog, settings, sources, connectors, conditions, dosesDue] = await Promise.all([
-        this.catalog.length === 0 ? api.healthCatalog() : Promise.resolve(null),
-        api.healthSettings(),
-        api.listHealthSources(),
-        api.healthConnectors(),
-        api.listConditions(),
-        api.dosesDue(todayIso(), localZone()),
-      ])
+      const [catalog, micros, settings, sources, connectors, conditions, dosesDue] =
+        await Promise.all([
+          this.catalog.length === 0 ? api.healthCatalog() : Promise.resolve(null),
+          this.micros.length === 0 ? api.nutrientCatalog() : Promise.resolve(null),
+          api.healthSettings(),
+          api.listHealthSources(),
+          api.healthConnectors(),
+          api.listConditions(),
+          api.dosesDue(todayIso(), localZone()),
+        ])
       if (!this.#basicsGen.isCurrent(token)) return
       if (catalog) this.catalog = catalog
+      if (micros) this.micros = micros
       this.settings = settings
       this.sources = sources
       this.connectors = connectors
@@ -1863,15 +1919,21 @@ class HealthState {
       case 'nutrition': {
         const { from, to } = this
         const span = dayInstants(from, to)
-        const [meals, nutrition, foods] = await Promise.all([
+        // Supplements are logged as doses of the person's medications, so the
+        // meal editor needs both lists whichever range the pane shows.
+        const [meals, nutrition, foods, medications, doses] = await Promise.all([
           api.listMeals(span.from, span.to),
           api.healthNutrition(from, to, tz),
           api.listFoods(''),
+          api.listMedications(),
+          api.listDoses(span.from, span.to),
         ])
         if (!isCurrent()) return
         this.meals = meals
         this.nutrition = nutrition
         this.foods = foods
+        this.medications = medications
+        this.doses = doses
         return
       }
       case 'medications': {

@@ -27,13 +27,33 @@
   // the meal already had is not: that one belongs to the meal as it is
   // stored, and the vault trashes it when a saved meal no longer refers to it.
 
+  import { onDestroy } from 'svelte'
   import { api } from '../lib/api'
   import { health } from '../lib/health.svelte'
-  import { gramsOf, itemFor, slotName, sumNutrients } from '../lib/health'
+  import {
+    applyFoodReference,
+    clearFoodReference,
+    gramsOf,
+    hasContents,
+    itemFor,
+    slotName,
+    sumNutrients,
+  } from '../lib/health'
   import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { addDays } from '../lib/time'
-  import type { FileEntry, FileId, Food, Meal, MealItem, MealSlot, Nutrients } from '../lib/types'
+  import type {
+    Dose,
+    FileEntry,
+    FileId,
+    Food,
+    FoodMatch,
+    Meal,
+    MealItem,
+    MealSlot,
+    Medication,
+    Nutrients,
+  } from '../lib/types'
   import FileCard from './FileCard.svelte'
   import HealthFoodSearch from './HealthFoodSearch.svelte'
   import Icon from './Icon.svelte'
@@ -67,6 +87,122 @@
   let formError = $state('')
   let photoError = $state('')
   let fileInput = $state<HTMLInputElement | null>(null)
+
+  // ── Vitamins and minerals from the table ───────────────────────────────
+
+  /** Which item's USDA picker is open, the query typed into it and its rows.
+   *  The picker sits under its item, so only one is open at a time. */
+  let pickerFor = $state<number | null>(null)
+  let pickerQuery = $state('')
+  let pickerResults = $state<FoodMatch[]>([])
+  let pickerBusy = $state(false)
+  let pickerError = $state('')
+  let pickerSeq = 0
+  let pickerTimer: ReturnType<typeof setTimeout> | null = null
+
+  function stopPickerTimer() {
+    if (pickerTimer) clearTimeout(pickerTimer)
+    pickerTimer = null
+  }
+
+  async function runPickerSearch(i: number, query: string) {
+    const seq = ++pickerSeq
+    pickerBusy = true
+    pickerError = ''
+    const rows = await health.searchFoodReferences(query, 8)
+    if (seq !== pickerSeq || pickerFor !== i) return
+    pickerResults = rows
+    pickerBusy = false
+  }
+
+  function openPicker(i: number) {
+    const item = items[i]
+    if (!item) return
+    stopPickerTimer()
+    pickerFor = i
+    pickerQuery = item.name
+    pickerResults = []
+    pickerError = ''
+    void runPickerSearch(i, item.name)
+  }
+
+  function closePicker() {
+    stopPickerTimer()
+    pickerSeq++
+    pickerFor = null
+    pickerResults = []
+    pickerBusy = false
+    pickerError = ''
+  }
+
+  function changePickerQuery(i: number, value: string) {
+    pickerQuery = value
+    stopPickerTimer()
+    pickerTimer = setTimeout(() => {
+      pickerTimer = null
+      void runPickerSearch(i, value)
+    }, 180)
+  }
+
+  function pickReference(i: number, match: FoodMatch) {
+    const item = items[i]
+    if (!item) return
+    items[i] = applyFoodReference(item, match)
+    closePicker()
+  }
+
+  function removeReference(i: number) {
+    const item = items[i]
+    if (!item) return
+    items[i] = clearFoodReference(
+      item,
+      health.micros.map((m) => m.key),
+    )
+    if (pickerFor === i) closePicker()
+  }
+
+  onDestroy(stopPickerTimer)
+
+  // ── Supplements taken with this meal ───────────────────────────────────
+
+  /** The active supplements that say what one dose contains. */
+  const supplements = $derived(
+    health.medications.filter(
+      (m) => m.kind === 'supplement' && m.status === 'active' && hasContents(m.contents),
+    ),
+  )
+
+  /** The meal's own moment, as ISO, for a supplement dose logged with it. */
+  const whenIso = $derived.by(() => {
+    if (!date || !time) return null
+    const when = new Date(`${date}T${time}:00`)
+    return Number.isNaN(when.getTime()) ? null : when.toISOString()
+  })
+
+  function takenDose(med: Medication): Dose | undefined {
+    if (!whenIso) return undefined
+    // By instant, not by string: the vault writes `…:00Z` where the browser
+    // wrote `…:00.000Z`.
+    const at = Date.parse(whenIso)
+    return health.doses.find(
+      (d) =>
+        d.medicationId === med.id && !d.hidden && d.status === 'taken' && Date.parse(d.at) === at,
+    )
+  }
+
+  let supplementBusy = $state<string | null>(null)
+
+  async function toggleSupplement(med: Medication) {
+    if (!whenIso) return
+    const dose = takenDose(med)
+    supplementBusy = med.id
+    try {
+      if (dose) await health.deleteDose(dose)
+      else await health.logDose(med.id, { at: whenIso })
+    } finally {
+      supplementBusy = null
+    }
+  }
 
   /** The photos added in this sitting: the only ones the editor may trash. */
   let uploaded: FileId[] = []
@@ -184,6 +320,7 @@
   }
 
   function removeItem(i: number) {
+    if (pickerFor !== null) closePicker()
     items.splice(i, 1)
   }
 
@@ -332,7 +469,8 @@
 <svelte:window
   onkeydown={(e: KeyboardEvent) => {
     if (e.key !== 'Escape' || health.question) return
-    if (adding) adding = false
+    if (pickerFor !== null) closePicker()
+    else if (adding) adding = false
     else close()
   }}
 />
@@ -508,6 +646,57 @@
                   <span>Worth a look: {item.doubt}</span>
                 </p>
               {/if}
+              {#if item.reference}
+                <p class="reference">
+                  <span>Vitamins and minerals: like USDA’s “{item.reference.name}”</span>
+                  <button class="link" onclick={() => openPicker(i)}>Change</button>
+                  <button class="link" onclick={() => removeReference(i)}>Remove</button>
+                </p>
+              {:else if item.grams != null}
+                <div class="reference">
+                  <button class="link" onclick={() => openPicker(i)}
+                    >Find vitamins and minerals</button
+                  >
+                </div>
+              {/if}
+              {#if pickerFor === i}
+                <div class="picker">
+                  <label class="field-label" for="meal-reference-{i}"
+                    >USDA food for {item.name}</label
+                  >
+                  <input
+                    id="meal-reference-{i}"
+                    class="field small"
+                    value={pickerQuery}
+                    placeholder="Search foods"
+                    autocomplete="off"
+                    oninput={(e) => changePickerQuery(i, e.currentTarget.value)}
+                  />
+                  {#if pickerBusy}
+                    <p class="quiet">Searching…</p>
+                  {:else if pickerError}
+                    <p class="error" role="alert">{pickerError}</p>
+                  {:else if pickerResults.length === 0}
+                    <p class="quiet">No matches. Try the table’s name for the food.</p>
+                  {:else}
+                    <ul class="picker-results">
+                      {#each pickerResults as match (match.food.fdcId)}
+                        <li>
+                          <button class="picker-row" onclick={() => pickReference(i, match)}>
+                            <span class="picker-name">{match.food.name}</span>
+                            <span class="picker-kcal">
+                              {health.display('dietary_energy', match.food.per100g.kcal)} / 100 g
+                            </span>
+                          </button>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  <div class="picker-foot">
+                    <button class="link" onclick={closePicker}>Cancel</button>
+                  </div>
+                </div>
+              {/if}
               {#if !food}
                 <div class="nums">
                   <label>
@@ -553,6 +742,33 @@
         </ul>
       {/if}
     </div>
+
+    <!-- Supplements taken at this meal -->
+    {#if supplements.length > 0}
+      <div class="block">
+        <div class="block-head">
+          <h3 class="eyebrow">Supplements taken</h3>
+        </div>
+        <div class="supp-chips" role="group" aria-label="Supplements taken">
+          {#each supplements as med (med.id)}
+            {@const dose = takenDose(med)}
+            <button
+              class="supp-chip"
+              class:on={!!dose}
+              aria-pressed={!!dose}
+              disabled={!whenIso || supplementBusy === med.id}
+              onclick={() => void toggleSupplement(med)}
+            >
+              {#if dose}<Icon name="check" size={13} />{/if}
+              {med.name}
+            </button>
+          {/each}
+        </div>
+        <p class="hint-small">
+          A dose is logged at this meal’s time and counted apart from the food, not as a food item.
+        </p>
+      </div>
+    {/if}
 
     <!-- Totals -->
     {#if items.length > 0}
@@ -756,6 +972,104 @@
     color: var(--fg-subtle);
   }
 
+  .reference {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px var(--sp-2);
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+    border-radius: var(--radius);
+    background: var(--bg-sunken);
+    min-width: 0;
+  }
+  .picker .quiet {
+    margin: 0;
+  }
+  .picker-results {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 240px;
+    overflow-y: auto;
+  }
+  .picker-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    width: 100%;
+    padding: var(--sp-2) var(--sp-2);
+    border-radius: var(--radius-sm);
+    text-align: left;
+    color: var(--fg);
+  }
+  .picker-row:hover,
+  .picker-row:focus-visible {
+    background: var(--bg-hover);
+  }
+  .picker-name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+  .picker-kcal {
+    flex: none;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  .picker-foot {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .supp-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+  .supp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    height: 30px;
+    padding: 0 var(--sp-3);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    font-size: var(--text-sm);
+    font-weight: 550;
+    color: var(--fg-muted);
+  }
+  .supp-chip:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .supp-chip.on {
+    background: var(--bg-selected);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  .supp-chip:disabled {
+    opacity: 0.5;
+  }
+  .hint-small {
+    margin: var(--sp-2) 0 0;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+
   .icon-btn {
     flex: none;
     display: grid;
@@ -843,6 +1157,13 @@
   :global([data-phone]) .link {
     display: inline-flex;
     align-items: center;
+    min-height: 40px;
+  }
+  :global([data-phone]) .supp-chip {
+    height: 38px;
+    padding: 0 var(--sp-4);
+  }
+  :global([data-phone]) .picker-row {
     min-height: 40px;
   }
   :global([data-phone]) .sheet-row {

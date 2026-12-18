@@ -28,8 +28,11 @@ import type {
   Condition,
   Connector,
   ConnectorInfo,
+  DailyValues,
   DocKind,
   Food,
+  FoodMatch,
+  HealthProfile,
   HealthUnits,
   LabResult,
   Meal,
@@ -38,6 +41,7 @@ import type {
   MedRule,
   MedSchedule,
   Medication,
+  MicroInfo,
   Metric,
   MetricEntry,
   Nutrients,
@@ -641,6 +645,113 @@ export function isGlucoseCondition(condition: Condition): boolean {
 // ── nutrition ────────────────────────────────────────────────────────────
 
 export const NO_NUTRIENTS: Nutrients = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, extra: {} }
+
+/** The six Fitzpatrick skin tones, for the swatches in Settings and the body
+ *  drawn on the dashboard. Data, not theme colours: a person's skin does not
+ *  change with the interface's light or dark theme. */
+export const SKIN_TONES: readonly { tone: number; label: string; color: string }[] = [
+  { tone: 1, label: 'I', color: '#ffdbb4' },
+  { tone: 2, label: 'II', color: '#edb98a' },
+  { tone: 3, label: 'III', color: '#d08b5b' },
+  { tone: 4, label: 'IV', color: '#ae5d29' },
+  { tone: 5, label: 'V', color: '#694d3a' },
+  { tone: 6, label: 'VI', color: '#2c1b18' },
+]
+
+/** Whole years old on `today`, as the vault works it out: zero for a date in
+ *  the future, and a birthday later in the year not yet counted. */
+export function ageYears(birthDate: string, today: string): number | null {
+  const born = birthDate.split('-').map(Number)
+  const now = today.split('-').map(Number)
+  if (born.length !== 3 || now.length !== 3 || born.some((n) => !Number.isFinite(n))) {
+    return null
+  }
+  const [by, bm, bd] = born as [number, number, number]
+  const [ty, tm, td] = now as [number, number, number]
+  let age = ty - by
+  if (tm < bm || (tm === bm && td < bd)) age -= 1
+  return Math.max(0, age)
+}
+
+/** Which yardstick of daily figures applies: the person's own choice, or the
+ *  one their sex and age imply. No sex is the food label's Daily Values, as
+ *  `HealthSettings::daily_values` does on the Rust side. */
+export function dailyValuesFor(
+  profile: HealthProfile | null | undefined,
+  today: string,
+): DailyValues {
+  const sex = profile?.sex ?? null
+  if (!sex) return 'label'
+  const age = profile?.birthDate ? ageYears(profile.birthDate, today) : null
+  const plus = age !== null && age >= 51
+  if (sex === 'female') return plus ? 'woman51Plus' : 'womanUnder51'
+  return plus ? 'man51Plus' : 'manUnder51'
+}
+
+/** The day's figure for `micro` under `values`, or `null` when it has none
+ *  (every `Info` nutrient, and anything the catalogue leaves out). */
+export function microDaily(micro: MicroInfo, values: DailyValues): number | null {
+  return micro.daily[values] ?? null
+}
+
+/** Whether `values` is the over-51 yardstick, for choosing an upper limit. */
+function overFifty(values: DailyValues): boolean {
+  return values === 'man51Plus' || values === 'woman51Plus'
+}
+
+/** The upper limit for `micro` under `values`, or `null` where it has none.
+ *  The label's Daily Values use the under-51 limit, as the core does. */
+export function microUpper(micro: MicroInfo, values: DailyValues): number | null {
+  const upper = micro.upper
+  if (!upper) return null
+  return overFifty(values) ? upper.from51 : upper.under51
+}
+
+/** Whether a supplement's contents hold anything worth counting. */
+export function hasContents(contents: Nutrients | null | undefined): boolean {
+  if (!contents) return false
+  if (contents.kcal > 0 || contents.proteinG > 0 || contents.carbsG > 0 || contents.fatG > 0) {
+    return true
+  }
+  for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+    if ((contents[key] ?? 0) > 0) return true
+  }
+  return Object.values(contents.extra ?? {}).some((v) => v > 0)
+}
+
+/** An item given the USDA table's food for its weight: the table's nutrients
+ *  replace the item's vitamins and minerals, and fill the optional ones the
+ *  item did not have (fibre, sugar, saturated fat, sodium), leaving its
+ *  energy and macronutrients as they were logged. */
+export function applyFoodReference(item: MealItem, match: FoodMatch): MealItem {
+  const scaled = scaleNutrients(match.food.per100g, item.grams ?? 0)
+  const nutrients: Nutrients = {
+    ...item.nutrients,
+    extra: { ...scaled.extra },
+  }
+  for (const key of ['fiberG', 'sugarG', 'satFatG', 'sodiumMg'] as const) {
+    if ((nutrients[key] === null || nutrients[key] === undefined) && scaled[key] != null) {
+      nutrients[key] = scaled[key]
+    }
+  }
+  return {
+    ...item,
+    nutrients,
+    reference: { fdcId: match.food.fdcId, name: match.food.name },
+  }
+}
+
+/** An item taken off the USDA table: the table's nutrient keys are cleared
+ *  from `extra` (anything else it carried stays) and its reference is gone. */
+export function clearFoodReference(item: MealItem, keys: readonly string[]): MealItem {
+  const extra = { ...item.nutrients.extra }
+  for (const key of keys) delete extra[key]
+  return {
+    ...item,
+    nutrients: { ...item.nutrients, extra },
+    reference: null,
+  }
+}
 
 /** To the hundredth: what a plate's arithmetic is worth, and no floating-point
  *  tail (`0.1 + 0.2`) in what is stored. */

@@ -18,7 +18,15 @@
 
   import { HEALTH_RANGES, health } from '../lib/health.svelte'
   import { pullToRefresh } from '../lib/pull-refresh'
-  import { durationText, slotName, sumNutrients } from '../lib/health'
+  import {
+    dailyValuesFor,
+    durationText,
+    formatNumber,
+    microDaily,
+    microUpper,
+    slotName,
+    sumNutrients,
+  } from '../lib/health'
   import { dateFormat, friendlyDate } from '../lib/format'
   import { addDays, isoDate, startOfDay, todayIso } from '../lib/time'
   import type {
@@ -27,6 +35,8 @@
     MealResponse,
     MealSlot,
     Metric,
+    MicroGroup,
+    MicroInfo,
     NutritionDay,
     NutritionTargets,
   } from '../lib/types'
@@ -173,6 +183,158 @@
   }
 
   const glucoseUnit = $derived(health.displayUnit('blood_glucose'))
+
+  // ── Vitamins and minerals ───────────────────────────────────────────────
+  //
+  // The day's food and its supplement doses both carry the MICROS keys, apart
+  // from each other so an upper limit can be read against one or the other.
+  // The catalog decides which rows exist and which Daily Values yardstick
+  // applies; a row's bar runs from 0 to 150% of the day's figure, with a tick
+  // at 100%, so going over is visible as well as written down.
+
+  let microSpan = $state<'day' | 'week'>('day')
+  const MICRO_GROUPS: { id: MicroGroup; label: string }[] = [
+    { id: 'vitamin', label: 'Vitamins' },
+    { id: 'mineral', label: 'Minerals' },
+    { id: 'other', label: 'Other' },
+  ]
+  const microValues = $derived(
+    health.settings?.nutrition.dailyValues ?? dailyValuesFor(health.settings?.profile, todayIso()),
+  )
+
+  interface MicroPeriod {
+    meals: number
+    items: number
+    itemsWithMicros: number
+    food: Record<string, number>
+    supplements: Record<string, number>
+  }
+
+  function addExtra(into: Record<string, number>, from: Record<string, number>, factor: number) {
+    for (const [key, value] of Object.entries(from)) {
+      into[key] = (into[key] ?? 0) + value * factor
+    }
+  }
+
+  const microPeriod = $derived.by((): MicroPeriod => {
+    if (microSpan === 'day') {
+      const day = health.nutrition.find((d) => d.date === date)
+      if (day) {
+        return {
+          meals: day.meals,
+          items: day.items,
+          itemsWithMicros: day.itemsWithMicros,
+          food: day.logged.extra,
+          supplements: day.supplements.extra,
+        }
+      }
+      // A day with meals but no nutrition record yet: count what is here.
+      const items = dayMeals.flatMap((m) => m.items)
+      const food = sumNutrients(items.map((i) => i.nutrients))
+      return {
+        meals: dayMeals.length,
+        items: items.length,
+        itemsWithMicros: items.filter((i) => Object.keys(i.nutrients.extra).length > 0).length,
+        food: food.extra,
+        supplements: {},
+      }
+    }
+    const start = addDays(date, -6)
+    // Averaged over the days something was logged: a day nothing was
+    // written down is a day not counted, not a day nothing was eaten.
+    const days = health.nutrition.filter(
+      (d) => d.date >= start && d.date <= date && (d.meals > 0 || d.supplementDoses > 0),
+    )
+    const divisor = Math.max(1, days.length)
+    const food: Record<string, number> = {}
+    const supplements: Record<string, number> = {}
+    let meals = 0
+    let items = 0
+    let itemsWithMicros = 0
+    for (const d of days) {
+      meals += d.meals
+      items += d.items
+      itemsWithMicros += d.itemsWithMicros
+      addExtra(food, d.logged.extra, 1 / divisor)
+      addExtra(supplements, d.supplements.extra, 1 / divisor)
+    }
+    return { meals, items, itemsWithMicros, food, supplements }
+  })
+
+  /** An amount with its unit: whole numbers where the figure is large, a
+   *  decimal or two where it is small (µg vitamins are fractions). */
+  function microText(value: number, unit: string): string {
+    const abs = Math.abs(value)
+    const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : 2
+    return `${formatNumber(value, digits)} ${unit}`
+  }
+
+  function percentText(percent: number): string {
+    if (percent > 0 && percent < 1) return '<1%'
+    return `${Math.round(percent)}%`
+  }
+
+  const microSections = $derived.by(() => {
+    const period = microPeriod
+    const values = microValues
+    return MICRO_GROUPS.map((group) => ({
+      ...group,
+      rows: health.micros
+        .filter((m) => m.group === group.id)
+        .map((m: MicroInfo) => {
+          const food = period.food[m.key] ?? 0
+          const supplements = period.supplements[m.key] ?? 0
+          const total = food + supplements
+          const daily = microDaily(m, values)
+          const percent = daily !== null && daily > 0 ? (total / daily) * 100 : null
+          const upper = microUpper(m, values)
+          const scoped = m.upper?.scope === 'supplementsOnly' ? supplements : total
+          const overUpper = upper !== null && scoped > upper
+          const overLimit = m.kind === 'limit' && percent !== null && percent > 100
+          const foodWidth =
+            daily !== null && daily > 0 ? Math.min(100, (food / (daily * 1.5)) * 100) : 0
+          // The two fills share one track: supplements take what food left.
+          const suppWidth =
+            daily !== null && daily > 0
+              ? Math.min(100 - foodWidth, (supplements / (daily * 1.5)) * 100)
+              : 0
+          const percentLabel =
+            percent === null
+              ? ''
+              : m.kind === 'limit'
+                ? `${percentText(percent)} of the most`
+                : `${percentText(percent)} of daily`
+          const warning = overUpper
+            ? `Above the upper limit${
+                m.upper?.scope === 'supplementsOnly' ? ' from supplements' : ''
+              } (${microText(upper, m.unit)})`
+            : ''
+          const split =
+            supplements > 0
+              ? `, ${microText(food, m.unit)} from food and ${microText(supplements, m.unit)} from supplements`
+              : ''
+          const aria =
+            `${m.label}: ${microText(total, m.unit)}${split}` +
+            (percentLabel ? `, ${percentLabel}` : '')
+          return {
+            m,
+            food,
+            supplements,
+            total,
+            daily,
+            percent,
+            percentLabel,
+            overLimit,
+            warning,
+            aria,
+            foodWidth,
+            suppWidth,
+            overScale: percent !== null && percent > 150,
+            hasMeter: daily !== null && daily > 0,
+          }
+        }),
+    })).filter((group) => group.rows.length > 0)
+  })
 
   // ── Day by day ──────────────────────────────────────────────────────────
 
@@ -424,6 +586,88 @@
         {/if}
       </section>
     {/each}
+
+    <!-- Vitamins and minerals -->
+    <section class="card page-card" aria-labelledby="nut-micros">
+      <div class="card-head">
+        <h2 class="eyebrow" id="nut-micros">Vitamins and minerals</h2>
+        <div class="filters" role="group" aria-label="Which days to average">
+          <button
+            class="filter"
+            class:on={microSpan === 'day'}
+            aria-pressed={microSpan === 'day'}
+            onclick={() => (microSpan = 'day')}>This day</button
+          >
+          <button
+            class="filter"
+            class:on={microSpan === 'week'}
+            aria-pressed={microSpan === 'week'}
+            onclick={() => (microSpan = 'week')}>7-day average</button
+          >
+        </div>
+      </div>
+
+      {#if microPeriod.items > 0}
+        <p class="micro-sub">
+          From {microPeriod.itemsWithMicros} of {microPeriod.items} foods{#if microPeriod.itemsWithMicros < microPeriod.items}.
+            Foods without a match are not counted.{/if}
+        </p>
+      {/if}
+
+      {#if microPeriod.meals === 0}
+        <p class="quiet">Log a meal to see vitamins and minerals.</p>
+      {:else if microSections.length > 0}
+        <div class="micro-groups">
+          {#each microSections as group (group.id)}
+            <div class="micro-group">
+              <h3 class="micro-group-name">{group.label}</h3>
+              <ul class="micro-list">
+                {#each group.rows as row (row.m.key)}
+                  <li class="micro">
+                    <div class="micro-top">
+                      <span class="micro-name">{row.m.label}</span>
+                      <span class="micro-amount">{microText(row.total, row.m.unit)}</span>
+                      {#if row.percentLabel}
+                        <span class="micro-pct">{row.percentLabel}</span>
+                      {/if}
+                    </div>
+                    {#if row.hasMeter}
+                      <div class="micro-bar" role="img" aria-label={row.aria} title={row.aria}>
+                        <span class="fills">
+                          {#if row.food > 0 && row.foodWidth > 0}
+                            <span
+                              class="seg food"
+                              class:end={row.supplements <= 0 || row.suppWidth <= 0}
+                              style="width: {row.foodWidth}%; background: {row.overLimit
+                                ? 'var(--warning)'
+                                : accent}"
+                            ></span>
+                          {/if}
+                          {#if row.supplements > 0 && row.suppWidth > 0}
+                            <span
+                              class="seg supp"
+                              style="width: {row.suppWidth}%; background: {row.overLimit
+                                ? 'var(--warning)'
+                                : 'var(--info)'}"
+                            ></span>
+                          {/if}
+                        </span>
+                        <span class="tick" aria-hidden="true"></span>
+                        {#if row.overScale}<span class="plus" aria-hidden="true">+</span>{/if}
+                      </div>
+                    {/if}
+                    {#if row.warning}
+                      <span class="warn-chip"><Icon name="alert" size={12} /> {row.warning}</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </div>
+          {/each}
+        </div>
+        <p class="foot">Estimated from USDA food data and your supplements' labels.</p>
+      {/if}
+    </section>
 
     <!-- Day by day -->
     <section class="card page-card" aria-labelledby="nut-range">
@@ -793,6 +1037,137 @@
   }
   .chart-goal {
     color: var(--fg-subtle);
+  }
+
+  .micro-sub {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .micro-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--sp-4) var(--sp-6);
+    min-width: 0;
+  }
+  .micro-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .micro-group-name {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg-faint);
+  }
+  .micro-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .micro {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--sp-2) 0;
+    min-width: 0;
+  }
+  .micro + .micro {
+    border-top: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+  }
+  .micro-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px var(--sp-2);
+    min-width: 0;
+  }
+  .micro-name {
+    flex: 1 1 7em;
+    min-width: 0;
+    font-size: var(--text-sm);
+    color: var(--fg);
+  }
+  .micro-amount {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .micro-pct {
+    flex: 1 1 100%;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  /* The track has a real width of its own: a percentage-width child inside a
+     shrink-to-fit parent draws nothing. */
+  .micro-bar {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    min-width: 0;
+  }
+  .fills {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    gap: 2px;
+    overflow: hidden;
+    border-radius: 0 4px 4px 0;
+    background: var(--bg-sunken);
+  }
+  .seg {
+    display: block;
+    height: 100%;
+    min-width: 0;
+  }
+  .seg.food {
+    border-radius: 0;
+  }
+  .seg.food.end {
+    border-radius: 0 4px 4px 0;
+  }
+  .seg.supp {
+    border-radius: 0 4px 4px 0;
+  }
+  .tick {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    left: 66.6667%;
+    width: 1px;
+    background: var(--fg-subtle);
+    pointer-events: none;
+  }
+  .plus {
+    position: absolute;
+    right: 0;
+    top: -5px;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--fg-muted);
+  }
+  .warn-chip {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+    padding: 2px var(--sp-2);
+    border-radius: var(--radius-pill);
+    background: color-mix(in oklab, var(--warning) 16%, transparent);
+    color: var(--fg);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: var(--leading-normal);
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
