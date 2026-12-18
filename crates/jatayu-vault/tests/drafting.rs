@@ -414,6 +414,13 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "log_dose",
     "log_health_reading",
     "add_lab_result",
+    // The same for sets lifted, a mood felt, a sit meditated, a pain or an
+    // injury: theirs to tell.
+    "log_sets",
+    "log_mood",
+    "log_meditation",
+    "log_pain",
+    "set_injury",
 ];
 
 /// The two tools that write a real `Draft` while drafting and gain a linked

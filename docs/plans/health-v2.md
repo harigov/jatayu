@@ -1277,20 +1277,28 @@ departs from the plan above:
 - **Training.** Health's routines are `save_training_routine` /
   `delete_training_routine` (`TrainingRoutine` in TS), since the assistant's
   routines own the plain names. A session merged onto a watch's strength
-  workout takes only sets it does not already hold, so a stale window saving
-  it again adds nothing twice; the assistant's `log_sets` keeps adding to
-  such a merged session while it is open.
+  workout takes only the sets it does not already hold, counted rather than
+  matched (three equal sets arriving where one is held add two), so a stale
+  window saving it again adds nothing twice; the assistant's `log_sets`
+  keeps adding to such a merged session while it is open, and prefers the
+  person's own exercise over a near name in the library.
 - **Mind.** `HealthEntry` is schema step 4. A PHQ-9's score and
   `needs_support` are recomputed by the vault on every save; the support
   lines show in the form the moment question 9 is answered above zero, not
   only after a save. Meditation is also a command (`log_meditation`), so the
-  Mind page writes interval samples. The Postgres schema golden was updated
-  by hand (no Postgres here).
+  Mind page writes interval samples. The Postgres schema golden was written
+  by hand and checked against a live Postgres. `set_injury` updates the
+  open injury in that place, keeping what it is not told; a new one where
+  an old one healed is its own record. An imported check-in is
+  range-checked and scored from its answers.
 - **Body.** `scripts/body/build.py` builds `ui/public/body/body.glb`
   (1.46 MB, 15 morph targets, quantised) from MakeHuman's CC0 assets; the
   person's left is +x. Chest and abdominals split at 3.1 dm. Region tints are
   looked up per vertex so edges blend. "Fresh" muscles take only a faint
-  tint; recovering and fatigued carry the colour.
+  tint; recovering and fatigued carry the colour. No wheel zoom: a wheel
+  listener slows every pane's scrolling on WebKitGTK (`lib/wheel.ts`) and
+  would hijack the dashboard's scroll, so zoom is pinch and − / + buttons.
 - **Dashboard and insights.** As planned; the mood comparison is said in
   points on its -3..3 scale (a percentage of a mean near zero means
-  nothing), at least 0.3 points apart.
+  nothing), at least 0.3 points apart. Baselines read the days before a
+  short window, and the load chart covers the whole window.

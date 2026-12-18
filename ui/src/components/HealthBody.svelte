@@ -470,6 +470,12 @@
     requestAnimationFrame(tick)
   }
 
+  function zoom(factor: number) {
+    if (!scene) return
+    scene.zoomBy(factor)
+    if (lens === 'recovery') scheduleAnchors()
+  }
+
   const callouts = $derived.by(() => {
     if (lens !== 'recovery') return []
     const parts = new Map((readiness?.parts ?? []).map((part) => [part.key, part] as const))
@@ -610,9 +616,6 @@
         onpointerup={() => {
           if (lens === 'recovery') scheduleAnchors()
         }}
-        onwheel={() => {
-          if (lens === 'recovery') scheduleAnchors()
-        }}
       ></canvas>
       {#if lens === 'recovery'}
         {#each callouts as callout (callout.key)}
@@ -642,6 +645,20 @@
             {view.label}
           </button>
         {/each}
+        <button
+          type="button"
+          class="view-btn"
+          aria-label="Zoom out"
+          title="Zoom out"
+          onclick={() => zoom(1 / 1.25)}>−</button
+        >
+        <button
+          type="button"
+          class="view-btn"
+          aria-label="Zoom in"
+          title="Zoom in"
+          onclick={() => zoom(1.25)}>+</button
+        >
       </div>
     {/if}
   </div>

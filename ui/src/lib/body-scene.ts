@@ -49,6 +49,8 @@ export interface BodyScene {
   setMarkers(markers: { region: BodyRegion; side: Side; size: number; label: string }[]): void
   anchors(): Record<string, { x: number; y: number; visible: boolean }>
   snap(view: 'front' | 'back' | 'left' | 'right'): void
+  /** Closer (above 1) or further (below 1), within the zoom's limits. */
+  zoomBy(factor: number): void
   onPick(cb: (hit: { region: BodyRegion; side: Side } | null) => void): void
   resize(): void
   dispose(): void
@@ -626,18 +628,15 @@ export async function createBodyScene(
     }
   }
 
-  function onWheel(event: WheelEvent) {
-    event.preventDefault()
-    zoom = clamp(zoom * Math.exp(-event.deltaY * 0.0012), MIN_ZOOM, MAX_ZOOM)
-    updateCamera()
-    render()
-  }
+  // No wheel: one wheel listener anywhere slows every pane's scrolling on
+  // WebKitGTK (see `lib/wheel.ts`), and on a scrolling dashboard it would turn
+  // the page's scroll into a zoom. Pinch on a touch screen, and the view's
+  // zoom buttons elsewhere.
 
   canvas.addEventListener('pointerdown', onPointerDown)
   canvas.addEventListener('pointermove', onPointerMove)
   canvas.addEventListener('pointerup', onPointerUp)
   canvas.addEventListener('pointercancel', onPointerUp)
-  canvas.addEventListener('wheel', onWheel, { passive: false })
 
   // ── Theme changes ──────────────────────────────────────────────────────
 
@@ -710,6 +709,13 @@ export async function createBodyScene(
       else if (view === 'left') snapTo(-Math.PI / 2, 0)
       else snapTo(Math.PI / 2, 0)
     },
+    zoomBy(factor) {
+      if (!Number.isFinite(factor) || factor <= 0) return
+      cancelTween()
+      zoom = clamp(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+      updateCamera()
+      render()
+    },
     onPick(cb) {
       onPickCb = cb
     },
@@ -729,7 +735,6 @@ export async function createBodyScene(
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerup', onPointerUp)
       canvas.removeEventListener('pointercancel', onPointerUp)
-      canvas.removeEventListener('wheel', onWheel)
       markerGroup.clear()
       markerGeometry.dispose()
       markerMaterial.dispose()
