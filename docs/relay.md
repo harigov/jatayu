@@ -14,8 +14,9 @@ of Jatayu in it.
 
 **The address is built in.** Put `https://push.example.com` in
 `crates/jatayu-service/push-relay.txt` and commit it: every app and server
-built after that uses the relay. While the file is empty, as now, the iPhone
-app is pushed to with a key of the person's own
+built after that uses the relay. The project's runs on Cloud Run (below), at
+`https://jatayu-relay-988298294820.us-central1.run.app`. While the file is
+empty, the iPhone app is pushed to with a key of the person's own
 (`docs/mobile.md`), which also stays for people who build the app themselves,
 under an id of their own: the relay pushes to one app, `relay::APP`.
 
@@ -73,6 +74,33 @@ app from `tauri.conf.json`.
 
 The image also runs anywhere a container does (`PORT` is honoured, as Cloud
 Run wants). The limits are per copy, so run one.
+
+### On Cloud Run
+
+How the project's relay runs: `jatayu-relay` in project `jatayu-cloud`,
+`us-central1`, at most one instance and none while idle (a pass is sealed, not
+stored, so a cold start forgets nothing).
+
+```sh
+crates/jatayu-relay/deploy/cloud-run.sh PROJECT ~/AuthKey_ABCDE12345.p8   # first time
+crates/jatayu-relay/deploy/cloud-run.sh PROJECT                           # update
+```
+
+It builds the image with Cloud Build from only what cargo reads, so it needs
+no Docker; turns on Cloud Run, Cloud Build, Artifact Registry and Secret
+Manager; and keeps the key and the relay's secret in Secret Manager as
+`jatayu-relay-apns-key` and `jatayu-relay-secret` (made once and never
+replaced: a new one stops every pass). The service runs as its own account,
+`jatayu-relay@PROJECT.iam.gserviceaccount.com`, whose only permission is
+`roles/secretmanager.secretAccessor` on those two secrets: the relay calls no
+Google API. It is public (`allUsers` may invoke it), since phones register
+from anywhere; the passes and the limits are what guard it. `REGION` picks
+another region.
+
+- **Watch it:** an uptime check on `/health`, which answers 200 only while
+  Apple accepts the key. With no instance running, the first request starts
+  one and asks Apple then.
+- **Logs:** `gcloud run services logs read jatayu-relay --region us-central1`.
 
 ### Settings
 
