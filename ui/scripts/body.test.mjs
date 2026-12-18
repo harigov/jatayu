@@ -12,6 +12,9 @@ const { module: body, close } = await load('/src/lib/body.ts')
 const { module: health } = await load('/src/lib/health.ts')
 
 const {
+  GROWTH_PERIODS,
+  GROWTH_TINT_FAINT,
+  GROWTH_TINT_FULL,
   MUSCLE_TINT_TABLE,
   NEUTRAL_SHAPE,
   bmiOf,
@@ -19,6 +22,10 @@ const {
   bodyFatToWeight,
   buildForSex,
   checkinOn,
+  groupChange,
+  growthSpan,
+  growthTint,
+  growthTintStrength,
   heightMatch,
   injuriesMetBy,
   morphInfluences,
@@ -386,6 +393,172 @@ check('checkinOn uses the check-in on that day', checkinOn(checkins, '2026-12-15
 check('checkinOn uses its own offset for the local day', checkinOn(checkins, '2026-12-10'), null)
 check('checkinOn finds the earlier local day', checkinOn(checkins, '2026-12-11')?.id, 'late')
 check('checkinOn picks the newest by instant', checkinOn(checkins, '2026-12-25')?.id, 'future')
+
+// ── Growth ──────────────────────────────────────────────────────────────
+
+check(
+  'growthPeriods lists the four spans in order',
+  GROWTH_PERIODS.map((item) => item.value),
+  ['4w', '3m', '1y', 'all'],
+)
+
+const gCheckins = [
+  makeCheckin('old', '2026-09-01T10:00:00Z', {
+    bodyFatPct: 23,
+    sizes: { arms: 0.1, waist: 0.2 },
+  }),
+  makeCheckin('mid', '2026-11-01T10:00:00Z', {
+    bodyFatPct: 21,
+    sizes: { arms: 0.15, waist: 0.1 },
+  }),
+  makeCheckin('new', '2026-12-15T10:00:00Z', {
+    bodyFatPct: 19,
+    sizes: { arms: 0.25, waist: 0.02 },
+  }),
+]
+const span3m = growthSpan(gCheckins, '3m')
+check(
+  'growthSpan 3m takes the newest before the start',
+  [span3m.then?.id, span3m.now?.id, span3m.count],
+  ['old', 'new', 3],
+)
+const span4w = growthSpan(gCheckins, '4w')
+check(
+  'growthSpan 4w takes the newest before its start',
+  [span4w.then?.id, span4w.now?.id, span4w.count],
+  ['mid', 'new', 2],
+)
+const spanAll = growthSpan(gCheckins, 'all')
+check('growthSpan all starts at the first check-in', [spanAll.then?.id, spanAll.count], ['old', 3])
+const spanYear = growthSpan(gCheckins, '1y')
+check(
+  'growthSpan takes the first inside when none is before the start',
+  [spanYear.then?.id, spanYear.now?.id, spanYear.count],
+  ['old', 'new', 3],
+)
+const insideOnly = [
+  makeCheckin('first', '2026-11-20T10:00:00Z'),
+  makeCheckin('now', '2026-12-15T10:00:00Z'),
+]
+const spanInside = growthSpan(insideOnly, '4w')
+check(
+  'growthSpan falls back to the first check-in inside the period',
+  [spanInside.then?.id, spanInside.now?.id, spanInside.count],
+  ['first', 'now', 2],
+)
+const spanOlder = growthSpan(gCheckins, '4w', 'mid')
+check(
+  'growthSpan with a picked now ignores later check-ins',
+  [spanOlder.then?.id, spanOlder.now?.id, spanOlder.count],
+  ['old', 'mid', 2],
+)
+check(
+  'growthSpan sorts unordered check-ins',
+  growthSpan([...gCheckins].reverse(), '4w').then?.id,
+  'mid',
+)
+check(
+  'growthSpan ignores an invalid timestamp',
+  growthSpan([...gCheckins, makeCheckin('bad', 'not-a-date')], '4w').now?.id,
+  'new',
+)
+const oneCheckin = growthSpan([makeCheckin('only', '2026-12-15T10:00:00Z')], '3m')
+check(
+  'growthSpan with one check-in has no then',
+  [oneCheckin.then, oneCheckin.now?.id, oneCheckin.count],
+  [null, 'only', 1],
+)
+check('growthSpan with no check-ins is empty', growthSpan([], '3m'), {
+  then: null,
+  now: null,
+  count: 0,
+})
+
+const armsUp = groupChange('arms', { arms: 0.1 }, { arms: 0.17 })
+check(
+  'groupChange arms growth is fuller and good',
+  [armsUp.word, armsUp.good, Number(armsUp.delta.toFixed(2))],
+  ['fuller', true, 0.07],
+)
+check('groupChange intensity is delta over 0.3', Number(armsUp.intensity.toFixed(3)), 0.233)
+check(
+  'groupChange good direction wears success',
+  [armsUp.tint?.color, armsUp.tint?.strength === growthTintStrength(0.07)],
+  ['var(--success)', true],
+)
+const waistLeaner = groupChange('waist', { waist: 0.06 }, { waist: 0 })
+check(
+  'waist smaller is leaner and good',
+  [waistLeaner.word, waistLeaner.good, waistLeaner.tint?.color],
+  ['leaner', true, 'var(--success)'],
+)
+const waistFuller = groupChange('waist', { waist: 0.06 }, { waist: 0.1 })
+check(
+  'waist bigger is fuller and a warning',
+  [waistFuller.word, waistFuller.good, waistFuller.tint?.color],
+  ['fuller', false, 'var(--warning)'],
+)
+const armsDown = groupChange('arms', { arms: 0.2 }, { arms: 0.1 })
+check(
+  'a smaller muscle is a warning',
+  [armsDown.word, armsDown.good, armsDown.tint?.color],
+  ['leaner', false, 'var(--warning)'],
+)
+const sameChange = groupChange('chest', { chest: 0.2 }, { chest: 0.22 })
+check(
+  'a tiny change is same with no tint',
+  [sameChange.word, sameChange.good, sameChange.intensity, sameChange.tint],
+  ['same', null, 0, null],
+)
+const unknownChange = groupChange('back', { back: 0.2 }, {})
+check(
+  'a missing size is unknown',
+  [unknownChange.delta, unknownChange.word, unknownChange.tint],
+  [null, 'unknown', null],
+)
+const bigChange = groupChange('arms', { arms: -0.5 }, { arms: 0.5 })
+check('groupChange intensity clamps to 1', bigChange.intensity, 1)
+
+check(
+  'growth tint strength is 0 at rest or with bad input',
+  [growthTintStrength(0), growthTintStrength(null), growthTintStrength(NaN)],
+  [0, 0, 0],
+)
+check('growth tint strength 0.05 is faint', growthTintStrength(0.05), GROWTH_TINT_FAINT)
+check('growth tint strength 0.3 is full', growthTintStrength(0.3), GROWTH_TINT_FULL)
+check(
+  'growth tint strength clamps and is symmetric',
+  [growthTintStrength(0.9), growthTintStrength(-0.3), Number(growthTintStrength(0.15).toFixed(3))],
+  [
+    GROWTH_TINT_FULL,
+    GROWTH_TINT_FULL,
+    Number((GROWTH_TINT_FAINT + (GROWTH_TINT_FULL - GROWTH_TINT_FAINT) * 0.4).toFixed(3)),
+  ],
+)
+ok(
+  'growth tint strength rises with the change',
+  growthTintStrength(0.1) < growthTintStrength(0.2) &&
+    growthTintStrength(0.2) < growthTintStrength(0.3),
+)
+check(
+  'growth tint good direction is success',
+  [growthTint('arms', 0.2)?.color, growthTint('waist', -0.2)?.color],
+  ['var(--success)', 'var(--success)'],
+)
+check(
+  'growth tint other direction is warning',
+  [growthTint('arms', -0.2)?.color, growthTint('waist', 0.2)?.color],
+  ['var(--warning)', 'var(--warning)'],
+)
+ok(
+  'a warning is faint',
+  growthTint('arms', -0.2).strength > 0 && growthTint('arms', -0.2).strength < 0.3,
+)
+check(
+  'growth tint is nothing when unchanged',
+  [growthTint('arms', 0), growthTint('arms', null)],
+  [null, null],
+)
 
 // ── Tints, muscles and injuries ─────────────────────────────────────────
 

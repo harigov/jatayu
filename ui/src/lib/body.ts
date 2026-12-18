@@ -362,6 +362,159 @@ export function checkinOn(
   return best
 }
 
+// ── Growth ──────────────────────────────────────────────────────────────
+
+/** The spans the Growth lens can compare across. */
+export type GrowthPeriod = '4w' | '3m' | '1y' | 'all'
+
+export const GROWTH_PERIODS: readonly { value: GrowthPeriod; label: string }[] = [
+  { value: '4w', label: 'Month' },
+  { value: '3m', label: '3 months' },
+  { value: '1y', label: 'Year' },
+  { value: 'all', label: 'All' },
+]
+
+export interface GrowthSpan {
+  /** The check-in the comparison starts from, or null with only one check-in. */
+  then: BodyCheckin | null
+  /** The check-in drawn as the current body. */
+  now: BodyCheckin | null
+  /** How many check-ins run from `then` to `now`, both included; 1 with no then. */
+  count: number
+}
+
+const GROWTH_DAY = 86_400_000
+
+function checkinMs(checkin: BodyCheckin): number | null {
+  const ms = Date.parse(checkin.at)
+  return Number.isFinite(ms) ? ms : null
+}
+
+function subtractMonthsLocal(ms: number, offsetMin: number, months: number): number {
+  const offset = Number.isFinite(offsetMin) ? offsetMin : 0
+  const local = new Date(ms + offset * 60_000)
+  const day = local.getUTCDate()
+  local.setUTCDate(1)
+  local.setUTCMonth(local.getUTCMonth() - months)
+  const last = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 0)).getUTCDate()
+  local.setUTCDate(Math.min(day, last))
+  return local.getTime() - offset * 60_000
+}
+
+function growthStart(now: BodyCheckin, period: GrowthPeriod): number {
+  if (period === 'all') return -Infinity
+  const ms = Date.parse(now.at)
+  if (period === '4w') return ms - 28 * GROWTH_DAY
+  if (period === '3m') return subtractMonthsLocal(ms, now.offsetMin, 3)
+  return subtractMonthsLocal(ms, now.offsetMin, 12)
+}
+
+/**
+ * The check-ins either side of a growth period: `now` is the chosen check-in
+ * (or the newest), and `then` is the newest check-in on or before the period's
+ * start, or else the first check-in inside it.
+ */
+export function growthSpan(
+  checkins: readonly BodyCheckin[] | null | undefined,
+  period: GrowthPeriod,
+  nowId?: string | null,
+): GrowthSpan {
+  const valid = (checkins ?? [])
+    .map((checkin) => ({ checkin, ms: checkinMs(checkin) }))
+    .filter((row): row is { checkin: BodyCheckin; ms: number } => row.ms !== null)
+    .sort((a, b) => a.ms - b.ms)
+  if (valid.length === 0) return { then: null, now: null, count: 0 }
+  const picked = nowId ? valid.find((row) => row.checkin.id === nowId) : undefined
+  const nowRow = picked ?? valid[valid.length - 1]!
+  const before = valid.filter((row) => row.checkin.id !== nowRow.checkin.id && row.ms <= nowRow.ms)
+  const start = growthStart(nowRow.checkin, period)
+  const onOrBefore = before.filter((row) => row.ms <= start)
+  const inside = before.filter((row) => row.ms >= start)
+  const thenRow = onOrBefore.length > 0 ? onOrBefore[onOrBefore.length - 1]! : (inside[0] ?? null)
+  const then = thenRow?.checkin ?? null
+  const count = thenRow
+    ? valid.filter((row) => row.ms >= thenRow.ms && row.ms <= nowRow.ms).length
+    : 1
+  return { then, now: nowRow.checkin, count }
+}
+
+export type GrowthWord = 'fuller' | 'leaner' | 'same' | 'unknown'
+
+export interface GroupChange {
+  /** Now minus then, in size points; null when either side is unknown. */
+  delta: number | null
+  word: GrowthWord
+  /** Whether the change went the good way (for the waist, smaller is good). */
+  good: boolean | null
+  /** |delta| against the ±0.3 full-width bar, clamped to 0..1. */
+  intensity: number
+  tint: RegionTint | null
+}
+
+/** Changes smaller than half a slider step are the same size: a reading of
+ *  photos wobbles that much from one check-in to the next. */
+const GROWTH_SAME = 0.025
+/** The change that glows faintly, and the one that glows in full. */
+const GROWTH_FAINT_DELTA = 0.05
+export const GROWTH_FULL_DELTA = 0.3
+export const GROWTH_TINT_FAINT = 0.24
+export const GROWTH_TINT_FULL = 0.6
+const GROWTH_BAD_TINT = 0.16
+
+function sizeOf(
+  sizes: Partial<Record<SizeGroup, number>> | null | undefined,
+  group: SizeGroup,
+): number | null {
+  const raw = sizes?.[group]
+  return raw != null && Number.isFinite(raw) ? raw : null
+}
+
+/** The strength of a growth glow: 0.05 faint, 0.3 full, clamped. */
+export function growthTintStrength(delta: number | null | undefined): number {
+  if (delta == null || !Number.isFinite(delta)) return 0
+  const magnitude = Math.abs(delta)
+  if (magnitude < GROWTH_SAME) return 0
+  const along = clamp(
+    (magnitude - GROWTH_FAINT_DELTA) / (GROWTH_FULL_DELTA - GROWTH_FAINT_DELTA),
+    0,
+    1,
+  )
+  return GROWTH_TINT_FAINT + (GROWTH_TINT_FULL - GROWTH_TINT_FAINT) * along
+}
+
+/** The body glow for a group's change: success the good way, faint warning the other. */
+export function growthTint(group: SizeGroup, delta: number | null | undefined): RegionTint | null {
+  if (delta == null || !Number.isFinite(delta) || Math.abs(delta) < GROWTH_SAME) return null
+  const good = group === 'waist' ? delta < 0 : delta > 0
+  if (good) return { color: 'var(--success)', strength: growthTintStrength(delta) }
+  return { color: 'var(--warning)', strength: GROWTH_BAD_TINT }
+}
+
+/** One size group's change across two check-ins, with its word, bar and tint. */
+export function groupChange(
+  group: SizeGroup,
+  thenSizes: Partial<Record<SizeGroup, number>> | null | undefined,
+  nowSizes: Partial<Record<SizeGroup, number>> | null | undefined,
+): GroupChange {
+  const before = sizeOf(thenSizes, group)
+  const after = sizeOf(nowSizes, group)
+  if (before === null || after === null) {
+    return { delta: null, word: 'unknown', good: null, intensity: 0, tint: null }
+  }
+  const delta = after - before
+  if (Math.abs(delta) < GROWTH_SAME) {
+    return { delta, word: 'same', good: null, intensity: 0, tint: null }
+  }
+  const good = group === 'waist' ? delta < 0 : delta > 0
+  return {
+    delta,
+    word: delta > 0 ? 'fuller' : 'leaner',
+    good,
+    intensity: clamp(Math.abs(delta) / GROWTH_FULL_DELTA, 0, 1),
+    tint: growthTint(group, delta),
+  }
+}
+
 /**
  * The muscle lens's tint table: fatigued in the danger token, recovering in
  * warning, fresh in success, and nothing for a muscle untrained for 14 days.

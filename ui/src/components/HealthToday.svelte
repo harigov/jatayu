@@ -55,6 +55,16 @@
   const FOOD = 'oklch(var(--app-lightness) var(--app-chroma) 62)'
   const STEPS = 'oklch(var(--app-lightness) var(--app-chroma) 305)'
 
+  const DAY = 86_400_000
+  const recentCheckin = $derived.by(() => {
+    const latest = health.latestCheckin
+    if (!latest) return false
+    const at = Date.parse(latest.at)
+    if (!Number.isFinite(at)) return false
+    const age = Date.now() - at
+    return age >= 0 && age < DAY
+  })
+
   const day = $derived(health.today)
   const act = $derived(day?.activity ?? null)
   const goals = $derived(day?.goals ?? health.settings?.goals ?? null)
@@ -454,7 +464,7 @@
         </section>
       {/if}
 
-      <HealthBody initialLens="muscles" />
+      <HealthBody initialLens={recentCheckin ? 'growth' : 'muscles'} />
 
       {#if dashboard}
         <HealthTrends series={dashboard.trends} days={health.dashboardDays} date={dashboard.date} />

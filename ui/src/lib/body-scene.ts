@@ -434,13 +434,15 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
     contourLines.material = contourMaterial
     contourLines.renderOrder = 2
   }
-  // A faint outline at an earlier shape (the Growth lens's ghost), drawn
-  // through the body and under the main outline.
+  // A faint outline at an earlier shape (the Growth lens's ghost). It is
+  // depth-tested against the glass like the main outline, so the far side
+  // never shows through: what shows is where the earlier body stood outside
+  // today's -- a waist that has since come in -- and where they agree it
+  // sits under the main outline.
   const ghostMaterial = new LineBasicMaterial({
     color: 0xdcebff,
     transparent: true,
-    opacity: 0.35,
-    depthTest: false,
+    opacity: 0.45,
     depthWrite: false,
   })
   let ghostLines: LineSegments | null = null
