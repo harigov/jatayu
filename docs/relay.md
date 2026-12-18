@@ -15,7 +15,8 @@ of Jatayu in it.
 **The address is built in.** Put `https://push.example.com` in
 `crates/jatayu-service/push-relay.txt` and commit it: every app and server
 built after that uses the relay. The project's runs on Cloud Run (below), at
-`https://jatayu-relay-988298294820.us-central1.run.app`. While the file is
+`https://relay.getjatayu.app` (Cloud Run's own address is
+`https://jatayu-relay-988298294820.us-central1.run.app`). While the file is
 empty, the iPhone app is pushed to with a key of the person's own
 (`docs/mobile.md`), which also stays for people who build the app themselves,
 under an id of their own: the relay pushes to one app, `relay::APP`.
@@ -101,6 +102,19 @@ another region.
   Apple accepts the key. With no instance running, the first request starts
   one and asks Apple then.
 - **Logs:** `gcloud run services logs read jatayu-relay --region us-central1`.
+- **Custom domain:** verify `getjatayu.app` once with
+  `gcloud domains verify getjatayu.app`, then map the subdomain:
+
+  ```sh
+  gcloud beta run domain-mappings create --service jatayu-relay \
+    --domain relay.getjatayu.app --region us-central1
+  gcloud beta run domain-mappings describe --domain relay.getjatayu.app \
+    --region us-central1
+  ```
+
+  Add the `resourceRecords` it prints at the registrar. For this subdomain
+  that is a `CNAME` for host `relay` to `ghs.googlehosted.com`. If the
+  domain has `CAA` records, authorize `pki.goog` and `letsencrypt.org`.
 
 ### Settings
 
