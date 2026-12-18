@@ -665,8 +665,8 @@ fn announce_stored(svc: &Arc<Service>, source: &NewsSource, stored: &Stored) {
 /// icon only on the first read, so a picture somebody gave it is theirs.
 async fn learn(vault: &Arc<Vault>, source: &NewsSource, feed: &FeedFacts, first: bool) -> bool {
     let id = source.id;
-    let becomes = feed.podcast && source.podcast.is_none();
-    let is_show = feed.podcast || source.podcast.is_some();
+    let becomes = feed.podcast && !source.not_podcast && source.podcast.is_none();
+    let is_show = (feed.podcast && !source.not_podcast) || source.podcast.is_some();
     let wants_icon = first && is_show && source.icon.is_none() && !feed.image_url.is_empty();
     let wants_site = is_show && source.site_url.is_empty() && !feed.site_url.is_empty();
     if !becomes && !wants_icon && !wants_site {
@@ -688,13 +688,14 @@ async fn learn(vault: &Arc<Vault>, source: &NewsSource, feed: &FeedFacts, first:
                 Err(e) => return Err(e.into()),
             };
             let mut changed = false;
-            if feed.podcast && stored.podcast.is_none() {
+            if feed.podcast && !stored.not_podcast && stored.podcast.is_none() {
                 let author = feed.author.clone();
                 stored.podcast = Some(PodcastSettings { author, ..PodcastSettings::default() });
                 changed = true;
             }
             let is_show = stored.podcast.is_some();
             if let Some(icon) = icon
+                && is_show
                 && stored.icon.is_none()
             {
                 stored.icon = Some(icon);
@@ -1139,6 +1140,7 @@ mod tests {
             discussion_url: "https://news.ycombinator.com/item?id=1".into(),
             origin: BodyOrigin::Feed,
             media: None,
+            carries_media: false,
         };
         let now = at("2026-10-11T12:00:00Z");
         let (story, body) = build(&source, "key".into(), "Post".into(), item, now);

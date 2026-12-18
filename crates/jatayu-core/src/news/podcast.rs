@@ -89,7 +89,7 @@ impl Enclosure {
             return EnclosureKind::Audio;
         }
         let path = self.url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
-        let video = [".mp4", ".m4v", ".mov", ".webm", ".mkv"];
+        let video = [".mp4", ".m4v", ".mov", ".webm", ".mkv", ".ogv"];
         if video.iter().any(|ext| path.ends_with(ext)) {
             EnclosureKind::Video
         } else {
@@ -104,13 +104,20 @@ impl Enclosure {
         if mime.starts_with("audio/") || mime.starts_with("video/") {
             return true;
         }
+        // Container types publishers use for Ogg and MP4 audio that do not
+        // start with `audio/` or `video/`.
+        let container =
+            ["application/ogg", "application/x-ogg", "application/mp4", "application/x-m4a"];
+        if container.contains(&mime.as_str()) {
+            return true;
+        }
         if !mime.is_empty() && mime != "application/octet-stream" {
             return false;
         }
         let path = self.url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
         [
-            ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac", ".mp4", ".m4v",
-            ".mov", ".webm",
+            ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac", ".aiff", ".aif",
+            ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".ogv",
         ]
         .iter()
         .any(|ext| path.ends_with(ext))
@@ -330,6 +337,9 @@ mod tests {
         assert_eq!(enclosure("https://x/a.mp4?t=1", "").kind(), EnclosureKind::Video);
         assert_eq!(enclosure("https://x/a.mp3", "").kind(), EnclosureKind::Audio);
         assert!(enclosure("https://x/a.mp3", "").is_playable());
+        assert!(enclosure("https://x/a.ogg", "application/ogg").is_playable());
+        assert!(enclosure("https://x/a", "application/ogg").is_playable());
+        assert!(enclosure("https://x/a.webm", "").is_playable());
         assert!(!enclosure("https://x/a.pdf", "application/pdf").is_playable());
         assert!(!enclosure("https://x/a.jpg", "image/jpeg").is_playable());
     }

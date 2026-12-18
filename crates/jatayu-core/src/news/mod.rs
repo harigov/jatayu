@@ -139,6 +139,11 @@ pub struct NewsSource {
     /// what is downloaded and kept; see [`podcast`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub podcast: Option<PodcastSettings>,
+    /// Somebody said this is a feed, not a podcast: the refresher's
+    /// auto-classification leaves it alone. Set when a show is turned back
+    /// into a feed, and cleared when a feed is made a show.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_podcast: bool,
     /// A newsletter the Newsletters source found, rather than one a person
     /// followed: it fetches nothing itself, its issues arrive through that
     /// source's turn, and unfollowing it says it is not a newsletter. See
@@ -214,6 +219,7 @@ impl NewsSource {
             sort_order: 0,
             added_by_assistant: false,
             podcast: None,
+            not_podcast: false,
             found: false,
             trash_mail: false,
             automation: Automation::default(),

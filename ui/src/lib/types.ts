@@ -6728,6 +6728,8 @@ export interface NewsSource {
   addedByAssistant?: boolean
   /** A podcast: its own say over downloads and keeping. Absent for anything else. */
   podcast?: PodcastSettings | null
+  /** Marked as a feed by the person, so the refresher's auto-classification leaves it a feed. */
+  notPodcast?: boolean
   /** Found by the Newsletters source rather than followed: unfollowing it says it is not a newsletter. */
   found?: boolean
   /** Mail sources only: move an issue's email to Trash when it is cleaned up (unless starred). */

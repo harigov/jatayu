@@ -14,7 +14,7 @@
 // between two modules that both construct things when they load.
 
 import type { FeedFilter, FeedFolder, FeedScope, FeedSort } from './feed.svelte'
-import { friendlyDate, plural } from './format'
+import { friendlyDate, plural, sectioner } from './format'
 import type { IconName } from './icons'
 import { episodeProgress, formatRemaining, type EpisodeProgress } from './podcast'
 import { isoDate } from './time'
@@ -704,6 +704,53 @@ export function sortStories(stories: Story[], sort: FeedSort): Story[] {
     out.sort(byNewest)
   }
   return out.map((k) => k.story)
+}
+
+/**
+ * One row `StoryList.svelte` draws: a story, or a date heading ahead of a run
+ * of them. A header's key never collides with a story's id, so `VirtualList`'s
+ * `selectedId` never matches one.
+ */
+export type FeedListRow =
+  { type: 'header'; key: string; label: string } | { type: 'story'; story: Story }
+
+/**
+ * Interleaves `sectioner` headings ahead of each run of stories that shares
+ * one: Today, Yesterday, Earlier this week, Last week, the months. Stories
+ * are expected in newest-first order; a story whose date is out of order
+ * stays under the heading it fell in, as in mail, and a repeated heading key
+ * is therefore never emitted.
+ */
+export function feedListRows(stories: readonly Story[], now = new Date()): FeedListRow[] {
+  const out: FeedListRow[] = []
+  const sectionOf = sectioner(now)
+  const seen = new Set<string>()
+  let currentKey: string | null = null
+  let openedAt = Infinity
+  for (const story of stories) {
+    const instant = story.publishedAt
+    const at = Date.parse(instant)
+    if (Number.isNaN(at)) {
+      if (!seen.has('earlier')) {
+        seen.add('earlier')
+        out.push({ type: 'header', key: 'earlier', label: 'Earlier' })
+      }
+      currentKey = 'earlier'
+      out.push({ type: 'story', story })
+      continue
+    }
+    const section = sectionOf(instant)
+    if (section.key !== currentKey && at < openedAt) {
+      currentKey = section.key
+      openedAt = at
+      if (!seen.has(section.key)) {
+        seen.add(section.key)
+        out.push({ type: 'header', key: section.key, label: section.label })
+      }
+    }
+    out.push({ type: 'story', story })
+  }
+  return out
 }
 
 /** A story's own words for the bar's search, lowercased: its title, its

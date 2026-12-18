@@ -1157,6 +1157,16 @@ export function mockSaveNewsSource(updated: NewsSource): void {
   const next: NewsSource = { ...structuredClone(updated), updatedAt: new Date().toISOString() }
   if (found) next.found = true
   else delete next.found
+  // As the service stores it: absent when a show, or when nobody said it is a feed.
+  if (next.podcast) {
+    delete next.notPodcast
+  } else if (next.notPodcast) {
+    delete next.podcast
+    next.notPodcast = true
+  } else {
+    delete next.podcast
+    delete next.notPodcast
+  }
   sources[at] = next
 }
 

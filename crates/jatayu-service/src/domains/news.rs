@@ -492,6 +492,11 @@ async fn save_news_source(svc: Arc<Service>, _ctx: Ctx, args: SaveSource) -> Com
             Err(jatayu_core::Error::NotFound { .. }) => false,
             Err(e) => return Err(e),
         };
+        // A show cannot also be marked "not a podcast": whichever way the
+        // person last moved it wins.
+        if source.podcast.is_some() {
+            source.not_podcast = false;
+        }
         vault.save_news_source(&source)
     })
     .await

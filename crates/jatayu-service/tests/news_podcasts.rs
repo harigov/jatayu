@@ -215,6 +215,24 @@ async fn a_show_that_has_settings_keeps_them_and_is_not_announced_again() {
 }
 
 #[tokio::test]
+async fn a_feed_marked_not_a_podcast_is_left_as_a_feed_through_refreshes() {
+    let fx = fixture();
+    let server = Server::start(SHOW.to_string()).await;
+    let mut mine = NewsSource::new(SourceKind::Web { url: server.url() }, "Mine");
+    mine.not_podcast = true;
+    fx.vault.save_news_source(&mine).unwrap();
+
+    let report = refresh::refresh_source(&fx.svc, &fx.vault, mine.id).await;
+    assert_eq!((report.error, report.inserted), (None, 2));
+    let kept = fx.vault.news_source(mine.id).unwrap();
+    assert!(kept.podcast.is_none(), "the person's choice stands");
+    assert!(kept.not_podcast);
+    assert_eq!(fx.events.count(Kind::NewsSource, Op::Updated), 0);
+    // Its stories are still episodes to play, even though the source is a feed.
+    assert!(fx.stories().iter().all(|s| s.media.is_some()));
+}
+
+#[tokio::test]
 async fn a_blog_with_one_recording_is_not_made_a_podcast() {
     let fx = fixture();
     let server = Server::start(BLOG.to_string()).await;

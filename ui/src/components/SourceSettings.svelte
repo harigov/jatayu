@@ -98,10 +98,17 @@
   const fromSender = isMailSender(original)
   const found = original.found === true
 
-  // ── A podcast's own say ────────────────────────────────────────────────
+  // ── Feed or podcast ────────────────────────────────────────────────────
+  //
+  // A web feed's category is the person's to say: the refresher guesses from
+  // what the items carry, and gets a show with an odd enclosure wrong.
+  // Choosing Feed also remembers the answer so the next refresh does not
+  // turn it back into a podcast.
 
   const show = original.podcast ?? null
-  const isShow = show !== null
+  let category = $state<'feed' | 'podcast'>(isWeb && show !== null ? 'podcast' : 'feed')
+  const isShow = $derived(category === 'podcast')
+  let categoryChosen = $state(false)
   let form = $state<PodcastForm>(podcastForm(show ?? { author: '' }))
 
   // The defaults the options name. Loaded if the Feed's settings have not
@@ -117,6 +124,14 @@
   // ── What is done with each new story ───────────────────────────────────
 
   let auto = $state<AutomationForm>(automationForm(original))
+  /** The summarize switch was changed by hand, so changing category leaves it. */
+  let autoEdited = $state(false)
+
+  function chooseCategory(next: 'feed' | 'podcast') {
+    category = next
+    categoryChosen = true
+    if (!autoEdited) auto.summarize = next === 'podcast'
+  }
 
   // ── How long stories are kept ──────────────────────────────────────────
 
@@ -160,8 +175,14 @@
     // wrote in the meantime is lost.
     const current = feed.sources.find((s) => s.source.id === original.id)?.source ?? original
     const base: NewsSource = $state.snapshot(current)
-    const next: NewsSource = {
+    const podcast = isWeb && isShow ? podcastFromForm(base.podcast ?? { author: '' }, form) : null
+    const categorized: NewsSource = {
       ...base,
+      podcast: isWeb ? podcast : (base.podcast ?? null),
+      notPodcast: isWeb && !isShow && (categoryChosen || original.notPodcast === true),
+    }
+    const next: NewsSource = {
+      ...categorized,
       title: title.trim(),
       folder: folder.trim(),
       images,
@@ -170,22 +191,12 @@
       mute: parseMute(mute),
       // The defaults are stored as no choice at all, so a source nobody has
       // set anything on keeps following them if they ever change.
-      retention: retentionFromForm(keep, original, cleanup),
-      automation: automationFromForm(original, auto),
+      retention: retentionFromForm(keep, categorized, cleanup),
+      automation: automationFromForm(categorized, auto),
       trashMail: fromSender ? trashMail : false,
       paused,
     }
     await feed.saveSource(next)
-    // After the source, and only if it changed: the show's settings are their
-    // own write, over what the store holds now.
-    const stored = current.podcast ?? show
-    if (stored) {
-      const wanted = podcastFromForm(stored, form)
-      const before = podcastFromForm(stored, podcastForm(stored))
-      if (JSON.stringify(wanted) !== JSON.stringify(before)) {
-        await feed.savePodcastSettings(original.id, wanted)
-      }
-    }
     saving = false
     onclose()
   }
@@ -272,6 +283,26 @@
       use:focusOnMount
     />
 
+    {#if isWeb}
+      <label class="field-label spaced" for="src-category">Categorize as</label>
+      <select
+        id="src-category"
+        class="field"
+        value={category}
+        onchange={(e) => chooseCategory(e.currentTarget.value as 'feed' | 'podcast')}
+      >
+        <option value="feed">Feed</option>
+        <option value="podcast">Podcast</option>
+      </select>
+      <p class="hint under">
+        {#if isShow}
+          A show: its episodes can be downloaded, lined up in Up Next and transcribed.
+        {:else}
+          A feed of articles. Choose Podcast for a show whose stories are audio or video.
+        {/if}
+      </p>
+    {/if}
+
     {#if !isShow}
       <label class="field-label spaced" for="src-folder">Folder</label>
       <input
@@ -341,7 +372,7 @@
 
     <div class="switches under">
       <label class="check-row">
-        <input type="checkbox" bind:checked={auto.summarize} />
+        <input type="checkbox" bind:checked={auto.summarize} onchange={() => (autoEdited = true)} />
         <span>
           <b>{isShow ? 'Write an article from each transcript' : 'Summarise new stories'}</b>
           <small>

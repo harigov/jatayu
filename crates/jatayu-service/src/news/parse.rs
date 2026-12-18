@@ -152,14 +152,14 @@ fn convert(
 ///
 /// One audio attachment in a blog's hundred posts does not make the blog a
 /// podcast, which would have every post of it downloaded: it takes at least
-/// half of the items, or the feed's own `itunes:` declaration with at least
-/// one of them.
+/// half of the items carrying media, or the feed's own `itunes:` declaration
+/// with at least one of them.
 fn is_podcast(items: &[Incoming], declared: bool) -> bool {
     if items.is_empty() {
         return declared;
     }
-    let playable = items.iter().filter(|item| item.media.is_some()).count();
-    playable > 0 && (declared || playable * 2 >= items.len())
+    let media = items.iter().filter(|item| item.carries_media).count();
+    media > 0 && (declared || media * 2 >= items.len())
 }
 
 /// The feed's own picture: `itunes:image`, which is the square one shows are
@@ -261,6 +261,8 @@ fn item(
         // the next is what it says.
         identity = format!("text:{}", blake3::hash(summary.as_bytes()).to_hex());
     }
+    let media = episode(&entry, base, podcasting);
+    let carries_media = media.is_some() || has_media_content(&entry, base);
 
     Some(Incoming {
         identity,
@@ -271,7 +273,8 @@ fn item(
         content,
         base_url: if url.is_empty() { feed_url.to_string() } else { url.clone() },
         image_url: lead_image(&entry, item_base.as_ref()),
-        media: episode(&entry, base, podcasting),
+        media,
+        carries_media,
         url,
         origin: BodyOrigin::Feed,
         ..Incoming::default()
@@ -677,6 +680,43 @@ fn is_playable_type(mime: &str) -> bool {
     mime.starts_with("audio/") || mime.starts_with("video/")
 }
 
+/// Whether an item names audio or video content, even when it is not a file
+/// this build can download -- a legacy Flash player URL a video feed still
+/// publishes, say. Counted when deciding whether the feed is a podcast.
+fn has_media_content(entry: &Entry, base: Option<&Url>) -> bool {
+    let playable = |href: &str, mime: &str| {
+        let essence = essence(mime).to_ascii_lowercase();
+        if is_playable_type(&essence) || essence == "application/x-shockwave-flash" {
+            return true;
+        }
+        let url = absolute(base, href);
+        !url.is_empty() && {
+            let enclosure = Enclosure {
+                url,
+                mime: essence,
+                length: None,
+                duration_ms: None,
+                transcript_url: String::new(),
+                transcript_mime: String::new(),
+                episode: None,
+                season: None,
+            };
+            enclosure.is_playable()
+        }
+    };
+    let content = entry.media.iter().flat_map(|media| media.content.iter()).any(|content| {
+        playable(
+            content.url.as_ref().map(|url| url.as_str()).unwrap_or(""),
+            content.content_type.as_ref().map(|mime| mime.as_str()).unwrap_or(""),
+        )
+    });
+    let linked = entry
+        .links
+        .iter()
+        .any(|link| playable(link.href.as_str(), link.media_type.as_deref().unwrap_or("")));
+    content || linked
+}
+
 /// The first author who has a name, as plain text.
 fn author(entry: &Entry) -> String {
     entry
@@ -995,7 +1035,8 @@ mod tests {
 
     #[test]
     fn a_video_with_only_a_media_description_is_summarised_by_it() {
-        // The shape of a YouTube channel's feed: everything is in media:group.
+        // The shape of a YouTube channel's feed: everything is in media:group,
+        // which is video content even though the Flash URL is no file to play.
         let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"
             xmlns:media="http://search.yahoo.com/mrss/">
             <title>Channel</title>
@@ -1015,6 +1056,8 @@ mod tests {
         let feed = parse(xml, "https://www.youtube.com/feeds/videos.xml?channel_id=x");
         assert!(feed.items[0].summary.contains("What the video is about."));
         assert_eq!(feed.items[0].image_url, "https://i.ytimg.com/vi/abc/hq.jpg");
+        assert!(feed.podcast, "a channel of videos is a video feed");
+        assert!(feed.items[0].media.is_none(), "its Flash URL is not a file to play");
     }
 
     #[test]
@@ -1338,6 +1381,19 @@ mod tests {
         let feed = parse(xml, "https://soon.example/feed");
         assert!(feed.podcast);
         assert!(feed.items.is_empty());
+    }
+
+    #[test]
+    fn a_feed_of_ogg_episodes_is_a_podcast() {
+        let xml = r#"<rss version="2.0"><channel><title>Ogg Radio</title>
+            <item><title>Two</title><link>https://ogg.example/2</link>
+              <enclosure url="https://ogg.example/2" type="application/ogg"/></item>
+            <item><title>One</title><link>https://ogg.example/1</link>
+              <enclosure url="https://ogg.example/1.ogg"/></item>
+            </channel></rss>"#;
+        let feed = parse(xml, "https://ogg.example/feed");
+        assert!(feed.podcast);
+        assert!(feed.items.iter().all(|item| item.media.is_some()));
     }
 
     #[test]
