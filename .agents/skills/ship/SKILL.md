@@ -117,10 +117,14 @@ not drop findings silently. Commit and push the fixes.
 
 ## 4. Sanity checks: run what the change needs
 
+Every cargo build here is `--release`: this workspace builds into
+`target/release` only, and a debug tree beside it ran past 90 GB. A debug
+build only when the person asks for one.
+
 Size the checks to the change. Full suites cost a lot of time and money, and
 CI runs everything again on `main` after the merge. Pick from the table below
 by what the diff touches. Filter tests to the modules you changed
-(`cargo test -p <crate> <module>::`), and add the integration tests in
+(`cargo test --release -p <crate> <module>::`), and add the integration tests in
 `crates/<crate>/tests/` that exercise them.
 
 **Go comprehensive only for changes to core platform code.** That means:
@@ -129,10 +133,10 @@ schema or migrations, the wire protocol or command surface, auth, sync
 engines, `Cargo.lock` or toolchain bumps, and changes across many crates.
 Then run what CI runs:
 - `cargo fmt --all -- --check`
-- `cargo clippy --locked --all-targets -- -D warnings`
-- `cargo clippy --locked -p jatayu-app --all-targets -- -D warnings`
-- `cargo test --locked --no-fail-fast` (`scripts/test.sh` caps memory)
-- `cargo test --locked -p jatayu-app`
+- `cargo clippy --release --locked --all-targets -- -D warnings`
+- `cargo clippy --release --locked -p jatayu-app --all-targets -- -D warnings`
+- `cargo test --release --locked --no-fail-fast` (`scripts/test.sh` caps memory)
+- `cargo test --release --locked -p jatayu-app`
 - the speech line if you touched it
 - `npm --prefix ui run check`
 
@@ -140,23 +144,23 @@ Always, for any Rust change:
 - `cargo fmt --all -- --check`.
 - Clippy with `-D warnings` on the touched crates.
 - If a struct, enum or function signature changed in a crate others depend
-  on, run `cargo check --workspace --all-targets` first. Other crates' tests
-  build those types too.
+  on, run `cargo check --release --workspace --all-targets` first. Other
+  crates' tests build those types too.
 
 Choose the rest by what the diff touches:
 
 | The diff touches | Also run |
 |---|---|
 | Only one crate's internals | That crate's tests, filtered to the changed modules |
-| `jatayu-app` (desktop/phone shell) | `cargo clippy --locked -p jatayu-app --all-targets -- -D warnings`, `cargo test --locked -p jatayu-app` filtered |
-| Speech, voice, local models (`--features speech,decisions`) | `cargo clippy --locked -p jatayu-service --all-targets --features speech,decisions -- -D warnings`, filtered tests with the same features; `cargo clippy -p jatayu-chat --features speech` if chat calls into it |
-| A command, its params or result, a change kind | `cargo test -p jatayu-service --test surface --test mcp --test change_events`; `npm --prefix ui run gen:api` and commit the regenerated client; add a new change kind to `KINDS` in `ui/scripts/live.test.mjs`; list a new `effect: Write` command with no `change:` in `INVISIBLE` in `jatayu-service/src/command.rs` |
-| A record type in `jatayu-core` (fields, serde, doc comments) | `cargo test -p jatayu-core --features schema --test schema`, `cargo test -p jatayu-vault --test frozen_vault`, `npm --prefix ui run check:types-drift`, plus the mirror in `ui/src/lib/types.ts` |
-| SQL, storage, schema version | `cargo test -p jatayu-store-sqlite` and `-p jatayu-store-postgres` (`make test-postgres` gives a throwaway Postgres), the schema goldens; if `main` took the same schema number meanwhile, renumber yours |
+| `jatayu-app` (desktop/phone shell) | `cargo clippy --release --locked -p jatayu-app --all-targets -- -D warnings`, `cargo test --release --locked -p jatayu-app` filtered |
+| Speech, voice, local models (`--features speech,decisions`) | `cargo clippy --release --locked -p jatayu-service --all-targets --features speech,decisions -- -D warnings`, filtered tests with the same features; `cargo clippy --release -p jatayu-chat --features speech` if chat calls into it |
+| A command, its params or result, a change kind | `cargo test --release -p jatayu-service --test surface --test mcp --test change_events`; `npm --prefix ui run gen:api` and commit the regenerated client; add a new change kind to `KINDS` in `ui/scripts/live.test.mjs`; list a new `effect: Write` command with no `change:` in `INVISIBLE` in `jatayu-service/src/command.rs` |
+| A record type in `jatayu-core` (fields, serde, doc comments) | `cargo test --release -p jatayu-core --features schema --test schema`, `cargo test --release -p jatayu-vault --test frozen_vault`, `npm --prefix ui run check:types-drift`, plus the mirror in `ui/src/lib/types.ts` |
+| SQL, storage, schema version | `cargo test --release -p jatayu-store-sqlite` and `-p jatayu-store-postgres` (`make test-postgres` gives a throwaway Postgres), the schema goldens; if `main` took the same schema number meanwhile, renumber yours |
 | Mail, calendar, chat sync | That crate's tests; `make test-mail` / `test-imap` / `test-caldav` / `test-matrix` only when the protocol code itself changed |
 | `ui/` | `npm --prefix ui run check` on Node 24 (`ui/.nvmrc`); for visible changes, load the page in a headless browser and look |
 | `extensions/browser/` | `node --test extensions/browser/test/*.test.mjs` and `node scripts/package-extension.mjs --check` |
-| `cfg(target_os = …)`, `jatayu-os`, `jatayu-phone`, `jatayu-apple-speech`, Swift or Kotlin | Android: `. scripts/android-env.sh`, then `cargo check -p jatayu-app --target aarch64-linux-android --lib`, if the SDK is installed. macOS, iOS and Windows cannot be built from Linux: reason through the code, and say in your report that the Platforms workflow on `main` is the compile check |
+| `cfg(target_os = …)`, `jatayu-os`, `jatayu-phone`, `jatayu-apple-speech`, Swift or Kotlin | Android: `. scripts/android-env.sh`, then `cargo check --release -p jatayu-app --target aarch64-linux-android --lib`, if the SDK is installed. macOS, iOS and Windows cannot be built from Linux: reason through the code, and say in your report that the Platforms workflow on `main` is the compile check |
 | `Dockerfile`, `docker/`, `compose.yaml` | `docker build` only if the change affects the image's contents |
 | Docs, comments, markdown only | Nothing to run |
 

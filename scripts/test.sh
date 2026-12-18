@@ -9,6 +9,10 @@
 #   ./scripts/test.sh                 # whole workspace
 #   ./scripts/test.sh -p jatayu-core
 #
+# Built under the release profile, into target/release, unless JATAYU_PROFILE
+# names another (`JATAYU_PROFILE=dev` for a debug build) or the arguments say
+# --release or --profile themselves: one tree of build output, not two.
+#
 # Environment:
 #   JATAYU_TEST_MEM   hard memory cap for the scope   (default 6G)
 #   JATAYU_TEST_JOBS  parallel rustc jobs             (default 4)
@@ -19,9 +23,15 @@ MEM="${JATAYU_TEST_MEM:-6G}"
 JOBS="${JATAYU_TEST_JOBS:-4}"
 CPU="${JATAYU_TEST_CPU:-400%}"
 
+PROFILE=(--profile "${JATAYU_PROFILE:-release}")
+for arg in "$@"; do
+    case $arg in --release | --profile | --profile=*) PROFILE=() ;; esac
+done
+set -- ${PROFILE[@]+"${PROFILE[@]}"} "$@"
+
 cd "$(dirname "$0")/.."
 
-echo "running tests under a ${MEM} cap, ${JOBS} build jobs, ${CPU} CPU quota"
+echo "running tests (${JATAYU_PROFILE:-release}) under a ${MEM} cap, ${JOBS} build jobs, ${CPU} CPU quota"
 
 if command -v systemd-run >/dev/null 2>&1 &&
    systemd-run --user --scope -q -p MemoryMax=64M -- /bin/true >/dev/null 2>&1; then

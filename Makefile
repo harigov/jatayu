@@ -59,6 +59,16 @@ ui: $(UI_DIR)/node_modules ## Run the interface alone in a browser, on its mock 
 # checkout, which `desktop-entry` below looks for too.
 TARGET_DIR := $(or $(CARGO_TARGET_DIR),target)
 
+# The cargo profile everything here builds under -- `run`, `test`, `lint`,
+# `fix`, `cli` and the test-* targets: `release` unless asked for another, so
+# there is one tree of build output, `target/release`, and not a second
+# debug one beside it (which grew past 90 GB of incremental caches and test
+# binaries). A debug build only when asked: `make test PROFILE=dev`. The
+# scripts take the same choice as JATAYU_PROFILE.
+PROFILE ?= release
+CARGO_PROFILE := --profile $(PROFILE)
+export JATAYU_PROFILE := $(PROFILE)
+
 # What building the desktop shell needs on Linux beyond Rust and a C++
 # compiler: the WebKitGTK headers, and -- for the llama.cpp it builds with
 # Vulkan, see crates/jatayu-service/Cargo.toml -- the Vulkan headers,
@@ -142,7 +152,7 @@ test-postgres: ## Run the storage suite against a throwaway Postgres in Docker
 		sleep 1; \
 	done
 	@JATAYU_TEST_DATABASE_URL=postgresql://postgres:test@127.0.0.1:55432/jatayu_test \
-		cargo test -p jatayu-store-postgres; \
+		cargo test $(CARGO_PROFILE) -p jatayu-store-postgres; \
 	status=$$?; \
 	docker rm -f jatayu-pgtest >/dev/null; \
 	exit $$status
@@ -174,7 +184,7 @@ test-imap: ## Run the IMAP adapter's suite against a throwaway Dovecot in Docker
 		JATAYU_TEST_IMAP_STARTTLS_PORT=15143 \
 		JATAYU_TEST_IMAP_USER=jatayu \
 		JATAYU_TEST_IMAP_PASS=testpass \
-		cargo test -p jatayu-mail --features insecure-test-tls --test imap_dovecot; \
+		cargo test $(CARGO_PROFILE) -p jatayu-mail --features insecure-test-tls --test imap_dovecot; \
 	status=$$?; \
 	docker rm -f jatayu-imaptest >/dev/null; \
 	exit $$status
@@ -206,7 +216,7 @@ test-smtp: ## Run the SMTP client's suite against a throwaway Mailpit in Docker
 		JATAYU_TEST_SMTP_HOST=127.0.0.1 \
 		JATAYU_TEST_SMTP_PORT=11025 \
 		JATAYU_TEST_SMTP_API=http://127.0.0.1:18025 \
-		cargo test -p jatayu-mail --features insecure-test-tls --test smtp_mailpit; \
+		cargo test $(CARGO_PROFILE) -p jatayu-mail --features insecure-test-tls --test smtp_mailpit; \
 	status=$$?; \
 	docker rm -f jatayu-smtptest >/dev/null; \
 	exit $$status
@@ -242,7 +252,7 @@ test-caldav: ## Run the CalDAV adapter's suite against a throwaway Radicale in D
 		JATAYU_TEST_CALDAV_URL=http://127.0.0.1:15232 \
 		JATAYU_TEST_CALDAV_USER=jatayu \
 		JATAYU_TEST_CALDAV_PASS=testpass \
-		cargo test -p jatayu-service --test caldav_docker; \
+		cargo test $(CARGO_PROFILE) -p jatayu-service --test caldav_docker; \
 	status=$$?; \
 	docker rm -f jatayu-caldavtest >/dev/null; \
 	rm -f $$tmp_htpasswd; \
@@ -267,7 +277,7 @@ test-matrix: ## Run the chat bot end to end against a throwaway Conduit in Docke
 		sleep 1; \
 	done; \
 	JATAYU_TEST_MATRIX_URL=http://127.0.0.1:16167 \
-		cargo test -p jatayu-chat --test matrix_live -- --nocapture; \
+		cargo test $(CARGO_PROFILE) -p jatayu-chat --test matrix_live -- --nocapture; \
 	status=$$?; \
 	docker rm -f jatayu-matrixtest >/dev/null; \
 	exit $$status
@@ -290,7 +300,7 @@ test-livekit: ## Run a call's media end to end against a throwaway LiveKit serve
 	JATAYU_TEST_LIVEKIT_URL=ws://127.0.0.1:17880 \
 	JATAYU_TEST_LIVEKIT_KEY=testkey \
 	JATAYU_TEST_LIVEKIT_SECRET=throwaway-secret-for-tests-only-0123456789 \
-		cargo test -p jatayu-chat --test sfu_live -- --ignored --nocapture $(ARGS); \
+		cargo test $(CARGO_PROFILE) -p jatayu-chat --test sfu_live -- --ignored --nocapture $(ARGS); \
 	status=$$?; \
 	docker logs jatayu-livekittest > target/livekit-test.log 2>&1 || true; \
 	docker rm -f jatayu-livekittest >/dev/null; \
@@ -346,7 +356,7 @@ test-call: ## Run a call to the assistant end to end: throwaway Conduit, LiveKit
 	XDG_DATA_HOME=$(CALLTEST)/data JATAYU_TEST_SPEECH=1 \
 	JATAYU_TEST_MATRIX_URL=http://127.0.0.1:16168 \
 	JATAYU_TEST_LIVEKIT_JWT_URL=http://127.0.0.1:18080 \
-		cargo test -p jatayu-chat --features speech --test call_live -- --ignored --nocapture $(ARGS); \
+		cargo test $(CARGO_PROFILE) -p jatayu-chat --features speech --test call_live -- --ignored --nocapture $(ARGS); \
 	status=$$?; \
 	for c in conduit tls livekit jwt; do docker logs jatayu-calltest-$$c > $(CALLTEST)/$$c.log 2>&1 || true; done; \
 	docker rm -f jatayu-calltest-conduit jatayu-calltest-tls jatayu-calltest-livekit jatayu-calltest-jwt >/dev/null; \
@@ -388,7 +398,7 @@ test-mail: ## Run the mail sync engine's end-to-end suite against throwaway Dove
 		JATAYU_TEST_SMTP_HOST=127.0.0.1 \
 		JATAYU_TEST_SMTP_PORT=11025 \
 		JATAYU_TEST_SMTP_API=http://127.0.0.1:18025 \
-		cargo test -p jatayu-service --test mailsync_dovecot; \
+		cargo test $(CARGO_PROFILE) -p jatayu-service --test mailsync_dovecot; \
 	status=$$?; \
 	docker rm -f jatayu-imaptest jatayu-smtptest >/dev/null; \
 	exit $$status
@@ -414,8 +424,8 @@ test-speech: ## Clippy and test the local-model features (downloads sherpa-onnx,
 		echo '$(VULKAN_HINT)' >&2; \
 		exit 1; \
 	fi
-	cargo clippy -p jatayu-service --all-targets --features speech,decisions -- -D warnings
-	cargo test -p jatayu-service --features speech,decisions
+	cargo clippy $(CARGO_PROFILE) -p jatayu-service --all-targets --features speech,decisions -- -D warnings
+	cargo test $(CARGO_PROFILE) -p jatayu-service --features speech,decisions
 
 # The pair to reach for: `lint` says what is wrong, `fix` fixes what it can.
 # They are the same tools in the same order, so anything `fix` silences is
@@ -433,12 +443,12 @@ test-speech: ## Clippy and test the local-model features (downloads sherpa-onnx,
 
 lint: $(UI_DIR)/node_modules ## Format check, clippy and interface typecheck -- changes nothing
 	cargo fmt --all -- --check
-	cargo clippy --all-targets -- -D warnings
+	cargo clippy $(CARGO_PROFILE) --all-targets -- -D warnings
 	@# The shell links the platform webview, so it is not a workspace default
 	@# member and cannot be linted on a machine without those headers, or
 	@# the Vulkan ones (APP_MISSING).
 	@if [ -z "$(APP_MISSING)" ]; then \
-		cargo clippy -p jatayu-app --all-targets -- -D warnings; \
+		cargo clippy $(CARGO_PROFILE) -p jatayu-app --all-targets -- -D warnings; \
 	else \
 		echo "skipping jatayu-app: $(APP_MISSING) headers missing, run make setup"; \
 	fi
@@ -461,9 +471,9 @@ fix: $(UI_DIR)/node_modules ## Apply every fix `lint` can make on its own
 	@# run unattended. `--allow-dirty` because a fix target is for exactly the
 	@# uncommitted tree cargo would otherwise refuse to touch -- commit or
 	@# stash first if you want the changes separable.
-	cargo clippy --fix --all-targets --allow-dirty --allow-staged
+	cargo clippy $(CARGO_PROFILE) --fix --all-targets --allow-dirty --allow-staged
 	@if [ -z "$(APP_MISSING)" ]; then \
-		cargo clippy --fix -p jatayu-app --all-targets --allow-dirty --allow-staged; \
+		cargo clippy $(CARGO_PROFILE) --fix -p jatayu-app --all-targets --allow-dirty --allow-staged; \
 	fi
 	@# Formatting a Rust file can leave it in a shape clippy reads differently
 	@# and vice versa, so settle on the formatter.
@@ -471,7 +481,7 @@ fix: $(UI_DIR)/node_modules ## Apply every fix `lint` can make on its own
 	@# Then the two generated artefacts, in the order they depend on: the
 	@# surface snapshot is written from the Rust table, and the client is
 	@# generated from the snapshot.
-	UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface
+	UPDATE_SURFACE=1 cargo test $(CARGO_PROFILE) -p jatayu-service --test surface
 	npm --prefix $(UI_DIR) run gen:api
 	@# Same order on this side: lint fixes first, formatter last.
 	npm --prefix $(UI_DIR) run lint:fix
@@ -481,7 +491,7 @@ fmt: ## Format Rust sources
 	cargo fmt --all
 
 cli: ## Run the jatayu CLI, e.g. make cli ARGS="list"
-	cargo run -p jatayu-cli -- $(ARGS)
+	cargo run $(CARGO_PROFILE) -p jatayu-cli -- $(ARGS)
 
 # The PNG/ICO/ICNS set beside the masters is generated, not hand-drawn: edit
 # the SVGs in icons/ (icon.svg and its siblings for iOS and Android) and

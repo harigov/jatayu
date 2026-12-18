@@ -20,10 +20,15 @@ if ! command -v cargo-tauri >/dev/null 2>&1; then
     exit 1
 fi
 
+# Release unless JATAYU_PROFILE=dev: one tree of build output, target/release.
+# The release profile is tuned to rebuild quickly (see Cargo.toml).
+RELEASE=(--release)
+[ "${JATAYU_PROFILE:-release}" = release ] || RELEASE=()
+
 cd crates/jatayu-app
 if command -v systemd-run >/dev/null 2>&1 &&
    systemd-run --user --scope -q -p MemoryMax=64M -- /bin/true >/dev/null 2>&1; then
     exec systemd-run --user --scope --quiet --collect \
-        -p MemoryMax="$MEM" -p MemorySwapMax=0 -- cargo tauri dev
+        -p MemoryMax="$MEM" -p MemorySwapMax=0 -- cargo tauri dev ${RELEASE[@]+"${RELEASE[@]}"}
 fi
-exec cargo tauri dev
+exec cargo tauri dev ${RELEASE[@]+"${RELEASE[@]}"}
