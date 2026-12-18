@@ -466,4 +466,27 @@ helpers (put them in `body.ts` as pure functions with tests).
 
 ## Delivered
 
-(Filled in by the supervisor when shipped.)
+Built Dec 18 2026 in four phases, each by an agent (opencode, DeepSeek
+V4.1 Flash) and reviewed and corrected by the supervisor. Where the code
+departs from the plan above:
+
+- **Record.** As planned, schema step 5. A deleted check-in keeps its
+  photos while it can be restored from Recently deleted, as a meal does;
+  they go to the Files trash when it is deleted for good. The girth metric
+  is "Hip circumference".
+- **Estimate.** Starts from the newest check-in of either kind (its sizes
+  and body fat are given to the model) and compares photos with the newest
+  check-in that has them.
+- **Model.** The 18 local targets took `body.glb` from 1.45 to 1.86 MB; the
+  test's cap is 1.9 MB.
+- **Dialog.** The sliders grow from Average in the middle and mark the last
+  check-in with a ring; there is a "Much smaller" for symmetry. Photo
+  previews are contained, not cropped, so the whole body shows.
+- **Growth.** The periods read Month, 3 months, Year, All, and the switch
+  hides with one check-in. The earlier body's outline is depth-tested like
+  the main one: it shows where the earlier body stood outside today's (a
+  waist that came in) and otherwise sits under today's outline -- drawn
+  through the body it turned the figure into a wireframe. Changes under
+  0.025 are "same"; the glow runs from 0.24 at a change of 0.05 to 0.6 at
+  0.3. Rows with nothing to compare (weight with no readings at both ends)
+  are left out.
