@@ -1021,8 +1021,8 @@ mod tests {
 
     fn body_checkin() -> BodyCheckin {
         from(json!({
-            "id": BodyCheckinId::new(), "at": T, "source": "photos", "summary": WORD,
-            "note": WORD, "bodyFatPct": 18.0, "sizes": { "arms": 0.2 },
+            "id": BodyCheckinId::new(), "at": T, "offsetMin": 0, "source": "photos",
+            "summary": WORD, "note": WORD, "bodyFatPct": 18.0, "sizes": { "arms": 0.2 },
             "photos": [{ "file": FileId::new(), "view": "front" }],
             "createdAt": T, "updatedAt": T,
         }))
