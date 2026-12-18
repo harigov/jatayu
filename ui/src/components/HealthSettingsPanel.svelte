@@ -92,10 +92,10 @@
     Your health data is sealed in the vault with everything else, so it is unreadable while the
     vault is locked. The assistant can read it to answer you, using the models you have set up under
     <button class="link" onclick={() => panels.openSettings('models')}>Models</button>: if one of
-    them runs in the cloud, what it reads goes there. A photo of a meal or the pages of a document
-    are sent only when you ask for them to be read. The token Health Auto Export sends with can only
-    add readings: it cannot read anything, and you can revoke it at any time. This is not a medical
-    device. It makes no diagnosis and gives no advice about a dose.
+    them runs in the cloud, what it reads goes there. A photo of a meal or of your body, or the
+    pages of a document, are sent only when you ask for them to be read. The token Health Auto
+    Export sends with can only add readings: it cannot read anything, and you can revoke it at any
+    time. This is not a medical device. It makes no diagnosis and gives no advice about a dose.
   </p>
 </div>
 

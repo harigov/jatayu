@@ -9,6 +9,7 @@
   import { api } from '../lib/api'
   import {
     MUSCLE_TINT_TABLE,
+    checkinOn,
     readingsFromLatest,
     regionForMuscle,
     shapeFromProfile,
@@ -88,7 +89,8 @@
   let recoveryLatest = $state<Record<string, Latest>>({})
   let entries = $state<HealthEntry[]>([])
 
-  const shape = $derived(shapeFromProfile(profile, readings, today))
+  const checkin = $derived(checkinOn(health.bodyCheckins, today))
+  const shape = $derived(shapeFromProfile(profile, readings, today, checkin))
 
   let topExercises = $state<Record<string, { name: string; sets: number }[]>>({})
 
@@ -122,7 +124,7 @@
     }
     let gone = false
     void api
-      .healthLatest(['weight', 'height', 'lean_body_mass', 'bmi'], today)
+      .healthLatest(['weight', 'height', 'lean_body_mass', 'bmi', 'body_fat'], today)
       .then((rows) => {
         if (!gone) readings = readingsFromLatest(rows)
       })
@@ -754,21 +756,30 @@
 <section class="card page-card body-card" aria-labelledby="body-title">
   <div class="card-head">
     <h2 class="eyebrow" id="body-title">Body</h2>
-    <div class="lenses" role="group" aria-label="Body lens">
-      {#each LENSES as item (item.value)}
-        <button
-          type="button"
-          class="lens"
-          class:on={lens === item.value}
-          aria-pressed={lens === item.value}
-          onclick={() => {
-            lens = item.value
-            picked = null
-          }}
-        >
-          {item.label}
-        </button>
-      {/each}
+    <div class="head-actions">
+      <div class="lenses" role="group" aria-label="Body lens">
+        {#each LENSES as item (item.value)}
+          <button
+            type="button"
+            class="lens"
+            class:on={lens === item.value}
+            aria-pressed={lens === item.value}
+            onclick={() => {
+              lens = item.value
+              picked = null
+            }}
+          >
+            {item.label}
+          </button>
+        {/each}
+      </div>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm checkin-btn"
+        onclick={() => (health.checkinOpen = true)}
+      >
+        Check in
+      </button>
     </div>
   </div>
 
@@ -1259,10 +1270,21 @@
     justify-content: space-between;
     gap: var(--sp-2) var(--sp-3);
   }
+  .head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
   .lenses {
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-1);
+  }
+  .checkin-btn {
+    flex: none;
+    white-space: nowrap;
   }
   .lens {
     padding: 4px 10px;

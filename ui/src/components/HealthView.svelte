@@ -36,6 +36,7 @@
   import HealthMedications from './HealthMedications.svelte'
   import HealthMind from './HealthMind.svelte'
   import HealthNutrition from './HealthNutrition.svelte'
+  import HealthCheckinDialog from './HealthCheckinDialog.svelte'
   import HealthReadingDialog from './HealthReadingDialog.svelte'
   import HealthRecords from './HealthRecords.svelte'
   import HealthSleep from './HealthSleep.svelte'
@@ -223,6 +224,10 @@
 
 {#if app.supportsHealth && health.readingOpen}
   <HealthReadingDialog />
+{/if}
+
+{#if app.supportsHealth && health.checkinOpen}
+  <HealthCheckinDialog />
 {/if}
 
 <style>

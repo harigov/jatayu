@@ -1747,6 +1747,156 @@ assert.equal(health.date, today)
   )
 }
 
+// ── body check-ins ───────────────────────────────────────────────────
+
+{
+  // Three seeded check-ins over the last three months, oldest first, each with
+  // a front photo and girth readings for waist, arm and thigh.
+  assert.equal(health.bodyCheckins.length, 3)
+  const times = health.bodyCheckins.map((c) => Date.parse(c.at))
+  assert.deepEqual(
+    times,
+    [...times].sort((a, b) => a - b),
+    'oldest first',
+  )
+  assert.ok(
+    health.bodyCheckins.every((c) => c.photos?.length === 1 && c.photos[0].view === 'front'),
+    'each has a front photo',
+  )
+  assert.equal(health.latestCheckin?.id, health.bodyCheckins[2].id)
+  assert.equal(health.latestCheckin.bodyFatPct, 19)
+  assert.ok(
+    health.bodyCheckins[1].sizes.arms > health.bodyCheckins[0].sizes.arms,
+    'arms grew between check-ins',
+  )
+  assert.ok(
+    health.bodyCheckins[1].sizes.waist < health.bodyCheckins[0].sizes.waist,
+    'waist came down a little',
+  )
+  const girths = await api.healthLatest(
+    ['waist_circumference', 'upper_arm_circumference', 'thigh_circumference'],
+    today,
+  )
+  assert.equal(girths.length, 3, 'girth readings for waist, arm and thigh')
+}
+
+{
+  // Estimate, save, list: the photo goes through Files sealed as Health's,
+  // the estimate moves on from the latest check-in, and saving keeps the file.
+  const before = health.bodyCheckins.length
+  const result = await health.estimateCheckin([
+    { file: new File(['front'], 'checkin-front.jpg', { type: 'image/jpeg' }), view: 'front' },
+  ])
+  assert.equal(result.cancelled, false)
+  assert.equal(result.error, null)
+  assert.ok(result.estimate, 'the mock model answered')
+  assert.equal(result.photos.length, 1)
+  assert.equal(result.photos[0].view, 'front')
+  assert.equal(result.estimate.comparedWith, health.latestCheckin.id)
+  assert.ok(
+    result.estimate.sizes.arms > (health.latestCheckin.sizes.arms ?? 0),
+    'the estimate moves on from the latest',
+  )
+  const uploaded = await api.getFile(result.photos[0].file)
+  assert.equal(uploaded.file.origin, 'health')
+  assert.equal(uploaded.file.storage.kind, 'sealed')
+
+  const now = new Date().toISOString()
+  const saved = await health.saveCheckin({
+    id: crypto.randomUUID(),
+    at: now,
+    offsetMin: -new Date().getTimezoneOffset(),
+    source: 'photos',
+    photos: result.photos,
+    bodyFatPct: result.estimate.bodyFatPct,
+    sizes: result.estimate.sizes,
+    summary: result.estimate.summary,
+    note: '',
+    createdAt: now,
+    updatedAt: now,
+  })
+  assert.ok(saved)
+  assert.equal(health.bodyCheckins.length, before + 1, 'it is in the list')
+  assert.equal(health.bodyCheckins.at(-1).id, saved.id, 'newest last')
+  assert.equal(health.latestCheckin.id, saved.id)
+  const kept = await api.getFile(result.photos[0].file)
+  assert.equal(kept.file.status.state, 'present', 'a saved check-in keeps its photo')
+  assert.ok(
+    kept.uses.some((u) => u.owner.kind === 'bodyCheckin' && u.owner.id === saved.id),
+    'and says what uses it',
+  )
+
+  health.deleteCheckin(saved)
+  assert.ok(health.question, 'deleting asks first')
+  assert.match(health.question.title, /check-in/i)
+  await health.question.run()
+  assert.equal(health.bodyCheckins.length, before)
+  assert.equal(
+    (await api.getFile(result.photos[0].file)).file.status.state,
+    'trashed',
+    'its photo goes to the Files trash',
+  )
+}
+
+{
+  // A failed read keeps the photos so the person can set sizes by hand.
+  const answer = api.estimateBodyCheckin
+  api.estimateBodyCheckin = async () => {
+    throw new Error('the model is not available')
+  }
+  const failed = await health.estimateCheckin([
+    { file: new File(['front'], 'failed-front.jpg', { type: 'image/jpeg' }), view: 'front' },
+  ])
+  api.estimateBodyCheckin = answer
+  assert.equal(failed.estimate, null)
+  assert.match(failed.error, /Set the sizes by hand/)
+  assert.equal(failed.photos.length, 1)
+  assert.equal(
+    (await api.getFile(failed.photos[0].file)).file.status.state,
+    'present',
+    'a failed estimate keeps the photo',
+  )
+  const now = new Date().toISOString()
+  const hand = await health.saveCheckin({
+    id: crypto.randomUUID(),
+    at: now,
+    offsetMin: -new Date().getTimezoneOffset(),
+    source: 'hand',
+    photos: failed.photos,
+    bodyFatPct: 20,
+    sizes: { arms: 0.1 },
+    summary: '',
+    note: '',
+    createdAt: now,
+    updatedAt: now,
+  })
+  assert.ok(hand)
+  assert.equal(hand.photos.length, 1, 'set by hand can keep the photo')
+  health.deleteCheckin(hand)
+  await health.question.run()
+  assert.equal((await api.getFile(failed.photos[0].file)).file.status.state, 'trashed')
+}
+
+{
+  // Cancelling the dialog discards the photos it uploaded.
+  const answer = api.estimateBodyCheckin
+  api.estimateBodyCheckin = async () => {
+    throw new Error('the model is not available')
+  }
+  const failed = await health.estimateCheckin([
+    { file: new File(['front'], 'cancelled-front.jpg', { type: 'image/jpeg' }), view: 'front' },
+  ])
+  api.estimateBodyCheckin = answer
+  const id = failed.photos[0].file
+  assert.equal((await api.getFile(id)).file.status.state, 'present')
+  await health.cancelCheckin()
+  assert.equal(
+    (await api.getFile(id)).file.status.state,
+    'trashed',
+    'cancelling discards the uploaded photos',
+  )
+}
+
 // ── the assistant is told where, never what ──────────────────────────
 
 {
@@ -1821,10 +1971,13 @@ assert.equal(health.date, today)
 // ── a lock ───────────────────────────────────────────────────────────
 
 health.setView('records')
+health.checkinOpen = true
 health.deleteMeal({ id: 'x', name: '', items: [] })
 assert.ok(health.question)
 health.reset()
 assert.equal(health.question, null, 'a question goes with the lock')
+assert.equal(health.checkinOpen, false)
+assert.equal(health.bodyCheckins.length, 0)
 assert.equal(health.loaded, false)
 assert.equal(health.today, null)
 assert.equal(health.series, null)

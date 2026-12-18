@@ -71,6 +71,10 @@ import { tracking } from './tracking.svelte'
 import type {
   ActivityDay,
   Allergy,
+  BodyCheckin,
+  BodyCheckinId,
+  BodyEstimate,
+  CheckinPhoto,
   Condition,
   ConditionId,
   ConditionReport,
@@ -122,6 +126,7 @@ import type {
   MetricEntry,
   MicroInfo,
   NutritionDay,
+  PhotoView,
   PushSetup,
   RuleAlert,
   SeriesQuery,
@@ -180,6 +185,16 @@ export interface DoseOptions {
   note?: string
 }
 
+/** What reading a check-in's photos answered: the estimate, the files kept for
+ *  the check-in, and why it could not be read. `cancelled` is a read the
+ *  dialog stopped waiting for. */
+export interface CheckinEstimate {
+  estimate: BodyEstimate | null
+  photos: CheckinPhoto[]
+  error: string | null
+  cancelled: boolean
+}
+
 /** The panes whose content is a window of days, stepped back and forward. */
 export const HEALTH_RANGE_VIEWS: readonly HealthView[] = [
   'activity',
@@ -235,6 +250,10 @@ const MAX_PDF_PAGES = 40
 const MAX_PDF_CHARS = 120_000
 /** A text layer shorter than this is a scan with a few stray marks, not text. */
 const MIN_PDF_CHARS = 40
+
+/** Said when the model could not read the photos, with the way forward. */
+const CHECKIN_UNREADABLE =
+  'The model could not read the photos. Set the sizes by hand, or try other photos.'
 
 /**
  * The text layer of a PDF, read with the pdf.js the attachment viewer
@@ -314,6 +333,9 @@ class HealthState {
   /** The vitamins, minerals and other nutrients the vault measures, in its
    *  order; the same list the catalogue carries beside the metrics. */
   micros = $state<MicroInfo[]>([])
+  /** The body's check-ins, oldest first. They shape the dashboard's body, so
+   *  they are read with the basics rather than only on one pane. */
+  bodyCheckins = $state<BodyCheckin[]>([])
   settings = $state<HealthSettings | null>(null)
   sources = $state<HealthSource[]>([])
   keys = $state<HealthKeysInfo | null>(null)
@@ -393,6 +415,8 @@ class HealthState {
   editingMedication = $state<Medication | null>(null)
   /** Whether the dialog that types in one reading is open. */
   readingOpen = $state(false)
+  /** Whether the body check-in dialog is open. */
+  checkinOpen = $state(false)
 
   // -- added after the skeleton ---------------------------------------------
   /** The second line of a pair: the diastolic series when `vitalsMetric` is
@@ -408,6 +432,7 @@ class HealthState {
   #keysGen = latest()
   #workoutGen = latest()
   #importGen = latest()
+  #checkinsGen = latest()
   /** Pane loads and writes in flight, so `busy` lasts until the last answers. */
   #loads = 0
   /** When samples arriving last caused a reload. See `LIVE_EVERY_MS`. */
@@ -439,6 +464,11 @@ class HealthState {
   #loggerPending = 0
   #loggerWaiters: (() => void)[] = []
   #loggerGen = 0
+  /** Files uploaded for the check-in being filled in, until it is saved or
+   *  cancelled. */
+  #pendingCheckinPhotos: CheckinPhoto[] = []
+  /** A read the dialog stopped waiting for. */
+  #checkinRun = 0
 
   constructor() {
     // Registered once, here, as Money's are: the view calls `start` on
@@ -474,6 +504,20 @@ class HealthState {
   }
   get condition(): Condition | null {
     return this.conditions.find((c) => c.id === this.conditionId) ?? null
+  }
+  /** The newest body check-in, or null when the person has not checked in. */
+  get latestCheckin(): BodyCheckin | null {
+    let best: BodyCheckin | null = null
+    let bestAt = -Infinity
+    for (const checkin of this.bodyCheckins) {
+      const at = Date.parse(checkin.at)
+      if (!Number.isFinite(at)) continue
+      if (!best || at >= bestAt) {
+        best = checkin
+        bestAt = at
+      }
+    }
+    return best
   }
   /** The colour the window tints itself while Health is open. */
   get accent(): string {
@@ -641,6 +685,7 @@ class HealthState {
       this.#keysGen,
       this.#workoutGen,
       this.#importGen,
+      this.#checkinsGen,
     ]) {
       gen.next()
     }
@@ -662,8 +707,12 @@ class HealthState {
     this.editingMeal = null
     this.editingMedication = null
     this.readingOpen = false
+    this.checkinOpen = false
+    this.#checkinRun += 1
+    this.#pendingCheckinPhotos = []
     this.catalog = []
     this.micros = []
+    this.bodyCheckins = []
     this.settings = null
     this.sources = []
     this.connectors = []
@@ -1821,6 +1870,189 @@ class HealthState {
     }
   }
 
+  // ── body check-ins ───────────────────────────────────────────────────
+
+  /** Read every check-in again, oldest first. */
+  async loadBodyCheckins(): Promise<void> {
+    await this.#loadBodyCheckins(false)
+  }
+
+  async #loadBodyCheckins(quiet: boolean): Promise<void> {
+    if (!app.supportsHealth) return
+    const token = this.#checkinsGen.next()
+    try {
+      const checkins = await api.listBodyCheckins()
+      if (this.#checkinsGen.isCurrent(token)) this.bodyCheckins = checkins
+    } catch (e) {
+      if (quiet) await quietly(e)
+      else await handle(e)
+    }
+  }
+
+  async #discardPendingCheckin(): Promise<void> {
+    const pending = this.#pendingCheckinPhotos
+    this.#pendingCheckinPhotos = []
+    if (pending.length > 0) await this.discardFiles(pending.map((p) => p.file))
+  }
+
+  /**
+   * Upload the chosen photos (sealed, as Health's) and ask the model to read
+   * them. A failed read keeps the files so the person can set sizes by hand
+   * with the photos still on the check-in; cancelling puts them in the Files
+   * trash.
+   */
+  async estimateCheckin(photos: { file: File; view: PhotoView }[]): Promise<CheckinEstimate> {
+    if (!app.supportsHealth) {
+      return {
+        estimate: null,
+        photos: [],
+        error: 'Health is not available in this vault.',
+        cancelled: false,
+      }
+    }
+    if (photos.length === 0) {
+      return { estimate: null, photos: [], error: 'Choose at least one photo.', cancelled: false }
+    }
+    const run = ++this.#checkinRun
+    await this.#discardPendingCheckin()
+    if (run !== this.#checkinRun) {
+      return { estimate: null, photos: [], error: null, cancelled: true }
+    }
+    this.#busy(1)
+    const uploaded: CheckinPhoto[] = []
+    try {
+      for (const photo of photos) {
+        const [entry] = await this.#track(
+          addFiles([photo.file], { origin: 'health', encrypted: true }),
+        )
+        if (run !== this.#checkinRun) {
+          const ids = [...uploaded.map((p) => p.file), ...(entry ? [entry.id] : [])]
+          if (ids.length > 0) await this.discardFiles(ids)
+          return { estimate: null, photos: [], error: null, cancelled: true }
+        }
+        if (!entry) {
+          if (uploaded.length > 0) await this.discardFiles(uploaded.map((p) => p.file))
+          return {
+            estimate: null,
+            photos: [],
+            error: 'The photos could not be added. Try again.',
+            cancelled: false,
+          }
+        }
+        uploaded.push({ file: entry.id, view: photo.view })
+      }
+      this.#pendingCheckinPhotos = uploaded
+      try {
+        const estimate = await this.#track(api.estimateBodyCheckin(uploaded))
+        if (run !== this.#checkinRun) {
+          await this.#discardPendingCheckin()
+          return { estimate: null, photos: [], error: null, cancelled: true }
+        }
+        return { estimate, photos: uploaded, error: null, cancelled: false }
+      } catch (e) {
+        if (run !== this.#checkinRun) {
+          await this.#discardPendingCheckin()
+          return { estimate: null, photos: [], error: null, cancelled: true }
+        }
+        if (isLocked(e)) {
+          await handle(e)
+          return { estimate: null, photos: uploaded, error: null, cancelled: false }
+        }
+        return { estimate: null, photos: uploaded, error: CHECKIN_UNREADABLE, cancelled: false }
+      }
+    } catch (e) {
+      if (run !== this.#checkinRun) {
+        const ids = uploaded.map((p) => p.file)
+        if (ids.length > 0) await this.discardFiles(ids)
+        return { estimate: null, photos: [], error: null, cancelled: true }
+      }
+      if (isLocked(e)) await handle(e)
+      const ids = uploaded.map((p) => p.file)
+      if (ids.length > 0) await this.discardFiles(ids)
+      return {
+        estimate: null,
+        photos: [],
+        error: 'The photos could not be added. Try again.',
+        cancelled: false,
+      }
+    } finally {
+      this.#busy(-1)
+    }
+  }
+
+  /** Stop waiting for an estimate and put its uploaded photos in the trash. */
+  cancelCheckin(): Promise<void> {
+    this.#checkinRun += 1
+    return this.#discardPendingCheckin()
+  }
+
+  async saveCheckin(checkin: BodyCheckin): Promise<BodyCheckin | null> {
+    if (!app.supportsHealth) return null
+    const plain = { ...$state.snapshot(checkin), updatedAt: new Date().toISOString() }
+    plain.summary = (plain.summary ?? '').trim()
+    plain.note = (plain.note ?? '').trim()
+    const saved = await this.#save(
+      'The check-in could not be saved',
+      () => api.saveBodyCheckin(plain),
+      'both',
+    )
+    if (saved) {
+      const kept = new Set((saved.photos ?? []).map((p) => p.file))
+      const stray = this.#pendingCheckinPhotos.map((p) => p.file).filter((id) => !kept.has(id))
+      this.#pendingCheckinPhotos = []
+      if (stray.length > 0) await this.discardFiles(stray)
+    }
+    return saved
+  }
+
+  /** Asks first. Photos kept with the check-in go to the Files trash. */
+  deleteCheckin(checkin: BodyCheckin | BodyCheckinId): void {
+    const id = typeof checkin === 'string' ? checkin : checkin.id
+    const record =
+      typeof checkin === 'string' ? this.bodyCheckins.find((c) => c.id === id) : checkin
+    this.#confirm(
+      'Delete this check-in?',
+      (record?.photos?.length ?? 0) > 0
+        ? 'The check-in is deleted from this vault for good. Its photos go to the trash in Files.'
+        : 'The check-in is deleted from this vault for good.',
+      'Delete',
+      async () => {
+        await this.#drop(
+          'The check-in could not be deleted',
+          () => api.deleteBodyCheckin(id),
+          'basics',
+        )
+      },
+    )
+  }
+
+  /** Save the measurements typed before a read as readings, so the model sees
+   *  them. Answers why they could not be saved, or null when they were. */
+  async saveCheckinMeasurements(readings: ManualReading[]): Promise<string | null> {
+    if (readings.length === 0) return null
+    if (!app.supportsHealth) return 'Health is not available in this vault.'
+    this.#busy(1)
+    try {
+      await this.#track(
+        (async () => {
+          for (const reading of readings) {
+            await api.addHealthReading({ ...reading, tz: reading.tz || localZone() })
+          }
+        })(),
+      )
+      await this.#loadPane(true)
+      return null
+    } catch (e) {
+      if (isLocked(e)) {
+        await handle(e)
+        return null
+      }
+      return errorMessage(e)
+    } finally {
+      this.#busy(-1)
+    }
+  }
+
   // ── mind ─────────────────────────────────────────────────────────────
 
   async saveHealthEntry(entry: HealthEntry): Promise<HealthEntry | null> {
@@ -2370,6 +2602,7 @@ class HealthState {
           api.healthConnectors(),
           api.listConditions(),
           api.dosesDue(todayIso(), localZone()),
+          this.#loadBodyCheckins(true),
         ])
       if (!this.#basicsGen.isCurrent(token)) return
       if (catalog) this.catalog = catalog
