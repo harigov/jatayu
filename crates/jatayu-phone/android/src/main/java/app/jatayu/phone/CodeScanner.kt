@@ -3,6 +3,7 @@ package app.jatayu.phone
 import android.app.Activity
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -37,10 +38,17 @@ class CodeScanner(private val activity: Activity) {
         // JSONObject.NULL, so that the key is written as null and not dropped.
         invoke.resolve(JSObject().put("text", JSONObject.NULL))
       }
-      .addOnFailureListener {
-        invoke.reject(
-          "This phone cannot scan codes (it needs Google Play services). Paste the link instead."
-        )
+      .addOnFailureListener { e ->
+        // UNAVAILABLE is the scanner's module not installed yet: Play
+        // services fetches it soon after the app is installed (the
+        // manifest asks for it), so it is worth a second try.
+        if (e is MlKitException && e.errorCode == MlKitException.UNAVAILABLE) {
+          invoke.reject("The scanner is still being set up on this phone. Try again in a moment, or paste the link.")
+        } else {
+          invoke.reject(
+            "This phone cannot scan codes (it needs Google Play services). Paste the link instead."
+          )
+        }
       }
   }
 }

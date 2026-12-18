@@ -9,6 +9,7 @@
   // left, kept inside what makes sense, and shown back as understood.
 
   import { health } from '../lib/health.svelte'
+  import Loading from './Loading.svelte'
   import { SKIN_TONES, clampTo, typedNumber } from '../lib/health'
   import { todayIso } from '../lib/time'
   import type { BodyLook, HealthProfile, Sex } from '../lib/types'
@@ -68,132 +69,138 @@
   }
 </script>
 
-<div class="stack hs-tab">
-  <section aria-labelledby="hs-you">
-    <span class="eyebrow" id="hs-you">You</span>
-    <p class="hint">
-      Used for daily nutrient figures, heart-rate zones and the body drawn on the dashboard. Nothing
-      is guessed.
-    </p>
-    <div class="you-grid">
-      <label class="setting">
-        <span>Sex for reference values</span>
-        <select
-          value={profile?.sex ?? ''}
-          onchange={(e) => saveProfile({ sex: (e.currentTarget.value || null) as Sex | null })}
-        >
-          <option value="">Not set</option>
-          <option value="female">Female</option>
-          <option value="male">Male</option>
-        </select>
-      </label>
+<!-- Its controls save over the loaded settings; drawn before those arrive,
+     a change would be dropped and then overwritten. -->
+{#if !settings}
+  <Loading />
+{:else}
+  <div class="stack hs-tab">
+    <section aria-labelledby="hs-you">
+      <span class="eyebrow" id="hs-you">You</span>
+      <p class="hint">
+        Used for daily nutrient figures, heart-rate zones and the body drawn on the dashboard.
+        Nothing is guessed.
+      </p>
+      <div class="you-grid">
+        <label class="setting">
+          <span>Sex for reference values</span>
+          <select
+            value={profile?.sex ?? ''}
+            onchange={(e) => saveProfile({ sex: (e.currentTarget.value || null) as Sex | null })}
+          >
+            <option value="">Not set</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+          </select>
+        </label>
 
-      <label class="setting">
-        <span>Birth date</span>
-        <input
-          type="date"
-          max={todayIso()}
-          value={profile?.birthDate ?? ''}
-          onchange={(e) => saveProfile({ birthDate: e.currentTarget.value || null })}
-        />
-      </label>
-
-      <div class="setting">
-        <label for="hs-height">Height</label>
-        {#if heightReading !== null}
-          <small>From your readings: {Math.round(heightReading * 100)} cm</small>
-        {/if}
-        <span class="with-unit cm">
+        <label class="setting">
+          <span>Birth date</span>
           <input
-            id="hs-height"
-            type="number"
-            min="50"
-            max="260"
-            step="any"
-            placeholder={heightReading !== null
-              ? String(Math.round(heightReading * 100))
-              : 'Not set'}
-            value={profile?.heightCm != null ? String(profile.heightCm) : ''}
-            onchange={(e) => saveHeight(e.currentTarget)}
+            type="date"
+            max={todayIso()}
+            value={profile?.birthDate ?? ''}
+            onchange={(e) => saveProfile({ birthDate: e.currentTarget.value || null })}
           />
-          cm
-        </span>
-        <small>Leave empty to use your latest height reading.</small>
-      </div>
+        </label>
 
-      <div class="setting">
-        <span>Skin tone</span>
-        <div class="skin-tones" role="group" aria-label="Skin tone, Fitzpatrick scale">
-          {#each SKIN_TONES as tone (tone.tone)}
+        <div class="setting">
+          <label for="hs-height">Height</label>
+          {#if heightReading !== null}
+            <small>From your readings: {Math.round(heightReading * 100)} cm</small>
+          {/if}
+          <span class="with-unit cm">
+            <input
+              id="hs-height"
+              type="number"
+              min="50"
+              max="260"
+              step="any"
+              placeholder={heightReading !== null
+                ? String(Math.round(heightReading * 100))
+                : 'Not set'}
+              value={profile?.heightCm != null ? String(profile.heightCm) : ''}
+              onchange={(e) => saveHeight(e.currentTarget)}
+            />
+            cm
+          </span>
+          <small>Leave empty to use your latest height reading.</small>
+        </div>
+
+        <div class="setting">
+          <span>Skin tone</span>
+          <div class="skin-tones" role="group" aria-label="Skin tone, Fitzpatrick scale">
+            {#each SKIN_TONES as tone (tone.tone)}
+              <button
+                type="button"
+                class="tone"
+                class:on={profile?.skinTone === tone.tone}
+                aria-pressed={profile?.skinTone === tone.tone}
+                aria-label="Fitzpatrick type {tone.label}"
+                title="Fitzpatrick type {tone.label}"
+                onclick={() =>
+                  saveProfile({ skinTone: profile?.skinTone === tone.tone ? null : tone.tone })}
+              >
+                <span class="swatch" style="background: {tone.color}"></span>
+                <span>{tone.label}</span>
+              </button>
+            {/each}
+          </div>
+          <small>Fitzpatrick I–VI.</small>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="hs-look">
+      <span class="eyebrow" id="hs-look">Body look</span>
+      <div class="look">
+        <div class="setting">
+          <div class="build-head">
+            <span>Build</span>
             <button
               type="button"
-              class="tone"
-              class:on={profile?.skinTone === tone.tone}
-              aria-pressed={profile?.skinTone === tone.tone}
-              aria-label="Fitzpatrick type {tone.label}"
-              title="Fitzpatrick type {tone.label}"
-              onclick={() =>
-                saveProfile({ skinTone: profile?.skinTone === tone.tone ? null : tone.tone })}
+              class="link"
+              disabled={profile?.look.build == null}
+              onclick={() => saveLook({ build: null })}
             >
-              <span class="swatch" style="background: {tone.color}"></span>
-              <span>{tone.label}</span>
+              Follow sex
             </button>
-          {/each}
+          </div>
+          <div class="slider-row">
+            <span>Feminine</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              aria-label="Body build, from feminine to masculine"
+              value={profile?.look.build ?? defaultBuild(profile?.sex)}
+              onchange={(e) => saveLook({ build: e.currentTarget.valueAsNumber })}
+            />
+            <span>Masculine</span>
+          </div>
+          <small>
+            {profile?.look.build == null
+              ? 'Following sex'
+              : `${Math.round(profile.look.build * 100)}% masculine`}
+          </small>
         </div>
-        <small>Fitzpatrick I–VI.</small>
-      </div>
-    </div>
-  </section>
 
-  <section aria-labelledby="hs-look">
-    <span class="eyebrow" id="hs-look">Body look</span>
-    <div class="look">
-      <div class="setting">
-        <div class="build-head">
-          <span>Build</span>
-          <button
-            type="button"
-            class="link"
-            disabled={profile?.look.build == null}
-            onclick={() => saveLook({ build: null })}
-          >
-            Follow sex
-          </button>
-        </div>
-        <div class="slider-row">
-          <span>Feminine</span>
+        <label class="check-row">
           <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            aria-label="Body build, from feminine to masculine"
-            value={profile?.look.build ?? defaultBuild(profile?.sex)}
-            onchange={(e) => saveLook({ build: e.currentTarget.valueAsNumber })}
+            type="checkbox"
+            checked={profile?.look.shapeFromWeight ?? false}
+            onchange={(e) => saveLook({ shapeFromWeight: e.currentTarget.checked })}
           />
-          <span>Masculine</span>
-        </div>
-        <small>
-          {profile?.look.build == null
-            ? 'Following sex'
-            : `${Math.round(profile.look.build * 100)}% masculine`}
-        </small>
+          <span>
+            <b>Shape the body from my weight</b>
+            <small>Uses measured weight and body fat.</small>
+          </span>
+        </label>
       </div>
-
-      <label class="check-row">
-        <input
-          type="checkbox"
-          checked={profile?.look.shapeFromWeight ?? false}
-          onchange={(e) => saveLook({ shapeFromWeight: e.currentTarget.checked })}
-        />
-        <span>
-          <b>Shape the body from my weight</b>
-          <small>Uses measured weight and body fat.</small>
-        </span>
-      </label>
-    </div>
-  </section>
-</div>
+    </section>
+  </div>
+{/if}
 
 <style>
   .you-grid {
