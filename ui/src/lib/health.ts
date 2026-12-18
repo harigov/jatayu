@@ -174,6 +174,13 @@ const UNIT_KIND: Partial<Record<Metric, keyof HealthUnits>> = {
   wrist_temperature: 'temperature',
   height: 'length',
   waist_circumference: 'length',
+  neck_circumference: 'length',
+  chest_circumference: 'length',
+  hip_circumference: 'length',
+  upper_arm_circumference: 'length',
+  forearm_circumference: 'length',
+  thigh_circumference: 'length',
+  calf_circumference: 'length',
 }
 
 /** mg/dL in one mmol/L of glucose. */
@@ -302,6 +309,13 @@ const DIGITS: Partial<Record<Metric, number>> = {
   insulin_bolus: 1,
   dietary_fiber: 1,
   waist_circumference: 1,
+  neck_circumference: 1,
+  chest_circumference: 1,
+  hip_circumference: 1,
+  upper_arm_circumference: 1,
+  forearm_circumference: 1,
+  thigh_circumference: 1,
+  calf_circumference: 1,
 }
 
 /** How many decimals `metric` is shown with under `units`. */
@@ -606,6 +620,13 @@ export const METRICS: readonly Metric[] = [
   'bmi',
   'height',
   'waist_circumference',
+  'neck_circumference',
+  'chest_circumference',
+  'hip_circumference',
+  'upper_arm_circumference',
+  'forearm_circumference',
+  'thigh_circumference',
+  'calf_circumference',
   'body_temperature',
   'wrist_temperature',
   'blood_pressure_systolic',

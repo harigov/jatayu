@@ -59,6 +59,7 @@ import type {
   FileUpdate,
   FilesSettings,
   Allergy,
+  BodyCheckin,
   AllergyId,
   Condition,
   Connector,
@@ -91,6 +92,7 @@ import type {
   ManualReading,
   Meal,
   MealId,
+  BodyCheckinId,
   Medication,
   MedicationId,
   Metric,
@@ -129,6 +131,7 @@ import type {
   CaptureStatus,
   ChangeEvent,
   ChatLink,
+  CheckinPhoto,
   ChatLinkId,
   Connected,
   Connection,
@@ -3649,6 +3652,11 @@ export const api = {
   listMeals: (from: string, to: string) => call('listMeals', { from, to }),
   saveMeal: (meal: Meal) => call('saveMeal', { meal }),
   deleteMeal: (id: MealId) => call('deleteMeal', { id }),
+  listBodyCheckins: (from?: string | null, to?: string | null) =>
+    call('listBodyCheckins', { from: from ?? undefined, to: to ?? undefined }),
+  estimateBodyCheckin: (photos: CheckinPhoto[]) => call('estimateBodyCheckin', { photos }),
+  saveBodyCheckin: (checkin: BodyCheckin) => call('saveBodyCheckin', { checkin }),
+  deleteBodyCheckin: (id: BodyCheckinId) => call('deleteBodyCheckin', { id }),
   /** A picture added through Files (sealed, origin `health`), sent to the
    *  model: foods and grams, every item an estimate. */
   estimateMealPhoto: (photo: FileId) => call('estimateMealPhoto', { photo }),

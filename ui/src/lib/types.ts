@@ -5131,6 +5131,8 @@ export const SHOWN_KINDS = [
   'labResult',
   'workout',
   'meal',
+  'bodyCheckin',
+  'healthEntry',
 ] as const
 export type ShownKind = (typeof SHOWN_KINDS)[number]
 
@@ -8129,7 +8131,8 @@ export interface FileUpdate {
   takenAt?: string | null
 }
 
-export type RefKind = 'entry' | 'note' | 'message' | 'healthDocument' | 'meal' | 'item' | 'story'
+export type RefKind =
+  'entry' | 'note' | 'message' | 'healthDocument' | 'meal' | 'bodyCheckin' | 'item' | 'story'
 
 export interface RefOwner {
   kind: RefKind
@@ -8484,6 +8487,7 @@ export type HealthDocumentId = string
 export type AllergyId = string
 export type FoodId = string
 export type MealId = string
+export type BodyCheckinId = string
 export type HealthEntryId = string
 
 export type Metric =
@@ -8512,6 +8516,13 @@ export type Metric =
   | 'bmi'
   | 'height'
   | 'waist_circumference'
+  | 'neck_circumference'
+  | 'chest_circumference'
+  | 'hip_circumference'
+  | 'upper_arm_circumference'
+  | 'forearm_circumference'
+  | 'thigh_circumference'
+  | 'calf_circumference'
   | 'body_temperature'
   | 'wrist_temperature'
   | 'blood_pressure_systolic'
@@ -8938,6 +8949,7 @@ export interface HealthSettings {
   routines: TrainingRoutine[]
   training: TrainingSettings
   mind: MindSettings
+  bodyCheckinWeeks: number
   /** Source names, most trusted first. */
   priority: string[]
   priorityByMetric: Partial<Record<Metric, string[]>>
@@ -9546,6 +9558,40 @@ export interface MealResponse {
   iauc?: number | null
   points: SamplePoint[]
   carbsG: number
+}
+
+export type SizeGroup =
+  'chest' | 'back' | 'shoulders' | 'arms' | 'forearms' | 'waist' | 'glutes' | 'thighs' | 'calves'
+
+export type PhotoView = 'front' | 'side' | 'back'
+
+export interface CheckinPhoto {
+  file: FileId
+  view: PhotoView
+}
+
+export type CheckinSource = 'photos' | 'hand'
+
+export interface BodyCheckin {
+  id: BodyCheckinId
+  at: string
+  offsetMin: number
+  source: CheckinSource
+  photos?: CheckinPhoto[]
+  bodyFatPct?: number | null
+  sizes?: Partial<Record<SizeGroup, number>>
+  summary?: string
+  note?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BodyEstimate {
+  bodyFatPct: number | null
+  sizes: Partial<Record<SizeGroup, number>>
+  summary: string
+  problems: string[]
+  comparedWith: BodyCheckinId | null
 }
 
 export interface MindSettings {
@@ -10564,6 +10610,7 @@ export type TrashKind =
   | 'condition'
   | 'lab'
   | 'meal'
+  | 'bodyCheckin'
   | 'food'
   | 'workout'
   | 'moneyCategory'

@@ -265,6 +265,10 @@ fn health_domain_aad_labels_are_pinned() {
         b"jatayu.meal.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
     );
     assert_eq!(
+        store::health::body_checkin_aad(id::<BodyCheckinId>()),
+        b"jatayu.body_checkin.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+    assert_eq!(
         store::health::health_entry_aad(id::<HealthEntryId>()),
         b"jatayu.health_entry.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
     );

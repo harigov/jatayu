@@ -557,6 +557,9 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     for m in vault.list_meals(from, to).unwrap() {
         rows.push(("health_meal", m.id.to_string(), value(&m)));
     }
+    for c in vault.list_body_checkins(None, None).unwrap() {
+        rows.push(("health_body_checkin", c.id.to_string(), value(&c)));
+    }
     for e in health(&|h| Ok(h.health_entries(from, to)?.iter().map(value).collect())) {
         rows.push(("health_entry", e["id"].as_str().unwrap().to_string(), e));
     }

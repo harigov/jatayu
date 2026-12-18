@@ -1100,6 +1100,150 @@
     "title": "BankLink",
     "type": "object"
   },
+  "BodyCheckin": {
+    "$defs": {
+      "CheckinPhoto": {
+        "description": "One photo kept with a check-in, and the view it shows.",
+        "properties": {
+          "file": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "view": {
+            "$ref": "#/$defs/PhotoView"
+          }
+        },
+        "required": [
+          "file",
+          "view"
+        ],
+        "type": "object"
+      },
+      "CheckinSource": {
+        "description": "How a check-in was made: from photos, or by setting the sizes by hand.",
+        "enum": [
+          "photos",
+          "hand"
+        ],
+        "type": "string"
+      },
+      "PhotoView": {
+        "description": "Which way the person was facing in a check-in photo.",
+        "enum": [
+          "front",
+          "side",
+          "back"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A dated look at the body: photos and what was read from them, or sizes set\nby hand. The 3D body is shaped by the newest one on or before the day drawn.",
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "bodyFatPct": {
+        "default": null,
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "note": {
+        "default": "",
+        "type": "string"
+      },
+      "offsetMin": {
+        "format": "int16",
+        "maximum": 32767,
+        "minimum": -32768,
+        "type": "integer"
+      },
+      "photos": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/CheckinPhoto"
+        },
+        "type": "array"
+      },
+      "sizes": {
+        "additionalProperties": false,
+        "default": {},
+        "properties": {
+          "arms": {
+            "format": "double",
+            "type": "number"
+          },
+          "back": {
+            "format": "double",
+            "type": "number"
+          },
+          "calves": {
+            "format": "double",
+            "type": "number"
+          },
+          "chest": {
+            "format": "double",
+            "type": "number"
+          },
+          "forearms": {
+            "format": "double",
+            "type": "number"
+          },
+          "glutes": {
+            "format": "double",
+            "type": "number"
+          },
+          "shoulders": {
+            "format": "double",
+            "type": "number"
+          },
+          "thighs": {
+            "format": "double",
+            "type": "number"
+          },
+          "waist": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "source": {
+        "$ref": "#/$defs/CheckinSource"
+      },
+      "summary": {
+        "default": "",
+        "description": "The model's one or two sentences on what changed, kept with the record.",
+        "type": "string"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "at",
+      "offsetMin",
+      "source",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "BodyCheckin",
+    "type": "object"
+  },
   "Calendar": {
     "$defs": {
       "AccountCalendarSource": {
@@ -1850,6 +1994,13 @@
               "bmi",
               "height",
               "waist_circumference",
+              "neck_circumference",
+              "chest_circumference",
+              "hip_circumference",
+              "upper_arm_circumference",
+              "forearm_circumference",
+              "thigh_circumference",
+              "calf_circumference",
               "body_temperature",
               "blood_pressure_systolic",
               "blood_pressure_diastolic",
@@ -5165,6 +5316,14 @@
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "properties": {
+      "bodyCheckinWeeks": {
+        "default": 4,
+        "description": "Remind for a body check-in every this many weeks; 0 is off.",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
       "doseReminders": {
         "default": true,
         "description": "Remind at a dose's time; off silences every medication.",
@@ -18302,6 +18461,13 @@
               "bmi",
               "height",
               "waist_circumference",
+              "neck_circumference",
+              "chest_circumference",
+              "hip_circumference",
+              "upper_arm_circumference",
+              "forearm_circumference",
+              "thigh_circumference",
+              "calf_circumference",
               "body_temperature",
               "blood_pressure_systolic",
               "blood_pressure_diastolic",

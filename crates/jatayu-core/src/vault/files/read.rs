@@ -240,6 +240,26 @@ impl Vault {
                             Err(e) => return Err(e),
                         }
                     }
+                    RefKind::BodyCheckin => {
+                        let (Ok(checkin_id), Some(health)) =
+                            (crate::id::BodyCheckinId::parse(&owner.id), u.store.health())
+                        else {
+                            continue;
+                        };
+                        match health.get_body_checkin(checkin_id) {
+                            Ok(c) => uses.push(FileUse {
+                                owner,
+                                title: format!(
+                                    "Body check-in, {}",
+                                    c.at.to_zoned(zone.clone()).strftime("%-d %B %Y")
+                                ),
+                                when: Some(c.at),
+                                parent: None,
+                            }),
+                            Err(Error::NotFound { .. }) => {}
+                            Err(e) => return Err(e),
+                        }
+                    }
                     RefKind::Story => {
                         let (Ok(story_id), Some(news)) =
                             (StoryId::parse(&owner.id), u.store.news())

@@ -499,6 +499,7 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             "add_lab_result" => Kind::LabResult,
             "log_meditation" => Kind::HealthSample,
             "log_mood" | "log_pain" | "set_injury" => Kind::HealthEntry,
+            "check_in_body" => Kind::BodyCheckin,
             // A session of sets. An own exercise it saved along the way is in
             // Health's settings, which a workout's reload reads again too.
             "log_sets" => Kind::Workout,

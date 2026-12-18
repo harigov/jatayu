@@ -103,6 +103,8 @@ const UNTITLED: Record<ShownKind, string> = {
   labResult: 'A result',
   workout: 'A workout',
   meal: 'A meal',
+  bodyCheckin: 'A body check-in',
+  healthEntry: 'A health entry',
 }
 
 /** The most `send_message` will carry of each list -- the service reads no

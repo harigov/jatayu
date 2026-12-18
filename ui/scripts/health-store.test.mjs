@@ -137,7 +137,7 @@ assert.equal(health.rangeLabel, 'Today')
 assert.equal(health.atPresent, true)
 assert.equal(health.accent, 'var(--app-health)')
 assert.equal(health.error, null)
-assert.equal(health.catalog.length, 43)
+assert.equal(health.catalog.length, 50)
 assert.deepEqual(
   health.catalog.map((m) => m.metric).sort(),
   [...METRICS].sort(),

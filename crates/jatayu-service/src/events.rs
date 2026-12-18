@@ -416,6 +416,8 @@ pub enum Kind {
     Allergy,
     Food,
     Meal,
+    /// A body check-in.
+    BodyCheckin,
     /// A mood, check-in, pain or injury in Mind.
     HealthEntry,
     /// Health samples arrived or were deleted. Never with an id, for
@@ -509,6 +511,7 @@ impl Kind {
             | Kind::Allergy
             | Kind::Food
             | Kind::Meal
+            | Kind::BodyCheckin
             | Kind::HealthEntry
             | Kind::HealthSample => Some(Scope::Health),
             // Entries of every domain: only a whole copy of the app is told.
@@ -585,6 +588,7 @@ impl TryFrom<Kind> for RecordKind {
             Kind::Allergy => Ok(RecordKind::Allergy),
             Kind::Food => Ok(RecordKind::Food),
             Kind::Meal => Ok(RecordKind::Meal),
+            Kind::BodyCheckin => Ok(RecordKind::BodyCheckin),
             Kind::HealthEntry => Ok(RecordKind::HealthEntry),
             Kind::ScreenSpan => Err(()),
             // Not a record kind either: samples are filed by the thousand
@@ -666,6 +670,7 @@ impl TryFrom<RecordKind> for Kind {
             RecordKind::Allergy => Ok(Kind::Allergy),
             RecordKind::Food => Ok(Kind::Food),
             RecordKind::Meal => Ok(Kind::Meal),
+            RecordKind::BodyCheckin => Ok(Kind::BodyCheckin),
             RecordKind::HealthEntry => Ok(Kind::HealthEntry),
             // Folded into `Kind::Thread` -- see this impl's docs.
             RecordKind::MailMessage | RecordKind::Op => Err(()),
@@ -877,7 +882,7 @@ mod tests {
     //! the docs on those impls name.
     use super::*;
 
-    const RECORD_KINDS: [Kind; 53] = [
+    const RECORD_KINDS: [Kind; 54] = [
         Kind::Journal,
         Kind::Entry,
         Kind::Note,
@@ -928,6 +933,7 @@ mod tests {
         Kind::Allergy,
         Kind::Food,
         Kind::Meal,
+        Kind::BodyCheckin,
         Kind::HealthEntry,
         Kind::MemoryTopic,
         Kind::Change,
@@ -937,7 +943,7 @@ mod tests {
     fn every_record_backed_change_kind_round_trips_through_record_kind() {
         for kind in RECORD_KINDS {
             let record = RecordKind::try_from(kind).unwrap_or_else(|()| {
-                panic!("{kind:?} is one of the 53 record-backed kinds and should convert")
+                panic!("{kind:?} is one of the 54 record-backed kinds and should convert")
             });
             assert_eq!(Kind::try_from(record), Ok(kind), "{kind:?}");
         }

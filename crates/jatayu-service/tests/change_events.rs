@@ -165,8 +165,9 @@ use base64::Engine;
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::agent::tools::Effect;
 use jatayu_core::id::{
-    AllergyId, DoseId, FoodId, HealthEntryId, HealthSourceId, LabResultId, MailMessageId,
-    MailboxId, MealId, MedicationId, NewsSourceId, PackId, StoryId, ThreadId, WorkoutId,
+    AllergyId, BodyCheckinId, DoseId, FoodId, HealthEntryId, HealthSourceId, LabResultId,
+    MailMessageId, MailboxId, MealId, MedicationId, NewsSourceId, PackId, StoryId, ThreadId,
+    WorkoutId,
 };
 use jatayu_core::library::Kind;
 use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
@@ -1446,6 +1447,24 @@ async fn every_offline_write_announces_what_was_written_down() {
     .await;
     run(&svc, &h, "delete_meal", json!({ "id": breakfast })).await;
     run(&svc, &h, "delete_food", json!({ "id": oats })).await;
+    let checkin = BodyCheckinId::new();
+    run(
+        &svc,
+        &h,
+        "save_body_checkin",
+        json!({ "checkin": {
+            "id": checkin,
+            "at": health_now,
+            "offsetMin": -480,
+            "source": "hand",
+            "sizes": { "arms": 0.2 },
+            "summary": "A starting point.",
+            "createdAt": health_now,
+            "updatedAt": health_now,
+        }}),
+    )
+    .await;
+    run(&svc, &h, "delete_body_checkin", json!({ "id": checkin })).await;
     let mood = HealthEntryId::new();
     run(
         &svc,

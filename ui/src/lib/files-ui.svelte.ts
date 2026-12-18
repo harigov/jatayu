@@ -670,6 +670,9 @@ export async function openUse(use: FileUse): Promise<void> {
       if (await app.goTo('health')) health.openMealDay(day)
       return
     }
+    case 'bodyCheckin':
+      await app.goTo('health')
+      return
     case 'message': {
       const thread = use.parent
       if (!thread) return
@@ -692,6 +695,7 @@ export function useShown(use: FileUse): boolean {
       return app.canShow('notes')
     case 'healthDocument':
     case 'meal':
+    case 'bodyCheckin':
       return app.canShow('health')
     case 'item':
       return app.canShow('library')
@@ -709,6 +713,7 @@ export const USE_LABELS: Record<FileUse['owner']['kind'], string> = {
   message: 'Assistant conversation',
   healthDocument: 'Health document',
   meal: 'Meal',
+  bodyCheckin: 'Body check-in',
   item: 'Library item',
   story: 'Feed story',
 }

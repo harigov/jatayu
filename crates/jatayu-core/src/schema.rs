@@ -81,6 +81,7 @@ pub fn bundle() -> Value {
         schema_of::<crate::health::Allergy>("Allergy"),
         schema_of::<crate::health::Food>("Food"),
         schema_of::<crate::health::Meal>("Meal"),
+        schema_of::<crate::health::BodyCheckin>("BodyCheckin"),
         schema_of::<crate::health::HealthEntry>("HealthEntry"),
         schema_of::<crate::health::HealthSettings>("HealthSettings"),
         schema_of::<crate::tracker::Tracker>("Tracker"),

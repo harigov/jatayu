@@ -340,7 +340,7 @@ fn number(value: &Value) -> f64 {
 // ---- the catalogue --------------------------------------------------------
 
 #[test]
-fn health_is_twenty_two_reads_and_nine_ordinary_writes_and_none_changes_a_medication() {
+fn health_is_twenty_three_reads_and_ten_ordinary_writes_and_none_changes_a_medication() {
     let health: Vec<(&str, Effect)> = tools::catalog()
         .iter()
         .filter(|t| t.domain == Domain::Health)
@@ -365,6 +365,7 @@ fn health_is_twenty_two_reads_and_nine_ordinary_writes_and_none_changes_a_medica
         "lab_trend",
         "list_health_documents",
         "read_health_document",
+        "body_checkins",
         "list_meals",
         "nutrition_report",
         "meal_response",
@@ -379,6 +380,7 @@ fn health_is_twenty_two_reads_and_nine_ordinary_writes_and_none_changes_a_medica
         writes,
         [
             "log_meal",
+            "check_in_body",
             "log_dose",
             "log_health_reading",
             "add_lab_result",
@@ -389,7 +391,7 @@ fn health_is_twenty_two_reads_and_nine_ordinary_writes_and_none_changes_a_medica
             "set_injury",
         ]
     );
-    assert_eq!(health.len(), 31, "{health:?}");
+    assert_eq!(health.len(), 33, "{health:?}");
     // Nothing deletes, and nothing is a way to change what they take.
     assert!(health.iter().all(|(_, e)| matches!(e, Effect::Read | Effect::Write)));
     for (name, _) in &health {
@@ -1155,6 +1157,108 @@ fn a_meals_glucose_response_is_read_out() {
     assert!(err.contains("not found") || err.contains("meal"), "{err}");
 }
 
+// ---- body check-ins -----------------------------------------------------------
+
+#[test]
+fn a_body_checkin_is_logged_listed_and_its_photos_kept_when_the_person_sent_them() {
+    use jatayu_core::Conversation;
+    use jatayu_core::model::{Attachment, MediaKind};
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+
+    let logged = call(
+        &vault,
+        "check_in_body",
+        json!({
+            "body_fat_pct": 21.5,
+            "sizes": { "chest": 0.2, "arms": 2.0, "waist": -0.15 },
+            "summary": "Shoulders a little fuller than last time.",
+        }),
+    );
+    assert_eq!(logged["ok"], true);
+    assert_eq!(logged["kind"], "body check-in");
+    assert_eq!(logged["photos_kept"], 0);
+    assert_eq!(logged["sizes"]["arms"], 1.0, "clamped to the scale");
+    assert_eq!(logged["body_fat_pct"], 21.5);
+
+    let list = call(&vault, "body_checkins", json!({}));
+    assert_eq!(list["count"], 1);
+    let row = &rows(&list, "checkins")[0];
+    assert_eq!(row["source"], "hand");
+    assert_eq!(row["photos"], 0);
+    assert_eq!(row["summary"], "Shoulders a little fuller than last time.");
+    assert_eq!(row["sizes"]["chest"], 0.2);
+    assert!(row.get("id").is_none(), "no file or record id is handed over");
+    assert!(row.get("photos").unwrap().is_number());
+
+    // A picture sent in a conversation is kept as a sealed Health file.
+    let chat = Conversation::new();
+    vault.save_conversation(&chat).unwrap();
+    let blob = vault.put_blob(b"\xff\xd8\xff a body photo").unwrap();
+    let mut message = jatayu_core::Message::user(chat.id, "body check-in");
+    message.created_at = Timestamp::now();
+    message.attachments = vec![Attachment {
+        blob,
+        kind: MediaKind::Image,
+        mime: "image/jpeg".into(),
+        filename: "front.jpg".into(),
+        byte_len: 18,
+        width: None,
+        height: None,
+        duration_ms: None,
+        caption: String::new(),
+    }];
+    vault.save_messages(&[message]).unwrap();
+    let mut asking = ctx(&vault);
+    asking.conversation = Some(chat.id);
+    let with_picture = tools::dispatch(
+        &asking,
+        "check_in_body",
+        &json!({
+            "sizes": { "chest": 0.25 },
+            "summary": "Started from a front photo.",
+            "pictures": true,
+        }),
+    )
+    .unwrap();
+    assert_eq!(with_picture["photos_kept"], 1, "{with_picture}");
+    let checkin_id: jatayu_core::BodyCheckinId =
+        with_picture["id"].as_str().unwrap().parse().unwrap();
+    let saved = vault.list_body_checkins(None, None).unwrap();
+    let kept = saved.iter().find(|c| c.id == checkin_id).unwrap();
+    assert_eq!(kept.photos.len(), 1);
+    assert_eq!(kept.photos[0].view, jatayu_core::health::PhotoView::Front);
+    let entry = vault.file(kept.photos[0].file).unwrap();
+    assert_eq!(entry.origin, jatayu_core::files::FileOrigin::Health);
+    assert!(entry.is_sealed());
+    assert_eq!(
+        vault.file_uses(kept.photos[0].file).unwrap()[0].owner.kind,
+        jatayu_core::files::RefKind::BodyCheckin
+    );
+
+    // With no conversation to take a picture from, the check-in still lands
+    // and says why no photo was kept.
+    let none = call(
+        &vault,
+        "check_in_body",
+        json!({
+            "sizes": {}, "summary": "By hand", "pictures": true,
+        }),
+    );
+    assert_eq!(none["photos_kept"], 0);
+    assert!(none["photo_problems"].as_array().is_some_and(|p| !p.is_empty()));
+
+    let err = call_err(
+        &vault,
+        "check_in_body",
+        json!({
+            "sizes": { "neck": 0.1 }, "summary": "x", "pictures": false,
+        }),
+    );
+    assert!(err.contains("not a size group"), "{err}");
+}
+
 // ---- measuring ------------------------------------------------------------------
 
 #[test]
@@ -1612,6 +1716,9 @@ fn mind_writes_are_recorded_as_told_and_a_checkin_is_never_saved_for_them() {
 
     let health: Vec<_> = tools::catalog().iter().filter(|t| t.domain == Domain::Health).collect();
     for tool in &health {
+        if matches!(tool.name, "body_checkins" | "check_in_body") {
+            continue;
+        }
         assert!(!tool.name.contains("checkin"), "{} fills in a check-in", tool.name);
         assert!(!tool.name.contains("check_in"), "{} fills in a check-in", tool.name);
     }

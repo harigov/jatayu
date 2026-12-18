@@ -57,6 +57,12 @@ pub struct TrashedMeal {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TrashedBodyCheckin {
+    pub checkin: crate::health::BodyCheckin,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TrashedFood {
     pub food: crate::health::Food,
 }

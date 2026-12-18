@@ -11,16 +11,18 @@ use support::vault;
 use jatayu_core::files::{FileOrigin, FileStatus, ImportOptions, RefKind};
 use jatayu_core::health::templates;
 use jatayu_core::health::{
-    Adherence, Allergy, AllergyKind, BodyRegion, CarePlan, CareTarget, Code, Condition,
-    ConditionStatus, Connector, DocKind, Dose, DoseChange, DoseOrigin, DoseStatus, EntryKind,
-    ExtractionState, Food, FoodSource, HealthBatch, HealthEntry, HealthSource, Instrument, LabFlag,
-    LabOrigin, LabResult, LabSchedule, Meal, MealItem, MealSlot, Measure, MedKind, MedSchedule,
-    MedStatus, Medication, Metric, MindSettings, Nutrients, RawDose, Severity, Side, SourceStatus,
-    Stat, Supply, TemplateChoice, TemplateKey,
+    Adherence, Allergy, AllergyKind, BodyCheckin, BodyRegion, CarePlan, CareTarget, CheckinPhoto,
+    CheckinSource, Code, Condition, ConditionStatus, Connector, DocKind, Dose, DoseChange,
+    DoseOrigin, DoseStatus, EntryKind, ExtractionState, Food, FoodSource, HealthBatch, HealthEntry,
+    HealthSource, Instrument, LabFlag, LabOrigin, LabResult, LabSchedule, Meal, MealItem, MealSlot,
+    Measure, MedKind, MedSchedule, MedStatus, Medication, Metric, MindSettings, Nutrients,
+    PhotoView, RawDose, Severity, Side, SizeGroup, SourceStatus, Stat, Supply, TemplateChoice,
+    TemplateKey,
 };
+use jatayu_core::trash::TrashKind;
 use jatayu_core::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthEntryId, HealthSourceId, LabResultId,
-    MealId, MedicationId, TrackerKind, Vault,
+    AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthEntryId, HealthSourceId,
+    LabResultId, MealId, MedicationId, TrackerKind, Vault,
 };
 use jiff::civil::{Date, Time};
 use jiff::{Span, Timestamp};
@@ -191,6 +193,23 @@ fn meal(at: Timestamp, items: Vec<MealItem>) -> Meal {
         name: String::new(),
         items,
         photo: None,
+        note: String::new(),
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn checkin(at: Timestamp, photos: Vec<CheckinPhoto>) -> BodyCheckin {
+    let now = Timestamp::now();
+    BodyCheckin {
+        id: BodyCheckinId::new(),
+        at,
+        offset_min: 0,
+        source: if photos.is_empty() { CheckinSource::Hand } else { CheckinSource::Photos },
+        photos,
+        body_fat_pct: Some(20.0),
+        sizes: std::collections::BTreeMap::from([(SizeGroup::Chest, 0.2)]),
+        summary: String::new(),
         note: String::new(),
         created_at: now,
         updated_at: now,
@@ -1094,6 +1113,98 @@ fn a_file_health_did_not_add_is_neither_a_page_nor_a_photo() {
     let mut renamed = saved.clone();
     renamed.name = "Rice bowl".into();
     assert_eq!(vault.save_meal(&renamed).unwrap().name, "Rice bowl");
+}
+
+// ---- body check-ins ----------------------------------------------------------
+
+#[test]
+fn body_checkins_save_list_by_range_and_clamp_their_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let photo = uploaded(&vault, b"a front photo", "front.jpg");
+    let day1 = at(Date::constant(2026, 11, 10), 9, 0);
+    let day2 = at(Date::constant(2026, 11, 20), 9, 0);
+    let mut first = checkin(day1, vec![CheckinPhoto { file: photo, view: PhotoView::Front }]);
+    first.sizes.insert(SizeGroup::Chest, 3.0);
+    first.sizes.insert(SizeGroup::Waist, f64::NAN);
+    first.body_fat_pct = Some(99.0);
+    let first = vault.save_body_checkin(&first).unwrap();
+    assert_eq!(first.sizes.get(&SizeGroup::Chest), Some(&1.0));
+    assert!(!first.sizes.contains_key(&SizeGroup::Waist));
+    assert_eq!(first.body_fat_pct, Some(70.0));
+    let second = vault.save_body_checkin(&checkin(day2, Vec::new())).unwrap();
+
+    assert_eq!(vault.list_body_checkins(None, None).unwrap(), vec![first.clone(), second.clone()]);
+    assert_eq!(
+        vault.list_body_checkins(Some(day1), Some(day2)).unwrap(),
+        vec![first.clone()],
+        "from <= at < to"
+    );
+    assert_eq!(vault.list_body_checkins(Some(day2), None).unwrap(), vec![second]);
+}
+
+#[test]
+fn a_body_checkin_photo_dropped_on_resave_or_delete_is_released() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let first = uploaded(&vault, b"first photo", "first.jpg");
+    let second = uploaded(&vault, b"second photo", "second.jpg");
+    let mut saved = vault
+        .save_body_checkin(&checkin(
+            at(Date::constant(2026, 11, 10), 9, 0),
+            vec![
+                CheckinPhoto { file: first, view: PhotoView::Front },
+                CheckinPhoto { file: second, view: PhotoView::Side },
+            ],
+        ))
+        .unwrap();
+    assert_eq!(vault.file_uses(first).unwrap()[0].owner.kind, RefKind::BodyCheckin);
+
+    saved.photos.truncate(1);
+    saved.photos[0].file = second;
+    let saved = vault.save_body_checkin(&saved).unwrap();
+    assert!(vault.file(first).unwrap().status.is_trashed(), "the photo it dropped");
+    assert_eq!(vault.file(second).unwrap().status, FileStatus::Present);
+    assert!(vault.file_uses(first).unwrap().is_empty());
+
+    // Deleting keeps the check-in in Recently deleted and holds its photo
+    // while it can come back; putting it back keeps the photo.
+    vault.delete_body_checkin(saved.id).unwrap();
+    assert_eq!(vault.file(second).unwrap().status, FileStatus::Present, "held while restorable");
+    let entry = vault.trashed().unwrap().remove(0);
+    assert_eq!(entry.kind, TrashKind::BodyCheckin);
+    vault.restore_trashed(entry.id).unwrap();
+    assert_eq!(vault.file(second).unwrap().status, FileStatus::Present);
+    assert_eq!(vault.file_uses(second).unwrap()[0].owner.kind, RefKind::BodyCheckin);
+
+    // Once its Recently deleted entry goes for good, the photo goes too.
+    vault.delete_body_checkin(saved.id).unwrap();
+    let entry = vault.trashed().unwrap().remove(0);
+    vault.delete_trashed(entry.id).unwrap();
+    assert!(vault.file(second).unwrap().status.is_trashed(), "released with the entry");
+    assert!(vault.file_uses(second).unwrap().is_empty());
+}
+
+#[test]
+fn a_file_health_did_not_add_is_refused_as_a_checkin_photo() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let theirs = vault
+        .import_bytes(b"somebody's diary", "diary.txt", &ImportOptions::new(FileOrigin::Files))
+        .unwrap()
+        .id;
+    let mut c = checkin(
+        at(Date::constant(2026, 11, 10), 9, 0),
+        vec![CheckinPhoto { file: theirs, view: PhotoView::Front }],
+    );
+    assert_eq!(vault.save_body_checkin(&c).unwrap_err().code(), "invalid");
+    // A duplicate file is refused too.
+    let mine = uploaded(&vault, b"a photo", "front.jpg");
+    c.photos = vec![
+        CheckinPhoto { file: mine, view: PhotoView::Front },
+        CheckinPhoto { file: mine, view: PhotoView::Side },
+    ];
+    assert_eq!(vault.save_body_checkin(&c).unwrap_err().code(), "invalid");
 }
 
 // ---- mind --------------------------------------------------------------------

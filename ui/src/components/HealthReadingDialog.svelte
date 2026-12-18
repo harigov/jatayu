@@ -34,6 +34,13 @@
     { id: 'oxygen', metric: 'oxygen_saturation', name: 'Blood oxygen (SpO2)' },
     { id: 'fat', metric: 'body_fat', name: 'Body fat' },
     { id: 'waist', metric: 'waist_circumference', name: 'Waist' },
+    { id: 'neck', metric: 'neck_circumference', name: 'Neck' },
+    { id: 'chest', metric: 'chest_circumference', name: 'Chest' },
+    { id: 'hips', metric: 'hip_circumference', name: 'Hips' },
+    { id: 'arm', metric: 'upper_arm_circumference', name: 'Upper arm' },
+    { id: 'forearm', metric: 'forearm_circumference', name: 'Forearm' },
+    { id: 'thigh', metric: 'thigh_circumference', name: 'Thigh' },
+    { id: 'calf', metric: 'calf_circumference', name: 'Calf' },
   ]
 
   function start(): string {

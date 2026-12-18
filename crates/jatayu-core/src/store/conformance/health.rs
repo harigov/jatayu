@@ -22,18 +22,19 @@
 
 use super::*;
 use crate::health::{
-    Activity, ActivityGoals, Allergy, AllergyKind, AutomationSeen, BodyRegion, Bucket, CarePlan,
-    CareTarget, Code, Condition, ConditionStatus, Connector, DocFile, DocKind, DocSource, Dose,
-    DoseChange, DoseOrigin, DoseStatus, EntryKind, ExtractionState, FhirEntry, Food, FoodSource,
-    HealthDocument, HealthEntry, HealthSettings, HealthSource, HealthUnits, Instrument, LabFlag,
-    LabOrigin, LabResult, LabSchedule, Meal, MealItem, MealSlot, Measure, MedKind, MedRule,
-    MedSchedule, MedStatus, Medication, Metric, MindSettings, Nutrients, NutritionTargets, Sample,
-    SeriesDay, SeriesSummary, Serving, Severity, Side, SourceStatus, Stat, Supply, TemplateKey,
-    Tombstone, Workout,
+    Activity, ActivityGoals, Allergy, AllergyKind, AutomationSeen, BodyCheckin, BodyRegion, Bucket,
+    CarePlan, CareTarget, CheckinPhoto, CheckinSource, Code, Condition, ConditionStatus, Connector,
+    DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin, DoseStatus, EntryKind,
+    ExtractionState, FhirEntry, Food, FoodSource, HealthDocument, HealthEntry, HealthSettings,
+    HealthSource, HealthUnits, Instrument, LabFlag, LabOrigin, LabResult, LabSchedule, Meal,
+    MealItem, MealSlot, Measure, MedKind, MedRule, MedSchedule, MedStatus, Medication, Metric,
+    MindSettings, Nutrients, NutritionTargets, PhotoView, Sample, SeriesDay, SeriesSummary,
+    Serving, Severity, Side, SizeGroup, SourceStatus, Stat, Supply, TemplateKey, Tombstone,
+    Workout,
 };
 use crate::id::{
-    AllergyId, BlobId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
-    HealthSourceId, ItemId, LabResultId, MealId, MedicationId, TrackerId, WorkoutId,
+    AllergyId, BlobId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId,
+    HealthEntryId, HealthSourceId, ItemId, LabResultId, MealId, MedicationId, TrackerId, WorkoutId,
 };
 use crate::store::health::{HealthStore, SeriesExtent, SeriesRow};
 use jiff::Timestamp;
@@ -78,6 +79,7 @@ pub fn run_health_suite(store: &dyn JournalStore) {
     an_allergy_round_trips_every_field(health);
     foods_round_trip_and_come_back_most_recently_used_first(health);
     meals_round_trip_and_are_those_in_the_range_in_time_order(health);
+    body_checkins_round_trip_and_are_those_in_the_range_in_time_order(health);
     health_entries_round_trip_and_are_those_in_the_range_in_time_order(health);
     deleting_anything_else_touches_nothing_else(health);
     blob_refs_name_every_blob_a_health_record_holds(health);
@@ -876,6 +878,7 @@ fn full_settings() -> HealthSettings {
             rest_seconds: 120,
         },
         mind: MindSettings { checkins: true },
+        body_checkin_weeks: 6,
         priority: vec!["Apple Watch".into(), "iPhone".into(), "Jatayu".into()],
         priority_by_metric: BTreeMap::from([
             (Metric::Steps, vec!["iPhone".to_string(), "Apple Watch".to_string()]),
@@ -907,6 +910,7 @@ fn health_starts_empty(health: &dyn HealthStore) {
     assert!(health.list_allergies().unwrap().is_empty(), "nor allergies");
     assert!(health.list_foods().unwrap().is_empty(), "nor foods");
     assert!(every_meal(health).is_empty(), "nor meals");
+    assert!(every_body_checkin(health).is_empty(), "nor body check-ins");
     assert!(every_entry(health).is_empty(), "nor health entries");
     assert!(health.blob_refs().unwrap().is_empty(), "so it holds no blobs");
 }
@@ -941,6 +945,9 @@ fn health_cleanup(health: &dyn HealthStore) {
     for meal in every_meal(health) {
         health.delete_meal(meal.id).expect("delete_meal");
     }
+    for checkin in every_body_checkin(health) {
+        health.delete_body_checkin(checkin.id).expect("delete_body_checkin");
+    }
     for entry in every_entry(health) {
         health.delete_health_entry(entry.id).expect("delete_health_entry");
     }
@@ -955,6 +962,7 @@ fn health_cleanup(health: &dyn HealthStore) {
     assert!(health.list_allergies().unwrap().is_empty(), "cleanup left allergies behind");
     assert!(health.list_foods().unwrap().is_empty(), "cleanup left foods behind");
     assert!(every_meal(health).is_empty(), "cleanup left meals behind");
+    assert!(every_body_checkin(health).is_empty(), "cleanup left body check-ins behind");
     assert!(every_entry(health).is_empty(), "cleanup left health entries behind");
     assert!(health.blob_refs().unwrap().is_empty(), "cleanup left blob references behind");
 }
@@ -970,6 +978,7 @@ fn missing_health_records_are_not_found(health: &dyn HealthStore) {
     super::assert_not_found(health.get_allergy(AllergyId::new()));
     super::assert_not_found(health.get_food(FoodId::new()));
     super::assert_not_found(health.get_meal(MealId::new()));
+    super::assert_not_found(health.get_body_checkin(BodyCheckinId::new()));
     super::assert_not_found(health.get_health_entry(HealthEntryId::new()));
     assert!(health.workout_by_key("a key nobody wrote").unwrap().is_none());
     assert!(health.dose_by_key("a key nobody wrote").unwrap().is_none());
@@ -992,6 +1001,7 @@ fn missing_health_records_are_not_found(health: &dyn HealthStore) {
     health.delete_allergy(AllergyId::new()).expect("delete_allergy of nothing");
     health.delete_food(FoodId::new()).expect("delete_food of nothing");
     health.delete_meal(MealId::new()).expect("delete_meal of nothing");
+    health.delete_body_checkin(BodyCheckinId::new()).expect("delete_body_checkin of nothing");
     health.delete_health_entry(HealthEntryId::new()).expect("delete_health_entry of nothing");
     assert!(health.series_extents().unwrap().is_empty());
 }
@@ -2016,6 +2026,98 @@ fn put_meals(health: &dyn HealthStore, meals: &[&Meal]) {
     }
 }
 
+fn full_body_checkin(from_now: i64) -> BodyCheckin {
+    let photos = vec![
+        CheckinPhoto { file: FileId::new(), view: PhotoView::Front },
+        CheckinPhoto { file: FileId::new(), view: PhotoView::Side },
+    ];
+    BodyCheckin {
+        id: BodyCheckinId::new(),
+        at: t(from_now),
+        offset_min: -480,
+        source: CheckinSource::Photos,
+        photos,
+        body_fat_pct: Some(18.5),
+        sizes: BTreeMap::from([(SizeGroup::Chest, 0.2), (SizeGroup::Waist, -0.15)]),
+        summary: "Shoulders a little fuller.".into(),
+        note: "morning light".into(),
+        created_at: t(from_now),
+        updated_at: t(from_now + 1),
+    }
+}
+
+fn body_checkin(source: CheckinSource, from_now: i64) -> BodyCheckin {
+    BodyCheckin {
+        id: BodyCheckinId::new(),
+        at: t(from_now),
+        offset_min: 0,
+        source,
+        photos: Vec::new(),
+        body_fat_pct: None,
+        sizes: BTreeMap::new(),
+        summary: String::new(),
+        note: String::new(),
+        created_at: t(0),
+        updated_at: t(0),
+    }
+}
+
+fn every_body_checkin(health: &dyn HealthStore) -> Vec<BodyCheckin> {
+    health.body_checkins(None, None).expect("body checkins")
+}
+
+fn body_checkins_round_trip_and_are_those_in_the_range_in_time_order(health: &dyn HealthStore) {
+    let mut full = full_body_checkin(150);
+    let bare = body_checkin(CheckinSource::Hand, 120);
+    health.put_body_checkin(&full).expect("put_body_checkin");
+    health.put_body_checkin(&bare).expect("put_body_checkin");
+    assert_eq!(health.get_body_checkin(full.id).unwrap(), full);
+    assert_eq!(health.get_body_checkin(bare.id).unwrap(), bare);
+    health.delete_body_checkin(full.id).unwrap();
+    health.delete_body_checkin(bare.id).unwrap();
+
+    let before = body_checkin(CheckinSource::Hand, 99);
+    let at_from = body_checkin(CheckinSource::Hand, 100);
+    let inside = body_checkin(CheckinSource::Hand, 150);
+    let at_to = body_checkin(CheckinSource::Hand, 200);
+    let after = body_checkin(CheckinSource::Hand, 300);
+    let mut tied_a = body_checkin(CheckinSource::Hand, 120);
+    let mut tied_b = body_checkin(CheckinSource::Hand, 120);
+    if tied_a.id > tied_b.id {
+        std::mem::swap(&mut tied_a.id, &mut tied_b.id);
+    }
+    for c in [&after, &tied_b, &at_to, &inside, &before, &tied_a, &at_from] {
+        health.put_body_checkin(c).unwrap();
+    }
+    let ids = |list: Vec<BodyCheckin>| list.iter().map(|c| c.id).collect::<Vec<BodyCheckinId>>();
+    assert_eq!(
+        ids(health.body_checkins(Some(t(100)), Some(t(200))).unwrap()),
+        vec![at_from.id, tied_a.id, tied_b.id, inside.id],
+        "`from <= at < to`, by time, then by id"
+    );
+    assert!(health.body_checkins(Some(t(100)), Some(t(100))).unwrap().is_empty());
+    assert_eq!(every_body_checkin(health).len(), 7);
+    assert_eq!(health.body_checkins(Some(t(200)), None).unwrap().len(), 2);
+    assert_eq!(health.body_checkins(None, Some(t(100))).unwrap().len(), 1);
+
+    let mut moved = inside.clone();
+    moved.at = t(400);
+    health.put_body_checkin(&moved).unwrap();
+    assert_eq!(every_body_checkin(health).len(), 7, "put must not duplicate");
+    assert_eq!(health.get_body_checkin(moved.id).unwrap(), moved);
+    assert_eq!(
+        ids(health.body_checkins(Some(t(100)), Some(t(200))).unwrap()),
+        vec![at_from.id, tied_a.id, tied_b.id]
+    );
+    full.at = t(10);
+    health.put_body_checkin(&full).unwrap();
+    assert_eq!(health.body_checkins(Some(t(0)), Some(t(20))).unwrap(), vec![full.clone()]);
+    for c in every_body_checkin(health) {
+        health.delete_body_checkin(c.id).unwrap();
+    }
+    assert!(every_body_checkin(health).is_empty());
+}
+
 fn health_entries_round_trip_and_are_those_in_the_range_in_time_order(health: &dyn HealthStore) {
     let mut full = full_entry(150);
     let bare = entry(
@@ -2293,6 +2395,11 @@ fn unicode_survives_a_health_round_trip(health: &dyn HealthStore) {
     let supper = meal("\u{591c}\u{3054}\u{98ef} \u{1f35c}", 10);
     health.put_meal(&supper).unwrap();
     assert_eq!(health.get_meal(supper.id).unwrap(), supper);
+
+    let mut checkin = body_checkin(CheckinSource::Hand, 10);
+    checkin.summary = "Gr\u{f6}\u{df}ere \u{1f4aa}".into();
+    health.put_body_checkin(&checkin).unwrap();
+    assert_eq!(health.get_body_checkin(checkin.id).unwrap(), checkin);
 
     let allergic = allergy("Erdn\u{fc}sse \u{1f95c}", 0);
     health.put_allergy(&allergic).unwrap();

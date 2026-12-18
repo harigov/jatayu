@@ -316,6 +316,7 @@ fn kinds_of(part: &str) -> &'static [Kind] {
             Kind::Allergy,
             Kind::Food,
             Kind::Meal,
+            Kind::BodyCheckin,
             Kind::HealthEntry,
             Kind::HealthSample,
         ],

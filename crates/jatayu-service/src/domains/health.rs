@@ -75,7 +75,7 @@ use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
 use crate::health::connectors;
-use crate::health::{brief, extract, food, import, label, photo};
+use crate::health::{body, brief, extract, food, import, label, photo};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::error::Error;
@@ -86,18 +86,19 @@ use jatayu_core::health::micros::{self, MicroInfo};
 use jatayu_core::health::reference::{self, FoodMatch};
 use jatayu_core::health::training::{self, ExerciseInfo};
 use jatayu_core::health::{
-    ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
-    ConnectorWay, DayTimeline, DocKind, Dose, DueDose, ExerciseSession, Food, FoodHit,
-    GlucoseReport, HealthBatch, HealthConnect, HealthDashboard, HealthDay, HealthDocument,
-    HealthEntry, HealthIngestReport, HealthKeys, HealthKeysInfo, HealthSettings, HealthSource,
-    ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading,
-    Meal, MealItem, MealResponse, Medication, Metric, MindSummary, NutritionDay, OwnExercise,
-    PushHeaders, Readiness, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight,
-    SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, TrainingRoutine,
-    TrainingSummary, VisitBrief, Workout, WorkoutDetail, WorkoutZones,
+    ActivityDay, Adherence, Allergy, BodyCheckin, BodyEstimate, CheckinPhoto, Condition,
+    ConditionReport, Connector, ConnectorInfo, ConnectorWay, DayTimeline, DocKind, Dose, DueDose,
+    ExerciseSession, Food, FoodHit, GlucoseReport, HealthBatch, HealthConnect, HealthDashboard,
+    HealthDay, HealthDocument, HealthEntry, HealthIngestReport, HealthKeys, HealthKeysInfo,
+    HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES,
+    MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric, MindSummary,
+    NutritionDay, OwnExercise, PushHeaders, Readiness, RuleAlert, SamplePoint, SeriesQuery,
+    SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo,
+    TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout, WorkoutDetail,
+    WorkoutZones,
 };
 use jatayu_core::id::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
+    AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
     HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jiff::civil::Date;
@@ -568,6 +569,27 @@ pub struct SaveMeal {
 #[serde(rename_all = "camelCase")]
 pub struct SaveHealthEntry {
     pub entry: HealthEntry,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckinsQuery {
+    #[serde(default)]
+    pub from: Option<Timestamp>,
+    #[serde(default)]
+    pub to: Option<Timestamp>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EstimateBodyCheckin {
+    pub photos: Vec<CheckinPhoto>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveBodyCheckin {
+    pub checkin: BodyCheckin,
 }
 
 #[derive(Deserialize)]
@@ -1799,6 +1821,46 @@ async fn delete_health_entry(
     svc.on_vault(move |vault| vault.delete_health_entry(args.id)).await
 }
 
+// ---- body check-ins --------------------------------------------------------
+
+async fn list_body_checkins(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: CheckinsQuery,
+) -> CommandResult<Vec<BodyCheckin>> {
+    if let (Some(from), Some(to)) = (args.from, args.to)
+        && from > to
+    {
+        return Err(CommandError::new(codes::INVALID, "the start comes after the end"));
+    }
+    svc.on_vault(move |vault| vault.list_body_checkins(args.from, args.to)).await
+}
+
+async fn estimate_body_checkin(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: EstimateBodyCheckin,
+) -> CommandResult<BodyEstimate> {
+    let vault = svc.require_unlocked()?;
+    body::estimate(&svc, vault, args.photos).await
+}
+
+async fn save_body_checkin(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveBodyCheckin,
+) -> CommandResult<BodyCheckin> {
+    svc.on_vault(move |vault| vault.save_body_checkin(&args.checkin)).await
+}
+
+async fn delete_body_checkin(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<BodyCheckinId>,
+) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_body_checkin(args.id)).await
+}
+
 async fn mind_summary(svc: Arc<Service>, _ctx: Ctx, args: MindRange) -> CommandResult<MindSummary> {
     dates(args.from, args.to)?;
     svc.on_vault(move |vault| vault.mind_summary(args.from, args.to)).await
@@ -2670,6 +2732,38 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Meditation, returns: "void",
         signature: &[("minutes", "number", true), ("at", "string | null", false)],
         run: log_meditation,
+    },
+    // ---- body check-ins ----
+    command! {
+        name: "list_body_checkins", scope: Health, effect: Read,
+        args: CheckinsQuery, returns: "BodyCheckin[]",
+        signature: &[
+            ("from", "string | null", false),
+            ("to", "string | null", false),
+        ],
+        run: list_body_checkins,
+    },
+    command! {
+        name: "estimate_body_checkin", scope: Health, effect: Read,
+        args: EstimateBodyCheckin, returns: "BodyEstimate",
+        signature: &[("photos", "CheckinPhoto[]", true)],
+        run: estimate_body_checkin,
+    },
+    command! {
+        name: "save_body_checkin", scope: Health, effect: Write,
+        change: BodyCheckin / Updated,
+        id: |a: &SaveBodyCheckin| Some(a.checkin.id.to_string()),
+        args: SaveBodyCheckin, returns: "BodyCheckin",
+        signature: &[("checkin", "BodyCheckin", true)],
+        run: save_body_checkin,
+    },
+    command! {
+        name: "delete_body_checkin", scope: Health, effect: Destructive,
+        change: BodyCheckin / Deleted,
+        id: |a: &Ref<BodyCheckinId>| Some(a.id.to_string()),
+        args: Ref<BodyCheckinId>, returns: "void",
+        signature: &[("id", "BodyCheckinId", true)],
+        run: delete_body_checkin,
     },
     // ---- foods and meals ----
     command! {

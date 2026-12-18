@@ -174,6 +174,7 @@ typed_id!(HealthDocumentId, "health_document");
 typed_id!(AllergyId, "allergy");
 typed_id!(FoodId, "food");
 typed_id!(MealId, "meal");
+typed_id!(BodyCheckinId, "body_checkin");
 typed_id!(HealthEntryId, "hentry");
 
 // The tracking domain. A `TrackerId` names a thing you decided to record --

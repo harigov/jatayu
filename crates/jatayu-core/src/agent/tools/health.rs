@@ -1,16 +1,16 @@
 //! Health: what a watch measured, what they take, eat and live with, and the
 //! papers their clinicians gave them.
 //!
-//! Thirty-one tools over the vault's health records -- see
-//! `docs/plans/health.md` for the records themselves. Twenty-two read
+//! Thirty-three tools over the vault's health records -- see
+//! `docs/plans/health.md` for the records themselves. Twenty-three read
 //! (a day, a series, raw readings, workouts, training, readiness, mind, sleep,
 //! glucose, medications and their doses, conditions and where they stand,
-//! labs, documents, meals, nutrition, a meal's glucose response, the numbers
-//! for a visit, comparisons over the last ninety days); nine write something
-//! the person tells the assistant happened (a meal eaten, a dose taken, a
-//! measurement, a lab result, sets logged, a mood, a meditation, a pain, an
-//! injury). Check-ins are never filled in or saved here: they are answered on
-//! the Mind page.
+//! labs, documents, meals, body check-ins, nutrition, a meal's glucose
+//! response, the numbers for a visit, comparisons over the last ninety days);
+//! ten write something the person tells the assistant happened (a meal eaten,
+//! a body check-in, a dose taken, a measurement, a lab result, sets logged, a
+//! mood, a meditation, a pain, an injury). Mind check-ins are never filled in
+//! or saved here: they are answered on the Mind page.
 //! Every rule below is a decision about what a model may be handed or may do.
 //!
 //! # Not a medical device
@@ -76,16 +76,17 @@ use crate::files::{FileOrigin, ImportOptions};
 use crate::health::glucose as ranges;
 use crate::health::micros::MICROS;
 use crate::health::{
-    Activity, ActivityDay, Adherence, Allergy, BodyRegion, BucketSize, Condition, ConditionReport,
-    Dose, DoseOrigin, DoseStatus, DueDose, EntryKind, ExerciseLog, FoodSource, GlucoseReport,
-    HealthDocument, HealthEntry, HealthSettings, HealthSource, LabDue, LabFlag, LabOrigin,
-    LabResult, Latest, ManualReading, Meal, MealItem, MealSlot, Measure, MedSchedule, Medication,
-    Metric, MindSummary, Nutrients, NutritionDay, OwnExercise, RuleAlert, SetKind, Side,
-    SleepNight, Stat, TargetStanding, WorkSet, Workout, estimate, micros, mind, nutrition, report,
-    rules, schedule, training, units,
+    Activity, ActivityDay, Adherence, Allergy, BodyCheckin, BodyRegion, BucketSize, CheckinPhoto,
+    CheckinSource, Condition, ConditionReport, Dose, DoseOrigin, DoseStatus, DueDose, EntryKind,
+    ExerciseLog, FoodSource, GlucoseReport, HealthDocument, HealthEntry, HealthSettings,
+    HealthSource, LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading, Meal, MealItem,
+    MealSlot, Measure, MedSchedule, Medication, Metric, MindSummary, Nutrients, NutritionDay,
+    OwnExercise, PhotoView, RuleAlert, SetKind, Side, SizeGroup, SleepNight, Stat, TargetStanding,
+    WorkSet, Workout, estimate, micros, mind, nutrition, report, rules, schedule, training, units,
 };
 use crate::id::{
-    DoseId, FileId, FoodId, HealthEntryId, LabResultId, MealId, MedicationId, WorkoutId,
+    BodyCheckinId, DoseId, FileId, FoodId, HealthEntryId, LabResultId, MealId, MedicationId,
+    WorkoutId,
 };
 use crate::model::MediaKind;
 use crate::text::one_line_ellipsized;
@@ -130,10 +131,17 @@ const DOUBT_CAP: usize = 300;
 /// The metrics a person types in by hand: the ones a home device or a
 /// notebook gives. The rest come from a watch and a typed one would only
 /// disagree with it.
-const LOGGABLE: [Metric; 14] = [
+const LOGGABLE: [Metric; 21] = [
     Metric::Weight,
     Metric::BodyFat,
     Metric::WaistCircumference,
+    Metric::NeckCircumference,
+    Metric::ChestCircumference,
+    Metric::HipCircumference,
+    Metric::UpperArmCircumference,
+    Metric::ForearmCircumference,
+    Metric::ThighCircumference,
+    Metric::CalfCircumference,
     Metric::BodyTemperature,
     Metric::BloodPressureSystolic,
     Metric::BloodGlucose,
@@ -568,6 +576,20 @@ pub(super) static TOOLS: &[Tool] = &[
     Tool {
         hears: Some(Hears::Strangers),
         ..tool!(
+            "body_checkins",
+            Read,
+            Health,
+            empty_schema(),
+            "The last five body check-ins, newest first: date, source (photos or hand), estimated \
+             body fat, the nine size groups (each -1 to 1), the model's summary and how many \
+             photos were kept. No file ids. Sizes are estimates for tracking, not measurements. \
+             To record a check-in, check_in_body.",
+            run_list_body_checkins
+        )
+    },
+    Tool {
+        hears: Some(Hears::Strangers),
+        ..tool!(
             "list_meals",
             Read,
             Health,
@@ -684,6 +706,41 @@ pub(super) static TOOLS: &[Tool] = &[
              when they tell you what they ate, not on a guess; they can correct it in Health. Not \
              for a tracker's reading (log_reading).",
             run_log_meal
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "check_in_body",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("body_fat_pct", decimal("Estimated body fat percentage, 2 to 70.")),
+                    ("sizes", body_sizes_schema()),
+                    (
+                        "summary",
+                        text(
+                            "One or two sentences to the person about what changed since the \
+                             last check-in (or what this check-in sets as their starting point)."
+                        )
+                    ),
+                    ("note", text("Anything worth noting alongside it.")),
+                    ("pictures", flag("true to keep the photos they just sent with this check-in")),
+                ],
+                &["sizes", "summary", "pictures"]
+            ),
+            "Record a body check-in the person made, usually from photos they sent. Call \
+             body_checkins first and judge change against the last one, using the same scale: \
+             body fat 2 to 70 percent; each of chest, back, shoulders, arms, forearms, waist, \
+             glutes, thighs and calves from -1 to 1 against an average untrained adult of the \
+             same sex and height (-1 very small, 0 average, +0.5 clearly trained, +1 very \
+             muscular; for the waist -1 very slim, +1 very large). Move a group only as far as \
+             it visibly changed -- a month of training is usually 0.05 to 0.15 -- and keep a \
+             group that looks the same at its earlier number exactly. Body fat likewise. Leave \
+             out a group you cannot see. Be kind and specific; never comment on attractiveness \
+             or make medical claims. Set `pictures` true to keep the photos they just sent.",
+            run_check_in_body
         )
     },
     Tool {
@@ -2819,6 +2876,28 @@ fn run_read_health_document(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Va
     Ok(Value::Object(out))
 }
 
+fn run_list_body_checkins(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
+    let frame = Frame::read(ctx)?;
+    let mut checkins = ctx.vault.list_body_checkins(None, None)?;
+    checkins.sort_by_key(|c| std::cmp::Reverse(c.at));
+    let total = checkins.len();
+    checkins.truncate(5);
+    let rows: Vec<Value> = checkins
+        .iter()
+        .map(|c| {
+            let mut row = Map::new();
+            row.insert("at".into(), json!(frame.at(c.at)));
+            row.insert("source".into(), json!(c.source));
+            row.insert("body_fat_pct".into(), json!(c.body_fat_pct));
+            row.insert("sizes".into(), json!(c.sizes));
+            row.insert("summary".into(), json!(c.summary));
+            row.insert("photos".into(), json!(c.photos.len()));
+            Value::Object(row)
+        })
+        .collect();
+    Ok(json!({ "total": total, "count": rows.len(), "checkins": rows }))
+}
+
 fn run_list_meals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = bounded(ctx, args, 2, MAX_REPORT_DAYS)?;
     let frame = Frame::read(ctx)?;
@@ -3101,6 +3180,28 @@ fn sets_schema() -> Value {
     })
 }
 
+/// The `sizes` argument of `check_in_body`: the nine groups, each optional.
+fn body_sizes_schema() -> Value {
+    let mut properties = Map::new();
+    for group in SizeGroup::ALL {
+        properties.insert(
+            group.key().to_string(),
+            json!({
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1,
+                "description": format!("{} size from -1 to 1; leave out if unknown.", group.label()),
+            }),
+        );
+    }
+    json!({
+        "type": "object",
+        "description": "The nine size groups, each from -1 to 1; leave out what you cannot see.",
+        "properties": properties,
+        "additionalProperties": false,
+    })
+}
+
 /// The `items` argument of `log_meal`.
 fn meal_items_schema() -> Value {
     let number = |desc: &str| json!({ "type": "number", "description": desc });
@@ -3346,6 +3447,65 @@ fn keep_picture(ctx: &ToolContext<'_>, now: Timestamp) -> KeptPicture {
         Ok(entry) => KeptPicture { file: Some(entry.id), reason: None },
         Err(_) => no("the picture could not be saved"),
     }
+}
+
+/// The pictures the person just sent for a body check-in: every image
+/// attachment of the newest user message from the last thirty minutes, at
+/// most three, imported as sealed Health files. A picture that fails is
+/// reported and never fails the check-in.
+fn keep_pictures(ctx: &ToolContext<'_>, now: Timestamp) -> (Vec<CheckinPhoto>, Vec<String>) {
+    let mut photos = Vec::new();
+    let mut problems = Vec::new();
+    let Some(conversation) = ctx.conversation else {
+        problems.push("there is no conversation to take photos from".to_string());
+        return (photos, problems);
+    };
+    let messages = match ctx.vault.messages(conversation) {
+        Ok(messages) => messages,
+        Err(_) => {
+            problems.push("the conversation's photos could not be read".to_string());
+            return (photos, problems);
+        }
+    };
+    let since = now.checked_sub(SignedDuration::from_mins(30)).unwrap_or(Timestamp::MIN);
+    let message = messages
+        .iter()
+        .filter(|m| {
+            m.role == crate::MessageRole::User && m.created_at >= since && m.created_at <= now
+        })
+        .filter(|m| m.attachments.iter().any(|a| a.kind == MediaKind::Image))
+        .max_by_key(|m| m.created_at);
+    let Some(message) = message else {
+        problems.push("no picture was sent in the last 30 minutes".to_string());
+        return (photos, problems);
+    };
+    let options = ImportOptions { encrypted: Some(true), ..ImportOptions::new(FileOrigin::Health) };
+    for attachment in message.attachments.iter().filter(|a| a.kind == MediaKind::Image).take(3) {
+        let bytes = match ctx.vault.blob(attachment.blob) {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                problems.push("a picture could not be read".to_string());
+                continue;
+            }
+        };
+        let filename = if attachment.filename.trim().is_empty() {
+            "body.jpg"
+        } else {
+            attachment.filename.as_str()
+        };
+        match ctx.vault.import_bytes(&bytes, filename, &options) {
+            Ok(entry) => {
+                let view = match photos.len() {
+                    0 => PhotoView::Front,
+                    1 => PhotoView::Side,
+                    _ => PhotoView::Back,
+                };
+                photos.push(CheckinPhoto { file: entry.id, view });
+            }
+            Err(_) => problems.push("a picture could not be saved".to_string()),
+        }
+    }
+    (photos, problems)
 }
 
 fn compact_name(text: &str) -> String {
@@ -3895,6 +4055,98 @@ fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         out["estimated_items"] = json!(resolved.estimated);
     }
     Ok(out)
+}
+
+fn run_check_in_body(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let local = now.to_zoned(frame.zone.clone());
+    let body_fat_pct = match args.opt_f64("body_fat_pct") {
+        None => None,
+        Some(v) if v.is_finite() => Some(v),
+        Some(_) => return Err(args.bad("`body_fat_pct` must be a number")),
+    };
+    let mut sizes = BTreeMap::new();
+    match args.get("sizes") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(map)) => {
+            for (key, value) in map {
+                let group = size_group(key).ok_or_else(|| {
+                    let allowed: Vec<&str> = SizeGroup::ALL.iter().map(|g| g.key()).collect();
+                    args.bad(format!(
+                        "`sizes` named {key:?}, which is not a size group. Use one of: {}",
+                        allowed.join(", ")
+                    ))
+                })?;
+                let n = match value {
+                    Value::Number(n) => n.as_f64(),
+                    Value::String(s) => s.trim().parse::<f64>().ok(),
+                    _ => None,
+                }
+                .filter(|n| n.is_finite())
+                .ok_or_else(|| args.bad(format!("size `{key}` must be a number from -1 to 1")))?;
+                sizes.insert(group, n.clamp(-1.0, 1.0));
+            }
+        }
+        Some(_) => return Err(args.bad("`sizes` must be an object of the nine size groups")),
+    }
+    let summary = args.opt_str("summary").map(one_line).unwrap_or_default();
+    if summary.chars().count() > NOTE_CAP {
+        return Err(args.bad(format!("`summary` is longer than {NOTE_CAP} characters")));
+    }
+    let note = note_arg(args)?;
+
+    let (photos, problems) = if args.bool_or("pictures", false) {
+        keep_pictures(ctx, now)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let source = if photos.is_empty() { CheckinSource::Hand } else { CheckinSource::Photos };
+    let checkin = BodyCheckin {
+        id: BodyCheckinId::new(),
+        at: now,
+        offset_min: (local.offset().seconds() / 60) as i16,
+        source,
+        photos,
+        body_fat_pct,
+        sizes,
+        summary,
+        note,
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = match ctx.vault.save_body_checkin(&checkin) {
+        Ok(saved) => saved,
+        Err(e) => {
+            let files: Vec<FileId> = checkin.photos.iter().map(|p| p.file).collect();
+            ctx.vault.release_health_files(&files);
+            return Err(e);
+        }
+    };
+    let label = format!("Body check-in at {}", frame.at(saved.at));
+    let mut out = done("logged", "body check-in", &label, saved.id.to_string())?;
+    out["at"] = json!(frame.at(saved.at));
+    out["source"] = json!(saved.source);
+    out["photos_kept"] = json!(saved.photos.len());
+    if !problems.is_empty() {
+        out["photo_problems"] = json!(problems);
+    }
+    if let Some(body_fat) = saved.body_fat_pct {
+        out["body_fat_pct"] = json!(round(body_fat, 1));
+    }
+    out["sizes"] = json!(saved.sizes);
+    Ok(out)
+}
+
+fn size_group(raw: &str) -> Option<SizeGroup> {
+    let normalize = |s: &str| -> String {
+        s.chars().filter(|c| c.is_ascii_alphanumeric()).flat_map(char::to_lowercase).collect()
+    };
+    let wanted = normalize(raw);
+    SizeGroup::ALL
+        .iter()
+        .copied()
+        .find(|g| normalize(g.key()) == wanted || normalize(g.label()) == wanted)
 }
 
 fn whole_number(args: &Args<'_>, key: &str, low: i64, high: i64) -> Result<i64> {
@@ -4480,11 +4732,11 @@ mod tests {
         }
     }
 
-    /// The module docs' promises, held against the catalogue: twenty-two
-    /// reads and nine writes, nothing deletes, and none of them can be
+    /// The module docs' promises, held against the catalogue: twenty-three
+    /// reads and ten writes, nothing deletes, and none of them can be
     /// proposed by a dream, which has no business drafting somebody's doses.
     #[test]
-    fn the_health_tools_are_reads_and_nine_ordinary_writes_and_none_deletes() {
+    fn the_health_tools_are_reads_and_ten_ordinary_writes_and_none_deletes() {
         let health: Vec<_> = catalog().iter().filter(|t| t.domain == Domain::Health).collect();
         let writes: Vec<&str> =
             health.iter().filter(|t| t.effect == Effect::Write).map(|t| t.name).collect();
@@ -4492,6 +4744,7 @@ mod tests {
             writes,
             [
                 "log_meal",
+                "check_in_body",
                 "log_dose",
                 "log_health_reading",
                 "add_lab_result",
@@ -4502,7 +4755,7 @@ mod tests {
                 "set_injury",
             ]
         );
-        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 22);
+        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 23);
         for tool in &health {
             assert!(
                 matches!(tool.effect, Effect::Read | Effect::Write),

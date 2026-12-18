@@ -81,19 +81,20 @@ use jatayu_core::files::{
     PropValue, RefKind, RefOwner,
 };
 use jatayu_core::health::{
-    Activity, Allergy, AllergyKind, AutomationSeen, CarePlan, CareTarget, Code, Condition,
-    ConditionStatus, Connector, DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin,
-    DoseStatus, EntryKind, ExtractionState, FhirEntry, Food, FoodSource, HealthDocument,
-    HealthEntry, HealthKeys, HealthSource, LabFlag, LabOrigin, LabResult, LabSchedule,
-    ManualReading, Meal, MealItem, MealSlot, Measure, MedKind, MedRule, MedSchedule, MedStatus,
-    Medication, Metric, Nutrients, RoutePoint, Serving, Severity, SourceStatus, Stat, Supply,
-    TemplateKey, Workout,
+    Activity, Allergy, AllergyKind, AutomationSeen, BodyCheckin, CarePlan, CareTarget,
+    CheckinPhoto, CheckinSource, Code, Condition, ConditionStatus, Connector, DocFile, DocKind,
+    DocSource, Dose, DoseChange, DoseOrigin, DoseStatus, EntryKind, ExtractionState, FhirEntry,
+    Food, FoodSource, HealthDocument, HealthEntry, HealthKeys, HealthSource, LabFlag, LabOrigin,
+    LabResult, LabSchedule, ManualReading, Meal, MealItem, MealSlot, Measure, MedKind, MedRule,
+    MedSchedule, MedStatus, Medication, Metric, Nutrients, PhotoView, RoutePoint, Serving,
+    Severity, SizeGroup, SourceStatus, Stat, Supply, TemplateKey, Workout,
 };
 use jatayu_core::id::{
-    AlbumId, AllergyId, BankAccountId, BankLinkId, ChatLinkId, ConditionId, ConnectionId,
-    ConsumptionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId, HealthSourceId,
-    LabResultId, MealId, MedicationId, MoneyCategoryId, MoneyRuleId, NoticeId, QueueEntryId,
-    ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, TrashId, TxnId, WorkoutId, WritingId,
+    AlbumId, AllergyId, BankAccountId, BankLinkId, BodyCheckinId, ChatLinkId, ConditionId,
+    ConnectionId, ConsumptionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, LabResultId, MealId, MedicationId, MoneyCategoryId, MoneyRuleId, NoticeId,
+    QueueEntryId, ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, TrashId, TxnId, WorkoutId,
+    WritingId,
 };
 use jatayu_core::job::JobUpdate;
 use jatayu_core::karma::{
@@ -2388,6 +2389,21 @@ impl More<'_> {
             updated_at: self.clock.next(),
         };
 
+        let checkin_id: BodyCheckinId = self.ids.next();
+        let checkin = BodyCheckin {
+            id: checkin_id,
+            at: self.clock.next(),
+            offset_min: 0,
+            source: CheckinSource::Photos,
+            photos: vec![CheckinPhoto { file: sealed, view: PhotoView::Front }],
+            body_fat_pct: Some(18.0),
+            sizes: BTreeMap::from([(SizeGroup::Arms, 0.2), (SizeGroup::Waist, -0.1)]),
+            summary: format!("Fixture check-in {tag}"),
+            note: "morning".into(),
+            created_at: self.clock.next(),
+            updated_at: self.clock.next(),
+        };
+
         let entry_id: HealthEntryId = self.ids.next();
         let entry = HealthEntry {
             id: entry_id,
@@ -2415,6 +2431,7 @@ impl More<'_> {
                 health.put_labs(std::slice::from_ref(&lab))?;
                 health.put_food(&food)?;
                 health.put_meal(&meal)?;
+                health.put_body_checkin(&checkin)?;
                 health.put_health_entry(&entry)
             })
             .unwrap();
@@ -2422,6 +2439,7 @@ impl More<'_> {
             .set_file_refs(&RefOwner::new(RefKind::HealthDocument, document_id), &[sealed])
             .unwrap();
         vault.set_file_refs(&RefOwner::new(RefKind::Meal, meal_id), &[sealed]).unwrap();
+        vault.set_file_refs(&RefOwner::new(RefKind::BodyCheckin, checkin_id), &[sealed]).unwrap();
     }
 }
 

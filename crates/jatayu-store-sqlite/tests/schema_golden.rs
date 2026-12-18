@@ -55,11 +55,18 @@ fn checks(create_sql: &str) -> Vec<String> {
     let mut from = 0;
     while let Some(at) = upper[from..].find("CHECK") {
         let start = from + at;
+        let before_word =
+            start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
         let mut i = start + "CHECK".len();
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
-        assert!(i < bytes.len() && bytes[i] == b'(', "CHECK without a parenthesis: {create_sql}");
+        // A table named `body_checkins` contains the letters of CHECK without
+        // being a CHECK clause; only the keyword followed by `(` counts.
+        if before_word || i >= bytes.len() || bytes[i] != b'(' {
+            from = start + "CHECK".len();
+            continue;
+        }
         let (mut depth, mut in_str) = (0, false);
         let mut end = i;
         for (j, &b) in bytes.iter().enumerate().skip(i) {

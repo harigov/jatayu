@@ -7,6 +7,7 @@
 //!     doses.csv               one row per dose taken or skipped
 //!     labs.csv                one row per lab result
 //!     meals.csv               one row per meal, its items as JSON in the last column
+//!     body_checkins.csv       one row per body check-in, its sizes and photos as JSON
 //!     entries.csv             one row per Mind entry, its kind as JSON in the detail column
 //!     medications.json        the medications, whole
 //!     conditions.json         the conditions and their care plans, whole
@@ -15,7 +16,7 @@
 //!     sources.json            the connections data arrives through: name and kind only
 //!     settings.json           the units, goals, targets and the order of trust among devices
 //!     documents/<id>/         document.json for each clinical document, and its files
-//!     media/                  meal photographs
+//!     media/                  meal and body check-in photographs
 //! ```
 //!
 //! # Samples are a spreadsheet's
@@ -107,13 +108,14 @@ use crate::text::{Csv, Row, Table, safe_name};
 use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
 use jatayu_core::files::{FileOrigin, RefKind, RefOwner};
 use jatayu_core::health::{
-    Allergy, Condition, DocFile, DocSource, Dose, EntryKind, ExtractionState, Food, HealthDocument,
-    HealthEntry, HealthSettings, LabResult, Meal, MealItem, Medication, Metric, Nutrients, Workout,
+    Allergy, BodyCheckin, CheckinPhoto, CheckinSource, Condition, DocFile, DocSource, Dose,
+    EntryKind, ExtractionState, Food, HealthDocument, HealthEntry, HealthSettings, LabResult, Meal,
+    MealItem, Medication, Metric, Nutrients, PhotoView, SizeGroup, Workout,
 };
 use jatayu_core::store::JournalStore;
 use jatayu_core::{
-    Error, FileId, HealthDocumentId, HealthEntryId, HealthStore, LabResultId, MealId, MedicationId,
-    Result,
+    BodyCheckinId, Error, FileId, HealthDocumentId, HealthEntryId, HealthStore, LabResultId,
+    MealId, MedicationId, Result,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -138,6 +140,7 @@ const WORKOUTS: &str = "workouts.csv";
 const DOSES: &str = "doses.csv";
 const LABS: &str = "labs.csv";
 const MEALS: &str = "meals.csv";
+const CHECKINS: &str = "body_checkins.csv";
 const ENTRIES: &str = "entries.csv";
 const MEDICATIONS: &str = "medications.json";
 const CONDITIONS: &str = "conditions.json";
@@ -216,6 +219,19 @@ const MEAL_COLUMNS: &[&str] = &[
     "updated_at",
     "id",
 ];
+const CHECKIN_COLUMNS: &[&str] = &[
+    "at",
+    "offset_min",
+    "source",
+    "body_fat_pct",
+    "sizes",
+    "summary",
+    "note",
+    "photos",
+    "created_at",
+    "updated_at",
+    "id",
+];
 const ENTRY_COLUMNS: &[&str] =
     &["at", "offset_min", "kind", "note", "detail", "created_at", "updated_at", "id"];
 
@@ -252,6 +268,7 @@ impl Portable for HealthPart {
         let count = health.workouts(from, to)?.iter().filter(|w| !w.hidden).count()
             + health.doses(from, to, None)?.iter().filter(|d| !d.hidden).count()
             + health.meals(from, to)?.len()
+            + health.body_checkins(None, None)?.len()
             + health.health_entries(from, to)?.len()
             + health.list_sources()?.len()
             + health.list_medications()?.len()
@@ -270,6 +287,7 @@ impl Portable for HealthPart {
         export_doses(health, out)?;
         export_labs(health, out)?;
         export_meals(store, health, out, opts)?;
+        export_body_checkins(store, health, out, opts)?;
         export_entries(health, out)?;
 
         let medications = health.list_medications()?;
@@ -330,6 +348,7 @@ impl Portable for HealthPart {
         read_labs(health, src, mode, &mut report)?;
         read_doses(health, src, mode, &mut report)?;
         read_meals(store, health, src, mode, &mut report)?;
+        read_body_checkins(store, health, src, mode, &mut report)?;
         read_entries(health, src, mode, &mut report)?;
         Ok(report)
     }
@@ -548,6 +567,40 @@ fn meal_row(meal: &Meal, photo: &str) -> Result<Vec<String>> {
         meal.updated_at.to_string(),
         meal.id.to_string(),
     ])
+}
+
+fn export_body_checkins(
+    store: &dyn JournalStore,
+    health: &dyn HealthStore,
+    out: &mut Files<'_>,
+    opts: &Options,
+) -> Result<()> {
+    let checkins = health.body_checkins(None, None)?;
+    if checkins.is_empty() {
+        return Ok(());
+    }
+    let mut csv = Csv::new(CHECKIN_COLUMNS);
+    for checkin in &checkins {
+        let mut photos = Vec::with_capacity(checkin.photos.len());
+        for photo in &checkin.photos {
+            let path = out.catalogued(store, photo.file, opts)?.unwrap_or_default();
+            photos.push(serde_json::json!({ "view": photo.view, "path": path }));
+        }
+        csv.row(&[
+            checkin.at.to_string(),
+            checkin.offset_min.to_string(),
+            word(&checkin.source),
+            number(checkin.body_fat_pct),
+            serde_json::to_string(&checkin.sizes)?,
+            text(&checkin.summary),
+            text(&checkin.note),
+            if photos.is_empty() { String::new() } else { serde_json::to_string(&photos)? },
+            checkin.created_at.to_string(),
+            checkin.updated_at.to_string(),
+            checkin.id.to_string(),
+        ]);
+    }
+    out.records(CHECKINS, csv.finish(), checkins.len() as u64)
 }
 
 fn export_entries(health: &dyn HealthStore, out: &mut Files<'_>) -> Result<()> {
@@ -1379,6 +1432,115 @@ fn read_meals(
             let photo: Vec<FileId> = target.photo.into_iter().collect();
             catalog.set_refs(&RefOwner::new(RefKind::Meal, target.id), &photo)?;
             crate::release_into_trash(store, FileOrigin::Health, &held, &photo)?;
+        }
+        report.landed(&landing);
+    }
+    unread.finish(report);
+    Ok(())
+}
+
+/// One row of `body_checkins.csv`, without its photographs, or why it is not
+/// one.
+fn read_body_checkin(row: &Row<'_>, now: Timestamp) -> std::result::Result<BodyCheckin, String> {
+    let at = row
+        .parse::<Timestamp>("at")
+        .ok_or_else(|| "a body check-in needs the time it was taken".to_string())?;
+    let source = unword::<CheckinSource>(row.get("source")).unwrap_or(CheckinSource::Hand);
+    let sizes: std::collections::BTreeMap<SizeGroup, f64> = match row.get("sizes").trim() {
+        "" => Default::default(),
+        json => {
+            serde_json::from_str(json).map_err(|e| format!("its sizes could not be read: {e}"))?
+        }
+    };
+    Ok(BodyCheckin {
+        id: id_of::<BodyCheckinId>(row)?,
+        at,
+        offset_min: row.parse("offset_min").unwrap_or(0),
+        source,
+        photos: Vec::new(),
+        body_fat_pct: row.parse("body_fat_pct"),
+        sizes,
+        summary: cell(row, "summary"),
+        note: cell(row, "note"),
+        created_at: row.parse("created_at").unwrap_or(now),
+        updated_at: row.parse("updated_at").unwrap_or(now),
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct PhotoOut {
+    view: PhotoView,
+    #[serde(default)]
+    path: String,
+}
+
+fn read_body_checkins(
+    store: &dyn JournalStore,
+    health: &dyn HealthStore,
+    src: &Part<'_>,
+    mode: Mode,
+    report: &mut Report,
+) -> Result<()> {
+    let Some(table) = table(src, CHECKINS, "at", report) else { return Ok(()) };
+    let now = Timestamp::now();
+    let mut unread = Unread::new(CHECKINS);
+    let mut seen = BTreeSet::new();
+    for (n, row) in table.rows().enumerate() {
+        let mut checkin = match read_body_checkin(&row, now) {
+            Ok(checkin) => checkin,
+            Err(why) => {
+                unread.row(report, n + 2, why);
+                continue;
+            }
+        };
+        if !seen.insert(checkin.id) {
+            report
+                .problem(CHECKINS, format!("row {}: {} is already in the file", n + 2, checkin.id));
+            continue;
+        }
+        let described: Vec<PhotoOut> = match row.get("photos").trim() {
+            "" => Vec::new(),
+            json => match serde_json::from_str(json) {
+                Ok(photos) => photos,
+                Err(e) => {
+                    unread.row(report, n + 2, format!("its photos could not be read: {e}"));
+                    continue;
+                }
+            },
+        };
+        let stored = found(health.get_body_checkin(checkin.id))?;
+        let held: Vec<FileId> =
+            stored.iter().flat_map(|c| c.photos.iter().map(|p| p.file)).collect();
+        let mut landing = land(stored, || checkin.clone(), mode);
+        let Some(target) = landing.as_mut() else {
+            report.landed(&landing);
+            continue;
+        };
+        let mut photos = Vec::with_capacity(described.len());
+        for (i, photo) in described.iter().enumerate() {
+            let path = photo.path.trim();
+            let id = if path.is_empty() {
+                // An archive written without attachments has no photograph to
+                // give back: the replaced check-in's own, by position.
+                held.get(i).copied()
+            } else if let Some(body) = src.get(path) {
+                let name = path.rsplit('/').next().unwrap_or(path);
+                crate::seal_into_catalog(store, body, name, "", FileOrigin::Health, &held)?
+            } else {
+                report.problem(CHECKINS, format!("{path} is listed but is not in the archive"));
+                None
+            };
+            if let Some(file) = id {
+                photos.push(CheckinPhoto { file, view: photo.view });
+            }
+        }
+        checkin.photos = photos;
+        *target = checkin;
+        health.put_body_checkin(target)?;
+        if let Some(catalog) = store.files() {
+            let now_held: Vec<FileId> = target.photos.iter().map(|p| p.file).collect();
+            catalog.set_refs(&RefOwner::new(RefKind::BodyCheckin, target.id), &now_held)?;
+            crate::release_into_trash(store, FileOrigin::Health, &held, &now_held)?;
         }
         report.landed(&landing);
     }

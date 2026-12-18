@@ -101,7 +101,15 @@ pub fn display_unit(metric: Metric, units: &HealthUnits) -> String {
             "degF"
         }
         Metric::BloodGlucose if chose(&units.glucose, &["mmol/l"]) => "mmol/L",
-        Metric::Height | Metric::WaistCircumference => {
+        Metric::Height
+        | Metric::WaistCircumference
+        | Metric::NeckCircumference
+        | Metric::ChestCircumference
+        | Metric::HipCircumference
+        | Metric::UpperArmCircumference
+        | Metric::ForearmCircumference
+        | Metric::ThighCircumference
+        | Metric::CalfCircumference => {
             if chose(&units.length, &["in"]) {
                 "in"
             } else {
@@ -327,6 +335,13 @@ mod tests {
         assert_converts(Metric::Height, 70.0, "in", 1.778);
         assert_converts(Metric::WaistCircumference, 900.0, "mm", 0.9);
         assert_converts(Metric::WaistCircumference, 34.0, "in", 0.8636);
+        assert_converts(Metric::NeckCircumference, 38.0, "cm", 0.38);
+        assert_converts(Metric::ChestCircumference, 100.0, "cm", 1.0);
+        assert_converts(Metric::HipCircumference, 95.0, "cm", 0.95);
+        assert_converts(Metric::UpperArmCircumference, 35.0, "cm", 0.35);
+        assert_converts(Metric::ForearmCircumference, 28.0, "cm", 0.28);
+        assert_converts(Metric::ThighCircumference, 58.0, "cm", 0.58);
+        assert_converts(Metric::CalfCircumference, 37.0, "cm", 0.37);
         assert_eq!(to_canonical(Metric::Height, 175.0, "kg"), None);
     }
 
@@ -469,7 +484,15 @@ mod tests {
                 Metric::WalkingRunningDistance
                 | Metric::CyclingDistance
                 | Metric::SwimmingDistance => "km",
-                Metric::Height | Metric::WaistCircumference => "cm",
+                Metric::Height
+                | Metric::WaistCircumference
+                | Metric::NeckCircumference
+                | Metric::ChestCircumference
+                | Metric::HipCircumference
+                | Metric::UpperArmCircumference
+                | Metric::ForearmCircumference
+                | Metric::ThighCircumference
+                | Metric::CalfCircumference => "cm",
                 other => other.info().unit,
             };
             assert_eq!(shown, expected, "{m:?} under the defaults");
@@ -488,7 +511,18 @@ mod tests {
         assert_eq!(shown(Metric::WristTemperature), "degF");
         assert_eq!(shown(Metric::BloodGlucose), "mmol/L");
         assert_eq!(shown(Metric::Height), "in");
-        assert_eq!(shown(Metric::WaistCircumference), "in");
+        for m in [
+            Metric::WaistCircumference,
+            Metric::NeckCircumference,
+            Metric::ChestCircumference,
+            Metric::HipCircumference,
+            Metric::UpperArmCircumference,
+            Metric::ForearmCircumference,
+            Metric::ThighCircumference,
+            Metric::CalfCircumference,
+        ] {
+            assert_eq!(shown(m), "in", "{m:?}");
+        }
         // Nothing else moves.
         assert_eq!(shown(Metric::HeartRate), "count/min");
         assert_eq!(shown(Metric::Steps), "count");

@@ -120,6 +120,7 @@ const KINDS = [
   'allergy',
   'food',
   'meal',
+  'bodyCheckin',
   'healthEntry',
   'healthSample',
   'recording',
@@ -237,6 +238,7 @@ assert.deepEqual(
     'allergy',
     'food',
     'meal',
+    'bodyCheckin',
   ]),
   ['health'],
 )

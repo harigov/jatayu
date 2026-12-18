@@ -344,6 +344,12 @@ impl Kit {
                 "ache",
                 "injury",
                 "injured",
+                "check-in",
+                "check in",
+                "body fat",
+                "physique",
+                "progress photo",
+                "gains",
             ],
             Kit::Money => &[
                 "spent",
@@ -620,6 +626,7 @@ impl Kit {
             | Shown::LabResult(_)
             | Shown::Workout(_)
             | Shown::Meal(_)
+            | Shown::BodyCheckin(_)
             | Shown::HealthEntry(_) => Some(Kit::Health),
             Shown::Shelf(_) | Shown::Item(_) => Some(Kit::Library),
             Shown::Tracker(_) => Some(Kit::Trackers),
@@ -1181,6 +1188,12 @@ mod tests {
         assert_eq!(kits("what's my A1C trend"), vec![Kit::Health]);
         assert_eq!(kits("I ate two eggs for breakfast"), vec![Kit::Health]);
         assert_eq!(kits("lunch"), vec![Kit::Health]);
+        assert_eq!(kits("body check-in"), vec![Kit::Health]);
+        assert_eq!(kits("check in"), vec![Kit::Health]);
+        assert_eq!(kits("body fat"), vec![Kit::Health]);
+        assert_eq!(kits("how is my physique"), vec![Kit::Health]);
+        assert!(kits("my progress photo").contains(&Kit::Health));
+        assert_eq!(kits("my gains"), vec![Kit::Health]);
         assert_eq!(kits("How much did I spend on food last month?"), vec![Kit::Money]);
         // A podcast's words are searched like any recording's, which is Files'.
         assert_eq!(kits("What was in that podcast episode?"), vec![Kit::Feed, Kit::Files]);

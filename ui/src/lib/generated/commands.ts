@@ -48,6 +48,9 @@ import type {
   BlockKind,
   BlockQuery,
   BlockSubject,
+  BodyCheckin,
+  BodyCheckinId,
+  BodyEstimate,
   BriefKind,
   Calendar,
   CalendarEvent,
@@ -61,6 +64,7 @@ import type {
   ChatLink,
   ChatLinkId,
   ChatLinkView,
+  CheckinPhoto,
   ClippedLink,
   ClippedPage,
   CollectorConfig,
@@ -697,6 +701,7 @@ export interface Commands {
   deleteBankLink: { args: { id: BankLinkId; keepHistory?: boolean }; result: void }
   deleteBlock: { args: { id: BlockId }; result: void }
   deleteBlockSeries: { args: { id: BlockId; scope: SeriesScope }; result: BlockId[] }
+  deleteBodyCheckin: { args: { id: BodyCheckinId }; result: void }
   deleteCalendar: { args: { id: CalendarId }; result: void }
   deleteCondition: { args: { id: ConditionId; removeTrackers: boolean }; result: void }
   deleteConversation: { args: { id: ConversationId }; result: void }
@@ -798,6 +803,7 @@ export interface Commands {
   endImport: { args: { handle: string }; result: void }
   endStandingRequest: { args: { id: string }; result: NoticeSettings }
   enrolVoice: { args: { pcm: string }; result: VoiceprintInfo }
+  estimateBodyCheckin: { args: { photos: CheckinPhoto[] }; result: BodyEstimate }
   estimateMealPhoto: { args: { photo: FileId }; result: MealItem[] }
   exerciseHistory: { args: { exercise: string; limit?: number | null }; result: ExerciseSession[] }
   exerciseLibrary: {
@@ -942,6 +948,7 @@ export interface Commands {
   listBankAccounts: { args: Record<string, never>; result: BankAccount[] }
   listBankLinks: { args: Record<string, never>; result: LinkSummary[] }
   listBlocks: { args: { query: BlockQuery }; result: TimeBlock[] }
+  listBodyCheckins: { args: { from?: string | null; to?: string | null }; result: BodyCheckin[] }
   listCalendars: { args: Record<string, never>; result: CalendarInfo[] }
   listChanges: { args: { query?: ChangeQuery }; result: AssistantChange[] }
   listCommands: { args: Record<string, never>; result: Surface }
@@ -1291,6 +1298,7 @@ export interface Commands {
     args: { block: TimeBlock; recurrence?: Recurrence | null }
     result: TimeBlock[]
   }
+  saveBodyCheckin: { args: { checkin: BodyCheckin }; result: BodyCheckin }
   saveCalendar: { args: { calendar: Calendar }; result: void }
   saveChatLink: { args: { link: ChatLink; password?: string | null }; result: ChatLinkView }
   saveCondition: { args: { condition: Condition }; result: Condition }
@@ -1669,6 +1677,7 @@ export const COMMAND_NAMES = {
   deleteBankLink: 'delete_bank_link',
   deleteBlock: 'delete_block',
   deleteBlockSeries: 'delete_block_series',
+  deleteBodyCheckin: 'delete_body_checkin',
   deleteCalendar: 'delete_calendar',
   deleteCondition: 'delete_condition',
   deleteConversation: 'delete_conversation',
@@ -1750,6 +1759,7 @@ export const COMMAND_NAMES = {
   endImport: 'end_import',
   endStandingRequest: 'end_standing_request',
   enrolVoice: 'enrol_voice',
+  estimateBodyCheckin: 'estimate_body_checkin',
   estimateMealPhoto: 'estimate_meal_photo',
   exerciseHistory: 'exercise_history',
   exerciseLibrary: 'exercise_library',
@@ -1843,6 +1853,7 @@ export const COMMAND_NAMES = {
   listBankAccounts: 'list_bank_accounts',
   listBankLinks: 'list_bank_links',
   listBlocks: 'list_blocks',
+  listBodyCheckins: 'list_body_checkins',
   listCalendars: 'list_calendars',
   listChanges: 'list_changes',
   listCommands: 'list_commands',
@@ -2072,6 +2083,7 @@ export const COMMAND_NAMES = {
   saveBankLink: 'save_bank_link',
   saveBlock: 'save_block',
   saveBlockSeries: 'save_block_series',
+  saveBodyCheckin: 'save_body_checkin',
   saveCalendar: 'save_calendar',
   saveChatLink: 'save_chat_link',
   saveCondition: 'save_condition',
@@ -2387,6 +2399,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_bank_link',
   'delete_block',
   'delete_block_series',
+  'delete_body_checkin',
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
@@ -2468,6 +2481,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'end_import',
   'end_standing_request',
   'enrol_voice',
+  'estimate_body_checkin',
   'estimate_meal_photo',
   'exercise_history',
   'exercise_library',
@@ -2561,6 +2575,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'list_bank_accounts',
   'list_bank_links',
   'list_blocks',
+  'list_body_checkins',
   'list_calendars',
   'list_changes',
   'list_commands',
@@ -2790,6 +2805,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_bank_link',
   'save_block',
   'save_block_series',
+  'save_body_checkin',
   'save_calendar',
   'save_chat_link',
   'save_condition',
@@ -3074,6 +3090,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_bank_link',
   'delete_block',
   'delete_block_series',
+  'delete_body_checkin',
   'delete_calendar',
   'delete_condition',
   'delete_conversation',
@@ -3242,6 +3259,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_bank_link',
   'save_block',
   'save_block_series',
+  'save_body_checkin',
   'save_calendar',
   'save_chat_link',
   'save_condition',
@@ -3449,6 +3467,7 @@ export const CHANGE_KINDS = {
   delete_bank_link: 'bankLink',
   delete_block: 'block',
   delete_block_series: 'block',
+  delete_body_checkin: 'bodyCheckin',
   delete_calendar: 'calendar',
   delete_condition: 'condition',
   delete_conversation: 'conversation',
@@ -3593,6 +3612,7 @@ export const CHANGE_KINDS = {
   save_bank_link: 'bankLink',
   save_block: 'block',
   save_block_series: 'block',
+  save_body_checkin: 'bodyCheckin',
   save_calendar: 'calendar',
   save_chat_link: 'settings',
   save_condition: 'condition',
