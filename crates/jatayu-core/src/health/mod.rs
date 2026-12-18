@@ -48,9 +48,12 @@
 pub mod chunk;
 pub mod connect;
 pub mod connector;
+pub mod estimate;
 pub mod glucose;
 pub mod metric;
+pub mod micros;
 pub mod nutrition;
+pub mod reference;
 pub mod report;
 pub mod rules;
 pub mod schedule;
@@ -462,6 +465,9 @@ pub struct HealthBatch {
     /// Entries that were malformed (no date, no value).
     #[serde(default)]
     pub rejected: u64,
+    /// Who the person is, from an Apple Health export's `<Me>` element.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<HealthProfile>,
 }
 
 impl HealthBatch {
@@ -472,6 +478,7 @@ impl HealthBatch {
             && self.doses.is_empty()
             && self.documents.is_empty()
             && self.retract.is_empty()
+            && self.profile.is_none()
     }
 
     pub fn skip(&mut self, what: &str) {
@@ -596,6 +603,9 @@ pub struct HealthIngestReport {
     /// Dose events whose medication matched nothing on the list.
     pub doses_unmatched: u64,
     pub documents_added: u64,
+    /// Profile fields an import filled because they were still empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profile_filled: Vec<String>,
     #[serde(default)]
     pub skipped: BTreeMap<String, u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -615,6 +625,11 @@ impl HealthIngestReport {
         self.doses_added += other.doses_added;
         self.doses_unmatched += other.doses_unmatched;
         self.documents_added += other.documents_added;
+        for field in other.profile_filled {
+            if !self.profile_filled.contains(&field) {
+                self.profile_filled.push(field);
+            }
+        }
         for (k, v) in other.skipped {
             *self.skipped.entry(k).or_default() += v;
         }
@@ -731,6 +746,71 @@ pub struct NutritionTargets {
     /// Per-meal carbohydrate limit, for diabetes.
     #[serde(default)]
     pub carbs_per_meal_g: Option<f64>,
+    /// Whose daily figures vitamins and minerals are measured against.
+    /// `None` is automatic, from the profile's sex and age.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_values: Option<micros::DailyValues>,
+}
+
+/// Who the person is, for reference values and for the body drawn on the
+/// dashboard. Every field is optional; nothing is guessed.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct HealthProfile {
+    /// For reference values: daily nutrient figures, heart-rate zones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sex: Option<Sex>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub birth_date: Option<Date>,
+    /// `None` means the latest Height reading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_cm: Option<f64>,
+    /// Fitzpatrick type 1..=6, as Apple Health stores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin_tone: Option<u8>,
+    #[serde(default)]
+    pub look: BodyLook,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum Sex {
+    Female,
+    Male,
+}
+
+/// How the body on the dashboard is shaped and drawn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct BodyLook {
+    /// 0.0 feminine .. 1.0 masculine. `None` follows `sex` (0.0 / 1.0), or
+    /// 0.5 when sex is not set. Separate from `sex` so a body can look the
+    /// way the person does without changing their reference values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<f64>,
+    /// Shape the body from measured weight and body fat. Off by default.
+    #[serde(default)]
+    pub shape_from_weight: bool,
+    #[serde(default)]
+    pub style: BodyStyle,
+}
+
+impl Default for BodyLook {
+    fn default() -> Self {
+        Self { build: None, shape_from_weight: false, style: BodyStyle::Skin }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum BodyStyle {
+    #[default]
+    Skin,
+    Glass,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -741,6 +821,8 @@ pub struct HealthSettings {
     pub units: HealthUnits,
     #[serde(default)]
     pub goals: ActivityGoals,
+    #[serde(default)]
+    pub profile: HealthProfile,
     #[serde(default)]
     pub nutrition: NutritionTargets,
     /// Source (device or app) names, most trusted first. A cumulative
@@ -778,6 +860,28 @@ fn stale_hours() -> u32 {
     24
 }
 
+impl HealthSettings {
+    /// Whose daily figures vitamins and minerals are measured against: the
+    /// person's override when they set one, else automatic, from the
+    /// profile's sex and age on `today`.
+    pub fn daily_values(&self, today: Date) -> micros::DailyValues {
+        if let Some(choice) = self.nutrition.daily_values {
+            return choice;
+        }
+        let age = self.profile.birth_date.map(|born| age_on(born, today));
+        micros::DailyValues::for_person(self.profile.sex, age)
+    }
+}
+
+/// Age in whole years on `today`; zero for a date in the future.
+fn age_on(born: Date, today: Date) -> u32 {
+    let mut age = i32::from(today.year()) - i32::from(born.year());
+    if (today.month(), today.day()) < (born.month(), born.day()) {
+        age -= 1;
+    }
+    u32::try_from(age).unwrap_or(0)
+}
+
 /// Written out rather than derived: a derived default would give
 /// `dose_reminders: false` and `stale_hours: 0`, and a vault that never
 /// saved its settings would then never remind anybody of anything.
@@ -786,6 +890,7 @@ impl Default for HealthSettings {
         Self {
             units: HealthUnits::default(),
             goals: ActivityGoals::default(),
+            profile: HealthProfile::default(),
             nutrition: NutritionTargets::default(),
             priority: Vec::new(),
             priority_by_metric: BTreeMap::new(),
@@ -1050,6 +1155,10 @@ pub struct Medication {
     /// "calcium", "iron", "thyroid", "insulin".
     #[serde(default)]
     pub tags: Vec<String>,
+    /// What one dose holds (one dose is this medication's `dose` of
+    /// `dose_unit`). Meant for supplements; allowed on any kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contents: Option<Nutrients>,
     #[serde(default)]
     pub status: MedStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1701,6 +1810,34 @@ pub struct Nutrients {
     pub extra: BTreeMap<String, f64>,
 }
 
+/// A supplement's label as a photograph of it was read: what it is called,
+/// what one serving holds, and the lines that could not be placed.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SupplementLabel {
+    pub name: String,
+    #[serde(default)]
+    pub brand: String,
+    #[serde(default)]
+    pub serving: String,
+    #[serde(default)]
+    pub contents: Nutrients,
+    #[serde(default)]
+    pub other: Vec<LabelLine>,
+}
+
+/// One line of a supplement's label that was kept as printed because its
+/// name or unit could not be placed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct LabelLine {
+    pub name: String,
+    pub amount: f64,
+    pub unit: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -1816,6 +1953,23 @@ pub struct MealItem {
     /// person marks the item as checked. Empty for anything else.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub doubt: String,
+    /// The reference-table food ([`reference`]) its vitamins and minerals --
+    /// and any of fibre, sugar, saturated fat and sodium it was not given --
+    /// were taken from, scaled to its grams. `None` for an item from a saved
+    /// food, and for one no row matched well enough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<FoodRef>,
+}
+
+/// Which row of the reference table a meal item took its nutrients from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct FoodRef {
+    /// FoodData Central's id for the row ([`reference::get`]).
+    pub fdc_id: u64,
+    /// The row's name, as it was when the item took it.
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1854,6 +2008,20 @@ pub struct NutritionDay {
     /// already priority-merged against what was logged here.
     pub imported: Nutrients,
     pub meals: u32,
+    /// Items in the day's meals.
+    #[serde(default)]
+    pub items: u32,
+    /// Of those, the ones that carry vitamins and minerals: from a reference
+    /// row or a saved food that has them. The day's micronutrients are the
+    /// sum of these alone, so fewer than `items` is an undercount.
+    #[serde(default)]
+    pub items_with_micros: u32,
+    /// What the day's taken supplement doses held, apart from food.
+    #[serde(default)]
+    pub supplements: Nutrients,
+    /// Taken doses of medications that carry [`Medication::contents`].
+    #[serde(default)]
+    pub supplement_doses: u32,
 }
 
 /// What glucose did after a meal.
@@ -2180,6 +2348,39 @@ mod tests {
         assert_eq!(lab(Some(5.0), Some(0.4), Some(4.0), "normal").outside_range(), None);
         // A result that is only words is outside nothing.
         assert_eq!(lab(None, Some(0.4), Some(4.0), "none").outside_range(), None);
+    }
+
+    #[test]
+    fn daily_values_follow_the_profile_unless_overridden() {
+        let today = jiff::civil::date(2026, 12, 17);
+        let mut settings = HealthSettings::default();
+        assert_eq!(settings.daily_values(today), micros::DailyValues::Label);
+
+        settings.profile.sex = Some(Sex::Female);
+        assert_eq!(settings.daily_values(today), micros::DailyValues::WomanUnder51);
+
+        // The day before the 51st birthday is still under 51.
+        settings.profile.birth_date = Some(jiff::civil::date(1975, 12, 18));
+        assert_eq!(settings.daily_values(today), micros::DailyValues::WomanUnder51);
+        settings.profile.birth_date = Some(jiff::civil::date(1975, 12, 17));
+        assert_eq!(settings.daily_values(today), micros::DailyValues::Woman51Plus);
+
+        settings.profile.sex = Some(Sex::Male);
+        settings.profile.birth_date = None;
+        assert_eq!(settings.daily_values(today), micros::DailyValues::ManUnder51);
+        settings.profile.birth_date = Some(jiff::civil::date(1960, 1, 1));
+        assert_eq!(settings.daily_values(today), micros::DailyValues::Man51Plus);
+
+        settings.nutrition.daily_values = Some(micros::DailyValues::Label);
+        assert_eq!(settings.daily_values(today), micros::DailyValues::Label);
+        assert_eq!(
+            micros::DailyValues::for_person(Some(Sex::Male), Some(50)),
+            micros::DailyValues::ManUnder51
+        );
+        assert_eq!(
+            micros::DailyValues::for_person(Some(Sex::Female), Some(51)),
+            micros::DailyValues::Woman51Plus
+        );
     }
 
     #[test]

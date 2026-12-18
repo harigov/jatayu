@@ -277,6 +277,16 @@ impl Kit {
                 "carb",
                 "meal",
                 "ate",
+                "breakfast",
+                "lunch",
+                "dinner",
+                "snack",
+                "vitamin",
+                "vitamins",
+                "mineral",
+                "minerals",
+                "multivitamin",
+                "protein shake",
                 "nutrition",
                 "diet",
                 "doctor",
@@ -1127,6 +1137,7 @@ mod tests {
         assert_eq!(kits("How did I sleep this week?"), vec![Kit::Health]);
         assert_eq!(kits("what's my A1C trend"), vec![Kit::Health]);
         assert_eq!(kits("I ate two eggs for breakfast"), vec![Kit::Health]);
+        assert_eq!(kits("lunch"), vec![Kit::Health]);
         assert_eq!(kits("How much did I spend on food last month?"), vec![Kit::Money]);
         // A podcast's words are searched like any recording's, which is Files'.
         assert_eq!(kits("What was in that podcast episode?"), vec![Kit::Feed, Kit::Files]);

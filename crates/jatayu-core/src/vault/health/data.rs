@@ -38,7 +38,7 @@ use crate::health::{
     Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, CONNECTOR_STATE_OWNER_KIND,
     Condition, ConditionStatus, Connector, DayTimeline, GlucoseReport, HEALTH_KEY_LABEL,
     HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDay, HealthIngestReport, HealthKeys, HealthKeysInfo,
-    HealthSettings, HealthSource, LabDue, LabResult, Latest, MAX_BATCH_SAMPLES,
+    HealthProfile, HealthSettings, HealthSource, LabDue, LabResult, Latest, MAX_BATCH_SAMPLES,
     MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading, Medication, Metric,
     Nutrients, NutritionDay, PushHeaders, RawSample, RawWorkout, RoutePoint, SamplePoint,
     SeriesPoint, SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, Workout,
@@ -465,8 +465,16 @@ impl Vault {
                 return Err(Error::Invalid("paused".into()));
             }
             let settings = health.health_settings()?;
-            let HealthBatch { samples, workouts, doses, documents, retract, skipped, rejected } =
-                batch;
+            let HealthBatch {
+                samples,
+                workouts,
+                doses,
+                documents,
+                retract,
+                skipped,
+                rejected,
+                profile,
+            } = batch;
             let carried = (samples.len() + workouts.len() + doses.len() + documents.len()) as u64;
             let mut tally =
                 HealthIngestReport { skipped, samples_rejected: rejected, ..Default::default() };
@@ -502,6 +510,13 @@ impl Vault {
             }
             if !documents.is_empty() {
                 tally.documents_added = file_documents(u.store.as_ref(), documents)?;
+            }
+            if let Some(incoming) = profile {
+                let mut updated = settings.clone();
+                tally.profile_filled = fill_profile(&mut updated.profile, &incoming);
+                if !tally.profile_filled.is_empty() {
+                    health.put_health_settings(&checked_settings(&updated)?)?;
+                }
             }
 
             let status = &mut connection.status;
@@ -1338,7 +1353,16 @@ fn empty_activity(date: Date) -> ActivityDay {
 }
 
 fn empty_nutrition(date: Date) -> NutritionDay {
-    NutritionDay { date, logged: Nutrients::default(), imported: Nutrients::default(), meals: 0 }
+    NutritionDay {
+        date,
+        logged: Nutrients::default(),
+        imported: Nutrients::default(),
+        meals: 0,
+        items: 0,
+        items_with_micros: 0,
+        supplements: Nutrients::default(),
+        supplement_doses: 0,
+    }
 }
 
 /// The tests of `conditions` (those not resolved) that are overdue or due
@@ -1865,6 +1889,30 @@ fn keep(field: &mut String, value: &str) {
 }
 
 // ---- validation -------------------------------------------------------------
+
+/// Fill only the profile fields that are still empty from `incoming`,
+/// answering the names of the fields filled. A field the person already set
+/// is never overwritten.
+fn fill_profile(held: &mut HealthProfile, incoming: &HealthProfile) -> Vec<String> {
+    let mut filled = Vec::new();
+    if held.sex.is_none() && incoming.sex.is_some() {
+        held.sex = incoming.sex;
+        filled.push("sex".to_string());
+    }
+    if held.birth_date.is_none() && incoming.birth_date.is_some() {
+        held.birth_date = incoming.birth_date;
+        filled.push("birthDate".to_string());
+    }
+    if held.height_cm.is_none() && incoming.height_cm.is_some() {
+        held.height_cm = incoming.height_cm;
+        filled.push("heightCm".to_string());
+    }
+    if held.skin_tone.is_none() && incoming.skin_tone.is_some() {
+        held.skin_tone = incoming.skin_tone;
+        filled.push("skinTone".to_string());
+    }
+    filled
+}
 
 /// The settings as they will be stored: every part checked, priority names
 /// trimmed and tidied.

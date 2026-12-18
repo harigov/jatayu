@@ -3673,6 +3673,10 @@
                   "description": "Carbohydrate, in grams.",
                   "type": "number"
                 },
+                "doubt": {
+                  "description": "What else it might be, or the range its portion could be in; only when unsure.",
+                  "type": "string"
+                },
                 "estimated": {
                   "description": "True when the nutrients are your own estimate rather than a label's or a weighed food's.",
                   "type": "boolean"
@@ -3692,6 +3696,10 @@
                 "kcal": {
                   "description": "Energy in kilocalories, whatever unit they read. Give it with protein_g, carbs_g and fat_g.",
                   "type": "number"
+                },
+                "lookup": {
+                  "description": "The food as USDA's FNDDS table would name it: the food first, then its form and how it was cooked -- 'Rice, white, cooked, no added fat', 'Chicken curry', 'Coffee, Cappuccino', 'Egg, whole, fried'.",
+                  "type": "string"
                 },
                 "name": {
                   "description": "What it is, as they would say it: 'oatmeal', 'two eggs'.",
@@ -3728,6 +3736,10 @@
           "note": {
             "description": "Anything worth noting alongside it.",
             "type": "string"
+          },
+          "picture": {
+            "description": "true to keep the picture they just sent with this meal",
+            "type": "boolean"
           },
           "slot": {
             "description": "Which meal. Defaults from the time of day.",

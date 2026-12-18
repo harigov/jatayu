@@ -301,6 +301,10 @@ fn full_medication(order: i64) -> Medication {
             MedRule::ApartFrom { tags: vec!["calcium".into(), "iron".into()], hours: 4.0 },
         ],
         tags: vec!["thyroid".into()],
+        contents: Some(crate::health::Nutrients {
+            extra: BTreeMap::from([("calcium_mg".to_string(), 200.0)]),
+            ..Default::default()
+        }),
         status: MedStatus::Paused,
         started: Some(date(2024, 3, 1)),
         stopped: Some(date(2026, 9, 30)),
@@ -354,6 +358,7 @@ fn medication(name: &str, order: i64, created: i64) -> Medication {
         schedule: MedSchedule::AsNeeded,
         rules: Vec::new(),
         tags: Vec::new(),
+        contents: None,
         status: MedStatus::Active,
         started: None,
         stopped: None,
@@ -733,6 +738,7 @@ fn full_meal(from_now: i64) -> Meal {
                 nutrients: full_nutrients(),
                 estimated: false,
                 doubt: String::new(),
+                reference: None,
             },
             MealItem {
                 food_id: None,
@@ -743,6 +749,7 @@ fn full_meal(from_now: i64) -> Meal {
                 nutrients: bare_nutrients(),
                 estimated: true,
                 doubt: "150-250 g; the bowl's depth is hidden".into(),
+                reference: None,
             },
         ],
         photo: Some(FileId::new()),
@@ -789,6 +796,17 @@ fn full_settings() -> HealthSettings {
             steps: 10_000.0,
             sleep_hours: 7.5,
         },
+        profile: crate::health::HealthProfile {
+            sex: Some(crate::health::Sex::Female),
+            birth_date: Some(date(1990, 5, 4)),
+            height_cm: Some(170.0),
+            skin_tone: Some(4),
+            look: crate::health::BodyLook {
+                build: Some(0.25),
+                shape_from_weight: true,
+                style: crate::health::BodyStyle::Glass,
+            },
+        },
         nutrition: NutritionTargets {
             kcal: Some(2_100.0),
             protein_g: Some(110.0),
@@ -797,6 +815,7 @@ fn full_settings() -> HealthSettings {
             fiber_g: Some(30.0),
             sodium_mg: Some(2_300.0),
             carbs_per_meal_g: Some(45.0),
+            daily_values: Some(crate::health::micros::DailyValues::ManUnder51),
         },
         priority: vec!["Apple Watch".into(), "iPhone".into(), "Jatayu".into()],
         priority_by_metric: BTreeMap::from([
@@ -1959,6 +1978,7 @@ fn deleting_anything_else_touches_nothing_else(health: &dyn HealthStore) {
         nutrients: bare_nutrients(),
         estimated: false,
         doubt: String::new(),
+        reference: None,
     }];
     health.put_meal(&dinner).unwrap();
 

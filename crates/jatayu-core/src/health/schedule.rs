@@ -321,6 +321,7 @@ pub(crate) mod fixtures {
             schedule,
             rules: Vec::new(),
             tags: Vec::new(),
+            contents: None,
             status: MedStatus::Active,
             started: None,
             stopped: None,

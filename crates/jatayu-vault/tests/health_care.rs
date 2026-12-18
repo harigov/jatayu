@@ -52,6 +52,7 @@ fn medication(name: &str) -> Medication {
         schedule: MedSchedule::Daily { times: vec![Time::constant(8, 0, 0, 0)] },
         rules: Vec::new(),
         tags: Vec::new(),
+        contents: None,
         status: MedStatus::Active,
         started: None,
         stopped: None,
@@ -175,6 +176,7 @@ fn eaten(food: &Food, kcal: f64) -> MealItem {
         nutrients: Nutrients { kcal, ..Default::default() },
         estimated: false,
         doubt: String::new(),
+        reference: None,
     }
 }
 

@@ -8752,6 +8752,7 @@ export interface HealthIngestReport {
   dosesAdded: number
   dosesUnmatched: number
   documentsAdded: number
+  profileFilled?: string[]
   skipped: Record<string, number>
   first?: string | null
   last?: string | null
@@ -8801,6 +8802,8 @@ export interface ActivityGoals {
   sleepHours: number
 }
 
+export type DailyValues = 'label' | 'manUnder51' | 'man51Plus' | 'womanUnder51' | 'woman51Plus'
+
 export interface NutritionTargets {
   kcal?: number | null
   proteinG?: number | null
@@ -8809,11 +8812,30 @@ export interface NutritionTargets {
   fiberG?: number | null
   sodiumMg?: number | null
   carbsPerMealG?: number | null
+  dailyValues?: DailyValues | null
+}
+
+export type Sex = 'female' | 'male'
+export type BodyStyle = 'skin' | 'glass'
+
+export interface BodyLook {
+  build?: number | null
+  shapeFromWeight: boolean
+  style: BodyStyle
+}
+
+export interface HealthProfile {
+  sex?: Sex | null
+  birthDate?: string | null
+  heightCm?: number | null
+  skinTone?: number | null
+  look: BodyLook
 }
 
 export interface HealthSettings {
   units: HealthUnits
   goals: ActivityGoals
+  profile: HealthProfile
   nutrition: NutritionTargets
   /** Source names, most trusted first. */
   priority: string[]
@@ -8940,6 +8962,7 @@ export interface Medication {
   schedule: MedSchedule
   rules: MedRule[]
   tags: string[]
+  contents?: Nutrients | null
   status: MedStatus
   started?: string | null
   stopped?: string | null
@@ -9217,6 +9240,52 @@ export interface Serving {
   grams: number
 }
 
+export interface SupplementLabel {
+  name: string
+  brand: string
+  serving: string
+  contents: Nutrients
+  other: LabelLine[]
+}
+
+export interface LabelLine {
+  name: string
+  amount: number
+  unit: string
+}
+
+export type MicroGroup = 'vitamin' | 'mineral' | 'other'
+export type MicroKind = 'aim' | 'limit' | 'info'
+export type UpperScope = 'total' | 'supplementsOnly'
+
+export interface UpperInfo {
+  under51: number
+  from51: number
+  scope: UpperScope
+}
+
+export interface MicroInfo {
+  key: string
+  label: string
+  unit: string
+  group: MicroGroup
+  kind: MicroKind
+  daily: Record<string, number>
+  upper?: UpperInfo | null
+}
+
+export interface ReferenceFood {
+  fdcId: number
+  name: string
+  per100g: Nutrients
+}
+
+export interface FoodMatch {
+  food: ReferenceFood
+  score: number
+  cover: number
+}
+
 export type FoodSource =
   | { type: 'own' }
   | { type: 'usda'; fdcId: number }
@@ -9260,6 +9329,12 @@ export interface MealItem {
    *  might be, the range its portion could be in, or that its energy and
    *  nutrients disagree). Left out when there is none. */
   doubt?: string
+  reference?: FoodRef | null
+}
+
+export interface FoodRef {
+  fdcId: number
+  name: string
 }
 
 export interface Meal {
@@ -9281,6 +9356,10 @@ export interface NutritionDay {
   logged: Nutrients
   imported: Nutrients
   meals: number
+  items: number
+  itemsWithMicros: number
+  supplements: Nutrients
+  supplementDoses: number
 }
 
 export interface MealResponse {

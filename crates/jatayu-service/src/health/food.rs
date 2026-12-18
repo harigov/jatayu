@@ -73,6 +73,57 @@ const SUGARS: u64 = 2000;
 const SUGARS_NLEA: u64 = 1063;
 const SAT_FAT: u64 = 1258;
 const SODIUM: u64 = 1093;
+const ALCOHOL: u64 = 1018;
+const CAFFEINE: u64 = 1057;
+const CALCIUM: u64 = 1087;
+const IRON: u64 = 1089;
+const MAGNESIUM: u64 = 1090;
+const PHOSPHORUS: u64 = 1091;
+const POTASSIUM: u64 = 1092;
+const ZINC: u64 = 1095;
+const COPPER: u64 = 1098;
+const SELENIUM: u64 = 1103;
+const VITAMIN_A: u64 = 1106;
+const VITAMIN_E: u64 = 1109;
+const VITAMIN_D: u64 = 1114;
+const VITAMIN_C: u64 = 1162;
+const THIAMIN: u64 = 1165;
+const RIBOFLAVIN: u64 = 1166;
+const NIACIN: u64 = 1167;
+const VITAMIN_B6: u64 = 1175;
+const VITAMIN_B12: u64 = 1178;
+const CHOLINE: u64 = 1180;
+const VITAMIN_K: u64 = 1185;
+const FOLATE: u64 = 1190;
+const CHOLESTEROL: u64 = 1253;
+
+/// FoodData Central nutrient ids and the [`micros`](jatayu_core::health::micros)
+/// key each becomes, with the most it could hold per 100 g.
+const USDA_MICROS: &[(u64, &str, f64)] = &[
+    (CALCIUM, "calcium_mg", MAX_MG_PER_100G),
+    (IRON, "iron_mg", MAX_MG_PER_100G),
+    (MAGNESIUM, "magnesium_mg", MAX_MG_PER_100G),
+    (PHOSPHORUS, "phosphorus_mg", MAX_MG_PER_100G),
+    (POTASSIUM, "potassium_mg", MAX_MG_PER_100G),
+    (ZINC, "zinc_mg", MAX_MG_PER_100G),
+    (COPPER, "copper_mg", MAX_MG_PER_100G),
+    (SELENIUM, "selenium_ug", MAX_UG_PER_100G),
+    (VITAMIN_A, "vitamin_a_ug", MAX_UG_PER_100G),
+    (VITAMIN_E, "vitamin_e_mg", MAX_MG_PER_100G),
+    (VITAMIN_D, "vitamin_d_ug", MAX_UG_PER_100G),
+    (VITAMIN_C, "vitamin_c_mg", MAX_MG_PER_100G),
+    (THIAMIN, "thiamin_mg", MAX_MG_PER_100G),
+    (RIBOFLAVIN, "riboflavin_mg", MAX_MG_PER_100G),
+    (NIACIN, "niacin_mg", MAX_MG_PER_100G),
+    (VITAMIN_B6, "vitamin_b6_mg", MAX_MG_PER_100G),
+    (VITAMIN_B12, "vitamin_b12_ug", MAX_UG_PER_100G),
+    (CHOLINE, "choline_mg", MAX_MG_PER_100G),
+    (VITAMIN_K, "vitamin_k_ug", MAX_UG_PER_100G),
+    (FOLATE, "folate_ug", MAX_UG_PER_100G),
+    (CHOLESTEROL, "cholesterol_mg", MAX_MG_PER_100G),
+    (CAFFEINE, "caffeine_mg", MAX_MG_PER_100G),
+    (ALCOHOL, "alcohol_g", MAX_GRAMS),
+];
 
 /// This vault's own foods first, then FoodData Central's.
 ///
@@ -353,6 +404,29 @@ fn legacy_to_id(number: &str) -> Option<u64> {
         "269" => SUGARS,
         "606" => SAT_FAT,
         "307" => SODIUM,
+        "301" => CALCIUM,
+        "303" => IRON,
+        "304" => MAGNESIUM,
+        "305" => PHOSPHORUS,
+        "306" => POTASSIUM,
+        "309" => ZINC,
+        "312" => COPPER,
+        "317" => SELENIUM,
+        "320" => VITAMIN_A,
+        "323" => VITAMIN_E,
+        "328" => VITAMIN_D,
+        "401" => VITAMIN_C,
+        "404" => THIAMIN,
+        "405" => RIBOFLAVIN,
+        "406" => NIACIN,
+        "415" => VITAMIN_B6,
+        "418" => VITAMIN_B12,
+        "421" => CHOLINE,
+        "430" => VITAMIN_K,
+        "435" => FOLATE,
+        "601" => CHOLESTEROL,
+        "262" => CAFFEINE,
+        "221" => ALCOHOL,
         _ => return None,
     })
 }
@@ -378,6 +452,12 @@ fn nutrients_from(found: &BTreeMap<u64, f64>) -> Option<Nutrients> {
     let kcal = energy.unwrap_or_else(|| {
         4.0 * protein.unwrap_or(0.0) + 4.0 * carbs.unwrap_or(0.0) + 9.0 * fat.unwrap_or(0.0)
     });
+    let mut extra = BTreeMap::new();
+    for (id, key, max) in USDA_MICROS {
+        if let Some(value) = get(*id, *max) {
+            extra.insert((*key).to_string(), round(value));
+        }
+    }
     Some(Nutrients {
         kcal: round(kcal),
         protein_g: round(protein.unwrap_or(0.0)),
@@ -387,7 +467,7 @@ fn nutrients_from(found: &BTreeMap<u64, f64>) -> Option<Nutrients> {
         sugar_g: grams(SUGARS).or_else(|| grams(SUGARS_NLEA)).map(round),
         sat_fat_g: grams(SAT_FAT).map(round),
         sodium_mg: get(SODIUM, MAX_SODIUM_MG).map(round),
-        extra: BTreeMap::new(),
+        extra,
     })
 }
 
@@ -398,6 +478,10 @@ const MAX_GRAMS: f64 = 100.0;
 const MAX_KCAL: f64 = 900.0;
 /// Pure salt is 39 g of sodium in 100 g.
 const MAX_SODIUM_MG: f64 = 40_000.0;
+/// A hundred grams of anything holds at most this much of a nutrient in
+/// milligrams or micrograms.
+const MAX_MG_PER_100G: f64 = 100_000.0;
+const MAX_UG_PER_100G: f64 = 100_000_000.0;
 
 /// `value` if it could be an amount of something: finite, not negative,
 /// not past `max`.
@@ -459,6 +543,34 @@ fn off_food(body: &Value, code: &str, now: Timestamp) -> Option<Food> {
     ] {
         if let Some(value) = value {
             found.insert(id, value);
+        }
+    }
+    // Open Food Facts gives these per 100 g in grams.
+    for (name, id, factor) in [
+        ("calcium", CALCIUM, 1000.0),
+        ("iron", IRON, 1000.0),
+        ("magnesium", MAGNESIUM, 1000.0),
+        ("phosphorus", PHOSPHORUS, 1000.0),
+        ("potassium", POTASSIUM, 1000.0),
+        ("zinc", ZINC, 1000.0),
+        ("copper", COPPER, 1000.0),
+        ("selenium", SELENIUM, 1_000_000.0),
+        ("vitamin-a", VITAMIN_A, 1_000_000.0),
+        ("vitamin-d", VITAMIN_D, 1_000_000.0),
+        ("vitamin-k", VITAMIN_K, 1_000_000.0),
+        ("vitamin-b12", VITAMIN_B12, 1_000_000.0),
+        ("folates", FOLATE, 1_000_000.0),
+        ("vitamin-c", VITAMIN_C, 1000.0),
+        ("vitamin-e", VITAMIN_E, 1000.0),
+        ("vitamin-b1", THIAMIN, 1000.0),
+        ("vitamin-b2", RIBOFLAVIN, 1000.0),
+        ("vitamin-pp", NIACIN, 1000.0),
+        ("vitamin-b6", VITAMIN_B6, 1000.0),
+        ("cholesterol", CHOLESTEROL, 1000.0),
+        ("caffeine", CAFFEINE, 1000.0),
+    ] {
+        if let Some(value) = number(&format!("{name}_100g")) {
+            found.insert(id, value * factor);
         }
     }
     let per_100g = nutrients_from(&found)?;
@@ -610,6 +722,9 @@ mod tests {
                 { "nutrientId": 2000, "nutrientNumber": "269", "value": 4.66 },
                 { "nutrientId": 1258, "nutrientNumber": "606", "value": 2.1 },
                 { "nutrientId": 1093, "nutrientNumber": "307", "unitName": "MG", "value": 46.0 },
+                { "nutrientId": 1087, "nutrientNumber": "301", "unitName": "MG", "value": 120.0 },
+                { "nutrientId": 1114, "nutrientNumber": "328", "unitName": "UG", "value": 1.2 },
+                { "nutrientId": 1103, "nutrientNumber": "317", "unitName": "UG", "value": 2.4 },
                 { "nutrientId": 1062, "nutrientNumber": "268", "unitName": "kJ", "value": 255.0 },
             ],
         })
@@ -628,6 +743,9 @@ mod tests {
         assert_eq!(n.sugar_g, Some(4.66));
         assert_eq!(n.sat_fat_g, Some(2.1));
         assert_eq!(n.sodium_mg, Some(46.0));
+        assert_eq!(n.extra.get("calcium_mg"), Some(&120.0));
+        assert_eq!(n.extra.get("vitamin_d_ug"), Some(&1.2));
+        assert_eq!(n.extra.get("selenium_ug"), Some(&2.4));
         assert_eq!(food.servings, vec![Serving { name: "3/4 cup".into(), grams: 170.0 }]);
         assert!(!food.favorite && food.use_count == 0 && food.last_used.is_none());
     }
@@ -673,10 +791,14 @@ mod tests {
                 { "nutrient": { "id": 1003, "number": "203" }, "amount": 16.9 },
                 { "nutrientNumber": "204", "value": 6.9 },
                 { "nutrientNumber": "205", "value": 66.3 },
+                { "nutrientNumber": "301", "value": 54.0 },
+                { "nutrientNumber": "415", "value": 0.5 },
             ],
         });
         let n = usda_food(&item, now()).unwrap().per_100g;
         assert_eq!((n.kcal, n.protein_g, n.fat_g, n.carbs_g), (389.0, 16.9, 6.9, 66.3));
+        assert_eq!(n.extra.get("calcium_mg"), Some(&54.0));
+        assert_eq!(n.extra.get("vitamin_b6_mg"), Some(&0.5));
     }
 
     #[test]
@@ -765,6 +887,12 @@ mod tests {
                     "sugars_100g": 56.3,
                     "saturated-fat_100g": 10.6,
                     "sodium_100g": 0.0428,
+                    "calcium_100g": 0.114,
+                    "vitamin-d_100g": 0.0000021,
+                    "vitamin-c_100g": 0.05,
+                    "folates_100g": 0.0001,
+                    "vitamin-b12_100g": 0.0000008,
+                    "alcohol_100g": 12,
                 },
             },
         })
@@ -781,6 +909,12 @@ mod tests {
         assert_eq!((n.kcal, n.protein_g, n.carbs_g, n.fat_g), (539.0, 6.3, 57.5, 30.9));
         assert_eq!((n.fiber_g, n.sugar_g, n.sat_fat_g), (Some(0.0), Some(56.3), Some(10.6)));
         assert_eq!(n.sodium_mg, Some(42.8));
+        assert_eq!(n.extra.get("calcium_mg"), Some(&114.0));
+        assert_eq!(n.extra.get("vitamin_d_ug"), Some(&2.1));
+        assert_eq!(n.extra.get("vitamin_c_mg"), Some(&50.0));
+        assert_eq!(n.extra.get("folate_ug"), Some(&100.0));
+        assert_eq!(n.extra.get("vitamin_b12_ug"), Some(&0.8));
+        assert!(!n.extra.contains_key("alcohol_g"), "alcohol is % by volume, not grams");
         assert_eq!(food.servings, vec![Serving { name: "15 g".into(), grams: 15.0 }]);
     }
 

@@ -1675,6 +1675,12 @@
           "Fixture Phone"
         ]
       },
+      "profile": {
+        "look": {
+          "shapeFromWeight": false,
+          "style": "skin"
+        }
+      },
       "staleHours": 12,
       "units": {
         "distance": "km",

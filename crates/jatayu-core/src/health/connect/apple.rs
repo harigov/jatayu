@@ -29,8 +29,8 @@
 //! Nothing here logs a value: not a reading, not a document's text.
 
 use super::super::{
-    Activity, DocKind, HealthBatch, IMPORT_BATCH, Metric, RawDocument, RawSample, RawWorkout,
-    RoutePoint, SleepStage,
+    Activity, BodyLook, DocKind, HealthBatch, HealthProfile, IMPORT_BATCH, Metric, RawDocument,
+    RawSample, RawWorkout, RoutePoint, Sex, SleepStage,
 };
 use super::{fhir, hae};
 use crate::error::{Error, Result};
@@ -228,6 +228,7 @@ impl State {
                     self.correlation = true;
                 }
             }
+            b"Me" => self.me(e, decoder),
             b"MetadataEntry" => self.metadata(e, decoder),
             b"Workout" => match read_workout(e, decoder) {
                 Some(pending) if empty => self.finish_workout(OpenWorkout::new(pending)),
@@ -278,6 +279,42 @@ impl State {
 
     fn reject(&mut self) {
         self.batch.rejected += 1;
+    }
+
+    /// The `<Me>` element's characteristics: date of birth, sex and
+    /// Fitzpatrick skin type, each optional and `NotSet` for none.
+    fn me(&mut self, e: &BytesStart<'_>, decoder: Decoder) {
+        let mut profile = HealthProfile { look: BodyLook::default(), ..HealthProfile::default() };
+        for a in e.attributes().with_checks(false).flatten() {
+            let value = text(&a, decoder);
+            match a.key.as_ref() {
+                b"HKCharacteristicTypeIdentifierDateOfBirth" => {
+                    profile.birth_date = value.trim().parse::<Date>().ok();
+                }
+                b"HKCharacteristicTypeIdentifierBiologicalSex" => {
+                    profile.sex = match value.trim() {
+                        "HKBiologicalSexFemale" => Some(Sex::Female),
+                        "HKBiologicalSexMale" => Some(Sex::Male),
+                        _ => None,
+                    };
+                }
+                b"HKCharacteristicTypeIdentifierFitzpatrickSkinType" => {
+                    profile.skin_tone = match value.trim() {
+                        "HKFitzpatrickSkinTypeI" => Some(1),
+                        "HKFitzpatrickSkinTypeII" => Some(2),
+                        "HKFitzpatrickSkinTypeIII" => Some(3),
+                        "HKFitzpatrickSkinTypeIV" => Some(4),
+                        "HKFitzpatrickSkinTypeV" => Some(5),
+                        "HKFitzpatrickSkinTypeVI" => Some(6),
+                        _ => None,
+                    };
+                }
+                _ => {}
+            }
+        }
+        if profile.sex.is_some() || profile.birth_date.is_some() || profile.skin_tone.is_some() {
+            self.batch.profile = Some(profile);
+        }
     }
 
     /// A `<MetadataEntry>` of the record or workout it is inside.
@@ -891,6 +928,9 @@ mod tests {
         all.workouts.extend(b.workouts);
         all.doses.extend(b.doses);
         all.documents.extend(b.documents);
+        if all.profile.is_none() {
+            all.profile = b.profile;
+        }
         for (what, n) in b.skipped {
             *all.skipped.entry(what).or_default() += n;
         }
@@ -981,6 +1021,24 @@ mod tests {
 </HealthData>
 "#
         )
+    }
+
+    #[test]
+    fn the_me_element_gives_the_profile_fields_it_names() {
+        let xml = r#"<HealthData>
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="1980-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeIII"/>
+ <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Watch" unit="count" startDate="2023-11-01 08:00:00 -0700" endDate="2023-11-01 08:05:00 -0700" value="1"/>
+</HealthData>"#;
+        let batch = read(xml);
+        let profile = batch.profile.expect("the Me element");
+        assert_eq!(profile.sex, Some(Sex::Male));
+        assert_eq!(profile.birth_date, Some(jiff::civil::date(1980, 1, 1)));
+        assert_eq!(profile.skin_tone, Some(3));
+
+        let not_set = read(
+            r#"<HealthData><Me HKCharacteristicTypeIdentifierDateOfBirth="" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet"/></HealthData>"#,
+        );
+        assert!(not_set.profile.is_none(), "NotSet is none, and nothing is guessed");
     }
 
     #[test]

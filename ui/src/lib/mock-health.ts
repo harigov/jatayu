@@ -68,6 +68,9 @@ import type {
   DueDose,
   Food,
   FoodHit,
+  FoodMatch,
+  MicroInfo,
+  SupplementLabel,
   GlucoseEvent,
   GlucoseReport,
   HealthDay,
@@ -1686,6 +1689,7 @@ function buildSources(): void {
       length: 'cm',
     },
     goals: { moveKcal: 500, exerciseMin: 30, standHours: 12, steps: 8000, sleepHours: 8 },
+    profile: { look: { shapeFromWeight: false, style: 'skin' } },
     nutrition: {
       kcal: 2000,
       proteinG: 90,
@@ -2140,11 +2144,16 @@ function sleepNights(from: string, to: string): SleepNight[] {
 function nutritionDays(from: string, to: string): NutritionDay[] {
   return eachDay(from, to).map((date) => {
     const todays = meals.filter((m) => dayOf(Date.parse(m.at)) === date)
+    const items = todays.flatMap((m) => m.items)
     return {
       date,
-      logged: sumNutrients(todays.flatMap((m) => m.items.map((i) => i.nutrients))),
+      logged: sumNutrients(items.map((i) => i.nutrients)),
       imported: sumNutrients([]),
       meals: todays.length,
+      items: items.length,
+      itemsWithMicros: items.filter((i) => Object.keys(i.nutrients.extra).length > 0).length,
+      supplements: sumNutrients([]),
+      supplementDoses: 0,
     }
   })
 }
@@ -2871,6 +2880,132 @@ function listFoods(query: string): Food[] {
     )
 }
 
+const DV_KEYS = ['label', 'manUnder51', 'man51Plus', 'womanUnder51', 'woman51Plus'] as const
+
+function micro(
+  key: string,
+  label: string,
+  unit: string,
+  group: MicroInfo['group'],
+  kind: MicroInfo['kind'],
+  columns: [number, number, number, number, number] | null,
+  upper?: MicroInfo['upper'],
+): MicroInfo {
+  const daily: Record<string, number> = {}
+  if (columns) DV_KEYS.forEach((name, i) => (daily[name] = columns[i] as number))
+  return { key, label, unit, group, kind, daily, ...(upper ? { upper } : {}) }
+}
+
+/** The vitamins, minerals and other nutrients: the app's own catalogue,
+ *  copied here so the mock draws the same rows as the vault. */
+const NUTRIENT_CATALOG: MicroInfo[] = [
+  micro('vitamin_a_ug', 'Vitamin A', 'µg', 'vitamin', 'aim', [900, 900, 900, 700, 700]),
+  micro('vitamin_c_mg', 'Vitamin C', 'mg', 'vitamin', 'aim', [90, 90, 90, 75, 75], {
+    under51: 2000,
+    from51: 2000,
+    scope: 'total',
+  }),
+  micro('vitamin_d_ug', 'Vitamin D', 'µg', 'vitamin', 'aim', [20, 15, 15, 15, 15], {
+    under51: 100,
+    from51: 100,
+    scope: 'total',
+  }),
+  micro('vitamin_e_mg', 'Vitamin E', 'mg', 'vitamin', 'aim', [15, 15, 15, 15, 15], {
+    under51: 1000,
+    from51: 1000,
+    scope: 'supplementsOnly',
+  }),
+  micro('vitamin_k_ug', 'Vitamin K', 'µg', 'vitamin', 'aim', [120, 120, 120, 90, 90]),
+  micro('thiamin_mg', 'Thiamin (B1)', 'mg', 'vitamin', 'aim', [1.2, 1.2, 1.2, 1.1, 1.1]),
+  micro('riboflavin_mg', 'Riboflavin (B2)', 'mg', 'vitamin', 'aim', [1.3, 1.3, 1.3, 1.1, 1.1]),
+  micro('niacin_mg', 'Niacin (B3)', 'mg', 'vitamin', 'aim', [16, 16, 16, 14, 14], {
+    under51: 35,
+    from51: 35,
+    scope: 'supplementsOnly',
+  }),
+  micro('vitamin_b6_mg', 'Vitamin B6', 'mg', 'vitamin', 'aim', [1.7, 1.3, 1.7, 1.3, 1.5], {
+    under51: 100,
+    from51: 100,
+    scope: 'total',
+  }),
+  micro('folate_ug', 'Folate', 'µg', 'vitamin', 'aim', [400, 400, 400, 400, 400], {
+    under51: 1000,
+    from51: 1000,
+    scope: 'supplementsOnly',
+  }),
+  micro('vitamin_b12_ug', 'Vitamin B12', 'µg', 'vitamin', 'aim', [2.4, 2.4, 2.4, 2.4, 2.4]),
+  micro('choline_mg', 'Choline', 'mg', 'vitamin', 'aim', [550, 550, 550, 425, 425], {
+    under51: 3500,
+    from51: 3500,
+    scope: 'total',
+  }),
+  micro('calcium_mg', 'Calcium', 'mg', 'mineral', 'aim', [1300, 1000, 1000, 1000, 1200], {
+    under51: 2500,
+    from51: 2000,
+    scope: 'total',
+  }),
+  micro('iron_mg', 'Iron', 'mg', 'mineral', 'aim', [18, 8, 8, 18, 8], {
+    under51: 45,
+    from51: 45,
+    scope: 'total',
+  }),
+  micro('magnesium_mg', 'Magnesium', 'mg', 'mineral', 'aim', [420, 420, 420, 320, 320], {
+    under51: 350,
+    from51: 350,
+    scope: 'supplementsOnly',
+  }),
+  micro('phosphorus_mg', 'Phosphorus', 'mg', 'mineral', 'aim', [1250, 700, 700, 700, 700], {
+    under51: 4000,
+    from51: 4000,
+    scope: 'total',
+  }),
+  micro('potassium_mg', 'Potassium', 'mg', 'mineral', 'aim', [4700, 3400, 3400, 2600, 2600]),
+  micro('zinc_mg', 'Zinc', 'mg', 'mineral', 'aim', [11, 11, 11, 8, 8], {
+    under51: 40,
+    from51: 40,
+    scope: 'total',
+  }),
+  micro('copper_mg', 'Copper', 'mg', 'mineral', 'aim', [0.9, 0.9, 0.9, 0.9, 0.9], {
+    under51: 10,
+    from51: 10,
+    scope: 'total',
+  }),
+  micro('selenium_ug', 'Selenium', 'µg', 'mineral', 'aim', [55, 55, 55, 55, 55], {
+    under51: 400,
+    from51: 400,
+    scope: 'total',
+  }),
+  micro('cholesterol_mg', 'Cholesterol', 'mg', 'other', 'limit', [300, 300, 300, 300, 300]),
+  micro('caffeine_mg', 'Caffeine', 'mg', 'other', 'info', null),
+  micro('alcohol_g', 'Alcohol', 'g', 'other', 'info', null),
+]
+
+function searchFoodReferences(query: string, limit?: number): FoodMatch[] {
+  const q = query.trim().toLowerCase()
+  const most = Math.max(1, Math.min(limit ?? 8, 20))
+  return LOOKUP.filter((f) => !q || f.name.toLowerCase().includes(q))
+    .slice(0, most)
+    .map((f, i) => ({
+      food: { fdcId: f.fdcId, name: f.name, per100g: f.per100g },
+      score: 1 - i * 0.01,
+      cover: 1,
+    }))
+}
+
+function readSupplementLabel(photo: string): SupplementLabel {
+  if (!mockCatalogFile(photo)) throw notFound('photo')
+  return {
+    name: 'Daily Multivitamin',
+    brand: 'Acme',
+    serving: '1 tablet',
+    contents: {
+      ...nutrients(0, 0, 0, 0),
+      extra: { vitamin_c_mg: 90, vitamin_d_ug: 25, iron_mg: 18 },
+    },
+    other: [{ name: 'Probiotic blend', amount: 10, unit: 'mg' }],
+  }
+}
+
 function searchFoods(query: string): FoodHit[] {
   const q = query.trim().toLowerCase()
   if (!q) return []
@@ -3207,6 +3342,8 @@ const CONNECTOR_INFOS: ConnectorInfo[] = [
 /** Every vault command this file answers; each wants the vault open. */
 export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'health_catalog',
+  'nutrient_catalog',
+  'search_food_references',
   'health_settings',
   'save_health_settings',
   'list_health_sources',
@@ -3279,6 +3416,7 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'save_meal',
   'delete_meal',
   'estimate_meal_photo',
+  'read_supplement_label',
   'meal_response',
   'health_visit_brief',
 ])
@@ -3300,6 +3438,15 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
   switch (cmd) {
     case 'health_catalog':
       return wire(CATALOG)
+    case 'nutrient_catalog':
+      return wire(NUTRIENT_CATALOG)
+    case 'search_food_references':
+      return wire(
+        searchFoodReferences(
+          str(args.query),
+          typeof args.limit === 'number' ? args.limit : undefined,
+        ),
+      )
     case 'health_settings':
       return wire(settings)
     case 'save_health_settings': {
@@ -3792,6 +3939,8 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
         guess('Green salad', 80, nutrients(20, 1.4, 3.6, 0.2)),
       ])
     }
+    case 'read_supplement_label':
+      return wire(readSupplementLabel(str(args.photo)))
     case 'meal_response':
       return wire(mealResponse(str(args.id)))
     case 'health_visit_brief':

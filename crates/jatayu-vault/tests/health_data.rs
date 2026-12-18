@@ -1180,6 +1180,55 @@ const EXPORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </HealthData>
 "#;
 
+/// Apple's `<Me>`: the profile fields an export carries.
+const PROFILE_EXPORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<HealthData locale="en_US">
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="1980-01-01" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeIII"/>
+</HealthData>
+"#;
+
+#[test]
+fn an_export_fills_only_the_profile_fields_that_were_still_empty() {
+    use jatayu_core::health::Sex;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let export = a_source(&vault, Connector::APPLE_EXPORT, "Apple Health export");
+
+    let mut report = HealthIngestReport::default();
+    for batch in from_export(PROFILE_EXPORT) {
+        report.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+    }
+    assert_eq!(report.profile_filled, ["sex", "birthDate", "skinTone"]);
+    let profile = vault.health_settings().unwrap().profile;
+    assert_eq!(profile.sex, Some(Sex::Male));
+    assert_eq!(profile.birth_date, Some(date(1980, 1, 1)));
+    assert_eq!(profile.skin_tone, Some(3));
+
+    // A second import changes nothing and says so.
+    let mut again = HealthIngestReport::default();
+    for batch in from_export(PROFILE_EXPORT) {
+        again.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+    }
+    assert!(again.profile_filled.is_empty());
+
+    // What the person set stays, and only the empty fields fill in.
+    let mut settings = vault.health_settings().unwrap();
+    settings.profile.sex = Some(Sex::Female);
+    settings.profile.birth_date = None;
+    settings.profile.skin_tone = Some(5);
+    vault.save_health_settings(&settings).unwrap();
+    let mut third = HealthIngestReport::default();
+    for batch in from_export(PROFILE_EXPORT) {
+        third.absorb(vault.ingest_health(export.id, batch, None).unwrap());
+    }
+    assert_eq!(third.profile_filled, ["birthDate"]);
+    let profile = vault.health_settings().unwrap().profile;
+    assert_eq!(profile.sex, Some(Sex::Female));
+    assert_eq!(profile.birth_date, Some(date(1980, 1, 1)));
+    assert_eq!(profile.skin_tone, Some(5));
+}
+
 fn from_export(xml: &str) -> Vec<HealthBatch> {
     let mut batches = Vec::new();
     apple::read_export_xml(

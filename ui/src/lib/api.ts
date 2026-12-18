@@ -3447,6 +3447,12 @@ export const api = {
   // write-only token, and no window sends one.
 
   healthCatalog: () => call('healthCatalog', {}),
+  /** Every vitamin, mineral and other nutrient the app knows, with its daily
+   *  figures under each yardstick and its upper limit. */
+  nutrientCatalog: () => call('nutrientCatalog', {}),
+  /** Search the built-in USDA FNDDS reference table by name. */
+  searchFoodReferences: (query: string, limit?: number) =>
+    call('searchFoodReferences', { query, limit }),
   healthSettings: () => call('healthSettings', {}),
   saveHealthSettings: (settings: HealthSettings) => call('saveHealthSettings', { settings }),
   listHealthSources: () => call('listHealthSources', {}),
@@ -3596,6 +3602,8 @@ export const api = {
   /** A picture added through Files (sealed, origin `health`), sent to the
    *  model: foods and grams, every item an estimate. */
   estimateMealPhoto: (photo: FileId) => call('estimateMealPhoto', { photo }),
+  /** A picture of a supplement label, read by the medium model. */
+  readSupplementLabel: (photo: FileId) => call('readSupplementLabel', { photo }),
   mealResponse: (id: MealId) => call('mealResponse', { id }),
   /** A summary for a clinic visit, from the vault's own numbers. */
   healthVisitBrief: (conditionId: ConditionId | null, since: string, tz: string) =>

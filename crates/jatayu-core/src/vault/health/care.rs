@@ -1442,12 +1442,14 @@ impl Vault {
         let margin = SignedDuration::from_secs(24 * 3600);
         let (from_t, to_t) =
             (start.checked_sub(margin).unwrap_or(start), end.checked_add(margin).unwrap_or(end));
-        let meals = self.with_health(|h| h.meals(from_t, to_t))?;
+        let (meals, doses, medications) = self.with_health(|h| {
+            Ok((h.meals(from_t, to_t)?, h.doses(from_t, to_t, None)?, h.list_medications()?))
+        })?;
         let mut imported = BTreeMap::new();
         for metric in nutrition::DIETARY_METRICS {
             imported.insert(*metric, self.health_daily(*metric, Stat::Sum, from, to, tz)?);
         }
-        Ok(nutrition::days(&meals, &imported, from, to, &zone))
+        Ok(nutrition::days(&meals, &doses, &medications, &imported, from, to, &zone))
     }
 
     /// What glucose did after a meal: the readings from half an hour before
@@ -2032,6 +2034,9 @@ fn clean_medication(medication: &mut Medication) -> Result<()> {
     clean_schedule(&mut medication.schedule)?;
     clean_rules(&mut medication.rules)?;
     medication.tags = clean_tags("a tag", &medication.tags)?;
+    if let Some(contents) = &mut medication.contents {
+        clean_contents(contents)?;
+    }
     medication.stop_reason =
         person_text("a reason for stopping", &medication.stop_reason, MAX_NOTES)?;
     medication.prescriber = person_text("a prescriber", &medication.prescriber, MAX_NAME)?;
@@ -2059,6 +2064,40 @@ fn clean_medication(medication: &mut Medication) -> Result<()> {
     }
     medication.source_names = names;
     dedupe(&mut medication.condition_ids);
+    Ok(())
+}
+
+/// What one dose of a medication or supplement holds: known nutrient names
+/// and amounts that are not negative.
+fn clean_contents(contents: &mut Nutrients) -> Result<()> {
+    contents.kcal = not_negative("an energy amount", contents.kcal)?;
+    contents.protein_g = not_negative("a protein amount", contents.protein_g)?;
+    contents.carbs_g = not_negative("a carbohydrate amount", contents.carbs_g)?;
+    contents.fat_g = not_negative("a fat amount", contents.fat_g)?;
+    let fields = [
+        ("fiber_g", contents.fiber_g),
+        ("sugar_g", contents.sugar_g),
+        ("sat_fat_g", contents.sat_fat_g),
+        ("sodium_mg", contents.sodium_mg),
+    ];
+    for (name, value) in fields {
+        if let Some(value) = value
+            && !(value.is_finite() && value >= 0.0)
+        {
+            return Err(Error::Invalid(format!("{name} must be a number above or equal to zero")));
+        }
+    }
+    for (key, value) in contents.extra.iter_mut() {
+        if crate::health::micros::find(key).is_none() {
+            let known: Vec<&str> = crate::health::micros::MICROS.iter().map(|m| m.key).collect();
+            return Err(Error::Invalid(format!(
+                "unknown nutrient {key:?}; known keys are kcal, protein_g, carbs_g, fat_g, \
+                 fiber_g, sugar_g, sat_fat_g, sodium_mg, {}",
+                known.join(", ")
+            )));
+        }
+        *value = not_negative("a nutrient amount", *value)?;
+    }
     Ok(())
 }
 
@@ -2225,6 +2264,7 @@ mod tests {
             schedule: MedSchedule::default(),
             rules: Vec::new(),
             tags: Vec::new(),
+            contents: None,
             status: MedStatus::Active,
             started: None,
             stopped: None,

@@ -69,15 +69,18 @@ use super::{
     flag, limit_arg, one_line, one_of, schema, text, truncate_chars,
 };
 use crate::error::{Error, Result};
+use crate::files::{FileOrigin, ImportOptions};
 use crate::health::glucose as ranges;
+use crate::health::micros::MICROS;
 use crate::health::{
     ActivityDay, Adherence, Allergy, BucketSize, Condition, ConditionReport, Dose, DoseOrigin,
     DoseStatus, DueDose, FoodSource, GlucoseReport, HealthDocument, HealthSettings, HealthSource,
     LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading, Meal, MealItem, MealSlot,
-    Measure, MedSchedule, Medication, Metric, Nutrients, RuleAlert, SleepNight, Stat,
-    TargetStanding, Workout, nutrition, report, rules, schedule, units,
+    Measure, MedSchedule, Medication, Metric, Nutrients, NutritionDay, RuleAlert, SleepNight, Stat,
+    TargetStanding, Workout, estimate, micros, nutrition, report, rules, schedule, units,
 };
-use crate::id::{DoseId, FoodId, LabResultId, MealId, MedicationId};
+use crate::id::{DoseId, FileId, FoodId, LabResultId, MealId, MedicationId};
+use crate::model::MediaKind;
 use crate::text::one_line_ellipsized;
 
 /// How many characters of a stranger's name, title or line one row carries.
@@ -114,6 +117,8 @@ const MAX_NUTRIENT: f64 = 10_000.0;
 /// The longest a name, a note or a text the person's half may be given.
 const NAME_CAP: usize = 200;
 const NOTE_CAP: usize = 1_000;
+/// The longest doubt a model may put on one estimated item.
+const DOUBT_CAP: usize = 300;
 
 /// The metrics a person types in by hand: the ones a home device or a
 /// notebook gives. The rest come from a watch and a typed one would only
@@ -575,6 +580,7 @@ pub(super) static TOOLS: &[Tool] = &[
                     ),
                     ("name", text("A name for the meal, if it has one: 'Lunch with Sam'.")),
                     ("note", text("Anything worth noting alongside it.")),
+                    ("picture", flag("true to keep the picture they just sent with this meal")),
                 ],
                 &["items"]
             ),
@@ -583,9 +589,13 @@ pub(super) static TOOLS: &[Tool] = &[
              sodium_mg when known) if you know them from a label or they said so. An item without \
              nutrients is matched by name to a food they have saved and scaled by its grams; one \
              that is neither gets your own best estimate, passed with estimated true so it is \
-             never mistaken for a measurement. Time defaults to now and the slot to the time of \
-             day. Do it when they tell you what they ate, not on a guess; they can correct it in \
-             Health. Not for a tracker's reading (log_reading).",
+             never mistaken for a measurement. When they send a photo of a meal, estimate each \
+             item from the picture -- grams, kcal, protein, carbs, fat and fibre -- counting the \
+             oil, butter and sugar a dish was evidently made with; write `lookup` in the table's \
+             style, set `estimated` true and `picture` true. A label you can read is the best \
+             source for that item. Time defaults to now and the slot to the time of day. Do it \
+             when they tell you what they ate, not on a guess; they can correct it in Health. Not \
+             for a tracker's reading (log_reading).",
             run_log_meal
         )
     },
@@ -714,11 +724,12 @@ pub(super) static TOOLS: &[Tool] = &[
 struct Frame {
     settings: HealthSettings,
     zone: TimeZone,
+    today: Date,
 }
 
 impl Frame {
     fn read(ctx: &ToolContext<'_>) -> Result<Frame> {
-        Ok(Frame { settings: ctx.vault.health_settings()?, zone: ctx.zone() })
+        Ok(Frame { settings: ctx.vault.health_settings()?, zone: ctx.zone(), today: ctx.today })
     }
 
     /// The unit `metric` is shown in.
@@ -800,6 +811,27 @@ impl Frame {
         put(&mut m, "sugar_g", n.sugar_g.map(|v| round(v, 1)));
         put(&mut m, "sat_fat_g", n.sat_fat_g.map(|v| round(v, 1)));
         put(&mut m, "sodium_mg", n.sodium_mg.map(|v| round(v, 0)));
+        let values = self.settings.daily_values(self.today);
+        let micros: Vec<Value> = MICROS
+            .iter()
+            .filter_map(|micro| {
+                let amount = *n.extra.get(micro.key)?;
+                let mut row = Map::new();
+                row.insert("nutrient".into(), json!(micro.key));
+                row.insert("label".into(), json!(micro.label));
+                row.insert("amount".into(), json!(two_sig(amount)));
+                row.insert("unit".into(), json!(micro.unit));
+                if let Some(daily) = micro.daily(values)
+                    && daily > 0.0
+                {
+                    row.insert("daily_percent".into(), json!(round(amount / daily * 100.0, 0)));
+                }
+                Some(Value::Object(row))
+            })
+            .collect();
+        if !micros.is_empty() {
+            m.insert("vitamins_minerals".into(), json!(micros));
+        }
         Value::Object(m)
     }
 
@@ -1126,6 +1158,7 @@ impl Frame {
         m.insert("amount".into(), json!(round(i.amount, 2)));
         put(&mut m, "grams", i.grams.map(|g| round(g, 0)));
         m.insert("nutrients".into(), self.nutrients(&i.nutrients));
+        put(&mut m, "reference", i.reference.as_ref().map(|r| r.name.as_str()));
         if i.estimated {
             m.insert("estimated".into(), json!(true));
         }
@@ -1227,6 +1260,17 @@ impl Frame {
 }
 
 // ---- small helpers --------------------------------------------------------------
+
+/// `value` to two significant figures: a microgram of selenium in a portion
+/// still shows, and no more is known.
+fn two_sig(value: f64) -> f64 {
+    if !value.is_finite() || value == 0.0 {
+        return value;
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    let scale = 10f64.powi(1 - magnitude);
+    (value * scale).round() / scale
+}
 
 /// `value` to `places` decimal places, so a model never reads 0.1 + 0.2.
 fn round(value: f64, places: i32) -> f64 {
@@ -2232,6 +2276,34 @@ fn run_list_meals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(out)
 }
 
+/// The mean of a set of nutrients: each field, optional field and micro sum
+/// divided by how many there are.
+fn mean_nutrients<'a>(all: impl IntoIterator<Item = &'a Nutrients>) -> Nutrients {
+    let values: Vec<&Nutrients> = all.into_iter().collect();
+    if values.is_empty() {
+        return Nutrients::default();
+    }
+    let n = values.len() as f64;
+    let mut total = nutrition::sum(values);
+    total.kcal /= n;
+    total.protein_g /= n;
+    total.carbs_g /= n;
+    total.fat_g /= n;
+    let divide = |value: &mut Option<f64>| {
+        if let Some(value) = value {
+            *value /= n;
+        }
+    };
+    divide(&mut total.fiber_g);
+    divide(&mut total.sugar_g);
+    divide(&mut total.sat_fat_g);
+    divide(&mut total.sodium_mg);
+    for value in total.extra.values_mut() {
+        *value /= n;
+    }
+    total
+}
+
 fn run_nutrition_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = bounded(ctx, args, 6, MAX_REPORT_DAYS)?;
     let frame = Frame::read(ctx)?;
@@ -2243,31 +2315,56 @@ fn run_nutrition_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value>
             m.insert("date".into(), json!(d.date.to_string()));
             m.insert("meals".into(), json!(d.meals));
             m.insert("logged".into(), frame.nutrients(&d.logged));
+            if d.supplement_doses > 0 {
+                m.insert("supplements".into(), frame.nutrients(&d.supplements));
+                m.insert("supplement_doses".into(), json!(d.supplement_doses));
+            }
             if d.imported.kcal > 0.0 {
                 m.insert("from_other_apps".into(), frame.nutrients(&d.imported));
             }
             Value::Object(m)
         })
         .collect();
-    let counted: Vec<&crate::health::NutritionDay> = days.iter().filter(|d| d.meals > 0).collect();
+    let counted: Vec<&NutritionDay> = days.iter().filter(|d| d.meals > 0).collect();
+    let items: u32 = days.iter().map(|d| d.items).sum();
+    let with_micros: u32 = days.iter().map(|d| d.items_with_micros).sum();
     let mut out = json!({
         "from": from.to_string(),
         "to": to.to_string(),
         "targets": frame.targets(),
         "days": rows,
+        "items": items,
+        "items_with_micros": with_micros,
     });
+    if items > 0 && with_micros * 5 < items * 4 {
+        out["coverage"] = json!(format!(
+            "only {with_micros} of {items} foods logged had vitamins and minerals; the rest are \
+             not counted"
+        ));
+    }
     if !counted.is_empty() {
-        let n = counted.len() as f64;
-        let mean =
-            |pick: fn(&Nutrients) -> f64| counted.iter().map(|d| pick(&d.logged)).sum::<f64>() / n;
-        let average = Nutrients {
-            kcal: mean(|x| x.kcal),
-            protein_g: mean(|x| x.protein_g),
-            carbs_g: mean(|x| x.carbs_g),
-            fat_g: mean(|x| x.fat_g),
-            ..Default::default()
-        };
+        let average = mean_nutrients(counted.iter().map(|d| &d.logged));
+        let supplement_average = mean_nutrients(counted.iter().map(|d| &d.supplements));
+        let values = frame.settings.daily_values(frame.today);
+        let over: Vec<Value> = MICROS
+            .iter()
+            .filter_map(|micro| {
+                let food = average.extra.get(micro.key).copied().unwrap_or(0.0);
+                let supplements = supplement_average.extra.get(micro.key).copied().unwrap_or(0.0);
+                let amount = micros::over_upper(micro.key, food, supplements, values)?;
+                Some(json!({
+                    "nutrient": micro.key,
+                    "label": micro.label,
+                    "unit": micro.unit,
+                    "amount": two_sig(amount),
+                }))
+            })
+            .collect();
+        if !over.is_empty() {
+            out["over_upper"] = json!(over);
+        }
         out["average_over_days_with_meals"] = frame.nutrients(&average);
+        out["supplements_over_days_with_meals"] = frame.nutrients(&supplement_average);
         out["days_with_meals"] = json!(counted.len());
     }
     Ok(out)
@@ -2404,6 +2501,17 @@ fn meal_items_schema() -> Value {
                     "type": "string",
                     "description": "What it is, as they would say it: 'oatmeal', 'two eggs'.",
                 },
+                "lookup": {
+                    "type": "string",
+                    "description": "The food as USDA's FNDDS table would name it: the food \
+                        first, then its form and how it was cooked -- 'Rice, white, cooked, no \
+                        added fat', 'Chicken curry', 'Coffee, Cappuccino', 'Egg, whole, fried'.",
+                },
+                "doubt": {
+                    "type": "string",
+                    "description": "What else it might be, or the range its portion could be \
+                        in; only when unsure.",
+                },
                 "grams": number("How much, in grams (millilitres for a drink)."),
                 "kcal": number(
                     "Energy in kilocalories, whatever unit they read. Give it with protein_g, \
@@ -2485,8 +2593,20 @@ fn meal_items(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Items> {
         let number = |key: &str, max: f64| item_number(args, entry, key, n, max);
         let grams = number("grams", MAX_GRAMS)?;
         let estimated = entry.get("estimated").and_then(Value::as_bool).unwrap_or(false);
+        let lookup = entry
+            .get("lookup")
+            .and_then(Value::as_str)
+            .map(one_line)
+            .map(|s| truncate_chars(&s, NAME_CAP))
+            .unwrap_or_default();
+        let said_doubt = entry
+            .get("doubt")
+            .and_then(Value::as_str)
+            .map(one_line)
+            .map(|s| truncate_chars(&s, DOUBT_CAP))
+            .unwrap_or_default();
 
-        let item = if let Some(kcal) = number("kcal", MAX_NUTRIENT)? {
+        let mut item = if let Some(kcal) = number("kcal", MAX_NUTRIENT)? {
             MealItem {
                 food_id: None,
                 name: name.to_string(),
@@ -2506,6 +2626,7 @@ fn meal_items(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Items> {
                 },
                 estimated,
                 doubt: String::new(),
+                reference: None,
             }
         } else {
             let saved = ctx.vault.list_foods(name)?;
@@ -2545,12 +2666,73 @@ fn meal_items(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Items> {
             out.matched += 1;
             item
         };
+        if item.food_id.is_none() {
+            let lookup = lookup.trim();
+            nutrition::enrich(&mut item, (!lookup.is_empty()).then_some(lookup));
+        }
+        if item.estimated {
+            item.doubt = estimate::doubt_for(said_doubt, &item.name, &item.nutrients);
+        } else if !said_doubt.is_empty() {
+            item.doubt = said_doubt;
+        }
         if item.estimated {
             out.estimated += 1;
         }
         out.items.push(item);
     }
     Ok(out)
+}
+
+/// What happened to the picture the person sent with a meal.
+struct KeptPicture {
+    file: Option<FileId>,
+    reason: Option<String>,
+}
+
+/// The newest picture in this conversation, sent by the person in the last
+/// thirty minutes, imported as a sealed Health file. Never fails the meal:
+/// what went wrong is said in `reason`.
+fn keep_picture(ctx: &ToolContext<'_>, now: Timestamp) -> KeptPicture {
+    let no = |reason: &str| KeptPicture { file: None, reason: Some(reason.to_string()) };
+    let Some(conversation) = ctx.conversation else {
+        return no("there is no conversation to take a picture from");
+    };
+    let messages = match ctx.vault.messages(conversation) {
+        Ok(messages) => messages,
+        Err(_) => return no("the conversation's pictures could not be read"),
+    };
+    let since = now.checked_sub(SignedDuration::from_mins(30)).unwrap_or(Timestamp::MIN);
+    let picture = messages
+        .iter()
+        .filter(|m| {
+            m.role == crate::MessageRole::User && m.created_at >= since && m.created_at <= now
+        })
+        .filter_map(|m| {
+            m.attachments
+                .iter()
+                .rev()
+                .find(|a| a.kind == MediaKind::Image)
+                .map(|a| (m.created_at, a))
+        })
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, attachment)| attachment);
+    let Some(attachment) = picture else {
+        return no("no picture was sent in the last 30 minutes");
+    };
+    let bytes = match ctx.vault.blob(attachment.blob) {
+        Ok(bytes) => bytes,
+        Err(_) => return no("the picture could not be read"),
+    };
+    let filename = if attachment.filename.trim().is_empty() {
+        "meal.jpg"
+    } else {
+        attachment.filename.as_str()
+    };
+    let options = ImportOptions { encrypted: Some(true), ..ImportOptions::new(FileOrigin::Health) };
+    match ctx.vault.import_bytes(&bytes, filename, &options) {
+        Ok(entry) => KeptPicture { file: Some(entry.id), reason: None },
+        Err(_) => no("the picture could not be saved"),
+    }
 }
 
 fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -2567,6 +2749,11 @@ fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         return Err(args.bad("`name` or `note` is too long"));
     }
 
+    let kept = if args.bool_or("picture", false) {
+        keep_picture(ctx, now)
+    } else {
+        KeptPicture { file: None, reason: None }
+    };
     let meal = Meal {
         id: MealId::new(),
         at,
@@ -2574,18 +2761,37 @@ fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         slot,
         name,
         items: resolved.items,
-        photo: None,
+        photo: kept.file,
         note,
         created_at: now,
         updated_at: now,
     };
-    let saved = ctx.vault.save_meal(&meal)?;
+    let saved = match ctx.vault.save_meal(&meal) {
+        Ok(saved) => saved,
+        Err(e) => {
+            if let Some(photo) = meal.photo {
+                ctx.vault.release_health_files(&[photo]);
+            }
+            return Err(e);
+        }
+    };
 
     let label = format!("{} at {}", saved.slot.word(), local.strftime("%H:%M"));
     let mut out = done("logged", "meal", &label, saved.id.to_string())?;
     out["at"] = json!(frame.at(saved.at));
     out["items"] = json!(saved.items.len());
     out["total"] = frame.nutrients(&nutrition::meal_total(&saved));
+    out["references"] = json!(
+        saved
+            .items
+            .iter()
+            .map(|i| i.reference.as_ref().map_or("no match", |r| r.name.as_str()))
+            .collect::<Vec<_>>()
+    );
+    out["photo_kept"] = json!(saved.photo.is_some());
+    if let Some(reason) = kept.reason {
+        out["photo_reason"] = json!(reason);
+    }
     if resolved.matched > 0 {
         out["matched_to_saved_foods"] = json!(resolved.matched);
     }

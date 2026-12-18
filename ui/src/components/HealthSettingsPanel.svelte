@@ -180,7 +180,7 @@
   // ── nutrition targets ─────────────────────────────────────────────────
 
   interface TargetField {
-    key: keyof NutritionTargets
+    key: Exclude<keyof NutritionTargets, 'dailyValues'>
     label: string
     unit: string
     metric?: Metric

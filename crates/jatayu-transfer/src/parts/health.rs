@@ -1211,6 +1211,7 @@ fn read_meal(row: &Row<'_>, now: Timestamp) -> std::result::Result<Meal, String>
                     nutrients: totals,
                     estimated: false,
                     doubt: String::new(),
+                    reference: None,
                 }]
             } else {
                 Vec::new()
@@ -1333,6 +1334,7 @@ mod tests {
             nutrients: Nutrients { kcal, ..Nutrients::default() },
             estimated: false,
             doubt: String::new(),
+            reference: None,
         };
         let meal = Meal {
             id: MealId::new(),

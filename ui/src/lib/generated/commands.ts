@@ -136,6 +136,7 @@ import type {
   Food,
   FoodHit,
   FoodId,
+  FoodMatch,
   ForMePage,
   FoundFeed,
   GeneratedImage,
@@ -242,6 +243,7 @@ import type {
   MemoryTopicId,
   Metric,
   MetricEntry,
+  MicroInfo,
   MirrorPage,
   ModelBenchmark,
   ModelChoice,
@@ -390,6 +392,7 @@ import type {
   StoryId,
   StoryPage,
   StoryQuery,
+  SupplementLabel,
   Surface,
   SyncReport,
   TagCount,
@@ -1107,6 +1110,7 @@ export interface Commands {
   noteTags: { args: Record<string, never>; result: NoteTag[] }
   noticeSettings: { args: Record<string, never>; result: NoticeSettings }
   noticeSources: { args: Record<string, never>; result: NoticeSource[] }
+  nutrientCatalog: { args: Record<string, never>; result: MicroInfo[] }
   outbox: { args: { account?: AccountId | null }; result: OutboxItem[] }
   ownerVoice: { args: Record<string, never>; result: OwnerVoice | null }
   phoneReminders: { args: Record<string, never>; result: PhoneReminder[] }
@@ -1164,6 +1168,7 @@ export interface Commands {
   rankingStatus: { args: Record<string, never>; result: RankingStatus }
   readExport: { args: { handle: string; offset: number }; result: ExportChunk }
   readImport: { args: { handle: string }; result: ArchiveManifest }
+  readSupplementLabel: { args: { photo: FileId }; result: SupplementLabel }
   rebuildMailIndex: { args: { id?: AccountId }; result: void }
   recategorizeMail: { args: { account?: AccountId | null }; result: RecategorizeResult }
   recommended: { args: { limit?: number | null }; result: Recommendation[] }
@@ -1339,6 +1344,7 @@ export interface Commands {
     result: DocSearchPage
   }
   searchFeeds: { args: { query: string; limit?: number | null }; result: FeedHit[] }
+  searchFoodReferences: { args: { query: string; limit?: number | null }; result: FoodMatch[] }
   searchFoods: { args: { query: string }; result: FoodHit[] }
   searchMail: {
     args: {
@@ -1923,6 +1929,7 @@ export const COMMAND_NAMES = {
   noteTags: 'note_tags',
   noticeSettings: 'notice_settings',
   noticeSources: 'notice_sources',
+  nutrientCatalog: 'nutrient_catalog',
   outbox: 'outbox',
   ownerVoice: 'owner_voice',
   phoneReminders: 'phone_reminders',
@@ -1962,6 +1969,7 @@ export const COMMAND_NAMES = {
   rankingStatus: 'ranking_status',
   readExport: 'read_export',
   readImport: 'read_import',
+  readSupplementLabel: 'read_supplement_label',
   rebuildMailIndex: 'rebuild_mail_index',
   recategorizeMail: 'recategorize_mail',
   recommended: 'recommended',
@@ -2084,6 +2092,7 @@ export const COMMAND_NAMES = {
   searchDocument: 'search_document',
   searchDocuments: 'search_documents',
   searchFeeds: 'search_feeds',
+  searchFoodReferences: 'search_food_references',
   searchFoods: 'search_foods',
   searchMail: 'search_mail',
   searchPodcasts: 'search_podcasts',
@@ -2623,6 +2632,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'note_tags',
   'notice_settings',
   'notice_sources',
+  'nutrient_catalog',
   'outbox',
   'owner_voice',
   'phone_reminders',
@@ -2662,6 +2672,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'ranking_status',
   'read_export',
   'read_import',
+  'read_supplement_label',
   'rebuild_mail_index',
   'recategorize_mail',
   'recommended',
@@ -2784,6 +2795,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'search_document',
   'search_documents',
   'search_feeds',
+  'search_food_references',
   'search_foods',
   'search_mail',
   'search_podcasts',

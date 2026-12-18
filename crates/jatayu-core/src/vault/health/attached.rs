@@ -79,7 +79,7 @@ impl Vault {
     /// goes to the Files trash. Never fails the save or the delete that let
     /// go of them: a failure is logged, and the file stays in the catalog
     /// where the Files app's "Unused" view finds it.
-    pub(super) fn release_health_files(&self, dropped: &[FileId]) {
+    pub(crate) fn release_health_files(&self, dropped: &[FileId]) {
         if dropped.is_empty() {
             return;
         }

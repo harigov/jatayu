@@ -74,7 +74,12 @@
   const imported = $derived(health.nutrition.find((d) => d.date === date)?.imported ?? null)
 
   type Macro = 'kcal' | 'carbsG' | 'proteinG' | 'fatG'
-  const MACROS: { key: Macro; metric: Metric; label: string; target: keyof NutritionTargets }[] = [
+  const MACROS: {
+    key: Macro
+    metric: Metric
+    label: string
+    target: Exclude<keyof NutritionTargets, 'dailyValues'>
+  }[] = [
     { key: 'kcal', metric: 'dietary_energy', label: 'Energy', target: 'kcal' },
     { key: 'carbsG', metric: 'dietary_carbs', label: 'Carbohydrate', target: 'carbsG' },
     { key: 'proteinG', metric: 'dietary_protein', label: 'Protein', target: 'proteinG' },

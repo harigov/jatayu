@@ -7949,6 +7949,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "nutrient_catalog",
+      "orScope": null,
+      "returns": "MicroInfo[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "account",
@@ -8634,6 +8645,23 @@
       "orScope": null,
       "returns": "ArchiveManifest",
       "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "photo",
+          "required": true,
+          "type": "FileId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "read_supplement_label",
+      "orScope": null,
+      "returns": "SupplementLabel",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -11222,6 +11250,28 @@
       "orScope": null,
       "returns": "FeedHit[]",
       "scope": "news",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "query",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "search_food_references",
+      "orScope": null,
+      "returns": "FoodMatch[]",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },

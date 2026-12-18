@@ -75,13 +75,15 @@ use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
 use crate::health::connectors;
-use crate::health::{brief, extract, food, import, photo};
+use crate::health::{brief, extract, food, import, label, photo};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::error::Error;
 use jatayu_core::health::connect::hae;
 use jatayu_core::health::connect::phone::{self, PhoneHealthBatch};
 use jatayu_core::health::metric::{self, MetricEntry};
+use jatayu_core::health::micros::{self, MicroInfo};
+use jatayu_core::health::reference::{self, FoodMatch};
 use jatayu_core::health::{
     ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
     ConnectorWay, DayTimeline, DocKind, Dose, DueDose, Food, FoodHit, GlucoseReport, HealthBatch,
@@ -89,7 +91,7 @@ use jatayu_core::health::{
     HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES,
     MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric, NutritionDay,
     PushHeaders, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight, SourceStatus,
-    TemplateChoice, TemplateInfo, TemplateKey, VisitBrief, Workout, WorkoutDetail,
+    SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, VisitBrief, Workout, WorkoutDetail,
 };
 use jatayu_core::id::{
     AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
@@ -479,6 +481,14 @@ pub struct Query {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FoodReferenceQuery {
+    pub query: String,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Barcode {
     pub code: String,
 }
@@ -529,6 +539,30 @@ async fn health_settings(
     _args: Nothing,
 ) -> CommandResult<HealthSettings> {
     svc.on_vault(|vault| vault.health_settings()).await
+}
+
+/// Every vitamin, mineral and other nutrient the app knows, with its daily
+/// figure under each yardstick and its upper limit.
+async fn nutrient_catalog(
+    _svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<Vec<MicroInfo>> {
+    Ok(micros::catalog())
+}
+
+/// Search the built-in FNDDS reference table by name.
+async fn search_food_references(
+    _svc: Arc<Service>,
+    _ctx: Ctx,
+    args: FoodReferenceQuery,
+) -> CommandResult<Vec<FoodMatch>> {
+    let query = query_text(&args.query)?;
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let limit = args.limit.unwrap_or(8).clamp(1, 20) as usize;
+    Ok(reference::search(&query, limit))
 }
 
 async fn save_health_settings(
@@ -1579,6 +1613,17 @@ async fn estimate_meal_photo(
     photo::estimate(&svc, vault, args.photo).await
 }
 
+/// The supplement's name, brand, serving and what one serving holds, read
+/// from a photograph of its label. Lines that cannot be placed are kept apart.
+async fn read_supplement_label(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Photo,
+) -> CommandResult<SupplementLabel> {
+    let vault = svc.require_unlocked()?;
+    label::read(&svc, vault, args.photo).await
+}
+
 async fn meal_response(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -1695,6 +1740,17 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "health_settings", scope: Health, effect: Read,
         args: Nothing, returns: "HealthSettings", signature: &[],
         run: health_settings,
+    },
+    command! {
+        name: "nutrient_catalog", scope: Health, effect: Read,
+        args: Nothing, returns: "MicroInfo[]", signature: &[],
+        run: nutrient_catalog,
+    },
+    command! {
+        name: "search_food_references", scope: Health, effect: Read,
+        args: FoodReferenceQuery, returns: "FoodMatch[]",
+        signature: &[("query", "string", true), ("limit", "number | null", false)],
+        run: search_food_references,
     },
     command! {
         name: "save_health_settings", scope: Health, effect: Write,
@@ -2293,6 +2349,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Photo, returns: "MealItem[]",
         signature: &[("photo", "FileId", true)],
         run: estimate_meal_photo,
+    },
+    command! {
+        name: "read_supplement_label", scope: Health, effect: Read,
+        args: Photo, returns: "SupplementLabel",
+        signature: &[("photo", "FileId", true)],
+        run: read_supplement_label,
     },
     command! {
         name: "meal_response", scope: Health, effect: Read,

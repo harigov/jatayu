@@ -28,7 +28,8 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::pictures::{self, Prepared};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
-use jatayu_core::health::{MealItem, Nutrients};
+use jatayu_core::health::estimate::doubt_for;
+use jatayu_core::health::{MealItem, Nutrients, nutrition};
 use jatayu_core::id::FileId;
 use jatayu_core::llm::{ModelAccess, ModelTier};
 use serde_json::{Value, json};
@@ -51,17 +52,6 @@ const MAX_KCAL: f64 = 5000.0;
 const MAX_NAME_CHARS: usize = 100;
 const MAX_DOUBT_CHARS: usize = 160;
 
-/// What an item's energy may differ from its nutrients' (4 kcal a gram of
-/// protein or carbohydrate, 9 of fat) before it is marked for a look: the
-/// larger of this many kilocalories and this share of the energy. Fibre, alcohol
-/// and rounding account for a good deal on a real plate, so the check catches
-/// the arithmetic that cannot be right and nothing finer.
-const AGREE_KCAL: f64 = 40.0;
-const AGREE_SHARE: f64 = 0.35;
-
-/// The doubt put on an item whose energy and nutrients cannot both be right.
-const DISAGREE: &str = "energy and nutrients disagree";
-
 const SYSTEM: &str = "\
 You estimate what is in a photograph of a meal, so the person can log what \
 they ate. They will check and correct every item, so give your best honest \
@@ -72,6 +62,9 @@ you cannot take apart (a curry, a sandwich, a dressed salad), the dish as one \
 item. For each:
 - name: plain and specific: \"grilled chicken breast\", \"white rice, \
 cooked\", \"dal tadka\", \"cappuccino with whole milk\".
+- lookup: the food as USDA's FNDDS table would name it: the food first, then \
+its form and how it was cooked -- \"Rice, white, cooked, no added fat\", \
+\"Chicken curry\", \"Coffee, Cappuccino\", \"Egg, whole, fried\".
 - grams: your best estimate of the weight on the plate or in the glass, \
 judged from the size of the plate, bowl or glass, the cutlery, hands, \
 packaging and the thickness of slices. A drink counts its millilitres as \
@@ -136,6 +129,13 @@ fn schema() -> Value {
                     "type": "object",
                     "properties": {
                         "name": { "type": "string", "description": "The food, in plain words." },
+                        "lookup": {
+                            "type": "string",
+                            "description": "The food as USDA's FNDDS table would name it: the \
+                                food first, then its form and how it was cooked -- 'Rice, white, \
+                                cooked, no added fat', 'Chicken curry', 'Coffee, Cappuccino', \
+                                'Egg, whole, fried'.",
+                        },
                         "grams": amount("Estimated weight of this item in the picture, in grams."),
                         "kcal": amount("Energy in that amount, in kilocalories."),
                         "proteinG": amount("Protein in that amount, in grams."),
@@ -160,28 +160,41 @@ fn schema() -> Value {
 }
 
 /// The items in the model's answer. An empty list is an answer -- it was not
-/// food -- but a list of nothing readable is not.
+/// food -- but a list of nothing readable is not. Each item takes its
+/// vitamins and minerals from the reference table the `lookup` names, or else
+/// its own name ([`nutrition::enrich`]); `lookup` is not stored.
 fn items_from(answer: &Value) -> CommandResult<Vec<MealItem>> {
     let listed = answer["items"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-    let items: Vec<MealItem> = listed.iter().filter_map(item_from).take(MAX_ITEMS).collect();
-    if items.is_empty() && !listed.is_empty() {
+    let found: Vec<(MealItem, String)> =
+        listed.iter().filter_map(item_from).take(MAX_ITEMS).collect();
+    if found.is_empty() && !listed.is_empty() {
         return Err(CommandError::new(
             codes::UNREADABLE,
             "The model's estimate could not be read. Try the photo again.",
         ));
     }
+    let items = found
+        .into_iter()
+        .map(|(mut item, lookup)| {
+            nutrition::enrich(&mut item, Some(&lookup));
+            item
+        })
+        .collect();
     Ok(items)
 }
 
-/// One item, or `None` for what cannot be one: no name, no weight, a weight
-/// or an energy no portion has, a value that is not a number. A nutrient left
-/// out is none of it -- the schema asks for all of them, and a model that
-/// leaves fat off an apple means there is none.
-fn item_from(entry: &Value) -> Option<MealItem> {
+/// One item and the table-style name beside it, or `None` for what cannot be
+/// one: no name, no weight, a weight or an energy no portion has, a value
+/// that is not a number. A nutrient left out is none of it -- the schema asks
+/// for all of them, and a model that leaves fat off an apple means there is
+/// none.
+fn item_from(entry: &Value) -> Option<(MealItem, String)> {
     let name = super::food::clean_text(entry["name"].as_str()?, MAX_NAME_CHARS);
     if name.is_empty() {
         return None;
     }
+    let lookup =
+        super::food::clean_text(entry["lookup"].as_str().unwrap_or_default(), MAX_NAME_CHARS);
     let grams = bounded(&entry["grams"], MAX_GRAMS).filter(|g| *g > 0.0)?;
     let kcal = bounded(&entry["kcal"], MAX_KCAL)?;
     // No nutrient is more than the item weighs.
@@ -200,99 +213,20 @@ fn item_from(entry: &Value) -> Option<MealItem> {
     let said =
         super::food::clean_text(entry["doubt"].as_str().unwrap_or_default(), MAX_DOUBT_CHARS);
     let doubt = doubt_for(said, &name, &nutrients);
-    Some(MealItem {
-        food_id: None,
-        name,
-        amount: round(grams),
-        unit: "g".into(),
-        grams: Some(round(grams)),
-        doubt,
-        nutrients,
-        estimated: true,
-    })
-}
-
-/// The energy the protein, carbohydrate and fat of `n` add up to.
-fn energy_of(n: &Nutrients) -> f64 {
-    4.0 * n.protein_g + 4.0 * n.carbs_g + 9.0 * n.fat_g
-}
-
-/// Whether an item's energy and its nutrients agree, to within what fibre,
-/// alcohol and rounding can account for.
-fn energy_agrees(n: &Nutrients) -> bool {
-    (n.kcal - energy_of(n)).abs() <= AGREE_KCAL.max(AGREE_SHARE * n.kcal)
-}
-
-/// Words that make an item a drink with alcohol in it. Alcohol is 7 kcal a gram
-/// and is none of protein, carbohydrate or fat, so such a drink holds more
-/// energy than its nutrients add up to, rightly: a glass of wine is 125 kcal and
-/// 4 g of carbohydrate.
-const ALCOHOL: &[&str] = &[
-    "wine",
-    "beer",
-    "cider",
-    "sake",
-    "spirit",
-    "whisky",
-    "whiskey",
-    "bourbon",
-    "scotch",
-    "vodka",
-    "gin",
-    "rum",
-    "tequila",
-    "liqueur",
-    "cocktail",
-    "champagne",
-    "prosecco",
-    "margarita",
-    "martini",
-    "mojito",
-    "brandy",
-    "cognac",
-    "lager",
-    "ale",
-    "stout",
-    "mead",
-    "sherry",
-    "vermouth",
-    "mimosa",
-    "sangria",
-    "spritz",
-];
-
-/// Whether `name` names a drink with alcohol in it: any of its words (a plural
-/// is its singular) is one of [`ALCOHOL`]. Whole words, so ginger is not gin and
-/// kale is not ale.
-fn is_alcoholic(name: &str) -> bool {
-    name.to_lowercase().split(|c: char| !c.is_alphabetic()).any(|word| {
-        ALCOHOL.contains(&word) || word.strip_suffix('s').is_some_and(|w| ALCOHOL.contains(&w))
-    })
-}
-
-/// [`energy_agrees`] for the item called `name`. An alcoholic drink may hold
-/// more energy than its nutrients account for, so only nutrients that add up to
-/// more than its energy are a disagreement; anything else is held to the
-/// arithmetic both ways.
-fn energy_agrees_for(name: &str, n: &Nutrients) -> bool {
-    if is_alcoholic(name) {
-        energy_of(n) - n.kcal <= AGREE_KCAL.max(AGREE_SHARE * n.kcal)
-    } else {
-        energy_agrees(n)
-    }
-}
-
-/// `said`, the model's own doubt, with ours added when the numbers cannot all
-/// be right. The numbers are never rewritten: which of them is wrong is the
-/// person's to say, and they are told where to look.
-fn doubt_for(said: String, name: &str, n: &Nutrients) -> String {
-    if energy_agrees_for(name, n) {
-        said
-    } else if said.is_empty() {
-        DISAGREE.to_string()
-    } else {
-        format!("{said}; {DISAGREE}")
-    }
+    Some((
+        MealItem {
+            food_id: None,
+            name,
+            amount: round(grams),
+            unit: "g".into(),
+            grams: Some(round(grams)),
+            doubt,
+            nutrients,
+            estimated: true,
+            reference: None,
+        },
+        lookup,
+    ))
 }
 
 /// `value` as a number between nought and `max`, whether the model wrote it
@@ -354,6 +288,7 @@ pub(super) async fn ask_with_pictures(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jatayu_core::health::estimate::DISAGREE;
 
     #[test]
     fn a_plate_becomes_estimated_items_in_grams() {
@@ -371,10 +306,25 @@ mod tests {
         assert_eq!((chicken.unit.as_str(), chicken.grams), ("g", Some(150.0)));
         assert!(chicken.estimated && chicken.food_id.is_none());
         assert_eq!(chicken.nutrients.kcal, 248.5);
-        assert_eq!(chicken.nutrients.fiber_g, None);
+        assert_eq!(chicken.nutrients.fiber_g, Some(0.0), "the table fills fibre in");
         let rice = &items[1];
         assert_eq!(rice.grams, Some(180.0), "a weight written as a string is read");
         assert_eq!(rice.nutrients.fiber_g, Some(0.7));
+    }
+
+    #[test]
+    fn an_item_takes_its_vitamins_and_minerals_from_the_table_by_its_lookup() {
+        let answer = json!({ "items": [
+            { "name": "a plate of rice", "lookup": "Rice, white, cooked, no added fat",
+              "grams": 150, "kcal": 195, "proteinG": 4.0, "carbsG": 42.0, "fatG": 0.4 },
+        ] });
+        let item = &items_from(&answer).unwrap()[0];
+        let reference = item.reference.as_ref().expect("a row of the table");
+        assert!(reference.name.starts_with("Rice, white, cooked"), "{}", reference.name);
+        assert!(item.nutrients.extra.contains_key("thiamin_mg"));
+        assert!(item.nutrients.extra.contains_key("magnesium_mg"));
+        // The table fills fibre the estimate left out, scaled to the grams.
+        assert!(item.nutrients.fiber_g.is_some());
     }
 
     #[test]
@@ -466,31 +416,6 @@ mod tests {
     }
 
     #[test]
-    fn energy_agrees_to_within_what_fibre_and_rounding_account_for() {
-        let n = |kcal, protein_g, carbs_g, fat_g| Nutrients {
-            kcal,
-            protein_g,
-            carbs_g,
-            fat_g,
-            ..Nutrients::default()
-        };
-        // 4 x 20 + 4 x 30 + 9 x 10 = 290, and 35 % of the energy is allowed.
-        assert!(energy_agrees(&n(290.0, 20.0, 30.0, 10.0)));
-        assert!(energy_agrees(&n(440.0, 20.0, 30.0, 10.0)), "150 of 440 is within a third");
-        assert!(!energy_agrees(&n(460.0, 20.0, 30.0, 10.0)), "170 of 460 is not");
-        // A small item has at least 40 kcal of slack: 4 x 5 + 4 x 5 = 40.
-        assert!(energy_agrees(&n(80.0, 5.0, 5.0, 0.0)));
-        assert!(!energy_agrees(&n(100.0, 5.0, 5.0, 0.0)));
-        // A big item gets a share of its own energy: 35 % of 1200 is 420.
-        assert!(energy_agrees(&n(800.0, 40.0, 60.0, 40.0)), "760 against 800");
-        assert!(!energy_agrees(&n(1200.0, 40.0, 60.0, 40.0)), "440 short");
-        // Water has no energy and no nutrients: nothing disagrees.
-        assert!(energy_agrees(&n(0.0, 0.0, 0.0, 0.0)));
-        // Cooking fat in a dish with its macros left off is the usual mistake.
-        assert!(!energy_agrees(&n(250.0, 0.0, 0.0, 0.0)));
-    }
-
-    #[test]
     fn a_drink_with_alcohol_in_it_may_hold_more_energy_than_its_nutrients_and_is_not_marked() {
         let drink = |name: &str, grams: u32, kcal: u32, protein: f64, carbs: f64, fat: f64| {
             json!({ "name": name, "grams": grams, "kcal": kcal, "proteinG": protein,
@@ -516,16 +441,6 @@ mod tests {
         assert_eq!(doubts[4], DISAGREE, "ginger is not gin");
         assert_eq!(doubts[5], DISAGREE, "kale is not ale");
         assert_eq!(doubts[6], DISAGREE, "more nutrients than energy");
-    }
-
-    #[test]
-    fn a_name_is_alcoholic_by_a_whole_word_singular_or_plural() {
-        for yes in ["Red wine", "Wines", "Pale ale", "IPA beer", "Mojito", "Whisky, neat", "Gin"] {
-            assert!(is_alcoholic(yes), "{yes}");
-        }
-        for no in ["Ginger cake", "Kale", "Rump steak", "Grape juice", "Coffee", ""] {
-            assert!(!is_alcoholic(no), "{no}");
-        }
     }
 
     #[test]

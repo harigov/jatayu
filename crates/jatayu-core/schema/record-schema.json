@@ -4545,6 +4545,104 @@
         ],
         "type": "object"
       },
+      "BodyLook": {
+        "description": "How the body on the dashboard is shaped and drawn.",
+        "properties": {
+          "build": {
+            "description": "0.0 feminine .. 1.0 masculine. `None` follows `sex` (0.0 / 1.0), or\n0.5 when sex is not set. Separate from `sex` so a body can look the\nway the person does without changing their reference values.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "shapeFromWeight": {
+            "default": false,
+            "description": "Shape the body from measured weight and body fat. Off by default.",
+            "type": "boolean"
+          },
+          "style": {
+            "$ref": "#/$defs/BodyStyle",
+            "default": "skin"
+          }
+        },
+        "type": "object"
+      },
+      "BodyStyle": {
+        "enum": [
+          "skin",
+          "glass"
+        ],
+        "type": "string"
+      },
+      "DailyValues": {
+        "description": "Whose daily figures to measure against.",
+        "oneOf": [
+          {
+            "enum": [
+              "manUnder51",
+              "man51Plus",
+              "womanUnder51",
+              "woman51Plus"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "label",
+            "description": "The food label's Daily Values: one figure for every adult.",
+            "type": "string"
+          }
+        ]
+      },
+      "HealthProfile": {
+        "description": "Who the person is, for reference values and for the body drawn on the\ndashboard. Every field is optional; nothing is guessed.",
+        "properties": {
+          "birthDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "heightCm": {
+            "description": "`None` means the latest Height reading.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "look": {
+            "$ref": "#/$defs/BodyLook",
+            "default": {
+              "shapeFromWeight": false,
+              "style": "skin"
+            }
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sex"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For reference values: daily nutrient figures, heart-rate zones."
+          },
+          "skinTone": {
+            "description": "Fitzpatrick type 1..=6, as Apple Health stores it.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "HealthUnits": {
         "description": "How values are shown. Storage is always canonical.",
         "properties": {
@@ -4603,6 +4701,17 @@
               "null"
             ]
           },
+          "dailyValues": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DailyValues"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose daily figures vitamins and minerals are measured against.\n`None` is automatic, from the profile's sex and age."
+          },
           "fatG": {
             "default": null,
             "format": "double",
@@ -4645,6 +4754,13 @@
           }
         },
         "type": "object"
+      },
+      "Sex": {
+        "enum": [
+          "female",
+          "male"
+        ],
+        "type": "string"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4709,6 +4825,15 @@
         "default": {},
         "description": "Per-metric overrides of `priority`.",
         "type": "object"
+      },
+      "profile": {
+        "$ref": "#/$defs/HealthProfile",
+        "default": {
+          "look": {
+            "shapeFromWeight": false,
+            "style": "skin"
+          }
+        }
       },
       "staleHours": {
         "default": 24,
@@ -7280,6 +7405,26 @@
   },
   "Meal": {
     "$defs": {
+      "FoodRef": {
+        "description": "Which row of the reference table a meal item took its nutrients from.",
+        "properties": {
+          "fdcId": {
+            "description": "FoodData Central's id for the row ([`reference::get`]).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "The row's name, as it was when the item took it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fdcId",
+          "name"
+        ],
+        "type": "object"
+      },
       "MealItem": {
         "properties": {
           "amount": {
@@ -7316,6 +7461,17 @@
           "nutrients": {
             "$ref": "#/$defs/Nutrients",
             "description": "For this amount, worked out when it was logged, so a later edit of\nthe food does not rewrite what was eaten."
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FoodRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reference-table food ([`reference`]) its vitamins and minerals --\nand any of fibre, sugar, saturated fat and sodium it was not given --\nwere taken from, scaled to its grams. `None` for an item from a saved\nfood, and for one no row matched well enough."
           },
           "unit": {
             "description": "A serving's name, or `g` / `ml`.",
@@ -7701,6 +7857,71 @@
         ],
         "type": "string"
       },
+      "Nutrients": {
+        "description": "Nutrients for some amount of food. Energy, protein, carbohydrate and fat\nalways; the rest when the source knew.",
+        "properties": {
+          "carbsG": {
+            "format": "double",
+            "type": "number"
+          },
+          "extra": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "default": {},
+            "description": "Anything else, by name (\"calcium_mg\", \"caffeine_mg\").",
+            "type": "object"
+          },
+          "fatG": {
+            "format": "double",
+            "type": "number"
+          },
+          "fiberG": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "kcal": {
+            "format": "double",
+            "type": "number"
+          },
+          "proteinG": {
+            "format": "double",
+            "type": "number"
+          },
+          "satFatG": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sodiumMg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sugarG": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kcal",
+          "proteinG",
+          "carbsG",
+          "fatG"
+        ],
+        "type": "object"
+      },
       "Supply": {
         "properties": {
           "lastRefill": {
@@ -7745,6 +7966,17 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "contents": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Nutrients"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What one dose holds (one dose is this medication's `dose` of\n`dose_unit`). Meant for supplements; allowed on any kind."
       },
       "createdAt": {
         "format": "date-time",
