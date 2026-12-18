@@ -445,8 +445,8 @@ fn cumulative(
         let key = key_of(s.source);
         let (first, last) = span(s);
         // What the earlier quarters took of this sample's value, whether or
-        // not they kept it: the last takes the remainder so the parts add
-        // back to the whole without floating-point drift.
+        // not they kept it: the last takes the remainder so the parts stay
+        // as close to the whole as floating point allows.
         let mut allocated = 0.0;
         for q in first..=last {
             // Seconds of the sample inside quarter `q`. The first quarter
@@ -823,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cumulative_samples_parts_add_back_to_its_whole_exactly() {
+    fn a_mindful_session_split_across_quarters_keeps_its_twelve_minutes() {
         let day = filed(Metric::MindfulMinutes, &[at(888, 720, 12.0, "Jatayu")]);
         let summary = summarize(&day, Metric::MindfulMinutes, &default_rank);
         let total: f64 = summary.buckets.iter().map(|b| b.sum).sum();
