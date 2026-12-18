@@ -558,7 +558,8 @@ mod refusal_tests {
         let mut request = Request::builder()
             .method("POST")
             .uri(path)
-            .header("x-jatayu-protocol", PROTOCOL.to_string());
+            .header("x-jatayu-protocol", PROTOCOL.to_string())
+            .header("content-type", "application/json");
         if let Some(token) = token {
             request = request.header("authorization", format!("Bearer {token}"));
         }
@@ -642,6 +643,41 @@ mod refusal_tests {
             status != StatusCode::FORBIDDEN && status != StatusCode::UNAUTHORIZED,
             "{status} {answer}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_paired_phone_mints_a_keyboard_only_child_and_a_keyboard_cannot() {
+        let (server, _dir) = server(true);
+        let (paired, parent_id) = server.registry.issue("Phone", vec![Scope::All], false).unwrap();
+        let app = router(server.clone(), Transport::Network);
+        let (status, answer) = post(
+            app,
+            "/v1/keyboard/token",
+            Some(&paired),
+            json_body(json!({ "name": "Jatayu keyboard" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        let keyboard = answer["token"].as_str().expect("a token").to_string();
+        assert!(answer["deviceId"].as_str().is_some_and(|id| !id.is_empty()));
+        assert!(!keyboard.is_empty() && keyboard != paired);
+
+        let ctx = server.registry.authenticate(&keyboard).unwrap();
+        assert!(ctx.holds(Scope::Keyboard));
+        assert!(!ctx.holds(Scope::All));
+
+        // A keyboard token cannot mint another keyboard token.
+        let app = router(server.clone(), Transport::Network);
+        let (status, answer) =
+            post(app, "/v1/keyboard/token", Some(&keyboard), json_body(json!({}))).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{answer}");
+
+        // Revoking the phone revokes the keyboard with it.
+        server.registry.revoke(&parent_id).unwrap();
+        let app = router(server, Transport::Network);
+        let (status, _) =
+            post(app, "/v1/call/list_tools", Some(&keyboard), json_body(json!({}))).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]

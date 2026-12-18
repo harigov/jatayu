@@ -37,6 +37,15 @@
 		EFDD9A50198D94ADFF5F6736 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8FEB56533FE5CD45ADB23AAB /* NotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F4B6D86832CABBF2454B4296 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8B1E74048CEE1BE7F99E741 /* WebKit.framework */; };
 		F9802FB096A7991CE552E47F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 13A3227A48E803B5898D7FDF /* LaunchScreen.storyboard */; };
+		A1B2C3D4E5F60718293A4B01 /* KeyboardClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B14 /* KeyboardClient.swift */; };
+		A1B2C3D4E5F60718293A4B02 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B15 /* KeyboardViewController.swift */; };
+		A1B2C3D4E5F60718293A4B03 /* KeyboardShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B16 /* KeyboardShared.swift */; };
+		A1B2C3D4E5F60718293A4B04 /* JatayuKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B11 /* JatayuKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F60718293A4B05 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B17 /* AVFoundation.framework */; };
+		A1B2C3D4E5F60718293A4B06 /* CryptoKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B18 /* CryptoKit.framework */; };
+		A1B2C3D4E5F60718293A4B07 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E0020820A77747CC67793937 /* UIKit.framework */; };
+		A1B2C3D4E5F60718293A4B08 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8B1E74048CEE1BE7F99E741 /* WebKit.framework */; };
+		A1B2C3D4E5F60718293A4B09 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 50085673477F8415F757E8A4 /* Security.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +63,13 @@
 			remoteGlobalIDString = 478947246F710FBDF7E193F1;
 			remoteInfo = NotificationService;
 		};
+		A1B2C3D4E5F60718293A4B10 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9BB67520576778D99DA1A298 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D4E5F60718293A4B20;
+			remoteInfo = JatayuKeyboard;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -65,6 +81,7 @@
 			files = (
 				EFDD9A50198D94ADFF5F6736 /* NotificationService.appex in Embed Foundation Extensions */,
 				B15F54F5F2A1F858ADDDA8B5 /* JatayuLive.appex in Embed Foundation Extensions */,
+				A1B2C3D4E5F60718293A4B04 /* JatayuKeyboard.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -334,6 +351,14 @@
 		FE4D86EC69A558F834262AF8 /* bundle.rs */ = {isa = PBXFileReference; path = bundle.rs; sourceTree = "<group>"; };
 		FF0EC3681F402B7E061938CE /* mobile.rs */ = {isa = PBXFileReference; path = mobile.rs; sourceTree = "<group>"; };
 		FF771DBD97326F6B4D7A3E12 /* lock.rs */ = {isa = PBXFileReference; path = lock.rs; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B11 /* JatayuKeyboard.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = JatayuKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F60718293A4B12 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B13 /* JatayuKeyboard.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JatayuKeyboard.entitlements; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B14 /* KeyboardClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardClient.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B15 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B16 /* KeyboardShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../../../jatayu-phone/ios/Sources/KeyboardShared.swift"; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B17 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		A1B2C3D4E5F60718293A4B18 /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CryptoKit.framework; path = System/Library/Frameworks/CryptoKit.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -366,6 +391,21 @@
 				D0311A31F2CDD4980356B727 /* LocalAuthentication.framework in Frameworks */,
 				D029DC819D9815F10BDCD7F4 /* ManagedSettings.framework in Frameworks */,
 				92A2590E9264B3405D53567B /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1B2C3D4E5F60718293A4B22 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F60718293A4B05 /* AVFoundation.framework in Frameworks */,
+				A1B2C3D4E5F60718293A4B06 /* CryptoKit.framework in Frameworks */,
+				A1B2C3D4E5F60718293A4B07 /* UIKit.framework in Frameworks */,
+				A1B2C3D4E5F60718293A4B08 /* WebKit.framework in Frameworks */,
+				A1B2C3D4E5F60718293A4B09 /* Security.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -665,6 +705,7 @@
 				1ED004FB11DBF53C740D4128 /* Externals */,
 				8F5F0EDA3F7BCE5F0B16F3B2 /* jatayu-app_iOS */,
 				A3FFA34CADE673C6927DD1C9 /* JatayuLive */,
+				A1B2C3D4E5F60718293A4B19 /* JatayuKeyboard */,
 				B15DA77A27D76F95665A5969 /* NotificationService */,
 				E8939D15FB853B120696EBBE /* Sources */,
 				1A171951362079DD69FFDAC1 /* Sources */,
@@ -732,6 +773,7 @@
 			children = (
 				85CAC7FE0DE8D4BCB39FD349 /* jatayu-app_iOS.app */,
 				2A5A15D85A4D2349D09B5E31 /* JatayuLive.appex */,
+				A1B2C3D4E5F60718293A4B11 /* JatayuKeyboard.appex */,
 				8FEB56533FE5CD45ADB23AAB /* NotificationService.appex */,
 			);
 			name = Products;
@@ -827,7 +869,9 @@
 			isa = PBXGroup;
 			children = (
 				40A686B32D865DA8DB18886D /* ActivityKit.framework */,
+				A1B2C3D4E5F60718293A4B17 /* AVFoundation.framework */,
 				55BC27AFAF9BC1CA98D207B4 /* CoreGraphics.framework */,
+				A1B2C3D4E5F60718293A4B18 /* CryptoKit.framework */,
 				A611BECAA564B29AC286B222 /* DeviceActivity.framework */,
 				EBA21B36F3EE71F688BA82E3 /* FamilyControls.framework */,
 				C262C52C321C108823066CDF /* HealthKit.framework */,
@@ -844,6 +888,18 @@
 				2A461069B81C1587E673B6E0 /* WidgetKit.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		A1B2C3D4E5F60718293A4B19 /* JatayuKeyboard */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D4E5F60718293A4B12 /* Info.plist */,
+				A1B2C3D4E5F60718293A4B13 /* JatayuKeyboard.entitlements */,
+				A1B2C3D4E5F60718293A4B14 /* KeyboardClient.swift */,
+				A1B2C3D4E5F60718293A4B15 /* KeyboardViewController.swift */,
+				A1B2C3D4E5F60718293A4B16 /* KeyboardShared.swift */,
+			);
+			path = JatayuKeyboard;
 			sourceTree = "<group>";
 		};
 		A3FFA34CADE673C6927DD1C9 /* JatayuLive */ = {
@@ -1180,6 +1236,7 @@
 			dependencies = (
 				9BA13DAF4DCBB1FD0025616A /* PBXTargetDependency */,
 				0BC216B8DF6E5AA2AD1666BF /* PBXTargetDependency */,
+				A1B2C3D4E5F60718293A4B24 /* PBXTargetDependency */,
 			);
 			name = "jatayu-app_iOS";
 			packageProductDependencies = (
@@ -1207,6 +1264,25 @@
 			productReference = 2A5A15D85A4D2349D09B5E31 /* JatayuLive.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A1B2C3D4E5F60718293A4B20 /* JatayuKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4E5F60718293A4B27 /* Build configuration list for PBXNativeTarget "JatayuKeyboard" */;
+			buildPhases = (
+				A1B2C3D4E5F60718293A4B21 /* Sources */,
+				A1B2C3D4E5F60718293A4B22 /* Frameworks */,
+				A1B2C3D4E5F60718293A4B23 /* Version from the app */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = JatayuKeyboard;
+			packageProductDependencies = (
+			);
+			productName = JatayuKeyboard;
+			productReference = A1B2C3D4E5F60718293A4B11 /* JatayuKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1220,6 +1296,9 @@
 						DevelopmentTeam = BJMKQ36FF6;
 					};
 					BF2FBD0DA946D1BEE886BD76 = {
+						DevelopmentTeam = BJMKQ36FF6;
+					};
+					A1B2C3D4E5F60718293A4B20 = {
 						DevelopmentTeam = BJMKQ36FF6;
 					};
 				};
@@ -1241,6 +1320,7 @@
 				9F7AE84C1AC9A377AB94E5FA /* jatayu-app_iOS */,
 				478947246F710FBDF7E193F1 /* NotificationService */,
 				BF2FBD0DA946D1BEE886BD76 /* JatayuLive */,
+				A1B2C3D4E5F60718293A4B20 /* JatayuKeyboard */,
 			);
 		};
 /* End PBXProject section */
@@ -1320,6 +1400,26 @@
 			shellPath = /bin/sh;
 			shellScript = "set -eu\napp=\"${SRCROOT:?}/jatayu-app_iOS/Info.plist\"\nbuilt=\"${TARGET_BUILD_DIR:?}/${INFOPLIST_PATH:?}\"\nshort=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleShortVersionString\" \"$app\")\nbuild=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleVersion\" \"$app\")\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $short\" -c \"Set :CFBundleVersion $build\" \"$built\"\n";
 		};
+		A1B2C3D4E5F60718293A4B23 /* Version from the app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/jatayu-app_iOS/Info.plist",
+			);
+			name = "Version from the app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\napp=\"${SRCROOT:?}/jatayu-app_iOS/Info.plist\"\nbuilt=\"${TARGET_BUILD_DIR:?}/${INFOPLIST_PATH:?}\"\nshort=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleShortVersionString\" \"$app\")\nbuild=$(/usr/libexec/PlistBuddy -c \"Print :CFBundleVersion\" \"$app\")\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $short\" -c \"Set :CFBundleVersion $build\" \"$built\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -1351,6 +1451,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1B2C3D4E5F60718293A4B21 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D4E5F60718293A4B01 /* KeyboardClient.swift in Sources */,
+				A1B2C3D4E5F60718293A4B02 /* KeyboardViewController.swift in Sources */,
+				A1B2C3D4E5F60718293A4B03 /* KeyboardShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1363,6 +1473,11 @@
 			isa = PBXTargetDependency;
 			target = 478947246F710FBDF7E193F1 /* NotificationService */;
 			targetProxy = F7B1E3469A072D26A858BF47 /* PBXContainerItemProxy */;
+		};
+		A1B2C3D4E5F60718293A4B24 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D4E5F60718293A4B20 /* JatayuKeyboard */;
+			targetProxy = A1B2C3D4E5F60718293A4B10 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1628,6 +1743,46 @@
 			};
 			name = debug;
 		};
+		A1B2C3D4E5F60718293A4B25 /* debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = JatayuKeyboard/JatayuKeyboard.entitlements;
+				DEVELOPMENT_TEAM = BJMKQ36FF6;
+				INFOPLIST_FILE = JatayuKeyboard/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.jatayu.Jatayu.JatayuKeyboard;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = debug;
+		};
+		A1B2C3D4E5F60718293A4B26 /* release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = JatayuKeyboard/JatayuKeyboard.entitlements;
+				DEVELOPMENT_TEAM = BJMKQ36FF6;
+				INFOPLIST_FILE = JatayuKeyboard/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.jatayu.Jatayu.JatayuKeyboard;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1663,6 +1818,15 @@
 			buildConfigurations = (
 				CE7290DF1F420A29B6CB5F44 /* debug */,
 				710BBE3AF9679579EB2E5FD5 /* release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = debug;
+		};
+		A1B2C3D4E5F60718293A4B27 /* Build configuration list for PBXNativeTarget "JatayuKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4E5F60718293A4B25 /* debug */,
+				A1B2C3D4E5F60718293A4B26 /* release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = debug;

@@ -10,9 +10,10 @@
 //! -- answers once they are back in the app, which may be minutes; that is
 //! what an async command is for.
 
-use jatayu_phone::{GuardConfig, NativeStatus, Permission, PhoneExt};
+use jatayu_phone::{GuardConfig, KeyboardConfig, NativeStatus, Permission, PhoneExt};
 use jatayu_service::error::{CommandError, CommandResult, codes};
-use tauri::{AppHandle, Manager};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
 
 use super::config::{Feature, clean_device};
 use super::native::{NATIVE_LIMIT, ask, native_error};
@@ -263,4 +264,61 @@ fn clean_limit_id(raw: &str) -> CommandResult<String> {
     } else {
         Err(CommandError::new(codes::INVALID, "that is not a limit's id"))
     }
+}
+
+// ---- the custom keyboard ------------------------------------------------------
+
+/// What setting the keyboard up answers with: where it is now reachable and
+/// what the computer calls this keyboard in its device list. Never the token:
+/// that went straight from Rust into the native shared keychain or private
+/// file and never reaches the page.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyboardSetup {
+    pub host: String,
+    pub name: String,
+    pub device_id: String,
+}
+
+/// Ask the paired computer for a keyboard-only child token and hand the
+/// connection and token to the native side, where the keyboard process reads
+/// them. The token is tied to this phone's device row and revoked with it.
+#[tauri::command]
+pub async fn keyboard_setup(
+    app: AppHandle,
+    state: State<'_, crate::state::AppState>,
+) -> CommandResult<KeyboardSetup> {
+    let remote = crate::commands::this_remote(&state)?;
+    let connection = remote.client.connection().clone();
+    let child = remote.client.keyboard_token(Some("Jatayu keyboard")).await?;
+    let config = KeyboardConfig {
+        host: connection.host.clone(),
+        fingerprint: connection.fingerprint.clone(),
+        name: connection.name.clone(),
+        user: connection.user.clone(),
+        token: child.token,
+        device_id: child.device_id.clone(),
+        connection_id: connection.id.clone(),
+    };
+    app.phone().keyboard_store(&config).await.map_err(native_error)?;
+    Ok(KeyboardSetup { host: connection.host, name: connection.name, device_id: child.device_id })
+}
+
+/// Forget the keyboard's saved connection and token on the phone, and best
+/// effort revoke its child token on the paired computer.
+#[tauri::command]
+pub async fn keyboard_clear(app: AppHandle) -> CommandResult<()> {
+    if let Ok(Some(connection_id)) = app.phone().keyboard_connection_id().await
+        && let Ok(client) = crate::remote::resume(&connection_id).await
+    {
+        let _ = client.revoke_keyboard_token().await;
+    }
+    app.phone().keyboard_clear().await.map_err(native_error)
+}
+
+/// Open this app's page in the phone's settings, where the keyboard and iOS
+/// Full Access are enabled.
+#[tauri::command]
+pub async fn keyboard_open_settings(app: AppHandle) -> CommandResult<()> {
+    app.phone().keyboard_open_settings().await.map_err(native_error)
 }

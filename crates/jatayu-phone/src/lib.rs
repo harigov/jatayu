@@ -36,6 +36,9 @@
 //!   in the Dynamic Island and on the Lock Screen (iPhone), a Live Update in
 //!   the status bar and its ongoing notification (Android). Its state, never
 //!   its words; Mute and End come back through a channel.
+//! - `keyboard`: **the custom keyboard's connection**, stored where the
+//!   keyboard process can read it -- the App Group and shared keychain on an
+//!   iPhone, an app-private file on Android.
 //! - `lock`: **the app lock.** Asking who is holding the phone, with the
 //!   system's own prompt, and noting how long the app was out of sight.
 //!
@@ -54,6 +57,7 @@ mod auth;
 mod badge;
 mod guard;
 mod health;
+mod keyboard;
 mod live;
 mod lock;
 mod native;
@@ -64,6 +68,7 @@ mod usage;
 
 pub use guard::GuardConfig;
 pub use health::HealthRead;
+pub use keyboard::KeyboardConfig;
 pub use live::{LivePhase, LivePress, LiveVoice};
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
 pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};

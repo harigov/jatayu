@@ -40,6 +40,8 @@ use crate::device_name::device_name;
 use crate::remote::{self, Remote};
 use crate::remotes;
 use crate::state::AppState;
+#[cfg(mobile)]
+use jatayu_phone::PhoneExt;
 use jatayu_server::client::{Connection, RemoteClient};
 
 // What differs between the desktop shell and the phone's, picked once.
@@ -350,7 +352,7 @@ pub async fn enroll_remote(
 
 /// The connection this window is on, and its client, or why this is not a
 /// vault on another computer.
-fn this_remote(state: &AppState) -> CommandResult<Arc<Remote>> {
+pub(crate) fn this_remote(state: &AppState) -> CommandResult<Arc<Remote>> {
     match state.session() {
         crate::state::SessionHandle::Remote(remote) => Ok(remote),
         crate::state::SessionHandle::Local(_) => Err(CommandError::new(
@@ -545,7 +547,15 @@ pub async fn disconnect_remote(
 ) -> CommandResult<()> {
     // While that computer can still be told this device has left it.
     let _left = match state.session().as_session().connection() {
-        Some(connection) => shell::leaving(&app, &connection.id).await,
+        Some(connection) => {
+            #[cfg(mobile)]
+            if app.phone().keyboard_connection_id().await.ok().flatten().as_deref()
+                == Some(connection.id.as_str())
+            {
+                clear_keyboard(&app, &state, &connection.id).await;
+            }
+            shell::leaving(&app, &connection.id).await
+        }
         None => None,
     };
     shell::close_app_windows(&app).await;
@@ -562,11 +572,36 @@ pub async fn forget_remote(
 ) -> CommandResult<()> {
     // While that computer can still be told, connected or not.
     let _left = shell::leaving(&app, &id).await;
+    #[cfg(mobile)]
+    {
+        if app.phone().keyboard_connection_id().await.ok().flatten().as_deref() == Some(id.as_str())
+        {
+            clear_keyboard(&app, &state, &id).await;
+        }
+    }
     if state.session().as_session().connection().is_some_and(|c| c.id == id) {
         shell::close_app_windows(&app).await;
         state.disconnect();
     }
     remotes::forget(&id)
+}
+
+/// Forget the keyboard's stored connection and best effort revoke its child
+/// token on `connection_id` (the pairing it belongs to), even when that
+/// computer is no longer the one this window is looking at.
+#[cfg(mobile)]
+async fn clear_keyboard(app: &tauri::AppHandle, state: &AppState, connection_id: &str) {
+    let mut revoked = false;
+    if let Ok(remote) = this_remote(state)
+        && remote.client.connection().id == connection_id
+    {
+        let _ = remote.client.revoke_keyboard_token().await;
+        revoked = true;
+    }
+    if !revoked && let Ok(client) = remote::resume(connection_id).await {
+        let _ = client.revoke_keyboard_token().await;
+    }
+    let _ = app.phone().keyboard_clear().await;
 }
 
 pub(crate) async fn attach(
@@ -577,6 +612,16 @@ pub(crate) async fn attach(
     let sink =
         state.sink().ok_or_else(|| CommandError::new("internal", "the window is not ready yet"))?;
     let connection = client.connection().clone();
+    // Switching to a different computer drops the keyboard's old connection
+    // and revokes its child token there while that one is still reachable.
+    #[cfg(mobile)]
+    {
+        if let Ok(Some(keyboard_for)) = app.phone().keyboard_connection_id().await
+            && keyboard_for != connection.id
+        {
+            clear_keyboard(app, state, &keyboard_for).await;
+        }
+    }
     // Apps open in windows of their own close first, writing what was typed
     // in them to the vault they were looking at -- which `connect` is about
     // to close. See `shell::close_app_windows`.

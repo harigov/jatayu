@@ -13,7 +13,7 @@
 //! `Admin` and nothing else, so it can run the server and cannot open a
 //! vault.
 
-use super::{Device, DeviceInfo, PairingCode, Registry, lock, random_code};
+use super::{Device, DeviceInfo, PairingCode, Registry, gone_with_children, lock, random_code};
 use jatayu_core::id::UserId;
 use jatayu_service::ctx::{Ctx, Scope};
 use jatayu_service::error::CommandResult;
@@ -119,8 +119,14 @@ impl Registry {
         else {
             return Ok(false);
         };
-        devices.remove(at);
-        lock(&self.proofs).remove(id);
+        let gone = gone_with_children(&devices, &devices[at].id);
+        devices.retain(|d| !gone.contains(&d.id));
+        {
+            let mut proofs = lock(&self.proofs);
+            for gone_id in &gone {
+                proofs.remove(gone_id);
+            }
+        }
         self.save_locked(&devices)?;
         Ok(true)
     }
@@ -138,8 +144,14 @@ impl Registry {
         else {
             return Ok(false);
         };
-        devices.remove(at);
-        lock(&self.proofs).remove(id);
+        let gone = gone_with_children(&devices, &devices[at].id);
+        devices.retain(|d| !gone.contains(&d.id));
+        {
+            let mut proofs = lock(&self.proofs);
+            for gone_id in &gone {
+                proofs.remove(gone_id);
+            }
+        }
         self.save_locked(&devices)?;
         Ok(true)
     }

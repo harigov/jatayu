@@ -129,6 +129,23 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- The Jatayu keyboard. Its own process so opening the keyboard
+             does not start the Tauri app's runtime; app-private config is a
+             file both processes read. -->
+        <service
+            android:name="app.jatayu.phone.JatayuKeyboardService"
+            android:exported="true"
+            android:label="@string/jatayu_keyboard_label"
+            android:permission="android.permission.BIND_INPUT_METHOD"
+            android:process=":keyboard">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/jatayu_keyboard_method" />
+        </service>
+
         <!-- The Mute and End buttons of the live conversation notification.
              Only its own pending intents reach it. -->
         <receiver

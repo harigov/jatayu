@@ -26,6 +26,10 @@ pub mod path {
 
     pub const HELLO: &str = "/v1/hello";
     pub const PAIR: &str = "/v1/pair";
+    /// A paired phone minting a keyboard-only child token for itself: bearer
+    /// token required, and the token it answers with is never the phone's own.
+    /// See `crate::auth::Registry::issue_keyboard_token`.
+    pub const KEYBOARD_TOKEN: &str = "/v1/keyboard/token";
     pub const EVENTS: &str = "/v1/events";
     pub const VOICE: &str = "/v1/voice";
     /// Dictation from a desktop connected from another computer: its
@@ -207,6 +211,32 @@ pub struct Paired {
     /// `None` from a personal server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<String>,
+}
+
+/// What a paired client asks for a keyboard-only token with. The name is
+/// optional and only names the child row in the device list.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyboardTokenRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A keyboard-only token minted for a paired client. Only the token and id
+/// cross the wire; the connection's host and certificate pin are already
+/// known to the client.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyboardToken {
+    pub token: String,
+    pub device_id: String,
+}
+
+/// What revoking the keyboard's child token answers: how many rows went.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyboardTokenRevoked {
+    pub revoked: usize,
 }
 
 /// Signing in on a server holding several people's vaults: one Argon2 run

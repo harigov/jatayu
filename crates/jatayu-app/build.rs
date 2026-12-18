@@ -240,6 +240,10 @@ const PHONE_COMMANDS: &[&str] = &[
     "sync_phone_notify",
     "take_opened_notification",
     "clear_notifications",
+    // The custom keyboard: its narrow token, connection and settings page.
+    "keyboard_setup",
+    "keyboard_clear",
+    "keyboard_open_settings",
     // Who is holding the phone, asked before anything is shown.
     "app_lock_status",
     "app_lock_unlock",
