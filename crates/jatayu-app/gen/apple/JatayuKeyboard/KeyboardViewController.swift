@@ -296,9 +296,9 @@ final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScrip
     keysStack.addArrangedSubview(row)
   }
 
-  // A width tied to another view is activated only once both keys are in the
-  // row: activating a constraint between views with no common ancestor
-  // throws, and the keyboard died in viewDidLoad before iOS could show it.
+  // A width tied to another view is activated only once both views are in
+  // the row: activating a constraint between views with no common ancestor
+  // throws, which kills the extension before iOS can show it.
 
   private func addShiftRow() {
     let row = UIStackView()
