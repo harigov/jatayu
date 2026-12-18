@@ -244,3 +244,7 @@ custom-protocol = ["tauri/custom-protocol"]
 # JATAYU_DRIVE. Whoever can open that socket can do anything the
 # interface can, so nothing that ships turns it on. See `src/drive.rs`.
 drive = []
+# The web inspector (right-click -> Inspect). Tauri has it in debug builds by
+# itself; `make run` builds release, so `scripts/dev.sh` asks for it. Nothing
+# that ships turns it on.
+devtools = ["tauri/devtools"]

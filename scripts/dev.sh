@@ -21,8 +21,9 @@ if ! command -v cargo-tauri >/dev/null 2>&1; then
 fi
 
 # Release unless JATAYU_PROFILE=dev: one tree of build output, target/release.
-# The release profile is tuned to rebuild quickly (see Cargo.toml).
-RELEASE=(--release)
+# The release profile is tuned to rebuild quickly (see Cargo.toml). A release
+# build has no web inspector unless asked, so it is asked for here.
+RELEASE=(--release --features devtools)
 [ "${JATAYU_PROFILE:-release}" = release ] || RELEASE=()
 
 cd crates/jatayu-app
