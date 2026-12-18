@@ -3568,7 +3568,7 @@ different things in two apps without either being ambiguous. In the journal:
 `J`/`K` for the entry below and above, `S` to star it. In the
 todo app: `X` for finished work, `B` for the board. In the calendar: `D`,
 `W`, `M` for the three views, `T` for today, `←`/`→` to page, `Delete` to
-remove the selected block. In the library: `V` for covers or a list, `S` to
+remove the selected block, and `Ctrl/Cmd Shift B` to fold its side panel. In the library: `V` for covers or a list, `S` to
 favourite. In mail: `J`/`K` for the thread below and above, `Enter` or `O` to
 open one, `Escape` back to the list, `E` to archive, `#` to trash, `S` to
 star, `U`/`I` to mark unread or read, `H` to snooze, `!` to mark priority,

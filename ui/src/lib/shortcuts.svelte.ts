@@ -662,6 +662,15 @@ export const ACTIONS: (Binding & { group: Group })[] = [
     run: () => calendar.goToday(),
   },
   {
+    keys: 'mod+shift+b',
+    label: 'Show or hide the side panel',
+    group: 'Calendar',
+    keywords: ['fold', 'collapse', 'expand', 'panel', 'rail', 'tasks'],
+    icon: 'sidebarRight',
+    when: () => anywhere() && inApp('calendar')() && !phone.on,
+    run: () => calendar.toggleRail(),
+  },
+  {
     keys: 'ArrowLeft',
     label: 'Back',
     group: 'Calendar',

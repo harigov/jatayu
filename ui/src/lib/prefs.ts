@@ -21,6 +21,8 @@ export type PrefKey =
   | 'jatayu.todo.view'
   | 'jatayu.todo.group'
   | 'jatayu.calendar.view'
+  | 'jatayu.calendar.rail.folded'
+  | 'jatayu.calendar.thisComputerVisible'
   | 'jatayu.library.view'
   | 'jatayu.library.capture'
   | 'jatayu.library.enrich'

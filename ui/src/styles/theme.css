@@ -87,11 +87,13 @@
   --sidebar-w: 248px;
   --list-w: 366px;
   /* The Mail app's own thread-list column -- separate from `--list-w`,
-     which `EntryList.svelte` and `EventDetail.svelte` also read, so
-     dragging Mail's list wider does not widen the journal's or the
-     calendar's. Set at runtime by `PaneResizer.svelte`; this is only the
-     default before anything has been dragged. */
+     which `EntryList.svelte` reads, so dragging Mail's list wider does not
+     widen the journal's. Set at runtime by `PaneResizer.svelte`; this is
+     only the default before anything has been dragged. */
   --mail-list-w: 366px;
+  /* The calendar's right-hand rail, likewise its own so dragging it wider
+     does not widen the journal's entry list. */
+  --calendar-rail-w: 366px;
 
   /* Every header across every app. It was written as a bare `46px` in
      eight stylesheets, which is how a row of headings drifts out of

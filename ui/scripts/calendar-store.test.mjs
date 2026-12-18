@@ -602,6 +602,129 @@ const lengthOf = (e) => (Date.parse(e.end) - Date.parse(e.start)) / 60_000
   }
 }
 
+// ── showing and hiding this computer's own calendar ─────────────────
+
+{
+  const day = calendar.anchor
+  const pastDay = plusDays(localToday, -1)
+  const past = await calendar.book({
+    subject: { type: 'adhoc' },
+    day: pastDay,
+    startMinutes: 9 * 60,
+    minutes: 30,
+    title: 'time already spent',
+  })
+  const block = await calendar.book({
+    subject: { type: 'adhoc' },
+    day,
+    startMinutes: 12 * 60,
+    minutes: 30,
+    title: 'hidden with this computer',
+  })
+  assert.equal(
+    calendar.thisComputerVisible,
+    true,
+    'this computer starts shown, like every calendar',
+  )
+  assert.ok(
+    calendar.slotsOn(day).some((s) => s.block?.id === block.id),
+    'its block is drawn',
+  )
+  assert.ok(calendar.minutesOn(day) > 0, 'and counted in the day')
+  const spent = calendar.spentOn(pastDay)
+  assert.ok(spent > 0, 'an elapsed block is counted as time spent')
+
+  assert.equal(calendar.selection?.id, block.id, 'a new block is selected')
+  await calendar.toggleVisible(null)
+  assert.equal(calendar.thisComputerVisible, false, 'the switch hides this computer')
+  assert.equal(calendar.selection, null, 'hiding it lets go of a selected block')
+  assert.ok(
+    !calendar.slotsOn(day).some((s) => s.block?.id === block.id),
+    'the block leaves the grid',
+  )
+  assert.ok(
+    calendar.slotsOn(day, true).some((s) => s.block?.id === block.id),
+    'but still holds its slot, so scheduling cannot double-book it',
+  )
+  assert.equal(calendar.minutesOn(day), 0, 'and the booked time leaves the day header')
+  assert.equal(calendar.spentOn(pastDay), spent, 'while the timer still counts time spent')
+
+  await calendar.toggleVisible(null)
+  assert.equal(calendar.thisComputerVisible, true, 'and the switch shows it again')
+  assert.ok(
+    calendar.slotsOn(day).some((s) => s.block?.id === block.id),
+    'with the block back on the grid',
+  )
+
+  // Writing a block to this computer while it is hidden shows it again, so
+  // the new event does not vanish the moment it is saved.
+  calendar.setThisComputerVisible(false)
+  const written = await calendar.book({
+    subject: { type: 'adhoc' },
+    day,
+    startMinutes: 13 * 60,
+    minutes: 30,
+    title: 'written while hidden',
+  })
+  assert.equal(calendar.thisComputerVisible, true, 'writing a block reveals this computer')
+  assert.ok(
+    calendar.slotsOn(day).some((s) => s.block?.id === written.id),
+    'and the new block is drawn',
+  )
+  await calendar.removeBlock(written.id)
+  await calendar.removeBlock(block.id)
+  await calendar.removeBlock(past.id)
+}
+
+{
+  assert.equal(calendar.railFolded, false, 'the side panel starts open')
+  calendar.toggleRail()
+  assert.equal(calendar.railFolded, true, 'and folds away')
+  calendar.toggleRail()
+  assert.equal(calendar.railFolded, false, 'and comes back')
+}
+
+{
+  // Selecting something — even the same thing again — asks a folded rail to
+  // come back, so the view can tell a new click from a remount.
+  const block = await calendar.book({
+    subject: { type: 'adhoc' },
+    day: calendar.anchor,
+    startMinutes: 15 * 60,
+    minutes: 30,
+    title: 'opened twice',
+  })
+  const once = calendar.openCount
+  calendar.selection = { kind: 'block', id: block.id }
+  assert.equal(calendar.openCount, once + 1, 'opening something bumps the open count')
+  calendar.selection = { kind: 'block', id: block.id }
+  assert.equal(calendar.openCount, once + 2, 'and selecting the same thing again does too')
+  await calendar.removeBlock(block.id)
+}
+
+{
+  // A hidden calendar still draws the live timer and counts its minutes in
+  // the day header, so the header and the grid agree.
+  const saved = calendar.timer
+  const now = Date.now()
+  calendar.timer = {
+    since: new Date(now - 10 * 60_000).toISOString(),
+    subject: { type: 'adhoc' },
+    title: 'tracking while hidden',
+  }
+  calendar.now = now
+  calendar.tick = now
+  calendar.setThisComputerVisible(false)
+  assert.equal(calendar.runningMinutes, 10)
+  assert.equal(calendar.minutesOn(localToday), 10, 'the running timer still counts in the header')
+  assert.ok(
+    calendar.slotsOn(localToday).some((s) => s.live),
+    'and the live slot is still drawn',
+  )
+  calendar.timer = saved
+  calendar.setThisComputerVisible(true)
+}
+
 await close()
 console.log('calendar-store: all checks passed')
 

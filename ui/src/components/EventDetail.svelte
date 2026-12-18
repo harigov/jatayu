@@ -899,7 +899,8 @@
 
 <style>
   .rail {
-    width: var(--list-w);
+    width: 100%;
+    min-width: 0;
     flex: none;
     display: flex;
     flex-direction: column;

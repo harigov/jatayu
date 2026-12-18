@@ -28,7 +28,7 @@
     const iso = todayIso()
     return (
       calendar
-        .slotsOn(iso)
+        .slotsOn(iso, true)
         .filter((s) => !s.live && s.start <= now && s.end > now)
         // A block you made beats a meeting somebody else booked: if both are
         // on, the one you chose is the better guess at what you are doing.
