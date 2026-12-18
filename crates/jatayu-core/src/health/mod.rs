@@ -50,6 +50,7 @@ pub mod connect;
 pub mod connector;
 pub mod estimate;
 pub mod glucose;
+pub mod insights;
 pub mod metric;
 pub mod micros;
 pub mod mind;
@@ -68,6 +69,7 @@ pub use connector::{
     CONNECTOR_STATE_OWNER_KIND, ConnectChoice, Connector, ConnectorInfo, ConnectorWay, FieldKind,
     FormField, HealthConnect, ImportForm, MAX_CONNECTOR_STATE, SignInForm, Writes,
 };
+pub use insights::{Insight, InsightInputs};
 pub use mind::{
     BodyRegion, DISCLAIMER, EntryKind, HealthEntry, Instrument, LatestCheckin, MindSettings,
     MindSummary, MindfulDay, MoodDay, SUPPORT_LINES, Side,
@@ -2444,6 +2446,79 @@ pub struct HealthDay {
     pub labs_due: Vec<LabDue>,
     /// Sources that have gone quiet past `stale_hours`.
     pub stale_sources: Vec<HealthSource>,
+}
+
+/// What another group of days was compared with, on a trend line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum TrendReference {
+    /// A trailing 7-day mean (weight).
+    Smoothed,
+    /// A trailing 30-day mean (resting heart rate, HRV).
+    Baseline,
+}
+
+/// One day on a dashboard trend line.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TrendPoint {
+    pub date: Date,
+    pub value: f64,
+    /// The smoothed value or baseline for this day, when the series has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<f64>,
+}
+
+/// One series the dashboard draws as a small multiple.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TrendSeries {
+    /// `weight`, `resting_hr`, `hrv`, `sleep_score`, `training_load`,
+    /// `vo2_max`, `glucose_in_range`, `mood` or `mindful_minutes`.
+    pub key: String,
+    pub label: String,
+    /// The metric whose units the values are in, when it is a metric reading
+    /// (the interface converts it to the person's units).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metric: Option<Metric>,
+    /// The canonical unit, or `score`, `points`, `valence` or `%`.
+    pub unit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<TrendReference>,
+    #[serde(default)]
+    pub points: Vec<TrendPoint>,
+}
+
+/// How many of the range's items carried vitamin and mineral values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct NutritionCoverage {
+    pub days_with_meals: u32,
+    pub items: u32,
+    pub items_with_micros: u32,
+}
+
+/// The dashboard's answer in one call: readiness, training, mind, today's
+/// food and the range's coverage, medicines due, trends and comparisons.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct HealthDashboard {
+    pub date: Date,
+    pub days: u32,
+    pub readiness: Readiness,
+    pub training: TrainingSummary,
+    pub mind: MindSummary,
+    pub nutrition: NutritionDay,
+    pub nutrition_coverage: NutritionCoverage,
+    pub doses_due: Vec<DueDose>,
+    pub trends: Vec<TrendSeries>,
+    #[serde(default)]
+    pub insights: Vec<Insight>,
 }
 
 /// A summary for a clinic visit, written by the large model from the

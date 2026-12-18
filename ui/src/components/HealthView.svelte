@@ -51,7 +51,7 @@
   const view = $derived(health.view)
 
   const TITLES: Record<Pane, string> = {
-    today: 'Today',
+    today: 'Dashboard',
     activity: 'Activity',
     training: 'Training',
     sleep: 'Sleep',

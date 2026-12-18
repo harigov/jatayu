@@ -75,12 +75,14 @@ import type {
   SupplementLabel,
   GlucoseEvent,
   GlucoseReport,
+  HealthDashboard,
   HealthDay,
   HealthDocument,
   HealthEntry,
   HealthSettings,
   HealthSource,
   ImportStatus,
+  Insight,
   LabDue,
   LabResult,
   LabTrend,
@@ -131,6 +133,8 @@ import type {
   Readiness,
   TrainingRoutine,
   TrainingSummary,
+  TrendPoint,
+  TrendSeries,
   WorkoutZones,
 } from './types'
 import { VaultError } from './types'
@@ -3926,6 +3930,250 @@ function conditionReport(id: string, date: string): ConditionReport {
   }
 }
 
+function trendFromDaily(
+  daily: Map<string, number>,
+  reference: 'smoothed' | 'baseline' | null,
+  window = 7,
+): TrendPoint[] {
+  const days = [...daily.keys()].sort()
+  return days.map((date) => {
+    const value = daily.get(date) as number
+    if (!reference) return { date, value: round(value, 2) }
+    const start = addDays(date, -(window - 1))
+    const recent = days.filter((d) => d >= start && d <= date).map((d) => daily.get(d) as number)
+    const mean = recent.reduce((a, b) => a + b, 0) / recent.length
+    return { date, value: round(value, 2), reference: round(mean, 2) }
+  })
+}
+
+function dashboardInsights(
+  from: string,
+  to: string,
+  sleepScores: Map<string, number>,
+  hrv: Map<string, number>,
+  mood: Map<string, number>,
+): Insight[] {
+  const mealsFrom = addDays(from, -1)
+  const alcohol = new Map<string, number>()
+  const lateCaffeine = new Set<string>()
+  for (const meal of meals) {
+    const day = dayOf(Date.parse(meal.at))
+    if (day < mealsFrom || day > to) continue
+    const total = (key: string) =>
+      meal.items.reduce((sum, item) => sum + (item.nutrients.extra?.[key] ?? 0), 0)
+    const alcoholG = total('alcohol_g')
+    if (alcoholG > 0) alcohol.set(day, (alcohol.get(day) ?? 0) + alcoholG)
+    if (new Date(meal.at).getHours() >= 14 && total('caffeine_mg') >= 50) lateCaffeine.add(day)
+  }
+  const workoutDays = new Set(
+    workouts.map((w) => dayOf(Date.parse(w.start))).filter((day) => day >= from && day <= to),
+  )
+  const alcoholOn = (day: string) => (alcohol.get(day) ?? 0) >= 28
+  const compare = (
+    key: string,
+    outcomes: Map<string, number>,
+    first: (day: string) => boolean,
+    second: (day: string) => boolean,
+    words: (pct: number, direction: string, withDays: number, otherDays: number) => string,
+  ): Insight | null => {
+    const a: number[] = []
+    const b: number[] = []
+    for (const [date, value] of outcomes) {
+      if (!Number.isFinite(value)) continue
+      if (first(date)) a.push(value)
+      else if (second(date)) b.push(value)
+    }
+    if (a.length < 7 || b.length < 7) return null
+    const meanA = a.reduce((x, y) => x + y, 0) / a.length
+    const meanB = b.reduce((x, y) => x + y, 0) / b.length
+    if (Math.abs(meanB) < 1e-12) return null
+    const diff = ((meanA - meanB) / Math.abs(meanB)) * 100
+    if (Math.abs(diff) < 5 - 1e-9) return null
+    const pct = Math.abs(Math.round(diff))
+    const direction = diff >= 0 ? 'higher' : 'lower'
+    return {
+      key,
+      text: words(pct, direction, a.length, b.length),
+      withDays: a.length,
+      otherDays: b.length,
+      differencePercent: round(diff, 1),
+    }
+  }
+  const previous = (night: string) => addDays(night, -1)
+  const found: (Insight | null)[] = [
+    compare(
+      'alcohol_hrv',
+      hrv,
+      (night) => alcoholOn(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your HRV tended to be ${pct}% ${dir} after the ${withN} nights you had 2+ drinks than after the other ${other}.`,
+    ),
+    compare(
+      'alcohol_sleep',
+      sleepScores,
+      (night) => alcoholOn(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your sleep score tended to be ${pct}% ${dir} after the ${withN} nights you had 2+ drinks than after the other ${other}.`,
+    ),
+    compare(
+      'caffeine_sleep',
+      sleepScores,
+      (night) => lateCaffeine.has(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your sleep score tended to be ${pct}% ${dir} after the ${withN} days you had caffeine after 2 pm than after the other ${other}.`,
+    ),
+    compare(
+      'workout_sleep',
+      sleepScores,
+      (night) => workoutDays.has(previous(night)),
+      () => true,
+      (pct, dir, withN, other) =>
+        `Your sleep score tended to be ${pct}% ${dir} after the ${withN} workout days than after the other ${other} rest days.`,
+    ),
+    compare(
+      'sleep_mood',
+      mood,
+      (day) => (sleepScores.get(day) ?? -1) >= 70,
+      (day) => sleepScores.has(day) && (sleepScores.get(day) as number) < 70,
+      (pct, dir, withN, other) =>
+        `Your mood tended to be ${pct}% ${dir} after the ${withN} nights you slept well (score 70 or more) than after the other ${other}.`,
+    ),
+  ]
+  return found.filter((row): row is Insight => row !== null)
+}
+
+function healthDashboard(date: string, days: number, _tz?: string | null): HealthDashboard {
+  if (!isDay(date)) throw invalid('A day is a date.')
+  if (![7, 30, 90].includes(days)) throw invalid('days is 7, 30 or 90')
+  const from = addDays(date, -(days - 1))
+  const foodDays = nutritionDays(from, date)
+  const nutrition = foodDays.find((d) => d.date === date) ?? nutritionDays(date, date)[0]!
+  const served = sleepNights(from, date)
+  const sleepScores = new Map(
+    served.filter((n) => n.score != null).map((n) => [n.date, n.score as number]),
+  )
+  const hrv = new Map(served.filter((n) => n.hrvMs != null).map((n) => [n.date, n.hrvMs as number]))
+  const mind = mindSummary(from, date)
+  const mood = new Map(mind.moodByDay.map((d) => [d.date, d.mean]))
+  const training = trainingSummary(from, date)
+
+  const trends: TrendSeries[] = []
+  const weight = dailyValues('weight', { type: 'auto' }, from, date)
+  if (weight.size > 0) {
+    trends.push({
+      key: 'weight',
+      label: 'Weight',
+      metric: 'weight',
+      unit: ENTRY.get('weight')?.unit ?? 'kg',
+      reference: 'smoothed',
+      points: trendFromDaily(weight, 'smoothed', 7),
+    })
+  }
+  const resting = dailyValues('resting_heart_rate', { type: 'auto' }, from, date)
+  if (resting.size > 0) {
+    trends.push({
+      key: 'resting_hr',
+      label: 'Resting heart rate',
+      metric: 'resting_heart_rate',
+      unit: ENTRY.get('resting_heart_rate')?.unit ?? 'count/min',
+      reference: 'baseline',
+      points: trendFromDaily(resting, 'baseline', 30),
+    })
+  }
+  const variability = dailyValues('heart_rate_variability', { type: 'auto' }, from, date)
+  if (variability.size > 0) {
+    trends.push({
+      key: 'hrv',
+      label: 'HRV',
+      metric: 'heart_rate_variability',
+      unit: ENTRY.get('heart_rate_variability')?.unit ?? 'ms',
+      reference: 'baseline',
+      points: trendFromDaily(variability, 'baseline', 30),
+    })
+  }
+  const scores: TrendPoint[] = served
+    .filter((n) => n.score != null)
+    .map((n) => ({ date: n.date, value: round(n.score as number, 1) }))
+  if (scores.length > 0) {
+    trends.push({
+      key: 'sleep_score',
+      label: 'Sleep score',
+      unit: 'score',
+      points: scores,
+    })
+  }
+  const load: TrendPoint[] = training.load.byDay
+    .filter(([day]) => day >= from && day <= date)
+    .map(([day, value]) => ({ date: day, value }))
+  if (load.some((p) => p.value > 0)) {
+    trends.push({
+      key: 'training_load',
+      label: 'Training load',
+      unit: 'points',
+      points: load,
+    })
+  }
+  const vo2 = dailyValues('vo2_max', { type: 'auto' }, addDays(date, -364), date)
+  if (vo2.size > 0) {
+    trends.push({
+      key: 'vo2_max',
+      label: 'VO2 max',
+      metric: 'vo2_max',
+      unit: ENTRY.get('vo2_max')?.unit ?? 'mL/kg/min',
+      points: trendFromDaily(vo2, null),
+    })
+  }
+  const glucose = dailyValues('blood_glucose', { type: 'inRange', low: 70, high: 180 }, from, date)
+  if (glucose.size > 0) {
+    trends.push({
+      key: 'glucose_in_range',
+      label: 'Glucose time in range',
+      unit: '%',
+      points: [...glucose.entries()].map(([day, share]) => ({
+        date: day,
+        value: round(clamp(share * 100, 0, 100), 1),
+      })),
+    })
+  }
+  if (mind.moodByDay.length > 0) {
+    trends.push({
+      key: 'mood',
+      label: 'Mood',
+      unit: 'valence',
+      points: mind.moodByDay.map((d) => ({ date: d.date, value: d.mean })),
+    })
+  }
+  const mindful = dailyValues('mindful_minutes', SUM, from, date)
+  if (mindful.size > 0) {
+    trends.push({
+      key: 'mindful_minutes',
+      label: 'Mindful minutes',
+      metric: 'mindful_minutes',
+      unit: ENTRY.get('mindful_minutes')?.unit ?? 'min',
+      points: trendFromDaily(mindful, null),
+    })
+  }
+  return {
+    date,
+    days,
+    readiness: readiness(date),
+    training,
+    mind,
+    nutrition,
+    nutritionCoverage: {
+      daysWithMeals: foodDays.filter((d) => d.meals > 0).length,
+      items: foodDays.reduce((n, d) => n + d.items, 0),
+      itemsWithMicros: foodDays.reduce((n, d) => n + d.itemsWithMicros, 0),
+    },
+    dosesDue: dayDoses(date),
+    trends,
+    insights: dashboardInsights(from, date, sleepScores, hrv, mood),
+  }
+}
+
 function healthToday(date: string): HealthDay {
   if (!isDay(date)) throw invalid('A day is a date.')
   const night = nights.find((n) => n.date === date)
@@ -4833,6 +5081,7 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'save_health_keys',
   'clear_health_keys',
   'health_today',
+  'health_dashboard',
   'health_series',
   'health_samples',
   'health_latest',
@@ -5195,6 +5444,14 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
 
     case 'health_today':
       return wire(healthToday(str(args.date)))
+    case 'health_dashboard':
+      return wire(
+        healthDashboard(
+          str(args.date),
+          typeof args.days === 'number' ? args.days : Number(args.days),
+          strOrNull(args.tz ?? null),
+        ),
+      )
     case 'health_series':
       return wire(series(args.query as SeriesQuery))
     case 'health_samples': {

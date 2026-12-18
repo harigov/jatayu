@@ -1261,4 +1261,36 @@ and dark, listed in the report.
 
 ## Delivered
 
-(Filled in by the supervisor when shipped.)
+Built Dec 17-18 2026 in seven phases, each by an agent (opencode, DeepSeek
+V4.1 Flash) and reviewed and corrected by the supervisor. Where the code
+departs from the plan above:
+
+- **Nutrition.** As planned. Supplement-label lines naming a compound
+  ("ferrous sulfate 325 mg", "calcium carbonate") are not counted as the
+  element -- a salt weighs two to five times its mineral -- and come back as
+  "Not read" for the person to enter. The 7-day vitamin average divides by
+  the days something was logged, not by seven.
+- **Supplements.** `Medication.contents` is what one dose holds. The
+  assistant still has no tool that creates or changes a medication or a
+  supplement (the boundary in `agent/tools/health.rs` is kept); it logs a
+  supplement's dose with `log_dose`, and supplements are made in Health.
+- **Training.** Health's routines are `save_training_routine` /
+  `delete_training_routine` (`TrainingRoutine` in TS), since the assistant's
+  routines own the plain names. A session merged onto a watch's strength
+  workout takes only sets it does not already hold, so a stale window saving
+  it again adds nothing twice; the assistant's `log_sets` keeps adding to
+  such a merged session while it is open.
+- **Mind.** `HealthEntry` is schema step 4. A PHQ-9's score and
+  `needs_support` are recomputed by the vault on every save; the support
+  lines show in the form the moment question 9 is answered above zero, not
+  only after a save. Meditation is also a command (`log_meditation`), so the
+  Mind page writes interval samples. The Postgres schema golden was updated
+  by hand (no Postgres here).
+- **Body.** `scripts/body/build.py` builds `ui/public/body/body.glb`
+  (1.46 MB, 15 morph targets, quantised) from MakeHuman's CC0 assets; the
+  person's left is +x. Chest and abdominals split at 3.1 dm. Region tints are
+  looked up per vertex so edges blend. "Fresh" muscles take only a faint
+  tint; recovering and fatigued carry the colour.
+- **Dashboard and insights.** As planned; the mood comparison is said in
+  points on its -3..3 scale (a percentage of a mean near zero means
+  nothing), at least 0.3 points apart.

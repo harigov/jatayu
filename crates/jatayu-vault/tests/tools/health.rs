@@ -340,7 +340,7 @@ fn number(value: &Value) -> f64 {
 // ---- the catalogue --------------------------------------------------------
 
 #[test]
-fn health_is_twenty_one_reads_and_nine_ordinary_writes_and_none_changes_a_medication() {
+fn health_is_twenty_two_reads_and_nine_ordinary_writes_and_none_changes_a_medication() {
     let health: Vec<(&str, Effect)> = tools::catalog()
         .iter()
         .filter(|t| t.domain == Domain::Health)
@@ -354,6 +354,7 @@ fn health_is_twenty_one_reads_and_nine_ordinary_writes_and_none_changes_a_medica
         "training",
         "readiness",
         "mind",
+        "health_insights",
         "sleep_report",
         "glucose_report",
         "list_medications",
@@ -388,7 +389,7 @@ fn health_is_twenty_one_reads_and_nine_ordinary_writes_and_none_changes_a_medica
             "set_injury",
         ]
     );
-    assert_eq!(health.len(), 30, "{health:?}");
+    assert_eq!(health.len(), 31, "{health:?}");
     // Nothing deletes, and nothing is a way to change what they take.
     assert!(health.iter().all(|(_, e)| matches!(e, Effect::Read | Effect::Write)));
     for (name, _) in &health {
@@ -1687,4 +1688,30 @@ fn mind_writes_are_recorded_as_told_and_a_checkin_is_never_saved_for_them() {
         lines.iter().map(|l| l.as_str().unwrap()).collect::<Vec<_>>(),
         jatayu_core::health::SUPPORT_LINES
     );
+}
+
+#[test]
+fn health_insights_answers_comparisons_plainly_and_never_claims_a_cause() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let answer = call(&vault, "health_insights", json!({ "date": "2026-09-08" }));
+    assert_eq!(answer["to"], "2026-09-08", "{answer}");
+    assert!(answer["from"].is_string(), "{answer}");
+    assert!(answer["insights"].is_array(), "{answer}");
+    assert!(
+        answer["note"].as_str().is_some_and(|n| n.to_lowercase().contains("not causes")),
+        "{answer}"
+    );
+    no_field_names_a_handle(&answer);
+    let tool = tools::catalog()
+        .iter()
+        .find(|t| t.name == "health_insights")
+        .expect("health_insights tool");
+    assert_eq!(tool.effect, Effect::Read);
+    let description = tool.description.to_lowercase();
+    assert!(description.contains("tended to"), "{}", tool.description);
+    assert!(description.contains("never causes"), "{}", tool.description);
+    for cause in ["because", "caused", "due to"] {
+        assert!(!answer.to_string().to_lowercase().contains(cause), "{answer}");
+    }
 }

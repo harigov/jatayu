@@ -52,6 +52,8 @@
     aligned?: boolean
     /** Drawn under the note. Where a widget wants a button, or a bar. */
     children?: import('svelte').Snippet
+    /** Called when the tile is chosen. Makes the whole tile a button. */
+    onpick?: () => void
   }
 
   const {
@@ -64,6 +66,7 @@
     warn = false,
     aligned = false,
     children,
+    onpick,
   }: Props = $props()
 
   const parts = $derived(
@@ -73,12 +76,20 @@
 
 <!-- `data-figure` says what this is to the card around it: a card that holds
      only a figure stands it halfway down (`WidgetCard`). -->
-<div class="tile" class:aligned data-figure>
+<svelte:element
+  this={onpick ? 'button' : 'div'}
+  class="tile"
+  class:aligned
+  class:pressable={!!onpick}
+  data-figure
+  role={onpick ? 'button' : undefined}
+  onclick={onpick}
+>
   {#if label || aligned}<span class="label">{label ?? ''}</span>{/if}
   <span class="value"><Figure runs={parts} /></span>
   {#if note || aligned}<span class="note" class:warn>{note ?? ''}</span>{/if}
   {#if children}<div class="extra">{@render children()}</div>{/if}
-</div>
+</svelte:element>
 
 <style>
   .tile {
@@ -86,6 +97,21 @@
     flex-direction: column;
     gap: 2px;
     min-width: 0;
+  }
+  .pressable {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--fast) var(--ease);
+  }
+  .pressable:hover {
+    background: var(--bg-hover);
   }
 
   .tile.aligned {

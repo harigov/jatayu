@@ -4911,6 +4911,33 @@
           "type": "string"
         },
         {
+          "name": "days",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "tz",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "health_dashboard",
+      "orScope": null,
+      "returns": "HealthDashboard",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "date",
+          "required": true,
+          "type": "string"
+        },
+        {
           "name": "tz",
           "required": true,
           "type": "string"

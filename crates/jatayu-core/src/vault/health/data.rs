@@ -37,15 +37,16 @@ use crate::health::report::{self, ACTIVITY_METRICS};
 use crate::health::{
     Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, CONNECTOR_STATE_OWNER_KIND,
     Condition, ConditionStatus, Connector, DayTimeline, EntryKind, ExerciseLog, GlucoseReport,
-    HEALTH_KEY_LABEL, HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDay, HealthIngestReport,
-    HealthKeys, HealthKeysInfo, HealthProfile, HealthSettings, HealthSource, Instrument, LabDue,
-    LabResult, Latest, LatestCheckin, MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS,
-    MAX_SAMPLE_SECS, ManualReading, Medication, Metric, MindSummary, MindfulDay, MoodDay,
-    Nutrients, NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout, Readiness,
-    ReadinessDay, ReadinessInputs, RoutePoint, RoutineItem, SamplePoint, SeriesPoint, SeriesQuery,
-    SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine, TrainingSummary,
-    WorkSet, Workout, WorkoutDetail, WorkoutZones, glucose, mind, readiness, sleep, templates,
-    training, units,
+    HEALTH_KEY_LABEL, HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDashboard, HealthDay,
+    HealthIngestReport, HealthKeys, HealthKeysInfo, HealthProfile, HealthSettings, HealthSource,
+    Insight, InsightInputs, Instrument, LabDue, LabResult, Latest, LatestCheckin,
+    MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading,
+    Medication, Metric, MindSummary, MindfulDay, MoodDay, Nutrients, NutritionCoverage,
+    NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout, Readiness, ReadinessDay,
+    ReadinessInputs, RoutePoint, RoutineItem, SamplePoint, SeriesPoint, SeriesQuery, SeriesResult,
+    SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine, TrainingSummary, TrendPoint,
+    TrendReference, TrendSeries, WorkSet, Workout, WorkoutDetail, WorkoutZones, glucose, insights,
+    mind, readiness, sleep, templates, training, units,
 };
 use crate::id::{BlobId, HealthSourceId, WorkoutId};
 use crate::record::RecordKind;
@@ -1162,6 +1163,264 @@ impl Vault {
         })
     }
 
+    /// The comparisons over the 90 days ending on `date`: drinking days,
+    /// late caffeine, workout days, and the mood after a better night's
+    /// sleep, each against the other days. Nothing is said unless both groups
+    /// have at least seven days and differ by at least five percent.
+    pub fn health_insights(&self, date: Date, tz: &str) -> Result<Vec<Insight>> {
+        let zone = zone_of(tz, &self.zone())?;
+        let from = minus_days(date, 89);
+        let inputs = self.insight_inputs(from, date, tz, &zone)?;
+        Ok(insights::insights(&inputs))
+    }
+
+    fn insight_inputs(
+        &self,
+        from: Date,
+        to: Date,
+        tz: &str,
+        zone: &TimeZone,
+    ) -> Result<InsightInputs> {
+        let mut inputs = InsightInputs::default();
+        // Meals and workouts one day before the range, so the next night of
+        // its first day is classified too.
+        let meals_from = minus_days(from, 1);
+        let (start, end) = day_bounds(meals_from, to, zone);
+        for meal in self.list_meals(start, end)? {
+            let at = meal.at.to_zoned(zone.clone());
+            let day = at.date();
+            let total = crate::health::nutrition::meal_total(&meal);
+            if let Some(grams) = total.extra.get("alcohol_g").copied().filter(|g| g.is_finite())
+                && grams > 0.0
+            {
+                *inputs.alcohol_g.entry(day).or_default() += grams;
+            }
+            let caffeine = total.extra.get("caffeine_mg").copied().unwrap_or(0.0);
+            if at.hour() >= i8::try_from(insights::LATE_CAFFEINE_HOUR).unwrap_or(14)
+                && caffeine.is_finite()
+                && caffeine >= insights::LATE_CAFFEINE_MG
+            {
+                inputs.late_caffeine.insert(day);
+            }
+        }
+        for workout in self.all_workouts()? {
+            let day = workout.start.to_zoned(zone.clone()).date();
+            if day >= from && day <= to {
+                inputs.workout_days.insert(day);
+            }
+        }
+        for night in self.health_sleep(from, to, tz)? {
+            if let Some(score) = night.score.filter(|s| s.is_finite()) {
+                inputs.sleep_score.insert(night.date, score);
+            }
+            if let Some(hrv) = night.hrv_ms.filter(|h| h.is_finite()) {
+                inputs.hrv_ms.insert(night.date, hrv);
+            }
+        }
+        for day in self.mind_summary(from, to)?.mood_by_day {
+            inputs.mood.insert(day.date, day.mean);
+        }
+        Ok(inputs)
+    }
+
+    /// Everything the dashboard draws in one read: readiness, training, mind,
+    /// today's food and the range's vitamin coverage, medicines due, trends
+    /// and the comparisons. `days` is 7, 30 or 90.
+    pub fn health_dashboard(&self, date: Date, days: u32, tz: &str) -> Result<HealthDashboard> {
+        if !matches!(days, 7 | 30 | 90) {
+            return Err(Error::Invalid("days is 7, 30 or 90".into()));
+        }
+        let zone = zone_of(tz, &self.zone())?;
+        let from = minus_days(date, i64::from(days) - 1);
+        let readiness = self.health_readiness(date, tz)?;
+        let training = self.training_summary(from, date)?;
+        let mind = self.mind_summary(from, date)?;
+        let days_food = self.health_nutrition(from, date, tz)?;
+        let nutrition = days_food
+            .iter()
+            .find(|day| day.date == date)
+            .cloned()
+            .unwrap_or_else(|| empty_nutrition(date));
+        let nutrition_coverage = NutritionCoverage {
+            days_with_meals: days_food.iter().filter(|d| d.meals > 0).count() as u32,
+            items: days_food.iter().map(|d| d.items).sum(),
+            items_with_micros: days_food.iter().map(|d| d.items_with_micros).sum(),
+        };
+        let doses_due = or_nothing(self.doses_due(date, tz))?;
+        let trends = self.dashboard_trends(from, date, tz, &zone, &training, &mind)?;
+        let insights = self.health_insights(date, tz)?;
+        Ok(HealthDashboard {
+            date,
+            days,
+            readiness,
+            training,
+            mind,
+            nutrition,
+            nutrition_coverage,
+            doses_due,
+            trends,
+            insights,
+        })
+    }
+
+    fn dashboard_trends(
+        &self,
+        from: Date,
+        date: Date,
+        tz: &str,
+        _zone: &TimeZone,
+        training: &TrainingSummary,
+        mind: &MindSummary,
+    ) -> Result<Vec<TrendSeries>> {
+        let mut trends = Vec::new();
+        let daily =
+            |metric: Metric, stat: Stat, start: Date, end: Date| -> Result<BTreeMap<Date, f64>> {
+                self.health_daily(metric, stat, start, end, tz)
+            };
+
+        let weight = daily(Metric::Weight, Stat::Auto, from, date)?;
+        if !weight.is_empty() {
+            let points = with_trailing_mean(&weight, 7);
+            trends.push(TrendSeries {
+                key: "weight".into(),
+                label: "Weight".into(),
+                metric: Some(Metric::Weight),
+                unit: Metric::Weight.info().unit.to_string(),
+                reference: Some(TrendReference::Smoothed),
+                points,
+            });
+        }
+
+        let resting = daily(Metric::RestingHeartRate, Stat::Auto, from, date)?;
+        if !resting.is_empty() {
+            let points = with_trailing_mean(&resting, 30);
+            trends.push(TrendSeries {
+                key: "resting_hr".into(),
+                label: "Resting heart rate".into(),
+                metric: Some(Metric::RestingHeartRate),
+                unit: Metric::RestingHeartRate.info().unit.to_string(),
+                reference: Some(TrendReference::Baseline),
+                points,
+            });
+        }
+
+        let hrv = daily(Metric::HeartRateVariability, Stat::Auto, from, date)?;
+        if !hrv.is_empty() {
+            let points = with_trailing_mean(&hrv, 30);
+            trends.push(TrendSeries {
+                key: "hrv".into(),
+                label: "HRV".into(),
+                metric: Some(Metric::HeartRateVariability),
+                unit: Metric::HeartRateVariability.info().unit.to_string(),
+                reference: Some(TrendReference::Baseline),
+                points,
+            });
+        }
+
+        let nights = self.health_sleep(from, date, tz)?;
+        let scores: Vec<TrendPoint> = nights
+            .into_iter()
+            .filter_map(|night| {
+                night.score.filter(|s| s.is_finite()).map(|score| TrendPoint {
+                    date: night.date,
+                    value: score,
+                    reference: None,
+                })
+            })
+            .collect();
+        if !scores.is_empty() {
+            trends.push(TrendSeries {
+                key: "sleep_score".into(),
+                label: "Sleep score".into(),
+                metric: None,
+                unit: "score".into(),
+                reference: None,
+                points: scores,
+            });
+        }
+
+        let load: Vec<TrendPoint> = training
+            .load
+            .by_day
+            .iter()
+            .filter(|(day, _)| *day >= from && *day <= date)
+            .map(|(day, value)| TrendPoint { date: *day, value: *value, reference: None })
+            .collect();
+        if load.iter().any(|p| p.value > 0.0) {
+            trends.push(TrendSeries {
+                key: "training_load".into(),
+                label: "Training load".into(),
+                metric: None,
+                unit: "points".into(),
+                reference: None,
+                points: load,
+            });
+        }
+
+        let year_from = minus_days(date, 364);
+        let vo2 = daily(Metric::Vo2Max, Stat::Auto, year_from, date)?;
+        if !vo2.is_empty() {
+            trends.push(TrendSeries {
+                key: "vo2_max".into(),
+                label: "VO2 max".into(),
+                metric: Some(Metric::Vo2Max),
+                unit: Metric::Vo2Max.info().unit.to_string(),
+                reference: None,
+                points: plain_points(&vo2),
+            });
+        }
+
+        let glucose =
+            daily(Metric::BloodGlucose, Stat::InRange { low: 70, high: 180 }, from, date)?;
+        if !glucose.is_empty() {
+            let points: Vec<TrendPoint> = glucose
+                .iter()
+                .map(|(day, share)| TrendPoint {
+                    date: *day,
+                    value: (share * 100.0).clamp(0.0, 100.0),
+                    reference: None,
+                })
+                .collect();
+            trends.push(TrendSeries {
+                key: "glucose_in_range".into(),
+                label: "Glucose time in range".into(),
+                metric: None,
+                unit: "%".into(),
+                reference: None,
+                points,
+            });
+        }
+
+        let mood: Vec<TrendPoint> = mind
+            .mood_by_day
+            .iter()
+            .map(|day| TrendPoint { date: day.date, value: day.mean, reference: None })
+            .collect();
+        if !mood.is_empty() {
+            trends.push(TrendSeries {
+                key: "mood".into(),
+                label: "Mood".into(),
+                metric: None,
+                unit: "valence".into(),
+                reference: None,
+                points: mood,
+            });
+        }
+
+        let mindful = daily(Metric::MindfulMinutes, Stat::Sum, from, date)?;
+        if !mindful.is_empty() {
+            trends.push(TrendSeries {
+                key: "mindful_minutes".into(),
+                label: "Mindful minutes".into(),
+                metric: Some(Metric::MindfulMinutes),
+                unit: Metric::MindfulMinutes.info().unit.to_string(),
+                reference: None,
+                points: plain_points(&mindful),
+            });
+        }
+        Ok(trends)
+    }
+
     pub fn health_glucose(&self, from: Date, to: Date, tz: &str) -> Result<GlucoseReport> {
         range_days(from, to)?;
         glucose_between(self, from, to, &zone_of(tz, &self.zone())?)
@@ -1584,6 +1843,26 @@ fn in_series<T>(
         let health = u.health()?;
         f(health, &key)
     })
+}
+
+fn plain_points(daily: &BTreeMap<Date, f64>) -> Vec<TrendPoint> {
+    daily
+        .iter()
+        .map(|(date, value)| TrendPoint { date: *date, value: *value, reference: None })
+        .collect()
+}
+
+/// Each day's value with the trailing mean over `window` days ending on it.
+fn with_trailing_mean(daily: &BTreeMap<Date, f64>, window: i64) -> Vec<TrendPoint> {
+    daily
+        .iter()
+        .map(|(date, value)| {
+            let start = minus_days(*date, window - 1);
+            let values: Vec<f64> = daily.range(start..=*date).map(|(_, v)| *v).collect();
+            let mean = values.iter().sum::<f64>() / values.len() as f64;
+            TrendPoint { date: *date, value: *value, reference: Some(mean) }
+        })
+        .collect()
 }
 
 /// Activity days `from..=to` from each activity metric's day and the

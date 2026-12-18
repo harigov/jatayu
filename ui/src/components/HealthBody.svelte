@@ -289,7 +289,7 @@
             {
               region: entry.kind.region,
               side: entry.kind.side ?? 'both',
-              size: 0.012 + Math.max(0, Math.min(10, entry.kind.intensity)) * 0.0035,
+              size: 0.022 + Math.max(0, Math.min(10, entry.kind.intensity)) * 0.0055,
               label: `${bodyRegionName(entry.kind.region)} ${entry.kind.intensity}/10`,
             },
           ]
@@ -618,6 +618,8 @@
         {#each callouts as callout (callout.key)}
           <div
             class="callout"
+            class:out-left={callout.key === 'heart'}
+            class:out-right={callout.key !== 'heart'}
             class:hidden={!callout.visible}
             style="left: {callout.x}px; top: {callout.y}px"
             aria-hidden={!callout.visible}
@@ -758,9 +760,9 @@
         <p class="detail-line">
           {bodyRegionName(picked.region)} · {sideName(picked.side)}
         </p>
-        <label class="field small">
+        <label class="form-row small">
           <span>Intensity (0–10)</span>
-          <input type="number" min="0" max="10" step="1" bind:value={painIntensity} />
+          <input class="field" type="number" min="0" max="10" step="1" bind:value={painIntensity} />
         </label>
         <button class="btn btn-primary" disabled={savingPain}>
           {savingPain ? 'Saving…' : 'Log pain here'}
@@ -872,6 +874,28 @@
     color: var(--fg-muted);
     pointer-events: none;
   }
+  /* The heart and the lungs sit a hand apart in the chest: their callouts
+     go out to either side, a hairline back to the point, so neither covers
+     the other or the face. */
+  .callout.out-left {
+    transform: translate(calc(-100% - 28px), -50%);
+  }
+  .callout.out-right {
+    transform: translate(28px, -50%);
+  }
+  .callout::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 28px;
+    border-top: 1px solid var(--border-strong);
+  }
+  .callout.out-left::after {
+    left: 100%;
+  }
+  .callout.out-right::after {
+    right: 100%;
+  }
   .callout b {
     color: var(--fg);
   }
@@ -961,14 +985,14 @@
     width: 100%;
     margin: 0;
   }
-  .field.small {
+  .form-row.small {
     display: flex;
     flex-direction: column;
     gap: 3px;
     font-size: var(--text-xs);
     color: var(--fg-subtle);
   }
-  .field input {
+  .form-row input {
     width: 80px;
     padding: 5px 7px;
     border-radius: var(--radius-sm);
@@ -1031,7 +1055,7 @@
   }
   @media (max-width: 560px) {
     .stage {
-      height: 54vh;
+      height: 60vh;
       min-height: 300px;
     }
     .views {

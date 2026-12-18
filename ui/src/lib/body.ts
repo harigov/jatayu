@@ -265,7 +265,9 @@ export type MuscleTintState = Freshness | 'untrained'
 export const MUSCLE_TINT_TABLE: Record<MuscleTintState, RegionTint | null> = {
   fatigued: { color: 'var(--danger)', strength: 0.58 },
   recovering: { color: 'var(--warning)', strength: 0.46 },
-  fresh: { color: 'var(--success)', strength: 0.34 },
+  // Fresh is the resting state: a hint, so recovering and fatigued stand out
+  // and a body trained all week does not turn green.
+  fresh: { color: 'var(--success)', strength: 0.08 },
   untrained: null,
 }
 

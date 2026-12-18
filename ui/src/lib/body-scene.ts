@@ -191,24 +191,32 @@ export async function createBodyScene(
     '--accent': '#d0782f',
   }
 
+  // Any CSS colour -- a token, `var(--a, var(--b))`, `color-mix()`, oklch --
+  // resolved the way the page resolves it: set on a probe beside the canvas,
+  // then painted into one pixel so three.js is handed plain sRGB bytes.
+  const probe = document.createElement('span')
+  probe.style.display = 'none'
+  const pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+
   function resolveColour(value: string, fallback = '#888888'): Color {
-    let raw = value.trim()
-    const varMatch = /^var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)$/.exec(raw)
-    if (varMatch) {
-      const name = varMatch[1]!
-      const inline = varMatch[2]?.trim() ?? ''
-      const read = getComputedStyle(canvas).getPropertyValue(name).trim()
-      raw = read || (inline.startsWith('var(') ? '' : inline) || VAR_FALLBACK[name] || ''
-      if (raw.startsWith('var(')) raw = VAR_FALLBACK[name] ?? ''
+    const host = canvas.parentElement ?? document.body
+    host.appendChild(probe)
+    probe.style.color = ''
+    probe.style.color = value.trim()
+    let computed = probe.style.color ? getComputedStyle(probe).color : ''
+    probe.remove()
+    if (!computed) {
+      const name = /^var\(\s*(--[\w-]+)/.exec(value.trim())?.[1]
+      computed = (name && VAR_FALLBACK[name]) || fallback
     }
-    if (!raw) raw = fallback
-    const colour = new Color()
-    try {
-      colour.setStyle(raw)
-    } catch {
-      colour.setStyle(fallback)
-    }
-    return colour
+    const colour = new Color(fallback)
+    if (!pixel) return colour
+    pixel.clearRect(0, 0, 1, 1)
+    pixel.fillStyle = fallback
+    pixel.fillStyle = computed
+    pixel.fillRect(0, 0, 1, 1)
+    const [r = 0, g = 0, b = 0] = pixel.getImageData(0, 0, 1, 1).data
+    return colour.setRGB(r / 255, g / 255, b / 255, SRGBColorSpace)
   }
 
   // ── Material with the region tint texture ──────────────────────────────
@@ -266,28 +274,28 @@ export async function createBodyScene(
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float _region;\nvarying float vRegion;\nvarying vec3 vBodyNormal;',
+        '#include <common>\nattribute float _region;\nuniform sampler2D uTintMap;\nvarying vec4 vRegionTint;\nvarying vec3 vBodyNormal;',
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvRegion = _region;\nvBodyNormal = normalize(normalMatrix * normal);',
+        '#include <begin_vertex>\nfloat regionId = clamp(_region, 0.0, 31.0);\nvRegionTint = texture2D(uTintMap, vec2((regionId + 0.5) / 32.0, 0.5));\nvBodyNormal = normalize(normalMatrix * normal);',
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform sampler2D uTintMap;
         uniform float uGlass;
         uniform vec3 uGlassColor;
         uniform vec3 uRimColor;
-        varying float vRegion;
+        varying vec4 vRegionTint;
         varying vec3 vBodyNormal;`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        float regionId = clamp(floor(vRegion + 0.5), 0.0, 31.0);
-        vec4 regionTint = texture2D(uTintMap, vec2((regionId + 0.5) / 32.0, 0.5));
+        // Looked up per vertex (above) so a tint blends across a region's
+        // edge: an id interpolated across a triangle passes through others.
+        vec4 regionTint = vRegionTint;
         if (uGlass > 0.5) {
           vec3 glassBase = mix(uGlassColor, regionTint.rgb, regionTint.a);
           vec3 viewDir = normalize(vViewPosition);

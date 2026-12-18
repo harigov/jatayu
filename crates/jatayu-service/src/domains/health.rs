@@ -88,13 +88,13 @@ use jatayu_core::health::training::{self, ExerciseInfo};
 use jatayu_core::health::{
     ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
     ConnectorWay, DayTimeline, DocKind, Dose, DueDose, ExerciseSession, Food, FoodHit,
-    GlucoseReport, HealthBatch, HealthConnect, HealthDay, HealthDocument, HealthEntry,
-    HealthIngestReport, HealthKeys, HealthKeysInfo, HealthSettings, HealthSource, ImportStatus,
-    LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem,
-    MealResponse, Medication, Metric, MindSummary, NutritionDay, OwnExercise, PushHeaders,
-    Readiness, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight, SourceStatus,
-    SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary,
-    VisitBrief, Workout, WorkoutDetail, WorkoutZones,
+    GlucoseReport, HealthBatch, HealthConnect, HealthDashboard, HealthDay, HealthDocument,
+    HealthEntry, HealthIngestReport, HealthKeys, HealthKeysInfo, HealthSettings, HealthSource,
+    ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading,
+    Meal, MealItem, MealResponse, Medication, Metric, MindSummary, NutritionDay, OwnExercise,
+    PushHeaders, Readiness, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight,
+    SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, TrainingRoutine,
+    TrainingSummary, VisitBrief, Workout, WorkoutDetail, WorkoutZones,
 };
 use jatayu_core::id::{
     AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
@@ -338,6 +338,16 @@ pub struct Day {
     pub date: Date,
     /// An IANA zone; empty is the system's.
     pub tz: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DashboardQuery {
+    pub date: Date,
+    pub days: u32,
+    /// An IANA zone; empty is the system's.
+    #[serde(default)]
+    pub tz: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1327,6 +1337,19 @@ async fn health_today(svc: Arc<Service>, _ctx: Ctx, args: Day) -> CommandResult<
     svc.on_vault(move |vault| vault.health_today(args.date, &args.tz).map(scrub_day)).await
 }
 
+async fn health_dashboard(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: DashboardQuery,
+) -> CommandResult<HealthDashboard> {
+    let tz = args.tz.unwrap_or_default();
+    time_zone(&tz)?;
+    if !matches!(args.days, 7 | 30 | 90) {
+        return Err(CommandError::new(codes::INVALID, "days is 7, 30 or 90"));
+    }
+    svc.on_vault(move |vault| vault.health_dashboard(args.date, args.days, &tz)).await
+}
+
 async fn health_series(svc: Arc<Service>, _ctx: Ctx, args: Series) -> CommandResult<SeriesResult> {
     let query = args.query;
     time_zone(&query.tz)?;
@@ -2247,6 +2270,16 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: Day, returns: "HealthDay",
         signature: &[("date", "string", true), ("tz", "string", true)],
         run: health_today,
+    },
+    command! {
+        name: "health_dashboard", scope: Health, effect: Read,
+        args: DashboardQuery, returns: "HealthDashboard",
+        signature: &[
+            ("date", "string", true),
+            ("days", "number", true),
+            ("tz", "string", false),
+        ],
+        run: health_dashboard,
     },
     command! {
         name: "health_series", scope: Health, effect: Read,

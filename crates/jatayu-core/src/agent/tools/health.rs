@@ -1,15 +1,16 @@
 //! Health: what a watch measured, what they take, eat and live with, and the
 //! papers their clinicians gave them.
 //!
-//! Thirty tools over the vault's health records -- see
-//! `docs/plans/health.md` for the records themselves. Twenty-one read
+//! Thirty-one tools over the vault's health records -- see
+//! `docs/plans/health.md` for the records themselves. Twenty-two read
 //! (a day, a series, raw readings, workouts, training, readiness, mind, sleep,
 //! glucose, medications and their doses, conditions and where they stand,
 //! labs, documents, meals, nutrition, a meal's glucose response, the numbers
-//! for a visit); nine write something the person tells the assistant happened
-//! (a meal eaten, a dose taken, a measurement, a lab result, sets logged, a
-//! mood, a meditation, a pain, an injury). Check-ins are never filled in or
-//! saved here: they are answered on the Mind page.
+//! for a visit, comparisons over the last ninety days); nine write something
+//! the person tells the assistant happened (a meal eaten, a dose taken, a
+//! measurement, a lab result, sets logged, a mood, a meditation, a pain, an
+//! injury). Check-ins are never filled in or saved here: they are answered on
+//! the Mind page.
 //! Every rule below is a decision about what a model may be handed or may do.
 //!
 //! # Not a medical device
@@ -327,6 +328,23 @@ pub(super) static TOOLS: &[Tool] = &[
              (\"A screening, not a diagnosis.\"); when a returned check-in has needs_support, \
              answer with care and include the support lines in the answer, and never diagnose.",
             run_mind
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "health_insights",
+            Read,
+            Health,
+            schema(vec![("date", day("Last day of the 90-day window. Defaults to today."))], &[]),
+            "Comparisons over the last 90 days: whether HRV or sleep score differed after days \
+             with two or more drinks, whether sleep score differed after late caffeine or on \
+             workout days compared with rest days, and whether mood differed after a better \
+             night's sleep. Only comparisons with at least seven days in each group and a \
+             difference of at least five percent are reported, worded as things that tended to \
+             be higher or lower, with both counts. These are associations, never causes: read \
+             them plainly and never diagnose from them.",
+            run_health_insights
         )
     },
     Tool {
@@ -2261,6 +2279,30 @@ fn run_training(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         }
     }
     Ok(Value::Object(out))
+}
+
+fn run_health_insights(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let date = args.opt_date("date")?.unwrap_or(ctx.today);
+    let found = ctx.vault.health_insights(date, ctx.tz)?;
+    let from = date.checked_sub(jiff::Span::new().days(89)).unwrap_or(date);
+    let rows: Vec<Value> = found
+        .iter()
+        .map(|insight| {
+            json!({
+                "comparison": insight.key,
+                "tended_to": insight.text,
+                "with_days": insight.with_days,
+                "other_days": insight.other_days,
+                "difference_percent": round(insight.difference_percent, 1),
+            })
+        })
+        .collect();
+    Ok(json!({
+        "from": from.to_string(),
+        "to": date.to_string(),
+        "insights": rows,
+        "note": "Associations between days, not causes. Not medical advice.",
+    }))
 }
 
 fn run_readiness(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -4401,7 +4443,7 @@ mod tests {
         }
     }
 
-    /// The module docs' promises, held against the catalogue: twenty-one
+    /// The module docs' promises, held against the catalogue: twenty-two
     /// reads and nine writes, nothing deletes, and none of them can be
     /// proposed by a dream, which has no business drafting somebody's doses.
     #[test]
@@ -4423,7 +4465,7 @@ mod tests {
                 "set_injury",
             ]
         );
-        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 21);
+        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 22);
         for tool in &health {
             assert!(
                 matches!(tool.effect, Effect::Read | Effect::Write),

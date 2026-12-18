@@ -3546,6 +3546,8 @@ export const api = {
   clearHealthKeys: () => call('clearHealthKeys', {}),
 
   healthToday: (date: string, tz: string) => call('healthToday', { date, tz }),
+  healthDashboard: (date: string, days: number, tz: string) =>
+    call('healthDashboard', { date, days, tz }),
   healthSeries: (query: SeriesQuery) => call('healthSeries', { query }),
   /** Every sample of a metric between two instants -- at most three days. */
   healthSamples: (metric: Metric, from: string, to: string) =>

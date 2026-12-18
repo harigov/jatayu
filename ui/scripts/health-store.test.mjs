@@ -172,6 +172,40 @@ assert.equal(health.today?.date, today)
 assert.equal(health.dosesDue.length, 4, 'metformin twice, levothyroxine and calcium once')
 assert.equal(health.today?.dosesDue.length, 4)
 assert.ok((health.today?.glucose?.readings ?? 0) > 0, 'the CGM has been reading today')
+assert.equal(health.dashboardDays, 30)
+assert.equal(health.dashboard?.date, today)
+assert.equal(health.dashboard?.days, 30)
+for (const key of [
+  'weight',
+  'resting_hr',
+  'hrv',
+  'sleep_score',
+  'training_load',
+  'vo2_max',
+  'mood',
+  'mindful_minutes',
+]) {
+  assert.ok(
+    health.dashboard.trends.some((t) => t.key === key),
+    `the dashboard carries a ${key} trend`,
+  )
+}
+assert.ok(
+  health.dashboard.trends.some((t) => t.key === 'glucose_in_range'),
+  'the CGM has time in range',
+)
+assert.ok(Array.isArray(health.dashboard.insights))
+assert.deepEqual(
+  health.dashboard.nutrition.date,
+  today,
+  'today is the same day the rest of the page shows',
+)
+health.setDashboardDays(7)
+await until('seven days of trends load', () => health.dashboard?.days === 7)
+health.setDashboardDays(90)
+await until('ninety days of trends load', () => health.dashboard?.days === 90)
+health.setDashboardDays(30)
+await until('thirty days of trends load', () => health.dashboard?.days === 30)
 assert.deepEqual(health.showing.open, [], 'nothing is open')
 assert.match(health.showing.view, /health summary for today/)
 assert.equal(health.display('heart_rate', 72), '72 bpm')

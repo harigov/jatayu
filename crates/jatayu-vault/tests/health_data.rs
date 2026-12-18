@@ -16,13 +16,15 @@ use support::vault;
 
 use jatayu_core::health::connect::{apple, phone as native};
 use jatayu_core::health::{
-    Activity, BucketSize, Connector, ExerciseLog, HealthBatch, HealthIngestReport, HealthKeys,
-    HealthSettings, HealthSource, ManualReading, Metric, OwnExercise, PushHeaders, RawSample,
-    RawWorkout, RoutePoint, RoutineItem, SamplePoint, SeriesQuery, SeriesResult, SetKind,
-    SourceStatus, Stat, TrainingRoutine, WorkSet, Workout,
+    Activity, BucketSize, Connector, EntryKind, ExerciseLog, HealthBatch, HealthEntry,
+    HealthIngestReport, HealthKeys, HealthSettings, HealthSource, ManualReading, Meal, MealItem,
+    Metric, Nutrients, OwnExercise, PushHeaders, RawSample, RawWorkout, RoutePoint, RoutineItem,
+    SamplePoint, SeriesQuery, SeriesResult, SetKind, SourceStatus, Stat, TrainingRoutine, WorkSet,
+    Workout,
 };
 use jatayu_core::{
-    Error, HealthSourceId, ReadingQuery, Tracker, TrackerKind, TrackerSource, Vault, WorkoutId,
+    Error, HealthEntryId, HealthSourceId, MealId, ReadingQuery, Tracker, TrackerKind,
+    TrackerSource, Vault, WorkoutId,
 };
 use jiff::civil::{Date, date};
 use jiff::tz::TimeZone;
@@ -1867,4 +1869,163 @@ fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
         listed(&vault).iter().find(|w| w.activity == Activity::Running).unwrap().id
     );
     assert_eq!(listed(&vault).len(), 3, "run, source strength and the logged session");
+}
+
+// ---- the dashboard and comparisons --------------------------------------------
+
+fn meal_with_extra(vault: &Vault, at_stamp: Timestamp, key: &str, amount: f64) {
+    let meal = Meal {
+        id: MealId::new(),
+        at: at_stamp,
+        offset_min: 0,
+        slot: Default::default(),
+        name: "Logged".into(),
+        items: vec![MealItem {
+            food_id: None,
+            name: "Logged".into(),
+            amount: 100.0,
+            unit: "g".into(),
+            grams: Some(100.0),
+            nutrients: Nutrients {
+                extra: std::collections::BTreeMap::from([(key.to_string(), amount)]),
+                ..Default::default()
+            },
+            estimated: false,
+            doubt: String::new(),
+            reference: None,
+        }],
+        photo: None,
+        note: String::new(),
+        created_at: at_stamp,
+        updated_at: at_stamp,
+    };
+    vault.save_meal(&meal).unwrap();
+}
+
+#[test]
+fn the_dashboard_gathers_every_section_and_leaves_empty_series_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let today = Timestamp::now().to_zoned(TimeZone::UTC).date();
+    let ago = |n: i64| today.checked_sub(jiff::Span::new().days(n)).unwrap();
+    let stamp = |d: Date, h: i8| TimeZone::UTC.to_timestamp(d.at(h, 0, 0, 0)).unwrap();
+
+    let mut samples = vec![
+        sample(Metric::Weight, stamp(ago(2), 7), 80.5, "Scale"),
+        sample(Metric::Weight, stamp(ago(0), 7), 80.0, "Scale"),
+        sample(Metric::RestingHeartRate, stamp(ago(2), 7), 56.0, "Watch"),
+        sample(Metric::RestingHeartRate, stamp(ago(0), 7), 55.0, "Watch"),
+        sample(Metric::Vo2Max, stamp(ago(3), 8), 42.0, "Watch"),
+        lasting(Metric::MindfulMinutes, stamp(ago(1), 7), 600, 10.0, "Jatayu"),
+        sample(Metric::BloodGlucose, stamp(ago(0), 8), 100.0, "CGM"),
+        sample(
+            Metric::BloodGlucose,
+            stamp(ago(0), 8).checked_add(SignedDuration::from_secs(300)).unwrap(),
+            115.0,
+            "CGM",
+        ),
+    ];
+    // Two weeks of nights, with the older seven after a drinking day and a
+    // lower HRV.
+    for i in 0..14 {
+        let night = ago(13 - i);
+        let prev = ago(14 - i);
+        samples.push(lasting(Metric::SleepStage, stamp(prev, 23), 8 * 3600, 3.0, "Watch"));
+        samples.push(sample(
+            Metric::HeartRateVariability,
+            stamp(night, 2),
+            if i < 7 { 40.0 } else { 50.0 },
+            "Watch",
+        ));
+        if i < 7 {
+            meal_with_extra(&vault, stamp(prev, 20), "alcohol_g", 30.0);
+        }
+    }
+    ingest(&vault, &phone, samples);
+    vault
+        .save_workout(&Workout {
+            id: WorkoutId::new(),
+            activity: Activity::Running,
+            name: "Run".into(),
+            start: stamp(ago(1), 7),
+            end: stamp(ago(1), 8),
+            offset_min: 0,
+            active_energy_kcal: Some(300.0),
+            total_energy_kcal: None,
+            distance_m: Some(6000.0),
+            elevation_up_m: None,
+            avg_hr: Some(140.0),
+            max_hr: Some(160.0),
+            effort: Some(6.0),
+            indoor: None,
+            source: "Jatayu".into(),
+            source_id: None,
+            external_id: String::new(),
+            route: None,
+            note: String::new(),
+            exercises: Vec::new(),
+            key: String::new(),
+            hidden: false,
+            created_at: stamp(ago(1), 8),
+            updated_at: stamp(ago(1), 8),
+        })
+        .unwrap();
+    let mood_at = stamp(ago(0), 12);
+    vault
+        .save_health_entry(&HealthEntry {
+            id: HealthEntryId::new(),
+            at: mood_at,
+            offset_min: 0,
+            kind: EntryKind::Mood {
+                valence: 2,
+                feelings: vec!["calm".into()],
+                about: Vec::new(),
+                momentary: false,
+            },
+            note: String::new(),
+            created_at: mood_at,
+            updated_at: mood_at,
+        })
+        .unwrap();
+
+    // The comparisons say the HRV was lower after the seven drinking days.
+    let insights = vault.health_insights(today, "UTC").unwrap();
+    let hrv = insights.iter().find(|i| i.key == "alcohol_hrv").expect("an HRV comparison");
+    assert_eq!((hrv.with_days, hrv.other_days), (7, 7));
+    assert!(hrv.text.contains("tended to be 20% lower"), "{}", hrv.text);
+
+    let dashboard = vault.health_dashboard(today, 30, "UTC").unwrap();
+    assert_eq!((dashboard.date, dashboard.days), (today, 30));
+    assert_eq!(dashboard.readiness.date, today);
+    assert!(!dashboard.training.load.by_day.is_empty());
+    assert_eq!(dashboard.mind.to, today);
+    assert_eq!(dashboard.nutrition.date, today);
+    assert_eq!(dashboard.nutrition_coverage.items, 7);
+    assert!(dashboard.insights.iter().any(|i| i.key == "alcohol_hrv"));
+    let keys: Vec<&str> = dashboard.trends.iter().map(|t| t.key.as_str()).collect();
+    for expected in [
+        "weight",
+        "resting_hr",
+        "hrv",
+        "sleep_score",
+        "training_load",
+        "vo2_max",
+        "glucose_in_range",
+        "mood",
+        "mindful_minutes",
+    ] {
+        assert!(keys.contains(&expected), "{expected} missing from {keys:?}");
+    }
+    let weight = dashboard.trends.iter().find(|t| t.key == "weight").unwrap();
+    assert_eq!(weight.points.len(), 2);
+    assert!(weight.points.iter().all(|p| p.reference.is_some()));
+    let glucose = dashboard.trends.iter().find(|t| t.key == "glucose_in_range").unwrap();
+    assert!(glucose.points.iter().all(|p| p.value == 100.0));
+
+    // A vault with nothing in it has no trend series at all.
+    let empty_dir = tempfile::tempdir().unwrap();
+    let empty = support::vault(empty_dir.path()).health_dashboard(today, 7, "UTC").unwrap();
+    assert!(empty.trends.is_empty(), "{:?}", empty.trends);
+    assert!(vault.health_dashboard(today, 14, "UTC").is_err(), "days is 7, 30 or 90");
 }

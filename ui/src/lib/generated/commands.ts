@@ -155,6 +155,7 @@ import type {
   GrowthSettings,
   GrowthView,
   HealthConnect,
+  HealthDashboard,
   HealthDay,
   HealthDocument,
   HealthDocumentId,
@@ -857,6 +858,7 @@ export interface Commands {
   healthActivity: { args: { from: string; to: string; tz: string }; result: ActivityDay[] }
   healthCatalog: { args: Record<string, never>; result: MetricEntry[] }
   healthConnectors: { args: Record<string, never>; result: ConnectorInfo[] }
+  healthDashboard: { args: { date: string; days: number; tz?: string }; result: HealthDashboard }
   healthDayTimeline: { args: { date: string; tz: string }; result: DayTimeline }
   healthGlucose: { args: { from: string; to: string; tz: string }; result: GlucoseReport }
   healthKeys: { args: Record<string, never>; result: HealthKeysInfo }
@@ -1797,6 +1799,7 @@ export const COMMAND_NAMES = {
   healthActivity: 'health_activity',
   healthCatalog: 'health_catalog',
   healthConnectors: 'health_connectors',
+  healthDashboard: 'health_dashboard',
   healthDayTimeline: 'health_day_timeline',
   healthGlucose: 'health_glucose',
   healthKeys: 'health_keys',
@@ -2514,6 +2517,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'health_activity',
   'health_catalog',
   'health_connectors',
+  'health_dashboard',
   'health_day_timeline',
   'health_glucose',
   'health_keys',

@@ -9754,6 +9754,52 @@ export interface HealthDay {
   staleSources: HealthSource[]
 }
 
+export type TrendReference = 'smoothed' | 'baseline'
+
+export interface TrendPoint {
+  date: string
+  value: number
+  /** A trailing 7-day mean or 30-day baseline, when the series has one. */
+  reference?: number | null
+}
+
+export interface TrendSeries {
+  key: string
+  label: string
+  /** The metric whose units the values are in, when it is a metric reading. */
+  metric?: Metric | null
+  unit: string
+  reference?: TrendReference | null
+  points: TrendPoint[]
+}
+
+export interface NutritionCoverage {
+  daysWithMeals: number
+  items: number
+  itemsWithMicros: number
+}
+
+export interface Insight {
+  key: string
+  text: string
+  withDays: number
+  otherDays: number
+  differencePercent: number
+}
+
+export interface HealthDashboard {
+  date: string
+  days: number
+  readiness: Readiness
+  training: TrainingSummary
+  mind: MindSummary
+  nutrition: NutritionDay
+  nutritionCoverage: NutritionCoverage
+  dosesDue: DueDose[]
+  trends: TrendSeries[]
+  insights: Insight[]
+}
+
 export interface VisitBrief {
   markdown: string
   since: string

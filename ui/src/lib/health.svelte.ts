@@ -85,6 +85,7 @@ import type {
   FoodHit,
   FoodMatch,
   GlucoseReport,
+  HealthDashboard,
   HealthDay,
   HealthDocument,
   HealthDocumentId,
@@ -342,6 +343,10 @@ class HealthState {
   // ── per pane ─────────────────────────────────────────────────────────
 
   today = $state<HealthDay | null>(null)
+  /** Everything the dashboard draws, in one answer. */
+  dashboard = $state<HealthDashboard | null>(null)
+  /** How many days the dashboard's trends cover. */
+  dashboardDays = $state<7 | 30 | 90>(30)
   timeline = $state<DayTimeline | null>(null)
   activity = $state<ActivityDay[]>([])
   workouts = $state<Workout[]>([])
@@ -668,6 +673,7 @@ class HealthState {
     this.keys = null
     this.importStatus = null
     this.today = null
+    this.dashboard = null
     this.timeline = null
     this.activity = []
     this.workouts = []
@@ -765,6 +771,13 @@ class HealthState {
     // A window reaching past today is cut back to the one holding today.
     if (this.from > todayIso()) this.anchor = todayIso()
     if (HEALTH_RANGE_VIEWS.includes(this.view)) void this.#loadPane(true)
+  }
+
+  /** How many days the dashboard's trends cover: 7, 30 or 90. */
+  setDashboardDays(days: 7 | 30 | 90): void {
+    if (days === this.dashboardDays) return
+    this.dashboardDays = days
+    if (this.view === 'today') void this.#loadPane(true)
   }
 
   /** One window back (-1) or forward (+1) -- on Today, one day. */
@@ -2438,10 +2451,15 @@ class HealthState {
     switch (view) {
       case 'today': {
         const date = this.date
-        const [day, due] = await Promise.all([api.healthToday(date, tz), api.dosesDue(date, tz)])
+        const [day, due, dashboard] = await Promise.all([
+          api.healthToday(date, tz),
+          api.dosesDue(date, tz),
+          api.healthDashboard(date, this.dashboardDays, tz),
+        ])
         if (!isCurrent()) return
         this.today = day
         this.dosesDue = due
+        this.dashboard = dashboard
         return
       }
       case 'activity': {

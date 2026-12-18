@@ -138,6 +138,7 @@ async fn a_push_token_pushes_and_reads_nothing() {
         ("save_health_settings", json!({})),
         ("list_health_sources", json!({})),
         ("health_today", json!({ "date": "2026-11-05", "tz": "UTC" })),
+        ("health_dashboard", json!({ "date": "2026-11-05", "days": 30, "tz": "UTC" })),
         ("list_medications", json!({})),
         ("list_conditions", json!({})),
         ("list_health_documents", json!({})),
@@ -340,6 +341,7 @@ async fn ranges_and_sizes_no_screen_sends_are_refused_before_the_vault_reads_the
         ("health_activity", backwards.clone()),
         ("medication_adherence", json!({ "from": "2020-01-01", "to": "2026-11-01", "tz": "UTC" })),
         ("health_today", json!({ "date": "2026-11-05", "tz": long_tz })),
+        ("health_dashboard", json!({ "date": "2026-11-05", "days": 30, "tz": long_tz })),
         ("health_day_timeline", json!({ "date": "2026-11-05", "tz": long_tz })),
         ("doses_due", json!({ "date": "2026-11-05", "tz": long_tz })),
         (
@@ -815,6 +817,27 @@ async fn exercise_commands_answer_and_announce_the_settings_change() {
     call(&svc, "delete_training_routine", json!({ "id": routine_id })).await;
     let seen = events.seen();
     assert!(seen.iter().all(|(kind, op, _)| *kind == Kind::Settings && *op == Op::Updated));
+}
+
+#[tokio::test]
+async fn health_dashboard_gathers_the_sections_and_accepts_only_7_30_or_90_days() {
+    let (svc, _dir) = support::vault::service(None);
+    let today = Timestamp::now().to_zoned(TimeZone::UTC).date().to_string();
+    let dashboard =
+        call(&svc, "health_dashboard", json!({ "date": today, "days": 30, "tz": "UTC" })).await;
+    assert_eq!(dashboard["date"], today, "{dashboard}");
+    assert_eq!(dashboard["days"], 30, "{dashboard}");
+    assert_eq!(dashboard["readiness"]["date"], today, "{dashboard}");
+    assert!(dashboard["training"]["volume"].is_array(), "{dashboard}");
+    assert!(dashboard["mind"]["moodByDay"].is_array(), "{dashboard}");
+    assert_eq!(dashboard["nutrition"]["date"], today, "{dashboard}");
+    assert!(dashboard["dosesDue"].is_array(), "{dashboard}");
+    assert!(dashboard["trends"].is_array(), "{dashboard}");
+    assert!(dashboard["insights"].is_array(), "{dashboard}");
+
+    let bad =
+        fails(&svc, "health_dashboard", json!({ "date": today, "days": 14, "tz": "UTC" })).await;
+    assert_eq!(bad.code, "invalid", "{bad:?}");
 }
 
 #[tokio::test]

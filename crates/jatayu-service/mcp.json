@@ -2191,6 +2191,25 @@
     {
       "domain": "health",
       "effect": "read",
+      "name": "health_insights",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "Last day of the 90-day window. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Health insights"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
       "name": "health_readings",
       "parameters": {
         "additionalProperties": false,

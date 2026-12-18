@@ -119,9 +119,13 @@
     }),
   )
 
+  /** The chart's own width in pixels, so its text and dots stay their size
+   *  rather than growing with a wide window. */
+  let moodWidth = $state(320)
+
   const moodChart = $derived.by(() => {
-    const W = 320
-    const left = 32
+    const W = Math.max(280, Math.round(moodWidth))
+    const left = 78
     const right = 10
     const top = 16
     const plotW = W - left - right
@@ -390,9 +394,14 @@
           </div>
         </div>
 
-        <label class="field">
+        <label class="form-row">
           <span>Note (optional)</span>
-          <textarea rows="2" bind:value={note} placeholder="Anything worth remembering"></textarea>
+          <textarea
+            class="field"
+            rows="2"
+            bind:value={note}
+            placeholder="Anything worth remembering"
+          ></textarea>
         </label>
 
         <div class="actions">
@@ -422,7 +431,9 @@
         {:else}
           <svg
             class="mood-chart"
+            bind:clientWidth={moodWidth}
             viewBox="0 -2 {moodChart.W} 150"
+            height="152"
             role="img"
             aria-label="Mood entries over the last 30 days, with a 7-day average line"
           >
@@ -509,13 +520,20 @@
               void saveMeditation()
             }}
           >
-            <label class="field small">
+            <label class="form-row small">
               <span>Minutes</span>
-              <input type="number" min="1" max="1440" step="1" bind:value={medMinutes} />
+              <input
+                class="field"
+                type="number"
+                min="1"
+                max="1440"
+                step="1"
+                bind:value={medMinutes}
+              />
             </label>
-            <label class="field small">
+            <label class="form-row small">
               <span>When</span>
-              <input type="datetime-local" bind:value={medAt} />
+              <input class="field" type="datetime-local" bind:value={medAt} />
             </label>
             <button class="btn btn-primary" disabled={!medMinutes || medMinutes <= 0 || savingMed}>
               Save session
@@ -749,25 +767,32 @@
             void savePain()
           }}
         >
-          <label class="field small">
+          <label class="form-row small">
             <span>Region</span>
-            <select bind:value={painRegion}>
+            <select class="field" bind:value={painRegion}>
               {#each BODY_REGIONS as region (region)}
                 <option value={region}>{bodyRegionName(region)}</option>
               {/each}
             </select>
           </label>
-          <label class="field small">
+          <label class="form-row small">
             <span>Side</span>
-            <select bind:value={painSide}>
+            <select class="field" bind:value={painSide}>
               {#each BODY_SIDES as side (side.value)}
                 <option value={side.value}>{side.label}</option>
               {/each}
             </select>
           </label>
-          <label class="field small">
+          <label class="form-row small">
             <span>Intensity (0–10)</span>
-            <input type="number" min="0" max="10" step="1" bind:value={painIntensity} />
+            <input
+              class="field"
+              type="number"
+              min="0"
+              max="10"
+              step="1"
+              bind:value={painIntensity}
+            />
           </label>
           <button class="btn btn-primary" disabled={savingPain}>Add pain</button>
         </form>
@@ -880,34 +905,39 @@
     color: var(--fg);
     font-weight: 600;
   }
-  .field {
+  .form-row {
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
     gap: 4px;
     color: var(--fg-muted);
     font-size: var(--text-sm);
   }
-  .field.small {
+  .form-row.small {
     min-width: 120px;
   }
-  .field textarea,
-  .field input,
-  .field select {
+  .form-row textarea,
+  .form-row input,
+  .form-row select {
     width: 100%;
     box-sizing: border-box;
   }
   .mood-chart {
     width: 100%;
-    height: auto;
+    height: 152px;
     display: block;
+  }
+  .form-row textarea {
+    min-height: 4.5em;
+    resize: vertical;
   }
   .grid {
     stroke: var(--border);
     stroke-width: 1;
   }
   .axis-text {
-    fill: var(--fg-faint);
-    font-size: 8px;
+    fill: var(--fg-subtle);
+    font-size: var(--text-xs);
   }
   .avg-line {
     fill: none;

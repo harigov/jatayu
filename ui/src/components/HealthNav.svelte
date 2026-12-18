@@ -17,7 +17,7 @@
   import Symbol from './Symbol.svelte'
 
   const LABELS: Record<HealthView, string> = {
-    today: 'Today',
+    today: 'Dashboard',
     activity: 'Activity',
     training: 'Training',
     sleep: 'Sleep',
