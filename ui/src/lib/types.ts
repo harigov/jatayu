@@ -8832,11 +8832,100 @@ export interface HealthProfile {
   look: BodyLook
 }
 
+export type SetKind = 'working' | 'warmup' | 'drop' | 'failure'
+
+export interface WorkSet {
+  reps?: number | null
+  weightKg?: number | null
+  seconds?: number | null
+  metres?: number | null
+  rpe?: number | null
+  kind: SetKind
+  doneAt?: string | null
+}
+
+export interface ExerciseLog {
+  /** A library id, or an own exercise's id ("own:<uuid>"). */
+  exercise: string
+  name: string
+  sets: WorkSet[]
+  note: string
+}
+
+export type Muscle =
+  | 'abdominals'
+  | 'abductors'
+  | 'adductors'
+  | 'biceps'
+  | 'calves'
+  | 'chest'
+  | 'forearms'
+  | 'glutes'
+  | 'hamstrings'
+  | 'lats'
+  | 'lower_back'
+  | 'middle_back'
+  | 'neck'
+  | 'quadriceps'
+  | 'shoulders'
+  | 'traps'
+  | 'triceps'
+
+export type ExerciseMeasure = 'weightReps' | 'reps' | 'time' | 'distanceTime'
+
+export interface ExerciseInfo {
+  id: string
+  name: string
+  category: string
+  equipment: string
+  level: string
+  mechanic: string
+  primary: Muscle[]
+  secondary: Muscle[]
+  measure: ExerciseMeasure
+  common: boolean
+  own: boolean
+  instructions: string[]
+}
+
+export interface OwnExercise {
+  id: string
+  name: string
+  primary: Muscle[]
+  secondary: Muscle[]
+  measure: ExerciseMeasure
+  equipment: string
+}
+
+export interface RoutineItem {
+  exercise: string
+  name: string
+  sets: number
+  reps?: number | null
+  weightKg?: number | null
+  seconds?: number | null
+}
+
+export interface TrainingRoutine {
+  id: string
+  name: string
+  items: RoutineItem[]
+}
+
+export interface TrainingSettings {
+  weeklySetsLow: number
+  weeklySetsHigh: number
+  restSeconds: number
+}
+
 export interface HealthSettings {
   units: HealthUnits
   goals: ActivityGoals
   profile: HealthProfile
   nutrition: NutritionTargets
+  exercises: OwnExercise[]
+  routines: TrainingRoutine[]
+  training: TrainingSettings
   /** Source names, most trusted first. */
   priority: string[]
   priorityByMetric: Partial<Record<Metric, string[]>>
@@ -8896,6 +8985,7 @@ export interface Workout {
   externalId: string
   route?: BlobId | null
   note: string
+  exercises?: ExerciseLog[]
   key: string
   /** Deleted by the person, kept so the key still matches when the phone
    *  sends it again. Left out of every list and report. */
@@ -8915,6 +9005,78 @@ export interface WorkoutDetail {
   workout: Workout
   heartRate: SamplePoint[]
   route: RoutePoint[]
+}
+
+export interface MuscleVolume {
+  muscle: Muscle
+  sets: number
+  lastTrained?: string | null
+}
+
+export type Freshness = 'fresh' | 'recovering' | 'fatigued'
+
+export interface MuscleState {
+  muscle: Muscle
+  fatigue: number
+  state: Freshness
+  recoveredAt?: string | null
+}
+
+export interface ExerciseSession {
+  workoutId: WorkoutId
+  at: string
+  sets: number
+  bestE1rm?: number | null
+  volumeKg: number
+}
+
+export type PersonalRecordKind = 'heaviestWeight' | 'bestE1rm' | 'mostReps'
+
+export interface PersonalRecord {
+  exercise: string
+  name: string
+  kind: PersonalRecordKind
+  value: number
+  at: string
+  workoutId: WorkoutId
+}
+
+export type LoadBand = 'building' | 'steady' | 'easing' | 'unknown'
+
+export interface TrainingLoad {
+  acute: number
+  chronic: number
+  ratio?: number | null
+  band: LoadBand
+  byDay: [string, number][]
+}
+
+export interface TrainingSummary {
+  volume: MuscleVolume[]
+  freshness: MuscleState[]
+  records: PersonalRecord[]
+  load: TrainingLoad
+  sessions: Workout[]
+}
+
+export interface WorkoutZones {
+  maxHr: number
+  minutes: number[]
+}
+
+export interface ReadinessPart {
+  key: string
+  label: string
+  value: number
+  baseline: number
+  unit: string
+  score: number
+}
+
+export interface Readiness {
+  date: string
+  score?: number | null
+  parts: ReadinessPart[]
 }
 
 export type MedKind = 'prescription' | 'overTheCounter' | 'supplement'

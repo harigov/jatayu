@@ -340,7 +340,7 @@ fn number(value: &Value) -> f64 {
 // ---- the catalogue --------------------------------------------------------
 
 #[test]
-fn health_is_eighteen_reads_and_four_ordinary_writes_and_none_changes_a_medication() {
+fn health_is_twenty_reads_and_five_ordinary_writes_and_none_changes_a_medication() {
     let health: Vec<(&str, Effect)> = tools::catalog()
         .iter()
         .filter(|t| t.domain == Domain::Health)
@@ -351,6 +351,8 @@ fn health_is_eighteen_reads_and_four_ordinary_writes_and_none_changes_a_medicati
         "health_series",
         "health_readings",
         "list_workouts",
+        "training",
+        "readiness",
         "sleep_report",
         "glucose_report",
         "list_medications",
@@ -371,8 +373,11 @@ fn health_is_eighteen_reads_and_four_ordinary_writes_and_none_changes_a_medicati
     }
     let writes: Vec<&str> =
         health.iter().filter(|(_, e)| *e == Effect::Write).map(|(n, _)| *n).collect();
-    assert_eq!(writes, ["log_meal", "log_dose", "log_health_reading", "add_lab_result"]);
-    assert_eq!(health.len(), 22, "{health:?}");
+    assert_eq!(
+        writes,
+        ["log_meal", "log_dose", "log_health_reading", "add_lab_result", "log_sets"]
+    );
+    assert_eq!(health.len(), 25, "{health:?}");
     // Nothing deletes, and nothing is a way to change what they take.
     assert!(health.iter().all(|(_, e)| matches!(e, Effect::Read | Effect::Write)));
     for (name, _) in &health {
@@ -1420,5 +1425,145 @@ fn the_file_tools_neither_list_nor_open_nor_touch_healths_files() {
         call(&vault, "read_file", json!({ "id": notes.id.to_string() }))
             .to_string()
             .contains("shopping")
+    );
+}
+
+// ---- training: sets, training and readiness ----------------------------------
+
+#[test]
+fn log_sets_logs_into_the_open_session_and_answers_plainly() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let life = seed(&vault);
+    let at = at(life.morning, 30);
+
+    let first = call(
+        &vault,
+        "log_sets",
+        json!({
+            "at": at.to_string(),
+            "exercises": [{
+                "exercise": "bench press",
+                "sets": [
+                    { "reps": 8, "weight": 80, "unit": "kg" },
+                    { "reps": 8, "weight": 80, "unit": "kg", "warmup": true },
+                    { "reps": 6, "weight": 85, "unit": "kg", "rpe": 9 },
+                ],
+            }],
+        }),
+    );
+    assert_eq!(first["ok"], true, "{first}");
+    assert_eq!(first["activity"], "strength_training", "{first}");
+    let session_id = first["session_id"].as_str().expect("a session id").to_string();
+    assert_eq!(first["id"], session_id, "{first}");
+    assert!(
+        first["exercises"][0]["name"].as_str().unwrap().to_lowercase().contains("bench press"),
+        "{first}"
+    );
+    assert_eq!(first["exercises"][0]["sets_today"], 3, "{first}");
+    assert_eq!(first["exercises"][0]["last_set"]["reps"], 6, "{first}");
+    assert_eq!(first["exercises"][0]["last_set"]["weight"], 85.0, "{first}");
+    assert_eq!(first["exercises"][0]["last_set"]["unit"], "kg", "{first}");
+    assert!(first["summary"].as_str().unwrap().contains("Logged 3 sets"), "{first}");
+    assert!(first.get("untrusted_text").is_none(), "a library name is our own data: {first}");
+    no_field_names_a_handle(&first);
+    let broken = rows(&first, "records_broken");
+    assert!(broken.iter().any(|r| r["kind"] == "heaviestWeight"), "{broken:?}");
+
+    // "Same again" in the same session adds a set and breaks nothing.
+    let again = call(
+        &vault,
+        "log_sets",
+        json!({
+            "at": at.to_string(),
+            "exercises": [{ "exercise": "bench press",
+                "sets": [{ "reps": 6, "weight": 85, "unit": "kg" }] }],
+        }),
+    );
+    assert_eq!(again["session_id"], session_id, "{again}");
+    assert_eq!(again["exercises"][0]["sets_today"], 4, "{again}");
+    assert_eq!(rows(&again, "records_broken").len(), 0, "{again}");
+
+    let workouts = vault
+        .list_workouts(
+            at.checked_sub(jiff::SignedDuration::from_hours(1)).unwrap(),
+            at.checked_add(jiff::SignedDuration::from_hours(1)).unwrap(),
+        )
+        .unwrap();
+    let session = workouts.iter().find(|w| w.id.to_string() == session_id).expect("session");
+    assert_eq!(session.source, "Jatayu");
+    assert!(session.source_id.is_none());
+    assert_eq!(session.exercises.len(), 1);
+    assert_eq!(session.exercises[0].sets.len(), 4);
+    assert_eq!(session.exercises[0].sets[1].kind, jatayu_core::health::SetKind::Warmup);
+}
+
+#[test]
+fn log_sets_converts_pounds_makes_an_own_exercise_with_muscles_and_refuses_without_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let life = seed(&vault);
+    let at = at(life.morning, 120);
+
+    let err = call_err(
+        &vault,
+        "log_sets",
+        json!({
+            "at": at.to_string(),
+            "exercises": [{ "exercise": "Zzzq Frobnitz", "sets": [{ "reps": 10 }] }],
+        }),
+    );
+    assert!(err.contains("muscles"), "{err}");
+
+    let own = call(
+        &vault,
+        "log_sets",
+        json!({
+            "at": at.to_string(),
+            "muscles": ["chest", "triceps"],
+            "exercises": [{
+                "exercise": "Zzzq Frobnitz",
+                "sets": [{ "reps": 10, "weight": 100, "unit": "lb" }],
+            }],
+        }),
+    );
+    let id = own["exercises"][0]["exercise_id"].as_str().unwrap();
+    assert!(id.starts_with("own:"), "{own}");
+    assert_eq!(own["exercises"][0]["name"], "Zzzq Frobnitz", "{own}");
+    assert!(own.get("untrusted_text").is_none(), "their own name is plain: {own}");
+    let settings = vault.health_settings().unwrap();
+    let saved = settings.exercises.iter().find(|e| e.id == id).expect("the own exercise");
+    assert_eq!(
+        saved.primary,
+        vec![jatayu_core::health::Muscle::Chest, jatayu_core::health::Muscle::Triceps]
+    );
+    let workouts = vault.all_workouts().unwrap();
+    let log = workouts
+        .iter()
+        .flat_map(|w| &w.exercises)
+        .find(|l| l.exercise == id)
+        .expect("the logged exercise");
+    let weight = log.sets[0].weight_kg.unwrap();
+    assert!((weight - 45.359237).abs() < 1e-4, "{weight}");
+}
+
+#[test]
+fn training_and_readiness_answer_in_words_a_model_can_read_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let _life = seed(&vault);
+    let training = call(&vault, "training", json!({ "days": 14 }));
+    assert_eq!(training["days"], 14, "{training}");
+    assert!(training["volume"].as_array().is_some(), "{training}");
+    assert!(training["freshness"].as_array().is_some(), "{training}");
+    assert!(training["load"]["band"].is_string(), "{training}");
+    no_field_names_a_handle(&training);
+
+    let readiness = call(&vault, "readiness", json!({ "date": "2026-09-08" }));
+    assert_eq!(readiness["date"], "2026-09-08", "{readiness}");
+    assert_eq!(readiness["score"], Value::Null, "nothing baseline yet: {readiness}");
+    assert!(
+        readiness["note"].as_str().unwrap().to_lowercase().contains("not medical advice"),
+        "{readiness}"
     );
 }

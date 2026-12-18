@@ -118,6 +118,16 @@ import type {
   CareTarget,
   LabSchedule,
   Measure,
+  ExerciseInfo,
+  ExerciseSession,
+  Freshness,
+  Muscle,
+  OwnExercise,
+  PersonalRecord,
+  Readiness,
+  TrainingRoutine,
+  TrainingSummary,
+  WorkoutZones,
 } from './types'
 import { VaultError } from './types'
 
@@ -1126,6 +1136,621 @@ function buildWorkouts(): void {
   workouts.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
 }
 
+// ── training and readiness ───────────────────────────────────────────────
+
+const MUSCLES: Muscle[] = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lower_back',
+  'middle_back',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+]
+
+function mockExercise(
+  id: string,
+  name: string,
+  equipment: string,
+  category: string,
+  primary: Muscle[],
+  secondary: Muscle[],
+  measure: ExerciseInfo['measure'],
+): ExerciseInfo {
+  return {
+    id,
+    name,
+    category,
+    equipment,
+    level: 'intermediate',
+    mechanic: 'compound',
+    primary,
+    secondary,
+    measure,
+    common: true,
+    own: false,
+    instructions: ['Do the movement with control and full range.'],
+  }
+}
+
+const EXERCISE_LIBRARY: ExerciseInfo[] = [
+  mockExercise(
+    'Barbell_Bench_Press_-_Medium_Grip',
+    'Barbell Bench Press - Medium Grip',
+    'barbell',
+    'strength',
+    ['chest'],
+    ['triceps', 'shoulders'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Dumbbell_Bench_Press',
+    'Dumbbell Bench Press',
+    'dumbbell',
+    'strength',
+    ['chest'],
+    ['triceps', 'shoulders'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Pushups',
+    'Pushups',
+    'body only',
+    'strength',
+    ['chest'],
+    ['triceps', 'shoulders'],
+    'reps',
+  ),
+  mockExercise(
+    'Barbell_Squat',
+    'Barbell Squat',
+    'barbell',
+    'strength',
+    ['quadriceps'],
+    ['glutes', 'hamstrings', 'lower_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Goblet_Squat',
+    'Goblet Squat',
+    'kettlebells',
+    'strength',
+    ['quadriceps'],
+    ['glutes', 'calves'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Bodyweight_Squat',
+    'Bodyweight Squat',
+    'body only',
+    'strength',
+    ['quadriceps'],
+    ['glutes'],
+    'reps',
+  ),
+  mockExercise(
+    'Barbell_Deadlift',
+    'Barbell Deadlift',
+    'barbell',
+    'strength',
+    ['lower_back'],
+    ['glutes', 'hamstrings', 'traps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Romanian_Deadlift',
+    'Romanian Deadlift',
+    'barbell',
+    'strength',
+    ['hamstrings'],
+    ['glutes', 'lower_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Leg_Press',
+    'Leg Press',
+    'machine',
+    'strength',
+    ['quadriceps'],
+    ['glutes', 'hamstrings'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Leg_Extensions',
+    'Leg Extensions',
+    'machine',
+    'strength',
+    ['quadriceps'],
+    [],
+    'weightReps',
+  ),
+  mockExercise(
+    'Lying_Leg_Curls',
+    'Lying Leg Curls',
+    'machine',
+    'strength',
+    ['hamstrings'],
+    ['calves'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Standing_Calf_Raises',
+    'Standing Calf Raises',
+    'machine',
+    'strength',
+    ['calves'],
+    [],
+    'weightReps',
+  ),
+  mockExercise(
+    'Bent_Over_Barbell_Row',
+    'Bent Over Barbell Row',
+    'barbell',
+    'strength',
+    ['middle_back'],
+    ['lats', 'biceps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'One-Arm_Dumbbell_Row',
+    'One-Arm Dumbbell Row',
+    'dumbbell',
+    'strength',
+    ['middle_back'],
+    ['lats', 'biceps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Pullups',
+    'Pullups',
+    'body only',
+    'strength',
+    ['lats'],
+    ['middle_back', 'biceps'],
+    'reps',
+  ),
+  mockExercise('Chin-Up', 'Chin-Up', 'body only', 'strength', ['lats'], ['biceps'], 'reps'),
+  mockExercise(
+    'Barbell_Shoulder_Press',
+    'Barbell Shoulder Press',
+    'barbell',
+    'strength',
+    ['shoulders'],
+    ['triceps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Side_Lateral_Raise',
+    'Side Lateral Raise',
+    'dumbbell',
+    'strength',
+    ['shoulders'],
+    ['traps'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Face_Pull',
+    'Face Pull',
+    'cable',
+    'strength',
+    ['shoulders'],
+    ['middle_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Barbell_Curl',
+    'Barbell Curl',
+    'barbell',
+    'strength',
+    ['biceps'],
+    ['forearms'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Hammer_Curls',
+    'Hammer Curls',
+    'dumbbell',
+    'strength',
+    ['biceps'],
+    ['forearms'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Triceps_Pushdown',
+    'Triceps Pushdown',
+    'cable',
+    'strength',
+    ['triceps'],
+    [],
+    'weightReps',
+  ),
+  mockExercise(
+    'Dips_-_Triceps_Version',
+    'Dips - Triceps Version',
+    'body only',
+    'strength',
+    ['triceps'],
+    ['chest', 'shoulders'],
+    'reps',
+  ),
+  mockExercise('Plank', 'Plank', 'body only', 'strength', ['abdominals'], ['shoulders'], 'time'),
+  mockExercise('Crunches', 'Crunches', 'body only', 'strength', ['abdominals'], [], 'reps'),
+  mockExercise(
+    'Hanging_Leg_Raise',
+    'Hanging Leg Raise',
+    'body only',
+    'strength',
+    ['abdominals'],
+    ['forearms'],
+    'reps',
+  ),
+  mockExercise(
+    'One-Arm_Kettlebell_Swings',
+    'One-Arm Kettlebell Swings',
+    'kettlebells',
+    'strength',
+    ['hamstrings'],
+    ['glutes', 'lower_back'],
+    'weightReps',
+  ),
+  mockExercise(
+    'Running_Treadmill',
+    'Running, Treadmill',
+    'machine',
+    'cardio',
+    ['quadriceps'],
+    ['calves', 'hamstrings'],
+    'distanceTime',
+  ),
+  mockExercise(
+    'Bicycling_Stationary',
+    'Bicycling, Stationary',
+    'machine',
+    'cardio',
+    ['quadriceps'],
+    ['calves'],
+    'distanceTime',
+  ),
+  mockExercise(
+    'Rowing_Stationary',
+    'Rowing, Stationary',
+    'machine',
+    'cardio',
+    ['quadriceps'],
+    ['middle_back', 'lats'],
+    'distanceTime',
+  ),
+  mockExercise(
+    'Childs_Pose',
+    "Child's Pose",
+    'body only',
+    'stretching',
+    ['lower_back'],
+    ['lats'],
+    'time',
+  ),
+  mockExercise(
+    'Hamstring_Stretch',
+    'Hamstring Stretch',
+    'other',
+    'stretching',
+    ['hamstrings'],
+    [],
+    'time',
+  ),
+]
+
+function ownExerciseInfo(exercise: OwnExercise): ExerciseInfo {
+  return {
+    id: exercise.id,
+    name: exercise.name,
+    category: 'custom',
+    equipment: exercise.equipment,
+    level: '',
+    mechanic: '',
+    primary: exercise.primary,
+    secondary: exercise.secondary,
+    measure: exercise.measure,
+    common: false,
+    own: true,
+    instructions: [],
+  }
+}
+
+function exerciseInfoFor(id: string): ExerciseInfo | undefined {
+  const library = EXERCISE_LIBRARY.find((e) => e.id === id)
+  if (library) return library
+  const own = settings.exercises.find((e) => e.id === id)
+  return own ? ownExerciseInfo(own) : undefined
+}
+
+function compactExercise(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function exerciseLibrary(
+  query: string | null,
+  muscle: Muscle | null,
+  commonOnly: boolean,
+  limit: number | null,
+): ExerciseInfo[] {
+  const q = (query ?? '').trim()
+  const tokens = q
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+  const qc = compactExercise(q)
+  const all = [...EXERCISE_LIBRARY, ...settings.exercises.map(ownExerciseInfo)]
+    .filter((e) => !commonOnly || e.common)
+    .filter((e) => muscle === null || e.primary.includes(muscle) || e.secondary.includes(muscle))
+    .map((e) => {
+      const name = compactExercise(e.name)
+      const cover =
+        tokens.length === 0 ? 1 : tokens.filter((t) => name.includes(t)).length / tokens.length
+      return { e, cover, exact: qc !== '' && name === qc, common: e.common }
+    })
+    .filter((r) => tokens.length === 0 || r.cover > 0)
+  all.sort(
+    (a, b) =>
+      Number(b.exact) - Number(a.exact) ||
+      b.cover - a.cover ||
+      Number(b.common) - Number(a.common) ||
+      a.e.name.length - b.e.name.length ||
+      a.e.name.localeCompare(b.e.name),
+  )
+  const n = limit === null || !Number.isFinite(limit) ? 50 : Math.max(1, Math.min(200, limit))
+  return all.slice(0, n).map((r) => r.e)
+}
+
+function oneRepMax(weightKg: number, reps: number): number | null {
+  if (!(weightKg > 0) || reps < 1 || reps > 12) return null
+  return weightKg * (1 + reps / 30)
+}
+
+function halfLifeHours(muscle: Muscle): number {
+  return [
+    'quadriceps',
+    'hamstrings',
+    'glutes',
+    'lower_back',
+    'chest',
+    'lats',
+    'middle_back',
+  ].includes(muscle)
+    ? 30
+    : 20
+}
+
+function exerciseHistory(query: string, limit: number): ExerciseSession[] {
+  const q = query.trim().toLowerCase()
+  const best = exerciseLibrary(query, null, false, 1)[0]
+  const key = EXERCISE_LIBRARY.some((e) => e.id === query)
+    ? query
+    : (settings.exercises.find((e) => e.id === query || e.name.toLowerCase() === q)?.id ??
+      best?.id ??
+      query)
+  const sessions: ExerciseSession[] = []
+  for (const w of workouts) {
+    for (const log of w.exercises ?? []) {
+      if (log.exercise !== key && log.name.toLowerCase() !== q) continue
+      const working = log.sets.filter((s) => s.kind !== 'warmup')
+      let bestE1rm: number | null = null
+      let volume = 0
+      for (const s of working) {
+        if (s.weightKg != null && s.reps != null) {
+          volume += s.weightKg * s.reps
+          const e1 = oneRepMax(s.weightKg, s.reps)
+          if (e1 !== null && (bestE1rm === null || e1 > bestE1rm)) bestE1rm = e1
+        }
+      }
+      sessions.push({
+        workoutId: w.id,
+        at: w.start,
+        sets: working.length,
+        bestE1rm,
+        volumeKg: round(volume, 1),
+      })
+    }
+  }
+  sessions.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  return sessions.slice(0, Math.max(1, limit))
+}
+
+function sessionEffort(w: Workout): number {
+  return clamp(w.effort ?? 5, 1, 10)
+}
+
+function trainingSummary(from: string, to: string): TrainingSummary {
+  checkRange(from, to)
+  const inRange = (when: string) => dayOf(Date.parse(when)) >= from && dayOf(Date.parse(when)) <= to
+  const volumeMap = new Map<Muscle, { sets: number; last?: string }>(
+    MUSCLES.map((m) => [m, { sets: 0 }]),
+  )
+  const sumMap = new Map<Muscle, number>(MUSCLES.map((m) => [m, 0]))
+  for (const w of workouts) {
+    for (const log of w.exercises ?? []) {
+      const info = exerciseInfoFor(log.exercise)
+      const primary = info?.primary ?? []
+      const secondary = (info?.secondary ?? []).filter((m) => !primary.includes(m))
+      for (const set of log.sets) {
+        if (set.kind === 'warmup') continue
+        const when = set.doneAt ?? w.end
+        if (inRange(when)) {
+          for (const m of primary) {
+            const row = volumeMap.get(m)!
+            row.sets += 1
+            if (!row.last || when > row.last) row.last = when
+          }
+          for (const m of secondary) {
+            const row = volumeMap.get(m)!
+            row.sets += 0.5
+            if (!row.last || when > row.last) row.last = when
+          }
+        }
+        const hours = Math.max(0, (NOW - Date.parse(when)) / HOUR)
+        const effort = set.rpe == null ? 1 : clamp(set.rpe / 8, 0.6, 1.25)
+        for (const m of primary) {
+          sumMap.set(m, (sumMap.get(m) ?? 0) + effort * 2 ** (-hours / halfLifeHours(m)))
+        }
+        for (const m of secondary) {
+          sumMap.set(m, (sumMap.get(m) ?? 0) + 0.5 * effort * 2 ** (-hours / halfLifeHours(m)))
+        }
+      }
+    }
+  }
+  const volume = MUSCLES.map((muscle) => {
+    const row = volumeMap.get(muscle)!
+    return {
+      muscle,
+      sets: round(row.sets, 1),
+      ...(row.last ? { lastTrained: row.last } : {}),
+    }
+  })
+  const freshness = MUSCLES.map((muscle) => {
+    const energy = (sumMap.get(muscle) ?? 0) / 10
+    const fatigue = clamp(energy, 0, 1)
+    const state: Freshness = fatigue < 0.3 ? 'fresh' : fatigue < 0.7 ? 'recovering' : 'fatigued'
+    let recoveredAt: string | undefined
+    if (energy > 0.3) {
+      const hours = halfLifeHours(muscle) * Math.log2(energy / 0.3)
+      recoveredAt = iso(NOW + Math.max(0, hours) * HOUR)
+    }
+    return {
+      muscle,
+      fatigue: round(fatigue, 2),
+      state,
+      ...(recoveredAt ? { recoveredAt } : {}),
+    }
+  })
+  const records: PersonalRecord[] = []
+  const ordered = [...workouts].sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+  const best = new Map<
+    string,
+    { name: string; weight?: PersonalRecord; e1rm?: PersonalRecord; reps?: PersonalRecord }
+  >()
+  for (const w of ordered) {
+    for (const log of w.exercises ?? []) {
+      let row = best.get(log.exercise)
+      if (!row) {
+        row = { name: log.name }
+        best.set(log.exercise, row)
+      }
+      for (const set of log.sets) {
+        if (set.kind === 'warmup') continue
+        const atStamp = set.doneAt ?? w.end
+        const consider = (
+          slot: 'weight' | 'e1rm' | 'reps',
+          kind: PersonalRecord['kind'],
+          value: number,
+        ) => {
+          if (value <= 0) return
+          const held = row[slot]
+          if (!held || value > held.value) {
+            row[slot] = {
+              exercise: log.exercise,
+              name: log.name,
+              kind,
+              value,
+              at: atStamp,
+              workoutId: w.id,
+            }
+          }
+        }
+        if (set.weightKg != null) consider('weight', 'heaviestWeight', set.weightKg)
+        if (set.weightKg != null && set.reps != null) {
+          const e1 = oneRepMax(set.weightKg, set.reps)
+          if (e1 !== null) consider('e1rm', 'bestE1rm', e1)
+        }
+        if (set.reps != null) consider('reps', 'mostReps', set.reps)
+      }
+    }
+  }
+  for (const row of best.values()) {
+    if (row.weight) records.push(row.weight)
+    if (row.e1rm) records.push(row.e1rm)
+    if (row.reps) records.push(row.reps)
+  }
+  records.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+  const byDayMap = new Map<string, number>()
+  for (const w of workouts) {
+    const day = dayOf(Date.parse(w.start))
+    if (day < addDays(TODAY, -55) || day > TODAY) continue
+    const minutes = Math.max(0, (Date.parse(w.end) - Date.parse(w.start)) / MIN)
+    byDayMap.set(day, (byDayMap.get(day) ?? 0) + sessionEffort(w) * minutes)
+  }
+  const byDay: [string, number][] = Array.from({ length: 56 }, (_, i) => {
+    const day = addDays(TODAY, i - 55)
+    return [day, round(byDayMap.get(day) ?? 0, 1)]
+  })
+  const sumDays = (n: number) => byDay.slice(56 - n).reduce((sum, [, value]) => sum + value, 0)
+  const acute = sumDays(7)
+  const chronic = sumDays(28) / 4
+  const ratio = chronic > 0 ? acute / chronic : null
+  const band =
+    ratio === null ? 'unknown' : ratio > 1.3 ? 'building' : ratio < 0.8 ? 'easing' : 'steady'
+  const sessions = workouts
+    .filter(
+      (w) =>
+        (w.exercises?.length ?? 0) > 0 &&
+        dayOf(Date.parse(w.start)) >= from &&
+        dayOf(Date.parse(w.start)) <= to,
+    )
+    .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))
+  return {
+    volume,
+    freshness,
+    records: records.slice(0, 10),
+    load: {
+      acute: round(acute, 1),
+      chronic: round(chronic, 1),
+      ratio: ratio === null ? null : round(ratio, 2),
+      band,
+      byDay,
+    },
+    sessions,
+  }
+}
+
+function readiness(date: string): Readiness {
+  const parts = [
+    { key: 'hrv', label: 'HRV', value: 62, baseline: 58, unit: 'ms', score: 61 },
+    {
+      key: 'resting_hr',
+      label: 'Resting heart rate',
+      value: 55,
+      baseline: 57,
+      unit: 'bpm',
+      score: 60,
+    },
+    { key: 'sleep', label: 'Sleep', value: 82, baseline: 78, unit: 'score', score: 82 },
+  ]
+  const score = round(
+    0.35 * parts[0]!.score + 0.2 * parts[1]!.score + 0.3 * parts[2]!.score + 0.15 * 70,
+  )
+  return { date, score, parts }
+}
+
+function workoutZones(id: string): WorkoutZones {
+  const w = workouts.find((item) => item.id === id)
+  if (!w) throw notFound('workout')
+  const minutes = Math.max(1, (Date.parse(w.end) - Date.parse(w.start)) / MIN)
+  const parts = [0.08, 0.25, 0.35, 0.22, 0.1]
+  return {
+    maxHr: 190,
+    minutes: parts.map((p) => round(minutes * p, 1)),
+  }
+}
+
 function routeOf(w: Workout): RoutePoint[] {
   if (!w.route) return []
   const r = prng(hash(w.id))
@@ -1967,6 +2592,9 @@ function buildSources(): void {
       sodiumMg: 2300,
       carbsPerMealG: 60,
     },
+    exercises: [],
+    routines: [],
+    training: { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
     priority: [WATCH, PHONE, DEXCOM],
     priorityByMetric: {},
     glucoseLow: 70,
@@ -3758,6 +4386,15 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'search_food_references',
   'health_settings',
   'save_health_settings',
+  'exercise_library',
+  'training_summary',
+  'exercise_history',
+  'health_readiness',
+  'workout_zones',
+  'save_own_exercise',
+  'delete_own_exercise',
+  'save_training_routine',
+  'delete_training_routine',
   'list_health_sources',
   'save_health_source',
   'delete_health_source',
@@ -3870,7 +4507,77 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       if (!['kcal', 'kJ'].includes(next.units.energy)) throw invalid('Energy is kcal or kJ.')
       if (!['C', 'F'].includes(next.units.temperature)) throw invalid('Temperature is C or F.')
       if (!['cm', 'in'].includes(next.units.length)) throw invalid('Length is cm or in.')
-      settings = next
+      settings = {
+        ...next,
+        exercises: settings.exercises,
+        routines: settings.routines,
+        training: next.training ?? settings.training,
+      }
+      return undefined
+    }
+    case 'exercise_library': {
+      return wire(
+        exerciseLibrary(
+          strOrNull(args.query),
+          strOrNull(args.muscle) as Muscle | null,
+          Boolean(args.commonOnly),
+          typeof args.limit === 'number' ? args.limit : null,
+        ),
+      )
+    }
+    case 'training_summary':
+      return wire(trainingSummary(str(args.from), str(args.to)))
+    case 'exercise_history':
+      return wire(
+        exerciseHistory(str(args.exercise), typeof args.limit === 'number' ? args.limit : 10),
+      )
+    case 'health_readiness':
+      return wire(readiness(str(args.date)))
+    case 'workout_zones':
+      return wire(workoutZones(str(args.id)))
+    case 'save_own_exercise': {
+      const input = wire(args.exercise as OwnExercise)
+      const name = (input.name ?? '').trim()
+      if (!name) throw invalid('An exercise needs a name.')
+      const saved: OwnExercise = {
+        id: input.id || nextId('own'),
+        name,
+        primary: input.primary ?? [],
+        secondary: input.secondary ?? [],
+        measure: input.measure ?? 'weightReps',
+        equipment: input.equipment ?? '',
+      }
+      const at = settings.exercises.findIndex((e) => e.id === saved.id)
+      if (at >= 0) settings.exercises[at] = saved
+      else settings.exercises.push(saved)
+      return wire(saved)
+    }
+    case 'delete_own_exercise': {
+      const id = str(args.id)
+      const at = settings.exercises.findIndex((e) => e.id === id)
+      if (at < 0) throw invalid('No such exercise.')
+      settings.exercises.splice(at, 1)
+      return undefined
+    }
+    case 'save_training_routine': {
+      const input = wire(args.routine as TrainingRoutine)
+      const name = (input.name ?? '').trim()
+      if (!name) throw invalid('A routine needs a name.')
+      const saved: TrainingRoutine = {
+        id: input.id || nextId('routine'),
+        name,
+        items: (input.items ?? []).map((i) => ({ ...i })),
+      }
+      const at = settings.routines.findIndex((r) => r.id === saved.id)
+      if (at >= 0) settings.routines[at] = saved
+      else settings.routines.push(saved)
+      return wire(saved)
+    }
+    case 'delete_training_routine': {
+      const id = str(args.id)
+      const at = settings.routines.findIndex((r) => r.id === id)
+      if (at < 0) throw invalid('No such routine.')
+      settings.routines.splice(at, 1)
       return undefined
     }
     case 'list_health_sources':

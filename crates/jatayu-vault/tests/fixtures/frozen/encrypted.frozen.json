@@ -1649,6 +1649,7 @@
     "kind": "health_settings",
     "record": {
       "doseReminders": false,
+      "exercises": [],
       "glucoseHigh": 180.0,
       "glucoseLow": 70.0,
       "goals": {
@@ -1681,7 +1682,13 @@
           "style": "skin"
         }
       },
+      "routines": [],
       "staleHours": 12,
+      "training": {
+        "restSeconds": 90,
+        "weeklySetsHigh": 20,
+        "weeklySetsLow": 10
+      },
       "units": {
         "distance": "km",
         "energy": "kcal",

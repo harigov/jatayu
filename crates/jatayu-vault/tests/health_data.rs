@@ -16,9 +16,10 @@ use support::vault;
 
 use jatayu_core::health::connect::{apple, phone as native};
 use jatayu_core::health::{
-    Activity, BucketSize, Connector, HealthBatch, HealthIngestReport, HealthKeys, HealthSettings,
-    HealthSource, ManualReading, Metric, PushHeaders, RawSample, RawWorkout, RoutePoint,
-    SamplePoint, SeriesQuery, SeriesResult, SourceStatus, Stat, Workout,
+    Activity, BucketSize, Connector, ExerciseLog, HealthBatch, HealthIngestReport, HealthKeys,
+    HealthSettings, HealthSource, ManualReading, Metric, OwnExercise, PushHeaders, RawSample,
+    RawWorkout, RoutePoint, RoutineItem, SamplePoint, SeriesQuery, SeriesResult, SetKind,
+    SourceStatus, Stat, TrainingRoutine, WorkSet, Workout,
 };
 use jatayu_core::{
     Error, HealthSourceId, ReadingQuery, Tracker, TrackerKind, TrackerSource, Vault, WorkoutId,
@@ -506,6 +507,7 @@ fn typed(activity: Activity, start: Timestamp, end: Timestamp) -> Workout {
         external_id: String::new(),
         route: None,
         note: String::new(),
+        exercises: Vec::new(),
         key: String::new(),
         hidden: false,
         created_at: now,
@@ -1632,4 +1634,237 @@ fn deleting_a_fetched_source_forgets_its_state() {
     // What it brought stays.
     let glucose = vault.health_glucose(day(10), day(10), "UTC").unwrap();
     assert_eq!(glucose.readings, 1);
+}
+
+// ---- training: settings preservation and merging -----------------------------
+
+#[test]
+fn saving_the_whole_settings_keeps_the_stored_exercises_and_routines() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let stored = vault.health_settings().unwrap();
+    let own = vault
+        .save_own_exercise(&OwnExercise {
+            id: String::new(),
+            name: "Landmine press".into(),
+            primary: vec![jatayu_core::health::Muscle::Chest],
+            secondary: vec![jatayu_core::health::Muscle::Triceps],
+            measure: jatayu_core::health::training::Measure::WeightReps,
+            equipment: "barbell".into(),
+        })
+        .unwrap();
+    assert!(own.id.starts_with("own:"), "{}", own.id);
+    let routine = vault
+        .save_training_routine(&TrainingRoutine {
+            id: String::new(),
+            name: "Push day".into(),
+            items: vec![RoutineItem {
+                exercise: "Barbell_Bench_Press_-_Medium_Grip".into(),
+                name: "Barbell Bench Press - Medium Grip".into(),
+                sets: 3,
+                reps: Some(8),
+                weight_kg: Some(80.0),
+                seconds: None,
+            }],
+        })
+        .unwrap();
+    assert!(routine.id.starts_with("routine:"), "{}", routine.id);
+
+    // A window holding the settings from before either save cannot undo them.
+    let mut stale = stored;
+    stale.stale_hours = 12;
+    stale.exercises.clear();
+    stale.routines.clear();
+    vault.save_health_settings(&stale).unwrap();
+    let after = vault.health_settings().unwrap();
+    assert_eq!(after.exercises, vec![own.clone()]);
+    assert_eq!(after.routines, vec![routine.clone()]);
+    assert_eq!(after.stale_hours, 12);
+
+    // And the settings save cannot overwrite them from its argument either.
+    let mut forged = after.clone();
+    forged.exercises = Vec::new();
+    forged.routines = Vec::new();
+    vault.save_health_settings(&forged).unwrap();
+    let after = vault.health_settings().unwrap();
+    assert_eq!(after.exercises, vec![own.clone()]);
+    assert_eq!(after.routines, vec![routine.clone()]);
+
+    vault.delete_own_exercise(&own.id).unwrap();
+    vault.delete_training_routine(&routine.id).unwrap();
+    let after = vault.health_settings().unwrap();
+    assert!(after.exercises.is_empty(), "{:?}", after.exercises);
+    assert!(after.routines.is_empty(), "{:?}", after.routines);
+    assert!(vault.delete_own_exercise(&own.id).is_err(), "deleting a missing one says so");
+}
+
+fn logged_session(start: Timestamp, end: Timestamp) -> Workout {
+    let now = Timestamp::now();
+    Workout {
+        id: WorkoutId::new(),
+        activity: Activity::StrengthTraining,
+        name: String::new(),
+        start,
+        end,
+        offset_min: 0,
+        active_energy_kcal: None,
+        total_energy_kcal: None,
+        distance_m: None,
+        elevation_up_m: None,
+        avg_hr: None,
+        max_hr: None,
+        effort: None,
+        indoor: None,
+        source: "Jatayu".into(),
+        source_id: None,
+        external_id: String::new(),
+        route: None,
+        note: String::new(),
+        exercises: vec![ExerciseLog {
+            exercise: "Barbell_Bench_Press_-_Medium_Grip".into(),
+            name: "Barbell Bench Press - Medium Grip".into(),
+            sets: vec![WorkSet {
+                reps: Some(8),
+                weight_kg: Some(80.0),
+                seconds: None,
+                metres: None,
+                rpe: None,
+                kind: SetKind::Working,
+                done_at: Some(start),
+            }],
+            note: String::new(),
+        }],
+        key: String::new(),
+        hidden: false,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn strength_raw(start: Timestamp, end: Timestamp) -> RawWorkout {
+    RawWorkout {
+        activity: Activity::StrengthTraining,
+        name: "Watch strength".into(),
+        start,
+        end,
+        offset_min: 0,
+        active_energy_kcal: Some(200.0),
+        total_energy_kcal: None,
+        distance_m: None,
+        elevation_up_m: None,
+        avg_hr: Some(120.0),
+        max_hr: Some(150.0),
+        effort: None,
+        indoor: Some(true),
+        source: "Test Watch".into(),
+        external_id: "strength-1".into(),
+        route: Vec::new(),
+        heart_rate: Vec::new(),
+    }
+}
+
+#[test]
+fn a_logged_session_first_is_moved_onto_a_pushed_workout_and_reingesting_keeps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let start = at(5, 7);
+    let end = at(5, 8);
+    let logged_start = start + SignedDuration::from_mins(10);
+    let logged_end = start + SignedDuration::from_mins(40);
+    let logged = vault.save_workout(&logged_session(logged_start, logged_end)).unwrap();
+    assert_eq!(logged.exercises.len(), 1);
+
+    let batch = HealthBatch { workouts: vec![strength_raw(start, end)], ..Default::default() };
+    let report = vault.ingest_health(phone.id, batch, None).unwrap();
+    assert_eq!(report.workouts_added, 1);
+    let held = listed(&vault);
+    assert_eq!(held.len(), 1, "the logged one was deleted: {held:?}");
+    let source = &held[0];
+    assert!(source.id != logged.id);
+    assert!(source.source_id.is_some());
+    assert_eq!(source.exercises.len(), 1);
+    assert_eq!(source.exercises[0].sets[0].reps, Some(8));
+
+    // Edit the source workout's note, then let the watch push the same
+    // workout again: the note and the exercises both stay.
+    let edited =
+        vault.save_workout(&Workout { note: "Felt strong".into(), ..source.clone() }).unwrap();
+    assert_eq!(edited.note, "Felt strong");
+    let again = vault
+        .ingest_health(
+            phone.id,
+            HealthBatch { workouts: vec![strength_raw(start, end)], ..Default::default() },
+            None,
+        )
+        .unwrap();
+    assert_eq!(again.workouts_added, 0);
+    let after = listed(&vault);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].note, "Felt strong");
+    assert_eq!(after[0].exercises.len(), 1);
+    assert_eq!(after[0].exercises[0].sets[0].weight_kg, Some(80.0));
+}
+
+#[test]
+fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let start = at(5, 7);
+    let end = at(5, 8);
+    let batch = HealthBatch {
+        workouts: vec![RawWorkout {
+            activity: Activity::FunctionalTraining,
+            external_id: "functional-1".into(),
+            ..strength_raw(start, end)
+        }],
+        ..Default::default()
+    };
+    vault.ingest_health(phone.id, batch, None).unwrap();
+    let source = listed(&vault)[0].clone();
+
+    let logged = logged_session(
+        at(5, 7).checked_add(SignedDuration::from_mins(10)).unwrap(),
+        at(5, 7).checked_add(SignedDuration::from_mins(40)).unwrap(),
+    );
+    let saved = vault.save_workout(&logged).unwrap();
+    assert_eq!(saved.id, source.id, "the logged session moved onto the source workout");
+    let after = listed(&vault);
+    assert_eq!(after.len(), 1, "no separate logged row: {after:?}");
+    assert_eq!(after[0].exercises.len(), 1);
+    assert_eq!(after[0].exercises[0].sets[0].reps, Some(8));
+
+    // A window that has not seen the merge saves the same session again,
+    // with one more set: the held set is not added twice, the new one is.
+    let mut more = logged.clone();
+    let mut second = more.exercises[0].sets[0].clone();
+    second.done_at = Some(at(5, 7).checked_add(SignedDuration::from_mins(15)).unwrap());
+    second.reps = Some(6);
+    more.exercises[0].sets.push(second);
+    let saved = vault.save_workout(&more).unwrap();
+    assert_eq!(saved.id, source.id);
+    let after = listed(&vault);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].exercises.len(), 1, "one bench press, not two");
+    let reps: Vec<Option<u32>> = after[0].exercises[0].sets.iter().map(|s| s.reps).collect();
+    assert_eq!(reps, [Some(8), Some(6)]);
+
+    // A workout of another kind does not swallow a logged session.
+    let mut run = strength_raw(at(6, 7), at(6, 8));
+    run.activity = Activity::Running;
+    run.external_id = "run-1".into();
+    vault
+        .ingest_health(phone.id, HealthBatch { workouts: vec![run], ..Default::default() }, None)
+        .unwrap();
+    let separate = logged_session(
+        at(6, 7).checked_add(SignedDuration::from_mins(5)).unwrap(),
+        at(6, 7).checked_add(SignedDuration::from_mins(30)).unwrap(),
+    );
+    let saved = vault.save_workout(&separate).unwrap();
+    assert_ne!(
+        saved.id,
+        listed(&vault).iter().find(|w| w.activity == Activity::Running).unwrap().id
+    );
+    assert_eq!(listed(&vault).len(), 3, "run, source strength and the logged session");
 }

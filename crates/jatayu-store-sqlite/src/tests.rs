@@ -1984,6 +1984,7 @@ fn the_database_file_contains_no_readable_health_data() {
             external_id: "external-nobody-should-see".into(),
             route: None,
             note: "A workout note nobody should see".into(),
+            exercises: Vec::new(),
             key: workout_key.into(),
             hidden: false,
             created_at: now,

@@ -4681,6 +4681,39 @@
         ],
         "type": "object"
       },
+      "Measure": {
+        "description": "How a set is measured, by default, for an exercise.",
+        "enum": [
+          "weightReps",
+          "reps",
+          "time",
+          "distanceTime"
+        ],
+        "type": "string"
+      },
+      "Muscle": {
+        "description": "The muscles the library knows, in the order every list uses.",
+        "enum": [
+          "abdominals",
+          "abductors",
+          "adductors",
+          "biceps",
+          "calves",
+          "chest",
+          "forearms",
+          "glutes",
+          "hamstrings",
+          "lats",
+          "lower_back",
+          "middle_back",
+          "neck",
+          "quadriceps",
+          "shoulders",
+          "traps",
+          "triceps"
+        ],
+        "type": "string"
+      },
       "NutritionTargets": {
         "description": "Daily nutrition targets. `None` is \"no target\".",
         "properties": {
@@ -4755,12 +4788,135 @@
         },
         "type": "object"
       },
+      "OwnExercise": {
+        "description": "One of the person's own exercises, for what the library lacks.",
+        "properties": {
+          "equipment": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "default": "",
+            "type": "string"
+          },
+          "measure": {
+            "$ref": "#/$defs/Measure",
+            "default": "weightReps"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "primary": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Muscle"
+            },
+            "type": "array"
+          },
+          "secondary": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/Muscle"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RoutineItem": {
+        "description": "One planned exercise in a workout routine.",
+        "properties": {
+          "exercise": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sets": {
+            "default": 0,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Sex": {
         "enum": [
           "female",
           "male"
         ],
         "type": "string"
+      },
+      "TrainingRoutine": {
+        "description": "A named workout routine: the exercises and numbers to start from.",
+        "properties": {
+          "id": {
+            "default": "",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/RoutineItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "default": "",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TrainingSettings": {
+        "description": "Training preferences: weekly working sets per muscle and the rest timer.",
+        "properties": {
+          "restSeconds": {
+            "default": 90,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weeklySetsHigh": {
+            "default": 20,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "weeklySetsLow": {
+            "default": 10,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4769,6 +4925,14 @@
         "default": true,
         "description": "Remind at a dose's time; off silences every medication.",
         "type": "boolean"
+      },
+      "exercises": {
+        "default": [],
+        "description": "The person's own exercises, changed only through their own commands.",
+        "items": {
+          "$ref": "#/$defs/OwnExercise"
+        },
+        "type": "array"
       },
       "glucoseHigh": {
         "format": "double",
@@ -4835,12 +4999,28 @@
           }
         }
       },
+      "routines": {
+        "default": [],
+        "description": "Workout routines, changed only through their own commands.",
+        "items": {
+          "$ref": "#/$defs/TrainingRoutine"
+        },
+        "type": "array"
+      },
       "staleHours": {
         "default": 24,
         "description": "Warn when nothing has arrived for this many hours from a source that\nsends by itself -- Health Auto Export, this app's own phone build, or a\nconnector fetching on a timer ([`HealthSource::arrives_unasked`],\nsilence measured from [`HealthSource::heard_at`]). A paused source is\nnever warned of. 0 never warns.",
         "format": "uint32",
         "minimum": 0,
         "type": "integer"
+      },
+      "training": {
+        "$ref": "#/$defs/TrainingSettings",
+        "default": {
+          "restSeconds": 90,
+          "weeklySetsHigh": 20,
+          "weeklySetsLow": 10
+        }
       },
       "units": {
         "$ref": "#/$defs/HealthUnits",
@@ -18939,6 +19119,97 @@
       "BlobId": {
         "description": "Content address of an attachment payload.\n\nBlobs are content-addressed with BLAKE3 so that the same photo dropped into\ntwo entries is stored once, and so that a corrupted blob is detectable.\n\nIn an encrypted vault the address is BLAKE3 *keyed* by a subkey of the\nvault's own key -- see [`BlobId::keyed`] and `blobstore::address` -- not\nthe bare hash. The address is the one thing about a blob that is never\nsealed: it is a file's name on disk and a column on a Postgres server.\nA bare hash of the plaintext would let anybody holding a copy check it\nagainst files they already have -- a site's favicon, a book's cover, a\nnewsletter's picture -- and so learn which sites are followed, which books\nare on a shelf and which stories were opened, which is exactly what the\nencryption is there to keep. Keyed, the same bytes still get the same\naddress within one vault, and a different one in every other.",
         "type": "string"
+      },
+      "ExerciseLog": {
+        "description": "One exercise's sets within a workout.",
+        "properties": {
+          "exercise": {
+            "default": "",
+            "description": "A library id, or an own exercise's id (\"own:<uuid>\").",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "description": "As it was called when logged.",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "type": "string"
+          },
+          "sets": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/WorkSet"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SetKind": {
+        "description": "What kind of set this was. Working is the default; a warm-up does not\ncount towards volume or freshness.",
+        "enum": [
+          "working",
+          "warmup",
+          "drop",
+          "failure"
+        ],
+        "type": "string"
+      },
+      "WorkSet": {
+        "description": "One set done in a workout. Every number is optional because the exercise\nmay be measured by weight and reps, reps alone, time, or distance and time.",
+        "properties": {
+          "doneAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/$defs/SetKind",
+            "default": "working"
+          },
+          "metres": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reps": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rpe": {
+            "description": "Rate of perceived exertion, 1..=10.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "seconds": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weightKg": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -18988,6 +19259,13 @@
       "end": {
         "format": "date-time",
         "type": "string"
+      },
+      "exercises": {
+        "description": "The exercises logged in this session, empty for a watch's workout\nuntil one is merged onto it.",
+        "items": {
+          "$ref": "#/$defs/ExerciseLog"
+        },
+        "type": "array"
       },
       "externalId": {
         "default": "",

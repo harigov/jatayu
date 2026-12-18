@@ -56,6 +56,7 @@ fn workout(activity: Activity, start: Timestamp, minutes: i64, km: Option<f64>) 
         external_id: String::new(),
         route: None,
         note: String::new(),
+        exercises: Vec::new(),
         key: String::new(),
         hidden: false,
         created_at: now,

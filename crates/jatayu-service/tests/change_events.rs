@@ -1446,6 +1446,37 @@ async fn every_offline_write_announces_what_was_written_down() {
     .await;
     run(&svc, &h, "delete_meal", json!({ "id": breakfast })).await;
     run(&svc, &h, "delete_food", json!({ "id": oats })).await;
+    let own_exercise = run(
+        &svc,
+        &h,
+        "save_own_exercise",
+        json!({ "exercise": {
+            "name": "Landmine press",
+            "primary": ["chest"],
+            "secondary": ["triceps"],
+            "measure": "weightReps",
+            "equipment": "barbell",
+        }}),
+    )
+    .await;
+    run(&svc, &h, "delete_own_exercise", json!({ "id": own_exercise["id"] })).await;
+    let training_routine = run(
+        &svc,
+        &h,
+        "save_training_routine",
+        json!({ "routine": {
+            "name": "Push day",
+            "items": [{
+                "exercise": "Barbell_Bench_Press_-_Medium_Grip",
+                "name": "Barbell Bench Press - Medium Grip",
+                "sets": 3,
+                "reps": 8,
+                "weightKg": 80.0,
+            }],
+        }}),
+    )
+    .await;
+    run(&svc, &h, "delete_training_routine", json!({ "id": training_routine["id"] })).await;
     run(&svc, &h, "delete_health_source", json!({ "id": phone })).await;
 
     // ---- meetings -----------------------------------------------------------
@@ -2247,6 +2278,18 @@ async fn every_offline_write_announces_what_was_written_down() {
     )
     .await;
     run_tool_call(&svc, &h, "log_reading", json!({ "tracker_id": tracker_id, "value": 1 })).await;
+    run_tool_call(
+        &svc,
+        &h,
+        "log_sets",
+        json!({
+            "exercises": [{
+                "exercise": "Barbell Squat",
+                "sets": [{ "reps": 5, "weight": 100, "unit": "kg" }],
+            }],
+        }),
+    )
+    .await;
     let tool_routine = run_tool_call(
         &svc,
         &h,

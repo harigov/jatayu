@@ -3796,6 +3796,94 @@
       "title": "Log reading"
     },
     {
+      "domain": "health",
+      "effect": "write",
+      "name": "log_sets",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When they did it, as a date and time in their time zone like 2026-09-08 18:30. Defaults to now.",
+            "type": "string"
+          },
+          "exercises": {
+            "description": "The exercises and their sets, one entry per exercise, at most 30.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "exercise": {
+                  "description": "The exercise, by name or library id.",
+                  "type": "string"
+                },
+                "sets": {
+                  "description": "The sets done, in order, at most 200.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "metres": {
+                        "description": "Distance in metres.",
+                        "type": "number"
+                      },
+                      "reps": {
+                        "description": "Repetitions.",
+                        "type": "number"
+                      },
+                      "rpe": {
+                        "description": "Rate of perceived exertion, from 1 to 10.",
+                        "type": "number"
+                      },
+                      "seconds": {
+                        "description": "Seconds held or done.",
+                        "type": "number"
+                      },
+                      "unit": {
+                        "description": "The weight's unit: kg or lb.",
+                        "enum": [
+                          "kg",
+                          "lb"
+                        ],
+                        "type": "string"
+                      },
+                      "warmup": {
+                        "description": "True for a warm-up set.",
+                        "type": "boolean"
+                      },
+                      "weight": {
+                        "description": "Weight lifted, in `unit` (or in their own weight unit).",
+                        "type": "number"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "exercise",
+                "sets"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "muscles": {
+            "description": "For an exercise the library lacks: its primary muscles, as names from the exercise library (chest, biceps, quadriceps, and so on).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "exercises"
+        ],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Log sets"
+    },
+    {
       "domain": "files",
       "effect": "write",
       "name": "make_document",
@@ -4790,6 +4878,25 @@
       "scope": "mail",
       "sensitivity": "ordinary",
       "title": "Read thread"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
+      "name": "readiness",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day to judge. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Readiness"
     },
     {
       "domain": "news",
@@ -6230,6 +6337,29 @@
       "scope": "trackers",
       "sensitivity": "ordinary",
       "title": "Tracker summary"
+    },
+    {
+      "domain": "health",
+      "effect": "read",
+      "name": "training",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How many days back to count. Defaults to 7.",
+            "type": "integer"
+          },
+          "exercise": {
+            "description": "One exercise to show the last session of: its name or id.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Training"
     },
     {
       "domain": "files",

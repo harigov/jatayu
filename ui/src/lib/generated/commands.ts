@@ -115,6 +115,8 @@ import type {
   EventId,
   EventQuery,
   EventScope,
+  ExerciseInfo,
+  ExerciseSession,
   ExportChunk,
   ExportHandle,
   FeedHit,
@@ -259,6 +261,7 @@ import type {
   MoneyRuleId,
   MoneySyncReport,
   MonthSummary,
+  Muscle,
   NeedsReply,
   NetWorthPoint,
   NewSource,
@@ -285,6 +288,7 @@ import type {
   Op,
   OpmlImportReport,
   OutboxItem,
+  OwnExercise,
   OwnerVoice,
   PageContext,
   PartInfo,
@@ -327,6 +331,7 @@ import type {
   QuickTaskDraft,
   QuickTrackerDraft,
   RankingStatus,
+  Readiness,
   Reading,
   ReadingId,
   ReadingQuery,
@@ -421,6 +426,8 @@ import type {
   TrackerDay,
   TrackerId,
   TrackerKind,
+  TrainingRoutine,
+  TrainingSummary,
   Transcript,
   TrashId,
   TrashSummary,
@@ -452,6 +459,7 @@ import type {
   Workout,
   WorkoutDetail,
   WorkoutId,
+  WorkoutZones,
   WritingAction,
   WritingAssist,
   WritingId,
@@ -718,6 +726,7 @@ export interface Commands {
   deleteNewsSource: { args: { id: NewsSourceId }; result: void }
   deleteNewsSources: { args: { ids: NewsSourceId[] }; result: void }
   deleteNote: { args: { id: NoteId }; result: void }
+  deleteOwnExercise: { args: { id: string }; result: void }
   deleteProject: { args: { id: ProjectId }; result: void }
   deleteReading: { args: { id: ReadingId }; result: void }
   deleteRecording: { args: { id: RecordingId }; result: void }
@@ -733,6 +742,7 @@ export interface Commands {
   deleteTemplate: { args: { id: TemplateId }; result: void }
   deleteThreadDraft: { args: { draft?: DraftId; copies: MailMessageId[] }; result: void }
   deleteTracker: { args: { id: TrackerId }; result: number }
+  deleteTrainingRoutine: { args: { id: string }; result: void }
   deleteTransactions: { args: { ids: TxnId[] }; result: void }
   deleteTrash: { args: { id: TrashId }; result: void }
   deleteVoiceModel: { args: { id: string }; result: void }
@@ -784,6 +794,16 @@ export interface Commands {
   endStandingRequest: { args: { id: string }; result: NoticeSettings }
   enrolVoice: { args: { pcm: string }; result: VoiceprintInfo }
   estimateMealPhoto: { args: { photo: FileId }; result: MealItem[] }
+  exerciseHistory: { args: { exercise: string; limit?: number | null }; result: ExerciseSession[] }
+  exerciseLibrary: {
+    args: {
+      query?: string | null
+      muscle?: Muscle | null
+      commonOnly?: boolean
+      limit?: number | null
+    }
+    result: ExerciseInfo[]
+  }
   exportOpml: { args: Record<string, never>; result: string }
   extractFile: { args: { id: FileId }; result: FileContents }
   extractHealthDocument: {
@@ -838,6 +858,7 @@ export interface Commands {
   healthKeys: { args: Record<string, never>; result: HealthKeysInfo }
   healthLatest: { args: { metrics: Metric[]; on: string }; result: Latest[] }
   healthNutrition: { args: { from: string; to: string; tz: string }; result: NutritionDay[] }
+  healthReadiness: { args: { date: string }; result: Readiness }
   healthSamples: { args: { metric: Metric; from: string; to: string }; result: SamplePoint[] }
   healthSeries: { args: { query: SeriesQuery }; result: SeriesResult }
   healthSettings: { args: Record<string, never>; result: HealthSettings }
@@ -1300,6 +1321,7 @@ export interface Commands {
   saveNote: { args: { note: Note; expect?: string | null }; result: void }
   saveNoteForce: { args: { note: Note }; result: void }
   saveNoticePrefs: { args: { prefs: SourcePref[]; limitPerHour: number }; result: NoticeSettings }
+  saveOwnExercise: { args: { exercise: OwnExercise }; result: OwnExercise }
   savePauses: { args: { pauses: Pause[] }; result: Pause[] }
   savePlaidCredentials: {
     args: { clientId: string; secret: string; environment: PlaidEnvironment }
@@ -1320,6 +1342,7 @@ export interface Commands {
   saveTasks: { args: { tasks: Task[] }; result: void }
   saveTemplate: { args: { template: Template }; result: void }
   saveTracker: { args: { tracker: Tracker }; result: void }
+  saveTrainingRoutine: { args: { routine: TrainingRoutine }; result: TrainingRoutine }
   saveVoiceLearning: { args: { notes: string }; result: VoiceLearningView }
   saveWebSearch: {
     args: { engine?: SearchEngine | null; braveKey?: string | null; exaKey?: string | null }
@@ -1480,6 +1503,7 @@ export interface Commands {
   topPodcasts: { args: { genre?: number | null; limit?: number | null }; result: PodcastHit[] }
   touch: { args: Record<string, never>; result: void }
   trackerDays: { args: { query: ReadingQuery }; result: TrackerDay[] }
+  trainingSummary: { args: { from: string; to: string }; result: TrainingSummary }
   transcribeEpisode: { args: { id: StoryId }; result: void }
   transcribeFile: { args: { id: FileId }; result: void }
   trash: { args: { threads: ThreadId[] }; result: Op[] }
@@ -1519,6 +1543,7 @@ export interface Commands {
   weather: { args: { place?: string | null }; result: WeatherReport }
   webSearch: { args: { request: SearchRequest }; result: SearchResult[] }
   webSearchInfo: { args: Record<string, never>; result: WebSearchInfo }
+  workoutZones: { args: { id: WorkoutId }; result: WorkoutZones }
   writeArticle: { args: { id: StoryId }; result: void }
   writeImport: { args: { handle: string; offset: number; data: string }; result: ImportProgress }
 }
@@ -1661,6 +1686,7 @@ export const COMMAND_NAMES = {
   deleteNewsSource: 'delete_news_source',
   deleteNewsSources: 'delete_news_sources',
   deleteNote: 'delete_note',
+  deleteOwnExercise: 'delete_own_exercise',
   deleteProject: 'delete_project',
   deleteReading: 'delete_reading',
   deleteRecording: 'delete_recording',
@@ -1676,6 +1702,7 @@ export const COMMAND_NAMES = {
   deleteTemplate: 'delete_template',
   deleteThreadDraft: 'delete_thread_draft',
   deleteTracker: 'delete_tracker',
+  deleteTrainingRoutine: 'delete_training_routine',
   deleteTransactions: 'delete_transactions',
   deleteTrash: 'delete_trash',
   deleteVoiceModel: 'delete_voice_model',
@@ -1710,6 +1737,8 @@ export const COMMAND_NAMES = {
   endStandingRequest: 'end_standing_request',
   enrolVoice: 'enrol_voice',
   estimateMealPhoto: 'estimate_meal_photo',
+  exerciseHistory: 'exercise_history',
+  exerciseLibrary: 'exercise_library',
   exportOpml: 'export_opml',
   extractFile: 'extract_file',
   extractHealthDocument: 'extract_health_document',
@@ -1761,6 +1790,7 @@ export const COMMAND_NAMES = {
   healthKeys: 'health_keys',
   healthLatest: 'health_latest',
   healthNutrition: 'health_nutrition',
+  healthReadiness: 'health_readiness',
   healthSamples: 'health_samples',
   healthSeries: 'health_series',
   healthSettings: 'health_settings',
@@ -2063,6 +2093,7 @@ export const COMMAND_NAMES = {
   saveNote: 'save_note',
   saveNoteForce: 'save_note_force',
   saveNoticePrefs: 'save_notice_prefs',
+  saveOwnExercise: 'save_own_exercise',
   savePauses: 'save_pauses',
   savePlaidCredentials: 'save_plaid_credentials',
   saveProfile: 'save_profile',
@@ -2080,6 +2111,7 @@ export const COMMAND_NAMES = {
   saveTasks: 'save_tasks',
   saveTemplate: 'save_template',
   saveTracker: 'save_tracker',
+  saveTrainingRoutine: 'save_training_routine',
   saveVoiceLearning: 'save_voice_learning',
   saveWebSearch: 'save_web_search',
   saveWorkout: 'save_workout',
@@ -2176,6 +2208,7 @@ export const COMMAND_NAMES = {
   topPodcasts: 'top_podcasts',
   touch: 'touch',
   trackerDays: 'tracker_days',
+  trainingSummary: 'training_summary',
   transcribeEpisode: 'transcribe_episode',
   transcribeFile: 'transcribe_file',
   trash: 'trash',
@@ -2212,6 +2245,7 @@ export const COMMAND_NAMES = {
   weather: 'weather',
   webSearch: 'web_search',
   webSearchInfo: 'web_search_info',
+  workoutZones: 'workout_zones',
   writeArticle: 'write_article',
   writeImport: 'write_import',
 } as const
@@ -2364,6 +2398,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_news_source',
   'delete_news_sources',
   'delete_note',
+  'delete_own_exercise',
   'delete_project',
   'delete_reading',
   'delete_recording',
@@ -2379,6 +2414,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_template',
   'delete_thread_draft',
   'delete_tracker',
+  'delete_training_routine',
   'delete_transactions',
   'delete_trash',
   'delete_voice_model',
@@ -2413,6 +2449,8 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'end_standing_request',
   'enrol_voice',
   'estimate_meal_photo',
+  'exercise_history',
+  'exercise_library',
   'export_opml',
   'extract_file',
   'extract_health_document',
@@ -2464,6 +2502,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'health_keys',
   'health_latest',
   'health_nutrition',
+  'health_readiness',
   'health_samples',
   'health_series',
   'health_settings',
@@ -2766,6 +2805,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_note',
   'save_note_force',
   'save_notice_prefs',
+  'save_own_exercise',
   'save_pauses',
   'save_plaid_credentials',
   'save_profile',
@@ -2783,6 +2823,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_tasks',
   'save_template',
   'save_tracker',
+  'save_training_routine',
   'save_voice_learning',
   'save_web_search',
   'save_workout',
@@ -2878,6 +2919,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'top_podcasts',
   'touch',
   'tracker_days',
+  'training_summary',
   'transcribe_episode',
   'transcribe_file',
   'trash',
@@ -2914,6 +2956,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'weather',
   'web_search',
   'web_search_info',
+  'workout_zones',
   'write_article',
   'write_import',
 ])
@@ -3036,6 +3079,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_news_source',
   'delete_news_sources',
   'delete_note',
+  'delete_own_exercise',
   'delete_project',
   'delete_reading',
   'delete_recording',
@@ -3051,6 +3095,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_template',
   'delete_thread_draft',
   'delete_tracker',
+  'delete_training_routine',
   'delete_transactions',
   'delete_trash',
   'delete_voice_model',
@@ -3209,6 +3254,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_note',
   'save_note_force',
   'save_notice_prefs',
+  'save_own_exercise',
   'save_pauses',
   'save_plaid_credentials',
   'save_profile',
@@ -3226,6 +3272,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_tasks',
   'save_template',
   'save_tracker',
+  'save_training_routine',
   'save_voice_learning',
   'save_web_search',
   'save_workout',
@@ -3404,6 +3451,7 @@ export const CHANGE_KINDS = {
   delete_news_source: 'newsSource',
   delete_news_sources: 'newsSource',
   delete_note: 'note',
+  delete_own_exercise: 'settings',
   delete_project: 'project',
   delete_reading: 'reading',
   delete_recording: 'recording',
@@ -3419,6 +3467,7 @@ export const CHANGE_KINDS = {
   delete_template: 'template',
   delete_thread_draft: 'draft',
   delete_tracker: 'tracker',
+  delete_training_routine: 'settings',
   delete_transactions: 'txn',
   delete_trash: 'trash',
   delete_voice_model: 'settings',
@@ -3553,6 +3602,7 @@ export const CHANGE_KINDS = {
   save_note: 'note',
   save_note_force: 'note',
   save_notice_prefs: 'notice',
+  save_own_exercise: 'settings',
   save_pauses: 'assistantBook',
   save_plaid_credentials: 'settings',
   save_profile: 'settings',
@@ -3569,6 +3619,7 @@ export const CHANGE_KINDS = {
   save_tasks: 'task',
   save_template: 'template',
   save_tracker: 'tracker',
+  save_training_routine: 'settings',
   save_voice_learning: 'settings',
   save_web_search: 'settings',
   save_workout: 'workout',

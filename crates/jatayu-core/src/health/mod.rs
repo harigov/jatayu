@@ -53,17 +53,24 @@ pub mod glucose;
 pub mod metric;
 pub mod micros;
 pub mod nutrition;
+pub mod readiness;
 pub mod reference;
 pub mod report;
 pub mod rules;
 pub mod schedule;
 pub mod sleep;
 pub mod templates;
+pub mod training;
 pub mod units;
 
 pub use connector::{
     CONNECTOR_STATE_OWNER_KIND, ConnectChoice, Connector, ConnectorInfo, ConnectorWay, FieldKind,
     FormField, HealthConnect, ImportForm, MAX_CONNECTOR_STATE, SignInForm, Writes,
+};
+pub use readiness::{Readiness, ReadinessDay, ReadinessInputs, ReadinessPart};
+pub use training::{
+    ExerciseInfo, ExerciseSession, Freshness, LoadBand, Muscle, MuscleState, MuscleVolume,
+    PersonalRecord, PersonalRecordKind, TrainingLoad, TrainingSummary, WorkoutZones,
 };
 
 use crate::id::{
@@ -773,6 +780,13 @@ pub struct HealthProfile {
     pub look: BodyLook,
 }
 
+impl HealthProfile {
+    /// Age in whole years on `today`; `None` when no birth date is set.
+    pub fn age_on(&self, today: Date) -> Option<u32> {
+        self.birth_date.map(|born| age_on(born, today))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -840,6 +854,14 @@ pub struct HealthSettings {
     pub glucose_low: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glucose_high: Option<f64>,
+    /// The person's own exercises, changed only through their own commands.
+    #[serde(default)]
+    pub exercises: Vec<OwnExercise>,
+    /// Workout routines, changed only through their own commands.
+    #[serde(default)]
+    pub routines: Vec<TrainingRoutine>,
+    #[serde(default)]
+    pub training: TrainingSettings,
     /// Remind at a dose's time; off silences every medication.
     #[serde(default = "yes")]
     pub dose_reminders: bool,
@@ -868,8 +890,7 @@ impl HealthSettings {
         if let Some(choice) = self.nutrition.daily_values {
             return choice;
         }
-        let age = self.profile.birth_date.map(|born| age_on(born, today));
-        micros::DailyValues::for_person(self.profile.sex, age)
+        micros::DailyValues::for_person(self.profile.sex, self.profile.age_on(today))
     }
 }
 
@@ -892,6 +913,9 @@ impl Default for HealthSettings {
             goals: ActivityGoals::default(),
             profile: HealthProfile::default(),
             nutrition: NutritionTargets::default(),
+            exercises: Vec::new(),
+            routines: Vec::new(),
+            training: TrainingSettings::default(),
             priority: Vec::new(),
             priority_by_metric: BTreeMap::new(),
             glucose_low: None,
@@ -928,6 +952,147 @@ impl std::fmt::Debug for HealthKeys {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let set = if self.fdc_key.is_empty() { "unset" } else { "set" };
         f.debug_struct("HealthKeys").field("fdc_key", &set).finish()
+    }
+}
+
+// ---- sets, own exercises and routines ----------------------------------------
+
+/// What kind of set this was. Working is the default; a warm-up does not
+/// count towards volume or freshness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum SetKind {
+    #[default]
+    Working,
+    Warmup,
+    Drop,
+    Failure,
+}
+
+/// One set done in a workout. Every number is optional because the exercise
+/// may be measured by weight and reps, reps alone, time, or distance and time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct WorkSet {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reps: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_kg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metres: Option<f64>,
+    /// Rate of perceived exertion, 1..=10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpe: Option<f64>,
+    #[serde(default)]
+    pub kind: SetKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_at: Option<Timestamp>,
+}
+
+/// One exercise's sets within a workout.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseLog {
+    /// A library id, or an own exercise's id ("own:<uuid>").
+    #[serde(default)]
+    pub exercise: String,
+    /// As it was called when logged.
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub sets: Vec<WorkSet>,
+    #[serde(default)]
+    pub note: String,
+}
+
+/// One of the person's own exercises, for what the library lacks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct OwnExercise {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub primary: Vec<training::Muscle>,
+    #[serde(default)]
+    pub secondary: Vec<training::Muscle>,
+    #[serde(default)]
+    pub measure: training::Measure,
+    #[serde(default)]
+    pub equipment: String,
+}
+
+/// One planned exercise in a workout routine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineItem {
+    #[serde(default)]
+    pub exercise: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub sets: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reps: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_kg: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+}
+
+/// A named workout routine: the exercises and numbers to start from.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingRoutine {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub items: Vec<RoutineItem>,
+}
+
+/// The exercise routine's name in this module; the assistant's own routines
+/// live in [`crate::routine`].
+pub type Routine = TrainingRoutine;
+
+/// Training preferences: weekly working sets per muscle and the rest timer.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingSettings {
+    #[serde(default = "weekly_sets_low")]
+    pub weekly_sets_low: u32,
+    #[serde(default = "weekly_sets_high")]
+    pub weekly_sets_high: u32,
+    #[serde(default = "rest_seconds")]
+    pub rest_seconds: u32,
+}
+
+fn weekly_sets_low() -> u32 {
+    10
+}
+
+fn weekly_sets_high() -> u32 {
+    20
+}
+
+fn rest_seconds() -> u32 {
+    90
+}
+
+impl Default for TrainingSettings {
+    fn default() -> Self {
+        Self { weekly_sets_low: 10, weekly_sets_high: 20, rest_seconds: 90 }
     }
 }
 
@@ -1007,6 +1172,10 @@ pub struct Workout {
     pub route: Option<BlobId>,
     #[serde(default)]
     pub note: String,
+    /// The exercises logged in this session, empty for a watch's workout
+    /// until one is merged onto it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exercises: Vec<ExerciseLog>,
     /// Keyed hash of activity, start and end (see [`HEALTH_KEY_LABEL`]),
     /// set by the vault. The clear dedupe column.
     #[serde(default)]

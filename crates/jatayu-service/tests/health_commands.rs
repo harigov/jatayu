@@ -722,3 +722,97 @@ async fn a_connection_without_health_is_shown_and_allowed_none_of_healths_files(
     let detail = svc.call(both(), "get_file", json!({ "id": page.id })).await.unwrap();
     assert_eq!(detail["file"]["origin"], "health", "{detail}");
 }
+
+// ---- exercise library, training, readiness and zones -------------------------
+
+#[tokio::test]
+async fn exercise_commands_answer_and_announce_the_settings_change() {
+    let (svc, _dir) = support::vault::service(None);
+    let events = Arc::new(Collector::default());
+    svc.set_events(events.clone());
+
+    let library = call(
+        &svc,
+        "exercise_library",
+        json!({ "query": "bench press", "commonOnly": true, "limit": 5 }),
+    )
+    .await;
+    let found = library.as_array().unwrap();
+    assert!(!found.is_empty(), "{library}");
+    assert!(found[0]["name"].as_str().unwrap().to_lowercase().contains("bench press"));
+
+    let own = call(
+        &svc,
+        "save_own_exercise",
+        json!({ "exercise": {
+            "name": "Landmine press",
+            "primary": ["chest"],
+            "secondary": ["triceps"],
+            "measure": "weightReps",
+            "equipment": "barbell",
+        }}),
+    )
+    .await;
+    let own_id = own["id"].as_str().unwrap().to_string();
+    assert!(own_id.starts_with("own:"), "{own}");
+    assert_eq!(events.take().len(), 1, "saving an own exercise writes the settings");
+    let with_own = call(&svc, "exercise_library", json!({ "query": "landmine press" })).await;
+    assert_eq!(with_own[0]["id"], own_id, "{with_own}");
+    assert_eq!(with_own[0]["own"], true, "{with_own}");
+
+    let routine = call(
+        &svc,
+        "save_training_routine",
+        json!({ "routine": {
+            "name": "Push day",
+            "items": [{
+                "exercise": own_id,
+                "name": "Landmine press",
+                "sets": 3,
+                "reps": 8,
+                "weightKg": 40.0,
+            }],
+        }}),
+    )
+    .await;
+    let routine_id = routine["id"].as_str().unwrap().to_string();
+    assert!(routine_id.starts_with("routine:"), "{routine}");
+    assert_eq!(events.take().len(), 1);
+
+    let today = Timestamp::now().to_zoned(TimeZone::UTC).date().to_string();
+    let summary = call(&svc, "training_summary", json!({ "from": today, "to": today })).await;
+    assert_eq!(summary["volume"].as_array().unwrap().len(), 17, "{summary}");
+    assert_eq!(summary["freshness"].as_array().unwrap().len(), 17, "{summary}");
+    assert!(summary["load"]["band"].is_string(), "{summary}");
+    assert!(summary["sessions"].is_array(), "{summary}");
+
+    let readiness = call(&svc, "health_readiness", json!({ "date": today })).await;
+    assert_eq!(readiness["date"], today, "{readiness}");
+    assert!(readiness["parts"].is_array(), "{readiness}");
+
+    let now = Timestamp::now();
+    let workout_id = jatayu_core::WorkoutId::new();
+    let workout = call(
+        &svc,
+        "save_workout",
+        json!({ "workout": {
+            "id": workout_id,
+            "activity": "strength_training",
+            "name": "Lunch lifts",
+            "start": now,
+            "end": now + SignedDuration::from_mins(30),
+            "createdAt": now,
+            "updatedAt": now,
+        }}),
+    )
+    .await;
+    let zones = call(&svc, "workout_zones", json!({ "id": workout["id"] })).await;
+    assert_eq!(zones["maxHr"], 190.0, "{zones}");
+    assert_eq!(zones["minutes"].as_array().unwrap().len(), 5, "{zones}");
+    events.take();
+
+    call(&svc, "delete_own_exercise", json!({ "id": own_id })).await;
+    call(&svc, "delete_training_routine", json!({ "id": routine_id })).await;
+    let seen = events.seen();
+    assert!(seen.iter().all(|(kind, op, _)| *kind == Kind::Settings && *op == Op::Updated));
+}

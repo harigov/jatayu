@@ -68,6 +68,8 @@ import type {
   DocKind,
   Dose,
   DoseId,
+  ExerciseInfo,
+  ExerciseSession,
   Food,
   FoodId,
   HealthDocument,
@@ -75,6 +77,12 @@ import type {
   HealthSettings,
   HealthSource,
   HealthSourceId,
+  Muscle,
+  OwnExercise,
+  Readiness,
+  TrainingRoutine,
+  TrainingSummary,
+  WorkoutZones,
   ImportStatus,
   LabResult,
   LabResultId,
@@ -3455,6 +3463,29 @@ export const api = {
     call('searchFoodReferences', { query, limit }),
   healthSettings: () => call('healthSettings', {}),
   saveHealthSettings: (settings: HealthSettings) => call('saveHealthSettings', { settings }),
+  /** Search the bundled exercise library, own exercises included. */
+  exerciseLibrary: (
+    query: string | null = null,
+    muscle: Muscle | null = null,
+    commonOnly = false,
+    limit: number | null = null,
+  ): Promise<ExerciseInfo[]> =>
+    call('exerciseLibrary', {
+      query: query ?? undefined,
+      muscle: muscle ?? undefined,
+      commonOnly,
+      limit: limit ?? undefined,
+    }),
+  trainingSummary: (from: string, to: string): Promise<TrainingSummary> =>
+    call('trainingSummary', { from, to }),
+  exerciseHistory: (exercise: string, limit: number | null = null): Promise<ExerciseSession[]> =>
+    call('exerciseHistory', { exercise, limit: limit ?? undefined }),
+  healthReadiness: (date: string): Promise<Readiness> => call('healthReadiness', { date }),
+  workoutZones: (id: WorkoutId): Promise<WorkoutZones> => call('workoutZones', { id }),
+  saveOwnExercise: (exercise: OwnExercise) => call('saveOwnExercise', { exercise }),
+  deleteOwnExercise: (id: string) => call('deleteOwnExercise', { id }),
+  saveTrainingRoutine: (routine: TrainingRoutine) => call('saveTrainingRoutine', { routine }),
+  deleteTrainingRoutine: (id: string) => call('deleteTrainingRoutine', { id }),
   listHealthSources: () => call('listHealthSources', {}),
   /** Name and paused only; what arrival learned (`status`) is kept as stored. */
   saveHealthSource: (source: HealthSource) => call('saveHealthSource', { source }),

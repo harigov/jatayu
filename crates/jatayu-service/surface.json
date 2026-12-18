@@ -2991,6 +2991,26 @@
         {
           "name": "id",
           "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "destructive",
+      "name": "delete_own_exercise",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
           "type": "ProjectId"
         }
       ],
@@ -3293,6 +3313,26 @@
       "orScope": null,
       "returns": "number",
       "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "destructive",
+      "name": "delete_training_routine",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -3989,6 +4029,60 @@
       "name": "estimate_meal_photo",
       "orScope": null,
       "returns": "MealItem[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "exercise",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "exercise_history",
+      "orScope": null,
+      "returns": "ExerciseSession[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "query",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "muscle",
+          "required": false,
+          "type": "Muscle | null"
+        },
+        {
+          "name": "commonOnly",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "exercise_library",
+      "orScope": null,
+      "returns": "ExerciseInfo[]",
       "scope": "health",
       "sensitive": false,
       "streams": false
@@ -4894,6 +4988,23 @@
       "name": "health_nutrition",
       "orScope": null,
       "returns": "NutritionDay[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "date",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "health_readiness",
+      "orScope": null,
+      "returns": "Readiness",
       "scope": "health",
       "sensitive": false,
       "streams": false
@@ -10633,6 +10744,26 @@
     {
       "args": [
         {
+          "name": "exercise",
+          "required": true,
+          "type": "OwnExercise"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_own_exercise",
+      "orScope": null,
+      "returns": "OwnExercise",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "pauses",
           "required": true,
           "type": "Pause[]"
@@ -10989,6 +11120,26 @@
       "orScope": null,
       "returns": "void",
       "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "routine",
+          "required": true,
+          "type": "TrainingRoutine"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_training_routine",
+      "orScope": null,
+      "returns": "TrainingRoutine",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -13075,6 +13226,28 @@
     {
       "args": [
         {
+          "name": "from",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "training_summary",
+      "orScope": null,
+      "returns": "TrainingSummary",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "id",
           "required": true,
           "type": "StoryId"
@@ -13714,6 +13887,23 @@
       "orScope": null,
       "returns": "WebSearchInfo",
       "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "WorkoutId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "workout_zones",
+      "orScope": null,
+      "returns": "WorkoutZones",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },

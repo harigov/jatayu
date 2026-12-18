@@ -1994,6 +1994,54 @@
       ]
     },
     {
+      "command": "save_own_exercise",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_own_exercise",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_training_routine",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_training_routine",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "delete_health_source",
       "events": [
         {
@@ -4368,6 +4416,10 @@
     {
       "events": [],
       "tool": "log_reading"
+    },
+    {
+      "events": [],
+      "tool": "log_sets"
     },
     {
       "events": [],

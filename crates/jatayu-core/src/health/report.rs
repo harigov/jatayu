@@ -387,6 +387,7 @@ mod tests {
             external_id: String::new(),
             route: None,
             note: String::new(),
+            exercises: Vec::new(),
             key: String::new(),
             hidden: false,
             created_at: start,

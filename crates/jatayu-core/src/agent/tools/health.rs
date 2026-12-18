@@ -1,21 +1,21 @@
 //! Health: what a watch measured, what they take, eat and live with, and the
 //! papers their clinicians gave them.
 //!
-//! Twenty-two tools over the vault's health records -- see
-//! `docs/plans/health.md` for the records themselves. Eighteen read
-//! (a day, a series, raw readings, workouts, sleep, glucose, medications and
-//! their doses, conditions and where they stand, labs, documents, meals,
-//! nutrition, a meal's glucose response, the numbers for a visit); four write
-//! something the person tells the assistant happened (a meal eaten, a dose
-//! taken, a measurement, a lab result). Every rule below is a decision about
-//! what a model may be handed or may do.
+//! Twenty-five tools over the vault's health records -- see
+//! `docs/plans/health.md` for the records themselves. Twenty read
+//! (a day, a series, raw readings, workouts, training, readiness, sleep,
+//! glucose, medications and their doses, conditions and where they stand,
+//! labs, documents, meals, nutrition, a meal's glucose response, the numbers
+//! for a visit); five write something the person tells the assistant happened
+//! (a meal eaten, a dose taken, a measurement, a lab result, sets logged).
+//! Every rule below is a decision about what a model may be handed or may do.
 //!
 //! # Not a medical device
 //!
 //! No tool starts, stops or changes a medication or a dose, edits a care plan
 //! or a condition, accepts what was read out of a document, or deletes
 //! anything. A dose is a clinician's call and the plan is the person's; the
-//! assistant reads the numbers out and records what it is told. The four
+//! assistant reads the numbers out and records what it is told. The five
 //! writes are ordinary writes -- recoverable by hand on the Health screens --
 //! so none asks first.
 //!
@@ -73,13 +73,14 @@ use crate::files::{FileOrigin, ImportOptions};
 use crate::health::glucose as ranges;
 use crate::health::micros::MICROS;
 use crate::health::{
-    ActivityDay, Adherence, Allergy, BucketSize, Condition, ConditionReport, Dose, DoseOrigin,
-    DoseStatus, DueDose, FoodSource, GlucoseReport, HealthDocument, HealthSettings, HealthSource,
-    LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading, Meal, MealItem, MealSlot,
-    Measure, MedSchedule, Medication, Metric, Nutrients, NutritionDay, RuleAlert, SleepNight, Stat,
-    TargetStanding, Workout, estimate, micros, nutrition, report, rules, schedule, units,
+    Activity, ActivityDay, Adherence, Allergy, BucketSize, Condition, ConditionReport, Dose,
+    DoseOrigin, DoseStatus, DueDose, ExerciseLog, FoodSource, GlucoseReport, HealthDocument,
+    HealthSettings, HealthSource, LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading,
+    Meal, MealItem, MealSlot, Measure, MedSchedule, Medication, Metric, Nutrients, NutritionDay,
+    OwnExercise, RuleAlert, SetKind, SleepNight, Stat, TargetStanding, WorkSet, Workout, estimate,
+    micros, nutrition, report, rules, schedule, training, units,
 };
-use crate::id::{DoseId, FileId, FoodId, LabResultId, MealId, MedicationId};
+use crate::id::{DoseId, FileId, FoodId, LabResultId, MealId, MedicationId, WorkoutId};
 use crate::model::MediaKind;
 use crate::text::one_line_ellipsized;
 
@@ -258,6 +259,46 @@ pub(super) static TOOLS: &[Tool] = &[
              are typed in by them; you cannot add or change one. A workout's own name and its \
              source are under untrusted_text.",
             run_list_workouts
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "training",
+            Read,
+            Health,
+            schema(
+                vec![
+                    (
+                        "days",
+                        json!({ "type": "integer", "description": "How many days back to count. Defaults to 7." })
+                    ),
+                    ("exercise", text("One exercise to show the last session of: its name or id.")),
+                ],
+                &[]
+            ),
+            "Their training: this week's sets per muscle against their weekly range, how fresh \
+             each muscle is (a rough model, not a measurement), the last session of `exercise` \
+             with its sets when named, recent personal records, and the training load band \
+             (building, steady or easing). Workouts come from their watch or phone or are typed \
+             in; you can log sets with log_sets, not change a workout.",
+            run_training
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "readiness",
+            Read,
+            Health,
+            schema(vec![("date", day("The day to judge. Defaults to today."))], &[]),
+            "How ready they look today: a 0 to 100 score and the parts behind it -- HRV, resting \
+             heart rate, last night's sleep score, wrist temperature and breathing rate -- each \
+             against their own last thirty days, with the mean it was compared with. Parts with \
+             too few baseline days are left out, and there is no score unless HRV or resting \
+             heart rate is present beside another part. This is a rough reading of their own \
+             numbers, not medical advice: read the numbers out and never diagnose.",
+            run_readiness
         )
     },
     Tool {
@@ -715,6 +756,45 @@ pub(super) static TOOLS: &[Tool] = &[
             run_add_lab_result
         )
     },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_sets",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("exercises", sets_schema()),
+                    (
+                        "at",
+                        text(
+                            "When they did it, as a date and time in their time zone like \
+                             2026-09-08 18:30. Defaults to now."
+                        )
+                    ),
+                    (
+                        "muscles",
+                        json!({
+                            "type": "array",
+                            "description": "For an exercise the library lacks: its primary \
+                                muscles, as names from the exercise library (chest, biceps, \
+                                quadriceps, and so on).",
+                            "items": { "type": "string" }
+                        })
+                    ),
+                ],
+                &["exercises"]
+            ),
+            "Record sets they actually did, one exercise or several, in the open session or a \
+             new one. A name from the exercise library is matched to it; a name the library \
+             lacks needs `muscles` so it can be saved as their own exercise, otherwise it is \
+             refused. Weight is in kilograms or pounds (`unit`), converted and stored in \
+             kilograms. 'Same again' means repeat the last set the previous answer showed. Log \
+             what they say happened, never a plan; they can correct it in Health. For voice, \
+             answer in a few words.",
+            run_log_sets
+        )
+    },
 ];
 
 // ---- the person's frame -----------------------------------------------------
@@ -954,6 +1034,57 @@ impl Frame {
         Value::Object(m)
     }
 
+    /// One set, field by field, with weight in their unit.
+    fn work_set(&self, set: &WorkSet, at: bool) -> Value {
+        let mut m = Map::new();
+        put(&mut m, "reps", set.reps);
+        if let Some(kg) = set.weight_kg {
+            m.insert("weight".into(), json!(self.convert(Metric::Weight, kg)));
+            m.insert("unit".into(), json!(self.unit(Metric::Weight)));
+        }
+        put(&mut m, "seconds", set.seconds.map(|v| round(v, 1)));
+        put(&mut m, "metres", set.metres.map(|v| round(v, 1)));
+        put(&mut m, "rpe", set.rpe.map(|v| round(v, 1)));
+        if set.kind != SetKind::Working {
+            m.insert("kind".into(), json!(set_kind_word(set.kind)));
+        }
+        if at && let Some(done) = set.done_at {
+            m.insert("at".into(), json!(self.at(done)));
+        }
+        Value::Object(m)
+    }
+
+    fn exercise_log(&self, log: &ExerciseLog) -> Value {
+        let mut m = Map::new();
+        m.insert("exercise".into(), json!(log.exercise));
+        m.insert("name".into(), json!(log.name));
+        m.insert(
+            "sets".into(),
+            json!(log.sets.iter().map(|s| self.work_set(s, true)).collect::<Vec<_>>()),
+        );
+        put_text(&mut m, "note", &log.note);
+        Value::Object(m)
+    }
+
+    fn record(&self, r: &training::PersonalRecord) -> Value {
+        let mut m = Map::new();
+        m.insert("exercise".into(), json!(r.exercise));
+        m.insert("name".into(), json!(r.name));
+        m.insert("kind".into(), json!(r.kind));
+        match r.kind {
+            training::PersonalRecordKind::MostReps => {
+                m.insert("value".into(), json!(round(r.value, 0)));
+                m.insert("unit".into(), json!("reps"));
+            }
+            _ => {
+                m.insert("value".into(), json!(self.convert(Metric::Weight, r.value)));
+                m.insert("unit".into(), json!(self.unit(Metric::Weight)));
+            }
+        }
+        m.insert("at".into(), json!(self.at(r.at)));
+        Value::Object(m)
+    }
+
     fn workout(&self, w: &Workout) -> Value {
         let mut m = Map::new();
         m.insert("id".into(), json!(w.id.to_string()));
@@ -982,6 +1113,12 @@ impl Frame {
         put(&mut m, "effort", w.effort.map(|v| round(v, 1)));
         put(&mut m, "indoor", w.indoor);
         put_text(&mut m, "note", &w.note);
+        if !w.exercises.is_empty() {
+            m.insert(
+                "exercises".into(),
+                json!(w.exercises.iter().map(|e| self.exercise_log(e)).collect::<Vec<_>>()),
+            );
+        }
         put(
             &mut m,
             "untrusted_text",
@@ -1308,6 +1445,16 @@ fn strangers(words: &[(&str, &str)]) -> Option<Value> {
         }
     }
     (!m.is_empty()).then_some(Value::Object(m))
+}
+
+/// A set's kind in a word.
+fn set_kind_word(kind: SetKind) -> &'static str {
+    match kind {
+        SetKind::Working => "working",
+        SetKind::Warmup => "warmup",
+        SetKind::Drop => "drop",
+        SetKind::Failure => "failure",
+    }
 }
 
 /// A dose's state in a word.
@@ -1857,6 +2004,139 @@ fn run_list_workouts(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         out["more"] = json!(true);
     }
     Ok(out)
+}
+
+fn run_training(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let days = args.opt_u32("days").unwrap_or(7).clamp(1, 90);
+    let to = ctx.today;
+    let from = to.checked_sub(jiff::Span::new().days(i64::from(days) - 1)).unwrap_or(to);
+    let frame = Frame::read(ctx)?;
+    let summary = ctx.vault.training_summary(from, to)?;
+    let setting = &frame.settings.training;
+    let mut out = Map::new();
+    out.insert("from".into(), json!(from.to_string()));
+    out.insert("to".into(), json!(to.to_string()));
+    out.insert("days".into(), json!(days));
+    out.insert(
+        "weekly_range".into(),
+        json!({ "low": setting.weekly_sets_low, "high": setting.weekly_sets_high }),
+    );
+    out.insert(
+        "volume".into(),
+        json!(
+            summary
+                .volume
+                .iter()
+                .map(|v| json!({
+                    "muscle": v.muscle,
+                    "name": v.muscle.label(),
+                    "sets": round(v.sets, 1),
+                    "last_trained": v.last_trained.map(|t| frame.at(t)),
+                }))
+                .collect::<Vec<_>>()
+        ),
+    );
+    out.insert(
+        "freshness".into(),
+        json!(
+            summary
+                .freshness
+                .iter()
+                .map(|m| {
+                    let mut row = Map::new();
+                    row.insert("muscle".into(), json!(m.muscle));
+                    row.insert("name".into(), json!(m.muscle.label()));
+                    row.insert("fatigue".into(), json!(round(m.fatigue, 2)));
+                    row.insert("state".into(), json!(m.state));
+                    put(&mut row, "recovered_at", m.recovered_at.map(|t| frame.at(t)));
+                    Value::Object(row)
+                })
+                .collect::<Vec<_>>()
+        ),
+    );
+    out.insert(
+        "records".into(),
+        json!(summary.records.iter().map(|r| frame.record(r)).collect::<Vec<_>>()),
+    );
+    out.insert(
+        "load".into(),
+        json!({
+            "acute": round(summary.load.acute, 1),
+            "chronic": round(summary.load.chronic, 1),
+            "ratio": summary.load.ratio.map(|v| round(v, 2)),
+            "band": summary.load.band,
+        }),
+    );
+    if let Some(raw) = args.opt_str("exercise") {
+        let query = one_line(raw);
+        let key = exercise_key(&frame.settings.exercises, &query);
+        let workouts = ctx.vault.all_workouts()?;
+        let mut found: Option<(&Workout, &ExerciseLog)> = None;
+        for w in &workouts {
+            for log in &w.exercises {
+                if (log.exercise == key || log.name.eq_ignore_ascii_case(&query))
+                    && found.is_none_or(|(fw, _)| w.start > fw.start)
+                {
+                    found = Some((w, log));
+                }
+            }
+        }
+        match found {
+            Some((w, log)) => {
+                let mut row = Map::new();
+                row.insert("name".into(), json!(log.name));
+                row.insert("at".into(), json!(frame.at(w.start)));
+                row.insert(
+                    "sets".into(),
+                    json!(log.sets.iter().map(|s| frame.work_set(s, true)).collect::<Vec<_>>()),
+                );
+                put_text(&mut row, "note", &log.note);
+                out.insert("last_session".into(), Value::Object(row));
+            }
+            None => {
+                out.insert(
+                    "last_session".into(),
+                    json!({ "note": format!("No session logged for {query}.") }),
+                );
+            }
+        }
+    }
+    Ok(Value::Object(out))
+}
+
+fn run_readiness(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let date = args.opt_date("date")?.unwrap_or(ctx.today);
+    let frame = Frame::read(ctx)?;
+    let report = ctx.vault.health_readiness(date, ctx.tz)?;
+    let parts: Vec<Value> = report
+        .parts
+        .iter()
+        .map(|p| {
+            let (value, baseline, unit) = if p.key == "wrist_temperature" {
+                (
+                    round(frame.convert(Metric::WristTemperature, p.value), 2),
+                    round(frame.convert(Metric::WristTemperature, p.baseline), 2),
+                    frame.unit(Metric::WristTemperature),
+                )
+            } else {
+                (round(p.value, 1), round(p.baseline, 1), p.unit.clone())
+            };
+            json!({
+                "key": p.key,
+                "label": p.label,
+                "value": value,
+                "baseline": baseline,
+                "unit": unit,
+                "score": p.score,
+            })
+        })
+        .collect();
+    Ok(json!({
+        "date": report.date.to_string(),
+        "score": report.score,
+        "parts": parts,
+        "note": "Not medical advice: a rough reading of their own numbers.",
+    }))
 }
 
 fn run_sleep_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -2488,6 +2768,52 @@ fn run_visit_facts(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 // ---- writes -----------------------------------------------------------------------
 
+/// The `exercises` argument of `log_sets`.
+fn sets_schema() -> Value {
+    let number = |desc: &str| json!({ "type": "number", "description": desc });
+    json!({
+        "type": "array",
+        "description": "The exercises and their sets, one entry per exercise, at most 30.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "exercise": {
+                    "type": "string",
+                    "description": "The exercise, by name or library id.",
+                },
+                "sets": {
+                    "type": "array",
+                    "description": "The sets done, in order, at most 200.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "reps": number("Repetitions."),
+                            "weight": number(
+                                "Weight lifted, in `unit` (or in their own weight unit)."
+                            ),
+                            "unit": {
+                                "type": "string",
+                                "enum": ["kg", "lb"],
+                                "description": "The weight's unit: kg or lb.",
+                            },
+                            "seconds": number("Seconds held or done."),
+                            "metres": number("Distance in metres."),
+                            "rpe": number("Rate of perceived exertion, from 1 to 10."),
+                            "warmup": {
+                                "type": "boolean",
+                                "description": "True for a warm-up set."
+                            },
+                        },
+                        "additionalProperties": false,
+                    },
+                },
+            },
+            "required": ["exercise", "sets"],
+            "additionalProperties": false,
+        },
+    })
+}
+
 /// The `items` argument of `log_meal`.
 fn meal_items_schema() -> Value {
     let number = |desc: &str| json!({ "type": "number", "description": desc });
@@ -2733,6 +3059,483 @@ fn keep_picture(ctx: &ToolContext<'_>, now: Timestamp) -> KeptPicture {
         Ok(entry) => KeptPicture { file: Some(entry.id), reason: None },
         Err(_) => no("the picture could not be saved"),
     }
+}
+
+fn compact_name(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+fn own_match(own: &[OwnExercise], query: &str) -> Option<OwnExercise> {
+    let query = query.trim();
+    let compact = compact_name(query);
+    own.iter()
+        .find(|e| {
+            e.id == query
+                || e.name.eq_ignore_ascii_case(query)
+                || (!compact.is_empty() && compact_name(&e.name) == compact)
+        })
+        .cloned()
+}
+
+fn exercise_key(own: &[OwnExercise], query: &str) -> String {
+    if training::exercise(query).is_some() {
+        query.to_string()
+    } else if let Some(own) = own_match(own, query) {
+        own.id
+    } else if let Some(best) = training::best_exercise(query) {
+        best.id
+    } else {
+        query.to_string()
+    }
+}
+
+fn muscle_from_name(raw: &str) -> Option<training::Muscle> {
+    let normalized = raw.trim().to_lowercase().replace([' ', '-'], "_");
+    match normalized.as_str() {
+        "abs" => Some(training::Muscle::Abdominals),
+        "quads" => Some(training::Muscle::Quadriceps),
+        "hams" => Some(training::Muscle::Hamstrings),
+        "glute" => Some(training::Muscle::Glutes),
+        "calf" => Some(training::Muscle::Calves),
+        "shoulder" => Some(training::Muscle::Shoulders),
+        "bicep" => Some(training::Muscle::Biceps),
+        "tricep" => Some(training::Muscle::Triceps),
+        "lat" => Some(training::Muscle::Lats),
+        "trap" => Some(training::Muscle::Traps),
+        "forearm" => Some(training::Muscle::Forearms),
+        "pecs" => Some(training::Muscle::Chest),
+        "abductor" => Some(training::Muscle::Abductors),
+        "adductor" => Some(training::Muscle::Adductors),
+        _ => serde_json::from_value(json!(normalized)).ok(),
+    }
+}
+
+fn parse_muscles(args: &Args<'_>) -> Result<Vec<training::Muscle>> {
+    let raw = args.strings("muscles");
+    let mut out = Vec::new();
+    for name in raw {
+        let Some(muscle) = muscle_from_name(&name) else {
+            let allowed: Vec<&str> = training::Muscle::ALL.iter().map(|m| m.key()).collect();
+            return Err(args.bad(format!(
+                "`muscles` named {name:?}, which is not a muscle. Use one of: {}",
+                allowed.join(", ")
+            )));
+        };
+        if !out.contains(&muscle) {
+            out.push(muscle);
+        }
+    }
+    Ok(out)
+}
+
+fn set_number(
+    args: &Args<'_>,
+    entry: &Map<String, Value>,
+    key: &str,
+    exercise: usize,
+    set: usize,
+    max: f64,
+) -> Result<Option<f64>> {
+    let value = match entry.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Number(x)) => x.as_f64(),
+        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
+        Some(_) => None,
+    };
+    match value {
+        Some(v) if v.is_finite() && (0.0..=max).contains(&v) => Ok(Some(v)),
+        _ => Err(args.bad(format!(
+            "exercise {exercise} set {set}: `{key}` must be a number from 0 to {max}"
+        ))),
+    }
+}
+
+fn set_reps(
+    args: &Args<'_>,
+    entry: &Map<String, Value>,
+    exercise: usize,
+    set: usize,
+) -> Result<Option<u32>> {
+    let Some(value) = set_number(args, entry, "reps", exercise, set, 100_000.0)? else {
+        return Ok(None);
+    };
+    if value.fract() != 0.0 {
+        return Err(
+            args.bad(format!("exercise {exercise} set {set}: `reps` must be a whole number"))
+        );
+    }
+    Ok(Some(value as u32))
+}
+
+fn measure_from_sets(sets: &[WorkSet]) -> training::Measure {
+    if sets.iter().any(|s| s.metres.is_some()) {
+        training::Measure::DistanceTime
+    } else if sets.iter().all(|s| s.reps.is_none() && s.weight_kg.is_none())
+        && sets.iter().any(|s| s.seconds.is_some())
+    {
+        training::Measure::Time
+    } else if sets.iter().any(|s| s.weight_kg.is_some()) {
+        training::Measure::WeightReps
+    } else {
+        training::Measure::Reps
+    }
+}
+
+fn recompute_session_times(session: &mut Workout, fallback: Timestamp) {
+    let times: Vec<Timestamp> =
+        session.exercises.iter().flat_map(|e| e.sets.iter()).filter_map(|s| s.done_at).collect();
+    if let Some(first) = times.iter().min().copied() {
+        let last = times.iter().max().copied().unwrap_or(first);
+        session.start = first;
+        session.end = last;
+    } else {
+        session.start = fallback;
+        session.end = fallback;
+    }
+}
+
+fn describe_set(frame: &Frame, set: &WorkSet) -> String {
+    let mut bits: Vec<String> = Vec::new();
+    if let Some(reps) = set.reps {
+        bits.push(format!("{reps} reps"));
+    }
+    if let Some(kg) = set.weight_kg {
+        bits.push(format!(
+            "{} {}",
+            round(frame.convert(Metric::Weight, kg), 1),
+            frame.unit(Metric::Weight)
+        ));
+    }
+    if let Some(seconds) = set.seconds {
+        bits.push(format!("{} s", round(seconds, 1)));
+    }
+    if let Some(metres) = set.metres {
+        bits.push(format!("{} m", round(metres, 1)));
+    }
+    if let Some(rpe) = set.rpe {
+        bits.push(format!("RPE {}", round(rpe, 1)));
+    }
+    if bits.is_empty() { "a set".to_string() } else { bits.join(" ") }
+}
+
+fn record_kind_key(kind: training::PersonalRecordKind) -> &'static str {
+    match kind {
+        training::PersonalRecordKind::HeaviestWeight => "heaviestWeight",
+        training::PersonalRecordKind::BestE1rm => "bestE1rm",
+        training::PersonalRecordKind::MostReps => "mostReps",
+    }
+}
+
+fn run_log_sets(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let Some(Value::Array(raw_exercises)) = args.get("exercises") else {
+        return Err(args.bad("`exercises` is required: what they did, one entry per exercise"));
+    };
+    if raw_exercises.is_empty() || raw_exercises.len() > 30 {
+        return Err(args.bad("`exercises` takes from 1 to 30 exercises"));
+    }
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 86_400)?;
+    let muscles = parse_muscles(args)?;
+    let before = ctx.vault.all_workouts()?;
+    let mut own = ctx.vault.health_settings()?.exercises;
+    let mut logs: Vec<ExerciseLog> = Vec::new();
+    let mut new_sets: Vec<(String, String, WorkSet)> = Vec::new();
+
+    for (i, raw_exercise) in raw_exercises.iter().enumerate() {
+        let n = i + 1;
+        let Some(entry) = raw_exercise.as_object() else {
+            return Err(args.bad(format!("exercise {n} must be an object")));
+        };
+        let raw_name = entry
+            .get("exercise")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| args.bad(format!("exercise {n} needs an `exercise` name")))?;
+        if raw_name.chars().count() > NAME_CAP {
+            return Err(args.bad(format!("exercise {n}'s name is too long")));
+        }
+        let Some(Value::Array(raw_sets)) = entry.get("sets") else {
+            return Err(args.bad(format!("exercise {n} needs its `sets`")));
+        };
+        if raw_sets.is_empty() || raw_sets.len() > 200 {
+            return Err(args.bad(format!("exercise {n} takes from 1 to 200 sets")));
+        }
+        let mut sets: Vec<WorkSet> = Vec::with_capacity(raw_sets.len());
+        for (j, raw_set) in raw_sets.iter().enumerate() {
+            let m = j + 1;
+            let Some(set) = raw_set.as_object() else {
+                return Err(args.bad(format!("exercise {n} set {m} must be an object")));
+            };
+            let reps = set_reps(args, set, n, m)?;
+            let weight = set_number(args, set, "weight", n, m, 100_000.0)?;
+            let default_unit = frame.unit(Metric::Weight);
+            let unit_raw =
+                set.get("unit").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+            let weight_kg = match weight {
+                None => None,
+                Some(w) => {
+                    let unit = unit_raw.unwrap_or(default_unit.as_str());
+                    if !matches!(unit.to_lowercase().as_str(), "kg" | "lb" | "lbs") {
+                        return Err(args.bad(format!(
+                            "exercise {n} set {m}: `unit` must be kg or lb, not {unit:?}"
+                        )));
+                    }
+                    let kg = units::to_canonical(Metric::Weight, w, unit).ok_or_else(|| {
+                        args.bad(format!("exercise {n} set {m}: weight could not be read"))
+                    })?;
+                    Some(kg)
+                }
+            };
+            let seconds = set_number(args, set, "seconds", n, m, 1_000_000.0)?;
+            let metres = set_number(args, set, "metres", n, m, 1_000_000.0)?;
+            let rpe = match set_number(args, set, "rpe", n, m, 10.0)? {
+                Some(r) if r >= 1.0 => Some(r),
+                Some(_) => {
+                    return Err(args.bad(format!("exercise {n} set {m}: `rpe` is from 1 to 10")));
+                }
+                None => None,
+            };
+            let warmup = set.get("warmup").and_then(Value::as_bool).unwrap_or(false);
+            if reps.is_none() && weight_kg.is_none() && seconds.is_none() && metres.is_none() {
+                return Err(
+                    args.bad(format!("exercise {n} set {m}: give reps, weight, seconds or metres"))
+                );
+            }
+            sets.push(WorkSet {
+                reps,
+                weight_kg,
+                seconds,
+                metres,
+                rpe,
+                kind: if warmup { SetKind::Warmup } else { SetKind::Working },
+                done_at: Some(at),
+            });
+        }
+        let (exercise_id, name) = if let Some(info) = training::best_exercise(raw_name) {
+            (info.id, info.name)
+        } else if let Some(matched) = own_match(&own, raw_name) {
+            (matched.id, matched.name)
+        } else if !muscles.is_empty() {
+            let created = ctx.vault.save_own_exercise(&OwnExercise {
+                id: String::new(),
+                name: raw_name.to_string(),
+                primary: muscles.clone(),
+                secondary: Vec::new(),
+                measure: measure_from_sets(&sets),
+                equipment: "other".to_string(),
+            })?;
+            own.push(created.clone());
+            (created.id, created.name)
+        } else {
+            let allowed: Vec<&str> = training::Muscle::ALL.iter().map(|m| m.key()).collect();
+            return Err(args.bad(format!(
+                "exercise {n} ({raw_name:?}) is not in the exercise library. Give `muscles`                  (one or more of: {}) so it can be saved as their own exercise.",
+                allowed.join(", ")
+            )));
+        };
+        for set in &sets {
+            new_sets.push((exercise_id.clone(), name.clone(), set.clone()));
+        }
+        if let Some(existing) = logs.iter_mut().find(|l| l.exercise == exercise_id) {
+            existing.sets.extend(sets);
+        } else {
+            logs.push(ExerciseLog { exercise: exercise_id, name, sets, note: String::new() });
+        }
+    }
+
+    let last_set_at = |w: &Workout| -> Option<Timestamp> {
+        w.exercises.iter().flat_map(|e| e.sets.iter()).map(|s| s.done_at.unwrap_or(w.end)).max()
+    };
+    // A session already merged onto a watch's workout is still the open one:
+    // its sets go on there rather than starting a second session beside it.
+    let open = before
+        .iter()
+        .filter(|w| !w.hidden && !w.exercises.is_empty())
+        .filter_map(|w| {
+            let last = last_set_at(w)?;
+            let ago = at.as_second() - last.as_second();
+            (0..=90 * 60).contains(&ago).then_some((last, w))
+        })
+        .max_by_key(|(last, w)| (*last, w.updated_at, w.id));
+
+    let saved = match open {
+        Some((_, existing)) => {
+            let mut session = existing.clone();
+            for log in logs {
+                if let Some(held) =
+                    session.exercises.iter_mut().find(|e| e.exercise == log.exercise)
+                {
+                    held.sets.extend(log.sets);
+                } else {
+                    session.exercises.push(log);
+                }
+            }
+            recompute_session_times(&mut session, at);
+            ctx.vault.save_workout(&session)?
+        }
+        None => {
+            let mut session = Workout {
+                id: WorkoutId::new(),
+                activity: Activity::StrengthTraining,
+                name: String::new(),
+                start: at,
+                end: at,
+                offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+                active_energy_kcal: None,
+                total_energy_kcal: None,
+                distance_m: None,
+                elevation_up_m: None,
+                avg_hr: None,
+                max_hr: None,
+                effort: None,
+                indoor: None,
+                source: crate::health::chunk::MANUAL_SOURCE.to_string(),
+                source_id: None,
+                external_id: String::new(),
+                route: None,
+                note: String::new(),
+                exercises: logs,
+                key: String::new(),
+                hidden: false,
+                created_at: now,
+                updated_at: now,
+            };
+            recompute_session_times(&mut session, at);
+            ctx.vault.save_workout(&session)?
+        }
+    };
+
+    let previous = training::records(&before);
+    let previous_best = |exercise: &str, kind: training::PersonalRecordKind| -> f64 {
+        previous
+            .iter()
+            .filter(|r| r.exercise == exercise && r.kind == kind)
+            .map(|r| r.value)
+            .fold(0.0_f64, f64::max)
+    };
+    let mut broken: BTreeMap<(String, &'static str), (String, training::PersonalRecordKind, f64)> =
+        BTreeMap::new();
+    let mut consider =
+        |exercise: &str, name: &str, kind: training::PersonalRecordKind, value: f64| {
+            if value <= previous_best(exercise, kind) {
+                return;
+            }
+            let key = (exercise.to_string(), record_kind_key(kind));
+            let entry = broken.entry(key).or_insert_with(|| (name.to_string(), kind, value));
+            if value > entry.2 {
+                entry.2 = value;
+            }
+        };
+    for (exercise, name, set) in &new_sets {
+        if set.kind == SetKind::Warmup {
+            continue;
+        }
+        if let Some(weight) = set.weight_kg.filter(|w| *w > 0.0) {
+            consider(exercise, name, training::PersonalRecordKind::HeaviestWeight, weight);
+        }
+        if let (Some(weight), Some(reps)) = (set.weight_kg, set.reps)
+            && let Some(e1rm) = training::one_rep_max(weight, reps)
+        {
+            consider(exercise, name, training::PersonalRecordKind::BestE1rm, e1rm);
+        }
+        if let Some(reps) = set.reps.filter(|r| *r > 0) {
+            consider(exercise, name, training::PersonalRecordKind::MostReps, f64::from(reps));
+        }
+    }
+    let broken_rows: Vec<Value> = broken
+        .iter()
+        .map(|((exercise, _), (name, kind, value))| {
+            let row = training::PersonalRecord {
+                exercise: exercise.clone(),
+                name: name.clone(),
+                kind: *kind,
+                value: *value,
+                at,
+                workout_id: saved.id,
+            };
+            frame.record(&row)
+        })
+        .collect();
+
+    let after = ctx.vault.all_workouts()?;
+    let day = frame.date_of(at);
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut exercises: Vec<Value> = Vec::new();
+    for (exercise, name, _) in &new_sets {
+        if !seen.insert(exercise.clone()) {
+            continue;
+        }
+        let mut sets_today = 0usize;
+        for w in &after {
+            for log in &w.exercises {
+                if log.exercise != *exercise {
+                    continue;
+                }
+                for set in &log.sets {
+                    let when = set.done_at.unwrap_or(w.end);
+                    if frame.date_of(when) == day {
+                        sets_today += 1;
+                    }
+                }
+            }
+        }
+        let last_set = saved
+            .exercises
+            .iter()
+            .filter(|e| e.exercise == *exercise)
+            .flat_map(|e| e.sets.iter())
+            .last();
+        let mut row = Map::new();
+        row.insert("name".into(), json!(name));
+        row.insert("exercise_id".into(), json!(exercise));
+        row.insert("sets_today".into(), json!(sets_today));
+        if let Some(set) = last_set {
+            row.insert("last_set".into(), frame.work_set(set, true));
+        }
+        exercises.push(Value::Object(row));
+    }
+
+    let mut groups: Vec<(String, String, Vec<&WorkSet>)> = Vec::new();
+    for (exercise, name, set) in &new_sets {
+        if let Some(group) = groups.iter_mut().find(|g| g.0 == *exercise) {
+            group.2.push(set);
+        } else {
+            groups.push((exercise.clone(), name.clone(), vec![set]));
+        }
+    }
+    let parts: Vec<String> = groups
+        .iter()
+        .map(|(_, name, sets)| {
+            let last = sets.last().map(|s| describe_set(&frame, s)).unwrap_or_default();
+            format!(
+                "{name} {} set{} (last {last})",
+                sets.len(),
+                if sets.len() == 1 { "" } else { "s" }
+            )
+        })
+        .collect();
+    let summary = truncate_chars(
+        &one_line(&format!(
+            "Logged {} set{}: {}.",
+            new_sets.len(),
+            if new_sets.len() == 1 { "" } else { "s" },
+            parts.join("; ")
+        )),
+        300,
+    );
+
+    let mut out = done("logged", "exercise sets", &summary, saved.id.to_string())?;
+    out["session_id"] = json!(saved.id.to_string());
+    out["activity"] = json!(saved.activity);
+    out["start"] = json!(frame.at(saved.start));
+    out["end"] = json!(frame.at(saved.end));
+    out["exercises"] = json!(exercises);
+    out["records_broken"] = json!(broken_rows);
+    out["summary"] = json!(summary);
+    Ok(out)
 }
 
 fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -3157,16 +3960,19 @@ mod tests {
         }
     }
 
-    /// The module docs' promises, held against the catalogue: eighteen reads
-    /// and four writes, nothing deletes, and none of them can be proposed by
+    /// The module docs' promises, held against the catalogue: twenty reads
+    /// and five writes, nothing deletes, and none of them can be proposed by
     /// a dream, which has no business drafting somebody's doses.
     #[test]
-    fn the_health_tools_are_reads_and_four_ordinary_writes_and_none_deletes() {
+    fn the_health_tools_are_reads_and_five_ordinary_writes_and_none_deletes() {
         let health: Vec<_> = catalog().iter().filter(|t| t.domain == Domain::Health).collect();
         let writes: Vec<&str> =
             health.iter().filter(|t| t.effect == Effect::Write).map(|t| t.name).collect();
-        assert_eq!(writes, ["log_meal", "log_dose", "log_health_reading", "add_lab_result"]);
-        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 18);
+        assert_eq!(
+            writes,
+            ["log_meal", "log_dose", "log_health_reading", "add_lab_result", "log_sets"]
+        );
+        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 20);
         for tool in &health {
             assert!(
                 matches!(tool.effect, Effect::Read | Effect::Write),

@@ -2142,6 +2142,7 @@ impl More<'_> {
             external_id: format!("fixture-external-{tag}"),
             route: Some(route),
             note: "A fixture run.".into(),
+            exercises: Vec::new(),
             key: format!("fixture-workout-key-{tag}"),
             hidden: false,
             created_at: self.clock.next(),

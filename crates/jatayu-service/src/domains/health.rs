@@ -84,14 +84,17 @@ use jatayu_core::health::connect::phone::{self, PhoneHealthBatch};
 use jatayu_core::health::metric::{self, MetricEntry};
 use jatayu_core::health::micros::{self, MicroInfo};
 use jatayu_core::health::reference::{self, FoodMatch};
+use jatayu_core::health::training::{self, ExerciseInfo};
 use jatayu_core::health::{
     ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
-    ConnectorWay, DayTimeline, DocKind, Dose, DueDose, Food, FoodHit, GlucoseReport, HealthBatch,
-    HealthConnect, HealthDay, HealthDocument, HealthIngestReport, HealthKeys, HealthKeysInfo,
-    HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES,
-    MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric, NutritionDay,
-    PushHeaders, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight, SourceStatus,
-    SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, VisitBrief, Workout, WorkoutDetail,
+    ConnectorWay, DayTimeline, DocKind, Dose, DueDose, ExerciseSession, Food, FoodHit,
+    GlucoseReport, HealthBatch, HealthConnect, HealthDay, HealthDocument, HealthIngestReport,
+    HealthKeys, HealthKeysInfo, HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend,
+    Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse,
+    Medication, Metric, NutritionDay, OwnExercise, PushHeaders, Readiness, RuleAlert, SamplePoint,
+    SeriesQuery, SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice,
+    TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout,
+    WorkoutDetail, WorkoutZones,
 };
 use jatayu_core::id::{
     AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
@@ -174,6 +177,52 @@ pub struct Ref<T> {
 #[serde(rename_all = "camelCase")]
 pub struct SaveSettings {
     pub settings: HealthSettings,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseLibraryQuery {
+    #[serde(default)]
+    pub query: Option<String>,
+    #[serde(default)]
+    pub muscle: Option<training::Muscle>,
+    #[serde(default)]
+    pub common_only: bool,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingRange {
+    pub from: Date,
+    pub to: Date,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExerciseHistoryQuery {
+    pub exercise: String,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadinessQuery {
+    pub date: Date,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveOwnExercise {
+    pub exercise: OwnExercise,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveTrainingRoutine {
+    pub routine: TrainingRoutine,
 }
 
 #[derive(Deserialize)]
@@ -571,6 +620,110 @@ async fn save_health_settings(
     args: SaveSettings,
 ) -> CommandResult<()> {
     svc.on_vault(move |vault| vault.save_health_settings(&args.settings)).await
+}
+
+// ---- exercise library and training -----------------------------------------
+
+async fn exercise_library(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ExerciseLibraryQuery,
+) -> CommandResult<Vec<ExerciseInfo>> {
+    let query = query_text(args.query.as_deref().unwrap_or(""))?;
+    let limit = usize::try_from(args.limit.unwrap_or(50).clamp(1, 200)).unwrap_or(50);
+    svc.on_vault(move |vault| {
+        let settings = vault.health_settings()?;
+        Ok(training::search_with_own(
+            &query,
+            args.muscle,
+            args.common_only,
+            limit,
+            &settings.exercises,
+        ))
+    })
+    .await
+}
+
+async fn training_summary(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: TrainingRange,
+) -> CommandResult<TrainingSummary> {
+    dates(args.from, args.to)?;
+    svc.on_vault(move |vault| vault.training_summary(args.from, args.to)).await
+}
+
+async fn exercise_history(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ExerciseHistoryQuery,
+) -> CommandResult<Vec<ExerciseSession>> {
+    let query = query_text(&args.exercise)?;
+    if query.is_empty() {
+        return Err(CommandError::new(codes::INVALID, "name an exercise"));
+    }
+    let limit = usize::try_from(args.limit.unwrap_or(10).clamp(1, 50)).unwrap_or(10);
+    svc.on_vault(move |vault| {
+        let settings = vault.health_settings()?;
+        let key = if training::exercise(&query).is_some() {
+            query.clone()
+        } else if let Some(own) =
+            settings.exercises.iter().find(|e| e.id == query || e.name.eq_ignore_ascii_case(&query))
+        {
+            own.id.clone()
+        } else if let Some(best) = training::best_exercise(&query) {
+            best.id
+        } else {
+            query.clone()
+        };
+        let workouts = vault.all_workouts()?;
+        Ok(training::exercise_history(&workouts, &key, limit))
+    })
+    .await
+}
+
+async fn health_readiness(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ReadinessQuery,
+) -> CommandResult<Readiness> {
+    svc.on_vault(move |vault| vault.health_readiness(args.date, "")).await
+}
+
+async fn workout_zones(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<WorkoutId>,
+) -> CommandResult<WorkoutZones> {
+    svc.on_vault(move |vault| vault.workout_zones(args.id)).await
+}
+
+async fn save_own_exercise(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveOwnExercise,
+) -> CommandResult<OwnExercise> {
+    svc.on_vault(move |vault| vault.save_own_exercise(&args.exercise)).await
+}
+
+async fn delete_own_exercise(svc: Arc<Service>, _ctx: Ctx, args: Ref<String>) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_own_exercise(&args.id)).await
+}
+
+async fn save_training_routine(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveTrainingRoutine,
+) -> CommandResult<TrainingRoutine> {
+    svc.on_vault(move |vault| vault.save_training_routine(&args.routine)).await
+}
+
+async fn delete_training_routine(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<String>,
+) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_training_routine(&args.id)).await
 }
 
 // ---- sources ---------------------------------------------------------------
@@ -1758,6 +1911,75 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: SaveSettings, returns: "void",
         signature: &[("settings", "HealthSettings", true)],
         run: save_health_settings,
+    },
+    command! {
+        name: "exercise_library", scope: Health, effect: Read,
+        args: ExerciseLibraryQuery, returns: "ExerciseInfo[]",
+        signature: &[
+            ("query", "string | null", false),
+            ("muscle", "Muscle | null", false),
+            ("commonOnly", "boolean", false),
+            ("limit", "number | null", false),
+        ],
+        run: exercise_library,
+    },
+    command! {
+        name: "training_summary", scope: Health, effect: Read,
+        args: TrainingRange, returns: "TrainingSummary",
+        signature: &[("from", "string", true), ("to", "string", true)],
+        run: training_summary,
+    },
+    command! {
+        name: "exercise_history", scope: Health, effect: Read,
+        args: ExerciseHistoryQuery, returns: "ExerciseSession[]",
+        signature: &[("exercise", "string", true), ("limit", "number | null", false)],
+        run: exercise_history,
+    },
+    command! {
+        name: "health_readiness", scope: Health, effect: Read,
+        args: ReadinessQuery, returns: "Readiness",
+        signature: &[("date", "string", true)],
+        run: health_readiness,
+    },
+    command! {
+        name: "workout_zones", scope: Health, effect: Read,
+        args: Ref<WorkoutId>, returns: "WorkoutZones",
+        signature: &[("id", "WorkoutId", true)],
+        run: workout_zones,
+    },
+    command! {
+        name: "save_own_exercise", scope: Health, effect: Write,
+        change: Settings / Updated,
+        id: |a: &SaveOwnExercise| (!a.exercise.id.is_empty()).then(|| a.exercise.id.clone()),
+        args: SaveOwnExercise, returns: "OwnExercise",
+        signature: &[("exercise", "OwnExercise", true)],
+        run: save_own_exercise,
+    },
+    command! {
+        name: "delete_own_exercise", scope: Health, effect: Destructive,
+        change: Settings / Updated,
+        id: |a: &Ref<String>| Some(a.id.clone()),
+        args: Ref<String>, returns: "void",
+        signature: &[("id", "string", true)],
+        run: delete_own_exercise,
+    },
+    command! {
+        name: "save_training_routine", scope: Health, effect: Write,
+        change: Settings / Updated,
+        id: |a: &SaveTrainingRoutine| {
+            (!a.routine.id.is_empty()).then(|| a.routine.id.clone())
+        },
+        args: SaveTrainingRoutine, returns: "TrainingRoutine",
+        signature: &[("routine", "TrainingRoutine", true)],
+        run: save_training_routine,
+    },
+    command! {
+        name: "delete_training_routine", scope: Health, effect: Destructive,
+        change: Settings / Updated,
+        id: |a: &Ref<String>| Some(a.id.clone()),
+        args: Ref<String>, returns: "void",
+        signature: &[("id", "string", true)],
+        run: delete_training_routine,
     },
     // ---- sources ----
     command! {
