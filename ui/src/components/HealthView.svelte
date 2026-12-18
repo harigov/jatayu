@@ -39,6 +39,7 @@
   import HealthRecords from './HealthRecords.svelte'
   import HealthSleep from './HealthSleep.svelte'
   import HealthToday from './HealthToday.svelte'
+  import HealthTraining from './HealthTraining.svelte'
   import HealthVitals from './HealthVitals.svelte'
   import Icon from './Icon.svelte'
 
@@ -51,6 +52,7 @@
   const TITLES: Record<Pane, string> = {
     today: 'Today',
     activity: 'Activity',
+    training: 'Training',
     sleep: 'Sleep',
     vitals: 'Vitals',
     nutrition: 'Nutrition',
@@ -198,6 +200,8 @@
     <HealthToday />
   {:else if view === 'activity'}
     <HealthActivity />
+  {:else if view === 'training'}
+    <HealthTraining />
   {:else if view === 'sleep'}
     <HealthSleep />
   {:else if view === 'vitals'}

@@ -30,6 +30,8 @@ import type {
   ConnectorInfo,
   DailyValues,
   DocKind,
+  ExerciseInfo,
+  ExerciseMeasure,
   Food,
   FoodMatch,
   HealthProfile,
@@ -44,8 +46,14 @@ import type {
   MicroInfo,
   Metric,
   MetricEntry,
+  Muscle,
   Nutrients,
+  OwnExercise,
+  SetKind,
   SleepStage,
+  TrainingRoutine,
+  Workout,
+  WorkSet,
 } from './types'
 
 /** The colour the window tints itself while Health is open. */
@@ -999,4 +1007,287 @@ export function boldParts(text: string): { text: string; bold: boolean }[] {
   }
   if (at < text.length) parts.push({ text: text.slice(at), bold: false })
   return parts
+}
+
+// ── training ─────────────────────────────────────────────────────────────
+//
+// Added for the Training view: the exercise names, the open-session rule and
+// the arithmetic a session is shown by. Sets store kilograms; the components
+// convert with `toDisplay`/`fromDisplay` for the weight metric, as every
+// other number does.
+
+/** The source a workout typed in here is filed under, as `MANUAL_SOURCE` in
+ *  the core. */
+export const MANUAL_SOURCE = 'Jatayu'
+
+/** Every muscle the exercise library knows, in the core's order. */
+export const MUSCLES: readonly Muscle[] = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lower_back',
+  'middle_back',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+]
+
+const MUSCLE_NAMES: Record<Muscle, string> = {
+  abdominals: 'Abdominals',
+  abductors: 'Abductors',
+  adductors: 'Adductors',
+  biceps: 'Biceps',
+  calves: 'Calves',
+  chest: 'Chest',
+  forearms: 'Forearms',
+  glutes: 'Glutes',
+  hamstrings: 'Hamstrings',
+  lats: 'Lats',
+  lower_back: 'Lower back',
+  middle_back: 'Middle back',
+  neck: 'Neck',
+  quadriceps: 'Quadriceps',
+  shoulders: 'Shoulders',
+  traps: 'Traps',
+  triceps: 'Triceps',
+}
+
+/** "Lower back", "Quadriceps". */
+export function muscleName(muscle: Muscle): string {
+  return MUSCLE_NAMES[muscle] ?? muscle
+}
+
+const MEASURE_NAMES: Record<ExerciseMeasure, string> = {
+  weightReps: 'Weight × reps',
+  reps: 'Reps',
+  time: 'Time',
+  distanceTime: 'Distance and time',
+}
+
+/** "Weight × reps", "Reps", "Time", "Distance and time". */
+export function measureName(measure: ExerciseMeasure): string {
+  return MEASURE_NAMES[measure] ?? measure
+}
+
+/** One of the person's own exercises, in the shape the library's rows are
+ *  read in -- category "custom", no instructions. */
+export function ownExerciseInfo(exercise: OwnExercise): ExerciseInfo {
+  return {
+    id: exercise.id,
+    name: exercise.name,
+    category: 'custom',
+    equipment: exercise.equipment,
+    level: '',
+    mechanic: '',
+    primary: [...exercise.primary],
+    secondary: [...exercise.secondary],
+    measure: exercise.measure,
+    common: false,
+    own: true,
+    instructions: [],
+  }
+}
+
+/** How recently a set must have been logged for a session to be open. */
+export const OPEN_SESSION_MINUTES = 90
+
+/** When the last set of a session was: the latest set's `doneAt` (else the
+ *  workout's own end). `null` when the workout has no sets. */
+export function sessionLastSetAt(workout: Pick<Workout, 'end' | 'exercises'>): string | null {
+  let latest: number | null = null
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      const at = Date.parse(set.doneAt ?? workout.end)
+      if (Number.isFinite(at) && (latest === null || at > latest)) latest = at
+    }
+  }
+  return latest === null ? null : new Date(latest).toISOString()
+}
+
+/**
+ * The session a "Resume workout" button continues: the newest workout that
+ * is not hidden, has sets, and whose last set was logged under ninety minutes
+ * ago. A logged session merged onto a watch workout counts too -- after the
+ * merge it is simply a workout with exercises and recent sets. `now` is the
+ * clock it is read against.
+ */
+export function openSession(
+  workouts: readonly Workout[],
+  now: Date | string = new Date(),
+): Workout | null {
+  const nowMs = typeof now === 'string' ? Date.parse(now) : now.getTime()
+  if (!Number.isFinite(nowMs)) return null
+  let best: { workout: Workout; last: number; updated: number } | null = null
+  for (const workout of workouts) {
+    if (workout.hidden) continue
+    if (!workout.exercises || workout.exercises.length === 0) continue
+    let last: number | null = null
+    for (const log of workout.exercises) {
+      for (const set of log.sets ?? []) {
+        const at = Date.parse(set.doneAt ?? workout.end)
+        if (Number.isFinite(at) && (last === null || at > last)) last = at
+      }
+    }
+    if (last === null) continue
+    const ago = nowMs - last
+    if (ago < 0 || ago > OPEN_SESSION_MINUTES * 60_000) continue
+    const updated = Date.parse(workout.updatedAt)
+    const updatedMs = Number.isFinite(updated) ? updated : 0
+    if (
+      !best ||
+      last > best.last ||
+      (last === best.last && updatedMs > best.updated) ||
+      (last === best.last && updatedMs === best.updated && workout.id > best.workout.id)
+    ) {
+      best = { workout, last, updated: updatedMs }
+    }
+  }
+  return best?.workout ?? null
+}
+
+/** A fresh session for the logger, flagged as one typed in here. */
+export function newSession(at: Date = new Date()): Workout {
+  const stamp = at.toISOString()
+  return {
+    id: newId(),
+    activity: 'strength_training',
+    name: '',
+    start: stamp,
+    end: stamp,
+    offsetMin: -at.getTimezoneOffset(),
+    activeEnergyKcal: null,
+    totalEnergyKcal: null,
+    distanceM: null,
+    elevationUpM: null,
+    avgHr: null,
+    maxHr: null,
+    effort: null,
+    indoor: null,
+    source: MANUAL_SOURCE,
+    sourceId: null,
+    externalId: '',
+    route: null,
+    note: '',
+    exercises: [],
+    key: '',
+    hidden: false,
+    createdAt: stamp,
+    updatedAt: stamp,
+  }
+}
+
+/** When a session's first and last completed set were. The workout's own
+ *  start and end stand when no set has been marked done. */
+export function sessionTimes(workout: Pick<Workout, 'start' | 'end' | 'exercises'>): {
+  start: string
+  end: string
+} {
+  let first: number | null = null
+  let last: number | null = null
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      if (!set.doneAt) continue
+      const at = Date.parse(set.doneAt)
+      if (!Number.isFinite(at)) continue
+      if (first === null || at < first) first = at
+      if (last === null || at > last) last = at
+    }
+  }
+  if (first === null || last === null) return { start: workout.start, end: workout.end }
+  return { start: new Date(first).toISOString(), end: new Date(last).toISOString() }
+}
+
+/** Move `workout.start` and `workout.end` to its completed sets, when it has
+ *  any; otherwise leave them alone. */
+export function recomputeSessionTimes(workout: Workout): void {
+  const hasDone = (workout.exercises ?? []).some((log) =>
+    (log.sets ?? []).some((set) => !!set.doneAt),
+  )
+  if (!hasDone) return
+  const { start, end } = sessionTimes(workout)
+  workout.start = start
+  workout.end = end
+}
+
+/** Working (not warm-up, drop or failure is working too) sets done in a
+ *  session; warm-ups are not counted, as `training.rs` counts them. */
+export function sessionWorkingSets(workout: Pick<Workout, 'exercises'>): number {
+  let count = 0
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      if (set.kind !== 'warmup') count += 1
+    }
+  }
+  return count
+}
+
+/** Kilograms lifted in a session's working sets: weight times reps where
+ *  both are known. Bodyweight sets add nothing, as they need no plate. */
+export function sessionVolumeKg(workout: Pick<Workout, 'exercises'>): number {
+  let total = 0
+  for (const log of workout.exercises ?? []) {
+    for (const set of log.sets ?? []) {
+      if (set.kind === 'warmup') continue
+      const weight = set.weightKg
+      const reps = set.reps
+      if (weight != null && reps != null && weight > 0 && reps > 0) total += weight * reps
+    }
+  }
+  return Math.round(total * 10) / 10
+}
+
+/** A blank set for a measure whose fields do not fit the row's copy. */
+export function blankSet(kind: SetKind = 'working'): WorkSet {
+  return {
+    reps: null,
+    weightKg: null,
+    seconds: null,
+    metres: null,
+    rpe: null,
+    kind,
+    doneAt: null,
+  }
+}
+
+/** The same numbers for a new set, not yet done. */
+export function copySet(set: WorkSet): WorkSet {
+  return {
+    reps: set.reps ?? null,
+    weightKg: set.weightKg ?? null,
+    seconds: set.seconds ?? null,
+    metres: set.metres ?? null,
+    rpe: set.rpe ?? null,
+    kind: set.kind,
+    doneAt: null,
+  }
+}
+
+/** A routine made from a completed session: one item per exercise, with its
+ *  working-set count and the first working set's numbers. */
+export function routineFromWorkout(workout: Workout, name: string): TrainingRoutine {
+  const items = []
+  for (const log of workout.exercises ?? []) {
+    const working = (log.sets ?? []).filter((set) => set.kind !== 'warmup')
+    const source = working.length > 0 ? working : (log.sets ?? [])
+    const first = source[0]
+    if (!first) continue
+    items.push({
+      exercise: log.exercise,
+      name: log.name,
+      sets: source.length,
+      reps: first.reps ?? null,
+      weightKg: first.weightKg ?? null,
+      seconds: first.seconds ?? null,
+    })
+  }
+  return { id: '', name: name.trim(), items }
 }

@@ -30,10 +30,25 @@ const {
   GLUCOSE_COLORS,
   HEALTH_ACCENT,
   METRICS,
+  MUSCLES,
   NO_NUTRIENTS,
+  OPEN_SESSION_MINUTES,
   SLEEP_STAGE_COLORS,
   VITALS_METRICS,
   activityName,
+  blankSet,
+  copySet,
+  measureName,
+  muscleName,
+  newSession,
+  openSession,
+  ownExerciseInfo,
+  recomputeSessionTimes,
+  routineFromWorkout,
+  sessionLastSetAt,
+  sessionTimes,
+  sessionVolumeKg,
+  sessionWorkingSets,
   bucketFor,
   dayInstants,
   digitsFor,
@@ -773,6 +788,168 @@ assert.equal(
   'x y z w',
   'the marks are the only thing taken out',
 )
+
+// ── training helpers ─────────────────────────────────────────────────
+
+const NOW = new Date('2026-11-05T12:00:00Z')
+const ago = (minutes) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
+
+function session(id, lastSetAt, extra = {}) {
+  return {
+    id,
+    activity: 'strength_training',
+    name: '',
+    start: lastSetAt,
+    end: lastSetAt,
+    offsetMin: 0,
+    source: 'Jatayu',
+    externalId: '',
+    note: '',
+    key: '',
+    hidden: false,
+    createdAt: lastSetAt,
+    updatedAt: lastSetAt,
+    exercises: [
+      {
+        exercise: 'Barbell_Bench_Press_-_Medium_Grip',
+        name: 'Barbell Bench Press - Medium Grip',
+        sets: [{ reps: 8, weightKg: 80, kind: 'working', doneAt: lastSetAt }],
+        note: '',
+      },
+    ],
+    ...extra,
+  }
+}
+
+assert.equal(OPEN_SESSION_MINUTES, 90)
+assert.equal(MUSCLES.length, 17)
+assert.equal(muscleName('lower_back'), 'Lower back')
+assert.equal(measureName('weightReps'), 'Weight × reps')
+
+{
+  const empty = session('empty', ago(10), {
+    exercises: [{ exercise: 'x', name: 'x', sets: [], note: '' }],
+  })
+  const recent = session('recent', ago(20))
+  const older = session('older', ago(40))
+  const hidden = session('hidden', ago(5), { hidden: true })
+  const old = session('old', ago(90))
+  const expired = session('expired', ago(91))
+  const future = session('future', ago(-1))
+  const watchMerged = session('watch-merged', ago(15), {
+    source: 'Sam’s Apple Watch',
+    sourceId: 'src-watch',
+    externalId: 'external-1',
+  })
+  assert.equal(sessionLastSetAt(recent), ago(20))
+  assert.equal(sessionLastSetAt(empty), null)
+  assert.equal(
+    openSession([empty, old, recent, older], NOW)?.id,
+    'recent',
+    'the newest recent session with sets is the open one',
+  )
+  assert.equal(openSession([empty, old], NOW)?.id, 'old', '90 minutes is still open')
+  assert.equal(openSession([empty, expired], NOW), null, 'past 90 minutes is not')
+  assert.equal(openSession([hidden, empty], NOW), null, 'a hidden workout is never open')
+  assert.equal(openSession([future], NOW), null, 'a set stamped in the future is not open')
+  assert.equal(
+    openSession([recent, watchMerged], NOW)?.id,
+    'watch-merged',
+    'a session merged onto a watch workout is still the open one',
+  )
+  assert.equal(
+    openSession(
+      [
+        session('by-end', ago(10), {
+          exercises: [
+            { exercise: 'x', name: 'x', sets: [{ doneAt: null, kind: 'working' }], note: '' },
+          ],
+        }),
+      ],
+      NOW,
+    )?.id,
+    'by-end',
+    'a set without doneAt falls back to the workout’s end',
+  )
+  assert.equal(
+    openSession(
+      [session('a', ago(20), { updatedAt: ago(10) }), session('b', ago(20), { updatedAt: ago(5) })],
+      NOW,
+    )?.id,
+    'b',
+    'the newest update breaks a tie on the last set',
+  )
+}
+
+{
+  const s = newSession(new Date('2026-11-05T08:00:00Z'))
+  assert.equal(s.source, 'Jatayu')
+  assert.equal(s.start, '2026-11-05T08:00:00.000Z')
+  assert.equal(s.end, s.start)
+  assert.deepEqual(s.exercises, [])
+
+  s.exercises.push({
+    exercise: 'x',
+    name: 'x',
+    note: '',
+    sets: [
+      { reps: 10, weightKg: 40, kind: 'warmup', doneAt: '2026-11-05T08:05:00.000Z' },
+      { reps: 8, weightKg: 80, kind: 'working', doneAt: '2026-11-05T08:10:00.000Z' },
+      { reps: 6, weightKg: 90, kind: 'drop', doneAt: '2026-11-05T08:15:00.000Z' },
+    ],
+  })
+  assert.equal(sessionWorkingSets(s), 2, 'warm-ups are not working sets')
+  assert.equal(sessionVolumeKg(s), 80 * 8 + 90 * 6)
+  assert.deepEqual(sessionTimes(s), {
+    start: '2026-11-05T08:05:00.000Z',
+    end: '2026-11-05T08:15:00.000Z',
+  })
+  recomputeSessionTimes(s)
+  assert.equal(s.start, '2026-11-05T08:05:00.000Z')
+  assert.equal(s.end, '2026-11-05T08:15:00.000Z')
+
+  const copied = copySet(s.exercises[0].sets[1])
+  assert.deepEqual(copied, {
+    reps: 8,
+    weightKg: 80,
+    seconds: null,
+    metres: null,
+    rpe: null,
+    kind: 'working',
+    doneAt: null,
+  })
+  assert.deepEqual(blankSet().doneAt, null)
+  assert.deepEqual(blankSet('warmup').kind, 'warmup')
+
+  const routine = routineFromWorkout(s, '  Push  ')
+  assert.equal(routine.name, 'Push')
+  assert.equal(routine.id, '')
+  assert.deepEqual(routine.items, [
+    {
+      exercise: 'x',
+      name: 'x',
+      sets: 2,
+      reps: 8,
+      weightKg: 80,
+      seconds: null,
+    },
+  ])
+}
+
+{
+  const info = ownExerciseInfo({
+    id: 'own:1',
+    name: 'Farmer carry',
+    primary: ['forearms'],
+    secondary: ['traps'],
+    measure: 'time',
+    equipment: 'other',
+  })
+  assert.equal(info.own, true)
+  assert.equal(info.category, 'custom')
+  assert.equal(info.measure, 'time')
+  assert.deepEqual(info.primary, ['forearms'])
+}
 
 await close()
 console.log('health: all checks passed')

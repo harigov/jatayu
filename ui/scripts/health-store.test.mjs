@@ -116,7 +116,8 @@ const lastMonth = rangeOf('month', addDays(today, -30), localeWeekStart())
 await app.start()
 assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
 assert.equal(app.supportsHealth, true, 'and carry Health')
-assert.equal(HEALTH_VIEWS.length, 8)
+assert.equal(HEALTH_VIEWS.length, 9)
+assert.deepEqual([...HEALTH_VIEWS].slice(0, 3), ['today', 'activity', 'training'])
 assert.deepEqual([...HEALTH_RANGES], ['week', 'month', 'quarter', 'year'])
 
 // ── start loads Today ────────────────────────────────────────────────
@@ -336,6 +337,129 @@ assert.equal(
   assert.ok(health.workout.route.length > 50, 'and where it went')
   health.openWorkout(null)
   await until('the workout closes', () => health.workout === null)
+}
+
+// ── training and the workout logger ──────────────────────────────────
+
+health.setView('training')
+assert.equal(stored.get('jatayu.health.view'), 'training', 'the pane is remembered here')
+await until('training loads', () => health.training !== null)
+assert.equal(health.training.volume.length, 17, 'every muscle is listed')
+assert.ok(health.trainingSessions.length >= 2, 'two weeks of logged sessions in the seed')
+assert.ok(
+  health.trainingSessions.every((w) => (w.exercises?.length ?? 0) > 0),
+  'every training session has exercises',
+)
+assert.ok(health.training.records.length > 0, 'the seed has records')
+assert.equal(health.training.load.byDay.length, 56, 'eight weeks of daily load')
+assert.ok(
+  health.training.load.byDay.reduce((sum, [, value]) => sum + value, 0) > 0,
+  'and it is not empty',
+)
+assert.equal(health.showing.view.startsWith('their '), true)
+assert.deepEqual(health.showing.open, [])
+
+{
+  const started = await health.startSession()
+  assert.ok(started, 'a new session opens')
+  assert.equal(health.logger?.id, started.id)
+  assert.equal(health.logger?.source, 'Jatayu', 'a hand-logged session is this app’s own')
+  assert.equal(health.logger?.exercises?.length, 0)
+
+  const [bench] = await health.searchExercises('Barbell Bench Press', null, true, 5)
+  assert.ok(bench, 'the library finds the bench press')
+  assert.ok(bench.common, 'Common filters to the staples')
+  assert.deepEqual(bench.primary, ['chest'])
+
+  const added = await health.addExerciseToSession(bench)
+  assert.equal(added?.exercises?.[0]?.exercise, bench.id)
+  assert.equal(health.exerciseFor(bench.id)?.name, bench.name, 'the picked exercise is cached')
+
+  const withSet = await health.addSetToSession(bench.id, {
+    reps: 8,
+    weightKg: 80,
+    seconds: null,
+    metres: null,
+    rpe: null,
+    kind: 'working',
+    doneAt: null,
+  })
+  assert.equal(withSet?.exercises?.[0]?.sets.length, 1)
+  assert.equal(withSet?.exercises?.[0]?.sets[0]?.doneAt, null)
+
+  const done = await health.setSetDone(bench.id, 0)
+  assert.ok(done?.exercises?.[0]?.sets[0]?.doneAt, 'a ticked set is stamped done')
+  assert.ok(health.logger?.exercises?.[0]?.sets[0]?.doneAt, 'and the screen has it')
+  assert.equal(
+    health.logger?.start,
+    done.exercises[0].sets[0].doneAt,
+    'the session starts at its first set',
+  )
+
+  // Weights are stored in kilograms, whatever the person is shown.
+  {
+    const units = health.settings.units
+    await health.saveSettings({ ...health.settings, units: { ...units, weight: 'lb' } })
+    assert.equal(health.display('weight', 80), '176.4 lb')
+    assert.ok(Math.abs(health.weightKg(180) - 81.6466) < 0.001, '180 lb is 81.6466 kg')
+    await health.saveSettings({ ...health.settings, units })
+  }
+
+  const edited = await health.updateSetInSession(bench.id, 0, { weightKg: 82.5, reps: 6 })
+  assert.equal(edited?.exercises?.[0]?.sets[0]?.weightKg, 82.5)
+  assert.equal(edited?.exercises?.[0]?.sets[0]?.reps, 6)
+
+  const copied = await health.addSetToSession(bench.id)
+  assert.equal(copied?.exercises?.[0]?.sets.length, 2, '+ Set copies the last set')
+  assert.equal(copied?.exercises?.[0]?.sets[1]?.weightKg, 82.5)
+  assert.equal(copied?.exercises?.[0]?.sets[1]?.reps, 6)
+  assert.equal(copied?.exercises?.[0]?.sets[1]?.doneAt, null, 'the copy is not done yet')
+
+  const finished = await health.finishSession()
+  assert.ok(finished, 'Finish answers the saved session')
+  assert.equal(health.logger, null, 'and closes the logger')
+  assert.equal(health.sessionSummary?.id, finished.id, 'leaving its summary on screen')
+  assert.ok(
+    health.trainingSessions.some((w) => w.id === finished.id),
+    'the finished session is in the recent sessions',
+  )
+  health.dismissSummary()
+  assert.equal(health.sessionSummary, null)
+
+  const resumed = await health.startSession()
+  assert.equal(resumed?.id, finished.id, 'Resume picks up the open session')
+  assert.equal(health.logger?.id, finished.id)
+  assert.equal(health.logger?.exercises?.[0]?.sets.length, 2)
+  await health.closeSession()
+  assert.equal(health.logger, null, 'closing leaves the saved session in the vault')
+
+  // Routines: save one, see it in settings, start from it with placeholders.
+  const savedRoutine = await health.saveRoutine({
+    id: '',
+    name: 'Test routine',
+    items: [
+      { exercise: bench.id, name: bench.name, sets: 2, reps: 8, weightKg: 82.5, seconds: null },
+    ],
+  })
+  assert.ok(savedRoutine)
+  assert.ok(health.settings.routines.some((r) => r.id === savedRoutine.id))
+  const fromRoutine = await health.startSessionFromRoutine(savedRoutine)
+  assert.ok(fromRoutine)
+  assert.equal(health.logger?.id, fromRoutine.id)
+  assert.equal(health.logger?.exercises?.[0]?.exercise, bench.id)
+  assert.equal(health.logger?.exercises?.[0]?.sets.length, 2)
+  assert.equal(health.logger?.exercises?.[0]?.sets[0]?.reps, 8)
+  assert.equal(health.logger?.exercises?.[0]?.sets[0]?.weightKg, 82.5)
+  assert.equal(health.logger?.exercises?.[0]?.sets[0]?.doneAt, null, 'placeholders are not done')
+  await health.closeSession()
+
+  health.deleteRoutine(savedRoutine)
+  assert.ok(health.question, 'deleting a routine asks first')
+  await health.question.run()
+  assert.ok(!health.settings.routines.some((r) => r.id === savedRoutine.id))
+
+  await api.deleteWorkout(finished.id)
+  await api.deleteWorkout(fromRoutine.id)
 }
 
 // ── sleep ────────────────────────────────────────────────────────────

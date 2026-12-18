@@ -19,6 +19,7 @@
   const LABELS: Record<HealthView, string> = {
     today: 'Today',
     activity: 'Activity',
+    training: 'Training',
     sleep: 'Sleep',
     vitals: 'Vitals',
     nutrition: 'Nutrition',

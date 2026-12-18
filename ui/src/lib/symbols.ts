@@ -49,6 +49,7 @@ export type SymbolName =
   | 'send'
   | 'health-today'
   | 'health-activity'
+  | 'health-training'
   | 'health-sleep'
   | 'health-vitals'
   | 'health-nutrition'
@@ -365,6 +366,16 @@ export const SYMBOLS: Partial<Record<SymbolName, SymbolArt>> = {
     front:
       '<path fill-rule="evenodd" d="M12 5.8a6.2 6.2 0 1 0 0 12.4 6.2 6.2 0 0 0 0-12.4Zm0 2.7a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Z"/>',
     mark: '<circle cx="12" cy="12" r="1.7"/>',
+  },
+  // A dumbbell: two plates over a bar, for Training.
+  'health-training': {
+    back:
+      '<rect x="2.5" y="8.2" width="4.2" height="7.6" rx="1.4"/>' +
+      '<rect x="17.3" y="8.2" width="4.2" height="7.6" rx="1.4"/>',
+    front:
+      '<rect x="6.2" y="6.2" width="4.4" height="11.6" rx="1.5"/>' +
+      '<rect x="13.4" y="6.2" width="4.4" height="11.6" rx="1.5"/>' +
+      '<rect x="4.5" y="10.7" width="15" height="2.6" rx="1.3"/>',
   },
   // The moon, and a star beside it.
   'health-sleep': {

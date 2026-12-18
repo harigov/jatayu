@@ -113,6 +113,7 @@ import type {
   VisitBrief,
   Workout,
   WorkoutDetail,
+  WorkSet,
   Activity,
   BucketSize,
   CareTarget,
@@ -1133,7 +1134,147 @@ function buildWorkouts(): void {
       })
     }
   })
+  buildTrainingSessions()
   workouts.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+}
+
+/** Two weeks of logged strength sessions -- Monday upper body, Wednesday
+ *  lower body -- so the Training view, its records and the logger have
+ *  something to draw in the browser. The more recent week lifts a little
+ *  heavier, so a personal record or two comes out of the seed. */
+function buildTrainingSessions(): void {
+  const strengthSets = (
+    weight: number,
+    reps: number,
+    count = 3,
+    warmup = true,
+  ): {
+    reps?: number | null
+    weightKg?: number | null
+    seconds?: number | null
+    kind: 'working' | 'warmup'
+  }[] => {
+    const sets: {
+      reps?: number | null
+      weightKg?: number | null
+      seconds?: number | null
+      kind: 'working' | 'warmup'
+    }[] = []
+    if (warmup) sets.push({ reps: 10, weightKg: round(weight * 0.6, 1), kind: 'warmup' })
+    for (let i = 0; i < count; i++) sets.push({ reps, weightKg: weight, kind: 'working' })
+    return sets
+  }
+  const upper = (older: boolean) => [
+    {
+      exercise: 'Barbell_Bench_Press_-_Medium_Grip',
+      name: 'Barbell Bench Press - Medium Grip',
+      sets: strengthSets(older ? 75 : 80, 8),
+    },
+    {
+      exercise: 'Bent_Over_Barbell_Row',
+      name: 'Bent Over Barbell Row',
+      sets: strengthSets(older ? 60 : 65, 8),
+    },
+    {
+      exercise: 'Barbell_Shoulder_Press',
+      name: 'Barbell Shoulder Press',
+      sets: strengthSets(older ? 42.5 : 45, 10),
+    },
+    {
+      exercise: 'Triceps_Pushdown',
+      name: 'Triceps Pushdown',
+      sets: strengthSets(older ? 25 : 27.5, 12),
+    },
+    {
+      exercise: 'Plank',
+      name: 'Plank',
+      sets: [
+        { reps: null, weightKg: null, seconds: older ? 45 : 60, kind: 'working' as const },
+        { reps: null, weightKg: null, seconds: older ? 45 : 60, kind: 'working' as const },
+      ],
+    },
+  ]
+  const lower = (older: boolean) => [
+    {
+      exercise: 'Barbell_Squat',
+      name: 'Barbell Squat',
+      sets: strengthSets(older ? 95 : 100, 5),
+    },
+    {
+      exercise: 'Romanian_Deadlift',
+      name: 'Romanian Deadlift',
+      sets: strengthSets(older ? 80 : 85, 8),
+    },
+    {
+      exercise: 'Leg_Press',
+      name: 'Leg Press',
+      sets: strengthSets(older ? 160 : 180, 10),
+    },
+    {
+      exercise: 'Standing_Calf_Raises',
+      name: 'Standing Calf Raises',
+      sets: strengthSets(older ? 70 : 75, 12),
+    },
+    {
+      exercise: 'Pushups',
+      name: 'Pushups',
+      sets: [
+        { reps: older ? 14 : 16, weightKg: null, seconds: null, kind: 'working' as const },
+        { reps: older ? 12 : 15, weightKg: null, seconds: null, kind: 'working' as const },
+      ],
+    },
+  ]
+  for (let back = 1; back <= 14; back++) {
+    const day = addDays(TODAY, -back)
+    const dow = startOfDay(day).getDay()
+    if (dow !== 1 && dow !== 3) continue
+    const r = prng(hash(`training:${day}`))
+    const older = back > 7
+    const start = at(day, 18, 0) + Math.floor(r() * 15) * MIN
+    const lines = dow === 1 ? upper(older) : lower(older)
+    let clock = start
+    const exercises = lines.map((line) => {
+      const sets: WorkSet[] = line.sets.map((set) => {
+        clock += 2 * MIN
+        return {
+          reps: set.reps ?? null,
+          weightKg: set.weightKg ?? null,
+          seconds: set.seconds ?? null,
+          metres: null,
+          rpe: null,
+          kind: set.kind,
+          doneAt: iso(clock),
+        }
+      })
+      return { exercise: line.exercise, name: line.name, sets, note: '' }
+    })
+    const end = clock
+    if (end > NOW) continue
+    const stamp = iso(end)
+    workouts.push({
+      id: nextId('wk'),
+      activity: 'strength_training',
+      name: dow === 1 ? 'Upper body' : 'Lower body',
+      start: iso(start),
+      end: stamp,
+      offsetMin: -startOfDay(day).getTimezoneOffset(),
+      activeEnergyKcal: round(180 + r() * 50),
+      totalEnergyKcal: round(220 + r() * 50),
+      avgHr: round(110 + r() * 15),
+      maxHr: round(140 + r() * 15),
+      effort: round(7 + r(), 1),
+      indoor: true,
+      source: TYPED,
+      sourceId: null,
+      externalId: '',
+      note: '',
+      exercises,
+      key: '',
+      hidden: false,
+      createdAt: stamp,
+      updatedAt: stamp,
+    })
+  }
 }
 
 // ── training and readiness ───────────────────────────────────────────────
@@ -4540,7 +4681,7 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       const name = (input.name ?? '').trim()
       if (!name) throw invalid('An exercise needs a name.')
       const saved: OwnExercise = {
-        id: input.id || nextId('own'),
+        id: input.id || `own:${nextId('own')}`,
         name,
         primary: input.primary ?? [],
         secondary: input.secondary ?? [],
@@ -4564,7 +4705,7 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       const name = (input.name ?? '').trim()
       if (!name) throw invalid('A routine needs a name.')
       const saved: TrainingRoutine = {
-        id: input.id || nextId('routine'),
+        id: input.id || `routine:${nextId('routine')}`,
         name,
         items: (input.items ?? []).map((i) => ({ ...i })),
       }
@@ -4828,10 +4969,30 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
     case 'save_workout': {
       const workout = wire(args.workout as Workout)
       needId(workout, 'workout')
-      if (Date.parse(workout.end) <= Date.parse(workout.start))
-        throw invalid('A workout ends after it starts.')
-      workout.updatedAt = new Date().toISOString()
-      return wire(upsert(workouts, workout))
+      if (Date.parse(workout.end) < Date.parse(workout.start))
+        throw invalid('A workout cannot end before it starts.')
+      const held = workouts.find((w) => w.id === workout.id)
+      const own = held
+        ? held.sourceId == null && held.externalId === ''
+        : workout.sourceId == null && workout.externalId === ''
+      const now = new Date().toISOString()
+      if (own) {
+        workout.source = TYPED
+        workout.sourceId = null
+        workout.externalId = ''
+      } else if (held) {
+        workout.source = held.source
+      }
+      if (held) {
+        workout.createdAt = held.createdAt
+        if (!workout.key) workout.key = held.key
+      } else if (!workout.createdAt) {
+        workout.createdAt = now
+      }
+      workout.updatedAt = now
+      const saved = upsert(workouts, workout)
+      workouts.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+      return wire(saved)
     }
     case 'delete_workout':
       remove(workouts, str(args.id), 'workout')
