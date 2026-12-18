@@ -118,6 +118,7 @@
     "allow-mirror-reveal",
     "allow-media-address",
     "allow-set-opens-itself",
+    "allow-set-trusts-login",
     "allow-ready-to-close",
     "allow-set-tray-menu",
     "allow-hide-tray",

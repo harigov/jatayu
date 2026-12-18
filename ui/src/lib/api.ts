@@ -1732,6 +1732,16 @@ export const api = {
    */
   setOpensItself: (on: boolean, password: string | null) =>
     invoke<boolean>('set_opens_itself', { on, password }),
+  /**
+   * For a window on a vault on another computer: say whether signing in to
+   * this computer is the lock, so the window stops locking itself when left
+   * alone. Nothing is kept but the choice; the vault on the other computer is
+   * not changed. The password is asked for on the way on, as for
+   * `setOpensItself`, and checked by the other computer. Answers with what
+   * the setting now is.
+   */
+  setTrustsLogin: (on: boolean, password: string | null) =>
+    invoke<boolean>('set_trusts_login', { on, password }),
   /** Defers the moment the key is dropped; called on real user interaction. */
   touch: () => call('touch', {}),
   /** Returns true if the vault has just dropped its key. Polled on a timer. */

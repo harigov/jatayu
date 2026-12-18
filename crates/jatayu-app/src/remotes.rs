@@ -28,7 +28,9 @@
 use jatayu_server::client::Connection;
 use jatayu_service::error::{CommandError, CommandResult};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 // One token store, picked once: the keychain everywhere but Android, a
 // private file there.
@@ -50,27 +52,65 @@ const FILE: &str = "remotes.json";
 struct File {
     #[serde(default)]
     connections: Vec<Connection>,
+    /// The connections, by id, whose windows here stay open while the person
+    /// is signed in to this computer. See [`trusts_login`].
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    trusts_login: BTreeSet<String>,
 }
+
+impl File {
+    /// Keep `connection`, in place of any row for the same server (see
+    /// [`remember`]). Answers the rows it replaced. What was chosen about a
+    /// replaced pairing goes with it: the new one is another device on the
+    /// server, and is asked again.
+    fn pair(&mut self, connection: &Connection) -> Vec<Connection> {
+        let (stale, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.connections)
+            .into_iter()
+            .partition(|c| c.id == connection.id || same_server(c, connection));
+        self.connections = kept;
+        self.connections.push(connection.clone());
+        for old in stale.iter().filter(|c| c.id != connection.id) {
+            self.trusts_login.remove(&old.id);
+        }
+        stale
+    }
+
+    /// Drop the row `id`, and what was chosen about it. Answers the row.
+    fn unpair(&mut self, id: &str) -> Vec<Connection> {
+        let (gone, kept): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.connections).into_iter().partition(|c| c.id == id);
+        self.connections = kept;
+        self.trusts_login.remove(id);
+        gone
+    }
+}
+
+/// One writer at a time: the file is read, changed and written whole, and a
+/// pairing made while a switch is flipped must not undo the other.
+static WRITING: Mutex<()> = Mutex::new(());
 
 fn path() -> PathBuf {
     jatayu_vault::config_dir().join(FILE)
 }
 
-pub fn list() -> Vec<Connection> {
+fn read() -> File {
     std::fs::read_to_string(path())
         .ok()
         .and_then(|text| serde_json::from_str::<File>(&text).ok())
-        .map(|f| f.connections)
         .unwrap_or_default()
 }
 
-fn write(connections: &[Connection]) -> CommandResult<()> {
+pub fn list() -> Vec<Connection> {
+    read().connections
+}
+
+fn write(file: &File) -> CommandResult<()> {
     let path = path();
     if let Some(parent) = path.parent() {
         jatayu_core::fsutil::create_private_dir(parent)
             .map_err(|e| CommandError::new("io", format!("{}: {e}", parent.display())))?;
     }
-    let text = serde_json::to_string_pretty(&File { connections: connections.to_vec() })
+    let text = serde_json::to_string_pretty(file)
         .map_err(|e| CommandError::new("internal", e.to_string()))?;
     jatayu_core::fsutil::write_atomic(&path, text.as_bytes(), "remotes")
         .map_err(|e| CommandError::new("io", e.to_string()))
@@ -87,10 +127,13 @@ pub fn remember(connection: &Connection, token: &str) -> CommandResult<()> {
     // link carried over twice -- makes a new device there, with a new id,
     // and here a second row with no way to tell them apart. The new pairing
     // replaces the old one, token and all.
-    let (stale, mut connections): (Vec<_>, Vec<_>) =
-        list().into_iter().partition(|c| c.id == connection.id || same_server(c, connection));
-    connections.push(connection.clone());
-    write(&connections)?;
+    let stale = {
+        let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut file = read();
+        let stale = file.pair(connection);
+        write(&file)?;
+        stale
+    };
     if !jatayu_vault::under_test() {
         for old in stale.iter().filter(|c| c.id != connection.id) {
             delete_token(&old.id);
@@ -138,8 +181,13 @@ pub fn previous_device(host: &str, fingerprint: &str, user: &str) -> Option<Stri
 }
 
 pub fn forget(id: &str) -> CommandResult<()> {
-    let (gone, connections): (Vec<_>, Vec<_>) = list().into_iter().partition(|c| c.id == id);
-    write(&connections)?;
+    let (gone, connections) = {
+        let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut file = read();
+        let gone = file.unpair(id);
+        write(&file)?;
+        (gone, file.connections)
+    };
     // Best-effort: the connection is gone from the picker either way, and a
     // token with nothing pointing at it cannot be used from here.
     if jatayu_vault::under_test() {
@@ -191,6 +239,41 @@ fn refuse_under_test() -> CommandResult<()> {
 /// Whether this device keeps a half of `connection`'s vault key.
 pub fn has_unlock_key(connection: &Connection) -> bool {
     unlock_key(connection).is_some()
+}
+
+// ---- signing in to this computer as the lock ------------------------------
+//
+// A window on a vault elsewhere hides itself when left alone and asks for the
+// vault's password to come back. What that guards is the screen, not the
+// vault: the token that reads the vault is in this computer's keychain,
+// which signing in here opens, and quitting and starting the app again goes
+// straight back in while the vault is open on the other computer. So the
+// person may say that their login here is the lock, and the window then does
+// not lock itself on a timer -- the same thing the local switch (`autounlock`)
+// does for a vault on this computer.
+//
+// A choice about this computer, not a secret: it goes in the file, beside the
+// connection it is about, and with it when the connection is forgotten. The
+// vault on the other computer is not told and nothing there changes.
+
+/// Whether windows on `id` stay open while the person is signed in here.
+pub fn trusts_login(id: &str) -> bool {
+    read().trusts_login.contains(id)
+}
+
+/// Say whether windows on the connection `id` stay open while the person is
+/// signed in here. A connection this computer does not know is refused, so a
+/// choice never outlives the pairing it was about.
+#[cfg_attr(mobile, allow(dead_code))] // A phone has the app lock instead.
+pub fn set_trusts_login(id: &str, on: bool) -> CommandResult<()> {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut file = read();
+    if !file.connections.iter().any(|c| c.id == id) {
+        return Err(CommandError::new("not_found", "this computer is not paired with that vault"));
+    }
+    let changed =
+        if on { file.trusts_login.insert(id.to_string()) } else { file.trusts_login.remove(id) };
+    if changed { write(&file) } else { Ok(()) }
 }
 
 // ---- the administrator's token --------------------------------------------------
@@ -297,6 +380,56 @@ mod tests {
         // Never the account a token or an autounlock key is filed under.
         assert_ne!(super::keyring::unlock_account(&c), c.id);
         assert!(!super::keyring::unlock_account(&c).starts_with("vault-key:"));
+    }
+
+    #[test]
+    fn trusting_the_login_is_kept_beside_the_pairing_and_goes_with_it() {
+        let mut file = File::default();
+        file.pair(&paired("a", "Journal", "10.0.0.2:7397", "ab12"));
+        file.pair(&paired("w", "Work", "10.0.0.3:7397", "cd34"));
+        file.trusts_login.insert("a".into());
+        file.trusts_login.insert("w".into());
+
+        // Written and read back, with the connections beside it.
+        let text = serde_json::to_string(&file).unwrap();
+        let read: File = serde_json::from_str(&text).unwrap();
+        assert_eq!(read.trusts_login, file.trusts_login);
+        assert_eq!(read.connections.len(), 2);
+
+        // Pairing the same server again is another device there: the choice
+        // was about the old one, and is asked again.
+        let stale = file.pair(&paired("b", "Journal", "100.64.0.9:7397", "ab12"));
+        assert_eq!(stale.len(), 1);
+        assert!(!file.trusts_login.contains("a"));
+        assert!(!file.trusts_login.contains("b"));
+        // ...and the other server's is untouched.
+        assert!(file.trusts_login.contains("w"));
+
+        // Forgetting a pairing forgets the choice.
+        assert_eq!(file.unpair("w").len(), 1);
+        assert!(file.trusts_login.is_empty());
+        assert_eq!(file.connections.len(), 1);
+    }
+
+    #[test]
+    fn the_same_pairing_kept_again_keeps_its_choice() {
+        let mut file = File::default();
+        let a = paired("a", "Journal", "10.0.0.2:7397", "ab12");
+        file.pair(&a);
+        file.trusts_login.insert("a".into());
+        file.pair(&a);
+        assert!(file.trusts_login.contains("a"));
+        assert_eq!(file.connections.len(), 1);
+    }
+
+    #[test]
+    fn a_file_from_before_the_switch_reads_as_off_and_is_written_as_it_was() {
+        let old = r#"{ "connections": [] }"#;
+        let file: File = serde_json::from_str(old).unwrap();
+        assert!(file.trusts_login.is_empty());
+        // Nothing new appears in the file while nobody has turned it on.
+        let written = serde_json::to_value(&file).unwrap();
+        assert!(written.get("trusts_login").is_none());
     }
 
     #[test]
