@@ -92,6 +92,26 @@ function activeElsewhere(): number {
     return 0
   }
 }
+
+/**
+ * The connection whose windows here stay open while the person is signed in
+ * to this computer (`trustsLogin`), by id, or empty for none -- kept where
+ * every window can read it, as `ACTIVE_AT` is. The switch is flipped in one
+ * window's Settings, and a window of one app beside it must stop hiding
+ * itself, or start again, without being restarted: each window's screen
+ * timer reads this on every tick. Written whenever a window hears the answer
+ * from the shell, which keeps it in `remotes.json`.
+ */
+const TRUSTS_LOGIN = 'jatayu.trustsLogin'
+
+/** What every window was last told, or `null` when storage cannot say. */
+function sharedTrustsLogin(): string | null {
+  try {
+    return localStorage.getItem(TRUSTS_LOGIN)
+  } catch {
+    return null
+  }
+}
 /** Floor between list refreshes asked for by a change made elsewhere. */
 const LIST_REFRESH_MS = 4_000
 /**
@@ -206,8 +226,32 @@ class AppState {
    * down for it as it does for `opensItself`. The key's clock is the other
    * computer's and keeps running, so this window still tells it somebody is
    * here (`touch`, and the wheel through `wheelWanted`).
+   *
+   * Set through `noteTrustsLogin`, which tells the other windows too.
    */
   trustsLogin = $state(false)
+
+  /** Record what the shell says about `trustsLogin`, for every window. */
+  noteTrustsLogin(on: boolean) {
+    this.trustsLogin = on
+    try {
+      localStorage.setItem(TRUSTS_LOGIN, on && this.remote ? this.remote.id : '')
+    } catch {
+      // Storage refused: each window then goes by what it was told itself.
+    }
+  }
+
+  /**
+   * Whether this window stays open while the person is signed in here, as of
+   * now: what any window last heard for the connection this one is on, so a
+   * switch flipped in another window counts at once; this window's own
+   * answer only where storage cannot say.
+   */
+  private trustsLoginNow(): boolean {
+    if (!this.remote) return false
+    const shared = sharedTrustsLogin()
+    return shared === null ? this.trustsLogin : shared === this.remote.id
+  }
   /** Servers this copy has paired with, for the picker. */
   remotes = $state<Connection[]>([])
   /**
@@ -427,7 +471,7 @@ class AppState {
       this.remote = boot.remote
       this.remotes = boot.remotes
       this.opensItself = boot.opensItself
-      this.trustsLogin = boot.trustsLogin
+      this.noteTrustsLogin(boot.trustsLogin)
       this.error = null
       // A phone is always looking at a computer's vault (`mobile.rs`), and
       // goes back to the one it last looked at, as a desktop window opens
@@ -550,6 +594,10 @@ class AppState {
     // out of the list by the vault's *name* was wrong for anybody with two
     // machines each holding a vault called "Journal", which is the default.
     this.remote = connection
+    // What the last connection's person chose about this computer's login is
+    // not this one's: off, the stricter answer, until the shell says
+    // otherwise below -- and off still if it cannot be asked.
+    this.noteTrustsLogin(false)
     this.remotes = await api.remotes()
     this.stayAway = false
     localStorage.setItem(LAST_REMOTE, connection.id)
@@ -561,7 +609,7 @@ class AppState {
     try {
       const boot = await api.bootstrap()
       this.opensItself = boot.opensItself
-      this.trustsLogin = boot.trustsLogin
+      this.noteTrustsLogin(boot.trustsLogin)
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }
@@ -1251,7 +1299,7 @@ class AppState {
         return
       }
       // Signing in to this computer is the lock: nothing to hide on a timer.
-      if (this.trustsLogin) return
+      if (this.trustsLoginNow()) return
       const since = Math.max(this.#idleSince, activeElsewhere())
       if (Date.now() - since >= seconds * 1000) void this.lockScreen()
     }, IDLE_POLL_MS)

@@ -9,6 +9,15 @@
 import assert from 'node:assert/strict'
 import { load, stubBrowser } from './harness.mjs'
 
+// A storage that keeps what is written: every window of the app shares one,
+// and that sharing is part of what is checked here.
+const stored = new Map()
+const memoryStorage = {
+  getItem: (k) => (stored.has(k) ? stored.get(k) : null),
+  setItem: (k, v) => void stored.set(k, String(v)),
+  removeItem: (k) => void stored.delete(k),
+}
+
 stubBrowser({
   window: {
     addEventListener: () => {},
@@ -16,7 +25,7 @@ stubBrowser({
     innerWidth: 1200,
     matchMedia: () => ({ matches: false, addEventListener: () => {} }),
   },
-  localStorage: true,
+  localStorage: memoryStorage,
   matchMedia: true,
   document: {
     visibilityState: 'visible',
@@ -114,6 +123,23 @@ assert.equal(app.wheelWanted(), true, 'the wheel still keeps the key’s clock i
 // Locking it by hand still works.
 await app.lockScreen()
 assert.equal(app.screen, 'locked', 'the lock shortcut still locks')
+
+// Turned off in another window -- the main window's Settings, beside this
+// one of one app -- counts here at once, without this window starting again.
+await open()
+assert.equal(app.trustsLogin, true, 'this window was told it is on')
+const SHARED = 'jatayu.trustsLogin'
+assert.equal(localStorage.getItem(SHARED), app.remote.id, 'and told the others')
+localStorage.setItem(SHARED, '')
+await idle(LOCK + 1, { locks: true })
+assert.equal(app.screen, 'locked', 'off in another window: this one locks itself too')
+// Another connection's choice is not this one's, even where this window was
+// itself told it is on.
+await app.start()
+assert.equal(app.trustsLogin, true)
+localStorage.setItem(SHARED, 'some-other-computer')
+await idle(LOCK + 1, { locks: true })
+assert.equal(app.screen, 'locked', 'trust given to another connection does not count here')
 
 // Off asks nothing, and the timer is back.
 assert.equal(await api.setTrustsLogin(false, null), false)

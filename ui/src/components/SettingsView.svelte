@@ -716,7 +716,7 @@
     }
     try {
       trustsLogin = await api.setTrustsLogin(false, null)
-      app.trustsLogin = trustsLogin
+      app.noteTrustsLogin(trustsLogin)
       notice = 'This window will lock itself again when left alone.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
@@ -727,7 +727,7 @@
     e.preventDefault()
     try {
       trustsLogin = await api.setTrustsLogin(true, keyPassword)
-      app.trustsLogin = trustsLogin
+      app.noteTrustsLogin(trustsLogin)
       notice = 'This window stays open while you are signed in to this computer.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
