@@ -12,6 +12,15 @@ Pinned MakeHuman revision:
 Raw files:
   https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/3dobjs/base.obj
   https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/macrodetails/...
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/torso/torso-muscle-pectoral-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/torso/torso-muscle-dorsi-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/armslegs/{l,r}-upperarm-shoulder-muscle-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/armslegs/{l,r}-upperarm-muscle-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/armslegs/{l,r}-lowerarm-muscle-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-waist-circ-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/buttocks/buttocks-volume-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/armslegs/{l,r}-upperleg-muscle-{incr,decr}.target
+  https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/armslegs/{l,r}-lowerleg-muscle-{incr,decr}.target
   https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/rigs/default.mhskel
   https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/rigs/default_weights.mhw
 
@@ -130,6 +139,91 @@ for _sex in ("female", "male"):
             f"makehuman/data/targets/macrodetails/proportions/"
             f"{_sex}-{_age}-{_mus}-{_wt}-idealproportions.target"
         )
+# The nine size groups' MakeHuman local targets (incr and decr), in the
+# fixed order the app uses. Each side's target is added into one delta,
+# as MakeHuman applies both. Paths are under makehuman/data/targets/.
+LOCAL_TARGETS = [
+    (
+        "chest",
+        ("torso/torso-muscle-pectoral-incr.target",),
+        ("torso/torso-muscle-pectoral-decr.target",),
+    ),
+    (
+        "back",
+        ("torso/torso-muscle-dorsi-incr.target",),
+        ("torso/torso-muscle-dorsi-decr.target",),
+    ),
+    (
+        "shoulders",
+        (
+            "armslegs/l-upperarm-shoulder-muscle-incr.target",
+            "armslegs/r-upperarm-shoulder-muscle-incr.target",
+        ),
+        (
+            "armslegs/l-upperarm-shoulder-muscle-decr.target",
+            "armslegs/r-upperarm-shoulder-muscle-decr.target",
+        ),
+    ),
+    (
+        "arms",
+        (
+            "armslegs/l-upperarm-muscle-incr.target",
+            "armslegs/r-upperarm-muscle-incr.target",
+        ),
+        (
+            "armslegs/l-upperarm-muscle-decr.target",
+            "armslegs/r-upperarm-muscle-decr.target",
+        ),
+    ),
+    (
+        "forearms",
+        (
+            "armslegs/l-lowerarm-muscle-incr.target",
+            "armslegs/r-lowerarm-muscle-incr.target",
+        ),
+        (
+            "armslegs/l-lowerarm-muscle-decr.target",
+            "armslegs/r-lowerarm-muscle-decr.target",
+        ),
+    ),
+    (
+        "waist",
+        ("measure/measure-waist-circ-incr.target",),
+        ("measure/measure-waist-circ-decr.target",),
+    ),
+    (
+        "glutes",
+        ("buttocks/buttocks-volume-incr.target",),
+        ("buttocks/buttocks-volume-decr.target",),
+    ),
+    (
+        "thighs",
+        (
+            "armslegs/l-upperleg-muscle-incr.target",
+            "armslegs/r-upperleg-muscle-incr.target",
+        ),
+        (
+            "armslegs/l-upperleg-muscle-decr.target",
+            "armslegs/r-upperleg-muscle-decr.target",
+        ),
+    ),
+    (
+        "calves",
+        (
+            "armslegs/l-lowerleg-muscle-incr.target",
+            "armslegs/r-lowerleg-muscle-incr.target",
+        ),
+        (
+            "armslegs/l-lowerleg-muscle-decr.target",
+            "armslegs/r-lowerleg-muscle-decr.target",
+        ),
+    ),
+]
+LOCAL_TARGET_FILES = [
+    f"makehuman/data/targets/{rel}"
+    for _, up, down in LOCAL_TARGETS
+    for rel in (*up, *down)
+]
 RIG_FILES = [
     "makehuman/data/rigs/default.mhskel",
     "makehuman/data/rigs/default_weights.mhw",
@@ -1123,6 +1217,78 @@ def render_shapes_sheet(shapes, tris, out_dir: Path):
     print(f"wrote {path}")
 
 
+SIZE_GROUPS = [
+    "chest",
+    "back",
+    "shoulders",
+    "arms",
+    "forearms",
+    "waist",
+    "glutes",
+    "thighs",
+    "calves",
+]
+
+
+def render_sizes_sheet(
+    base_m: np.ndarray, deltas_m, target_names, tris, out_dir: Path
+):
+    """The base body and each size group at +1 and -1, front and side."""
+    index = {name: i for i, name in enumerate(target_names)}
+    up = {g: base_m + deltas_m[index[f"{g}_up"]] for g in SIZE_GROUPS}
+    down = {g: base_m + deltas_m[index[f"{g}_down"]] for g in SIZE_GROUPS}
+    all_pts = np.concatenate(
+        [base_m, *up.values(), *down.values()], axis=0
+    )
+    front_bounds = (
+        float(all_pts[:, 0].min()),
+        float(all_pts[:, 0].max()),
+        float(all_pts[:, 1].min()),
+        float(all_pts[:, 1].max()),
+    )
+    side_bounds = (
+        float(all_pts[:, 2].min()),
+        float(all_pts[:, 2].max()),
+        float(all_pts[:, 1].min()),
+        float(all_pts[:, 1].max()),
+    )
+    cell_w, cell_h = 170, 280
+    label_h = 16
+    cols = 4
+    rows = 1 + len(SIZE_GROUPS)
+    img = np.full(
+        (rows * (cell_h + label_h), cols * cell_w, 3), (246, 245, 241), dtype=np.uint8
+    )
+
+    def put(row, col, verts, view, bounds, label):
+        body = rasterise(
+            verts,
+            tris,
+            cell_w,
+            cell_h,
+            view,
+            None,
+            bg=(246, 245, 241),
+            pad=6,
+            bounds=bounds,
+        )
+        y0 = row * (cell_h + label_h)
+        x0 = col * cell_w
+        img[y0 : y0 + cell_h, x0 : x0 + cell_w] = body
+        draw_text(img, x0 + 4, y0 + cell_h + 2, label, (30, 30, 30), 1)
+
+    put(0, 0, base_m, "front", front_bounds, "BASE FRONT")
+    put(0, 1, base_m, "left", side_bounds, "BASE SIDE")
+    for r, group in enumerate(SIZE_GROUPS, start=1):
+        put(r, 0, up[group], "front", front_bounds, f"{group} UP FRONT")
+        put(r, 1, up[group], "left", side_bounds, f"{group} UP SIDE")
+        put(r, 2, down[group], "front", front_bounds, f"{group} DOWN FRONT")
+        put(r, 3, down[group], "left", side_bounds, f"{group} DOWN SIDE")
+    path = out_dir / "sizes.png"
+    write_png(path, img)
+    print(f"wrote {path}")
+
+
 # ── glTF / GLB ────────────────────────────────────────────────────────────
 
 
@@ -1237,7 +1403,10 @@ def write_glb(
     )
     index_accessor = len(accessors) - 1
 
-    def add_delta(q_delta: np.ndarray) -> int:
+    sparse_body = []
+    sparse_contour = []
+
+    def add_delta(q_delta: np.ndarray, label: str, sparse_names: list) -> int:
         """A target's deltas. Most targets leave the head, hands and feet
         where they are; when enough vertices do not move, only the ones
         that do are written (a sparse accessor, zero elsewhere)."""
@@ -1252,6 +1421,7 @@ def write_glb(
         moved = np.flatnonzero(np.abs(q_delta).sum(axis=1) > 0)
         # Sparse costs 8 bytes a moved vertex against 6 for every vertex.
         if len(moved) * 8 < len(q_delta) * 6:
+            sparse_names.append(label)
             accessor["sparse"] = {
                 "count": int(len(moved)),
                 "indices": {
@@ -1265,7 +1435,10 @@ def write_glb(
         accessors.append(accessor)
         return len(accessors) - 1
 
-    targets = [{"POSITION": add_delta(q_delta)} for q_delta in q_deltas]
+    targets = [
+        {"POSITION": add_delta(q_delta, name, sparse_body)}
+        for q_delta, name in zip(q_deltas, target_names)
+    ]
 
     # The contours: a second mesh of lines, on the same node transform, with
     # the same targets in the same order.
@@ -1298,7 +1471,8 @@ def write_glb(
         )
         seg_index = len(accessors) - 1
         line_targets = [
-            {"POSITION": add_delta(quantise(delta / node_scale))} for delta in line_deltas
+            {"POSITION": add_delta(quantise(delta / node_scale), name, sparse_contour)}
+            for delta, name in zip(line_deltas, target_names)
         ]
         meshes_extra.append(
             {
@@ -1315,6 +1489,10 @@ def write_glb(
                 "extras": {"targetNames": target_names},
             }
         )
+
+    print("sparse body targets:", ", ".join(sparse_body) or "none")
+    if contour is not None:
+        print("sparse contour targets:", ", ".join(sparse_contour) or "none")
 
     total_len = sum(len(c) for c in chunks)
     binary = b"".join(chunks)
@@ -1462,7 +1640,7 @@ def main():
     cache.mkdir(parents=True, exist_ok=True)
 
     ensure_file(cache, "makehuman/data/3dobjs/base.obj")
-    for rel in RIG_FILES + TARGET_FILES:
+    for rel in RIG_FILES + TARGET_FILES + LOCAL_TARGET_FILES:
         ensure_file(cache, rel)
 
     base_obj, tris, joints = load_obj(cache)
@@ -1539,6 +1717,12 @@ def main():
         ("m_tall", shapes_dm["m_tall"] - male_base),
         ("m_short", shapes_dm["m_short"] - male_base),
     ]
+    for group, up_files, down_files in LOCAL_TARGETS:
+        for suffix, rels in (("up", up_files), ("down", down_files)):
+            delta = np.zeros_like(base_obj)
+            for rel in rels:
+                delta += load_target(cache, f"makehuman/data/targets/{rel}")
+            target_defs.append((f"{group}_{suffix}", delta))
     target_names = [name for name, _ in target_defs]
     deltas_m = [style(delta) / 10.0 for _, delta in target_defs]
     base_m = styled_female / 10.0
@@ -1656,6 +1840,7 @@ def main():
         tris,
         cache,
     )
+    render_sizes_sheet(base_m, deltas_m, target_names, tris, cache)
 
 
 if __name__ == "__main__":

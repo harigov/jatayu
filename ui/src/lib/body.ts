@@ -4,8 +4,17 @@
 // Nothing here touches three.js or the DOM, so `ui/scripts/body.test.mjs`
 // checks it directly.
 
-import { ageYears } from './health'
-import type { BodyRegion, Freshness, HealthProfile, Latest, Muscle, Sex } from './types'
+import { ageYears, SIZE_GROUPS } from './health'
+import type {
+  BodyCheckin,
+  BodyRegion,
+  Freshness,
+  HealthProfile,
+  Latest,
+  Muscle,
+  Sex,
+  SizeGroup,
+} from './types'
 
 export interface BodyShape {
   /** 0 feminine .. 1 masculine. */
@@ -18,6 +27,10 @@ export interface BodyShape {
   weight: number
   /** -1 slight .. 0 average .. 1 muscular. */
   muscle: number
+  /** Each size group's apparent size, -1..1; a group missing is unknown. */
+  sizes: Partial<Record<SizeGroup, number>>
+  /** Body fat in percent, when a check-in or reading knows it. */
+  bodyFatPct: number | null
 }
 
 export interface SexHeights {
@@ -53,6 +66,9 @@ export interface BodyReadings {
   heightCm?: number | null
   leanMassKg?: number | null
   bmi?: number | null
+  bodyFatPct?: number | null
+  /** When the body-fat reading was taken, for comparison with a check-in. */
+  bodyFatAt?: string | null
 }
 
 export interface RegionTint {
@@ -66,6 +82,8 @@ export const NEUTRAL_SHAPE: BodyShape = {
   heightCm: null,
   weight: 0,
   muscle: 0,
+  sizes: {},
+  bodyFatPct: null,
 }
 
 function clamp(value: number, lo: number, hi: number): number {
@@ -88,6 +106,17 @@ export function bmiToWeight(bmi: number): number {
   if (bmi <= 22) return clamp((bmi - 22) / 5, -1, 0)
   if (bmi <= 35) return clamp((bmi - 22) / 13, 0, 1)
   return 1
+}
+
+/**
+ * Body fat to the weight slider: the neutral follows build, from 28 % for a
+ * feminine build to 18 % for a masculine one, with ±12 points spanning
+ * -1 to +1.
+ */
+export function bodyFatToWeight(bodyFatPct: number, build: number): number {
+  if (!Number.isFinite(bodyFatPct)) return 0
+  const neutral = 28 - 10 * clamp(build, 0, 1)
+  return clamp((bodyFatPct - neutral) / 12, -1, 1)
 }
 
 /**
@@ -187,6 +216,13 @@ export function morphInfluences(shape: BodyShape, heights: BodyHeights): MorphIn
     f_short: female * height.short,
     m_short: build * height.short,
   }
+  const sizes = shape.sizes ?? {}
+  for (const { value: group } of SIZE_GROUPS) {
+    const raw = sizes[group]
+    const size = raw != null && Number.isFinite(raw) ? clamp(raw, -1, 1) : 0
+    influences[`${group}_up`] = Math.max(0, size)
+    influences[`${group}_down`] = Math.max(0, -size)
+  }
   for (const name of Object.keys(influences)) {
     if (Math.abs(influences[name]!) < 1e-6) influences[name] = 0
   }
@@ -200,55 +236,130 @@ export function buildForSex(sex: Sex | null | undefined): number {
   return 0.5
 }
 
+function isNewer(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  const at = Date.parse(a)
+  const bt = Date.parse(b)
+  return Number.isFinite(at) && Number.isFinite(bt) && at > bt
+}
+
+function cleanSizes(
+  sizes: Partial<Record<SizeGroup, number>> | null | undefined,
+): Partial<Record<SizeGroup, number>> {
+  const out: Partial<Record<SizeGroup, number>> = {}
+  if (!sizes) return out
+  for (const { value: group } of SIZE_GROUPS) {
+    const raw = sizes[group]
+    if (raw == null || !Number.isFinite(raw)) continue
+    out[group] = clamp(raw, -1, 1)
+  }
+  return out
+}
+
 /**
  * The body drawn for a health profile. Without a profile it is neutral.
- * With "Shape the body from my weight" on, weight comes from BMI and muscle
- * from lean mass when a reading is known.
+ * A check-in shapes it whether or not "Shape the body from my weight" is on
+ * -- that setting governs only readings. Body fat sets the weight slider
+ * when known; otherwise, with the setting on, weight comes from BMI.
  */
 export function shapeFromProfile(
   profile: HealthProfile | null | undefined,
   readings?: BodyReadings | null,
   today?: string,
+  checkin?: BodyCheckin | null,
 ): BodyShape {
   const build = clamp(profile?.look?.build ?? buildForSex(profile?.sex), 0, 1)
   const born = profile?.birthDate
   const age = born && today ? (ageYears(born, today) ?? 35) : 35
   const heightCm = profile?.heightCm ?? null
   const shapeFromWeight = profile?.look?.shapeFromWeight ?? false
+
+  const checkinFat =
+    checkin?.bodyFatPct != null && Number.isFinite(checkin.bodyFatPct) ? checkin.bodyFatPct : null
+  const readFat =
+    shapeFromWeight && readings?.bodyFatPct != null && Number.isFinite(readings.bodyFatPct)
+      ? readings.bodyFatPct
+      : null
+  let bodyFatPct: number | null = null
+  if (checkinFat !== null) {
+    bodyFatPct =
+      readFat !== null && isNewer(readings?.bodyFatAt, checkin?.at) ? readFat : checkinFat
+  } else if (readFat !== null) {
+    bodyFatPct = readFat
+  }
+
+  const measuredWeight = shapeFromWeight ? (readings?.weightKg ?? null) : null
+  const measuredHeight = heightCm ?? readings?.heightCm ?? null
   let weight = 0
   let muscle = 0
-  if (shapeFromWeight) {
-    const measuredWeight = readings?.weightKg ?? null
-    const measuredHeight = heightCm ?? readings?.heightCm ?? null
+  if (bodyFatPct !== null) {
+    weight = bodyFatToWeight(bodyFatPct, build)
+  } else if (shapeFromWeight) {
     const bmi =
       readings?.bmi ??
       (measuredWeight !== null && measuredHeight !== null
         ? bmiOf(measuredWeight, measuredHeight)
         : null)
     if (bmi !== null) weight = bmiToWeight(bmi)
-    if (readings?.leanMassKg != null && measuredHeight !== null) {
-      muscle = muscleFromLean(readings.leanMassKg, measuredHeight, build)
-    }
   }
+  if (shapeFromWeight && measuredHeight !== null) {
+    const lean =
+      readings?.leanMassKg != null
+        ? readings.leanMassKg
+        : measuredWeight !== null && bodyFatPct !== null
+          ? measuredWeight * (1 - bodyFatPct / 100)
+          : null
+    if (lean !== null) muscle = muscleFromLean(lean, measuredHeight, build)
+  }
+
   return {
     build,
     age: clamp(age, 1, 120),
     heightCm,
     weight,
     muscle,
+    sizes: cleanSizes(checkin?.sizes),
+    bodyFatPct,
   }
 }
 
 /** The latest readings for the shape, in the units this file works in. */
 export function readingsFromLatest(latest: readonly Latest[]): BodyReadings {
-  const by = new Map(latest.map((item) => [item.metric, item.value] as const))
-  const heightM = by.get('height')
+  const by = new Map(latest.map((item) => [item.metric, item] as const))
+  const heightM = by.get('height')?.value
+  const bodyFat = by.get('body_fat')
   return {
-    weightKg: by.get('weight') ?? null,
+    weightKg: by.get('weight')?.value ?? null,
     heightCm: heightM != null ? heightM * 100 : null,
-    leanMassKg: by.get('lean_body_mass') ?? null,
-    bmi: by.get('bmi') ?? null,
+    leanMassKg: by.get('lean_body_mass')?.value ?? null,
+    bmi: by.get('bmi')?.value ?? null,
+    bodyFatPct: bodyFat?.value ?? null,
+    bodyFatAt: bodyFat?.at ?? null,
   }
+}
+
+/**
+ * The newest check-in on or before a local day, or null when none is. A
+ * check-in's local day is its own wall-clock day, using its stored offset.
+ */
+export function checkinOn(
+  checkins: readonly BodyCheckin[] | null | undefined,
+  day: string,
+): BodyCheckin | null {
+  let best: BodyCheckin | null = null
+  let bestAt = -Infinity
+  for (const checkin of checkins ?? []) {
+    const ms = Date.parse(checkin.at)
+    if (!Number.isFinite(ms)) continue
+    const offset = Number.isFinite(checkin.offsetMin) ? checkin.offsetMin : 0
+    const localDay = new Date(ms + offset * 60_000).toISOString().slice(0, 10)
+    if (localDay > day) continue
+    if (!best || ms >= bestAt) {
+      best = checkin
+      bestAt = ms
+    }
+  }
+  return best
 }
 
 /**

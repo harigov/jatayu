@@ -54,6 +54,7 @@ import type {
   Nutrients,
   OwnExercise,
   SetKind,
+  SizeGroup,
   SleepStage,
   TrainingRoutine,
   Workout,
@@ -1505,6 +1506,32 @@ const BODY_REGION_LABELS: Record<BodyRegion, string> = {
 
 export function bodyRegionName(region: BodyRegion): string {
   return BODY_REGION_LABELS[region] ?? region
+}
+
+/** The nine shape groups, in the Rust `SizeGroup::ALL` order. */
+export const SIZE_GROUPS: readonly { value: SizeGroup; label: string }[] = [
+  { value: 'chest', label: 'Chest' },
+  { value: 'back', label: 'Back' },
+  { value: 'shoulders', label: 'Shoulders' },
+  { value: 'arms', label: 'Arms' },
+  { value: 'forearms', label: 'Forearms' },
+  { value: 'waist', label: 'Waist' },
+  { value: 'glutes', label: 'Glutes' },
+  { value: 'thighs', label: 'Thighs' },
+  { value: 'calves', label: 'Calves' },
+]
+
+/** The mesh regions each size group colours, matching `SizeGroup::regions`. */
+export const SIZE_GROUP_REGIONS: Record<SizeGroup, readonly BodyRegion[]> = {
+  chest: ['chest'],
+  back: ['lats', 'middleBack'],
+  shoulders: ['shoulders'],
+  arms: ['biceps', 'triceps'],
+  forearms: ['forearms'],
+  waist: ['abdominals'],
+  glutes: ['glutes'],
+  thighs: ['quadriceps', 'hamstrings', 'adductors', 'abductors'],
+  calves: ['calves'],
 }
 
 export const BODY_SIDES: readonly { value: Side; label: string }[] = [
