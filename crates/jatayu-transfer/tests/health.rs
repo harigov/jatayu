@@ -15,13 +15,14 @@
 
 use jatayu_core::files::{FileOrigin, ImportOptions, RefKind};
 use jatayu_core::health::{
-    Allergy, Condition, Dose, Food, HealthDocument, HealthSettings, LabResult, Meal, Medication,
+    Allergy, Condition, Dose, Food, HealthDocument, HealthEntry, HealthSettings, LabResult, Meal,
+    Medication,
 };
 use jatayu_core::store::JournalStore;
 use jatayu_core::store::health::SeriesRow;
 use jatayu_core::{
-    AllergyId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthSourceId, HealthStore,
-    LabResultId, MealId, MedicationId, Vault, VaultConfig, WorkoutId,
+    AllergyId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId, HealthSourceId,
+    HealthStore, LabResultId, MealId, MedicationId, Vault, VaultConfig, WorkoutId,
 };
 use jatayu_transfer::{Mode, Options, zip};
 use jiff::Timestamp;
@@ -101,6 +102,10 @@ fn every_meal(vault: &Vault) -> Vec<Meal> {
     with(vault, |h| h.meals(everything().0, everything().1).unwrap())
 }
 
+fn every_entry(vault: &Vault) -> Vec<HealthEntry> {
+    with(vault, |h| h.health_entries(everything().0, everything().1).unwrap())
+}
+
 fn by_id<T, K: Ord>(mut list: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
     list.sort_by_key(key);
     list
@@ -116,6 +121,7 @@ struct Filled {
     labs: Vec<LabResult>,
     document: HealthDocument,
     meal: Meal,
+    entry: HealthEntry,
     /// The doses typed in or tapped from a reminder: the ones that come back.
     typed_doses: Vec<Dose>,
 }
@@ -265,6 +271,16 @@ fn fill(vault: &Vault) -> Filled {
         }));
         health.put_meal(&meal).unwrap();
 
+        let entry: HealthEntry = make(json!({
+            "id": HealthEntryId::new(), "at": T1, "offsetMin": -480,
+            "kind": {
+                "type": "mood", "valence": 2, "feelings": ["calm"], "about": ["work"],
+                "momentary": false,
+            },
+            "note": FORMULA, "createdAt": T0, "updatedAt": T1,
+        }));
+        health.put_health_entry(&entry).unwrap();
+
         let dose = |extra: serde_json::Value| -> Dose {
             let mut value = json!({
                 "id": DoseId::new(), "medicationId": levothyroxine.id, "at": T1,
@@ -339,6 +355,7 @@ fn fill(vault: &Vault) -> Filled {
             labs: vec![tsh, odd],
             document,
             meal,
+            entry,
             typed_doses: vec![typed, reminded],
         }
     })
@@ -376,6 +393,7 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
         "health/doses.csv",
         "health/labs.csv",
         "health/meals.csv",
+        "health/entries.csv",
         "health/medications.json",
         "health/conditions.json",
         "health/allergies.json",
@@ -437,8 +455,8 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
         .find(|p| p.id == "health")
         .expect("health is offered");
     // A source, a workout, three doses, two medications, a condition, two
-    // results, a document, an allergy, a food and a meal.
-    assert_eq!(part.records, 14);
+    // results, a document, an allergy, a food, a meal and a Mind entry.
+    assert_eq!(part.records, 15);
     assert!(part.media && part.imports);
 
     // Into a vault that has never heard of any of it.
@@ -449,9 +467,9 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
     let report = &reports[0];
     assert!(report.problems.is_empty(), "{report:?}");
     // Two medications, a condition, an allergy, a food, a document, two
-    // results, two doses and a meal; and the one dose that was a source's
-    // event is left for the phone.
-    assert_eq!((report.added, report.skipped, report.replaced), (11, 1, 0), "{report:?}");
+    // results, two doses, a meal and a Mind entry; and the one dose that was
+    // a source's event is left for the phone.
+    assert_eq!((report.added, report.skipped, report.replaced), (12, 1, 0), "{report:?}");
 
     let meds = with(&target, |h| h.list_medications().unwrap());
     assert_eq!(meds, vec![filled.levothyroxine.clone(), filled.vitamin.clone()]);
@@ -477,6 +495,8 @@ fn health_comes_back_whole_but_for_what_the_phone_brings_again() {
     let photo_entry = target.file(photo).unwrap();
     assert!(photo_entry.is_sealed() && photo_entry.origin == FileOrigin::Health);
     assert_eq!(target.file_uses(photo).unwrap()[0].owner.kind, RefKind::Meal);
+    let entries = every_entry(&target);
+    assert_eq!(entries, vec![filled.entry.clone()], "every field of the Mind entry");
 
     // The document, files aside, and without the provider's id; and each
     // file with the bytes it had.
@@ -518,7 +538,7 @@ fn a_second_import_changes_nothing_and_replace_keeps_a_key_the_vault_gave() {
     let target_dir = tempfile::tempdir().unwrap();
     let target = vault(target_dir.path());
     let first = jatayu_transfer::import(&target, &archive, &health_part(), Mode::Skip).unwrap();
-    assert_eq!(first[0].added, 11, "{first:?}");
+    assert_eq!(first[0].added, 12, "{first:?}");
 
     // Nothing is added, nothing changes, and nothing is written twice: the
     // blobs of a document are not piled up either.
@@ -526,7 +546,7 @@ fn a_second_import_changes_nothing_and_replace_keeps_a_key_the_vault_gave() {
     let blobs = with_store(&target, |s| s.list_blobs().unwrap());
     let again = jatayu_transfer::import(&target, &archive, &health_part(), Mode::Skip).unwrap();
     assert!(again[0].problems.is_empty(), "{again:?}");
-    assert_eq!((again[0].added, again[0].skipped, again[0].replaced), (0, 12, 0), "{again:?}");
+    assert_eq!((again[0].added, again[0].skipped, again[0].replaced), (0, 13, 0), "{again:?}");
     assert_eq!(by_id(every_dose(&target), |d| d.id), doses);
     let now = by_id(with_store(&target, |s| s.list_blobs().unwrap()), |b| *b);
     assert_eq!(now, by_id(blobs, |b| *b));
@@ -546,7 +566,7 @@ fn a_second_import_changes_nothing_and_replace_keeps_a_key_the_vault_gave() {
     assert!(replaced[0].problems.is_empty(), "{replaced:?}");
     // Every record but the doses is written over; the doses, the same as the
     // file's, are left as they are.
-    assert_eq!((replaced[0].added, replaced[0].replaced), (0, 9), "{replaced:?}");
+    assert_eq!((replaced[0].added, replaced[0].replaced), (0, 10), "{replaced:?}");
     let med = with(&target, |h| h.get_medication(filled.levothyroxine.id).unwrap());
     assert_eq!(med, filled.levothyroxine);
     let dose = with(&target, |h| h.dose_by_key("a-key-this-vault-gave").unwrap());

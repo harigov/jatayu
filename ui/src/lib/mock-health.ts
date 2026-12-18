@@ -41,6 +41,7 @@ import {
   labKey,
   newId,
   sendsOnItsOwn,
+  checkinBand,
   connectorName,
   scaleNutrients,
   slotName,
@@ -76,6 +77,7 @@ import type {
   GlucoseReport,
   HealthDay,
   HealthDocument,
+  HealthEntry,
   HealthSettings,
   HealthSource,
   ImportStatus,
@@ -88,6 +90,7 @@ import type {
   MealItem,
   MealResponse,
   Medication,
+  MindSummary,
   Metric,
   MetricEntry,
   MetricGroup,
@@ -385,6 +388,7 @@ let documents: HealthDocument[] = []
 let allergies: Allergy[] = []
 let foods: Food[] = []
 let meals: Meal[] = []
+const mindEntries: HealthEntry[] = []
 let workouts: Workout[] = []
 let nights: Night[] = []
 let fdcKey = ''
@@ -426,6 +430,7 @@ function ensure(): void {
   buildMedications()
   buildDoses()
   buildCare()
+  buildMind()
   buildSources()
   for (const list of samples.values()) list.sort((a, b) => a.t - b.t)
 }
@@ -2710,6 +2715,279 @@ function usePages(doc: HealthDocument): void {
   }
 }
 
+// ── mind ─────────────────────────────────────────────────────────────────
+
+function buildMind(): void {
+  const stamp = (daysAgo: number, hour = 20): string => iso(at(addDays(TODAY, -daysAgo), hour))
+  // Moods over the last thirty days, a few days with two entries.
+  const valences: [number, number, string[], string[]][] = [
+    [1, 2, ['calm', 'content'], ['work']],
+    [3, 3, ['happy', 'grateful'], ['family']],
+    [5, 1, ['relaxed', 'hopeful'], ['health']],
+    [8, -1, ['tired', 'drained'], ['work']],
+    [10, 2, ['proud', 'satisfied'], ['fitness']],
+    [12, 0, ['indifferent'], ['tasks']],
+    [15, -2, ['anxious', 'stressed'], ['work', 'money']],
+    [17, 1, ['calm'], ['friends']],
+    [20, 3, ['joyful', 'excited'], ['hobbies']],
+    [22, 2, ['content', 'peaceful'], ['travel']],
+    [25, 0, ['tired'], ['weather']],
+    [27, -1, ['annoyed'], ['current events']],
+    [29, 1, ['hopeful'], ['health']],
+  ]
+  for (const [daysAgo, valence, feelings, about] of valences) {
+    const when = stamp(daysAgo, 19)
+    mindEntries.push({
+      id: nextId('entry'),
+      at: when,
+      offsetMin: -new Date().getTimezoneOffset(),
+      kind: { type: 'mood', valence, feelings, about, momentary: false },
+      note: '',
+      createdAt: when,
+      updatedAt: when,
+    })
+  }
+  // Check-ins from a few weeks ago: one of each, not due until fourteen days on.
+  const checkinAt = stamp(20, 9)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: checkinAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: {
+      type: 'checkin',
+      instrument: 'phq9',
+      answers: [1, 1, 0, 0, 0, 0, 1, 0, 0],
+      score: 3,
+      needsSupport: false,
+    },
+    note: '',
+    createdAt: checkinAt,
+    updatedAt: checkinAt,
+  })
+  const gadAt = stamp(20, 9)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: gadAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: {
+      type: 'checkin',
+      instrument: 'gad7',
+      answers: [1, 0, 1, 1, 0, 0, 0],
+      score: 3,
+      needsSupport: false,
+    },
+    note: '',
+    createdAt: gadAt,
+    updatedAt: gadAt,
+  })
+  // One ache and one old injury, for the list below the mind card.
+  const painAt = stamp(6, 18)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: painAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: { type: 'pain', region: 'knee', side: 'left', intensity: 4, quality: 'ache' },
+    note: '',
+    createdAt: painAt,
+    updatedAt: painAt,
+  })
+  const injuryAt = stamp(40, 10)
+  mindEntries.push({
+    id: nextId('entry'),
+    at: injuryAt,
+    offsetMin: -new Date().getTimezoneOffset(),
+    kind: {
+      type: 'injury',
+      region: 'ankle',
+      side: 'right',
+      name: 'twisted ankle',
+      since: addDays(TODAY, -40),
+      healed: addDays(TODAY, -25),
+      avoidLoading: false,
+    },
+    note: '',
+    createdAt: injuryAt,
+    updatedAt: injuryAt,
+  })
+  // Meditation minutes: a short streak ending today, and a few earlier days.
+  for (let daysAgo = 0; daysAgo < 30; daysAgo++) {
+    if (daysAgo === 0 || daysAgo === 1 || daysAgo === 2) {
+      put('mindful_minutes', Date.parse(stamp(daysAgo, 7)), 10 * MIN, 10, TYPED)
+    } else if (daysAgo % 4 === 0) {
+      put('mindful_minutes', Date.parse(stamp(daysAgo, 7)), 15 * MIN, 15, TYPED)
+    }
+  }
+  mindEntries.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+function mindSummary(from: string, to: string): MindSummary {
+  checkRange(from, to)
+  const byDay = new Map<string, { minutes: number; sessions: number }>()
+  const mindful = samples.get('mindful_minutes') ?? []
+  for (const s of mindful) {
+    const day = dayOf(s.t)
+    if (day < from || day > to) continue
+    const slot = byDay.get(day) ?? { minutes: 0, sessions: 0 }
+    slot.minutes += s.v
+    slot.sessions += 1
+    byDay.set(day, slot)
+  }
+  const mindfulByDay = [...byDay.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, v]) => ({ date, minutes: round(v.minutes, 1), sessions: v.sessions }))
+  const sessions = [...byDay.values()].reduce((n, v) => n + v.sessions, 0)
+  // The streak can reach before the requested range: look back a year.
+  const recent = new Map<string, number>()
+  for (const s of mindful) {
+    const day = dayOf(s.t)
+    if (day <= TODAY && day >= addDays(TODAY, -366)) {
+      recent.set(day, (recent.get(day) ?? 0) + s.v)
+    }
+  }
+  const has = (day: string) => (recent.get(day) ?? 0) > 0
+  let cursor: string | null = has(TODAY)
+    ? TODAY
+    : has(addDays(TODAY, -1))
+      ? addDays(TODAY, -1)
+      : null
+  let streak = 0
+  while (cursor && has(cursor)) {
+    streak++
+    cursor = addDays(cursor, -1)
+  }
+  const moodSums = new Map<string, { sum: number; count: number }>()
+  const latest = new Map<string, HealthEntry>()
+  for (const entry of mindEntries) {
+    if (entry.kind.type === 'mood') {
+      const day = dayOf(Date.parse(entry.at))
+      if (day >= from && day <= to) {
+        const slot = moodSums.get(day) ?? { sum: 0, count: 0 }
+        slot.sum += entry.kind.valence
+        slot.count += 1
+        moodSums.set(day, slot)
+      }
+    } else if (entry.kind.type === 'checkin') {
+      const found = latest.get(entry.kind.instrument)
+      if (!found || found.at <= entry.at) latest.set(entry.kind.instrument, entry)
+    }
+  }
+  const moodByDay = [...moodSums.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, v]) => ({ date, mean: round(v.sum / v.count, 2), count: v.count }))
+  const latestCheckins = (['phq9', 'gad7'] as const)
+    .map((instrument) => {
+      const entry = latest.get(instrument)
+      if (!entry || entry.kind.type !== 'checkin') return null
+      const score = checkinScoreOf(entry)
+      return {
+        id: entry.id,
+        at: entry.at,
+        instrument,
+        score,
+        band: checkinBand(instrument, score),
+        needsSupport: instrument === 'phq9' && (entry.kind.answers[8] ?? 0) > 0,
+      }
+    })
+    .filter((c): c is NonNullable<typeof c> => c !== null)
+  const checkinsOn = settings.mind?.checkins ?? false
+  const now = Date.now()
+  const due = (['phq9', 'gad7'] as const).filter((instrument) => {
+    if (!checkinsOn) return false
+    const entry = latest.get(instrument)
+    if (!entry) return true
+    return now - Date.parse(entry.at) >= 14 * DAY
+  })
+  return { from, to, mindfulByDay, streak, sessions, moodByDay, latestCheckins, due }
+}
+
+function checkinScoreOf(entry: HealthEntry): number {
+  return entry.kind.type === 'checkin' ? entry.kind.answers.reduce((a, b) => a + b, 0) : 0
+}
+
+function saveHealthEntry(input: HealthEntry): HealthEntry {
+  const entry = wire(input)
+  if (!entry.id) entry.id = nextId('entry')
+  if (!Number.isFinite(Date.parse(entry.at))) throw invalid('An entry needs a time.')
+  if ((entry.note ?? '').length > 5000) throw invalid('That note is too long.')
+  const kind = entry.kind
+  if (!kind || typeof kind !== 'object') throw invalid('An entry needs a kind.')
+  if (kind.type === 'mood') {
+    if (!Number.isInteger(kind.valence) || kind.valence < -3 || kind.valence > 3) {
+      throw invalid('A mood runs from -3 to 3.')
+    }
+    kind.feelings = (kind.feelings ?? []).map((w) => w.trim().toLowerCase()).filter(Boolean)
+    kind.about = (kind.about ?? []).map((w) => w.trim().toLowerCase()).filter(Boolean)
+    kind.momentary = kind.momentary ?? false
+  } else if (kind.type === 'checkin') {
+    const want = kind.instrument === 'phq9' ? 9 : kind.instrument === 'gad7' ? 7 : 0
+    if (!want) throw invalid('A check-in is PHQ-9 or GAD-7.')
+    if (!Array.isArray(kind.answers) || kind.answers.length !== want) {
+      throw invalid(`A ${kind.instrument === 'phq9' ? 'PHQ-9' : 'GAD-7'} needs ${want} answers.`)
+    }
+    if (kind.answers.some((a) => !Number.isInteger(a) || a < 0 || a > 3)) {
+      throw invalid('Each check-in answer is 0 to 3.')
+    }
+    kind.score = kind.answers.reduce((a, b) => a + b, 0)
+    kind.needsSupport = kind.instrument === 'phq9' && (kind.answers[8] ?? 0) > 0
+  } else if (kind.type === 'pain') {
+    if (!Number.isInteger(kind.intensity) || kind.intensity < 0 || kind.intensity > 10) {
+      throw invalid('Pain intensity runs from 0 to 10.')
+    }
+    kind.side = kind.side ?? 'both'
+    kind.quality = kind.quality ?? ''
+  } else if (kind.type === 'injury') {
+    kind.name = (kind.name ?? '').trim()
+    if (!kind.name) throw invalid('An injury needs a name.')
+    if (!isDay(kind.since)) throw invalid('An injury needs the day it began.')
+    if (kind.healed && kind.healed < kind.since)
+      throw invalid('An injury cannot heal before it began.')
+    kind.side = kind.side ?? 'both'
+    kind.avoidLoading = kind.avoidLoading ?? false
+  } else {
+    throw invalid('That is not a kind of health entry.')
+  }
+  const now = new Date().toISOString()
+  const at = mindEntries.findIndex((e) => e.id === entry.id)
+  if (at >= 0) {
+    entry.createdAt = mindEntries[at]!.createdAt
+    mindEntries[at] = entry
+  } else {
+    entry.createdAt = entry.createdAt || now
+    mindEntries.push(entry)
+  }
+  entry.updatedAt = now
+  mindEntries.sort((a, b) => a.at.localeCompare(b.at))
+  return wire(entry)
+}
+
+function listHealthEntries(
+  fromArg: string | null,
+  toArg: string | null,
+  kinds: string[] | null,
+): HealthEntry[] {
+  const to = toArg ? Date.parse(toArg) : Date.now()
+  const from = fromArg ? Date.parse(fromArg) : to - (MAX_RANGE_DAYS - 1) * DAY
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) {
+    throw invalid('A range is two instants.')
+  }
+  if (to - from > MAX_RANGE_DAYS * DAY) throw invalid('At most 800 days at once.')
+  return mindEntries.filter((entry) => {
+    const at = Date.parse(entry.at)
+    if (at < from || at >= to) return false
+    return !kinds || kinds.length === 0 || kinds.includes(entry.kind.type)
+  })
+}
+
+function logMeditation(minutes: number, atArg: string | null): void {
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) {
+    throw invalid("A meditation session's length must be between 0 and 1440 minutes.")
+  }
+  const when = atArg ? Date.parse(atArg) : Date.now()
+  if (!Number.isFinite(when)) throw invalid('A session needs a time.')
+  put('mindful_minutes', when, Math.round(minutes * MIN), minutes, TYPED)
+  ;(samples.get('mindful_minutes') ?? []).sort((a, b) => a.t - b.t)
+}
+
 // ── sources and settings ─────────────────────────────────────────────────
 
 function buildSources(): void {
@@ -2736,6 +3014,7 @@ function buildSources(): void {
     exercises: [],
     routines: [],
     training: { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
+    mind: { checkins: false },
     priority: [WATCH, PHONE, DEXCOM],
     priorityByMetric: {},
     glucoseLow: 70,
@@ -4608,6 +4887,11 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'estimate_meal_photo',
   'read_supplement_label',
   'meal_response',
+  'list_health_entries',
+  'save_health_entry',
+  'delete_health_entry',
+  'mind_summary',
+  'log_meditation',
   'health_visit_brief',
 ])
 
@@ -4653,6 +4937,7 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
         exercises: settings.exercises,
         routines: settings.routines,
         training: next.training ?? settings.training,
+        mind: next.mind ?? settings.mind,
       }
       return undefined
     }
@@ -5223,6 +5508,27 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       return wire(readSupplementLabel(str(args.photo)))
     case 'meal_response':
       return wire(mealResponse(str(args.id)))
+    case 'list_health_entries':
+      return wire(
+        listHealthEntries(
+          strOrNull(args.from ?? null),
+          strOrNull(args.to ?? null),
+          Array.isArray(args.kinds) ? (args.kinds as string[]) : null,
+        ),
+      )
+    case 'save_health_entry':
+      return wire(saveHealthEntry(args.entry as HealthEntry))
+    case 'delete_health_entry':
+      remove(mindEntries, str(args.id), 'entry')
+      return undefined
+    case 'mind_summary':
+      return wire(mindSummary(str(args.from), str(args.to)))
+    case 'log_meditation':
+      logMeditation(
+        typeof args.minutes === 'number' ? args.minutes : Number(args.minutes),
+        strOrNull(args.at ?? null),
+      )
+      return undefined
     case 'health_visit_brief':
       return wire(visitBrief(strOrNull(args.conditionId), str(args.since)))
 

@@ -74,6 +74,8 @@ import type {
   FoodId,
   HealthDocument,
   HealthDocumentId,
+  HealthEntry,
+  HealthEntryId,
   HealthSettings,
   HealthSource,
   HealthSourceId,
@@ -3636,6 +3638,13 @@ export const api = {
   /** A picture of a supplement label, read by the medium model. */
   readSupplementLabel: (photo: FileId) => call('readSupplementLabel', { photo }),
   mealResponse: (id: MealId) => call('mealResponse', { id }),
+  listHealthEntries: (from?: string, to?: string, kinds?: string[] | null) =>
+    call('listHealthEntries', { from, to, kinds: kinds ?? undefined }),
+  saveHealthEntry: (entry: HealthEntry) => call('saveHealthEntry', { entry }),
+  deleteHealthEntry: (id: HealthEntryId) => call('deleteHealthEntry', { id }),
+  mindSummary: (from: string, to: string) => call('mindSummary', { from, to }),
+  logMeditation: (minutes: number, at?: string) =>
+    call('logMeditation', { minutes, at: at ?? undefined }),
   /** A summary for a clinic visit, from the vault's own numbers. */
   healthVisitBrief: (conditionId: ConditionId | null, since: string, tz: string) =>
     call('healthVisitBrief', { conditionId: conditionId ?? undefined, since, tz }),

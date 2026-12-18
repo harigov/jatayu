@@ -2609,6 +2609,26 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "HealthEntryId"
+        }
+      ],
+      "changes": {
+        "kind": "healthEntry",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "delete_health_entry",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "metric",
           "required": true,
           "type": "Metric"
@@ -6042,6 +6062,33 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "from",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "to",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "kinds",
+          "required": false,
+          "type": "string[] | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "list_health_entries",
+      "orScope": null,
+      "returns": "HealthEntry[]",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -6806,6 +6853,31 @@
     {
       "args": [
         {
+          "name": "minutes",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "at",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": {
+        "kind": "healthSample",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "log_meditation",
+      "orScope": null,
+      "returns": "void",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "trackerId",
           "required": true,
           "type": "TrackerId"
@@ -7380,6 +7452,28 @@
       "orScope": null,
       "returns": "number",
       "scope": "trackers",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "from",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "mind_summary",
+      "orScope": null,
+      "returns": "MindSummary",
+      "scope": "health",
       "sensitive": false,
       "streams": false
     },
@@ -10217,6 +10311,26 @@
       "name": "save_health_document",
       "orScope": null,
       "returns": "HealthDocument",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "entry",
+          "required": true,
+          "type": "HealthEntry"
+        }
+      ],
+      "changes": {
+        "kind": "healthEntry",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_health_entry",
+      "orScope": null,
+      "returns": "HealthEntry",
       "scope": "health",
       "sensitive": false,
       "streams": false

@@ -1994,6 +1994,42 @@
       ]
     },
     {
+      "command": "save_health_entry",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "healthEntry",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_health_entry",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "healthEntry",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "log_meditation",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "healthSample",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_own_exercise",
       "events": [
         {

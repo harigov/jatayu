@@ -1659,6 +1659,9 @@
         "standHours": 12.0,
         "steps": 9000.0
       },
+      "mind": {
+        "checkins": false
+      },
       "nutrition": {
         "carbsG": null,
         "carbsPerMealG": null,

@@ -4510,6 +4510,252 @@
     "title": "HealthDocument",
     "type": "object"
   },
+  "HealthEntry": {
+    "$defs": {
+      "BodyRegion": {
+        "description": "A part of the body: the seventeen training muscles first, in\n[`Muscle::ALL`]'s order, then the other regions. Phase 6's body mesh files\nthem by this order, so it must not move.",
+        "enum": [
+          "abdominals",
+          "abductors",
+          "adductors",
+          "biceps",
+          "calves",
+          "chest",
+          "forearms",
+          "glutes",
+          "hamstrings",
+          "lats",
+          "lowerBack",
+          "middleBack",
+          "neck",
+          "quadriceps",
+          "shoulders",
+          "traps",
+          "triceps",
+          "head",
+          "hand",
+          "foot",
+          "elbow",
+          "wrist",
+          "knee",
+          "ankle",
+          "hip"
+        ],
+        "type": "string"
+      },
+      "EntryKind": {
+        "oneOf": [
+          {
+            "description": "Apple's scale: -3 very unpleasant .. 3 very pleasant.",
+            "properties": {
+              "about": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "feelings": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "momentary": {
+                "default": false,
+                "type": "boolean"
+              },
+              "type": {
+                "const": "mood",
+                "type": "string"
+              },
+              "valence": {
+                "format": "int8",
+                "maximum": 127,
+                "minimum": -128,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "type",
+              "valence"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "answers": {
+                "items": {
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "instrument": {
+                "$ref": "#/$defs/Instrument"
+              },
+              "needsSupport": {
+                "default": false,
+                "type": "boolean"
+              },
+              "score": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "const": "checkin",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "instrument",
+              "answers",
+              "score"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "intensity": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "quality": {
+                "default": "",
+                "type": "string"
+              },
+              "region": {
+                "$ref": "#/$defs/BodyRegion"
+              },
+              "side": {
+                "$ref": "#/$defs/Side",
+                "default": "both"
+              },
+              "type": {
+                "const": "pain",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "region",
+              "intensity"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "avoidLoading": {
+                "default": false,
+                "type": "boolean"
+              },
+              "healed": {
+                "format": "date",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "region": {
+                "$ref": "#/$defs/BodyRegion"
+              },
+              "side": {
+                "$ref": "#/$defs/Side",
+                "default": "both"
+              },
+              "since": {
+                "format": "date",
+                "type": "string"
+              },
+              "type": {
+                "const": "injury",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "region",
+              "name",
+              "since"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Instrument": {
+        "description": "Which two-week screening a check-in is.",
+        "enum": [
+          "phq9",
+          "gad7"
+        ],
+        "type": "string"
+      },
+      "Side": {
+        "description": "Which side of the body a pain or injury is on.",
+        "enum": [
+          "left",
+          "right",
+          "both",
+          "centre"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One entry in Mind: a mood, a check-in, a pain or an injury.",
+    "properties": {
+      "at": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "createdAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "kind": {
+        "$ref": "#/$defs/EntryKind"
+      },
+      "note": {
+        "default": "",
+        "type": "string"
+      },
+      "offsetMin": {
+        "default": 0,
+        "format": "int16",
+        "maximum": 32767,
+        "minimum": -32768,
+        "type": "integer"
+      },
+      "updatedAt": {
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "at",
+      "kind",
+      "createdAt",
+      "updatedAt"
+    ],
+    "title": "HealthEntry",
+    "type": "object"
+  },
   "HealthSettings": {
     "$defs": {
       "ActivityGoals": {
@@ -4690,6 +4936,16 @@
           "distanceTime"
         ],
         "type": "string"
+      },
+      "MindSettings": {
+        "description": "Mind's settings: whether two-week check-ins are wanted at all. They are\noff until the person turns them on, and no reminder is ever sent for them.",
+        "properties": {
+          "checkins": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "Muscle": {
         "description": "The muscles the library knows, in the order every list uses.",
@@ -4957,6 +5213,12 @@
           "sleepHours": 8.0,
           "standHours": 12.0,
           "steps": 8000.0
+        }
+      },
+      "mind": {
+        "$ref": "#/$defs/MindSettings",
+        "default": {
+          "checkins": false
         }
       },
       "nutrition": {

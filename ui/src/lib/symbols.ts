@@ -51,6 +51,7 @@ export type SymbolName =
   | 'health-activity'
   | 'health-training'
   | 'health-sleep'
+  | 'health-mind'
   | 'health-vitals'
   | 'health-nutrition'
   | 'health-medications'
@@ -381,6 +382,13 @@ export const SYMBOLS: Partial<Record<SymbolName, SymbolArt>> = {
   'health-sleep': {
     back: '<circle cx="17.6" cy="6.4" r="1.7"/>',
     front: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  },
+  // A head in profile with a small spark, for Mind.
+  'health-mind': {
+    back: '<circle cx="14.2" cy="6.4" r="2"/>',
+    front:
+      '<path d="M12 3.6c-4.4 0-7.8 3.1-7.8 7.2 0 2.6 1.4 4.6 3.4 5.8v2.6c0 1 .8 1.8 1.8 1.8h3.2c1 0 1.8-.8 1.8-1.8V17c3.2-.8 5.4-3.4 5.4-6.4 0-3.9-3.4-7-7.8-7Z"/>',
+    cut: '<path class="s" d="M12 7.2c-1.2 0-2.2.9-2.2 2.1 0 1 .7 1.7 1.5 2v1.5M12 7.2c1.2 0 2.2.9 2.2 2.1 0 1-.7 1.7-1.5 2v1.5"/>',
   },
   // A heart with its pulse.
   'health-vitals': {

@@ -120,6 +120,7 @@ const KINDS = [
   'allergy',
   'food',
   'meal',
+  'healthEntry',
   'healthSample',
   'recording',
   'voiceprint',

@@ -497,6 +497,8 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             "log_dose" => Kind::Dose,
             "log_health_reading" => Kind::HealthSample,
             "add_lab_result" => Kind::LabResult,
+            "log_meditation" => Kind::HealthSample,
+            "log_mood" | "log_pain" | "set_injury" => Kind::HealthEntry,
             _ => match tool.domain {
                 tools::Domain::Journals => Kind::Entry,
                 tools::Domain::Notes => Kind::Note,

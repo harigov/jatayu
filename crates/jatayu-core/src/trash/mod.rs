@@ -84,6 +84,7 @@ pub enum TrashKind {
     Meal,
     Food,
     Workout,
+    HealthEntry,
     MoneyCategory,
     MoneyRule,
     Event,
@@ -91,7 +92,7 @@ pub enum TrashKind {
 
 impl TrashKind {
     /// Every kind, for a test that means "every kind".
-    pub const ALL: [TrashKind; 31] = [
+    pub const ALL: [TrashKind; 32] = [
         TrashKind::Note,
         TrashKind::Template,
         TrashKind::WritingAssist,
@@ -120,6 +121,7 @@ impl TrashKind {
         TrashKind::Meal,
         TrashKind::Food,
         TrashKind::Workout,
+        TrashKind::HealthEntry,
         TrashKind::MoneyCategory,
         TrashKind::MoneyRule,
         TrashKind::Event,
@@ -156,6 +158,7 @@ impl TrashKind {
             TrashKind::Meal => "Meal",
             TrashKind::Food => "Food",
             TrashKind::Workout => "Workout",
+            TrashKind::HealthEntry => "Health entry",
             TrashKind::MoneyCategory => "Money category",
             TrashKind::MoneyRule => "Money rule",
             TrashKind::Event => "Event",
@@ -185,7 +188,8 @@ impl TrashKind {
             | TrashKind::Lab
             | TrashKind::Meal
             | TrashKind::Food
-            | TrashKind::Workout => Domain::Health,
+            | TrashKind::Workout
+            | TrashKind::HealthEntry => Domain::Health,
             TrashKind::MoneyCategory | TrashKind::MoneyRule => Domain::Money,
             TrashKind::Event => Domain::Calendars,
         }
@@ -261,6 +265,7 @@ pub enum Trashed {
     Meal(health::TrashedMeal),
     Food(health::TrashedFood),
     Workout(health::TrashedWorkout),
+    HealthEntry(health::TrashedHealthEntry),
     MoneyCategory(health::TrashedMoneyCategory),
     MoneyRule(health::TrashedMoneyRule),
     Event(events::TrashedEvent),
@@ -298,6 +303,7 @@ impl Trashed {
             Trashed::Meal(_) => TrashKind::Meal,
             Trashed::Food(_) => TrashKind::Food,
             Trashed::Workout(_) => TrashKind::Workout,
+            Trashed::HealthEntry(_) => TrashKind::HealthEntry,
             Trashed::MoneyCategory(_) => TrashKind::MoneyCategory,
             Trashed::MoneyRule(_) => TrashKind::MoneyRule,
             Trashed::Event(_) => TrashKind::Event,

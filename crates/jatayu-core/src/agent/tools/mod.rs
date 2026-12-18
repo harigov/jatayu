@@ -524,7 +524,8 @@ impl TryFrom<RecordKind> for Domain {
             | RecordKind::HealthDocument
             | RecordKind::Allergy
             | RecordKind::Food
-            | RecordKind::Meal => Ok(Domain::Health),
+            | RecordKind::Meal
+            | RecordKind::HealthEntry => Ok(Domain::Health),
             // Proposed work, not a domain a tool list is offered for.
             RecordKind::Proposal => Err(()),
             // No tools read writing help yet. The feedback pass that will is
@@ -2424,6 +2425,7 @@ mod tests {
             (RecordKind::Allergy, Domain::Health),
             (RecordKind::Food, Domain::Health),
             (RecordKind::Meal, Domain::Health),
+            (RecordKind::HealthEntry, Domain::Health),
         ] {
             assert_eq!(Domain::try_from(kind), Ok(domain), "{kind:?}");
         }

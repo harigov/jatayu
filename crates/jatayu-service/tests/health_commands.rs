@@ -816,3 +816,66 @@ async fn exercise_commands_answer_and_announce_the_settings_change() {
     let seen = events.seen();
     assert!(seen.iter().all(|(kind, op, _)| *kind == Kind::Settings && *op == Op::Updated));
 }
+
+#[tokio::test]
+async fn mind_entries_are_checked_and_meditation_is_a_mindful_sample() {
+    let (svc, _dir) = support::vault::service(None);
+    let events = Arc::new(Collector::default());
+    svc.set_events(events.clone());
+    let now = Timestamp::now();
+
+    let saved = call(
+        &svc,
+        "save_health_entry",
+        json!({ "entry": {
+            "id": jatayu_core::HealthEntryId::new(),
+            "at": now,
+            "offsetMin": 0,
+            "kind": { "type": "checkin", "instrument": "phq9",
+                      "answers": [1, 0, 0, 0, 0, 0, 0, 0, 1], "score": 0, "needsSupport": false },
+            "note": "",
+            "createdAt": now,
+            "updatedAt": now,
+        }}),
+    )
+    .await;
+    assert_eq!(saved["kind"]["score"], 2, "{saved}");
+    assert_eq!(saved["kind"]["needsSupport"], true, "{saved}");
+    let id = saved["id"].as_str().unwrap().to_string();
+    let seen = events.seen();
+    assert_eq!((seen[0].0, seen[0].1), (Kind::HealthEntry, Op::Updated));
+    assert_eq!(seen[0].2.as_deref(), Some(id.as_str()));
+
+    let bad = fails(
+        &svc,
+        "save_health_entry",
+        json!({ "entry": {
+            "id": jatayu_core::HealthEntryId::new(),
+            "at": now,
+            "kind": { "type": "checkin", "instrument": "gad7", "answers": [0, 0, 0, 0, 0, 0, 0, 0, 0], "score": 0 },
+            "createdAt": now,
+            "updatedAt": now,
+        }}),
+    )
+    .await;
+    assert_eq!(bad.code, "invalid", "{bad:?}");
+
+    call(&svc, "log_meditation", json!({ "minutes": 12, "at": now })).await;
+    let seen = events.seen();
+    assert_eq!((seen[0].0, seen[0].1), (Kind::HealthSample, Op::Updated));
+
+    let today = now.to_zoned(TimeZone::UTC).date().to_string();
+    let summary = call(&svc, "mind_summary", json!({ "from": today, "to": today })).await;
+    assert_eq!(summary["sessions"], 1, "{summary}");
+    assert_eq!(summary["mindfulByDay"][0]["minutes"], 12.0, "{summary}");
+    assert_eq!(summary["latestCheckins"][0]["needsSupport"], true, "{summary}");
+    let entries = call(&svc, "list_health_entries", json!({ "kinds": ["checkin"] })).await;
+    assert_eq!(entries.as_array().unwrap().len(), 1, "{entries}");
+    let none = call(&svc, "list_health_entries", json!({ "kinds": ["pain"] })).await;
+    assert_eq!(none.as_array().unwrap().len(), 0, "{none}");
+
+    call(&svc, "delete_health_entry", json!({ "id": id })).await;
+    let seen = events.seen();
+    assert_eq!((seen[0].0, seen[0].1), (Kind::HealthEntry, Op::Deleted));
+    assert_eq!(seen[0].2.as_deref(), Some(id.as_str()));
+}

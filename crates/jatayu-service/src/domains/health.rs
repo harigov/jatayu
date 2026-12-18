@@ -88,17 +88,17 @@ use jatayu_core::health::training::{self, ExerciseInfo};
 use jatayu_core::health::{
     ActivityDay, Adherence, Allergy, Condition, ConditionReport, Connector, ConnectorInfo,
     ConnectorWay, DayTimeline, DocKind, Dose, DueDose, ExerciseSession, Food, FoodHit,
-    GlucoseReport, HealthBatch, HealthConnect, HealthDay, HealthDocument, HealthIngestReport,
-    HealthKeys, HealthKeysInfo, HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend,
-    Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse,
-    Medication, Metric, NutritionDay, OwnExercise, PushHeaders, Readiness, RuleAlert, SamplePoint,
-    SeriesQuery, SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice,
-    TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout,
-    WorkoutDetail, WorkoutZones,
+    GlucoseReport, HealthBatch, HealthConnect, HealthDay, HealthDocument, HealthEntry,
+    HealthIngestReport, HealthKeys, HealthKeysInfo, HealthSettings, HealthSource, ImportStatus,
+    LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem,
+    MealResponse, Medication, Metric, MindSummary, NutritionDay, OwnExercise, PushHeaders,
+    Readiness, RuleAlert, SamplePoint, SeriesQuery, SeriesResult, SleepNight, SourceStatus,
+    SupplementLabel, TemplateChoice, TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary,
+    VisitBrief, Workout, WorkoutDetail, WorkoutZones,
 };
 use jatayu_core::id::{
-    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
-    MealId, MedicationId, WorkoutId,
+    AllergyId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, LabResultId, MealId, MedicationId, WorkoutId,
 };
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
@@ -552,6 +552,38 @@ pub struct SaveFood {
 #[serde(rename_all = "camelCase")]
 pub struct SaveMeal {
     pub meal: Meal,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveHealthEntry {
+    pub entry: HealthEntry,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntriesQuery {
+    #[serde(default)]
+    pub from: Option<Timestamp>,
+    #[serde(default)]
+    pub to: Option<Timestamp>,
+    #[serde(default)]
+    pub kinds: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MindRange {
+    pub from: Date,
+    pub to: Date,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Meditation {
+    pub minutes: f64,
+    #[serde(default)]
+    pub at: Option<Timestamp>,
 }
 
 #[derive(Deserialize)]
@@ -1697,6 +1729,63 @@ async fn accept_document_labs(
     Ok(saved)
 }
 
+// ---- mind ------------------------------------------------------------------
+
+async fn list_health_entries(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: EntriesQuery,
+) -> CommandResult<Vec<HealthEntry>> {
+    let to = args.to.unwrap_or_else(Timestamp::now);
+    let from = args.from.unwrap_or_else(|| {
+        to.checked_sub(SignedDuration::from_hours(24 * (MAX_RANGE_DAYS - 1))).unwrap_or(to)
+    });
+    instants(from, to, MAX_RANGE_DAYS)?;
+    let mut kinds = Vec::new();
+    for word in args.kinds.unwrap_or_default() {
+        match word.trim() {
+            "mood" | "checkin" | "pain" | "injury" => kinds.push(word.trim().to_string()),
+            other => {
+                return Err(CommandError::new(
+                    codes::INVALID,
+                    format!("{other:?} is not a kind of health entry"),
+                ));
+            }
+        }
+    }
+    let mut rows = svc.on_vault(move |vault| vault.list_health_entries(from, to)).await?;
+    if !kinds.is_empty() {
+        rows.retain(|entry| kinds.iter().any(|k| k == entry.kind_key()));
+    }
+    Ok(rows)
+}
+
+async fn save_health_entry(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveHealthEntry,
+) -> CommandResult<HealthEntry> {
+    svc.on_vault(move |vault| vault.save_health_entry(&args.entry)).await
+}
+
+async fn delete_health_entry(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: Ref<HealthEntryId>,
+) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.delete_health_entry(args.id)).await
+}
+
+async fn mind_summary(svc: Arc<Service>, _ctx: Ctx, args: MindRange) -> CommandResult<MindSummary> {
+    dates(args.from, args.to)?;
+    svc.on_vault(move |vault| vault.mind_summary(args.from, args.to)).await
+}
+
+async fn log_meditation(svc: Arc<Service>, _ctx: Ctx, args: Meditation) -> CommandResult<()> {
+    let at = args.at.unwrap_or_else(Timestamp::now);
+    svc.on_vault(move |vault| vault.log_meditation(at, args.minutes)).await
+}
+
 // ---- foods and meals -------------------------------------------------------
 
 async fn list_foods(svc: Arc<Service>, _ctx: Ctx, args: Query) -> CommandResult<Vec<Food>> {
@@ -2508,6 +2597,46 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: AcceptLabs, returns: "LabResult[]",
         signature: &[("id", "HealthDocumentId", true), ("labs", "LabResult[]", true)],
         run: accept_document_labs,
+    },
+    // ---- mind ----
+    command! {
+        name: "list_health_entries", scope: Health, effect: Read,
+        args: EntriesQuery, returns: "HealthEntry[]",
+        signature: &[
+            ("from", "string | null", false),
+            ("to", "string | null", false),
+            ("kinds", "string[] | null", false),
+        ],
+        run: list_health_entries,
+    },
+    command! {
+        name: "save_health_entry", scope: Health, effect: Write,
+        change: HealthEntry / Updated,
+        id: |a: &SaveHealthEntry| Some(a.entry.id.to_string()),
+        args: SaveHealthEntry, returns: "HealthEntry",
+        signature: &[("entry", "HealthEntry", true)],
+        run: save_health_entry,
+    },
+    command! {
+        name: "delete_health_entry", scope: Health, effect: Destructive,
+        change: HealthEntry / Deleted,
+        id: |a: &Ref<HealthEntryId>| Some(a.id.to_string()),
+        args: Ref<HealthEntryId>, returns: "void",
+        signature: &[("id", "HealthEntryId", true)],
+        run: delete_health_entry,
+    },
+    command! {
+        name: "mind_summary", scope: Health, effect: Read,
+        args: MindRange, returns: "MindSummary",
+        signature: &[("from", "string", true), ("to", "string", true)],
+        run: mind_summary,
+    },
+    command! {
+        name: "log_meditation", scope: Health, effect: Write,
+        change: HealthSample / Updated,
+        args: Meditation, returns: "void",
+        signature: &[("minutes", "number", true), ("at", "string | null", false)],
+        run: log_meditation,
     },
     // ---- foods and meals ----
     command! {

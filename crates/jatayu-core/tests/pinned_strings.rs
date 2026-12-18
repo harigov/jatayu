@@ -264,6 +264,10 @@ fn health_domain_aad_labels_are_pinned() {
         store::health::meal_aad(id::<MealId>()),
         b"jatayu.meal.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
     );
+    assert_eq!(
+        store::health::health_entry_aad(id::<HealthEntryId>()),
+        b"jatayu.health_entry.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
 }
 
 /// The label every series hash, workout key and dose key is derived under,
@@ -556,6 +560,7 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(ThreadId::KIND, "thread");
     assert_eq!(DraftId::KIND, "draft");
     assert_eq!(OpId::KIND, "op");
+    assert_eq!(HealthEntryId::KIND, "hentry");
 }
 
 // ---- karma (crate::karma) ---------------------------------------------------

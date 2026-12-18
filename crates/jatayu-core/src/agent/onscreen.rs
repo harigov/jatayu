@@ -191,6 +191,8 @@ pub enum Shown {
     Workout(crate::id::WorkoutId),
     /// A meal in Health.
     Meal(crate::id::MealId),
+    /// A mind entry in Health.
+    HealthEntry(crate::id::HealthEntryId),
 }
 
 impl Shown {
@@ -226,6 +228,7 @@ impl Shown {
             Shown::LabResult(_) => RecordKind::LabResult,
             Shown::Workout(_) => RecordKind::Workout,
             Shown::Meal(_) => RecordKind::Meal,
+            Shown::HealthEntry(_) => RecordKind::HealthEntry,
         }
     }
 }
@@ -1121,6 +1124,15 @@ fn line(ctx: &ToolContext<'_>, tz: &TimeZone, shown: Shown) -> Option<Said> {
                 .find(|m| m.id == id)?;
             let when = meal.at.to_zoned(tz.clone()).strftime("%A %-d %B %Y at %H:%M");
             Said::with_id(format!("the meal {id}, {} on {when}.", wire_words(&meal.slot)))
+        }
+        Shown::HealthEntry(id) => {
+            let entry = vault
+                .list_health_entries(jiff::Timestamp::MIN, jiff::Timestamp::MAX)
+                .ok()?
+                .into_iter()
+                .find(|e| e.id == id)?;
+            let when = entry.at.to_zoned(tz.clone()).strftime("%A %-d %B %Y at %H:%M");
+            Said::with_id(format!("the health entry {id}, {} on {when}.", entry.kind_key()))
         }
     }
 }

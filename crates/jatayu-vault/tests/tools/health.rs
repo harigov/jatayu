@@ -340,7 +340,7 @@ fn number(value: &Value) -> f64 {
 // ---- the catalogue --------------------------------------------------------
 
 #[test]
-fn health_is_twenty_reads_and_five_ordinary_writes_and_none_changes_a_medication() {
+fn health_is_twenty_one_reads_and_nine_ordinary_writes_and_none_changes_a_medication() {
     let health: Vec<(&str, Effect)> = tools::catalog()
         .iter()
         .filter(|t| t.domain == Domain::Health)
@@ -353,6 +353,7 @@ fn health_is_twenty_reads_and_five_ordinary_writes_and_none_changes_a_medication
         "list_workouts",
         "training",
         "readiness",
+        "mind",
         "sleep_report",
         "glucose_report",
         "list_medications",
@@ -375,9 +376,19 @@ fn health_is_twenty_reads_and_five_ordinary_writes_and_none_changes_a_medication
         health.iter().filter(|(_, e)| *e == Effect::Write).map(|(n, _)| *n).collect();
     assert_eq!(
         writes,
-        ["log_meal", "log_dose", "log_health_reading", "add_lab_result", "log_sets"]
+        [
+            "log_meal",
+            "log_dose",
+            "log_health_reading",
+            "add_lab_result",
+            "log_sets",
+            "log_mood",
+            "log_meditation",
+            "log_pain",
+            "set_injury",
+        ]
     );
-    assert_eq!(health.len(), 25, "{health:?}");
+    assert_eq!(health.len(), 30, "{health:?}");
     // Nothing deletes, and nothing is a way to change what they take.
     assert!(health.iter().all(|(_, e)| matches!(e, Effect::Read | Effect::Write)));
     for (name, _) in &health {
@@ -1565,5 +1576,115 @@ fn training_and_readiness_answer_in_words_a_model_can_read_out() {
     assert!(
         readiness["note"].as_str().unwrap().to_lowercase().contains("not medical advice"),
         "{readiness}"
+    );
+}
+
+// ---- Mind: moods, meditation, pain, injuries and check-ins ---------------
+
+#[test]
+fn mind_writes_are_recorded_as_told_and_a_checkin_is_never_saved_for_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+
+    let health: Vec<_> = tools::catalog().iter().filter(|t| t.domain == Domain::Health).collect();
+    for tool in &health {
+        assert!(!tool.name.contains("checkin"), "{} fills in a check-in", tool.name);
+        assert!(!tool.name.contains("check_in"), "{} fills in a check-in", tool.name);
+    }
+    let mind_tool = health.iter().find(|t| t.name == "mind").expect("mind tool");
+    assert!(
+        mind_tool.description.contains("A screening, not a diagnosis."),
+        "{}",
+        mind_tool.description
+    );
+    assert!(mind_tool.description.contains("Mind page"), "{}", mind_tool.description);
+    assert!(mind_tool.description.contains("support lines"), "{}", mind_tool.description);
+    assert!(mind_tool.description.contains("never diagnose"), "{}", mind_tool.description);
+
+    let mood = call(
+        &vault,
+        "log_mood",
+        json!({
+            "valence": 2,
+            "feelings": ["calm", "grateful"],
+            "about": ["work"],
+            "note": "after a walk",
+        }),
+    );
+    let mood_id: jatayu_core::HealthEntryId = mood["id"].as_str().unwrap().parse().unwrap();
+    let entries = vault.list_health_entries(Timestamp::MIN, Timestamp::MAX).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].id, mood_id);
+    assert!(matches!(
+        &entries[0].kind,
+        jatayu_core::health::EntryKind::Mood { valence: 2, feelings, .. }
+            if feelings == &vec!["calm".to_string(), "grateful".to_string()]
+    ));
+
+    call(&vault, "log_meditation", json!({ "minutes": 15, "at": "2026-09-08 08:00" }));
+    call(
+        &vault,
+        "log_pain",
+        json!({ "region": "lower back", "side": "left", "intensity": 6, "quality": "ache" }),
+    );
+    let injury = call(
+        &vault,
+        "set_injury",
+        json!({ "region": "ankle", "side": "right", "name": "twisted ankle", "avoid_loading": true }),
+    );
+    let injury_id = injury["id"].as_str().unwrap().to_string();
+    let updated = call(
+        &vault,
+        "set_injury",
+        json!({
+            "region": "ankle",
+            "side": "right",
+            "name": "twisted ankle",
+            "healed": Timestamp::now().to_zoned(TimeZone::UTC).date().to_string(),
+        }),
+    );
+    assert_eq!(updated["id"], injury_id, "the same region and side updates the same injury");
+    assert_eq!(updated["action"], "updated");
+    assert_eq!(vault.list_health_entries(Timestamp::MIN, Timestamp::MAX).unwrap().len(), 3);
+
+    // A PHQ-9 with question 9 above zero is flagged needs_support, with the
+    // support lines verbatim, wherever it is returned.
+    let checkin = jatayu_core::health::HealthEntry {
+        id: jatayu_core::HealthEntryId::new(),
+        at: Timestamp::now(),
+        offset_min: 0,
+        kind: jatayu_core::health::EntryKind::Checkin {
+            instrument: jatayu_core::health::Instrument::Phq9,
+            answers: vec![1, 1, 0, 0, 0, 0, 0, 0, 1],
+            score: 99,
+            needs_support: false,
+        },
+        note: String::new(),
+        created_at: Timestamp::now(),
+        updated_at: Timestamp::now(),
+    };
+    let saved = vault.save_health_entry(&checkin).unwrap();
+    assert!(saved.needs_support());
+    match &saved.kind {
+        jatayu_core::health::EntryKind::Checkin { score, needs_support, .. } => {
+            assert_eq!(*score, 3, "the score is recomputed, never trusted");
+            assert!(*needs_support);
+        }
+        other => panic!("wrong kind: {other:?}"),
+    }
+
+    let mind = call(&vault, "mind", json!({ "days": 7 }));
+    assert_eq!(mind["sessions"], 1, "{mind}");
+    assert_eq!(mind["mindful_by_day"][0]["minutes"], 15.0, "{mind}");
+    assert_eq!(mind["disclaimer"], "A screening, not a diagnosis.");
+    let latest = &mind["latest_checkins"][0];
+    assert_eq!(latest["instrument"], "phq9");
+    assert_eq!(latest["score"], 3);
+    assert_eq!(latest["needs_support"], true);
+    assert_eq!(latest["disclaimer"], "A screening, not a diagnosis.");
+    let lines = mind["support_lines"].as_array().expect("support lines");
+    assert_eq!(
+        lines.iter().map(|l| l.as_str().unwrap()).collect::<Vec<_>>(),
+        jatayu_core::health::SUPPORT_LINES
     );
 }

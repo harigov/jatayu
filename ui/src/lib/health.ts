@@ -31,8 +31,12 @@ import type {
   DailyValues,
   DocKind,
   ExerciseInfo,
+  BodyRegion,
   ExerciseMeasure,
   Food,
+  HealthEntry,
+  Instrument,
+  Side,
   FoodMatch,
   HealthProfile,
   HealthUnits,
@@ -1290,4 +1294,246 @@ export function routineFromWorkout(workout: Workout, name: string): TrainingRout
     })
   }
   return { id: '', name: name.trim(), items }
+}
+
+// ── Mind ────────────────────────────────────────────────────────────────
+
+/** The feelings chip list, in the plan's order. */
+export const MOOD_FEELINGS: readonly string[] = [
+  'amazed',
+  'amused',
+  'brave',
+  'calm',
+  'confident',
+  'content',
+  'excited',
+  'grateful',
+  'happy',
+  'hopeful',
+  'joyful',
+  'passionate',
+  'peaceful',
+  'proud',
+  'relieved',
+  'satisfied',
+  'angry',
+  'annoyed',
+  'anxious',
+  'ashamed',
+  'disappointed',
+  'discouraged',
+  'drained',
+  'embarrassed',
+  'frustrated',
+  'guilty',
+  'hopeless',
+  'irritated',
+  'lonely',
+  'overwhelmed',
+  'sad',
+  'scared',
+  'stressed',
+  'worried',
+  'indifferent',
+]
+
+/** The "What's affecting you?" chip list. */
+export const MOOD_ABOUT: readonly string[] = [
+  'health',
+  'fitness',
+  'self-care',
+  'hobbies',
+  'identity',
+  'spirituality',
+  'community',
+  'family',
+  'friends',
+  'partner',
+  'dating',
+  'tasks',
+  'work',
+  'education',
+  'travel',
+  'weather',
+  'current events',
+  'money',
+]
+
+/** Apple's seven-point mood scale, very unpleasant to very pleasant. */
+export const MOOD_SCALE: readonly { valence: number; label: string; cue: string }[] = [
+  { valence: -3, label: 'Very unpleasant', cue: '▼▼▼' },
+  { valence: -2, label: 'Unpleasant', cue: '▼▼' },
+  { valence: -1, label: 'Slightly unpleasant', cue: '▼' },
+  { valence: 0, label: 'Neutral', cue: '●' },
+  { valence: 1, label: 'Slightly pleasant', cue: '▲' },
+  { valence: 2, label: 'Pleasant', cue: '▲▲' },
+  { valence: 3, label: 'Very pleasant', cue: '▲▲▲' },
+]
+
+export function moodWord(valence: number): string {
+  return MOOD_SCALE.find((m) => m.valence === Math.round(valence))?.label ?? 'Neutral'
+}
+
+/** Body regions in the Rust `BodyRegion` order (the body mesh's order). */
+export const BODY_REGIONS: readonly BodyRegion[] = [
+  'abdominals',
+  'abductors',
+  'adductors',
+  'biceps',
+  'calves',
+  'chest',
+  'forearms',
+  'glutes',
+  'hamstrings',
+  'lats',
+  'lowerBack',
+  'middleBack',
+  'neck',
+  'quadriceps',
+  'shoulders',
+  'traps',
+  'triceps',
+  'head',
+  'hand',
+  'foot',
+  'elbow',
+  'wrist',
+  'knee',
+  'ankle',
+  'hip',
+]
+
+const BODY_REGION_LABELS: Record<BodyRegion, string> = {
+  abdominals: 'Abdominals',
+  abductors: 'Abductors',
+  adductors: 'Adductors',
+  biceps: 'Biceps',
+  calves: 'Calves',
+  chest: 'Chest',
+  forearms: 'Forearms',
+  glutes: 'Glutes',
+  hamstrings: 'Hamstrings',
+  lats: 'Lats',
+  lowerBack: 'Lower back',
+  middleBack: 'Middle back',
+  neck: 'Neck',
+  quadriceps: 'Quadriceps',
+  shoulders: 'Shoulders',
+  traps: 'Traps',
+  triceps: 'Triceps',
+  head: 'Head',
+  hand: 'Hand',
+  foot: 'Foot',
+  elbow: 'Elbow',
+  wrist: 'Wrist',
+  knee: 'Knee',
+  ankle: 'Ankle',
+  hip: 'Hip',
+}
+
+export function bodyRegionName(region: BodyRegion): string {
+  return BODY_REGION_LABELS[region] ?? region
+}
+
+export const BODY_SIDES: readonly { value: Side; label: string }[] = [
+  { value: 'left', label: 'Left' },
+  { value: 'right', label: 'Right' },
+  { value: 'both', label: 'Both' },
+  { value: 'centre', label: 'Centre' },
+]
+
+export function sideName(side: Side | undefined): string {
+  return BODY_SIDES.find((s) => s.value === (side ?? 'both'))?.label ?? 'Both'
+}
+
+/** The two fortnightly check-ins, with their published wording and bands. */
+export interface InstrumentInfo {
+  instrument: Instrument
+  label: string
+  prompt: string
+  questions: readonly string[]
+  maxScore: number
+  bands: readonly string[]
+}
+
+export const INSTRUMENTS: readonly InstrumentInfo[] = [
+  {
+    instrument: 'phq9',
+    label: 'PHQ-9',
+    prompt:
+      'Over the last 2 weeks, how often have you been bothered by any of the following problems?',
+    questions: [
+      'Little interest or pleasure in doing things',
+      'Feeling down, depressed, or hopeless',
+      'Trouble falling or staying asleep, or sleeping too much',
+      'Feeling tired or having little energy',
+      'Poor appetite or overeating',
+      'Feeling bad about yourself — or that you are a failure or have let yourself or your family down',
+      'Trouble concentrating on things, such as reading the newspaper or watching television',
+      'Moving or speaking so slowly that other people could have noticed? Or the opposite — being so fidgety or restless that you have been moving around a lot more than usual',
+      'Thoughts that you would be better off dead or of hurting yourself in some way',
+    ],
+    maxScore: 27,
+    bands: ['minimal', 'mild', 'moderate', 'moderately severe', 'severe'],
+  },
+  {
+    instrument: 'gad7',
+    label: 'GAD-7',
+    prompt: 'Over the last 2 weeks, how often have you been bothered by the following problems?',
+    questions: [
+      'Feeling nervous, anxious, or on edge',
+      'Not being able to stop or control worrying',
+      'Worrying too much about different things',
+      'Trouble relaxing',
+      'Being so restless that it is hard to sit still',
+      'Becoming easily annoyed or irritable',
+      'Feeling afraid as if something awful might happen',
+    ],
+    maxScore: 21,
+    bands: ['minimal', 'mild', 'moderate', 'severe'],
+  },
+]
+
+export const CHECKIN_ANSWERS: readonly { label: string; value: number }[] = [
+  { label: 'Not at all', value: 0 },
+  { label: 'Several days', value: 1 },
+  { label: 'More than half the days', value: 2 },
+  { label: 'Nearly every day', value: 3 },
+]
+
+export const CHECKIN_DISCLAIMER = 'A screening, not a diagnosis.'
+
+export const SUPPORT_LINES: readonly string[] = [
+  "If you're thinking about hurting yourself, you deserve support now.",
+  'In the US, call or text 988.',
+  'Elsewhere, findahelpline.com lists free, confidential lines.',
+  "If you're in danger, call your local emergency number.",
+]
+
+export function instrumentInfo(instrument: Instrument): InstrumentInfo {
+  return INSTRUMENTS.find((i) => i.instrument === instrument) ?? INSTRUMENTS[0]!
+}
+
+export function checkinBand(instrument: Instrument, score: number): string {
+  if (score <= 4) return 'minimal'
+  if (score <= 9) return 'mild'
+  if (score <= 14) return 'moderate'
+  if (instrument === 'phq9') {
+    if (score <= 19) return 'moderately severe'
+    return 'severe'
+  }
+  return 'severe'
+}
+
+/** A PHQ-9's ninth answer above zero needs support shown at once. */
+export function entryNeedsSupport(entry: HealthEntry): boolean {
+  return (
+    entry.kind.type === 'checkin' &&
+    entry.kind.instrument === 'phq9' &&
+    (entry.kind.answers[8] ?? 0) > 0
+  )
+}
+
+export function checkinScore(answers: readonly number[]): number {
+  return answers.reduce((sum, a) => sum + a, 0)
 }

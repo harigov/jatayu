@@ -442,7 +442,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 3);
+        assert_eq!(v, 4);
     }
 }
 
@@ -456,7 +456,8 @@ fn a_version_1_database_steps_up_and_gains_the_new_tables() {
     {
         let db = raw(dir.path());
         db.execute_batch(
-            "DROP TABLE memory_topics; DROP TABLE assistant_changes; DROP TABLE vouch_book;",
+            "DROP TABLE memory_topics; DROP TABLE assistant_changes; DROP TABLE vouch_book; \
+             DROP TABLE health_entries;",
         )
         .unwrap();
         db.pragma_update(None, "user_version", 1i64).unwrap();
@@ -501,6 +502,30 @@ fn a_version_2_database_steps_up_and_gains_the_book_of_verdicts() {
         .unwrap();
     assert_eq!(n, 1, "the book must exist after the step");
     assert_eq!(store.vouch_book().unwrap(), jatayu_core::vouch::VouchBook::default());
+}
+
+#[test]
+fn a_version_3_database_steps_up_and_gains_the_mind_entries_table() {
+    // A vault made by a build before Mind: every table but health_entries.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE health_entries;").unwrap();
+        db.pragma_update(None, "user_version", 3i64).unwrap();
+    }
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    let db = raw(dir.path());
+    let v = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let n: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'health_entries'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(n, 1, "health_entries must exist after the step");
 }
 
 #[test]
@@ -1905,13 +1930,13 @@ fn the_database_file_contains_no_readable_health_data() {
     // result and a document -- see `jatayu_store_sql::schema`'s `v30`.
     use jatayu_core::health::{
         Activity, Allergy, AllergyKind, CarePlan, Condition, ConditionStatus, Connector, DocKind,
-        Dose, DoseOrigin, DoseStatus, ExtractionState, Food, FoodSource, HealthDocument,
-        HealthSettings, HealthSource, LabFlag, LabOrigin, LabResult, Meal, MealItem, MealSlot,
-        Nutrients, Severity, SourceStatus, Workout,
+        Dose, DoseOrigin, DoseStatus, EntryKind, ExtractionState, Food, FoodSource, HealthDocument,
+        HealthEntry, HealthSettings, HealthSource, LabFlag, LabOrigin, LabResult, Meal, MealItem,
+        MealSlot, Nutrients, Severity, SourceStatus, Workout,
     };
     use jatayu_core::id::{
-        AllergyId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthSourceId, LabResultId,
-        MealId, WorkoutId,
+        AllergyId, ConditionId, DoseId, FoodId, HealthDocumentId, HealthEntryId, HealthSourceId,
+        LabResultId, MealId, WorkoutId,
     };
     use jatayu_core::store::health::HealthStore;
 
@@ -2120,6 +2145,22 @@ fn the_database_file_contains_no_readable_health_data() {
             }],
             photo: None,
             note: "A meal note nobody should see".into(),
+            created_at: now,
+            updated_at: now,
+        })
+        .unwrap();
+    store
+        .put_health_entry(&HealthEntry {
+            id: HealthEntryId::new(),
+            at: now,
+            offset_min: 0,
+            kind: EntryKind::Mood {
+                valence: -2,
+                feelings: vec!["sad".into()],
+                about: vec!["work".into()],
+                momentary: false,
+            },
+            note: "A mind note nobody should see".into(),
             created_at: now,
             updated_at: now,
         })

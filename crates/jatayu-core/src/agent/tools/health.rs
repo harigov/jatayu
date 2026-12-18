@@ -1,13 +1,15 @@
 //! Health: what a watch measured, what they take, eat and live with, and the
 //! papers their clinicians gave them.
 //!
-//! Twenty-five tools over the vault's health records -- see
-//! `docs/plans/health.md` for the records themselves. Twenty read
-//! (a day, a series, raw readings, workouts, training, readiness, sleep,
+//! Thirty tools over the vault's health records -- see
+//! `docs/plans/health.md` for the records themselves. Twenty-one read
+//! (a day, a series, raw readings, workouts, training, readiness, mind, sleep,
 //! glucose, medications and their doses, conditions and where they stand,
 //! labs, documents, meals, nutrition, a meal's glucose response, the numbers
-//! for a visit); five write something the person tells the assistant happened
-//! (a meal eaten, a dose taken, a measurement, a lab result, sets logged).
+//! for a visit); nine write something the person tells the assistant happened
+//! (a meal eaten, a dose taken, a measurement, a lab result, sets logged, a
+//! mood, a meditation, a pain, an injury). Check-ins are never filled in or
+//! saved here: they are answered on the Mind page.
 //! Every rule below is a decision about what a model may be handed or may do.
 //!
 //! # Not a medical device
@@ -15,7 +17,7 @@
 //! No tool starts, stops or changes a medication or a dose, edits a care plan
 //! or a condition, accepts what was read out of a document, or deletes
 //! anything. A dose is a clinician's call and the plan is the person's; the
-//! assistant reads the numbers out and records what it is told. The five
+//! assistant reads the numbers out and records what it is told. The nine
 //! writes are ordinary writes -- recoverable by hand on the Health screens --
 //! so none asks first.
 //!
@@ -66,21 +68,24 @@ use serde_json::{Map, Value, json};
 
 use super::{
     Args, Hears, Keeps, MAX_LIMIT, Tool, ToolContext, Window, day, decimal, done, empty_schema,
-    flag, limit_arg, one_line, one_of, schema, text, truncate_chars,
+    flag, limit_arg, list, number, one_line, one_of, schema, text, truncate_chars,
 };
 use crate::error::{Error, Result};
 use crate::files::{FileOrigin, ImportOptions};
 use crate::health::glucose as ranges;
 use crate::health::micros::MICROS;
 use crate::health::{
-    Activity, ActivityDay, Adherence, Allergy, BucketSize, Condition, ConditionReport, Dose,
-    DoseOrigin, DoseStatus, DueDose, ExerciseLog, FoodSource, GlucoseReport, HealthDocument,
-    HealthSettings, HealthSource, LabDue, LabFlag, LabOrigin, LabResult, Latest, ManualReading,
-    Meal, MealItem, MealSlot, Measure, MedSchedule, Medication, Metric, Nutrients, NutritionDay,
-    OwnExercise, RuleAlert, SetKind, SleepNight, Stat, TargetStanding, WorkSet, Workout, estimate,
-    micros, nutrition, report, rules, schedule, training, units,
+    Activity, ActivityDay, Adherence, Allergy, BodyRegion, BucketSize, Condition, ConditionReport,
+    Dose, DoseOrigin, DoseStatus, DueDose, EntryKind, ExerciseLog, FoodSource, GlucoseReport,
+    HealthDocument, HealthEntry, HealthSettings, HealthSource, LabDue, LabFlag, LabOrigin,
+    LabResult, Latest, ManualReading, Meal, MealItem, MealSlot, Measure, MedSchedule, Medication,
+    Metric, MindSummary, Nutrients, NutritionDay, OwnExercise, RuleAlert, SetKind, Side,
+    SleepNight, Stat, TargetStanding, WorkSet, Workout, estimate, micros, mind, nutrition, report,
+    rules, schedule, training, units,
 };
-use crate::id::{DoseId, FileId, FoodId, LabResultId, MealId, MedicationId, WorkoutId};
+use crate::id::{
+    DoseId, FileId, FoodId, HealthEntryId, LabResultId, MealId, MedicationId, WorkoutId,
+};
 use crate::model::MediaKind;
 use crate::text::one_line_ellipsized;
 
@@ -299,6 +304,29 @@ pub(super) static TOOLS: &[Tool] = &[
              heart rate is present beside another part. This is a rough reading of their own \
              numbers, not medical advice: read the numbers out and never diagnose.",
             run_readiness
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "mind",
+            Read,
+            Health,
+            schema(
+                vec![(
+                    "days",
+                    json!({ "type": "integer", "description": "How many days back to count. Defaults to 30." })
+                )],
+                &[]
+            ),
+            "Their mind over the last days: mindful minutes and meditation sessions by day with \
+             the current streak, mood by day on Apple's -3 to 3 scale, the latest PHQ-9 and GAD-7 \
+             check-in with its score, band and needs_support flag, and which check-ins are due. \
+             Check-ins are answered by the person on the Mind page, not in chat: offer to open \
+             it, never fill one in or save one. A check-in is a screening, not a diagnosis \
+             (\"A screening, not a diagnosis.\"); when a returned check-in has needs_support, \
+             answer with care and include the support lines in the answer, and never diagnose.",
+            run_mind
         )
     },
     Tool {
@@ -793,6 +821,137 @@ pub(super) static TOOLS: &[Tool] = &[
              what they say happened, never a plan; they can correct it in Health. For voice, \
              answer in a few words.",
             run_log_sets
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_mood",
+            Write,
+            Health,
+            schema(
+                vec![
+                    (
+                        "valence",
+                        number("How they feel, from -3 (very unpleasant) to 3 (very pleasant).")
+                    ),
+                    (
+                        "feelings",
+                        list("Words for the feeling, such as calm, happy, anxious, drained.")
+                    ),
+                    (
+                        "about",
+                        list("What is affecting them, such as work, family, health, friends.")
+                    ),
+                    (
+                        "momentary",
+                        flag("True when this is a passing moment rather than the whole day.")
+                    ),
+                    ("note", text("Anything worth noting alongside it.")),
+                    (
+                        "at",
+                        text(
+                            "When, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now."
+                        )
+                    ),
+                ],
+                &["valence"]
+            ),
+            "Record a mood they tell you about, as they say it: valence from -3 (very unpleasant) \
+             to 3 (very pleasant), optional feelings and what is affecting them, a note and a \
+             time (default now). Record what they say; never infer a mood they did not name. \
+             Check-ins are not moods and are filled in on the Mind page, not in chat.",
+            run_log_mood
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_meditation",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("minutes", decimal("How long the session lasted, in minutes.")),
+                    (
+                        "at",
+                        text(
+                            "When it began, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now."
+                        )
+                    ),
+                ],
+                &["minutes"]
+            ),
+            "Record a meditation or breathing session they did, with its length in minutes and \
+             when it began (default now). It is filed as mindful minutes beside the watch's own \
+             sessions; never invent a session they did not do.",
+            run_log_meditation
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "log_pain",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("region", text("Where it hurts, such as knee, lower back, head, shoulder.")),
+                    (
+                        "side",
+                        one_of(
+                            "Which side, when it matters. Defaults to both.",
+                            &["left", "right", "both", "centre"]
+                        )
+                    ),
+                    ("intensity", number("How bad it is, from 0 to 10.")),
+                    ("quality", text("What it feels like: sharp, dull, throbbing, tight.")),
+                    (
+                        "at",
+                        text(
+                            "When, as a date and time in their time zone like 2026-09-08 07:30. Defaults to now."
+                        )
+                    ),
+                ],
+                &["region", "intensity"]
+            ),
+            "Record a pain they tell you about: the body region, optional side, intensity from 0 \
+             to 10, optional quality and when (default now). Record it as they say it; never \
+             diagnose a cause. For an injury, use set_injury.",
+            run_log_pain
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "set_injury",
+            Write,
+            Health,
+            schema(
+                vec![
+                    ("region", text("The body region injured, such as ankle, knee, lower back.")),
+                    (
+                        "side",
+                        one_of(
+                            "Which side. Defaults to both.",
+                            &["left", "right", "both", "centre"]
+                        )
+                    ),
+                    ("name", text("What the injury is, as they call it: 'twisted ankle'.")),
+                    ("since", day("The day it began. Defaults to today.")),
+                    ("healed", day("The day it healed, when they say it has.")),
+                    (
+                        "avoid_loading",
+                        flag("True when training that region should be avoided while it heals.")
+                    ),
+                ],
+                &["region", "name"]
+            ),
+            "Record or update an injury they tell you about, keyed by region and side: its name, \
+             the day it began (default today), optionally the day it healed, and whether to \
+             avoid loading that region. Saving again for the same region and side updates it. \
+             Record what they say; never diagnose one.",
+            run_set_injury
         )
     },
 ];
@@ -2137,6 +2296,91 @@ fn run_readiness(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "parts": parts,
         "note": "Not medical advice: a rough reading of their own numbers.",
     }))
+}
+
+fn run_mind(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let frame = Frame::read(ctx)?;
+    let days = args.opt_u32("days").unwrap_or(30).clamp(1, 366);
+    let to = ctx.today;
+    let from = to.checked_sub(jiff::Span::new().days(i64::from(days - 1))).unwrap_or(to);
+    let summary: MindSummary = ctx.vault.mind_summary(from, to)?;
+    let mindful: Vec<Value> = summary
+        .mindful_by_day
+        .iter()
+        .map(|d| json!({ "date": d.date.to_string(), "minutes": round(d.minutes, 1), "sessions": d.sessions }))
+        .collect();
+    let moods: Vec<Value> = summary
+        .mood_by_day
+        .iter()
+        .map(|d| json!({ "date": d.date.to_string(), "mean": round(d.mean, 2), "count": d.count }))
+        .collect();
+    let mut needs_support = false;
+    let checkins: Vec<Value> = summary
+        .latest_checkins
+        .iter()
+        .map(|c| {
+            needs_support |= c.needs_support;
+            json!({
+                "id": c.id.to_string(),
+                "instrument": c.instrument.key(),
+                "label": c.instrument.label(),
+                "at": frame.at(c.at),
+                "score": c.score,
+                "max_score": c.instrument.max_score(),
+                "band": c.band,
+                "needs_support": c.needs_support,
+                "disclaimer": mind::DISCLAIMER,
+            })
+        })
+        .collect();
+    let due: Vec<&str> = summary.due.iter().map(|i| i.key()).collect();
+    let mut words = format!(
+        "In the last {days} days: {} meditation session{} (current streak {} day{}).",
+        summary.sessions,
+        if summary.sessions == 1 { "" } else { "s" },
+        summary.streak,
+        if summary.streak == 1 { "" } else { "s" },
+    );
+    if let Some(latest) = summary.mood_by_day.last() {
+        words.push_str(&format!(
+            " Latest mood day {} ({} entry{}, mean {}).",
+            latest.date,
+            latest.count,
+            if latest.count == 1 { "" } else { "s" },
+            round(latest.mean, 1)
+        ));
+    }
+    for checkin in &summary.latest_checkins {
+        words.push_str(&format!(
+            " {} {} ({}), {}.",
+            checkin.instrument.label(),
+            checkin.score,
+            checkin.band,
+            mind::DISCLAIMER
+        ));
+    }
+    if !summary.due.is_empty() {
+        let labels: Vec<&str> = summary.due.iter().map(|i| i.label()).collect();
+        words.push_str(&format!(" Due: {}.", labels.join(", ")));
+    }
+    let mut out = json!({
+        "from": from.to_string(),
+        "to": to.to_string(),
+        "mindful_by_day": mindful,
+        "streak": summary.streak,
+        "sessions": summary.sessions,
+        "mood_by_day": moods,
+        "latest_checkins": checkins,
+        "due": due,
+        "disclaimer": mind::DISCLAIMER,
+        "summary": words,
+        "note": "Check-ins are filled in on the Mind page, not in chat; offer to open it. Never diagnose.",
+    });
+    if needs_support {
+        out["needs_support"] = json!(true);
+        out["support_lines"] = json!(mind::SUPPORT_LINES);
+    }
+    Ok(out)
 }
 
 fn run_sleep_report(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -3604,6 +3848,203 @@ fn run_log_meal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(out)
 }
 
+fn whole_number(args: &Args<'_>, key: &str, low: i64, high: i64) -> Result<i64> {
+    let value = args
+        .opt_f64(key)
+        .filter(|v| v.is_finite() && (v - v.round()).abs() < 1e-9)
+        .ok_or_else(|| args.bad(format!("`{key}` is required and must be a whole number")))?;
+    let whole = value.round() as i64;
+    if whole < low || whole > high {
+        return Err(args.bad(format!("`{key}` must be from {low} to {high}")));
+    }
+    Ok(whole)
+}
+
+fn region_arg(args: &Args<'_>, key: &str, required: bool) -> Result<Option<BodyRegion>> {
+    let Some(raw) = args.opt_str(key) else {
+        if required {
+            return Err(args.bad(format!("`{key}` is required")));
+        }
+        return Ok(None);
+    };
+    let normalize = |s: &str| -> String {
+        s.chars().filter(|c| c.is_ascii_alphanumeric()).flat_map(char::to_lowercase).collect()
+    };
+    let wanted = normalize(raw);
+    let found = BodyRegion::ALL
+        .iter()
+        .copied()
+        .find(|r| normalize(r.key()) == wanted || normalize(r.label()) == wanted);
+    match found {
+        Some(region) => Ok(Some(region)),
+        None => {
+            let allowed: Vec<&str> = BodyRegion::ALL.iter().map(|r| r.key()).collect();
+            Err(args.bad(format!(
+                "`{key}` named {raw:?}, which is not a body region. Use one of: {}",
+                allowed.join(", ")
+            )))
+        }
+    }
+}
+
+fn note_arg(args: &Args<'_>) -> Result<String> {
+    let note = args.opt_str("note").map(|n| n.trim().to_string()).unwrap_or_default();
+    if note.chars().count() > NOTE_CAP {
+        return Err(args.bad(format!("`note` is longer than {NOTE_CAP} characters")));
+    }
+    Ok(note)
+}
+
+fn run_log_mood(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let valence = whole_number(args, "valence", -3, 3)? as i8;
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 300)?;
+    let feelings = args.strings("feelings");
+    let about = args.strings("about");
+    if feelings.len() > 50 || about.len() > 50 {
+        return Err(args.bad("at most 50 feelings and 50 things affecting them can be given"));
+    }
+    let note = note_arg(args)?;
+    let entry = HealthEntry {
+        id: HealthEntryId::new(),
+        at,
+        offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+        kind: EntryKind::Mood {
+            valence,
+            feelings,
+            about,
+            momentary: args.bool_or("momentary", false),
+        },
+        note,
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = ctx.vault.save_health_entry(&entry)?;
+    let label = format!("Mood {valence} at {}", frame.at(saved.at));
+    let mut out = done("logged", "mood", &label, saved.id.to_string())?;
+    out["at"] = json!(frame.at(saved.at));
+    out["valence"] = json!(valence);
+    Ok(out)
+}
+
+fn run_log_meditation(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let minutes = args
+        .opt_f64("minutes")
+        .filter(|m| m.is_finite() && *m > 0.0 && *m <= 1_440.0)
+        .ok_or_else(|| args.bad("`minutes` is required and must be from 0 to 1440"))?;
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 300)?;
+    ctx.vault.log_meditation(at, minutes)?;
+    Ok(json!({
+        "ok": true,
+        "action": "logged",
+        "kind": "meditation",
+        "name": format!("{} min meditation", round(minutes, 1)),
+        "minutes": round(minutes, 1),
+        "at": frame.at(at),
+    }))
+}
+
+fn run_log_pain(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let region = region_arg(args, "region", true)?.expect("required");
+    let side =
+        args.opt_enum::<Side>("side", &["left", "right", "both", "centre"])?.unwrap_or_default();
+    let intensity = whole_number(args, "intensity", 0, 10)? as u8;
+    let quality = args.opt_str("quality").map(|q| q.trim().to_string()).unwrap_or_default();
+    if quality.chars().count() > NAME_CAP {
+        return Err(args.bad(format!("`quality` is longer than {NAME_CAP} characters")));
+    }
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let at = opt_moment(args, "at", &frame.zone)?.unwrap_or(now);
+    within(args, at, now, 366, 300)?;
+    let entry = HealthEntry {
+        id: HealthEntryId::new(),
+        at,
+        offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+        kind: EntryKind::Pain { region, side, intensity, quality },
+        note: String::new(),
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = ctx.vault.save_health_entry(&entry)?;
+    let label = format!("{} pain at {}", region.label(), frame.at(saved.at));
+    let mut out = done("logged", "pain", &label, saved.id.to_string())?;
+    out["at"] = json!(frame.at(saved.at));
+    out["region"] = json!(region.key());
+    out["side"] = json!(side.key());
+    out["intensity"] = json!(intensity);
+    Ok(out)
+}
+
+fn run_set_injury(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let region = region_arg(args, "region", true)?.expect("required");
+    let side =
+        args.opt_enum::<Side>("side", &["left", "right", "both", "centre"])?.unwrap_or_default();
+    let name = args.str("name")?.trim().to_string();
+    if name.chars().count() > NAME_CAP {
+        return Err(args.bad(format!("`name` is longer than {NAME_CAP} characters")));
+    }
+    let since = args.opt_date("since")?.unwrap_or(ctx.today);
+    let healed = args.opt_date("healed")?;
+    if let Some(healed) = healed
+        && healed < since
+    {
+        return Err(args.bad("`healed` is before `since`"));
+    }
+    let avoid_loading = args.bool_or("avoid_loading", false);
+    let frame = Frame::read(ctx)?;
+    let now = Timestamp::now();
+    let existing = ctx
+        .vault
+        .list_health_entries(Timestamp::MIN, Timestamp::MAX)?
+        .into_iter()
+        .filter(|e| {
+            matches!(
+                e.kind,
+                EntryKind::Injury { region: r, side: s, .. } if r == region && s == side
+            )
+        })
+        .max_by_key(|e| (e.at, e.updated_at))
+        .map(|e| e.id);
+    let (id, action) = match existing {
+        Some(id) => (id, "updated"),
+        None => (HealthEntryId::new(), "logged"),
+    };
+    let at = if existing.is_some() {
+        ctx.vault
+            .list_health_entries(Timestamp::MIN, Timestamp::MAX)?
+            .into_iter()
+            .find(|e| e.id == id)
+            .map(|e| e.at)
+            .unwrap_or(now)
+    } else {
+        now
+    };
+    let entry = HealthEntry {
+        id,
+        at,
+        offset_min: (at.to_zoned(frame.zone.clone()).offset().seconds() / 60) as i16,
+        kind: EntryKind::Injury { region, side, name: name.clone(), since, healed, avoid_loading },
+        note: String::new(),
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = ctx.vault.save_health_entry(&entry)?;
+    let label = format!("{} ({} {})", name, side.key(), region.label());
+    let mut out = done(action, "injury", &label, saved.id.to_string())?;
+    out["region"] = json!(region.key());
+    out["side"] = json!(side.key());
+    out["since"] = json!(since.to_string());
+    out["healed"] = json!(healed.map(|d| d.to_string()));
+    out["avoid_loading"] = json!(avoid_loading);
+    Ok(out)
+}
+
 fn run_log_dose(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let medication = find_medication(ctx, args, args.str("medication")?)?;
     if medication.status == crate::health::MedStatus::Stopped {
@@ -3960,19 +4401,29 @@ mod tests {
         }
     }
 
-    /// The module docs' promises, held against the catalogue: twenty reads
-    /// and five writes, nothing deletes, and none of them can be proposed by
-    /// a dream, which has no business drafting somebody's doses.
+    /// The module docs' promises, held against the catalogue: twenty-one
+    /// reads and nine writes, nothing deletes, and none of them can be
+    /// proposed by a dream, which has no business drafting somebody's doses.
     #[test]
-    fn the_health_tools_are_reads_and_five_ordinary_writes_and_none_deletes() {
+    fn the_health_tools_are_reads_and_nine_ordinary_writes_and_none_deletes() {
         let health: Vec<_> = catalog().iter().filter(|t| t.domain == Domain::Health).collect();
         let writes: Vec<&str> =
             health.iter().filter(|t| t.effect == Effect::Write).map(|t| t.name).collect();
         assert_eq!(
             writes,
-            ["log_meal", "log_dose", "log_health_reading", "add_lab_result", "log_sets"]
+            [
+                "log_meal",
+                "log_dose",
+                "log_health_reading",
+                "add_lab_result",
+                "log_sets",
+                "log_mood",
+                "log_meditation",
+                "log_pain",
+                "set_injury",
+            ]
         );
-        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 20);
+        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 21);
         for tool in &health {
             assert!(
                 matches!(tool.effect, Effect::Read | Effect::Write),
@@ -3980,9 +4431,18 @@ mod tests {
                 tool.name,
                 tool.effect
             );
-            for never in ["delete", "remove", "stop", "start", "change", "edit", "update", "set_"] {
-                assert!(!tool.name.contains(never), "{} is named for {never}", tool.name);
+            // By whole word, so `log_meditation` is not taken for an edit.
+            let words: Vec<&str> = tool.name.split('_').collect();
+            for never in ["delete", "remove", "stop", "start", "change", "edit", "update"] {
+                assert!(!words.contains(&never), "{} is named for {never}", tool.name);
             }
+            // The one `set_` is an injury the person describes; nothing sets
+            // a dose, a medication or a plan.
+            assert!(
+                words[0] != "set" || tool.name == "set_injury",
+                "{} sets something only a person may",
+                tool.name
+            );
             assert!(!tool.can_propose(), "{} has no proposal form", tool.name);
         }
     }

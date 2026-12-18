@@ -433,3 +433,32 @@ fn a_rule_comes_back() {
     vault.restore_trashed(entry.id).unwrap();
     assert_eq!(vault.money_rules().unwrap(), before);
 }
+
+#[test]
+fn a_health_entry_comes_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let now = Timestamp::now();
+    let entry = jatayu_core::health::HealthEntry {
+        id: jatayu_core::HealthEntryId::new(),
+        at: now,
+        offset_min: 0,
+        kind: jatayu_core::health::EntryKind::Mood {
+            valence: 2,
+            feelings: vec!["calm".into()],
+            about: vec!["work".into()],
+            momentary: false,
+        },
+        note: "a good afternoon".into(),
+        created_at: now,
+        updated_at: now,
+    };
+    let saved = vault.save_health_entry(&entry).unwrap();
+    vault.delete_health_entry(saved.id).unwrap();
+    assert!(vault.list_health_entries(everything().0, everything().1).unwrap().is_empty());
+    let entry = the_entry(&vault, TrashKind::HealthEntry);
+    assert_eq!(entry.title, "a good afternoon");
+
+    vault.restore_trashed(entry.id).unwrap();
+    assert_eq!(vault.list_health_entries(everything().0, everything().1).unwrap(), vec![saved]);
+}

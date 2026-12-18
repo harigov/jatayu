@@ -52,6 +52,7 @@ pub mod estimate;
 pub mod glucose;
 pub mod metric;
 pub mod micros;
+pub mod mind;
 pub mod nutrition;
 pub mod readiness;
 pub mod reference;
@@ -66,6 +67,10 @@ pub mod units;
 pub use connector::{
     CONNECTOR_STATE_OWNER_KIND, ConnectChoice, Connector, ConnectorInfo, ConnectorWay, FieldKind,
     FormField, HealthConnect, ImportForm, MAX_CONNECTOR_STATE, SignInForm, Writes,
+};
+pub use mind::{
+    BodyRegion, DISCLAIMER, EntryKind, HealthEntry, Instrument, LatestCheckin, MindSettings,
+    MindSummary, MindfulDay, MoodDay, SUPPORT_LINES, Side,
 };
 pub use readiness::{Readiness, ReadinessDay, ReadinessInputs, ReadinessPart};
 pub use training::{
@@ -862,6 +867,8 @@ pub struct HealthSettings {
     pub routines: Vec<TrainingRoutine>,
     #[serde(default)]
     pub training: TrainingSettings,
+    #[serde(default)]
+    pub mind: MindSettings,
     /// Remind at a dose's time; off silences every medication.
     #[serde(default = "yes")]
     pub dose_reminders: bool,
@@ -916,6 +923,7 @@ impl Default for HealthSettings {
             exercises: Vec::new(),
             routines: Vec::new(),
             training: TrainingSettings::default(),
+            mind: MindSettings::default(),
             priority: Vec::new(),
             priority_by_metric: BTreeMap::new(),
             glucose_low: None,

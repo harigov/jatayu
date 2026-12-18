@@ -88,6 +88,7 @@ import type {
   HealthDay,
   HealthDocument,
   HealthDocumentId,
+  HealthEntry,
   HealthKeysInfo,
   HealthSettings,
   HealthSource,
@@ -114,6 +115,7 @@ import type {
   MealItem,
   MealResponse,
   Medication,
+  MindSummary,
   MedicationId,
   Metric,
   MetricEntry,
@@ -141,6 +143,7 @@ export const HEALTH_VIEWS = [
   'activity',
   'training',
   'sleep',
+  'mind',
   'vitals',
   'nutrition',
   'medications',
@@ -354,6 +357,8 @@ class HealthState {
   /** The finished session whose summary is on screen, if any. */
   sessionSummary = $state<Workout | null>(null)
   sleep = $state<SleepNight[]>([])
+  mind = $state<MindSummary | null>(null)
+  healthEntries = $state<HealthEntry[]>([])
   series = $state<SeriesResult | null>(null)
   latest = $state<Latest[]>([])
   glucose = $state<GlucoseReport | null>(null)
@@ -488,6 +493,7 @@ class HealthState {
       activity: `their activity and workouts for ${span}`,
       training: 'their training, recent sessions, records and load',
       sleep: `their sleep for ${span}`,
+      mind: 'their mood, meditation, check-ins, aches and injuries',
       vitals: `their vitals for ${span}`,
       nutrition: `their meals and nutrition for ${span}`,
       medications: 'their medications, when each is due, and their allergies',
@@ -673,6 +679,8 @@ class HealthState {
     this.sessionSummary = null
     this.#clearLogger()
     this.sleep = []
+    this.mind = null
+    this.healthEntries = []
     this.series = null
     this.seriesSecond = null
     this.latest = []
@@ -1800,6 +1808,42 @@ class HealthState {
     }
   }
 
+  // ── mind ─────────────────────────────────────────────────────────────
+
+  async saveHealthEntry(entry: HealthEntry): Promise<HealthEntry | null> {
+    if (!app.supportsHealth) return null
+    const plain = { ...$state.snapshot(entry), updatedAt: new Date().toISOString() }
+    if (!plain.createdAt) plain.createdAt = plain.updatedAt
+    return this.#save('The entry could not be saved', () => api.saveHealthEntry(plain))
+  }
+
+  async logMeditation(minutes: number, at?: string): Promise<boolean> {
+    if (!app.supportsHealth) return false
+    return this.#drop('The meditation session could not be saved', () =>
+      api.logMeditation(minutes, at),
+    )
+  }
+
+  deleteHealthEntry(entry: HealthEntry): void {
+    const id = entry.id
+    const what =
+      entry.kind.type === 'mood'
+        ? 'this mood'
+        : entry.kind.type === 'checkin'
+          ? `this ${entry.kind.instrument === 'phq9' ? 'PHQ-9' : 'GAD-7'} check-in`
+          : entry.kind.type === 'pain'
+            ? 'this pain entry'
+            : `the injury “${entry.kind.name}”`
+    this.#confirm(
+      `Delete ${what}?`,
+      'It is deleted from this vault for good.',
+      'Delete',
+      async () => {
+        await this.#drop('The entry could not be deleted', () => api.deleteHealthEntry(id))
+      },
+    )
+  }
+
   // ── sources and settings ─────────────────────────────────────────────
 
   /** The latest height reading, in metres, for Settings' "From your
@@ -2431,6 +2475,18 @@ class HealthState {
         const { from, to } = this
         const nights = await api.healthSleep(from, to, tz)
         if (isCurrent()) this.sleep = nights
+        return
+      }
+      case 'mind': {
+        const from = addDays(today, -29)
+        const span = dayInstants(addDays(today, -364), today)
+        const [summary, entries] = await Promise.all([
+          api.mindSummary(from, today),
+          api.listHealthEntries(span.from, span.to),
+        ])
+        if (!isCurrent()) return
+        this.mind = summary
+        this.healthEntries = entries
         return
       }
       case 'vitals': {

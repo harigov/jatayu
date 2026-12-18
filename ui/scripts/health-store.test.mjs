@@ -116,7 +116,7 @@ const lastMonth = rangeOf('month', addDays(today, -30), localeWeekStart())
 await app.start()
 assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
 assert.equal(app.supportsHealth, true, 'and carry Health')
-assert.equal(HEALTH_VIEWS.length, 9)
+assert.equal(HEALTH_VIEWS.length, 10)
 assert.deepEqual([...HEALTH_VIEWS].slice(0, 3), ['today', 'activity', 'training'])
 assert.deepEqual([...HEALTH_RANGES], ['week', 'month', 'quarter', 'year'])
 
@@ -1610,6 +1610,72 @@ assert.equal(health.date, today)
   )
 }
 
+// ── mind ─────────────────────────────────────────────────────────────
+
+{
+  health.setView('mind')
+  await until('mind loads', () => health.mind !== null)
+  assert.ok(health.mind.mindfulByDay.length > 0, 'the seed has meditation minutes')
+  assert.ok(health.mind.streak >= 1, 'with a current streak')
+  assert.ok(
+    health.healthEntries.some((e) => e.kind.type === 'mood'),
+    'and moods',
+  )
+  assert.equal(health.settings.mind.checkins, false, 'check-ins start off')
+  assert.equal(health.mind.due.length, 0, 'so nothing is due')
+
+  const stamp = new Date().toISOString()
+  const savedMood = await health.saveHealthEntry({
+    id: 'test-mood',
+    at: stamp,
+    offsetMin: 0,
+    kind: { type: 'mood', valence: 2, feelings: ['calm'], about: ['work'], momentary: false },
+    note: 'a test mood',
+    createdAt: stamp,
+    updatedAt: stamp,
+  })
+  assert.equal(savedMood?.kind.valence, 2, 'the mood saves')
+  assert.ok(
+    health.healthEntries.some((e) => e.id === 'test-mood'),
+    'and is read back on the pane',
+  )
+
+  const before = health.mind.mindfulByDay.reduce((n, d) => n + d.sessions, 0)
+  assert.equal(await health.logMeditation(12), true, 'a meditation session logs')
+  assert.ok(
+    health.mind.mindfulByDay.reduce((n, d) => n + d.sessions, 0) > before,
+    'and shows as a mindful session',
+  )
+
+  await health.saveSettings({ ...health.settings, mind: { checkins: true } })
+  await until('check-ins turn on', () => health.settings?.mind.checkins === true)
+  await until('summary reloads after settings', () => (health.mind?.due.length ?? 0) > 0)
+  assert.equal(health.mind.due.length, 2, 'both check-ins are due after twenty days')
+
+  const checkin = await health.saveHealthEntry({
+    id: 'test-checkin',
+    at: stamp,
+    offsetMin: 0,
+    kind: {
+      type: 'checkin',
+      instrument: 'phq9',
+      answers: [1, 0, 0, 0, 0, 0, 0, 0, 1],
+      score: 0,
+      needsSupport: false,
+    },
+    note: '',
+    createdAt: stamp,
+    updatedAt: stamp,
+  })
+  assert.equal(checkin?.kind.score, 2, 'the mock recomputes the score')
+  assert.equal(checkin?.kind.needsSupport, true, 'and flags the ninth answer')
+  assert.equal(
+    health.mind.latestCheckins.find((c) => c.instrument === 'phq9')?.needsSupport,
+    true,
+    'the summary carries the safety flag',
+  )
+}
+
 // ── the assistant is told where, never what ──────────────────────────
 
 {
@@ -1700,6 +1766,8 @@ assert.equal(health.sources.length, 0)
 assert.equal(health.medications.length, 0)
 assert.equal(health.labs.length, 0)
 assert.equal(health.documents.length, 0)
+assert.equal(health.mind, null)
+assert.equal(health.healthEntries.length, 0)
 assert.equal(health.editingMeal, null)
 assert.equal(health.readingOpen, false)
 assert.equal(health.anchor, today, 'it comes back on today')

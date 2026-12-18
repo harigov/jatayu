@@ -323,6 +323,27 @@ impl Kit {
                 "recovery",
                 "readiness",
                 "recovered",
+                "mood",
+                "feel",
+                "feeling",
+                "felt",
+                "anxious",
+                "anxiety",
+                "stressed",
+                "stress",
+                "depressed",
+                "sad",
+                "happy",
+                "meditate",
+                "meditated",
+                "meditation",
+                "mindful",
+                "breathing exercise",
+                "pain",
+                "hurts",
+                "ache",
+                "injury",
+                "injured",
             ],
             Kit::Money => &[
                 "spent",
@@ -598,7 +619,8 @@ impl Kit {
             | Shown::HealthDocument(_)
             | Shown::LabResult(_)
             | Shown::Workout(_)
-            | Shown::Meal(_) => Some(Kit::Health),
+            | Shown::Meal(_)
+            | Shown::HealthEntry(_) => Some(Kit::Health),
             Shown::Shelf(_) | Shown::Item(_) => Some(Kit::Library),
             Shown::Tracker(_) => Some(Kit::Trackers),
             Shown::Area(_) | Shown::Goal(_) => Some(Kit::Goals),

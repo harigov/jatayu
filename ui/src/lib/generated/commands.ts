@@ -158,6 +158,8 @@ import type {
   HealthDay,
   HealthDocument,
   HealthDocumentId,
+  HealthEntry,
+  HealthEntryId,
   HealthIngestReport,
   HealthKeysInfo,
   HealthSettings,
@@ -246,6 +248,7 @@ import type {
   Metric,
   MetricEntry,
   MicroInfo,
+  MindSummary,
   MirrorPage,
   ModelBenchmark,
   ModelChoice,
@@ -705,6 +708,7 @@ export interface Commands {
   deleteForever: { args: { threads: ThreadId[]; from: MailboxId[] }; result: Op[] }
   deleteGoal: { args: { id: GoalId }; result: void }
   deleteHealthDocument: { args: { id: HealthDocumentId; deleteLabs: boolean }; result: void }
+  deleteHealthEntry: { args: { id: HealthEntryId }; result: void }
   deleteHealthSamples: {
     args: { metric: Metric; from: string; to: string; source?: string | null }
     result: number
@@ -959,6 +963,10 @@ export interface Commands {
   listFoods: { args: { query: string }; result: Food[] }
   listGoals: { args: { query: GoalQuery }; result: Goal[] }
   listHealthDocuments: { args: Record<string, never>; result: HealthDocument[] }
+  listHealthEntries: {
+    args: { from?: string | null; to?: string | null; kinds?: string[] | null }
+    result: HealthEntry[]
+  }
   listHealthSources: { args: Record<string, never>; result: HealthSource[] }
   listHelpers: { args: Record<string, never>; result: HelperView[] }
   listItems: { args: { query: ItemQuery }; result: Item[] }
@@ -1029,6 +1037,7 @@ export interface Commands {
   loadEvent: { args: { id: EventId }; result: EditableEvent }
   lock: { args: Record<string, never>; result: VaultStatus }
   logDose: { args: { dose: Dose }; result: Dose }
+  logMeditation: { args: { minutes: number; at?: string | null }; result: void }
   logReading: {
     args: {
       trackerId: TrackerId
@@ -1078,6 +1087,7 @@ export interface Commands {
   meetingNow: { args: { app?: string | null }; result: MeetingNow }
   meetingSettings: { args: Record<string, never>; result: MeetingSettingsView }
   mergeTrackers: { args: { from: TrackerId; into: TrackerId }; result: number }
+  mindSummary: { args: { from: string; to: string }; result: MindSummary }
   modelSettings: { args: Record<string, never>; result: ModelSettingsView }
   modelSources: { args: Record<string, never>; result: ModelSources }
   moneyCashFlow: { args: { end: string; months: number }; result: CashFlowMonth[] }
@@ -1293,6 +1303,7 @@ export interface Commands {
   saveGrowthFocus: { args: { focus: string[] }; result: GrowthFocus[] }
   saveGrowthSettings: { args: { settings: GrowthSettings }; result: AgentSettings }
   saveHealthDocument: { args: { document: HealthDocument }; result: HealthDocument }
+  saveHealthEntry: { args: { entry: HealthEntry }; result: HealthEntry }
   saveHealthKeys: { args: { fdcKey: string }; result: void }
   saveHealthSettings: { args: { settings: HealthSettings }; result: void }
   saveHealthSource: { args: { source: HealthSource }; result: HealthSource }
@@ -1668,6 +1679,7 @@ export const COMMAND_NAMES = {
   deleteForever: 'delete_forever',
   deleteGoal: 'delete_goal',
   deleteHealthDocument: 'delete_health_document',
+  deleteHealthEntry: 'delete_health_entry',
   deleteHealthSamples: 'delete_health_samples',
   deleteHealthSource: 'delete_health_source',
   deleteImageModel: 'delete_image_model',
@@ -1845,6 +1857,7 @@ export const COMMAND_NAMES = {
   listFoods: 'list_foods',
   listGoals: 'list_goals',
   listHealthDocuments: 'list_health_documents',
+  listHealthEntries: 'list_health_entries',
   listHealthSources: 'list_health_sources',
   listHelpers: 'list_helpers',
   listItems: 'list_items',
@@ -1896,6 +1909,7 @@ export const COMMAND_NAMES = {
   loadEvent: 'load_event',
   lock: 'lock',
   logDose: 'log_dose',
+  logMeditation: 'log_meditation',
   logReading: 'log_reading',
   lookupBarcode: 'lookup_barcode',
   lookupMetadata: 'lookup_metadata',
@@ -1923,6 +1937,7 @@ export const COMMAND_NAMES = {
   meetingNow: 'meeting_now',
   meetingSettings: 'meeting_settings',
   mergeTrackers: 'merge_trackers',
+  mindSummary: 'mind_summary',
   modelSettings: 'model_settings',
   modelSources: 'model_sources',
   moneyCashFlow: 'money_cash_flow',
@@ -2068,6 +2083,7 @@ export const COMMAND_NAMES = {
   saveGrowthFocus: 'save_growth_focus',
   saveGrowthSettings: 'save_growth_settings',
   saveHealthDocument: 'save_health_document',
+  saveHealthEntry: 'save_health_entry',
   saveHealthKeys: 'save_health_keys',
   saveHealthSettings: 'save_health_settings',
   saveHealthSource: 'save_health_source',
@@ -2380,6 +2396,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_forever',
   'delete_goal',
   'delete_health_document',
+  'delete_health_entry',
   'delete_health_samples',
   'delete_health_source',
   'delete_image_model',
@@ -2557,6 +2574,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'list_foods',
   'list_goals',
   'list_health_documents',
+  'list_health_entries',
   'list_health_sources',
   'list_helpers',
   'list_items',
@@ -2608,6 +2626,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'load_event',
   'lock',
   'log_dose',
+  'log_meditation',
   'log_reading',
   'lookup_barcode',
   'lookup_metadata',
@@ -2635,6 +2654,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'meeting_now',
   'meeting_settings',
   'merge_trackers',
+  'mind_summary',
   'model_settings',
   'model_sources',
   'money_cash_flow',
@@ -2780,6 +2800,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_growth_focus',
   'save_growth_settings',
   'save_health_document',
+  'save_health_entry',
   'save_health_keys',
   'save_health_settings',
   'save_health_source',
@@ -3061,6 +3082,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_forever',
   'delete_goal',
   'delete_health_document',
+  'delete_health_entry',
   'delete_health_samples',
   'delete_health_source',
   'delete_image_model',
@@ -3146,6 +3168,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'learn_from_replies',
   'lock',
   'log_dose',
+  'log_meditation',
   'log_reading',
   'mark_all_stories_read',
   'mark_jobs_seen',
@@ -3229,6 +3252,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_growth_focus',
   'save_growth_settings',
   'save_health_document',
+  'save_health_entry',
   'save_health_keys',
   'save_health_settings',
   'save_health_source',
@@ -3433,6 +3457,7 @@ export const CHANGE_KINDS = {
   delete_forever: 'thread',
   delete_goal: 'goal',
   delete_health_document: 'healthDocument',
+  delete_health_entry: 'healthEntry',
   delete_health_samples: 'healthSample',
   delete_health_source: 'healthSource',
   delete_image_model: 'settings',
@@ -3508,6 +3533,7 @@ export const CHANGE_KINDS = {
   label: 'thread',
   learn_from_replies: 'settings',
   log_dose: 'dose',
+  log_meditation: 'healthSample',
   log_reading: 'reading',
   mark_all_stories_read: 'story',
   mark_jobs_seen: 'job',
@@ -3577,6 +3603,7 @@ export const CHANGE_KINDS = {
   save_growth_focus: 'assistantBook',
   save_growth_settings: 'settings',
   save_health_document: 'healthDocument',
+  save_health_entry: 'healthEntry',
   save_health_keys: 'settings',
   save_health_settings: 'settings',
   save_health_source: 'healthSource',

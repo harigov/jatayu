@@ -416,6 +416,8 @@ pub enum Kind {
     Allergy,
     Food,
     Meal,
+    /// A mood, check-in, pain or injury in Mind.
+    HealthEntry,
     /// Health samples arrived or were deleted. Never with an id, for
     /// [`Kind::ScreenSpan`]'s reason: a phone pushes every hour, and what a
     /// listener does about any of it is reload what it shows.
@@ -507,6 +509,7 @@ impl Kind {
             | Kind::Allergy
             | Kind::Food
             | Kind::Meal
+            | Kind::HealthEntry
             | Kind::HealthSample => Some(Scope::Health),
             // Entries of every domain: only a whole copy of the app is told.
             Kind::Settings | Kind::BackgroundTask | Kind::Trash => None,
@@ -582,6 +585,7 @@ impl TryFrom<Kind> for RecordKind {
             Kind::Allergy => Ok(RecordKind::Allergy),
             Kind::Food => Ok(RecordKind::Food),
             Kind::Meal => Ok(RecordKind::Meal),
+            Kind::HealthEntry => Ok(RecordKind::HealthEntry),
             Kind::ScreenSpan => Err(()),
             // Not a record kind either: samples are filed by the thousand
             // into series days.
@@ -662,6 +666,7 @@ impl TryFrom<RecordKind> for Kind {
             RecordKind::Allergy => Ok(Kind::Allergy),
             RecordKind::Food => Ok(Kind::Food),
             RecordKind::Meal => Ok(Kind::Meal),
+            RecordKind::HealthEntry => Ok(Kind::HealthEntry),
             // Folded into `Kind::Thread` -- see this impl's docs.
             RecordKind::MailMessage | RecordKind::Op => Err(()),
             // Folded into `Kind::Conversation` -- see this impl's docs.
@@ -872,7 +877,7 @@ mod tests {
     //! the docs on those impls name.
     use super::*;
 
-    const RECORD_KINDS: [Kind; 52] = [
+    const RECORD_KINDS: [Kind; 53] = [
         Kind::Journal,
         Kind::Entry,
         Kind::Note,
@@ -923,6 +928,7 @@ mod tests {
         Kind::Allergy,
         Kind::Food,
         Kind::Meal,
+        Kind::HealthEntry,
         Kind::MemoryTopic,
         Kind::Change,
     ];
@@ -931,7 +937,7 @@ mod tests {
     fn every_record_backed_change_kind_round_trips_through_record_kind() {
         for kind in RECORD_KINDS {
             let record = RecordKind::try_from(kind).unwrap_or_else(|()| {
-                panic!("{kind:?} is one of the 48 record-backed kinds and should convert")
+                panic!("{kind:?} is one of the 53 record-backed kinds and should convert")
             });
             assert_eq!(Kind::try_from(record), Ok(kind), "{kind:?}");
         }

@@ -22,17 +22,18 @@
 
 use super::*;
 use crate::health::{
-    Activity, ActivityGoals, Allergy, AllergyKind, AutomationSeen, Bucket, CarePlan, CareTarget,
-    Code, Condition, ConditionStatus, Connector, DocFile, DocKind, DocSource, Dose, DoseChange,
-    DoseOrigin, DoseStatus, ExtractionState, FhirEntry, Food, FoodSource, HealthDocument,
-    HealthSettings, HealthSource, HealthUnits, LabFlag, LabOrigin, LabResult, LabSchedule, Meal,
-    MealItem, MealSlot, Measure, MedKind, MedRule, MedSchedule, MedStatus, Medication, Metric,
-    Nutrients, NutritionTargets, Sample, SeriesDay, SeriesSummary, Serving, Severity, SourceStatus,
-    Stat, Supply, TemplateKey, Tombstone, Workout,
+    Activity, ActivityGoals, Allergy, AllergyKind, AutomationSeen, BodyRegion, Bucket, CarePlan,
+    CareTarget, Code, Condition, ConditionStatus, Connector, DocFile, DocKind, DocSource, Dose,
+    DoseChange, DoseOrigin, DoseStatus, EntryKind, ExtractionState, FhirEntry, Food, FoodSource,
+    HealthDocument, HealthEntry, HealthSettings, HealthSource, HealthUnits, Instrument, LabFlag,
+    LabOrigin, LabResult, LabSchedule, Meal, MealItem, MealSlot, Measure, MedKind, MedRule,
+    MedSchedule, MedStatus, Medication, Metric, MindSettings, Nutrients, NutritionTargets, Sample,
+    SeriesDay, SeriesSummary, Serving, Severity, Side, SourceStatus, Stat, Supply, TemplateKey,
+    Tombstone, Workout,
 };
 use crate::id::{
-    AllergyId, BlobId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthSourceId,
-    ItemId, LabResultId, MealId, MedicationId, TrackerId, WorkoutId,
+    AllergyId, BlobId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
+    HealthSourceId, ItemId, LabResultId, MealId, MedicationId, TrackerId, WorkoutId,
 };
 use crate::store::health::{HealthStore, SeriesExtent, SeriesRow};
 use jiff::Timestamp;
@@ -77,6 +78,7 @@ pub fn run_health_suite(store: &dyn JournalStore) {
     an_allergy_round_trips_every_field(health);
     foods_round_trip_and_come_back_most_recently_used_first(health);
     meals_round_trip_and_are_those_in_the_range_in_time_order(health);
+    health_entries_round_trip_and_are_those_in_the_range_in_time_order(health);
     deleting_anything_else_touches_nothing_else(health);
     blob_refs_name_every_blob_a_health_record_holds(health);
     garbage_collection_keeps_what_health_holds(store, health);
@@ -781,6 +783,39 @@ fn every_meal(health: &dyn HealthStore) -> Vec<Meal> {
     health.meals(at(0), at(4_000_000_000)).expect("meals")
 }
 
+fn full_entry(from_now: i64) -> HealthEntry {
+    HealthEntry {
+        id: HealthEntryId::new(),
+        at: t(from_now),
+        offset_min: -480,
+        kind: EntryKind::Checkin {
+            instrument: Instrument::Phq9,
+            answers: vec![1, 2, 0, 3, 1, 0, 2, 1, 0],
+            score: 10,
+            needs_support: false,
+        },
+        note: "after a hard week".into(),
+        created_at: t(from_now),
+        updated_at: t(from_now + 1),
+    }
+}
+
+fn entry(kind: EntryKind, from_now: i64) -> HealthEntry {
+    HealthEntry {
+        id: HealthEntryId::new(),
+        at: t(from_now),
+        offset_min: 0,
+        kind,
+        note: String::new(),
+        created_at: t(0),
+        updated_at: t(0),
+    }
+}
+
+fn every_entry(health: &dyn HealthStore) -> Vec<HealthEntry> {
+    health.health_entries(at(0), at(4_000_000_000)).expect("health entries")
+}
+
 fn full_settings() -> HealthSettings {
     HealthSettings {
         units: HealthUnits {
@@ -844,6 +879,7 @@ fn full_settings() -> HealthSettings {
             weekly_sets_high: 22,
             rest_seconds: 120,
         },
+        mind: MindSettings { checkins: true },
         priority: vec!["Apple Watch".into(), "iPhone".into(), "Jatayu".into()],
         priority_by_metric: BTreeMap::from([
             (Metric::Steps, vec!["iPhone".to_string(), "Apple Watch".to_string()]),
@@ -875,6 +911,7 @@ fn health_starts_empty(health: &dyn HealthStore) {
     assert!(health.list_allergies().unwrap().is_empty(), "nor allergies");
     assert!(health.list_foods().unwrap().is_empty(), "nor foods");
     assert!(every_meal(health).is_empty(), "nor meals");
+    assert!(every_entry(health).is_empty(), "nor health entries");
     assert!(health.blob_refs().unwrap().is_empty(), "so it holds no blobs");
 }
 
@@ -908,6 +945,9 @@ fn health_cleanup(health: &dyn HealthStore) {
     for meal in every_meal(health) {
         health.delete_meal(meal.id).expect("delete_meal");
     }
+    for entry in every_entry(health) {
+        health.delete_health_entry(entry.id).expect("delete_health_entry");
+    }
     health.put_health_settings(&HealthSettings::default()).expect("put_health_settings");
 
     assert!(health.list_medications().unwrap().is_empty(), "cleanup left medications behind");
@@ -919,6 +959,7 @@ fn health_cleanup(health: &dyn HealthStore) {
     assert!(health.list_allergies().unwrap().is_empty(), "cleanup left allergies behind");
     assert!(health.list_foods().unwrap().is_empty(), "cleanup left foods behind");
     assert!(every_meal(health).is_empty(), "cleanup left meals behind");
+    assert!(every_entry(health).is_empty(), "cleanup left health entries behind");
     assert!(health.blob_refs().unwrap().is_empty(), "cleanup left blob references behind");
 }
 
@@ -933,6 +974,7 @@ fn missing_health_records_are_not_found(health: &dyn HealthStore) {
     super::assert_not_found(health.get_allergy(AllergyId::new()));
     super::assert_not_found(health.get_food(FoodId::new()));
     super::assert_not_found(health.get_meal(MealId::new()));
+    super::assert_not_found(health.get_health_entry(HealthEntryId::new()));
     assert!(health.workout_by_key("a key nobody wrote").unwrap().is_none());
     assert!(health.dose_by_key("a key nobody wrote").unwrap().is_none());
     assert!(health.dose_by_key("").unwrap().is_none(), "an empty key is nobody's");
@@ -954,6 +996,7 @@ fn missing_health_records_are_not_found(health: &dyn HealthStore) {
     health.delete_allergy(AllergyId::new()).expect("delete_allergy of nothing");
     health.delete_food(FoodId::new()).expect("delete_food of nothing");
     health.delete_meal(MealId::new()).expect("delete_meal of nothing");
+    health.delete_health_entry(HealthEntryId::new()).expect("delete_health_entry of nothing");
     assert!(health.series_extents().unwrap().is_empty());
 }
 
@@ -1975,6 +2018,116 @@ fn put_meals(health: &dyn HealthStore, meals: &[&Meal]) {
     for meal in meals {
         health.put_meal(meal).expect("put_meal");
     }
+}
+
+fn health_entries_round_trip_and_are_those_in_the_range_in_time_order(health: &dyn HealthStore) {
+    let mut full = full_entry(150);
+    let bare = entry(
+        EntryKind::Mood {
+            valence: -3,
+            feelings: vec!["drained".into()],
+            about: vec!["work".into()],
+            momentary: true,
+        },
+        120,
+    );
+    health.put_health_entry(&full).expect("put_health_entry");
+    health.put_health_entry(&bare).expect("put_health_entry");
+    assert_eq!(health.get_health_entry(full.id).unwrap(), full);
+    assert_eq!(health.get_health_entry(bare.id).unwrap(), bare);
+
+    // Every kind survives.
+    for kind in [
+        EntryKind::Mood { valence: 3, feelings: vec![], about: vec![], momentary: false },
+        EntryKind::Checkin {
+            instrument: Instrument::Gad7,
+            answers: vec![3; 7],
+            score: 21,
+            needs_support: false,
+        },
+        EntryKind::Pain {
+            region: BodyRegion::Knee,
+            side: Side::Left,
+            intensity: 6,
+            quality: "sharp".into(),
+        },
+        EntryKind::Injury {
+            region: BodyRegion::Ankle,
+            side: Side::Right,
+            name: "Sprain".into(),
+            since: date(2026, 9, 1),
+            healed: None,
+            avoid_loading: true,
+        },
+    ] {
+        let other = entry(kind, 5_000);
+        health.put_health_entry(&other).unwrap();
+        assert_eq!(health.get_health_entry(other.id).unwrap(), other);
+        health.delete_health_entry(other.id).unwrap();
+    }
+    health.delete_health_entry(full.id).unwrap();
+    health.delete_health_entry(bare.id).unwrap();
+
+    let before = entry(
+        EntryKind::Mood { valence: 0, feelings: vec![], about: vec![], momentary: false },
+        99,
+    );
+    let at_from = entry(
+        EntryKind::Mood { valence: 1, feelings: vec![], about: vec![], momentary: false },
+        100,
+    );
+    let inside = entry(
+        EntryKind::Mood { valence: 2, feelings: vec![], about: vec![], momentary: false },
+        150,
+    );
+    let at_to = entry(
+        EntryKind::Mood { valence: 3, feelings: vec![], about: vec![], momentary: false },
+        200,
+    );
+    let after = entry(
+        EntryKind::Mood { valence: 0, feelings: vec![], about: vec![], momentary: false },
+        300,
+    );
+    let mut tied_a = entry(
+        EntryKind::Mood { valence: 0, feelings: vec![], about: vec![], momentary: false },
+        120,
+    );
+    let mut tied_b = entry(
+        EntryKind::Mood { valence: 0, feelings: vec![], about: vec![], momentary: false },
+        120,
+    );
+    if tied_a.id > tied_b.id {
+        std::mem::swap(&mut tied_a.id, &mut tied_b.id);
+    }
+    for e in [&after, &tied_b, &at_to, &inside, &before, &tied_a, &at_from] {
+        health.put_health_entry(e).unwrap();
+    }
+    let ids =
+        |entries: Vec<HealthEntry>| entries.iter().map(|e| e.id).collect::<Vec<HealthEntryId>>();
+    assert_eq!(
+        ids(health.health_entries(t(100), t(200)).unwrap()),
+        vec![at_from.id, tied_a.id, tied_b.id, inside.id],
+        "`from <= at < to`, by time, then by id"
+    );
+    assert!(health.health_entries(t(100), t(100)).unwrap().is_empty());
+    assert_eq!(every_entry(health).len(), 7);
+
+    let mut moved = inside.clone();
+    moved.at = t(400);
+    health.put_health_entry(&moved).unwrap();
+    assert_eq!(every_entry(health).len(), 7, "put must not duplicate");
+    assert_eq!(health.get_health_entry(moved.id).unwrap(), moved);
+    assert_eq!(
+        ids(health.health_entries(t(100), t(200)).unwrap()),
+        vec![at_from.id, tied_a.id, tied_b.id]
+    );
+    full.at = t(10);
+    health.put_health_entry(&full).unwrap();
+    assert_eq!(health.health_entries(t(0), t(20)).unwrap(), vec![full.clone()]);
+    for e in every_entry(health) {
+        health.delete_health_entry(e.id).unwrap();
+    }
+    assert!(every_entry(health).is_empty());
 }
 
 fn deleting_anything_else_touches_nothing_else(health: &dyn HealthStore) {

@@ -36,15 +36,16 @@ use crate::health::chunk::{
 use crate::health::report::{self, ACTIVITY_METRICS};
 use crate::health::{
     Activity, ActivityDay, ActivityGoals, AutomationSeen, BucketSize, CONNECTOR_STATE_OWNER_KIND,
-    Condition, ConditionStatus, Connector, DayTimeline, ExerciseLog, GlucoseReport,
+    Condition, ConditionStatus, Connector, DayTimeline, EntryKind, ExerciseLog, GlucoseReport,
     HEALTH_KEY_LABEL, HEALTH_KEYS_OWNER_KIND, HealthBatch, HealthDay, HealthIngestReport,
-    HealthKeys, HealthKeysInfo, HealthProfile, HealthSettings, HealthSource, LabDue, LabResult,
-    Latest, MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading,
-    Medication, Metric, Nutrients, NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout,
-    Readiness, ReadinessDay, ReadinessInputs, RoutePoint, RoutineItem, SamplePoint, SeriesPoint,
-    SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine,
-    TrainingSummary, WorkSet, Workout, WorkoutDetail, WorkoutZones, glucose, readiness, sleep,
-    templates, training, units,
+    HealthKeys, HealthKeysInfo, HealthProfile, HealthSettings, HealthSource, Instrument, LabDue,
+    LabResult, Latest, LatestCheckin, MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS,
+    MAX_SAMPLE_SECS, ManualReading, Medication, Metric, MindSummary, MindfulDay, MoodDay,
+    Nutrients, NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout, Readiness,
+    ReadinessDay, ReadinessInputs, RoutePoint, RoutineItem, SamplePoint, SeriesPoint, SeriesQuery,
+    SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine, TrainingSummary,
+    WorkSet, Workout, WorkoutDetail, WorkoutZones, glucose, mind, readiness, sleep, templates,
+    training, units,
 };
 use crate::id::{BlobId, HealthSourceId, WorkoutId};
 use crate::record::RecordKind;
@@ -768,7 +769,6 @@ impl Vault {
     /// diastolic from `second`. A value no such reading could have is
     /// refused rather than filed, since a person is there to correct it.
     pub fn add_health_reading(&self, reading: &ManualReading) -> Result<()> {
-        self.writable()?;
         let tz = zone_of(&reading.tz, &self.zone())?;
         let offset_min = i16::try_from(tz.to_offset(reading.at).seconds() / 60).unwrap_or(0);
         let taken = |metric: Metric, value: f64| RawSample {
@@ -792,6 +792,38 @@ impl Vault {
             }
             (_, None) => {}
         }
+        self.file_manual_samples(samples)
+    }
+
+    /// A meditation session typed in here: an interval sample of
+    /// `mindful_minutes` from `at` for `minutes`, filed under the source
+    /// "Jatayu" through the same code as [`Vault::add_health_reading`].
+    pub fn log_meditation(&self, at: Timestamp, minutes: f64) -> Result<()> {
+        if !minutes.is_finite() || minutes <= 0.0 || minutes > 24.0 * 60.0 {
+            return Err(Error::Invalid(
+                "a meditation session's length must be between 0 and 1440 minutes".into(),
+            ));
+        }
+        let tz = zone_of("", &self.zone())?;
+        let offset_min = i16::try_from(tz.to_offset(at).seconds() / 60).unwrap_or(0);
+        let secs = (minutes * 60.0).round() as i64;
+        let end = at.checked_add(SignedDuration::from_secs(secs)).unwrap_or(at);
+        let sample = RawSample {
+            metric: Metric::MindfulMinutes,
+            start: at,
+            end,
+            value: minutes,
+            unit: "min".into(),
+            source: MANUAL_SOURCE.to_string(),
+            offset_min,
+        };
+        self.file_manual_samples(vec![sample])
+    }
+
+    /// File samples a person typed in by hand, through [`Intake`] and
+    /// [`file_samples`] -- the one door every manual reading takes.
+    fn file_manual_samples(&self, samples: Vec<RawSample>) -> Result<()> {
+        self.writable()?;
         let mut intake = Intake::new(MANUAL_SOURCE);
         if !samples.iter().all(|s| intake.take(s)) {
             return Err(Error::Invalid(
@@ -1005,6 +1037,129 @@ impl Vault {
         let today = days.pop().unwrap_or_default();
         let baseline = days;
         Ok(readiness::readiness(date, &ReadinessInputs { day: today, baseline }))
+    }
+
+    /// The Mind page's summary over local dates `from..=to`: mindful minutes
+    /// and sessions by day, the current streak, mood by day, the latest
+    /// check-in of each instrument and which check-ins are due now.
+    pub fn mind_summary(&self, from: Date, to: Date) -> Result<MindSummary> {
+        range_days(from, to)?;
+        let zone = zone_of("", &self.zone())?;
+        let settings = self.health_settings()?;
+        let now = Timestamp::now();
+        let today = now.to_zoned(zone.clone()).date();
+        let mindful_daily = self.health_daily(Metric::MindfulMinutes, Stat::Sum, from, to, "")?;
+        // Sessions in the range: one per mindful_minutes sample starting on a
+        // local day in it.
+        let (start, end) = day_bounds(from, to, &zone);
+        let (first, last) = report::utc_span(from, to);
+        let series_keys = in_series(self, |health, key| {
+            Ok((health.series_days(&series_hash(key, Metric::MindfulMinutes), first, last)?,))
+        })?;
+        let mut sessions_by_day: BTreeMap<Date, u32> = BTreeMap::new();
+        for day in &series_keys.0 {
+            for sample in &day.samples {
+                let Ok(at) = Timestamp::from_second(sample.start) else { continue };
+                if at < start || at >= end {
+                    continue;
+                }
+                let local = at.to_zoned(zone.clone()).date();
+                *sessions_by_day.entry(local).or_default() += 1;
+            }
+        }
+        let mindful_by_day: Vec<MindfulDay> = mindful_daily
+            .iter()
+            .map(|(&date, &minutes)| MindfulDay {
+                date,
+                minutes,
+                sessions: sessions_by_day.get(&date).copied().unwrap_or(0),
+            })
+            .collect();
+        let sessions = sessions_by_day.values().sum();
+        // The streak can start before `from`, so look back a year from today.
+        let streak_from = minus_days(today, 366);
+        let recent =
+            self.health_daily(Metric::MindfulMinutes, Stat::Sum, streak_from, today, "")?;
+        let has = |day: Date| recent.get(&day).is_some_and(|m| *m > 0.0);
+        let mut streak = 0u32;
+        let mut cursor = if has(today) {
+            Some(today)
+        } else if let Ok(yesterday) = today.yesterday()
+            && has(yesterday)
+        {
+            Some(yesterday)
+        } else {
+            None
+        };
+        while let Some(day) = cursor {
+            if has(day) {
+                streak += 1;
+                cursor = day.yesterday().ok();
+            } else {
+                cursor = None;
+            }
+        }
+        let entries = self.list_health_entries(Timestamp::MIN, Timestamp::MAX)?;
+        let mut mood_sums: BTreeMap<Date, (f64, u32)> = BTreeMap::new();
+        let mut latest: BTreeMap<Instrument, LatestCheckin> = BTreeMap::new();
+        for entry in &entries {
+            match &entry.kind {
+                EntryKind::Mood { valence, .. } => {
+                    let date = entry.at.to_zoned(zone.clone()).date();
+                    if date >= from && date <= to {
+                        let slot = mood_sums.entry(date).or_insert((0.0, 0));
+                        slot.0 += f64::from(*valence);
+                        slot.1 += 1;
+                    }
+                }
+                EntryKind::Checkin { instrument, answers, .. } => {
+                    let score = instrument.score(answers);
+                    let row = LatestCheckin {
+                        id: entry.id,
+                        at: entry.at,
+                        instrument: *instrument,
+                        score,
+                        band: instrument.band(score).to_string(),
+                        needs_support: instrument.needs_support(answers),
+                    };
+                    match latest.get(instrument) {
+                        Some(existing) if existing.at >= entry.at => {}
+                        _ => {
+                            latest.insert(*instrument, row);
+                        }
+                    }
+                }
+                EntryKind::Pain { .. } | EntryKind::Injury { .. } => {}
+            }
+        }
+        let mood_by_day: Vec<MoodDay> = mood_sums
+            .into_iter()
+            .map(|(date, (sum, count))| MoodDay { date, mean: sum / f64::from(count), count })
+            .collect();
+        let latest_checkins: Vec<LatestCheckin> =
+            Instrument::ALL.iter().filter_map(|i| latest.get(i).cloned()).collect();
+        let due: Vec<Instrument> = if settings.mind.checkins {
+            Instrument::ALL
+                .iter()
+                .copied()
+                .filter(|i| {
+                    let last = latest.get(i).map(|l| l.at);
+                    mind::checkin_due(&settings.mind, *i, last, now)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(MindSummary {
+            from,
+            to,
+            mindful_by_day,
+            streak,
+            sessions,
+            mood_by_day,
+            latest_checkins,
+            due,
+        })
     }
 
     pub fn health_glucose(&self, from: Date, to: Date, tz: &str) -> Result<GlucoseReport> {

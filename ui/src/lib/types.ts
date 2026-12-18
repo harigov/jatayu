@@ -8472,6 +8472,7 @@ export type HealthDocumentId = string
 export type AllergyId = string
 export type FoodId = string
 export type MealId = string
+export type HealthEntryId = string
 
 export type Metric =
   | 'steps'
@@ -8926,6 +8927,7 @@ export interface HealthSettings {
   exercises: OwnExercise[]
   routines: TrainingRoutine[]
   training: TrainingSettings
+  mind: MindSettings
   /** Source names, most trusted first. */
   priority: string[]
   priorityByMetric: Partial<Record<Metric, string[]>>
@@ -9534,6 +9536,113 @@ export interface MealResponse {
   iauc?: number | null
   points: SamplePoint[]
   carbsG: number
+}
+
+export interface MindSettings {
+  checkins: boolean
+}
+
+export type Instrument = 'phq9' | 'gad7'
+export type Side = 'left' | 'right' | 'both' | 'centre'
+export type BodyRegion =
+  | 'abdominals'
+  | 'abductors'
+  | 'adductors'
+  | 'biceps'
+  | 'calves'
+  | 'chest'
+  | 'forearms'
+  | 'glutes'
+  | 'hamstrings'
+  | 'lats'
+  | 'lowerBack'
+  | 'middleBack'
+  | 'neck'
+  | 'quadriceps'
+  | 'shoulders'
+  | 'traps'
+  | 'triceps'
+  | 'head'
+  | 'hand'
+  | 'foot'
+  | 'elbow'
+  | 'wrist'
+  | 'knee'
+  | 'ankle'
+  | 'hip'
+
+export type EntryKind =
+  | {
+      type: 'mood'
+      valence: number
+      feelings?: string[]
+      about?: string[]
+      momentary?: boolean
+    }
+  | {
+      type: 'checkin'
+      instrument: Instrument
+      answers: number[]
+      score: number
+      needsSupport?: boolean
+    }
+  | {
+      type: 'pain'
+      region: BodyRegion
+      side?: Side
+      intensity: number
+      quality?: string
+    }
+  | {
+      type: 'injury'
+      region: BodyRegion
+      side?: Side
+      name: string
+      since: string
+      healed?: string | null
+      avoidLoading?: boolean
+    }
+
+export interface HealthEntry {
+  id: HealthEntryId
+  at: string
+  offsetMin: number
+  kind: EntryKind
+  note: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface MindfulDay {
+  date: string
+  minutes: number
+  sessions: number
+}
+
+export interface MoodDay {
+  date: string
+  mean: number
+  count: number
+}
+
+export interface LatestCheckin {
+  id: HealthEntryId
+  at: string
+  instrument: Instrument
+  score: number
+  band: string
+  needsSupport: boolean
+}
+
+export interface MindSummary {
+  from: string
+  to: string
+  mindfulByDay: MindfulDay[]
+  streak: number
+  sessions: number
+  moodByDay: MoodDay[]
+  latestCheckins: LatestCheckin[]
+  due: Instrument[]
 }
 
 export interface ActivityDay {
