@@ -316,6 +316,19 @@ pub async fn keyboard_clear(app: AppHandle) -> CommandResult<()> {
     app.phone().keyboard_clear().await.map_err(native_error)
 }
 
+/// What the camera view says while it looks. Android's scanner shows its own.
+const SCAN_PROMPT: &str = "Point the camera at the code on your computer's screen";
+
+/// Read the QR code another computer shows -- a pairing or invitation link --
+/// with the camera, for the connect screen to use as if it had been pasted.
+/// `None` when the person backed out. Waits on the person, so no limit.
+#[tauri::command]
+pub async fn phone_scan_code(app: AppHandle) -> CommandResult<Option<String>> {
+    ask(&app, None, |app| async move { app.phone().scan_code(SCAN_PROMPT).await })
+        .await
+        .map_err(native_error)
+}
+
 /// Open this app's page in the phone's settings, where the keyboard and iOS
 /// Full Access are enabled.
 #[tauri::command]

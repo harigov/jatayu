@@ -126,9 +126,22 @@
       {/if}
 
       {#if url}
-        <div class="row">
-          <code class="link">{url}</code>
-          <button class="btn" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+        <div class="address">
+          {#if web.qrSvg}
+            <!-- Drawn by the backend from `url` (jatayu_server::pairing::qr_svg),
+                 never from anything a page or a peer sent. -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            <div class="qr" aria-hidden="true">{@html web.qrSvg}</div>
+          {/if}
+          <div class="address-what">
+            {#if web.qrSvg}
+              <p class="hint">Scan this with your phone's camera to open it there.</p>
+            {/if}
+            <div class="row">
+              <code class="link">{url}</code>
+              <button class="btn" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+            </div>
+          </div>
         </div>
         <p class="hint">
           {#if web.sessions === 0}
@@ -196,6 +209,46 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+  }
+
+  /* The code beside the address, as Share on the network draws its link. */
+  .address {
+    display: flex;
+    gap: 0.9rem;
+    align-items: flex-start;
+  }
+
+  .address-what {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .qr {
+    flex: none;
+    width: 132px;
+    height: 132px;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .qr :global(svg) {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  :global([data-phone]) .address {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  :global([data-phone]) .qr {
+    align-self: center;
+    width: min(220px, 100%);
+    height: auto;
+    aspect-ratio: 1;
   }
 
   .problem {

@@ -65,6 +65,7 @@ import java.lang.reflect.InvocationTargetException
  * | `lockAway` | milliseconds away since last asked, then forgotten | `{ms}` |
  * | `authSessionOpen` | shows an https page in a Custom Tab and keeps the app running ([AuthSession]) | `{opened}` |
  * | `authSessionClose` | stops that and brings the app back to the front | `{}` |
+ * | `scanCode` | reads a QR code with Google's scanner ([CodeScanner]) | `{text}`, null if backed out |
  * | `notifyStatus` | whether notifications are allowed | `{permission}` |
  * | `notifyAsk` | the system's question, or the app's notification settings | `{permission}`, once back |
  * | `postNotification` | shows or replaces one ([Notifications]) | `{}` |
@@ -92,6 +93,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val speech = Speech(context, scope)
   private val appLock = AppLock(activity)
   private val authSession = AuthSession(activity)
+  private val codeScanner = CodeScanner(activity)
   private val notifications = Notifications(context).also {
     // A tap on a notification that started the app.
     it.heard(activity.intent)
@@ -674,6 +676,12 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   fun authSessionClose(invoke: Invoke) {
     authSession.close()
     invoke.resolve(JSObject())
+  }
+
+  /** Answers when the scanner has, from its listeners; this returns at once. */
+  @Command
+  fun scanCode(invoke: Invoke) {
+    codeScanner.scan(invoke)
   }
 
   // ----- App lock ----------------------------------------------------------------

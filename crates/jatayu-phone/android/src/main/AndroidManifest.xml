@@ -110,6 +110,12 @@
     </queries>
 
     <application>
+        <!-- Google Play services' code scanner (CodeScanner) has its screen
+             in a module Play services downloads. Asked for at install, so
+             the first scan does not wait on it. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
         <service
             android:name="app.jatayu.phone.GuardService"
             android:exported="false"

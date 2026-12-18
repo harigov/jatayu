@@ -36,7 +36,7 @@
   <key>NSMicrophoneUsageDescription</key>
   <string>Jatayu uses the microphone when you talk to the assistant or dictate from its keyboard. What you say is transcribed by this device's own recogniser if you choose it in Settings, or otherwise by the computer that holds your vault.</string>
   <key>NSCameraUsageDescription</key>
-  <string>Jatayu uses the camera only when you take a photo to add to an entry, a note or Files.</string>
+  <string>Jatayu uses the camera only when you take a photo to add to an entry, a note or Files, or scan the code another computer shows to connect to it.</string>
   <key>NSFaceIDUsageDescription</key>
   <string>Jatayu uses Face ID to check it is you before it opens, if you turn that on in Settings.</string>
   <key>NSHealthShareUsageDescription</key>

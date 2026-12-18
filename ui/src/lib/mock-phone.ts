@@ -40,6 +40,7 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_sync',
   'phone_pick_apps',
   'phone_set_device',
+  'phone_scan_code',
   'keyboard_setup',
   'keyboard_clear',
   'keyboard_open_settings',
@@ -252,6 +253,9 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
     case 'phone_set_device':
       device = str(args.device).trim().slice(0, 100)
       return status()
+    case 'phone_scan_code':
+      // What the camera would read off the computer's Share pane.
+      return 'jatayu://pair?host=computer%3A7397&fp=mock&code=MOCK2345&name=Vault'
     case 'keyboard_setup':
       return { host: 'computer:7397', name: 'Vault', deviceId: 'keyboard-mock' }
     case 'keyboard_clear':

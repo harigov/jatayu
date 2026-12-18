@@ -152,6 +152,10 @@ pub struct WebStatus {
     pub listening: Vec<String>,
     /// What to open in a browser, best first.
     pub urls: Vec<String>,
+    /// The first of `urls` as an SVG QR code, for a phone's camera to open;
+    /// empty when there is none. Drawn here, as a pairing link's is, so the
+    /// two cannot disagree about what was encoded.
+    pub qr_svg: String,
     pub port: u16,
     pub network: Network,
     /// What is stopping it, when something is. Shown as it is.
@@ -169,6 +173,7 @@ impl WebStatus {
             running: false,
             listening: Vec::new(),
             urls: Vec::new(),
+            qr_svg: String::new(),
             port: config.port,
             network: config.network.clone(),
             problem: None,
@@ -420,10 +425,12 @@ impl Web {
             }
             _ => Vec::new(),
         };
+        let qr_svg = urls.first().map(|url| crate::pairing::qr_svg(url)).unwrap_or_default();
         WebStatus {
             running: true,
             listening: live.bound.keys().map(|a| a.to_string()).collect(),
             urls,
+            qr_svg,
             port,
             network: state.config.network.clone(),
             problem: live
