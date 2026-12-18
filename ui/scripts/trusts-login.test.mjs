@@ -76,11 +76,15 @@ async function open() {
   assert.equal(app.status.autoLockSeconds, LOCK)
 }
 
-/** Leave it alone for `seconds`, then let the screen timer look. */
-async function idle(seconds) {
+/**
+ * Leave it alone for `seconds`, then let the screen timer look. A lock is
+ * waited for generously, so a slow machine does not read as "stayed open";
+ * staying open is given long enough for a lock under way to have landed.
+ */
+async function idle(seconds, { locks }) {
   skew += seconds * 1000
   screenTick()
-  await until(() => app.screen !== 'main', 300)
+  await until(() => app.screen !== 'main', locks ? 5000 : 500)
 }
 
 // Off, as it starts: the window hides itself when left alone.
@@ -88,7 +92,7 @@ await open()
 assert.ok(app.remote, 'a window on another computer')
 assert.equal(app.onSharedServer, false, 'one person’s vault, not a shared server')
 assert.equal(app.trustsLogin, false, 'off until somebody turns it on')
-await idle(LOCK + 1)
+await idle(LOCK + 1, { locks: true })
 assert.equal(app.screen, 'locked', 'off: left alone, the window locks its screen')
 
 // On costs the password, checked by the other computer.
@@ -99,9 +103,9 @@ assert.equal(await api.setTrustsLogin(true, 'jatayu'), true)
 // Started again, the window reads the choice and no longer hides itself.
 await open()
 assert.equal(app.trustsLogin, true, 'the window reads it at start')
-await idle(LOCK + 1)
+await idle(LOCK + 1, { locks: false })
 assert.equal(app.screen, 'main', 'on: left alone, the window stays open')
-await idle(LOCK * 8)
+await idle(LOCK * 8, { locks: false })
 assert.equal(app.screen, 'main', 'however long it is left')
 // The key's clock is the other computer's and still runs: a turn of the
 // wheel is still worth telling it about.
@@ -115,7 +119,7 @@ assert.equal(app.screen, 'locked', 'the lock shortcut still locks')
 assert.equal(await api.setTrustsLogin(false, null), false)
 await open()
 assert.equal(app.trustsLogin, false)
-await idle(LOCK + 1)
+await idle(LOCK + 1, { locks: true })
 assert.equal(app.screen, 'locked', 'off again: the window locks itself again')
 
 close()
