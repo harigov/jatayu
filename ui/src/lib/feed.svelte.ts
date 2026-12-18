@@ -1586,7 +1586,7 @@ class FeedState {
   async setPodcastKind(sourceId: NewsSourceId, on: boolean): Promise<void> {
     const found = this.sources.find((s) => s.source.id === sourceId)?.source
     if (!found || found.kind.type !== 'web') return
-    if (on ? this.isPodcast(found) : !found.podcast && found.notPodcast) return
+    if (on ? this.isPodcast(found) : !this.isPodcast(found)) return
     const current = $state.snapshot(found)
     if (on) {
       await this.saveSource({
