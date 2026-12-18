@@ -63,6 +63,36 @@
    *  `pick`), so it gets a note and the pairing link field, nothing else. */
   let unverified = $state<FoundServer | null>(null)
   let linkInput = $state<HTMLInputElement>()
+  let passwordInput = $state<HTMLInputElement>()
+
+  // A phone can read the link off the other computer's screen: the Share
+  // pane draws it as a QR code. What the camera read is checked like a
+  // pasted link, and a code that is something else is said to be so rather
+  // than dropped into the field.
+  let scanning = $state(false)
+  let scanProblem = $state<string | null>(null)
+
+  async function scan() {
+    if (scanning || busy) return
+    scanning = true
+    scanProblem = null
+    try {
+      const text = await api.phoneScanCode()
+      if (!text) return
+      if (!isPairingLink(text)) {
+        scanProblem =
+          'That code is not a Jatayu link. Scan the one under Settings → Vault → Share on the network on your computer.'
+        return
+      }
+      link = text.trim()
+      linkChanged()
+      if (way === 'pair') passwordInput?.focus()
+    } catch (e) {
+      scanProblem = e instanceof Error ? e.message : String(e)
+    } finally {
+      scanning = false
+    }
+  }
 
   if (canFind) {
     void api
@@ -191,8 +221,10 @@
     <h2>{mobileShell ? 'Connect to your computer' : 'Use a vault on another computer'}</h2>
   {/if}
   <p class="lead">
-    Open <strong>Settings → Vault → Share on the network</strong> on the computer that holds your vault,
-    then paste the link it shows here.
+    Open <strong>Settings → Vault → Share on the network</strong> on the computer that holds your
+    vault, then {mobileShell
+      ? 'scan the code it shows, or paste its link here.'
+      : 'paste the link it shows here.'}
   </p>
   {#if inSettings}
     <p class="lead">
@@ -270,7 +302,7 @@
       <strong>{unverified.name}</strong> was found on this network, but anybody on the same Wi-Fi
       could pretend to be it. To connect safely, copy the pairing link from that computer (<strong
         >Settings → Vault → Share on the network</strong
-      >) and paste it below.
+      >) and {mobileShell ? 'scan or paste it below' : 'paste it below'}.
     </p>
   {/if}
 
@@ -295,8 +327,19 @@
     </label>
   {/if}
 
+  <!-- On a phone the camera is the easy way; pasting is the fallback. -->
+  {#if mobileShell}
+    <button class="scan" onclick={scan} disabled={busy || scanning}>
+      <Icon name="scan" />
+      {scanning ? 'Scanning…' : 'Scan the code on your computer'}
+    </button>
+    {#if scanProblem}
+      <p class="problem" role="alert">{scanProblem}</p>
+    {/if}
+  {/if}
+
   <label class="linkfield">
-    <span>Pairing link</span>
+    <span>{mobileShell ? 'Or paste the pairing link' : 'Pairing link'}</span>
     <input
       type="text"
       bind:value={link}
@@ -316,6 +359,7 @@
       <input
         type="password"
         bind:value={vaultPassword}
+        bind:this={passwordInput}
         placeholder="Leave empty if it has none"
         autocomplete="current-password"
         disabled={busy}
@@ -616,6 +660,32 @@
     cursor: pointer;
   }
 
+  .scan {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.45rem;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-raised);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .scan:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+
   .primary:disabled {
     opacity: 0.5;
     cursor: default;
@@ -631,8 +701,10 @@
     min-height: 48px;
     font-size: max(16px, 1em);
   }
-  :global([data-phone]) .primary {
+  :global([data-phone]) .primary,
+  :global([data-phone]) .scan {
     align-self: stretch;
+    justify-content: center;
     min-height: 48px;
   }
   :global([data-phone]) .row {

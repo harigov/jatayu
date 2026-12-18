@@ -253,7 +253,8 @@ fn decode(value: &str) -> String {
 /// A quiet zone of four modules, because a code drawn flush to the edge of a
 /// dark panel is one a camera cannot find. Black on white regardless of theme,
 /// for the same reason: a scanner wants contrast in the direction it expects.
-fn qr_svg(url: &str) -> String {
+/// Also what web access draws its address as, for a phone to open it.
+pub fn qr_svg(url: &str) -> String {
     use qrcode::{EcLevel, QrCode};
     let Ok(code) = QrCode::with_error_correction_level(url.as_bytes(), EcLevel::M) else {
         return String::new();

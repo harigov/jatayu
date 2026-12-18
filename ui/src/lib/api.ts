@@ -910,6 +910,8 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_sync',
   'phone_pick_apps',
   'phone_set_device',
+  // The camera, reading the code another computer shows to pair with.
+  'phone_scan_code',
   'keyboard_setup',
   'keyboard_clear',
   'keyboard_open_settings',
@@ -3297,6 +3299,9 @@ export const api = {
     invoke<PhoneStatus>('phone_pick_apps', { limitId, name }),
   /** The name this phone's app usage is filed under in Screen time. */
   phoneSetDevice: (device: string) => invoke<PhoneStatus>('phone_set_device', { device }),
+  /** Read the QR code another computer shows -- its pairing or invitation
+   *  link -- with the camera. Null when the person backed out. */
+  phoneScanCode: () => invoke<string | null>('phone_scan_code'),
 
   // ── The custom keyboard ─────────────────────────────────────────────
   //

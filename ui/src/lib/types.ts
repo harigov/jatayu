@@ -3834,6 +3834,9 @@ export interface WebStatus {
   listening: string[]
   /** What to open in a browser, best first. */
   urls: string[]
+  /** The first of `urls` as an SVG QR code, for a phone's camera; empty
+   *  when there is none. Drawn by the backend, as an invitation's is. */
+  qrSvg: string
   port: number
   network: WebNetwork
   /** What is in the way, in words, when something is. */
