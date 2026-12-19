@@ -1620,6 +1620,61 @@ async fn a_permanently_failed_invite_reply_reverts_my_response() {
         "a rejected RSVP must not still say Accepted"
     );
     assert_eq!(vault.draft(draft_id).unwrap().state, DraftState::Editing);
+    assert!(
+        !vault.ops_for_thread(thread, 10).unwrap().iter().any(|op| op.kind == OpKind::Archive),
+        "an answer that never went leaves the invitation in the Inbox"
+    );
+}
+
+/// An answer that has gone archives its invitation, with answered ones set
+/// to be archived (the default): once sent, not when it was pressed.
+#[tokio::test]
+async fn a_sent_invite_reply_archives_the_invitation() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    seed_mailbox(&svc, account, "Sent", MailboxRole::Sent);
+    let thread = seed_message(&svc, account, inbox, 1);
+
+    let vault = svc.get().unwrap();
+    let (_, messages) = vault.thread(thread).unwrap();
+    // The reply quotes its parent's headers, so the invitation is stored.
+    let raw = b"From: boss@example.com\r\nTo: me@example.com\r\n\
+Subject: Standup\r\nMessage-ID: <standup@example.com>\r\n\
+Content-Type: text/plain\r\n\r\nCome along.\r\n";
+    let packs = svc.packs().expect("the pack store opens whenever a vault does");
+    let refs = packs.append_batch(&account.to_string(), &[raw.as_slice()]).unwrap();
+    let mut parent = messages[0].clone();
+    parent.pack = refs[0].clone();
+    vault
+        .ingest_mail(account, vec![IngestMessage { message: parent, mailbox: inbox, uid: 1 }])
+        .unwrap();
+    let mut draft = Draft::new(account, "me@example.com", Origin::Person);
+    draft.in_reply_to = Some(messages[0].id);
+    draft.to = vec![Address::bare("boss@example.com")];
+    draft.subject = "Accepted: Standup".into();
+    draft.calendar_part =
+        Some(DraftCalendarPart { method: "REPLY".into(), ics: "BEGIN:VCALENDAR".into() });
+    let draft_id = draft.id;
+    vault.save_draft(&draft).unwrap();
+    vault.queue_draft_send(draft_id, Timestamp::now(), Origin::Person).unwrap();
+    assert!(
+        !vault.ops_for_thread(thread, 10).unwrap().iter().any(|op| op.kind == OpKind::Archive),
+        "not while it waits to go"
+    );
+
+    let mut session = FakeSession::default();
+    let sender = FakeSender::default();
+    let report = drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!(report.failed, 0, "{report:?}");
+    assert!(
+        vault.ops_for_thread(thread, 10).unwrap().iter().any(|op| op.kind == OpKind::Archive
+            && op.origin
+                == Origin::Rule {
+                    rule: jatayu_service::mail::outbox::INVITE_ANSWERED_RULE.into()
+                }),
+        "sent, the invitation is archived"
+    );
 }
 
 /// An unsubscribe's email that fails for good takes back the "asked" it

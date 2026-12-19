@@ -6,7 +6,8 @@
 //! settings would do now without moving anything. Every automatic move is
 //! capped per account per pass, and a thread the person starred or wrote in
 //! (an invitation's own answer aside), one with an open follow-up, a snoozed
-//! one, and one the Screener holds are never touched.
+//! one, one the Screener holds, and one a run the person undid put back
+//! (while that run is kept, [`RUNS_KEEP_DAYS`]) are never touched.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -151,6 +152,7 @@ fn unprotected(
     vault: &Vault,
     rows: &HashMap<ThreadId, Thread>,
     sent: Option<&HashSet<MailboxId>>,
+    undone: &HashSet<ThreadId>,
 ) -> jatayu_core::Result<HashSet<ThreadId>> {
     let ids: Vec<ThreadId> = rows.keys().copied().collect();
     let held = vault.screener_held_threads(&ids)?;
@@ -170,7 +172,8 @@ fn unprotected(
                 || thread.follow_up.is_some()
                 || thread.snoozed_until.is_some()
                 || held.contains(&thread.id)
-                || sent_filed.contains(&thread.id))
+                || sent_filed.contains(&thread.id)
+                || undone.contains(&thread.id))
         })
         .map(|thread| thread.id)
         .collect())
@@ -235,6 +238,8 @@ struct Picks {
     archive_after: Vec<ThreadId>,
     keep: Vec<ThreadId>,
     trash: Vec<ThreadId>,
+    /// Of `trash`, the ones the Inbox lists now.
+    trash_in_inbox: HashSet<ThreadId>,
 }
 
 struct PickContext<'a> {
@@ -243,6 +248,8 @@ struct PickContext<'a> {
     own: &'a HashSet<String>,
     sent: &'a HashSet<MailboxId>,
     sorting: &'a MailSorting,
+    /// Threads of runs the person undid, still in the log: left alone.
+    undone: &'a HashSet<ThreadId>,
     now: Timestamp,
 }
 
@@ -281,6 +288,7 @@ fn pick_category(
     let mut raw_archive = Vec::new();
     let mut raw_keep = Vec::new();
     let mut raw_trash = Vec::new();
+    let mut trash_in_inbox = HashSet::new();
     if let Some(inbox) = inbox {
         if let Some(days) = settings.archive_after_days {
             let cutoff = now - SignedDuration::from_hours(24 * i64::from(days));
@@ -345,8 +353,13 @@ fn pick_category(
                 }
             }
         }
+        // Which of them the Inbox lists, so an Undo knows what to archive
+        // again rather than leave in it.
+        if let Some(inbox) = inbox {
+            trash_in_inbox = listed(vault, inbox, &filter)?.into_iter().map(|t| t.id).collect();
+        }
     }
-    let free = unprotected(vault, &rows, Some(ctx.sent))?;
+    let free = unprotected(vault, &rows, Some(ctx.sent), ctx.undone)?;
     let mut trash = Vec::new();
     let mut seen = HashSet::new();
     for id in raw_trash {
@@ -368,10 +381,34 @@ fn pick_category(
             keep.push(id);
         }
     }
-    Ok(Picks { archive_after, keep, trash })
+    trash_in_inbox.retain(|id| trash_set.contains(id));
+    Ok(Picks { archive_after, keep, trash, trash_in_inbox })
 }
 
 type Group = (Option<String>, TidyAction, Vec<ThreadId>);
+
+/// What one pass will do in an account: the groups, and which of the
+/// threads it moves to Trash the Inbox lists now.
+struct Selection {
+    groups: Vec<Group>,
+    trash_in_inbox: HashSet<ThreadId>,
+}
+
+/// The threads of `account`'s runs that the person undid and the log still
+/// keeps: Undo is a "leave these where they are", not for an hour only.
+fn undone_threads(
+    vault: &Vault,
+    account: AccountId,
+    now: Timestamp,
+) -> jatayu_core::Result<HashSet<ThreadId>> {
+    let since = now - SignedDuration::from_hours(24 * RUNS_KEEP_DAYS);
+    Ok(vault
+        .tidy_runs(Some(since))?
+        .into_iter()
+        .filter(|run| run.undone && run.account == account)
+        .flat_map(|run| run.threads)
+        .collect())
+}
 
 /// The selection for one account: groups to act on, in a deterministic
 /// order, capped at [`CAP_PER_ACCOUNT`]. Whether the person wrote in a thread
@@ -383,7 +420,7 @@ fn select_account(
     sorting: &MailSorting,
     now: Timestamp,
     only: Option<&SortCategory>,
-) -> jatayu_core::Result<Vec<Group>> {
+) -> jatayu_core::Result<Selection> {
     let account_record = vault.account(account)?;
     let own = own_mailboxes(&account_record);
     let mailboxes = vault.mailboxes(account)?;
@@ -394,6 +431,8 @@ fn select_account(
         Some(category) => vec![category.clone()],
         None => sorting.categories.clone(),
     };
+    let undone = undone_threads(vault, account, now)?;
+    let mut trash_in_inbox = HashSet::new();
     let mut picks: Vec<(String, Picks)> = Vec::new();
     for category in &categories {
         let settings = &category.settings;
@@ -403,9 +442,17 @@ fn select_account(
         {
             continue;
         }
-        let ctx =
-            PickContext { inbox, mailboxes: &mailboxes, own: &own, sent: &sent, sorting, now };
-        let pick = pick_category(vault, &ctx, category)?;
+        let ctx = PickContext {
+            inbox,
+            mailboxes: &mailboxes,
+            own: &own,
+            sent: &sent,
+            sorting,
+            undone: &undone,
+            now,
+        };
+        let mut pick = pick_category(vault, &ctx, category)?;
+        trash_in_inbox.extend(pick.trash_in_inbox.drain());
         if !pick.archive_after.is_empty() || !pick.keep.is_empty() || !pick.trash.is_empty() {
             picks.push((category.id.clone(), pick));
         }
@@ -418,7 +465,7 @@ fn select_account(
             let raw = invite_threads(vault, inbox, now, sorting.invites.archive_answered)?;
             let order: Vec<ThreadId> = raw.iter().map(|t| t.id).collect();
             let rows: HashMap<ThreadId, Thread> = raw.into_iter().map(|t| (t.id, t)).collect();
-            let free = unprotected(vault, &rows, None)?;
+            let free = unprotected(vault, &rows, None, &undone)?;
             order.into_iter().filter(|id| free.contains(id)).collect()
         }
         _ => Vec::new(),
@@ -481,7 +528,7 @@ fn select_account(
             capped.push((category, action, kept));
         }
     }
-    Ok(capped)
+    Ok(Selection { groups: capped, trash_in_inbox })
 }
 
 /// How many threads one account's preview reads whole, to leave out those
@@ -506,12 +553,14 @@ pub fn preview_category(
         let inbox = vault.mail_inbox(account.id)?;
         let sent: HashSet<_> =
             mailboxes.iter().filter(|m| m.role == MailboxRole::Sent).map(|m| m.id).collect();
+        let undone = undone_threads(vault, account.id, now)?;
         let ctx = PickContext {
             inbox,
             mailboxes: &mailboxes,
             own: &own,
             sent: &sent,
             sorting: &sorting,
+            undone: &undone,
             now,
         };
         let pick = pick_category(vault, &ctx, category)?;
@@ -554,6 +603,49 @@ fn mid_sync(service: &Service, account: AccountId) -> bool {
     })
 }
 
+/// Archive, then move to Trash, what `selection` picked, logging each group
+/// as a run as soon as its move has landed -- so a move that fails after
+/// another succeeded still leaves that one undoable. Answers whether
+/// anything moved, and the first error.
+fn apply_selection(
+    vault: &Vault,
+    account: AccountId,
+    selection: Selection,
+    now: Timestamp,
+) -> (bool, Option<String>) {
+    let origin = Origin::Rule { rule: TIDY_RULE.into() };
+    let mut acted = false;
+    let mut failed = None;
+    for (action, kind) in
+        [(TidyAction::Archive, OpKind::Archive), (TidyAction::Trash, OpKind::Trash)]
+    {
+        let groups: Vec<&Group> = selection.groups.iter().filter(|g| g.1 == action).collect();
+        let threads: Vec<ThreadId> = groups.iter().flat_map(|g| g.2.iter().copied()).collect();
+        if threads.is_empty() {
+            continue;
+        }
+        if let Err(e) = vault.apply_thread_ops(&threads, kind, origin.clone()) {
+            failed.get_or_insert(e.to_string());
+            continue;
+        }
+        acted = true;
+        for (category, action, threads) in groups {
+            let mut run = TidyRun::new(now, account, category.clone(), *action, threads.clone());
+            if *action == TidyAction::Trash {
+                run.outside_inbox = threads
+                    .iter()
+                    .copied()
+                    .filter(|t| !selection.trash_in_inbox.contains(t))
+                    .collect();
+            }
+            if let Err(e) = vault.save_tidy_run(&run) {
+                failed.get_or_insert(e.to_string());
+            }
+        }
+    }
+    (acted, failed)
+}
+
 /// The hourly tidy tick, called from the scheduler's mail passes.
 pub async fn tidy_tick(service: &Arc<Service>) {
     let Some(vault) = service.get() else { return };
@@ -578,54 +670,33 @@ pub async fn tidy_tick(service: &Arc<Service>) {
         let sorting = sorting.clone();
         let account_id = account.id;
         let result = blocking(move || {
-            let groups = select_account(&vault, account_id, &sorting, now, None)?;
             let _ = vault
                 .delete_tidy_runs_before(now - SignedDuration::from_hours(24 * RUNS_KEEP_DAYS));
-            if groups.is_empty() {
-                return Ok(false);
-            }
-            let origin = Origin::Rule { rule: TIDY_RULE.into() };
-            let archive: Vec<ThreadId> = groups
-                .iter()
-                .filter(|(_, action, _)| *action == TidyAction::Archive)
-                .flat_map(|(_, _, threads)| threads.iter().copied())
-                .collect();
-            let trash: Vec<ThreadId> = groups
-                .iter()
-                .filter(|(_, action, _)| *action == TidyAction::Trash)
-                .flat_map(|(_, _, threads)| threads.iter().copied())
-                .collect();
-            if !archive.is_empty() {
-                let _ = vault.apply_thread_ops(&archive, OpKind::Archive, origin.clone())?;
-            }
-            if !trash.is_empty() {
-                let _ = vault.apply_thread_ops(&trash, OpKind::Trash, origin)?;
-            }
-            for (category, action, threads) in groups {
-                let run = TidyRun::new(now, account_id, category, action, threads);
-                vault.save_tidy_run(&run)?;
-            }
-            Ok(true)
+            let selection = select_account(&vault, account_id, &sorting, now, None)?;
+            Ok(apply_selection(&vault, account_id, selection, now))
         })
         .await;
-        match result {
-            Ok(true) => {
-                service.notify_mail_write(account.id);
-                service.events().changed(crate::events::Change::new(
-                    crate::events::Kind::Thread,
-                    crate::events::Op::Updated,
-                ));
-            }
-            Ok(false) => {}
-            Err(e) => {
-                tracing::warn!(error = %e, account = %account.id, "the tidy pass could not run");
-            }
+        let (acted, failed) = match result {
+            Ok(outcome) => outcome,
+            Err(e) => (false, Some(e.message)),
+        };
+        if acted {
+            service.notify_mail_write(account.id);
+            service.events().changed(crate::events::Change::new(
+                crate::events::Kind::Thread,
+                crate::events::Op::Updated,
+            ));
+        }
+        if let Some(error) = failed {
+            tracing::warn!(%error, account = %account.id, "the tidy pass could not run");
         }
     }
 }
 
-/// Archive `thread` after filing when its category skips the Inbox, unless
-/// the person starred it or wrote in it, or it has a follow-up.
+/// Archive `thread` after filing when its category skips the Inbox and the
+/// Inbox holds it, unless the person starred it or wrote in it, or it has a
+/// follow-up. A thread already elsewhere -- an old invitation a body
+/// backfill sorts, say -- is left alone rather than sent an Archive op.
 pub(crate) fn skip_inbox_if_set(
     vault: &Vault,
     account: AccountId,
@@ -633,6 +704,14 @@ pub(crate) fn skip_inbox_if_set(
     category: &SortCategory,
 ) -> jatayu_core::Result<bool> {
     if !category.settings.skip_inbox {
+        return Ok(false);
+    }
+    let Some(inbox) = vault.mail_inbox(account)? else { return Ok(false) };
+    let in_inbox = vault
+        .mail_thread_filings(&[thread])?
+        .into_iter()
+        .any(|(_, _, mailbox, _)| mailbox == inbox);
+    if !in_inbox {
         return Ok(false);
     }
     let Ok((thread_row, _)) = vault.thread(thread) else { return Ok(false) };

@@ -1116,6 +1116,20 @@ from the plan above:
 - **Limits.** `file_threads` moves at most 2,000 conversations per call.
   "Remove all from a sender" asks the index first, then makes one walk per
   account for the senders it could not answer.
+- **From the code review.** A person's filing is stamped with the thread's
+  newest message, so marking it read no longer drops it. Saving the list
+  takes the label off threads in a deleted category (they are their kind's
+  again, counted and listed alike), and the UI picks a kind's fallback as
+  the service does. "Every kind needs a category" only refuses a save that
+  removes the last of a kind, so a list saved before the rule still saves.
+  Keep releases what the Screener held while the sender waited, and a
+  thread that empties loses its hold. An answered invitation is archived
+  once the answer has been sent, not when it is pressed, so an Undo send or
+  a failed reply leaves it in the Inbox. Skip-Inbox archives only threads
+  the Inbox holds, at most 500 a body pass. Undoing a Trash run archives
+  again what was not in the Inbox (`TidyRun.outside_inbox`); threads of an
+  undone run are left alone while the run is kept (14 days); and each run
+  is logged as soon as its move lands.
 - **Not checked by eye:** the phone layout, which depends on the phone app
   rather than the window's width. The desktop views were checked in a
   headless browser against the mock.

@@ -996,7 +996,12 @@ async fn mark_draft_sent(
         // `Vault::with_draft`, not a bare read-modify-save -- see its own
         // docs for the autosave race a `Send` op's own success (or, from
         // `recover_inflight_ops`, a crash-recovered one) must not lose to.
-        Ok(vault_for_draft.with_draft(id, mark_sent)?)
+        let draft = vault_for_draft.with_draft(id, mark_sent)?;
+        // Once per send: every caller reaches here for a send that has just
+        // gone (or a recovered one still Queued), and `VaultLookups::sent`
+        // may already have marked the draft, so that is no guide.
+        archive_answered_invite(&vault_for_draft, &draft);
+        Ok(draft)
     })
     .await?;
     if let Some(contacts) = svc.mail_contacts() {
@@ -1006,6 +1011,32 @@ async fn mark_draft_sent(
         contacts.persist_if_dirty(vault);
     }
     Ok(())
+}
+
+/// The origin rule an answered invitation's archive carries.
+pub const INVITE_ANSWERED_RULE: &str = "invite-answered";
+
+/// An invitation's answer has gone: archive the invitation, when answered
+/// ones are archived. Done once sent rather than when the answer is
+/// pressed, so an Undo send or a reply that fails for good leaves the
+/// invitation in the Inbox to be answered. Best-effort: the tidy pass
+/// archives answered invitations too.
+fn archive_answered_invite(vault: &jatayu_core::Vault, draft: &Draft) {
+    let Some(parent) = draft.in_reply_to.filter(|_| draft.calendar_part.is_some()) else {
+        return;
+    };
+    let archived = (|| -> jatayu_core::Result<()> {
+        if !vault.mail_sorting()?.invites.archive_answered {
+            return Ok(());
+        }
+        let thread = vault.mail_message(parent)?.thread_id;
+        let origin = jatayu_core::mail::Origin::Rule { rule: INVITE_ANSWERED_RULE.into() };
+        vault.apply_thread_ops(&[thread], OpKind::Archive, origin)?;
+        Ok(())
+    })();
+    if let Err(e) = archived {
+        tracing::warn!(error = %e, draft = %draft.id, "could not archive an answered invitation");
+    }
 }
 
 /// Draft `draft` reached the server: sent, with no reason left on it for not

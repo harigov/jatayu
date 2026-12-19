@@ -293,6 +293,24 @@ pub fn promotions() -> SortCategory {
 }
 
 impl MailSorting {
+    /// Refuse a list that takes away the last category of a kind of mail
+    /// `previous` had one for: every kind needs a category to fall back to.
+    /// Only a removal is refused, so a list saved before the rule, missing
+    /// a kind, can still be saved with other changes.
+    pub fn keeps_every_kind_of(&self, previous: &MailSorting) -> Result<()> {
+        for kind in Category::ALL {
+            let had = previous.categories.iter().any(|c| c.treat_as == kind);
+            if had && !self.categories.iter().any(|c| c.treat_as == kind) {
+                return Err(Error::Invalid(format!(
+                    "Every kind of mail needs a category: add one that works like {} before \
+                     removing this one",
+                    kind_label(kind)
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Reject a list the model could not be asked about, saying which
     /// category is wrong.
     pub fn validate(&self) -> Result<()> {
@@ -334,15 +352,6 @@ impl MailSorting {
             if category.description.chars().count() > MAX_DESCRIPTION_CHARS {
                 return Err(Error::Invalid(format!(
                     "{which}: a description is at most {MAX_DESCRIPTION_CHARS} characters"
-                )));
-            }
-        }
-        for kind in Category::ALL {
-            if !self.categories.iter().any(|c| c.treat_as == kind) {
-                return Err(Error::Invalid(format!(
-                    "Every kind of mail needs a category: add one that works like {} before \
-                     removing this one",
-                    kind_label(kind)
                 )));
             }
         }
@@ -520,8 +529,8 @@ pub enum SortedBy {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SortedAs {
-    /// [`SortCategory::id`]. One since deleted from the list names nothing,
-    /// and is drawn as nothing.
+    /// [`SortCategory::id`]. Deleting the category takes the label off (see
+    /// `MailStore::put_mail_sorting`).
     pub category: String,
     /// The message it was decided for: the thread's newest at the time.
     pub message: crate::id::MailMessageId,
@@ -630,8 +639,10 @@ mod tests {
         assert!(s.validate().unwrap_err().to_string().contains("less than"));
         let mut s = MailSorting::default();
         s.categories.retain(|c| c.treat_as != Category::Notification);
-        let err = s.validate().unwrap_err().to_string();
+        s.validate().unwrap();
+        let err = s.keeps_every_kind_of(&MailSorting::default()).unwrap_err().to_string();
         assert!(err.contains("works like Notifications"), "{err}");
+        s.keeps_every_kind_of(&s.clone()).expect("a list already missing a kind still saves");
     }
 
     #[test]

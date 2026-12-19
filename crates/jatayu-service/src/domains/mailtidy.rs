@@ -62,6 +62,11 @@ async fn undo_tidy(svc: Arc<Service>, _ctx: Ctx, args: UndoTidyArgs) -> CommandR
         if !run.threads.is_empty() {
             vault.apply_thread_ops(&run.threads, OpKind::Move { to: inbox }, Origin::Person)?;
         }
+        // Out of Trash, mail that was archived before goes back to the
+        // archive rather than filling the Inbox.
+        if !run.outside_inbox.is_empty() {
+            vault.apply_thread_ops(&run.outside_inbox, OpKind::Archive, Origin::Person)?;
+        }
         vault.mark_tidy_run_undone(&run.id)?;
         Ok(run.account)
     })

@@ -391,6 +391,14 @@ assert.equal(
   'receipts',
   'without its starting category, the first of the kind is the fallback',
 )
+assert.equal(
+  fallbackCategory(
+    SORT_CATEGORIES.map((c) => (c.id === 'notifications' ? { ...c, treatAs: 'other' } : c)),
+    'notification',
+  )?.id,
+  'receipts',
+  'nor once it works like another kind, as the service decides',
+)
 assert.ok(isFallbackCategory(SORT_CATEGORIES, SORT_CATEGORIES[0]))
 assert.equal(showsAsTab(SORT_CATEGORIES, SORT_CATEGORIES[0]), true)
 assert.equal(showsAsTab(SORT_CATEGORIES, SORT_CATEGORIES[4]), false)

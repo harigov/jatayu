@@ -217,6 +217,7 @@ async fn tidy_archives_trashes_keeps_newest_and_leaves_guards_alone() {
     let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
     let sent = seed_mailbox(&svc, account, "Sent", MailboxRole::Sent);
     let _trash = seed_mailbox(&svc, account, "Trash", MailboxRole::Trash);
+    let archive = seed_mailbox(&svc, account, "Archive", MailboxRole::Archive);
 
     let promotions = category_with(&svc, "promotions", |c| {
         c.settings.archive_after_days = Some(30);
@@ -242,7 +243,18 @@ async fn tidy_archives_trashes_keeps_newest_and_leaves_guards_alone() {
         Category::Promotion,
     )
     .0;
-    for thread in [archive_old, trash_old] {
+    // Long since archived: a Trash run takes it from the archive.
+    let archived_old = seed_thread(
+        &svc,
+        account,
+        archive,
+        1,
+        "shop@example.com",
+        now - DAY * 80,
+        Category::Promotion,
+    )
+    .0;
+    for thread in [archive_old, trash_old, archived_old] {
         let (_, messages) = svc.get().unwrap().thread(thread).unwrap();
         svc.get()
             .unwrap()
@@ -362,7 +374,7 @@ async fn tidy_archives_trashes_keeps_newest_and_leaves_guards_alone() {
 
     let preview = call(&svc, "preview_category", json!({ "category": promotions })).await;
     assert_eq!(preview["archive"], 1, "{preview}");
-    assert_eq!(preview["trash"], 1, "{preview}");
+    assert_eq!(preview["trash"], 2, "{preview}");
     let letters_preview = call(
         &svc,
         "preview_category",
@@ -405,7 +417,7 @@ async fn tidy_archives_trashes_keeps_newest_and_leaves_guards_alone() {
     assert!(
         runs.iter().any(|r| r["categoryName"] == "Promotions"
             && r["action"] == "trash"
-            && r["count"] == 1)
+            && r["count"] == 2)
     );
     assert!(runs.iter().any(|r| r["categoryName"] == "Newsletters"
         && r["action"] == "archive"
@@ -435,6 +447,43 @@ async fn tidy_archives_trashes_keeps_newest_and_leaves_guards_alone() {
             .unwrap()
             .iter()
             .any(|r| r["id"] == archive_run["id"] && r["undone"] == true)
+    );
+
+    // An hour on, the next pass leaves what was undone where it is.
+    clock.set(now + SignedDuration::from_hours(2));
+    tidy_tick(&svc).await;
+    let later: Vec<ThreadId> = svc
+        .get()
+        .unwrap()
+        .list_threads(inbox, &ThreadFilter::default(), None, 100)
+        .unwrap()
+        .threads
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert!(later.contains(&archive_old), "an undone run's threads stay put");
+
+    // The Trash run knows which of its threads were not in the Inbox, and
+    // its Undo archives those again rather than leaving them in it.
+    let trash_run = runs
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["categoryName"] == "Promotions" && r["action"] == "trash")
+        .unwrap()
+        .clone();
+    let recorded = svc.get().unwrap().tidy_run(trash_run["id"].as_str().unwrap()).unwrap().unwrap();
+    assert_eq!(recorded.outside_inbox, vec![archived_old]);
+    call(&svc, "undo_tidy", json!({ "run": trash_run["id"] })).await;
+    let ops = svc.get().unwrap().ops_for_thread(archived_old, 10).unwrap();
+    assert!(
+        ops.iter().any(|op| op.kind == OpKind::Archive && op.origin == Origin::Person),
+        "archived again: {ops:?}"
+    );
+    let ops = svc.get().unwrap().ops_for_thread(trash_old, 10).unwrap();
+    assert!(
+        !ops.iter().any(|op| op.kind == OpKind::Archive && op.origin == Origin::Person),
+        "one that was in the Inbox stays there: {ops:?}"
     );
 }
 

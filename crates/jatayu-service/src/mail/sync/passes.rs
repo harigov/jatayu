@@ -1933,6 +1933,10 @@ async fn store_bodies<S: MailSession>(
     if report {
         ctx.statuses.set_phase(ctx.account_id, Phase::Bodies, done, total);
     }
+    // As ingest's: a backfill of old invitations archives at most this many
+    // threads out of the Inbox in one pass.
+    const MAX_SKIP_ARCHIVE: u32 = 500;
+    let skip_archived = Arc::new(std::sync::atomic::AtomicU32::new(0));
 
     for batch in pending.chunks(BODY_BATCH_SIZE) {
         let uid_set: UidSet = batch.iter().map(|(_, uid)| *uid).collect();
@@ -1949,6 +1953,7 @@ async fn store_bodies<S: MailSession>(
         let packs = ctx.packs.clone();
         let account_id = ctx.account_id;
         let mailbox_id = mailbox.row.id;
+        let skip_archived = skip_archived.clone();
         let attachment_cap = ctx.attachment_cap_bytes;
         let identities = ctx.identities.clone();
         let index = ctx.index.clone();
@@ -2042,13 +2047,17 @@ async fn store_bodies<S: MailSession>(
                             None,
                         )
                         .unwrap_or(false)
-                    {
-                        let _ = crate::mail::tidy::skip_inbox_if_set(
+                        && skip_archived.load(std::sync::atomic::Ordering::Relaxed)
+                            < MAX_SKIP_ARCHIVE
+                        && crate::mail::tidy::skip_inbox_if_set(
                             vault.as_ref(),
                             account_id,
                             thread,
                             category,
-                        );
+                        )
+                        .unwrap_or(false)
+                    {
+                        skip_archived.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     }
                 }
             }

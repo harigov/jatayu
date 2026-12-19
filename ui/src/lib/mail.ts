@@ -1192,8 +1192,13 @@ export function fallbackCategory(
   categories: readonly SortCategory[],
   kind: MailCategory,
 ): SortCategory | undefined {
+  // As `MailSorting::fallback_for`: the starting category only while it
+  // still works like this kind.
   const starting = STARTING_CATEGORY_IDS[kind]
-  return categories.find((c) => c.id === starting) ?? categories.find((c) => c.treatAs === kind)
+  return (
+    categories.find((c) => c.id === starting && c.treatAs === kind) ??
+    categories.find((c) => c.treatAs === kind)
+  )
 }
 
 /** Is this the category its kind of mail falls back to? */

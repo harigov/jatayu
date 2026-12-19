@@ -27,6 +27,11 @@ pub struct TidyRun {
     pub category: Option<String>,
     pub action: TidyAction,
     pub threads: Vec<ThreadId>,
+    /// Of a Trash run's threads, the ones that were not in the Inbox when
+    /// they went: Undo archives them again once they are out of Trash,
+    /// rather than leaving old mail from the archive in the Inbox.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outside_inbox: Vec<ThreadId>,
     #[serde(default)]
     pub undone: bool,
 }
@@ -47,6 +52,7 @@ impl TidyRun {
             category,
             action,
             threads,
+            outside_inbox: Vec::new(),
             undone: false,
         }
     }

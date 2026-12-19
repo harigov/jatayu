@@ -1395,13 +1395,7 @@ impl MailStore for SqlStore {
     }
 
     fn put_mail_sorting(&self, sorting: &MailSorting) -> Result<()> {
-        let data = self.seal(&mail_sorting_aad(), sorting)?;
-        self.write().execute(
-            "INSERT INTO mail_sorting (id, data) VALUES (1, ?1)
-             ON CONFLICT (id) DO UPDATE SET data = ?1",
-            &vals![data],
-        )?;
-        Ok(())
+        write::put_mail_sorting(self, sorting)
     }
 
     fn mail_writing(&self) -> Result<MailWriting> {

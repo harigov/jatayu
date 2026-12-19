@@ -1435,9 +1435,9 @@ fn respond_to_invite_inner(
 
     inv.my_response = Some(attendee_response);
     vault.set_message_invite(message.id, Some(inv))?;
-    if origin == Origin::Person && vault.mail_sorting()?.invites.archive_answered {
-        vault.apply_thread_ops(&[message.thread_id], OpKind::Archive, origin)?;
-    }
+    // Archiving an answered invitation waits for the answer to go
+    // (`mail::outbox`'s `archive_answered_invite`): an Undo send, or a reply
+    // that fails for good, leaves it in the Inbox where it can be answered.
 
     Ok((message.account_id, message.thread_id))
 }

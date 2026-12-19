@@ -984,13 +984,17 @@ impl Vault {
     }
 
     /// Replace the categories. Mail already sorted keeps its label until it
-    /// is sorted again -- a category deleted here is simply drawn as nothing
-    /// -- because re-sorting is `sort_older_mail`'s, asked for, not a side
-    /// effect of fixing a typo.
+    /// is sorted again, because re-sorting is `sort_older_mail`'s, asked
+    /// for, not a side effect of fixing a typo -- except a label naming a
+    /// category deleted here, which goes, so the thread is its kind's (see
+    /// [`MailStore::put_mail_sorting`](crate::store::mail::MailStore::put_mail_sorting)).
     pub fn save_mail_sorting(&self, sorting: &crate::mail::MailSorting) -> Result<()> {
         self.writable()?;
         sorting.validate()?;
-        self.with_mail(|m| m.put_mail_sorting(sorting))
+        self.with_mail(|m| {
+            sorting.keeps_every_kind_of(&m.mail_sorting()?)?;
+            m.put_mail_sorting(sorting)
+        })
     }
 
     // ---- the mail home ------------------------------------------------------

@@ -1755,7 +1755,9 @@ export function mockSaveMailSorting(sorting: MailSorting): void {
     'notification',
     'other',
   ] as MailCategory[]) {
-    if (!sorting.categories.some((c) => c.treatAs === kind)) {
+    // `MailSorting::keeps_every_kind_of`: only a removal is refused.
+    const had = mockSorting.categories.some((c) => c.treatAs === kind)
+    if (had && !sorting.categories.some((c) => c.treatAs === kind)) {
       throw new VaultError('invalid', 'Every kind of mail needs a category')
     }
   }

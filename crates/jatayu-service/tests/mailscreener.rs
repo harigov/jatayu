@@ -249,7 +249,7 @@ async fn block_trashes_held_threads_and_allow_organisation_refuses_a_public_doma
 }
 
 #[tokio::test]
-async fn keep_records_a_running_keep_and_the_next_mail_is_trashed() {
+async fn keep_records_a_running_keep_and_releases_held_mail() {
     let (svc, _dir) = service();
     let account = seed_account(&svc, "me@example.com");
     let inbox = seed_mailbox(&svc, account);
@@ -269,7 +269,10 @@ async fn keep_records_a_running_keep_and_the_next_mail_is_trashed() {
     let Verdict::Keep { until } = &decision.verdict else { panic!("Keep recorded") };
     assert!(*until >= now + SignedDuration::from_hours(24 * 179));
     assert!(screener.waiting.is_empty());
-    assert!(vault.is_screener_held(thread).unwrap(), "keep does not release held mail");
+    assert!(
+        !vault.is_screener_held(thread).unwrap(),
+        "keep releases what was held while they waited: no card is left to list it"
+    );
 
     // The decision makes the next message from that sender pass.
     let account_record = vault.account(account).unwrap();

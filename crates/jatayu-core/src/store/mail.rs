@@ -1403,6 +1403,9 @@ pub trait MailStore: Send + Sync {
     /// answers a real default.
     fn mail_sorting(&self) -> Result<MailSorting>;
 
+    /// Save the category list. A thread sorted into a category the list no
+    /// longer has loses its label in the same write, so it is counted and
+    /// listed as its kind's, like any unsorted thread.
     fn put_mail_sorting(&self, sorting: &MailSorting) -> Result<()>;
     /// What the person has said about how mail is written for them. The
     /// defaults until somebody saves it.

@@ -17984,7 +17984,7 @@
             "description": "Who settled it."
           },
           "category": {
-            "description": "[`SortCategory::id`]. One since deleted from the list names nothing,\nand is drawn as nothing.",
+            "description": "[`SortCategory::id`]. Deleting the category takes the label off (see\n`MailStore::put_mail_sorting`).",
             "type": "string"
           },
           "message": {

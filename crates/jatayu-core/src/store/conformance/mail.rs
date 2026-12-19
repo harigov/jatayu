@@ -1513,6 +1513,31 @@ fn a_tie_on_date_still_labels_the_message_listed_last(store: &dyn JournalStore) 
     assert_eq!(thread.sorted_as.map(|s| s.message), Some(last));
     assert_eq!(thread.category, Some(Category::Notification));
 
+    // A person filing names the newest message from somebody else, which
+    // need not be the newest (their own reply may be). The label is stamped
+    // with the newest all the same, so a later flag change keeps it.
+    let first = messages.first().unwrap().id;
+    let filed =
+        m.sort_message(first, Category::Other, "bills", crate::mail::SortedBy::Person, None);
+    assert!(filed.unwrap());
+    let (thread, _) = m.thread(thread_id).unwrap();
+    let label = thread.sorted_as.expect("the person's filing is the label");
+    assert_eq!((label.category.as_str(), label.message), ("bills", last));
+    m.update_flags(mailbox.id, 2, crate::mail::MessageFlags { seen: true, ..Default::default() })
+        .unwrap();
+    let (thread, _) = m.thread(thread_id).unwrap();
+    assert_eq!(
+        thread.sorted_as.map(|s| s.category),
+        Some("bills".to_string()),
+        "marking it read leaves the person's filing alone"
+    );
+
+    // A list without "bills" takes the label off, so the thread is counted
+    // and listed as its kind's rather than under a tab that lists nothing.
+    m.put_mail_sorting(&crate::mail::MailSorting::default()).unwrap();
+    let (thread, _) = m.thread(thread_id).unwrap();
+    assert_eq!(thread.sorted_as, None, "a deleted category labels nothing");
+
     cleanup_account(store, account);
 }
 

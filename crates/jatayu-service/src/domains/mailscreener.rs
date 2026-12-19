@@ -310,16 +310,7 @@ async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> Comma
                 Verdict::Allow { category: args.category.clone() },
                 now,
             )?;
-            for thread in &held_threads {
-                if blocking({
-                    let (vault, thread) = (vault.clone(), *thread);
-                    move || Ok(vault.release_screener_thread(thread)?)
-                })
-                .await?
-                {
-                    affected.push(*thread);
-                }
-            }
+            affected.extend(release_held(&vault, &held_threads).await?);
             if by_org {
                 let vault2 = vault.clone();
                 let org2 = org.clone();
@@ -444,6 +435,9 @@ async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> Comma
                 Verdict::Keep { until: now + SignedDuration::from_hours(24 * KEEP_DAYS) },
                 now,
             )?;
+            // What was held while they waited comes back, as on Allow: the
+            // card that listed it goes with the waiting entry.
+            affected.extend(release_held(&vault, &held_threads).await?);
             blocking({
                 let (vault, email) = (vault.clone(), email.clone());
                 let account = args.account;
@@ -465,6 +459,25 @@ async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> Comma
         });
     }
     Ok(())
+}
+
+/// Put `threads` back where the Screener found them; the ones that were
+/// held.
+async fn release_held(
+    vault: &Arc<jatayu_core::Vault>,
+    threads: &[ThreadId],
+) -> CommandResult<Vec<ThreadId>> {
+    let (vault, threads) = (vault.clone(), threads.to_vec());
+    blocking(move || {
+        let mut released = Vec::new();
+        for thread in threads {
+            if vault.release_screener_thread(thread)? {
+                released.push(thread);
+            }
+        }
+        Ok(released)
+    })
+    .await
 }
 
 fn to_core_error(e: CommandError) -> jatayu_core::error::Error {
