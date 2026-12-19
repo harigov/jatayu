@@ -439,7 +439,7 @@ async fn tidy_archives_trashes_keeps_newest_and_leaves_guards_alone() {
 }
 
 #[tokio::test]
-async fn tidy_respects_the_cap_and_preview_matches_the_pass() {
+async fn tidy_respects_the_cap_and_preview_counts_past_it() {
     let (svc, _dir) = service();
     let clock = Arc::new(support::clock::FakeClock::at(Timestamp::now()));
     svc.set_clock(clock.clone());
@@ -505,7 +505,8 @@ async fn tidy_respects_the_cap_and_preview_matches_the_pass() {
         json!({ "category": sorted_category(&svc).by_id("promotions").unwrap() }),
     )
     .await;
-    assert_eq!(preview["archive"], 500, "{preview}");
+    assert_eq!(preview["archive"], 510, "the preview counts everything that matches: {preview}");
+    assert_eq!(preview["spread"], true, "and says it takes more than one pass: {preview}");
     tidy_tick(&svc).await;
     let runs = call(&svc, "tidy_runs", json!({})).await;
     let archived: u64 = runs

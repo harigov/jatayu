@@ -66,6 +66,8 @@ pub struct WalkMessage {
     pub kind: Category,
     /// Whether the person wrote in `thread` after this message.
     pub wrote_after: bool,
+    /// How unsubscribing would go, by the header this message kept.
+    pub unsubscribe: Option<super::UnsubscribeVia>,
 }
 
 /// One sender's mail in the ninety-day window, counted.
@@ -95,6 +97,10 @@ pub struct SenderReading {
     /// The kind most of their mail was; a tie goes to the newest message's
     /// kind.
     pub kind: Category,
+    /// How unsubscribing would go, by the newest of their messages that kept
+    /// a header saying so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsubscribe: Option<super::UnsubscribeVia>,
 }
 
 /// Why a sender was picked, in the shape the Screener card needs to say so.
@@ -213,6 +219,7 @@ pub fn sender_readings(walk: &[WalkMessage], now: Timestamp) -> Vec<SenderReadin
         before_14_days: u32,
         kinds: [u32; 6],
         newest_kind: Option<(Timestamp, Category)>,
+        unsubscribe: Option<(Timestamp, super::UnsubscribeVia)>,
         recent: Vec<(Timestamp, ThreadId, bool)>,
     }
 
@@ -233,6 +240,7 @@ pub fn sender_readings(walk: &[WalkMessage], now: Timestamp) -> Vec<SenderReadin
             before_14_days: 0,
             kinds: [0; 6],
             newest_kind: None,
+            unsubscribe: None,
             recent: Vec::new(),
         });
         tally.received += 1;
@@ -246,6 +254,11 @@ pub fn sender_readings(walk: &[WalkMessage], now: Timestamp) -> Vec<SenderReadin
         tally.kinds[category_slot(message.kind)] += 1;
         if tally.newest_kind.is_none_or(|(at, _)| message.date >= at) {
             tally.newest_kind = Some((message.date, message.kind));
+        }
+        if let Some(via) = message.unsubscribe
+            && tally.unsubscribe.is_none_or(|(at, _)| message.date >= at)
+        {
+            tally.unsubscribe = Some((message.date, via));
         }
         let name = message.name.trim();
         if !name.is_empty() && tally.name_at.is_none_or(|at| message.date >= at) {
@@ -285,6 +298,7 @@ pub fn sender_readings(walk: &[WalkMessage], now: Timestamp) -> Vec<SenderReadin
                 before_14_days: tally.before_14_days,
                 unread_streak: u32::try_from(unread_streak).unwrap_or(u32::MAX),
                 kind,
+                unsubscribe: tally.unsubscribe.map(|(_, via)| via),
             }
         })
         .collect();
@@ -372,6 +386,7 @@ mod tests {
             seen: false,
             kind: Category::Other,
             wrote_after: false,
+            unsubscribe: None,
         }
     }
 
@@ -387,6 +402,7 @@ mod tests {
             before_14_days: received,
             unread_streak: 0,
             kind: Category::Other,
+            unsubscribe: None,
         }
     }
 
@@ -405,6 +421,7 @@ mod tests {
                 seen: true,
                 kind: Category::Newsletter,
                 wrote_after: false,
+                unsubscribe: None,
             },
             WalkMessage {
                 account,
@@ -415,6 +432,7 @@ mod tests {
                 seen: false,
                 kind: Category::Newsletter,
                 wrote_after: true,
+                unsubscribe: None,
             },
             WalkMessage {
                 account,
@@ -425,6 +443,7 @@ mod tests {
                 seen: false,
                 kind: Category::Newsletter,
                 wrote_after: false,
+                unsubscribe: None,
             },
             WalkMessage {
                 account,
@@ -435,6 +454,7 @@ mod tests {
                 seen: false,
                 kind: Category::Newsletter,
                 wrote_after: false,
+                unsubscribe: None,
             },
             WalkMessage {
                 account: other,
@@ -445,6 +465,7 @@ mod tests {
                 seen: true,
                 kind: Category::Other,
                 wrote_after: false,
+                unsubscribe: None,
             },
         ];
         // A message just inside the window is counted; one outside is the
@@ -458,6 +479,7 @@ mod tests {
             seen: true,
             kind: Category::Newsletter,
             wrote_after: false,
+            unsubscribe: None,
         });
 
         let readings = sender_readings(&walk, now());

@@ -438,20 +438,25 @@ assert.match(
 )
 assert.equal(deleteCategoryProblem(SORT_CATEGORIES, SORT_CATEGORIES[4]), null)
 assert.equal(
-  categoryPreviewSentence({ archive: 212, trash: 40, keepNewest: 0 }),
+  categoryPreviewSentence({ archive: 212, trash: 40, keepNewest: 0, spread: false }),
   'Right now this would archive 212 conversations and move 40 to Trash.',
 )
 assert.equal(
-  categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 0 }),
+  categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 0, spread: false }),
   'Right now this would not change anything.',
 )
 assert.equal(
-  categoryPreviewSentence({ archive: 1, trash: 0, keepNewest: 0 }),
+  categoryPreviewSentence({ archive: 1, trash: 0, keepNewest: 0, spread: false }),
   'Right now this would archive 1 conversation.',
 )
 assert.match(
-  categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 3 }),
+  categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 3, spread: false }),
   /keep(ing)? only the newest/,
+)
+assert.equal(
+  categoryPreviewSentence({ archive: 0, trash: 5200, keepNewest: 0, spread: true }),
+  'Right now this would move 5,200 to Trash. It moves a few hundred an hour, so this takes a while.',
+  'more than one pass moves says it is spread over time',
 )
 assert.equal(
   tidyRunLine({ action: 'archive', count: 34, categoryName: 'Promotions' }),

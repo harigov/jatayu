@@ -1894,10 +1894,20 @@ pub struct FileThreads {
     pub scope: FileScope,
 }
 
+/// The most threads one `file_threads` call files: a selection somebody
+/// made by hand, each thread read whole.
+const MAX_FILE_THREADS: usize = 2000;
+
 /// File `threads` under one of the person's own categories -- and with
 /// `scope: sender`, keep their senders' mail there too. This is what the
-/// UI's "Move to category" does.
+/// UI's "Move to category" does. More than [`MAX_FILE_THREADS`] is refused.
 async fn file_threads(svc: Arc<Service>, _ctx: Ctx, args: FileThreads) -> CommandResult<()> {
+    if args.threads.len() > MAX_FILE_THREADS {
+        return Err(CommandError::new(
+            codes::INVALID,
+            format!("move at most {MAX_FILE_THREADS} conversations at a time"),
+        ));
+    }
     let vault = svc.require()?;
     let touched = blocking(move || {
         let sorting = vault.mail_sorting()?;

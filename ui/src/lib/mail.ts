@@ -1328,7 +1328,8 @@ export function categoryPreviewSentence(counts: PreviewCounts): string {
   if (parts.length === 0) return 'Right now this would not change anything.'
   const joined =
     parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`
-  return `Right now this would ${joined}.`
+  const pace = counts.spread ? ' It moves a few hundred an hour, so this takes a while.' : ''
+  return `Right now this would ${joined}.${pace}`
 }
 
 /** One logged tidy run in words: "Archived 34 from Promotions", or "Moved

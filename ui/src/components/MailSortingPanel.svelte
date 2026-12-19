@@ -347,7 +347,7 @@
     if (!draft || followUpsWrong) return
     const risky = trashWouldShorten(draft, sorting.sorting)
     if (risky) {
-      let preview: PreviewCounts = { archive: 0, trash: 0, keepNewest: 0 }
+      let preview: PreviewCounts = { archive: 0, trash: 0, keepNewest: 0, spread: false }
       try {
         preview = await mailApi.previewCategory($state.snapshot(risky))
       } catch {

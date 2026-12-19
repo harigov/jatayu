@@ -3436,6 +3436,9 @@ export interface PreviewCounts {
   archive: number
   trash: number
   keepNewest: number
+  /** More than one pass moves in some account: the tidy pass works through
+   *  it a few hundred an hour. */
+  spread: boolean
 }
 
 /** One logged tidy pass run -- `jatayu_core::mail::TidyRun` as `tidy_runs`

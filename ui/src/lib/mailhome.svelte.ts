@@ -24,6 +24,7 @@ class MailHomeState {
   error = $state<string | null>(null)
   #generation = 0
   #askedFrom: ThreadId[] = []
+  #soon: ReturnType<typeof setTimeout> | null = null
 
   constructor() {
     app.onLock(() => {
@@ -32,7 +33,20 @@ class MailHomeState {
       this.error = null
       this.#askedFrom = []
       this.#generation += 1
+      if (this.#soon) clearTimeout(this.#soon)
+      this.#soon = null
     })
+  }
+
+  /** A quiet reload once the mail underneath settles: a batch archived or
+   *  unread counts landing one after another cost one `mail_home`, which
+   *  reads a fortnight of mail. */
+  refreshSoon(delay = 1500) {
+    if (this.#soon) clearTimeout(this.#soon)
+    this.#soon = setTimeout(() => {
+      this.#soon = null
+      void this.refresh({ quiet: true })
+    }, delay)
   }
 
   async refresh(opts: { quiet?: boolean } = {}) {

@@ -213,6 +213,7 @@ fn walk_account(
             seen: message.flags.seen,
             kind: message.category.unwrap_or(Category::Other),
             wrote_after,
+            unsubscribe: message.unsubscribe.as_ref().and_then(|header| header.via()),
         });
     }
     Ok(out)

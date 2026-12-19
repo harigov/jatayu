@@ -906,6 +906,18 @@ impl Vault {
         self.with_mail(|m| m.delete_tidy_runs_before(before))
     }
 
+    /// Call `each` with every message `account` has stored, one at a time,
+    /// Trash and Spam included -- a full, decrypting scan that never holds
+    /// more than one message. See
+    /// [`crate::store::mail::MailStore::each_message`].
+    pub fn each_mail_message(
+        &self,
+        account: AccountId,
+        each: &mut dyn FnMut(Message),
+    ) -> Result<()> {
+        self.with_mail(|m| m.each_message(account, each))
+    }
+
     /// `account`'s messages dated in `[from, to)`, spam left out -- see
     /// [`crate::store::mail::MailStore::messages_between`].
     pub fn mail_between(

@@ -88,36 +88,59 @@ fn waiting(thread: &Thread, now: Timestamp) -> bool {
 /// iCalendar UID matches a synced event gets the person's own attendee
 /// response on the thread mark, when it is no longer `NeedsAction`. Answers
 /// whether any thread changed.
+///
+/// Only the days the waiting invitations cover are read from the calendar,
+/// and nothing at all when none is waiting -- this runs after every
+/// calendar's sync.
 pub fn sync_calendar_answers(vault: &Vault) -> jatayu_core::Result<bool> {
-    let events = vault.events(&EventQuery::default())?;
-    if events.is_empty() {
-        return Ok(false);
-    }
     let now = Timestamp::now();
     let accounts = vault.accounts()?;
-    let mut changed = false;
+    let mut waiting = Vec::new();
     for account in accounts.iter().filter(|a| a.services.mail) {
         let own = own_mailboxes(account);
         for thread in waiting_inbox(vault, account.id, now)? {
-            let Some(mark) = thread.invite.clone() else { continue };
-            let Ok(mark_message) = vault.mail_message(mark.message) else { continue };
-            let Some(uid) = mark_message.invite.as_ref().map(|i| i.uid.as_str()) else { continue };
-            let Some(response) = answer_in_events(&events, uid, &own) else { continue };
-            if mark.my_response == Some(response) {
-                continue;
+            if let Some(mark) = thread.invite.clone() {
+                waiting.push((own.clone(), thread.id, mark));
             }
-            let mut updated = mark;
-            updated.my_response = Some(response);
-            if let Err(e) = vault.set_thread_invite(thread.id, Some(updated)) {
-                tracing::warn!(
-                    error = %e,
-                    thread = %thread.id,
-                    "could not record a calendar answer on a thread's invitation"
-                );
-                continue;
-            }
-            changed = true;
         }
+    }
+    let (Some(first), Some(last)) = (
+        waiting.iter().map(|(_, _, mark)| mark.start).min(),
+        waiting.iter().map(|(_, _, mark)| mark.end).max(),
+    ) else {
+        return Ok(false);
+    };
+    // A day either side, so an event filed under the calendar's own time
+    // zone still falls inside.
+    let day = SignedDuration::from_hours(24);
+    let utc = jiff::tz::TimeZone::UTC;
+    let events = vault.events(&EventQuery {
+        from: Some((first - day).to_zoned(utc.clone()).date()),
+        to: Some((last + day).to_zoned(utc).date()),
+        ..EventQuery::default()
+    })?;
+    if events.is_empty() {
+        return Ok(false);
+    }
+    let mut changed = false;
+    for (own, thread, mark) in waiting {
+        let Ok(mark_message) = vault.mail_message(mark.message) else { continue };
+        let Some(uid) = mark_message.invite.as_ref().map(|i| i.uid.as_str()) else { continue };
+        let Some(response) = answer_in_events(&events, uid, &own) else { continue };
+        if mark.my_response == Some(response) {
+            continue;
+        }
+        let mut updated = mark;
+        updated.my_response = Some(response);
+        if let Err(e) = vault.set_thread_invite(thread, Some(updated)) {
+            tracing::warn!(
+                error = %e,
+                %thread,
+                "could not record a calendar answer on a thread's invitation"
+            );
+            continue;
+        }
+        changed = true;
     }
     Ok(changed)
 }

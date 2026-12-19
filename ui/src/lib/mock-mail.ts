@@ -1929,7 +1929,7 @@ export function mockPreviewCategory(category: SortCategory): PreviewCounts {
     t.followUp != null ||
     t.snoozedUntil != null ||
     messagesOf(t.id).some((m) => !m.flags.draft && OWN.has(m.from.email.toLowerCase()))
-  const out: PreviewCounts = { archive: 0, trash: 0, keepNewest: 0 }
+  const out: PreviewCounts = { archive: 0, trash: 0, keepNewest: 0, spread: false }
   for (const t of seed.threads) {
     if (!inCategory(t) || protectedThread(t)) continue
     if (

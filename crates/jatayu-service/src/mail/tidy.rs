@@ -4,15 +4,15 @@
 //!
 //! The same selection code serves `preview_category`, which counts what the
 //! settings would do now without moving anything. Every automatic move is
-//! capped per account per pass, and a thread the person starred or wrote in,
-//! one with an open follow-up, a snoozed one, and one the Screener holds are
-//! never touched.
+//! capped per account per pass, and a thread the person starred or wrote in
+//! (an invitation's own answer aside), one with an open follow-up, a snoozed
+//! one, and one the Screener holds are never touched.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use jatayu_core::Vault;
-use jatayu_core::id::{AccountId, ThreadId};
+use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::mail::{
     AttendeeResponse, InviteMethod, MailSorting, MailboxRole, Message, OpKind, Origin,
     SortCategory, Thread, TidyAction, TidyRun,
@@ -46,6 +46,9 @@ pub struct PreviewCounts {
     pub archive: u32,
     pub trash: u32,
     pub keep_newest: u32,
+    /// More than one pass moves in some account: the tidy pass works through
+    /// it a few hundred an hour.
+    pub spread: bool,
 }
 
 /// One tidy run as `tidy_runs` answers it.
@@ -95,13 +98,21 @@ fn is_draft(message: &Message) -> bool {
     message.flags.draft || message.labels.iter().any(|label| label == "\\Draft")
 }
 
+/// Whether any of `thread`'s non-draft messages is the person's own. Reads
+/// the whole thread, so it is asked only of what would actually move.
+fn wrote_in(vault: &Vault, thread: ThreadId, own: &HashSet<String>) -> bool {
+    vault.thread(thread).is_ok_and(|(_, messages)| {
+        messages.iter().any(|m| !is_draft(m) && is_own(&m.from.email, own))
+    })
+}
+
 /// Whether the person wrote in `thread`: any of its non-draft messages is
 /// theirs, or any of its messages is filed in the account's Sent mailbox.
 fn person_wrote(
     vault: &Vault,
     thread: ThreadId,
     own: &HashSet<String>,
-    sent: &HashSet<jatayu_core::id::MailboxId>,
+    sent: &HashSet<MailboxId>,
 ) -> bool {
     if !sent.is_empty()
         && vault
@@ -110,126 +121,115 @@ fn person_wrote(
     {
         return true;
     }
-    vault.thread(thread).is_ok_and(|(_, messages)| {
-        messages.iter().any(|m| !is_draft(m) && is_own(&m.from.email, own))
-    })
+    wrote_in(vault, thread, own)
 }
 
-/// The threads in `ids` not protected from an automatic move: not starred,
-/// without a follow-up, not snoozed, not held by the Screener when it exists,
-/// and not written in by the person. Order and duplicates are kept for the
-/// caller to settle.
-fn allowed_threads(
-    vault: &Vault,
-    own: &HashSet<String>,
-    sent: &HashSet<jatayu_core::id::MailboxId>,
-    ids: &[ThreadId],
-) -> jatayu_core::Result<HashSet<ThreadId>> {
-    let mut unique = Vec::new();
-    let mut seen = HashSet::new();
-    for &id in ids {
-        if seen.insert(id) {
-            unique.push(id);
-        }
+/// [`wrote_in`], read once per thread however often it is asked.
+struct Wrote<'a> {
+    vault: &'a Vault,
+    own: &'a HashSet<String>,
+    seen: HashMap<ThreadId, bool>,
+}
+
+impl<'a> Wrote<'a> {
+    fn new(vault: &'a Vault, own: &'a HashSet<String>) -> Self {
+        Self { vault, own, seen: HashMap::new() }
     }
-    let held = vault.screener_held_threads(&unique)?;
-    let threads: HashMap<ThreadId, Thread> =
-        vault.mail_threads(&unique)?.into_iter().map(|t| (t.id, t)).collect();
-    let sent_filed: HashSet<ThreadId> = if sent.is_empty() {
-        HashSet::new()
-    } else {
-        vault
-            .mail_thread_filings(&unique)?
+
+    fn check(&mut self, thread: ThreadId) -> bool {
+        let (vault, own) = (self.vault, self.own);
+        *self.seen.entry(thread).or_insert_with(|| wrote_in(vault, thread, own))
+    }
+}
+
+/// The threads in `rows` that the protections a row and its filings answer
+/// leave free to move: not starred, without a follow-up, not snoozed, not held
+/// by the Screener, and -- when `sent` is given -- with nothing filed in
+/// Sent. Whether the person wrote in one needs the whole thread, so that is
+/// [`Wrote`]'s, asked later of only what would actually move.
+fn unprotected(
+    vault: &Vault,
+    rows: &HashMap<ThreadId, Thread>,
+    sent: Option<&HashSet<MailboxId>>,
+) -> jatayu_core::Result<HashSet<ThreadId>> {
+    let ids: Vec<ThreadId> = rows.keys().copied().collect();
+    let held = vault.screener_held_threads(&ids)?;
+    let sent_filed: HashSet<ThreadId> = match sent {
+        Some(sent) if !sent.is_empty() => vault
+            .mail_thread_filings(&ids)?
             .into_iter()
             .filter(|(_, _, mailbox, _)| sent.contains(mailbox))
             .map(|(thread, _, _, _)| thread)
-            .collect()
+            .collect(),
+        _ => HashSet::new(),
     };
-    let mut allowed = HashSet::new();
-    for id in unique {
-        let Some(thread) = threads.get(&id) else { continue };
-        if thread.starred
-            || thread.follow_up.is_some()
-            || thread.snoozed_until.is_some()
-            || sent_filed.contains(&id)
-            || held.contains(&id)
-        {
-            continue;
-        }
-        let wrote = vault.thread(id).is_ok_and(|(_, messages)| {
-            messages.iter().any(|m| !is_draft(m) && is_own(&m.from.email, own))
-        });
-        if !wrote {
-            allowed.insert(id);
-        }
-    }
-    Ok(allowed)
+    Ok(rows
+        .values()
+        .filter(|thread| {
+            !(thread.starred
+                || thread.follow_up.is_some()
+                || thread.snoozed_until.is_some()
+                || held.contains(&thread.id)
+                || sent_filed.contains(&thread.id))
+        })
+        .map(|thread| thread.id)
+        .collect())
 }
 
-/// Every thread id a mailbox lists under `filter`, newest first.
-fn listed_ids(
+/// Every thread a mailbox lists under `filter`, newest first, at most
+/// [`SCAN_CAP`].
+fn listed(
     vault: &Vault,
-    mailbox: jatayu_core::id::MailboxId,
+    mailbox: MailboxId,
     filter: &ThreadFilter,
-) -> jatayu_core::Result<Vec<ThreadId>> {
-    let mut ids = Vec::new();
+) -> jatayu_core::Result<Vec<Thread>> {
+    let mut threads = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
         let page = vault.list_threads(mailbox, filter, cursor.as_deref(), PAGE)?;
-        ids.extend(page.threads.iter().map(|t| t.id));
-        if ids.len() >= SCAN_CAP {
-            ids.truncate(SCAN_CAP);
-            return Ok(ids);
+        threads.extend(page.threads);
+        if threads.len() >= SCAN_CAP {
+            threads.truncate(SCAN_CAP);
+            return Ok(threads);
         }
         match page.next_cursor {
             Some(next) => cursor = Some(next),
-            None => return Ok(ids),
+            None => return Ok(threads),
         }
     }
 }
 
-/// The inbox threads whose invitation the tidy pass would archive.
-fn invite_ids(
+/// The Inbox threads whose invitation the tidy pass would archive.
+fn invite_threads(
     vault: &Vault,
-    inbox: jatayu_core::id::MailboxId,
+    inbox: MailboxId,
     now: Timestamp,
     archive_answered: bool,
-) -> jatayu_core::Result<Vec<ThreadId>> {
+) -> jatayu_core::Result<Vec<Thread>> {
     let filter = ThreadFilter { snoozed: Some(false), ..ThreadFilter::default() };
-    let mut ids = Vec::new();
-    let mut cursor: Option<String> = None;
-    loop {
-        let page = vault.list_threads(inbox, &filter, cursor.as_deref(), PAGE)?;
-        for thread in &page.threads {
-            if let Some(invite) = &thread.invite {
-                let cancelled = invite.method == InviteMethod::Cancel;
-                let ended =
-                    now > crate::mail::invites::ends_at(invite) + SignedDuration::from_hours(24);
-                let answered = archive_answered
-                    && matches!(
-                        invite.my_response,
-                        Some(
-                            AttendeeResponse::Accepted
-                                | AttendeeResponse::Tentative
-                                | AttendeeResponse::Declined
-                        )
-                    );
-                if cancelled || ended || answered {
-                    ids.push(thread.id);
-                }
-            }
-        }
-        if ids.len() >= SCAN_CAP {
-            ids.truncate(SCAN_CAP);
-            return Ok(ids);
-        }
-        match page.next_cursor {
-            Some(next) => cursor = Some(next),
-            None => return Ok(ids),
-        }
-    }
+    Ok(listed(vault, inbox, &filter)?
+        .into_iter()
+        .filter(|thread| {
+            let Some(invite) = &thread.invite else { return false };
+            let cancelled = invite.method == InviteMethod::Cancel;
+            let ended = now > crate::mail::invites::ends_at(invite) + SignedDuration::from_hours(24);
+            let answered = archive_answered
+                && matches!(
+                    invite.my_response,
+                    Some(
+                        AttendeeResponse::Accepted
+                            | AttendeeResponse::Tentative
+                            | AttendeeResponse::Declined
+                    )
+                );
+            cancelled || ended || answered
+        })
+        .collect())
 }
 
+/// What one category's settings would act on now, each list newest first,
+/// free of the row-level protections but not yet asked whether the person
+/// wrote in them -- see [`Wrote`].
 struct Picks {
     archive_after: Vec<ThreadId>,
     keep: Vec<ThreadId>,
@@ -237,12 +237,34 @@ struct Picks {
 }
 
 struct PickContext<'a> {
-    inbox: Option<jatayu_core::id::MailboxId>,
+    inbox: Option<MailboxId>,
     mailboxes: &'a [jatayu_core::mail::Mailbox],
     own: &'a HashSet<String>,
-    sent: &'a HashSet<jatayu_core::id::MailboxId>,
+    sent: &'a HashSet<MailboxId>,
     sorting: &'a MailSorting,
     now: Timestamp,
+}
+
+/// The mailboxes a Trash-after setting looks through: Gmail's All Mail alone
+/// when the account has one, since it holds every message once and each label
+/// is only a view of it; otherwise every mailbox but Trash, Spam, Sent and
+/// Drafts.
+fn trash_scope(mailboxes: &[jatayu_core::mail::Mailbox]) -> Vec<MailboxId> {
+    let all: Vec<MailboxId> =
+        mailboxes.iter().filter(|m| m.role == MailboxRole::All).map(|m| m.id).collect();
+    if !all.is_empty() {
+        return all;
+    }
+    mailboxes
+        .iter()
+        .filter(|m| {
+            !matches!(
+                m.role,
+                MailboxRole::Trash | MailboxRole::Spam | MailboxRole::Sent | MailboxRole::Drafts
+            )
+        })
+        .map(|m| m.id)
+        .collect()
 }
 
 /// The threads one category's settings would act on now.
@@ -253,14 +275,15 @@ fn pick_category(
 ) -> jatayu_core::Result<Picks> {
     let settings = &category.settings;
     let filter = sort_filter_for(ctx.sorting, category);
-    let (inbox, mailboxes, own, sent, now) = (ctx.inbox, ctx.mailboxes, ctx.own, ctx.sent, ctx.now);
+    let (inbox, own, now) = (ctx.inbox, ctx.own, ctx.now);
+    let mut rows: HashMap<ThreadId, Thread> = HashMap::new();
     let mut raw_archive = Vec::new();
     let mut raw_keep = Vec::new();
     let mut raw_trash = Vec::new();
     if let Some(inbox) = inbox {
         if let Some(days) = settings.archive_after_days {
             let cutoff = now - SignedDuration::from_hours(24 * i64::from(days));
-            raw_archive = listed_ids(
+            for thread in listed(
                 vault,
                 inbox,
                 &ThreadFilter {
@@ -269,10 +292,13 @@ fn pick_category(
                     snoozed: Some(false),
                     ..ThreadFilter::default()
                 },
-            )?;
+            )? {
+                raw_archive.push(thread.id);
+                rows.insert(thread.id, thread);
+            }
         }
         if let Some(keep) = settings.keep_newest {
-            let all = listed_ids(
+            let all = listed(
                 vault,
                 inbox,
                 &ThreadFilter {
@@ -281,13 +307,17 @@ fn pick_category(
                     ..ThreadFilter::default()
                 },
             )?;
+            // Who a thread is from, by its row: the first participant is the
+            // first message's sender. A thread the person started is theirs,
+            // and never moved, so it needs no sender.
             let mut by_sender: BTreeMap<String, Vec<(Timestamp, ThreadId)>> = BTreeMap::new();
-            for id in all {
-                let Ok((thread, messages)) = vault.thread(id) else { continue };
-                let Some(sender) = crate::domains::mail::thread_sender(&messages, own) else {
-                    continue;
-                };
-                by_sender.entry(sender).or_default().push((thread.last_date, id));
+            for thread in all {
+                let Some(first) = thread.participants.first() else { continue };
+                let sender = first.email.trim().to_lowercase();
+                if sender.contains('@') && !is_own(&sender, own) {
+                    by_sender.entry(sender).or_default().push((thread.last_date, thread.id));
+                }
+                rows.insert(thread.id, thread);
             }
             for (_, mut group) in by_sender {
                 group.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -306,29 +336,20 @@ fn pick_category(
             ..ThreadFilter::default()
         };
         let mut seen = HashSet::new();
-        for mailbox in mailboxes {
-            if matches!(
-                mailbox.role,
-                MailboxRole::Trash | MailboxRole::Spam | MailboxRole::Sent | MailboxRole::Drafts
-            ) {
-                continue;
-            }
-            for id in listed_ids(vault, mailbox.id, &filter)? {
-                if seen.insert(id) {
-                    raw_trash.push(id);
+        for mailbox in trash_scope(ctx.mailboxes) {
+            for thread in listed(vault, mailbox, &filter)? {
+                if seen.insert(thread.id) {
+                    raw_trash.push(thread.id);
+                    rows.entry(thread.id).or_insert(thread);
                 }
             }
         }
     }
-    let mut every = Vec::with_capacity(raw_archive.len() + raw_keep.len() + raw_trash.len());
-    every.extend(raw_archive.iter().copied());
-    every.extend(raw_keep.iter().copied());
-    every.extend(raw_trash.iter().copied());
-    let allowed = allowed_threads(vault, own, sent, &every)?;
+    let free = unprotected(vault, &rows, Some(ctx.sent))?;
     let mut trash = Vec::new();
     let mut seen = HashSet::new();
     for id in raw_trash {
-        if allowed.contains(&id) && seen.insert(id) {
+        if free.contains(&id) && seen.insert(id) {
             trash.push(id);
         }
     }
@@ -336,14 +357,13 @@ fn pick_category(
     let mut archive_after = Vec::new();
     let mut seen = HashSet::new();
     for id in raw_archive {
-        if allowed.contains(&id) && !trash_set.contains(&id) && seen.insert(id) {
+        if free.contains(&id) && !trash_set.contains(&id) && seen.insert(id) {
             archive_after.push(id);
         }
     }
     let mut keep = Vec::new();
-    let mut seen = HashSet::new();
     for id in raw_keep {
-        if allowed.contains(&id) && !trash_set.contains(&id) && seen.insert(id) {
+        if free.contains(&id) && !trash_set.contains(&id) && seen.insert(id) {
             keep.push(id);
         }
     }
@@ -353,7 +373,9 @@ fn pick_category(
 type Group = (Option<String>, TidyAction, Vec<ThreadId>);
 
 /// The selection for one account: groups to act on, in a deterministic
-/// order, capped at [`CAP_PER_ACCOUNT`].
+/// order, capped at [`CAP_PER_ACCOUNT`]. Whether the person wrote in a thread
+/// is asked in that order and only until the cap is reached, so an hourly
+/// pass reads a few hundred threads whole, not every match.
 fn select_account(
     vault: &Vault,
     account: AccountId,
@@ -387,17 +409,18 @@ fn select_account(
             picks.push((category.id.clone(), pick));
         }
     }
-    let invites = if only.is_none() {
-        match inbox {
-            Some(inbox) => {
-                let raw = invite_ids(vault, inbox, now, sorting.invites.archive_answered)?;
-                let allowed = allowed_threads(vault, &own, &sent, &raw)?;
-                raw.into_iter().filter(|id| allowed.contains(id)).collect()
-            }
-            None => Vec::new(),
+    // An invitation is answered with a reply of the person's own, so for
+    // these alone a message of theirs, or one filed in Sent, is no reason to
+    // leave it: archiving an invitation that has had its moment is the point.
+    let invites: Vec<ThreadId> = match (only, inbox) {
+        (None, Some(inbox)) => {
+            let raw = invite_threads(vault, inbox, now, sorting.invites.archive_answered)?;
+            let order: Vec<ThreadId> = raw.iter().map(|t| t.id).collect();
+            let rows: HashMap<ThreadId, Thread> = raw.into_iter().map(|t| (t.id, t)).collect();
+            let free = unprotected(vault, &rows, None)?;
+            order.into_iter().filter(|id| free.contains(id)).collect()
         }
-    } else {
-        Vec::new()
+        _ => Vec::new(),
     };
     let trash_all: HashSet<ThreadId> =
         picks.iter().flat_map(|(_, p)| p.trash.iter().copied()).collect();
@@ -433,24 +456,41 @@ fn select_account(
     if !invite_archive.is_empty() {
         groups.push((None, TidyAction::Archive, invite_archive));
     }
+    let mut wrote = Wrote::new(vault, &own);
     let mut remaining = CAP_PER_ACCOUNT;
     let mut capped = Vec::new();
-    for (category, action, mut threads) in groups {
+    for (category, action, threads) in groups {
         if remaining == 0 {
             break;
         }
-        if threads.len() > remaining {
-            threads.truncate(remaining);
+        // Only the invitations' group has no category.
+        let invitations = category.is_none();
+        let mut kept = Vec::new();
+        for thread in threads {
+            if remaining == 0 {
+                break;
+            }
+            if !invitations && wrote.check(thread) {
+                continue;
+            }
+            kept.push(thread);
+            remaining -= 1;
         }
-        remaining -= threads.len();
-        if !threads.is_empty() {
-            capped.push((category, action, threads));
+        if !kept.is_empty() {
+            capped.push((category, action, kept));
         }
     }
     Ok(capped)
 }
 
-/// What `preview_category` counts across every mail account for `category`.
+/// How many threads one account's preview reads whole, to leave out those
+/// the person wrote in; past it, a match is counted as it stands.
+const PREVIEW_READS: usize = 2_000;
+
+/// What `preview_category` counts across every mail account for `category`:
+/// everything its settings match now, not only what the first pass would
+/// move. `spread` says an account has more than one pass moves, so the work
+/// is done over a few hours.
 pub fn preview_category(
     vault: &Vault,
     category: &SortCategory,
@@ -474,27 +514,29 @@ pub fn preview_category(
             now,
         };
         let pick = pick_category(vault, &ctx, category)?;
-        let mut remaining = CAP_PER_ACCOUNT;
-        let trash_used = pick.trash.len().min(remaining);
-        remaining -= trash_used;
-        counts.trash = counts.trash.saturating_add(trash_used as u32);
-        let trash_set: HashSet<ThreadId> = pick.trash.into_iter().collect();
-        let mut seen = HashSet::new();
-        let archive_after: Vec<ThreadId> = pick
-            .archive_after
-            .into_iter()
-            .filter(|id| !trash_set.contains(id) && seen.insert(*id))
-            .collect();
-        let keep: Vec<ThreadId> = pick
-            .keep
-            .into_iter()
-            .filter(|id| !trash_set.contains(id) && seen.insert(*id))
-            .collect();
-        let archive_used = archive_after.len().min(remaining);
-        remaining -= archive_used;
-        let keep_used = keep.len().min(remaining);
-        counts.archive = counts.archive.saturating_add(archive_used as u32);
-        counts.keep_newest = counts.keep_newest.saturating_add(keep_used as u32);
+        let mut wrote = Wrote::new(vault, &own);
+        let mut reads = 0usize;
+        let mut moves = |ids: Vec<ThreadId>| -> u32 {
+            let mut count = 0u32;
+            for id in ids {
+                if reads < PREVIEW_READS {
+                    reads += 1;
+                    if wrote.check(id) {
+                        continue;
+                    }
+                }
+                count = count.saturating_add(1);
+            }
+            count
+        };
+        let trash = moves(pick.trash);
+        let archive = moves(pick.archive_after);
+        let keep_newest = moves(pick.keep);
+        let total = trash.saturating_add(archive).saturating_add(keep_newest);
+        counts.trash = counts.trash.saturating_add(trash);
+        counts.archive = counts.archive.saturating_add(archive);
+        counts.keep_newest = counts.keep_newest.saturating_add(keep_newest);
+        counts.spread |= total as usize > CAP_PER_ACCOUNT;
     }
     Ok(counts)
 }

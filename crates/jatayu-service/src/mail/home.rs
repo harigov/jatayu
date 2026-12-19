@@ -5,9 +5,9 @@
 //! Counts and suggestions come from the same reads the rest of Mail uses --
 //! follow-ups, invitations, `sort_counts`, the Screener's waiting list, tidy
 //! runs and the cached per-sender readings -- so the home never disagrees
-//! with the screens it opens. Only the seven-day noisy-sender count walks the
-//! week's messages directly; the ninety-day walk behind the readings is the
-//! cached one.
+//! with the screens it opens. Only the fortnight's chart and the week's
+//! noisy senders read messages directly, in one read; the ninety-day walk
+//! behind the readings is the cached one.
 
 use std::collections::{HashMap, HashSet};
 
@@ -282,13 +282,39 @@ struct NoisyRow {
     newest: Vec<Message>,
 }
 
+/// When the chart's first day began, in the person's time zone.
+fn chart_start(today: jiff::civil::Date, zone: &TimeZone, now: Timestamp) -> Timestamp {
+    let oldest = today.checked_sub(Span::new().days(CHART_DAYS - 1)).unwrap_or(today);
+    oldest
+        .at(0, 0, 0, 0)
+        .to_zoned(zone.clone())
+        .ok()
+        .map(|z| z.timestamp())
+        .unwrap_or_else(|| now - SignedDuration::from_hours(24 * CHART_DAYS))
+}
+
+/// Each account's messages since the chart began -- read once, for the chart
+/// and the week's noisy senders both.
+fn fortnight(
+    vault: &Vault,
+    accounts: &[Account],
+    from: Timestamp,
+    now: Timestamp,
+) -> jatayu_core::Result<HashMap<AccountId, Vec<Message>>> {
+    let mut out = HashMap::new();
+    for account in accounts {
+        out.insert(account.id, vault.mail_between(account.id, from, now)?);
+    }
+    Ok(out)
+}
+
 fn build_days(
     vault: &Vault,
     accounts: &[Account],
+    mail: &HashMap<AccountId, Vec<Message>>,
     sorting: &MailSorting,
     today: jiff::civil::Date,
     zone: &TimeZone,
-    now: Timestamp,
 ) -> jatayu_core::Result<Vec<HomeDay>> {
     let mut dates = Vec::with_capacity(CHART_DAYS as usize);
     for back in (0..CHART_DAYS).rev() {
@@ -299,20 +325,10 @@ fn build_days(
         dates.iter().enumerate().map(|(i, d)| (d.clone(), i)).collect();
     let mut days: Vec<HomeDay> =
         dates.into_iter().map(|date| HomeDay { date, personal: 0, bulk: 0 }).collect();
-    let oldest = today.checked_sub(Span::new().days(CHART_DAYS - 1)).unwrap_or(today);
-    let from = oldest
-        .at(0, 0, 0, 0)
-        .to_zoned(zone.clone())
-        .ok()
-        .map(|z| z.timestamp())
-        .unwrap_or_else(|| now - SignedDuration::from_hours(24 * CHART_DAYS));
 
     for account in accounts {
         let Some(inbox) = vault.mail_inbox(account.id)? else { continue };
-        let messages = vault.mail_between(account.id, from, now)?;
-        if messages.is_empty() {
-            continue;
-        }
+        let Some(messages) = mail.get(&account.id).filter(|m| !m.is_empty()) else { continue };
         let thread_ids: Vec<ThreadId> =
             messages.iter().map(|m| m.thread_id).collect::<HashSet<_>>().into_iter().collect();
         let in_inbox: HashSet<MailMessageId> = vault
@@ -326,7 +342,7 @@ fn build_days(
         let own = own_mailboxes(account);
         for message in messages {
             if !in_inbox.contains(&message.id)
-                || is_draft(&message)
+                || is_draft(message)
                 || is_own(&message.from.email, &own)
             {
                 continue;
@@ -350,13 +366,17 @@ fn build_days(
 fn build_noisy(
     vault: &Vault,
     accounts: &[Account],
+    mail: &HashMap<AccountId, Vec<Message>>,
     packs: Option<&dyn PackStore>,
     now: Timestamp,
 ) -> jatayu_core::Result<Vec<NoisySender>> {
     let from = now - SignedDuration::from_hours(24 * NOISY_DAYS);
     let mut grouped: HashMap<(AccountId, String), NoisyRow> = HashMap::new();
     for account in accounts {
-        let messages = vault.mail_between(account.id, from, now)?;
+        let messages: Vec<&Message> = mail
+            .get(&account.id)
+            .map(|all| all.iter().filter(|m| m.date >= from).collect())
+            .unwrap_or_default();
         if messages.is_empty() {
             continue;
         }
@@ -381,7 +401,7 @@ fn build_noisy(
         let own = own_mailboxes(account);
         for message in messages {
             if trashed.contains(&message.id)
-                || is_draft(&message)
+                || is_draft(message)
                 || is_own(&message.from.email, &own)
             {
                 continue;
@@ -409,7 +429,7 @@ fn build_noisy(
                 row.name_at = Some(message.date);
             }
             if row.newest.len() < UNSUBSCRIBE_READS {
-                row.newest.push(message);
+                row.newest.push(message.clone());
             } else {
                 let oldest = row
                     .newest
@@ -420,7 +440,7 @@ fn build_noisy(
                 if let Some((at, date, id)) = oldest
                     && (message.date, message.id) > (date, id)
                 {
-                    row.newest[at] = message;
+                    row.newest[at] = message.clone();
                 }
             }
         }
@@ -528,7 +548,6 @@ fn build_recommendations(
     accounts: &[Account],
     sorting: &MailSorting,
     readings: &[SenderReading],
-    packs: Option<&dyn PackStore>,
     now: Timestamp,
 ) -> CommandResult<Vec<MailRecommendation>> {
     let account_ids: HashSet<AccountId> = accounts.iter().map(|a| a.id).collect();
@@ -610,68 +629,39 @@ fn build_recommendations(
         }
     }
 
-    // A newsletter whose latest six are unopened and who offers a way out.
-    let mut candidates: Vec<&SenderReading> = readings
+    // A newsletter whose latest six are unopened and who offers a way out,
+    // as the cached readings say -- no walk of its own.
+    let candidate = readings
         .iter()
         .filter(|r| {
             account_ids.contains(&r.account)
                 && r.kind == Category::Newsletter
                 && r.unread_streak >= 6
+                && r.unsubscribe.is_some()
         })
-        .collect();
-    candidates.sort_by(|a, b| {
-        b.unread_streak
-            .cmp(&a.unread_streak)
-            .then_with(|| b.received.cmp(&a.received))
-            .then_with(|| a.email.cmp(&b.email))
-            .then_with(|| a.account.cmp(&b.account))
-    });
-    if !candidates.is_empty() {
-        let candidate_accounts: HashSet<AccountId> =
-            candidates.iter().map(|r| r.account).collect();
-        let from = now - SignedDuration::from_hours(24 * 90);
-        let mut messages_by_account: HashMap<AccountId, HashMap<String, Vec<Message>>> =
-            HashMap::new();
-        for account in candidate_accounts {
-            let mut by_sender: HashMap<String, Vec<Message>> = HashMap::new();
-            for message in vault.mail_between(account, from, now)? {
-                if is_draft(&message) {
-                    continue;
-                }
-                let email = crate::arrivals::mailbox_key(&message.from.email);
-                if !email.is_empty() {
-                    by_sender.entry(email).or_default().push(message);
-                }
-            }
-            messages_by_account.insert(account, by_sender);
-        }
-        for reading in candidates {
-            let Some(messages) = messages_by_account
-                .get(&reading.account)
-                .and_then(|by| by.get(&reading.email))
-            else {
-                continue;
-            };
-            if sender_way_out(messages, packs).is_none() {
-                continue;
-            }
-            let name = reading.name.trim();
-            let name = if name.is_empty() || name == reading.email {
-                None
-            } else {
-                Some(name.to_string())
-            };
-            recommendations.push(MailRecommendation {
-                id: format!("unsubscribe:{}:{}", reading.account, reading.email),
-                kind: MailRecommendationKind::Unsubscribe {
-                    account: reading.account,
-                    email: reading.email.clone(),
-                    name,
-                    unopened: reading.unread_streak,
-                },
-            });
-            break;
-        }
+        .min_by(|a, b| {
+            b.unread_streak
+                .cmp(&a.unread_streak)
+                .then_with(|| b.received.cmp(&a.received))
+                .then_with(|| a.email.cmp(&b.email))
+                .then_with(|| a.account.cmp(&b.account))
+        });
+    if let Some(reading) = candidate {
+        let name = reading.name.trim();
+        let name = if name.is_empty() || name == reading.email {
+            None
+        } else {
+            Some(name.to_string())
+        };
+        recommendations.push(MailRecommendation {
+            id: format!("unsubscribe:{}:{}", reading.account, reading.email),
+            kind: MailRecommendationKind::Unsubscribe {
+                account: reading.account,
+                email: reading.email.clone(),
+                name,
+                unopened: reading.unread_streak,
+            },
+        });
     }
 
     // Old sign-in codes still sitting in an Inbox.
@@ -772,8 +762,10 @@ fn build(
         inbox_unread,
     };
 
-    let days = build_days(vault, accounts, &sorting, today, zone, now)?;
-    let noisy = build_noisy(vault, accounts, packs, now)?;
+    let mail = fortnight(vault, accounts, chart_start(today, zone, now), now)?;
+    let days = build_days(vault, accounts, &mail, &sorting, today, zone)?;
+    let noisy = build_noisy(vault, accounts, &mail, packs, now)?;
+    drop(mail);
 
     let day_start = today
         .at(0, 0, 0, 0)
@@ -807,7 +799,7 @@ fn build(
     let worth_a_look = build_worth_a_look(vault, accounts, &sorting, &waiting, now)?;
 
     let recommendations =
-        build_recommendations(vault, accounts, &sorting, readings, packs, now)?;
+        build_recommendations(vault, accounts, &sorting, readings, now)?;
 
     Ok(MailHome {
         counts,

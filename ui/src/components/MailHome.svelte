@@ -70,19 +70,24 @@
     ready = true
   })
 
-  // Reload quietly when the mail underneath moves -- a thread read or
-  // archived, a count changing, the category list saved -- without ever
-  // putting a spinner over a page that already has something to show.
+  // Load once on arrival, then reload quietly when the mail underneath
+  // moves -- a thread read or archived, a count changing, the category list
+  // saved -- a moment after it settles, without ever putting a spinner over a
+  // page that already has something to show.
+  let primed = false
   $effect(() => {
     if (!ready) return
     void mail.threads.length
     void mail.unreadCounts.size
     void mail.followUps.length
     void mail.invites.length
-    void mail.checked.size
-    void mail.openThread
     void sorting.view
-    void mailHome.refresh({ quiet: true })
+    if (!primed) {
+      primed = true
+      void mailHome.refresh({ quiet: true })
+      return
+    }
+    mailHome.refreshSoon()
   })
 
   function dayTotal(day: HomeDay): number {

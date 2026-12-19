@@ -362,23 +362,52 @@ async fn sender_mail(
         if !vault.supports_accounts() {
             return Ok(Vec::new());
         }
-        let mut results = Vec::new();
         let mut seen = HashSet::new();
-        let mut reads = 0usize;
+        let mut wanted: Vec<(AccountId, String)> = Vec::new();
         for sender in args.senders {
             let email = sender.email.trim().to_lowercase();
-            let key = (sender.account, crate::arrivals::mailbox_key(&email));
-            if !seen.insert(key) {
-                continue;
+            if seen.insert((sender.account, crate::arrivals::mailbox_key(&email))) {
+                wanted.push((sender.account, email));
             }
-            results.push(sender_mail_for(
-                &vault,
-                packs.as_deref(),
-                index.as_deref(),
-                sender.account,
-                email,
-                &mut reads,
-            )?);
+        }
+        // The index first, per sender; whoever it cannot answer for is
+        // looked up in one walk of their account's mail, however many of
+        // them there are.
+        let mut candidates: Vec<Option<Vec<ThreadId>>> = wanted
+            .iter()
+            .map(|(account, email)| {
+                index
+                    .as_deref()
+                    .filter(|index| !index.rebuild_needed())
+                    .and_then(|index| index_threads(index, *account, email))
+                    .filter(|ids| !ids.is_empty())
+            })
+            .collect();
+        let mut unanswered: HashMap<AccountId, HashSet<String>> = HashMap::new();
+        for ((account, email), found) in wanted.iter().zip(&candidates) {
+            if found.is_none() {
+                unanswered
+                    .entry(*account)
+                    .or_default()
+                    .insert(crate::arrivals::mailbox_key(email));
+            }
+        }
+        let mut walked: HashMap<(AccountId, String), Vec<ThreadId>> = HashMap::new();
+        for (account, keys) in unanswered {
+            for (key, ids) in fallback_threads(&vault, account, &keys)? {
+                walked.insert((account, key), ids);
+            }
+        }
+        let mut results = Vec::with_capacity(wanted.len());
+        let mut reads = 0usize;
+        for ((account, email), found) in wanted.into_iter().zip(candidates.iter_mut()) {
+            let ids = match found.take() {
+                Some(ids) => ids,
+                None => walked
+                    .remove(&(account, crate::arrivals::mailbox_key(&email)))
+                    .unwrap_or_default(),
+            };
+            results.push(sender_mail_for(&vault, packs.as_deref(), account, email, ids, &mut reads)?);
         }
         Ok(results)
     })
@@ -389,9 +418,9 @@ async fn sender_mail(
 fn sender_mail_for(
     vault: &Vault,
     packs: Option<&dyn PackStore>,
-    index: Option<&dyn MailSearch>,
     account: AccountId,
     email: String,
+    candidates: Vec<ThreadId>,
     reads: &mut usize,
 ) -> CommandResult<SenderMail> {
     let empty = |email: String| SenderMail {
@@ -411,7 +440,6 @@ fn sender_mail_for(
     let sender_key = crate::arrivals::mailbox_key(&email);
     let excluded: HashSet<MailboxId> =
         vault.mailboxes(account)?.into_iter().filter(|m| m.role.empties()).map(|m| m.id).collect();
-    let candidates = candidate_threads(vault, index, account, &email)?;
 
     // Which messages still live somewhere other than Trash or Spam: a thread
     // reached only there has nothing to remove.
@@ -470,26 +498,6 @@ fn sender_mail_for(
     Ok(SenderMail { account, email, name, threads, kept, unsubscribe })
 }
 
-/// Candidate thread ids for one sender: the search index when it is usable
-/// and names anything, else a walk of the account's stored messages. An empty
-/// index answer falls through to the walk, because a fresh or partly filled
-/// index cannot be told apart from a sender with no mail.
-fn candidate_threads(
-    vault: &Vault,
-    index: Option<&dyn MailSearch>,
-    account: AccountId,
-    email: &str,
-) -> jatayu_core::Result<Vec<ThreadId>> {
-    if let Some(index) = index
-        && !index.rebuild_needed()
-        && let Some(ids) = index_threads(index, account, email)
-        && !ids.is_empty()
-    {
-        return Ok(ids);
-    }
-    fallback_threads(vault, account, email)
-}
-
 /// Ask the search index for messages from `email` in `account`. No `in:`
 /// clause is used: searching the whole account reaches every folder, and the
 /// confirmation step leaves Trash and Spam out.
@@ -524,30 +532,45 @@ fn index_threads(index: &dyn MailSearch, account: AccountId, email: &str) -> Opt
     }
 }
 
-/// Walk the account's stored messages for `email`'s threads, newest first.
-/// Slower than the index, and what runs when the index has nothing to say;
-/// `mail_between` already leaves Spam out, and the confirmation step removes
-/// what is in Trash.
+/// Walk the account's stored messages once for every sender in `keys`
+/// (mailbox keys), giving each one's threads newest first. Slower than the
+/// index, and what runs when the index has nothing to say -- a fresh or
+/// partly filled index cannot be told apart from a sender with no mail. One
+/// message at a time, never the whole account in memory; the confirmation
+/// step leaves out what is only in Trash or Spam.
 fn fallback_threads(
     vault: &Vault,
     account: AccountId,
-    email: &str,
-) -> jatayu_core::Result<Vec<ThreadId>> {
-    let key = crate::arrivals::mailbox_key(email);
-    let mut newest: HashMap<ThreadId, (Timestamp, MailMessageId)> = HashMap::new();
-    for message in vault.mail_between(account, Timestamp::MIN, Timestamp::MAX)? {
-        if is_draft(&message) || crate::arrivals::mailbox_key(&message.from.email) != key {
-            continue;
+    keys: &HashSet<String>,
+) -> jatayu_core::Result<HashMap<String, Vec<ThreadId>>> {
+    let mut newest: HashMap<String, HashMap<ThreadId, (Timestamp, MailMessageId)>> =
+        HashMap::new();
+    vault.each_mail_message(account, &mut |message| {
+        if is_draft(&message) {
+            return;
         }
-        let entry = newest.entry(message.thread_id).or_insert((message.date, message.id));
+        let key = crate::arrivals::mailbox_key(&message.from.email);
+        if !keys.contains(&key) {
+            return;
+        }
+        let entry = newest
+            .entry(key)
+            .or_default()
+            .entry(message.thread_id)
+            .or_insert((message.date, message.id));
         if (message.date, message.id) > *entry {
             *entry = (message.date, message.id);
         }
-    }
-    let mut ids: Vec<(Timestamp, MailMessageId, ThreadId)> =
-        newest.into_iter().map(|(id, (date, message))| (date, message, id)).collect();
-    ids.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
-    Ok(ids.into_iter().take(MAX_SENDER_THREADS).map(|(_, _, id)| id).collect())
+    })?;
+    Ok(newest
+        .into_iter()
+        .map(|(key, threads)| {
+            let mut ids: Vec<(Timestamp, MailMessageId, ThreadId)> =
+                threads.into_iter().map(|(id, (date, message))| (date, message, id)).collect();
+            ids.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+            (key, ids.into_iter().take(MAX_SENDER_THREADS).map(|(_, _, id)| id).collect())
+        })
+        .collect())
 }
 
 /// Whether `message` is a draft -- by flag, or by Gmail's `\Draft` label.
