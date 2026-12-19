@@ -1145,9 +1145,21 @@ impl Timestamped for Draft {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Origin {
     Person,
-    Assistant { conversation: String },
-    Routine { run: String },
-    Mcp { client: String },
+    Assistant {
+        conversation: String,
+    },
+    Routine {
+        run: String,
+    },
+    Mcp {
+        client: String,
+    },
+    /// An automatic rule of the app's own -- `"skip-inbox"`, `"tidy"`,
+    /// `"screener"` -- named so what it did can be traced without pretending
+    /// a person or a model asked for it.
+    Rule {
+        rule: String,
+    },
 }
 
 impl Origin {
@@ -1160,6 +1172,7 @@ impl Origin {
             Origin::Assistant { .. } => "assistant",
             Origin::Routine { .. } => "routine",
             Origin::Mcp { .. } => "mcp",
+            Origin::Rule { .. } => "rule",
         }
     }
 
@@ -1529,6 +1542,7 @@ mod tests {
         assert_eq!(Origin::Assistant { conversation: "secret-thread".into() }.kind(), "assistant");
         assert_eq!(Origin::Routine { run: "secret-run".into() }.kind(), "routine");
         assert_eq!(Origin::Mcp { client: "secret-client".into() }.kind(), "mcp");
+        assert_eq!(Origin::Rule { rule: "tidy".into() }.kind(), "rule");
     }
 
     #[test]
@@ -1537,6 +1551,7 @@ mod tests {
         assert!(Origin::Assistant { conversation: "x".into() }.is_rate_limited());
         assert!(!Origin::Routine { run: "x".into() }.is_rate_limited(), "a routine fires rarely");
         assert!(Origin::Mcp { client: "x".into() }.is_rate_limited());
+        assert!(!Origin::Rule { rule: "tidy".into() }.is_rate_limited());
     }
 
     #[test]

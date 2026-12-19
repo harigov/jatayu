@@ -43,13 +43,17 @@ pub mod outbox;
 pub mod rate_limit;
 pub mod records;
 pub mod sorting;
+pub mod tidy;
 pub mod unsubscribe;
 pub mod voice;
 pub mod writing;
 
 pub use ai_gate::{MailAiFeature, MailAiRefusal, mail_ai_allowed};
 pub use authorship::Authorship;
-pub use categorize::{CategorizeInput, CategoryMatch, CategoryRule, CategoryRules, categorize};
+pub use categorize::{
+    CategorizeInput, CategoryMatch, CategoryRule, CategoryRules, categorize,
+    categorize_with_starting,
+};
 pub use contacts::{ContactBook, MailContact};
 pub use follow_up::{FollowUp, FollowUpKind, FollowUpMark, FollowUpSettings};
 pub use learning::{OfferedReplies, VoiceLearning};
@@ -59,7 +63,11 @@ pub use outbox::{
 };
 pub use rate_limit::{RateLimitState, TokenBucket};
 pub use records::*;
-pub use sorting::{InviteSettings, MailSorting, SortCategory, SortMark, SortedAs};
+pub use sorting::{
+    CategoryNotify, CategorySettings, InviteSettings, MailSorting, SortCategory, SortMark,
+    SortedAs, SortedBy,
+};
+pub use tidy::{TidyAction, TidyRun};
 pub use unsubscribe::{ListUnsubscribe, UnsubscribeVia};
 pub use writing::{MailWriting, SendCheck};
 

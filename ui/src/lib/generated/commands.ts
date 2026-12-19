@@ -58,6 +58,7 @@ import type {
   CalendarInfo,
   CashFlowMonth,
   CategoryCount,
+  CategoryTabCount,
   ChangeId,
   ChangeQuery,
   ChatDevice,
@@ -311,6 +312,7 @@ import type {
   PodcastBrief,
   PodcastGenre,
   PodcastHit,
+  PreviewCounts,
   PriorityHorizon,
   Profile,
   ProgressReport,
@@ -398,6 +400,7 @@ import type {
   SkillId,
   SleepNight,
   SnapshotInfo,
+  SortCategory,
   SourceInfo,
   SourcePref,
   SourceSummary,
@@ -428,6 +431,7 @@ import type {
   ThreadId,
   ThreadPage,
   ThreadSummary,
+  TidyRunView,
   TimeBlock,
   ToolInfo,
   ToolPolicy,
@@ -829,6 +833,7 @@ export interface Commands {
   fetchImage: { args: { url: string }; result: string }
   fileContents: { args: { id: FileId }; result: FileContents }
   fileMemory: { args: { id: MemoryId; topicId?: MemoryTopicId | null }; result: Memory }
+  fileThreads: { args: { threads: ThreadId[]; category: string; scope: string }; result: void }
   filesFacets: { args: Record<string, never>; result: FilesFacets }
   filesStatus: { args: Record<string, never>; result: FilesStatus }
   findTopics: { args: { id: StoryId }; result: void }
@@ -1166,6 +1171,7 @@ export interface Commands {
     args: { messageId: MailMessageId; index: number }
     result: AttachmentPreview
   }
+  previewCategory: { args: { category: SortCategory }; result: PreviewCounts }
   previewImport: {
     args: { content: string; format?: ImportFormat | null; currency?: string | null }
     result: ImportPreview
@@ -1480,6 +1486,7 @@ export interface Commands {
   signOutConnection: { args: { id: ConnectionId }; result: ConnectionView }
   skillLibrary: { args: Record<string, never>; result: LibrarySkillEntry[] }
   snooze: { args: { threads: ThreadId[]; until: string }; result: Op[] }
+  sortCounts: { args: { mailbox: MailboxId }; result: CategoryTabCount[] }
   sortOlderMail: {
     args: { account?: AccountId | null; days?: number | null; again?: boolean }
     result: MailSortingView
@@ -1524,6 +1531,7 @@ export interface Commands {
     args: { mailboxes: MailboxId[]; filter?: ThreadFilter; threads: ThreadId[] }
     result: ThreadId[]
   }
+  tidyRuns: { args: { since?: string | null }; result: TidyRunView[] }
   timeByPurpose: { args: { from: string; to: string }; result: BalanceReport }
   topPodcasts: { args: { genre?: number | null; limit?: number | null }; result: PodcastHit[] }
   touch: { args: Record<string, never>; result: void }
@@ -1538,6 +1546,7 @@ export interface Commands {
   trustSite: { args: { site: string }; result: AgentSettings }
   undoChange: { args: { id: ChangeId }; result: AssistantChange }
   undoSend: { args: { draftId: DraftId }; result: Draft }
+  undoTidy: { args: { run: string }; result: void }
   unlabel: { args: { threads: ThreadId[]; label: string }; result: Op[] }
   unlock: { args: { password: string }; result: VaultStatus }
   unseenJobs: { args: Record<string, never>; result: number }
@@ -1776,6 +1785,7 @@ export const COMMAND_NAMES = {
   fetchImage: 'fetch_image',
   fileContents: 'file_contents',
   fileMemory: 'file_memory',
+  fileThreads: 'file_threads',
   filesFacets: 'files_facets',
   filesStatus: 'files_status',
   findTopics: 'find_topics',
@@ -2003,6 +2013,7 @@ export const COMMAND_NAMES = {
   prepareMeetingBrief: 'prepare_meeting_brief',
   preparePicture: 'prepare_picture',
   previewAttachment: 'preview_attachment',
+  previewCategory: 'preview_category',
   previewImport: 'preview_import',
   previewMeetingTemplate: 'preview_meeting_template',
   profile: 'profile',
@@ -2206,6 +2217,7 @@ export const COMMAND_NAMES = {
   signOutConnection: 'sign_out_connection',
   skillLibrary: 'skill_library',
   snooze: 'snooze',
+  sortCounts: 'sort_counts',
   sortOlderMail: 'sort_older_mail',
   speechModels: 'speech_models',
   stackFiles: 'stack_files',
@@ -2241,6 +2253,7 @@ export const COMMAND_NAMES = {
   testTranscriber: 'test_transcriber',
   thinkNow: 'think_now',
   threadsListed: 'threads_listed',
+  tidyRuns: 'tidy_runs',
   timeByPurpose: 'time_by_purpose',
   topPodcasts: 'top_podcasts',
   touch: 'touch',
@@ -2255,6 +2268,7 @@ export const COMMAND_NAMES = {
   trustSite: 'trust_site',
   undoChange: 'undo_change',
   undoSend: 'undo_send',
+  undoTidy: 'undo_tidy',
   unlabel: 'unlabel',
   unlock: 'unlock',
   unseenJobs: 'unseen_jobs',
@@ -2500,6 +2514,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'fetch_image',
   'file_contents',
   'file_memory',
+  'file_threads',
   'files_facets',
   'files_status',
   'find_topics',
@@ -2727,6 +2742,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'prepare_meeting_brief',
   'prepare_picture',
   'preview_attachment',
+  'preview_category',
   'preview_import',
   'preview_meeting_template',
   'profile',
@@ -2929,6 +2945,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'sign_out_connection',
   'skill_library',
   'snooze',
+  'sort_counts',
   'sort_older_mail',
   'speech_models',
   'stack_files',
@@ -2964,6 +2981,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'test_transcriber',
   'think_now',
   'threads_listed',
+  'tidy_runs',
   'time_by_purpose',
   'top_podcasts',
   'touch',
@@ -2978,6 +2996,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'trust_site',
   'undo_change',
   'undo_send',
+  'undo_tidy',
   'unlabel',
   'unlock',
   'unseen_jobs',
@@ -3176,6 +3195,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'fetch_full_article',
   'fetch_image',
   'file_memory',
+  'file_threads',
   'find_topics',
   'finish_recording',
   'finish_upload',
@@ -3396,6 +3416,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'trust_site',
   'undo_change',
   'undo_send',
+  'undo_tidy',
   'unlabel',
   'unlock',
   'unsnooze',
@@ -3548,6 +3569,7 @@ export const CHANGE_KINDS = {
   extract_health_document: 'healthDocument',
   fetch_full_article: 'story',
   file_memory: 'memory',
+  file_threads: 'thread',
   finish_recording: 'recording',
   finish_upload: 'file',
   follow_helpers: 'job',
@@ -3736,6 +3758,7 @@ export const CHANGE_KINDS = {
   trust_site: 'settings',
   undo_change: 'change',
   undo_send: 'draft',
+  undo_tidy: 'thread',
   unlabel: 'thread',
   unsnooze: 'thread',
   unstack_files: 'file',

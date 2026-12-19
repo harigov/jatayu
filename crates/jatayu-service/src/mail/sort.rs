@@ -57,7 +57,7 @@ use jatayu_core::account::Account;
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::llm::DecisionAccess;
 use jatayu_core::mail::{
-    Category, CategorySource, ContactBook, MailAiFeature, MailSorting, SortMark, Thread,
+    Category, CategorySource, ContactBook, MailAiFeature, MailSorting, SortMark, SortedBy, Thread,
 };
 use jatayu_core::store::mail::ThreadFilter;
 use jiff::{SignedDuration, Timestamp};
@@ -611,6 +611,7 @@ async fn ask(
         let vault = vault.clone();
         blocking(move || Ok(vault.thread(id)?)).await?
     };
+    let account_id = thread.account_id;
     let nothing = Asked { message_count: thread.message_count, filed: None };
     let Some(last) = newest(&messages).map(|i| &messages[i]) else { return Ok(nothing) };
     if is_own(&last.from.email, own) || last.category_source == CategorySource::Person {
@@ -656,10 +657,28 @@ async fn ask(
     // what the model chose, and sits on the Important tab if it was not.
     let treat_as = filed_under(category.treat_as, choice.probability);
     let (mid, sorted_as) = (last.id, category.id.clone());
+    let probability = choice.probability;
     let wrote = {
         let (vault, sorted_as) = (vault.clone(), sorted_as.clone());
-        blocking(move || Ok(vault.sort_mail_message(mid, treat_as, &sorted_as)?)).await?
+        blocking(move || {
+            Ok(vault.sort_mail_message_by(
+                mid,
+                treat_as,
+                &sorted_as,
+                SortedBy::Model,
+                probability,
+            )?)
+        })
+        .await?
     };
+    let skip_category = category.settings.skip_inbox.then(|| category.clone());
+    if wrote && let Some(category) = skip_category {
+        let (vault, cat) = (vault.clone(), category);
+        let _ = blocking(move || {
+            Ok(crate::mail::tidy::skip_inbox_if_set(&vault, account_id, id, &cat)?)
+        })
+        .await;
+    }
     let moved = last.category != Some(treat_as);
     let filed = wrote.then_some(Filed { message: mid, sorted_as: Some(sorted_as), moved });
     Ok(Asked { message_count: thread.message_count, filed })

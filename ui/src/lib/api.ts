@@ -174,6 +174,10 @@ import type {
   MailboxId,
   MailCategory,
   MailMessageId,
+  CategoryTabCount,
+  PreviewCounts,
+  SortCategory,
+  TidyRunView,
   MailSorting,
   MailWriting,
   McpStatus,
@@ -2875,6 +2879,8 @@ export const api = {
   thread: (id: ThreadId) => call('getThread', { id }),
   /** `mailbox`'s threads counted by category -- the inbox tabs' badges. */
   categoryCounts: (mailbox: MailboxId) => call('categoryCounts', { mailbox }),
+  /** `mailbox`'s threads counted under the person's own categories. */
+  sortCounts: (mailbox: MailboxId): Promise<CategoryTabCount[]> => call('sortCounts', { mailbox }),
   /** Every unread badge the mail sidebar shows, in one call. */
   mailUnreadBadges: (targets: UnreadTarget[]) => call('mailUnreadBadges', { targets }),
 
@@ -2904,6 +2910,13 @@ export const api = {
 
   mailSorting: () => call('mailSorting', {}),
   saveMailSorting: (sorting: MailSorting) => call('saveMailSorting', { sorting }),
+  fileThreads: (threads: ThreadId[], category: string, scope: 'thread' | 'sender'): Promise<void> =>
+    call('fileThreads', { threads, category, scope }),
+  tidyRuns: (since?: string | null): Promise<TidyRunView[]> =>
+    call('tidyRuns', { since: since ?? null }),
+  undoTidy: (run: string): Promise<void> => call('undoTidy', { run }),
+  previewCategory: (category: SortCategory): Promise<PreviewCounts> =>
+    call('previewCategory', { category }),
   /** Sort older mail too, `days` back (`null`: all of it), in the background.
    *  `again` re-asks about threads already sorted. */
   sortOlderMail: (days: number | null, again: boolean, account?: AccountId | null) =>

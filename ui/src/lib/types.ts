@@ -3187,12 +3187,42 @@ export interface SortMark {
   at: string
 }
 
+/** Who settled which of the person's categories a thread is in. */
+export type SortedBy = 'model' | 'rules' | 'person'
+
 /** `jatayu_core::mail::SortedAs`. */
 export interface SortedAs {
   /** A `SortCategory.id`. One no longer in the list names nothing. */
   category: string
   /** The message it was decided for -- the thread's newest at the time. */
   message: MailMessageId
+  /** Who settled it. */
+  by: SortedBy
+  /** How sure the model was, when it said. */
+  probability?: number | null
+}
+
+/** Whether mail in a category is announced: as the account is set, always
+ *  unless the account turns notifications off, or never. */
+export type CategoryNotify = 'account' | 'always' | 'never'
+
+/** What a category does when mail is filed into it or grows old in it --
+ *  `jatayu_core::mail::CategorySettings`. */
+export interface CategorySettings {
+  /** Shown as a tab; `null` when it is the fallback for its kind. */
+  tab?: boolean | null
+  /** Mail filed here is archived as soon as it is filed. */
+  skipInbox?: boolean
+  /** Whether mail in this category is announced. */
+  notify?: CategoryNotify
+  /** `null`: on except for categories that work like Notification. */
+  screenNewSenders?: boolean | null
+  /** Inbox threads older than this are archived, 1..=3650 days. */
+  archiveAfterDays?: number | null
+  /** Threads older than this are moved to Trash, 1..=3650 days. */
+  trashAfterDays?: number | null
+  /** In the Inbox, keep only the newest N from each sender, 1..=50. */
+  keepNewest?: number | null
 }
 
 /** One of the categories mail is sorted into -- `jatayu_core::mail::SortCategory`. */
@@ -3205,6 +3235,8 @@ export interface SortCategory {
   description: string
   /** The inbox tab mail sorted here files under. */
   treatAs: MailCategory
+  /** What the category does when mail is filed into it or grows old. */
+  settings?: CategorySettings
 }
 
 /** Settings → Mail sorting -- `jatayu_core::mail::MailSorting`. */
@@ -3217,6 +3249,8 @@ export interface MailSorting {
   followUp?: FollowUpSettings
   /** How invitations are treated in the Inbox. */
   invites?: InviteSettings
+  /** Starting categories already offered, so a deleted one is not put back. */
+  offered?: string[]
 }
 
 /** `jatayu_core::mail::InviteSettings`. */
@@ -3378,6 +3412,43 @@ export interface ThreadFilter {
   starred?: boolean | null
   /** Only threads with an attachment, or with none. */
   hasAttachments?: boolean | null
+  /** Only threads in one of the person's own categories. */
+  sort?: SortFilter | null
+}
+
+/** Which of the person's categories a list is filtered to, and whether a
+ *  thread with no sorted category of its own falls in it by kind. */
+export interface SortFilter {
+  category: string
+  orKind?: MailCategory | null
+}
+
+/** `sort_counts`: how many of one mailbox's threads are in a category of
+ *  the person's own list -- `CategoryTabCount` in Rust. */
+export interface CategoryTabCount {
+  category: string
+  threads: number
+  unread: number
+}
+
+/** `preview_category`: what one category's settings would do now. */
+export interface PreviewCounts {
+  archive: number
+  trash: number
+  keepNewest: number
+}
+
+/** One logged tidy pass run -- `jatayu_core::mail::TidyRun` as `tidy_runs`
+ *  answers it. */
+export interface TidyRunView {
+  id: string
+  at: string
+  account: AccountId
+  category?: string | null
+  categoryName?: string | null
+  action: 'archive' | 'trash'
+  count: number
+  undone: boolean
 }
 
 /** `category_counts`: how many of one mailbox's threads carry `category`
@@ -3632,6 +3703,7 @@ export type MailOrigin =
   | { type: 'assistant'; conversation: string }
   | { type: 'routine'; run: string }
   | { type: 'mcp'; client: string }
+  | { type: 'rule'; rule: string }
 
 /** Where a [[Draft]] is in its life. `queued` carries the [[Op]] sending it,
  * so the compose window can show "sending…" and still be the same record if

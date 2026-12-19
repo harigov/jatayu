@@ -420,7 +420,7 @@ impl Service {
                     }
                 },
             };
-            let lists: Vec<_> = inboxes.iter().map(|&inbox| (inbox, snoozed)).collect();
+            let lists: Vec<_> = inboxes.iter().map(|&inbox| (inbox, snoozed.clone())).collect();
             let held = vault.mail_listed_unread(&lists, SNOOZED_PAGE).unwrap_or_default();
             for (i, inbox) in inboxes.into_iter().enumerate() {
                 let unread: u64 =

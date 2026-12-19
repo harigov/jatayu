@@ -42,6 +42,63 @@ pub const DEFAULT_WINDOW_DAYS: u32 = 30;
 /// The longest window that runs unasked. Anything older is `sort_older_mail`'s.
 pub const MAX_WINDOW_DAYS: u32 = 90;
 
+/// What a category's notifications setting asks for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum CategoryNotify {
+    /// The account's own notification rule.
+    #[default]
+    Account,
+    /// Announce mail in this category unless the account turns notifications
+    /// off.
+    Always,
+    /// Never announce mail in this category.
+    Never,
+}
+
+/// What a category does when mail is filed into it or grows old in it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase", default)]
+pub struct CategorySettings {
+    /// Shown as a tab over the mail list. `None`: shown when this is the
+    /// category its kind of mail falls back to (see
+    /// [`MailSorting::fallback_for`]), which gives exactly the six tabs of
+    /// before.
+    pub tab: Option<bool>,
+    /// Mail filed here is archived as soon as it is filed.
+    pub skip_inbox: bool,
+    /// Whether mail in this category is announced.
+    pub notify: CategoryNotify,
+    /// `None`: on, except for categories that work like Notification
+    /// (receipts, codes and alerts are machine mail, often from somebody
+    /// new).
+    pub screen_new_senders: Option<bool>,
+    /// Inbox threads here whose newest message is older than this are
+    /// archived, 1..=3650 days.
+    pub archive_after_days: Option<u16>,
+    /// Threads here, in any folder but Trash and Spam, whose newest message
+    /// is older than this are moved to Trash, 1..=3650 days.
+    pub trash_after_days: Option<u16>,
+    /// In the Inbox, only the newest N threads from each sender stay; older
+    /// ones are archived, 1..=50.
+    pub keep_newest: Option<u16>,
+}
+
+impl CategorySettings {
+    /// Longest a day setting may reach.
+    pub const MAX_DAYS: u16 = 3650;
+    /// Most threads kept per sender.
+    pub const MAX_KEEP_NEWEST: u16 = 50;
+
+    /// Whether mail from a sender the person does not know is held for
+    /// review: explicit when set, otherwise on except for machine mail.
+    pub fn screens_new_senders(&self, treat_as: Category) -> bool {
+        self.screen_new_senders.unwrap_or(treat_as != Category::Notification)
+    }
+}
+
 /// One category somebody sorts their mail into.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -59,6 +116,9 @@ pub struct SortCategory {
     pub description: String,
     /// The inbox tab mail sorted here files under.
     pub treat_as: Category,
+    /// What the category does to mail filed into it.
+    #[serde(default)]
+    pub settings: CategorySettings,
 }
 
 /// Every category, and how far back sorting reaches unasked.
@@ -78,6 +138,10 @@ pub struct MailSorting {
     /// How invitations are treated in the Inbox.
     #[serde(default)]
     pub invites: InviteSettings,
+    /// Starting categories already offered to this list, so a deleted one is
+    /// never put back.
+    #[serde(default)]
+    pub offered: Vec<String>,
 }
 
 /// Settings for calendar invitations in the Inbox.
@@ -115,12 +179,19 @@ impl Default for MailSorting {
             window_days: DEFAULT_WINDOW_DAYS,
             follow_up: super::FollowUpSettings::default(),
             invites: InviteSettings::default(),
+            offered: Vec::new(),
         }
     }
 }
 
 fn category(id: &str, name: &str, description: &str, treat_as: Category) -> SortCategory {
-    SortCategory { id: id.into(), name: name.into(), description: description.into(), treat_as }
+    SortCategory {
+        id: id.into(),
+        name: name.into(),
+        description: description.into(),
+        treat_as,
+        settings: CategorySettings::default(),
+    }
 }
 
 /// What a list starts as.
@@ -167,6 +238,20 @@ pub fn starting_categories() -> Vec<SortCategory> {
             "Notifications",
             "Automated messages from apps and services: alerts, account and security notices, \
              sign-in codes, calendar notices, comments and mentions.",
+            Category::Notification,
+        ),
+        category(
+            "calendar",
+            "Calendar",
+            "Invitations to meetings and events, their updates and cancellations, and replies to \
+             them.",
+            Category::Notification,
+        ),
+        category(
+            "codes",
+            "Sign-in codes",
+            "Verification, sign-in and one-time codes, password resets and two-step login \
+             messages.",
             Category::Notification,
         ),
         category(
@@ -252,7 +337,88 @@ impl MailSorting {
                 )));
             }
         }
+        for kind in Category::ALL {
+            if !self.categories.iter().any(|c| c.treat_as == kind) {
+                return Err(Error::Invalid(format!(
+                    "Every kind of mail needs a category: add one that works like {} before \
+                     removing this one",
+                    kind_label(kind)
+                )));
+            }
+        }
+        for (i, category) in self.categories.iter().enumerate() {
+            let name = category.name.trim();
+            let which = if name.is_empty() { format!("category {}", i + 1) } else { name.into() };
+            let settings = &category.settings;
+            if let Some(days) = settings.archive_after_days
+                && !(1..=CategorySettings::MAX_DAYS).contains(&days)
+            {
+                return Err(Error::Invalid(format!(
+                    "{which}: archive after must be between 1 and {} days",
+                    CategorySettings::MAX_DAYS
+                )));
+            }
+            if let Some(days) = settings.trash_after_days
+                && !(1..=CategorySettings::MAX_DAYS).contains(&days)
+            {
+                return Err(Error::Invalid(format!(
+                    "{which}: move to Trash after must be between 1 and {} days",
+                    CategorySettings::MAX_DAYS
+                )));
+            }
+            if let (Some(archive), Some(trash)) =
+                (settings.archive_after_days, settings.trash_after_days)
+                && archive >= trash
+            {
+                return Err(Error::Invalid(format!(
+                    "{which}: archive after {archive} days must be less than moving to Trash \
+                     after {trash} days"
+                )));
+            }
+            if let Some(keep) = settings.keep_newest
+                && !(1..=CategorySettings::MAX_KEEP_NEWEST).contains(&keep)
+            {
+                return Err(Error::Invalid(format!(
+                    "{which}: keep newest must be between 1 and {} threads",
+                    CategorySettings::MAX_KEEP_NEWEST
+                )));
+            }
+        }
         Ok(())
+    }
+
+    /// The category a kind of mail falls back to: its starting category when
+    /// it is still in the list and still works like that kind, else the
+    /// first category that works like it. `None` only for a list validation
+    /// would refuse.
+    pub fn fallback_for(&self, kind: Category) -> Option<&SortCategory> {
+        let id = starting_id(kind);
+        self.categories
+            .iter()
+            .find(|c| c.id == id && c.treat_as == kind)
+            .or_else(|| self.categories.iter().find(|c| c.treat_as == kind))
+    }
+
+    /// Add any of the new starting categories the list has never been
+    /// offered, marking them offered so a deleted one is not put back.
+    pub fn offer_starting(&mut self) {
+        for id in ["calendar", "codes"] {
+            let offered = self.offered.iter().any(|o| o == id);
+            let present = self.categories.iter().any(|c| c.id == id);
+            if present {
+                if !offered {
+                    self.offered.push(id.to_string());
+                }
+                continue;
+            }
+            if offered || self.categories.len() >= MAX_CATEGORIES {
+                continue;
+            }
+            if let Some(category) = starting_categories().into_iter().find(|c| c.id == id) {
+                self.categories.push(category);
+                self.offered.push(id.to_string());
+            }
+        }
     }
 
     /// The category a model's answer names, matched as the options were
@@ -264,6 +430,48 @@ impl MailSorting {
 
     pub fn by_id(&self, id: &str) -> Option<&SortCategory> {
         self.categories.iter().find(|c| c.id == id)
+    }
+
+    /// Whether mail filed in `category` / sorted into `sorted_as` should be
+    /// announced under `account`: the category's own notification setting
+    /// on top of the account's rule.
+    pub fn wants_notified(
+        &self,
+        account: &crate::account::MailNotify,
+        category: Option<Category>,
+        sorted_as: Option<&str>,
+    ) -> bool {
+        let sort = sorted_as
+            .and_then(|id| self.by_id(id))
+            .or_else(|| category.and_then(|kind| self.fallback_for(kind)));
+        let setting = sort.map(|c| c.settings.notify).unwrap_or(CategoryNotify::Account);
+        match setting {
+            CategoryNotify::Never => false,
+            CategoryNotify::Always => !matches!(account, crate::account::MailNotify::Off),
+            CategoryNotify::Account => account.wants_filed(category, sorted_as),
+        }
+    }
+}
+
+fn starting_id(kind: Category) -> &'static str {
+    match kind {
+        Category::Priority => "needs-you",
+        Category::Important => "people",
+        Category::Newsletter => "newsletters",
+        Category::Promotion => "promotions",
+        Category::Notification => "notifications",
+        Category::Other => "other",
+    }
+}
+
+fn kind_label(kind: Category) -> &'static str {
+    match kind {
+        Category::Priority => "Needs you",
+        Category::Important => "People",
+        Category::Newsletter => "Newsletters",
+        Category::Promotion => "Promotions",
+        Category::Notification => "Notifications",
+        Category::Other => "Other",
     }
 }
 
@@ -285,6 +493,20 @@ pub struct SortMark {
     pub at: jiff::Timestamp,
 }
 
+/// Who settled which of the person's categories a thread is in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum SortedBy {
+    /// The decision model's answer.
+    #[default]
+    Model,
+    /// The rules' own starting category (an invitation, a sign-in code).
+    Rules,
+    /// The person, by moving the thread or a sender rule.
+    Person,
+}
+
 /// Which of somebody's categories a decision model sorted a thread into,
 /// and for which message.
 ///
@@ -294,7 +516,7 @@ pub struct SortMark {
 /// arrives -- or a person moves the thread themselves -- the label stops
 /// being shown, rather than naming a sorting nobody made of what the thread
 /// now is. `jatayu_store_sql::mail::write::recompute_thread` does that.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct SortedAs {
@@ -303,6 +525,12 @@ pub struct SortedAs {
     pub category: String,
     /// The message it was decided for: the thread's newest at the time.
     pub message: crate::id::MailMessageId,
+    /// Who settled it.
+    #[serde(default)]
+    pub by: SortedBy,
+    /// How sure the model was, when it said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probability: Option<f64>,
 }
 
 #[cfg(test)]
@@ -383,6 +611,90 @@ mod tests {
         assert_eq!(s.by_name("receipts").unwrap().id, "receipts");
         assert_eq!(s.by_name(" Needs you ").unwrap().treat_as, Category::Priority);
         assert!(s.by_name("Spam").is_none());
+    }
+
+    #[test]
+    fn settings_ranges_and_every_kind_needing_a_category_are_checked() {
+        let mut s = MailSorting::default();
+        s.categories[0].settings.archive_after_days = Some(0);
+        assert!(s.validate().unwrap_err().to_string().contains("archive after"));
+        let mut s = MailSorting::default();
+        s.categories[0].settings.trash_after_days = Some(3651);
+        assert!(s.validate().unwrap_err().to_string().contains("Trash after"));
+        let mut s = MailSorting::default();
+        s.categories[0].settings.keep_newest = Some(51);
+        assert!(s.validate().unwrap_err().to_string().contains("keep newest"));
+        let mut s = MailSorting::default();
+        s.categories[0].settings.archive_after_days = Some(30);
+        s.categories[0].settings.trash_after_days = Some(30);
+        assert!(s.validate().unwrap_err().to_string().contains("less than"));
+        let mut s = MailSorting::default();
+        s.categories.retain(|c| c.treat_as != Category::Notification);
+        let err = s.validate().unwrap_err().to_string();
+        assert!(err.contains("works like Notifications"), "{err}");
+    }
+
+    #[test]
+    fn a_kind_falls_back_to_its_starting_category_then_the_first_of_its_kind() {
+        let mut s = MailSorting::default();
+        assert_eq!(
+            s.fallback_for(Category::Notification).map(|c| c.id.as_str()),
+            Some("notifications")
+        );
+        assert_eq!(s.fallback_for(Category::Priority).map(|c| c.id.as_str()), Some("needs-you"));
+        s.categories.retain(|c| c.id != "notifications");
+        assert_eq!(
+            s.fallback_for(Category::Notification).map(|c| c.id.as_str()),
+            Some("receipts"),
+            "the first category of the kind when the starting one is gone"
+        );
+        s.categories.retain(|c| c.treat_as != Category::Other);
+        assert!(s.fallback_for(Category::Other).is_none());
+    }
+
+    #[test]
+    fn calendar_and_codes_are_offered_once_and_never_put_back() {
+        let s = MailSorting::default();
+        let ids: Vec<&str> = s.categories.iter().map(|c| c.id.as_str()).collect();
+        assert!(ids.contains(&"calendar") && ids.contains(&"codes"), "{ids:?}");
+        assert_eq!(
+            s.categories.iter().find(|c| c.id == "calendar").unwrap().treat_as,
+            Category::Notification
+        );
+        assert_eq!(
+            s.categories.iter().find(|c| c.id == "codes").unwrap().treat_as,
+            Category::Notification
+        );
+
+        // An old list gains both once.
+        let mut old = MailSorting {
+            categories: starting_categories()
+                .into_iter()
+                .filter(|c| c.id != "calendar" && c.id != "codes")
+                .collect(),
+            ..MailSorting::default()
+        };
+        old.offered.clear();
+        old.offer_starting();
+        assert!(old.by_id("calendar").is_some() && old.by_id("codes").is_some());
+        assert_eq!(old.offered, vec!["calendar".to_string(), "codes".to_string()]);
+
+        // A deleted one is remembered offered and not added again.
+        old.categories.retain(|c| c.id != "calendar");
+        old.offer_starting();
+        assert!(old.by_id("calendar").is_none(), "a deleted one is never put back");
+
+        // A full list is left alone.
+        let mut full = MailSorting {
+            categories: (0..MAX_CATEGORIES)
+                .map(|i| category(&format!("mine-{i}"), &format!("Mine {i}"), "", Category::Other))
+                .collect(),
+            offered: Vec::new(),
+            ..MailSorting::default()
+        };
+        full.offer_starting();
+        assert_eq!(full.categories.len(), MAX_CATEGORIES);
+        assert!(full.offered.is_empty());
     }
 
     #[test]

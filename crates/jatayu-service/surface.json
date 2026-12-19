@@ -4310,6 +4310,36 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "threads",
+          "required": true,
+          "type": "ThreadId[]"
+        },
+        {
+          "name": "category",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "scope",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "thread",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "file_threads",
+      "orScope": null,
+      "returns": "void",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -8396,6 +8426,23 @@
       "name": "preview_attachment",
       "orScope": null,
       "returns": "AttachmentPreview",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "category",
+          "required": true,
+          "type": "SortCategory"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "preview_category",
+      "orScope": null,
+      "returns": "PreviewCounts",
       "scope": "mail",
       "sensitive": false,
       "streams": false
@@ -12750,6 +12797,23 @@
     {
       "args": [
         {
+          "name": "mailbox",
+          "required": true,
+          "type": "MailboxId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "sort_counts",
+      "orScope": null,
+      "returns": "CategoryTabCount[]",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "account",
           "required": false,
           "type": "AccountId | null"
@@ -13408,6 +13472,23 @@
     {
       "args": [
         {
+          "name": "since",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "tidy_runs",
+      "orScope": null,
+      "returns": "TidyRunView[]",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "from",
           "required": true,
           "type": "string"
@@ -13666,6 +13747,26 @@
       "name": "undo_send",
       "orScope": null,
       "returns": "Draft",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "run",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "thread",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "undo_tidy",
+      "orScope": null,
+      "returns": "void",
       "scope": "mail",
       "sensitive": false,
       "streams": false

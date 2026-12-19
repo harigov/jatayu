@@ -592,6 +592,30 @@
       ]
     },
     {
+      "command": "file_threads",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "undo_tidy",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "set_thread_priority",
       "events": [
         {

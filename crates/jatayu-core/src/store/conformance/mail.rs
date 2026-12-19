@@ -12,7 +12,7 @@ use crate::mail::{
     MailboxRole, Message, MessageFlags, Op, OpKind, OpState, OpTarget, Origin, PartRef,
 };
 use crate::packstore::PackRef as MailPackRef;
-use crate::store::mail::{IngestMessage, MailStore, ThreadFilter};
+use crate::store::mail::{IngestMessage, MailStore, SortFilter, ThreadFilter};
 use jiff::{SignedDuration, Timestamp};
 
 /// Everything a backend must do with mail: ingest, the two thread lists,
@@ -53,6 +53,8 @@ pub fn run_mail_suite(store: &dyn JournalStore) {
     voice_learning_round_trips(store);
     vouch_book_round_trips(store);
     a_sorted_label_lasts_until_the_thread_moves_on(store);
+    thread_sort_counts_and_filters_follow_the_thread(store);
+    tidy_runs_round_trip(store);
     a_follow_up_lasts_until_somebody_answers(store);
     a_follow_up_is_not_written_over_a_thread_that_moved_on(store);
     a_follow_up_needs_the_same_newest_message_not_only_the_same_count(store);
@@ -1304,7 +1306,7 @@ fn corrections_for_several_senders_are_one_sweep(store: &dyn JournalStore) {
     assert_eq!(m.correct_categories(account, &[]).unwrap(), 0, "nothing to correct");
     assert_eq!(m.get_message(plain.id).unwrap().category, Some(Category::Newsletter));
 
-    let corrections = [
+    let corrections: Vec<crate::store::mail::CategoryCorrection> = [
         (CategoryMatch::Sender("plain@lists.example".into()), Category::Other),
         (CategoryMatch::Sender("twice@lists.example".into()), Category::Notification),
         (CategoryMatch::Sender("orders@shop.example".into()), Category::Other),
@@ -1313,7 +1315,14 @@ fn corrections_for_several_senders_are_one_sweep(store: &dyn JournalStore) {
         (CategoryMatch::Domain("shop.example".into()), Category::Important),
         // The second correction for the same sender is the one that holds.
         (CategoryMatch::Sender("twice@lists.example".into()), Category::Important),
-    ];
+    ]
+    .into_iter()
+    .map(|(target, category)| crate::store::mail::CategoryCorrection {
+        target,
+        category,
+        sort_category: None,
+    })
+    .collect();
     let changed = m.correct_categories(account, &corrections).unwrap();
     assert_eq!(changed, 4, "every named sender's one message, and nobody else's");
 
@@ -1488,7 +1497,16 @@ fn a_tie_on_date_still_labels_the_message_listed_last(store: &dyn JournalStore) 
 
     let (_, messages) = m.thread(thread_id).unwrap();
     let last = messages.last().unwrap().id;
-    assert!(m.sort_message(last, Category::Notification, "notifications").unwrap());
+    assert!(
+        m.sort_message(
+            last,
+            Category::Notification,
+            "notifications",
+            crate::mail::SortedBy::Model,
+            None
+        )
+        .unwrap()
+    );
     let (thread, _) = m.thread(thread_id).unwrap();
     assert_eq!(thread.sorted_as.map(|s| s.message), Some(last));
     assert_eq!(thread.category, Some(Category::Notification));
@@ -1510,6 +1528,7 @@ fn mail_sorting_round_trips(store: &dyn JournalStore) {
             name: "Travel".into(),
             description: "Flights, trains, hotels.".into(),
             treat_as: Category::Important,
+            settings: crate::mail::CategorySettings::default(),
         }],
         window_days: 7,
         follow_up: crate::mail::FollowUpSettings {
@@ -1519,6 +1538,7 @@ fn mail_sorting_round_trips(store: &dyn JournalStore) {
             deadlines: false,
         },
         invites: crate::mail::InviteSettings { archive_answered: false },
+        offered: Vec::new(),
     };
     m.put_mail_sorting(&mine).unwrap();
     assert_eq!(m.mail_sorting().unwrap(), mine);
@@ -1887,10 +1907,27 @@ fn a_sorted_label_lasts_until_the_thread_moves_on(store: &dyn JournalStore) {
     m.ingest(account, vec![IngestMessage { message: first.clone(), mailbox: mailbox.id, uid: 1 }])
         .unwrap();
 
-    assert!(m.sort_message(first.id, Category::Notification, "receipts").unwrap());
+    assert!(
+        m.sort_message(
+            first.id,
+            Category::Notification,
+            "receipts",
+            crate::mail::SortedBy::Model,
+            None
+        )
+        .unwrap()
+    );
     let (thread, _) = m.thread(thread_id).unwrap();
     assert_eq!(thread.category, Some(Category::Notification));
-    assert_eq!(thread.sorted_as, Some(SortedAs { category: "receipts".into(), message: first.id }));
+    assert_eq!(
+        thread.sorted_as,
+        Some(SortedAs {
+            category: "receipts".into(),
+            message: first.id,
+            by: crate::mail::SortedBy::Model,
+            probability: None,
+        })
+    );
     assert_eq!(m.get_message(first.id).unwrap().category_source, CategorySource::Model);
 
     m.update_flags(mailbox.id, 1, MessageFlags { seen: true, ..Default::default() }).unwrap();
@@ -1910,10 +1947,28 @@ fn a_sorted_label_lasts_until_the_thread_moves_on(store: &dyn JournalStore) {
     assert_eq!(thread.sorted_as, None, "a newer message has not been sorted yet");
 
     // Sorting an older message labels nothing: the label is the newest's.
-    assert!(m.sort_message(first.id, Category::Notification, "receipts").unwrap());
+    assert!(
+        m.sort_message(
+            first.id,
+            Category::Notification,
+            "receipts",
+            crate::mail::SortedBy::Model,
+            None
+        )
+        .unwrap()
+    );
     assert_eq!(m.thread(thread_id).unwrap().0.sorted_as, None);
 
-    assert!(m.sort_message(second.id, Category::Important, "people").unwrap());
+    assert!(
+        m.sort_message(
+            second.id,
+            Category::Important,
+            "people",
+            crate::mail::SortedBy::Model,
+            None
+        )
+        .unwrap()
+    );
     assert_eq!(m.thread(thread_id).unwrap().0.sorted_as.unwrap().category, "people");
 
     m.set_message_category_with_source(second.id, Category::Priority, CategorySource::Person)
@@ -1923,12 +1978,172 @@ fn a_sorted_label_lasts_until_the_thread_moves_on(store: &dyn JournalStore) {
     assert_eq!(thread.sorted_as, None, "a person filed it; the model's label is not theirs");
 
     assert!(
-        !m.sort_message(second.id, Category::Other, "other").unwrap(),
+        !m.sort_message(second.id, Category::Other, "other", crate::mail::SortedBy::Model, None)
+            .unwrap(),
         "a person's own mark is never the model's to replace"
     );
     assert_eq!(m.thread(thread_id).unwrap().0.category, Some(Category::Priority));
 
     cleanup_account(store, account);
+}
+
+/// The clear `thread_sort` index follows a thread's sealed `sorted_as`
+/// through a model sort, a person filing, a recompute that drops it, and a
+/// deletion; `sort_counts` and `SortFilter` read it.
+fn thread_sort_counts_and_filters_follow_the_thread(store: &dyn JournalStore) {
+    use crate::mail::{Category, SortedBy};
+
+    let m = mail_store(store);
+    let account = AccountId::new();
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    m.put_mailbox(&inbox).unwrap();
+    let thread_id = ThreadId::new();
+    let t0 = Timestamp::now() - SignedDuration::from_hours(3);
+    let first = message(account, thread_id, "Your order", "shop@example.com", t0);
+    let mut second_thread = message(account, ThreadId::new(), "Alert", "bot@example.com", t0);
+    second_thread.category = Some(Category::Notification);
+    m.ingest(
+        account,
+        vec![
+            IngestMessage { message: first.clone(), mailbox: inbox.id, uid: 1 },
+            IngestMessage { message: second_thread.clone(), mailbox: inbox.id, uid: 2 },
+        ],
+    )
+    .unwrap();
+
+    assert!(
+        m.sort_message(first.id, Category::Notification, "receipts", SortedBy::Model, Some(0.8))
+            .unwrap()
+    );
+    let (thread, _) = m.thread(thread_id).unwrap();
+    let sorted = thread.sorted_as.expect("sorted");
+    assert_eq!(sorted.category, "receipts");
+    assert_eq!(sorted.by, SortedBy::Model);
+    assert_eq!(sorted.probability, Some(0.8));
+
+    let counts = m.sort_counts(inbox.id).unwrap();
+    let receipts = counts
+        .iter()
+        .find(|c| c.category_id.as_deref() == Some("receipts"))
+        .expect("the sorted thread is counted under its category");
+    assert_eq!(
+        (receipts.kind, receipts.threads, receipts.unread),
+        (Some(Category::Notification), 1, 1)
+    );
+    assert!(
+        counts.iter().any(|c| c.category_id.is_none() && c.kind == Some(Category::Notification)),
+        "the uncategorised thread is counted by kind"
+    );
+
+    let by_category = |category: &str, or_kind: Option<Category>| {
+        let filter = ThreadFilter {
+            sort: Some(SortFilter { category: category.into(), or_kind }),
+            ..ThreadFilter::default()
+        };
+        m.list_threads(inbox.id, &filter, None, 10).unwrap().threads
+    };
+    let listed = by_category("receipts", None);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, thread_id);
+    assert!(by_category("codes", None).is_empty());
+
+    // A fallback category counts a thread with no sorted category of its own
+    // and that kind, not one filed under another category id.
+    let fallback = by_category("notifications", Some(Category::Notification));
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(fallback[0].id, second_thread.thread_id);
+
+    // A person filing replaces the model's mark, and the clear row follows.
+    assert!(
+        m.sort_message(second_thread.id, Category::Notification, "codes", SortedBy::Person, None)
+            .unwrap()
+    );
+    let (thread, _) = m.thread(second_thread.thread_id).unwrap();
+    assert_eq!(thread.sorted_as.unwrap().by, SortedBy::Person);
+    assert!(
+        m.sort_counts(inbox.id)
+            .unwrap()
+            .iter()
+            .any(|c| c.category_id.as_deref() == Some("codes") && c.threads == 1)
+    );
+
+    // A newer message recomputes the thread and drops a model mark.
+    let newer = message(
+        account,
+        thread_id,
+        "Re: Your order",
+        "shop@example.com",
+        t0 + SignedDuration::from_hours(1),
+    );
+    m.ingest(account, vec![IngestMessage { message: newer, mailbox: inbox.id, uid: 3 }]).unwrap();
+    let (thread, _) = m.thread(thread_id).unwrap();
+    assert_eq!(thread.sorted_as, None);
+    assert!(
+        m.sort_counts(inbox.id)
+            .unwrap()
+            .iter()
+            .all(|c| c.category_id.as_deref() != Some("receipts")),
+        "the deleted row is no longer counted"
+    );
+
+    // Deleting the thread takes its clear row with it: a new thread with the
+    // same id starts with no sorted category.
+    m.remove_uids(inbox.id, &[1, 3]).unwrap();
+    assert!(m.thread(thread_id).is_err());
+    let fresh = message(
+        account,
+        thread_id,
+        "Fresh",
+        "shop@example.com",
+        t0 + SignedDuration::from_hours(2),
+    );
+    m.ingest(account, vec![IngestMessage { message: fresh, mailbox: inbox.id, uid: 4 }]).unwrap();
+    let (thread, _) = m.thread(thread_id).unwrap();
+    assert_eq!(thread.sorted_as, None);
+    assert_eq!(m.sort_counts(inbox.id).unwrap().iter().map(|c| c.threads).sum::<u64>(), 2);
+    assert!(m.reconcile_thread_sort().is_ok());
+
+    cleanup_account(store, account);
+}
+
+/// Tidy runs are sealed rows ordered newest first, with a `since` filter,
+/// an updateable undone flag and an old-run delete.
+fn tidy_runs_round_trip(store: &dyn JournalStore) {
+    use crate::mail::{TidyAction, TidyRun};
+
+    let m = mail_store(store);
+    let account = AccountId::new();
+    let base = Timestamp::now();
+    let older = TidyRun::new(
+        base - SignedDuration::from_hours(2),
+        account,
+        Some("promotions".into()),
+        TidyAction::Archive,
+        vec![ThreadId::new(), ThreadId::new()],
+    );
+    let newer = TidyRun::new(base, account, None, TidyAction::Trash, vec![ThreadId::new()]);
+    m.put_tidy_run(&older).unwrap();
+    m.put_tidy_run(&newer).unwrap();
+    let all = m.tidy_runs(None).unwrap();
+    let ours: Vec<_> = all.iter().filter(|r| r.account == account).cloned().collect();
+    assert_eq!(ours.len(), 2);
+    assert_eq!(ours[0].id, newer.id, "newest first");
+    assert_eq!(ours[1].id, older.id);
+    assert_eq!(m.tidy_run(&older.id).unwrap().as_ref(), Some(&older));
+
+    let since = m.tidy_runs(Some(base - SignedDuration::from_mins(30))).unwrap();
+    let ours_since: Vec<_> = since.iter().filter(|r| r.account == account).collect();
+    assert_eq!(ours_since.len(), 1);
+    assert_eq!(ours_since[0].id, newer.id);
+
+    let mut undone = older.clone();
+    undone.undone = true;
+    m.put_tidy_run(&undone).unwrap();
+    assert!(m.tidy_run(&older.id).unwrap().unwrap().undone);
+
+    m.delete_tidy_runs_before(base + SignedDuration::from_hours(1)).unwrap();
+    assert!(m.tidy_run(&older.id).unwrap().is_none());
+    assert!(m.tidy_run(&newer.id).unwrap().is_none());
 }
 
 /// Regression for "removing a large number of UIDs hits the parameter
@@ -3492,11 +3707,18 @@ fn a_correction_over_some_messages_reaches_only_those(store: &dyn JournalStore) 
         messages.iter().enumerate().filter(|(i, _)| *i != 2).map(|(_, msg)| msg.id).collect();
     // The domain says Newsletter; the boss's own address, named after it,
     // still wins for the boss: an address before a domain.
-    let corrections = [
+    let corrections: Vec<crate::store::mail::CategoryCorrection> = [
         (CategoryMatch::Sender("news@a.example".into()), Category::Newsletter),
         (CategoryMatch::Domain("b.example".into()), Category::Newsletter),
         (CategoryMatch::Sender("boss@b.example".into()), Category::Important),
-    ];
+    ]
+    .into_iter()
+    .map(|(target, category)| crate::store::mail::CategoryCorrection {
+        target,
+        category,
+        sort_category: None,
+    })
+    .collect();
     assert_eq!(m.correct_categories_in(&handed, &corrections).unwrap(), 4);
     for (i, msg) in messages.iter().enumerate() {
         let stored = m.get_message(msg.id).unwrap();

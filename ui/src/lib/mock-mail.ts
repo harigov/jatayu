@@ -20,6 +20,11 @@ import type {
   ThreadDraft,
   AccountId,
   CategoryCount,
+  CategoryTabCount,
+  CategorySettings,
+  PreviewCounts,
+  SortCategory,
+  TidyRunView,
   UnreadBadge,
   UnreadTarget,
   Draft,
@@ -642,7 +647,12 @@ function buildSeed(): Seeded {
       // sorted row carries is there to look at.
       sortedAs:
         role === 'inbox' && i % 2 === 0
-          ? { category: mockSortedCategoryFor(category, i), message: last.id }
+          ? {
+              category: mockSortedCategoryFor(category, i),
+              message: last.id,
+              by: 'model',
+              probability: null,
+            }
           : null,
     }
     threads.push(thread)
@@ -1016,6 +1026,15 @@ export function mockListThreads(
   if (filter?.starred != null) rows = rows.filter((t) => t.starred === filter.starred)
   if (filter?.hasAttachments != null)
     rows = rows.filter((t) => t.hasAttachments === filter.hasAttachments)
+  if (filter?.lastBefore != null) rows = rows.filter((t) => t.lastDate < filter.lastBefore!)
+  if (filter?.sort != null) {
+    const sort = filter.sort
+    rows = rows.filter((t) => {
+      const category = t.sortedAs?.category ?? null
+      if (category === sort.category) return true
+      return category == null && sort.orKind != null && t.category === sort.orKind
+    })
+  }
   rows = rows.slice().sort((a, b) => b.lastDate.localeCompare(a.lastDate))
 
   const start = cursor ? Number(cursor) : 0
@@ -1587,11 +1606,22 @@ function mockSortedCategoryFor(category: MailCategory, i: number): string {
 
 /** `MailSorting::default()` in `crates/jatayu-core/src/mail/sorting.rs`. */
 export function mockDefaultSorting(): MailSorting {
+  const settings = (extra: Partial<CategorySettings> = {}): CategorySettings => ({
+    tab: null,
+    skipInbox: false,
+    notify: 'account',
+    screenNewSenders: null,
+    archiveAfterDays: null,
+    trashAfterDays: null,
+    keepNewest: null,
+    ...extra,
+  })
   const c = (id: string, name: string, description: string, treatAs: MailCategory) => ({
     id,
     name,
     description,
     treatAs,
+    settings: settings(),
   })
   return {
     categories: [
@@ -1632,6 +1662,18 @@ export function mockDefaultSorting(): MailSorting {
         'notification',
       ),
       c(
+        'calendar',
+        'Calendar',
+        'Invitations to meetings and events, their updates and cancellations, and replies to them.',
+        'notification',
+      ),
+      c(
+        'codes',
+        'Sign-in codes',
+        'Verification, sign-in and one-time codes, password resets and two-step login messages.',
+        'notification',
+      ),
+      c(
         'pitches',
         'Pitches',
         'Unsolicited mail from somebody you have never written to who wants something from you: sales, partnerships, investment or advertising offers, recruiting, link building, PR, podcast or event pitches, requests for a demo or a quick call, and their "just following up" emails.',
@@ -1642,6 +1684,7 @@ export function mockDefaultSorting(): MailSorting {
     windowDays: 30,
     followUp: { on: true, windowDays: 14, nudgeAfterDays: 3 },
     invites: { archiveAnswered: true },
+    offered: [],
   }
 }
 
@@ -1665,6 +1708,43 @@ export function mockSaveMailSorting(sorting: MailSorting): void {
       throw new VaultError('invalid', `there are two categories called ${name}`)
     }
     names.add(name.toLowerCase())
+    const s = c.settings ?? {}
+    const days = (value: number | null | undefined, what: string) => {
+      if (value == null) return
+      if (!Number.isInteger(value) || value < 1 || value > 3650) {
+        throw new VaultError('invalid', `${name}: ${what} must be between 1 and 3650 days`)
+      }
+    }
+    days(s.archiveAfterDays, 'archive after')
+    days(s.trashAfterDays, 'move to Trash after')
+    if (
+      s.archiveAfterDays != null &&
+      s.trashAfterDays != null &&
+      s.archiveAfterDays >= s.trashAfterDays
+    ) {
+      throw new VaultError(
+        'invalid',
+        `${name}: archive after must be less than moving to Trash after`,
+      )
+    }
+    if (
+      s.keepNewest != null &&
+      (!Number.isInteger(s.keepNewest) || s.keepNewest < 1 || s.keepNewest > 50)
+    ) {
+      throw new VaultError('invalid', `${name}: keep newest must be between 1 and 50 threads`)
+    }
+  }
+  for (const kind of [
+    'priority',
+    'important',
+    'newsletter',
+    'promotion',
+    'notification',
+    'other',
+  ] as MailCategory[]) {
+    if (!sorting.categories.some((c) => c.treatAs === kind)) {
+      throw new VaultError('invalid', 'Every kind of mail needs a category')
+    }
   }
   if (sorting.windowDays < 1 || sorting.windowDays > 90) {
     throw new VaultError('invalid', 'mail is sorted unasked for between 1 and 90 days back')
@@ -1682,7 +1762,7 @@ export function mockSaveMailSorting(sorting: MailSorting): void {
     )
   }
   const invites = { archiveAnswered: true, ...sorting.invites }
-  mockSorting = structuredClone({ ...sorting, followUp, invites })
+  mockSorting = structuredClone({ ...sorting, followUp, invites, offered: sorting.offered ?? [] })
 }
 
 export function mockOlderSortViews(): OlderSortView[] {
@@ -1709,6 +1789,175 @@ export function mockSortOlderMail(
 export function mockStopSortingOlderMail(account?: AccountId | null): void {
   if (account) mockOlderSorts.delete(account)
   else mockOlderSorts.clear()
+}
+
+/** Which of the person's categories `t` falls in, as `sort_counts` folds it. */
+function mockCategoryOf(t: Thread): string {
+  if (t.sortedAs && mockSorting.categories.some((c) => c.id === t.sortedAs!.category)) {
+    return t.sortedAs.category
+  }
+  const kind = t.category
+  const starting: Record<string, string> = {
+    priority: 'needs-you',
+    important: 'people',
+    newsletter: 'newsletters',
+    promotion: 'promotions',
+    notification: 'notifications',
+    other: 'other',
+  }
+  if (kind && mockSorting.categories.some((c) => c.id === starting[kind])) return starting[kind]!
+  const fallback = kind && mockSorting.categories.find((c) => c.treatAs === kind)
+  return fallback?.id ?? 'other'
+}
+
+/** `sort_counts`: one mailbox's threads counted under the person's own
+ *  categories, folded by the fallback rule. */
+export function mockSortCounts(mailbox: MailboxId): CategoryTabCount[] {
+  const rows = mockListThreads(mailbox, { snoozed: false }, null, Number.MAX_SAFE_INTEGER).threads
+  const counts = new Map<string, CategoryTabCount>()
+  for (const t of rows) {
+    const category = mockCategoryOf(t)
+    const row = counts.get(category) ?? { category, threads: 0, unread: 0 }
+    row.threads += 1
+    if (t.unreadCount > 0) row.unread += 1
+    counts.set(category, row)
+  }
+  const order = (id: string) => {
+    const at = mockSorting.categories.findIndex((c) => c.id === id)
+    return at < 0 ? Number.MAX_SAFE_INTEGER : at
+  }
+  return [...counts.values()].sort((a, b) => order(a.category) - order(b.category))
+}
+
+/** `file_threads {threads, category, scope}`: the newest non-draft, non-own
+ *  message of each picked thread (and with `sender`, every other thread from
+ *  the same sender) filed under one of the person's categories. */
+export function mockFileThreads(
+  ids: ThreadId[],
+  categoryId: string,
+  scope: 'thread' | 'sender',
+): void {
+  const chosen = mockSorting.categories.find((c) => c.id === categoryId)
+  if (!chosen) throw new VaultError('invalid', `no category called ${categoryId}`)
+  const senders = new Set<string>()
+  const file = (t: Thread, only?: Set<string>) => {
+    const msgs = messagesOf(t.id)
+    const newest = msgs.at(-1)
+    const target = [...msgs]
+      .reverse()
+      .find(
+        (m) =>
+          !m.flags.draft &&
+          !OWN.has(m.from.email.toLowerCase()) &&
+          (!only || only.has(m.from.email.trim().toLowerCase())),
+      )
+    if (!target) return
+    target.category = chosen.treatAs
+    t.sortedAs = {
+      category: chosen.id,
+      message: target.id,
+      by: 'person',
+      probability: null,
+    }
+    if (newest && target.id === newest.id) t.category = chosen.treatAs
+    if (scope === 'sender') senders.add(target.from.email.trim().toLowerCase())
+  }
+  for (const id of new Set(ids)) {
+    const t = thread(id)
+    if (scope === 'sender') {
+      const newest = [...messagesOf(t.id)]
+        .reverse()
+        .find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
+      if (newest) senders.add(newest.from.email.trim().toLowerCase())
+    }
+    file(t)
+  }
+  if (scope === 'sender' && senders.size > 0) {
+    for (const t of seed.threads) file(t, senders)
+  }
+}
+
+// Keep the logged runs' threads out of the answer's type by storing them
+// beside the view -- the command only answers the view.
+interface MockTidyRun extends TidyRunView {
+  threads: ThreadId[]
+}
+const mockTidies: MockTidyRun[] = []
+
+/** `tidy_runs`: the logged tidy runs, newest first. */
+export function mockTidyRuns(since?: string | null): TidyRunView[] {
+  return structuredClone(
+    mockTidies
+      .filter((r) => !since || r.at >= since)
+      .slice()
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .map(({ threads: _threads, ...view }) => view),
+  )
+}
+
+/** `undo_tidy`: put a run's threads back in the Inbox. */
+export function mockUndoTidy(run: string): void {
+  const found = mockTidies.find((r) => r.id === run)
+  if (!found) throw new VaultError('invalid', `there is no tidy run called ${run}`)
+  if (!found.undone) found.undone = true
+  for (const t of seed.threads) {
+    if (!found.threads.includes(t.id)) continue
+    seed.threadMailboxes.set(t.id, [mailboxId(t.accountId, 'inbox')])
+  }
+}
+
+/** `preview_category`: what one category's settings would do now, across
+ *  every mail account, using the same kind of selection the pass uses. */
+export function mockPreviewCategory(category: SortCategory): PreviewCounts {
+  const settings = category.settings ?? {}
+  const now = Date.now()
+  const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString()
+  const inCategory = (t: Thread) => mockCategoryOf(t) === category.id
+  const filedIn = (t: Thread, role: MailboxRole) =>
+    (seed.threadMailboxes.get(t.id) ?? []).includes(mailboxId(t.accountId, role))
+  const protectedThread = (t: Thread) =>
+    t.starred ||
+    t.followUp != null ||
+    t.snoozedUntil != null ||
+    messagesOf(t.id).some((m) => !m.flags.draft && OWN.has(m.from.email.toLowerCase()))
+  const out: PreviewCounts = { archive: 0, trash: 0, keepNewest: 0 }
+  for (const t of seed.threads) {
+    if (!inCategory(t) || protectedThread(t)) continue
+    if (
+      settings.archiveAfterDays != null &&
+      filedIn(t, 'inbox') &&
+      t.lastDate < daysAgo(settings.archiveAfterDays)
+    ) {
+      out.archive += 1
+    }
+    if (
+      settings.trashAfterDays != null &&
+      !filedIn(t, 'trash') &&
+      !filedIn(t, 'spam') &&
+      !filedIn(t, 'sent') &&
+      !filedIn(t, 'drafts') &&
+      t.lastDate < daysAgo(settings.trashAfterDays)
+    ) {
+      out.trash += 1
+    }
+  }
+  if (settings.keepNewest != null) {
+    const bySender = new Map<string, Thread[]>()
+    for (const t of seed.threads) {
+      if (!inCategory(t) || !filedIn(t, 'inbox')) continue
+      const newest = [...messagesOf(t.id)]
+        .reverse()
+        .find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
+      if (!newest) continue
+      const key = newest.from.email.trim().toLowerCase()
+      bySender.set(key, [...(bySender.get(key) ?? []), t])
+    }
+    for (const group of bySender.values()) {
+      group.sort((a, b) => b.lastDate.localeCompare(a.lastDate))
+      out.keepNewest += group.slice(settings.keepNewest).filter((t) => !protectedThread(t)).length
+    }
+  }
+  return out
 }
 
 /** `scheduled_sends` -- every draft `mockSendDraft` queued far enough out

@@ -146,6 +146,41 @@ No `setTimeout` at module load in mocks (it hangs `npm run test`).
 - the exact check commands you ran, with pass/fail;
 - every place you departed from this plan.
 
+**Running in parallel (from Phase 4 on).** Several agents work in this one
+worktree at the same time, each on its own phase. Builds queue on the
+wrappers' lock, so a check may wait. Rules:
+- Edit only the files your phase owns (table below). A new file is yours.
+  Shared files (marked *append*) take small additions only -- a type, a
+  wrapper line, a mock `case`, a `pub mod` line: re-read the file right
+  before each edit and never reformat or reorder what is there.
+- A compile error or failing test in a file you do not own is another
+  agent's work in progress: wait a minute and run the check again. Never
+  "fix" it. If it is still broken after 15 minutes, say so in your report.
+- Snapshots (`surface.json`, `mcp.json`, `change_events.json`,
+  `record-schema.json`, frozen-vault fixtures, schema goldens,
+  `generated/commands.ts`): regenerate them with the `UPDATE_*` runs as
+  usual; they reflect everybody's code, which is right.
+- Run `cargo.sh fmt --all` only at the end of your phase, once.
+
+| Agent | Owns | Shared (append) |
+|---|---|---|
+| 4 (UI, some Rust) | `ui/src/components/{MailView,MailNav,MailSortingPanel,MailQuickReplies,MailCleanup,MailThread}.svelte`, `ui/src/lib/{mail.ts,mail.svelte.ts,sorting.svelte.ts,glance.ts}`, `ui/scripts/mail*.test.mjs`, `crates/jatayu-service/src/{glance.rs,mail/invites.rs,mail/ai/autodraft.rs,calendar_refresh.rs}`, `crates/jatayu-store-sql/src/mail/write.rs` (ingest only) | `types.ts`, `api.ts`, `mail-api.ts`, `mock.ts`, `mock-mail.ts` |
+| 5 (Screener, Rust) | `crates/jatayu-core/src/mail/screener.rs`, the screener store/vault code (new files), `crates/jatayu-store-sql/src/schema.rs`, `crates/jatayu-service/src/mail/screener.rs`, `crates/jatayu-service/src/domains/{mailscreener.rs,mod.rs}`, `crates/jatayu-service/src/mail/sync/passes.rs`, `crates/jatayu-service/src/mail/sort.rs`, `crates/jatayu-service/src/runtime/mail.rs` | `crates/jatayu-core/src/{store/mail.rs,vault/mail.rs,store/conformance/mail.rs}`, `crates/jatayu-store-sql/src/mail/mod.rs`, UI types/api/mock |
+| 7a (reading stats, Rust) | `crates/jatayu-core/src/mail/engagement.rs`, `crates/jatayu-service/src/mail/engagement.rs` | -- |
+| 9a (assistant category tools) | `crates/jatayu-core/src/agent/tools/{mail.rs,kits.rs,mod.rs}`, `crates/jatayu-service/src/agent/turn.rs`, `crates/jatayu-service/src/domains/meta.rs`, `crates/jatayu-vault/tests/{drafting.rs,mail_tools.rs}`, `crates/jatayu-service/tests/mail_agent_tools.rs` | -- |
+
+Later waves: **6** (Screener UI) owns `MailScreener.svelte` (new) and the
+Screener parts of `MailNav.svelte` and `MailSortingPanel.svelte` once Phase 4
+is done; **7b** wires the faded senders into the Screener (Phase 5's files);
+**9b** adds `screen_sender` to the assistant (Phase 9a's files); **8** (mail
+home) comes last.
+
+Phase 7 splits: **7a** is 7.1 plus the selection rules of 7.2 as pure
+functions in `jatayu_core::mail::engagement` (`faded_candidates(readings,
+exemptions, now) -> Vec<FadedPick>`), tested; **7b** is the weekly look
+inside the Screener pass and 7.3. Phase 9 splits: **9a** is every tool but
+`screen_sender`; **9b** is `screen_sender`.
+
 ---
 
 ## Phase 1 -- Invites out of "Needs your reply"; both sections tinted (Rust + UI)
@@ -571,7 +606,60 @@ category. Without a decision model nothing is started.
 
 ---
 
-## Phase 4 -- One category list, in the app (UI)
+## Phase 4 -- One category list, in the app; "Waiting on you" (UI, some Rust)
+
+- **"Waiting on you": one section, not two** (the owner, after Phase 1: two
+  buckets add complexity). Phase 1 built "Needs your reply" and "Invites" as
+  two tinted sections. Merge them into one tinted section, "Waiting on you ·
+  N", where N counts both. Only the presentation merges: invites stay out of
+  follow-ups in the service (answering an invite still removes it; replying
+  still removes a follow-up). In the section:
+  - newest first, except that an invite whose event starts in the next 48
+    hours goes to the top;
+  - an invite row keeps its event time and Accept / Maybe / Decline; a reply
+    row keeps "Not needed";
+  - a thread that is both shows once, as an invite.
+  "Follow up" (nudges) stays its own untinted section after it. The
+  sidebar count beside the Inbox and the top-bar glance (`needs_you` in
+  `crates/jatayu-service/src/glance.rs`, which counts only replies today;
+  its words in `ui/src/lib/glance.ts`) count replies and invites together
+  ("6 emails are waiting on you"). Update the section tests in
+  `ui/scripts/mail.test.mjs`. Not "Needs you": that is a category's name.
+- **Whatever was acted on leaves the section** (the owner). Mail: a reply
+  that syncs into the thread from any client already clears the follow-up
+  (`recompute_thread`); add a service test that proves it for a reply sent
+  from another client (a Sent message arriving by sync, not the outbox).
+  Invites (small Rust work in this phase):
+  - **answered in another mail client**: at ingest, a message from one of
+    the person's own addresses carrying an invite of method `Reply` with the
+    same `uid` as the thread's mark sets the mark's `my_response` from that
+    reply's own attendee status;
+  - **answered in a calendar**: the calendar sync stores events with
+    guests and their `AttendeeResponse` (`crates/jatayu-core/src/calendar.rs`,
+    `Event`, `Attendee`; Google in `crates/jatayu-service/src/accountcal/google.rs`,
+    CalDAV beside it). Find whether each provider keeps the event's
+    iCalendar UID (Google's `iCalUID`; CalDAV's `UID`, which
+    `caldav_write.rs` suffixes with `#start` for a recurring instance). Where
+    it does, the Phase 3 tidy pass (or a calendar-refresh hook, whichever is
+    simpler) looks up each pending thread invite's `uid` among the synced
+    events and, when the person's own attendee row there is not
+    `NeedsAction`, sets the mark's `my_response`. Where a provider keeps no
+    usable UID, say so in the report rather than guessing by title or time.
+  - The UI drops an answered invite from the section at once (it already
+    refreshes after `respondToInvite`).
+- **No reply writing for invites** (the owner: "we only react to calendar
+  events by clicking accept or reject"). `waits_on_reply` already answers
+  no for a thread with an invite mark. Also:
+  - `eligible_last_message` in `crates/jatayu-service/src/mail/ai/autodraft.rs`
+    returns `None` for a message with an invite or a thread with an invite
+    mark, so no auto-draft is written for it;
+  - `ui/src/components/MailQuickReplies.svelte` shows nothing -- not even
+    "Write with AI…", and without calling `needs_reply` -- under a message
+    that carries an invite (`message.invite`); the invite card's buttons are
+    the way to answer.
+  - Tests: an invite thread gets no auto-draft; the quick-replies helper
+    (move the decision into a pure function in `mail.ts` if it is not one)
+    skips invites.
 
 - **Tabs.** The tab strip over the mail list (`MailView.svelte`, `listSpec`)
   is "All" plus every category whose resolved `tab` is true, in list order,
@@ -896,6 +984,14 @@ button at the top of the mail list opens it as the detail screen.
   - TurnOnScreener: "Hold mail from new senders until you say yes" → [Turn
     on the Screener].
   Each card has a quiet "Dismiss".
+- **Worth a look** (the owner asked about a "need to be aware" bucket; agreed
+  as a card here rather than a list section, which would only grow): unread
+  threads from the last 3 days in categories that work like Priority or
+  Important, not already waiting on the person, at most 5, newest first;
+  each row opens its thread, and a thread leaves the card once read. It
+  comes from the same list queries (unread filter), so `MailHome` gains
+  `worth_a_look: Vec<ThreadSummary { id, account, subject, from, date }>`;
+  no model is asked. Hidden when empty.
 - **Tidied**: "Tidied 214 today · Undo" when the tidy pass did something.
 - Loading and error states; works at 390 px; keyboard reachable.
 

@@ -435,6 +435,15 @@ impl Service {
         self.mail.set_voice_learn_looked(at);
     }
 
+    /// When the tidy pass last looked at `account`.
+    pub(crate) fn mail_tidy_looked(&self, account: AccountId) -> Option<Timestamp> {
+        self.mail.tidy_looked(account)
+    }
+
+    pub(crate) fn set_mail_tidy_looked(&self, account: AccountId, at: Option<Timestamp>) {
+        self.mail.set_tidy_looked(account, at);
+    }
+
     /// Hold this across a read, change and write of the learned voice -- see
     /// `crate::mail::voicelearn`. A plain lock, never held over an `.await`.
     pub(crate) fn voice_learning_lock(&self) -> std::sync::MutexGuard<'_, ()> {
@@ -1157,7 +1166,7 @@ impl Service {
         let key = match origin {
             Origin::Assistant { conversation } => format!("assistant:{conversation}"),
             Origin::Mcp { client } => format!("mcp:{client}"),
-            Origin::Person | Origin::Routine { .. } => return Ok(()),
+            Origin::Person | Origin::Routine { .. } | Origin::Rule { .. } => return Ok(()),
         };
         let now = self.now();
         self.mail.check_rate_limit(key, turn, now).map_err(|refusal| {
@@ -1652,6 +1661,7 @@ impl Service {
                 crate::mail::ai::categorize_tick(&svc).await;
                 crate::mail::ai::auto_draft_tick(&svc).await;
                 crate::mail::companies::recognise_tick(&svc).await;
+                crate::mail::tidy::tidy_tick(&svc).await;
             }
         });
         // Learning from sent replies asks the medium model for up to a minute,

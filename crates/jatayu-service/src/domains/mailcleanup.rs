@@ -268,7 +268,7 @@ async fn inbox_senders(
             // one to clean up.
             let Some(inbox) = inbox_of(&vault.mailboxes(account)?) else { continue };
             let sorted_as = args.sorted_as.as_deref();
-            messages.extend(inbox_messages(&vault, inbox, since, filter, sorted_as)?);
+            messages.extend(inbox_messages(&vault, inbox, since, filter.clone(), sorted_as)?);
         }
         let mut senders = cleanup::inbox_senders(&messages, &me, since, usize::MAX);
         senders.retain(|s| s.matches(&query));

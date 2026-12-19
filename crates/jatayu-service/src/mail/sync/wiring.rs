@@ -166,6 +166,7 @@ pub(crate) fn open(svc: &Arc<Service>, vault: &Arc<Vault>) -> Option<tokio::task
         register_account_tasks(svc, vault);
         backfill_contacts(vault, contacts);
         backfill_thread_invites(vault);
+        backfill_thread_sort(vault);
     }
     opened
 }
@@ -645,6 +646,24 @@ fn backfill_thread_invites(vault: &Arc<Vault>) {
             Ok(false) => {}
             Err(e) => {
                 tracing::warn!(error = %e, "could not backfill invitations on stored threads")
+            }
+        }
+    });
+}
+
+/// Fill the clear `thread_sort` index from every thread's sealed sorted
+/// category once per vault, off the calling thread. Cheap after the first
+/// run: the mark in `mail_backfills` says there is nothing to do.
+fn backfill_thread_sort(vault: &Arc<Vault>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+    let vault = vault.clone();
+    runtime.spawn(async move {
+        let result = crate::service::blocking(move || Ok(vault.mail_backfill_thread_sort()?)).await;
+        match result {
+            Ok(true) => tracing::info!("filled the clear thread-sort index from stored threads"),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, "could not backfill the thread-sort index")
             }
         }
     });

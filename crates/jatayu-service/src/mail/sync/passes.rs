@@ -33,10 +33,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
-use jatayu_core::id::{AccountId, BlobId, MailMessageId, MailboxId};
+use jatayu_core::id::{AccountId, BlobId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::categorize::{self, CategorizeInput};
 use jatayu_core::mail::{
-    Body, Category, CategorySource, MailboxRole, Message, MessageFlags, PartRef,
+    Body, Category, CategorySource, MailSorting, MailboxRole, Message, MessageFlags, PartRef,
+    SortedBy,
 };
 use jatayu_core::packstore::{PackRef, PackStore};
 use jatayu_core::store::mail::IngestMessage;
@@ -1006,6 +1007,9 @@ async fn ingest_new<S: MailSession>(
     // once per message: it is one small sealed row, and every message this
     // call ingests is categorised against the same corrections.
     let category_rules = ctx.vault.category_rules(ctx.account_id).unwrap_or_default();
+    let sorting = ctx.vault.mail_sorting().unwrap_or_default();
+    const MAX_SKIP_ARCHIVE: u32 = 500;
+    let mut skip_archived = 0u32;
 
     for batch in discovery::newest_first_chunks(new_uids, HEADER_BATCH_SIZE) {
         let uid_set: UidSet = batch.iter().copied().collect();
@@ -1021,6 +1025,7 @@ async fn ingest_new<S: MailSession>(
         let own = account.as_ref().map(crate::mail::address::own_addresses).unwrap_or_default();
         let mut ingest_batch = Vec::with_capacity(headers.len());
         let mut arrivals = Vec::new();
+        let mut planned_sorts = Vec::new();
         for header in &headers {
             let mut resolved = match ingest::resolve_header(
                 ctx.vault,
@@ -1044,7 +1049,16 @@ async fn ingest_new<S: MailSession>(
             // the split inbox. See `categorize_new_message`'s own docs for
             // what it does and, as importantly, what it deliberately leaves
             // alone.
-            categorize_new_message(&mut resolved, &category_rules, ctx.contacts.as_deref());
+            let planned = categorize_new_message(
+                &mut resolved,
+                &category_rules,
+                ctx.contacts.as_deref(),
+                &sorting,
+            );
+            let planned_id = planned.as_ref().map(|p| p.id.clone());
+            if let Some(plan) = planned {
+                planned_sorts.push(plan);
+            }
             // Held until the batch is stored, then noted for the account
             // task, which announces it as soon as it wakes, beside the pass
             // -- a headers batch is the wrong place to post, and a first
@@ -1067,7 +1081,7 @@ async fn ingest_new<S: MailSession>(
                 // announced now when it comes from somebody you know -- see
                 // `arrivals`' "people, and strangers who write like people".
                 // The rest waits for a model to read it.
-                let wanted = notify.wants_filed(category, None)
+                let wanted = sorting.wants_notified(&notify, category, planned_id.as_deref())
                     && (!crate::arrivals::guarded(&notify, category)
                         || crate::arrivals::announce_on_arrival(
                             &standing_on_arrival(ctx, &resolved, &own),
@@ -1170,6 +1184,38 @@ async fn ingest_new<S: MailSession>(
                     }
                     ctx.statuses.mark_changed(ctx.account_id);
                     marked_new = true;
+                }
+                for plan in planned_sorts {
+                    match ctx.vault.sort_mail_message_by(
+                        plan.message,
+                        plan.category,
+                        &plan.id,
+                        plan.by,
+                        None,
+                    ) {
+                        Ok(true) => {
+                            if skip_archived < MAX_SKIP_ARCHIVE
+                                && let Some(category) = sorting.by_id(&plan.id)
+                                && crate::mail::tidy::skip_inbox_if_set(
+                                    ctx.vault,
+                                    ctx.account_id,
+                                    plan.thread,
+                                    category,
+                                )
+                                .unwrap_or(false)
+                            {
+                                skip_archived += 1;
+                                ctx.statuses.mark_changed(ctx.account_id);
+                                if let Some(cache) = &ctx.unread_cache {
+                                    cache.invalidate(ctx.account_id);
+                                }
+                            }
+                        }
+                        Ok(false) => {}
+                        Err(e) => {
+                            tracing::warn!(error = %e, "could not file a message under its sorted category")
+                        }
+                    }
                 }
                 ctx.statuses.mark_arrived(ctx.account_id, arrivals.iter().map(|a| a.message));
                 stored.extend(filed_here);
@@ -1402,28 +1448,59 @@ fn reap_labels_off_all_mail(
 /// `CategoryRules` has no way to take a correction back, and whatever adds
 /// one has to sweep that sender's `Person` marks back to `Rules` as well, or
 /// the backfill will never touch their mail again.
+struct PlannedSort {
+    message: MailMessageId,
+    thread: ThreadId,
+    category: Category,
+    id: String,
+    by: SortedBy,
+}
+
 fn categorize_new_message(
     resolved: &mut ingest::HeaderIngest,
     rules: &jatayu_core::mail::CategoryRules,
     contacts: Option<&crate::mail::sync::contacts::ContactIndex>,
-) {
+    sorting: &MailSorting,
+) -> Option<PlannedSort> {
     if resolved.message.category.is_some() {
-        return;
+        return None;
     }
-    let corrected = rules.for_sender(&resolved.message.from.email).is_some();
+    let from = &resolved.message.from.email;
+    if let Some(category) = rules.for_sender(from) {
+        resolved.message.category = Some(category);
+        resolved.message.category_source = CategorySource::Person;
+        let id = rules.sort_category_for_sender(from)?;
+        let chosen = sorting.by_id(id)?;
+        return Some(PlannedSort {
+            message: resolved.message.id,
+            thread: resolved.message.thread_id,
+            category: chosen.treat_as,
+            id: chosen.id.clone(),
+            by: SortedBy::Person,
+        });
+    }
     let input = CategorizeInput {
-        from: &resolved.message.from.email,
+        from,
         list_id: resolved.list_id.as_deref(),
         list_unsubscribe: resolved.list_unsubscribe.as_deref(),
         precedence: resolved.precedence.as_deref(),
         auto_submitted: resolved.auto_submitted.as_deref(),
         subject: Some(&resolved.message.subject),
         gmail_labels: &resolved.message.labels,
-        ever_written_to: contacts.is_some_and(|c| c.has_sent_to(&resolved.message.from.email)),
+        ever_written_to: contacts.is_some_and(|c| c.has_sent_to(from)),
+        invite: resolved.message.invite.is_some(),
     };
-    resolved.message.category = Some(categorize::categorize(&input, rules));
-    resolved.message.category_source =
-        if corrected { CategorySource::Person } else { CategorySource::Rules };
+    let (category, starting) = categorize::categorize_with_starting(&input, rules);
+    resolved.message.category = Some(category);
+    resolved.message.category_source = CategorySource::Rules;
+    let chosen = starting.and_then(|id| sorting.by_id(id))?;
+    Some(PlannedSort {
+        message: resolved.message.id,
+        thread: resolved.message.thread_id,
+        category: chosen.treat_as,
+        id: chosen.id.clone(),
+        by: SortedBy::Rules,
+    })
 }
 
 /// How the sender of a message being stored stands with the account -- see
@@ -1446,6 +1523,7 @@ fn standing_on_arrival(
         subject: Some(&msg.subject),
         gmail_labels: &msg.labels,
         ever_written_to: false,
+        invite: msg.invite.is_some(),
     };
     let mut standing = crate::arrivals::Standing {
         known_sender: ctx.contacts.as_ref().is_some_and(|c| c.has_sent_to(&msg.from.email)),
@@ -1842,6 +1920,19 @@ async fn store_bodies<S: MailSession>(
                     (IngestMessage { message: fresh, mailbox: mailbox_id, uid: *uid }, doc)
                 })
                 .collect();
+            let sorting = vault.mail_sorting().unwrap_or_default();
+            let calendar = sorting.by_id("calendar").cloned();
+            let calendar_filings: Vec<(ThreadId, MailMessageId)> = match &calendar {
+                Some(_) => refreshed
+                    .iter()
+                    .filter(|(im, _)| {
+                        im.message.invite.is_some()
+                            && im.message.category_source == CategorySource::Rules
+                    })
+                    .map(|(im, _)| (im.message.thread_id, im.message.id))
+                    .collect(),
+                None => Vec::new(),
+            };
             // One upsert for the whole batch rather than one per message --
             // `jatayu-store-sql`'s own `upsert_batched` is what keeps this
             // off the vault's single writer lock for the length of a giant
@@ -1849,6 +1940,27 @@ async fn store_bodies<S: MailSession>(
             // give for accepting a `Vec` rather than one message at a time.
             let (ingests, docs): (Vec<IngestMessage>, Vec<MailDoc>) = refreshed.into_iter().unzip();
             let _ = vault.ingest_mail(account_id, ingests);
+            if let Some(category) = &calendar {
+                for (thread, message) in calendar_filings {
+                    if vault
+                        .sort_mail_message_by(
+                            message,
+                            category.treat_as,
+                            &category.id,
+                            SortedBy::Rules,
+                            None,
+                        )
+                        .unwrap_or(false)
+                    {
+                        let _ = crate::mail::tidy::skip_inbox_if_set(
+                            vault.as_ref(),
+                            account_id,
+                            thread,
+                            category,
+                        );
+                    }
+                }
+            }
             let bodies: Vec<Body> = processed.iter().map(|(_, _, body)| body.clone()).collect();
             let _ = vault.save_bodies(&bodies);
             let stored: Vec<(MailMessageId, BodyFacts)> = processed

@@ -99,6 +99,9 @@ pub(crate) struct MailRuntime {
     /// When the unattended learning pass last looked for replies to learn
     /// from -- see `crate::mail::voicelearn`'s `LOOK_AGAIN`.
     voice_learn_looked: Mutex<Option<Timestamp>>,
+    /// When the tidy pass last looked at each account -- see
+    /// `crate::mail::tidy`'s hourly cadence.
+    tidy_looks: Mutex<HashMap<AccountId, Timestamp>>,
     /// `summarize_thread`'s cache: a thread's summary, keyed by how many
     /// messages it had when it was written. A thread that has grown since
     /// -- a new message landed -- misses the cache and is summarised again;
@@ -203,6 +206,7 @@ impl MailRuntime {
             follow_up_tallies: Mutex::new(HashMap::new()),
             voice_learning: Mutex::new(()),
             voice_learn_looked: Mutex::new(None),
+            tidy_looks: Mutex::new(HashMap::new()),
             summary_cache: Mutex::new(HashMap::new()),
             categorize_cursor: Mutex::new(HashMap::new()),
             autodraft_cursor: Mutex::new(HashMap::new()),
@@ -571,6 +575,22 @@ impl MailRuntime {
         *self.voice_learn_looked.lock().unwrap() = at;
     }
 
+    pub(crate) fn tidy_looked(&self, account: AccountId) -> Option<Timestamp> {
+        self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner()).get(&account).copied()
+    }
+
+    pub(crate) fn set_tidy_looked(&self, account: AccountId, at: Option<Timestamp>) {
+        let mut looks = self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner());
+        match at {
+            Some(at) => {
+                looks.insert(account, at);
+            }
+            None => {
+                looks.remove(&account);
+            }
+        }
+    }
+
     pub(crate) fn voice_learning_lock(&self) -> std::sync::MutexGuard<'_, ()> {
         self.voice_learning.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -638,6 +658,11 @@ impl MailRuntime {
         self.follow_up_tallies.lock().unwrap().clear();
     }
 
+    /// When the tidy pass last looked is about this vault's accounts.
+    fn forget_tidy_looks(&self) {
+        self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     /// A profile, suggestions and whether a thread wants a reply are all read
     /// from this vault's mail, so none may outlive it being open.
     fn forget_writing_caches(&self) {
@@ -663,6 +688,7 @@ impl MailRuntime {
         self.forget_priority_cursor();
         self.forget_older_sorts();
         self.forget_follow_up_tallies();
+        self.forget_tidy_looks();
         self.forget_writing_caches();
     }
 }

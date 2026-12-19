@@ -532,8 +532,8 @@ async fn the_openai_shape_sorts_the_same_way() {
     assert_eq!(q["name"], "category");
     assert_eq!(
         q["choices"].as_array().unwrap().len(),
-        8,
-        "the starting list has Pitches and Promotions"
+        10,
+        "the starting list has Calendar, Sign-in codes, Pitches and Promotions"
     );
 }
 
@@ -641,6 +641,11 @@ async fn the_categories_are_saved_and_checked() {
         "categories": [
             { "id": "travel", "name": "Travel", "description": "Flights and hotels.", "treatAs": "important" },
             { "id": "rest", "name": "Everything else", "treatAs": "other" },
+            { "id": "people", "name": "People", "treatAs": "important" },
+            { "id": "needs-you", "name": "Needs you", "treatAs": "priority" },
+            { "id": "newsletters", "name": "Newsletters", "treatAs": "newsletter" },
+            { "id": "promotions", "name": "Promotions", "treatAs": "promotion" },
+            { "id": "notifications", "name": "Notifications", "treatAs": "notification" },
         ],
         "windowDays": 7,
     });
@@ -648,6 +653,26 @@ async fn the_categories_are_saved_and_checked() {
         svc.call(Ctx::local(), "save_mail_sorting", json!({ "sorting": mine })).await.unwrap();
     assert_eq!(view["sorting"]["categories"][0]["name"], "Travel");
     assert_eq!(view["sorting"]["windowDays"], 7);
+}
+
+#[tokio::test]
+async fn adding_a_category_starts_a_resort_of_older_mail_in_the_window() {
+    let fake = fake_decisions(DecisionApi::TypeSafe).await;
+    let (svc, _dir, _account, _inbox) = env(DecisionApi::TypeSafe, &fake.url);
+    let view = svc.call(Ctx::local(), "mail_sorting", json!({})).await.unwrap();
+    let mut sorting = view["sorting"].clone();
+    sorting["categories"].as_array_mut().unwrap().push(json!({
+        "id": "travel",
+        "name": "Travel",
+        "description": "Flights and hotels.",
+        "treatAs": "important",
+    }));
+    let saved =
+        svc.call(Ctx::local(), "save_mail_sorting", json!({ "sorting": sorting })).await.unwrap();
+    let older = saved["older"].as_array().unwrap();
+    assert_eq!(older.len(), 1, "{saved}");
+    assert_eq!(older[0]["again"], true);
+    assert!(older[0]["since"].is_string(), "over the window, not all time: {saved}");
 }
 
 #[tokio::test]

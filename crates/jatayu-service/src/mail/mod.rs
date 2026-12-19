@@ -42,6 +42,7 @@ pub mod preview;
 pub mod sort;
 pub mod sync;
 pub(crate) mod text;
+pub mod tidy;
 pub mod unsubscribe;
 pub mod view;
 pub mod voice;

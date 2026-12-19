@@ -765,6 +765,8 @@ export function originPhrase(origin: MailOrigin): string | null {
       return 'an MCP client'
     case 'routine':
       return 'a routine'
+    case 'rule':
+      return 'an automatic rule'
     case 'person':
       return null
   }

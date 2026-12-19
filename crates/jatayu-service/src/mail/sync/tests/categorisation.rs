@@ -1,4 +1,4 @@
-use jatayu_core::mail::{Category, CategorySource};
+use jatayu_core::mail::{Category, CategorySource, SortedBy};
 
 use super::fixtures::*;
 // ---------------------------------------------------------------------
@@ -278,4 +278,97 @@ async fn a_corrected_senders_new_mail_is_filed_as_the_persons_own() {
         .expect("the other newsletter is stored");
     assert_eq!(other.category, Some(Category::Newsletter));
     assert_eq!(other.category_source, CategorySource::Rules, "nobody corrected this sender");
+}
+
+/// A sign-in code's subject is filed under the starting `codes` category by
+/// the rules at ingest, with `by: Rules`; a category whose `skip_inbox` is on
+/// archives it as soon as it is filed, under a rule origin, and never for a
+/// message the person wrote.
+#[tokio::test]
+async fn a_sign_in_code_is_filed_under_codes_and_skips_the_inbox() {
+    let env = TestEnv::new();
+    let mut sorting = env.vault.mail_sorting().unwrap();
+    let codes = sorting.categories.iter_mut().find(|c| c.id == "codes").unwrap();
+    codes.settings.skip_inbox = true;
+    env.vault.save_mail_sorting(&sorting).unwrap();
+
+    let server = plain_server();
+    {
+        let mut s = server.lock().unwrap();
+        let raw = raw_message(
+            "code-1@example.com",
+            None,
+            "noreply@service.example.com",
+            "Your verification code",
+            "01 Jan 2024 09:00:00 +0000",
+            "123456",
+        );
+        s.append("INBOX", raw, flags_seen(), None);
+    }
+    let mut session = FakeMailSession::new(server);
+    env.sync(&mut session).await;
+
+    let message = env
+        .vault
+        .message_by_message_id_header(env.account_id, "code-1@example.com")
+        .unwrap()
+        .expect("stored");
+    assert_eq!(message.category, Some(Category::Notification));
+    let (thread, _) = env.vault.thread(message.thread_id).unwrap();
+    let sorted = thread.sorted_as.expect("filed under Sign-in codes");
+    assert_eq!((sorted.category.as_str(), sorted.by), ("codes", SortedBy::Rules));
+    let inbox = env.vault.mail_inbox(env.account_id).unwrap().unwrap();
+    assert!(
+        env.vault
+            .list_threads(inbox, &jatayu_core::store::mail::ThreadFilter::default(), None, 10)
+            .unwrap()
+            .threads
+            .is_empty(),
+        "skip-inbox archived it"
+    );
+    let ops = env.vault.ops_for_thread(message.thread_id, 10).unwrap();
+    assert!(
+        ops.iter()
+            .any(|op| op.origin == jatayu_core::mail::Origin::Rule { rule: "skip-inbox".into() })
+    );
+}
+
+/// A sender rule that names one of the person's categories files new mail
+/// from that sender under it at ingest, by person.
+#[tokio::test]
+async fn a_persons_sender_rule_files_new_mail_under_their_category() {
+    let env = TestEnv::new();
+    env.vault
+        .file_mail_sender(
+            env.account_id,
+            "weekly@example.com",
+            Category::Promotion,
+            Some("promotions".into()),
+        )
+        .unwrap();
+    let server = plain_server();
+    {
+        let mut s = server.lock().unwrap();
+        let raw = raw_message(
+            "promo-1@example.com",
+            None,
+            "weekly@example.com",
+            "This week",
+            "01 Jan 2024 09:00:00 +0000",
+            "hi",
+        );
+        s.append("INBOX", raw, flags_seen(), None);
+    }
+    let mut session = FakeMailSession::new(server);
+    env.sync(&mut session).await;
+    let message = env
+        .vault
+        .message_by_message_id_header(env.account_id, "promo-1@example.com")
+        .unwrap()
+        .unwrap();
+    assert_eq!(message.category, Some(Category::Promotion));
+    assert_eq!(message.category_source, CategorySource::Person);
+    let (thread, _) = env.vault.thread(message.thread_id).unwrap();
+    let sorted = thread.sorted_as.expect("filed under Promotions");
+    assert_eq!((sorted.category.as_str(), sorted.by), ("promotions", SortedBy::Person));
 }

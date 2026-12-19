@@ -81,6 +81,12 @@ async fn save_mail_sorting(
     let vault = svc.require()?;
     let s = svc.clone();
     blocking(move || {
+        let previous = vault.mail_sorting()?;
+        let added = args
+            .sorting
+            .categories
+            .iter()
+            .any(|c| !previous.categories.iter().any(|old| old.id == c.id));
         vault.save_mail_sorting(&args.sorting)?;
         // A longer window reaches mail the last full look stopped short of --
         // sorting's, and the follow-ups', which have a window of their own.
@@ -88,6 +94,25 @@ async fn save_mail_sorting(
             for account in vault.accounts()? {
                 s.set_mail_sort_full_look(account.id, None);
                 s.set_mail_follow_up_full_look(account.id, None);
+            }
+        }
+        if added && let Ok(decision) = vault.decision_access() {
+            let ready = decision
+                .config
+                .local_model()
+                .is_none_or(|model| crate::local::decide::not_ready(model).is_none());
+            if ready {
+                let since = s
+                    .now()
+                    .checked_sub(SignedDuration::from_hours(
+                        24 * i64::from(args.sorting.window_days),
+                    ))
+                    .ok();
+                for account in vault.accounts()?.into_iter().filter(|a| a.services.mail) {
+                    if decision.mail_allowed(&account, MailAiFeature::Categorize).is_ok() {
+                        crate::mail::sort::start_older_sort(&s, account.id, since, true);
+                    }
+                }
             }
         }
         Ok(view(&s, &vault)?)

@@ -71,7 +71,7 @@ fn waiting(thread: &Thread, now: Timestamp) -> bool {
 /// When an invitation's event has ended. An all-day event's end is the
 /// exclusive midnight of the following date in UTC; one that somehow names
 /// no later instant still counts until the end of its own day.
-fn ends_at(invite: &ThreadInvite) -> Timestamp {
+pub(crate) fn ends_at(invite: &ThreadInvite) -> Timestamp {
     if !invite.all_day {
         return invite.end;
     }

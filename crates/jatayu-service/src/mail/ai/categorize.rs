@@ -796,6 +796,10 @@ pub(crate) async fn announce_filed(
         service.events().changed(Change::new(Kind::Thread, Op::Updated));
     }
     let Some(statuses) = service.mail_statuses() else { return };
+    let sorting = {
+        let vault = vault.clone();
+        blocking(move || Ok(vault.mail_sorting()?)).await.unwrap_or_default()
+    };
     let at = service.instant();
     let own = own_addresses(account);
     // As a mailbox: mail from `s.am+shop@gmail.com` is the person's own as
@@ -810,7 +814,7 @@ pub(crate) async fn announce_filed(
             continue;
         }
         let reader = vault.clone();
-        let Ok((msg, in_inbox)) = blocking(move || {
+        let Ok((msg, in_inbox, thread_sorted)) = blocking(move || {
             let vault = reader;
             let msg = vault.mail_message(id)?;
             // Gmail files the inbox as a label row of its own, so any of
@@ -819,13 +823,20 @@ pub(crate) async fn announce_filed(
             for (mailbox, _) in vault.mail_message_locations(id)? {
                 in_inbox |= crate::arrivals::in_inbox(vault.mailbox(mailbox)?.role, &msg.labels);
             }
-            Ok((msg, in_inbox))
+            let thread_sorted = vault
+                .mail_threads(&[msg.thread_id])
+                .ok()
+                .and_then(|mut rows| rows.pop())
+                .and_then(|thread| thread.sorted_as)
+                .map(|sorted| sorted.category);
+            Ok((msg, in_inbox, thread_sorted))
         })
         .await
         else {
             continue;
         };
-        if !account.mail_notify.wants_filed(msg.category, item.sorted_as.as_deref())
+        let sorted_as = item.sorted_as.as_deref().or(thread_sorted.as_deref());
+        if !sorting.wants_notified(&account.mail_notify, msg.category, sorted_as)
             || !crate::arrivals::filed_is_news(&crate::arrivals::FiledFacts {
                 unread: msg.flags.unread(),
                 in_inbox,

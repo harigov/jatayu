@@ -23,6 +23,10 @@ import { inShell } from './platform'
 import type {
   AccountId,
   AttachmentPreview,
+  CategoryTabCount,
+  PreviewCounts,
+  SortCategory,
+  TidyRunView,
   CategoryCount,
   UnreadBadge,
   UnreadTarget,
@@ -90,6 +94,9 @@ export const getThread = (id: ThreadId): Promise<ThreadDetail> => api.thread(id)
  *  tabs show beside their names. */
 export const categoryCounts = (mailbox: MailboxId): Promise<CategoryCount[]> =>
   api.categoryCounts(mailbox)
+/** `mailbox`'s threads counted under the person's own categories. */
+export const sortCounts = (mailbox: MailboxId): Promise<CategoryTabCount[]> =>
+  api.sortCounts(mailbox)
 /** Every unread badge the sidebar shows, one per target, in one call --
  *  computed by the store from clear columns, nothing decrypted. */
 export const unreadBadges = (targets: UnreadTarget[]): Promise<UnreadBadge[]> =>
@@ -356,6 +363,24 @@ export const respondToInvite = (
 
 export const setThreadCategory = (threads: ThreadId[], category: MailCategory): Promise<void> =>
   callCommand<void>('set_thread_category', { threads, category })
+
+/** File threads under one of the person's own categories, and with `sender`
+ *  their senders' future mail too. */
+export const fileThreads = (
+  threads: ThreadId[],
+  category: string,
+  scope: 'thread' | 'sender',
+): Promise<void> => api.fileThreads(threads, category, scope)
+
+/** The tidy pass's logged runs, newest first. */
+export const tidyRuns = (since?: string | null): Promise<TidyRunView[]> => api.tidyRuns(since)
+
+/** Put a tidy run's threads back in the Inbox. */
+export const undoTidy = (run: string): Promise<void> => api.undoTidy(run)
+
+/** What one category's settings would do now. */
+export const previewCategory = (category: SortCategory): Promise<PreviewCounts> =>
+  api.previewCategory(category)
 
 export const summarizeThread = (id: ThreadId): Promise<{ summary: string }> =>
   callCommand<{ summary: string }>('summarize_thread', { id })

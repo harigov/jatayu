@@ -74,9 +74,10 @@ pub(super) fn list_threads_across(
         // the same rows in the same order.
         all if all.len() == 1 || all.len() > UNION_ARMS_MOST => {
             let (where_sql, mut args) = listed_in(all, filter).expect("mailboxes").finish();
+            let join = sort_join(filter);
             let mut sql = format!(
                 "SELECT tm.thread_id, tm.last_date_us, t.data FROM thread_mailboxes tm
-                 JOIN threads t ON t.id = tm.thread_id WHERE {where_sql}"
+                 JOIN threads t ON t.id = tm.thread_id{join} WHERE {where_sql}"
             );
             store.page_after(&mut sql, &mut args, LISTED, cursor.as_ref(), limit)?;
             (sql, args)
@@ -84,6 +85,7 @@ pub(super) fn list_threads_across(
         many => {
             // The filter's own placeholders come first, and every arm names
             // them again rather than binding a copy each.
+            let join = sort_join(filter);
             let (filter_sql, mut args) = filtered(Where::new(), filter).finish();
             let mut arms = Vec::with_capacity(many.len());
             for (i, mailbox) in many.iter().enumerate() {
@@ -91,7 +93,7 @@ pub(super) fn list_threads_across(
                 let mut arm = format!(
                     "SELECT tm.thread_id AS thread_id, tm.last_date_us AS last_date_us, \
                      t.data AS data FROM thread_mailboxes tm \
-                     JOIN threads t ON t.id = tm.thread_id \
+                     JOIN threads t ON t.id = tm.thread_id{join} \
                      WHERE tm.mailbox_id = ?{} AND {filter_sql}",
                     args.len()
                 );
@@ -121,6 +123,12 @@ fn listed_in(mailboxes: &[MailboxId], filter: &ThreadFilter) -> Option<Where> {
     Some(filtered(w, filter))
 }
 
+/// The join a sorted-category filter needs, over `thread_mailboxes tm JOIN
+/// threads t`, and nothing when the filter does not ask for one.
+fn sort_join(filter: &ThreadFilter) -> &'static str {
+    if filter.sort.is_some() { " LEFT JOIN thread_sort ts ON ts.thread_id = t.id" } else { "" }
+}
+
 /// `filter`'s own conditions, over `thread_mailboxes tm JOIN threads t`,
 /// added to `w`.
 fn filtered(mut w: Where, filter: &ThreadFilter) -> Where {
@@ -146,6 +154,22 @@ fn filtered(mut w: Where, filter: &ThreadFilter) -> Where {
     if let Some(attached) = filter.has_attachments {
         w = w.eq("tm.has_attachments", attached);
     }
+    if let Some(sort) = &filter.sort {
+        w = match sort.or_kind {
+            Some(kind) => w.expr(
+                vec![Value::Text(sort.category.clone()), Value::Text(kind.as_str().to_string())],
+                |at| {
+                    format!(
+                        "(ts.category_id = ?{at} OR (ts.category_id IS NULL AND t.category = ?{}))",
+                        at + 1
+                    )
+                },
+            ),
+            None => w.expr(vec![Value::Text(sort.category.clone())], |at| {
+                format!("ts.category_id = ?{at}")
+            }),
+        };
+    }
     w
 }
 
@@ -166,18 +190,19 @@ pub(super) fn listed_unread(
 ) -> Result<Vec<Vec<(ThreadId, u32)>>> {
     let mut queries = Vec::with_capacity(lists.len());
     for (mailbox, filter) in lists {
+        let join = sort_join(filter);
         let (where_sql, mut args) = listed_in(&[*mailbox], filter).expect("one mailbox").finish();
         let mut sql = if filter.snoozed == Some(true) {
             args.push(Value::Int(i64::MIN));
             format!(
-                "SELECT tm.thread_id, t.unread FROM threads t CROSS JOIN thread_mailboxes tm
+                "SELECT tm.thread_id, t.unread FROM threads t CROSS JOIN thread_mailboxes tm{join}
                  WHERE tm.thread_id = t.id AND t.snoozed_until_us >= ?{} AND {where_sql}",
                 args.len()
             )
         } else {
             format!(
                 "SELECT tm.thread_id, t.unread FROM thread_mailboxes tm
-                 JOIN threads t ON t.id = tm.thread_id WHERE {where_sql}"
+                 JOIN threads t ON t.id = tm.thread_id{join} WHERE {where_sql}"
             )
         };
         store.page_after(&mut sql, &mut args, LISTED, None, limit)?;
@@ -205,10 +230,11 @@ pub(super) fn list_thread_keys(
     limit: u32,
 ) -> Result<jatayu_core::store::mail::ThreadKeyPage> {
     let cursor = cursor.map(KeyCursor::decode).transpose()?;
+    let join = sort_join(filter);
     let (where_sql, mut args) = listed_in(&[mailbox], filter).expect("one mailbox").finish();
     let mut sql = format!(
         "SELECT tm.thread_id, tm.last_date_us FROM thread_mailboxes tm
-         JOIN threads t ON t.id = tm.thread_id WHERE {where_sql}"
+         JOIN threads t ON t.id = tm.thread_id{join} WHERE {where_sql}"
     );
     store.page_after(&mut sql, &mut args, LISTED, cursor.as_ref(), limit)?;
     let rows = store.read().query(&sql, &args)?;
@@ -246,10 +272,11 @@ pub(super) fn threads_listed(
         let Some(w) = listed_in(mailboxes, filter) else { break };
         let (where_sql, args) =
             w.in_list("tm.thread_id", chunk.iter().map(|t| t.to_string())).finish();
+        let join = sort_join(filter);
         let rows = store.read().query(
             &format!(
                 "SELECT DISTINCT tm.thread_id FROM thread_mailboxes tm
-                 JOIN threads t ON t.id = tm.thread_id WHERE {where_sql}"
+                 JOIN threads t ON t.id = tm.thread_id{join} WHERE {where_sql}"
             ),
             &args,
         )?;

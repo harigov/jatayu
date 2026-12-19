@@ -2645,6 +2645,23 @@
               "client"
             ],
             "type": "object"
+          },
+          {
+            "description": "An automatic rule of the app's own -- `\"skip-inbox\"`, `\"tidy\"`,\n`\"screener\"` -- named so what it did can be traced without pretending\na person or a model asked for it.",
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "type": {
+                "const": "rule",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "rule"
+            ],
+            "type": "object"
           }
         ]
       }
@@ -10168,6 +10185,23 @@
             "required": [
               "type",
               "client"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An automatic rule of the app's own -- `\"skip-inbox\"`, `\"tidy\"`,\n`\"screener\"` -- named so what it did can be traced without pretending\na person or a model asked for it.",
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "type": {
+                "const": "rule",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "rule"
             ],
             "type": "object"
           }
@@ -17944,6 +17978,11 @@
       "SortedAs": {
         "description": "Which of somebody's categories a decision model sorted a thread into,\nand for which message.\n\nOn the [`super::Thread`] rather than on each message: it is what a\nthread row shows, and a thread's category is its newest message's. The\nmessage it was decided for is kept so that the moment a newer message\narrives -- or a person moves the thread themselves -- the label stops\nbeing shown, rather than naming a sorting nobody made of what the thread\nnow is. `jatayu_store_sql::mail::write::recompute_thread` does that.",
         "properties": {
+          "by": {
+            "$ref": "#/$defs/SortedBy",
+            "default": "model",
+            "description": "Who settled it."
+          },
           "category": {
             "description": "[`SortCategory::id`]. One since deleted from the list names nothing,\nand is drawn as nothing.",
             "type": "string"
@@ -17952,6 +17991,14 @@
             "description": "The message it was decided for: the thread's newest at the time.",
             "format": "uuid",
             "type": "string"
+          },
+          "probability": {
+            "description": "How sure the model was, when it said.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -17959,6 +18006,26 @@
           "message"
         ],
         "type": "object"
+      },
+      "SortedBy": {
+        "description": "Who settled which of the person's categories a thread is in.",
+        "oneOf": [
+          {
+            "const": "model",
+            "description": "The decision model's answer.",
+            "type": "string"
+          },
+          {
+            "const": "rules",
+            "description": "The rules' own starting category (an invitation, a sign-in code).",
+            "type": "string"
+          },
+          {
+            "const": "person",
+            "description": "The person, by moving the thread or a sender rule.",
+            "type": "string"
+          }
+        ]
       },
       "ThreadInvite": {
         "description": "The calendar invitation a thread is about: the newest message in the\nthread carrying a request or a cancellation. A lighter record than\n[`Invite`] -- the event's title, organiser and attendees stay on the\nmessage -- so a list can show an invite waiting for an answer without\nopening every thread.",

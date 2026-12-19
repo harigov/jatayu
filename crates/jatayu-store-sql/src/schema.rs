@@ -259,16 +259,34 @@ fn body_checkins(d: Dialect) -> Vec<String> {
 }
 
 /// Version 6: the mail-control features -- a small clear table remembering
-/// which one-off backfills have already run for this vault. Later phases of
-/// the plan add their own tables here, in the same release's step.
+/// which one-off backfills have already run for this vault, the clear
+/// `thread_sort` index that mirrors each thread's sorted category, and the
+/// sealed log of the tidy pass's runs. Later phases of the plan add their
+/// own tables here, in the same release's step.
 fn mail_control(d: Dialect) -> Vec<String> {
-    let int = d.int();
-    vec![format!(
-        "CREATE TABLE IF NOT EXISTS mail_backfills (
-             name       TEXT PRIMARY KEY NOT NULL,
-             done_us    {int} NOT NULL
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_backfills (
+                 name       TEXT PRIMARY KEY NOT NULL,
+                 done_us    {int} NOT NULL
+             )"
+        ),
+        "CREATE TABLE IF NOT EXISTS thread_sort (
+             thread_id    TEXT PRIMARY KEY NOT NULL,
+             account_id   TEXT NOT NULL,
+             category_id  TEXT NOT NULL
          )"
-    )]
+        .into(),
+        "CREATE INDEX IF NOT EXISTS thread_sort_category ON thread_sort (category_id)".into(),
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_tidy_runs (
+                 id       TEXT PRIMARY KEY NOT NULL,
+                 at_us    {int} NOT NULL,
+                 data     {blob} NOT NULL
+             )"
+        ),
+    ]
 }
 
 /// The journal domain.

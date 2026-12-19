@@ -21,14 +21,14 @@ use jatayu_core::id::{
 use jatayu_core::mail::{
     Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, Invite,
     MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget, RemoteImageSettings,
-    Thread, ThreadInvite,
+    SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::{
-    CategoryCount, IngestMessage, LocalChange, MailStore, ThreadFilter, ThreadPage, body_aad,
-    category_rules_aad, contacts_aad, draft_aad, draft_blob_refs_of, mail_sorting_aad,
-    mail_writing_aad, mailbox_aad, message_aad, op_aad, remote_image_settings_aad,
-    voice_learning_aad, vouch_book_aad,
+    CategoryCorrection, CategoryCount, IngestMessage, LocalChange, MailStore, SortCount,
+    ThreadFilter, ThreadPage, body_aad, category_rules_aad, contacts_aad, draft_aad,
+    draft_blob_refs_of, mail_sorting_aad, mail_writing_aad, mailbox_aad, message_aad, op_aad,
+    remote_image_settings_aad, tidy_run_aad, voice_learning_aad, vouch_book_aad,
 };
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -1057,6 +1057,29 @@ impl MailStore for SqlStore {
             .collect()
     }
 
+    fn sort_counts(&self, mailbox: MailboxId) -> Result<Vec<SortCount>> {
+        let rows = self.read().query(
+            "SELECT ts.category_id, t.category, CAST(COUNT(*) AS BIGINT),
+                    CAST(COALESCE(SUM(CASE WHEN tm.unread > 0 THEN 1 ELSE 0 END), 0) AS BIGINT)
+             FROM thread_mailboxes tm
+             JOIN threads t ON t.id = tm.thread_id
+             LEFT JOIN thread_sort ts ON ts.thread_id = t.id
+             WHERE tm.mailbox_id = ?1 AND t.snoozed_until_us IS NULL
+             GROUP BY ts.category_id, t.category",
+            &vals![mailbox.to_string()],
+        )?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(SortCount {
+                    category_id: r.opt_text(0)?,
+                    kind: r.opt_text(1)?.and_then(|c| Category::parse(&c)),
+                    threads: r.u64(2)?,
+                    unread: r.u64(3)?,
+                })
+            })
+            .collect()
+    }
+
     // ---- the Overview's mail widgets ------------------------------------------
 
     fn messages_between(
@@ -1265,7 +1288,7 @@ impl MailStore for SqlStore {
     fn correct_categories(
         &self,
         account: AccountId,
-        corrections: &[(CategoryMatch, Category)],
+        corrections: &[CategoryCorrection],
     ) -> Result<u32> {
         write::correct_categories(self, account, corrections)
     }
@@ -1277,7 +1300,7 @@ impl MailStore for SqlStore {
     fn correct_categories_in(
         &self,
         ids: &[MailMessageId],
-        corrections: &[(CategoryMatch, Category)],
+        corrections: &[CategoryCorrection],
     ) -> Result<u32> {
         write::correct_categories_in(self, ids, corrections)
     }
@@ -1297,6 +1320,50 @@ impl MailStore for SqlStore {
             &vals![name, to_us(Timestamp::now())],
         )?;
         Ok(())
+    }
+
+    fn reconcile_thread_sort(&self) -> Result<u32> {
+        write::reconcile_thread_sort(self)
+    }
+
+    fn put_tidy_run(&self, run: &TidyRun) -> Result<()> {
+        let data = self.seal(&tidy_run_aad(&run.id), run)?;
+        self.write().execute(
+            "INSERT INTO mail_tidy_runs (id, at_us, data) VALUES (?1, ?2, ?3)
+             ON CONFLICT (id) DO UPDATE SET at_us = ?2, data = ?3",
+            &vals![run.id.clone(), to_us(run.at), data],
+        )?;
+        Ok(())
+    }
+
+    fn tidy_runs(&self, since: Option<Timestamp>) -> Result<Vec<TidyRun>> {
+        let (sql, args) = match since {
+            Some(since) => (
+                "SELECT id, data FROM mail_tidy_runs WHERE at_us >= ?1 \
+                 ORDER BY at_us DESC, id DESC",
+                vals![to_us(since)],
+            ),
+            None => ("SELECT id, data FROM mail_tidy_runs ORDER BY at_us DESC, id DESC", vals![]),
+        };
+        let rows = self.read().records(sql, &args)?;
+        rows.into_iter().map(|(id, data)| self.unseal(&tidy_run_aad(&id), &data)).collect()
+    }
+
+    fn tidy_run(&self, id: &str) -> Result<Option<TidyRun>> {
+        let Some(data) = self
+            .read()
+            .sealed("SELECT data FROM mail_tidy_runs WHERE id = ?1", &vals![id.to_string()])?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(self.unseal(&tidy_run_aad(id), &data)?))
+    }
+
+    fn delete_tidy_runs_before(&self, before: Timestamp) -> Result<u32> {
+        let removed = self
+            .write()
+            .execute("DELETE FROM mail_tidy_runs WHERE at_us < ?1", &vals![to_us(before)])?;
+        Ok(u32::try_from(removed).unwrap_or(u32::MAX))
     }
 
     fn mail_sorting(&self) -> Result<MailSorting> {
@@ -1354,8 +1421,15 @@ impl MailStore for SqlStore {
         Ok(())
     }
 
-    fn sort_message(&self, id: MailMessageId, category: Category, sorted_as: &str) -> Result<bool> {
-        write::sort_message(self, id, category, sorted_as)
+    fn sort_message(
+        &self,
+        id: MailMessageId,
+        category: Category,
+        sorted_as: &str,
+        by: SortedBy,
+        probability: Option<f64>,
+    ) -> Result<bool> {
+        write::sort_message(self, id, category, sorted_as, by, probability)
     }
 }
 

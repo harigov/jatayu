@@ -140,6 +140,7 @@ import type {
   DreamScope,
   LLMConfig,
   MailSorting,
+  SortCategory,
   MailWriting,
   MailSortingView,
   FollowUpStatus,
@@ -323,8 +324,13 @@ import {
   mockMarkUnread,
   mockMoveToMailbox,
   mockNewDraft,
+  mockFileThreads,
   mockMailSorting,
   mockMailWriting,
+  mockPreviewCategory,
+  mockSortCounts,
+  mockTidyRuns,
+  mockUndoTidy,
   mockOlderSortViews,
   mockRecategorizeMail,
   mockRespondToInvite,
@@ -9375,6 +9381,10 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       return mockCategoryCounts(str(args.mailbox)) as T
 
+    case 'sort_counts':
+      requireUnlocked()
+      return mockSortCounts(str(args.mailbox)) as T
+
     case 'mail_unread_badges':
       requireUnlocked()
       return mockUnreadBadges((args.targets ?? []) as UnreadTarget[]) as T
@@ -9446,6 +9456,14 @@ export const mockInvoke = async <T>(
     case 'set_thread_category':
       requireUnlocked()
       mockSetThreadCategory(strArray(args.threads), args.category as MailCategory)
+      return undefined as T
+    case 'file_threads':
+      requireUnlocked()
+      mockFileThreads(
+        strArray(args.threads),
+        str(args.category),
+        str(args.scope) === 'sender' ? 'sender' : 'thread',
+      )
       return undefined as T
     case 'set_sender_category':
       requireUnlocked()
@@ -9556,6 +9574,17 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       mockSaveMailSorting(args.sorting as MailSorting)
       return mailSortingView() as T
+
+    case 'tidy_runs':
+      requireUnlocked()
+      return mockTidyRuns(args.since as string | null | undefined) as T
+    case 'undo_tidy':
+      requireUnlocked()
+      mockUndoTidy(str(args.run))
+      return undefined as T
+    case 'preview_category':
+      requireUnlocked()
+      return mockPreviewCategory(args.category as SortCategory) as T
 
     case 'sort_older_mail': {
       requireUnlocked()

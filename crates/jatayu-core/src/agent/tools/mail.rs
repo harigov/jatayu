@@ -1848,6 +1848,7 @@ fn origin_label(origin: &Origin) -> &'static str {
         Origin::Assistant { .. } => "the assistant",
         Origin::Mcp { .. } => "an MCP client",
         Origin::Routine { .. } => "a routine",
+        Origin::Rule { .. } => "an automatic rule",
     }
 }
 
