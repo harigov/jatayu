@@ -55,6 +55,27 @@ impl Vault {
         if draft.check_by <= today {
             return Err(Error::Invalid("an experiment's check-by date must be after today".into()));
         }
+        // The before has to be over before the trial starts, today, or the
+        // two overlap and the comparison means nothing; and collecting it
+        // has to leave some trial before the check-by date.
+        match draft.baseline {
+            Baseline::Window { from, to } if from > to || to >= today => {
+                return Err(Error::Invalid(
+                    "an experiment's baseline is days already recorded: from no later than to, \
+                     and ending before today"
+                        .into(),
+                ));
+            }
+            Baseline::Collect { days } => {
+                let trial_starts = today.checked_add(jiff::Span::new().days(i64::from(days))).ok();
+                if trial_starts.is_none_or(|start| start >= draft.check_by) {
+                    return Err(Error::Invalid(format!(
+                        "collecting {days} days first leaves no trial before the check-by date"
+                    )));
+                }
+            }
+            Baseline::Window { .. } => {}
+        }
         let mut measures = draft.measures.clone();
         if measures.is_empty() {
             for target in &goal.targets {
@@ -184,7 +205,13 @@ impl Vault {
         let during_span = during_window(held, today);
         let mut measures = Vec::new();
         for id in measure_ids(&goal, held) {
-            let tracker = self.tracker(id)?;
+            // A measure whose tracker was deleted since has no numbers to
+            // give; the others still do.
+            let tracker = match self.tracker(id) {
+                Ok(tracker) => tracker,
+                Err(Error::NotFound { .. }) => continue,
+                Err(e) => return Err(e),
+            };
             let before_values = daily_values(self, &tracker, before_span)?;
             let during_values = daily_values(self, &tracker, during_span)?;
             let before = sample(&before_values);
@@ -202,13 +229,16 @@ impl Vault {
         }
         let exposure = match held.exposure {
             None => None,
-            Some(Exposure::Tracker { id }) => {
-                let tracker = self.tracker(id)?;
-                let expected = days_in(during_span);
-                let done = u32::try_from(daily_values(self, &tracker, during_span)?.len())
-                    .unwrap_or(u32::MAX);
-                Some(ExposureNumbers { expected, done, ratio: ratio(done, expected) })
-            }
+            Some(Exposure::Tracker { id }) => match self.tracker(id) {
+                Ok(tracker) => {
+                    let expected = days_in(during_span);
+                    let done = u32::try_from(daily_values(self, &tracker, during_span)?.len())
+                        .unwrap_or(u32::MAX);
+                    Some(ExposureNumbers { expected, done, ratio: ratio(done, expected) })
+                }
+                Err(Error::NotFound { .. }) => None,
+                Err(e) => return Err(e),
+            },
             Some(Exposure::Medication { id }) => {
                 let adherence = if during_span.to < during_span.from {
                     Adherence::default()
@@ -226,8 +256,7 @@ impl Vault {
                 Some(ExposureNumbers { expected, done, ratio: ratio(done, expected) })
             }
         };
-        let inconclusive_because =
-            inconclusive(&measures, exposure.as_ref(), before_span, during_span);
+        let inconclusive_because = inconclusive(&measures, exposure.as_ref());
         let other_changes = self.other_changes(&goal, held, during_span)?;
         Ok(ExperimentNumbers {
             experiment_id: held.id.clone(),
@@ -467,13 +496,14 @@ fn ratio(done: u32, expected: u32) -> f64 {
 fn inconclusive(
     measures: &[MeasureComparison],
     exposure: Option<&ExposureNumbers>,
-    before: DateSpan,
-    during: DateSpan,
 ) -> Option<String> {
-    let before_days =
-        measures.iter().map(|m| m.before.days).min().unwrap_or_else(|| days_in(before));
-    let during_days =
-        measures.iter().map(|m| m.during.days).min().unwrap_or_else(|| days_in(during));
+    // With nothing measured there is nothing to compare, however many
+    // days have gone by.
+    if measures.is_empty() {
+        return Some("nothing is measured".into());
+    }
+    let before_days = measures.iter().map(|m| m.before.days).min().unwrap_or(0);
+    let during_days = measures.iter().map(|m| m.during.days).min().unwrap_or(0);
     if before_days < MIN_EXPERIMENT_DAYS {
         return Some("fewer than 7 days before".into());
     }

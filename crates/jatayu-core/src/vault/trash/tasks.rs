@@ -94,7 +94,15 @@ impl TrashPayload for TrashedGoal {
                 "this goal's area has been deleted; put the area back first".into(),
             ));
         }
-        vault.put_back_goal(&self.goal)
+        let mut goal = self.goal;
+        if !goal.targets.is_empty() {
+            goal.targets = vault.targets_still_tracked(&goal.targets)?;
+        }
+        vault.put_back_goal(&goal)?;
+        if !self.sessions.is_empty() {
+            vault.put_back_tasks(None, &self.sessions, &self.session_blocks)?;
+        }
+        Ok(())
     }
 }
 
@@ -106,7 +114,8 @@ impl TrashPayload for TrashedArea {
 
 impl TrashPayload for TrashedTracker {
     fn restore(self, vault: &Vault) -> Result<()> {
-        vault.put_back_tracker(&self.tracker, &self.readings)
+        vault.put_back_tracker(&self.tracker, &self.readings)?;
+        vault.put_back_goal_targets(&self.goal_targets)
     }
 }
 

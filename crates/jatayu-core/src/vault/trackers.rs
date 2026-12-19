@@ -18,7 +18,7 @@ use crate::store::trackers::{ReadingQuery, TrackerDay, TrackerStore};
 use crate::timestamped::Timestamped;
 use crate::tracker::{Reading, Tracker, TrackerSource};
 use crate::trash::Trashed;
-use crate::trash::tasks::{TrashedReading, TrashedTracker};
+use crate::trash::tasks::{HeldGoalTarget, TrashedReading, TrashedTracker};
 use jiff::civil::Date;
 use std::collections::BTreeMap;
 
@@ -85,6 +85,19 @@ impl Vault {
     /// mistake" and "deleted the wrong one" are both undoable.
     pub fn delete_tracker(&self, id: TrackerId) -> Result<u64> {
         self.writable()?;
+        // The goals measured by it, read before anything is trashed so the
+        // targets go into Recently deleted with the tracker.
+        let goals =
+            if self.supports_purpose() { self.goals(&GoalQuery::default())? } else { Vec::new() };
+        let goal_targets: Vec<HeldGoalTarget> = goals
+            .iter()
+            .flat_map(|goal| {
+                goal.targets
+                    .iter()
+                    .filter(|t| t.metric == id)
+                    .map(|t| HeldGoalTarget { goal_id: goal.id, target: *t })
+            })
+            .collect();
         match self.with_trackers(|t| t.get_tracker(id)) {
             Ok(tracker) => {
                 let query = ReadingQuery { tracker_ids: vec![id], ..Default::default() };
@@ -98,7 +111,7 @@ impl Vault {
                     id.to_string(),
                     tracker.name.clone(),
                     detail,
-                    Trashed::Tracker(TrashedTracker { tracker, readings }),
+                    Trashed::Tracker(TrashedTracker { tracker, readings, goal_targets }),
                 )?;
             }
             Err(Error::NotFound { .. }) => {}
@@ -106,7 +119,7 @@ impl Vault {
         }
         let count = self.with_trackers(|t| t.delete_tracker(id))?;
         if self.supports_purpose() {
-            for mut goal in self.goals(&GoalQuery::default())? {
+            for mut goal in goals {
                 let before = goal.targets.len();
                 goal.targets.retain(|t| t.metric != id);
                 if goal.targets.len() != before {
@@ -180,6 +193,10 @@ impl Vault {
                     }
                     if touched {
                         experiment.measures = measures;
+                        changed = true;
+                    }
+                    if experiment.exposure == Some(crate::plan::Exposure::Tracker { id: from }) {
+                        experiment.exposure = Some(crate::plan::Exposure::Tracker { id: into });
                         changed = true;
                     }
                 }
@@ -668,6 +685,34 @@ impl Vault {
         self.wrote(RecordKind::Tracker, tracker.id);
         for r in readings {
             self.wrote(RecordKind::Reading, r.id);
+        }
+        Ok(())
+    }
+
+    /// Put a restored tracker's goal targets back on the goals that are still
+    /// there, unless the goal already holds a target on it for that period
+    /// and tally (set again since).
+    pub(crate) fn put_back_goal_targets(&self, held: &[HeldGoalTarget]) -> Result<()> {
+        if held.is_empty() || !self.supports_purpose() {
+            return Ok(());
+        }
+        for mut goal in self.goals(&GoalQuery::default())? {
+            let mut changed = false;
+            for h in held.iter().filter(|h| h.goal_id == goal.id) {
+                let taken = goal.targets.iter().any(|t| {
+                    t.metric == h.target.metric
+                        && t.target.per == h.target.target.per
+                        && t.target.tally == h.target.target.tally
+                });
+                if !taken {
+                    goal.targets.push(h.target);
+                    changed = true;
+                }
+            }
+            if changed {
+                goal.touch();
+                self.put_back_goal(&goal)?;
+            }
         }
         Ok(())
     }

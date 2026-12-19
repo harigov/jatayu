@@ -238,7 +238,7 @@ impl Vault {
             }
         }
         let first_date = plan.sessions.iter().map(|s| s.date).min().unwrap_or(today);
-        let mut removed = 0usize;
+        let mut removed = Vec::new();
         if plan.replace && self.supports_tasks() {
             let pinned_blocks: HashSet<TaskId> = self
                 .blocks(&BlockQuery::between(first_date, plan.planned_through))?
@@ -260,7 +260,7 @@ impl Vault {
                 .collect();
             for task in old {
                 self.delete_task(task.id)?;
-                removed += 1;
+                removed.push(task);
             }
         }
         let mut written = Vec::with_capacity(plan.sessions.len());

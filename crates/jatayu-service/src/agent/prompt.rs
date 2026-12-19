@@ -1579,7 +1579,14 @@ fn priorities_of_goals(
             .map(|(_, goal)| PriorityGoal {
                 attention: goal.attention,
                 why: goal.why.clone(),
-                plan: goal.plan.as_ref().map(|plan| priority_plan(&skills, goal, plan)),
+                // An empty plan -- a migrated drive still in kickoff, or one
+                // that so far holds only sessions -- is no plan yet: the goal
+                // belongs among those that need the conversation.
+                plan: goal
+                    .plan
+                    .as_ref()
+                    .filter(|plan| !plan.is_empty())
+                    .map(|plan| priority_plan(&skills, goal, plan)),
                 title: goal.title.clone(),
                 area: areas[position(goal.area_id).expect("filtered to a listed area")]
                     .name

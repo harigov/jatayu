@@ -45,12 +45,18 @@ pub struct TrashedBlock {
     pub blocks: Vec<crate::task::TimeBlock>,
 }
 
-/// A goal. Whatever pointed at it was left pointing (an unresolvable pointer
-/// reads as no purpose), so putting it back is all that is needed.
+/// A goal, and its plan's open sessions with their time blocks: those are
+/// the goal's and nothing else's, and left behind they would sit on Today
+/// under a goal that is gone. Whatever else pointed at it was left pointing
+/// (an unresolvable pointer reads as no purpose).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrashedGoal {
     pub goal: crate::purpose::Goal,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sessions: Vec<crate::task::Task>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_blocks: Vec<crate::task::TimeBlock>,
 }
 
 /// An area. Its delete is refused while goals sit under it, so it takes
@@ -68,6 +74,19 @@ pub struct TrashedTracker {
     pub tracker: crate::tracker::Tracker,
     #[serde(default)]
     pub readings: Vec<crate::tracker::Reading>,
+    /// The goal targets that measured it, taken off their goals with it and
+    /// put back when it is restored. Empty in trash written before targets
+    /// lived on goals.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub goal_targets: Vec<HeldGoalTarget>,
+}
+
+/// One goal's target on a trashed tracker, and the goal it was on.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldGoalTarget {
+    pub goal_id: crate::id::GoalId,
+    pub target: crate::plan::GoalTarget,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

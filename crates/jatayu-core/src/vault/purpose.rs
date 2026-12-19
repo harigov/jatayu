@@ -139,6 +139,21 @@ impl Vault {
         Ok(())
     }
 
+    /// The targets whose trackers are still there. A goal put back from
+    /// Recently deleted leaves behind any target on a tracker deleted or
+    /// merged away meanwhile, which every later save would refuse.
+    pub(crate) fn targets_still_tracked(&self, targets: &[GoalTarget]) -> Result<Vec<GoalTarget>> {
+        let mut kept = Vec::with_capacity(targets.len());
+        for target in targets {
+            match self.tracker(target.metric) {
+                Ok(_) => kept.push(*target),
+                Err(Error::NotFound { .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(kept)
+    }
+
     /// Write an area back exactly as it was, for Recently deleted.
     pub(crate) fn put_back_area(&self, area: &Area) -> Result<()> {
         self.writable()?;
@@ -267,13 +282,32 @@ impl Vault {
     /// left pointing at it, so putting it back reconnects them.
     pub fn delete_goal(&self, id: GoalId) -> Result<()> {
         self.writable()?;
+        let mut sessions = Vec::new();
         match self.with_purpose(|p| p.get_goal(id)) {
             Ok(goal) => {
+                // Its plan's open sessions go with it; the ones done stay,
+                // as the record of what was done.
+                if self.supports_tasks() {
+                    sessions = self
+                        .tasks(&crate::store::tasks::TaskQuery {
+                            session_goal: Some(id),
+                            ..Default::default()
+                        })?
+                        .into_iter()
+                        .filter(|t| t.status.is_open())
+                        .collect();
+                }
+                let session_blocks = self.session_blocks(&sessions)?;
+                let detail = match sessions.len() {
+                    0 => None,
+                    1 => Some("with 1 planned session".to_string()),
+                    n => Some(format!("with {n} planned sessions")),
+                };
                 self.keep_deleted(
                     id.to_string(),
                     goal.title.clone(),
-                    None,
-                    Trashed::Goal(TrashedGoal { goal }),
+                    detail,
+                    Trashed::Goal(TrashedGoal { goal, sessions: sessions.clone(), session_blocks }),
                 )?;
             }
             Err(Error::NotFound { .. }) => {}
@@ -281,6 +315,10 @@ impl Vault {
         }
         self.with_purpose(|p| p.delete_goal(id))?;
         self.wrote(RecordKind::Goal, id);
+        for session in &sessions {
+            self.with_tasks(|t| t.delete_task(session.id))?;
+            self.wrote(RecordKind::Task, session.id);
+        }
         Ok(())
     }
 

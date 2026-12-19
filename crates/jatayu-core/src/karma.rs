@@ -532,25 +532,26 @@ impl HabitView {
 pub fn habit_views(trackers: &[Tracker], goals: &[Goal]) -> Vec<HabitView> {
     let mut out = Vec::new();
     let mut covered: HashSet<TrackerId> = HashSet::new();
-    for goal in goals {
-        let mut groups: Vec<(TrackerId, Vec<Target>, Option<i32>)> = Vec::new();
-        for held in &goal.targets {
-            covered.insert(held.metric);
-            if let Some((_, targets, karma)) =
-                groups.iter_mut().find(|(metric, _, _)| *metric == held.metric)
-            {
-                targets.push(held.target);
-                if karma.is_none() {
-                    *karma = held.karma;
-                }
-            } else {
-                groups.push((held.metric, vec![held.target], held.karma));
+    // One view per tracker, whichever goals aim at it: a night's sleep that
+    // two goals count is still one night, and scores once. Its targets are
+    // every goal's, and its karma the first one set.
+    let mut groups: Vec<(TrackerId, Vec<Target>, Option<i32>)> = Vec::new();
+    for held in goals.iter().flat_map(|goal| &goal.targets) {
+        covered.insert(held.metric);
+        if let Some((_, targets, karma)) =
+            groups.iter_mut().find(|(metric, _, _)| *metric == held.metric)
+        {
+            targets.push(held.target);
+            if karma.is_none() {
+                *karma = held.karma;
             }
+        } else {
+            groups.push((held.metric, vec![held.target], held.karma));
         }
-        for (metric, targets, karma) in groups {
-            if let Some(tracker) = trackers.iter().find(|t| t.id == metric) {
-                out.push(HabitView { tracker: tracker.clone(), targets, karma });
-            }
+    }
+    for (metric, targets, karma) in groups {
+        if let Some(tracker) = trackers.iter().find(|t| t.id == metric) {
+            out.push(HabitView { tracker: tracker.clone(), targets, karma });
         }
     }
     // A tracker no goal sets a target on keeps its own karma: "a drink" at
@@ -908,20 +909,21 @@ mod tests {
             karma: Some(-3),
         }];
         let views = habit_views(&[first.clone(), second.clone()], &[a, b]);
-        // Two goals' targets on the first tracker, then the second tracker
-        // with no target anywhere so it still scores as it did.
-        assert_eq!(views.len(), 3);
+        // Both goals' targets on the first tracker make one view, scored
+        // once with the first karma set; then the second tracker, with no
+        // target anywhere, so it still scores as it did.
+        assert_eq!(views.len(), 2);
         assert_eq!(
             views[0].targets,
             vec![
                 Target::days(3, Period::Week),
                 Target::days(5, Period::Week),
-                Target::days(6, Period::Week)
+                Target::days(6, Period::Week),
+                Target::days(2, Period::Week)
             ]
         );
         assert_eq!(views[0].karma, Some(7));
-        assert_eq!(views[1].karma, Some(-3));
-        assert_eq_view(&views[2], &second, &[]);
+        assert_eq_view(&views[1], &second, &[]);
     }
 
     fn assert_eq_view(view: &HabitView, tracker: &Tracker, targets: &[Target]) {

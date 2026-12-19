@@ -4351,6 +4351,22 @@
           }
         ]
       },
+      "ExperimentOutcome": {
+        "oneOf": [
+          {
+            "enum": [
+              "helped",
+              "didNot"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "inconclusive",
+            "description": "Too little data, too little of the change, or too much else going on\nto say. An honest answer, not a failure.",
+            "type": "string"
+          }
+        ]
+      },
       "ExperimentStatus": {
         "oneOf": [
           {
@@ -4547,22 +4563,6 @@
           "target"
         ],
         "type": "object"
-      },
-      "Outcome": {
-        "oneOf": [
-          {
-            "enum": [
-              "helped",
-              "didNot"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "inconclusive",
-            "description": "Too little data, too little of the change, or too much else going on\nto say. An honest answer, not a failure.",
-            "type": "string"
-          }
-        ]
       },
       "Period": {
         "description": "The calendar span a [`Target`] is counted over.\n\nCalendar-aligned rather than rolling: \"this week\" starts on the week's\nfirst day and \"this year\" on the first of January, because that is how\npeople plan, and a rolling seven days never says when it starts over.\nWhich day a week starts on is a setting of the interface, so anything\nhere that needs it takes it as a parameter.",
@@ -4766,7 +4766,7 @@
             "type": "string"
           },
           "outcome": {
-            "$ref": "#/$defs/Outcome"
+            "$ref": "#/$defs/ExperimentOutcome"
           },
           "text": {
             "default": "",

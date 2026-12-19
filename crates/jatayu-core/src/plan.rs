@@ -518,12 +518,13 @@ pub struct PlannedSession {
     pub activity: Option<Activity>,
 }
 
-/// What [`SessionPlan`] did: the sessions written, and how many it replaced.
+/// What [`SessionPlan`] did: the sessions written, and the ones it replaced
+/// as they were, so a change log can put them back.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlannedSessions {
     pub written: Vec<Task>,
-    pub removed: usize,
+    pub removed: Vec<Task>,
 }
 
 /// The longest a plan's prose may be, in characters.

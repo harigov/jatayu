@@ -268,6 +268,8 @@ pub(super) fn marks_saved_words(result: &Value, depth: usize) -> bool {
                     // A task says so of one made from a mail, and a mail is
                     // not the person either.
                     || o.eq_ignore_ascii_case("mail")
+                    // A plan's session was written by a run from the plan.
+                    || o.eq_ignore_ascii_case("plan")
             }) || (depth < MOST_NESTED_ORIGIN_SEARCH
                 && fields.values().any(|value| marks_saved_words(value, depth + 1)))
         }

@@ -468,7 +468,7 @@ fn plan_sessions_writes_sessions_and_blocks_and_refuses_past_the_horizon() {
         replace: false,
     };
     let out = v.plan_sessions(goal.id, plan, TODAY).unwrap();
-    assert_eq!((out.written.len(), out.removed), (2, 0));
+    assert_eq!((out.written.len(), out.removed.len()), (2, 0));
     let first = &out.written[0];
     assert_eq!(first.origin, TaskOrigin::Plan);
     assert_eq!(first.purpose, None);
@@ -558,7 +558,7 @@ fn replacing_plan_sessions_keeps_pinned_user_done_and_out_of_range_ones() {
         replace: true,
     };
     let out = v.plan_sessions(goal.id, plan, TODAY).unwrap();
-    assert_eq!(out.removed, 1, "only the unpinned future plan session went");
+    assert_eq!(out.removed.len(), 1, "only the unpinned future plan session went");
     assert_eq!(out.written.len(), 1);
     let titles: Vec<_> = v
         .tasks(&TaskQuery::default())

@@ -83,8 +83,71 @@ fn a_calendar_repeat_writes_the_next_occurrence_and_drops_the_repeat() {
     assert_eq!(next.deferrals, 0);
     assert!(next.deferred_from.is_empty());
     assert!(next.completed_at.is_none());
-    assert!(next.remind_at.is_none());
+    // The 9 am reminder on the Monday moves with it, to 9 am a week later.
+    assert_eq!(next.remind_at, Some(on_day(&v, date(2026, 10, 12))));
     assert!(next.reminded_at.is_none());
+}
+
+#[test]
+fn a_repeating_task_for_the_assistant_waits_for_its_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut task = Task::new("Put together the week's summary");
+    task.assignee = Assignee::Assistant;
+    task.due_date = Some(date(2026, 10, 5));
+    task.time_sensitive = true;
+    task.repeat = Some(Repeat {
+        every: RepeatEvery::Calendar { rule: Recurrence::every(Frequency::Weekly) },
+        time: None,
+    });
+    v.save_task(&task).unwrap();
+    let mut done = v.task(task.id).unwrap();
+    done.set_status(TaskStatus::Done);
+    done.completed_at = Some(on_day(&v, date(2026, 10, 5)));
+    v.save_task(&done).unwrap();
+
+    let next = v.tasks(&Default::default()).unwrap().into_iter().find(|t| t.id != task.id).unwrap();
+    assert_eq!(next.due_date, Some(date(2026, 10, 12)));
+    assert!(next.time_sensitive, "a deadline stays a deadline");
+    // Not due the moment it was made, which would run it at once and make
+    // the one after straight away: it waits for the start of its day.
+    let start_of_day = v.zone().to_timestamp(date(2026, 10, 12).at(0, 0, 0, 0)).unwrap();
+    assert_eq!(next.remind_at, Some(start_of_day));
+    assert!(!next.reminder_due(on_day(&v, date(2026, 10, 6))));
+}
+
+#[test]
+fn a_stale_copy_of_a_finished_repeat_does_not_arm_it_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut task = Task::new("Water the plants");
+    task.due_date = Some(date(2026, 10, 5));
+    task.repeat = Some(Repeat {
+        every: RepeatEvery::Calendar { rule: Recurrence::every(Frequency::Weekly) },
+        time: None,
+    });
+    v.save_task(&task).unwrap();
+    let mut done = v.task(task.id).unwrap();
+    done.set_status(TaskStatus::Done);
+    done.completed_at = Some(on_day(&v, date(2026, 10, 5)));
+    // What the interface still holds: the done task, repeat and all.
+    let stale = done.clone();
+    v.save_task(&done).unwrap();
+    assert_eq!(v.tasks(&Default::default()).unwrap().len(), 2);
+
+    // Renamed from that stale copy, then unticked and ticked again: the
+    // repeat went to the next occurrence, so no second one is made.
+    let mut renamed = stale.clone();
+    renamed.title = "Water the plants (balcony too)".into();
+    v.save_task(&renamed).unwrap();
+    assert!(v.task(task.id).unwrap().repeat.is_none());
+    let mut reopened = stale.clone();
+    reopened.set_status(TaskStatus::Todo);
+    v.save_task(&reopened).unwrap();
+    let mut again = v.task(task.id).unwrap();
+    again.set_status(TaskStatus::Done);
+    v.save_task(&again).unwrap();
+    assert_eq!(v.tasks(&Default::default()).unwrap().len(), 2, "still one next occurrence");
 }
 
 #[test]

@@ -14,8 +14,8 @@ use crate::recurrence::Recurrence;
 use crate::store::EntryQuery;
 use crate::store::tasks::{BlockQuery, TaskQuery, TaskStore};
 use crate::task::{
-    BlockKind, BlockSeries, Pins, Project, RepeatEvery, SeriesScope, Task, TaskOrigin, TaskStats,
-    TaskStatus, TimeBlock,
+    Assignee, BlockKind, BlockSeries, Pins, Project, RepeatEvery, SeriesScope, Task, TaskOrigin,
+    TaskStats, TaskStatus, TimeBlock,
 };
 use crate::trash::Trashed;
 use crate::trash::tasks::{TrashedBlock, TrashedProject, TrashedTask};
@@ -622,6 +622,15 @@ impl Vault {
         Ok(all)
     }
 
+    /// The time blocks booked on a goal's sessions, kept with them when the
+    /// goal goes to Recently deleted.
+    pub(super) fn session_blocks(&self, sessions: &[Task]) -> Result<Vec<TimeBlock>> {
+        if sessions.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.blocks_booked_on(None, sessions)
+    }
+
     /// Every block a delete of these tasks (and of `project`, when it is a
     /// project's) removes: those booked on any task, and those booked on the
     /// project itself.
@@ -688,8 +697,29 @@ impl Vault {
     }
 
     /// Counts for the sidebar, as of the calendar day `today`.
+    ///
+    /// A plan's sessions are left out of the per-project counts: they belong
+    /// to their goal, and the Inbox and project lists leave them out, so a
+    /// badge counting them would promise tasks the list does not show. They
+    /// still count towards today and overdue, where Today shows them.
     pub fn task_stats(&self, today: jiff::civil::Date) -> Result<TaskStats> {
-        self.with_tasks(|t| t.task_stats(today))
+        self.with_tasks(|t| {
+            let mut stats = t.task_stats(today)?;
+            let sessions = t.list_tasks(&TaskQuery {
+                sessions: Some(true),
+                statuses: TaskStatus::ALL.iter().copied().filter(|s| s.is_open()).collect(),
+                ..Default::default()
+            })?;
+            for session in sessions.iter().filter(|s| s.status.is_open()) {
+                if let Some(row) =
+                    stats.open_by_project.iter_mut().find(|r| r.project_id == session.project_id)
+                {
+                    row.open = row.open.saturating_sub(1);
+                }
+            }
+            stats.open_by_project.retain(|r| r.open > 0);
+            Ok(stats)
+        })
     }
 
     /// Every tag used on an entry, most used first, ties broken
@@ -796,8 +826,11 @@ fn apply_owner_pins(task: &mut Task, stored: &Task) {
 /// A task just marked done with a repeat writes its next occurrence as a new
 /// task, and drops the repeat from this one so saving it again cannot make a
 /// second copy. `None` when this is not that transition or the rule has no
-/// next day. The new task starts fresh: no session, pins, deferrals,
-/// completion stamp or reminders.
+/// next day. The new task starts fresh: no session, pins, deferrals or
+/// completion stamp. Its reminder moves with its due day, so a 9 am reminder
+/// stays a 9 am reminder; and a task for the assistant with no reminder of
+/// its own waits for its day, since otherwise it would be due the moment it
+/// was made, run at once, and make the next one straight away.
 fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone) -> Option<Task> {
     if stored.status == TaskStatus::Done || task.status != TaskStatus::Done {
         return None;
@@ -829,5 +862,20 @@ fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone)
     next_task.status = TaskStatus::Todo;
     next_task.due_date = Some(next);
     next_task.due_time = repeat.time;
+    next_task.time_sensitive = task.time_sensitive;
+    let from = task.due_date.unwrap_or(completion);
+    next_task.remind_at = match task.remind_at {
+        Some(at) => next
+            .since(from)
+            .ok()
+            .and_then(|shift| at.to_zoned(zone.clone()).checked_add(shift).ok())
+            .map(|z| z.timestamp()),
+        None if task.assignee == Assignee::Assistant => next
+            .to_datetime(repeat.time.unwrap_or(jiff::civil::Time::midnight()))
+            .to_zoned(zone.clone())
+            .ok()
+            .map(|z| z.timestamp()),
+        None => None,
+    };
     Some(next_task)
 }

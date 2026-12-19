@@ -498,6 +498,36 @@ pub(super) fn find_goal_named(ctx: &ToolContext<'_>, args: &Args<'_>, raw: &str)
     }
 }
 
+/// In a run nobody is watching -- a dream, a daytime run -- the assistant
+/// acts on a goal by itself only when the goal is open and its dial is
+/// Nudge or Push. Quiet counts and nothing more; a goal done or dropped is
+/// left alone. In a conversation the person is there to say.
+fn refuse_unwatched_on_quiet(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    goal: &Goal,
+    what: &str,
+) -> Result<()> {
+    if ctx.drafting.is_none() && !ctx.unattended {
+        return Ok(());
+    }
+    if !goal.status.is_open() {
+        return Err(args.bad(format!(
+            "\u{201c}{}\u{201d} is {}, so the assistant does not {what} on its own",
+            goal.title,
+            goal.status.as_str()
+        )));
+    }
+    if goal.attention.is_quiet() {
+        return Err(args.bad(format!(
+            "\u{201c}{}\u{201d} has the attention dial on Quiet, so the assistant does not \
+             {what} on its own. Ask them, or leave it.",
+            goal.title
+        )));
+    }
+    Ok(())
+}
+
 /// A tool that only a conversation may use: a run nobody is watching, a
 /// job's follow-up or an MCP client is refused before it reads anything.
 pub(super) fn refuse_chat_only(ctx: &ToolContext<'_>, args: &Args<'_>, what: &str) -> Result<()> {
@@ -686,6 +716,7 @@ fn facts_from_args(args: &Args<'_>) -> Result<Vec<FactEdit>> {
 
 fn run_set_plan_facts(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let before = find_goal(ctx, args)?;
+    refuse_unwatched_on_quiet(ctx, args, &before, "keep its plan's facts")?;
     let facts = facts_from_args(args)?;
     let reason = args.str("reason")?.trim();
     if reason.is_empty() {
@@ -900,6 +931,20 @@ fn run_plan_sessions(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let plan = SessionPlan { sessions, planned_through, replace };
     let result = ctx.vault.plan_sessions(before.id, plan, ctx.today)?;
     let after = ctx.vault.goal(before.id)?;
+    // The sessions it replaced, as they were, so undoing the run brings them
+    // back rather than leaving the week empty.
+    for task in &result.removed {
+        let when =
+            task.due_date.map(|d| format!(" on {}", super::tasks::long_day(d))).unwrap_or_default();
+        log_change(
+            ctx,
+            args,
+            ChangeArea::Schedule,
+            format!("Replaced \u{201c}{}\u{201d}{when}", task.title),
+            vec![Before::Task(Box::new(task.clone()))],
+            vec![],
+        )?;
+    }
     for task in &result.written {
         let when =
             task.due_date.map(|d| format!(" on {}", super::tasks::long_day(d))).unwrap_or_default();
@@ -940,7 +985,7 @@ fn run_plan_sessions(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "name": after.title,
         "id": after.id.to_string(),
         "written": written,
-        "removed": result.removed,
+        "removed": result.removed.len(),
         "planned_through": after
             .plan
             .as_ref()
@@ -952,6 +997,7 @@ fn run_plan_sessions(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 fn run_review_goal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let before = find_goal(ctx, args)?;
+    refuse_unwatched_on_quiet(ctx, args, &before, "review it")?;
     let forecast = forecast_from(args)?;
     let summary = args.str("summary")?.trim();
     let next = args.opt_str("next").unwrap_or_default().trim();
@@ -1395,6 +1441,7 @@ fn outcome_from_args(args: &Args<'_>) -> Result<ExperimentOutcome> {
 
 fn run_conclude_experiment(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (before, id) = resolve_experiment(ctx, args)?;
+    refuse_unwatched_on_quiet(ctx, args, &before, "settle its experiments")?;
     let outcome = outcome_from_args(args)?;
     let text = args.str("text")?.trim();
     if text.is_empty() {

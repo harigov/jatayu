@@ -192,19 +192,23 @@ fn update_task_keeps(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
 /// task the person wrote. A task says so in every object a tool returns, so
 /// that reading it back is heard as what it is -- see [`super::Hears`].
 pub(super) fn task_origin(task: &Task) -> Option<&'static str> {
-    match task.origin {
-        TaskOrigin::Assistant => return Some("assistant"),
-        TaskOrigin::Plan => return Some("plan"),
-        TaskOrigin::Repeat => return Some("repeat"),
-        TaskOrigin::User => {}
-    }
+    // Whose words the notes carry comes first: a task made from a mail is
+    // still the mail's when it repeats, whatever made this copy.
     let notes = task.notes.trim_start();
     if notes.starts_with("From an email from ") {
-        Some("mail")
-    } else if task.notes.contains(&format!("Prepared by {} on ", crate::agent::ASSISTANT_NAME)) {
-        Some("assistant")
-    } else {
-        None
+        return Some("mail");
+    }
+    if task.notes.contains(&format!("Prepared by {} on ", crate::agent::ASSISTANT_NAME)) {
+        return Some("assistant");
+    }
+    match task.origin {
+        // A plan's session is written by a run from the plan, which may have
+        // read anything: saved words, like a task the assistant prepared.
+        TaskOrigin::Plan => Some("plan"),
+        TaskOrigin::Repeat => Some("repeat"),
+        // A task the assistant made at the person's word in a chat is
+        // theirs; one it made on its own says so in its notes, above.
+        TaskOrigin::Assistant | TaskOrigin::User => None,
     }
 }
 

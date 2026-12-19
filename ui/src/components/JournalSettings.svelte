@@ -25,6 +25,7 @@
   import { openGoalPage } from './goalpage.svelte'
   import { KIND_COPY, TRACKER_PRESETS, fromPreset, presetTargets } from '../lib/tracker-presets'
   import { keepUp } from '../lib/keep-up'
+  import { HABIT_LIMIT, defaultKarma, signed } from '../lib/karma'
   import { TRACKER_ICON_GROUPS } from '../lib/tracker-icons'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { closesOnBack } from '../lib/phone.svelte'
@@ -66,6 +67,22 @@
   /** The goals that aim for something with this stat, once each. */
   function goalsUsing(tracker: Tracker) {
     return purpose.goals.filter((g) => (g.targets ?? []).some((t) => t.metric === tracker.id))
+  }
+
+  /** The Karma a tracker no goal aims for can be set to: a few steps either
+   *  way, and the value it already has if somebody set an odd one elsewhere. */
+  const KARMA_STEPS = [20, 10, 5, 0, -5, -10, -20, -HABIT_LIMIT]
+  function karmaChoices(current: number | null | undefined): number[] {
+    return current == null || KARMA_STEPS.includes(current)
+      ? KARMA_STEPS
+      : [...KARMA_STEPS, current].sort((a, b) => b - a)
+  }
+
+  /** "Earns 5 a day it is kept", "Costs 20 a day it happens", "Nothing". */
+  function karmaChoice(k: number): string {
+    if (k > 0) return `Earns ${signed(k)} a day it is kept`
+    if (k < 0) return `Costs ${signed(k)} a day it happens`
+    return 'Nothing either way'
   }
 
   async function openGoal(id: string) {
@@ -1036,10 +1053,40 @@
                 {:else}
                   <small class="hint">
                     No goal aims for this yet. Add it as a target on a goal, with how much and how
-                    often, and Karma for it is set there too.
+                    often, and Karma for it is set there too. Until then it can have Karma of its
+                    own below.
                   </small>
                 {/if}
               </div>
+            {/if}
+
+            <!-- What a day of it is worth. With a goal aiming for it, Karma is
+                 set on that goal's target; otherwise it is the tracker's own,
+                 so a habit being broken -- a drink, a cigarette -- can still
+                 cost on a day it happens. -->
+            {#if goalsUsing(editing).length > 0}
+              <small class="hint">
+                Karma for this is set on the target in {goalsUsing(editing)
+                  .map((g) => g.title)
+                  .join(', ')}.
+              </small>
+            {:else}
+              <label class="lbl">
+                Karma
+                <select
+                  class="text"
+                  value={editing.karma == null ? '' : String(editing.karma)}
+                  onchange={(e) => {
+                    const v = e.currentTarget.value
+                    if (editing) editing.karma = v === '' ? null : Number(v)
+                  }}
+                >
+                  <option value="">Default ({karmaChoice(defaultKarma(editing))})</option>
+                  {#each karmaChoices(editing.karma) as k (k)}
+                    <option value={String(k)}>{karmaChoice(k)}</option>
+                  {/each}
+                </select>
+              </label>
             {/if}
 
             <label class="check">

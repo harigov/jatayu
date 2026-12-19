@@ -38,9 +38,21 @@ fn run_calculate(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(json!({ "expression": expression, "value": value }))
 }
 
+/// The longest expression read, in characters. A plan's sums are a line.
+const MAX_EXPRESSION_CHARS: usize = 1_000;
+
+/// How deep brackets, signs and powers may nest. The parser recurses once per
+/// level, and running out of stack aborts the whole process rather than
+/// failing the call, so a pathological expression -- from a page or a mail
+/// the model read -- is refused well before that.
+const MAX_DEPTH: u32 = 64;
+
 /// Evaluate `input`, answering a plain message when it cannot be read.
 fn evaluate(input: &str) -> std::result::Result<f64, String> {
-    let mut parser = Parser { input, pos: 0 };
+    if input.chars().count() > MAX_EXPRESSION_CHARS {
+        return Err(format!("an expression is at most {MAX_EXPRESSION_CHARS} characters"));
+    }
+    let mut parser = Parser { input, pos: 0, depth: 0 };
     let value = parser.expression()?;
     parser.skip_space();
     if parser.pos < parser.input.len() {
@@ -55,6 +67,9 @@ fn evaluate(input: &str) -> std::result::Result<f64, String> {
 struct Parser<'a> {
     input: &'a str,
     pos: usize,
+    /// How many [`Parser::factor`] calls are open: every way the grammar
+    /// recurses goes through one.
+    depth: u32,
 }
 
 impl Parser<'_> {
@@ -119,6 +134,16 @@ impl Parser<'_> {
     }
 
     fn factor(&mut self) -> std::result::Result<f64, String> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(format!("the expression nests more than {MAX_DEPTH} deep"));
+        }
+        let value = self.signed();
+        self.depth -= 1;
+        value
+    }
+
+    fn signed(&mut self) -> std::result::Result<f64, String> {
         self.skip_space();
         if self.eat('+') {
             return self.factor();
@@ -273,6 +298,13 @@ mod tests {
     #[test]
     fn round_and_the_other_functions_work() {
         assert_eq!(evaluate("round(1.23456, 2)").unwrap(), 1.23);
+        // Deep nesting and very long input are refused, not a stack overflow.
+        let deep = format!("{}1{}", "(".repeat(200), ")".repeat(200));
+        assert!(evaluate(&deep).unwrap_err().contains("nests"));
+        assert!(evaluate(&"-".repeat(500)).is_err());
+        assert!(evaluate(&"1+".repeat(600)).unwrap_err().contains("at most"));
+        let fine = format!("{}1{}", "(".repeat(20), ")".repeat(20));
+        assert_eq!(evaluate(&fine).unwrap(), 1.0);
         assert_eq!(evaluate("round(2.6)").unwrap(), 3.0);
         assert_eq!(evaluate("min(4, 2, 7)").unwrap(), 2.0);
         assert_eq!(evaluate("max(4, 2, 7)").unwrap(), 7.0);

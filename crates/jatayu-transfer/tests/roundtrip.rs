@@ -986,3 +986,72 @@ fn a_goal_keeps_its_why_attention_targets_and_plan() {
         })
         .unwrap();
 }
+
+#[test]
+fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
+    use jatayu_core::GoalId;
+    use jatayu_core::recurrence::{Frequency, Recurrence, Weekday};
+    use jatayu_core::task::{Pins, Repeat, RepeatEvery, Session, SessionItem, TaskOrigin};
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = vault(dir.path());
+    // Text that would break the hidden comment if it were written raw.
+    let mut weekly = Task::new("Water the plants");
+    weekly.repeat = Some(Repeat {
+        every: RepeatEvery::Calendar {
+            rule: Recurrence {
+                frequency: Frequency::Weekly,
+                interval: 1,
+                weekdays: vec![Weekday::Monday],
+                week_of_month: None,
+                count: None,
+                until: None,
+            },
+        },
+        time: None,
+    });
+    let mut session = Task::new("Long run");
+    let mut held = Session::new(GoalId::new());
+    held.items = vec![
+        SessionItem { what: "Warm-up; easy <jog>".into(), target: "10 min".into() },
+        SessionItem { what: "Tempo".into(), target: "5 km --> steady".into() },
+    ];
+    held.test = true;
+    session.session = Some(held);
+    session.origin = TaskOrigin::Plan;
+    session.pins = Pins { time: true, content: false };
+    source
+        .with_store(|store| {
+            let tasks = store.tasks().unwrap();
+            tasks.put_task(&weekly)?;
+            tasks.put_task(&session)
+        })
+        .unwrap();
+
+    let (bytes, _) = jatayu_transfer::export(
+        &source,
+        &Options { parts: vec!["todo".into()], media: false },
+        Vec::new(),
+    )
+    .unwrap();
+    let archive = zip::Reader::open(&bytes).unwrap();
+    let target_dir = tempfile::tempdir().unwrap();
+    let target = vault(target_dir.path());
+    let reports = jatayu_transfer::import(&target, &archive, &importable(), Mode::Skip).unwrap();
+    let problems: Vec<&String> = reports.iter().flat_map(|r| &r.problems).collect();
+    assert!(problems.is_empty(), "{problems:?}");
+    target
+        .with_store(|store| {
+            let tasks = store.tasks().unwrap();
+            let got_weekly = tasks.get_task(weekly.id)?;
+            assert_eq!(got_weekly.repeat, weekly.repeat, "the repeat was dropped");
+            assert_eq!(got_weekly.origin, TaskOrigin::User);
+            assert!(got_weekly.pins.is_empty());
+            let got = tasks.get_task(session.id)?;
+            assert_eq!(got.session, session.session, "the session lost its goal or items");
+            assert_eq!(got.origin, TaskOrigin::Plan);
+            assert_eq!(got.pins, session.pins);
+            Ok(())
+        })
+        .unwrap();
+}

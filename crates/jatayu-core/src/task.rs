@@ -921,6 +921,13 @@ impl Task {
         // Who wrote it is not the interface's to change, and what matching
         // decided about a session's workout is the service's.
         self.origin = stored.origin;
+        // A repeat hands itself on to the next occurrence when the task is
+        // done. A copy of the task from before that, still carrying the
+        // repeat, must not arm it again: ticked off once more, it would make
+        // a second next occurrence.
+        if stored.status == TaskStatus::Done && stored.repeat.is_none() {
+            self.repeat = None;
+        }
         if let (Some(mine), Some(theirs)) = (self.session.as_mut(), stored.session.as_ref()) {
             mine.workout_id = theirs.workout_id;
             mine.unlinked = theirs.unlinked;
