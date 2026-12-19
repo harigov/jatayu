@@ -43,6 +43,7 @@ import {
   parseLayout,
   removeWidget,
   reorderWidget,
+  SELF_LOADING,
   setDays,
   setSize,
   setSubject,
@@ -281,6 +282,10 @@ export function widgetShown(type: WidgetType): boolean {
 }
 
 class OverviewState {
+  /** As a board (`board.svelte.ts`): the Overview, which offers every card. */
+  readonly id = 'overview'
+  readonly section = null
+
   // ── what is on screen ────────────────────────────────────────────────
 
   /**
@@ -451,9 +456,51 @@ class OverviewState {
     return this.widgets.filter((w) => widgetShown(w.type))
   }
 
-  /** What the page as arranged actually reads. */
+  /**
+   * What the page as arranged actually reads, and what an app's page has
+   * borrowed (see `borrow`). Never a `SELF_LOADING` need: those panels load
+   * from their own app's store.
+   */
   get needs(): Set<Need> {
-    return needsOf(this.shownWidgets)
+    const out = needsOf(this.#readWidgets(true))
+    for (const need of SELF_LOADING) out.delete(need)
+    return out
+  }
+
+  /**
+   * The cards this store reads for: the page's own, and those an app's page
+   * has borrowed it for. `shown` keeps only the cards whose app is on (what
+   * is fetched); without it, every card placed (what the windows are worked
+   * out over, as they always were).
+   */
+  #readWidgets(shown: boolean): Widget[] {
+    const own = shown ? this.shownWidgets : this.widgets
+    const lent = Object.values(this.#borrowed).flat()
+    return lent.length > 0 ? [...own, ...lent] : own
+  }
+
+  /**
+   * The Overview cards placed on an app's own page, keyed by that page's
+   * board id. An app's page (Health's dashboard, the mail home, the Feed's
+   * home) can hold Overview cards of its app -- "Who sends you the most" on
+   * the mail home -- and those draw from this store, so this store has to
+   * read for them, windows and all, even while the Overview is not open.
+   */
+  #borrowed = $state<Record<string, Widget[]>>({})
+
+  /** Read for board `key`'s Overview cards too, from now until `release(key)`. */
+  borrow(key: string, widgets: Widget[]) {
+    const list = widgets.filter((w) => widgetShown(w.type))
+    this.#borrowed = { ...this.#borrowed, [key]: list }
+    if (list.length > 0) void this.#visit()
+  }
+
+  /** Stop reading what board `key` borrowed. */
+  release(key: string) {
+    if (!(key in this.#borrowed)) return
+    const rest = { ...this.#borrowed }
+    delete rest[key]
+    this.#borrowed = rest
   }
 
   /**
@@ -532,7 +579,7 @@ class OverviewState {
 
   /** The window a heatmap or a chart draws over, oldest day first. */
   get habitFrom(): string {
-    return addDays(todayIso(), -trackerWindow(this.widgets, HABIT_DAYS))
+    return addDays(todayIso(), -trackerWindow(this.#readWidgets(false), HABIT_DAYS))
   }
 
   /**
@@ -943,7 +990,7 @@ class OverviewState {
       read: (from: string, to: string) => Promise<T>,
     ): Promise<Record<number, T>> =>
       Promise.all(
-        (fetch.has(need) && supported ? activityWindows(this.widgets, need) : []).map(
+        (fetch.has(need) && supported ? activityWindows(this.#readWidgets(false), need) : []).map(
           async (days) =>
             [
               days,
