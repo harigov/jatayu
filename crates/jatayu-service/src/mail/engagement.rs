@@ -16,7 +16,7 @@ use jatayu_core::Vault;
 use jatayu_core::account::Account;
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::engagement::{
-    self, FadedExemptions, SenderReading, WalkMessage, WINDOW_DAYS,
+    self, FadedExemptions, SenderReading, WINDOW_DAYS, WalkMessage,
 };
 use jatayu_core::mail::{Category, MailboxRole, Message};
 use jiff::{SignedDuration, Timestamp};
@@ -53,10 +53,7 @@ impl EngagementCache {
     }
 
     fn put(&self, account: AccountId, now: Timestamp, readings: Vec<SenderReading>) {
-        self.entries
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(account, (now, readings));
+        self.entries.lock().unwrap_or_else(|e| e.into_inner()).insert(account, (now, readings));
     }
 }
 

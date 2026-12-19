@@ -174,10 +174,7 @@ async fn mail_home_counts_suggestions_and_dismissals() {
         Some(Category::Notification),
         None,
     );
-    svc.get()
-        .unwrap()
-        .sort_mail_message(codes_message, Category::Notification, "codes")
-        .unwrap();
+    svc.get().unwrap().sort_mail_message(codes_message, Category::Notification, "codes").unwrap();
 
     // One past invitation still in the Inbox: ArchiveInvites.
     let (past_invite, past_message) = seed_message(
@@ -266,13 +263,8 @@ async fn mail_home_counts_suggestions_and_dismissals() {
         .unwrap();
 
     // One tidy run today, for the Tidied line.
-    let run = TidyRun::new(
-        now,
-        account,
-        Some("people".into()),
-        TidyAction::Archive,
-        vec![important],
-    );
+    let run =
+        TidyRun::new(now, account, Some("people".into()), TidyAction::Archive, vec![important]);
     svc.get().unwrap().save_tidy_run(&run).unwrap();
     let _ = codes_thread;
 
@@ -282,7 +274,10 @@ async fn mail_home_counts_suggestions_and_dismissals() {
     assert_eq!(counts["nudges"], 0);
     assert_eq!(counts["invites"], 1);
     assert_eq!(counts["screener"], 1);
-    assert_eq!(counts["inboxThreads"], 30, "twenty promotions, six newsletters, a code, two invites and one important");
+    assert_eq!(
+        counts["inboxThreads"], 30,
+        "twenty promotions, six newsletters, a code, two invites and one important"
+    );
     assert_eq!(counts["inboxUnread"], 30);
     assert_eq!(home["days"].as_array().unwrap().len(), 14);
     assert_eq!(home["tidied"]["today"], 1);

@@ -84,7 +84,8 @@ pub(crate) fn after_save(
     previous: &MailSorting,
     saved: &MailSorting,
 ) -> jatayu_core::Result<()> {
-    let added = saved.categories.iter().any(|c| !previous.categories.iter().any(|old| old.id == c.id));
+    let added =
+        saved.categories.iter().any(|c| !previous.categories.iter().any(|old| old.id == c.id));
     // A longer window reaches mail the last full look stopped short of --
     // sorting's, and the follow-ups', which have a window of their own.
     if vault.supports_accounts() {
@@ -141,9 +142,7 @@ impl ToolMailSorting {
     }
 
     fn vault(&self) -> jatayu_core::Result<Arc<Vault>> {
-        self.svc
-            .get()
-            .ok_or(jatayu_core::Error::Unsupported("the vault is not open right now"))
+        self.svc.get().ok_or(jatayu_core::Error::Unsupported("the vault is not open right now"))
     }
 }
 
@@ -158,11 +157,7 @@ impl MailSortingHook for ToolMailSorting {
         })
     }
 
-    fn after_save(
-        &self,
-        previous: &MailSorting,
-        saved: &MailSorting,
-    ) -> jatayu_core::Result<()> {
+    fn after_save(&self, previous: &MailSorting, saved: &MailSorting) -> jatayu_core::Result<()> {
         let vault = self.vault()?;
         after_save(&self.svc, &vault, previous, saved)
     }

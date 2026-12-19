@@ -30,6 +30,10 @@ export interface ListBarView {
   dot?: string
   on: boolean
   run: () => unknown
+  /** Opens this menu instead of running: a chip standing for more views
+   *  than fit as chips (Mail's More). A phone's title menu lists its rows
+   *  in its place. */
+  menu?: () => MenuItem[]
 }
 
 /** A filter in force, drawn as a chip with an × beside the bar. */
@@ -106,14 +110,20 @@ export function sortAction(spec: ListBarSpec): TopBarAction | null {
 
 /** The views as rows of a menu, the open one ticked. */
 export function viewsMenu(views: ListBarView[]): MenuItem[] {
-  return views.map((v) => ({
-    label: v.label,
-    icon: v.icon,
-    dot: v.dot,
-    checked: v.on || undefined,
-    hint: v.count !== undefined && v.count !== 0 ? String(v.count) : undefined,
-    run: () => void v.run(),
-  }))
+  return views.flatMap((v) =>
+    v.menu
+      ? v.menu()
+      : [
+          {
+            label: v.label,
+            icon: v.icon,
+            dot: v.dot,
+            checked: v.on || undefined,
+            hint: v.count !== undefined && v.count !== 0 ? String(v.count) : undefined,
+            run: () => void v.run(),
+          },
+        ],
+  )
 }
 
 /** The buttons after the step. The main one leads, so a phone's top bar

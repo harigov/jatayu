@@ -208,10 +208,7 @@ async fn new_mail_from_a_faded_sender_is_held_while_they_wait() {
 
     let vault = svc.get().unwrap();
     let screener = vault.screener().unwrap();
-    assert!(matches!(
-        screener.waiting.first().map(|w| &w.reason),
-        Some(WaitReason::Faded(_))
-    ));
+    assert!(matches!(screener.waiting.first().map(|w| &w.reason), Some(WaitReason::Faded(_))));
     // Make the sender otherwise known: the person has written to them. New
     // mail from them would pass, except that they are waiting as faded.
     vault
@@ -230,7 +227,14 @@ async fn new_mail_from_a_faded_sender_is_held_while_they_wait() {
     without_waiting.waiting.clear();
     let plain = ScreenerFacts::build(&vault, &without_waiting).unwrap();
     assert_eq!(
-        plain.judge("digest@letters.example", &account_record, &without_waiting, false, None, start),
+        plain.judge(
+            "digest@letters.example",
+            &account_record,
+            &without_waiting,
+            false,
+            None,
+            start
+        ),
         Judgement::Pass,
         "written to, so without the faded wait it would pass"
     );
@@ -241,7 +245,8 @@ async fn new_mail_from_a_faded_sender_is_held_while_they_wait() {
         "waiting as faded holds it"
     );
 
-    let incoming = message(account, ThreadId::new(), 500, "digest@letters.example", "Digest", start);
+    let incoming =
+        message(account, ThreadId::new(), 500, "digest@letters.example", "Digest", start);
     let action = screen_ingest(
         &account_record,
         &screener,

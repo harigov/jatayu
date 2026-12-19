@@ -402,6 +402,9 @@ export function followUpRows(
     if (!kind || seen.has(thread.id)) continue
     seen.add(thread.id)
     if (!matchesOnly(thread, only) && !keep.has(thread.id)) continue
+    // An invitation is answered with its own buttons, never a reply: the
+    // service leaves these out, and so does the list.
+    if (kind === 'reply' && thread.invite) continue
     if (kind === 'reply' && category !== null && !threadInCategory(thread, category, categories))
       continue
     if (kind === 'nudge' && !nudges) continue

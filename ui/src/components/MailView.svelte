@@ -53,7 +53,7 @@
   import { closesOnBack, details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
   import type { TopBarAction } from '../lib/topbar'
-  import { toTopBar, type ListBarSpec } from '../lib/list-bar'
+  import { toTopBar, type ListBarSpec, type ListBarView } from '../lib/list-bar'
   import { pullToRefresh } from '../lib/pull-refresh'
   import type { SwipeAction } from '../lib/swipe'
   import { sorting } from '../lib/sorting.svelte'
@@ -236,31 +236,42 @@
     return categoryTabCount(mail.categoryCounts, id)
   }
 
-  /** The categories the phone's title menu offers: All, then every one in
-   *  list order (the tabs and those behind More). */
-  function phoneCategoryViews() {
-    const choices: { id: string; label: string; icon: IconName; key: string | null }[] = [
-      { id: 'all', label: 'All', icon: TAB_ICONS.all, key: null },
-      ...categories.map((c) => ({
-        id: c.id,
-        label: c.name || 'Unnamed category',
-        icon: TAB_ICONS[c.treatAs],
-        key: c.id,
-      })),
-    ]
-    return choices.map((tab) => {
-      const count = categoryTabCount(mail.categoryCounts, tab.key)
-      const number = tabNumber(count)
-      return {
-        id: tab.id,
-        label: tab.label,
-        icon: tab.icon,
-        count: number ? compactCount(number) : undefined,
-        fresh: count.unread > 0,
-        on: mail.category === tab.key,
-        run: () => mail.setCategory(tab.key),
-      }
+  /** One category as the list bar's view, `null` for All. */
+  function categoryView(category: SortCategory | null): ListBarView {
+    const key = category?.id ?? null
+    const count = categoryTabCount(mail.categoryCounts, key)
+    const number = tabNumber(count)
+    return {
+      id: key ?? 'all',
+      label: category ? category.name || 'Unnamed category' : 'All',
+      icon: category ? TAB_ICONS[category.treatAs] : TAB_ICONS.all,
+      count: number ? compactCount(number) : undefined,
+      fresh: count.unread > 0,
+      on: mail.category === key,
+      run: () => mail.setCategory(key),
+    }
+  }
+
+  /** The categories over the list: All and the ones shown as tabs, then
+   *  More for the rest -- named for the open one when it is one of them.
+   *  A phone's title menu lists every one in list order instead. */
+  function categoryViews(): ListBarView[] {
+    if (phone.on) return [null, ...categories].map(categoryView)
+    const views = [null, ...visibleTabs].map(categoryView)
+    if (hiddenCategories.length === 0) return views
+    const open = hiddenCategories.find((c) => c.id === mail.category)
+    const more = open ? categoryView(open) : null
+    views.push({
+      id: 'more',
+      label: open ? more!.label : 'More categories',
+      icon: 'more',
+      count: more?.count,
+      fresh: more?.fresh,
+      on: !!open,
+      run: () => {},
+      menu: moreCategoryMenu,
     })
+    return views
   }
 
   /** The "More" menu at the end of the tab strip: every category that is
@@ -1594,9 +1605,7 @@
     return {
       title: heading,
       detail: unreadLine || undefined,
-      // On a phone the title's menu lists every category; beside a pointer
-      // the strip below the bar is drawn by this component, with More last.
-      views: tabs && phone.on ? phoneCategoryViews() : undefined,
+      views: tabs ? categoryViews() : undefined,
       viewsLabel: 'Mail categories',
       compact: true,
       filter: filterable && !mail.sendsView ? filterMenu : undefined,
@@ -1836,84 +1845,6 @@
         <button class="btn btn-sm btn-outline" onclick={() => (phoneHome = true)}>
           <Icon name="grid" size={14} /> Home
         </button>
-      </div>
-    {/if}
-
-    {#if showTabs && !mail.searchQuery.trim()}
-      {@const allCount = categoryTabCount(mail.categoryCounts, null)}
-      {@const allNumber = tabNumber(allCount)}
-      <div class="mail-cats-wrap">
-        <div class="filters mail-cats" role="tablist" aria-label="Mail categories">
-          <button
-            class="filter"
-            class:on={mail.category === null}
-            class:icon-only={mail.category !== null}
-            role="tab"
-            aria-selected={mail.category === null}
-            aria-label={allNumber ? `All, ${allNumber}` : 'All'}
-            title="All"
-            data-view="all"
-            onclick={() => mail.setCategory(null)}
-          >
-            <Icon name={TAB_ICONS.all} size={14} />
-            {#if mail.category === null}<span>All</span>{/if}
-            {#if allNumber}
-              <span class="n" class:fresh={allCount.unread > 0}>{compactCount(allNumber)}</span>
-            {/if}
-          </button>
-          {#each visibleTabs as category (category.id)}
-            {@const count = categoryCountOf(category.id)}
-            {@const number = tabNumber(count)}
-            {@const on = mail.category === category.id}
-            <button
-              class="filter"
-              class:on
-              class:icon-only={!on}
-              role="tab"
-              aria-selected={on}
-              aria-label={number
-                ? `${category.name || 'Unnamed category'}, ${number}`
-                : category.name || 'Unnamed category'}
-              title={category.name || 'Unnamed category'}
-              data-view={category.id}
-              onclick={() => mail.setCategory(category.id)}
-            >
-              <Icon name={TAB_ICONS[category.treatAs]} size={14} />
-              {#if on}<span>{category.name || 'Unnamed category'}</span>{/if}
-              {#if number}
-                <span class="n" class:fresh={count.unread > 0}>{compactCount(number)}</span>
-              {/if}
-            </button>
-          {/each}
-          {#if hiddenCategories.length > 0}
-            {@const hiddenOn =
-              mail.category !== null &&
-              activeCategory !== null &&
-              !visibleTabs.some((c) => c.id === activeCategory.id)}
-            {@const activeCount =
-              hiddenOn && activeCategory ? categoryCountOf(activeCategory.id) : null}
-            {@const activeNumber = activeCount ? tabNumber(activeCount) : null}
-            <button
-              class="filter more-cats"
-              class:on={hiddenOn}
-              role="tab"
-              aria-selected={hiddenOn}
-              aria-haspopup="menu"
-              aria-label={hiddenOn && activeCategory ? activeCategory.name : 'More categories'}
-              title={hiddenOn && activeCategory ? activeCategory.name : 'More categories'}
-              data-view="more"
-              onclick={(e) => menu.show(e, moreCategoryMenu())}
-            >
-              <Icon name="more" size={14} />
-              <span>{hiddenOn && activeCategory ? activeCategory.name : 'More'}</span>
-              {#if activeNumber}
-                <span class="n" class:fresh={activeCount!.unread > 0}
-                  >{compactCount(activeNumber)}</span
-                >
-              {/if}
-            </button>
-          {/if}
-        </div>
       </div>
     {/if}
 
@@ -2226,29 +2157,31 @@
     >
       <div class="invite-row">
         {@render threadButton(t, null, true, bandEnd)}
-        <div class="invite-actions">
-          <button
-            class="invite-act"
-            onclick={(e) => {
-              e.stopPropagation()
-              answerInvite(t, 'accepted')
-            }}>Accept</button
-          >
-          <button
-            class="invite-act"
-            onclick={(e) => {
-              e.stopPropagation()
-              answerInvite(t, 'tentative')
-            }}>Maybe</button
-          >
-          <button
-            class="invite-act"
-            onclick={(e) => {
-              e.stopPropagation()
-              answerInvite(t, 'declined')
-            }}>Decline</button
-          >
-        </div>
+        {#if t.invite?.method === 'request'}
+          <div class="invite-actions">
+            <button
+              class="invite-act"
+              onclick={(e) => {
+                e.stopPropagation()
+                answerInvite(t, 'accepted')
+              }}>Accept</button
+            >
+            <button
+              class="invite-act"
+              onclick={(e) => {
+                e.stopPropagation()
+                answerInvite(t, 'tentative')
+              }}>Maybe</button
+            >
+            <button
+              class="invite-act"
+              onclick={(e) => {
+                e.stopPropagation()
+                answerInvite(t, 'declined')
+              }}>Decline</button
+            >
+          </div>
+        {/if}
       </div>
     </SwipeRow>
   {/snippet}
@@ -2650,34 +2583,6 @@
   }
 
   /* ── Rows ───────────────────────────────────────────────────────── */
-
-  /* The category strip under the list bar: the visible tabs, with More at
-     the end for the categories not shown as tabs. It scrolls sideways on a
-     phone rather than wrapping into a second line per tab. */
-  .mail-cats-wrap {
-    flex: none;
-    padding: 0 var(--sp-4) var(--sp-2);
-    overflow-x: auto;
-  }
-  .mail-cats {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    width: max-content;
-    min-width: 100%;
-  }
-  .mail-cats .filter {
-    flex: none;
-  }
-  .mail-cats .filter.icon-only {
-    padding: 0 var(--sp-2);
-  }
-  .mail-cats .filter .n.fresh {
-    color: var(--accent);
-    font-weight: 650;
-  }
-  .mail-cats .filter.on .n.fresh {
-    color: inherit;
-  }
 
   /* What each row's width query below measures. */
   .thread-rows {

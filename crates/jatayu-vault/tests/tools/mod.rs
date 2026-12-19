@@ -220,6 +220,7 @@ fn the_catalogue_marks_exactly_the_tools_the_confirmation_gate_must_catch() {
             "retire_memory",
             "remove_memory_topic",
             "delete_skill",
+            "delete_mail_category",
             "unfollow_source",
             "trash_files",
         ]

@@ -18,6 +18,7 @@
   import EmptyState from './EmptyState.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import MailRemoveAll from './MailRemoveAll.svelte'
 
   void sorting.load()
   void screener.start()
@@ -29,6 +30,10 @@
   const categories = $derived(sorting.sorting?.categories ?? [])
 
   let listEl = $state<HTMLElement | null>(null)
+  /** The sender whose "Block and move their mail to Trash" is asking first:
+   *  the Remove all dialog counts what would move and confirms, and the
+   *  block follows once it has gone. */
+  let removing = $state<ScreenerWaiting | null>(null)
   let focused = $state(0)
 
   $effect(() => {
@@ -88,31 +93,10 @@
     void act(() => screener.block(sender), `${screenerSenderName(sender)} blocked`)
   }
 
-  function blockAndTrash(sender: ScreenerWaiting) {
-    void act(
-      () => screener.blockAndTrash(sender),
-      `${screenerSenderName(sender)} blocked · their mail moved to Trash`,
-    )
-  }
-
   function blockAndUnsubscribe(sender: ScreenerWaiting) {
     void act(
       () => screener.blockAndUnsubscribe(sender),
       `${screenerSenderName(sender)} blocked · asked to unsubscribe`,
-    )
-  }
-
-  function moveTheirsToTrash(sender: ScreenerWaiting) {
-    void act(
-      () => screener.moveTheirsToTrash(sender),
-      `Moved ${screenerSenderName(sender)}'s mail to Trash`,
-    )
-  }
-
-  function unsubscribeAndTrash(sender: ScreenerWaiting) {
-    void act(
-      () => screener.unsubscribeAndTrash(sender),
-      `Unsubscribed and moved ${screenerSenderName(sender)}'s mail to Trash`,
     )
   }
 
@@ -135,7 +119,7 @@
         label: 'Block and move their mail to Trash',
         icon: 'trash',
         danger: true,
-        run: () => blockAndTrash(sender),
+        run: () => (removing = sender),
       },
       {
         label: 'Block and unsubscribe',
@@ -254,17 +238,10 @@
             <button
               class="btn btn-sm btn-ghost-danger"
               disabled={busy}
-              onclick={() => unsubscribeAndTrash(sender)}>Unsubscribe and move to Trash</button
-            >
-            <button
-              class="btn btn-sm btn-ghost-danger"
-              disabled={busy}
-              onclick={() => block(sender)}>Block</button
-            >
-            <button
-              class="btn btn-sm btn-ghost-danger"
-              disabled={busy}
-              onclick={() => moveTheirsToTrash(sender)}>Move their mail to Trash</button
+              aria-haspopup="menu"
+              aria-label="Block (B)"
+              title="Block (B)"
+              onclick={(e) => menu.show(e, blockMenu(sender))}>Block ▾</button
             >
           {:else}
             <button
@@ -298,6 +275,15 @@
       </article>
     {/each}
   </div>
+{/if}
+
+{#if removing}
+  {@const sender = removing}
+  <MailRemoveAll
+    senders={[{ account: sender.account, email: sender.email }]}
+    ondone={() => block(sender)}
+    onclose={() => (removing = null)}
+  />
 {/if}
 
 <style>

@@ -82,10 +82,7 @@ fn seed_message(
         unsubscribe: None,
         authenticated: None,
     };
-    svc.get()
-        .unwrap()
-        .ingest_mail(account, vec![IngestMessage { message, mailbox, uid }])
-        .unwrap();
+    svc.get().unwrap().ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
 }
 
 fn seen() -> MessageFlags {

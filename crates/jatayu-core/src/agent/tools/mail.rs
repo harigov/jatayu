@@ -92,7 +92,7 @@ use crate::error::{Error, Result};
 use crate::id::{AccountId, DraftId, MailMessageId, MailboxId, ThreadId};
 use crate::mail::{
     Address, AttendeeResponse, Authorship, Category, CategoryNotify, CategorySettings, Draft,
-    DraftState, Invite, MailboxRole, MailSorting, OpKind, Origin, SortCategory, Thread, compose,
+    DraftState, Invite, MailSorting, MailboxRole, OpKind, Origin, SortCategory, Thread, compose,
 };
 use crate::mailsearch::MailQuery;
 use crate::markup::strip_tags;
@@ -674,7 +674,10 @@ pub(super) static TOOLS: &[Tool] = &[
             "delete_mail_category",
             Destructive,
             Mail,
-            schema(vec![("id", text("Id of the category to delete, from list_mail_categories."))], &["id"]),
+            schema(
+                vec![("id", text("Id of the category to delete, from list_mail_categories."))],
+                &["id"]
+            ),
             "Delete one of the person's mail categories by id. Refuses the last category of its \
              kind, because every kind of mail needs a category to fall back to. Threads already \
              sorted into it keep their label until sorted again, and the category is no longer \
@@ -706,12 +709,12 @@ pub(super) static TOOLS: &[Tool] = &[
             Mail,
             schema(
                 vec![
-                    ("account_id", text("Id from list_accounts \u{2014} which mailbox the sender is in.")),
-                    ("sender", text("The sender's email address.")),
                     (
-                        "category",
-                        text("A category's id or name, from list_mail_categories.")
+                        "account_id",
+                        text("Id from list_accounts \u{2014} which mailbox the sender is in.")
                     ),
+                    ("sender", text("The sender's email address.")),
+                    ("category", text("A category's id or name, from list_mail_categories.")),
                 ],
                 &["account_id", "sender", "category"]
             ),
@@ -733,7 +736,9 @@ pub(super) static TOOLS: &[Tool] = &[
                 vec![
                     (
                         "account_id",
-                        text("Id from list_accounts \u{2014} which mailbox the sender is waiting in.")
+                        text(
+                            "Id from list_accounts \u{2014} which mailbox the sender is waiting in."
+                        )
                     ),
                     ("email", text("The sender's email address.")),
                     (
@@ -760,10 +765,7 @@ pub(super) static TOOLS: &[Tool] = &[
                              threads, to Trash."
                         )
                     ),
-                    (
-                        "unsubscribe",
-                        flag("With block: also try to unsubscribe from their mail.")
-                    ),
+                    ("unsubscribe", flag("With block: also try to unsubscribe from their mail.")),
                 ],
                 &["account_id", "email", "verdict"]
             ),
@@ -958,12 +960,26 @@ pub(super) fn readable_account_ids(
 /// call gives and is checked per account when it runs.
 fn permission_for(tool: &str) -> Option<Permission> {
     match tool {
-        "search_mail" | "list_threads" | "read_thread" | "read_attachment" | "find_address"
-        | "list_mail_categories" | "preview_mail_category" => Some(Permission::Read),
+        "search_mail"
+        | "list_threads"
+        | "read_thread"
+        | "read_attachment"
+        | "find_address"
+        | "list_mail_categories"
+        | "preview_mail_category" => Some(Permission::Read),
         "draft_reply" | "draft_message" => Some(Permission::Draft),
-        "update_draft" | "mark_read" | "mark_unread" | "star_thread" | "unstar_thread"
-        | "label_thread" | "move_thread" | "snooze_thread" | "unsnooze_thread"
-        | "delete_mail_category" | "file_mail_from" | "screen_sender" => Some(Permission::Edit),
+        "update_draft"
+        | "mark_read"
+        | "mark_unread"
+        | "star_thread"
+        | "unstar_thread"
+        | "label_thread"
+        | "move_thread"
+        | "snooze_thread"
+        | "unsnooze_thread"
+        | "delete_mail_category"
+        | "file_mail_from"
+        | "screen_sender" => Some(Permission::Edit),
         "archive_thread" => Some(Permission::Archive),
         "trash_thread" | "discard_draft" => Some(Permission::Remove),
         "send_draft" | "respond_to_invite" => Some(Permission::Send),
@@ -2548,7 +2564,6 @@ fn run_respond_to_invite(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value
     Ok(out)
 }
 
-
 // ---- the category list and sender rules ----------------------------------
 
 /// Ask `permission` of every mail account for a vault-wide category call --
@@ -2607,19 +2622,12 @@ fn save_category_permissions(args: &Args<'_>) -> Vec<Permission> {
 /// An optional day or keep-newest setting as given: `Ok(None)` when the key
 /// is absent (leave it alone), `Ok(Some(None))` when it is 0 (turn it off),
 /// and `Ok(Some(Some(n)))` for a value in `1..=max`.
-fn category_given_number(
-    args: &Args<'_>,
-    key: &str,
-    max: u16,
-) -> Result<Option<Option<u16>>> {
+fn category_given_number(args: &Args<'_>, key: &str, max: u16) -> Result<Option<Option<u16>>> {
     if !args.has_key(key) {
         return Ok(None);
     }
-    let bad = || {
-        args.bad(format!(
-            "`{key}` must be a whole number from 1 to {max}, or 0 to turn it off"
-        ))
-    };
+    let bad =
+        || args.bad(format!("`{key}` must be a whole number from 1 to {max}, or 0 to turn it off"));
     let raw = args.opt_u32(key).ok_or_else(bad)?;
     if raw == 0 {
         return Ok(Some(None));
@@ -2677,10 +2685,9 @@ fn apply_category_fields(args: &Args<'_>, category: &mut SortCategory) -> Result
         category.settings.screen_new_senders = Some(value);
     }
     if args.has_key("notify") {
-        category.settings.notify =
-            args.opt_enum::<CategoryNotify>("notify", &["account", "always", "never"])?.ok_or_else(
-                || args.bad("`notify` must be one of account, always, never"),
-            )?;
+        category.settings.notify = args
+            .opt_enum::<CategoryNotify>("notify", &["account", "always", "never"])?
+            .ok_or_else(|| args.bad("`notify` must be one of account, always, never"))?;
     }
     if let Some(value) =
         category_given_number(args, "archive_after_days", CategorySettings::MAX_DAYS)?
@@ -2861,9 +2868,7 @@ fn run_list_mail_categories(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<V
     let rows: Vec<Value> = sorting
         .categories
         .iter()
-        .map(|category| {
-            category_json(category, counts.get(&category.id).copied().unwrap_or(0))
-        })
+        .map(|category| category_json(category, counts.get(&category.id).copied().unwrap_or(0)))
         .collect();
     Ok(json!({ "count": rows.len(), "categories": rows }))
 }
@@ -2883,8 +2888,7 @@ fn save_mail_category_is_destructive(ctx: &ToolContext<'_>, args: &Args<'_>) -> 
             return true;
         }
     }
-    args.opt_bool("skip_inbox") == Some(true)
-        && !existing.is_some_and(|c| c.settings.skip_inbox)
+    args.opt_bool("skip_inbox") == Some(true) && !existing.is_some_and(|c| c.settings.skip_inbox)
 }
 
 fn describe_save_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
@@ -2908,8 +2912,7 @@ fn describe_save_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option
             if days == 1 { "day" } else { "days" }
         ));
     }
-    if args.opt_bool("skip_inbox") == Some(true)
-        && !existing.is_some_and(|c| c.settings.skip_inbox)
+    if args.opt_bool("skip_inbox") == Some(true) && !existing.is_some_and(|c| c.settings.skip_inbox)
     {
         parts.push(format!(
             "Archive new mail in {name} straight away instead of leaving it in the Inbox"
@@ -3005,8 +3008,7 @@ fn run_delete_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Va
              use an id from it."
         ))
     })?;
-    let same_kind =
-        previous.categories.iter().filter(|c| c.treat_as == category.treat_as).count();
+    let same_kind = previous.categories.iter().filter(|c| c.treat_as == category.treat_as).count();
     if same_kind <= 1 {
         return Err(Error::Invalid(format!(
             "delete_mail_category: \"{}\" is the last category that works like {}. Every kind \
@@ -3091,18 +3093,19 @@ fn run_file_mail_from(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
     let sorting = ctx.vault.mail_sorting()?;
     let wanted = args.str("category")?.trim();
-    let chosen = sorting
-        .by_id(wanted)
-        .or_else(|| sorting.by_name(wanted))
-        .cloned()
-        .ok_or_else(|| {
+    let chosen =
+        sorting.by_id(wanted).or_else(|| sorting.by_name(wanted)).cloned().ok_or_else(|| {
             Error::Invalid(format!(
                 "file_mail_from: no category called {wanted:?}. Call list_mail_categories and \
                  use an id or name from it."
             ))
         })?;
-    let changed =
-        ctx.vault.file_mail_sender(account.id, &sender, chosen.treat_as, Some(chosen.id.clone()))?;
+    let changed = ctx.vault.file_mail_sender(
+        account.id,
+        &sender,
+        chosen.treat_as,
+        Some(chosen.id.clone()),
+    )?;
     after_write(ctx, account.id);
     Ok(json!({
         "ok": true,
@@ -3253,14 +3256,12 @@ fn run_screen_sender(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     after_write(ctx, account.id);
     let (action, note) = match verdict {
         ScreenVerdict::Allow => ("allowed", "Mail from this sender is allowed from now on."),
-        ScreenVerdict::AllowOrganisation => (
-            "allowed_organisation",
-            "Mail from this sender's organisation is allowed from now on.",
-        ),
-        ScreenVerdict::Block => (
-            "blocked",
-            "Their waiting mail is in Trash, and future mail from them goes to Trash.",
-        ),
+        ScreenVerdict::AllowOrganisation => {
+            ("allowed_organisation", "Mail from this sender's organisation is allowed from now on.")
+        }
+        ScreenVerdict::Block => {
+            ("blocked", "Their waiting mail is in Trash, and future mail from them goes to Trash.")
+        }
         ScreenVerdict::Keep => ("kept", "Mail from this sender is let through for 180 days."),
     };
     Ok(json!({

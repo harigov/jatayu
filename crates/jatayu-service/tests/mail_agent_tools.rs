@@ -14,8 +14,7 @@ mod support;
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, Category, CategorySource, Draft, Mailbox, MailboxRole, Message, MessageFlags,
-    SortedBy,
+    Address, Category, CategorySource, Draft, Mailbox, MailboxRole, Message, MessageFlags, SortedBy,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -934,7 +933,14 @@ fn the_assistant_auto_deletes_sign_in_codes_after_three_days() {
         assert_eq!(saved["category"]["settings"]["trash_after_days"], 3, "{saved}");
         assert_eq!(saved["preview"]["trash"], 1, "{saved}");
         assert_eq!(
-            svc.get().unwrap().mail_sorting().unwrap().by_id("codes").unwrap().settings.trash_after_days,
+            svc.get()
+                .unwrap()
+                .mail_sorting()
+                .unwrap()
+                .by_id("codes")
+                .unwrap()
+                .settings
+                .trash_after_days,
             Some(3)
         );
 
@@ -1007,10 +1013,17 @@ fn the_assistant_allows_a_screened_sender_and_files_them_into_a_category() {
     );
     let screener = vault.screener().unwrap();
     assert!(screener.waiting.is_empty());
-    assert!(matches!(&screener.decisions[0].verdict, jatayu_core::mail::screener::Verdict::Allow { .. }));
+    assert!(matches!(
+        &screener.decisions[0].verdict,
+        jatayu_core::mail::screener::Verdict::Allow { .. }
+    ));
     assert!(
-        vault.category_rules(account.id).unwrap().rules.iter().any(|r| r.sort_category.as_deref()
-            == Some("notifications")),
+        vault
+            .category_rules(account.id)
+            .unwrap()
+            .rules
+            .iter()
+            .any(|r| r.sort_category.as_deref() == Some("notifications")),
         "allow with a category files the sender's mail under it"
     );
 }
@@ -1024,7 +1037,13 @@ fn screen_sender_blocking_is_confirmed_first_and_needs_remove_access() {
     let (thread, _) = seed_thread_dated(&svc, account.id, inbox, 1, "bad@spam.example", now);
     let vault = svc.get().unwrap();
     jatayu_service::mail::screener::hold_thread(
-        &vault, account.id, inbox, thread, "bad@spam.example", None, now,
+        &vault,
+        account.id,
+        inbox,
+        thread,
+        "bad@spam.example",
+        None,
+        now,
     )
     .unwrap();
 

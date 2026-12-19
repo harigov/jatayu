@@ -3806,7 +3806,7 @@ fn blob_refs_reach_every_body_however_many_there_are(store: &dyn JournalStore) {
 /// record round-trips whole.
 fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
     use crate::mail::screener::{
-        Screener, ScreenDecision, SenderKey, Verdict, WaitReason, WaitingSender,
+        ScreenDecision, Screener, SenderKey, Verdict, WaitReason, WaitingSender,
     };
 
     let m = mail_store(store);
@@ -3844,10 +3844,12 @@ fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
     assert_eq!(m.screener().unwrap(), screener);
 
     // The held time is kept to the microsecond, as every clear time column is.
-    let first =
-        Timestamp::from_microsecond((now - SignedDuration::from_secs(60)).as_microsecond()).unwrap();
+    let first = Timestamp::from_microsecond((now - SignedDuration::from_secs(60)).as_microsecond())
+        .unwrap();
     m.hold_screener_thread(thread_id, account, inbox.id, first).unwrap();
-    assert!(m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.is_empty());
+    assert!(
+        m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.is_empty()
+    );
     assert!(m.is_screener_held(thread_id).unwrap());
     assert_eq!(
         m.screener_held_threads(&[thread_id, ThreadId::new()]).unwrap(),
@@ -3863,7 +3865,10 @@ fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
     assert!(!m.is_screener_held(thread_id).unwrap());
     assert_eq!(m.release_screener_thread(thread_id).unwrap(), None);
     m.unhide_thread_from_mailbox(thread_id, inbox.id).unwrap();
-    assert_eq!(m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.len(), 1);
+    assert_eq!(
+        m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.len(),
+        1
+    );
 
     screener = Screener::default();
     m.put_screener(&screener).unwrap();

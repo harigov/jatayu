@@ -1066,3 +1066,56 @@ Checklist for every new tool:
 `cargo.sh test -p jatayu-core --lib agent::tools`, `-p jatayu-vault --test
 drafting --test mail_tools` (and the tools catalogue tests), `-p
 jatayu-service --test mail_agent_tools --test mcp`; clippy; fmt.
+
+## Delivered
+
+Built Dec 18 2026 by opencode agents (DeepSeek V4.1 Flash): phases 1 to 3 one
+after another, 4 to 9 in two parallel waves, each reviewed and corrected by
+the supervisor, who did all the building and testing. Where the code departs
+from the plan above:
+
+- **Waiting on you.** One tinted section, as Phase 4 says. An invitation
+  answered in a synced calendar is matched by its UID after every calendar
+  sync (`domains/calendars.rs`, `sync_due`), within a window from 30 days
+  before the invitations' own dates to a year after, since a moved event or
+  a series is on file at another date than the mail says.
+- **Tidy pass.** Still 500 threads per account per pass. The preview counts
+  everything (up to 2,000 "did they write in it" checks per account) and
+  says when a setting will take several passes (`PreviewCounts.spread`:
+  "It moves a few hundred an hour, so this takes a while."). The "wrote
+  in" check is made lazily, only for threads that would move. Invitations
+  skip the "wrote in" and Sent guards, because answering one sends a
+  message. "Keep the newest N" groups by the thread's first participant.
+- **Screener.** Holds turn to passes once 1,000 senders are waiting, and the
+  weekly look stops adding at that number. A reply in a thread the person
+  wrote in passes, even from a faded sender. A held thread is released by
+  any archive, Trash or move (`Vault::apply_thread_ops`), not only from the
+  Screener. The built-in public domains come from the service
+  (`publicDomains.builtIn`) rather than a copy in the UI; additions and
+  removals are capped at 500 domains of 253 characters each. Deleting an
+  account clears its holds and waiting senders.
+- **Faded senders' card.** Keep, then a Block menu like a new sender's:
+  Block; Block and move their mail to Trash (asks first, with the count);
+  Block and unsubscribe.
+- **Assistant.** `screen_sender` needs the Send permission to unsubscribe,
+  and asks first when it unsubscribes or moves mail to Trash.
+  `delete_mail_category` asks first. "Block" is not a Mail kit word, so
+  "block out Friday" does not load the Mail tools.
+- **Mail home.** Tiles: Waiting on you (replies and invitations), Follow up
+  (nudges), In the Screener, Unread in the Inbox. The 14-day chart and the
+  noisy senders share one read; noisy senders leave out Priority and
+  Important mail and anybody the person writes to. The Unsubscribe
+  suggestion uses the newest unsubscribe header kept on each sender's
+  reading, with no extra walk. At most 200 dismissals are kept. It
+  refreshes 1.5 s after mail changes, not on every selection.
+- **Categories over the list.** The list bar's chips, as before, with a
+  More chip for categories not shown as tabs (`ListBarView.menu`); a
+  phone's title menu lists every category. `ListBar`'s `chipsOnPhone` is
+  gone, having no users left.
+- **Settings.** "Mail sorting" is under Accounts in the Apps group.
+- **Limits.** `file_threads` moves at most 2,000 conversations per call.
+  "Remove all from a sender" asks the index first, then makes one walk per
+  account for the senders it could not answer.
+- **Not checked by eye:** the phone layout, which depends on the phone app
+  rather than the window's width. The desktop views were checked in a
+  headless browser against the mock.

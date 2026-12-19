@@ -212,7 +212,8 @@ fn invite_threads(
         .filter(|thread| {
             let Some(invite) = &thread.invite else { return false };
             let cancelled = invite.method == InviteMethod::Cancel;
-            let ended = now > crate::mail::invites::ends_at(invite) + SignedDuration::from_hours(24);
+            let ended =
+                now > crate::mail::invites::ends_at(invite) + SignedDuration::from_hours(24);
             let answered = archive_answered
                 && matches!(
                     invite.my_response,

@@ -55,7 +55,14 @@ async fn a_new_senders_mail_is_held_and_not_announced() {
     screener_on(&env);
     server.lock().unwrap().append(
         "INBOX",
-        raw_message("stranger-1@example.com", None, "stranger@elsewhere.example", "Hello", DATE, "hi"),
+        raw_message(
+            "stranger-1@example.com",
+            None,
+            "stranger@elsewhere.example",
+            "Hello",
+            DATE,
+            "hi",
+        ),
         Flags::NONE,
         None,
     );

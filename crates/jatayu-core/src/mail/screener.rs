@@ -176,19 +176,11 @@ pub fn mailbox_key(email: &str) -> String {
 /// `None` for a public domain, a domain the person added as public, and
 /// anything that is not an address.
 pub fn organisation(address: &str, screener: &Screener) -> Option<String> {
-    organisation_with(
-        address,
-        &screener.public_domains_added,
-        &screener.public_domains_removed,
-    )
+    organisation_with(address, &screener.public_domains_added, &screener.public_domains_removed)
 }
 
 /// [`organisation`] against the two public-domain lists directly.
-pub fn organisation_with(
-    address: &str,
-    added: &[String],
-    removed: &[String],
-) -> Option<String> {
+pub fn organisation_with(address: &str, added: &[String], removed: &[String]) -> Option<String> {
     let listed = |list: &[String], domain: &str| {
         list.iter().any(|d| d.trim().trim_end_matches('.').eq_ignore_ascii_case(domain))
     };
@@ -202,11 +194,7 @@ pub fn organisation_with(
     // malformed address; only a real registrable domain the person removed
     // from the public list is an organisation here.
     let domain = raw_registrable_domain(address)?;
-    if listed(removed, &domain) {
-        Some(domain)
-    } else {
-        None
-    }
+    if listed(removed, &domain) { Some(domain) } else { None }
 }
 
 /// The same validation `vouch::sender_domain` applies, returning the
@@ -256,11 +244,7 @@ fn decision_for<'a>(
 /// when the message authenticated; otherwise it is held.
 pub fn judge(sender: &str, facts: &JudgeFacts<'_>) -> Judgement {
     let key = mailbox_key(sender);
-    let org = organisation_with(
-        sender,
-        facts.public_domains_added,
-        facts.public_domains_removed,
-    );
+    let org = organisation_with(sender, facts.public_domains_added, facts.public_domains_removed);
     if facts.own_addresses.contains(&key)
         || org.as_ref().is_some_and(|o| facts.own_organisations.contains(o))
     {
@@ -426,16 +410,16 @@ mod tests {
         assert_eq!(organisation("a@mail.acme.com", &screener).as_deref(), Some("acme.com"));
         assert_eq!(organisation("a@localhost", &screener), None);
 
-        let mut added = Screener::default();
-        added.public_domains_added = vec!["acme.com".into()];
+        let added =
+            Screener { public_domains_added: vec!["acme.com".into()], ..Default::default() };
         assert_eq!(organisation("a@mail.acme.com", &added), None);
 
-        let mut removed = Screener::default();
-        removed.public_domains_removed = vec!["GMAIL.COM".into()];
+        let removed =
+            Screener { public_domains_removed: vec!["GMAIL.COM".into()], ..Default::default() };
         assert_eq!(organisation("a@mail.gmail.com", &removed).as_deref(), Some("gmail.com"));
 
-        let mut yahoo = Screener::default();
-        yahoo.public_domains_removed = vec!["yahoo.co.uk".into()];
+        let yahoo =
+            Screener { public_domains_removed: vec!["yahoo.co.uk".into()], ..Default::default() };
         assert_eq!(organisation("a@yahoo.co.uk", &yahoo).as_deref(), Some("yahoo.co.uk"));
     }
 

@@ -271,18 +271,8 @@
       group: 'platform',
       about: 'What the models do for you across the apps.',
     },
-    // Under AI features: steering two of its mail switches -- the categories
-    // a decision model sorts into, and what writing help knows about how you
-    // write. They were under Accounts, whose mail it is, but they are
-    // choices about the work the models do, made once for every account.
-    {
-      id: 'sorting',
-      label: 'Mail sorting',
-      icon: 'tag',
-      group: 'platform',
-      sub: true,
-      about: 'The categories your mail is sorted into.',
-    },
+    // Under AI features: what writing help knows about how you write -- a
+    // choice about the work the models do, made once for every account.
     {
       id: 'writing',
       label: 'Mail writing',
@@ -349,6 +339,17 @@
       icon: 'mail',
       group: 'apps',
       about: 'Your mailboxes and calendars.',
+    },
+    // Under Accounts: the categories mail is sorted into, what happens to
+    // each one's old mail, and the Screener. Rules first and the models
+    // after, so it is there with or without AI features.
+    {
+      id: 'sorting',
+      label: 'Mail sorting',
+      icon: 'tag',
+      group: 'apps',
+      sub: true,
+      about: 'Categories, what happens to old mail, and the Screener.',
     },
     {
       id: 'assistant',
@@ -563,7 +564,7 @@
       .filter((t) => t.id !== 'feed' || app.canShow('feed'))
       .filter((t) => t.id !== 'health' || app.canShow('health'))
       .filter((t) => t.id !== 'keepintouch' || app.canShow('library'))
-      .filter((t) => t.id !== 'sorting' || (agent.supported && app.canShow('mail')))
+      .filter((t) => t.id !== 'sorting' || app.canShow('mail'))
       .filter((t) => t.id !== 'writing' || (agent.supported && app.canShow('mail')))
       .filter((t) => t.id !== 'accounts' || app.canShow('mail') || app.canShow('calendar')),
   )

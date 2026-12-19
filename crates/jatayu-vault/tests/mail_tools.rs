@@ -919,34 +919,22 @@ fn delete_mail_category_refuses_the_last_of_a_kind_and_deletes_another() {
     let plain = ctx(&v, None, None);
 
     let mut sorting = v.mail_sorting().unwrap();
-    sorting
-        .categories
-        .retain(|c| c.treat_as != Category::Notification || c.id == "codes");
+    sorting.categories.retain(|c| c.treat_as != Category::Notification || c.id == "codes");
     v.save_mail_sorting(&sorting).unwrap();
-    let card = tools::describe(
-        &plain,
-        "delete_mail_category",
-        &serde_json::json!({ "id": "codes" }),
-    )
-    .expect("a card names the category");
+    let card =
+        tools::describe(&plain, "delete_mail_category", &serde_json::json!({ "id": "codes" }))
+            .expect("a card names the category");
     assert!(card.contains("Sign-in codes"), "{card}");
-    let err = tools::dispatch(
-        &plain,
-        "delete_mail_category",
-        &serde_json::json!({ "id": "codes" }),
-    )
-    .unwrap_err()
-    .to_string();
+    let err =
+        tools::dispatch(&plain, "delete_mail_category", &serde_json::json!({ "id": "codes" }))
+            .unwrap_err()
+            .to_string();
     assert!(err.contains("last category"), "{err}");
     assert!(err.to_lowercase().contains("notification"), "{err}");
     assert!(v.mail_sorting().unwrap().by_id("codes").is_some());
 
-    tools::dispatch(
-        &plain,
-        "delete_mail_category",
-        &serde_json::json!({ "id": "pitches" }),
-    )
-    .expect("Other still has another category, so Pitches can go");
+    tools::dispatch(&plain, "delete_mail_category", &serde_json::json!({ "id": "pitches" }))
+        .expect("Other still has another category, so Pitches can go");
     assert!(v.mail_sorting().unwrap().by_id("pitches").is_none());
 }
 

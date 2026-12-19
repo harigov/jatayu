@@ -116,16 +116,8 @@ async fn screener_settings_and_waiting_view_round_trip() {
     assert!(screener.since.is_some(), "switching on records when");
 
     let (thread, _, _) = seed_message(&svc, account, inbox, 1, "hello@acme.com", "Acme", now);
-    hold_thread(
-        &svc.get().unwrap(),
-        account,
-        inbox,
-        thread,
-        "hello@acme.com",
-        Some("Acme"),
-        now,
-    )
-    .unwrap();
+    hold_thread(&svc.get().unwrap(), account, inbox, thread, "hello@acme.com", Some("Acme"), now)
+        .unwrap();
     let view = call(&svc, "screener", json!({})).await;
     assert_eq!(view["waiting"].as_array().unwrap().len(), 1);
     let waiting = &view["waiting"][0];
@@ -200,8 +192,12 @@ async fn allow_releases_every_held_thread_and_files_the_sender_when_a_category_i
     assert!(screener.waiting.is_empty(), "waiting entry removed");
     assert!(matches!(&screener.decisions[0].verdict, Verdict::Allow { .. }));
     assert!(
-        vault.category_rules(account).unwrap().rules.iter().any(|r| r.sort_category.as_deref()
-            == Some("notifications")),
+        vault
+            .category_rules(account)
+            .unwrap()
+            .rules
+            .iter()
+            .any(|r| r.sort_category.as_deref() == Some("notifications")),
         "allow with a category files the sender's future mail"
     );
 }
@@ -213,7 +209,8 @@ async fn block_trashes_held_threads_and_allow_organisation_refuses_a_public_doma
     let inbox = seed_mailbox(&svc, account);
     let now = Timestamp::now();
     let (thread, _, _) = seed_message(&svc, account, inbox, 1, "bad@spam.example", "Bad", now);
-    hold_thread(&svc.get().unwrap(), account, inbox, thread, "bad@spam.example", None, now).unwrap();
+    hold_thread(&svc.get().unwrap(), account, inbox, thread, "bad@spam.example", None, now)
+        .unwrap();
 
     let err = svc
         .call(
@@ -242,7 +239,10 @@ async fn block_trashes_held_threads_and_allow_organisation_refuses_a_public_doma
         "trashed out of the Inbox"
     );
     let ops = vault.ops_for_thread(thread, 10).unwrap();
-    assert!(ops.iter().any(|op| matches!(&op.kind, jatayu_core::mail::OpKind::Trash)), "Trash queued");
+    assert!(
+        ops.iter().any(|op| matches!(&op.kind, jatayu_core::mail::OpKind::Trash)),
+        "Trash queued"
+    );
     let screener = vault.screener().unwrap();
     assert!(screener.waiting.is_empty());
     assert!(matches!(&screener.decisions.last().unwrap().verdict, Verdict::Block));
@@ -255,7 +255,8 @@ async fn keep_records_a_running_keep_and_the_next_mail_is_trashed() {
     let inbox = seed_mailbox(&svc, account);
     let now = Timestamp::now();
     let (thread, _, _) = seed_message(&svc, account, inbox, 1, "quiet@list.example", "Quiet", now);
-    hold_thread(&svc.get().unwrap(), account, inbox, thread, "quiet@list.example", None, now).unwrap();
+    hold_thread(&svc.get().unwrap(), account, inbox, thread, "quiet@list.example", None, now)
+        .unwrap();
     call(
         &svc,
         "screen_sender",
@@ -299,7 +300,8 @@ async fn a_held_receipt_is_released_once_sorted_into_a_notification_category() {
     let now = Timestamp::now();
     let (thread, msg_id, msg) =
         seed_message(&svc, account, inbox, 1, "shop@store.example", "Shop", now);
-    hold_thread(&svc.get().unwrap(), account, inbox, thread, "shop@store.example", None, now).unwrap();
+    hold_thread(&svc.get().unwrap(), account, inbox, thread, "shop@store.example", None, now)
+        .unwrap();
     let vault = svc.get().unwrap();
     assert!(vault.is_screener_held(thread).unwrap());
 
@@ -313,13 +315,22 @@ async fn a_held_receipt_is_released_once_sorted_into_a_notification_category() {
         "Notifications does not screen new senders by default"
     );
     vault
-        .sort_mail_message_by(msg_id, Category::Notification, "notifications", SortedBy::Model, None)
+        .sort_mail_message_by(
+            msg_id,
+            Category::Notification,
+            "notifications",
+            SortedBy::Model,
+            None,
+        )
         .unwrap();
     let msg = vault.mail_message(msg_id).unwrap();
     let own: std::collections::HashSet<String> = Default::default();
     assert!(release_after_filing(&vault, account, &msg, &own, false, now).unwrap());
     assert!(!vault.is_screener_held(thread).unwrap(), "released");
-    assert!(vault.screener().unwrap().waiting.is_empty(), "waiting entry left with its last thread");
+    assert!(
+        vault.screener().unwrap().waiting.is_empty(),
+        "waiting entry left with its last thread"
+    );
     assert_eq!(
         vault.list_threads(inbox, &Default::default(), None, 10).unwrap().threads.len(),
         1,
@@ -333,9 +344,18 @@ async fn urgent_let_through_releases_the_thread_and_keeps_the_waiting_entry_mark
     let account = seed_account(&svc, "me@example.com");
     let inbox = seed_mailbox(&svc, account);
     let now = Timestamp::now();
-    let (thread, msg_id, _) = seed_message(&svc, account, inbox, 1, "urgent@person.example", "P", now);
-    hold_thread(&svc.get().unwrap(), account, inbox, thread, "urgent@person.example", Some("P"), now)
-        .unwrap();
+    let (thread, msg_id, _) =
+        seed_message(&svc, account, inbox, 1, "urgent@person.example", "P", now);
+    hold_thread(
+        &svc.get().unwrap(),
+        account,
+        inbox,
+        thread,
+        "urgent@person.example",
+        Some("P"),
+        now,
+    )
+    .unwrap();
     let vault = svc.get().unwrap();
     vault
         .sort_mail_message_by(msg_id, Category::Priority, "needs-you", SortedBy::Model, None)

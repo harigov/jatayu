@@ -20,17 +20,17 @@ use jatayu_core::id::{
     AccountId, BlobId, DraftId, MailMessageId, MailboxId, OpId, PackId, ThreadId,
 };
 use jatayu_core::mail::{
-    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, Invite,
-    HomeState, MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget,
+    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, HomeState,
+    Invite, MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget,
     RemoteImageSettings, Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::{
     CategoryCorrection, CategoryCount, IngestMessage, LocalChange, MailStore, SortCount,
     ThreadFilter, ThreadPage, body_aad, category_rules_aad, contacts_aad, draft_aad,
-    draft_blob_refs_of, mail_home_aad, mail_sorting_aad, mail_writing_aad, mailbox_aad, message_aad,
-    op_aad,
-    remote_image_settings_aad, tidy_run_aad, voice_learning_aad, vouch_book_aad,
+    draft_blob_refs_of, mail_home_aad, mail_sorting_aad, mail_writing_aad, mailbox_aad,
+    message_aad, op_aad, remote_image_settings_aad, tidy_run_aad, voice_learning_aad,
+    vouch_book_aad,
 };
 use jiff::Timestamp;
 use std::collections::HashSet;

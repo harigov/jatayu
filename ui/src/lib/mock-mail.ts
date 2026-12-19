@@ -765,7 +765,8 @@ seedPriorityThreads(seed)
 //
 //   - waiting on a reply: the first ordinary conversation in each account's
 //     Inbox -- past the newest few, which the store's own tests take as the
-//     top of the list;
+//     top of the list, and not an invitation, which is answered, not
+//     replied to;
 //   - to nudge: the first message Google sent to a person, at least three
 //     days ago, that nobody has answered.
 function seedFollowUps(s: Seeded): void {
@@ -787,6 +788,7 @@ function seedFollowUps(s: Seeded): void {
           t.accountId === account &&
           t.category === 'important' &&
           !t.snoozedUntil &&
+          !t.invite &&
           filedIn(t, 'inbox') &&
           newest(t)?.from.email !== ME.email,
       ),
@@ -1113,6 +1115,8 @@ export function mockFollowUps(account: AccountId | null): FollowUpList {
     (seed.threadMailboxes.get(t.id) ?? []).includes(mailboxId(t.accountId, role))
   const waiting = seed.threads.filter((t) => {
     if (!t.followUp || t.snoozedUntil != null) return false
+    // As the service: an invitation is never a reply waiting to be written.
+    if (t.followUp.kind === 'reply' && t.invite) return false
     if (account && t.accountId !== account) return false
     return from(t, t.followUp.kind === 'reply' ? 'inbox' : 'sent')
   })
@@ -3090,6 +3094,8 @@ export function mockMailHome(accounts?: AccountId[] | null): MailHome {
       return role !== 'trash' && role !== 'spam'
     })
     if (!live) continue
+    // As the service: personal mail is never noise.
+    if (m.category === 'priority' || m.category === 'important') continue
     const email = m.from.email.toLowerCase()
     const key = `${m.accountId}\n${email}`
     const row = tallies.get(key) ?? {

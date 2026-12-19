@@ -19,6 +19,7 @@
   } from '../lib/mailhome'
   import { mailHome } from '../lib/mailhome.svelte'
   import * as mailApi from '../lib/mail-api'
+  import { accounts } from '../lib/accounts.svelte'
   import { mail } from '../lib/mail.svelte'
   import { notify } from '../lib/notify.svelte'
   import { sorting } from '../lib/sorting.svelte'
@@ -44,6 +45,22 @@
   const counts = $derived(data?.counts ?? null)
   const days = $derived(data?.days ?? [])
   const noisy = $derived(data?.noisy ?? [])
+  /** Addresses that show up in more than one account's rows: those rows
+   *  name their account too. */
+  const sharedSenders = $derived.by(() => {
+    const seen = new Set<string>()
+    const shared = new Set<string>()
+    for (const row of noisy) {
+      if (seen.has(row.email)) shared.add(row.email)
+      seen.add(row.email)
+    }
+    return shared
+  })
+
+  function accountName(id: string): string {
+    const account = accounts.account(id)
+    return account ? account.displayName || account.address : ''
+  }
   const tidied = $derived(data?.tidied ?? null)
   const recommendations = $derived(data?.recommendations ?? [])
   const worthALook = $derived(data?.worthALook ?? [])
@@ -341,13 +358,13 @@
     {:else}
       <div class="tiles">
         <StatTile
-          label="Need your reply"
-          value={String(counts?.replies ?? 0)}
+          label="Waiting on you"
+          value={String((counts?.replies ?? 0) + (counts?.invites ?? 0))}
           onpick={() => void mailHome.openInbox(false)}
         />
         <StatTile
-          label="Invites"
-          value={String(counts?.invites ?? 0)}
+          label="Follow up"
+          value={String(counts?.nudges ?? 0)}
           onpick={() => void mailHome.openInbox(false)}
         />
         <StatTile
@@ -428,7 +445,11 @@
                   {#if sender.name && sender.name !== sender.email}
                     <small>{sender.email}</small>
                   {/if}
-                  <small>{noisyLine(sender)}</small>
+                  <small
+                    >{noisyLine(sender)}{#if sharedSenders.has(sender.email)}{` · ${accountName(
+                        sender.account,
+                      )}`}{/if}</small
+                  >
                 </span>
                 <span class="acts">
                   <button

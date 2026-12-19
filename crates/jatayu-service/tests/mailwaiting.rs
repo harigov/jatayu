@@ -17,7 +17,6 @@ use jatayu_core::mail::{
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_service::Service;
-use jiff::civil::date;
 use jiff::{SignedDuration, Timestamp};
 
 fn service() -> (Arc<Service>, tempfile::TempDir) {
@@ -123,17 +122,16 @@ async fn a_reply_arriving_by_sync_clears_the_follow_up() {
         None,
     );
     vault
-        .ingest_mail(account, vec![IngestMessage { message: asked.clone(), mailbox: inbox, uid: 1 }])
+        .ingest_mail(
+            account,
+            vec![IngestMessage { message: asked.clone(), mailbox: inbox, uid: 1 }],
+        )
         .unwrap();
     vault
         .set_thread_follow_up(
             thread,
             FollowUpMark { message: asked.id, message_count: 1, at: now },
-            Some(FollowUp {
-                kind: FollowUpKind::Reply,
-                message: asked.id,
-                since: asked.date,
-            }),
+            Some(FollowUp { kind: FollowUpKind::Reply, message: asked.id, since: asked.date }),
         )
         .unwrap();
     let (before, _) = vault.thread(thread).unwrap();
@@ -141,14 +139,7 @@ async fn a_reply_arriving_by_sync_clears_the_follow_up() {
 
     // The answer is sent from another mail client; it reaches this vault as
     // an ordinary Sent message from sync, not through the outbox.
-    let answer = message(
-        account,
-        thread,
-        "me@example.com",
-        now,
-        "Re: Dinner?",
-        None,
-    );
+    let answer = message(account, thread, "me@example.com", now, "Re: Dinner?", None);
     vault
         .ingest_mail(account, vec![IngestMessage { message: answer, mailbox: sent, uid: 1 }])
         .unwrap();
@@ -197,14 +188,8 @@ async fn a_reply_ingested_from_another_client_answers_the_thread_invite() {
         address: Address::bare("me@example.com"),
         response: AttendeeResponse::Accepted,
     }];
-    let reply = message(
-        account,
-        thread,
-        "me@example.com",
-        now,
-        "Accepted: Design review",
-        Some(answered),
-    );
+    let reply =
+        message(account, thread, "me@example.com", now, "Accepted: Design review", Some(answered));
     vault
         .ingest_mail(account, vec![IngestMessage { message: reply, mailbox: sent, uid: 1 }])
         .unwrap();
@@ -214,8 +199,7 @@ async fn a_reply_ingested_from_another_client_answers_the_thread_invite() {
         Some(AttendeeResponse::Accepted),
         "the reply's own attendee status answers the mark"
     );
-    let listed =
-        jatayu_service::mail::invites::invites(&svc, Some(account)).await.unwrap();
+    let listed = jatayu_service::mail::invites::invites(&svc, Some(account)).await.unwrap();
     assert!(listed.is_empty(), "an answered invite leaves the waiting list");
 }
 
@@ -239,15 +223,24 @@ async fn an_answer_in_a_synced_calendar_answers_the_thread_invite() {
         .ingest_mail(account, vec![IngestMessage { message: ask, mailbox: inbox, uid: 1 }])
         .unwrap();
 
+    // The organiser has moved it a week on since the invitation went out:
+    // the calendar's copy is matched by UID, not by date.
     let calendar = Calendar::subscribed("Work", "https://example.com/feed.ics");
     vault.save_calendar(&calendar).unwrap();
-    let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\n\
-BEGIN:VEVENT\r\nUID:evt-1@example.com\r\nDTSTART:20261001T100000Z\r\n\
-DTEND:20261001T110000Z\r\nSUMMARY:Design review\r\n\
+    let moved = request(now, "evt-1@example.com").start + SignedDuration::from_hours(24 * 7);
+    let stamp = |t: Timestamp| t.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let ics = format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//EN\r\n\
+BEGIN:VEVENT\r\nUID:evt-1@example.com\r\nDTSTART:{}\r\n\
+DTEND:{}\r\nSUMMARY:Design review\r\n\
 ATTENDEE;CN=Me;PARTSTAT=ACCEPTED:mailto:me@example.com\r\n\
-END:VEVENT\r\nEND:VCALENDAR\r\n";
-    let report =
-        vault.sync_calendar_from_ics(calendar.id, ics, (date(2026, 9, 1), date(2026, 10, 31)), "UTC").unwrap();
+END:VEVENT\r\nEND:VCALENDAR\r\n",
+        stamp(moved),
+        stamp(moved + SignedDuration::from_hours(1)),
+    );
+    let today = now.to_zoned(jiff::tz::TimeZone::UTC).date();
+    let range = (today - jiff::Span::new().days(30), today + jiff::Span::new().days(60));
+    let report = vault.sync_calendar_from_ics(calendar.id, &ics, range, "UTC").unwrap();
     assert_eq!(report.events, 1);
 
     assert!(jatayu_service::mail::invites::sync_calendar_answers(&vault).unwrap());
@@ -257,8 +250,7 @@ END:VEVENT\r\nEND:VCALENDAR\r\n";
         Some(AttendeeResponse::Accepted),
         "the calendar's own attendee answer reaches the thread"
     );
-    let listed =
-        jatayu_service::mail::invites::invites(&svc, Some(account)).await.unwrap();
+    let listed = jatayu_service::mail::invites::invites(&svc, Some(account)).await.unwrap();
     assert!(listed.is_empty());
     assert!(
         !jatayu_service::mail::invites::sync_calendar_answers(&vault).unwrap(),

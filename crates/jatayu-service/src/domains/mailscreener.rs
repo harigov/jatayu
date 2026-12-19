@@ -18,9 +18,7 @@ use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
 use crate::mail::address::own_mailboxes;
-use crate::mail::screener::{
-    forget_waiting, held_matching, newest_other_sender, record_decision,
-};
+use crate::mail::screener::{forget_waiting, held_matching, newest_other_sender, record_decision};
 use crate::service::{Service, blocking};
 
 use super::Nothing;
@@ -81,9 +79,7 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
     let accounts: HashSet<AccountId> = held.iter().map(|h| h.account).collect();
     let own_by_account: HashMap<AccountId, HashSet<String>> = accounts
         .into_iter()
-        .filter_map(|account| {
-            vault.account(account).ok().map(|a| (account, own_mailboxes(&a)))
-        })
+        .filter_map(|account| vault.account(account).ok().map(|a| (account, own_mailboxes(&a))))
         .collect();
 
     // (account, sender mailbox key) -> every held thread of theirs.
@@ -168,22 +164,35 @@ pub struct SetScreenerArgs {
     pub public_domains_removed: Option<Vec<String>>,
 }
 
-fn clean_domains(domains: Vec<String>) -> Vec<String> {
+/// The most domains either public-domain correction list keeps.
+const MAX_DOMAINS: usize = 500;
+/// The longest a domain name can be.
+const MAX_DOMAIN_LEN: usize = 253;
+
+fn clean_domains(domains: Vec<String>) -> CommandResult<Vec<String>> {
     let mut out = Vec::new();
     for domain in domains {
         let domain = domain.trim().trim_end_matches('.').to_lowercase();
-        if !domain.is_empty() && !out.contains(&domain) {
-            out.push(domain);
+        if domain.is_empty() || out.contains(&domain) {
+            continue;
         }
+        if domain.len() > MAX_DOMAIN_LEN || domain.chars().any(char::is_whitespace) {
+            return Err(CommandError::new(codes::INVALID, "that is not a mail domain"));
+        }
+        out.push(domain);
     }
-    out
+    if out.len() > MAX_DOMAINS {
+        return Err(CommandError::new(
+            codes::INVALID,
+            format!("keep at most {MAX_DOMAINS} domains in a list"),
+        ));
+    }
+    Ok(out)
 }
 
-async fn set_screener(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    args: SetScreenerArgs,
-) -> CommandResult<()> {
+async fn set_screener(svc: Arc<Service>, _ctx: Ctx, args: SetScreenerArgs) -> CommandResult<()> {
+    let added = args.public_domains_added.map(clean_domains).transpose()?;
+    let removed = args.public_domains_removed.map(clean_domains).transpose()?;
     let vault = svc.require()?;
     let now = svc.now();
     blocking(move || {
@@ -197,11 +206,11 @@ async fn set_screener(
             if let Some(let_urgent) = args.let_urgent_through {
                 screener.let_urgent_through = let_urgent;
             }
-            if let Some(added) = args.public_domains_added {
-                screener.public_domains_added = clean_domains(added);
+            if let Some(added) = added {
+                screener.public_domains_added = added;
             }
-            if let Some(removed) = args.public_domains_removed {
-                screener.public_domains_removed = clean_domains(removed);
+            if let Some(removed) = removed {
+                screener.public_domains_removed = removed;
             }
         })?;
         Ok(())
@@ -233,11 +242,7 @@ pub struct ScreenSenderArgs {
 }
 
 /// Decide what happens to one sender's held mail and their future mail.
-async fn screen_sender(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    args: ScreenSenderArgs,
-) -> CommandResult<()> {
+async fn screen_sender(svc: Arc<Service>, _ctx: Ctx, args: ScreenSenderArgs) -> CommandResult<()> {
     apply_screen_sender(svc, args).await
 }
 
@@ -291,10 +296,7 @@ async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> Comma
     let held_threads = {
         let (vault, screener, email) = (vault.clone(), screener.clone(), email.clone());
         let account = args.account;
-        blocking(move || {
-            Ok(held_matching(&vault, account, &email, by_org, &screener)?)
-        })
-        .await?
+        blocking(move || Ok(held_matching(&vault, account, &email, by_org, &screener)?)).await?
     };
 
     let mut affected: Vec<ThreadId> = Vec::new();

@@ -586,7 +586,6 @@
                   placeholder="Orders, receipts and invoices. Not: marketing from the same shops."
                 ></textarea>
               </label>
-              {#if problem}<p class="hint problem">{problem}</p>{/if}
               <div class="category-foot">
                 <button
                   class="btn btn-sm settings-toggle"
@@ -1258,9 +1257,6 @@
   .preview {
     margin: 0;
     color: var(--fg-muted);
-  }
-  .hint.problem {
-    color: var(--danger, var(--fg-subtle));
   }
   .tidied {
     display: flex;

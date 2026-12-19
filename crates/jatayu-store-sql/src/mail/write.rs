@@ -731,11 +731,7 @@ fn mark_invite_reply(
         return Ok(());
     }
     let Some(response) = invite.my_response.or_else(|| {
-        invite
-            .attendees
-            .iter()
-            .find(|a| is_own_address(&a.address.email, own))
-            .map(|a| a.response)
+        invite.attendees.iter().find(|a| is_own_address(&a.address.email, own)).map(|a| a.response)
     }) else {
         return Ok(());
     };

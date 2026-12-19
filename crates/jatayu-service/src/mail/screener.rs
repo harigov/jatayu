@@ -2,8 +2,8 @@
 //! held, and releasing a held thread when a category or the person says so.
 
 use std::collections::HashSet;
-use std::sync::Arc;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use jatayu_core::Vault;
 use jatayu_core::account::Account;
@@ -58,9 +58,7 @@ impl ScreenerFacts {
         let mut contacts = HashSet::new();
         for item in vault.contacts().unwrap_or_default() {
             if let Some(field) = item.facts.get(FACT_EMAIL) {
-                for address in
-                    field.split(|c: char| c.is_whitespace() || c == ',' || c == ';')
-                {
+                for address in field.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
                     let address = address.trim();
                     if !address.is_empty() {
                         contacts.insert(mailbox_key(address));
@@ -184,20 +182,17 @@ pub async fn faded_tick(service: &Arc<Service>) {
     if !screener.on {
         return;
     }
-    if screener
-        .faded_checked_at
-        .is_some_and(|at| now.duration_since(at) < FADED_EVERY)
-    {
+    if screener.faded_checked_at.is_some_and(|at| now.duration_since(at) < FADED_EVERY) {
         return;
     }
-    let readings =
-        match crate::mail::engagement::readings(service, service.sender_readings()).await {
-            Ok(readings) => readings,
-            Err(e) => {
-                tracing::warn!(error = %e, "the faded-sender look could not read mail");
-                return;
-            }
-        };
+    let readings = match crate::mail::engagement::readings(service, service.sender_readings()).await
+    {
+        Ok(readings) => readings,
+        Err(e) => {
+            tracing::warn!(error = %e, "the faded-sender look could not read mail");
+            return;
+        }
+    };
     let base = match blocking({
         let vault = vault.clone();
         move || Ok(crate::mail::engagement::base_exemptions(&vault)?)
@@ -217,9 +212,7 @@ pub async fn faded_tick(service: &Arc<Service>) {
     let result = blocking(move || {
         let added = write_vault.update_screener(|screener| {
             if !screener.on
-                || screener
-                    .faded_checked_at
-                    .is_some_and(|at| now.duration_since(at) < FADED_EVERY)
+                || screener.faded_checked_at.is_some_and(|at| now.duration_since(at) < FADED_EVERY)
             {
                 return 0u32;
             }
@@ -227,15 +220,17 @@ pub async fn faded_tick(service: &Arc<Service>) {
             screener_exemptions(screener, &mut current);
             let mut added = 0u32;
             for pick in picks {
+                if screener.waiting.len() >= MAX_WAITING {
+                    break;
+                }
                 let key = mailbox_key(&pick.email);
                 let org = organisation(&pick.email, screener);
                 if current.exempts(&key, org.as_deref(), now) {
                     continue;
                 }
-                let name = Some(pick.name.clone())
-                    .filter(|name| {
-                        !name.trim().is_empty() && !name.eq_ignore_ascii_case(&pick.email)
-                    });
+                let name = Some(pick.name.clone()).filter(|name| {
+                    !name.trim().is_empty() && !name.eq_ignore_ascii_case(&pick.email)
+                });
                 screener.waiting.push(WaitingSender {
                     account: pick.account,
                     email: pick.email,
@@ -320,9 +315,27 @@ pub fn screen_ingest(
         now,
     ) {
         Judgement::Pass => ScreenAction::Pass,
+        // A full waiting list holds nobody new: their mail reaches the
+        // Inbox rather than a list nobody is getting through.
+        Judgement::Hold if waiting_is_full(screener, account.id, &message.from.email) => {
+            ScreenAction::Pass
+        }
         Judgement::Hold => ScreenAction::Hold,
         Judgement::Trash => ScreenAction::Trash,
     }
+}
+
+/// The most senders waiting in the Screener at once. The Screener is one
+/// sealed record, rewritten whenever somebody joins it.
+pub const MAX_WAITING: usize = 1_000;
+
+/// Whether the waiting list has no room for `email`, who is not on it yet.
+fn waiting_is_full(screener: &Screener, account: AccountId, email: &str) -> bool {
+    if screener.waiting.len() < MAX_WAITING {
+        return false;
+    }
+    let key = mailbox_key(email);
+    !screener.waiting.iter().any(|w| w.account == account && mailbox_key(&w.email) == key)
 }
 
 /// Record `email` as waiting for a decision, once per address and account.
@@ -336,11 +349,7 @@ pub fn ensure_waiting(
 ) -> jatayu_core::Result<()> {
     let key = mailbox_key(email);
     vault.update_screener(|screener| {
-        if screener
-            .waiting
-            .iter()
-            .any(|w| w.account == account && mailbox_key(&w.email) == key)
-        {
+        if screener.waiting.iter().any(|w| w.account == account && mailbox_key(&w.email) == key) {
             return;
         }
         let name = name.map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
@@ -400,9 +409,7 @@ pub fn resolved_screens_new_senders(
     let category = sorted_as
         .and_then(|id| sorting.by_id(id))
         .or_else(|| message.category.and_then(|kind| sorting.fallback_for(kind)));
-    category.is_none_or(|category| {
-        category.settings.screens_new_senders(category.treat_as)
-    })
+    category.is_none_or(|category| category.settings.screens_new_senders(category.treat_as))
 }
 
 /// Release `thread` after sorting when its category no longer screens new
@@ -439,9 +446,7 @@ pub fn release_after_filing(
             }
         }
         if !let_through && !still_held {
-            screener
-                .waiting
-                .retain(|w| !(w.account == account && mailbox_key(&w.email) == key));
+            screener.waiting.retain(|w| !(w.account == account && mailbox_key(&w.email) == key));
         }
         if let_through
             && !screener
@@ -466,9 +471,7 @@ pub fn release_after_filing(
 pub fn forget_waiting(vault: &Vault, account: AccountId, email: &str) -> jatayu_core::Result<()> {
     let key = mailbox_key(email);
     vault.update_screener(|screener| {
-        screener
-            .waiting
-            .retain(|w| !(w.account == account && mailbox_key(&w.email) == key));
+        screener.waiting.retain(|w| !(w.account == account && mailbox_key(&w.email) == key));
     })
 }
 

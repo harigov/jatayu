@@ -975,12 +975,7 @@ struct Ingested {
 /// Apply the Screener's holds and Trash moves to a batch just stored.
 fn apply_screened(
     ctx: &SyncContext<'_>,
-    screened: &[(
-        ThreadId,
-        crate::mail::screener::ScreenAction,
-        String,
-        String,
-    )],
+    screened: &[(ThreadId, crate::mail::screener::ScreenAction, String, String)],
 ) {
     use crate::mail::screener::ScreenAction;
     let now = jiff::Timestamp::now();
@@ -1059,8 +1054,8 @@ async fn ingest_new<S: MailSession>(
     let category_rules = ctx.vault.category_rules(ctx.account_id).unwrap_or_default();
     let sorting = ctx.vault.mail_sorting().unwrap_or_default();
     let screener = ctx.vault.screener().unwrap_or_default();
-    let screener_facts = crate::mail::screener::ScreenerFacts::build(ctx.vault, &screener)
-        .unwrap_or_default();
+    let screener_facts =
+        crate::mail::screener::ScreenerFacts::build(ctx.vault, &screener).unwrap_or_default();
     const MAX_SKIP_ARCHIVE: u32 = 500;
     let mut skip_archived = 0u32;
 
@@ -1076,7 +1071,8 @@ async fn ingest_new<S: MailSession>(
         let account = ctx.vault.account(ctx.account_id).ok();
         let notify = account.as_ref().map(|a| a.mail_notify.clone()).unwrap_or_default();
         let own = account.as_ref().map(crate::mail::address::own_addresses).unwrap_or_default();
-        let own_keys = account.as_ref().map(crate::mail::address::own_mailboxes).unwrap_or_default();
+        let own_keys =
+            account.as_ref().map(crate::mail::address::own_mailboxes).unwrap_or_default();
         let mut ingest_batch = Vec::with_capacity(headers.len());
         let mut arrivals = Vec::new();
         let mut planned_sorts = Vec::new();
@@ -1119,8 +1115,7 @@ async fn ingest_new<S: MailSession>(
             let screen_action = match &account {
                 Some(account) if screener.on => {
                     let thread = resolved.message.thread_id;
-                    let already_held =
-                        ctx.vault.is_screener_held(thread).unwrap_or(false);
+                    let already_held = ctx.vault.is_screener_held(thread).unwrap_or(false);
                     let wrote_in_thread = ctx.vault.thread(thread).is_ok_and(|(_, messages)| {
                         messages.iter().any(|m| {
                             !m.flags.draft

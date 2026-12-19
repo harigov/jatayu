@@ -18,6 +18,10 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::mail::sync::wiring::MailState;
 
+/// The Screener facts read last: when, the vault revision and domain-list
+/// generation they were read at, and the facts themselves.
+type CachedScreenerFacts = (Timestamp, u64, u64, Arc<crate::mail::screener::ScreenerFacts>);
+
 /// A thread's suggestions: how many messages it had, when they were written, and
 /// the suggestions.
 type CachedReplies = (u32, Timestamp, Vec<crate::mail::write::ReplySuggestion>);
@@ -150,7 +154,7 @@ pub(crate) struct MailRuntime {
     /// The Screener's known-sender sets, with when they were built, the
     /// contact index revision and the public-domain fingerprint they were
     /// built for -- see `crate::mail::screener::facts`.
-    screener_facts: Mutex<Option<(Timestamp, u64, u64, Arc<crate::mail::screener::ScreenerFacts>)>>,
+    screener_facts: Mutex<Option<CachedScreenerFacts>>,
     /// Per-sender reading over the last 90 days, per account, kept for six
     /// hours -- what the Screener's weekly look and the mail home read. See
     /// [`crate::mail::engagement`].

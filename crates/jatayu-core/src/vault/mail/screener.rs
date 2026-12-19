@@ -128,15 +128,15 @@ pub(super) fn unhide_unless_held(
     mail.unhide_thread_from_mailbox(thread, mailbox)
 }
 
-
 /// The account's Inbox: by role, or by the name IMAP reserves on a server
 /// that never said which folder was which.
-fn inbox_of(
-    mail: &dyn MailStore,
-    account: AccountId,
-) -> Result<Option<MailboxId>> {
-    Ok(mail.list_mailboxes(account)?.into_iter().find(|m| {
-        m.role == crate::mail::MailboxRole::Inbox
-            || m.remote_name.trim_start_matches('\\').eq_ignore_ascii_case("INBOX")
-    }).map(|m| m.id))
+fn inbox_of(mail: &dyn MailStore, account: AccountId) -> Result<Option<MailboxId>> {
+    Ok(mail
+        .list_mailboxes(account)?
+        .into_iter()
+        .find(|m| {
+            m.role == crate::mail::MailboxRole::Inbox
+                || m.remote_name.trim_start_matches('\\').eq_ignore_ascii_case("INBOX")
+        })
+        .map(|m| m.id))
 }

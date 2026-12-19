@@ -20,13 +20,13 @@ pub struct MailHomeArgs {
     pub accounts: Option<Vec<AccountId>>,
 }
 
-async fn mail_home(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    args: MailHomeArgs,
-) -> CommandResult<MailHome> {
+async fn mail_home(svc: Arc<Service>, _ctx: Ctx, args: MailHomeArgs) -> CommandResult<MailHome> {
     crate::mail::home::mail_home(&svc, args.accounts).await
 }
+
+/// The longest suggestion id taken: the ids `mail_home` makes are a kind,
+/// a category id, an account id and an address at most.
+const MAX_ID_LEN: usize = 512;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,7 +40,7 @@ async fn dismiss_mail_recommendation(
     args: DismissMailRecommendationArgs,
 ) -> CommandResult<()> {
     let id = args.id.trim().to_string();
-    if id.is_empty() {
+    if id.is_empty() || id.len() > MAX_ID_LEN {
         return Err(CommandError::new(codes::INVALID, "name a suggestion to dismiss"));
     }
     let vault = svc.require()?;

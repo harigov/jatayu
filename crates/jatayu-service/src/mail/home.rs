@@ -114,31 +114,11 @@ pub struct MailRecommendation {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum MailRecommendationKind {
-    ArchiveOld {
-        category: String,
-        name: String,
-        count: u32,
-        days: u16,
-    },
-    ArchiveAutomatically {
-        category: String,
-        name: String,
-        by_hand: u32,
-        days: u16,
-    },
-    Unsubscribe {
-        account: AccountId,
-        email: String,
-        name: Option<String>,
-        unopened: u32,
-    },
-    ClearCodes {
-        category: String,
-        count: u32,
-    },
-    ArchiveInvites {
-        count: u32,
-    },
+    ArchiveOld { category: String, name: String, count: u32, days: u16 },
+    ArchiveAutomatically { category: String, name: String, by_hand: u32, days: u16 },
+    Unsubscribe { account: AccountId, email: String, name: Option<String>, unopened: u32 },
+    ClearCodes { category: String, count: u32 },
+    ArchiveInvites { count: u32 },
     TurnOnScreener,
 }
 
@@ -194,8 +174,7 @@ fn count_inbox_older(
         let mut cursor: Option<String> = None;
         loop {
             let page = vault.list_threads(inbox, &filter, cursor.as_deref(), PAGE)?;
-            total = total
-                .saturating_add(u32::try_from(page.threads.len()).unwrap_or(u32::MAX));
+            total = total.saturating_add(u32::try_from(page.threads.len()).unwrap_or(u32::MAX));
             if total >= SCAN_CAP {
                 return Ok(SCAN_CAP);
             }
@@ -214,11 +193,7 @@ fn invite_is_archivable(thread: &Thread, archive_answered: bool, now: Timestamp)
     let ended = now > crate::mail::invites::ends_at(invite) + SignedDuration::from_hours(24);
     let answered = matches!(
         invite.my_response,
-        Some(
-            AttendeeResponse::Accepted
-                | AttendeeResponse::Tentative
-                | AttendeeResponse::Declined
-        )
+        Some(AttendeeResponse::Accepted | AttendeeResponse::Tentative | AttendeeResponse::Declined)
     );
     cancelled || ended || (!archive_answered && answered)
 }
@@ -371,6 +346,16 @@ fn build_noisy(
     now: Timestamp,
 ) -> jatayu_core::Result<Vec<NoisySender>> {
     let from = now - SignedDuration::from_hours(24 * NOISY_DAYS);
+    // Somebody the person writes to is a correspondent, not noise, however
+    // much they send.
+    let written_to: HashSet<String> = vault
+        .mail_contacts()
+        .unwrap_or_default()
+        .contacts
+        .into_iter()
+        .filter(|contact| contact.sent_to > 0)
+        .map(|contact| crate::arrivals::mailbox_key(&contact.address))
+        .collect();
     let mut grouped: HashMap<(AccountId, String), NoisyRow> = HashMap::new();
     for account in accounts {
         let messages: Vec<&Message> = mail
@@ -406,8 +391,12 @@ fn build_noisy(
             {
                 continue;
             }
+            // Personal mail is never noise: only what arrived as bulk counts.
+            if matches!(message.category, Some(Category::Priority | Category::Important)) {
+                continue;
+            }
             let email = crate::arrivals::mailbox_key(&message.from.email);
-            if email.is_empty() {
+            if email.is_empty() || written_to.contains(&email) {
                 continue;
             }
             let row = grouped.entry((account.id, email.clone())).or_insert_with(|| NoisyRow {
@@ -480,7 +469,8 @@ fn build_worth_a_look(
     now: Timestamp,
 ) -> jatayu_core::Result<Vec<MailHomeThread>> {
     let cutoff = now - SignedDuration::from_hours(24 * WORTH_LOOK_DAYS);
-    let filter = ThreadFilter { unread: Some(true), snoozed: Some(false), ..ThreadFilter::default() };
+    let filter =
+        ThreadFilter { unread: Some(true), snoozed: Some(false), ..ThreadFilter::default() };
     let mut found: Vec<Thread> = Vec::new();
     for account in accounts {
         let Some(inbox) = vault.mail_inbox(account.id)? else { continue };
@@ -514,19 +504,13 @@ fn build_worth_a_look(
     let mut out = Vec::with_capacity(found.len());
     for thread in found {
         let (from, date) = match vault.thread(thread.id) {
-            Ok((_, messages)) => {
-                match messages.iter().rev().find(|m| !is_draft(m)) {
-                    Some(message) => (message.from.clone(), message.date),
-                    None => (
-                        thread
-                            .participants
-                            .first()
-                            .cloned()
-                            .unwrap_or_else(|| Address::bare("")),
-                        thread.last_date,
-                    ),
-                }
-            }
+            Ok((_, messages)) => match messages.iter().rev().find(|m| !is_draft(m)) {
+                Some(message) => (message.from.clone(), message.date),
+                None => (
+                    thread.participants.first().cloned().unwrap_or_else(|| Address::bare("")),
+                    thread.last_date,
+                ),
+            },
             Err(_) => (
                 thread.participants.first().cloned().unwrap_or_else(|| Address::bare("")),
                 thread.last_date,
@@ -648,11 +632,8 @@ fn build_recommendations(
         });
     if let Some(reading) = candidate {
         let name = reading.name.trim();
-        let name = if name.is_empty() || name == reading.email {
-            None
-        } else {
-            Some(name.to_string())
-        };
+        let name =
+            if name.is_empty() || name == reading.email { None } else { Some(name.to_string()) };
         recommendations.push(MailRecommendation {
             id: format!("unsubscribe:{}:{}", reading.account, reading.email),
             kind: MailRecommendationKind::Unsubscribe {
@@ -746,8 +727,8 @@ fn build(
     for account in accounts {
         let Some(inbox) = vault.mail_inbox(account.id)? else { continue };
         for row in vault.mail_sort_counts(inbox)? {
-            inbox_threads = inbox_threads
-                .saturating_add(u32::try_from(row.threads).unwrap_or(u32::MAX));
+            inbox_threads =
+                inbox_threads.saturating_add(u32::try_from(row.threads).unwrap_or(u32::MAX));
             inbox_unread =
                 inbox_unread.saturating_add(u32::try_from(row.unread).unwrap_or(u32::MAX));
         }
@@ -798,8 +779,7 @@ fn build(
     waiting.extend(invites.iter().filter(|t| selected.contains(&t.account_id)).map(|t| t.id));
     let worth_a_look = build_worth_a_look(vault, accounts, &sorting, &waiting, now)?;
 
-    let recommendations =
-        build_recommendations(vault, accounts, &sorting, readings, now)?;
+    let recommendations = build_recommendations(vault, accounts, &sorting, readings, now)?;
 
     Ok(MailHome {
         counts,
@@ -821,8 +801,7 @@ pub async fn mail_home(
     let now = service.now();
     let today = service.today();
     let zone = service.zone();
-    let wanted: Option<HashSet<AccountId>> =
-        accounts.map(|list| list.into_iter().collect());
+    let wanted: Option<HashSet<AccountId>> = accounts.map(|list| list.into_iter().collect());
     let all = vault.accounts()?;
     let accounts: Vec<Account> = all
         .into_iter()

@@ -854,12 +854,7 @@ pub(crate) async fn announce_filed(
                 let (v, m, boxes) = (vault.clone(), msg.clone(), mailboxes.clone());
                 let released = blocking(move || {
                     Ok(crate::mail::screener::release_after_filing(
-                        &v,
-                        account_id,
-                        &m,
-                        &boxes,
-                        false,
-                        now,
+                        &v, account_id, &m, &boxes, false, now,
                     )?)
                 })
                 .await
@@ -887,12 +882,7 @@ pub(crate) async fn announce_filed(
                             let (v, m, boxes) = (vault.clone(), msg.clone(), mailboxes.clone());
                             let released = blocking(move || {
                                 Ok(crate::mail::screener::release_after_filing(
-                                    &v,
-                                    account_id,
-                                    &m,
-                                    &boxes,
-                                    true,
-                                    now,
+                                    &v, account_id, &m, &boxes, true, now,
                                 )?)
                             })
                             .await
@@ -900,9 +890,7 @@ pub(crate) async fn announce_filed(
                             if released {
                                 let_through = true;
                                 urgent_pass = true;
-                                service
-                                    .events()
-                                    .changed(Change::new(Kind::Thread, Op::Updated));
+                                service.events().changed(Change::new(Kind::Thread, Op::Updated));
                             }
                         }
                     }

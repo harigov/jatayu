@@ -50,6 +50,12 @@ check(
 check('else its own line', m.toTopBar(spec).detail, '9 unread')
 check('the same actions', ids(top.actions.filter(Boolean)), 'compose filter sort layout sync')
 check('one view is no choice', m.toTopBar({ views: [view('a', true)] }).views, undefined)
+const more = { ...view('more'), menu: () => [{ label: 'Receipts', run() {} }] }
+check(
+  "a view standing for more is its menu's rows on a phone",
+  m.viewsMenu([view('all', true), more]).map((r) => r.label),
+  ['all', 'Receipts'],
+)
 const stepped = m.toTopBar({
   step: {
     prev: { label: 'p', run() {} },

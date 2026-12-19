@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 /// How long a dismissed recommendation stays hidden.
 pub const DISMISS_DAYS: i64 = 30;
+/// The most dismissals kept.
+pub const MAX_DISMISSED: usize = 200;
 
 /// One recommendation the person put away, and when.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +41,12 @@ impl HomeState {
         let cutoff = now - SignedDuration::from_hours(24 * DISMISS_DAYS);
         self.dismissed.retain(|d| d.at >= cutoff && d.id != id);
         self.dismissed.push(DismissedRecommendation { id: id.to_string(), at: now });
+        // The home shows a handful at a time; a list longer than this was
+        // not made by hand, and the oldest go first.
+        if self.dismissed.len() > MAX_DISMISSED {
+            self.dismissed.sort_by_key(|d| std::cmp::Reverse(d.at));
+            self.dismissed.truncate(MAX_DISMISSED);
+        }
     }
 }
 

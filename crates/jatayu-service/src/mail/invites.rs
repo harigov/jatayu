@@ -110,13 +110,16 @@ pub fn sync_calendar_answers(vault: &Vault) -> jatayu_core::Result<bool> {
     ) else {
         return Ok(false);
     };
-    // A day either side, so an event filed under the calendar's own time
-    // zone still falls inside.
-    let day = SignedDuration::from_hours(24);
+    // Wide of the invitations' own dates: the calendar may hold the event
+    // somewhere else by now -- moved after the mail went out, or a series
+    // whose next occurrence is the one on file -- and the match is by UID,
+    // not by date. Still a window, so years of history aren't read.
     let utc = jiff::tz::TimeZone::UTC;
+    let from = first.min(now) - SignedDuration::from_hours(24 * 30);
+    let to = last.max(now) + SignedDuration::from_hours(24 * 366);
     let events = vault.events(&EventQuery {
-        from: Some((first - day).to_zoned(utc.clone()).date()),
-        to: Some((last + day).to_zoned(utc).date()),
+        from: Some(from.to_zoned(utc.clone()).date()),
+        to: Some(to.to_zoned(utc).date()),
         ..EventQuery::default()
     })?;
     if events.is_empty() {

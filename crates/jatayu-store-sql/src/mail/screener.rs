@@ -8,8 +8,8 @@ use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::mail::{Screener, ScreenerHeld};
 
 use crate::conn::{Sql, SqlExt, Value};
-use jatayu_core::store::mail::screener_aad;
 use crate::{SqlStore, from_us, placeholders, to_us, vals};
+use jatayu_core::store::mail::screener_aad;
 
 /// See [`jatayu_core::store::mail::MailStore::screener`].
 pub(super) fn screener(store: &SqlStore) -> Result<Screener> {
@@ -76,11 +76,9 @@ pub(super) fn release_screener_thread(
             &vals![thread.to_string()],
         )?
         .map(|row| {
-            row.text(0)?
-                .parse::<AccountId>()
-                .map_err(|e: <AccountId as std::str::FromStr>::Err| {
-                    jatayu_core::error::Error::Invalid(format!("bad account id in screener_held: {e}"))
-                })
+            row.text(0)?.parse::<AccountId>().map_err(|e: <AccountId as std::str::FromStr>::Err| {
+                jatayu_core::error::Error::Invalid(format!("bad account id in screener_held: {e}"))
+            })
         })
         .transpose()?;
     tx.execute("DELETE FROM screener_held WHERE thread_id = ?1", &vals![thread.to_string()])?;
@@ -109,11 +107,13 @@ pub(super) fn screener_held(
     rows.into_iter()
         .map(|row| {
             Ok(ScreenerHeld {
-                thread: row.text(0)?.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
-                    jatayu_core::error::Error::Invalid(format!(
-                        "bad thread id in screener_held: {e}"
-                    ))
-                })?,
+                thread: row.text(0)?.parse().map_err(
+                    |e: <ThreadId as std::str::FromStr>::Err| {
+                        jatayu_core::error::Error::Invalid(format!(
+                            "bad thread id in screener_held: {e}"
+                        ))
+                    },
+                )?,
                 account: row.text(1)?.parse().map_err(
                     |e: <AccountId as std::str::FromStr>::Err| {
                         jatayu_core::error::Error::Invalid(format!(
@@ -152,13 +152,12 @@ pub(super) fn screener_held_threads(
         let args: Vec<Value> = chunk.iter().map(|t| Value::Text(t.to_string())).collect();
         let rows = conn.query(&sql, &args)?;
         for row in rows {
-            let id: ThreadId = row.text(0)?.parse().map_err(
-                |e: <ThreadId as std::str::FromStr>::Err| {
+            let id: ThreadId =
+                row.text(0)?.parse().map_err(|e: <ThreadId as std::str::FromStr>::Err| {
                     jatayu_core::error::Error::Invalid(format!(
                         "bad thread id in screener_held: {e}"
                     ))
-                },
-            )?;
+                })?;
             held.insert(id);
         }
     }

@@ -386,10 +386,7 @@ async fn sender_mail(
         let mut unanswered: HashMap<AccountId, HashSet<String>> = HashMap::new();
         for ((account, email), found) in wanted.iter().zip(&candidates) {
             if found.is_none() {
-                unanswered
-                    .entry(*account)
-                    .or_default()
-                    .insert(crate::arrivals::mailbox_key(email));
+                unanswered.entry(*account).or_default().insert(crate::arrivals::mailbox_key(email));
             }
         }
         let mut walked: HashMap<(AccountId, String), Vec<ThreadId>> = HashMap::new();
@@ -407,7 +404,14 @@ async fn sender_mail(
                     .remove(&(account, crate::arrivals::mailbox_key(&email)))
                     .unwrap_or_default(),
             };
-            results.push(sender_mail_for(&vault, packs.as_deref(), account, email, ids, &mut reads)?);
+            results.push(sender_mail_for(
+                &vault,
+                packs.as_deref(),
+                account,
+                email,
+                ids,
+                &mut reads,
+            )?);
         }
         Ok(results)
     })
@@ -543,8 +547,7 @@ fn fallback_threads(
     account: AccountId,
     keys: &HashSet<String>,
 ) -> jatayu_core::Result<HashMap<String, Vec<ThreadId>>> {
-    let mut newest: HashMap<String, HashMap<ThreadId, (Timestamp, MailMessageId)>> =
-        HashMap::new();
+    let mut newest: HashMap<String, HashMap<ThreadId, (Timestamp, MailMessageId)>> = HashMap::new();
     vault.each_mail_message(account, &mut |message| {
         if is_draft(&message) {
             return;

@@ -271,9 +271,7 @@ pub fn sender_readings(walk: &[WalkMessage], now: Timestamp) -> Vec<SenderReadin
     let mut readings: Vec<SenderReading> = by_sender
         .into_iter()
         .map(|((account, email), mut tally)| {
-            tally.recent.sort_by(|a, b| {
-                b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2))
-            });
+            tally.recent.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
             let unread_streak = tally.recent.iter().take_while(|(_, _, unread)| *unread).count();
             let mut best = 0;
             for slot in 1..tally.kinds.len() {
@@ -520,9 +518,12 @@ mod tests {
     fn the_sender_kind_is_the_most_common_and_a_tie_goes_to_the_newest() {
         let account = AccountId::new();
         let mut walk = Vec::new();
-        for (days, kind) in
-            [(1, Category::Promotion), (2, Category::Newsletter), (3, Category::Newsletter), (4, Category::Promotion)]
-        {
+        for (days, kind) in [
+            (1, Category::Promotion),
+            (2, Category::Newsletter),
+            (3, Category::Newsletter),
+            (4, Category::Promotion),
+        ] {
             let mut message = walk_msg(account, "a@example.com", days);
             message.kind = kind;
             walk.push(message);
@@ -651,7 +652,8 @@ mod tests {
         keep_out.push(("own organisation", ex));
 
         let mut ex = FadedExemptions::default();
-        ex.allowed.insert("sender@acme.example".into(), now() - SignedDuration::from_hours(24 * 10));
+        ex.allowed
+            .insert("sender@acme.example".into(), now() - SignedDuration::from_hours(24 * 10));
         keep_out.push(("recent Allow", ex));
 
         let mut ex = FadedExemptions::default();
@@ -675,7 +677,7 @@ mod tests {
         keep_out.push(("already waiting", ex));
 
         for (why, ex) in keep_out {
-            assert!(faded_candidates(&[base.clone()], &ex, now()).is_empty(), "{why}");
+            assert!(faded_candidates(std::slice::from_ref(&base), &ex, now()).is_empty(), "{why}");
         }
     }
 
@@ -694,9 +696,8 @@ mod tests {
     #[test]
     fn at_most_ten_are_picked_with_the_busiest_first() {
         let ex = FadedExemptions::default();
-        let readings: Vec<SenderReading> = (0..12u32)
-            .map(|i| reading(&format!("s{i:02}@example.com"), 10 + i, 0))
-            .collect();
+        let readings: Vec<SenderReading> =
+            (0..12u32).map(|i| reading(&format!("s{i:02}@example.com"), 10 + i, 0)).collect();
         let picked = faded_candidates(&readings, &ex, now());
         assert_eq!(picked.len(), MAX_FADED_PICKS);
         let counts: Vec<u32> = picked.iter().map(|p| p.stats.received).collect();
