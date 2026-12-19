@@ -21,14 +21,15 @@ use jatayu_core::id::{
 };
 use jatayu_core::mail::{
     Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, Invite,
-    MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget, RemoteImageSettings,
-    Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
+    HomeState, MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget,
+    RemoteImageSettings, Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::{
     CategoryCorrection, CategoryCount, IngestMessage, LocalChange, MailStore, SortCount,
     ThreadFilter, ThreadPage, body_aad, category_rules_aad, contacts_aad, draft_aad,
-    draft_blob_refs_of, mail_sorting_aad, mail_writing_aad, mailbox_aad, message_aad, op_aad,
+    draft_blob_refs_of, mail_home_aad, mail_sorting_aad, mail_writing_aad, mailbox_aad, message_aad,
+    op_aad,
     remote_image_settings_aad, tidy_run_aad, voice_learning_aad, vouch_book_aad,
 };
 use jiff::Timestamp;
@@ -1365,6 +1366,24 @@ impl MailStore for SqlStore {
             .write()
             .execute("DELETE FROM mail_tidy_runs WHERE at_us < ?1", &vals![to_us(before)])?;
         Ok(u32::try_from(removed).unwrap_or(u32::MAX))
+    }
+
+    fn mail_home(&self) -> Result<HomeState> {
+        let sealed = self.read().sealed("SELECT data FROM mail_home WHERE id = 1", &[])?;
+        match sealed {
+            Some(sealed) => self.unseal(&mail_home_aad(), &sealed),
+            None => Ok(HomeState::default()),
+        }
+    }
+
+    fn put_mail_home(&self, state: &HomeState) -> Result<()> {
+        let data = self.seal(&mail_home_aad(), state)?;
+        self.write().execute(
+            "INSERT INTO mail_home (id, data) VALUES (1, ?1)
+             ON CONFLICT (id) DO UPDATE SET data = ?1",
+            &vals![data],
+        )?;
+        Ok(())
     }
 
     fn mail_sorting(&self) -> Result<MailSorting> {

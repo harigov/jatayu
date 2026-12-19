@@ -43,6 +43,9 @@ pub struct ScreenerView {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicDomainsView {
+    /// The built-in list, for the settings pane to show; a country-wide
+    /// provider is written `brand.*`.
+    pub built_in: Vec<String>,
     pub added: Vec<String>,
     pub removed: Vec<String>,
 }
@@ -121,6 +124,7 @@ fn view(vault: &jatayu_core::Vault) -> CommandResult<ScreenerView> {
         on: screener.on,
         let_urgent_through: screener.let_urgent_through,
         public_domains: PublicDomainsView {
+            built_in: jatayu_core::meeting::brief::built_in_public_providers(),
             added: screener.public_domains_added,
             removed: screener.public_domains_removed,
         },
@@ -234,6 +238,12 @@ async fn screen_sender(
     _ctx: Ctx,
     args: ScreenSenderArgs,
 ) -> CommandResult<()> {
+    apply_screen_sender(svc, args).await
+}
+
+/// The work `screen_sender` does, shared by the command above and the
+/// assistant's tool through [`ToolMailScreener`].
+async fn apply_screen_sender(svc: Arc<Service>, args: ScreenSenderArgs) -> CommandResult<()> {
     let email = args.email.trim().to_lowercase();
     if email.is_empty() || !email.contains('@') {
         return Err(CommandError::new(codes::INVALID, "name a sender's email address"));
@@ -453,6 +463,57 @@ async fn screen_sender(
         });
     }
     Ok(())
+}
+
+fn to_core_error(e: CommandError) -> jatayu_core::error::Error {
+    jatayu_core::error::Error::Invalid(e.message)
+}
+
+/// The assistant's way to decide about a screened sender --
+/// [`jatayu_core::agent::tools::ScreenerHook`], over exactly the work the
+/// command above does, so the tool and a person's own click run the same
+/// code.
+///
+/// A tool body runs on the blocking pool (see `agent::run_tool` and
+/// `meta::run_tool`), and the shared work is async, so each call blocks this
+/// thread on the runtime that dispatched it, the way
+/// `ToolCalendarWriter`'s does.
+pub(crate) struct ToolMailScreener {
+    svc: Arc<Service>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl ToolMailScreener {
+    /// Built on the blocking thread a tool is about to run on, which has the
+    /// runtime's context entered -- `Handle::current` finds it there.
+    pub(crate) fn new(svc: Arc<Service>) -> Self {
+        Self { svc, runtime: tokio::runtime::Handle::current() }
+    }
+}
+
+impl jatayu_core::agent::tools::ScreenerHook for ToolMailScreener {
+    fn screen_sender(
+        &self,
+        request: &jatayu_core::agent::tools::ScreenSenderRequest,
+    ) -> jatayu_core::error::Result<()> {
+        let verdict = match request.verdict {
+            jatayu_core::agent::tools::ScreenVerdict::Allow => ScreenVerdict::Allow,
+            jatayu_core::agent::tools::ScreenVerdict::AllowOrganisation => {
+                ScreenVerdict::AllowOrganisation
+            }
+            jatayu_core::agent::tools::ScreenVerdict::Block => ScreenVerdict::Block,
+            jatayu_core::agent::tools::ScreenVerdict::Keep => ScreenVerdict::Keep,
+        };
+        let args = ScreenSenderArgs {
+            account: request.account,
+            email: request.email.clone(),
+            verdict,
+            category: request.category.clone(),
+            remove_all: Some(request.remove_all),
+            unsubscribe: Some(request.unsubscribe),
+        };
+        self.runtime.block_on(apply_screen_sender(self.svc.clone(), args)).map_err(to_core_error)
+    }
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

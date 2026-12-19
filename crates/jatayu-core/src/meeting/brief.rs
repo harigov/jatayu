@@ -564,6 +564,17 @@ const PUBLIC_MAIL_BRANDS: &[&str] = &["yahoo", "hotmail", "outlook", "live", "ms
 /// an organisation registers: `acme.co.uk`, not `co.uk`.
 const SECOND_LEVELS: &[&str] = &["co", "com", "org", "net", "gov", "edu", "ac", "ltd", "plc"];
 
+/// The built-in public mail domains, then each provider recognised at every
+/// country's domain written as `brand.*` -- the list the Screener's settings
+/// show beside the person's own corrections.
+pub fn built_in_public_providers() -> Vec<String> {
+    PUBLIC_MAIL_DOMAINS
+        .iter()
+        .map(|d| (*d).to_string())
+        .chain(PUBLIC_MAIL_BRANDS.iter().map(|b| format!("{b}.*")))
+        .collect()
+}
+
 /// Is `domain` a mail provider anybody can have an address at?
 pub fn is_public_provider(domain: &str) -> bool {
     let domain = registrable_domain(domain);

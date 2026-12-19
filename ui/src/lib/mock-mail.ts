@@ -31,6 +31,10 @@ import type {
   DraftId,
   FollowUpKind,
   FollowUpList,
+  HomeDay,
+  MailHome,
+  MailHomeThread,
+  Recommendation,
   InboxSender,
   InboxSendersArgs,
   InviteList,
@@ -2840,6 +2844,12 @@ const mockScreenerState: {
 }
 let mockScreenerSeeded = false
 
+function mockOrganisation(email: string): string | null {
+  const domain = email.trim().toLowerCase().split('@')[1] ?? null
+  if (!domain) return null
+  return /^(gmail|googlemail|outlook|hotmail|yahoo|icloud)\./.test(domain) ? null : domain
+}
+
 function seedMockScreenerWaiting(): void {
   mockScreenerSeeded = true
   const seen = new Set<string>()
@@ -2854,15 +2864,30 @@ function seedMockScreenerWaiting(): void {
     const key = `${t.accountId}\n${email}`
     if (seen.has(key)) continue
     seen.add(key)
+    const index = mockScreenerState.waiting.length
     mockScreenerState.waiting.push({
       account: t.accountId,
       email,
       name: newest.from.name || null,
-      reason: 'new',
-      since: iso(26 + mockScreenerState.waiting.length * 24),
-      letThrough: mockScreenerState.waiting.length === 1,
+      // One of each kind of waiting sender the cards are built for: a new
+      // sender, one whose address has an organisation, one let through as
+      // urgent, and one the weekly look stopped reading.
+      reason:
+        index === 3
+          ? {
+              faded: {
+                received: 34,
+                opened: 1,
+                days: 90,
+                spike: false,
+                unopenedIssues: 6,
+              },
+            }
+          : 'new',
+      since: iso(26 + index * 24),
+      letThrough: index === 2,
     })
-    if (mockScreenerState.waiting.length >= 2) break
+    if (mockScreenerState.waiting.length >= 4) break
   }
 }
 
@@ -2888,9 +2913,7 @@ export function mockScreener(): ScreenerView {
       .filter((t): t is Thread => t !== undefined)
       .sort((a, b) => b.lastDate.localeCompare(a.lastDate))
     const email = w.email.toLowerCase()
-    const domain = email.includes('@') ? (email.split('@')[1] ?? null) : null
-    const org =
-      domain && !/^(gmail|googlemail|outlook|hotmail|yahoo|icloud)\./.test(domain) ? domain : null
+    const org = mockOrganisation(email)
     return {
       account: w.account,
       email,
@@ -2911,7 +2934,10 @@ export function mockScreener(): ScreenerView {
   return {
     on: mockScreenerState.on,
     letUrgentThrough: mockScreenerState.letUrgentThrough,
-    publicDomains: structuredClone(mockScreenerState.publicDomains),
+    publicDomains: {
+      builtIn: ['gmail.com', 'icloud.com', 'outlook.com', 'yahoo.com', 'yahoo.*'],
+      ...structuredClone(mockScreenerState.publicDomains),
+    },
     waiting,
   }
 }
@@ -2945,9 +2971,14 @@ export function mockSetScreener(args: SetScreenerArgs): void {
 /** `screen_sender`: decide about one waiting sender. */
 export function mockScreenSender(args: ScreenSenderArgs): void {
   const email = args.email.trim().toLowerCase()
-  mockScreenerState.waiting = mockScreenerState.waiting.filter(
-    (w) => !(w.account === args.account && w.email.toLowerCase() === email),
-  )
+  const org = mockOrganisation(email)
+  mockScreenerState.waiting = mockScreenerState.waiting.filter((w) => {
+    if (w.account !== args.account) return true
+    if (args.verdict === 'allowOrganisation') {
+      return !org || mockOrganisation(w.email) !== org
+    }
+    return w.email.toLowerCase() !== email
+  })
   if (args.verdict === 'block') {
     const ids = screenerWaiting(email, args.account)
     for (const t of seed.threads) {
@@ -2955,5 +2986,215 @@ export function mockScreenSender(args: ScreenSenderArgs): void {
         seed.threadMailboxes.set(t.id, [mailboxId(t.accountId, 'trash')])
       }
     }
+  }
+  if (args.verdict === 'allow' && args.category) {
+    const category = args.category
+    const ids = new Set(screenerWaiting(email, args.account))
+    for (const t of seed.threads) {
+      if (ids.has(t.id)) {
+        Object.assign(t, { sortedAs: { category, message: '', by: 'person' } })
+      }
+    }
+  }
+}
+
+
+// ── The mail home ───────────────────────────────────────────────────────
+
+const mockHomeDismissed = new Map<string, string>()
+
+function homeDayKey(at: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`
+}
+
+function homeDismissed(id: string): boolean {
+  const at = mockHomeDismissed.get(id)
+  if (!at) return false
+  return Date.now() - Date.parse(at) < 30 * 86_400_000
+}
+
+/** `dismiss_mail_recommendation`: put one suggestion away for thirty days. */
+export function mockDismissMailRecommendation(id: string): void {
+  mockHomeDismissed.set(id, new Date().toISOString())
+}
+
+function homeInRole(t: Thread, role: MailboxRole): boolean {
+  return (seed.threadMailboxes.get(t.id) ?? []).some(
+    (id) => mailboxes.find((m) => m.id === id)?.role === role,
+  )
+}
+
+/** `mail_home`: counts, the last fortnight, noisy senders, suggestions and
+ *  what is worth a look -- computed from the mock's seed the way the service
+ *  computes it from a vault. */
+export function mockMailHome(accounts?: AccountId[] | null): MailHome {
+  const scope = accounts && accounts.length > 0 ? new Set(accounts) : null
+  const inScope = (id: AccountId) => !scope || scope.has(id)
+
+  const followUps = mockFollowUps(null).threads.filter((t) => inScope(t.accountId))
+  const replies = followUps.filter((t) => t.followUp?.kind === 'reply').length
+  const nudges = followUps.filter((t) => t.followUp?.kind === 'nudge').length
+  const invites = mockMailInvites(null).threads.filter((t) => inScope(t.accountId))
+  const screener = mockScreener()
+  const screenerCount = screener.waiting.filter((w) => inScope(w.account)).length
+
+  const inbox = seed.threads.filter(
+    (t) => inScope(t.accountId) && homeInRole(t, 'inbox') && t.snoozedUntil == null,
+  )
+  const inboxThreads = inbox.length
+  const inboxUnread = inbox.filter((t) => t.unreadCount > 0).length
+
+  const now = new Date()
+  const dates: string[] = []
+  for (let back = 13; back >= 0; back--) {
+    const at = new Date(now)
+    at.setDate(now.getDate() - back)
+    dates.push(homeDayKey(at))
+  }
+  const dayIndex = new Map(dates.map((d, i) => [d, i]))
+  const days: HomeDay[] = dates.map((date) => ({ date, personal: 0, bulk: 0 }))
+  for (const t of inbox) {
+    const cat = mockSorting.categories.find((c) => c.id === mockCategoryOf(t))
+    const personal = cat?.treatAs === 'priority' || cat?.treatAs === 'important'
+    for (const m of messagesOf(t.id)) {
+      if (m.flags.draft || OWN.has(m.from.email.toLowerCase())) continue
+      const at = dayIndex.get(homeDayKey(new Date(m.date)))
+      if (at === undefined) continue
+      if (personal) days[at]!.personal += 1
+      else days[at]!.bulk += 1
+    }
+  }
+
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const tallies = new Map<
+    string,
+    { account: AccountId; email: string; name: string; count: number; opened: number; newest?: MailMessage }
+  >()
+  for (const m of seed.messages.values()) {
+    if (m.date < weekAgo || m.flags.draft || OWN.has(m.from.email.toLowerCase())) continue
+    if (!inScope(m.accountId)) continue
+    const t = seed.threads.find((x) => x.id === m.threadId)
+    if (!t) continue
+    const filed = seed.threadMailboxes.get(t.id) ?? []
+    const live = filed.some((id) => {
+      const role = mailboxes.find((b) => b.id === id)?.role
+      return role !== 'trash' && role !== 'spam'
+    })
+    if (!live) continue
+    const email = m.from.email.toLowerCase()
+    const key = `${m.accountId}\n${email}`
+    const row = tallies.get(key) ?? {
+      account: m.accountId,
+      email,
+      name: '',
+      count: 0,
+      opened: 0,
+    }
+    row.count += 1
+    if (m.flags.seen) row.opened += 1
+    if (m.from.name.trim() && (!row.newest || m.date >= row.newest.date)) row.name = m.from.name.trim()
+    if (!row.newest || m.date >= row.newest.date) row.newest = m
+    tallies.set(key, row)
+  }
+  const noisy = [...tallies.values()]
+    .sort((a, b) => b.count - a.count || a.email.localeCompare(b.email))
+    .slice(0, 5)
+    .map((row) => ({
+      account: row.account,
+      email: row.email,
+      name: row.name || row.email,
+      count: row.count,
+      opened: row.opened,
+      unsubscribe: unsubscribeWay(row.newest?.unsubscribe)?.via ?? null,
+    }))
+
+  const todayKey = homeDayKey(now)
+  const runs = mockTidyRuns()
+    .filter((r) => !r.undone)
+    .sort((a, b) => b.at.localeCompare(a.at))
+  const tidiedToday = runs
+    .filter((r) => homeDayKey(new Date(r.at)) === todayKey)
+    .reduce((sum, r) => sum + r.count, 0)
+
+  const sevenBefore = new Date(Date.now() - 7 * 86_400_000).toISOString()
+  const recommendations: Recommendation[] = []
+  for (const category of mockSorting.categories) {
+    if (
+      category.treatAs !== 'promotion' &&
+      category.treatAs !== 'newsletter' &&
+      category.treatAs !== 'notification'
+    )
+      continue
+    if (category.settings?.archiveAfterDays != null) continue
+    const count = inbox.filter(
+      (t) => mockCategoryOf(t) === category.id && t.lastDate < sevenBefore,
+    ).length
+    if (count >= 20) {
+      recommendations.push({
+        id: `archiveOld:${category.id}`,
+        kind: { type: 'archiveOld', category: category.id, name: category.name, count, days: 7 },
+      })
+    }
+  }
+  const archiveAnswered = mockSorting.invites?.archiveAnswered ?? true
+  const inviteCount = inbox.filter((t) => {
+    const invite = t.invite
+    if (!invite) return false
+    if (invite.method === 'cancel') return true
+    const end = invite.allDay
+      ? Math.max(Date.parse(invite.end), Date.parse(invite.start) + 86_400_000)
+      : Date.parse(invite.end)
+    if (Date.now() > end + 86_400_000) return true
+    const answered =
+      invite.myResponse === 'accepted' ||
+      invite.myResponse === 'tentative' ||
+      invite.myResponse === 'declined'
+    return !archiveAnswered && answered
+  }).length
+  if (inviteCount > 0) {
+    recommendations.push({
+      id: 'archiveInvites',
+      kind: { type: 'archiveInvites', count: inviteCount },
+    })
+  }
+  if (!screener.on) {
+    recommendations.push({ id: 'turnOnScreener', kind: { type: 'turnOnScreener' } })
+  }
+  const shownRecommendations = recommendations.filter((r) => !homeDismissed(r.id)).slice(0, 4)
+
+  const lookBefore = new Date(Date.now() - 3 * 86_400_000).toISOString()
+  const waiting = new Set<ThreadId>([
+    ...invites.map((t) => t.id),
+    ...followUps.filter((t) => t.followUp?.kind === 'reply').map((t) => t.id),
+  ])
+  const worthALook: MailHomeThread[] = inbox
+    .filter((t) => {
+      if (t.unreadCount <= 0 || t.lastDate < lookBefore || waiting.has(t.id)) return false
+      const cat = mockSorting.categories.find((c) => c.id === mockCategoryOf(t))
+      return cat?.treatAs === 'priority' || cat?.treatAs === 'important'
+    })
+    .sort((a, b) => b.lastDate.localeCompare(a.lastDate))
+    .slice(0, 5)
+    .map((t) => {
+      const newest = [...messagesOf(t.id)]
+        .reverse()
+        .find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
+      return {
+        id: t.id,
+        account: t.accountId,
+        subject: t.subject,
+        from: newest?.from ?? t.participants[0] ?? ME,
+        date: t.lastDate,
+      }
+    })
+
+  return {
+    counts: { replies, nudges, invites: invites.length, screener: screenerCount, inboxThreads, inboxUnread },
+    days,
+    noisy,
+    tidied: { today: tidiedToday, lastRun: tidiedToday > 0 ? runs[0]?.id ?? null : null },
+    recommendations: shownRecommendations,
+    worthALook,
   }
 }

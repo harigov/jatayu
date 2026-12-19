@@ -340,6 +340,7 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "save_mail_category",
     "delete_mail_category",
     "file_mail_from",
+    "screen_sender",
     // Answering a proposal is the person's decision, and a dream answering
     // its own would be the one loop with nobody in it.
     "accept_proposal",

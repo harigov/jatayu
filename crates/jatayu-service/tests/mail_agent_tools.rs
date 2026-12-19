@@ -952,3 +952,181 @@ fn the_assistant_auto_deletes_sign_in_codes_after_three_days() {
         assert_eq!(preview["trash"], 1, "{preview}");
     });
 }
+
+// ---- screen_sender --------------------------------------------------------
+
+#[test]
+fn the_assistant_allows_a_screened_sender_and_files_them_into_a_category() {
+    let (svc, _dir) = support::vault::service(None);
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account.id, MailboxRole::Inbox);
+    let now = Timestamp::now();
+    let (thread, _) = seed_thread_dated(&svc, account.id, inbox, 1, "new@stranger.example", now);
+    let vault = svc.get().unwrap();
+    jatayu_service::mail::screener::hold_thread(
+        &vault,
+        account.id,
+        inbox,
+        thread,
+        "new@stranger.example",
+        Some("New"),
+        now,
+    )
+    .unwrap();
+    assert!(vault.is_screener_held(thread).unwrap());
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let out = svc
+            .call(
+                mcp_ctx(),
+                "run_tool",
+                json!({
+                    "name": "screen_sender",
+                    "arguments": {
+                        "account_id": account.id.to_string(),
+                        "email": "new@stranger.example",
+                        "verdict": "allow",
+                        "category": "notifications",
+                    },
+                    "caller": mcp_caller("client-1"),
+                }),
+            )
+            .await
+            .expect("this account allows mcp to edit mail");
+        assert_eq!(out["action"], "allowed", "{out}");
+        assert_eq!(out["verdict"], "allow", "{out}");
+        assert_eq!(out["category_id"], "notifications", "{out}");
+    });
+
+    assert!(!vault.is_screener_held(thread).unwrap(), "the held thread is released");
+    assert_eq!(
+        vault.list_threads(inbox, &Default::default(), None, 10).unwrap().threads.len(),
+        1,
+        "back in the Inbox"
+    );
+    let screener = vault.screener().unwrap();
+    assert!(screener.waiting.is_empty());
+    assert!(matches!(&screener.decisions[0].verdict, jatayu_core::mail::screener::Verdict::Allow { .. }));
+    assert!(
+        vault.category_rules(account.id).unwrap().rules.iter().any(|r| r.sort_category.as_deref()
+            == Some("notifications")),
+        "allow with a category files the sender's mail under it"
+    );
+}
+
+#[test]
+fn screen_sender_blocking_is_confirmed_first_and_needs_remove_access() {
+    let (svc, _dir) = support::vault::service(None);
+    let mut account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account.id, MailboxRole::Inbox);
+    let now = Timestamp::now();
+    let (thread, _) = seed_thread_dated(&svc, account.id, inbox, 1, "bad@spam.example", now);
+    let vault = svc.get().unwrap();
+    jatayu_service::mail::screener::hold_thread(
+        &vault, account.id, inbox, thread, "bad@spam.example", None, now,
+    )
+    .unwrap();
+
+    // The card names the sender and what happens to their mail.
+    let card_ctx = jatayu_core::agent::tools::ToolContext::new(
+        &vault,
+        jiff::civil::Date::constant(2026, 9, 16),
+        "UTC",
+    );
+    let card = jatayu_core::agent::tools::describe(
+        &card_ctx,
+        "screen_sender",
+        &json!({
+            "account_id": account.id.to_string(),
+            "email": "bad@spam.example",
+            "verdict": "block",
+        }),
+    )
+    .expect("blocking a sender is destructive and has a card");
+    assert!(card.contains("bad@spam.example"), "{card}");
+    assert!(card.contains("Trash"), "{card}");
+
+    // Edit is on but Remove is off: blocking is refused, naming the switch.
+    account.mcp_access.remove = false;
+    vault.save_account(&account).unwrap();
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let err = svc
+            .call(
+                mcp_ctx(),
+                "run_tool",
+                json!({
+                    "name": "screen_sender",
+                    "arguments": {
+                        "account_id": account.id.to_string(),
+                        "email": "bad@spam.example",
+                        "verdict": "block",
+                    },
+                    "confirmDestructive": true,
+                    "caller": mcp_caller("client-1"),
+                }),
+            )
+            .await
+            .expect_err("blocking needs the remove switch");
+        assert!(err.message.to_lowercase().contains("remove"), "{err:?}");
+    });
+
+    account.mcp_access.remove = true;
+    vault.save_account(&account).unwrap();
+
+    rt.block_on(async {
+        let unconfirmed = svc
+            .call(
+                mcp_ctx(),
+                "run_tool",
+                json!({
+                    "name": "screen_sender",
+                    "arguments": {
+                        "account_id": account.id.to_string(),
+                        "email": "bad@spam.example",
+                        "verdict": "block",
+                    },
+                    "caller": mcp_caller("client-1"),
+                }),
+            )
+            .await
+            .expect_err("blocking must be confirmed");
+        assert_eq!(unconfirmed.code, codes::CONFIRM_REQUIRED, "{unconfirmed:?}");
+
+        svc.call(
+            mcp_ctx(),
+            "run_tool",
+            json!({
+                "name": "screen_sender",
+                "arguments": {
+                    "account_id": account.id.to_string(),
+                    "email": "bad@spam.example",
+                    "verdict": "block",
+                },
+                "confirmDestructive": true,
+                "caller": mcp_caller("client-1"),
+            }),
+        )
+        .await
+        .expect("blocking is allowed with remove access and confirmation");
+    });
+
+    assert!(!vault.is_screener_held(thread).unwrap());
+    assert!(
+        vault.list_threads(inbox, &Default::default(), None, 10).unwrap().threads.is_empty(),
+        "trashed out of the Inbox"
+    );
+    let ops = vault.ops_for_thread(thread, 10).unwrap();
+    assert!(
+        ops.iter().any(|op| matches!(&op.kind, jatayu_core::mail::OpKind::Trash)),
+        "Trash queued"
+    );
+    let screener = vault.screener().unwrap();
+    assert!(screener.waiting.is_empty());
+    assert!(matches!(
+        &screener.decisions.last().unwrap().verdict,
+        jatayu_core::mail::screener::Verdict::Block
+    ));
+}

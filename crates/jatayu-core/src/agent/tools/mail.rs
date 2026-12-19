@@ -83,8 +83,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use super::{
-    Args, Built, Caller, Drafting, Hears, Keeps, Tool, ToolContext, done, empty_schema, flag,
-    limit_arg, list, number, one_of, schema, text,
+    Args, Built, Caller, Drafting, Hears, Keeps, ScreenSenderRequest, ScreenVerdict, Tool,
+    ToolContext, done, empty_schema, flag, limit_arg, list, number, one_of, schema, text,
 };
 use crate::account::{Account, AgentCaller, Permission};
 use crate::documents::DocFormat;
@@ -722,6 +722,64 @@ pub(super) static TOOLS: &[Tool] = &[
             run_file_mail_from
         )
     },
+    Tool {
+        keeps: Some(Keeps::No),
+        destructive_when: Some(screen_sender_is_destructive),
+        ..tool!(
+            "screen_sender",
+            Write,
+            Mail,
+            schema(
+                vec![
+                    (
+                        "account_id",
+                        text("Id from list_accounts \u{2014} which mailbox the sender is waiting in.")
+                    ),
+                    ("email", text("The sender's email address.")),
+                    (
+                        "verdict",
+                        one_of(
+                            "What to do with this sender: allow (let them through and their mail \
+                             in), allow_organisation (let everyone at their organisation \
+                             through), block (move their waiting mail to Trash) or keep (let \
+                             them through for 180 days without deciding).",
+                            &["allow", "allow_organisation", "block", "keep"],
+                        )
+                    ),
+                    (
+                        "category",
+                        text(
+                            "With allow or allow_organisation: a category's id or name, from \
+                             list_mail_categories, to file this sender's mail under."
+                        )
+                    ),
+                    (
+                        "remove_all",
+                        flag(
+                            "With block: also move all their other mail, not just the held \
+                             threads, to Trash."
+                        )
+                    ),
+                    (
+                        "unsubscribe",
+                        flag("With block: also try to unsubscribe from their mail.")
+                    ),
+                ],
+                &["account_id", "email", "verdict"]
+            ),
+            "Decide what happens to a sender the Screener is holding, and to their mail from now \
+             on: allow (let them through, optionally filing their mail under a category), \
+             allow_organisation (let everyone at their organisation through; refused for a \
+             public mail domain), block (move their waiting mail to Trash, and with remove_all \
+             all their other mail too; with unsubscribe also try to unsubscribe), or keep (let \
+             them through for 180 days without deciding for good). Nothing is deleted for good. \
+             Blocking, removing all their mail or unsubscribing is confirmed first. Needs edit \
+             access to that account, remove access for block or remove_all, and send access for \
+             unsubscribe.",
+            run_screen_sender,
+            Some(describe_screen_sender)
+        )
+    },
 ];
 
 // ---- who is asking, and what they may do -----------------------------
@@ -905,7 +963,7 @@ fn permission_for(tool: &str) -> Option<Permission> {
         "draft_reply" | "draft_message" => Some(Permission::Draft),
         "update_draft" | "mark_read" | "mark_unread" | "star_thread" | "unstar_thread"
         | "label_thread" | "move_thread" | "snooze_thread" | "unsnooze_thread"
-        | "delete_mail_category" | "file_mail_from" => Some(Permission::Edit),
+        | "delete_mail_category" | "file_mail_from" | "screen_sender" => Some(Permission::Edit),
         "archive_thread" => Some(Permission::Archive),
         "trash_thread" | "discard_draft" => Some(Permission::Remove),
         "send_draft" | "respond_to_invite" => Some(Permission::Send),
@@ -3060,6 +3118,164 @@ fn run_file_mail_from(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }))
 }
 
+/// The Screener verdict as the model may write it. Accepts both the schema's
+/// `allow_organisation` and the command's own `allowOrganisation`, since a
+/// model that has seen either spelling should not burn a turn on it.
+fn screen_verdict_lenient(args: &Args<'_>) -> Option<ScreenVerdict> {
+    let raw = args.opt_str("verdict")?.trim().to_lowercase();
+    match raw.as_str() {
+        "allow" => Some(ScreenVerdict::Allow),
+        "allow_organisation" | "allow-organisation" | "alloworganisation" => {
+            Some(ScreenVerdict::AllowOrganisation)
+        }
+        "block" => Some(ScreenVerdict::Block),
+        "keep" => Some(ScreenVerdict::Keep),
+        _ => None,
+    }
+}
+
+fn parse_screen_verdict(args: &Args<'_>) -> Result<ScreenVerdict> {
+    screen_verdict_lenient(args).ok_or_else(|| {
+        args.bad("`verdict` must be one of allow, allow_organisation, block or keep")
+    })
+}
+
+fn screen_verdict_wire(verdict: ScreenVerdict) -> &'static str {
+    match verdict {
+        ScreenVerdict::Allow => "allow",
+        ScreenVerdict::AllowOrganisation => "allowOrganisation",
+        ScreenVerdict::Block => "block",
+        ScreenVerdict::Keep => "keep",
+    }
+}
+
+fn screen_sender_is_destructive(_ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+    screen_verdict_lenient(args) == Some(ScreenVerdict::Block)
+        || args.opt_bool("remove_all") == Some(true)
+        || args.opt_bool("unsubscribe") == Some(true)
+}
+
+fn describe_screen_sender(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let raw_email = args.opt_str("email")?;
+    let email = raw_email.trim().to_lowercase();
+    if email.is_empty() {
+        return None;
+    }
+    let email = super::one_line(&super::reveal_hidden(&email));
+    let verdict = screen_verdict_lenient(args)?;
+    let remove_all = args.opt_bool("remove_all") == Some(true);
+    let unsubscribe = args.opt_bool("unsubscribe") == Some(true);
+    let text = match verdict {
+        ScreenVerdict::Allow => match args.opt_str("category") {
+            Some(category) => format!(
+                "Allow mail from {email} and file it under {}",
+                super::one_line(&super::reveal_hidden(category.trim()))
+            ),
+            None => format!("Allow mail from {email}"),
+        },
+        ScreenVerdict::AllowOrganisation => {
+            let organisation = ctx
+                .vault
+                .screener()
+                .ok()
+                .and_then(|screener| crate::mail::organisation(&email, &screener));
+            match organisation {
+                Some(org) => format!("Allow mail from {email}'s organisation ({org})"),
+                None => format!("Allow mail from {email}'s organisation"),
+            }
+        }
+        ScreenVerdict::Block => {
+            let mut line = if remove_all {
+                format!("Block {email} and move all their mail to Trash")
+            } else {
+                format!("Block {email} and move their waiting mail to Trash")
+            };
+            if unsubscribe {
+                line.push_str(" and unsubscribe");
+            }
+            line
+        }
+        ScreenVerdict::Keep => format!("Keep mail from {email} for 180 days"),
+    };
+    Some(text)
+}
+
+fn run_screen_sender(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let account_id: AccountId = args.id("account_id", "account")?;
+    let account = ctx.vault.account(account_id)?;
+    require_permission(ctx, &account, Permission::Edit, "screen_sender")?;
+    let raw_email = args.str("email")?;
+    let email = raw_email.trim().to_lowercase();
+    if !is_plausible_email(&email) {
+        return Err(args.bad(format!("`email` must be an email address, got {raw_email:?}")));
+    }
+    let verdict = parse_screen_verdict(args)?;
+    let remove_all = args.opt_bool("remove_all").unwrap_or(false);
+    let unsubscribe = args.opt_bool("unsubscribe").unwrap_or(false);
+    if verdict == ScreenVerdict::Block || remove_all {
+        require_permission(ctx, &account, Permission::Remove, "screen_sender")?;
+    }
+    // Unsubscribing may send mail on the person's behalf (a `mailto:`
+    // unsubscribe), so it needs what sending needs.
+    if unsubscribe {
+        require_permission(ctx, &account, Permission::Send, "screen_sender")?;
+    }
+    let category = match args.opt_str("category") {
+        Some(wanted) => {
+            let sorting = ctx.vault.mail_sorting()?;
+            let wanted = wanted.trim();
+            let chosen = sorting
+                .by_id(wanted)
+                .or_else(|| sorting.by_name(wanted))
+                .cloned()
+                .ok_or_else(|| {
+                    Error::Invalid(format!(
+                        "screen_sender: no category called {wanted:?}. Call list_mail_categories \
+                         and use an id or name from it."
+                    ))
+                })?;
+            Some(chosen.id)
+        }
+        None => None,
+    };
+    let hook = ctx
+        .mail_screener
+        .ok_or(Error::Unsupported("screening a sender is not available right now"))?;
+    let request = ScreenSenderRequest {
+        account: account.id,
+        email: email.clone(),
+        verdict,
+        category: category.clone(),
+        remove_all,
+        unsubscribe,
+    };
+    hook.screen_sender(&request)?;
+    after_write(ctx, account.id);
+    let (action, note) = match verdict {
+        ScreenVerdict::Allow => ("allowed", "Mail from this sender is allowed from now on."),
+        ScreenVerdict::AllowOrganisation => (
+            "allowed_organisation",
+            "Mail from this sender's organisation is allowed from now on.",
+        ),
+        ScreenVerdict::Block => (
+            "blocked",
+            "Their waiting mail is in Trash, and future mail from them goes to Trash.",
+        ),
+        ScreenVerdict::Keep => ("kept", "Mail from this sender is let through for 180 days."),
+    };
+    Ok(json!({
+        "ok": true,
+        "action": action,
+        "kind": "sender",
+        "name": &email,
+        "sender": &email,
+        "account_id": account.id.to_string(),
+        "verdict": screen_verdict_wire(verdict),
+        "category_id": category,
+        "note": note,
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3111,6 +3327,7 @@ mod tests {
         assert_eq!(permission_for("preview_mail_category"), Some(Permission::Read));
         assert_eq!(permission_for("delete_mail_category"), Some(Permission::Edit));
         assert_eq!(permission_for("file_mail_from"), Some(Permission::Edit));
+        assert_eq!(permission_for("screen_sender"), Some(Permission::Edit));
         assert_eq!(permission_for("save_mail_category"), None, "depends on the settings given");
     }
 
@@ -3128,6 +3345,7 @@ mod tests {
             "delete_mail_category",
             "preview_mail_category",
             "file_mail_from",
+            "screen_sender",
         ] {
             let tool = TOOLS.iter().find(|t| t.name == name);
             assert!(tool.is_some(), "{name} is missing from TOOLS");
@@ -3136,6 +3354,76 @@ mod tests {
             let schema = tool.parameters();
             assert_eq!(schema["type"], "object", "{name} has a non-object schema");
         }
+    }
+
+    // ---- screen_sender's card and verdict parsing --------------------------
+
+    #[test]
+    fn screen_sender_accepts_both_verdict_spellings() {
+        for (given, wanted) in [
+            ("allow", ScreenVerdict::Allow),
+            ("Allow", ScreenVerdict::Allow),
+            ("allow_organisation", ScreenVerdict::AllowOrganisation),
+            ("allowOrganisation", ScreenVerdict::AllowOrganisation),
+            ("block", ScreenVerdict::Block),
+            ("keep", ScreenVerdict::Keep),
+        ] {
+            let value = json!({ "verdict": given });
+            let args = Args::new("screen_sender", &value);
+            assert_eq!(parse_screen_verdict(&args).unwrap(), wanted, "{given}");
+        }
+        let value = json!({ "verdict": "purge" });
+        let args = Args::new("screen_sender", &value);
+        assert!(parse_screen_verdict(&args).is_err());
+    }
+
+    #[test]
+    fn screen_sender_is_confirmed_for_blocking_or_removing_all_only() {
+        let (v, _dir) = test_vault();
+        let ctx = ctx_with(&v, None);
+        let destructive = |value: Value| {
+            let args = Args::new("screen_sender", &value);
+            screen_sender_is_destructive(&ctx, &args)
+        };
+        assert!(destructive(json!({ "verdict": "block" })));
+        assert!(destructive(json!({ "verdict": "allow", "remove_all": true })));
+        assert!(!destructive(json!({ "verdict": "allow" })));
+        assert!(!destructive(json!({ "verdict": "allow_organisation" })));
+        assert!(!destructive(json!({ "verdict": "keep" })));
+        assert!(!destructive(json!({ "verdict": "not-a-verdict" })));
+    }
+
+    #[test]
+    fn screen_senders_card_names_the_sender_and_what_happens() {
+        let (v, _dir) = test_vault();
+        let ctx = ctx_with(&v, None);
+        let describe = |value: Value| {
+            let args = Args::new("screen_sender", &value);
+            describe_screen_sender(&ctx, &args)
+        };
+        let block = describe(json!({
+            "email": "bad@spam.example",
+            "verdict": "block",
+            "remove_all": true,
+            "unsubscribe": true,
+        }))
+        .expect("blocking has a card");
+        assert!(block.contains("bad@spam.example"), "{block}");
+        assert!(block.contains("all their mail to Trash"), "{block}");
+        assert!(block.contains("unsubscribe"), "{block}");
+
+        let waiting = describe(json!({ "email": "bad@spam.example", "verdict": "block" }))
+            .expect("blocking has a card");
+        assert!(waiting.contains("waiting mail to Trash"), "{waiting}");
+
+        let allow = describe(json!({
+            "email": "news@list.example",
+            "verdict": "allow",
+            "category": "Newsletters",
+        }))
+        .expect("allowing has a card");
+        assert!(allow.contains("news@list.example"), "{allow}");
+        assert!(allow.contains("Newsletters"), "{allow}");
     }
 
     // ---- respond_to_invite's card ------------------------------------------

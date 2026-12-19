@@ -981,6 +981,32 @@ impl Vault {
         self.with_mail(|m| m.put_mail_sorting(sorting))
     }
 
+    // ---- the mail home ------------------------------------------------------
+
+    /// The mail home's dismissed suggestions -- see [`crate::mail::HomeState`].
+    pub fn mail_home(&self) -> Result<crate::mail::HomeState> {
+        self.with_mail(|m| m.mail_home())
+    }
+
+    /// Read the mail home's suggestions record, change it and write it back,
+    /// with no other edit in between. Saves only when something changed.
+    pub fn update_mail_home<T>(
+        &self,
+        change: impl FnOnce(&mut crate::mail::HomeState) -> T,
+    ) -> Result<T> {
+        self.writable()?;
+        self.write(|u| {
+            let mail = u.mail()?;
+            let mut state = mail.mail_home()?;
+            let before = state.clone();
+            let out = change(&mut state);
+            if state != before {
+                mail.put_mail_home(&state)?;
+            }
+            Ok(out)
+        })
+    }
+
     // ---- what is said about writing ------------------------------------------
 
     /// What the person has said about how mail is written for them -- see

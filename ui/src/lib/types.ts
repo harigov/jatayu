@@ -11233,6 +11233,8 @@ export interface ScreenerWaiting {
 }
 
 export interface ScreenerPublicDomains {
+  /** The built-in list; a provider at every country's domain is `brand.*`. */
+  builtIn: string[]
   added: string[]
   removed: string[]
 }
@@ -11264,4 +11266,81 @@ export interface ScreenSenderArgs {
   category?: string | null
   removeAll?: boolean | null
   unsubscribe?: boolean | null
+}
+
+// ── The mail home ────────────────────────────────────────────────────────
+
+/** `mail_home`: what the reading pane shows when nothing is open. */
+export interface MailHome {
+  counts: HomeCounts
+  days: HomeDay[]
+  noisy: NoisySender[]
+  tidied: TidySummary
+  recommendations: Recommendation[]
+  /** Unread recent threads worth a look, newest first. Empty when none. */
+  worthALook?: MailHomeThread[]
+}
+
+/** `jatayu_service::mail::home::HomeCounts`. */
+export interface HomeCounts {
+  replies: number
+  nudges: number
+  invites: number
+  screener: number
+  inboxThreads: number
+  inboxUnread: number
+}
+
+/** One day of the fortnight's arrivals in the Inbox. */
+export interface HomeDay {
+  /** `YYYY-MM-DD`, in the person's time zone. */
+  date: string
+  personal: number
+  bulk: number
+}
+
+/** One noisy sender this week. */
+export interface NoisySender {
+  account: AccountId
+  email: string
+  name: string
+  count: number
+  opened: number
+  unsubscribe?: UnsubscribeVia | null
+}
+
+/** What the tidy pass did today, and the run Undo takes back. */
+export interface TidySummary {
+  today: number
+  lastRun?: string | null
+}
+
+/** One suggestion from `mail_home`, mapped to actions by its typed kind. */
+export interface Recommendation {
+  id: string
+  kind: RecommendationKind
+}
+
+/** `jatayu_service::mail::home::RecommendationKind`. */
+export type RecommendationKind =
+  | { type: 'archiveOld'; category: string; name: string; count: number; days: number }
+  | {
+      type: 'archiveAutomatically'
+      category: string
+      name: string
+      byHand: number
+      days: number
+    }
+  | { type: 'unsubscribe'; account: AccountId; email: string; name?: string | null; unopened: number }
+  | { type: 'clearCodes'; category: string; count: number }
+  | { type: 'archiveInvites'; count: number }
+  | { type: 'turnOnScreener' }
+
+/** One unread thread in "Worth a look". */
+export interface MailHomeThread {
+  id: ThreadId
+  account: AccountId
+  subject: string
+  from: MailAddress
+  date: string
 }

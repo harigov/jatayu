@@ -863,6 +863,7 @@ async fn every_offline_write_announces_what_was_written_down() {
     run(&svc, &h, "rebuild_mail_index", json!({ "id": null })).await;
     let sorting = call(&svc, &h, "mail_sorting", json!({})).await;
     run(&svc, &h, "save_mail_sorting", json!({ "sorting": sorting["sorting"] })).await;
+    run(&svc, &h, "dismiss_mail_recommendation", json!({ "id": "turnOnScreener" })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
     run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;

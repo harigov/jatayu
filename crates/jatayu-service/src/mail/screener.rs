@@ -11,17 +11,21 @@ use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::keepintouch::FACT_EMAIL;
 use jatayu_core::mail::screener::{JudgeFacts, Judgement, WaitReason, WaitingSender};
 use jatayu_core::mail::{
-    Category, MailSorting, Message, OpKind, Origin, Screener, judge, mailbox_key, organisation,
+    Category, FadedExemptions, MailSorting, Message, OpKind, Origin, Screener, SenderKey, Verdict,
+    faded_candidates, judge, mailbox_key, organisation,
 };
 use jiff::{SignedDuration, Timestamp};
 
+use crate::events::{Change, Kind, Op};
 use crate::mail::address::{is_own, own_addresses, own_mailboxes};
-use crate::service::Service;
+use crate::service::{Service, blocking};
 
 /// The origin rule every move the Screener makes carries.
 pub const SCREENER_RULE: &str = "screener";
 /// How long the cached known-sender sets are used before being rebuilt.
 pub const FACTS_TTL: SignedDuration = SignedDuration::from_mins(10);
+/// How often the weekly faded-sender look runs.
+pub const FADED_EVERY: SignedDuration = SignedDuration::from_hours(24 * 7);
 
 /// The known-sender sets [`judge`] needs, read once and cached.
 #[derive(Debug, Clone, Default)]
@@ -82,6 +86,12 @@ impl ScreenerFacts {
         let own_organisations: HashSet<String> =
             raw_own.iter().filter_map(|address| organisation(address, screener)).collect();
         let own_addresses: HashSet<String> = raw_own.iter().map(|a| mailbox_key(a)).collect();
+        let faded_waiting: HashSet<String> = screener
+            .waiting
+            .iter()
+            .filter(|w| w.account == account.id && matches!(&w.reason, WaitReason::Faded(_)))
+            .map(|w| mailbox_key(&w.email))
+            .collect();
         let facts = JudgeFacts {
             public_domains_added: &screener.public_domains_added,
             public_domains_removed: &screener.public_domains_removed,
@@ -91,6 +101,7 @@ impl ScreenerFacts {
             written_addresses: &self.written_addresses,
             written_organisations: &self.written_organisations,
             contacts: &self.contacts,
+            faded_waiting: &faded_waiting,
             wrote_in_thread,
             authenticated,
             now,
@@ -124,6 +135,133 @@ pub fn facts(
     let facts = Arc::new(ScreenerFacts::build(vault, screener).unwrap_or_default());
     service.mail_screener_facts_put(now, revision, domains, facts.clone());
     facts
+}
+
+/// Add the Screener's own exemptions -- its decisions and everyone already
+/// waiting -- on top of the vault-backed ones.
+fn screener_exemptions(screener: &Screener, exemptions: &mut FadedExemptions) {
+    for decision in &screener.decisions {
+        let key = match &decision.key {
+            SenderKey::Address(key) | SenderKey::Organisation(key) => key.clone(),
+        };
+        match &decision.verdict {
+            Verdict::Allow { .. } => {
+                exemptions.allowed.insert(key, decision.at);
+            }
+            Verdict::Keep { until } => {
+                exemptions.kept.insert(key, *until);
+            }
+            Verdict::Block => {
+                exemptions.blocked.insert(key);
+            }
+        }
+    }
+    for waiting in &screener.waiting {
+        exemptions.waiting.insert(mailbox_key(&waiting.email));
+    }
+}
+
+/// The Screener's weekly look for senders the person has stopped reading.
+///
+/// Runs at most once a week while the Screener is on: picks up to ten faded
+/// senders from the shared reading cache and adds each to `waiting` as
+/// `WaitReason::Faded`, then stamps `faded_checked_at`. The read, change and
+/// write happen inside one `update_screener`, so a concurrent decision is
+/// never overwritten by an older copy of the record.
+pub async fn faded_tick(service: &Arc<Service>) {
+    let Some(vault) = service.get() else { return };
+    if !vault.is_unlocked() || !vault.is_writable() {
+        return;
+    }
+    let now = service.now();
+    let screener = match vault.screener() {
+        Ok(screener) => screener,
+        Err(e) => {
+            tracing::warn!(error = %e, "could not read the Screener for its weekly look");
+            return;
+        }
+    };
+    if !screener.on {
+        return;
+    }
+    if screener
+        .faded_checked_at
+        .is_some_and(|at| now.duration_since(at) < FADED_EVERY)
+    {
+        return;
+    }
+    let readings =
+        match crate::mail::engagement::readings(service, service.sender_readings()).await {
+            Ok(readings) => readings,
+            Err(e) => {
+                tracing::warn!(error = %e, "the faded-sender look could not read mail");
+                return;
+            }
+        };
+    let base = match blocking({
+        let vault = vault.clone();
+        move || Ok(crate::mail::engagement::base_exemptions(&vault))
+    })
+    .await
+    {
+        Ok(exemptions) => exemptions,
+        Err(e) => {
+            tracing::warn!(error = %e, "the faded-sender look could not read contacts");
+            return;
+        }
+    };
+    let mut current = base.clone();
+    screener_exemptions(&screener, &mut current);
+    let picks = faded_candidates(&readings, &current, now);
+    let write_vault = vault.clone();
+    let result = blocking(move || {
+        let added = write_vault.update_screener(|screener| {
+            if !screener.on
+                || screener
+                    .faded_checked_at
+                    .is_some_and(|at| now.duration_since(at) < FADED_EVERY)
+            {
+                return 0u32;
+            }
+            let mut current = base;
+            screener_exemptions(screener, &mut current);
+            let mut added = 0u32;
+            for pick in picks {
+                let key = mailbox_key(&pick.email);
+                let org = organisation(&pick.email, screener);
+                if current.exempts(&key, org.as_deref(), now) {
+                    continue;
+                }
+                let name = Some(pick.name.clone())
+                    .filter(|name| {
+                        !name.trim().is_empty() && !name.eq_ignore_ascii_case(&pick.email)
+                    });
+                screener.waiting.push(WaitingSender {
+                    account: pick.account,
+                    email: pick.email,
+                    name,
+                    reason: WaitReason::Faded(pick.stats),
+                    since: now,
+                    let_through: false,
+                });
+                added += 1;
+            }
+            screener.faded_checked_at = Some(now);
+            added
+        })?;
+        Ok(added)
+    })
+    .await;
+    match result {
+        Ok(added) => {
+            if added > 0 {
+                service.events().changed(Change::new(Kind::Settings, Op::Updated));
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "the faded-sender look could not run");
+        }
+    }
 }
 
 /// What to do with one new message at ingest.

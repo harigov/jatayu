@@ -115,6 +115,9 @@ pub(super) async fn run_tool(
         // tidy-pass preview and post-save re-sort work, for the mail
         // category tools.
         let mail_sorting = crate::domains::mailsorting::ToolMailSorting::new(service.clone());
+        // See `jatayu_core::agent::tools::ScreenerHook`: the same
+        // `screen_sender` work the command wraps, for the assistant's tool.
+        let mail_screener = crate::domains::mailscreener::ToolMailScreener::new(service.clone());
         // See `agent::tools::mail`'s `respond_to_invite` and
         // `jatayu_core::agent::tools::InviteResponder`'s own doc: the
         // core cannot build an iTIP reply itself, so this closure is the
@@ -141,6 +144,7 @@ pub(super) async fn run_tool(
             .with_mail_rate_limit(&rate_limit)
             .with_after_mail_write(&after_mail_write)
             .with_mail_sorting(&mail_sorting)
+            .with_mail_screener(&mail_screener)
             .with_invite_responder(&invite_responder)
             .with_calendar_writer(&calendar_writer)
             .with_drafting(meta.drafting.clone());
@@ -491,8 +495,9 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             // category list -- one shared record Settings → Mail sorting
             // draws from.
             "update_profile" | "save_mail_category" | "delete_mail_category" => Kind::Settings,
-            // Filing a sender's mail into a category moves threads too.
-            "file_mail_from" => Kind::Thread,
+            // Filing a sender's mail into a category moves threads too, as
+            // does deciding about a screened sender.
+            "file_mail_from" | "screen_sender" => Kind::Thread,
             // The Feed's two writes to a source rather than a story.
             "follow_source" | "unfollow_source" | "follow_podcast" => Kind::NewsSource,
             // Up Next is its own list, drawn by the player and the Feed.

@@ -43,6 +43,8 @@
   import * as mailApi from '../lib/mail-api'
   import { mail } from '../lib/mail.svelte'
   import { panels } from '../lib/panels.svelte'
+  import { cleanPublicDomain } from '../lib/screener'
+  import { screener } from '../lib/screener.svelte'
   import { sorting } from '../lib/sorting.svelte'
   import type {
     CategorySettings,
@@ -52,6 +54,7 @@
     MailCategory,
     MailSorting,
     PreviewCounts,
+    SetScreenerArgs,
     SortCategory,
     TidyRunView,
   } from '../lib/types'
@@ -106,9 +109,13 @@
     preview: PreviewCounts
   } | null>(null)
   /** Categories and Follow-ups are the draft, saved by the one Save at the
-   *  foot of either; Older mail is a button that does the work at once. */
-  let sub = $state<'categories' | 'followups' | 'older'>('categories')
+   *  foot of either; Older mail is a button that does the work at once, and
+   *  the Screener's settings are saved as each one is changed. */
+  let sub = $state<'categories' | 'followups' | 'screener' | 'older'>('categories')
   let olderNotice = $state<string | null>(null)
+  let newPublicDomain = $state('')
+  let newOrganisationDomain = $state('')
+  let screenerNotice = $state<string | null>(null)
 
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   function confirm(message: string) {
@@ -174,6 +181,8 @@
   // from a cached copy would save over what another window changed.
   void sorting.refresh()
   void sorting.refreshTidyRuns()
+  void screener.start()
+  void screener.refresh()
   void accounts.load()
 
   // The live preview under each open category's settings, 400 ms after the
@@ -404,6 +413,61 @@
     }
   }
 
+  function updateScreener(patch: SetScreenerArgs) {
+    screenerNotice = null
+    void screener.setSettings(patch)
+  }
+
+  function addPublicDomain() {
+    const view = screener.view
+    if (!view) return
+    const domain = cleanPublicDomain(newPublicDomain)
+    if (!domain) {
+      screenerNotice = 'That does not look like a mail domain.'
+      return
+    }
+    newPublicDomain = ''
+    updateScreener({
+      publicDomainsAdded: view.publicDomains.added.includes(domain)
+        ? view.publicDomains.added
+        : [...view.publicDomains.added, domain],
+      publicDomainsRemoved: view.publicDomains.removed.filter((d) => d !== domain),
+    })
+  }
+
+  function addOrganisationDomain() {
+    const view = screener.view
+    if (!view) return
+    const domain = cleanPublicDomain(newOrganisationDomain)
+    if (!domain) {
+      screenerNotice = 'That does not look like a mail domain.'
+      return
+    }
+    newOrganisationDomain = ''
+    updateScreener({
+      publicDomainsRemoved: view.publicDomains.removed.includes(domain)
+        ? view.publicDomains.removed
+        : [...view.publicDomains.removed, domain],
+      publicDomainsAdded: view.publicDomains.added.filter((d) => d !== domain),
+    })
+  }
+
+  function removeAddedDomain(domain: string) {
+    const view = screener.view
+    if (!view) return
+    updateScreener({
+      publicDomainsAdded: view.publicDomains.added.filter((d) => d !== domain),
+    })
+  }
+
+  function removeOrganisationDomain(domain: string) {
+    const view = screener.view
+    if (!view) return
+    updateScreener({
+      publicDomainsRemoved: view.publicDomains.removed.filter((d) => d !== domain),
+    })
+  }
+
   function accountName(id: string): string {
     const a = accounts.list.find((x) => x.id === id)
     return a ? a.displayName || a.address : 'An account'
@@ -430,6 +494,7 @@
     tabs={[
       { id: 'categories', label: 'Categories' },
       { id: 'followups', label: 'Follow-ups' },
+      { id: 'screener', label: 'Screener' },
       { id: 'older', label: 'Older mail' },
     ]}
     bind:value={sub}
@@ -837,6 +902,125 @@
           {/if}
         {/if}
       </section>
+    {:else if sub === 'screener'}
+      <section class="card" aria-labelledby="sorting-screener">
+        <span class="eyebrow" id="sorting-screener">Screener</span>
+        {#if !screener.view}
+          {#if screener.error}
+            <p class="hint error">The Screener settings could not be read: {screener.error}</p>
+          {:else}
+            <Loading />
+          {/if}
+        {:else}
+          <p class="hint">
+            Hold mail from senders you have not heard from before, and decide one by one whether to
+            allow or block them.
+          </p>
+          <label class="check-row">
+            <input
+              type="checkbox"
+              checked={screener.view.on}
+              onchange={(e) => updateScreener({ on: e.currentTarget.checked })}
+            />
+            <span>
+              <b>Hold mail from new senders in the Screener</b>
+              <small>Their mail waits until you allow or block them.</small>
+            </span>
+          </label>
+          <label class="check-row">
+            <input
+              type="checkbox"
+              checked={screener.view.letUrgentThrough}
+              onchange={(e) => updateScreener({ letUrgentThrough: e.currentTarget.checked })}
+            />
+            <span>
+              <b>Let urgent mail from new senders through</b>
+              <small>
+                Still ask about the sender, after letting a message that looks urgent reach the
+                Inbox.
+              </small>
+            </span>
+          </label>
+          <div class="domains">
+            <span class="domain-label">Public mail domains</span>
+            <p class="hint">
+              Addresses at these domains never count as an organisation. The built-in list can be
+              corrected below.
+            </p>
+            <details class="builtin-domains">
+              <summary>Built-in list ({screener.view.publicDomains.builtIn.length})</summary>
+              <p class="hint">{screener.view.publicDomains.builtIn.join(', ')}</p>
+            </details>
+            {#if screener.view.publicDomains.added.length > 0}
+              <div class="domain-list">
+                <span class="domain-label">Added as public</span>
+                <div class="domain-chips">
+                  {#each screener.view.publicDomains.added as domain (domain)}
+                    <span class="domain-chip">
+                      {domain}
+                      <button
+                        class="chip-x"
+                        aria-label="Stop treating {domain} as a public mail domain"
+                        title="Remove"
+                        onclick={() => removeAddedDomain(domain)}
+                      >
+                        <Icon name="close" size={11} />
+                      </button>
+                    </span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+            {#if screener.view.publicDomains.removed.length > 0}
+              <div class="domain-list">
+                <span class="domain-label">Treated as organisations</span>
+                <div class="domain-chips">
+                  {#each screener.view.publicDomains.removed as domain (domain)}
+                    <span class="domain-chip">
+                      {domain}
+                      <button
+                        class="chip-x"
+                        aria-label="Treat {domain} as a public mail domain again"
+                        title="Remove"
+                        onclick={() => removeOrganisationDomain(domain)}
+                      >
+                        <Icon name="close" size={11} />
+                      </button>
+                    </span>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+            <div class="row domain-add">
+              <label class="setting grow">
+                <span>Add a public mail domain</span>
+                <input bind:value={newPublicDomain} placeholder="example.com" spellcheck="false" />
+              </label>
+              <button
+                class="btn btn-sm btn-outline"
+                disabled={!cleanPublicDomain(newPublicDomain)}
+                onclick={addPublicDomain}>Add</button
+              >
+            </div>
+            <div class="row domain-add">
+              <label class="setting grow">
+                <span>Treat a built-in domain as an organisation</span>
+                <input
+                  bind:value={newOrganisationDomain}
+                  placeholder="gmail.com"
+                  spellcheck="false"
+                />
+              </label>
+              <button
+                class="btn btn-sm btn-outline"
+                disabled={!cleanPublicDomain(newOrganisationDomain)}
+                onclick={addOrganisationDomain}>Add</button
+              >
+            </div>
+            {#if screenerNotice}<p class="hint error">{screenerNotice}</p>{/if}
+          </div>
+        {/if}
+      </section>
     {:else}
       <section class="card" aria-labelledby="sorting-older">
         <span class="eyebrow" id="sorting-older">Older mail</span>
@@ -891,11 +1075,12 @@
     {/if}
   </div>
 
-  <!-- Under the two tabs that are the draft, and not under Older mail. The
-       draft is this component's, so it is one Save for both: switching tabs
-       keeps what was typed on the other. With the follow-up numbers wrong
-       the button says where, since the reason may be on the other tab. -->
-  {#if sub !== 'older'}
+  <!-- Under the two tabs that are the draft, and not under Older mail or the
+       Screener's own instant settings. The draft is this component's, so it is
+       one Save for both: switching tabs keeps what was typed on the other.
+       With the follow-up numbers wrong the button says where, since the reason
+       may be on the other tab. -->
+  {#if sub !== 'older' && sub !== 'screener'}
     <div class="save save-row">
       {#if notice}<span class="notice" role="status">{notice}</span>{/if}
       <button
@@ -1200,6 +1385,71 @@
   /* A link in the middle of a sentence stays on its line. */
   .link.inline {
     font-size: inherit;
+  }
+
+  .domains {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .domain-label {
+    font-size: var(--text-sm);
+    font-weight: 550;
+    color: var(--fg-muted);
+  }
+  .builtin-domains {
+    min-width: 0;
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .builtin-domains summary {
+    cursor: pointer;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 550;
+  }
+  .builtin-domains p {
+    margin-top: var(--sp-2);
+  }
+  .domain-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .domain-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .domain-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-sunken);
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+  .chip-x {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    color: var(--fg-subtle);
+  }
+  .chip-x:hover {
+    background: var(--bg-hover);
+    color: var(--fg);
+  }
+  .domain-add .btn {
+    flex: none;
   }
 
   /* A phone: a category's name on a line of its own, then where it files and

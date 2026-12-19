@@ -39,6 +39,7 @@ pub mod compose;
 pub mod contacts;
 pub mod engagement;
 pub mod follow_up;
+pub mod home;
 pub mod learning;
 pub mod outbox;
 pub mod rate_limit;
@@ -62,6 +63,7 @@ pub use engagement::{
     sender_readings,
 };
 pub use follow_up::{FollowUp, FollowUpKind, FollowUpMark, FollowUpSettings};
+pub use home::{DismissedRecommendation, HomeState};
 pub use learning::{OfferedReplies, VoiceLearning};
 pub use outbox::{
     RETRY_BACKOFF, UNDO_SEND_DEFAULT_SECONDS, UNDO_SEND_MAX_SECONDS, UNDO_SEND_MIN_SECONDS,

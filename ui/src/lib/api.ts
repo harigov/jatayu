@@ -178,6 +178,7 @@ import type {
   PreviewCounts,
   SortCategory,
   TidyRunView,
+  MailHome,
   ScreenerView,
   SetScreenerArgs,
   ScreenSenderArgs,
@@ -2926,6 +2927,12 @@ export const api = {
     call('sortOlderMail', { account: account ?? null, days, again }),
   stopSortingOlderMail: (account?: AccountId | null) =>
     call('stopSortingOlderMail', { account: account ?? null }),
+
+  // ── The mail home: what the reading pane shows when nothing is open ──
+  mailHome: (accounts?: AccountId[] | null): Promise<MailHome> =>
+    call('mailHome', { accounts: accounts ?? null }),
+  dismissMailRecommendation: (id: string): Promise<void> =>
+    call('dismissMailRecommendation', { id }),
 
   // ── The Screener: new senders waiting for a decision ─────────────────
   screener: (): Promise<ScreenerView> => call('screener', {}),

@@ -299,6 +299,12 @@ fn mail_control(d: Dialect) -> Vec<String> {
                  data     {blob} NOT NULL
              )"
         ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_home (
+                 id       {int} PRIMARY KEY CHECK (id = 1),
+                 data     {blob} NOT NULL
+             )"
+        ),
     ]
 }
 

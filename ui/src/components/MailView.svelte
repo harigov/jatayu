@@ -45,6 +45,7 @@
   } from '../lib/mail'
   import { listening } from '../lib/listen.svelte'
   import { mail } from '../lib/mail.svelte'
+  import { screener } from '../lib/screener.svelte'
   import * as mailApi from '../lib/mail-api'
   import { notify } from '../lib/notify.svelte'
   import { openExternal } from '../lib/open-external'
@@ -79,6 +80,7 @@
     AccountId,
     FollowUpKind,
     Mailbox,
+    MailboxId,
     MailAddress,
     MailCategory,
     MailMessageDetail,
@@ -99,11 +101,13 @@
   import MailCleanup from './MailCleanup.svelte'
   import MailCompose from './MailCompose.svelte'
   import MailFollowUpBanner from './MailFollowUpBanner.svelte'
+  import MailHome from './MailHome.svelte'
   import MailLabelPicker from './MailLabelPicker.svelte'
   import MailScheduled from './MailScheduled.svelte'
   import MailOutbox from './MailOutbox.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
   import MailReplyBar from './MailReplyBar.svelte'
+  import MailScreener from './MailScreener.svelte'
   import MailSnoozePicker from './MailSnoozePicker.svelte'
   import MailThread from './MailThread.svelte'
   import MailThreadDrafts from './MailThreadDrafts.svelte'
@@ -122,13 +126,32 @@
   // The names of the categories a decision model sorted threads into, for
   // the label a sorted row carries.
   void sorting.load()
+  void screener.start()
+
+  // Selecting another mailbox leaves the Screener view, whichever way the
+  // mailbox was picked -- a row in the nav, or a keyboard shortcut.
+  let screenerMailbox = $state<MailboxId | null | undefined>(undefined)
+  $effect(() => {
+    const id = mail.selectedMailbox
+    if (screener.open) {
+      if (screenerMailbox === undefined) screenerMailbox = id
+      else if (id !== screenerMailbox) {
+        screener.close()
+        screenerMailbox = undefined
+      }
+    } else if (screenerMailbox !== undefined) {
+      screenerMailbox = undefined
+    }
+  })
 
   /** Is the list column one of the "All accounts" rows -- every account's
    *  threads in one list, so each row says whose it is. */
   const unifiedView = $derived(isUnifiedMailbox(mail.mailbox))
 
   const heading = $derived(
-    mail.sendsView
+    screener.open
+      ? 'Screener'
+      : mail.sendsView
       ? mail.sendsView.list === 'scheduled'
         ? 'Scheduled'
         : mail.sendsView.account === null
@@ -153,6 +176,9 @@
    *  the same count the sidebar row shows -- nothing until that has loaded,
    *  rather than a "0 unread" that is not yet true. */
   const unreadLine = $derived.by(() => {
+    if (screener.open) {
+      return screener.count > 0 ? `${screener.count.toLocaleString()} waiting` : ''
+    }
     const sends = mail.sendsView
     if (sends?.list === 'scheduled') {
       const waiting = mail.scheduled.filter((s) => s.draft.accountId === sends.account).length
@@ -453,7 +479,7 @@
   /** (p) TODO: only the inbox has a split to tab through -- see
    *  `docs/plans/mail.md`'s "Split inbox". Every other mailbox (Sent,
    *  Archive, a label) shows everything in it, uncategorised or not. */
-  const showTabs = $derived(mail.mailbox?.role === 'inbox')
+  const showTabs = $derived(mail.mailbox?.role === 'inbox' && !screener.open)
   const categories = $derived(sorting.sorting?.categories ?? [])
   const activeCategory = $derived(
     mail.category ? (categories.find((c) => c.id === mail.category) ?? null) : null,
@@ -1230,13 +1256,43 @@
     if (needsAttention(outcomes)) unsubscribeLeft = outcomes
   }
 
-  /** Is the reading pane there at all? Only with one thread open, or a new
-   *  message being written in it. With nothing open, or with threads picked
-   *  -- whose actions are a bar over the list instead -- the list takes the
-   *  whole width, and its rows go to one line with more of each message. */
+  /** On a phone: is the mail home the detail screen in front of the list? */
+  let phoneHome = $state(false)
+  // Picking another mailbox puts the list back first.
+  let lastMailbox = untrack(() => mail.selectedMailbox)
+  $effect(() => {
+    const box = mail.selectedMailbox
+    if (box !== lastMailbox) {
+      lastMailbox = box
+      phoneHome = false
+    }
+  })
+
+  /** Beside the list, the mail home shows when nothing is open or picked --
+   *  the list keeps its usual width and the pane is never left empty. */
+  const homeShown = $derived(
+    !phone.on &&
+      mail.composing === null &&
+      mail.checked.size === 0 &&
+      mail.selectedThread === null &&
+      mail.openThread === null,
+  )
+  const phoneHomeShown = $derived(
+    phone.on &&
+      phoneHome &&
+      mail.composing === null &&
+      mail.checked.size === 0 &&
+      mail.selectedThread === null &&
+      mail.openThread === null,
+  )
+
+  /** Is the reading pane there at all? A thread, a message being written, or
+   *  the mail home with nothing open. With threads picked -- whose actions
+   *  are a bar over the list instead -- the list takes the whole width. */
   const paneOpen = $derived(
     (mail.composing !== null && !mail.composeInline) ||
-      (mail.checked.size === 0 && mail.openThread !== null),
+      (mail.checked.size === 0 && mail.openThread !== null) ||
+      homeShown,
   )
 
   // ── On a phone ───────────────────────────────────────────────────────
@@ -1263,6 +1319,11 @@
   const phoneDetail = $derived(
     phone.on &&
       (paneOpen ||
+        phoneHomeShown ||
+        (phoneHome &&
+          mail.checked.size === 0 &&
+          mail.selectedThread !== null &&
+          mail.openThread === null) ||
         (opening !== null &&
           mail.checked.size === 0 &&
           mail.selectedThread === opening &&
@@ -1294,6 +1355,8 @@
     if (mail.composing && !mail.composeInline) {
       if (composeSheet) composeSheet.close()
       else mail.closeCompose()
+    } else if (phoneHome && mail.openThread === null && mail.selectedThread === null) {
+      phoneHome = false
     } else mail.closeThread()
   }
 
@@ -1511,7 +1574,9 @@
   // open thread's toolbar are the top bar's on a phone. A message being
   // written has its own: `MailCompose`.
 
-  const filterable = $derived(!!mail.selectedMailbox && !mail.searchQuery.trim())
+  const filterable = $derived(
+    !!mail.selectedMailbox && !mail.searchQuery.trim() && !screener.open,
+  )
 
   /** The rows of the Filter menu: the three "show only" toggles. */
   const filterMenu = (): MenuItem[] =>
@@ -1664,7 +1729,7 @@
 
     if (phoneDetail) {
       return {
-        back: { label: heading, run: () => mail.closeThread() },
+        back: { label: heading, run: () => closeDetail() },
         // Everything to do with it is in the action pane (`MailReplyBar`).
       }
     }
@@ -1768,6 +1833,14 @@
   >
     <ListBar spec={listSpec} />
 
+    {#if phone.on}
+      <div class="phone-home-row">
+        <button class="btn btn-sm btn-outline" onclick={() => (phoneHome = true)}>
+          <Icon name="grid" size={14} /> Home
+        </button>
+      </div>
+    {/if}
+
     {#if showTabs && !mail.searchQuery.trim()}
       {@const allCount = categoryTabCount(mail.categoryCounts, null)}
       {@const allNumber = tabNumber(allCount)}
@@ -1846,7 +1919,9 @@
       </div>
     {/if}
 
-    {#if mail.sendsView?.list === 'scheduled' && mail.sendsView.account}
+    {#if screener.open}
+      <MailScreener />
+    {:else if mail.sendsView?.list === 'scheduled' && mail.sendsView.account}
       <MailScheduled accountId={mail.sendsView.account} />
     {:else if mail.sendsView?.list === 'outbox'}
       <MailOutbox accountId={mail.sendsView.account} />
@@ -2375,6 +2450,8 @@
             />
           {/key}
         {/if}
+      {:else if homeShown || phoneHomeShown}
+        <MailHome />
       {:else}
         <!-- A phone's tap on a row, before the thread has come: the screen
              it will be on, its way back in the top bar. -->
@@ -2485,6 +2562,16 @@
     width: var(--slide-w);
     flex-shrink: 0;
   }
+  .phone-home-row {
+    flex: none;
+    padding: var(--sp-2) var(--sp-4) 0;
+  }
+  .phone-home-row .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
   .hint {
     padding: var(--sp-4) var(--sp-5);
     color: var(--fg-faint);

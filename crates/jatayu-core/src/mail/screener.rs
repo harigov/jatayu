@@ -150,6 +150,10 @@ pub struct JudgeFacts<'a> {
     pub written_organisations: &'a HashSet<String>,
     /// Addresses on the Contacts (Keep-in-touch) shelf, as mailbox keys.
     pub contacts: &'a HashSet<String>,
+    /// Addresses waiting in the Screener because the person stopped reading
+    /// them (`WaitReason::Faded`), as mailbox keys. New mail from them stays
+    /// held even when they would otherwise pass.
+    pub faded_waiting: &'a HashSet<String>,
     pub wrote_in_thread: bool,
     pub authenticated: Option<bool>,
     pub now: Timestamp,
@@ -246,9 +250,10 @@ fn decision_for<'a>(
 /// What to do with mail from `sender`: follow the Screener's rules in order.
 ///
 /// Own address or own organisation passes; then any decision for the address,
-/// else for the organisation; then anyone the person wrote to, a Contact, or
-/// a thread they wrote in; then a colleague at an organisation the person has
-/// written to, only when the message authenticated; otherwise it is held.
+/// else for the organisation; then a thread the person wrote in; then a
+/// sender waiting in the Screener as faded is held; then anyone the person
+/// wrote to or a Contact; then a colleague at an organisation the person has written to, only
+/// when the message authenticated; otherwise it is held.
 pub fn judge(sender: &str, facts: &JudgeFacts<'_>) -> Judgement {
     let key = mailbox_key(sender);
     let org = organisation_with(
@@ -271,10 +276,14 @@ pub fn judge(sender: &str, facts: &JudgeFacts<'_>) -> Judgement {
     {
         return judgement_of(verdict);
     }
-    if facts.written_addresses.contains(&key)
-        || facts.contacts.contains(&key)
-        || facts.wrote_in_thread
-    {
+    // A reply in a conversation the person is part of always reaches them.
+    if facts.wrote_in_thread {
+        return Judgement::Pass;
+    }
+    if facts.faded_waiting.contains(&key) {
+        return Judgement::Hold;
+    }
+    if facts.written_addresses.contains(&key) || facts.contacts.contains(&key) {
         return Judgement::Pass;
     }
     if let Some(org) = &org
@@ -305,12 +314,14 @@ mod tests {
         list.iter().map(|a| mailbox_key(a)).collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn facts<'a>(
         own: &'a HashSet<String>,
         own_orgs: &'a HashSet<String>,
         written: &'a HashSet<String>,
         written_orgs: &'a HashSet<String>,
         contacts: &'a HashSet<String>,
+        faded: &'a HashSet<String>,
         decisions: &'a [ScreenDecision],
     ) -> JudgeFacts<'a> {
         JudgeFacts {
@@ -322,6 +333,7 @@ mod tests {
             written_addresses: written,
             written_organisations: written_orgs,
             contacts,
+            faded_waiting: faded,
             wrote_in_thread: false,
             authenticated: None,
             now: at(0),
@@ -333,13 +345,14 @@ mod tests {
         let own = keys(&["me@acme.com"]);
         let own_orgs: HashSet<String> = ["acme.com".to_string()].into_iter().collect();
         let (written, orgs, contacts) = (HashSet::new(), HashSet::new(), HashSet::new());
-        let f = facts(&own, &own_orgs, &written, &orgs, &contacts, &[]);
+        let faded = HashSet::new();
+        let f = facts(&own, &own_orgs, &written, &orgs, &contacts, &faded, &[]);
         assert_eq!(judge("me@acme.com", &f), Judgement::Pass);
         assert_eq!(judge("Sam+lists@acme.com", &f), Judgement::Pass);
         assert_eq!(judge("colleague@acme.com", &f), Judgement::Pass, "own organisation");
         let plain_own = keys(&["sam@gmail.com"]);
         let empty = HashSet::new();
-        let f = facts(&plain_own, &empty, &empty, &empty, &empty, &[]);
+        let f = facts(&plain_own, &empty, &empty, &empty, &empty, &empty, &[]);
         assert_eq!(judge("s.a.m+tag@googlemail.com", &f), Judgement::Pass);
     }
 
@@ -358,7 +371,7 @@ mod tests {
                 at: at(2),
             },
         ];
-        let f = facts(&empty, &empty, &empty, &empty, &empty, &decisions);
+        let f = facts(&empty, &empty, &empty, &empty, &empty, &empty, &decisions);
         assert_eq!(judge("bob@acme.com", &f), Judgement::Trash);
         assert_eq!(judge("alice@acme.com", &f), Judgement::Pass);
 
@@ -367,7 +380,7 @@ mod tests {
             verdict: Verdict::Keep { until: at(10) },
             at: at(1),
         }];
-        let mut f = facts(&empty, &empty, &empty, &empty, &empty, &keep);
+        let mut f = facts(&empty, &empty, &empty, &empty, &empty, &empty, &keep);
         assert_eq!(judge("bob@acme.com", &f), Judgement::Pass);
         f.now = at(11);
         assert_eq!(judge("bob@acme.com", &f), Judgement::Hold);
@@ -378,11 +391,11 @@ mod tests {
         let empty = HashSet::new();
         let written = keys(&["dana@acme.com"]);
         let contacts = keys(&["kim@example.org"]);
-        let f = facts(&empty, &empty, &written, &empty, &contacts, &[]);
+        let f = facts(&empty, &empty, &written, &empty, &contacts, &empty, &[]);
         assert_eq!(judge("dana@acme.com", &f), Judgement::Pass);
         assert_eq!(judge("kim@example.org", &f), Judgement::Pass);
         let none = HashSet::new();
-        let mut f = facts(&empty, &empty, &none, &empty, &empty, &[]);
+        let mut f = facts(&empty, &empty, &none, &empty, &empty, &empty, &[]);
         f.wrote_in_thread = true;
         assert_eq!(judge("anyone@example.com", &f), Judgement::Pass);
     }
@@ -392,7 +405,7 @@ mod tests {
         let empty = HashSet::new();
         let written = keys(&["dana@acme.com"]);
         let orgs: HashSet<String> = ["acme.com".to_string()].into_iter().collect();
-        let mut f = facts(&empty, &empty, &written, &orgs, &empty, &[]);
+        let mut f = facts(&empty, &empty, &written, &orgs, &empty, &empty, &[]);
         assert_eq!(judge("new@acme.com", &f), Judgement::Hold, "spoofed header");
         f.authenticated = Some(false);
         assert_eq!(judge("new@acme.com", &f), Judgement::Hold);
@@ -401,7 +414,7 @@ mod tests {
 
         let gmail_orgs: HashSet<String> = ["gmail.com".to_string()].into_iter().collect();
         let written_gmail = keys(&["friend@gmail.com"]);
-        let mut f = facts(&empty, &empty, &written_gmail, &gmail_orgs, &empty, &[]);
+        let mut f = facts(&empty, &empty, &written_gmail, &gmail_orgs, &empty, &empty, &[]);
         f.authenticated = Some(true);
         assert_eq!(judge("stranger@gmail.com", &f), Judgement::Hold);
     }
@@ -441,6 +454,7 @@ mod tests {
             written_addresses: &empty,
             written_organisations: &orgs,
             contacts: &empty,
+            faded_waiting: &empty,
             wrote_in_thread: false,
             authenticated: Some(true),
             now: at(0),
@@ -453,8 +467,40 @@ mod tests {
     #[test]
     fn everything_else_is_held() {
         let empty = HashSet::new();
-        let f = facts(&empty, &empty, &empty, &empty, &empty, &[]);
+        let f = facts(&empty, &empty, &empty, &empty, &empty, &empty, &[]);
         assert_eq!(judge("stranger@example.com", &f), Judgement::Hold);
         assert_eq!(judge("not-an-address", &f), Judgement::Hold);
+    }
+
+    #[test]
+    fn a_sender_waiting_as_faded_is_held_even_when_known() {
+        let empty = HashSet::new();
+        let written = keys(&["dana@acme.com"]);
+        let faded = keys(&["dana@acme.com"]);
+        let f = facts(&empty, &empty, &written, &empty, &empty, &faded, &[]);
+        assert_eq!(judge("dana@acme.com", &f), Judgement::Hold, "waiting as faded");
+
+        let mut f = facts(&empty, &empty, &written, &empty, &empty, &faded, &[]);
+        f.wrote_in_thread = true;
+        assert_eq!(judge("dana@acme.com", &f), Judgement::Pass, "a reply where the person wrote");
+
+        let f = facts(&empty, &empty, &written, &empty, &empty, &empty, &[]);
+        assert_eq!(judge("dana@acme.com", &f), Judgement::Pass);
+
+        let allow = vec![ScreenDecision {
+            key: SenderKey::Address("dana@acme.com".into()),
+            verdict: Verdict::Allow { category: None },
+            at: at(1),
+        }];
+        let f = facts(&empty, &empty, &written, &empty, &empty, &faded, &allow);
+        assert_eq!(judge("dana@acme.com", &f), Judgement::Pass, "a decision still wins");
+
+        let block = vec![ScreenDecision {
+            key: SenderKey::Address("dana@acme.com".into()),
+            verdict: Verdict::Block,
+            at: at(1),
+        }];
+        let f = facts(&empty, &empty, &written, &empty, &empty, &faded, &block);
+        assert_eq!(judge("dana@acme.com", &f), Judgement::Trash);
     }
 }

@@ -2384,6 +2384,37 @@
           "CREATE UNIQUE INDEX mail_draft_recounted_accounts_pkey ON <schema>.mail_draft_recounted_accounts USING btree (account_id)"
         ]
       },
+      "mail_home": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX mail_home_pkey ON <schema>.mail_home USING btree (id)"
+        ]
+      },
       "mail_keyed_accounts": {
         "columns": [
           {

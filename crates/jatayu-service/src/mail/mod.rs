@@ -36,6 +36,7 @@ pub mod companies;
 pub(crate) mod deadlines;
 pub mod engagement;
 pub mod followup;
+pub mod home;
 pub mod invites;
 pub(crate) mod judge;
 pub mod outbox;

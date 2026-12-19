@@ -1387,6 +1387,14 @@ pub trait MailStore: Send + Sync {
     /// Delete tidy runs older than `before`; returns how many went.
     fn delete_tidy_runs_before(&self, before: Timestamp) -> Result<u32>;
 
+    // ---- the mail home ----------------------------------------------------
+
+    /// The mail home's sealed suggestions record -- see [`crate::mail::home`].
+    fn mail_home(&self) -> Result<crate::mail::HomeState>;
+
+    /// Replace the mail home's suggestions record.
+    fn put_mail_home(&self, state: &crate::mail::HomeState) -> Result<()>;
+
     // ---- sorting by a decision model ------------------------------------
 
     /// The categories mail is sorted into -- see [`crate::mail::sorting`].
@@ -1587,6 +1595,12 @@ pub fn contacts_aad() -> Vec<u8> {
 /// [`remote_image_settings_aad`] is.
 pub fn screener_aad() -> Vec<u8> {
     b"jatayu.mail_screener.v1".to_vec()
+}
+
+/// The one row of [`crate::mail::HomeState`], sealed on the same terms
+/// [`remote_image_settings_aad`] is.
+pub fn mail_home_aad() -> Vec<u8> {
+    b"jatayu.mail_home.v1".to_vec()
 }
 
 #[cfg(test)]

@@ -479,6 +479,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // tidy-pass preview and post-save re-sort work, for the mail
         // category tools.
         let mail_sorting = crate::domains::mailsorting::ToolMailSorting::new(svc.clone());
+        // See `jatayu_core::agent::tools::ScreenerHook`: the same
+        // `screen_sender` work the command wraps, for a paletted tool call
+        // or an MCP one.
+        let mail_screener = crate::domains::mailscreener::ToolMailScreener::new(svc.clone());
         let svc_for_invite = svc.clone();
         let invite_responder = move |message_id: jatayu_core::id::MailMessageId,
                                      response: jatayu_core::mail::AttendeeResponse,
@@ -511,6 +515,7 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
             .with_mail_rate_limit(&rate_limit)
             .with_after_mail_write(&after_mail_write)
             .with_mail_sorting(&mail_sorting)
+            .with_mail_screener(&mail_screener)
             .with_invite_responder(&invite_responder)
             .with_calendar_writer(&calendar_writer)
             .with_withheld(&withheld);
@@ -602,7 +607,7 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
         "update_draft" | "send_draft" | "discard_draft" => Some((Kind::Draft, Op::Updated)),
         "mark_read" | "mark_unread" | "star_thread" | "unstar_thread" | "label_thread"
         | "move_thread" | "snooze_thread" | "unsnooze_thread" | "archive_thread"
-        | "trash_thread" | "file_mail_from" => Some((Kind::Thread, Op::Updated)),
+        | "trash_thread" | "file_mail_from" | "screen_sender" => Some((Kind::Thread, Op::Updated)),
         "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
         _ => None,
     }

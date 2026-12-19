@@ -56,6 +56,7 @@ pub fn run_mail_suite(store: &dyn JournalStore) {
     thread_sort_counts_and_filters_follow_the_thread(store);
     tidy_runs_round_trip(store);
     screener_record_and_holds_round_trip(store);
+    mail_home_state_round_trips(store);
     a_follow_up_lasts_until_somebody_answers(store);
     a_follow_up_is_not_written_over_a_thread_that_moved_on(store);
     a_follow_up_needs_the_same_newest_message_not_only_the_same_count(store);
@@ -3865,4 +3866,23 @@ fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
     screener = Screener::default();
     m.put_screener(&screener).unwrap();
     cleanup_account(store, account);
+}
+
+/// The mail home's sealed suggestions record: dismissed ids round-trip, and
+/// replacing it whole keeps only what was put back.
+fn mail_home_state_round_trips(store: &dyn JournalStore) {
+    use crate::mail::HomeState;
+
+    let m = mail_store(store);
+    assert_eq!(m.mail_home().unwrap(), HomeState::default(), "nothing dismissed yet");
+    let now = Timestamp::now();
+    let mut state = HomeState::default();
+    state.dismiss("turnOnScreener", now);
+    m.put_mail_home(&state).unwrap();
+    assert_eq!(m.mail_home().unwrap(), state);
+    assert!(m.mail_home().unwrap().is_dismissed("turnOnScreener", now));
+
+    let cleared = HomeState::default();
+    m.put_mail_home(&cleared).unwrap();
+    assert_eq!(m.mail_home().unwrap(), HomeState::default());
 }

@@ -996,6 +996,44 @@ pub trait MailSortingHook {
     ) -> Result<()>;
 }
 
+/// Which decision `screen_sender` asks the service to make about one sender,
+/// named here so the core tool can pass it through [`ScreenerHook`] without
+/// depending on the service's own wire enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenVerdict {
+    Allow,
+    AllowOrganisation,
+    Block,
+    Keep,
+}
+
+/// Everything `screen_sender` asks the service to do, behind
+/// [`ToolContext::mail_screener`].
+#[derive(Debug, Clone)]
+pub struct ScreenSenderRequest {
+    pub account: crate::id::AccountId,
+    pub email: String,
+    pub verdict: ScreenVerdict,
+    /// A category id, resolved from the id or name the model gave.
+    pub category: Option<String>,
+    pub remove_all: bool,
+    pub unsubscribe: bool,
+}
+
+/// The service's half of the Screener tools, behind
+/// [`ToolContext::mail_screener`].
+///
+/// `jatayu-core` has no dependency on the service's hold store or on the
+/// commands `screen_sender` also calls (`sender_mail`, `unsubscribe`), so
+/// `screen_sender` calls back through this hook. The service implements it
+/// over the very same function its own `screen_sender` command wraps, so a
+/// tool call and a person's own click run identical code.
+pub trait ScreenerHook {
+    /// Apply `request` to the sender's held mail, their future mail, and the
+    /// Screener's waiting list and decisions.
+    fn screen_sender(&self, request: &ScreenSenderRequest) -> Result<()>;
+}
+
 /// The calendar tools' way out to an account's server, behind
 /// [`ToolContext::calendar_writer`].
 ///
@@ -1116,6 +1154,10 @@ pub struct ToolContext<'a> {
     /// up: saving and deleting a category still work, while previewing one
     /// refuses with "not available right now".
     pub mail_sorting: Option<&'a dyn MailSortingHook>,
+    /// The service's half of `screen_sender` -- see [`ScreenerHook`]. `None`
+    /// for a test or a caller with nothing wired up, in which case the tool
+    /// refuses with "not available right now".
+    pub mail_screener: Option<&'a dyn ScreenerHook>,
     /// The one gate `respond_to_invite` passes an answer through to actually
     /// build and queue the iTIP `REPLY` -- see [`InviteResponder`]. `None`
     /// for the vault's owner acting directly (that path is
@@ -1217,6 +1259,7 @@ impl<'a> ToolContext<'a> {
             mail_rate_limit: None,
             after_mail_write: None,
             mail_sorting: None,
+            mail_screener: None,
             invite_responder: None,
             calendar_writer: None,
             drafting: None,
@@ -1334,6 +1377,13 @@ impl<'a> ToolContext<'a> {
     /// [`ToolContext::mail_sorting`].
     pub fn with_mail_sorting(mut self, hook: &'a dyn MailSortingHook) -> Self {
         self.mail_sorting = Some(hook);
+        self
+    }
+
+    /// The service's half of `screen_sender`. See
+    /// [`ToolContext::mail_screener`].
+    pub fn with_mail_screener(mut self, hook: &'a dyn ScreenerHook) -> Self {
+        self.mail_screener = Some(hook);
         self
     }
 
@@ -2949,6 +2999,7 @@ mod tests {
             mail_rate_limit: None,
             after_mail_write: None,
             mail_sorting: None,
+            mail_screener: None,
             invite_responder: None,
             calendar_writer: None,
             drafting: None,

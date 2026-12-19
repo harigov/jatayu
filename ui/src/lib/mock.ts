@@ -323,6 +323,8 @@ import {
   mockListThreads,
   mockListThreadsAcross,
   mockMailInvites,
+  mockMailHome,
+  mockDismissMailRecommendation,
   mockThreadsListed,
   mockMailActionsByOrigin,
   mockMailActivity,
@@ -9406,6 +9408,13 @@ export const mockInvoke = async <T>(
     case 'dismiss_follow_up':
       requireUnlocked()
       mockDismissFollowUp(str(args.id))
+      return undefined as T
+    case 'mail_home':
+      requireUnlocked()
+      return mockMailHome(args.accounts == null ? null : strArray(args.accounts)) as T
+    case 'dismiss_mail_recommendation':
+      requireUnlocked()
+      mockDismissMailRecommendation(str(args.id))
       return undefined as T
 
     case 'fetch_attachment':

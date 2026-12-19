@@ -24,6 +24,7 @@
     unifiedMailboxId,
   } from '../lib/mail'
   import { mail } from '../lib/mail.svelte'
+  import { screener } from '../lib/screener.svelte'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { notify } from '../lib/notify.svelte'
@@ -42,8 +43,13 @@
    *  plumbing a precise per-account count would cost. */
   const pendingSends = $derived(proposals.forKind('mail').length)
 
+  /** The Screener row is shown while the Screener is on, or while somebody
+   *  is still waiting for a decision. */
+  const screenerVisible = $derived(screener.view?.on === true || screener.count > 0)
+
   void accounts.load()
   void mail.start()
+  void screener.start()
 
   // Refreshed whenever the account list itself changes -- a sign-in
   // finishing, a status moving to "needs sign-in" -- and, while any account
@@ -109,6 +115,8 @@
     onclick: () => void
     sel: boolean
     count: number
+    /** The Screener row's waiting count, drawn where a mailbox draws unread. */
+    waiting?: number
     pseudo?: boolean
     /** An "All accounts" row -- in no one account, so its menu has nothing
      *  about one to offer. */
@@ -138,6 +146,10 @@
         ...outboxRow(null, mail.outbox.length),
         unified: true,
       })
+    }
+    if (screenerVisible) {
+      const at = rows.findIndex((r) => r.role === 'inbox')
+      rows.splice(at < 0 ? 0 : at + 1, 0, screenerRow())
     }
     return rows
   })
@@ -185,11 +197,40 @@
     // Inbox, Starred, Snoozed, then the rest -- fixed[0] is always Inbox
     // when there is one, so the pseudo rows slot in right after it.
     const [inboxRow, ...restFixed] = fixed
-    return [...(inboxRow ? [inboxRow] : []), ...pseudo, ...restFixed, ...folders]
+    const screenerHere: Row[] =
+      screenerVisible && mail.unifiedMailboxes.length === 0 ? [screenerRow()] : []
+    return [
+      ...(inboxRow ? [inboxRow] : []),
+      ...screenerHere,
+      ...pseudo,
+      ...restFixed,
+      ...folders,
+    ]
   }
 
   function scheduledCountFor(accountId: string): number {
     return mail.scheduled.filter((s) => s.draft.accountId === accountId).length
+  }
+
+  function screenerRow(): Row {
+    return {
+      id: 'synthetic-screener',
+      label: 'Screener',
+      icon: 'filter',
+      onclick: () => showScreener(),
+      sel: screener.open,
+      count: 0,
+      waiting: screener.count,
+      pseudo: true,
+      accountId: '',
+    }
+  }
+
+  function showScreener() {
+    mail.sendsView = null
+    mail.closeThread()
+    mail.clearChecked()
+    screener.show()
   }
 
   function scheduledRow(accountId: string, count: number): Row {
@@ -197,8 +238,14 @@
       id: `scheduled:${accountId}`,
       label: 'Scheduled',
       icon: 'clock',
-      onclick: () => mail.selectScheduled(accountId),
-      sel: mail.sendsView?.list === 'scheduled' && mail.sendsView.account === accountId,
+      onclick: () => {
+        screener.close()
+        mail.selectScheduled(accountId)
+      },
+      sel:
+        !screener.open &&
+        mail.sendsView?.list === 'scheduled' &&
+        mail.sendsView.account === accountId,
       count,
       accountId,
     }
@@ -210,8 +257,14 @@
       id: `outbox:${accountId ?? 'all'}`,
       label: 'Outbox',
       icon: 'upload',
-      onclick: () => mail.selectOutbox(accountId),
-      sel: mail.sendsView?.list === 'outbox' && mail.sendsView.account === accountId,
+      onclick: () => {
+        screener.close()
+        mail.selectOutbox(accountId)
+      },
+      sel:
+        !screener.open &&
+        mail.sendsView?.list === 'outbox' &&
+        mail.sendsView.account === accountId,
       count,
       accountId: accountId ?? '',
     }
@@ -222,10 +275,13 @@
       id: box.id,
       label: mailboxDisplayName(box),
       icon,
-      onclick: () => void mail.selectMailbox(box.id),
-      // Never shown selected at the same time as the Scheduled row: exactly
-      // one of the two is ever the list column's content.
-      sel: mail.sendsView === null && mail.selectedMailbox === box.id,
+      onclick: () => {
+        screener.close()
+        void mail.selectMailbox(box.id)
+      },
+      // Never shown selected at the same time as the Scheduled row or the
+      // Screener view: exactly one of the three is ever the list's content.
+      sel: !screener.open && mail.sendsView === null && mail.selectedMailbox === box.id,
       count: mail.unreadCounts.get(box.id) ?? 0,
       pseudo,
       role: box.role,
@@ -296,6 +352,9 @@
 
   function mailboxMenu(row: Row): MenuItem[] {
     const box = row.box
+    if (row.id === 'synthetic-screener') {
+      return tidyMenu([{ label: 'Open', icon: 'filter', disabled: row.sel, run: row.onclick }])
+    }
     // Every account at once: nothing here is about one of them, and `in:`
     // names one account's folder, not a role across all of them.
     if (row.unified && !box) {
@@ -366,6 +425,7 @@
    * what this does is visible and can be edited rather than being a mode.
    */
   async function searchIn(box: Mailbox) {
+    screener.close()
     if (mail.selectedMailbox !== box.id || mail.sendsView !== null) {
       await mail.selectMailbox(box.id)
     }
@@ -487,6 +547,13 @@
           class="needs-reply"
           title="{waiting} waiting on you"
           aria-label="{waiting} waiting on you">{waiting}</span
+        >
+      {/if}
+      {#if row.waiting && row.waiting > 0}
+        <span
+          class="needs-reply"
+          title="{row.waiting} waiting in the Screener"
+          aria-label="{row.waiting} waiting in the Screener">{row.waiting}</span
         >
       {/if}
       {#if row.role === 'drafts' && pendingSends > 0}
