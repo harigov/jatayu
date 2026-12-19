@@ -96,7 +96,9 @@
           </div>
         {/if}
       </div>
-    {:else}
+    {/if}
+
+    {#if !progress}
       <div class="row">
         <button
           class="btn btn-outline"
@@ -106,7 +108,9 @@
           {updates.checking ? 'Checking…' : 'Check for updates'}
         </button>
         <small role="status">
-          {#if status.checkedAt}
+          {#if offer}
+            {#if status.checkedAt}Checked {relativeTime(status.checkedAt)}.{/if}
+          {:else if status.checkedAt}
             Jatayu {status.current} is the newest version. Checked {relativeTime(status.checkedAt)}.
           {:else}
             You have Jatayu {status.current}.

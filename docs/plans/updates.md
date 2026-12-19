@@ -14,8 +14,11 @@ and `UpdatePill.svelte` (the top bar). The release's half is
 
 1. **A look**, once a day: `releases/latest/download/latest.json`. The answer
    is kept in `updates-seen.json`, so starting the app again neither asks
-   again nor forgets a version already found. It can be turned off. A failed look
-   is logged and not mentioned; one somebody asked for says why.
+   again nor forgets a version already found. It keeps looking once a day while
+   a version is on offer, so a newer release replaces it, and Settings has
+   "Check for updates" to ask now, offered even while one is on offer. It can
+   be turned off. A failed look is logged and not mentioned; one somebody asked
+   for says why.
 2. **An offer**: "Update" in the top bar, and the details in Settings. No
    banner, no notification. "Skip this version" ends it for that version.
 3. **The update**, when pressed: download and check; back up the vault; put
