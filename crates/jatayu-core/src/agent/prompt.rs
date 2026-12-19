@@ -5,14 +5,14 @@
 //! Pure text-building, with no model and no socket. The records it reads are in
 //! the sibling `records` module; `agent` re-exports everything public here.
 
-use super::proactive::Push;
-use super::proactive::prompts::{DRIVING, KICKOFF};
+use super::proactive::prompts::{KICKOFF, PLANS};
 use super::records::{
     ASSISTANT_NAME, AgentSettings, MAX_INFERRED, MAX_MEMORIES, MAX_REJECTED, Memory, MemoryOrigin,
     Skill,
 };
 use super::topics::{MAX_TOPICS_PROMPT_CHARS, MemoryTopic};
-use crate::purpose::{DriveStage, Forecast};
+use crate::plan::Attention;
+use crate::purpose::Forecast;
 
 /// Render the index of enabled skills, or nothing at all when there are
 /// none — the same "say nothing for an empty group" rule
@@ -370,7 +370,7 @@ pub struct Priorities {
     /// to say them: by area, then horizon. Only the first [`MAX_PRIORITY_GOALS`]
     /// are used.
     pub goals: Vec<PriorityGoal>,
-    /// Trackers with targets, filed to an area or a goal. Only the first
+    /// Targets on goals, each measured on a tracker. Only the first
     /// [`MAX_PRIORITY_STANDARDS`] are used.
     pub standards: Vec<Standard>,
     /// What they said they are working on, in their words, while feedback is
@@ -397,35 +397,34 @@ pub struct PriorityGoal {
     /// [`PRIORITY_NOTE_CHARS`]: it is where the owner writes "Tier 1", so the
     /// first line carries the tier without the prompt knowing the convention.
     pub notes: String,
-    /// Set when the assistant drives this goal: what the prompt says of it,
-    /// and what switches on the rules for driving one. See
-    /// [`crate::purpose::Drive`].
-    pub drive: Option<PriorityDrive>,
-}
-
-/// What the prompt says of a goal the assistant drives. Only what changes as
-/// often as the drive itself does -- the stage, their reason, the plan's
-/// note, the last forecast -- so a prompt stays the same from turn to turn.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PriorityDrive {
-    pub stage: crate::purpose::DriveStage,
+    /// How much the assistant does about this goal: Quiet counts only, Nudge
+    /// writes and reminds, Push also moves and chases. See
+    /// [`crate::plan::Attention`].
+    pub attention: Attention,
     /// Their reason, in their words.
     pub why: String,
-    /// How they agreed to work on it.
-    pub rhythm: String,
-    /// The plan note's id, for `read_note`.
-    pub plan_note_id: Option<crate::id::NoteId>,
+    /// Set when the goal has a plan: what the prompt says of it, and what
+    /// switches on the rules for goals with plans. `None` while attention is
+    /// Nudge or Push and the kickoff has not written one yet.
+    pub plan: Option<PriorityPlan>,
+}
+
+/// What the prompt says of a goal's plan. Only what changes as often as a
+/// plan version does -- the guardrails, the skill and the last review -- so a
+/// prompt stays the same from turn to turn; the prose itself is one
+/// `goal_progress` away.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PriorityPlan {
+    /// How they agreed to work on it: the limits to keep.
+    pub guardrails: String,
     /// The skill that knows this kind of goal, by name.
     pub skill: Option<String>,
     /// The last weekly review's forecast and its day.
-    pub forecast: Option<(crate::purpose::Forecast, jiff::civil::Date)>,
-    /// How hard to push on this goal, when it differs from the assistant's
-    /// own setting.
-    pub push: Option<crate::agent::proactive::Push>,
+    pub review: Option<(Forecast, jiff::civil::Date)>,
 }
 
-/// One standard in [`Priorities`]: a tracker with targets, which is how the
-/// owner keeps an ongoing goal.
+/// One standard in [`Priorities`]: a target on a goal, measured on one of
+/// their trackers.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Standard {
     /// The tracker's name.
@@ -515,9 +514,9 @@ fn push_priorities(out: &mut String, priorities: &Priorities) {
                 line.push_str(". ");
                 line.push_str(&note);
             }
-            if let Some(drive) = &goal.drive {
+            if !goal.attention.is_quiet() {
                 line.push_str("\n  ");
-                line.push_str(&drive_line(drive));
+                line.push_str(&helping_line(goal));
             }
             line
         })
@@ -531,13 +530,12 @@ fn push_priorities(out: &mut String, priorities: &Priorities) {
         let mut live = false;
         let mut kickoff = Vec::new();
         for goal in shown {
-            match goal.drive.as_ref().map(|d| d.stage) {
-                Some(DriveStage::Kickoff) => {
-                    live = true;
-                    kickoff.push(prompt_line(&goal.title));
-                }
-                Some(DriveStage::UnderWay) => live = true,
-                _ => {}
+            if goal.attention.is_quiet() {
+                continue;
+            }
+            live = true;
+            if goal.plan.is_none() {
+                kickoff.push(prompt_line(&goal.title));
             }
         }
         (live, kickoff)
@@ -591,70 +589,57 @@ fn push_priorities(out: &mut String, priorities: &Priorities) {
          goal untouched for weeks, a day booked solid before a deadline -- which you raise \
          once, as above, and do not raise again in the same conversation.",
     );
-    // What driving a goal asks, said once and only when there is one to
-    // drive: a paused or finished goal is not asked about.
+    // What helping with a goal asks, said once and only when there is one
+    // with attention Nudge or Push: a Quiet goal is counted only.
     if live {
         out.push_str("\n\n");
-        out.push_str(DRIVING);
+        out.push_str(PLANS);
     }
     if !kickoff.is_empty() {
         out.push_str(&format!(
-            "\n\nGoals they have just handed you, with no plan yet: {}.\n",
+            "\n\nGoals waiting for their kickoff conversation, with no plan yet: {}.\n",
             joined(&kickoff)
         ));
         out.push_str(KICKOFF);
     }
 }
 
-/// The longest one thing about a driven goal is in the prompt -- their
-/// reason, or the rhythm -- in characters.
-const PRIORITY_DRIVE_CHARS: usize = 200;
+/// The longest one thing about a goal with a plan is in the prompt -- their
+/// reason, or the guardrails -- in characters.
+const PRIORITY_PLAN_CHARS: usize = 200;
 
-/// A goal's drive as one prompt-safe line: that the assistant drives it, the
-/// stage, and what it needs to carry on without asking again. Everything but
-/// the stage and the forecast was written by somebody, so each is cleaned and
-/// cut like the rest of the block.
-fn drive_line(drive: &PriorityDrive) -> String {
-    let mut parts = vec![match drive.stage {
-        DriveStage::Kickoff => "just handed over, no plan yet".to_string(),
-        DriveStage::UnderWay => "under way".to_string(),
-        DriveStage::Paused => "paused for now".to_string(),
-        DriveStage::Finished => "finished".to_string(),
-    }];
-    let capped = |text: &str| first_line_of(text, PRIORITY_DRIVE_CHARS);
-    let why = capped(&drive.why);
+/// A goal the assistant is helping with, as one prompt-safe line: the
+/// attention dial, their reason, and what it needs to carry on without asking
+/// again. Everything except the dial and the last review was written by
+/// somebody, so each is cleaned and cut like the rest of the block.
+fn helping_line(goal: &PriorityGoal) -> String {
+    let mut parts = vec![goal.attention.as_str().to_string()];
+    let capped = |text: &str| first_line_of(text, PRIORITY_PLAN_CHARS);
+    let why = capped(&goal.why);
     if !why.is_empty() {
         parts.push(format!("why: {why}"));
     }
-    let rhythm = capped(&drive.rhythm);
-    if !rhythm.is_empty() {
-        parts.push(format!("rhythm: {rhythm}"));
-    }
-    if let Some((forecast, on)) = drive.forecast {
-        let said = match forecast {
-            Forecast::OnTrack => "on track",
-            Forecast::AtRisk => "at risk",
-            Forecast::OffTrack => "off track",
-        };
-        parts.push(format!("last review {said} on {}", on.strftime("%-d %b %Y")));
-    }
-    if let Some(note) = drive.plan_note_id {
-        parts.push(format!("plan note id {note}"));
-    }
-    if let Some(skill) = drive.skill.as_deref().map(capped).filter(|s| !s.is_empty()) {
-        parts.push(format!("skill {skill}"));
-    }
-    if let Some(push) = drive.push {
-        parts.push(format!(
-            "push {}",
-            match push {
-                Push::Gentle => "gentle",
-                Push::Steady => "steady",
-                Push::Firm => "firm",
+    match &goal.plan {
+        None => parts.push("no plan yet".to_string()),
+        Some(plan) => {
+            let guardrails = capped(&plan.guardrails);
+            if !guardrails.is_empty() {
+                parts.push(format!("guardrails: {guardrails}"));
             }
-        ));
+            if let Some((forecast, on)) = plan.review {
+                let said = match forecast {
+                    Forecast::OnTrack => "on track",
+                    Forecast::AtRisk => "at risk",
+                    Forecast::OffTrack => "off track",
+                };
+                parts.push(format!("last review {said} on {}", on.strftime("%-d %b %Y")));
+            }
+            if let Some(skill) = plan.skill.as_deref().map(capped).filter(|s| !s.is_empty()) {
+                parts.push(format!("skill {skill}"));
+            }
+        }
     }
-    format!("you drive this -- {}", parts.join("; "))
+    format!("you are helping with this -- {}", parts.join("; "))
 }
 
 /// What the assistant is for and how it works, after the sentence that says

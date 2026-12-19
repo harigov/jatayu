@@ -27,43 +27,61 @@ const {
 
 const { check, finish } = makeCheck()
 
-const tracker = (kind, rest = {}) => ({ id: 't', name: 't', kind, targets: [], ...rest })
+const tracker = (kind, rest = {}) => ({ id: 't', name: 't', kind, ...rest })
+// Targets live on goals now: a tracker's bounds and its karma come in as the
+// goal targets on it, the first one carrying the karma.
+const on = (targets = [], karma = undefined) =>
+  targets.map((target, i) => ({
+    metric: 't',
+    target,
+    ...(i === 0 && karma !== undefined ? { karma } : {}),
+  }))
+const karmaOnly = (karma) => [{ metric: 't', target: { min: 1, per: 'day', tally: 'days' }, karma }]
 const day = (count, sum) => ({ trackerId: 't', date: '2026-11-16', count, sum, max: sum })
 const deed = (kind, points) => ({ kind, label: '', points })
 
-check('a kept habit earns', habitPoints(tracker('check'), day(1, 1)), HABIT_DEFAULT)
-check('a missed habit does not', habitPoints(tracker('check'), undefined), 0)
-check('a deliberate "not done" is not kept', habitPoints(tracker('check'), day(1, 0)), 0)
+check('a kept habit earns', habitPoints(tracker('check'), [], day(1, 1)), HABIT_DEFAULT)
+check('a missed habit does not', habitPoints(tracker('check'), [], undefined), 0)
+check('a deliberate "not done" is not kept', habitPoints(tracker('check'), [], day(1, 0)), 0)
 
-const drink = tracker('check', { karma: -20 })
-check('a habit being broken costs on a day it happens', habitPoints(drink, day(1, 1)), -20)
-check('"none today" costs nothing', habitPoints(drink, day(1, 0)), 0)
+const drink = tracker('check')
+const drinkKarma = karmaOnly(-20)
+check(
+  'a habit being broken costs on a day it happens',
+  habitPoints(drink, drinkKarma, day(1, 1)),
+  -20,
+)
+check('"none today" costs nothing', habitPoints(drink, drinkKarma, day(1, 0)), 0)
 
-const tv = tracker('amount', { targets: [{ max: 60, per: 'day', tally: 'value' }] })
-check('a limit costs by default', defaultKarma(tv), -HABIT_DEFAULT)
-check('under the limit costs nothing', habitPoints(tv, day(1, 45)), 0)
-check('the limit is inclusive', habitPoints(tv, day(1, 60)), 0)
-check('over the limit costs', habitPoints(tv, day(2, 90)), -HABIT_DEFAULT)
+const tv = tracker('amount')
+const tvLimit = on([{ max: 60, per: 'day', tally: 'value' }])
+check('a limit costs by default', defaultKarma(tv, tvLimit), -HABIT_DEFAULT)
+check('under the limit costs nothing', habitPoints(tv, tvLimit, day(1, 45)), 0)
+check('the limit is inclusive', habitPoints(tv, tvLimit, day(1, 60)), 0)
+check('over the limit costs', habitPoints(tv, tvLimit, day(2, 90)), -HABIT_DEFAULT)
 
-const drinks = tracker('amount', { karma: -20 })
-check('a recorded nought costs nothing, whatever the kind', habitPoints(drinks, day(1, 0)), 0)
-check('nought minutes is no run', habitPoints(tracker('amount'), day(1, 0)), 0)
+const drinks = tracker('amount')
+check(
+  'a recorded nought costs nothing, whatever the kind',
+  habitPoints(drinks, drinkKarma, day(1, 0)),
+  0,
+)
+check('nought minutes is no run', habitPoints(tracker('amount'), [], day(1, 0)), 0)
 check(
   'a weekly limit is a habit being broken',
-  defaultKarma(tracker('amount', { targets: [{ max: 7, per: 'week', tally: 'value' }] })),
+  defaultKarma(tracker('amount'), on([{ max: 7, per: 'week', tally: 'value' }])),
   -HABIT_DEFAULT,
 )
 check(
   'a minimum anywhere makes it one being built',
-  defaultKarma(
-    tracker('amount', { targets: [{ min: 60, max: 120, per: 'week', tally: 'value' }] }),
-  ),
+  defaultKarma(tracker('amount'), on([{ min: 60, max: 120, per: 'week', tally: 'value' }])),
   HABIT_DEFAULT,
 )
 
-const read = tracker('amount', { targets: [{ min: 30, per: 'day', tally: 'value' }] })
-check('short of a daily minimum earns nothing', habitPoints(read, day(1, 10)), 0)
-check('a daily minimum reached earns', habitPoints(read, day(1, 30)), HABIT_DEFAULT)
+const read = tracker('amount')
+const readGoal = on([{ min: 30, per: 'day', tally: 'value' }])
+check('short of a daily minimum earns nothing', habitPoints(read, readGoal, day(1, 10)), 0)
+check('a daily minimum reached earns', habitPoints(read, readGoal, day(1, 30)), HABIT_DEFAULT)
 
 check('a dose earns nothing by default', defaultKarma(tracker('dose')), 0)
 check('a symptom earns nothing by default', defaultKarma(tracker('scale')), 0)
@@ -74,8 +92,21 @@ check(
 )
 check(
   'a setting is held to the limit',
-  habitPoints(tracker('check', { karma: 1000 }), day(1, 1)),
+  habitPoints(tracker('check'), karmaOnly(1000), day(1, 1)),
   HABIT_LIMIT,
+)
+check(
+  'the first karma a target sets wins',
+  habitPoints(
+    tracker('check'),
+    [
+      { metric: 't', target: { min: 1, per: 'day', tally: 'days' } },
+      { metric: 't', target: { min: 1, per: 'week', tally: 'days' }, karma: 7 },
+      { metric: 't', target: { min: 2, per: 'week', tally: 'days' }, karma: 9 },
+    ],
+    day(1, 1),
+  ),
+  7,
 )
 
 check(
@@ -158,17 +189,17 @@ check(
 )
 check('nothing at all', karmaSummary([], '2026-11-16', 1), { week: 0, best: null, streak: 0 })
 
-const tiny = tracker('amount', {
-  targets: [{ min: 30, per: 'day', tally: 'value', tiny: 5 }],
-})
-check('a tiny day earns', habitPoints(tiny, day(1, 5)), HABIT_DEFAULT)
-check('below the tiny does not', habitPoints(tiny, day(1, 4)), 0)
-check('a nought is no tiny', habitPoints(tiny, day(1, 0)), 0)
-check('a full day still earns', habitPoints(tiny, day(1, 30)), HABIT_DEFAULT)
+const tiny = tracker('amount')
+const tinyGoal = on([{ min: 30, per: 'day', tally: 'value', tiny: 5 }])
+check('a tiny day earns', habitPoints(tiny, tinyGoal, day(1, 5)), HABIT_DEFAULT)
+check('below the tiny does not', habitPoints(tiny, tinyGoal, day(1, 4)), 0)
+check('a nought is no tiny', habitPoints(tiny, tinyGoal, day(1, 0)), 0)
+check('a full day still earns', habitPoints(tiny, tinyGoal, day(1, 30)), HABIT_DEFAULT)
 check(
   'a tiny does not get past a maximum',
   habitPoints(
-    tracker('amount', { targets: [{ min: 30, max: 60, per: 'day', tally: 'value', tiny: 5 }] }),
+    tracker('amount'),
+    on([{ min: 30, max: 60, per: 'day', tally: 'value', tiny: 5 }]),
     day(1, 90),
   ),
   0,

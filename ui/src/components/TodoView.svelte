@@ -23,6 +23,7 @@
   import { api } from '../lib/api'
   import { handle } from '../lib/state.svelte'
   import ListBar from './ListBar.svelte'
+  import ExperimentsPane from './ExperimentsPane.svelte'
   import GoalsPane from './GoalsPane.svelte'
   import GoalProjects from './GoalProjects.svelte'
   import QuickAdd from './QuickAdd.svelte'
@@ -307,9 +308,12 @@
     todo.project ? { ...listSpec, title: `${todo.project.icon} ${heading}` } : listSpec,
   )
 
-  // Goals have a bar of their own: `GoalsPane` and `GoalProjects`.
+  // Goals have a bar of their own: `GoalsPane`, `GoalProjects`, and the list
+  // of experiments, `ExperimentsPane`.
   inTopBar(() =>
-    todo.showingGoals || todo.goal ? null : { ...toTopBar(listSpec), mark: todo.project?.icon },
+    todo.showingGoals || todo.goal || todo.scope.kind === 'experiments'
+      ? null
+      : { ...toTopBar(listSpec), mark: todo.project?.icon },
   )
 
   // Lend the capture line to the store, so Ctrl/Cmd N and the tray's "add a
@@ -335,6 +339,9 @@
      under the list rather than beside it. -->
 {#if todo.showingGoals}
   <main class="todo" class:layered={phone.on && details.isOpen('todo')}><GoalsPane /></main>
+{:else if todo.scope.kind === 'experiments'}
+  <!-- Every experiment, across goals; a row opens its goal. -->
+  <main class="todo"><ExperimentsPane /></main>
 {:else if todo.goal}
   <!-- One goal: the projects filed under it, as a project is its tasks. -->
   <main class="todo"><GoalProjects id={todo.goal} /></main>

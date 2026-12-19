@@ -12,7 +12,17 @@
 import { keptBy } from './habits'
 import { addDays, startOfWeek } from './time'
 import { RANKS } from './types'
-import type { Deed, DeedKind, KarmaDay, Rank, Siddhi, Tracker, TrackerDay } from './types'
+import type {
+  Deed,
+  DeedKind,
+  GoalTarget,
+  KarmaDay,
+  Rank,
+  Siddhi,
+  Target,
+  Tracker,
+  TrackerDay,
+} from './types'
 
 /** The most a day can earn, after every source's own cap. */
 export const DAY_CEILING = 100
@@ -47,22 +57,27 @@ export const DEED_LABELS: Record<DeedKind, string> = {
   return: 'Coming back',
 }
 
-function dailyTarget(tracker: Tracker) {
-  return (tracker.targets ?? []).find((t) => t.per === 'day' && (t.tally ?? 'value') === 'value')
+// The targets here are the goal targets on this one tracker (`targetsFor` in
+// `habits.ts`): karma is per tracker, so a tracker measured by several goals
+// is scored once, from all of them together, as `jatayu_core::karma` does.
+
+function dailyTarget(targets: readonly GoalTarget[]): Target | undefined {
+  return targets
+    .map((t) => t.target)
+    .find((t) => t.per === 'day' && (t.tally ?? 'value') === 'value')
 }
 
 /** A maximum on some target and a minimum on none, whatever the period --
  *  a habit being kept down: `karma::limit_shaped`. */
-function limitShaped(tracker: Tracker): boolean {
-  const targets = tracker.targets ?? []
-  return targets.some((t) => t.max != null) && targets.every((t) => t.min == null)
+function limitShaped(targets: readonly GoalTarget[]): boolean {
+  return targets.some((t) => t.target.max != null) && targets.every((t) => t.target.min == null)
 }
 
-/** What a tracker earns (positive) or costs (negative) when its own
- *  `karma` is not set -- `karma::default_points`. */
-export function defaultKarma(tracker: Tracker): number {
-  const limit = limitShaped(tracker)
-  const hasMin = (tracker.targets ?? []).some((t) => t.min != null)
+/** What a tracker earns (positive) or costs (negative) when no target sets
+ *  its karma -- `karma::default_points`. */
+export function defaultKarma(tracker: Tracker, targets: readonly GoalTarget[] = []): number {
+  const limit = limitShaped(targets)
+  const hasMin = targets.some((t) => t.target.min != null)
   const source = tracker.source?.type ?? 'manual'
   if (source === 'manual') {
     if (tracker.kind === 'check' || tracker.kind === 'amount') {
@@ -77,9 +92,12 @@ export function defaultKarma(tracker: Tracker): number {
   return 0
 }
 
-/** The tracker's own setting, or its default, held to the limit. */
-export function karmaOf(tracker: Tracker): number {
-  const k = tracker.karma ?? defaultKarma(tracker)
+/** The first karma a target sets, or the default, held to the limit. */
+export function karmaOf(tracker: Tracker, targets: readonly GoalTarget[] = []): number {
+  // A tracker no goal sets a target on keeps its own karma -- "a drink" at
+  // -20 -- as the core's `habit_views` does.
+  const own = targets.length ? targets.find((t) => t.karma != null)?.karma : tracker.karma
+  const k = own ?? defaultKarma(tracker, targets)
   return Math.max(-HABIT_LIMIT, Math.min(HABIT_LIMIT, Math.trunc(k)))
 }
 
@@ -90,15 +108,19 @@ export function taskPoints(purposed: boolean): number {
 }
 
 /** What one tracker's day is worth -- `karma::habit_points`. */
-export function habitPoints(tracker: Tracker, day: TrackerDay | undefined): number {
-  const points = karmaOf(tracker)
+export function habitPoints(
+  tracker: Tracker,
+  targets: readonly GoalTarget[],
+  day: TrackerDay | undefined,
+): number {
+  const points = karmaOf(tracker, targets)
   if (!day || day.count === 0 || points === 0) return 0
   const value =
     tracker.kind === 'check' ? day.count : tracker.kind === 'scale' ? day.sum / day.count : day.sum
   // A deliberate nought -- not done, no drinks, no minutes -- is a day it
   // did not happen, for every kind.
   if (day.sum <= 0) return 0
-  const target = dailyTarget(tracker)
+  const target = dailyTarget(targets)
   // Gains: kept, which includes the tiny version -- a hard day done small is
   // still a day done. Losses: only a value over the maximum is a slip.
   if (points > 0) return !target || keptBy(target, value) ? points : 0

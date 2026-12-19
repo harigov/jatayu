@@ -16,6 +16,7 @@ pub fn run_task_suite(store: &dyn TaskStore) {
     task_put_is_idempotent(store);
     missing_task_records_are_not_found(store);
     list_tasks_filters_and_sorts(store);
+    list_tasks_filters_sessions_and_their_goal(store);
     list_tasks_paginates(store);
     list_tasks_finds_whose_and_what_is_due_a_reminder(store);
     batch_writes_land_together(store);
@@ -127,6 +128,13 @@ fn task_round_trips_every_field(store: &dyn TaskStore) {
     t.assignee = crate::task::Assignee::Assistant;
     t.remind_at = Some("2026-05-09T09:00:00Z".parse().unwrap());
     t.reminded_at = Some("2026-05-08T09:00:05Z".parse().unwrap());
+    t.repeat = Some(crate::task::Repeat {
+        every: crate::task::RepeatEvery::SinceLastDone { days: 2 },
+        time: Some(time(8, 0, 0, 0)),
+    });
+    t.session = Some(crate::task::Session::new(GoalId::new()));
+    t.origin = crate::task::TaskOrigin::Repeat;
+    t.pins = crate::task::Pins { time: true, content: true };
     store.put_task(&t).unwrap();
 
     assert_eq!(store.get_task(t.id).unwrap(), t, "task must round-trip every field unchanged");
@@ -240,6 +248,52 @@ fn list_tasks_filters_and_sorts(store: &dyn TaskStore) {
     // Undated tasks sort last under DueAsc rather than first.
     let by_due = titles(&TaskQuery { sort: TaskSort::DueAsc, ..Default::default() });
     assert_eq!(&by_due[..2], ["bravo", "alpha"]);
+
+    task_cleanup(store);
+}
+
+fn list_tasks_filters_sessions_and_their_goal(store: &dyn TaskStore) {
+    let goal_a = GoalId::new();
+    let goal_b = GoalId::new();
+    let plain = Task::new("plain");
+    let mut a = Task::new("session a");
+    a.session = Some(crate::task::Session::new(goal_a));
+    let mut b = Task::new("session b");
+    b.session = Some(crate::task::Session::new(goal_b));
+    for t in [&plain, &a, &b] {
+        store.put_task(t).unwrap();
+    }
+
+    let titles = |q: &TaskQuery| -> Vec<String> {
+        let mut out: Vec<String> =
+            store.list_tasks(q).unwrap().into_iter().map(|t| t.title).collect();
+        out.sort();
+        out
+    };
+    assert_eq!(
+        titles(&TaskQuery { sessions: Some(false), ..Default::default() }),
+        ["plain"],
+        "sessions: false leaves sessions out",
+    );
+    assert_eq!(
+        titles(&TaskQuery { sessions: Some(true), ..Default::default() }),
+        ["session a", "session b"],
+        "sessions: true keeps only sessions",
+    );
+    assert_eq!(
+        titles(&TaskQuery { session_goal: Some(goal_a), ..Default::default() }),
+        ["session a"],
+        "session_goal narrows to one goal's sessions",
+    );
+    assert!(
+        titles(&TaskQuery { session_goal: Some(GoalId::new()), ..Default::default() }).is_empty(),
+        "a goal with no sessions finds none",
+    );
+    assert_eq!(
+        titles(&TaskQuery::default()),
+        ["plain", "session a", "session b"],
+        "no session filter means both",
+    );
 
     task_cleanup(store);
 }

@@ -1040,6 +1040,58 @@ fn a_look_back_that_is_due_stands_in_when_there_is_no_note() {
 }
 
 #[test]
+fn goals_read_goal_targets_and_the_done_list_skips_sessions() {
+    use jatayu_core::plan::GoalTarget;
+    use jatayu_core::purpose::{Area, Goal};
+    use jatayu_core::task::{Session, TaskStatus};
+    use jatayu_core::tracker::{Period, Target};
+    use jatayu_core::{Reading, Tracker, TrackerKind};
+
+    let (_dir, vault) = vault_for_test();
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let walk = Tracker::new("Walk", TrackerKind::Amount).with_unit("min");
+    vault.save_tracker(&walk).unwrap();
+    let mut goal = Goal::new(area.id, "Walk daily");
+    goal.targets = vec![GoalTarget {
+        metric: walk.id,
+        target: Target::at_least(30.0, Period::Day),
+        karma: None,
+    }];
+    vault.save_goal(&goal).unwrap();
+    vault.save_reading(&Reading::on(walk.id, jiff::civil::date(2026, 11, 21), 10.0)).unwrap();
+    let morning = brief::digest(
+        &vault,
+        &BriefSpec::new(BriefKind::Morning),
+        &zoned(2026, 11, 21, 7, 0),
+        Extras::default(),
+    )
+    .unwrap();
+    assert_eq!(morning.goals.len(), 1);
+    assert_eq!(morning.goals[0].name, "Walk");
+    assert_eq!(morning.goals[0].value, 10.0);
+    assert!(morning.goals[0].target.contains("at least 30 min a day"));
+
+    let mut ordinary = Task::new("Ordinary");
+    ordinary.status = TaskStatus::Done;
+    ordinary.completed_at = Some("2026-11-20T15:00:00Z".parse().unwrap());
+    vault.save_task(&ordinary).unwrap();
+    let mut session = Task::new("Tuesday run");
+    session.status = TaskStatus::Done;
+    session.completed_at = Some("2026-11-20T15:00:00Z".parse().unwrap());
+    session.session = Some(Session::new(goal.id));
+    vault.save_task(&session).unwrap();
+    let evening = brief::digest(
+        &vault,
+        &BriefSpec::new(BriefKind::Evening),
+        &zoned(2026, 11, 20, 20, 0),
+        Extras::default(),
+    )
+    .unwrap();
+    assert_eq!(evening.done.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), vec!["Ordinary"]);
+}
+
+#[test]
 fn the_weekly_brief_adds_the_weeks_theme() {
     let (_dir, vault) = vault_for_test();
     feedback_on(&vault);

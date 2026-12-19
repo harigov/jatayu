@@ -23,8 +23,8 @@ use jatayu_core::health::{
     LabResult, Medication, Metric,
 };
 use jatayu_core::{
-    ConditionId, FoodId, HealthDocumentId, HealthSourceId, LabResultId, MealId, MedicationId,
-    TrackerSource, Vault, WorkoutId,
+    Area, ConditionId, FoodId, Goal, HealthDocumentId, HealthSourceId, LabResultId, MealId,
+    MedicationId, Tracker, TrackerKind, TrackerSource, Vault, WorkoutId,
 };
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -1378,17 +1378,83 @@ fn the_numbers_for_a_visit_are_one_answer() {
 // ---- trackers ---------------------------------------------------------------------
 
 #[test]
+fn a_health_tracker_says_what_it_measures_and_a_goal_can_target_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Move more");
+    vault.save_goal(&goal).unwrap();
+
+    let mut steps = Tracker::new("Steps", TrackerKind::Amount);
+    steps.source =
+        TrackerSource::Health { metric: Metric::Steps, stat: jatayu_core::health::Stat::Auto };
+    vault.save_tracker(&steps).unwrap();
+    let steps = vault.tracker(steps.id).unwrap();
+    assert!(
+        matches!(steps.source, TrackerSource::Health { metric: Metric::Steps, .. }),
+        "{:?}",
+        steps.source
+    );
+    assert_eq!(steps.unit, "steps", "a health tracker counts in a unit a person would say");
+
+    let set = call(
+        &vault,
+        "set_target",
+        json!({
+            "goal": goal.id.to_string(),
+            "tracker": steps.id.to_string(),
+            "per": "day",
+            "min": 8000,
+        }),
+    );
+    assert_eq!(set["source"], "health");
+    assert_eq!(set["targets"], json!(["at least 8000 steps a day"]));
+
+    // A share of the day in range is drawn as a percentage and says its range.
+    let mut range = Tracker::new("Glucose in range", TrackerKind::Amount);
+    range.source = TrackerSource::Health {
+        metric: Metric::BloodGlucose,
+        stat: jatayu_core::health::Stat::InRange { low: 70, high: 180 },
+    };
+    vault.save_tracker(&range).unwrap();
+    let range = vault.tracker(range.id).unwrap();
+    assert_eq!(range.unit, "%");
+    call(
+        &vault,
+        "set_target",
+        json!({
+            "goal": goal.id.to_string(),
+            "tracker": range.id.to_string(),
+            "per": "day",
+            "min": 70,
+        }),
+    );
+
+    let listed = call(&vault, "list_trackers", json!({}));
+    let row = rows(&listed, "trackers").iter().find(|t| t["id"] == range.id.to_string()).unwrap();
+    assert_eq!(row["source"], "health");
+    assert!(row["measures"].as_str().unwrap().contains("between 70 and 180"), "{row}");
+    assert_eq!(row["targets"][0]["target"], "at least 70 % a day");
+}
+
+#[test]
 fn set_target_measures_a_health_metric_and_says_so_in_list_trackers() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
+    let area = Area::new("Body");
+    vault.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Move more");
+    vault.save_goal(&goal).unwrap();
+    let g = goal.id.to_string();
 
     let steps = call(
         &vault,
         "set_target",
-        json!({ "measure": "health", "health_metric": "steps", "per": "day", "min": 8000 }),
+        json!({ "goal": g, "measure": "health", "health_metric": "steps", "per": "day", "min": 8000 }),
     );
     assert_eq!(steps["source"], "health");
-    let tracker = vault.tracker(steps["id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let tracker = vault.tracker(steps["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
     assert!(
         matches!(tracker.source, TrackerSource::Health { metric: Metric::Steps, .. }),
         "{:?}",
@@ -1400,20 +1466,20 @@ fn set_target_measures_a_health_metric_and_says_so_in_list_trackers() {
     let again = call(
         &vault,
         "set_target",
-        json!({ "measure": "health:steps", "per": "week", "min": 50000 }),
+        json!({ "goal": g, "measure": "health:steps", "per": "week", "min": 50000 }),
     );
-    assert_eq!(again["id"], steps["id"]);
+    assert_eq!(again["tracker_id"], steps["tracker_id"]);
 
     // A share of the day in range, in their glucose unit, filed in whole canonical numbers.
     let range = call(
         &vault,
         "set_target",
         json!({
-            "measure": "health", "health_metric": "blood_glucose", "health_stat": "in_range",
+            "goal": g, "measure": "health", "health_metric": "blood_glucose", "health_stat": "in_range",
             "health_low": 70, "health_high": 180, "per": "day", "min": 70,
         }),
     );
-    let tracker = vault.tracker(range["id"].as_str().unwrap().parse().unwrap()).unwrap();
+    let tracker = vault.tracker(range["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
     assert_eq!(
         tracker.source,
         TrackerSource::Health {
@@ -1424,23 +1490,26 @@ fn set_target_measures_a_health_metric_and_says_so_in_list_trackers() {
     assert_eq!(tracker.unit, "%");
 
     let listed = call(&vault, "list_trackers", json!({}));
-    let row = rows(&listed, "trackers").iter().find(|t| t["id"] == range["id"]).unwrap();
+    let row = rows(&listed, "trackers").iter().find(|t| t["id"] == range["tracker_id"]).unwrap();
     assert_eq!(row["source"], "health");
     assert!(row["measures"].as_str().unwrap().contains("between 70 and 180"), "{row}");
 
     let err = call_err(
         &vault,
         "set_target",
-        json!({ "measure": "health", "health_metric": "mood", "per": "day", "min": 5 }),
+        json!({ "goal": g, "measure": "health", "health_metric": "mood", "per": "day", "min": 5 }),
     );
     assert!(err.contains("no health metric called"), "{err}");
-    let err =
-        call_err(&vault, "set_target", json!({ "measure": "health", "per": "day", "min": 5 }));
+    let err = call_err(
+        &vault,
+        "set_target",
+        json!({ "goal": g, "measure": "health", "per": "day", "min": 5 }),
+    );
     assert!(err.contains("health_metric"), "{err}");
     let err = call_err(
         &vault,
         "set_target",
-        json!({ "measure": "health", "health_metric": "weight", "health_stat": "in_range", "per": "day", "min": 5 }),
+        json!({ "goal": g, "measure": "health", "health_metric": "weight", "health_stat": "in_range", "per": "day", "min": 5 }),
     );
     assert!(err.contains("health_low"), "{err}");
 }

@@ -20,7 +20,7 @@ import { MOCK_ADMIN_SHELL_COMMANDS, mockAdmin } from './mock-admin'
 import { MOCK_BACKUP_COMMANDS, MOCK_BACKUP_SHELL_COMMANDS, mockBackup } from './mock-backup'
 import { MOCK_ASSISTANT_DAY_COMMANDS, mockAssistantDay } from './mock-assistant-day'
 import { MOCK_CONNECTION_COMMANDS, mockConnections } from './mock-connections'
-import { MOCK_DRIVE_COMMANDS, mockDriveCommands } from './mock-drive'
+import { MOCK_PLANS_COMMANDS, mockPlanCommands } from './mock-plans'
 import { MOCK_GROWTH_COMMANDS, mockGrowth } from './mock-growth'
 import { MOCK_HEALTH_COMMANDS, MOCK_HEALTH_SHELL_COMMANDS, mockHealth } from './mock-health'
 import { MOCK_MEMORY_TOPIC_COMMANDS, mockMemoryTopicCommands } from './mock-memory-topics'
@@ -70,7 +70,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_GROWTH_COMMANDS, NONE, mockGrowth),
   domain(MOCK_TRASH_COMMANDS, NONE, mockTrash),
   domain(MOCK_MEMORY_TOPIC_COMMANDS, NONE, mockMemoryTopicCommands),
-  domain(MOCK_DRIVE_COMMANDS, NONE, mockDriveCommands),
+  domain(MOCK_PLANS_COMMANDS, NONE, mockPlanCommands),
   domain(MOCK_NOTICE_COMMANDS, NONE, mockNotices),
   domain(MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup),
   domain(MOCK_MONEY_COMMANDS, NONE, mockMoney),

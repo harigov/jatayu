@@ -1569,8 +1569,8 @@ impl ConfirmGate {
         }
         // A dream asks this question in its own form already: a write it
         // makes is turned into a proposal the person accepts or declines from
-        // its card, or -- for what it may do itself, its memory and a driven
-        // goal's plan among them -- is kept as a change they can read and
+        // its card, or -- for what it may do itself, its memory and a goal's
+        // plan and sessions among them -- is kept as a change they can read and
         // undo. Asking here as well would find nobody to ask and decline the
         // very work the dream is for -- every one of them, now that its digest is fenced as
         // the strangers' writing much of it is. `note_budget` is set exactly
@@ -1644,11 +1644,18 @@ impl ConfirmGate {
             "set_growth_focus" | "set_week_theme" => {
                 "what you are working on, read into every conversation"
             }
-            "create_goal" | "update_goal" | "set_purpose" => {
+            "create_goal" | "update_goal" | "set_purpose" | "set_attention" => {
                 "a goal or an area, read into every conversation as your priority"
             }
+            "write_plan"
+            | "set_plan_facts"
+            | "plan_sessions"
+            | "start_experiment"
+            | "conclude_experiment" => {
+                "a goal's plan, its sessions or an experiment, read into every conversation"
+            }
             "create_tracker" | "update_tracker" | "set_target" => {
-                "a tracker and its target, read into every conversation"
+                "a tracker or a goal's target, read into every conversation"
             }
             crate::notices::tools::KEEP_INFORMED => {
                 "a standing request: how you are reached from now on"

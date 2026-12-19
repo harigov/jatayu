@@ -1931,6 +1931,7 @@ fn a_health_medication(name: &str) -> jatayu_core::health::Medication {
         stopped: None,
         stop_reason: "a reason nobody should see".into(),
         history: Vec::new(),
+        dose_steps: Vec::new(),
         condition_ids: Vec::new(),
         prescriber: "A prescriber nobody should see".into(),
         pharmacy: "A pharmacy nobody should see".into(),

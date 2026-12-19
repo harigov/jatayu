@@ -25,15 +25,18 @@ const {
 } = await load(['/src/lib/habits.ts', '/src/lib/balance.ts', '/src/lib/dashboard.ts'])
 const {
   DAILY,
+  boundsFor,
   describeStreak,
   periodEnd,
   periodStart,
   periodsBetween,
   periodValue,
+  primaryTarget,
   progress,
   recorded,
   streakTarget,
   summarise,
+  targetsFor,
 } = habits
 const { byArea, neglected, areaOf, totalMinutes } = balance
 
@@ -196,8 +199,9 @@ const week3 = { min: 3, per: 'week', tally: 'days' }
 {
   // What every tracker's old daily goal became. It drives the chip's ring
   // and must not break a chain: a 25-minute run on a 30-minute goal is still
-  // a run, where a day off is not.
-  const run = { targets: [{ min: 30, per: 'day', tally: 'value' }] }
+  // a run, where a day off is not. The bounds come from the goals' targets
+  // on the tracker, not from the tracker.
+  const run = [{ min: 30, per: 'day', tally: 'value' }]
   check('a daily amount is not what a streak counts', streakTarget(run), DAILY)
   const summary = summarise(
     [{ trackerId: 't', date: '2026-09-08', count: 1, sum: 25, max: 25 }],
@@ -208,18 +212,38 @@ const week3 = { min: 3, per: 'week', tally: 'days' }
   )
   check('...so a short run still keeps the streak', summary.streak, 1)
 
-  const both = {
-    targets: [
-      { min: 30, per: 'day', tally: 'value' },
-      { min: 3, per: 'week', tally: 'days' },
-    ],
-  }
+  const both = [
+    { min: 30, per: 'day', tally: 'value' },
+    { min: 3, per: 'week', tally: 'days' },
+  ]
   check('three days a week is the habit, whichever came first', streakTarget(both).per, 'week')
-  const tvLimit = { targets: [{ max: 60, per: 'day', tally: 'value' }] }
+  const tvLimit = [{ max: 60, per: 'day', tally: 'value' }]
   check('a limit is its own streak', streakTarget(tvLimit).max, 60)
-  const piano = { targets: [{ min: 60, max: 120, per: 'week', tally: 'value' }] }
+  const piano = [{ min: 60, max: 120, per: 'week', tally: 'value' }]
   check('so is a weekly amount', streakTarget(piano).per, 'week')
-  check('no targets is daily, as it always was', streakTarget({}), DAILY)
+  check('no targets is daily, as it always was', streakTarget([]), DAILY)
+  check('nor does an absent list', streakTarget(undefined), DAILY)
+
+  // Targets are on goals, several goals can measure one tracker, and each
+  // asks for the bounds of its own metric only.
+  const goalTargets = [
+    { metric: 'run', target: { min: 3, per: 'week', tally: 'days' } },
+    { metric: 'read', target: { min: 20, per: 'day', tally: 'value' } },
+    { metric: 'run', target: { min: 30, per: 'day', tally: 'value' }, karma: 7 },
+  ]
+  check('the bounds on one tracker, in the goals order', boundsFor(goalTargets, 'run'), [
+    { min: 3, per: 'week', tally: 'days' },
+    { min: 30, per: 'day', tally: 'value' },
+  ])
+  check('goal targets keep their karma', targetsFor(goalTargets, 'run')[1].karma, 7)
+  check('a tracker no goal measures has none', boundsFor(goalTargets, 'walk'), [])
+  check('and an absent list is none', boundsFor(undefined, 'run'), [])
+  check(
+    'the first bound is the one a small view draws',
+    primaryTarget(boundsFor(goalTargets, 'run')).per,
+    'week',
+  )
+  check('and none is nothing to draw', primaryTarget([]), null)
 }
 
 // ── limits and ranges ──────────────────────────────────────────────────

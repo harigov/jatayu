@@ -22,9 +22,9 @@ A goal is a number and a finish line. Check it counts what they mean:
 - **A count of books** in a year: say whether re-reads count, whether audiobooks count, and whether unfinished books count (they should not).
 - **A specific list**: the list is the goal. Put each title on the Books shelf so progress shows.
 
-Set it with `create_tracker` using the finished measure, filed under the goal, with a weekly or monthly target that matches the pace. For a list, the target is the list length over the period they chose. Confirm the target in one sentence before saving.
+Set it with `create_tracker` using the finished measure if it does not exist yet, file it under the goal, and give the goal the target with `set_target`: a weekly or monthly pace. For a list, the target is the list length over the period they chose. Confirm the target in one sentence before saving.
 
-Once it is set, keep the target and the plan in `write_goal_plan`: the pace, the reading slots and the list.
+Once it is set, write the plan with `write_plan` (the pace, the reading slots and the list) and keep the target on the goal with `set_target`.
 
 ## Reading slots that last
 
@@ -35,7 +35,7 @@ The reading goal fails when it depends on free time. Find the slots they already
 - A lunch break or a coffee, on a fixed day.
 - A weekend morning, if they like a longer read.
 
-Offer two slots and let them pick. Put the slot on the calendar with `create_time_block`, filed under the goal, for the first two weeks. Read them back the plan in one line, not as a timetable of ten items.
+Offer two slots and let them pick. Write the slot as sessions of the goal with `plan_sessions` for the first two weeks, each with its date and time and an item like `{what: "Read", target: "20 minutes of the current book"}`. Read them back the plan in one line, not as a timetable of ten items.
 
 If a slot is missed, do not add a second slot to make up for it. Keep the usual one.
 
@@ -62,7 +62,7 @@ When a book is finished, ask one light question, once, and only if they want to 
 - Do not turn the goal into a sum. Report the number once a month, not every day.
 - Avoid comparisons with other readers and with last year unless they ask.
 - If the pace drops for a month, look at the slot first, then the book. A long book in a dry patch is more often the cause than the person.
-- If they want to read fewer books in a year, that is a valid goal. Change it with `write_goal_plan` and say what it means for the next month.
+- If they want to read fewer books in a year, that is a valid goal. Change the target with `set_target`, write the new plan with `write_plan` and its sessions with `plan_sessions`, and say what it means for the next month.
 - If the goal has become a source of pressure, say so, and offer to drop the number while keeping the reading.
 
 ## Progress

@@ -661,27 +661,23 @@ pub struct Tracker {
     /// Where the readings come from. See [`TrackerSource`].
     #[serde(default, skip_serializing_if = "TrackerSource::is_manual")]
     pub source: TrackerSource,
-    /// What this is meant to come to, if anything: "at least 3 days a
-    /// week", "at most 60 min a day", "at least 12 a year".
-    ///
-    /// Empty means nothing is asked of it — a dose is taken when it is
-    /// taken and a symptom is felt when it is felt, and neither has a
-    /// streak. More than one is allowed, because "run 30 minutes, three
-    /// times a week" is two targets: an amount a day and days a week. The
-    /// first is the one a view with room for one draws.
+    /// Legacy: what this tracker used to be measured against. Targets live
+    /// on the goal now (`Goal::targets`); this field stays readable only
+    /// until `Vault::migrate_goals_and_plans` moves them onto a goal and
+    /// clears it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<Target>,
-    /// Karma on a day this counts, signed: positive for a habit being built,
-    /// earned on a day it is kept; negative for one being broken -- a drink,
-    /// a cigarette -- lost on a day it happens (or, with a daily maximum, a
-    /// day over it). `None` is [`crate::karma::default_points`], `Some(0)`
-    /// is "nothing either way". Held to ±[`crate::karma::HABIT_LIMIT`].
+    /// What a day of this tracker is worth in Karma when no goal sets a
+    /// target on it -- "a drink" at -20 costs on every day one is logged.
+    /// Once a goal sets a target on the tracker, the karma on that
+    /// `GoalTarget` counts instead, and `Vault::migrate_goals_and_plans`
+    /// moved this onto it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub karma: Option<i32>,
     /// A question the assistant asks to take a reading, for what cannot be
     /// counted: "How present were you with the kids this week, 1 to 5?". Asked
-    /// at the rhythm a driven goal agreed; the answer is logged as a reading.
-    /// Manual trackers only. At most [`MAX_QUESTION_CHARS`].
+    /// at the rhythm the goal's plan agreed; the answer is logged as a
+    /// reading. Manual trackers only. At most [`MAX_QUESTION_CHARS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question: Option<String>,
     /// Retired: kept for its history, gone from the day's chips.

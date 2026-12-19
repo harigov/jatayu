@@ -6,18 +6,23 @@ use std::collections::BTreeMap;
 
 use super::{
     Args, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, Window, day, decimal,
-    describe_by_id, empty_schema, flag, limit_arg, one_of, resolve_purpose, run_delete, schema,
-    text,
+    describe_by_id, empty_schema, flag, limit_arg, log_change, number, one_of, resolve_purpose,
+    run_delete, schema, text,
 };
+use crate::agent::changes::{Before, ChangeArea};
 use crate::error::{Error, Result};
 use crate::health::report::resolve_stat;
 use crate::health::{Metric, Stat, units};
-use crate::id::{GoalId, KindId, ReadingId, TrackerId};
+use crate::id::{KindId, ReadingId, TrackerId};
+use crate::karma::HABIT_LIMIT;
+use crate::plan::{GoalTarget, TargetLine};
 use crate::purpose::Purpose;
+use crate::store::purpose::GoalQuery;
 use crate::store::trackers::ReadingQuery;
+use crate::timestamped::Timestamped;
 use crate::tracker::{
-    Period, Reading, Standing, Tally, Target, TargetProgress, Tracker, TrackerKind, TrackerSource,
-    format_number,
+    MAX_QUESTION_CHARS, Period, Reading, Standing, Tally, Target, TargetProgress, Tracker,
+    TrackerKind, TrackerSource, format_number,
 };
 
 const PERIODS: [&str; 5] = ["day", "week", "month", "quarter", "year"];
@@ -32,8 +37,8 @@ pub(super) static TOOLS: &[Tool] = &[
             empty_schema(),
             "What this vault records in numbers rather than prose \u{2014} habits, doses, \
              symptoms, counts \u{2014} with what each one's values mean, which goal or area \
-             it is filed under, and its targets (e.g. 'at most 60 min a day', 'at least 12 \
-             a year'), each measured over its current period: the period's dates, the \
+             it is filed under, and the targets on goals that name it (e.g. 'at most 60 min \
+             a day', 'at least 12 a year'), each measured over its current period: the period's dates, the \
              value so far, whether that is short, within or over, and for a period longer \
              than a day what an even pace would have reached by today. Weeks run Monday \
              to Sunday. A tracker whose source is not 'manual' is worked out from other \
@@ -87,10 +92,9 @@ pub(super) static TOOLS: &[Tool] = &[
              second tracker of a name already in use; log_reading against the existing \
              one instead, or tracker_summary to see what it already holds. File it under \
              a goal or area straight away with goal_id or area_id, or leave both out and \
-             do it later with set_target. For something already worked out from logged \
-             time or the library \u{2014} list_trackers calls these 'time' and 'finished' \
-             \u{2014} there is nothing to create here: set_target makes one of those \
-             itself.",
+             file it later with set_purpose. A target on it is set on a goal with \
+             set_target. Trackers already worked out from logged time, tasks, workouts or \
+             Health \u{2014} list_trackers names their sources \u{2014} are not made here.",
             run_create_tracker
         )
     },
@@ -218,17 +222,23 @@ pub(super) static TOOLS: &[Tool] = &[
             schema(
                 vec![
                     (
-                        "tracker_id",
+                        "goal",
                         text(
-                            "An existing tracker to set a target on. From list_trackers. \
-                             Omit to make a new one with `measure`."
+                            "The goal the target belongs to: its id or exact title, from list_goals."
+                        )
+                    ),
+                    (
+                        "tracker",
+                        text(
+                            "The tracker that measures it: its id or exact name, from \
+                             list_trackers. Or leave it out and give `measure`."
                         )
                     ),
                     (
                         "measure",
                         one_of(
-                            "When there is no tracker_id, what to count: 'time' is minutes of \
-                             logged time filed under the goal or area; 'finished' is things \
+                            "Instead of `tracker`, what to count: 'time' is minutes of \
+                             logged time filed under the goal; 'finished' is things \
                              finished off a shelf (a re-read counts); 'screen' is minutes of \
                              screen time from the Screen time app, all of it or narrowed by \
                              `screen_category` or `screen_item`; 'health' is a day's figure from \
@@ -236,7 +246,7 @@ pub(super) static TOOLS: &[Tool] = &[
                              'health:<metric>'); 'workouts' counts workouts from the Health app -- \
                              `workout_measure` sessions (the default), minutes or kilometres, of \
                              one `activity` or of all; 'tasks_done' counts tasks finished, those \
-                             filed under the goal or area (or all of them with neither); 'new' \
+                             filed under the goal; 'new' \
                              makes a tracker recorded by hand, named by `name`.",
                             &[
                                 "time",
@@ -249,8 +259,6 @@ pub(super) static TOOLS: &[Tool] = &[
                             ]
                         )
                     ),
-                    ("goal_id", text("File the tracker under this goal. From list_goals.")),
-                    ("area_id", text("Or under this area directly. From list_areas.")),
                     (
                         "shelf_id",
                         text(
@@ -334,6 +342,14 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("min", decimal("At least this much per period. In the tracker's unit.")),
                     ("max", decimal("At most this much per period. In the tracker's unit.")),
                     (
+                        "tally",
+                        one_of(
+                            "What the target counts: 'value' adds values up (the default), \
+                             'days' counts days with something recorded.",
+                            &["value", "days"]
+                        )
+                    ),
+                    (
                         "tiny",
                         decimal(
                             "The tiny version of a target with a `min`: a smaller amount, above \
@@ -344,37 +360,67 @@ pub(super) static TOOLS: &[Tool] = &[
                         )
                     ),
                     (
-                        "count_days",
-                        flag(
-                            "Count days with something recorded rather than adding values up \
-                             \u{2014} 'run 3 times a week' is min 3, per week, count_days."
+                        "karma",
+                        number(
+                            "Points a day for keeping it (a cost, when negative), clamped to \
+                             \u{00b1}50. Null clears it; leave it out to keep what is there."
                         )
                     ),
                     (
                         "remove",
-                        flag("Remove the tracker's target for this period instead of setting it.")
+                        flag(
+                            "Remove the goal's target on this tracker for this period instead of setting it."
+                        )
                     ),
                 ],
-                &["per"]
+                &["goal", "per"]
             ),
-            "Say how much of something is wanted per day, week, month, quarter or year, \
-             and so how a goal is measured: 'between 1 and 2 hours of piano a week' is \
-             measure 'time', goal_id of the piano goal, per week, min 60, max 120; \
-             'twelve books this year' is measure 'finished' on the books shelf, per year, \
-             min 12; 'under an hour of social media a day' is measure 'screen', \
-             screen_category 'Social', per day, max 60; 'eight thousand steps a day' is \
-             measure 'health', health_metric 'steps', per day, min 8000; 'glucose in range \
-             70% of the time' is measure 'health', health_metric 'blood_glucose', health_stat \
-             'in_range', health_low 70, health_high 180 in their glucose unit, per day, min \
-             70; 'no more than an hour of TV a day' is measure 'new', name 'TV', unit \
-             'min', per day, max 60. Time is always in minutes, and a health target's min and \
-             max are in the unit list_trackers gives that tracker (kilograms, not pounds), a \
-             share in range being a percentage. A tracker holds one target per period and tally, so setting one again \
-             replaces it \u{2014} and a measure that already has a tracker (time on the same \
-             goal, the same shelf, the same screen time, the same health metric, a tracker \
-             of the same name) reuses it rather than making another. Give min, max or both. Passing goal_id or \
-             area_id with an existing tracker also files it there.",
+            "Say how much of something a goal is measured by, per day, week, month, quarter \
+             or year, naming the `tracker` that counts it or, when none does yet, the \
+             `measure` to make one under the goal: 'between 1 and 2 hours of piano a week' is \
+             the piano goal, measure 'time', per week, min 60, max 120; 'twelve books this \
+             year' is measure 'finished' on the books shelf, per year, min 12; 'under an hour \
+             of social media a day' is measure 'screen', screen_category 'Social', per day, max \
+             60; 'eight thousand steps a day' is measure 'health', health_metric 'steps', per \
+             day, min 8000; 'glucose in range 70% of the time' is measure 'health', \
+             health_metric 'blood_glucose', health_stat 'in_range', health_low 70, health_high \
+             180 in their glucose unit, per day, min 70; 'no more than an hour of TV a day' is \
+             measure 'new', name 'TV', unit 'min', per day, max 60. A measure that already has \
+             a tracker (time on the same goal, the same shelf, the same screen time, the same \
+             health metric, a tracker of the same name) reuses it rather than making another. \
+             Time is always in minutes, and a health target's min and max are in the unit \
+             list_trackers gives that tracker (kilograms, not pounds), a share in range being a \
+             percentage. The target lives on the goal: one per tracker, period and tally, so \
+             setting one again replaces it. Give min, max or both. Only in a conversation with \
+             them: how a goal is measured is theirs to say.",
             run_set_target
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::Always),
+        ..tool!(
+            "set_check_in",
+            Write,
+            Trackers,
+            schema(
+                vec![
+                    ("tracker", text("A tracker's id, or its exact name. From list_trackers.")),
+                    (
+                        "question",
+                        text(
+                            "What to ask to take a reading, in one line, e.g. 'How present \
+                             were you with the kids this week, 1 to 5?'."
+                        )
+                    ),
+                    ("clear", flag("Take the question off instead of setting one.")),
+                ],
+                &["tracker"]
+            ),
+            "Give a tracker you record by hand a question to ask, for what nothing measures: \
+             the answer is logged with log_reading. Only a tracker whose source is 'manual' -- \
+             one worked out from time, tasks, workouts or Health already counts itself. A new \
+             one is made with create_tracker, a 'scale' kind and its question.",
+            run_set_check_in
         )
     },
 ];
@@ -420,7 +466,19 @@ fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
         .into_iter()
         .filter(|t| !t.archived && !is_out_of_reach(ctx, t))
         .collect();
-    let measured = ctx.vault.target_progress(&live, ctx.today)?;
+    let mut measured: BTreeMap<TrackerId, Vec<Value>> = BTreeMap::new();
+    if ctx.vault.supports_purpose() {
+        let goals = ctx.vault.goals(&GoalQuery::default())?;
+        for line in ctx.vault.goal_targets_progress(&goals, ctx.today)? {
+            if is_out_of_reach(ctx, &line.tracker) {
+                continue;
+            }
+            if !live.iter().any(|t| t.id == line.tracker.id) {
+                continue;
+            }
+            measured.entry(line.tracker.id).or_default().push(target_line_json(&line));
+        }
+    }
     let rows: Vec<Value> = live
         .iter()
         .map(|t| {
@@ -445,16 +503,28 @@ fn run_list_trackers(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
             if let Some(question) = &t.question {
                 m.insert("question".into(), json!(question));
             }
-            if let Some((_, each)) = measured.iter().find(|(m, _)| m.id == t.id) {
-                m.insert(
-                    "targets".into(),
-                    each.iter().map(|(g, p)| progress_json(t, g, p)).collect(),
-                );
+            if let Some(each) = measured.get(&t.id) {
+                m.insert("targets".into(), json!(each));
             }
             row
         })
         .collect();
     Ok(json!({ "count": rows.len(), "trackers": rows }))
+}
+
+/// One goal target and how its current period stands, naming the goal it
+/// belongs to beside the tracker that measures it.
+pub(super) fn target_line_json(line: &TargetLine) -> Value {
+    let mut row = progress_json(&line.tracker, &line.target, &line.progress);
+    let map = row.as_object_mut().expect("just built an object");
+    map.insert("goal".into(), json!(line.goal_title));
+    map.insert("goal_id".into(), json!(line.goal_id.to_string()));
+    map.insert("tracker".into(), json!(line.tracker.name));
+    map.insert("tracker_id".into(), json!(line.tracker.id.to_string()));
+    if let Some(karma) = line.karma {
+        map.insert("karma".into(), json!(karma));
+    }
+    row
 }
 
 /// The goal's title or the area's name a tracker is filed under.
@@ -734,35 +804,76 @@ fn run_tracker_summary(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     }))
 }
 
+fn effective_tally(tracker: &Tracker, args: &Args<'_>) -> Result<Tally> {
+    if tracker.kind == TrackerKind::Check {
+        return Ok(Tally::Days);
+    }
+    if !tracker.is_manual() {
+        return Ok(Tally::Value);
+    }
+    match args.opt_str("tally").map(|t| t.trim().to_lowercase()).as_deref() {
+        None | Some("value") => Ok(Tally::Value),
+        Some("days") => Ok(Tally::Days),
+        Some(other) => Err(args.bad(format!("`tally` must be value or days, not {other:?}"))),
+    }
+}
+
+/// The goal target value and the tracker it names by id or exact name.
+pub(super) fn lookup_tracker(ctx: &ToolContext<'_>, args: &Args<'_>, raw: &str) -> Result<Tracker> {
+    let raw = raw.trim();
+    if let Ok(id) = raw.parse::<TrackerId>() {
+        return ctx.vault.tracker(id);
+    }
+    let wanted = raw.to_lowercase();
+    let mut found: Vec<Tracker> = ctx
+        .vault
+        .trackers()?
+        .into_iter()
+        .filter(|t| !t.archived && t.name.trim().to_lowercase() == wanted)
+        .collect();
+    match found.len() {
+        0 => Err(args.bad(format!("no tracker is called {raw:?}; list_trackers names them"))),
+        1 => Ok(found.remove(0)),
+        _ => Err(args.bad(format!("more than one tracker is called {raw:?}; pass its id"))),
+    }
+}
+
+fn find_tracker(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Tracker> {
+    lookup_tracker(ctx, args, args.str("tracker")?)
+}
+
+fn karma_arg(args: &Args<'_>) -> Result<Option<Option<i32>>> {
+    let Some(raw) = args.value.get("karma") else { return Ok(None) };
+    if raw.is_null() {
+        return Ok(Some(None));
+    }
+    let parsed = raw
+        .as_i64()
+        .or_else(|| raw.as_str().and_then(|s| s.trim().parse::<i64>().ok()))
+        .ok_or_else(|| args.bad("`karma` must be a whole number, or null to clear it"))?;
+    let limit = i64::from(HABIT_LIMIT);
+    Ok(Some(Some(parsed.clamp(-limit, limit) as i32)))
+}
+
 fn run_set_target(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    super::plan::refuse_chat_only(ctx, args, "setting how a goal is measured")?;
     let per: Period = args
         .opt_enum("per", &PERIODS)?
         .ok_or_else(|| args.bad("`per` is required: day, week, month, quarter or year"))?;
     let remove = args.bool_or("remove", false);
-    let count_days = args.bool_or("count_days", false);
     let (min, max) = (args.opt_f64("min"), args.opt_f64("max"));
     if !remove && min.is_none() && max.is_none() {
         return Err(args.bad("give `min`, `max` or both, or `remove`"));
     }
 
-    let goal_id = args.opt_id::<GoalId>("goal_id", "goal")?;
-    let area_id = args.opt_area()?;
-    if goal_id.is_some() && area_id.is_some() {
-        return Err(args.bad("pass at most one of `goal_id` and `area_id`"));
-    }
-    // Checked before anything is written, so a bad id is a refusal rather
-    // than a tracker filed under nothing.
-    let purpose = match (goal_id, area_id) {
-        (Some(id), _) => Some(ctx.vault.goal(id).map(|_| Purpose::Goal { id })?),
-        (_, Some(id)) => Some(ctx.vault.area(id).map(|_| Purpose::Area { id })?),
-        _ => None,
-    };
-
+    let named = args.opt_str("tracker").map(str::trim).filter(|t| !t.is_empty());
+    let measure =
+        args.opt_str("measure").map(|m| m.trim().to_lowercase()).filter(|m| !m.is_empty());
     // Before anything is looked up or made: a target on the Health app's
     // steps or on a site's screen time is a tracker that reads them back,
     // and a caller kept out of those is kept out of this too.
-    if let Some(measure) = args.opt_str("measure").map(|m| m.trim().to_lowercase()) {
-        if (is_health(&measure) || measure == "workouts") && ctx.withholds(Domain::Health) {
+    if let Some(measure) = &measure {
+        if (is_health(measure) || measure == "workouts") && ctx.withholds(Domain::Health) {
             return Err(args
                 .bad("this connection may not see Health, so it cannot measure anything from it"));
         }
@@ -772,65 +883,104 @@ fn run_set_target(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             ));
         }
     }
-
-    let mut tracker = match args.opt_id::<TrackerId>("tracker_id", "tracker")? {
-        Some(id) => {
-            if args.opt_str("measure").is_some() {
-                return Err(args.bad("pass `tracker_id` or `measure`, not both"));
-            }
-            let mut t = reachable_tracker(ctx, id)?;
-            if purpose.is_some() {
-                t.purpose = purpose;
-            }
-            t
-        }
-        // The tracker this measure would make, if it has been made already:
-        // saying "an hour of piano a week" twice is changing one target,
-        // not starting a second tracker counting the same hours.
-        None => match existing_for(ctx, args, purpose)? {
-            Some(mut t) => {
-                if purpose.is_some() {
-                    t.purpose = purpose;
+    let before = super::plan::find_goal(ctx, args)?;
+    // A tracker named, or the one a measure counts: found when it is there
+    // already ("an hour of piano a week" said twice changes one target), and
+    // otherwise made, filed under the goal -- saved only once the target is
+    // known to be good, so a refusal leaves nothing behind.
+    let (tracker, made) = match (named, &measure) {
+        (Some(_), Some(_)) => return Err(args.bad("pass `tracker` or `measure`, not both")),
+        (Some(raw), None) => (lookup_tracker(ctx, args, raw)?, false),
+        (None, Some(_)) => {
+            let purpose = Some(Purpose::Goal { id: before.id });
+            match existing_for(ctx, args, purpose)? {
+                Some(found) => (found, false),
+                None if remove => {
+                    return Err(
+                        args.bad("there is no tracker for that measure to remove a target from")
+                    );
                 }
-                t
+                None => (new_tracker(ctx, args, purpose)?, true),
             }
-            None if remove => {
-                return Err(
-                    args.bad("there is no tracker for that measure to remove a target from")
-                );
-            }
-            None => new_tracker(ctx, args, purpose)?,
-        },
+        }
+        (None, None) => {
+            return Err(args
+                .bad("pass `tracker` (from list_trackers), or `measure` to count something new"));
+        }
     };
-
-    let tally =
-        if count_days || tracker.kind == TrackerKind::Check { Tally::Days } else { Tally::Value };
-    // One target per period and tally: saying it again is changing it.
-    let previous_tiny =
-        tracker.targets.iter().find(|g| g.per == per && g.tally == tally).and_then(|g| g.tiny);
-    tracker.targets.retain(|g| !(g.per == per && g.tally == tally));
+    if is_out_of_reach(ctx, &tracker) {
+        return Err(Error::NotFound { kind: "tracker", id: tracker.id.to_string() });
+    }
+    let tally = effective_tally(&tracker, args)?;
+    let mut goal = before.clone();
+    let previous = goal
+        .targets
+        .iter()
+        .find(|gt| gt.metric == tracker.id && gt.target.per == per && gt.target.tally == tally)
+        .copied();
+    let previous_karma = previous.and_then(|gt| gt.karma).or_else(|| {
+        goal.targets
+            .iter()
+            .find(|gt| gt.metric == tracker.id && gt.karma.is_some())
+            .and_then(|gt| gt.karma)
+    });
+    let tiny_given = args.value.get("tiny").is_some();
+    let karma = match karma_arg(args)? {
+        Some(karma) => karma,
+        None => previous_karma,
+    };
+    // One target per tracker, period and tally: saying it again changes it.
+    goal.targets.retain(|gt| {
+        !(gt.metric == tracker.id && gt.target.per == per && gt.target.tally == tally)
+    });
     if !remove {
-        // Left out keeps the tiny version there; 0 or null clears it.
         let tiny =
-            if args.value.get("tiny").is_some() { args.opt_f64("tiny") } else { previous_tiny };
+            if tiny_given { args.opt_f64("tiny") } else { previous.and_then(|gt| gt.target.tiny) };
         let mut target = Target { min, max, per, tally, tiny };
         if !target.normalize() {
             return Err(args.bad("`min` and `max` must be numbers, and not both zero or empty"));
         }
-        tracker.targets.push(target);
+        goal.targets.push(GoalTarget { metric: tracker.id, target, karma });
     }
-    ctx.vault.save_tracker(&tracker)?;
-    let saved = ctx.vault.tracker(tracker.id)?;
-
+    if made {
+        tracker.check()?;
+        ctx.vault.save_tracker(&tracker)?;
+    }
+    goal.touch();
+    ctx.vault.save_goal(&goal)?;
+    let saved = ctx.vault.goal(goal.id)?;
+    let targets: Vec<String> = saved
+        .targets
+        .iter()
+        .filter(|gt| gt.metric == tracker.id)
+        .map(|gt| gt.target.describe(&tracker.unit))
+        .collect();
+    log_change(
+        ctx,
+        args,
+        ChangeArea::Goal,
+        format!(
+            "{} on \u{201c}{}\u{201d} for {}",
+            if remove { "Removed a target" } else { "Set a target" },
+            saved.title,
+            tracker.name
+        ),
+        vec![Before::Goal(Box::new(before))],
+        vec![],
+    )?;
     Ok(json!({
         "ok": true,
         "action": if remove { "removed target" } else { "set target" },
-        "kind": "tracker",
-        "name": saved.name,
+        "kind": "goal",
+        "name": saved.title,
         "id": saved.id.to_string(),
-        "source": saved.source.as_str(),
-        "filed_under": filed_under(ctx, saved.purpose),
-        "targets": saved.targets.iter().map(|g| g.describe(&saved.unit)).collect::<Vec<_>>(),
+        "goal_id": saved.id.to_string(),
+        "tracker": tracker.name,
+        "tracker_id": tracker.id.to_string(),
+        "made_tracker": made,
+        "source": tracker.source.as_str(),
+        "filed_under": filed_under(ctx, tracker.purpose),
+        "targets": targets,
     }))
 }
 
@@ -1033,30 +1183,6 @@ fn workout_name(
     }
 }
 
-fn activity_word(activity: crate::health::Activity) -> String {
-    serde_json::to_value(activity)
-        .ok()
-        .and_then(|v| v.as_str().map(|s| s.replace('_', " ")))
-        .unwrap_or_else(|| "workouts".into())
-}
-
-/// What a workouts tracker measures, in a sentence.
-fn workout_words(
-    activity: Option<crate::health::Activity>,
-    measure: crate::tracker::WorkoutMeasure,
-) -> String {
-    use crate::tracker::WorkoutMeasure;
-    let what =
-        activity.map_or("every workout".to_string(), |a| format!("{} workouts", activity_word(a)));
-    match measure {
-        WorkoutMeasure::Sessions => format!("how many of {what} a day, from the Health app"),
-        WorkoutMeasure::Minutes => format!("minutes of {what} a day, from the Health app"),
-        WorkoutMeasure::Kilometres => {
-            format!("kilometres of {what} a day, from their recorded distance")
-        }
-    }
-}
-
 /// Is this `measure` the Health app's: "health", or "health:<metric>"?
 fn is_health(measure: &str) -> bool {
     measure == "health" || measure.starts_with("health:")
@@ -1142,33 +1268,6 @@ fn health_source(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<(TrackerSourc
         other => format!("{} ({})", info.name, stat_word(other)),
     };
     Ok((TrackerSource::Health { metric, stat: resolved }, name))
-}
-
-/// A stat other than an in-range share, in a word.
-fn stat_word(stat: Stat) -> &'static str {
-    match stat {
-        Stat::Auto => "auto",
-        Stat::Sum => "sum",
-        Stat::Mean => "mean",
-        Stat::Min => "min",
-        Stat::Max => "max",
-        Stat::Last => "last",
-        Stat::Count => "count",
-        Stat::InRange { .. } => "in range",
-    }
-}
-
-/// What a Health tracker measures, in a sentence: the metric, how each day is
-/// worked out, and the canonical unit its targets are set in.
-fn health_words(metric: Metric, stat: Stat) -> String {
-    let info = metric.info();
-    match resolve_stat(metric, stat) {
-        Stat::InRange { low, high } => format!(
-            "{}: the share of each day between {low} and {high} {}, as a percentage",
-            info.name, info.unit
-        ),
-        other => format!("{}: the {} of each day, in {}", info.name, stat_word(other), info.unit),
-    }
 }
 
 /// The screen-time source `screen_category` and `screen_item` describe, and
@@ -1271,6 +1370,112 @@ fn screen_item_key(
         "no app or site called {wanted:?} has screen time lately; give its key, like \
          app:firefox or site:youtube.com"
     )))
+}
+
+// ---- set_check_in ---------------------------------------------------------
+
+/// What a tracker that is not recorded by hand already counts, in a phrase.
+fn counts_words(source: &TrackerSource) -> &'static str {
+    match source {
+        TrackerSource::Manual => "what is recorded by hand",
+        TrackerSource::Time => "the time logged under its goal or area",
+        TrackerSource::Finished { .. } => "what is finished in the library",
+        TrackerSource::ScreenTime { .. } => "screen time",
+        TrackerSource::Health { .. } => "a measurement from the Health app",
+        TrackerSource::Workouts { .. } => "workouts from the Health app",
+        TrackerSource::TasksDone => "tasks finished",
+    }
+}
+
+fn run_set_check_in(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let mut tracker = find_tracker(ctx, args)?;
+    if is_out_of_reach(ctx, &tracker) {
+        return Err(Error::NotFound { kind: "tracker", id: tracker.id.to_string() });
+    }
+    let clear = args.bool_or("clear", false);
+    let question = args.opt_str("question").map(str::trim).filter(|q| !q.is_empty());
+    if clear == question.is_some() {
+        return Err(args.bad("give either `question` or `clear`"));
+    }
+    if !clear && !tracker.is_manual() {
+        return Err(args.bad(format!(
+            "\u{201c}{}\u{201d} already counts {} by itself, so there is nothing to ask. A \
+             question is for a tracker recorded by hand: make one with create_tracker.",
+            tracker.name,
+            counts_words(&tracker.source)
+        )));
+    }
+    if let Some(q) = question {
+        if q.chars().count() > MAX_QUESTION_CHARS {
+            return Err(args.bad(format!(
+                "the question is at most {MAX_QUESTION_CHARS} characters; ask it shorter"
+            )));
+        }
+        if q.contains(['\n', '\r']) {
+            return Err(args.bad("the question is one line"));
+        }
+    }
+    tracker.question = question.map(str::to_string);
+    ctx.vault.save_tracker(&tracker)?;
+    Ok(json!({
+        "ok": true,
+        "action": if clear { "cleared the question" } else { "set the question" },
+        "kind": "tracker",
+        "name": tracker.name,
+        "id": tracker.id.to_string(),
+        "question": tracker.question,
+    }))
+}
+
+fn activity_word(activity: crate::health::Activity) -> String {
+    serde_json::to_value(activity)
+        .ok()
+        .and_then(|v| v.as_str().map(|s| s.replace('_', " ")))
+        .unwrap_or_else(|| "workouts".into())
+}
+
+/// What a workouts tracker measures, in a sentence.
+fn workout_words(
+    activity: Option<crate::health::Activity>,
+    measure: crate::tracker::WorkoutMeasure,
+) -> String {
+    use crate::tracker::WorkoutMeasure;
+    let what =
+        activity.map_or("every workout".to_string(), |a| format!("{} workouts", activity_word(a)));
+    match measure {
+        WorkoutMeasure::Sessions => format!("how many of {what} a day, from the Health app"),
+        WorkoutMeasure::Minutes => format!("minutes of {what} a day, from the Health app"),
+        WorkoutMeasure::Kilometres => {
+            format!("kilometres of {what} a day, from their recorded distance")
+        }
+    }
+}
+
+/// A stat other than an in-range share, in a word.
+fn stat_word(stat: Stat) -> &'static str {
+    match stat {
+        Stat::Auto => "auto",
+        Stat::Sum => "sum",
+        Stat::Mean => "mean",
+        Stat::Min => "min",
+        Stat::Max => "max",
+        Stat::Last => "last",
+        Stat::Count => "count",
+        Stat::InRange { .. } => "in range",
+    }
+}
+
+/// What a Health tracker measures, in a sentence: the metric, how each day is
+/// worked out, and the canonical unit its targets are set in.
+fn health_words(metric: Metric, stat: Stat) -> String {
+    let info = metric.info();
+    match resolve_stat(metric, stat) {
+        Stat::InRange { low, high } => format!(
+            "{}: the share of each day between {low} and {high} {}, as a percentage",
+            info.name, info.unit
+        ),
+        other => format!("{}: the {} of each day, in {}", info.name, stat_word(other), info.unit),
+    }
 }
 
 fn run_list_readings(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -1416,12 +1621,14 @@ mod tests {
         let today = date(2026, 9, 16);
         let withheld = [Domain::Health, Domain::ScreenTime];
         let ctx = ToolContext::new(&v, today, "UTC").with_withheld(&withheld);
+        // Refused before the goal is even looked up.
+        let goal = "Move more";
         for measure in ["health", "health:steps", " Health:Weight "] {
-            let value = json!({ "measure": measure, "per": "day", "min": 1 });
+            let value = json!({ "goal": goal, "measure": measure, "per": "day", "min": 1 });
             let err = run_set_target(&ctx, &Args::new("set_target", &value)).unwrap_err();
             assert!(err.to_string().contains("Health"), "{measure}: {err}");
         }
-        let value = json!({ "measure": "screen", "per": "day", "max": 60 });
+        let value = json!({ "goal": goal, "measure": "screen", "per": "day", "max": 60 });
         let err = run_set_target(&ctx, &Args::new("set_target", &value)).unwrap_err();
         assert!(err.to_string().contains("Screen time"), "{err}");
     }

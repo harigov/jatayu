@@ -231,6 +231,58 @@ pub struct Recurrence {
 pub const MAX_COUNT: u32 = 1_000;
 
 impl Recurrence {
+    /// The rule this repeat hands to [`crate::ics`], before it is clipped
+    /// to a window.
+    fn ics_rule(&self) -> crate::ics::Rrule {
+        let mut rule = crate::ics::Rrule {
+            freq: match self.frequency {
+                Frequency::Daily => crate::ics::Freq::Daily,
+                Frequency::Weekly => crate::ics::Freq::Weekly,
+                Frequency::Monthly => crate::ics::Freq::Monthly,
+                Frequency::Yearly => crate::ics::Freq::Yearly,
+            },
+            interval: self.interval.max(1),
+            count: self.count,
+            until: self.until.map(|d| d.to_datetime(jiff::civil::time(23, 59, 59, 0))),
+            ..Default::default()
+        };
+        match (self.frequency, self.week_of_month) {
+            (Frequency::Monthly, Some(week)) => {
+                rule.by_day = self.weekdays.iter().map(|d| (week, d.to_jiff())).collect();
+            }
+            (Frequency::Weekly, _) => {
+                rule.by_day = self.weekdays.iter().map(|d| (0, d.to_jiff())).collect();
+            }
+            _ => {}
+        }
+        rule
+    }
+
+    /// The first day this rule falls on that is after `after`, counting the
+    /// rule from `seed` (the day the series started, or the last due day).
+    /// `None` once `until` has passed. `count` is not used: a repeat of a
+    /// task has no first occurrence to count from.
+    pub fn next_after(&self, seed: Date, after: Date) -> Option<Date> {
+        if self.until.is_some_and(|until| after >= until) {
+            return None;
+        }
+        let from = after.checked_add(jiff::Span::new().days(1)).ok()?;
+        let mut rule = self.ics_rule();
+        // `count` counts occurrences from the first, which a task repeat
+        // does not have; only `until` can end it.
+        rule.count = None;
+        let midnight = jiff::civil::time(0, 0, 0, 0);
+        let end = jiff::civil::time(23, 59, 59, 0);
+        crate::ics::occurrences(
+            seed.to_datetime(midnight),
+            &rule,
+            (from.to_datetime(midnight), Date::MAX.to_datetime(end)),
+        )
+        .into_iter()
+        .next()
+        .map(|at| at.date())
+    }
+
     /// A plain repeat with nothing narrowing it: every day, every week on the
     /// start's own day, every month on its date, every year on its date.
     pub fn every(frequency: Frequency) -> Self {
@@ -454,27 +506,7 @@ impl Recurrence {
     /// Runs on [`crate::ics`]'s own expander, so a repeat made here and one
     /// read from a feed agree to the day.
     pub fn occurrences(&self, seed: DateTime, through: Date, cap: usize) -> Vec<DateTime> {
-        let mut rule = crate::ics::Rrule {
-            freq: match self.frequency {
-                Frequency::Daily => crate::ics::Freq::Daily,
-                Frequency::Weekly => crate::ics::Freq::Weekly,
-                Frequency::Monthly => crate::ics::Freq::Monthly,
-                Frequency::Yearly => crate::ics::Freq::Yearly,
-            },
-            interval: self.interval.max(1),
-            count: self.count,
-            until: self.until.map(|d| d.to_datetime(jiff::civil::time(23, 59, 59, 0))),
-            ..Default::default()
-        };
-        match (self.frequency, self.week_of_month) {
-            (Frequency::Monthly, Some(week)) => {
-                rule.by_day = self.weekdays.iter().map(|d| (week, d.to_jiff())).collect();
-            }
-            (Frequency::Weekly, _) => {
-                rule.by_day = self.weekdays.iter().map(|d| (0, d.to_jiff())).collect();
-            }
-            _ => {}
-        }
+        let rule = self.ics_rule();
         let end = through.to_datetime(jiff::civil::time(23, 59, 59, 0));
         let mut out = crate::ics::occurrences(seed, &rule, (seed, end));
         // A weekly rule naming days that do not include the start's own
@@ -773,5 +805,62 @@ mod tests {
         let rule: Recurrence =
             serde_json::from_value(serde_json::json!({ "frequency": "weekly" })).unwrap();
         assert_eq!(rule, Recurrence::every(Frequency::Weekly), "interval defaults to 1");
+    }
+
+    #[test]
+    fn next_after_steps_past_the_given_day() {
+        let daily = Recurrence::every(Frequency::Daily);
+        assert_eq!(daily.next_after(date(2026, 10, 5), date(2026, 10, 5)), Some(date(2026, 10, 6)));
+        assert_eq!(daily.next_after(date(2026, 10, 5), date(2026, 10, 8)), Some(date(2026, 10, 9)));
+
+        let week = weekly(&[Weekday::Monday, Weekday::Wednesday]);
+        let seed = date(2026, 10, 5); // a Monday
+        assert_eq!(week.next_after(seed, date(2026, 10, 5)), Some(date(2026, 10, 7)));
+        assert_eq!(week.next_after(seed, date(2026, 10, 7)), Some(date(2026, 10, 12)));
+        assert_eq!(week.next_after(seed, date(2026, 10, 13)), Some(date(2026, 10, 14)));
+
+        let monthly = Recurrence::every(Frequency::Monthly);
+        assert_eq!(
+            monthly.next_after(date(2026, 1, 15), date(2026, 1, 15)),
+            Some(date(2026, 2, 15)),
+        );
+        assert_eq!(
+            monthly.next_after(date(2026, 1, 31), date(2026, 1, 31)),
+            Some(date(2026, 3, 31)),
+            "a month without the day is skipped",
+        );
+    }
+
+    #[test]
+    fn next_after_keeps_the_interval_phase_from_the_seed() {
+        let every_other = Recurrence { interval: 2, ..Recurrence::every(Frequency::Daily) };
+        assert_eq!(
+            every_other.next_after(date(2026, 10, 5), date(2026, 10, 5)),
+            Some(date(2026, 10, 7)),
+        );
+        assert_eq!(
+            every_other.next_after(date(2026, 10, 5), date(2026, 10, 6)),
+            Some(date(2026, 10, 7)),
+        );
+        let biweekly = Recurrence { interval: 2, ..weekly(&[Weekday::Monday]) };
+        let seed = date(2026, 10, 5); // a Monday
+        assert_eq!(biweekly.next_after(seed, seed), Some(date(2026, 10, 19)));
+        assert_eq!(biweekly.next_after(seed, date(2026, 10, 19)), Some(date(2026, 11, 2)));
+    }
+
+    #[test]
+    fn next_after_stops_at_until_and_ignores_count() {
+        let until =
+            Recurrence { until: Some(date(2026, 10, 10)), ..Recurrence::every(Frequency::Daily) };
+        let seed = date(2026, 10, 5);
+        assert_eq!(until.next_after(seed, date(2026, 10, 9)), Some(date(2026, 10, 10)));
+        assert_eq!(until.next_after(seed, date(2026, 10, 10)), None);
+
+        let counted = Recurrence { count: Some(1), ..Recurrence::every(Frequency::Daily) };
+        assert_eq!(
+            counted.next_after(seed, seed),
+            Some(date(2026, 10, 6)),
+            "a task repeat has no first occurrence to count from",
+        );
     }
 }

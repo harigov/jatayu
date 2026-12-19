@@ -323,6 +323,14 @@
       <span class="side-text">All goals</span>
       {#if openGoals > 0}<span class="side-count">{openGoals}</span>{/if}
     </button>
+    <button
+      class="side-row"
+      class:sel={todo.scope.kind === 'experiments'}
+      onclick={() => todo.setScope({ kind: 'experiments' })}
+    >
+      <span class="side-icon"><Symbol name="chart" size={16} /></span>
+      <span class="side-text">Experiments</span>
+    </button>
     {#each shownGoalRows as { goal, area } (goal.id)}
       {@const measure = targets.headline(goal.id)}
       {@const words = measure ? describeProgress(measure.tracker, measure.progress) : null}

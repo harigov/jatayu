@@ -14,7 +14,8 @@ use crate::recurrence::Recurrence;
 use crate::store::EntryQuery;
 use crate::store::tasks::{BlockQuery, TaskQuery, TaskStore};
 use crate::task::{
-    BlockKind, BlockSeries, Project, SeriesScope, Task, TaskStats, TaskStatus, TimeBlock,
+    Assignee, BlockKind, BlockSeries, Pins, Project, RepeatEvery, SeriesScope, Task, TaskOrigin,
+    TaskStats, TaskStatus, TimeBlock,
 };
 use crate::trash::Trashed;
 use crate::trash::tasks::{TrashedBlock, TrashedProject, TrashedTask};
@@ -61,7 +62,7 @@ impl Vault {
     }
 
     /// Run `f` against the task store, or explain that there isn't one.
-    fn with_tasks<T>(&self, f: impl FnOnce(&dyn TaskStore) -> Result<T>) -> Result<T> {
+    pub(super) fn with_tasks<T>(&self, f: impl FnOnce(&dyn TaskStore) -> Result<T>) -> Result<T> {
         self.with_domain(Domain::Tasks, |s| s.tasks().map(f))
     }
 
@@ -124,49 +125,94 @@ impl Vault {
         self.with_tasks(|t| t.get_task(id))
     }
 
+    /// Save a task. A task with a repeat writes the next occurrence as a
+    /// new task when this one is marked done; a session is never
+    /// time-sensitive.
     pub fn save_task(&self, task: &Task) -> Result<()> {
         self.writable()?;
-        if task.title.trim().is_empty() {
+        let mut incoming = task.clone();
+        if incoming.is_session() {
+            incoming.time_sensitive = false;
+        }
+        if incoming.title.trim().is_empty() {
             return Err(Error::Invalid("a task needs a title".into()));
         }
-        if task.parent_id == Some(task.id) {
+        if incoming.parent_id == Some(incoming.id) {
             return Err(Error::Invalid("a task cannot be its own subtask".into()));
         }
-        check_time_sensitive(task)?;
-        self.with_tasks(|t| {
-            let mut task = task.clone();
+        check_time_sensitive(&incoming)?;
+        if let Some(repeat) = &incoming.repeat {
+            repeat.validate()?;
+        }
+        let zone = self.zone();
+        let ids: Vec<TaskId> = self.with_tasks(|t| {
+            let mut task = incoming;
+            let mut writes = Vec::new();
+            let mut ids = Vec::new();
             if let Ok(stored) = t.get_task(task.id) {
                 task.keep_server_fields(&stored);
+                if let Some(next) = materialise_repeat(&mut task, &stored, &zone) {
+                    ids.push(next.id);
+                    writes.push(next);
+                }
                 count_deferral(&mut task, &stored);
             }
-            t.put_task(&task)
+            ids.push(task.id);
+            writes.push(task);
+            if writes.len() == 1 {
+                t.put_task(&writes[0])?;
+            } else {
+                t.put_tasks(&writes)?;
+            }
+            Ok(ids)
         })?;
-        self.wrote(RecordKind::Task, task.id);
+        for id in ids {
+            self.wrote(RecordKind::Task, id);
+        }
         Ok(())
     }
 
     /// Write several tasks as one operation. This is what a board reorder
     /// is: dragging one card renumbers everything below it in two columns.
+    /// Repeats and sessions settle the same way as in [`Vault::save_task`].
     pub fn save_tasks(&self, tasks: &[Task]) -> Result<()> {
         self.writable()?;
-        for t in tasks {
-            if t.title.trim().is_empty() {
+        let mut incoming = Vec::with_capacity(tasks.len());
+        for task in tasks {
+            let mut task = task.clone();
+            if task.is_session() {
+                task.time_sensitive = false;
+            }
+            if task.title.trim().is_empty() {
                 return Err(Error::Invalid("a task needs a title".into()));
             }
-            check_time_sensitive(t)?;
+            check_time_sensitive(&task)?;
+            if let Some(repeat) = &task.repeat {
+                repeat.validate()?;
+            }
+            incoming.push(task);
         }
-        self.with_tasks(|s| {
-            let mut tasks = tasks.to_vec();
-            for task in &mut tasks {
+        let zone = self.zone();
+        let ids: Vec<TaskId> = self.with_tasks(|s| {
+            let mut writes = Vec::new();
+            let mut ids = Vec::new();
+            for mut task in incoming {
                 if let Ok(stored) = s.get_task(task.id) {
                     task.keep_server_fields(&stored);
-                    count_deferral(task, &stored);
+                    if let Some(next) = materialise_repeat(&mut task, &stored, &zone) {
+                        ids.push(next.id);
+                        writes.push(next);
+                    }
+                    count_deferral(&mut task, &stored);
                 }
+                ids.push(task.id);
+                writes.push(task);
             }
-            s.put_tasks(&tasks)
+            s.put_tasks(&writes)?;
+            Ok(ids)
         })?;
-        for t in tasks {
-            self.wrote(RecordKind::Task, t.id);
+        for id in ids {
+            self.wrote(RecordKind::Task, id);
         }
         Ok(())
     }
@@ -216,6 +262,62 @@ impl Vault {
         self.with_tasks(|t| t.put_block(&block))?;
         self.wrote(RecordKind::Block, block.id);
         Ok(())
+    }
+
+    /// The person's save of a task, from the interface: as
+    /// [`Vault::save_task`], and a change of its day or time pins its time,
+    /// a change of a session's content pins its content, so the assistant
+    /// leaves them alone. Sending back only a different `pins` value unpins.
+    pub fn save_task_by_owner(&self, task: &Task) -> Result<()> {
+        self.writable()?;
+        let mut task = task.clone();
+        match self.with_tasks(|t| t.get_task(task.id)) {
+            Ok(stored) => apply_owner_pins(&mut task, &stored),
+            Err(Error::NotFound { .. } | Error::Unsupported(_)) => {
+                task.pins = Pins::default();
+            }
+            Err(e) => return Err(e),
+        }
+        self.save_task(&task)
+    }
+
+    /// [`Vault::save_task_by_owner`] for several tasks at once.
+    pub fn save_tasks_by_owner(&self, tasks: &[Task]) -> Result<()> {
+        self.writable()?;
+        let mut adjusted = Vec::with_capacity(tasks.len());
+        for task in tasks {
+            let mut task = task.clone();
+            match self.with_tasks(|t| t.get_task(task.id)) {
+                Ok(stored) => apply_owner_pins(&mut task, &stored),
+                Err(Error::NotFound { .. } | Error::Unsupported(_)) => {
+                    task.pins = Pins::default();
+                }
+                Err(e) => return Err(e),
+            }
+            adjusted.push(task);
+        }
+        self.save_tasks(&adjusted)
+    }
+
+    /// The person's save of a block: as [`Vault::save_block`], and a change
+    /// of its time pins it. Sending back only a different `pinned` value
+    /// unpins.
+    pub fn save_block_by_owner(&self, block: &TimeBlock) -> Result<()> {
+        self.writable()?;
+        let mut block = block.clone();
+        match self.with_tasks(|t| t.get_block(block.id)) {
+            Ok(stored) => {
+                let moved = block.start != stored.start
+                    || block.end != stored.end
+                    || block.local_date != stored.local_date;
+                // Not moved, and the pin stays as sent: that is how the owner
+                // unpins a block.
+                block.pinned = block.pinned || moved;
+            }
+            Err(Error::NotFound { .. } | Error::Unsupported(_)) => block.pinned = false,
+            Err(e) => return Err(e),
+        }
+        self.save_block(&block)
     }
 
     /// Bring every block's [`BlockKind`] in line with the clock: a block
@@ -520,6 +622,15 @@ impl Vault {
         Ok(all)
     }
 
+    /// The time blocks booked on a goal's sessions, kept with them when the
+    /// goal goes to Recently deleted.
+    pub(super) fn session_blocks(&self, sessions: &[Task]) -> Result<Vec<TimeBlock>> {
+        if sessions.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.blocks_booked_on(None, sessions)
+    }
+
     /// Every block a delete of these tasks (and of `project`, when it is a
     /// project's) removes: those booked on any task, and those booked on the
     /// project itself.
@@ -586,8 +697,29 @@ impl Vault {
     }
 
     /// Counts for the sidebar, as of the calendar day `today`.
+    ///
+    /// A plan's sessions are left out of the per-project counts: they belong
+    /// to their goal, and the Inbox and project lists leave them out, so a
+    /// badge counting them would promise tasks the list does not show. They
+    /// still count towards today and overdue, where Today shows them.
     pub fn task_stats(&self, today: jiff::civil::Date) -> Result<TaskStats> {
-        self.with_tasks(|t| t.task_stats(today))
+        self.with_tasks(|t| {
+            let mut stats = t.task_stats(today)?;
+            let sessions = t.list_tasks(&TaskQuery {
+                sessions: Some(true),
+                statuses: TaskStatus::ALL.iter().copied().filter(|s| s.is_open()).collect(),
+                ..Default::default()
+            })?;
+            for session in sessions.iter().filter(|s| s.status.is_open()) {
+                if let Some(row) =
+                    stats.open_by_project.iter_mut().find(|r| r.project_id == session.project_id)
+                {
+                    row.open = row.open.saturating_sub(1);
+                }
+            }
+            stats.open_by_project.retain(|r| r.open > 0);
+            Ok(stats)
+        })
     }
 
     /// Every tag used on an entry, most used first, ties broken
@@ -667,4 +799,83 @@ fn count_deferral(task: &mut Task, stored: &Task) {
         from.drain(..over);
         task.deferred_from = from;
     }
+}
+
+/// What the owner's edit changed, in pins the assistant reads.
+fn apply_owner_pins(task: &mut Task, stored: &Task) {
+    let detected = Pins {
+        time: task.due_date != stored.due_date
+            || task.due_time != stored.due_time
+            || task.start_date != stored.start_date,
+        content: match (&task.session, &stored.session) {
+            (Some(a), Some(b)) => a.items != b.items || a.test != b.test,
+            (None, None) => false,
+            _ => true,
+        },
+    };
+    // An edit that touches neither the time nor the content keeps the pins
+    // it was sent with: that is how the owner unpins, and comparing whole
+    // records would read a stale stamp or server-kept field as an edit and
+    // keep the pin.
+    task.pins = Pins {
+        time: task.pins.time || detected.time,
+        content: task.pins.content || detected.content,
+    };
+}
+
+/// A task just marked done with a repeat writes its next occurrence as a new
+/// task, and drops the repeat from this one so saving it again cannot make a
+/// second copy. `None` when this is not that transition or the rule has no
+/// next day. The new task starts fresh: no session, pins, deferrals or
+/// completion stamp. Its reminder moves with its due day, so a 9 am reminder
+/// stays a 9 am reminder; and a task for the assistant with no reminder of
+/// its own waits for its day, since otherwise it would be due the moment it
+/// was made, run at once, and make the next one straight away.
+fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone) -> Option<Task> {
+    if stored.status == TaskStatus::Done || task.status != TaskStatus::Done {
+        return None;
+    }
+    let repeat = task.repeat.take()?;
+    let done_at = task.completed_at.unwrap_or_else(jiff::Timestamp::now);
+    let completion = done_at.to_zoned(zone.clone()).date();
+    let next = match &repeat.every {
+        RepeatEvery::Calendar { rule } => {
+            let seed = task.due_date.unwrap_or(completion);
+            let after = task.due_date.map_or(completion, |due| due.max(completion));
+            rule.next_after(seed, after)
+        }
+        RepeatEvery::SinceLastDone { days } => {
+            completion.checked_add(jiff::Span::new().days(i64::from(*days))).ok()
+        }
+    }?;
+    let mut next_task = Task::new(task.title.clone());
+    next_task.notes = task.notes.clone();
+    next_task.project_id = task.project_id;
+    next_task.parent_id = task.parent_id;
+    next_task.purpose = task.purpose;
+    next_task.tags = task.tags.clone();
+    next_task.priority = task.priority;
+    next_task.estimate_minutes = task.estimate_minutes;
+    next_task.assignee = task.assignee;
+    next_task.repeat = Some(repeat.clone());
+    next_task.origin = TaskOrigin::Repeat;
+    next_task.status = TaskStatus::Todo;
+    next_task.due_date = Some(next);
+    next_task.due_time = repeat.time;
+    next_task.time_sensitive = task.time_sensitive;
+    let from = task.due_date.unwrap_or(completion);
+    next_task.remind_at = match task.remind_at {
+        Some(at) => next
+            .since(from)
+            .ok()
+            .and_then(|shift| at.to_zoned(zone.clone()).checked_add(shift).ok())
+            .map(|z| z.timestamp()),
+        None if task.assignee == Assignee::Assistant => next
+            .to_datetime(repeat.time.unwrap_or(jiff::civil::Time::midnight()))
+            .to_zoned(zone.clone())
+            .ok()
+            .map(|z| z.timestamp()),
+        None => None,
+    };
+    Some(next_task)
 }

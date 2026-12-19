@@ -1238,8 +1238,12 @@ mod tests {
             "delete_skill",
             "write_own_journal",
             "write_memory_topic",
-            "drive_goal",
-            "write_goal_plan",
+            "set_attention",
+            "write_plan",
+            "set_plan_facts",
+            "plan_sessions",
+            "start_experiment",
+            "conclude_experiment",
             "accept_proposal",
         ] {
             assert!(kept_for_the_app(name), "{name} must not be reachable over MCP");

@@ -1,6 +1,6 @@
 //! Trackers and readings, through the tools a model actually has.
 
-use super::support::{call, vault};
+use super::support::{call, call_err, vault};
 
 #[test]
 fn readings_can_be_lined_up_against_each_other_day_by_day() {
@@ -132,6 +132,40 @@ fn a_reading_reports_the_value_that_was_stored_rather_than_the_one_asked_for() {
     assert_eq!(summary["days"][0]["aggregate"], "mean");
 }
 
+// ---- check-in questions ---------------------------------------------------
+
+#[test]
+fn a_check_in_question_goes_on_a_hand_kept_tracker_only() {
+    use jatayu_core::{Tracker, TrackerKind, TrackerSource};
+
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mine = Tracker::new("Presence", TrackerKind::Scale);
+    v.save_tracker(&mine).unwrap();
+    let set = call(
+        &v,
+        "set_check_in",
+        serde_json::json!({ "tracker": "presence", "question": "How present were you?" }),
+    );
+    assert_eq!(set["question"], "How present were you?");
+    let cleared = call(
+        &v,
+        "set_check_in",
+        serde_json::json!({ "tracker": mine.id.to_string(), "clear": true }),
+    );
+    assert!(cleared["question"].is_null());
+
+    let mut done = Tracker::new("Tasks done", TrackerKind::Amount);
+    done.source = TrackerSource::TasksDone;
+    v.save_tracker(&done).unwrap();
+    let said = call_err(
+        &v,
+        "set_check_in",
+        serde_json::json!({ "tracker": "Tasks done", "question": "x?" }),
+    );
+    assert!(said.contains("already counts tasks finished"), "{said}");
+}
+
 // ---- targets ------------------------------------------------------------
 //
 // "I want an hour or two a week on piano", "twelve books this year", "no
@@ -144,6 +178,7 @@ mod targets {
     use jatayu_core::library::{Item, Kind, LogEntry, LogEvent};
     use jatayu_core::purpose::{Area, Goal};
     use jatayu_core::task::{BlockKind, BlockSubject, Project, Task, TimeBlock};
+    use jatayu_core::{Tracker, TrackerKind, TrackerSource};
 
     fn piano(v: &jatayu_core::Vault) -> Goal {
         let area = Area::new("Myself");
@@ -153,24 +188,37 @@ mod targets {
         goal
     }
 
+    fn tracker(v: &jatayu_core::Vault, name: &str, source: TrackerSource) -> Tracker {
+        let mut t = Tracker::new(name, TrackerKind::Amount);
+        t.source = source;
+        v.save_tracker(&t).unwrap();
+        v.tracker(t.id).unwrap()
+    }
+
     #[test]
     fn time_on_a_goal_is_a_target_the_assistant_can_set_and_read_back() {
         let dir = tempfile::tempdir().unwrap();
         let v = vault(dir.path());
         let goal = piano(&v);
+        let time = tracker(&v, "Time on Learn piano", TrackerSource::Time);
+        let mut filed = time.clone();
+        filed.purpose = Some(goal.purpose());
+        v.save_tracker(&filed).unwrap();
+        let time = v.tracker(time.id).unwrap();
 
         let set = call(
             &v,
             "set_target",
             serde_json::json!({
-                "measure": "time",
-                "goal_id": goal.id.to_string(),
+                "goal": goal.id.to_string(),
+                "tracker": time.id.to_string(),
                 "per": "week",
                 "min": 60,
                 "max": 120,
             }),
         );
-        assert_eq!(set["name"], "Time on Learn piano");
+        assert_eq!(set["name"], "Learn piano");
+        assert_eq!(set["tracker"], "Time on Learn piano");
         assert_eq!(set["source"], "time");
         assert_eq!(set["filed_under"], "goal: Learn piano");
         assert_eq!(set["targets"], serde_json::json!(["between 60 and 120 min a week"]));
@@ -203,7 +251,7 @@ mod targets {
         assert!(bare["goals"][0].get("targets").is_none());
 
         // Time is worked out, not recorded: the assistant cannot log it.
-        let id = set["id"].as_str().unwrap();
+        let id = time.id.to_string();
         let err = call_err(&v, "log_reading", serde_json::json!({ "tracker_id": id, "value": 30 }));
         assert!(err.contains("cannot be recorded by hand"), "got {err}");
     }
@@ -212,21 +260,30 @@ mod targets {
     fn a_limit_on_a_new_tracker_is_replaced_by_saying_it_again_and_can_be_removed() {
         let dir = tempfile::tempdir().unwrap();
         let v = vault(dir.path());
+        let area = Area::new("Myself");
+        v.save_area(&area).unwrap();
+        let goal = Goal::new(area.id, "Watch less");
+        v.save_goal(&goal).unwrap();
 
-        let tv = call(
+        let tv = call(&v, "create_tracker", serde_json::json!({ "name": "TV", "unit": "min" }));
+        let id = tv["id"].as_str().unwrap().to_string();
+        let set = call(
             &v,
             "set_target",
-            serde_json::json!({ "measure": "new", "name": "TV", "unit": "min", "per": "day", "max": 60 }),
+            serde_json::json!({ "goal": goal.id.to_string(), "tracker": id, "per": "day", "max": 60 }),
         );
-        assert_eq!(tv["source"], "manual");
-        let id = tv["id"].as_str().unwrap().to_string();
+        assert_eq!(set["source"], "manual");
 
         // A second period is a second target; the same period again replaces.
-        call(&v, "set_target", serde_json::json!({ "tracker_id": id, "per": "week", "max": 300 }));
+        call(
+            &v,
+            "set_target",
+            serde_json::json!({ "goal": goal.id.to_string(), "tracker": id, "per": "week", "max": 300 }),
+        );
         let again = call(
             &v,
             "set_target",
-            serde_json::json!({ "tracker_id": id, "per": "day", "max": 45 }),
+            serde_json::json!({ "goal": goal.id.to_string(), "tracker": id, "per": "day", "max": 45 }),
         );
         assert_eq!(
             again["targets"],
@@ -245,7 +302,7 @@ mod targets {
         let removed = call(
             &v,
             "set_target",
-            serde_json::json!({ "tracker_id": id, "per": "day", "remove": true }),
+            serde_json::json!({ "goal": goal.id.to_string(), "tracker": id, "per": "day", "remove": true }),
         );
         assert_eq!(removed["targets"], serde_json::json!(["at most 300 min a week"]));
     }
@@ -265,13 +322,19 @@ mod targets {
             "UTC",
         ))
         .unwrap();
+        let area = Area::new("Myself");
+        v.save_area(&area).unwrap();
+        let goal = Goal::new(area.id, "Read twelve books");
+        v.save_goal(&goal).unwrap();
+        let finished =
+            tracker(&v, "Books finished", TrackerSource::Finished { kind_id: Some(books.id) });
 
         let set = call(
             &v,
             "set_target",
             serde_json::json!({
-                "measure": "finished",
-                "shelf_id": books.id.to_string(),
+                "goal": goal.id.to_string(),
+                "tracker": finished.id.to_string(),
                 "per": "year",
                 "min": 12,
             }),
@@ -279,7 +342,13 @@ mod targets {
         assert_eq!(set["source"], "finished");
 
         let listed = call(&v, "list_trackers", serde_json::json!({}));
-        let target = &listed["trackers"][0]["targets"][0];
+        let row = listed["trackers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == finished.id.to_string())
+            .unwrap();
+        let target = &row["targets"][0];
         assert_eq!(target["target"], "at least 12 a year");
         assert_eq!(target["so_far"], 1.0);
         assert_eq!(target["from"], "2026-01-01");
@@ -291,13 +360,14 @@ mod targets {
         let dir = tempfile::tempdir().unwrap();
         let v = vault(dir.path());
         let goal = piano(&v);
+        let time = tracker(&v, "Time on Learn piano", TrackerSource::Time);
         let set = |min: u32| {
             call(
                 &v,
                 "set_target",
                 serde_json::json!({
-                    "measure": "time",
-                    "goal_id": goal.id.to_string(),
+                    "goal": goal.id.to_string(),
+                    "tracker": time.id.to_string(),
                     "per": "week",
                     "min": min,
                 }),
@@ -305,61 +375,152 @@ mod targets {
         };
         let first = set(60);
         let again = set(90);
-        assert_eq!(first["id"], again["id"], "the same tracker, not a second one");
+        assert_eq!(first["tracker_id"], again["tracker_id"], "the same tracker, not a second one");
         assert_eq!(again["targets"], serde_json::json!(["at least 90 min a week"]));
         assert_eq!(v.trackers().unwrap().len(), 1);
 
         // By name, too, for one recorded by hand.
-        let tv = |max: u32| {
+        let tv = call(&v, "create_tracker", serde_json::json!({ "name": "TV", "unit": "min" }));
+        let tv_id = tv["id"].as_str().unwrap().to_string();
+        let tv_goal = call(
+            &v,
+            "create_goal",
+            serde_json::json!({ "area_id": goal.area_id.to_string(), "title": "Watch less" }),
+        )["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let tv_set = |max: u32| {
             call(
                 &v,
                 "set_target",
-                serde_json::json!({ "measure": "new", "name": "TV", "unit": "min", "per": "day", "max": max }),
+                serde_json::json!({ "goal": tv_goal, "tracker": "TV", "per": "day", "max": max }),
             )
         };
-        assert_eq!(tv(60)["id"], tv(45)["id"]);
+        let tv_first = tv_set(60);
+        let tv_again = tv_set(45);
+        assert_eq!(tv_first["tracker_id"], tv_again["tracker_id"]);
+        assert_eq!(tv_again["tracker_id"].as_str(), Some(tv_id.as_str()));
 
         // And removing through a measure removes from that tracker.
         let removed = call(
             &v,
             "set_target",
             serde_json::json!({
-                "measure": "time",
-                "goal_id": goal.id.to_string(),
+                "goal": goal.id.to_string(),
+                "tracker": time.id.to_string(),
                 "per": "week",
                 "remove": true,
             }),
         );
-        assert_eq!(removed["id"], first["id"]);
+        assert_eq!(removed["tracker_id"], first["tracker_id"]);
         assert_eq!(removed["targets"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_measure_makes_its_tracker_under_the_goal_once_and_reuses_it_after() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = vault(dir.path());
+        let goal = piano(&v);
+        let g = goal.id.to_string();
+        let set = |args: serde_json::Value| call(&v, "set_target", args);
+
+        // "An hour of piano a week": no tracker counts it yet, so one is made.
+        let first =
+            set(serde_json::json!({ "goal": g, "measure": "time", "per": "week", "min": 60 }));
+        assert_eq!(first["made_tracker"], true);
+        assert_eq!(first["tracker"], "Time on Learn piano");
+        assert_eq!(first["source"], "time");
+        assert_eq!(first["filed_under"], "goal: Learn piano");
+        // Said again, it changes the target on that tracker.
+        let again =
+            set(serde_json::json!({ "goal": g, "measure": "time", "per": "week", "min": 90 }));
+        assert_eq!(again["made_tracker"], false);
+        assert_eq!(again["tracker_id"], first["tracker_id"]);
+        assert_eq!(again["targets"], serde_json::json!(["at least 90 min a week"]));
+        assert_eq!(v.trackers().unwrap().len(), 1);
+
+        // Something nothing measures is a tracker recorded by hand.
+        let tv = set(serde_json::json!({
+            "goal": g, "measure": "new", "name": "TV", "unit": "min", "per": "day", "max": 60,
+        }));
+        assert_eq!(tv["made_tracker"], true);
+        assert_eq!(tv["source"], "manual");
+        // And the Health app's steps, read back day by day.
+        let steps = set(serde_json::json!({
+            "goal": g, "measure": "health", "health_metric": "steps", "per": "day", "min": 8000,
+        }));
+        assert_eq!(steps["source"], "health");
+        assert_eq!(v.goal(goal.id).unwrap().targets.len(), 3);
+    }
+
+    #[test]
+    fn a_measure_refused_leaves_no_tracker_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = vault(dir.path());
+        let goal = piano(&v);
+        let g = goal.id.to_string();
+        let err = |args: serde_json::Value| call_err(&v, "set_target", args);
+
+        let e = err(serde_json::json!({ "goal": g, "per": "week", "min": 60 }));
+        assert!(e.contains("measure"), "neither a tracker nor a measure: {e}");
+        let e = err(serde_json::json!({
+            "goal": g, "tracker": "TV", "measure": "time", "per": "week", "min": 60,
+        }));
+        assert!(e.contains("not both"), "got {e}");
+        let e =
+            err(serde_json::json!({ "goal": g, "measure": "time", "per": "week", "remove": true }));
+        assert!(e.contains("no tracker for that measure"), "got {e}");
+        let e = err(
+            serde_json::json!({ "goal": g, "measure": "new", "name": "TV", "per": "day", "min": 0 }),
+        );
+        assert!(e.contains("min"), "a target of nothing: {e}");
+        let e = err(serde_json::json!({ "goal": g, "measure": "health", "per": "day", "min": 5 }));
+        assert!(!e.is_empty());
+        assert!(v.trackers().unwrap().is_empty(), "nothing made for a refusal");
+        assert!(v.goal(goal.id).unwrap().targets.is_empty());
     }
 
     #[test]
     fn a_target_is_refused_rather_than_guessed_at() {
         let dir = tempfile::tempdir().unwrap();
         let v = vault(dir.path());
-        // Time on nothing measures nothing.
+        let goal = piano(&v);
+        // A tracker that is not there is refused rather than made.
         let err = call_err(
             &v,
             "set_target",
-            serde_json::json!({ "measure": "time", "per": "week", "min": 60 }),
-        );
-        assert!(err.contains("goal_id"), "got {err}");
-        // A target with no number is no target.
-        let err = call_err(
-            &v,
-            "set_target",
-            serde_json::json!({ "measure": "new", "name": "TV", "per": "day" }),
-        );
-        assert!(err.contains("min"), "got {err}");
-        // Removing a target from a tracker that does not exist is not a
-        // reason to make one.
-        let err = call_err(
-            &v,
-            "set_target",
-            serde_json::json!({ "measure": "finished", "per": "year", "remove": true }),
+            serde_json::json!({
+                "goal": goal.id.to_string(),
+                "tracker": "Nothing",
+                "per": "week",
+                "min": 60,
+            }),
         );
         assert!(err.contains("no tracker"), "got {err}");
-        assert!(v.trackers().unwrap().is_empty(), "and nothing was made");
+        // A target with no number is no target.
+        let tv = call(&v, "create_tracker", serde_json::json!({ "name": "TV", "unit": "min" }));
+        let err = call_err(
+            &v,
+            "set_target",
+            serde_json::json!({
+                "goal": goal.id.to_string(),
+                "tracker": tv["id"],
+                "per": "day",
+            }),
+        );
+        assert!(err.contains("min"), "got {err}");
+        // A goal that is not there is refused too.
+        let err = call_err(
+            &v,
+            "set_target",
+            serde_json::json!({
+                "goal": "Nowhere",
+                "tracker": tv["id"],
+                "per": "day",
+                "max": 60,
+            }),
+        );
+        assert!(err.contains("no goal"), "got {err}");
     }
 }

@@ -168,6 +168,151 @@ fn a_tracker_saved_with_nonsense_in_it_is_tidied_on_the_way_in() {
     assert_eq!(vault.save_tracker(&nameless).unwrap_err().code(), "invalid");
 }
 
+#[test]
+fn a_goal_target_is_measured_once_for_the_whole_goal_list() {
+    use jatayu_core::plan::{Attention, GoalTarget};
+    use jatayu_core::purpose::{Area, Goal};
+    use jatayu_core::tracker::{Period, Target};
+    use jatayu_core::{Reading, Tracker, TrackerKind};
+    use jiff::civil::date;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let tracker = Tracker::new("Walk", TrackerKind::Amount).with_unit("min");
+    vault.save_tracker(&tracker).unwrap();
+    let mut goal = Goal::new(area.id, "Walk more");
+    goal.attention = Attention::Nudge;
+    goal.targets = vec![GoalTarget {
+        metric: tracker.id,
+        target: Target::at_least(30.0, Period::Day),
+        karma: Some(-4),
+    }];
+    vault.save_goal(&goal).unwrap();
+    let today = date(2026, 9, 9);
+    vault.save_reading(&Reading::on(tracker.id, today, 35.0)).unwrap();
+    let lines = vault.goal_targets_progress(&[goal.clone()], today).unwrap();
+    assert_eq!(lines.len(), 1);
+    let line = &lines[0];
+    assert_eq!((line.goal_id, line.goal_title.as_str()), (goal.id, "Walk more"));
+    assert_eq!(line.tracker.id, tracker.id);
+    assert_eq!(line.karma, Some(-4));
+    assert_eq!(line.progress.value, 35.0);
+    assert_eq!(line.progress.standing, jatayu_core::Standing::Within);
+}
+
+#[test]
+fn deleting_a_tracker_drops_the_goal_targets_that_name_it() {
+    use jatayu_core::plan::GoalTarget;
+    use jatayu_core::purpose::{Area, Goal};
+    use jatayu_core::tracker::{Period, Target};
+    use jatayu_core::{Tracker, TrackerKind};
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let tracker = Tracker::new("Walk", TrackerKind::Amount);
+    vault.save_tracker(&tracker).unwrap();
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let mut goal = Goal::new(area.id, "Walk more");
+    goal.targets = vec![GoalTarget {
+        metric: tracker.id,
+        target: Target::at_least(30.0, Period::Day),
+        karma: None,
+    }];
+    vault.save_goal(&goal).unwrap();
+    vault.delete_tracker(tracker.id).unwrap();
+    assert!(vault.goal(goal.id).unwrap().targets.is_empty());
+}
+
+#[test]
+fn merging_trackers_repoints_goal_targets_and_experiment_measures() {
+    use jatayu_core::plan::{Baseline, Experiment, ExperimentStatus, GoalTarget};
+    use jatayu_core::purpose::{Area, Goal};
+    use jatayu_core::tracker::{Period, Target};
+    use jatayu_core::{Tracker, TrackerKind};
+    use jiff::civil::date;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let from = Tracker::new("swim", TrackerKind::Amount);
+    let into = Tracker::new("Swimming", TrackerKind::Amount);
+    vault.save_tracker(&from).unwrap();
+    vault.save_tracker(&into).unwrap();
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let mut goal = Goal::new(area.id, "Swim more");
+    goal.targets = vec![GoalTarget {
+        metric: from.id,
+        target: Target::at_least(30.0, Period::Day),
+        karma: Some(3),
+    }];
+    vault.save_goal(&goal).unwrap();
+    vault
+        .with_store_writing(|s| {
+            let p = s.purpose().unwrap();
+            let mut g = p.get_goal(goal.id)?;
+            g.experiments = vec![Experiment {
+                id: "x1234abcd".into(),
+                question: "Does swimming help?".into(),
+                measures: vec![from.id],
+                exposure: None,
+                baseline: Baseline::Collect { days: 7 },
+                created: date(2026, 9, 1),
+                started: None,
+                check_by: date(2026, 9, 20),
+                changes: vec![],
+                status: ExperimentStatus::Collecting,
+                verdict: None,
+                decision: None,
+            }];
+            p.put_goal(&g)
+        })
+        .unwrap();
+    vault.merge_trackers(from.id, into.id).unwrap();
+    let kept = vault.goal(goal.id).unwrap();
+    assert_eq!(kept.targets[0].metric, into.id);
+    assert_eq!(kept.targets[0].karma, Some(3));
+    assert_eq!(kept.experiments[0].measures, vec![into.id]);
+}
+
+#[test]
+fn tasks_done_days_skips_sessions() {
+    use jatayu_core::purpose::{Area, Goal};
+    use jatayu_core::store::trackers::ReadingQuery;
+    use jatayu_core::task::{Session, Task, TaskStatus};
+    use jatayu_core::{Tracker, TrackerKind, TrackerSource};
+    use jiff::civil::date;
+
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let today = date(2026, 9, 9);
+    let tz = vault.zone_name();
+    let at = today.at(12, 0, 0, 0).in_tz(&tz).unwrap().timestamp();
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Run a marathon");
+    vault.save_goal(&goal).unwrap();
+    let mut ordinary = Task::new("Ordinary task");
+    ordinary.status = TaskStatus::Done;
+    ordinary.completed_at = Some(at);
+    vault.save_task(&ordinary).unwrap();
+    let mut session = Task::new("Tuesday run");
+    session.status = TaskStatus::Done;
+    session.completed_at = Some(at);
+    session.session = Some(Session::new(goal.id));
+    vault.save_task(&session).unwrap();
+    let mut tracker = Tracker::new("Tasks", TrackerKind::Amount);
+    tracker.source = TrackerSource::TasksDone;
+    vault.save_tracker(&tracker).unwrap();
+    let query =
+        ReadingQuery { tracker_ids: vec![tracker.id], ..ReadingQuery::between(today, today) };
+    let days: Vec<_> = vault.tracker_days(&query).unwrap();
+    assert_eq!(days.len(), 1);
+    assert_eq!(days[0].sum, 1.0, "only the ordinary task counts");
+}
+
 // ---- derived trackers ------------------------------------------------------
 //
 // A tracker whose readings are worked out from records the vault already

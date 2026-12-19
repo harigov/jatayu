@@ -865,6 +865,12 @@ pub fn import(
         Ok(reports)
     })?;
 
+    // Older archives keep targets on trackers; the migration folds them onto
+    // goals, and does nothing on an archive already in the new shape.
+    if let Err(e) = vault.migrate_goals_and_plans() {
+        tracing::warn!(error = %e, "could not move imported targets onto goals");
+    }
+
     // Entries and notes are searched through an index built at unlock time,
     // and nothing below the vault knows how to add to it. Rebuilding once,
     // after everything has landed, is both cheaper than maintaining it per

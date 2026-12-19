@@ -4035,8 +4035,89 @@
   },
   "Goal": {
     "$defs": {
+      "Attention": {
+        "description": "How much of the assistant's attention a goal gets.\n\nOne dial rather than a set of switches, because \"how much should it do\nabout this\" is the one question a person can answer at a glance. What\neach step allows is enforced by the tools, not left to the prompt.",
+        "oneOf": [
+          {
+            "const": "quiet",
+            "description": "Counts only. Progress is shown and the assistant answers when asked;\nit writes nothing and reminds of nothing. The default for a goal\nwritten before the dial existed, because those goals were passive.",
+            "type": "string"
+          },
+          {
+            "const": "nudge",
+            "description": "Writes sessions that follow the plan the person approved, reminds,\nand proposes moves and plan changes for them to accept. The default\nfor a new goal.",
+            "type": "string"
+          },
+          {
+            "const": "push",
+            "description": "\"Hold me to it\": also moves sessions and their blocks on its own and\nchases when they slip. Strategy still needs the person.",
+            "type": "string"
+          }
+        ]
+      },
+      "Baseline": {
+        "description": "What an experiment compares the trial with.",
+        "oneOf": [
+          {
+            "description": "Days already recorded, from and to inclusive.",
+            "properties": {
+              "from": {
+                "format": "date",
+                "type": "string"
+              },
+              "kind": {
+                "const": "window",
+                "type": "string"
+              },
+              "to": {
+                "format": "date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Days still to be recorded before the change starts: two weeks of\nsymptoms before cutting dairy, when nothing was tracked before.",
+            "properties": {
+              "days": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "collect",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "days"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Decision": {
+        "oneOf": [
+          {
+            "const": "keep",
+            "description": "Leave the change where it is.",
+            "type": "string"
+          },
+          {
+            "const": "drop",
+            "description": "Undo it: the assistant proposes reverting each linked change.",
+            "type": "string"
+          }
+        ]
+      },
       "Drive": {
-        "description": "The assistant driving a goal -- \"hold me to this\".\n\nAny goal can be driven: a marathon, time with the family, reading more,\na lower A1c, shipping a project. What differs is how progress is measured\n(the trackers filed under the goal, including ones that read workouts,\nfinished tasks or a check-in question) and what the assistant does about\nit (the plan). The method is the same and lives in the assistant's\nplaybook; a [skill](crate::agent::Skill) can add what one domain knows.",
+        "description": "Legacy: the assistant driving a goal -- \"hold me to this\". Replaced by\n[`Attention`], [`Plan`] and `Goal::reviews`; kept so that records written\nbefore the change still read, until the migration has folded them in.\n\nAny goal can be driven: a marathon, time with the family, reading more,\na lower A1c, shipping a project. What differs is how progress is measured\n(the trackers filed under the goal, including ones that read workouts,\nfinished tasks or a check-in question) and what the assistant does about\nit (the plan). The method is the same and lives in the assistant's\nplaybook; a [skill](crate::agent::Skill) can add what one domain knows.",
         "properties": {
           "planNoteId": {
             "description": "The plan: a note the assistant rewrites rather than adds to, filed\nunder the goal.",
@@ -4098,7 +4179,7 @@
         "type": "object"
       },
       "DriveStage": {
-        "description": "Where a driven goal is.",
+        "description": "Legacy: where a drive is.",
         "oneOf": [
           {
             "const": "kickoff",
@@ -4122,6 +4203,283 @@
           }
         ]
       },
+      "Experiment": {
+        "description": "A question the person wants answered about their own life: \"does\nmagnesium improve my sleep?\"\n\nWhat they change lives in exactly one place -- the plan, a medication, a\nrepeating to-do -- and the experiment only points at it through\n[`changes`](Experiment::changes). Two descriptions of what somebody is\ndoing would drift apart; one with a pointer cannot.",
+        "properties": {
+          "baseline": {
+            "$ref": "#/$defs/Baseline"
+          },
+          "changes": {
+            "description": "What was changed, by pointer.",
+            "items": {
+              "$ref": "#/$defs/ExperimentChange"
+            },
+            "type": "array"
+          },
+          "checkBy": {
+            "format": "date",
+            "type": "string"
+          },
+          "created": {
+            "format": "date",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Decision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's call once there is a verdict. Never the assistant's."
+          },
+          "exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Exposure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How to tell the change was actually made."
+          },
+          "id": {
+            "description": "`x` and eight hex digits, unique within the goal.",
+            "type": "string"
+          },
+          "measures": {
+            "description": "The trackers that answer it. Empty means the goal's own targets'.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question": {
+            "description": "At most [`MAX_QUESTION_CHARS`].",
+            "type": "string"
+          },
+          "started": {
+            "description": "The day the change began. `None` while the baseline is still being\ncollected.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/ExperimentStatus"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Verdict"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "baseline",
+          "created",
+          "checkBy",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ExperimentChange": {
+        "description": "What an experiment changed, by pointer.",
+        "oneOf": [
+          {
+            "description": "The plan version that ended on this day, i.e. the strategy the change\nreplaced. Dropping the change means going back to it.",
+            "properties": {
+              "kind": {
+                "const": "planVersion",
+                "type": "string"
+              },
+              "on": {
+                "format": "date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "on"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "const": "medication",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "const": "task",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ExperimentOutcome": {
+        "oneOf": [
+          {
+            "enum": [
+              "helped",
+              "didNot"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "inconclusive",
+            "description": "Too little data, too little of the change, or too much else going on\nto say. An honest answer, not a failure.",
+            "type": "string"
+          }
+        ]
+      },
+      "ExperimentStatus": {
+        "oneOf": [
+          {
+            "const": "collecting",
+            "description": "Recording the baseline before the change begins.",
+            "type": "string"
+          },
+          {
+            "const": "running",
+            "description": "The change is in place.",
+            "type": "string"
+          },
+          {
+            "const": "concluded",
+            "description": "It has a verdict.",
+            "type": "string"
+          },
+          {
+            "const": "abandoned",
+            "description": "Stopped without one.",
+            "type": "string"
+          }
+        ]
+      },
+      "Exposure": {
+        "description": "How an experiment tells the change was really made.",
+        "oneOf": [
+          {
+            "description": "Days the tracker has a value, out of the days of the trial.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "const": "tracker",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Doses taken, out of the doses scheduled.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "const": "medication",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The goal's sessions done, out of those due.",
+            "properties": {
+              "kind": {
+                "const": "sessions",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "FactChange": {
+        "description": "A fact set, changed or removed, and why.",
+        "properties": {
+          "from": {
+            "description": "What it was; `None` when the fact is new.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "type": "string"
+          },
+          "to": {
+            "description": "What it became; `None` when it was removed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "on",
+          "key"
+        ],
+        "type": "object"
+      },
       "Forecast": {
         "description": "The honest answer to \"will I make it?\".",
         "enum": [
@@ -4132,7 +4490,7 @@
         "type": "string"
       },
       "GoalReview": {
-        "description": "One weekly review of a driven goal.",
+        "description": "One weekly review of a goal.",
         "properties": {
           "forecast": {
             "$ref": "#/$defs/Forecast"
@@ -4180,6 +4538,155 @@
           }
         ]
       },
+      "GoalTarget": {
+        "description": "A target a goal holds on one of the person's trackers.\n\nThe tracker is the metric -- a check-in they answer, or a number derived\nfrom what they did -- and the goal says what counts as enough of it.\nKarma lives here rather than on the tracker because it rewards keeping a\ntarget, not having a number; it is carried per target so that a goal\nmigrated from a tracker scores exactly as the tracker did.",
+        "properties": {
+          "karma": {
+            "description": "Points a day for keeping it (a cost, when negative). `None` falls back\nto the default for the target's shape. When a goal holds several\ntargets on one metric, the first `Some` speaks for all of them.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "metric": {
+            "description": "The tracker this target counts.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/$defs/Target"
+          }
+        },
+        "required": [
+          "metric",
+          "target"
+        ],
+        "type": "object"
+      },
+      "Period": {
+        "description": "The calendar span a [`Target`] is counted over.\n\nCalendar-aligned rather than rolling: \"this week\" starts on the week's\nfirst day and \"this year\" on the first of January, because that is how\npeople plan, and a rolling seven days never says when it starts over.\nWhich day a week starts on is a setting of the interface, so anything\nhere that needs it takes it as a parameter.",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "quarter",
+          "year"
+        ],
+        "type": "string"
+      },
+      "Plan": {
+        "description": "How a goal is being gone after right now.\n\nProse for the judgment, facts for the numbers it works from, guardrails\nfor the limits nobody should have to repeat. A change to the prose or\nthe guardrails is a new [`PlanVersion`]; a change to a fact is not, so\nthe history of the strategy is not buried under \"squat: 82.5 kg\".",
+        "properties": {
+          "factLog": {
+            "description": "How the facts got here, newest last, at most [`MAX_FACT_LOG`].",
+            "items": {
+              "$ref": "#/$defs/FactChange"
+            },
+            "type": "array"
+          },
+          "facts": {
+            "description": "The numbers the plan works from now: working weights, this week's\nlong run, the current chapter. At most [`MAX_FACTS`].",
+            "items": {
+              "$ref": "#/$defs/PlanFact"
+            },
+            "type": "array"
+          },
+          "guardrails": {
+            "default": "",
+            "description": "The limits: days that are free, how often, what never to exceed.\nPlain words, at most [`MAX_GUARDRAILS_CHARS`].",
+            "type": "string"
+          },
+          "legacyNoteId": {
+            "description": "The note a plan used to live in before plans moved onto the goal,\nuntil the migration copies its text into `prose`. Read only by that\nmigration.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plannedThrough": {
+            "description": "The last day the plan's sessions are written for. Set only for a plan\nthat writes sessions; the daily pass tops it up with placeholders when\nit runs low.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prose": {
+            "default": "",
+            "description": "The plan in Markdown, at most [`MAX_PLAN_CHARS`].",
+            "type": "string"
+          },
+          "skillId": {
+            "description": "The skill that knows this kind of goal, when one fits.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "Every earlier strategy, newest last, at most [`MAX_PLAN_VERSIONS`].",
+            "items": {
+              "$ref": "#/$defs/PlanVersion"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PlanFact": {
+        "description": "One number a plan works from.",
+        "properties": {
+          "key": {
+            "description": "\"Squat\", \"Long run\", \"Chapter\". At most [`MAX_FACT_KEY_CHARS`].",
+            "type": "string"
+          },
+          "on": {
+            "description": "The day it was last set.",
+            "format": "date",
+            "type": "string"
+          },
+          "value": {
+            "description": "\"82.5 kg\", \"14 km\", \"7\". At most [`MAX_FACT_VALUE_CHARS`].",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "on"
+        ],
+        "type": "object"
+      },
+      "PlanVersion": {
+        "description": "An earlier strategy, kept as it was when it was replaced.",
+        "properties": {
+          "guardrails": {
+            "default": "",
+            "type": "string"
+          },
+          "on": {
+            "description": "The day this version stopped being the plan.",
+            "format": "date",
+            "type": "string"
+          },
+          "prose": {
+            "default": "",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "description": "Why it was replaced.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
       "Push": {
         "description": "How hard the assistant pushes.",
         "oneOf": [
@@ -4199,6 +4706,79 @@
             "type": "string"
           }
         ]
+      },
+      "Tally": {
+        "description": "What a [`Target`] counts within its period.",
+        "oneOf": [
+          {
+            "const": "value",
+            "description": "The period's value under the tracker's [`Aggregate`]: minutes summed,\ndoses summed, severity averaged. \"At most an hour of TV a day.\"",
+            "type": "string"
+          },
+          {
+            "const": "days",
+            "description": "Days in the period with something recorded. \"Run three times a\nweek\" — where a 25-minute run and a 60-minute one are both a run.\n\nThe only tally a [`Check`](TrackerKind::Check) has, since a tick has\nno value worth adding up.",
+            "type": "string"
+          }
+        ]
+      },
+      "Target": {
+        "description": "How much, over which period: the intention a tracker is measured against.\n\nOne shape for every kind of aim: a daily amount (\"30 minutes\") is\n`Target { min: 30, per: Day }`, \"three times a week\" is\n`Target { min: 3, per: Week, tally: Days }`, and it also says \"at most an\nhour of TV a day\", \"between one and two hours of piano a week\" or\n\"twelve books this year\".\n\nA bound is inclusive at both ends and at least one is required. A\nmaximum of zero is a real bound (\"no TV at all\"); a minimum of zero is\nno bound and is dropped by [`normalize`](Target::normalize).",
+        "properties": {
+          "max": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "min": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "per": {
+            "$ref": "#/$defs/Period",
+            "default": "day"
+          },
+          "tally": {
+            "$ref": "#/$defs/Tally",
+            "default": "value"
+          },
+          "tiny": {
+            "description": "The tiny version: a value below `min` that still counts as keeping\nthe target -- five minutes of a thirty-minute walk, one page of\ntwenty. Counts as a hit for streaks, consistency and Karma, so a hard\nday keeps the habit alive instead of breaking it. Only for a target\nwith a `min`; below it, and above zero. See\n`docs/plans/behaviour-change.md`.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Verdict": {
+        "description": "What the numbers say, in words the assistant writes and the person reads.",
+        "properties": {
+          "on": {
+            "format": "date",
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/$defs/ExperimentOutcome"
+          },
+          "text": {
+            "default": "",
+            "description": "At most [`MAX_VERDICT_CHARS`].",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "on"
+        ],
+        "type": "object"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -4208,6 +4788,10 @@
         "description": "Every goal belongs to exactly one area. Not optional: a goal with no\narea is a task, and this app already has those.\n\nSealed payloads written before areas were renamed from roles say\n`roleId`; the alias reads them.",
         "format": "uuid",
         "type": "string"
+      },
+      "attention": {
+        "$ref": "#/$defs/Attention",
+        "description": "How much the assistant does about this goal. See [`Attention`]."
       },
       "completedAt": {
         "format": "date-time",
@@ -4229,7 +4813,14 @@
             "type": "null"
           }
         ],
-        "description": "Set while the assistant drives this goal: it owns the plan, keeps the\nsessions on the calendar, checks in, and reviews it weekly with an\nhonest forecast. `None` for a goal they keep themselves. See\n[`Drive`]."
+        "description": "Legacy: the \"driven goal\" this record carried before plans and the\nattention dial replaced it. Read only by\n`Vault::migrate_goals_and_plans`, which folds it into the fields\nabove and clears it; nothing else reads or writes it."
+      },
+      "experiments": {
+        "description": "Questions being answered under this goal, open and closed, at most\n[`MAX_EXPERIMENTS`](crate::plan::MAX_EXPERIMENTS).",
+        "items": {
+          "$ref": "#/$defs/Experiment"
+        },
+        "type": "array"
       },
       "horizon": {
         "description": "When you would like this to be true by. Deliberately not called a due\ndate and deliberately soft — nothing is ever *overdue* against it and\nno notification is raised. A goal is not a task and a horizon that\nnagged would turn it into one.",
@@ -4248,6 +4839,24 @@
         "description": "What \"done\" looks like, in your own words. Plain text, for the reason\na task's notes are: it keeps the record cheap to make.",
         "type": "string"
       },
+      "plan": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Plan"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How it is being gone after right now. `None` until there is a plan;\nmost habit-like goals never have one."
+      },
+      "reviews": {
+        "description": "Weekly reviews, oldest first, at most [`MAX_GOAL_REVIEWS`].",
+        "items": {
+          "$ref": "#/$defs/GoalReview"
+        },
+        "type": "array"
+      },
       "sortOrder": {
         "default": 0,
         "description": "Manual ordering within its area; ties broken by `title`.",
@@ -4257,11 +4866,22 @@
       "status": {
         "$ref": "#/$defs/GoalStatus"
       },
+      "targets": {
+        "description": "What counts as enough, each on one of their trackers. A goal with\ntargets and no date is one they keep up rather than reach.",
+        "items": {
+          "$ref": "#/$defs/GoalTarget"
+        },
+        "type": "array"
+      },
       "title": {
         "type": "string"
       },
       "updatedAt": {
         "format": "date-time",
+        "type": "string"
+      },
+      "why": {
+        "description": "Why it matters to them, in their own words -- what the assistant\nleans on in a low week. Asked, never guessed. At most\n[`MAX_WHY_CHARS`](crate::plan::MAX_WHY_CHARS).",
         "type": "string"
       }
     },
@@ -8593,6 +9213,13 @@
         "format": "double",
         "type": "number"
       },
+      "doseSteps": {
+        "description": "Dose changes still to come, soonest first: a taper or a titration\nwritten out ahead. On each step's day it moves into the medication's\n`dose` and `strength` and onto [`Medication::history`]; until then it\nis only a plan. See `Vault::apply_dose_steps`.",
+        "items": {
+          "$ref": "#/$defs/DoseChange"
+        },
+        "type": "array"
+      },
       "doseUnit": {
         "default": "",
         "type": "string"
@@ -10778,6 +11405,35 @@
           }
         ]
       },
+      "Activity": {
+        "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
+        "enum": [
+          "walking",
+          "running",
+          "cycling",
+          "swimming",
+          "hiking",
+          "rowing",
+          "elliptical",
+          "stair_climbing",
+          "strength_training",
+          "functional_training",
+          "core_training",
+          "hiit",
+          "yoga",
+          "pilates",
+          "dance",
+          "martial_arts",
+          "tennis",
+          "soccer",
+          "basketball",
+          "golf",
+          "cooldown",
+          "mindfulness",
+          "other"
+        ],
+        "type": "string"
+      },
       "Assignee": {
         "description": "Who a task is for.",
         "oneOf": [
@@ -12418,6 +13074,18 @@
           }
         ]
       },
+      "Pins": {
+        "description": "What the person fixed by hand on a task: its time, its content. Set by\nthe owner's save path when those fields change, never by the assistant.",
+        "properties": {
+          "content": {
+            "type": "boolean"
+          },
+          "time": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "PodcastBrief": {
         "description": "What the daily podcast is made from. See `docs/plans/podcasts.md`.",
         "properties": {
@@ -12862,6 +13530,67 @@
         ],
         "type": "object"
       },
+      "Repeat": {
+        "description": "How a task comes back.",
+        "properties": {
+          "every": {
+            "$ref": "#/$defs/RepeatEvery"
+          },
+          "time": {
+            "description": "The time of day each one is due, when it has one.",
+            "format": "partial-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "every"
+        ],
+        "type": "object"
+      },
+      "RepeatEvery": {
+        "description": "The two ways a repeat counts: by the calendar (\"every Monday\"), or from\nwhen it was last done (\"three days after the last one\").",
+        "oneOf": [
+          {
+            "description": "Due on the rule's next day after the last due day, whenever it was\ndone. `count` on the rule is not used; `until` ends the repeat.",
+            "properties": {
+              "kind": {
+                "const": "calendar",
+                "type": "string"
+              },
+              "rule": {
+                "$ref": "#/$defs/Recurrence"
+              }
+            },
+            "required": [
+              "kind",
+              "rule"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Due this many days after the day it was done.",
+            "properties": {
+              "days": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "sinceLastDone",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "days"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Routine": {
         "description": "Standing work.",
         "properties": {
@@ -13034,6 +13763,87 @@
         ],
         "type": "object"
       },
+      "Session": {
+        "description": "What makes a task a session of a goal's plan.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of workout that counts as this session, when it is one."
+          },
+          "effort": {
+            "description": "How hard it felt, 1 to 10.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "felt": {
+            "description": "What the person said about how it went.",
+            "type": "string"
+          },
+          "goalId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "items": {
+            "description": "What the session holds, in order: \"Squat\", \"5×5 @ 140 kg\".",
+            "items": {
+              "$ref": "#/$defs/SessionItem"
+            },
+            "type": "array"
+          },
+          "placeholder": {
+            "description": "Written by the watchdog from last week's shape while the plan had not\nbeen topped up, so the week is not empty. The next plan run replaces\nit.",
+            "type": "boolean"
+          },
+          "test": {
+            "description": "A test of where things stand -- a time trial, a mock exam, a max --\nrather than practice. Never written as a placeholder.",
+            "type": "boolean"
+          },
+          "unlinked": {
+            "description": "The person said the matched workout was not this session; matching\nleaves it alone from then on.",
+            "type": "boolean"
+          },
+          "workoutId": {
+            "description": "The workout that was matched to this session and marked it done.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "goalId"
+        ],
+        "type": "object"
+      },
+      "SessionItem": {
+        "description": "One thing a session holds.",
+        "properties": {
+          "target": {
+            "default": "",
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
       "Skill": {
         "description": "A process the assistant was given for a certain kind of request. See the\nmodule docs' \"Skills, and progressive disclosure\".",
         "properties": {
@@ -13168,6 +13978,10 @@
               "null"
             ]
           },
+          "origin": {
+            "$ref": "#/$defs/TaskOrigin",
+            "description": "Who wrote this task: the person, the assistant in a chat, a goal's\nplan, or a repeat. What the assistant may move on its own depends on\nit."
+          },
           "parentId": {
             "description": "`None` means top level. Set, and this is a subtask of that task.",
             "format": "uuid",
@@ -13175,6 +13989,10 @@
               "string",
               "null"
             ]
+          },
+          "pins": {
+            "$ref": "#/$defs/Pins",
+            "description": "What the person set by hand, which the assistant then leaves alone."
           },
           "priority": {
             "$ref": "#/$defs/Priority"
@@ -13220,6 +14038,28 @@
               "string",
               "null"
             ]
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How this task comes back once it is done. Code owns the repeat: on\nDone the next one is written as a new task with this repeat, and this\none drops it, so history stays one task per time it was done."
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Session"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set on a session of a goal's plan: a workout, a study block, a sit.\nA session is still a task -- it has a day, a time and a Done -- but it\nbelongs to its goal rather than a backlog, so lists of to-dos leave it\nout. See `docs/plans/goals-and-plans.md`."
           },
           "sortOrder": {
             "default": 0,
@@ -13277,6 +14117,16 @@
           "updatedAt"
         ],
         "type": "object"
+      },
+      "TaskOrigin": {
+        "description": "Who wrote a task.",
+        "enum": [
+          "user",
+          "assistant",
+          "plan",
+          "repeat"
+        ],
+        "type": "string"
       },
       "TaskPerson": {
         "description": "Somebody a task is to be raised with. See [`Task::raise_with`].",
@@ -13414,6 +14264,10 @@
           "notes": {
             "default": "",
             "type": "string"
+          },
+          "pinned": {
+            "description": "The person moved this block by hand, so the assistant leaves its\ntime alone. Set by the owner's save path, not by the interface.",
+            "type": "boolean"
           },
           "purpose": {
             "anyOf": [
@@ -17167,6 +18021,35 @@
   },
   "Task": {
     "$defs": {
+      "Activity": {
+        "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
+        "enum": [
+          "walking",
+          "running",
+          "cycling",
+          "swimming",
+          "hiking",
+          "rowing",
+          "elliptical",
+          "stair_climbing",
+          "strength_training",
+          "functional_training",
+          "core_training",
+          "hiit",
+          "yoga",
+          "pilates",
+          "dance",
+          "martial_arts",
+          "tennis",
+          "soccer",
+          "basketball",
+          "golf",
+          "cooldown",
+          "mindfulness",
+          "other"
+        ],
+        "type": "string"
+      },
       "Assignee": {
         "description": "Who a task is for.",
         "oneOf": [
@@ -17346,6 +18229,16 @@
           }
         ]
       },
+      "Frequency": {
+        "description": "How often a repeat comes round, before [`Recurrence::interval`] stretches\nit.",
+        "enum": [
+          "daily",
+          "weekly",
+          "monthly",
+          "yearly"
+        ],
+        "type": "string"
+      },
       "NewParent": {
         "description": "Something new filing would make, if the person agrees.",
         "oneOf": [
@@ -17411,6 +18304,18 @@
           }
         ]
       },
+      "Pins": {
+        "description": "What the person fixed by hand on a task: its time, its content. Set by\nthe owner's save path when those fields change, never by the assistant.",
+        "properties": {
+          "content": {
+            "type": "boolean"
+          },
+          "time": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Priority": {
         "description": "How much this matters.\n\n`None` is a real value and the default: most tasks do not deserve a\npriority, and a scheme where everything must be triaged on capture is a\nscheme people stop capturing into.",
         "enum": [
@@ -17461,6 +18366,211 @@
             "type": "object"
           }
         ]
+      },
+      "Recurrence": {
+        "description": "How an event repeats.\n\nFour shapes cover what a person picks from a calendar's \"Repeat\" menu,\nand this holds exactly those:\n\n```text\n  daily                          every N days\n  weekly   + weekdays            every N weeks, on these days (none: the start's own day)\n  monthly                        every N months, on the start's day of the month\n  monthly  + week_of_month + 1 weekday   \"the second Tuesday\", \"the last Friday\"\n  yearly                         every N years, on the start's date\n```\n\nEnded by at most one of `count` or `until`; neither is forever.",
+        "properties": {
+          "count": {
+            "description": "Stop after this many occurrences, the first included.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "frequency": {
+            "$ref": "#/$defs/Frequency"
+          },
+          "interval": {
+            "default": 1,
+            "description": "Every how many `frequency`s: 2 with `weekly` is every other week.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "until": {
+            "description": "The last day an occurrence may fall on, inclusive, in the event's own\nzone.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weekOfMonth": {
+            "description": "`monthly` only: which week of the month -- 1 to 4, or -1 for the\nlast -- with exactly one entry in `weekdays`.",
+            "format": "int8",
+            "maximum": 127,
+            "minimum": -128,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "weekdays": {
+            "description": "`weekly`: the days it falls on. `monthly` with `week_of_month`: the\none day that week names. Empty otherwise.",
+            "items": {
+              "$ref": "#/$defs/Weekday"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "frequency"
+        ],
+        "type": "object"
+      },
+      "Repeat": {
+        "description": "How a task comes back.",
+        "properties": {
+          "every": {
+            "$ref": "#/$defs/RepeatEvery"
+          },
+          "time": {
+            "description": "The time of day each one is due, when it has one.",
+            "format": "partial-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "every"
+        ],
+        "type": "object"
+      },
+      "RepeatEvery": {
+        "description": "The two ways a repeat counts: by the calendar (\"every Monday\"), or from\nwhen it was last done (\"three days after the last one\").",
+        "oneOf": [
+          {
+            "description": "Due on the rule's next day after the last due day, whenever it was\ndone. `count` on the rule is not used; `until` ends the repeat.",
+            "properties": {
+              "kind": {
+                "const": "calendar",
+                "type": "string"
+              },
+              "rule": {
+                "$ref": "#/$defs/Recurrence"
+              }
+            },
+            "required": [
+              "kind",
+              "rule"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Due this many days after the day it was done.",
+            "properties": {
+              "days": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "sinceLastDone",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "days"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Session": {
+        "description": "What makes a task a session of a goal's plan.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of workout that counts as this session, when it is one."
+          },
+          "effort": {
+            "description": "How hard it felt, 1 to 10.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "felt": {
+            "description": "What the person said about how it went.",
+            "type": "string"
+          },
+          "goalId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "items": {
+            "description": "What the session holds, in order: \"Squat\", \"5×5 @ 140 kg\".",
+            "items": {
+              "$ref": "#/$defs/SessionItem"
+            },
+            "type": "array"
+          },
+          "placeholder": {
+            "description": "Written by the watchdog from last week's shape while the plan had not\nbeen topped up, so the week is not empty. The next plan run replaces\nit.",
+            "type": "boolean"
+          },
+          "test": {
+            "description": "A test of where things stand -- a time trial, a mock exam, a max --\nrather than practice. Never written as a placeholder.",
+            "type": "boolean"
+          },
+          "unlinked": {
+            "description": "The person said the matched workout was not this session; matching\nleaves it alone from then on.",
+            "type": "boolean"
+          },
+          "workoutId": {
+            "description": "The workout that was matched to this session and marked it done.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "goalId"
+        ],
+        "type": "object"
+      },
+      "SessionItem": {
+        "description": "One thing a session holds.",
+        "properties": {
+          "target": {
+            "default": "",
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "TaskOrigin": {
+        "description": "Who wrote a task.",
+        "enum": [
+          "user",
+          "assistant",
+          "plan",
+          "repeat"
+        ],
+        "type": "string"
       },
       "TaskPerson": {
         "description": "Somebody a task is to be raised with. See [`Task::raise_with`].",
@@ -17566,6 +18676,19 @@
             "type": "string"
           }
         ]
+      },
+      "Weekday": {
+        "description": "A day of the week, spelled out.\n\nIts own type rather than `jiff`'s, because this one crosses the wire --\nto the interface and to a model -- and `\"monday\"` is a better word to put\nin front of either than whatever a time library's serde happens to say.",
+        "enum": [
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday",
+          "sunday"
+        ],
+        "type": "string"
       }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -17652,6 +18775,10 @@
           "null"
         ]
       },
+      "origin": {
+        "$ref": "#/$defs/TaskOrigin",
+        "description": "Who wrote this task: the person, the assistant in a chat, a goal's\nplan, or a repeat. What the assistant may move on its own depends on\nit."
+      },
       "parentId": {
         "description": "`None` means top level. Set, and this is a subtask of that task.",
         "format": "uuid",
@@ -17659,6 +18786,10 @@
           "string",
           "null"
         ]
+      },
+      "pins": {
+        "$ref": "#/$defs/Pins",
+        "description": "What the person set by hand, which the assistant then leaves alone."
       },
       "priority": {
         "$ref": "#/$defs/Priority"
@@ -17704,6 +18835,28 @@
           "string",
           "null"
         ]
+      },
+      "repeat": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Repeat"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How this task comes back once it is done. Code owns the repeat: on\nDone the next one is written as a new task with this repeat, and this\none drops it, so history stays one task per time it was done."
+      },
+      "session": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Session"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Set on a session of a goal's plan: a workout, a study block, a sit.\nA session is still a task -- it has a day, a time and a Done -- but it\nbelongs to its goal rather than a backlog, so lists of to-dos leave it\nout. See `docs/plans/goals-and-plans.md`."
       },
       "sortOrder": {
         "default": 0,
@@ -18478,6 +19631,10 @@
         "default": "",
         "type": "string"
       },
+      "pinned": {
+        "description": "The person moved this block by hand, so the assistant leaves its\ntime alone. Set by the owner's save path, not by the interface.",
+        "type": "boolean"
+      },
       "purpose": {
         "anyOf": [
           {
@@ -19082,7 +20239,7 @@
         "type": "string"
       },
       "karma": {
-        "description": "Karma on a day this counts, signed: positive for a habit being built,\nearned on a day it is kept; negative for one being broken -- a drink,\na cigarette -- lost on a day it happens (or, with a daily maximum, a\nday over it). `None` is [`crate::karma::default_points`], `Some(0)`\nis \"nothing either way\". Held to ±[`crate::karma::HABIT_LIMIT`].",
+        "description": "What a day of this tracker is worth in Karma when no goal sets a\ntarget on it -- \"a drink\" at -20 costs on every day one is logged.\nOnce a goal sets a target on the tracker, the karma on that\n`GoalTarget` counts instead, and `Vault::migrate_goals_and_plans`\nmoved this onto it.",
         "format": "int32",
         "type": [
           "integer",
@@ -19112,7 +20269,7 @@
         "description": "What this measures, if it measures a goal.\n\nA run tracker under \"run 10k without stopping\" is evidence the goal\nis alive in a way no task can be: the goal has no work under it and\nnever will, and the only thing that says it is being pursued is that\nthe number keeps arriving."
       },
       "question": {
-        "description": "A question the assistant asks to take a reading, for what cannot be\ncounted: \"How present were you with the kids this week, 1 to 5?\". Asked\nat the rhythm a driven goal agreed; the answer is logged as a reading.\nManual trackers only. At most [`MAX_QUESTION_CHARS`].",
+        "description": "A question the assistant asks to take a reading, for what cannot be\ncounted: \"How present were you with the kids this week, 1 to 5?\". Asked\nat the rhythm the goal's plan agreed; the answer is logged as a\nreading. Manual trackers only. At most [`MAX_QUESTION_CHARS`].",
         "type": [
           "string",
           "null"
@@ -19135,7 +20292,7 @@
         "description": "Where the readings come from. See [`TrackerSource`]."
       },
       "targets": {
-        "description": "What this is meant to come to, if anything: \"at least 3 days a\nweek\", \"at most 60 min a day\", \"at least 12 a year\".\n\nEmpty means nothing is asked of it — a dose is taken when it is\ntaken and a symptom is felt when it is felt, and neither has a\nstreak. More than one is allowed, because \"run 30 minutes, three\ntimes a week\" is two targets: an amount a day and days a week. The\nfirst is the one a view with room for one draws.",
+        "description": "Legacy: what this tracker used to be measured against. Targets live\non the goal now (`Goal::targets`); this field stays readable only\nuntil `Vault::migrate_goals_and_plans` moves them onto a goal and\nclears it.",
         "items": {
           "$ref": "#/$defs/Target"
         },

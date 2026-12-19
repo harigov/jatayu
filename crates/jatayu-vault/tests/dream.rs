@@ -184,10 +184,18 @@ fn a_tracker_with_a_target_says_where_its_period_stands_even_when_nothing_was_lo
     // "An hour or two of piano a week" with no practice yet is the finding;
     // a digest that only listed trackers with readings would never say so.
     let (_dir, vault) = vault_for_test();
-    let piano = jatayu_core::Tracker::new("Piano", jatayu_core::TrackerKind::Amount)
-        .with_unit("min")
-        .aiming(jatayu_core::Target::between(60.0, 120.0, jatayu_core::Period::Week));
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let piano =
+        jatayu_core::Tracker::new("Piano", jatayu_core::TrackerKind::Amount).with_unit("min");
     vault.save_tracker(&piano).unwrap();
+    let mut goal = Goal::new(area.id, "Play the piano");
+    goal.targets = vec![jatayu_core::plan::GoalTarget {
+        metric: piano.id,
+        target: jatayu_core::Target::between(60.0, 120.0, jatayu_core::Period::Week),
+        karma: None,
+    }];
+    vault.save_goal(&goal).unwrap();
 
     // Thursday the 10th, reading Wednesday: the week began on Monday the 7th.
     let now = zoned(2026, 9, 10, 4, 0);

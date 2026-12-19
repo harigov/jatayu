@@ -72,6 +72,8 @@ const MAX_TAGS: usize = 20;
 const MAX_RULES: usize = 10;
 const MAX_CODES: usize = 20;
 const MAX_SOURCE_NAMES: usize = 50;
+/// The most dose steps one medication may have ahead of it.
+const MAX_DOSE_STEPS: usize = 60;
 /// The most files one document holds.
 const MAX_FILES: usize = 20;
 /// The most of one file read whole for the model: a photographed page or a
@@ -348,6 +350,40 @@ impl Vault {
         Ok(saved)
     }
 
+    /// Moves every dose step that has come due by `today` into its
+    /// medication's dose and history. Returns how many medications changed.
+    pub fn apply_dose_steps(&self, today: Date) -> Result<usize> {
+        self.writable()?;
+        let changed = self.write_in(&self.gates.health, |u| {
+            let health = health_of(u.store.as_ref())?;
+            let now = Timestamp::now();
+            let mut changed: Vec<MedicationId> = Vec::new();
+            for mut medication in health.list_medications()? {
+                let mut due: Vec<DoseChange> =
+                    medication.dose_steps.iter().filter(|step| step.on <= today).cloned().collect();
+                if due.is_empty() {
+                    continue;
+                }
+                due.sort_by_key(|step| step.on);
+                medication.dose_steps.retain(|step| step.on > today);
+                for step in due {
+                    medication.dose = step.dose;
+                    medication.strength = step.strength.clone();
+                    medication.history.push(step);
+                }
+                medication.history.sort_by_key(|change| change.on);
+                medication.updated_at = now;
+                health.put_medication(&medication)?;
+                changed.push(medication.id);
+            }
+            Ok(changed)
+        })?;
+        for id in &changed {
+            self.wrote(RecordKind::Medication, *id);
+        }
+        Ok(changed.len())
+    }
+
     /// Deletes its doses too.
     ///
     /// Kept in Recently deleted first, with every dose, hidden ones included.
@@ -395,6 +431,8 @@ impl Vault {
             (DoseStatus::Taken, Some(amount)) => Some(positive("a dose", amount)?),
             _ => None,
         };
+        let zone = self.zone();
+        let dose_day = dose.at.to_zoned(zone).date();
         let (saved, drew) = self.write_in(&self.gates.health, |u| {
             let health = health_of(u.store.as_ref())?;
             let Some(mut medication) = existing(health.get_medication(dose.medication_id))? else {
@@ -403,6 +441,7 @@ impl Vault {
                 ));
             };
             let now = Timestamp::now();
+            let default_amount = schedule::dose_on(&medication, dose_day).0;
             let stored = existing(health.get_dose(dose.id))?;
             if let Some(stored) = &stored {
                 dose.created_at = stored.created_at;
@@ -419,7 +458,7 @@ impl Vault {
                 && dose.status == DoseStatus::Taken
                 && let Some(supply) = medication.supply.as_mut()
             {
-                let amount = dose.amount.unwrap_or(medication.dose);
+                let amount = dose.amount.unwrap_or(default_amount);
                 supply.remaining = (supply.remaining - amount).max(0.0);
                 medication.updated_at = now;
                 health.put_medication(&medication)?;
@@ -2211,6 +2250,22 @@ fn clean_medication(medication: &mut Medication) -> Result<()> {
         change.note = person_text("a note", &change.note, MAX_NOTES)?;
     }
     medication.history.sort_by_key(|c| c.on);
+    if medication.dose_steps.len() > MAX_DOSE_STEPS {
+        return Err(Error::Invalid(format!(
+            "a medication can have at most {MAX_DOSE_STEPS} dose steps"
+        )));
+    }
+    for step in &mut medication.dose_steps {
+        step.dose = positive("a dose step", step.dose)?;
+        step.strength = person_text("a strength", &step.strength, MAX_NAME)?;
+        step.note = person_text("a note", &step.note, MAX_NOTES)?;
+    }
+    medication.dose_steps.sort_by_key(|c| c.on);
+    if medication.dose_steps.windows(2).any(|pair| pair[0].on >= pair[1].on) {
+        return Err(Error::Invalid(
+            "dose steps need dates strictly increasing, one step a day at most".into(),
+        ));
+    }
     if let Some(supply) = &mut medication.supply {
         supply.remaining = not_negative("a supply", supply.remaining)?;
     }
@@ -2519,6 +2574,7 @@ mod tests {
             stopped: None,
             stop_reason: String::new(),
             history: Vec::new(),
+            dose_steps: Vec::new(),
             condition_ids: Vec::new(),
             prescriber: String::new(),
             pharmacy: String::new(),

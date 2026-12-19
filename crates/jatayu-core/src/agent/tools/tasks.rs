@@ -11,10 +11,17 @@ use super::{
 use crate::agent::changes::{Before, ChangeArea, ChangeQuery};
 use crate::completable::Completable;
 use crate::error::{Error, Result};
+use crate::filing::{FilingMark, FilingOutcome};
+use crate::health::Activity;
 use crate::id::{ProjectId, TaskId};
+use crate::plan::Attention;
 use crate::proposal::{About, AboutKind, Payload, ProposalKind, ProposedRecord};
+use crate::recurrence::{Frequency, Recurrence, Weekday};
 use crate::store::tasks::{ParentScope, ProjectScope, TaskQuery};
-use crate::task::{Assignee, Priority, Project, ProjectStatus, Task, TaskPerson, TaskStatus};
+use crate::task::{
+    Assignee, Priority, Project, ProjectStatus, Repeat, RepeatEvery, Session, SessionItem, Task,
+    TaskOrigin, TaskPerson, TaskStatus,
+};
 use crate::timestamped::Timestamped;
 
 // `pub(super)` rather than private: `agent::tools`'s own argument-parsing
@@ -29,6 +36,102 @@ const TIME_SENSITIVE_HELP: &str = "A deadline nobody can move, set by the world 
      reminded more often as it comes.";
 const ASSIGNEE_HELP: &str = "Who does it: owner (them; the default) or assistant (you, as a \
      background job when its reminder comes round).";
+
+/// The `repeat` argument's schema for a task's own repeat. A task repeat is
+/// either a calendar rule (count is not supported; until is) or a number of
+/// days after it was last done.
+fn repeat_schema(desc: &str) -> Value {
+    json!({
+        "type": "object",
+        "description": desc,
+        "properties": {
+            "frequency": {
+                "type": "string",
+                "enum": ["daily", "weekly", "monthly", "yearly"],
+                "description": "How often it comes round. Give this or after_done_days.",
+            },
+            "interval": {
+                "type": "integer",
+                "description": "Every how many: 2 with weekly is every other week. Defaults to 1.",
+            },
+            "weekdays": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": [
+                        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday",
+                        "sunday",
+                    ],
+                },
+                "description": "Weekly: the days it falls on (leave out for the due date's \
+                    day). Monthly with week_of_month: the one day.",
+            },
+            "week_of_month": {
+                "type": "integer",
+                "description": "Monthly only: 1 to 4, or -1 for the last -- as in 'the second \
+                    Tuesday' (2, with weekdays [tuesday]).",
+            },
+            "until": {
+                "type": "string",
+                "description": "The last day it may fall on, inclusive. Format: YYYY-MM-DD.",
+            },
+            "after_done_days": {
+                "type": "integer",
+                "description": "The next one is due this many days after it is done, instead \
+                    of on a calendar rule.",
+            },
+            "time": {
+                "type": "string",
+                "description": "Optional time of day each one is due, HH:MM in 24-hour time.",
+            },
+        },
+        "additionalProperties": false,
+    })
+}
+
+/// The `session` argument's schema: making a task a session of a goal's plan.
+fn session_schema(desc: &str) -> Value {
+    json!({
+        "type": "object",
+        "description": desc,
+        "properties": {
+            "goal": {
+                "type": "string",
+                "description": "The goal this session belongs to: its id or exact title, from \
+                    list_goals. Required when making a task a session.",
+            },
+            "items": {
+                "type": "array",
+                "description": "What the session holds, in order.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "what": {
+                            "type": "string",
+                            "description": "The movement or task, e.g. 'Squat'.",
+                        },
+                        "target": {
+                            "type": "string",
+                            "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                        },
+                    },
+                    "required": ["what"],
+                    "additionalProperties": false,
+                },
+            },
+            "test": {
+                "type": "boolean",
+                "description": "True for a test of where things stand rather than practice.",
+            },
+            "activity": {
+                "type": "string",
+                "description": "Optional workout activity that counts as this session, e.g. \
+                    running, walking, cycling, strength_training, yoga.",
+            },
+        },
+        "additionalProperties": false,
+    })
+}
 
 /// What a turn nobody asked for is told when it tries to hand the assistant
 /// work for later. See [`refuse_handing_over`].
@@ -89,13 +192,23 @@ fn update_task_keeps(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
 /// task the person wrote. A task says so in every object a tool returns, so
 /// that reading it back is heard as what it is -- see [`super::Hears`].
 pub(super) fn task_origin(task: &Task) -> Option<&'static str> {
+    // Whose words the notes carry comes first: a task made from a mail is
+    // still the mail's when it repeats, whatever made this copy.
     let notes = task.notes.trim_start();
     if notes.starts_with("From an email from ") {
-        Some("mail")
-    } else if task.notes.contains(&format!("Prepared by {} on ", crate::agent::ASSISTANT_NAME)) {
-        Some("assistant")
-    } else {
-        None
+        return Some("mail");
+    }
+    if task.notes.contains(&format!("Prepared by {} on ", crate::agent::ASSISTANT_NAME)) {
+        return Some("assistant");
+    }
+    match task.origin {
+        // A plan's session is written by a run from the plan, which may have
+        // read anything: saved words, like a task the assistant prepared.
+        TaskOrigin::Plan => Some("plan"),
+        TaskOrigin::Repeat => Some("repeat"),
+        // A task the assistant made at the person's word in a chat is
+        // theirs; one it made on its own says so in its notes, above.
+        TaskOrigin::Assistant | TaskOrigin::User => None,
     }
 }
 
@@ -217,12 +330,23 @@ pub(super) static TOOLS: &[Tool] = &[
                             ASSIGNEES
                         )
                     ),
+                    (
+                        "sessions",
+                        one_of(
+                            "Which tasks to show when it comes to sessions of a goal's plan: \
+                             'exclude' hides them (the default), 'only' shows only sessions, \
+                             'any' shows both.",
+                            &["any", "exclude", "only"]
+                        )
+                    ),
                     limit_arg(),
                 ],
                 &[]
             ),
             "Tasks matching a filter. The main way to find a task before changing it. \
-             For 'what is due today', pass due_to as today's date with open_only true.",
+             For 'what is due today', pass due_to as today's date with open_only true. \
+             Sessions of a goal's plan are hidden by default; pass sessions any or only \
+             to include them.",
             run_list_tasks
         )
     },
@@ -274,6 +398,22 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("remind_date", day("The day of the reminder. Defaults to today.")),
                     ("assignee", one_of(ASSIGNEE_HELP, ASSIGNEES)),
                     ("time_sensitive", flag(TIME_SENSITIVE_HELP)),
+                    (
+                        "repeat",
+                        repeat_schema(
+                            "How this task comes back once it is done: a calendar rule, or \
+                             after_done_days. Only in a conversation with them; a run nobody \
+                             is watching cannot create or change a repeat."
+                        )
+                    ),
+                    (
+                        "session",
+                        session_schema(
+                            "Make this a session of a goal's plan: its items, whether it is a \
+                             test, its activity and its goal. Sessions belong to their goal \
+                             rather than a backlog."
+                        )
+                    ),
                 ],
                 &["title"]
             ),
@@ -286,7 +426,9 @@ pub(super) static TOOLS: &[Tool] = &[
              It then runs on its own as a background job, with your tools, and what you reply \
              then is sent to them. A deadline the world set and nobody can move -- taxes, a \
              renewal, a payment -- is time_sensitive: it is reminded of more and more often as \
-             the day comes, and cannot be rescheduled.",
+             the day comes, and cannot be rescheduled. Give repeat for something that comes \
+             back -- only in a conversation, never in a dream. Give session to make it a \
+             session of a goal's plan, with its items, test flag, activity and goal.",
             run_create_task,
             None,
             Some(build_create_task)
@@ -350,6 +492,23 @@ pub(super) static TOOLS: &[Tool] = &[
                              or clear the due_date or due_time of a time-sensitive task.",
                         )
                     ),
+                    (
+                        "repeat",
+                        repeat_schema(
+                            "Change how this task comes back once done: a calendar rule, or \
+                             after_done_days. Only in a conversation with them; a run nobody \
+                             is watching cannot create or change a repeat."
+                        )
+                    ),
+                    ("clear_repeat", flag("Stop the task repeating.")),
+                    (
+                        "session",
+                        session_schema(
+                            "Make this a session of a goal's plan, or change its items, test \
+                             flag, activity or goal. Omitted fields stay as they are."
+                        )
+                    ),
+                    ("clear_session", flag("Take the session off this task.")),
                 ],
                 &["task_id"]
             ),
@@ -361,7 +520,10 @@ pub(super) static TOOLS: &[Tool] = &[
              delete a task to mark it finished. While you are working unasked, changing only \
              when the person's own task is due, starts or reminds them is done at once, and \
              can be undone: give `why` in a sentence. Anything else in the same call, \
-             or more than 12 such moves in one run, is proposed for them to accept instead.",
+             or more than 12 such moves in one run, is proposed for them to accept instead. \
+             A task pinned to its time, a time-sensitive task, a session of a Quiet goal, or \
+             a plan session whose goal is not on Push is never moved on its own. repeat may \
+             only be set in a conversation with them.",
             run_update_task,
             None,
             Some(build_update_task)
@@ -517,6 +679,44 @@ fn task_json(ctx: &ToolContext<'_>, t: &Task) -> Value {
     if !t.notes.trim().is_empty() {
         m.insert("notes".into(), json!(t.notes));
     }
+    if let Some(repeat) = &t.repeat
+        && let Ok(value) = serde_json::to_value(repeat)
+    {
+        m.insert("repeat".into(), value);
+    }
+    if let Some(session) = &t.session {
+        let mut row = json!({
+            "goal_id": session.goal_id.to_string(),
+            "items": session.items.iter().map(|i| json!({ "what": i.what, "target": i.target })).collect::<Vec<_>>(),
+            "test": session.test,
+        });
+        let sm = row.as_object_mut().expect("an object");
+        if let Ok(goal) = ctx.vault.goal(session.goal_id) {
+            sm.insert("goal".into(), json!(goal.title));
+        }
+        if let Some(activity) = session.activity {
+            sm.insert("activity".into(), serde_json::to_value(activity).unwrap_or(Value::Null));
+        }
+        if session.placeholder {
+            sm.insert("placeholder".into(), json!(true));
+        }
+        if session.unlinked {
+            sm.insert("unlinked".into(), json!(true));
+        }
+        if let Some(workout) = session.workout_id {
+            sm.insert("workout_id".into(), json!(workout.to_string()));
+        }
+        if let Some(effort) = session.effort {
+            sm.insert("effort".into(), json!(effort));
+        }
+        if !session.felt.trim().is_empty() {
+            sm.insert("felt".into(), json!(session.felt));
+        }
+        m.insert("session".into(), row);
+    }
+    if !t.pins.is_empty() {
+        m.insert("pins".into(), json!({ "time": t.pins.time, "content": t.pins.content }));
+    }
     mark_origin(&mut v, t);
     v
 }
@@ -634,12 +834,22 @@ fn run_delete_project(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 }
 
 fn run_list_tasks(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let sessions = args.opt_str("sessions").map(|s| s.trim().to_lowercase());
+    let sessions = match sessions.as_deref() {
+        None | Some("exclude") => "exclude",
+        Some("any") => "any",
+        Some("only") => "only",
+        Some(other) => {
+            return Err(args.bad(format!("`sessions` must be any, exclude or only, not {other:?}")));
+        }
+    };
+    let limit = args.limit() as usize;
     let mut query = TaskQuery {
         tags: args.strings("tags"),
         due_from: args.opt_date("due_from")?,
         due_to: args.opt_date("due_to")?,
         text: args.opt_str("text").unwrap_or_default().to_string(),
-        limit: Some(args.limit()),
+        limit: None,
         ..Default::default()
     };
 
@@ -681,7 +891,13 @@ fn run_list_tasks(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         query.statuses = TaskStatus::ALL.into_iter().filter(|s| s.is_open()).collect();
     }
 
-    let rows = ctx.vault.tasks(&query)?;
+    let mut rows = ctx.vault.tasks(&query)?;
+    rows.retain(|t| match sessions {
+        "exclude" => !t.is_session(),
+        "only" => t.is_session(),
+        _ => true,
+    });
+    rows.truncate(limit);
     Ok(json!({
         "count": rows.len(),
         "tasks": rows.iter().map(|t| task_json(ctx, t)).collect::<Vec<_>>(),
@@ -697,6 +913,224 @@ fn run_get_task(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         out.as_object_mut().unwrap().insert("subtasks".into(), json!(subtasks));
     }
     Ok(out)
+}
+
+/// Whether a repeat may be created or changed here: only in a conversation
+/// with the person, never from an unattended run, a job's follow-up or MCP.
+fn refuse_repeat_if_not_chat(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<()> {
+    if ctx.unattended
+        || ctx.drafting.is_some()
+        || ctx.follow_up
+        || matches!(ctx.caller, Some(super::Caller::Mcp { .. }))
+    {
+        return Err(args.bad(
+            "creating or changing a repeat is theirs to say, in a conversation with them. A \
+             run nobody is watching cannot do it: ask them, or leave `repeat` out.",
+        ));
+    }
+    Ok(())
+}
+
+fn parse_repeat_time(args: &Args<'_>, value: &Value) -> Result<jiff::civil::Time> {
+    let raw = value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| args.bad("`repeat.time` must be a time like 09:30"))?;
+    raw.parse::<jiff::civil::Time>()
+        .or_else(|_| format!("{raw}:00").parse::<jiff::civil::Time>())
+        .map_err(|_| args.bad(format!("`repeat.time` must be a time like 09:30, got {raw:?}")))
+}
+
+/// The `repeat` argument of `create_task` and `update_task`.
+fn repeat_from_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Option<Repeat>> {
+    if !args.has_key("repeat") {
+        return Ok(None);
+    }
+    refuse_repeat_if_not_chat(ctx, args)?;
+    let raw = args.value.get("repeat").expect("has_key checked that it is there");
+    let Some(object) = raw.as_object() else {
+        return Err(args.bad(
+            "`repeat` must be an object like {\"frequency\": \"weekly\"} or \
+             {\"after_done_days\": 3}",
+        ));
+    };
+    if object.get("count").is_some_and(|v| !v.is_null()) {
+        return Err(args
+            .bad("a task repeat cannot use `count`; give `until` to end it or leave it forever"));
+    }
+    let time = match object.get("time").filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) => Some(parse_repeat_time(args, v)?),
+    };
+    let after_done = object.get("after_done_days").filter(|v| !v.is_null());
+    let has_frequency = object.get("frequency").filter(|v| !v.is_null()).is_some();
+    if after_done.is_some() && has_frequency {
+        return Err(args.bad("`repeat` takes either `frequency` or `after_done_days`, not both"));
+    }
+    if let Some(raw_days) = after_done {
+        let days = raw_days
+            .as_u64()
+            .or_else(|| raw_days.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+            .ok_or_else(|| args.bad("`repeat.after_done_days` must be a whole number of days"))?;
+        if days == 0 {
+            return Err(args.bad("`repeat.after_done_days` must be at least 1"));
+        }
+        let days =
+            u32::try_from(days).map_err(|_| args.bad("`repeat.after_done_days` is too large"))?;
+        return Ok(Some(Repeat { every: RepeatEvery::SinceLastDone { days }, time }));
+    }
+    if !has_frequency {
+        return Err(args.bad("`repeat` needs `frequency` or `after_done_days`"));
+    }
+    let frequency = object
+        .get("frequency")
+        .and_then(Value::as_str)
+        .and_then(|f| Frequency::parse(&f.trim().to_ascii_lowercase()))
+        .ok_or_else(|| {
+            args.bad("`repeat.frequency` must be one of daily, weekly, monthly, yearly")
+        })?;
+    let number = |name: &str| -> Option<i64> {
+        let v = object.get(name).filter(|v| !v.is_null())?;
+        v.as_i64().or_else(|| v.as_str()?.trim().parse().ok())
+    };
+    let mut weekdays = Vec::new();
+    match object.get("weekdays") {
+        Some(Value::Array(days)) => {
+            for day in days {
+                let name = day.as_str().unwrap_or_default();
+                let parsed = Weekday::parse(name).ok_or_else(|| {
+                    args.bad(format!("`repeat.weekdays` has {name:?}, which is not a weekday"))
+                })?;
+                weekdays.push(parsed);
+            }
+        }
+        Some(Value::String(days)) => {
+            for name in days.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                let parsed = Weekday::parse(name).ok_or_else(|| {
+                    args.bad(format!("`repeat.weekdays` has {name:?}, which is not a weekday"))
+                })?;
+                weekdays.push(parsed);
+            }
+        }
+        _ => {}
+    }
+    let until = match object.get("until").and_then(Value::as_str).map(str::trim) {
+        Some(raw) if !raw.is_empty() => Some(raw.parse::<jiff::civil::Date>().map_err(|_| {
+            args.bad(format!("`repeat.until` must be a date like 2026-12-31, got {raw:?}"))
+        })?),
+        _ => None,
+    };
+    let rule = Recurrence {
+        frequency,
+        interval: number("interval").map_or(1, |n| n.clamp(1, 999) as u32),
+        weekdays,
+        week_of_month: number("week_of_month").map(|n| n.clamp(-1, 5) as i8),
+        count: None,
+        until,
+    };
+    rule.validate().map_err(|e| args.bad(format!("`repeat`: {e}")))?;
+    Ok(Some(Repeat { every: RepeatEvery::Calendar { rule }, time }))
+}
+
+fn parse_activity_value(args: &Args<'_>, label: &str, value: &Value) -> Result<Option<Activity>> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let raw = value
+        .as_str()
+        .map(str::trim)
+        .ok_or_else(|| args.bad(format!("`{label}` must be an activity name")))?;
+    if raw.is_empty() || raw.eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    let key = raw.to_lowercase().replace([' ', '-'], "_");
+    serde_json::from_value::<Activity>(json!(key)).map(Some).map_err(|_| {
+        args.bad(format!(
+            "`{label}` is not a known activity: {raw:?}; try running, walking, cycling, \
+             swimming, hiking, rowing, strength_training, yoga, pilates, hiit, dance, tennis, \
+             soccer, basketball or golf"
+        ))
+    })
+}
+
+/// Apply the `session` argument to `task`, making it a session of a goal's
+/// plan or changing the ones it already has.
+fn apply_session_from_args(ctx: &ToolContext<'_>, args: &Args<'_>, task: &mut Task) -> Result<()> {
+    let raw = args.value.get("session").filter(|v| !v.is_null());
+    if args.bool_or("clear_session", false) {
+        if raw.is_some() {
+            return Err(args.bad("give `session` or `clear_session`, not both"));
+        }
+        task.session = None;
+        return Ok(());
+    }
+    let Some(raw) = raw else { return Ok(()) };
+    let Some(object) = raw.as_object() else {
+        return Err(args.bad("`session` must be an object like {\"goal\": \"...\"}"));
+    };
+    if args.has_key("goal_id") || args.has_key("area_id") || args.has_key("role_id") {
+        return Err(args.bad(
+            "a session belongs to its goal through `session.goal`; leave out `goal_id` and \
+             `area_id`",
+        ));
+    }
+    if args.opt_bool("time_sensitive") == Some(true) {
+        return Err(args.bad("a session is never time_sensitive: leave `time_sensitive` out"));
+    }
+    let supplied_goal =
+        object.get("goal").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let goal_id = match supplied_goal {
+        Some(raw_goal) => super::plan::find_goal_named(ctx, args, raw_goal)?.id,
+        None => task.session.as_ref().map(|s| s.goal_id).ok_or_else(|| {
+            args.bad(
+                "`session.goal` is required to make a task a session: give a goal's id or exact \
+                 title",
+            )
+        })?,
+    };
+    let session = task.session.get_or_insert_with(|| Session::new(goal_id));
+    session.goal_id = goal_id;
+    if let Some(value) = object.get("items").filter(|v| !v.is_null()) {
+        let rows = value
+            .as_array()
+            .ok_or_else(|| args.bad("`session.items` must be a list of {what, target} objects"))?;
+        let mut items = Vec::with_capacity(rows.len());
+        for (i, row) in rows.iter().enumerate() {
+            let Some(map) = row.as_object() else {
+                return Err(args.bad(format!(
+                    "`session.items[{i}]` must be an object like {{\"what\": \"Squat\"}}"
+                )));
+            };
+            let what = map
+                .get("what")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| args.bad(format!("`session.items[{i}].what` is required")))?;
+            let target = map
+                .get("target")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or_default()
+                .to_string();
+            items.push(SessionItem { what: what.to_string(), target });
+        }
+        session.items = items;
+    }
+    if let Some(value) = object.get("test").filter(|v| !v.is_null()) {
+        session.test =
+            value.as_bool().ok_or_else(|| args.bad("`session.test` must be true or false"))?;
+    }
+    if let Some(value) = object.get("activity") {
+        session.activity = parse_activity_value(args, "session.activity", value)?;
+    }
+    task.purpose = None;
+    task.time_sensitive = false;
+    if task.filed.is_none() {
+        task.filed = Some(FilingMark::now(FilingOutcome::Left));
+    }
+    Ok(())
 }
 
 /// Everything `create_task` does to build the record, without saving it --
@@ -738,6 +1172,9 @@ fn task_from_create_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Task>
         }
         t.time_sensitive = true;
     }
+    t.origin = TaskOrigin::Assistant;
+    t.repeat = repeat_from_args(ctx, args)?;
+    apply_session_from_args(ctx, args, &mut t)?;
     Ok(t)
 }
 
@@ -841,6 +1278,15 @@ fn apply_update_task_args(ctx: &ToolContext<'_>, args: &Args<'_>, mut t: Task) -
     } else if let Some(at) = reminder_from_args(ctx, args)? {
         t.remind_at = Some(at);
     }
+    if args.bool_or("clear_repeat", false) {
+        if args.has_key("repeat") {
+            return Err(args.bad("give `repeat` or `clear_repeat`, not both"));
+        }
+        t.repeat = None;
+    } else if args.has_key("repeat") {
+        t.repeat = repeat_from_args(ctx, args)?;
+    }
+    apply_session_from_args(ctx, args, &mut t)?;
     t.touch();
     Ok(t)
 }
@@ -938,14 +1384,14 @@ const WHEN_ARGS: &[&str] = &[
     "clear_reminder",
 ];
 
-/// Whether this run may still move something on its own: fewer than
-/// [`MAX_DIRECT_MOVES`] schedule changes made by its run so far, undone ones
-/// included. A run with no id cannot be counted, so it moves nothing.
-pub(super) fn direct_moves_left(ctx: &ToolContext<'_>) -> bool {
-    let Some(crate::proposal::ProposalSource::Run { run_id }) =
-        ctx.drafting.as_ref().and_then(|d| d.source.as_ref())
+/// How many direct schedule moves this run still has: the remainder of
+/// [`MAX_DIRECT_MOVES`] after the schedule changes it has made so far, undone
+/// ones included. `None` for a run with no id, which has none to count.
+pub(super) fn direct_moves_remaining(ctx: &ToolContext<'_>) -> Option<usize> {
+    let crate::proposal::ProposalSource::Run { run_id } =
+        ctx.drafting.as_ref().and_then(|d| d.source.as_ref())?
     else {
-        return false;
+        return None;
     };
     let made = ctx.vault.changes(&ChangeQuery {
         area: Some(ChangeArea::Schedule),
@@ -953,7 +1399,31 @@ pub(super) fn direct_moves_left(ctx: &ToolContext<'_>) -> bool {
         include_undone: true,
         ..ChangeQuery::default()
     });
-    made.is_ok_and(|m| m.len() < MAX_DIRECT_MOVES)
+    made.ok().map(|m| MAX_DIRECT_MOVES.saturating_sub(m.len()))
+}
+
+/// Whether this run may still move something on its own.
+pub(super) fn direct_moves_left(ctx: &ToolContext<'_>) -> bool {
+    direct_moves_remaining(ctx).is_some_and(|left| left > 0)
+}
+
+/// Whether the assistant may move `task`'s time on its own: not pinned to its
+/// time, not time-sensitive, and not a session the goal's attention dial
+/// keeps it from moving. A plan session moves directly only on Push.
+pub(super) fn task_may_move_directly(ctx: &ToolContext<'_>, task: &Task) -> bool {
+    if task.pins.time || task.time_sensitive {
+        return false;
+    }
+    if let Some(session) = &task.session {
+        let Ok(goal) = ctx.vault.goal(session.goal_id) else { return false };
+        if goal.attention.is_quiet() {
+            return false;
+        }
+        if task.origin == TaskOrigin::Plan && goal.attention != Attention::Push {
+            return false;
+        }
+    }
+    true
 }
 
 /// Whether every argument of this call that says something is in `allowed`.
@@ -980,7 +1450,10 @@ fn moves_task_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     }
     let Ok(Some(id)) = args.opt_id::<TaskId>("task_id", "task") else { return false };
     let Ok(task) = ctx.vault.task(id) else { return false };
-    task.assignee == Assignee::Owner && task.status.is_open() && direct_moves_left(ctx)
+    task.assignee == Assignee::Owner
+        && task.status.is_open()
+        && task_may_move_directly(ctx, &task)
+        && direct_moves_left(ctx)
 }
 
 /// The line the change log shows for a task changed on its own: what became
@@ -1271,7 +1744,7 @@ fn run_list_talking_points(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
         .vault
         .tasks(&TaskQuery::open())?
         .into_iter()
-        .filter(|t| !t.raise_with.is_empty())
+        .filter(|t| !t.is_session() && !t.raise_with.is_empty())
         .filter(|t| {
             wanted.as_ref().is_none_or(|w| {
                 t.raise_with.iter().any(|p| crate::meeting::brief::same_person(p, w))

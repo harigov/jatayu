@@ -109,7 +109,6 @@ import type {
   Draft,
   DraftCheckReport,
   DraftId,
-  Drive,
   DueDose,
   EditableEvent,
   Entry,
@@ -122,6 +121,11 @@ import type {
   EventScope,
   ExerciseInfo,
   ExerciseSession,
+  Experiment,
+  ExperimentDraft,
+  ExperimentNumbers,
+  ExperimentRow,
+  ExperimentUpdate,
   ExportChunk,
   ExportHandle,
   FeedHit,
@@ -802,7 +806,6 @@ export interface Commands {
     }
     result: WrittenText
   }
-  driveGoal: { args: { id: GoalId; on: boolean }; result: Goal }
   editThreadDraft: { args: { copies: MailMessageId[] }; result: Draft }
   emptyFilesTrash: { args: Record<string, never>; result: number }
   emptyMailbox: { args: { mailbox: MailboxId }; result: number }
@@ -824,6 +827,7 @@ export interface Commands {
     }
     result: ExerciseInfo[]
   }
+  experimentNumbers: { args: { goal: GoalId; experiment: string }; result: ExperimentNumbers }
   exportOpml: { args: Record<string, never>; result: string }
   extractFile: { args: { id: FileId }; result: FileContents }
   extractHealthDocument: {
@@ -976,6 +980,7 @@ export interface Commands {
   listDrafts: { args: { account: AccountId }; result: Draft[] }
   listEntries: { args: { query: EntryQuery }; result: EntrySummary[] }
   listEvents: { args: { query: EventQuery }; result: CalendarEvent[] }
+  listExperiments: { args: Record<string, never>; result: ExperimentRow[] }
   listFileIndex: { args: { after?: string; limit?: number }; result: MirrorPage }
   listFiles: { args: { query: FileQuery }; result: FilePage }
   listFolder: { args: { dir?: string }; result: FolderListing }
@@ -1238,6 +1243,7 @@ export interface Commands {
     args: { device: string; collector: string; beats: Heartbeat[] }
     result: IngestReport
   }
+  recordSession: { args: { id: TaskId; effort?: number | null; felt: string }; result: Task }
   refreshNews: { args: { source?: NewsSourceId | null }; result: RefreshReport[] }
   reindexDocuments: { args: Record<string, never>; result: DocIndexStatus }
   removeChatLink: { args: { id: ChatLinkId }; result: void }
@@ -1322,6 +1328,10 @@ export interface Commands {
   saveFilesSettings: { args: { settings: FilesSettings }; result: FilesStatus }
   saveFood: { args: { food: Food }; result: Food }
   saveGoal: { args: { goal: Goal }; result: void }
+  saveGoalPlan: {
+    args: { id: GoalId; prose?: string | null; guardrails?: string | null; reason: string }
+    result: Goal
+  }
   saveGoals: { args: { goals: Goal[] }; result: void }
   saveGrowthFocus: { args: { focus: string[] }; result: GrowthFocus[] }
   saveGrowthSettings: { args: { settings: GrowthSettings }; result: AgentSettings }
@@ -1477,7 +1487,6 @@ export interface Commands {
   setFileEncrypted: { args: { id: string; encrypted: boolean }; result: FileEntry }
   setFileThumbnail: { args: { id: string; image: string }; result: FileEntry }
   setForgetKey: { args: { seconds: number }; result: void }
-  setGoalDrive: { args: { id: GoalId; drive: Drive }; result: Goal }
   setHealthSourceToken: { args: { sourceId: HealthSourceId; tokenId: string }; result: void }
   setItemProgress: {
     args: { id: ItemId; position: number; total?: number | null; log: boolean }
@@ -1522,6 +1531,7 @@ export interface Commands {
   star: { args: { threads: ThreadId[] }; result: Op[] }
   startBankLink: { args: { linkId?: BankLinkId | null }; result: LinkStart }
   startChatVerification: { args: { id: ChatLinkId }; result: void }
+  startExperiment: { args: { goal: GoalId; draft: ExperimentDraft }; result: Experiment }
   startExport: { args: { parts?: string[]; media?: boolean }; result: ExportHandle }
   startImport: { args: { name?: string; bytes: number }; result: ImportUpload }
   startResearch: {
@@ -1574,6 +1584,7 @@ export interface Commands {
   undoSend: { args: { draftId: DraftId }; result: Draft }
   undoTidy: { args: { run: string }; result: void }
   unlabel: { args: { threads: ThreadId[]; label: string }; result: Op[] }
+  unlinkSession: { args: { id: TaskId }; result: Task }
   unlock: { args: { password: string }; result: VaultStatus }
   unseenJobs: { args: Record<string, never>; result: number }
   unseenProposals: { args: Record<string, never>; result: number }
@@ -1590,6 +1601,10 @@ export interface Commands {
   untrustSite: { args: { site: string }; result: AgentSettings }
   updateConnection: { args: { connection: McpConnection }; result: ConnectionView }
   updateEvent: { args: { id: EventId; draft: EventDraft; scope?: EventScope }; result: void }
+  updateExperiment: {
+    args: { goal: GoalId; experiment: string; change: ExperimentUpdate }
+    result: Experiment
+  }
   updateFiles: { args: { ids: string[]; update: FileUpdate }; result: FileEntry[] }
   updateTransactions: { args: { ids: TxnId[]; patch: TxnPatch }; result: TxnId[] }
   uploadStatus: { args: { upload: string }; result: UploadState }
@@ -1789,7 +1804,6 @@ export const COMMAND_NAMES = {
   downloadVoiceModel: 'download_voice_model',
   draftInterview: 'draft_interview',
   draftWithAi: 'draft_with_ai',
-  driveGoal: 'drive_goal',
   editThreadDraft: 'edit_thread_draft',
   emptyFilesTrash: 'empty_files_trash',
   emptyMailbox: 'empty_mailbox',
@@ -1803,6 +1817,7 @@ export const COMMAND_NAMES = {
   estimateMealPhoto: 'estimate_meal_photo',
   exerciseHistory: 'exercise_history',
   exerciseLibrary: 'exercise_library',
+  experimentNumbers: 'experiment_numbers',
   exportOpml: 'export_opml',
   extractFile: 'extract_file',
   extractHealthDocument: 'extract_health_document',
@@ -1906,6 +1921,7 @@ export const COMMAND_NAMES = {
   listDrafts: 'list_drafts',
   listEntries: 'list_entries',
   listEvents: 'list_events',
+  listExperiments: 'list_experiments',
   listFileIndex: 'list_file_index',
   listFiles: 'list_files',
   listFolder: 'list_folder',
@@ -2080,6 +2096,7 @@ export const COMMAND_NAMES = {
   recordPhoneHealth: 'record_phone_health',
   recordProgress: 'record_progress',
   recordScreenTime: 'record_screen_time',
+  recordSession: 'record_session',
   refreshNews: 'refresh_news',
   reindexDocuments: 'reindex_documents',
   removeChatLink: 'remove_chat_link',
@@ -2138,6 +2155,7 @@ export const COMMAND_NAMES = {
   saveFilesSettings: 'save_files_settings',
   saveFood: 'save_food',
   saveGoal: 'save_goal',
+  saveGoalPlan: 'save_goal_plan',
   saveGoals: 'save_goals',
   saveGrowthFocus: 'save_growth_focus',
   saveGrowthSettings: 'save_growth_settings',
@@ -2225,7 +2243,6 @@ export const COMMAND_NAMES = {
   setFileEncrypted: 'set_file_encrypted',
   setFileThumbnail: 'set_file_thumbnail',
   setForgetKey: 'set_forget_key',
-  setGoalDrive: 'set_goal_drive',
   setHealthSourceToken: 'set_health_source_token',
   setItemProgress: 'set_item_progress',
   setItemStatus: 'set_item_status',
@@ -2256,6 +2273,7 @@ export const COMMAND_NAMES = {
   star: 'star',
   startBankLink: 'start_bank_link',
   startChatVerification: 'start_chat_verification',
+  startExperiment: 'start_experiment',
   startExport: 'start_export',
   startImport: 'start_import',
   startResearch: 'start_research',
@@ -2302,6 +2320,7 @@ export const COMMAND_NAMES = {
   undoSend: 'undo_send',
   undoTidy: 'undo_tidy',
   unlabel: 'unlabel',
+  unlinkSession: 'unlink_session',
   unlock: 'unlock',
   unseenJobs: 'unseen_jobs',
   unseenProposals: 'unseen_proposals',
@@ -2315,6 +2334,7 @@ export const COMMAND_NAMES = {
   untrustSite: 'untrust_site',
   updateConnection: 'update_connection',
   updateEvent: 'update_event',
+  updateExperiment: 'update_experiment',
   updateFiles: 'update_files',
   updateTransactions: 'update_transactions',
   uploadStatus: 'upload_status',
@@ -2524,7 +2544,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'download_voice_model',
   'draft_interview',
   'draft_with_ai',
-  'drive_goal',
   'edit_thread_draft',
   'empty_files_trash',
   'empty_mailbox',
@@ -2538,6 +2557,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'estimate_meal_photo',
   'exercise_history',
   'exercise_library',
+  'experiment_numbers',
   'export_opml',
   'extract_file',
   'extract_health_document',
@@ -2641,6 +2661,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'list_drafts',
   'list_entries',
   'list_events',
+  'list_experiments',
   'list_file_index',
   'list_files',
   'list_folder',
@@ -2815,6 +2836,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'record_phone_health',
   'record_progress',
   'record_screen_time',
+  'record_session',
   'refresh_news',
   'reindex_documents',
   'remove_chat_link',
@@ -2873,6 +2895,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_files_settings',
   'save_food',
   'save_goal',
+  'save_goal_plan',
   'save_goals',
   'save_growth_focus',
   'save_growth_settings',
@@ -2959,7 +2982,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_file_encrypted',
   'set_file_thumbnail',
   'set_forget_key',
-  'set_goal_drive',
   'set_health_source_token',
   'set_item_progress',
   'set_item_status',
@@ -2990,6 +3012,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'star',
   'start_bank_link',
   'start_chat_verification',
+  'start_experiment',
   'start_export',
   'start_import',
   'start_research',
@@ -3036,6 +3059,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'undo_send',
   'undo_tidy',
   'unlabel',
+  'unlink_session',
   'unlock',
   'unseen_jobs',
   'unseen_proposals',
@@ -3049,6 +3073,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'untrust_site',
   'update_connection',
   'update_event',
+  'update_experiment',
   'update_files',
   'update_transactions',
   'upload_status',
@@ -3220,7 +3245,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'download_image_model',
   'download_speech_model',
   'download_voice_model',
-  'drive_goal',
   'edit_thread_draft',
   'empty_files_trash',
   'empty_mailbox',
@@ -3284,6 +3308,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'record_phone_health',
   'record_progress',
   'record_screen_time',
+  'record_session',
   'refresh_news',
   'reindex_documents',
   'remove_chat_link',
@@ -3337,6 +3362,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_files_settings',
   'save_food',
   'save_goal',
+  'save_goal_plan',
   'save_goals',
   'save_growth_focus',
   'save_growth_settings',
@@ -3407,7 +3433,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_file_encrypted',
   'set_file_thumbnail',
   'set_forget_key',
-  'set_goal_drive',
   'set_health_source_token',
   'set_item_progress',
   'set_item_status',
@@ -3434,6 +3459,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'star',
   'start_bank_link',
   'start_chat_verification',
+  'start_experiment',
   'start_research',
   'stop_send',
   'stop_sorting_older_mail',
@@ -3459,6 +3485,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'undo_send',
   'undo_tidy',
   'unlabel',
+  'unlink_session',
   'unlock',
   'unsnooze',
   'unstack_files',
@@ -3468,6 +3495,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'untrust_site',
   'update_connection',
   'update_event',
+  'update_experiment',
   'update_files',
   'update_transactions',
   'verify_password',
@@ -3600,7 +3628,6 @@ export const CHANGE_KINDS = {
   download_image_model: 'settings',
   download_speech_model: 'settings',
   download_voice_model: 'settings',
-  drive_goal: 'goal',
   edit_thread_draft: 'draft',
   empty_files_trash: 'file',
   empty_mailbox: 'thread',
@@ -3650,6 +3677,7 @@ export const CHANGE_KINDS = {
   record_phone_health: 'healthSample',
   record_progress: 'consumption',
   record_screen_time: 'screenSpan',
+  record_session: 'task',
   refresh_news: 'story',
   remove_chat_link: 'settings',
   remove_connection: 'settings',
@@ -3695,6 +3723,7 @@ export const CHANGE_KINDS = {
   save_files_settings: 'settings',
   save_food: 'food',
   save_goal: 'goal',
+  save_goal_plan: 'goal',
   save_goals: 'goal',
   save_growth_focus: 'assistantBook',
   save_growth_settings: 'settings',
@@ -3764,7 +3793,6 @@ export const CHANGE_KINDS = {
   set_file_encrypted: 'file',
   set_file_thumbnail: 'file',
   set_forget_key: 'settings',
-  set_goal_drive: 'goal',
   set_health_source_token: 'healthSource',
   set_item_progress: 'item',
   set_item_status: 'item',
@@ -3786,6 +3814,7 @@ export const CHANGE_KINDS = {
   snooze: 'thread',
   stack_files: 'file',
   star: 'thread',
+  start_experiment: 'goal',
   start_research: 'job',
   stop_send: 'draft',
   subscribe_account_calendar: 'calendar',
@@ -3804,6 +3833,7 @@ export const CHANGE_KINDS = {
   undo_send: 'draft',
   undo_tidy: 'thread',
   unlabel: 'thread',
+  unlink_session: 'task',
   unsnooze: 'thread',
   unstack_files: 'file',
   unstar: 'thread',
@@ -3812,6 +3842,7 @@ export const CHANGE_KINDS = {
   untrust_site: 'settings',
   update_connection: 'settings',
   update_event: 'event',
+  update_experiment: 'goal',
   update_files: 'file',
   update_transactions: 'txn',
 } as const

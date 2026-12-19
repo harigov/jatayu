@@ -47,6 +47,7 @@ use jatayu_core::news::{
 };
 use jatayu_core::note::Note;
 use jatayu_core::packstore::PackRef;
+use jatayu_core::plan::GoalTarget;
 use jatayu_core::proposal::{Payload, Proposal, ProposedRecord};
 use jatayu_core::purpose::{Area, Goal, GoalStatus, Purpose};
 use jatayu_core::richtext::{MEDIA_NODE, RichDoc};
@@ -1031,24 +1032,29 @@ impl More<'_> {
         vault.save_note(&note, None).unwrap();
 
         // A tracker that measures something on its own, with a target and
-        // a Karma weight; `save_tracker` stamps only `updated_at`, which the
-        // dump leaves out.
+        // a Karma weight on the goal; `save_tracker` stamps only
+        // `updated_at`, which the dump leaves out.
         let tracker_id: TrackerId = self.ids.next();
         let mut tracker = Tracker::new(format!("Fixture steps {tag}"), TrackerKind::Amount);
         tracker.id = tracker_id;
         tracker.source = TrackerSource::Health { metric: Metric::Steps, stat: Stat::Auto };
-        tracker.targets = vec![Target {
-            min: Some(8000.0),
-            max: None,
-            per: Period::Day,
-            tally: Default::default(),
-            tiny: Some(1000.0),
-        }];
-        tracker.karma = Some(-1);
         tracker.purpose = Some(Purpose::Goal { id: self.m.goal });
         tracker.created_at = self.clock.next();
         tracker.updated_at = tracker.created_at;
         vault.save_tracker(&tracker).unwrap();
+        let mut goal = vault.goal(self.m.goal).unwrap();
+        goal.targets = vec![GoalTarget {
+            metric: tracker_id,
+            target: Target {
+                min: Some(8000.0),
+                max: None,
+                per: Period::Day,
+                tally: Default::default(),
+                tiny: Some(1000.0),
+            },
+            karma: Some(-1),
+        }];
+        vault.save_goal(&goal).unwrap();
 
         // Two more jobs: a project that waits and a follow of a connection's
         // helpers.
@@ -2226,6 +2232,7 @@ impl More<'_> {
                 strength: "50 mcg".into(),
                 note: "started".into(),
             }],
+            dose_steps: Vec::new(),
             condition_ids: vec![condition_id],
             prescriber: "Dr Fixture".into(),
             pharmacy: "Fixture Pharmacy".into(),

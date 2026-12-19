@@ -214,11 +214,19 @@ fn read_all(
     let has = |s: GlanceStat| wants.contains(&s);
 
     if vault.supports_tasks() {
-        if (has(GlanceStat::TasksToday) || has(GlanceStat::Overdue))
-            && let Some(stats) = read("task stats", vault.task_stats(today))
-        {
-            out.tasks_today = has(GlanceStat::TasksToday).then_some(stats.due_today);
-            out.overdue = has(GlanceStat::Overdue).then_some(stats.overdue);
+        if has(GlanceStat::TasksToday) || has(GlanceStat::Overdue) {
+            let query = TaskQuery { due_to: Some(today), ..TaskQuery::open() };
+            if let Some(tasks) = read("tasks due", vault.tasks(&query)) {
+                let due: Vec<&Task> = tasks.iter().filter(|t| !t.is_session()).collect();
+                if has(GlanceStat::TasksToday) {
+                    out.tasks_today = Some(due.len() as u64);
+                }
+                if has(GlanceStat::Overdue) {
+                    out.overdue =
+                        Some(due.iter().filter(|t| t.due_date.is_some_and(|d| d < today)).count()
+                            as u64);
+                }
+            }
         }
         if has(GlanceStat::InboxTasks) {
             let query = TaskQuery {
@@ -226,7 +234,8 @@ fn read_all(
                 parent: ParentScope::TopLevel,
                 ..TaskQuery::open()
             };
-            out.inbox_tasks = read("inbox tasks", vault.tasks(&query)).map(|t| t.len() as u64);
+            out.inbox_tasks = read("inbox tasks", vault.tasks(&query))
+                .map(|t| t.iter().filter(|t| !t.is_session()).count() as u64);
         }
         if has(GlanceStat::TimeSensitive) {
             let query = TaskQuery {
@@ -236,7 +245,9 @@ fn read_all(
             out.time_sensitive = read("time-sensitive tasks", vault.tasks(&query)).map(|tasks| {
                 let sensitive: Vec<Task> = tasks
                     .into_iter()
-                    .filter(|t| t.time_sensitive && t.assignee == Assignee::Owner)
+                    .filter(|t| {
+                        t.time_sensitive && t.assignee == Assignee::Owner && !t.is_session()
+                    })
                     .collect();
                 GlanceDeadlines {
                     count: sensitive.len() as u64,

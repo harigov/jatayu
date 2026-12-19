@@ -198,7 +198,7 @@ fn what_a_routine_said_is_left_out_for_a_caller_kept_from_a_domain() {
 }
 
 #[test]
-fn a_driven_goals_plan_and_reviews_are_left_out_for_a_caller_kept_from_a_domain() {
+fn a_goals_plan_reviews_and_experiments_are_left_out_and_owner_only() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     let area = jatayu_core::Area::new("Health");
@@ -206,11 +206,14 @@ fn a_driven_goals_plan_and_reviews_are_left_out_for_a_caller_kept_from_a_domain(
     let goal = jatayu_core::Goal::new(area.id, "Run a marathon");
     vault.save_goal(&goal).unwrap();
     let owner = ctx(&vault);
-    run(&owner, "drive_goal", json!({ "goal": "Run a marathon" }));
     run(
         &owner,
-        "write_goal_plan",
-        json!({ "goal": "Run a marathon", "markdown": "Resting pulse is 61: build slowly." }),
+        "write_plan",
+        json!({
+            "goal": "Run a marathon",
+            "prose": "Resting pulse is 61: build slowly.",
+            "reason": "kickoff",
+        }),
     );
     run(
         &owner,
@@ -222,12 +225,30 @@ fn a_driven_goals_plan_and_reviews_are_left_out_for_a_caller_kept_from_a_domain(
     assert_eq!(own["reviews"][0]["summary"], "Pulse up to 66.");
     let mcp = client(&vault);
     let theirs = run(&mcp, "goal_progress", json!({ "goal": "Run a marathon" }));
-    assert_eq!(theirs["stage"], "under way", "where it stands is still said");
+    assert_eq!(theirs["attention"], "nudge", "where it stands is still said");
     assert!(!theirs.to_string().contains("ulse"), "{theirs}");
     assert!(theirs["withheld"].as_str().unwrap().contains("Health"), "{theirs}");
-    assert!(
-        refused(&mcp, "drive_goal", json!({ "goal": "Run a marathon" })).contains("in the app")
-    );
+    for (tool, args) in [
+        ("set_attention", json!({ "goal": "Run a marathon", "attention": "push" })),
+        ("write_plan", json!({ "goal": "Run a marathon", "prose": "x", "reason": "y" })),
+        (
+            "set_plan_facts",
+            json!({ "goal": "Run a marathon", "facts": [{ "key": "k" }], "reason": "y" }),
+        ),
+        (
+            "plan_sessions",
+            json!({ "goal": "Run a marathon", "sessions": [], "planned_through": "2026-09-20" }),
+        ),
+        ("review_goal", json!({ "goal": "Run a marathon", "forecast": "at risk", "summary": "x" })),
+        ("start_experiment", json!({ "goal": "Run a marathon" })),
+        (
+            "conclude_experiment",
+            json!({ "experiment": "x00000000", "outcome": "inconclusive", "text": "x" }),
+        ),
+    ] {
+        let said = refused(&mcp, tool, args);
+        assert!(said.contains("in the app"), "{tool}: {said}");
+    }
 }
 
 #[test]

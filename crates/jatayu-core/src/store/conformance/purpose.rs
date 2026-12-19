@@ -18,6 +18,7 @@ pub fn run_purpose_suite(store: &dyn JournalStore) {
     area_crud(store);
     missing_purpose_records_are_not_found(store);
     goal_round_trips_and_filters(store);
+    a_goal_round_trips_plans_targets_reviews_and_experiments(store);
     batch_goal_writes_land_together(store);
     an_area_with_goals_under_it_refuses_to_be_deleted(store);
     area_goal_counts_are_answered_by_the_backend(store);
@@ -154,6 +155,72 @@ fn goal_round_trips_and_filters(store: &dyn JournalStore) {
     }
     p.delete_area(parent.id).unwrap();
     p.delete_area(work.id).unwrap();
+}
+
+fn a_goal_round_trips_plans_targets_reviews_and_experiments(store: &dyn JournalStore) {
+    use crate::plan::{
+        Attention, Baseline, Experiment, ExperimentStatus, FactChange, GoalTarget, Plan, PlanFact,
+        PlanVersion,
+    };
+    let p = purpose_store(store);
+    let area = seeded_area(store, "Plans");
+    let mut goal = seeded_goal(store, &area, "with a plan");
+    goal.why = "Because it matters".into();
+    goal.attention = Attention::Push;
+    goal.targets = vec![GoalTarget {
+        metric: TrackerId::new(),
+        target: Target::at_least(3.0, Period::Week),
+        karma: Some(-5),
+    }];
+    goal.reviews = vec![crate::purpose::GoalReview {
+        on: date(2026, 12, 1),
+        forecast: crate::purpose::Forecast::OnTrack,
+        summary: "A good week".into(),
+        next: "Keep going".into(),
+    }];
+    goal.plan = Some(Plan {
+        prose: "# Plan\n\nRun on Tuesday.".into(),
+        facts: vec![PlanFact {
+            key: "Long run".into(),
+            value: "14 km".into(),
+            on: date(2026, 12, 1),
+        }],
+        fact_log: vec![FactChange {
+            on: date(2026, 12, 1),
+            key: "Long run".into(),
+            from: Some("12 km".into()),
+            to: Some("14 km".into()),
+            reason: "logged".into(),
+        }],
+        guardrails: "Never two long runs in a row".into(),
+        skill_id: Some(crate::id::SkillId::new()),
+        planned_through: Some(date(2026, 12, 13)),
+        versions: vec![PlanVersion {
+            on: date(2026, 12, 1),
+            prose: "# Old plan".into(),
+            guardrails: String::new(),
+            reason: "easier Tuesdays".into(),
+        }],
+        legacy_note_id: None,
+    });
+    goal.experiments = vec![Experiment {
+        id: "x1234abcd".into(),
+        question: "Does magnesium help sleep?".into(),
+        measures: vec![],
+        exposure: None,
+        baseline: Baseline::Collect { days: 7 },
+        created: date(2026, 12, 1),
+        started: None,
+        check_by: date(2026, 12, 20),
+        changes: vec![],
+        status: ExperimentStatus::Collecting,
+        verdict: None,
+        decision: None,
+    }];
+    p.put_goal(&goal).unwrap();
+    assert_eq!(p.get_goal(goal.id).unwrap(), goal, "every plan field must survive");
+    p.delete_goal(goal.id).unwrap();
+    p.delete_area(area.id).unwrap();
 }
 
 fn batch_goal_writes_land_together(store: &dyn JournalStore) {

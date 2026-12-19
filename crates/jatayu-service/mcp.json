@@ -213,6 +213,27 @@
       "title": "Body checkins"
     },
     {
+      "domain": "purpose",
+      "effect": "read",
+      "name": "calculate",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "expression": {
+            "description": "The arithmetic to work out: numbers, + - * / ^, parentheses, unary minus, round(x, n), min(...), max(...), floor(x) and ceil(x).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Calculate"
+    },
+    {
       "domain": "jobs",
       "effect": "write",
       "name": "cancel_job",
@@ -361,6 +382,46 @@
       "scope": "health",
       "sensitivity": "ordinary",
       "title": "Check in body"
+    },
+    {
+      "domain": "purpose",
+      "effect": "write",
+      "name": "conclude_experiment",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment": {
+            "description": "The experiment's id, from start_experiment or goal_progress.",
+            "type": "string"
+          },
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "What the numbers say.",
+            "enum": [
+              "helped",
+              "did_not",
+              "inconclusive"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "The verdict in a few sentences, with the numbers from experiment_numbers. At most 1,500 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment",
+          "outcome",
+          "text"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Conclude experiment"
     },
     {
       "domain": "health",
@@ -584,6 +645,10 @@
           },
           "title": {
             "description": "What is wanted.",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it matters to them, in their own words.",
             "type": "string"
           }
         },
@@ -990,6 +1055,99 @@
           "remind_time": {
             "description": "When to remind them, HH:MM in 24-hour time, on remind_date. For the assistant's own task, when to start on it.",
             "type": "string"
+          },
+          "repeat": {
+            "additionalProperties": false,
+            "description": "How this task comes back once it is done: a calendar rule, or after_done_days. Only in a conversation with them; a run nobody is watching cannot create or change a repeat.",
+            "properties": {
+              "after_done_days": {
+                "description": "The next one is due this many days after it is done, instead of on a calendar rule.",
+                "type": "integer"
+              },
+              "frequency": {
+                "description": "How often it comes round. Give this or after_done_days.",
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly",
+                  "yearly"
+                ],
+                "type": "string"
+              },
+              "interval": {
+                "description": "Every how many: 2 with weekly is every other week. Defaults to 1.",
+                "type": "integer"
+              },
+              "time": {
+                "description": "Optional time of day each one is due, HH:MM in 24-hour time.",
+                "type": "string"
+              },
+              "until": {
+                "description": "The last day it may fall on, inclusive. Format: YYYY-MM-DD.",
+                "type": "string"
+              },
+              "week_of_month": {
+                "description": "Monthly only: 1 to 4, or -1 for the last -- as in 'the second Tuesday' (2, with weekdays [tuesday]).",
+                "type": "integer"
+              },
+              "weekdays": {
+                "description": "Weekly: the days it falls on (leave out for the due date's day). Monthly with week_of_month: the one day.",
+                "items": {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "session": {
+            "additionalProperties": false,
+            "description": "Make this a session of a goal's plan: its items, whether it is a test, its activity and its goal. Sessions belong to their goal rather than a backlog.",
+            "properties": {
+              "activity": {
+                "description": "Optional workout activity that counts as this session, e.g. running, walking, cycling, strength_training, yoga.",
+                "type": "string"
+              },
+              "goal": {
+                "description": "The goal this session belongs to: its id or exact title, from list_goals. Required when making a task a session.",
+                "type": "string"
+              },
+              "items": {
+                "description": "What the session holds, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "target": {
+                      "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                      "type": "string"
+                    },
+                    "what": {
+                      "description": "The movement or task, e.g. 'Squat'.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "what"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "test": {
+                "description": "True for a test of where things stand rather than practice.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
           },
           "start_date": {
             "description": "Earliest sensible start. Format: YYYY-MM-DD.",
@@ -1611,53 +1769,6 @@
       "title": "Draft reply"
     },
     {
-      "domain": "purpose",
-      "effect": "write",
-      "name": "drive_goal",
-      "parameters": {
-        "additionalProperties": false,
-        "properties": {
-          "goal": {
-            "description": "A goal's id, or its exact title.",
-            "type": "string"
-          },
-          "on": {
-            "description": "True (the default) to start driving it, or to take it up again after it was finished or paused; false to stop.",
-            "type": "boolean"
-          },
-          "push": {
-            "description": "How hard to push on this goal; 'default' follows your own setting.",
-            "enum": [
-              "gentle",
-              "steady",
-              "firm",
-              "default"
-            ],
-            "type": "string"
-          },
-          "rhythm": {
-            "description": "How they agreed to work on it: the sessions, the check-ins.",
-            "type": "string"
-          },
-          "skill": {
-            "description": "The name of the skill that knows this kind of goal.",
-            "type": "string"
-          },
-          "why": {
-            "description": "Why it matters to them, in their own words.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "goal"
-        ],
-        "type": "object"
-      },
-      "scope": "purpose",
-      "sensitivity": "ordinary",
-      "title": "Drive goal"
-    },
-    {
       "domain": "files",
       "effect": "write",
       "name": "edit_document",
@@ -1778,6 +1889,31 @@
       "scope": "files",
       "sensitivity": "ordinary",
       "title": "Edit spreadsheet"
+    },
+    {
+      "domain": "purpose",
+      "effect": "read",
+      "name": "experiment_numbers",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "experiment": {
+            "description": "The experiment's id, from start_experiment or goal_progress.",
+            "type": "string"
+          },
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "experiment"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Experiment numbers"
     },
     {
       "domain": "agent",
@@ -3503,6 +3639,15 @@
             "description": "Only tasks in this project.",
             "type": "string"
           },
+          "sessions": {
+            "description": "Which tasks to show when it comes to sessions of a goal's plan: 'exclude' hides them (the default), 'only' shows only sessions, 'any' shows both.",
+            "enum": [
+              "any",
+              "exclude",
+              "only"
+            ],
+            "type": "string"
+          },
           "statuses": {
             "description": "Keep only these statuses. Defaults to every status.",
             "items": {
@@ -4902,6 +5047,96 @@
       "title": "People due"
     },
     {
+      "domain": "purpose",
+      "effect": "write",
+      "name": "plan_sessions",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          },
+          "planned_through": {
+            "description": "How far ahead the plan now reaches, inclusive. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "replace": {
+            "description": "First delete this goal's open, unpinned, future plan sessions between the first session's day and planned_through.",
+            "type": "boolean"
+          },
+          "sessions": {
+            "description": "The sessions to write, in order. Each becomes a session task of the goal with origin Plan.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "activity": {
+                  "description": "Optional workout activity that counts as this session, e.g. running, walking, cycling, strength_training, yoga.",
+                  "type": "string"
+                },
+                "date": {
+                  "description": "The day it is on. Format: YYYY-MM-DD.",
+                  "type": "string"
+                },
+                "items": {
+                  "description": "What the session holds, in order.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "target": {
+                        "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                        "type": "string"
+                      },
+                      "what": {
+                        "description": "The movement or task, e.g. 'Squat'.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "what"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "minutes": {
+                  "description": "Optional expected length in minutes.",
+                  "type": "integer"
+                },
+                "test": {
+                  "description": "True for a test of where things stand rather than practice.",
+                  "type": "boolean"
+                },
+                "time": {
+                  "description": "Optional start time, HH:MM in 24-hour time.",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "What the session is, e.g. 'Lower body: squats and hinge'.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "date"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "goal",
+          "sessions",
+          "planned_through"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Plan sessions"
+    },
+    {
       "domain": "tasks",
       "effect": "write",
       "name": "prepare_task",
@@ -6025,6 +6260,37 @@
       "title": "Send draft"
     },
     {
+      "domain": "purpose",
+      "effect": "write",
+      "name": "set_attention",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "attention": {
+            "description": "quiet (counts only), nudge (writes sessions that follow the plan and proposes moves) or push (also moves sessions on its own and chases).",
+            "enum": [
+              "quiet",
+              "nudge",
+              "push"
+            ],
+            "type": "string"
+          },
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal",
+          "attention"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Set attention"
+    },
+    {
       "domain": "routines",
       "effect": "write",
       "name": "set_brief",
@@ -6110,59 +6376,6 @@
       "scope": "trackers",
       "sensitivity": "ordinary",
       "title": "Set check in"
-    },
-    {
-      "domain": "purpose",
-      "effect": "write",
-      "name": "set_goal_drive",
-      "parameters": {
-        "additionalProperties": false,
-        "properties": {
-          "goal": {
-            "description": "A goal's id, or its exact title.",
-            "type": "string"
-          },
-          "push": {
-            "description": "How hard to push on this goal; 'default' follows your own setting.",
-            "enum": [
-              "gentle",
-              "steady",
-              "firm",
-              "default"
-            ],
-            "type": "string"
-          },
-          "rhythm": {
-            "description": "How they agreed to work on it: the sessions, the check-ins.",
-            "type": "string"
-          },
-          "skill": {
-            "description": "The name of the skill that knows this kind of goal.",
-            "type": "string"
-          },
-          "stage": {
-            "description": "Where the drive is.",
-            "enum": [
-              "kickoff",
-              "under_way",
-              "paused",
-              "finished"
-            ],
-            "type": "string"
-          },
-          "why": {
-            "description": "Why it matters to them, in their own words.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "goal"
-        ],
-        "type": "object"
-      },
-      "scope": "purpose",
-      "sensitivity": "ordinary",
-      "title": "Set goal drive"
     },
     {
       "domain": "agent",
@@ -6275,6 +6488,54 @@
       "title": "Set next wake"
     },
     {
+      "domain": "purpose",
+      "effect": "write",
+      "name": "set_plan_facts",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "facts": {
+            "description": "The facts to set or remove. Give the numbers the plan works from -- working weights, this week's distance, the current chapter.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "description": "What the fact is called, e.g. 'Squat' or 'Long run'.",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The new value, e.g. '82.5 kg'. Omit or pass null to remove the fact.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the facts changed, with the numbers that say so.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal",
+          "facts",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Set plan facts"
+    },
+    {
       "domain": "agent",
       "effect": "write",
       "name": "set_priority",
@@ -6361,16 +6622,8 @@
             "description": "For 'workouts': only this activity, e.g. running, cycling, strength_training, yoga. Omit for every workout.",
             "type": "string"
           },
-          "area_id": {
-            "description": "Or under this area directly. From list_areas.",
-            "type": "string"
-          },
-          "count_days": {
-            "description": "Count days with something recorded rather than adding values up — 'run 3 times a week' is min 3, per week, count_days.",
-            "type": "boolean"
-          },
-          "goal_id": {
-            "description": "File the tracker under this goal. From list_goals.",
+          "goal": {
+            "description": "The goal the target belongs to: its id or exact title, from list_goals.",
             "type": "string"
           },
           "health_high": {
@@ -6399,6 +6652,10 @@
             ],
             "type": "string"
           },
+          "karma": {
+            "description": "Points a day for keeping it (a cost, when negative), clamped to ±50. Null clears it; leave it out to keep what is there.",
+            "type": "integer"
+          },
           "kind": {
             "description": "For 'new': 'check' for a yes/no habit, 'amount' for a quantity (the default), 'dose' for medication, 'scale' for a rating out of 10.",
             "enum": [
@@ -6414,7 +6671,7 @@
             "type": "number"
           },
           "measure": {
-            "description": "When there is no tracker_id, what to count: 'time' is minutes of logged time filed under the goal or area; 'finished' is things finished off a shelf (a re-read counts); 'screen' is minutes of screen time from the Screen time app, all of it or narrowed by `screen_category` or `screen_item`; 'health' is a day's figure from the Health app, named by `health_metric` (or written 'health:<metric>'); 'workouts' counts workouts from the Health app -- `workout_measure` sessions (the default), minutes or kilometres, of one `activity` or of all; 'tasks_done' counts tasks finished, those filed under the goal or area (or all of them with neither); 'new' makes a tracker recorded by hand, named by `name`.",
+            "description": "Instead of `tracker`, what to count: 'time' is minutes of logged time filed under the goal; 'finished' is things finished off a shelf (a re-read counts); 'screen' is minutes of screen time from the Screen time app, all of it or narrowed by `screen_category` or `screen_item`; 'health' is a day's figure from the Health app, named by `health_metric` (or written 'health:<metric>'); 'workouts' counts workouts from the Health app -- `workout_measure` sessions (the default), minutes or kilometres, of one `activity` or of all; 'tasks_done' counts tasks finished, those filed under the goal; 'new' makes a tracker recorded by hand, named by `name`.",
             "enum": [
               "time",
               "finished",
@@ -6450,7 +6707,7 @@
             "type": "string"
           },
           "remove": {
-            "description": "Remove the tracker's target for this period instead of setting it.",
+            "description": "Remove the goal's target on this tracker for this period instead of setting it.",
             "type": "boolean"
           },
           "screen_category": {
@@ -6465,12 +6722,20 @@
             "description": "For 'finished': which shelf. From list_shelves. Omit for every shelf.",
             "type": "string"
           },
+          "tally": {
+            "description": "What the target counts: 'value' adds values up (the default), 'days' counts days with something recorded.",
+            "enum": [
+              "value",
+              "days"
+            ],
+            "type": "string"
+          },
           "tiny": {
             "description": "The tiny version of a target with a `min`: a smaller amount, above zero and below `min`, that still keeps the habit alive on a hard day (5 minutes of a 30-minute walk). It counts as kept for streaks, consistency and Karma. 0 or null clears it; leave it out to keep what is there.",
             "type": "number"
           },
-          "tracker_id": {
-            "description": "An existing tracker to set a target on. From list_trackers. Omit to make a new one with `measure`.",
+          "tracker": {
+            "description": "The tracker that measures it: its id or exact name, from list_trackers. Or leave it out and give `measure`.",
             "type": "string"
           },
           "unit": {
@@ -6488,6 +6753,7 @@
           }
         },
         "required": [
+          "goal",
           "per"
         ],
         "type": "object"
@@ -6675,6 +6941,132 @@
       "scope": "mail",
       "sensitivity": "ordinary",
       "title": "Star thread"
+    },
+    {
+      "domain": "purpose",
+      "effect": "write",
+      "name": "start_experiment",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "additionalProperties": false,
+            "description": "What to compare the trial with.",
+            "properties": {
+              "days": {
+                "description": "For collect: how many days of baseline to record first.",
+                "type": "integer"
+              },
+              "from": {
+                "description": "For window: first day, YYYY-MM-DD.",
+                "type": "string"
+              },
+              "kind": {
+                "description": "window (already recorded days) or collect (days to record before the change begins).",
+                "enum": [
+                  "window",
+                  "collect"
+                ],
+                "type": "string"
+              },
+              "to": {
+                "description": "For window: last day, YYYY-MM-DD.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "changes": {
+            "description": "What the experiment changes, by pointer. Leave empty for one yet to begin.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "For medication or task: its id or exact name.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "The kind of change: a plan version that ended, a medication, or a repeating task.",
+                  "enum": [
+                    "planVersion",
+                    "medication",
+                    "task"
+                  ],
+                  "type": "string"
+                },
+                "on": {
+                  "description": "For planVersion: the day it ended, YYYY-MM-DD.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "check_by": {
+            "description": "The day by which the trial should be judged. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "exposure": {
+            "additionalProperties": false,
+            "description": "How to tell the change was actually made. Optional.",
+            "properties": {
+              "kind": {
+                "description": "Days a tracker has a value, medication doses taken, or the goal's sessions done.",
+                "enum": [
+                  "tracker",
+                  "medication",
+                  "sessions"
+                ],
+                "type": "string"
+              },
+              "medication": {
+                "description": "For kind medication: the medication's id or exact name.",
+                "type": "string"
+              },
+              "tracker": {
+                "description": "For kind tracker: the tracker's id or exact name.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          },
+          "measures": {
+            "description": "Trackers that answer it, by id or exact name. Leave out for the goal's own target metrics.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question": {
+            "description": "The question to answer, e.g. 'does magnesium improve my sleep?'.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal",
+          "question",
+          "baseline",
+          "check_by"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Start experiment"
     },
     {
       "domain": "jobs",
@@ -7275,6 +7667,10 @@
           "title": {
             "description": "A new title.",
             "type": "string"
+          },
+          "why": {
+            "description": "Why it matters to them, in their own words.",
+            "type": "string"
           }
         },
         "required": [
@@ -7762,6 +8158,14 @@
             "description": "Remove the reminder.",
             "type": "boolean"
           },
+          "clear_repeat": {
+            "description": "Stop the task repeating.",
+            "type": "boolean"
+          },
+          "clear_session": {
+            "description": "Take the session off this task.",
+            "type": "boolean"
+          },
           "deadline_changed": {
             "description": "Pass true only when the person said the deadline itself has moved -- the tax office extended it, the renewal date changed. Needed to change or clear the due_date or due_time of a time-sensitive task.",
             "type": "boolean"
@@ -7808,6 +8212,99 @@
           "remind_time": {
             "description": "Set the reminder to this time, HH:MM in 24-hour time, on remind_date. A time later than the last reminder sends it again.",
             "type": "string"
+          },
+          "repeat": {
+            "additionalProperties": false,
+            "description": "Change how this task comes back once done: a calendar rule, or after_done_days. Only in a conversation with them; a run nobody is watching cannot create or change a repeat.",
+            "properties": {
+              "after_done_days": {
+                "description": "The next one is due this many days after it is done, instead of on a calendar rule.",
+                "type": "integer"
+              },
+              "frequency": {
+                "description": "How often it comes round. Give this or after_done_days.",
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly",
+                  "yearly"
+                ],
+                "type": "string"
+              },
+              "interval": {
+                "description": "Every how many: 2 with weekly is every other week. Defaults to 1.",
+                "type": "integer"
+              },
+              "time": {
+                "description": "Optional time of day each one is due, HH:MM in 24-hour time.",
+                "type": "string"
+              },
+              "until": {
+                "description": "The last day it may fall on, inclusive. Format: YYYY-MM-DD.",
+                "type": "string"
+              },
+              "week_of_month": {
+                "description": "Monthly only: 1 to 4, or -1 for the last -- as in 'the second Tuesday' (2, with weekdays [tuesday]).",
+                "type": "integer"
+              },
+              "weekdays": {
+                "description": "Weekly: the days it falls on (leave out for the due date's day). Monthly with week_of_month: the one day.",
+                "items": {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "session": {
+            "additionalProperties": false,
+            "description": "Make this a session of a goal's plan, or change its items, test flag, activity or goal. Omitted fields stay as they are.",
+            "properties": {
+              "activity": {
+                "description": "Optional workout activity that counts as this session, e.g. running, walking, cycling, strength_training, yoga.",
+                "type": "string"
+              },
+              "goal": {
+                "description": "The goal this session belongs to: its id or exact title, from list_goals. Required when making a task a session.",
+                "type": "string"
+              },
+              "items": {
+                "description": "What the session holds, in order.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "target": {
+                      "description": "The target for it, e.g. '5x5 @ 140 kg'.",
+                      "type": "string"
+                    },
+                    "what": {
+                      "description": "The movement or task, e.g. 'Squat'.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "what"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "test": {
+                "description": "True for a test of where things stand rather than practice.",
+                "type": "boolean"
+              }
+            },
+            "type": "object"
           },
           "start_date": {
             "description": "Set the start date. Format: YYYY-MM-DD.",
@@ -8006,32 +8503,6 @@
       "title": "What was said"
     },
     {
-      "domain": "purpose",
-      "effect": "write",
-      "name": "write_goal_plan",
-      "parameters": {
-        "additionalProperties": false,
-        "properties": {
-          "goal": {
-            "description": "A goal's id, or its exact title.",
-            "type": "string"
-          },
-          "markdown": {
-            "description": "The whole plan, as Markdown: why, the rhythm, the next milestones with dates, this week, and what to do when it slips. It replaces the plan that was there, so keep what still holds.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "goal",
-          "markdown"
-        ],
-        "type": "object"
-      },
-      "scope": "purpose",
-      "sensitivity": "ordinary",
-      "title": "Write goal plan"
-    },
-    {
       "domain": "agent",
       "effect": "write",
       "name": "write_memory_topic",
@@ -8138,6 +8609,44 @@
       "scope": "agent",
       "sensitivity": "ordinary",
       "title": "Write picture"
+    },
+    {
+      "domain": "purpose",
+      "effect": "write",
+      "name": "write_plan",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "goal": {
+            "description": "A goal's id, or its exact title.",
+            "type": "string"
+          },
+          "guardrails": {
+            "description": "The limits nobody should have to repeat: days that are free, how often, what never to exceed. Leave it out to keep what is there.",
+            "type": "string"
+          },
+          "prose": {
+            "description": "The plan in Markdown: why, the rhythm, the next milestones with dates, what to do when it slips. Leave it out to keep what is there.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the plan or its guardrails changed, in one or two sentences.",
+            "type": "string"
+          },
+          "skill": {
+            "description": "The name of the skill that knows this kind of goal.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "scope": "purpose",
+      "sensitivity": "ordinary",
+      "title": "Write plan"
     }
   ]
 }

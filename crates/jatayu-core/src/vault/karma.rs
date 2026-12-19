@@ -17,7 +17,7 @@ use crate::id::ItemId;
 use crate::karma::{
     self, Deed, DeedKind, GOOD_DAY, GRACE_DAYS, KarmaBook, KarmaDay, KarmaReport,
     RETURN_AFTER_MISSED, RETURN_POINTS, RULES_VERSION, Rank, RankReached, RankStanding, SettledDay,
-    Siddhi, SiddhiEarned, habit_points,
+    Siddhi, SiddhiEarned,
 };
 use crate::model::local_date_in;
 use crate::purpose::GoalStatus;
@@ -187,28 +187,34 @@ impl Vault {
         let window_start = last.checked_sub(jiff::Span::new().days(27)).unwrap_or(last);
         if !held(book, Siddhi::FourWeeks) && self.supports_trackers() && window_start >= book.since
         {
-            let scoring: Vec<_> = self
-                .trackers()?
+            let trackers = self.trackers()?;
+            let goals = if self.supports_purpose() {
+                self.goals(&GoalQuery::default())?
+            } else {
+                Vec::new()
+            };
+            let scoring: Vec<_> = karma::habit_views(&trackers, &goals)
                 .into_iter()
-                .filter(|t| karma::points_for(t) > 0 && karma::is_daily_habit(t))
+                .filter(|v| v.points() > 0 && v.is_daily_habit())
                 .collect();
             if !scoring.is_empty() {
-                let query = ReadingQuery {
-                    tracker_ids: scoring.iter().map(|t| t.id).collect(),
-                    ..ReadingQuery::between(window_start, last)
-                };
-                let days = self.tracker_days_among(&query, Some(&scoring))?;
-                for tracker in &scoring {
+                let mut ids: Vec<_> = scoring.iter().map(|v| v.tracker.id).collect();
+                ids.sort();
+                ids.dedup();
+                let query =
+                    ReadingQuery { tracker_ids: ids, ..ReadingQuery::between(window_start, last) };
+                let days = self.tracker_days_among(&query, Some(&trackers))?;
+                for view in &scoring {
                     let kept = days
                         .iter()
-                        .filter(|d| d.tracker_id == tracker.id)
-                        .filter(|d| habit_points(tracker, Some(d)) > 0)
+                        .filter(|d| d.tracker_id == view.tracker.id)
+                        .filter(|d| view.habit_points(Some(d)) > 0)
                         .count();
                     if kept >= 24 {
                         book.siddhis.push(SiddhiEarned {
                             siddhi: Siddhi::FourWeeks,
                             on: last,
-                            evidence: format!("{}, {kept} of 28 days", tracker.name),
+                            evidence: format!("{}, {kept} of 28 days", view.tracker.name),
                         });
                         break;
                     }
@@ -348,7 +354,7 @@ impl Vault {
                     if date < from {
                         break 'pages;
                     }
-                    if task.assignee != Assignee::Owner {
+                    if task.assignee != Assignee::Owner || task.is_session() {
                         continue;
                     }
                     let purposed = task.purpose.is_some()
@@ -375,26 +381,36 @@ impl Vault {
         // trackers that score nothing (time on a goal, things finished) from
         // being worked out for nothing.
         if self.supports_trackers() {
-            let scoring: Vec<_> =
-                self.trackers()?.into_iter().filter(|t| karma::points_for(t) != 0).collect();
+            let trackers = self.trackers()?;
+            let goals = if self.supports_purpose() {
+                self.goals(&GoalQuery::default())?
+            } else {
+                Vec::new()
+            };
+            let scoring: Vec<_> = karma::habit_views(&trackers, &goals)
+                .into_iter()
+                .filter(|v| v.points() != 0)
+                .collect();
             if !scoring.is_empty() {
                 // Back far enough to see what came before the first day: a
                 // return looks two days back, and not repeating one looks a
                 // week further.
                 let back = RETURN_LOOKBACK_DAYS;
                 let read_from = from.checked_sub(jiff::Span::new().days(back)).unwrap_or(from);
-                let query = ReadingQuery {
-                    tracker_ids: scoring.iter().map(|t| t.id).collect(),
-                    ..ReadingQuery::between(read_from, to)
-                };
-                let mut by_tracker: HashMap<_, Vec<TrackerDay>> = HashMap::new();
-                for day in self.tracker_days_among(&query, Some(&scoring))? {
+                let mut ids: Vec<_> = scoring.iter().map(|v| v.tracker.id).collect();
+                ids.sort();
+                ids.dedup();
+                let query =
+                    ReadingQuery { tracker_ids: ids, ..ReadingQuery::between(read_from, to) };
+                let mut by_tracker: HashMap<crate::id::TrackerId, Vec<TrackerDay>> = HashMap::new();
+                for day in self.tracker_days_among(&query, Some(&trackers))? {
                     by_tracker.entry(day.tracker_id).or_default().push(day);
                 }
                 let book = self.karma_book()?;
                 let since = book.as_ref().map_or(from, |b| b.since);
                 let pauses = self.assistant_book()?;
-                for tracker in &scoring {
+                for view in &scoring {
+                    let tracker = &view.tracker;
                     let days = by_tracker.get(&tracker.id).map(Vec::as_slice).unwrap_or_default();
                     for day in days {
                         add(
@@ -402,16 +418,16 @@ impl Vault {
                             Deed {
                                 kind: DeedKind::Habit,
                                 label: tracker.name.clone(),
-                                points: habit_points(tracker, Some(day)),
+                                points: view.habit_points(Some(day)),
                             },
                         );
                     }
-                    if karma::points_for(tracker) <= 0 || !karma::is_daily_habit(tracker) {
+                    if view.points() <= 0 || !view.is_daily_habit() {
                         continue;
                     }
                     let created = local_date_in(tracker.created_at, &tz);
                     let kept: BTreeMap<Date, bool> =
-                        days.iter().map(|d| (d.date, habit_points(tracker, Some(d)) > 0)).collect();
+                        days.iter().map(|d| (d.date, view.habit_points(Some(d)) > 0)).collect();
                     let mut last_return: Option<Date> = None;
                     let mut date =
                         from.checked_sub(jiff::Span::new().days(back - 7)).unwrap_or(from);

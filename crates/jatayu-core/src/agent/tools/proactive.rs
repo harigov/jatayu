@@ -20,13 +20,14 @@ use crate::agent::proactive::{
     NextWake, Pause, reply_rates, validate_pauses,
 };
 use crate::error::{Error, Result};
-use crate::habit::habit_stats;
-use crate::id::TaskId;
+use crate::habit::{habit_stats, streak_target};
+use crate::id::{TaskId, TrackerId};
 use crate::karma::Rank;
+use crate::store::purpose::GoalQuery;
 use crate::store::tasks::TaskQuery;
 use crate::store::trackers::{ReadingQuery, TrackerDay};
 use crate::task::{Task, TaskStatus};
-use crate::tracker::Tracker;
+use crate::tracker::{Target, Tracker};
 
 const HORIZONS: &[&str] = &["month", "week", "day"];
 /// How far back a habit's days are read: enough for a true best streak.
@@ -495,10 +496,8 @@ fn run_outreach_record(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
 
 // ---- habit_stats --------------------------------------------------------------
 
-use crate::habit::streak_target;
-
 fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
-    let named = args.opt_id::<crate::id::TrackerId>("tracker_id", "tracker")?;
+    let named = args.opt_id::<TrackerId>("tracker_id", "tracker")?;
     let trackers: Vec<Tracker> = match named {
         Some(id) => {
             let tracker = ctx.vault.tracker(id)?;
@@ -511,8 +510,25 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             .vault
             .trackers()?
             .into_iter()
-            .filter(|t| !t.archived && !t.targets.is_empty() && !is_out_of_reach(ctx, t))
+            .filter(|t| !t.archived && !is_out_of_reach(ctx, t))
             .collect(),
+    };
+    let mut targets_by_tracker: HashMap<TrackerId, Vec<Target>> = HashMap::new();
+    if ctx.vault.supports_purpose() {
+        let goals = ctx.vault.goals(&GoalQuery::default())?;
+        if !goals.is_empty() {
+            for line in ctx.vault.goal_targets_progress(&goals, ctx.today)? {
+                if is_out_of_reach(ctx, &line.tracker) {
+                    continue;
+                }
+                targets_by_tracker.entry(line.tracker.id).or_default().push(line.target);
+            }
+        }
+    }
+    let trackers: Vec<Tracker> = if named.is_some() {
+        trackers
+    } else {
+        trackers.into_iter().filter(|t| targets_by_tracker.contains_key(&t.id)).collect()
     };
     if trackers.is_empty() {
         return Ok(json!({ "count": 0, "habits": [], "note": "no habit has a target yet" }));
@@ -534,7 +550,8 @@ fn run_habit_stats(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     for tracker in &trackers {
         let mut row = json!({ "id": tracker.id.to_string(), "name": tracker.name });
         let m = row.as_object_mut().expect("an object");
-        let Some(target) = streak_target(tracker) else {
+        let targets = targets_by_tracker.remove(&tracker.id).unwrap_or_default();
+        let Some(target) = streak_target(&targets) else {
             m.insert("note".into(), json!("it has no target, so there is no streak to read"));
             rows.push(row);
             continue;
@@ -629,6 +646,7 @@ fn run_stuck_tasks(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         // startable is not stuck.
         if !task.assignee.is_owner()
             || !task.status.is_open()
+            || task.is_session()
             || task.start_date.is_some_and(|d| d > ctx.today)
         {
             continue;

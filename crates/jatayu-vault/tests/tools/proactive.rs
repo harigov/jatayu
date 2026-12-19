@@ -124,10 +124,20 @@ fn habit_stats_and_karma_read_on_a_fresh_vault() {
     let vault = vault(dir.path());
 
     assert_eq!(call(&vault, "habit_stats", json!({}))["count"], 0);
+    let area = jatayu_core::Area::new("Myself");
+    vault.save_area(&area).unwrap();
+    let goal = jatayu_core::Goal::new(area.id, "Walk daily");
+    vault.save_goal(&goal).unwrap();
+    let walk = call(&vault, "create_tracker", json!({ "name": "Walk", "unit": "min" }));
     call(
         &vault,
         "set_target",
-        json!({ "measure": "new", "name": "Walk", "unit": "min", "per": "day", "min": 20 }),
+        json!({
+            "goal": goal.id.to_string(),
+            "tracker": walk["id"],
+            "per": "day",
+            "min": 20,
+        }),
     );
     let stats = call(&vault, "habit_stats", json!({}));
     assert_eq!(stats["count"], 1);

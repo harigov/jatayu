@@ -18,6 +18,9 @@ pub mod dump;
 pub mod fixture;
 
 use jatayu_core::agent::tools::{self, ToolContext};
+use jatayu_core::plan::GoalTarget;
+use jatayu_core::purpose::{Area, Goal, Purpose};
+use jatayu_core::tracker::{Period, Target};
 use jatayu_core::{Tracker, Vault, VaultConfig};
 use std::path::Path;
 
@@ -27,12 +30,54 @@ pub fn vault(dir: &Path) -> Vault {
     jatayu_vault::create(dir, VaultConfig { password: None, ..Default::default() }).unwrap()
 }
 
-/// A saved tracker, and a journal that shows its chip.
-pub fn a_tracked(vault: &Vault, tracker: Tracker) -> Tracker {
+/// A saved tracker, and a journal that shows its chip. Targets and karma set
+/// on the tracker are moved onto a goal, as the current model keeps them.
+pub fn a_tracked(vault: &Vault, mut tracker: Tracker) -> Tracker {
+    let targets = std::mem::take(&mut tracker.targets);
+    let karma = tracker.karma.take();
     let mut journal = jatayu_core::Journal::new("Health");
     journal.show(tracker.id);
     vault.save_journal(&journal).unwrap();
     vault.save_tracker(&tracker).unwrap();
+    if !targets.is_empty() || karma.is_some() {
+        let mut targets = targets;
+        if targets.is_empty() {
+            targets.push(Target::days(1, Period::Day));
+        }
+        let goal_targets: Vec<GoalTarget> = targets
+            .into_iter()
+            .enumerate()
+            .map(|(i, target)| GoalTarget {
+                metric: tracker.id,
+                target,
+                karma: if i == 0 { karma } else { None },
+            })
+            .collect();
+        if let Some(Purpose::Goal { id }) = tracker.purpose
+            && let Ok(mut goal) = vault.goal(id)
+        {
+            goal.targets.extend(goal_targets);
+            vault.save_goal(&goal).unwrap();
+        } else {
+            let area_id = match tracker.purpose.and_then(|p| p.area_id()) {
+                Some(id) if vault.area(id).is_ok() => id,
+                _ => {
+                    let areas = vault.areas().unwrap();
+                    match areas.first() {
+                        Some(area) => area.id,
+                        None => {
+                            let area = Area::new("Health");
+                            vault.save_area(&area).unwrap();
+                            area.id
+                        }
+                    }
+                }
+            };
+            let mut goal = Goal::new(area_id, tracker.name.clone());
+            goal.targets = goal_targets;
+            vault.save_goal(&goal).unwrap();
+        }
+    }
     vault.tracker(tracker.id).unwrap()
 }
 

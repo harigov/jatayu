@@ -228,7 +228,11 @@ fn a_long_title_already_stored_can_still_be_saved_and_put_back() {
         goal.id.to_string(),
         "long".into(),
         None,
-        Trashed::Goal(TrashedGoal { goal: goal.clone() }),
+        Trashed::Goal(TrashedGoal {
+            goal: goal.clone(),
+            sessions: Vec::new(),
+            session_blocks: Vec::new(),
+        }),
     )
     .unwrap();
     v.restore_trashed(the_only_entry(&v, TrashKind::Goal)).unwrap();
@@ -240,4 +244,87 @@ fn a_long_title_already_stored_can_still_be_saved_and_put_back() {
     // ...but changing the title is.
     goal.title = "y".repeat(151);
     assert!(v.save_goal(&goal).is_err());
+}
+
+#[test]
+fn a_tracker_put_back_brings_its_goal_targets_with_it() {
+    use jatayu_core::plan::GoalTarget;
+    use jatayu_core::tracker::{Period, Target};
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let steps = Tracker::new("Steps", TrackerKind::Amount);
+    v.save_tracker(&steps).unwrap();
+    let area = Area::new("Body");
+    v.save_area(&area).unwrap();
+    let mut goal = Goal::new(area.id, "Move more");
+    goal.targets = vec![GoalTarget {
+        metric: steps.id,
+        target: Target::at_least(10_000.0, Period::Day),
+        karma: Some(10),
+    }];
+    v.save_goal(&goal).unwrap();
+
+    v.delete_tracker(steps.id).unwrap();
+    assert!(v.goal(goal.id).unwrap().targets.is_empty(), "no target on a tracker that is gone");
+    v.restore_trashed(the_only_entry(&v, TrashKind::Tracker)).unwrap();
+    assert_eq!(
+        v.goal(goal.id).unwrap().targets,
+        goal.targets,
+        "the target and its karma came back"
+    );
+
+    // A goal kept in Recently deleted while its tracker went is put back
+    // without the dead target, and can still be saved.
+    v.delete_goal(goal.id).unwrap();
+    v.delete_tracker(steps.id).unwrap();
+    let goal_entry =
+        v.trashed().unwrap().into_iter().find(|e| e.kind == TrashKind::Goal).unwrap().id;
+    v.restore_trashed(goal_entry).unwrap();
+    let mut back = v.goal(goal.id).unwrap();
+    back.why = "To keep up with the kids".into();
+    v.save_goal(&back).unwrap();
+    assert!(v.goal(goal.id).unwrap().targets.is_empty());
+}
+
+#[test]
+fn a_goal_deleted_takes_its_open_sessions_and_brings_them_back() {
+    use jatayu_core::plan::{PlannedSession, SessionPlan};
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let area = Area::new("Myself");
+    v.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Learn piano");
+    v.save_goal(&goal).unwrap();
+    let today = date(2026, 10, 5);
+    let session = |day: i8, title: &str| PlannedSession {
+        date: date(2026, 10, day),
+        title: title.into(),
+        time: None,
+        minutes: None,
+        items: Vec::new(),
+        test: false,
+        activity: None,
+    };
+    v.plan_sessions(
+        goal.id,
+        SessionPlan {
+            sessions: vec![session(6, "Scales"), session(8, "Pieces")],
+            planned_through: date(2026, 10, 11),
+            replace: false,
+        },
+        today,
+    )
+    .unwrap();
+    let sessions = TaskQuery { session_goal: Some(goal.id), ..Default::default() };
+    let mut first = v.tasks(&sessions).unwrap().into_iter().find(|t| t.title == "Scales").unwrap();
+    first.set_status(jatayu_core::TaskStatus::Done);
+    v.save_task(&first).unwrap();
+
+    v.delete_goal(goal.id).unwrap();
+    let left: Vec<_> = v.tasks(&sessions).unwrap();
+    assert_eq!(left.len(), 1, "the session done stays as the record of it");
+    assert_eq!(left[0].title, "Scales");
+
+    v.restore_trashed(the_only_entry(&v, TrashKind::Goal)).unwrap();
+    assert_eq!(v.tasks(&sessions).unwrap().len(), 2, "the open one came back with the goal");
 }

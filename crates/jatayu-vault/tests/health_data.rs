@@ -2066,3 +2066,120 @@ fn the_dashboard_gathers_every_section_and_leaves_empty_series_out() {
     assert!(empty.trends.is_empty(), "{:?}", empty.trends);
     assert!(vault.health_dashboard(today, 14, "UTC").is_err(), "days is 7, 30 or 90");
 }
+
+#[test]
+fn runs_and_walks_of_a_kilometre_get_distance_duration_and_pace_records() {
+    let run = |minutes: i64, metres: f64| {
+        let start = at(5, 7);
+        let end = plus(start, minutes * 60);
+        Workout { distance_m: Some(metres), ..typed(Activity::Running, start, end) }
+    };
+    let walk = |minutes: i64, metres: f64| {
+        let start = at(5, 9);
+        let end = plus(start, minutes * 60);
+        Workout { distance_m: Some(metres), ..typed(Activity::Walking, start, end) }
+    };
+    let short_walk = walk(10, 900.0);
+    let long_walk = walk(25, 2_000.0);
+    let strength = Workout {
+        distance_m: Some(3_000.0),
+        ..typed(Activity::StrengthTraining, at(5, 18), plus(at(5, 18), 1_800))
+    };
+    let workouts = vec![
+        run(30, 5_000.0),
+        run(60, 10_000.0),
+        run(25, 5_000.0),
+        short_walk,
+        long_walk,
+        strength,
+    ];
+    let records = jatayu_core::health::training::records(&workouts);
+    use jatayu_core::health::PersonalRecordKind;
+    let of = |kind: PersonalRecordKind, exercise: &str| -> Vec<f64> {
+        records
+            .iter()
+            .filter(|record| record.kind == kind && record.exercise == exercise)
+            .map(|record| record.value)
+            .collect()
+    };
+
+    let distance = of(PersonalRecordKind::LongestDistance, "running");
+    assert_eq!(distance, [10_000.0]);
+    let named = records
+        .iter()
+        .find(|record| {
+            record.kind == PersonalRecordKind::LongestDistance && record.exercise == "running"
+        })
+        .unwrap();
+    assert_eq!(named.name, "Running");
+    assert_eq!(of(PersonalRecordKind::LongestDuration, "running"), [3_600.0]);
+    assert_eq!(of(PersonalRecordKind::FastestPace, "running"), [300.0], "25 minutes for 5 km");
+    assert_eq!(of(PersonalRecordKind::LongestDistance, "walking"), [2_000.0]);
+    assert_eq!(of(PersonalRecordKind::FastestPace, "walking"), [750.0]);
+    assert!(
+        records.iter().all(|record| record.exercise != "strengthTraining"),
+        "only runs and walks carry these records"
+    );
+}
+
+#[test]
+fn saving_a_workout_matches_a_session_due_the_same_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let area = jatayu_core::purpose::Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let goal = jatayu_core::purpose::Goal::new(area.id, "Run regularly");
+    vault.save_goal(&goal).unwrap();
+    let day = Date::constant(2026, 10, 6);
+    let zone = vault.zone();
+    let start = zone.to_timestamp(day.at(9, 0, 0, 0)).unwrap();
+    let end = start + SignedDuration::from_mins(30);
+    let mut task = jatayu_core::task::Task::new("Morning run");
+    task.due_date = Some(day);
+    let mut session = jatayu_core::task::Session::new(goal.id);
+    session.activity = Some(Activity::Running);
+    task.session = Some(session);
+    vault.save_task(&task).unwrap();
+    let saved = vault.save_workout(&typed(Activity::Running, start, end)).unwrap();
+    let after = vault.task(task.id).unwrap();
+    assert_eq!(after.status, jatayu_core::task::TaskStatus::Done);
+    let held = after.session.unwrap();
+    assert_eq!(held.workout_id, Some(saved.id));
+    assert_eq!(after.completed_at, Some(saved.end));
+}
+
+#[test]
+fn ingesting_a_workout_matches_a_session_due_the_same_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let source = phone(&vault);
+    let area = jatayu_core::purpose::Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let goal = jatayu_core::purpose::Goal::new(area.id, "Walk more");
+    vault.save_goal(&goal).unwrap();
+    let day = Date::constant(2026, 10, 7);
+    let zone = vault.zone();
+    let start = zone.to_timestamp(day.at(10, 0, 0, 0)).unwrap();
+    let end = start + SignedDuration::from_mins(40);
+    let mut task = jatayu_core::task::Task::new("Lunch walk");
+    task.due_date = Some(day);
+    let mut session = jatayu_core::task::Session::new(goal.id);
+    session.activity = Some(Activity::Walking);
+    task.session = Some(session);
+    vault.save_task(&task).unwrap();
+    let raw = RawWorkout {
+        activity: Activity::Walking,
+        name: "Lunch walk".into(),
+        start,
+        end,
+        external_id: "walk-1".into(),
+        ..run("Lunch walk", 100.0)
+    };
+    workouts(&vault, &source, vec![raw]);
+    let after = vault.task(task.id).unwrap();
+    assert_eq!(after.status, jatayu_core::task::TaskStatus::Done);
+    let held = after.session.unwrap();
+    let workout = held.workout_id.expect("the ingested workout was linked");
+    assert_eq!(vault.workout_detail(workout).unwrap().workout.end, end);
+    assert_eq!(after.completed_at, Some(end));
+}

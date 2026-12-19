@@ -8,7 +8,7 @@
 
 use serde_json::{Value, json};
 
-use super::tasks::{direct_moves_left, long_day, only_args};
+use super::tasks::{direct_moves_left, long_day, only_args, task_may_move_directly};
 use super::{
     Args, Built, Hears, Keeps, Recoverable, Tool, ToolContext, Window, day, done, limit_arg,
     load_by_id, resolve_purpose, run_delete, schema, text,
@@ -471,9 +471,22 @@ fn length_in_words(minutes: u32) -> String {
 /// A block already in the past is a record of what was spent, which only the
 /// person says; it is proposed. So is anything past the run's
 /// [`super::tasks::MAX_DIRECT_MOVES`].
+fn block_may_move_directly(ctx: &ToolContext<'_>, block: &TimeBlock) -> bool {
+    if block.pinned {
+        return false;
+    }
+    match &block.subject {
+        BlockSubject::Task { id } => {
+            ctx.vault.task(*id).is_ok_and(|t| task_may_move_directly(ctx, &t))
+        }
+        BlockSubject::Project { .. } | BlockSubject::Adhoc => true,
+    }
+}
+
 fn plans_block_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     ctx.vault.this_computer_on()
-        && block_from_args(ctx, args).is_ok_and(|(b, _)| b.kind == BlockKind::Planned)
+        && block_from_args(ctx, args)
+            .is_ok_and(|(b, _)| b.kind == BlockKind::Planned && block_may_move_directly(ctx, &b))
         && direct_moves_left(ctx)
 }
 
@@ -501,11 +514,15 @@ fn moves_block_directly(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     }
     let Ok(Some(id)) = args.opt_id::<BlockId>("block_id", "time block") else { return false };
     let Ok(block) = ctx.vault.block(id) else { return false };
+    if !block_may_move_directly(ctx, &block) {
+        return false;
+    }
     let now = ctx.now().timestamp();
     let recent = block.kind == BlockKind::Planned
         || block.end >= now - jiff::SignedDuration::from_hours(MISSED_DAYS * 24);
     recent
-        && apply_update_block_args(ctx, args, block).is_ok_and(|(b, _)| b.start >= now)
+        && apply_update_block_args(ctx, args, block)
+            .is_ok_and(|(b, _)| b.start >= now && block_may_move_directly(ctx, &b))
         && direct_moves_left(ctx)
 }
 

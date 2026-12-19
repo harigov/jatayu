@@ -1077,6 +1077,13 @@ impl Service {
         // that merely reads must not answer the same phone.
         if vault.is_writable() {
             crate::chat::reconcile(self, &vault);
+            // Old vaults kept a goal's drive and a tracker's targets in
+            // places plans and goals no longer use; the migration folds them
+            // onto the goals once. A failure is logged rather than keeping
+            // the vault locked, and does nothing on a vault already moved.
+            if let Err(e) = vault.migrate_goals_and_plans() {
+                tracing::warn!(error = %e, "could not move goals and plans onto goals");
+            }
             // Dreams and briefs made before their current defaults -- the
             // dream at `DREAM_EFFORT`, the brief at `BRIEF_EFFORT` -- are
             // brought up to date, once each.

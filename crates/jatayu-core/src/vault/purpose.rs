@@ -11,6 +11,7 @@ use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{AreaId, GoalId};
+use crate::plan::GoalTarget;
 use crate::purpose::{
     Area, AreaEventMinutes, Goal, GoalActivity, PurposeDayMinutes, PurposeMinutes, suggested_areas,
 };
@@ -138,6 +139,21 @@ impl Vault {
         Ok(())
     }
 
+    /// The targets whose trackers are still there. A goal put back from
+    /// Recently deleted leaves behind any target on a tracker deleted or
+    /// merged away meanwhile, which every later save would refuse.
+    pub(crate) fn targets_still_tracked(&self, targets: &[GoalTarget]) -> Result<Vec<GoalTarget>> {
+        let mut kept = Vec::with_capacity(targets.len());
+        for target in targets {
+            match self.tracker(target.metric) {
+                Ok(_) => kept.push(*target),
+                Err(Error::NotFound { .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(kept)
+    }
+
     /// Write an area back exactly as it was, for Recently deleted.
     pub(crate) fn put_back_area(&self, area: &Area) -> Result<()> {
         self.writable()?;
@@ -146,14 +162,73 @@ impl Vault {
         Ok(())
     }
 
+    /// Normalise a goal's targets against the trackers they name: a check
+    /// counts days, a derived tracker counts its value, an empty target is
+    /// dropped and karma is held to its limit. A target naming a tracker
+    /// that is not there is refused.
+    fn normalize_goal_targets(&self, targets: &[GoalTarget]) -> Result<Vec<GoalTarget>> {
+        let mut out = Vec::with_capacity(targets.len());
+        for held in targets {
+            let tracker = self.tracker(held.metric)?;
+            let forced = match (tracker.kind, tracker.is_manual()) {
+                (_, false) => Some(crate::tracker::Tally::Value),
+                (crate::tracker::TrackerKind::Check, true) => Some(crate::tracker::Tally::Days),
+                _ => None,
+            };
+            let mut target = held.target;
+            if let Some(tally) = forced {
+                target.tally = tally;
+            }
+            if !target.normalize() {
+                continue;
+            }
+            let karma =
+                held.karma.map(|k| k.clamp(-crate::karma::HABIT_LIMIT, crate::karma::HABIT_LIMIT));
+            out.push(GoalTarget { metric: held.metric, target, karma });
+        }
+        Ok(out)
+    }
+
+    /// Keep the fields only the vault's own paths may change from the stored
+    /// goal: its plan, experiments, reviews and legacy drive. A new goal has
+    /// none of them.
+    fn keep_goal_server_fields(goal: &mut Goal, stored: Option<&Goal>) {
+        match stored {
+            Some(stored) => {
+                goal.plan = stored.plan.clone();
+                goal.experiments = stored.experiments.clone();
+                goal.reviews = stored.reviews.clone();
+                goal.drive = stored.drive.clone();
+            }
+            None => {
+                goal.plan = None;
+                goal.experiments.clear();
+                goal.reviews.clear();
+                goal.drive = None;
+            }
+        }
+    }
+
+    fn stored_goal(&self, id: GoalId) -> Result<Option<Goal>> {
+        match self.with_purpose(|p| p.get_goal(id)) {
+            Ok(goal) => Ok(Some(goal)),
+            Err(Error::NotFound { .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn save_goal(&self, goal: &Goal) -> Result<()> {
         self.writable()?;
+        let stored = self.stored_goal(goal.id)?;
+        let changed_title = stored.as_ref().is_none_or(|s| s.title != goal.title);
+        let mut goal = goal.clone();
+        Self::keep_goal_server_fields(&mut goal, stored.as_ref());
+        goal.targets = self.normalize_goal_targets(&goal.targets)?;
         // As for an area's name: only a new or changed title is held to the cap.
-        let changed =
-            self.with_purpose(|p| p.get_goal(goal.id)).map_or(true, |s| s.title != goal.title);
-        if changed {
+        if changed_title {
             goal.check()?;
         }
+        goal.check_plan_fields()?;
         if goal.title.trim().is_empty() {
             return Err(Error::Invalid("a goal needs a title".into()));
         }
@@ -162,34 +237,39 @@ impl Vault {
         // `PurposeStore::delete_area` for why — and a goal under an area that
         // was never written would be invisible in every view the Overview
         // has, all of which are grouped by area.
-        //
-        // The drive is never the caller's to set here -- a screen that read the
-        // goal before it was handed over would write it back as none -- so
-        // what is stored stays, and a new goal has none. `update_drive` and
-        // `drive_goal` are the paths that change it.
+        let id = goal.id;
         self.with_purpose(|p| {
             p.get_area(goal.area_id)?;
-            let mut goal = goal.clone();
-            goal.drive = p.get_goal(goal.id).ok().and_then(|stored| stored.drive);
             p.put_goal(&goal)
         })?;
-        self.wrote(RecordKind::Goal, goal.id);
+        self.wrote(RecordKind::Goal, id);
         Ok(())
     }
 
     /// As [`Vault::save_goal`] for several at once, with the same rule about
-    /// the drive.
+    /// the server-kept fields and target normalisation.
     pub fn save_goals(&self, goals: &[Goal]) -> Result<()> {
         self.writable()?;
+        let mut kept = Vec::with_capacity(goals.len());
+        for goal in goals {
+            let stored = self.stored_goal(goal.id)?;
+            let changed_title = stored.as_ref().is_none_or(|s| s.title != goal.title);
+            let mut g = goal.clone();
+            Self::keep_goal_server_fields(&mut g, stored.as_ref());
+            g.targets = self.normalize_goal_targets(&g.targets)?;
+            if changed_title {
+                g.check()?;
+            }
+            g.check_plan_fields()?;
+            if g.title.trim().is_empty() {
+                return Err(Error::Invalid("a goal needs a title".into()));
+            }
+            kept.push(g);
+        }
         self.with_purpose(|p| {
-            let kept: Vec<Goal> = goals
-                .iter()
-                .map(|g| {
-                    let mut g = g.clone();
-                    g.drive = p.get_goal(g.id).ok().and_then(|stored| stored.drive);
-                    g
-                })
-                .collect();
+            for goal in &kept {
+                p.get_area(goal.area_id)?;
+            }
             p.put_goals(&kept)
         })?;
         for goal in goals {
@@ -202,13 +282,32 @@ impl Vault {
     /// left pointing at it, so putting it back reconnects them.
     pub fn delete_goal(&self, id: GoalId) -> Result<()> {
         self.writable()?;
+        let mut sessions = Vec::new();
         match self.with_purpose(|p| p.get_goal(id)) {
             Ok(goal) => {
+                // Its plan's open sessions go with it; the ones done stay,
+                // as the record of what was done.
+                if self.supports_tasks() {
+                    sessions = self
+                        .tasks(&crate::store::tasks::TaskQuery {
+                            session_goal: Some(id),
+                            ..Default::default()
+                        })?
+                        .into_iter()
+                        .filter(|t| t.status.is_open())
+                        .collect();
+                }
+                let session_blocks = self.session_blocks(&sessions)?;
+                let detail = match sessions.len() {
+                    0 => None,
+                    1 => Some("with 1 planned session".to_string()),
+                    n => Some(format!("with {n} planned sessions")),
+                };
                 self.keep_deleted(
                     id.to_string(),
                     goal.title.clone(),
-                    None,
-                    Trashed::Goal(TrashedGoal { goal }),
+                    detail,
+                    Trashed::Goal(TrashedGoal { goal, sessions: sessions.clone(), session_blocks }),
                 )?;
             }
             Err(Error::NotFound { .. }) => {}
@@ -216,6 +315,10 @@ impl Vault {
         }
         self.with_purpose(|p| p.delete_goal(id))?;
         self.wrote(RecordKind::Goal, id);
+        for session in &sessions {
+            self.with_tasks(|t| t.delete_task(session.id))?;
+            self.wrote(RecordKind::Task, session.id);
+        }
         Ok(())
     }
 

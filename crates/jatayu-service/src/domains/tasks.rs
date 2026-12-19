@@ -116,6 +116,16 @@ pub struct BlockRef {
     pub id: BlockId,
 }
 
+/// How a session went: effort 1 to 10 and a note.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordSession {
+    pub id: TaskId,
+    #[serde(default)]
+    pub effort: Option<u8>,
+    pub felt: String,
+}
+
 /// A tag and how often it is used. A named struct rather than a tuple so a
 /// caller reads `t.count` instead of `t[1]`.
 #[derive(Debug, Serialize)]
@@ -174,7 +184,7 @@ async fn new_task(svc: Arc<Service>, _ctx: Ctx, args: NewTask) -> CommandResult<
 
 async fn save_task(svc: Arc<Service>, _ctx: Ctx, args: SaveTask) -> CommandResult<()> {
     let task = args.task.clone();
-    svc.on_vault(move |vault| vault.save_task(&args.task)).await?;
+    svc.on_vault(move |vault| vault.save_task_by_owner(&args.task)).await?;
     crate::filing::saw_task(&svc, &task);
     Ok(())
 }
@@ -182,7 +192,7 @@ async fn save_task(svc: Arc<Service>, _ctx: Ctx, args: SaveTask) -> CommandResul
 /// Write several tasks at once. This is what dragging a card across a board is:
 /// two columns renumbered, which must land as one change or not at all.
 async fn save_tasks(svc: Arc<Service>, _ctx: Ctx, args: SaveTasks) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.save_tasks(&args.tasks)).await
+    svc.on_vault(move |vault| vault.save_tasks_by_owner(&args.tasks)).await
 }
 
 /// Delete a task, its subtasks and their time blocks.
@@ -210,7 +220,18 @@ async fn new_block(svc: Arc<Service>, _ctx: Ctx, args: NewBlock) -> CommandResul
 }
 
 async fn save_block(svc: Arc<Service>, _ctx: Ctx, args: SaveBlock) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.save_block(&args.block)).await
+    svc.on_vault(move |vault| vault.save_block_by_owner(&args.block)).await
+}
+
+/// Record how a session went: effort 1 to 10 and a note.
+async fn record_session(svc: Arc<Service>, _ctx: Ctx, args: RecordSession) -> CommandResult<Task> {
+    let RecordSession { id, effort, felt } = args;
+    svc.on_vault(move |vault| vault.record_session(id, effort, &felt)).await
+}
+
+/// Undo a session's matched workout and reopen it.
+async fn unlink_session(svc: Arc<Service>, _ctx: Ctx, args: TaskRef) -> CommandResult<Task> {
+    svc.on_vault(move |vault| vault.unlink_session(args.id)).await
 }
 
 async fn delete_block(svc: Arc<Service>, _ctx: Ctx, args: BlockRef) -> CommandResult<()> {
@@ -328,6 +349,26 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: TaskRef, returns: "void",
         signature: &[("id", "TaskId", true)],
         run: delete_task,
+    },
+    command! {
+        name: "record_session", scope: Tasks, effect: Write,
+        change: Task / Updated,
+        id: |a: &RecordSession| Some(a.id.to_string()),
+        args: RecordSession, returns: "Task",
+        signature: &[
+            ("id", "TaskId", true),
+            ("effort", "number | null", false),
+            ("felt", "string", true),
+        ],
+        run: record_session,
+    },
+    command! {
+        name: "unlink_session", scope: Tasks, effect: Write,
+        change: Task / Updated,
+        id: |a: &TaskRef| Some(a.id.to_string()),
+        args: TaskRef, returns: "Task",
+        signature: &[("id", "TaskId", true)],
+        run: unlink_session,
     },
     command! {
         name: "list_blocks", scope: Tasks, effect: Read,

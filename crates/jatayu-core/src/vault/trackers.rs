@@ -9,15 +9,16 @@ use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{ItemId, KindId, ReadingId, TrackerId};
-use crate::purpose::Purpose;
+use crate::plan::{GoalTarget, TargetLine};
+use crate::purpose::{Goal, Purpose};
 use crate::record::RecordKind;
 use crate::store::library::LogQuery;
 use crate::store::purpose::{GoalQuery, PurposeWindow};
 use crate::store::trackers::{ReadingQuery, TrackerDay, TrackerStore};
 use crate::timestamped::Timestamped;
-use crate::tracker::{Reading, Target, TargetProgress, Tracker, TrackerSource};
+use crate::tracker::{Reading, Tracker, TrackerSource};
 use crate::trash::Trashed;
-use crate::trash::tasks::{TrashedReading, TrashedTracker};
+use crate::trash::tasks::{HeldGoalTarget, TrashedReading, TrashedTracker};
 use jiff::civil::Date;
 use std::collections::BTreeMap;
 
@@ -84,6 +85,19 @@ impl Vault {
     /// mistake" and "deleted the wrong one" are both undoable.
     pub fn delete_tracker(&self, id: TrackerId) -> Result<u64> {
         self.writable()?;
+        // The goals measured by it, read before anything is trashed so the
+        // targets go into Recently deleted with the tracker.
+        let goals =
+            if self.supports_purpose() { self.goals(&GoalQuery::default())? } else { Vec::new() };
+        let goal_targets: Vec<HeldGoalTarget> = goals
+            .iter()
+            .flat_map(|goal| {
+                goal.targets
+                    .iter()
+                    .filter(|t| t.metric == id)
+                    .map(|t| HeldGoalTarget { goal_id: goal.id, target: *t })
+            })
+            .collect();
         match self.with_trackers(|t| t.get_tracker(id)) {
             Ok(tracker) => {
                 let query = ReadingQuery { tracker_ids: vec![id], ..Default::default() };
@@ -97,13 +111,23 @@ impl Vault {
                     id.to_string(),
                     tracker.name.clone(),
                     detail,
-                    Trashed::Tracker(TrashedTracker { tracker, readings }),
+                    Trashed::Tracker(TrashedTracker { tracker, readings, goal_targets }),
                 )?;
             }
             Err(Error::NotFound { .. }) => {}
             Err(e) => return Err(e),
         }
         let count = self.with_trackers(|t| t.delete_tracker(id))?;
+        if self.supports_purpose() {
+            for mut goal in goals {
+                let before = goal.targets.len();
+                goal.targets.retain(|t| t.metric != id);
+                if goal.targets.len() != before {
+                    goal.touch();
+                    self.put_back_goal(&goal)?;
+                }
+            }
+        }
         self.wrote(RecordKind::Tracker, id);
         Ok(count)
     }
@@ -140,6 +164,47 @@ impl Vault {
             journal.hide(from);
             journal.show(into);
             self.save_journal(&journal)?;
+        }
+        if self.supports_purpose() {
+            for mut goal in self.goals(&GoalQuery::default())? {
+                let mut changed = false;
+                for target in &mut goal.targets {
+                    if target.metric == from {
+                        target.metric = into;
+                        changed = true;
+                    }
+                }
+                for experiment in &mut goal.experiments {
+                    let mut seen = std::collections::HashSet::new();
+                    let mut measures = Vec::with_capacity(experiment.measures.len());
+                    let mut touched = false;
+                    for metric in &experiment.measures {
+                        let mapped = if *metric == from {
+                            touched = true;
+                            into
+                        } else {
+                            *metric
+                        };
+                        if seen.insert(mapped) {
+                            measures.push(mapped);
+                        } else {
+                            touched = true;
+                        }
+                    }
+                    if touched {
+                        experiment.measures = measures;
+                        changed = true;
+                    }
+                    if experiment.exposure == Some(crate::plan::Exposure::Tracker { id: from }) {
+                        experiment.exposure = Some(crate::plan::Exposure::Tracker { id: into });
+                        changed = true;
+                    }
+                }
+                if changed {
+                    goal.touch();
+                    self.put_back_goal(&goal)?;
+                }
+            }
         }
         Ok(moved)
     }
@@ -188,29 +253,39 @@ impl Vault {
         Ok(days)
     }
 
-    /// Every target of every given tracker, measured over its current period.
+    /// Every target of every given goal, measured over its current period,
+    /// one line per target.
     ///
     /// One `tracker_days` query, reaching back to the start of the longest
-    /// period any of them asks about, rather than one per tracker. Trackers
-    /// with no targets are left out of the answer. Weeks start on Monday;
-    /// see [`Period::start_of`](crate::tracker::Period::start_of).
-    pub fn target_progress(&self, trackers: &[Tracker], today: Date) -> Result<Vec<Measured>> {
-        let measured: Vec<&Tracker> = trackers.iter().filter(|t| !t.targets.is_empty()).collect();
-        let Some(from) =
-            measured.iter().flat_map(|t| &t.targets).map(|g| g.per.start_of(today)).min()
-        else {
+    /// period any target asks about, rather than one per target. Weeks start
+    /// on Monday; see [`Period::start_of`](crate::tracker::Period::start_of).
+    pub fn goal_targets_progress(&self, goals: &[Goal], today: Date) -> Result<Vec<TargetLine>> {
+        let all = self.trackers()?;
+        let mut chosen: Vec<(&Goal, &Tracker, &GoalTarget)> = Vec::new();
+        let mut tracker_ids: Vec<TrackerId> = Vec::new();
+        for goal in goals {
+            for target in &goal.targets {
+                let Some(tracker) = all.iter().find(|t| t.id == target.metric) else { continue };
+                chosen.push((goal, tracker, target));
+                if !tracker_ids.contains(&target.metric) {
+                    tracker_ids.push(target.metric);
+                }
+            }
+        }
+        let Some(from) = chosen.iter().map(|(_, _, g)| g.target.per.start_of(today)).min() else {
             return Ok(Vec::new());
         };
-        let query = ReadingQuery {
-            tracker_ids: measured.iter().map(|t| t.id).collect(),
-            ..ReadingQuery::between(from, today)
-        };
-        let days = self.tracker_days_among(&query, Some(trackers))?;
-        Ok(measured
+        let query = ReadingQuery { tracker_ids, ..ReadingQuery::between(from, today) };
+        let days = self.tracker_days_among(&query, Some(&all))?;
+        Ok(chosen
             .into_iter()
-            .map(|t| {
-                let each = t.targets.iter().map(|g| (*g, t.progress(g, &days, today))).collect();
-                (t.clone(), each)
+            .map(|(goal, tracker, target)| TargetLine {
+                goal_id: goal.id,
+                goal_title: goal.title.clone(),
+                tracker: tracker.clone(),
+                target: target.target,
+                karma: target.karma,
+                progress: tracker.progress(&target.target, &days, today),
             })
             .collect())
     }
@@ -378,6 +453,7 @@ impl Vault {
         })?;
         let done: Vec<(Date, &crate::task::Task)> = done
             .iter()
+            .filter(|t| !t.is_session())
             .filter_map(|t| Some((t.completed_at?.to_zoned(tz.clone()).date(), t)))
             .filter(|(day, _)| *day >= window.from && *day <= window.to)
             .collect();
@@ -613,6 +689,34 @@ impl Vault {
         Ok(())
     }
 
+    /// Put a restored tracker's goal targets back on the goals that are still
+    /// there, unless the goal already holds a target on it for that period
+    /// and tally (set again since).
+    pub(crate) fn put_back_goal_targets(&self, held: &[HeldGoalTarget]) -> Result<()> {
+        if held.is_empty() || !self.supports_purpose() {
+            return Ok(());
+        }
+        for mut goal in self.goals(&GoalQuery::default())? {
+            let mut changed = false;
+            for h in held.iter().filter(|h| h.goal_id == goal.id) {
+                let taken = goal.targets.iter().any(|t| {
+                    t.metric == h.target.metric
+                        && t.target.per == h.target.target.per
+                        && t.target.tally == h.target.target.tally
+                });
+                if !taken {
+                    goal.targets.push(h.target);
+                    changed = true;
+                }
+            }
+            if changed {
+                goal.touch();
+                self.put_back_goal(&goal)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Write a trashed reading back as it was, if its tracker is still there
     /// to name -- a reading under a tracker that is gone is a row nothing can
     /// name, which is what [`Vault::save_reading`] refuses too.
@@ -628,9 +732,6 @@ impl Vault {
         Ok(())
     }
 }
-
-/// One tracker, and each of its targets measured over its current period.
-pub type Measured = (Tracker, Vec<(Target, TargetProgress)>);
 
 /// Refuse to write a reading against a tracker whose readings are computed.
 fn refuse_derived(tracker: &Tracker) -> Result<()> {

@@ -34,6 +34,7 @@
     tz = null,
     disabled = false,
     confirm = false,
+    noCount = false,
     id,
     onchange,
   }: {
@@ -45,6 +46,8 @@
     disabled?: boolean
     /** Hold a custom rule until Apply, rather than sending every keystroke. */
     confirm?: boolean
+    /** Offer no "after a number of times": a to-do's repeat ends on a date or never. */
+    noCount?: boolean
     /** For a `<label for>` outside. */
     id?: string
     onchange: (rule: Recurrence | null) => unknown
@@ -250,7 +253,9 @@
         >
           <option value="never">Never</option>
           <option value="until">On a date</option>
-          <option value="count">After a number of times</option>
+          {#if !noCount || ending === 'count'}
+            <option value="count">After a number of times</option>
+          {/if}
         </select>
       </div>
       {#if ending === 'until'}

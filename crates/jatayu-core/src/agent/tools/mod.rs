@@ -124,9 +124,9 @@ macro_rules! tool {
     };
 }
 
+mod calc;
 mod calendar;
 mod conversations;
-mod drive;
 mod growth;
 mod proactive;
 // `pub(crate)` for one reader outside the catalogue: `agent::onscreen`, which
@@ -153,6 +153,7 @@ mod memory;
 mod money;
 mod news;
 mod notes;
+mod plan;
 mod proposals;
 mod purpose;
 mod routines;
@@ -563,7 +564,7 @@ pub enum Sensitivity {
 /// Whether what a write saves is read back later as the person's own wishes,
 /// or as the assistant's own standing instructions.
 ///
-/// A memory, a skill, a routine, a priority, a goal, a tracker's target, the
+/// A memory, a skill, a routine, a priority, a goal, a goal's target, the
 /// profile: each is read into the prompts of turns that come after it, where
 /// it carries the person's authority. So a stranger who can get words into
 /// one has got words into every conversation after it. That is what this
@@ -887,13 +888,17 @@ pub const NOT_OVER_MCP: &[&str] = &[
     "set_priority",
     "set_next_wake",
     "add_pause",
-    // The goals it drives: whether it drives one, why and how hard, the plan
-    // and review it reads back every morning, and the question it asks for a
-    // tracker. `goal_progress` is a read.
-    "drive_goal",
-    "set_goal_drive",
-    "write_goal_plan",
+    // Plans and the goals they serve: how much attention a goal gets, its plan
+    // prose and facts, the sessions the plan writes, weekly reviews,
+    // experiments, and the question it asks for a tracker. `goal_progress`,
+    // `experiment_numbers` and `calculate` are reads.
+    "set_attention",
+    "write_plan",
+    "set_plan_facts",
+    "plan_sessions",
     "review_goal",
+    "start_experiment",
+    "conclude_experiment",
     "set_check_in",
     // Its feedback to them -- a note, a look back, what they are working on,
     // the week's theme and the month's review. Reading what it has offered
@@ -1884,7 +1889,8 @@ fn all() -> &'static [Tool] {
             library::TOOLS,
             trackers::TOOLS,
             purpose::TOOLS,
-            drive::TOOLS,
+            plan::TOOLS,
+            calc::TOOLS,
             routines::TOOLS,
             jobs::TOOLS,
             proposals::TOOLS,

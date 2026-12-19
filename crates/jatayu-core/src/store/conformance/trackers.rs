@@ -326,7 +326,6 @@ fn a_tracker_can_measure_a_goal(store: &dyn JournalStore) {
 
     let mut tracker = Tracker::new("Run", TrackerKind::Amount).with_unit("min");
     tracker.purpose = Some(goal.purpose());
-    tracker.targets = vec![Target::days(3, Period::Week)];
     t.put_tracker(&tracker).unwrap();
 
     assert_eq!(t.get_tracker(tracker.id).unwrap().purpose, Some(goal.purpose()));

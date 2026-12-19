@@ -14,7 +14,7 @@
 use super::support::{call, call_err, vault};
 use jatayu_core::agent::tools::{self, Domain, Effect};
 use jatayu_core::screentime::{Heartbeat, HeartbeatBatch, SpanKind};
-use jatayu_core::{TrackerSource, Vault};
+use jatayu_core::{Area, Goal, Tracker, TrackerKind, TrackerSource, Vault};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
@@ -197,19 +197,24 @@ fn one_day_has_no_day_by_day_and_a_limit_says_how_many_more() {
 }
 
 #[test]
-fn set_target_measures_screen_time() {
+fn set_target_makes_a_screen_time_tracker_from_a_measure() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     seed(&vault);
+    let area = Area::new("Myself");
+    vault.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Less scrolling");
+    vault.save_goal(&goal).unwrap();
+    let g = goal.id.to_string();
 
     let social = call(
         &vault,
         "set_target",
-        json!({ "measure": "screen", "screen_category": "social", "per": "day", "max": 60 }),
+        json!({ "goal": g, "measure": "screen", "screen_category": "social", "per": "day", "max": 60 }),
     );
     assert_eq!(social["source"], "screenTime");
-    assert_eq!(social["name"], "Screen time: Social");
-    let tracker = vault.tracker(social["id"].as_str().unwrap().parse().unwrap()).unwrap();
+    assert_eq!(social["tracker"], "Screen time: Social");
+    let tracker = vault.tracker(social["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
     assert_eq!(tracker.unit, "min");
     let social_id = vault.screen_categories().unwrap().into_iter().find(|c| c.name == "Social");
     assert_eq!(
@@ -221,19 +226,19 @@ fn set_target_measures_screen_time() {
     let again = call(
         &vault,
         "set_target",
-        json!({ "measure": "screen", "screen_category": "Social", "per": "day", "max": 45 }),
+        json!({ "goal": g, "measure": "screen", "screen_category": "Social", "per": "day", "max": 45 }),
     );
-    assert_eq!(again["id"], social["id"]);
+    assert_eq!(again["tracker_id"], social["tracker_id"]);
 
     // An app or site is pointed at by its key, not a label: resetting the
     // label must not cost the goal what it counts.
     let youtube = call(
         &vault,
         "set_target",
-        json!({ "measure": "screen", "screen_item": "youtube.com", "per": "week", "max": 300 }),
+        json!({ "goal": g, "measure": "screen", "screen_item": "youtube.com", "per": "week", "max": 300 }),
     );
-    assert_eq!(youtube["name"], "Screen time: youtube.com");
-    let tracker = vault.tracker(youtube["id"].as_str().unwrap().parse().unwrap()).unwrap();
+    assert_eq!(youtube["tracker"], "Screen time: youtube.com");
+    let tracker = vault.tracker(youtube["tracker_id"].as_str().unwrap().parse().unwrap()).unwrap();
     assert_eq!(
         tracker.source,
         TrackerSource::ScreenTime { category: None, item: Some("site:youtube.com".into()) }
@@ -241,14 +246,69 @@ fn set_target_measures_screen_time() {
     let again = call(
         &vault,
         "set_target",
-        json!({ "measure": "screen", "screen_item": "site:youtube.com", "per": "day", "max": 60 }),
+        json!({ "goal": g, "measure": "screen", "screen_item": "site:youtube.com", "per": "day", "max": 60 }),
     );
-    assert_eq!(again["id"], youtube["id"], "the same key, so the same tracker");
+    assert_eq!(again["tracker_id"], youtube["tracker_id"], "the same key, so the same tracker");
 
     let err = call_err(
         &vault,
         "set_target",
-        json!({ "measure": "screen", "screen_category": "Gardening", "per": "day", "max": 60 }),
+        json!({ "goal": g, "measure": "screen", "screen_category": "Gardening", "per": "day", "max": 60 }),
     );
     assert!(err.contains("Gardening"), "{err}");
+}
+
+#[test]
+fn set_target_measures_screen_time_through_a_goal() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    seed(&vault);
+    let area = Area::new("Myself");
+    vault.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Less scrolling");
+    vault.save_goal(&goal).unwrap();
+
+    let social_id = vault.screen_categories().unwrap().into_iter().find(|c| c.name == "Social");
+    let mut social = Tracker::new("Screen time: Social", TrackerKind::Amount);
+    social.source = TrackerSource::ScreenTime { category: social_id.map(|c| c.id), item: None };
+    vault.save_tracker(&social).unwrap();
+    let social = vault.tracker(social.id).unwrap();
+    assert_eq!(social.unit, "min");
+
+    let set = call(
+        &vault,
+        "set_target",
+        json!({ "goal": goal.id.to_string(), "tracker": social.id.to_string(), "per": "day", "max": 60 }),
+    );
+    assert_eq!(set["source"], "screenTime");
+    assert_eq!(set["tracker"], "Screen time: Social");
+    assert_eq!(set["targets"], json!(["at most 60 min a day"]));
+
+    // Saying it again changes the same goal target.
+    let again = call(
+        &vault,
+        "set_target",
+        json!({ "goal": goal.id.to_string(), "tracker": social.id.to_string(), "per": "day", "max": 45 }),
+    );
+    assert_eq!(again["tracker_id"], set["tracker_id"]);
+    assert_eq!(again["targets"], json!(["at most 45 min a day"]));
+
+    // An app or site is pointed at by its key, not a label: resetting the
+    // label must not cost the goal what it counts.
+    let mut youtube = Tracker::new("Screen time: youtube.com", TrackerKind::Amount);
+    youtube.source =
+        TrackerSource::ScreenTime { category: None, item: Some("site:youtube.com".into()) };
+    vault.save_tracker(&youtube).unwrap();
+    let week = call(
+        &vault,
+        "set_target",
+        json!({ "goal": goal.id.to_string(), "tracker": youtube.id.to_string(), "per": "week", "max": 300 }),
+    );
+    assert_eq!(week["tracker"], "Screen time: youtube.com");
+    let day = call(
+        &vault,
+        "set_target",
+        json!({ "goal": goal.id.to_string(), "tracker": youtube.id.to_string(), "per": "day", "max": 60 }),
+    );
+    assert_eq!(day["tracker_id"], week["tracker_id"], "the same key, so the same tracker");
 }

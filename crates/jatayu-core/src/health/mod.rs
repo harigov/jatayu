@@ -1348,6 +1348,12 @@ pub struct Medication {
     /// after a dose change is counted from.
     #[serde(default)]
     pub history: Vec<DoseChange>,
+    /// Dose changes still to come, soonest first: a taper or a titration
+    /// written out ahead. On each step's day it moves into the medication's
+    /// `dose` and `strength` and onto [`Medication::history`]; until then it
+    /// is only a plan. See `Vault::apply_dose_steps`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dose_steps: Vec<DoseChange>,
     #[serde(default)]
     pub condition_ids: Vec<ConditionId>,
     #[serde(default)]

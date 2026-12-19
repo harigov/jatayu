@@ -48,8 +48,8 @@ pub(super) static TOOLS: &[Tool] = &[
             "What somebody has said they want, under which part of their life. With \
              include_activity, each goal also reports its hours, its open tasks and \
              when it was last touched \u{2014} which is how to find the ones that have \
-             gone quiet \u{2014} and its targets: how it is measured (by the trackers \
-             filed under it, e.g. 'between 60 and 120 min a week' of time on it, or \
+             gone quiet \u{2014} and its targets: what the goal is measured by (each on \
+             a tracker, e.g. 'between 60 and 120 min a week' of time on it, or \
              'at least 12 a year' books read) and where the current period stands, \
              with its dates, the value so far, short/within/over, and the pace an even \
              spread would have reached by today. Weeks run Monday to Sunday. To give a \
@@ -68,6 +68,7 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("area_id", text("From list_areas. Required: every goal sits under one.")),
                     ("title", text("What is wanted.")),
                     ("notes", text("What done would look like.")),
+                    ("why", text("Why it matters to them, in their own words.")),
                     (
                         "horizon",
                         day("When it would ideally be true by. Soft; nothing is notified.")
@@ -76,7 +77,8 @@ pub(super) static TOOLS: &[Tool] = &[
                 &["area_id", "title"]
             ),
             "Add a goal under an area. To say how it will be measured \u{2014} an hour or \
-             two a week, twelve a year \u{2014} follow with set_target.",
+             two a week, twelve a year \u{2014} follow with set_target. To say how much help \
+             the assistant gives it, use set_attention.",
             run_create_goal
         )
     },
@@ -91,6 +93,7 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("goal_id", text("From list_goals.")),
                     ("title", text("A new title.")),
                     ("notes", text("What done would look like.")),
+                    ("why", text("Why it matters to them, in their own words.")),
                     ("status", one_of("Where it has got to.", &GOAL_STATUSES)),
                     ("horizon", day("When it would ideally be true by.")),
                     ("area_id", text("Move it under a different area.")),
@@ -143,8 +146,9 @@ pub(super) static TOOLS: &[Tool] = &[
             "Say what a record is for: a goal, or an area of a life directly. Filing a \
              project is worth more than filing its tasks \u{2014} everything under it \
              inherits, so one call attributes the lot, and time logged against it then \
-             counts towards the goal's time targets. A tracker filed under a goal is \
-             how that goal is measured. Pass exactly one of goal_id, area_id or clear.",
+             counts towards the goal's time targets. A goal's targets live on the goal \
+             itself; use set_target to set one. Pass exactly one of goal_id, area_id or \
+             clear.",
             run_set_purpose
         )
     },
@@ -201,6 +205,7 @@ fn goal_json(
         "title": goal.title,
         "status": goal.status.as_str(),
         "area_id": goal.area_id.to_string(),
+        "attention": goal.attention.as_str(),
     });
     let m = out.as_object_mut().expect("just built an object");
     if let Some(area) = area {
@@ -208,6 +213,9 @@ fn goal_json(
     }
     if !goal.notes.is_empty() {
         m.insert("notes".into(), json!(goal.notes));
+    }
+    if !goal.why.is_empty() {
+        m.insert("why".into(), json!(goal.why));
     }
     if let Some(horizon) = goal.horizon {
         m.insert("horizon".into(), json!(horizon.to_string()));
@@ -261,46 +269,31 @@ fn run_list_goals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
     let areas = ctx.vault.areas()?;
     let with_activity = args.bool_or("include_activity", false);
-    // Every target of every tracker filed under a goal, measured once for
-    // the whole list rather than once per goal. A vault without trackers
-    // has goals and no targets, which is not an error.
-    let measured = if with_activity && ctx.vault.supports_trackers() {
-        let filed: Vec<_> = ctx
-            .vault
-            .trackers()?
+    let goals = ctx.vault.goals(&query)?;
+    // Every target on these goals, measured once for the whole list rather
+    // than once per goal. A vault without trackers has goals and no targets,
+    // which is not an error.
+    let measured: Vec<crate::plan::TargetLine> = if with_activity && ctx.vault.supports_trackers() {
+        ctx.vault
+            .goal_targets_progress(&goals, ctx.today)?
             .into_iter()
-            .filter(|t| {
-                !t.archived
-                    && matches!(t.purpose, Some(Purpose::Goal { .. }))
-                    // A goal measured by Health steps or by a site's screen
-                    // time says how the person is doing in Health or Screen
-                    // time; a caller kept from those is not told.
-                    && !super::trackers::is_out_of_reach(ctx, t)
-            })
-            .collect();
-        ctx.vault.target_progress(&filed, ctx.today)?
+            // A goal measured by Health steps or by a site's screen time
+            // says how the person is doing in Health or Screen time; a caller
+            // kept from those is not told.
+            .filter(|line| !super::trackers::is_out_of_reach(ctx, &line.tracker))
+            .collect()
     } else {
         Vec::new()
     };
-    let rows: Vec<Value> = ctx
-        .vault
-        .goals(&query)?
+    let rows: Vec<Value> = goals
         .into_iter()
         .map(|goal| {
             let area = areas.iter().find(|r| r.id == goal.area_id).map(|r| r.name.as_str());
             let activity = if with_activity { ctx.vault.goal_activity(goal.id).ok() } else { None };
             let targets = measured
                 .iter()
-                .filter(|(t, _)| t.purpose == Some(goal.purpose()))
-                .flat_map(|(t, each)| {
-                    each.iter().map(move |(g, p)| {
-                        let mut row = super::trackers::progress_json(t, g, p);
-                        let m = row.as_object_mut().expect("an object");
-                        m.insert("tracker".into(), json!(t.name));
-                        m.insert("tracker_id".into(), json!(t.id.to_string()));
-                        row
-                    })
-                })
+                .filter(|line| line.goal_id == goal.id)
+                .map(super::trackers::target_line_json)
                 .collect();
             goal_json(&goal, area, activity.as_ref(), targets)
         })
@@ -316,6 +309,7 @@ fn run_create_goal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
     let mut goal = Goal::new(area_id, title);
     goal.notes = args.opt_str("notes").unwrap_or_default().to_string();
+    goal.why = args.opt_str("why").unwrap_or_default().trim().to_string();
     goal.horizon = args.opt_date("horizon")?;
     goal.check()?;
     ctx.vault.save_goal(&goal)?;
@@ -334,6 +328,9 @@ fn run_update_goal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
     if let Some(notes) = args.opt_str("notes") {
         goal.notes = notes.to_string();
+    }
+    if let Some(why) = args.opt_str("why") {
+        goal.why = why.trim().to_string();
     }
     if let Some(area_id) = args.opt_area()? {
         goal.area_id = area_id;

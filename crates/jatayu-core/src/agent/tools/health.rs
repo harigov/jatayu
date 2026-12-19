@@ -1312,7 +1312,21 @@ impl Frame {
                 m.insert("value".into(), json!(round(r.value, 0)));
                 m.insert("unit".into(), json!("reps"));
             }
-            _ => {
+            training::PersonalRecordKind::LongestDistance => {
+                let distance = Metric::WalkingRunningDistance;
+                m.insert("value".into(), json!(self.convert(distance, r.value)));
+                m.insert("unit".into(), json!(self.unit(distance)));
+            }
+            training::PersonalRecordKind::LongestDuration => {
+                m.insert("value".into(), json!(round(r.value / 60.0, 1)));
+                m.insert("unit".into(), json!("min"));
+            }
+            training::PersonalRecordKind::FastestPace => {
+                m.insert("value".into(), json!(round(r.value, 0)));
+                m.insert("unit".into(), json!("s/km"));
+            }
+            training::PersonalRecordKind::HeaviestWeight
+            | training::PersonalRecordKind::BestE1rm => {
                 m.insert("value".into(), json!(self.convert(Metric::Weight, r.value)));
                 m.insert("unit".into(), json!(self.unit(Metric::Weight)));
             }
@@ -3671,6 +3685,9 @@ fn record_kind_key(kind: training::PersonalRecordKind) -> &'static str {
         training::PersonalRecordKind::HeaviestWeight => "heaviestWeight",
         training::PersonalRecordKind::BestE1rm => "bestE1rm",
         training::PersonalRecordKind::MostReps => "mostReps",
+        training::PersonalRecordKind::LongestDistance => "longestDistance",
+        training::PersonalRecordKind::LongestDuration => "longestDuration",
+        training::PersonalRecordKind::FastestPace => "fastestPace",
     }
 }
 

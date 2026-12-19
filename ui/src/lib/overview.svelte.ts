@@ -59,6 +59,7 @@ import {
 import {
   consistency,
   periodStart,
+  boundsFor,
   streakTarget,
   summarise,
   type Consistency,
@@ -624,10 +625,19 @@ class OverviewState {
     const today = todayIso()
     let from = this.habitFrom
     for (const tracker of tracking.live) {
-      const start = periodStart(today, streakTarget(tracker).per, this.#weekStart)
+      const per = streakTarget(this.boundsOf(tracker.id)).per
+      const start = periodStart(today, per, this.#weekStart)
       if (start < from) from = start
     }
     return from
+  }
+
+  /** The bounds the goals set on one tracker, in the order they list them. */
+  boundsOf(trackerId: string) {
+    return boundsFor(
+      purpose.goals.flatMap((g) => g.targets ?? []),
+      trackerId,
+    )
   }
 
   /** What a habit widget draws for one tracker. */
@@ -636,7 +646,7 @@ class OverviewState {
     return summarise(
       this.habitDays.filter((d) => d.trackerId === trackerId),
       { kind: tracker?.kind ?? 'check', source: tracker?.source },
-      tracker ? streakTarget(tracker) : null,
+      tracker ? streakTarget(this.boundsOf(tracker.id)) : null,
       { from: this.habitFrom, to: todayIso(), today: todayIso() },
       this.#weekStart,
     )
@@ -849,7 +859,7 @@ class OverviewState {
     return consistency(
       this.habitDays.filter((d) => d.trackerId === trackerId),
       { kind: tracker.kind, source: tracker.source },
-      streakTarget(tracker),
+      streakTarget(this.boundsOf(tracker.id)),
       { today: todayIso(), weekStart: this.#weekStart, paused: this.paused },
     )
   }
@@ -1031,6 +1041,9 @@ class OverviewState {
       const inbox = app.supportsMail && (fetch.has('importantMail') || fetch.has('snoozedMail'))
       if (app.supportsMail && (inbox || fetch.has('mailFollowUps'))) await accounts.load()
       const inboxes = inbox ? this.#inboxes() : Promise.resolve([] as MailboxId[])
+      // How far back the habit days reach depends on the goals' targets, so
+      // they are in before the window is worked out.
+      if (fetch.has('trackerDays')) await purpose.load()
 
       const [
         [

@@ -1455,11 +1455,10 @@ fn picture_prompt(vault: &Vault) -> Option<jatayu_core::agent::PicturePrompt> {
 /// - **Goals:** active ones only (not paused, done or dropped) in an area that
 ///   is still in use, ordered by area and then by horizon, those without one
 ///   last. The core keeps the first fifteen.
-/// - **Standards:** trackers with targets, filed straight to an area or to an
-///   active goal -- the owner's "ongoing goals are trackers with targets" -- the
-///   first ten, each target in the words the trackers use. A job is not told
-///   of one that reads Health or Screen time, which a job is kept from
-///   altogether.
+/// - **Standards:** targets on active goals, grouped by the goal and the
+///   tracker the target is measured on, the first ten, each target in the
+///   words the trackers use. A job is not told of one whose tracker reads
+///   Health or Screen time, which a job is kept from altogether.
 ///
 /// Progress stays out: it changes daily and would make each day's prompt new
 /// to a provider's cache. `list_goals` with `include_activity` is one call
@@ -1503,7 +1502,7 @@ fn priorities_of_goals(
     kept_from: &[tools::Domain],
 ) -> jatayu_core::agent::Priorities {
     use jatayu_core::agent::{Priorities, PriorityGoal, Standard};
-    use jatayu_core::purpose::{GoalStatus, Purpose};
+    use jatayu_core::purpose::GoalStatus;
     use jatayu_core::store::purpose::GoalQuery;
     if !vault.supports_purpose() {
         return Priorities::default();
@@ -1531,37 +1530,44 @@ fn priorities_of_goals(
     });
 
     let standards = if vault.supports_trackers() {
-        vault
-            .trackers()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|tracker| !tracker.archived && !tracker.targets.is_empty())
-            .filter(|tracker| {
-                !((tracker.source.reads_health() && kept_from.contains(&tools::Domain::Health))
-                    || (tracker.source.reads_screen_time()
-                        && kept_from.contains(&tools::Domain::ScreenTime)))
-            })
-            .filter_map(|tracker| {
-                let filed_under = match tracker.purpose? {
-                    Purpose::Area { id } => areas.iter().find(|a| a.id == id)?.name.clone(),
-                    Purpose::Goal { id } => {
-                        let goal = goals.iter().find(|g| g.id == id)?;
-                        (goal.status == GoalStatus::Active).then(|| goal.title.clone())?
-                    }
+        let trackers = vault.trackers().unwrap_or_default();
+        let mut standards = Vec::new();
+        for (_, goal) in &active {
+            let mut grouped: Vec<(&jatayu_core::TrackerId, Vec<_>)> = Vec::new();
+            for held in &goal.targets {
+                match grouped.iter_mut().find(|(metric, _)| **metric == held.metric) {
+                    Some((_, targets)) => targets.push(held),
+                    None => grouped.push((&held.metric, vec![held])),
+                }
+            }
+            for (metric, targets) in grouped {
+                let Some(tracker) = trackers.iter().find(|t| t.id == *metric && !t.archived) else {
+                    continue;
                 };
-                Some(Standard {
+                if (tracker.source.reads_health() && kept_from.contains(&tools::Domain::Health))
+                    || (tracker.source.reads_screen_time()
+                        && kept_from.contains(&tools::Domain::ScreenTime))
+                {
+                    continue;
+                }
+                standards.push(Standard {
                     name: tracker.name.clone(),
-                    targets: tracker.targets.iter().map(|t| t.describe(&tracker.unit)).collect(),
-                    filed_under,
-                })
-            })
-            .collect()
+                    targets: targets.iter().map(|g| g.target.describe(&tracker.unit)).collect(),
+                    filed_under: goal.title.clone(),
+                });
+            }
+        }
+        standards
     } else {
         Vec::new()
     };
 
-    // Read only when a goal is driven: a skill is named, not carried.
-    let skills = if active.iter().any(|(_, goal)| goal.drive.is_some()) {
+    // Read only when a goal has a plan that names a skill: a skill is named,
+    // not carried.
+    let skills = if active
+        .iter()
+        .any(|(_, goal)| goal.plan.as_ref().is_some_and(|plan| plan.skill_id.is_some()))
+    {
         vault.skills().unwrap_or_default()
     } else {
         Vec::new()
@@ -1571,11 +1577,16 @@ fn priorities_of_goals(
         goals: active
             .into_iter()
             .map(|(_, goal)| PriorityGoal {
-                drive: goal
-                    .drive
+                attention: goal.attention,
+                why: goal.why.clone(),
+                // An empty plan -- a migrated drive still in kickoff, or one
+                // that so far holds only sessions -- is no plan yet: the goal
+                // belongs among those that need the conversation.
+                plan: goal
+                    .plan
                     .as_ref()
-                    .filter(|drive| drive.stage != jatayu_core::purpose::DriveStage::Finished)
-                    .map(|drive| priority_drive(&skills, drive)),
+                    .filter(|plan| !plan.is_empty())
+                    .map(|plan| priority_plan(&skills, goal, plan)),
                 title: goal.title.clone(),
                 area: areas[position(goal.area_id).expect("filtered to a listed area")]
                     .name
@@ -1589,26 +1600,22 @@ fn priorities_of_goals(
     }
 }
 
-/// What the prompt says of a goal the assistant drives: where it stands, why
-/// it matters to them, how they agreed to work, the plan note, the skill that
-/// knows the subject and the last forecast. A kickoff is told too -- it is
-/// the stage that tells the assistant to have the conversation, not make a
-/// plan. A skill that cannot be read is left unnamed.
-fn priority_drive(
+/// What the prompt says of a goal with a plan: its guardrails, the skill that
+/// knows the subject and the last weekly review. The prose itself is one
+/// `goal_progress` away, so the prompt stays the same from turn to turn. A
+/// skill that cannot be read is left unnamed.
+fn priority_plan(
     skills: &[jatayu_core::agent::Skill],
-    drive: &jatayu_core::purpose::Drive,
-) -> jatayu_core::agent::PriorityDrive {
-    jatayu_core::agent::PriorityDrive {
-        stage: drive.stage,
-        why: drive.why.clone(),
-        rhythm: drive.rhythm.clone(),
-        plan_note_id: drive.plan_note_id,
-        skill: drive
+    goal: &jatayu_core::purpose::Goal,
+    plan: &jatayu_core::plan::Plan,
+) -> jatayu_core::agent::PriorityPlan {
+    jatayu_core::agent::PriorityPlan {
+        guardrails: plan.guardrails.clone(),
+        skill: plan
             .skill_id
             .and_then(|id| skills.iter().find(|skill| skill.id == id))
             .map(|skill| skill.name.clone()),
-        forecast: drive.reviews.last().map(|review| (review.forecast, review.on)),
-        push: drive.push,
+        review: goal.reviews.last().map(|review| (review.forecast, review.on)),
     }
 }
 
@@ -1789,9 +1796,11 @@ pub(super) const DREAM_RUN: &str = "This is one of the app's own dreams, run whi
      through what matters and what follows from the changes you propose or make; then do the \
      work. Nobody is watching and nobody can answer a question, so do not ask one. What you \
      make is saved as proposals for them to accept or decline in the app, except your own \
-     memory of them, when their own tasks and blocks of time happen, and a driven goal's plan \
-     and review, which you change directly with a reason they can read and undo; your final \
-     message is the account of this run, in the shape your instructions give.";
+     memory of them, when their own tasks and blocks of time happen, and what a goal with \
+     attention Nudge or Push lets you write directly -- plan facts, sessions that follow its \
+     plan, a weekly review and an experiment's draft verdict -- each with a reason they can \
+     read and undo; your final message is the account of this run, in the shape your \
+     instructions give.";
 
 /// What a turn that carries a web page is told, in the turn's own note: where
 /// the person is asking from, what the page is, and what that makes it. In the

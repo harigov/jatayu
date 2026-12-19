@@ -45,8 +45,8 @@ use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
 use jatayu_core::store::JournalStore;
 use jatayu_core::store::tasks::{BlockQuery, TaskQuery, TaskStore};
 use jatayu_core::task::{
-    Assignee, BlockKind, BlockSubject, Priority, Project, ProjectStatus, Task, TaskPerson,
-    TaskStatus, TimeBlock,
+    Assignee, BlockKind, BlockSubject, Pins, Priority, Project, ProjectStatus, Repeat, Session,
+    Task, TaskOrigin, TaskPerson, TaskStatus, TimeBlock,
 };
 use jatayu_core::{BlockId, ProjectId, Result, TaskId};
 use jiff::civil::{Date, Time};
@@ -232,6 +232,21 @@ fn render_task(
     if !task.raise_with.is_empty() {
         let _ = write!(hidden, "; with:{}", people_text(&task.raise_with));
     }
+    // A repeat, a plan session, who wrote the task and what was pinned by
+    // hand: without these a repeating to-do comes back as a one-off and a
+    // session as a plain inbox task with no goal.
+    if let Some(repeat) = &task.repeat {
+        let _ = write!(hidden, "; repeat:{}", json_field(repeat));
+    }
+    if let Some(session) = &task.session {
+        let _ = write!(hidden, "; session:{}", json_field(session));
+    }
+    if !task.origin.is_user() {
+        let _ = write!(hidden, "; origin:{}", json_field(&task.origin));
+    }
+    if !task.pins.is_empty() {
+        let _ = write!(hidden, "; pins:{}", json_field(&task.pins));
+    }
     let _ = writeln!(out, " <!-- {hidden} -->");
 
     if !task.notes.trim().is_empty() {
@@ -257,6 +272,25 @@ fn people_text(people: &[TaskPerson]) -> String {
         .replace(';', "\\u003b")
         .replace('>', "\\u003e")
         .replace('<', "\\u003c")
+}
+
+/// A structured value for the hidden comment: its JSON, written as a JSON
+/// string, with the characters that would end a field (`;`) or the comment
+/// (`>`), or start another (`<`), escaped. Read back by [`from_json_field`].
+fn json_field<T: serde::Serialize>(value: &T) -> String {
+    let json = serde_json::to_string(value).unwrap_or_default();
+    serde_json::to_string(&json)
+        .unwrap_or_default()
+        .replace(';', "\\u003b")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+}
+
+/// The reverse of [`json_field`]. A value that does not read as the type is
+/// `None`, so one unreadable field costs that field and not the task.
+fn from_json_field<T: serde::de::DeserializeOwned>(value: &str) -> Option<T> {
+    let json: String = serde_json::from_str(value.trim()).ok()?;
+    serde_json::from_str(&json).ok()
 }
 
 /// `90` becomes `1h30`, `45` becomes `45m`. What the capture line takes.
@@ -306,6 +340,10 @@ struct Parsed {
     remind: Option<jiff::Timestamp>,
     reminded: Option<jiff::Timestamp>,
     with: Vec<TaskPerson>,
+    repeat: Option<Repeat>,
+    session: Option<Session>,
+    origin: TaskOrigin,
+    pins: Pins,
 }
 
 fn read_project(
@@ -394,6 +432,10 @@ fn read_project(
         task.remind_at = parsed.remind;
         task.reminded_at = parsed.reminded;
         task.raise_with = parsed.with;
+        task.repeat = parsed.repeat;
+        task.session = parsed.session;
+        task.origin = parsed.origin;
+        task.pins = parsed.pins;
         task.sort_order = order;
         task.created_at = parsed.created.unwrap_or(task.created_at);
         task.updated_at = jiff::Timestamp::now();
@@ -503,6 +545,10 @@ fn parse_task_line(depth: usize, done: bool, rest: &str) -> Parsed {
         remind: None,
         reminded: None,
         with: Vec::new(),
+        repeat: None,
+        session: None,
+        origin: TaskOrigin::User,
+        pins: Pins::default(),
     };
 
     // The hidden fields first, so the visible half is parsed without them.
@@ -524,6 +570,10 @@ fn parse_task_line(depth: usize, done: bool, rest: &str) -> Parsed {
             "remind" => parsed.remind = value.parse().ok(),
             "reminded" => parsed.reminded = value.parse().ok(),
             "with" => parsed.with = serde_json::from_str(value).unwrap_or_default(),
+            "repeat" => parsed.repeat = from_json_field(value),
+            "session" => parsed.session = from_json_field(value),
+            "origin" => parsed.origin = from_json_field(value).unwrap_or_default(),
+            "pins" => parsed.pins = from_json_field(value).unwrap_or_default(),
             _ => {}
         }
     }

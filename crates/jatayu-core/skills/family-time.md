@@ -15,7 +15,7 @@ Start by agreeing what counts, in their words. Ask: "What would count as time wi
 
 ## Protect it before work fills it
 
-Calendar time is the only time that survives a busy week. Call `list_events` for the coming two weeks, find the free stretches, and offer two or three specific slots. Then file each with `create_time_block`, under the goal, with a title they choose. Do this before they ask for anything else that week.
+Calendar time is the only time that survives a busy week. Call `list_events` for the coming two weeks, find the free stretches, and offer two or three specific slots. Then write each as a session of the goal with `plan_sessions`, with a title they choose and what it holds, for example `{what: "Family time", target: "Phones in another room"}`. Do this before they ask for anything else that week.
 
 Keep it small and regular. One evening a week and one weekend hour is a better start than a full Sunday that gets cancelled. Add more only after the small version has held for three weeks.
 
@@ -49,7 +49,7 @@ Missed time is normal. Do not stack it into a big event to make up for it, and d
 1. Say what happened, in a short sentence, without a lecture.
 2. Ask what got in the way, and whether the slot still suits.
 3. Keep the next slot the same size. Do not add two.
-4. Move a block only into free time the calendar shows, with `update_time_block`. Remove a slot that no longer fits, rather than leaving phantom plans.
+4. Move a block only into free time the calendar shows, with `update_time_block`, or rewrite the next sessions with `plan_sessions`. Remove a slot that no longer fits, rather than leaving phantom plans.
 
 If a whole month goes by with nothing, ask whether the goal still matters. It is fine to change it or set it down.
 
@@ -62,4 +62,4 @@ If a whole month goes by with nothing, ask whether the goal still matters. It is
 
 ## Progress
 
-Keep the goal's plan current with `write_goal_plan` when the definition or the slots change. Give a short monthly note: blocks kept out of blocks planned, the presence trend, and the next slot. If it is behind, say by how much and offer a smaller version to restart with, not a catch-up.
+Keep the goal's plan current with `write_plan` and its sessions with `plan_sessions` when the definition or the slots change. Give a short monthly note: blocks kept out of blocks planned, the presence trend, and the next slot. If it is behind, say by how much and offer a smaller version to restart with, not a catch-up.

@@ -49,7 +49,7 @@
 import { addDays, isoDate, startOfDay, startOfWeek } from './time'
 import { isDayReading } from './tracker'
 import { aggregateOf } from './types'
-import type { Period, Target, Tracker, TrackerDay } from './types'
+import type { GoalTarget, Period, Target, Tracker, TrackerDay } from './types'
 
 /** Where a period's number stands against its target's bounds. */
 export type Standing = 'short' | 'within' | 'over'
@@ -113,15 +113,35 @@ export const DAILY: Target = { min: 1, per: 'day', tally: 'days' }
  * weekly amount, a yearly count), and failing both the tracker is held to
  * `DAILY`, which is what a streak was before targets existed.
  */
-export function streakTarget(tracker: Pick<Tracker, 'targets'>): Target {
-  const all = tracker.targets ?? []
+export function streakTarget(targets: readonly Target[] | null | undefined): Target {
+  const all = targets ?? []
   const ring = (t: Target) => t.per === 'day' && t.tally === 'value' && t.max == null
   return all.find((t) => t.tally === 'days') ?? all.find((t) => !ring(t)) ?? DAILY
 }
 
 /** The target a view with room for one draws. */
-export function primaryTarget(tracker: Pick<Tracker, 'targets'>): Target | null {
-  return tracker.targets?.[0] ?? null
+export function primaryTarget(targets: readonly Target[] | null | undefined): Target | null {
+  return targets?.[0] ?? null
+}
+
+/**
+ * The goal targets that measure one tracker, in the order the goals list
+ * them. A tracker can be measured by several goals, and by several targets
+ * of one; every habit rule reads them together, as the core does.
+ */
+export function targetsFor(
+  goalTargets: readonly GoalTarget[] | null | undefined,
+  metric: string,
+): GoalTarget[] {
+  return (goalTargets ?? []).filter((t) => t.metric === metric)
+}
+
+/** Just the bounds of the goal targets on one tracker. */
+export function boundsFor(
+  goalTargets: readonly GoalTarget[] | null | undefined,
+  metric: string,
+): Target[] {
+  return targetsFor(goalTargets, metric).map((t) => t.target)
 }
 
 /** The first day of the period `iso` falls in. */

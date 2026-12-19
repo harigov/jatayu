@@ -18,12 +18,14 @@
 //! ticks this part along with anything that carries a purpose.
 
 use super::doc;
+use super::trackers::{parse_targets, targets_text};
 use crate::text::{FrontMatter, split_front_matter};
 use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
+use jatayu_core::plan::{Attention, GoalTarget};
 use jatayu_core::purpose::{Area, Goal, GoalStatus};
 use jatayu_core::store::JournalStore;
 use jatayu_core::store::purpose::{GoalQuery, PurposeStore};
-use jatayu_core::{AreaId, GoalId, Result};
+use jatayu_core::{AreaId, GoalId, Result, TrackerId};
 use std::fmt::Write as _;
 
 pub struct PurposePart;
@@ -126,10 +128,85 @@ fn write_goal(body: &mut String, goal: &Goal) {
     if let Some(done) = goal.completed_at {
         let _ = write!(hidden, "; completed:{}", doc::stamp(done));
     }
+    if !goal.why.trim().is_empty() {
+        let _ = write!(hidden, "; why:{}", encode_field(goal.why.trim()));
+    }
+    let _ = write!(hidden, "; attention:{}", goal.attention.as_str());
+    if !goal.targets.is_empty() {
+        let _ = write!(hidden, "; targets:{}", encode_field(&goal_targets_text(&goal.targets)));
+    }
     let _ = writeln!(body, " <!-- {hidden} -->");
     for line in goal.notes.trim().lines().filter(|l| !l.trim().is_empty()) {
         let _ = writeln!(body, "  {line}");
     }
+    if let Some(plan) = &goal.plan {
+        let prose = plan.prose.trim_end();
+        if !prose.is_empty() {
+            let _ = writeln!(body, "  <!-- plan -->");
+            for line in prose.lines() {
+                if line.trim().is_empty() {
+                    let _ = writeln!(body, "  ");
+                } else {
+                    let _ = writeln!(body, "  {line}");
+                }
+            }
+        }
+    }
+}
+
+/// A value for the hidden comment, as a JSON string with the three
+/// characters that would end a field or the comment escaped. It reads back
+/// with [`decode_field`].
+fn encode_field(text: &str) -> String {
+    serde_json::to_string(text)
+        .unwrap_or_default()
+        .replace(';', "\\u003b")
+        .replace('<', "\\u003c")
+        .replace('>', "\\u003e")
+}
+
+/// The reverse of [`encode_field`]: a JSON string when it looks like one,
+/// otherwise the plain value an older archive wrote.
+fn decode_field(value: &str) -> String {
+    let value = value.trim();
+    if value.starts_with('"') {
+        serde_json::from_str::<String>(value).unwrap_or_else(|_| value.to_string())
+    } else {
+        value.to_string()
+    }
+}
+
+/// Each goal target in the tracker targets format, then `@` and its metric's
+/// tracker id, with karma when set. The whole string is encoded into one
+/// hidden field by [`encode_field`], so the format's own `; ` separators do
+/// not split it.
+fn goal_targets_text(targets: &[GoalTarget]) -> String {
+    targets
+        .iter()
+        .map(|held| {
+            let target = targets_text(std::slice::from_ref(&held.target));
+            let karma = held.karma.map(|k| format!(" karma:{k}")).unwrap_or_default();
+            format!("{target}{karma} @{}", held.metric)
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The reverse of [`goal_targets_text`]. A piece that does not read is
+/// dropped, as a tracker's unreadable target is.
+fn parse_goal_targets(text: &str) -> Vec<GoalTarget> {
+    text.split(';')
+        .filter_map(|piece| {
+            let (target, metric) = piece.trim().rsplit_once(" @")?;
+            let metric = TrackerId::parse(metric.trim()).ok()?;
+            let (target_text, karma) = match target.rsplit_once(" karma:") {
+                Some((rest, k)) => (rest.trim(), k.trim().parse::<i32>().ok()),
+                None => (target.trim(), None),
+            };
+            let target = parse_targets(target_text).into_iter().next()?;
+            Some(GoalTarget { metric, target, karma })
+        })
+        .collect()
 }
 
 /// One area's block, as it was read off the page.
@@ -151,6 +228,8 @@ struct Pending {
     done: bool,
     line: String,
     notes: String,
+    plan: String,
+    in_plan: bool,
 }
 
 fn read_page(
@@ -165,6 +244,29 @@ fn read_page(
 
     for line in body.lines() {
         let trimmed = line.trim();
+        // A goal's plan prose is an indented block after its notes, opened
+        // by a marker line. It is read before anything else on the line, so
+        // a heading or a checklist inside the plan stays the plan's rather
+        // than starting an area or a goal, and its blank lines are kept.
+        let indented = line.starts_with(' ') || line.starts_with('\t');
+        let current = match blocks.last_mut() {
+            Some(block) => block.goals.last_mut(),
+            None => loose.last_mut(),
+        };
+        if let Some(goal) = current {
+            if !goal.in_plan && indented && trimmed == "<!-- plan -->" {
+                goal.in_plan = true;
+                continue;
+            }
+            if goal.in_plan && (indented || trimmed.is_empty()) {
+                let raw = line.strip_prefix("  ").or_else(|| line.strip_prefix('\t')).unwrap_or("");
+                if !goal.plan.is_empty() {
+                    goal.plan.push('\n');
+                }
+                goal.plan.push_str(raw);
+                continue;
+            }
+        }
         if let Some(heading) = trimmed.strip_prefix("## ") {
             blocks.push(Block { heading: heading.trim().to_string(), ..Default::default() });
             continue;
@@ -178,7 +280,13 @@ fn read_page(
             continue;
         }
         if let Some((done, rest)) = goal_line(trimmed) {
-            let goal = Pending { done, line: rest.to_string(), notes: String::new() };
+            let goal = Pending {
+                done,
+                line: rest.to_string(),
+                notes: String::new(),
+                plan: String::new(),
+                in_plan: false,
+            };
             match blocks.last_mut() {
                 Some(block) => block.goals.push(goal),
                 None => loose.push(goal),
@@ -351,6 +459,19 @@ fn read_goal(
     goal.status =
         status.unwrap_or(if pending.done { GoalStatus::Done } else { GoalStatus::Active });
     goal.sort_order = order;
+    goal.why = fields.get("why").map(|v| decode_field(v)).unwrap_or_default();
+    // Archives written before the attention dial have no token; those goals
+    // were passive, which is Quiet.
+    goal.attention =
+        fields.get("attention").and_then(|v| Attention::parse(v)).unwrap_or(Attention::Quiet);
+    goal.targets =
+        fields.get("targets").map(|v| parse_goal_targets(&decode_field(v))).unwrap_or_default();
+    let plan = pending.plan.trim_end();
+    if !plan.is_empty() {
+        let mut held = goal.plan.take().unwrap_or_default();
+        held.prose = plan.to_string();
+        goal.plan = Some(held);
+    }
     if let Some(created) = fields.get("created").and_then(|c| c.parse().ok()) {
         goal.created_at = created;
     }
@@ -422,6 +543,33 @@ mod tests {
         let map = hidden("<!-- id:abc; color:#ff0000; archived:true -->");
         assert_eq!(map.get("id").map(String::as_str), Some("abc"));
         assert_eq!(map.get("color").map(String::as_str), Some("#ff0000"));
+    }
+
+    #[test]
+    fn goal_targets_round_trip_through_the_hidden_format() {
+        use jatayu_core::plan::GoalTarget;
+        use jatayu_core::tracker::{Period, Target};
+        let targets = vec![
+            GoalTarget {
+                metric: TrackerId::new(),
+                target: Target::at_least(3.0, Period::Week),
+                karma: Some(2),
+            },
+            GoalTarget {
+                metric: TrackerId::new(),
+                target: Target::between(10.0, 20.0, Period::Month),
+                karma: None,
+            },
+        ];
+        assert_eq!(parse_goal_targets(&goal_targets_text(&targets)), targets);
+    }
+
+    #[test]
+    fn hidden_values_with_comment_characters_still_read_back() {
+        let text = "a; b <c> -->\nline";
+        let encoded = encode_field(text);
+        assert!(!encoded.contains(';') && !encoded.contains('<') && !encoded.contains('>'));
+        assert_eq!(decode_field(&encoded), text);
     }
 
     #[test]

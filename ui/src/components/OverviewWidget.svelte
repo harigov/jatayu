@@ -59,7 +59,7 @@
     touchpoints,
   } from '../lib/insights'
   import { byArea, type AreaTotals } from '../lib/balance'
-  import { describeStreak, MAX_SHIELDS, streakTarget } from '../lib/habits'
+  import { boundsFor, describeStreak, MAX_SHIELDS, streakTarget } from '../lib/habits'
   import { addDays, localeWeekStart, startOfDay, startOfWeek } from '../lib/time'
   import { currentDay } from '../lib/today.svelte'
   import { formatValue } from '../lib/tracker'
@@ -358,12 +358,20 @@
     await tracking.log(tracker, tracker.kind === 'check' ? 1 : tiny)
   }
 
+  /** What every goal asks of one tracker: targets live on goals. */
+  const boundsOf = (tracker: Tracker) =>
+    boundsFor(
+      purpose.goals.flatMap((g) => g.targets ?? []),
+      tracker.id,
+    )
+
   /** The tiny amount of the tracker's habit target, when it has one. */
   function tinyOf(tracker: Tracker): number | null {
-    const tiny = streakTarget(tracker).tiny
+    const bounds = boundsOf(tracker)
+    const tiny = streakTarget(bounds).tiny
     // The streak target is a days target; the amount's own target (the ring)
     // can be the one with the tiny, so look at every target with a minimum.
-    const own = (tracker.targets ?? []).find((t) => t.tiny != null && t.min != null)
+    const own = bounds.find((t) => t.tiny != null && t.min != null)
     return tiny ?? own?.tiny ?? null
   }
 
@@ -1296,8 +1304,8 @@
             <p class="footnote">
               Karma started {k.since === today ? 'today' : friendlyDate(k.since)}, at zero. Tasks
               finished, habits kept, a journal entry and time on your goals earn it; a habit you are
-              breaking, like a drink, costs it. Set what each habit is worth in its tracker's
-              settings.
+              breaking, like a drink, costs it. Set what each habit is worth on the goal it belongs
+              to.
             </p>
           {/if}
         </div>
@@ -1623,7 +1631,10 @@
             <span class="dim">{Math.round(row.summary.rate * 100)}% kept</span>
           {/if}
           <span class="chain">
-            {describeStreak(c?.streak ?? row.summary.streak, streakTarget(row.tracker).per)}
+            {describeStreak(
+              c?.streak ?? row.summary.streak,
+              streakTarget(boundsOf(row.tracker)).per,
+            )}
           </span>
           {#if c && c.shields > 0}
             <span

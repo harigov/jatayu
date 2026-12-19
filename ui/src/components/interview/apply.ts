@@ -174,8 +174,10 @@ async function writeHabits(draft: InterviewDraft, picked: boolean[]): Promise<Ap
   const wanted = draft.habits.filter((h, i) => picked[i] && h.name.trim())
   if (wanted.length === 0) return out
   let have: Set<string>
+  let areas: Area[]
   try {
     have = new Set((await api.trackers()).map((t) => t.name.trim().toLowerCase()))
+    areas = (await api.areas()).filter((a) => !a.archived)
   } catch (e) {
     return [failed('Habits', e)]
   }
@@ -194,8 +196,22 @@ async function writeHabits(draft: InterviewDraft, picked: boolean[]): Promise<Ap
           tracker.color = preset.color
         }
         const perWeek = Math.min(7, Math.max(1, Math.round(h.perWeek) || 3))
-        tracker.targets = [{ min: perWeek, per: 'week', tally: 'days' }]
         await api.saveTracker(tracker)
+        // A habit is a Keeping-up goal with a target and no plan: the target
+        // lives on the goal, which counts the check-in just made.
+        let area = areas[0]
+        if (!area) {
+          area = await api.newArea('Myself')
+          await api.saveArea(area)
+          areas.push(area)
+        }
+        const goal = await api.newGoal(area.id, name)
+        await api.saveGoal({
+          ...goal,
+          attention: 'quiet',
+          targets: [{ metric: tracker.id, target: { min: perWeek, per: 'week', tally: 'days' } }],
+        })
+        await api.saveTracker({ ...tracker, purpose: { type: 'goal', id: goal.id } })
         have.add(name.toLowerCase())
         return ok(what, `${perWeek} days a week`)
       }),

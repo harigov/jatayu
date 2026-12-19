@@ -228,6 +228,41 @@ pub async fn tick(service: &Arc<Service>) {
     // `keepintouch`.
     crate::keepintouch::sweep(service).await;
 
+    // Once on each of the person's own days (which turns over at 04:00):
+    // medication steps that have come due, experiments whose baseline has
+    // been collected, plan placeholders for a plan that was not topped up,
+    // and a safety net matching sessions to workouts. Marks nothing as done
+    // when a step fails, beyond logging it: the next step still gets its run.
+    {
+        let today = jatayu_core::agent::proactive::owner_day(service.now(), &service.zone());
+        if service.state.sched.daily_pass_due(today) {
+            let vault = vault.clone();
+            let yesterday = today.yesterday().unwrap_or(today);
+            let _ = blocking(move || {
+                if vault.supports_health()
+                    && let Err(e) = vault.apply_dose_steps(today)
+                {
+                    tracing::warn!(error = %e, "could not apply medication dose steps");
+                }
+                if vault.supports_purpose() {
+                    if let Err(e) = vault.advance_experiments(today) {
+                        tracing::warn!(error = %e, "could not advance experiments");
+                    }
+                    if let Err(e) = vault.write_plan_placeholders(today) {
+                        tracing::warn!(error = %e, "could not write plan placeholders");
+                    }
+                }
+                if vault.supports_tasks()
+                    && let Err(e) = vault.match_sessions(yesterday, today)
+                {
+                    tracing::warn!(error = %e, "could not match sessions to workouts");
+                }
+                Ok(())
+            })
+            .await;
+        }
+    }
+
     // Doses coming due, and a phone that has gone quiet. A vault with no
     // health data answers at once. See `health::reminders`.
     crate::health::reminders::sweep(service, &vault, service.now()).await;
@@ -1421,19 +1456,26 @@ fn dream_prompt(
     prompt
 }
 
-/// What each dream may do to its memory, to the goals it drives and to a
+/// What each dream may do to its memory, to goals with plans and to a
 /// habit's question directly, each kept as a change with its reason and
-/// undone in one tap. The nightly files and merges but does not retire, and
-/// leaves the topics' summaries to the week unless something they said makes
-/// one wrong; the week keeps the whole of it; the month reshapes the tree,
-/// which is the one that removes a topic. Only the week reviews a goal.
+/// undone in one tap. A dream never sets a goal's attention, writes its plan's
+/// strategy, starts an experiment or changes a target: those need the person.
+/// The nightly files and merges but does not retire, and leaves the topics'
+/// summaries to the week unless something they said makes one wrong; the week
+/// keeps the whole of it; the month reshapes the tree, which is the one that
+/// removes a topic. Only the week reviews a goal.
 const NIGHTLY_UNDERSTANDING: &[&str] = &[
     "remember",
     "file_memories",
     "merge_memories",
     "write_memory_topic",
     "test_prediction",
-    "write_goal_plan",
+    "goal_progress",
+    "set_plan_facts",
+    "plan_sessions",
+    "experiment_numbers",
+    "conclude_experiment",
+    "calculate",
     "set_check_in",
 ];
 const WEEKLY_UNDERSTANDING: &[&str] = &[
@@ -1443,8 +1485,13 @@ const WEEKLY_UNDERSTANDING: &[&str] = &[
     "write_memory_topic",
     "retire_memory",
     "test_prediction",
-    "write_goal_plan",
+    "goal_progress",
+    "set_plan_facts",
+    "plan_sessions",
     "review_goal",
+    "experiment_numbers",
+    "conclude_experiment",
+    "calculate",
     "set_check_in",
 ];
 const MONTHLY_UNDERSTANDING: &[&str] = &[
@@ -1455,12 +1502,26 @@ const MONTHLY_UNDERSTANDING: &[&str] = &[
     "retire_memory",
     "remove_memory_topic",
     "test_prediction",
-    "write_goal_plan",
+    "goal_progress",
+    "set_plan_facts",
+    "plan_sessions",
+    "experiment_numbers",
+    "conclude_experiment",
+    "calculate",
 ];
 /// What a daytime run adds to `remember`: raising a judgment is something it
-/// does in the day, and the plan and the tests are worth doing when what
-/// woke it bears on them.
-const DAYTIME_UNDERSTANDING: &[&str] = &["mark_raised", "test_prediction", "write_goal_plan"];
+/// does in the day, and the plan, its numbers and the tests are worth doing
+/// when what woke it bears on them.
+const DAYTIME_UNDERSTANDING: &[&str] = &[
+    "mark_raised",
+    "test_prediction",
+    "goal_progress",
+    "set_plan_facts",
+    "plan_sessions",
+    "experiment_numbers",
+    "conclude_experiment",
+    "calculate",
+];
 
 /// The tools that write feedback, which a dream may name in
 /// `Drafting::direct` only while feedback is on.
@@ -1661,7 +1722,7 @@ fn finish_dream_bookkeeping(vault: &Vault, run_id: RoutineRunId, as_of: jiff::ci
     // function is about to add in front of it.
     let confirmed = dream::parse_confirmed_memory_ids(&run.summary);
 
-    // What it changed directly -- memory, their schedule, a goal it drives --
+    // What it changed directly -- memory, their schedule, a goal's plan --
     // each undoable from the Memory view and What it did. The count is said
     // only when there is one, so a night that changed nothing reads as it did.
     let changes = vault
@@ -2716,6 +2777,10 @@ pub struct SchedulerMarks {
     /// When the assistant's old changes were last let go: once a night is
     /// enough for something kept thirty days.
     last_change_purge: std::sync::Mutex<Option<std::time::Instant>>,
+    /// The owner day the daily pass last ran for. Rolls at 04:00 with the
+    /// rest of the assistant's day, so a pass at 03:00 and one at 04:05 are
+    /// two days and one at 04:05 and 15:00 the same.
+    last_daily_pass: std::sync::Mutex<Option<jiff::civil::Date>>,
     /// Set once `wide_look_at` has been given its "never" value, so the
     /// derived `Default` (which would say 0, a look at the epoch) is not
     /// mistaken for a recent look.
@@ -2769,6 +2834,18 @@ impl SchedulerMarks {
         self.wide_look_seeded.store(false, Ordering::Relaxed);
         *self.last_expire_sweep.lock().unwrap() = None;
         *self.last_change_purge.lock().unwrap() = None;
+        *self.last_daily_pass.lock().unwrap() = None;
+    }
+
+    /// Whether the daily pass has yet to run on the owner's day `today`.
+    /// Taking it marks the day done.
+    fn daily_pass_due(&self, today: jiff::civil::Date) -> bool {
+        let mut last = self.last_daily_pass.lock().unwrap();
+        if *last == Some(today) {
+            return false;
+        }
+        *last = Some(today);
+        true
     }
 
     /// Whether this tick should let go of changes kept past their thirty
@@ -2791,12 +2868,25 @@ mod tests {
     #[test]
     fn each_dream_may_do_what_its_prompt_asks_of_it_directly_and_no_more() {
         let has = |list: &[&str], name: &str| list.contains(&name);
-        for name in
-            ["remember", "file_memories", "merge_memories", "test_prediction", "write_goal_plan"]
-        {
+        for name in ["remember", "file_memories", "merge_memories", "test_prediction"] {
             assert!(has(NIGHTLY_UNDERSTANDING, name), "the night: {name}");
             assert!(has(WEEKLY_UNDERSTANDING, name), "the week: {name}");
             assert!(has(MONTHLY_UNDERSTANDING, name), "the month: {name}");
+        }
+        // What a goal's dial lets every run do on its own: keep the plan's
+        // facts and sessions, read the numbers, settle an experiment's draft.
+        for name in [
+            "goal_progress",
+            "set_plan_facts",
+            "plan_sessions",
+            "experiment_numbers",
+            "conclude_experiment",
+            "calculate",
+        ] {
+            assert!(has(NIGHTLY_UNDERSTANDING, name), "the night: {name}");
+            assert!(has(WEEKLY_UNDERSTANDING, name), "the week: {name}");
+            assert!(has(MONTHLY_UNDERSTANDING, name), "the month: {name}");
+            assert!(has(DAYTIME_UNDERSTANDING, name), "the daytime run: {name}");
         }
         assert!(has(NIGHTLY_UNDERSTANDING, "set_check_in"));
         assert!(has(NIGHTLY_UNDERSTANDING, "write_memory_topic"));
@@ -2813,8 +2903,20 @@ mod tests {
             assert!(has(MONTHLY_UNDERSTANDING, name), "the month: {name}");
         }
         assert!(!has(MONTHLY_UNDERSTANDING, "review_goal"));
-        for name in ["mark_raised", "test_prediction", "write_goal_plan"] {
+        for name in ["mark_raised", "test_prediction"] {
             assert!(has(DAYTIME_UNDERSTANDING, name), "the daytime run: {name}");
+        }
+        // A dream never changes the dial, the strategy, an experiment's start
+        // or a target: each of those needs the person.
+        for name in ["set_attention", "write_plan", "start_experiment", "set_target"] {
+            for list in [
+                NIGHTLY_UNDERSTANDING,
+                WEEKLY_UNDERSTANDING,
+                MONTHLY_UNDERSTANDING,
+                DAYTIME_UNDERSTANDING,
+            ] {
+                assert!(!has(list, name), "{name} must need the person");
+            }
         }
         // Every name is a real tool, so a typo here is not a silently missing one.
         for name in NIGHTLY_UNDERSTANDING
@@ -2844,6 +2946,18 @@ mod tests {
         assert!(!marks.change_purge_due(), "and not the next");
         marks.reset();
         assert!(marks.change_purge_due(), "a vault opened again starts afresh");
+    }
+
+    #[test]
+    fn the_daily_pass_runs_once_on_each_owner_day() {
+        let marks = SchedulerMarks::default();
+        let day = jiff::civil::date(2026, 12, 19);
+        let next = jiff::civil::date(2026, 12, 20);
+        assert!(marks.daily_pass_due(day));
+        assert!(!marks.daily_pass_due(day), "a second tick of the same day leaves it be");
+        assert!(marks.daily_pass_due(next), "the next day is a new pass");
+        marks.reset();
+        assert!(marks.daily_pass_due(next), "a vault opened again runs it afresh");
     }
 
     #[test]

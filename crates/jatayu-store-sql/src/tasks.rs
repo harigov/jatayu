@@ -153,6 +153,8 @@ impl TaskStore for SqlStore {
             || !query.text.trim().is_empty()
             || query.assignee.is_some()
             || query.reminders_due_by.is_some()
+            || query.sessions.is_some()
+            || query.session_goal.is_some()
             || query.sort == TaskSort::TitleAsc;
 
         let mut w = Where::new();

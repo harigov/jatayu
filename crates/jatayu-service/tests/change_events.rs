@@ -538,16 +538,75 @@ async fn every_offline_write_announces_what_was_written_down() {
     let goal_id = goal["id"].clone();
     run(&svc, &h, "save_goal", json!({ "goal": goal })).await;
 
-    let goal2 =
+    let mut goal2 =
         call(&svc, &h, "new_goal", json!({ "areaId": area_id, "title": "A tidier house" })).await;
+    // The owner's new fields on a goal: why it matters and how much
+    // attention the assistant gives it, both carried inside `save_goals`.
+    goal2["why"] = json!("So that guests can stay without the clutter.");
+    goal2["attention"] = json!("nudge");
+    let goal2_id = goal2["id"].clone();
     run(&svc, &h, "save_goals", json!({ "goals": [goal2] })).await;
 
-    // Handing a goal over to be driven, and the owner's edit of how.
-    let driven = run(&svc, &h, "drive_goal", json!({ "id": goal2["id"], "on": true })).await;
-    let mut drive = driven["drive"].clone();
-    drive["why"] = json!("So that guests can stay without the clutter.");
-    drive["rhythm"] = json!("Two evenings a week");
-    run(&svc, &h, "set_goal_drive", json!({ "id": goal2["id"], "drive": drive })).await;
+    // A plan written with its reason, and an experiment started, changed
+    // and read with code's numbers.
+    run(
+        &svc,
+        &h,
+        "save_goal_plan",
+        json!({
+            "id": goal2_id.clone(),
+            "prose": "Two evenings a week, one room at a time.",
+            "guardrails": "No more than two evenings a week.",
+            "reason": "First plan."
+        }),
+    )
+    .await;
+    let experiment = run(
+        &svc,
+        &h,
+        "start_experiment",
+        json!({
+            "goal": goal2_id.clone(),
+            "draft": {
+                "question": "Do two evenings a week make the house tidier?",
+                "baseline": { "kind": "collect", "days": 7 },
+                "checkBy": "2099-01-01"
+            }
+        }),
+    )
+    .await;
+    let experiment_id = experiment["id"].clone();
+    run(
+        &svc,
+        &h,
+        "update_experiment",
+        json!({
+            "goal": goal2_id.clone(),
+            "experiment": experiment_id.clone(),
+            "change": { "checkBy": "2099-02-01" }
+        }),
+    )
+    .await;
+    let _ = call(
+        &svc,
+        &h,
+        "experiment_numbers",
+        json!({ "goal": goal2_id.clone(), "experiment": experiment_id.clone() }),
+    )
+    .await;
+    let _ = call(&svc, &h, "list_experiments", json!({})).await;
+
+    // A session task, how it went, and unlinking it from a matched workout.
+    let mut session =
+        call(&svc, &h, "new_task", json!({ "projectId": null, "parentId": null, "status": null }))
+            .await;
+    session["title"] = json!("Long run");
+    session["session"] = json!({ "goalId": goal2_id.clone() });
+    let session_id = session["id"].clone();
+    run(&svc, &h, "save_task", json!({ "task": session })).await;
+    run(&svc, &h, "record_session", json!({ "id": session_id, "effort": 7, "felt": "Felt good." }))
+        .await;
+    run(&svc, &h, "unlink_session", json!({ "id": session_id })).await;
 
     // Filing: two tasks waiting on a new goal, one agreed to (which makes the
     // goal, announcing it before the task's own update) and one declined. Saved
