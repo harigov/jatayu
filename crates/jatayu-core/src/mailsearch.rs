@@ -333,6 +333,13 @@ pub enum Op {
     /// `in:<mailbox>` — a folder or Gmail label the message is filed under.
     In(String),
     Label(String),
+    /// `category:<name>` — one of the person's own mail categories, by name
+    /// or id, lowercased. Categories are not indexed, so the index leaves
+    /// this clause out and `jatayu-service`'s `search_mail` filters on it.
+    Category(String),
+    /// `has:invite` — a thread carrying a calendar invitation. Not indexed
+    /// either, so `search_mail` checks it the way it checks `category:`.
+    HasInvite,
     Before(DateBound),
     After(DateBound),
     OlderThan(DateBound),
@@ -375,8 +382,9 @@ pub enum RelUnit {
 
 impl MailQuery {
     /// Parse a query string in the syntax `docs/plans/mail.md` specifies:
-    /// `from:`, `to:`, `cc:`, `subject:`, `has:attachment`, `is:unread`,
-    /// `is:read`, `is:starred`, `in:<mailbox>`, `label:`, `before:`,
+    /// `from:`, `to:`, `cc:`, `subject:`, `has:attachment`, `has:invite`,
+    /// `is:unread`, `is:read`, `is:starred`, `in:<mailbox>`, `label:`,
+    /// `category:`, `before:`,
     /// `after:`, `older_than:`, `newer_than:` (a date as `YYYY/MM/DD` or
     /// `YYYY-MM-DD`, or a relative form like `2d`, `3m`, `1y`), `"quoted
     /// phrases"`, `-negation`, and `OR`. Everything else is free text.
@@ -533,7 +541,12 @@ fn parse_keyword_op(keyword: &str, value: &str) -> Option<Op> {
         "subject" => Some(Op::Subject(text_match(value))),
         "in" => Some(Op::In(unquote_lower(value))),
         "label" => Some(Op::Label(unquote_lower(value))),
-        "has" if unquote_lower(value) == "attachment" => Some(Op::HasAttachment),
+        "category" => Some(Op::Category(unquote_lower(value).trim().to_string())),
+        "has" => match unquote_lower(value).as_str() {
+            "attachment" => Some(Op::HasAttachment),
+            "invite" => Some(Op::HasInvite),
+            _ => None,
+        },
         "is" => match unquote_lower(value).as_str() {
             "unread" => Some(Op::IsUnread),
             "read" => Some(Op::IsRead),
@@ -744,6 +757,47 @@ mod tests {
     fn label_operator() {
         let q = MailQuery::parse("label:travel");
         assert_eq!(one_group(&q), [Clause { op: Op::Label("travel".into()), negate: false }]);
+    }
+
+    #[test]
+    fn category_takes_a_word_or_a_quoted_name() {
+        let q = MailQuery::parse("category:receipts category:\"Sign-in codes\"");
+        assert_eq!(
+            one_group(&q),
+            [
+                Clause { op: Op::Category("receipts".into()), negate: false },
+                Clause { op: Op::Category("sign-in codes".into()), negate: false },
+            ]
+        );
+    }
+
+    #[test]
+    fn category_can_be_negated_and_sits_beside_other_operators() {
+        let q = MailQuery::parse("-category:Pitches in:inbox older_than:7d");
+        assert_eq!(
+            one_group(&q),
+            [
+                Clause { op: Op::Category("pitches".into()), negate: true },
+                Clause { op: Op::In("inbox".into()), negate: false },
+                Clause {
+                    op: Op::OlderThan(DateBound::Relative { amount: 7, unit: RelUnit::Days }),
+                    negate: false
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn has_invite_is_its_own_operator() {
+        let q = MailQuery::parse("has:invite in:inbox -has:attachment");
+        assert_eq!(
+            one_group(&q),
+            [
+                Clause { op: Op::HasInvite, negate: false },
+                Clause { op: Op::In("inbox".into()), negate: false },
+                Clause { op: Op::HasAttachment, negate: true },
+            ]
+        );
     }
 
     #[test]

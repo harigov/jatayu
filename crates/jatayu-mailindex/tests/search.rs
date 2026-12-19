@@ -203,6 +203,23 @@ fn from_operator_matches_a_name_word_and_the_bare_address() {
     assert!(miss.hits.is_empty());
 }
 
+/// Neither is in the index, so asked of it directly either way round they
+/// find nothing -- never every message, as though the clause were not there.
+#[test]
+fn category_and_has_invite_find_nothing_when_asked_of_the_index_itself() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mi = open(tmp.path());
+    index_and_commit(&mi, vec![Doc::new("m1", date_ts(2024, 1, 1)).build()]);
+
+    for query in ["category:receipts", "-category:receipts", "has:invite", "hello -has:invite"] {
+        let page = mi.search(&MailQuery::parse(query), 10, None).unwrap();
+        assert!(keys(&page).is_empty(), "{query}: {:?}", keys(&page));
+    }
+    // An `OR` beside it still finds what its own group matches.
+    let page = mi.search(&MailQuery::parse("category:receipts OR hello"), 10, None).unwrap();
+    assert_eq!(keys(&page), ["m1"]);
+}
+
 #[test]
 fn to_and_cc_operators() {
     let tmp = tempfile::tempdir().unwrap();

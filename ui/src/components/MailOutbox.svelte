@@ -27,6 +27,13 @@
   }
 
   function status(item: OutboxItem): string {
+    // Queued and due a while ago, never tried: its account has not got to
+    // it. Not an error -- nothing has refused it -- but not on its way either.
+    if (item.waiting) {
+      return item.nextAttempt
+        ? `Waiting to send · due ${relativeTime(item.nextAttempt)}`
+        : 'Waiting to send'
+    }
     if (!item.nextAttempt) return 'Not sent'
     const tries = item.attempts === 1 ? 'Tried once' : `Tried ${item.attempts} times`
     return `${tries} · trying again ${relativeTime(item.nextAttempt)}`
@@ -58,10 +65,19 @@
             <div class="why" title={item.draft.sendError}>{item.draft.sendError}</div>
           {/if}
           <div class="actions">
-            <button class="link" onclick={() => void mail.editOutbox(item)}>Edit</button>
-            <button class="link" onclick={() => void mail.retryOutbox(item)}>
-              {item.nextAttempt ? 'Try now' : 'Send again'}
-            </button>
+            {#if item.waiting}
+              <!-- Never tried, so there is nothing to stop and its undo window
+                   is long gone: what helps is waking its account, whose next
+                   round sends what is due. -->
+              <button class="link" onclick={() => void mail.syncNow(item.draft.accountId)}>
+                Try now
+              </button>
+            {:else}
+              <button class="link" onclick={() => void mail.editOutbox(item)}>Edit</button>
+              <button class="link" onclick={() => void mail.retryOutbox(item)}>
+                {item.nextAttempt ? 'Try now' : 'Send again'}
+              </button>
+            {/if}
             <button class="link danger" onclick={() => void mail.discardOutbox(item)}>
               Discard
             </button>

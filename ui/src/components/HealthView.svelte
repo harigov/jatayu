@@ -21,6 +21,7 @@
     health,
     type HealthView as Pane,
   } from '../lib/health.svelte'
+  import { healthBoard } from '../lib/board.svelte'
   import { app } from '../lib/state.svelte'
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
@@ -50,6 +51,10 @@
   void health.start()
 
   const view = $derived(health.view)
+
+  /** The catalogue of cards is open, asked for from the bar and drawn by the
+   *  Dashboard's grid. */
+  let adding = $state(false)
 
   const TITLES: Record<Pane, string> = {
     today: 'Dashboard',
@@ -129,6 +134,24 @@
             run: () => health.setRange(r),
           })),
       viewsLabel: 'How much time to show',
+      // The dashboard is a page of cards: put one on it, or move them about.
+      actions: isDay
+        ? [
+            {
+              id: 'add-card',
+              label: 'Add a card',
+              icon: 'plus',
+              run: () => (adding = true),
+            },
+            {
+              id: 'arrange',
+              label: healthBoard.editing ? 'Done arranging' : 'Arrange this page',
+              icon: 'grip',
+              on: healthBoard.editing || undefined,
+              run: () => (healthBoard.editing = !healthBoard.editing),
+            },
+          ]
+        : undefined,
       step: {
         prev: bar.step!.prev,
         next: bar.step!.next,
@@ -200,7 +223,7 @@
       {/snippet}
     </EmptyState>
   {:else if view === 'today'}
-    <HealthToday />
+    <HealthToday bind:adding />
   {:else if view === 'activity'}
     <HealthActivity />
   {:else if view === 'training'}

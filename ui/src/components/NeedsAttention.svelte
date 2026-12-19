@@ -26,6 +26,7 @@
   import type { Section } from '../lib/apps'
   import type { Proposal, ProposalKind } from '../lib/types'
   import Icon from './Icon.svelte'
+  import OutboxAlert from './OutboxAlert.svelte'
   import ProposalGhost from './ProposalGhost.svelte'
 
   // Fresh every time the Overview opens: a proposal a dream made overnight
@@ -114,6 +115,9 @@
     if (value && !value.newContact) await library.open(value.log.itemId)
   }
 </script>
+
+<!-- Mail that is not going out is not a proposal, and not for a fold to hide. -->
+<OutboxAlert />
 
 {#if proposals.enabled && count > 0}
   <section class="attention" aria-label="Needs attention">

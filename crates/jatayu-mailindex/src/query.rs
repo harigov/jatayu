@@ -133,6 +133,16 @@ fn build_group(
     if group.clauses.is_empty() {
         return Box::new(AllQuery);
     }
+    // `category:` and `has:invite` are not in the index, which therefore
+    // cannot say whether a message holds to one, either way round.
+    // `jatayu-service`'s `search_mail` takes them out before asking and
+    // checks the threads itself; a caller that asks the index directly (the
+    // assistant's own mail search) gets nothing for a group with one rather
+    // than everything -- mail outside the category handed back as in it,
+    // ready to be archived.
+    if group.clauses.iter().any(|c| matches!(c.op, Op::Category(_) | Op::HasInvite)) {
+        return Box::new(EmptyQuery);
+    }
     let subs: Vec<(Occur, Box<dyn Query>)> = group
         .clauses
         .iter()
@@ -165,6 +175,9 @@ fn build_clause(index: &Index, fields: &Fields, op: &Op, now: Timestamp) -> Box<
         Op::IsStarred => bool_term(fields.starred, true),
         Op::In(mailbox) => raw_term(fields.mailboxes, mailbox),
         Op::Label(label) => raw_term(fields.labels, label),
+        // Not indexed: `build_group` has already answered for a group
+        // holding one of these.
+        Op::Category(_) | Op::HasInvite => Box::new(EmptyQuery),
         Op::Before(d) => {
             date_range(fields.date, Bound::Unbounded, Bound::Excluded(resolve_date(*d, now)))
         }

@@ -6,7 +6,17 @@ import { load, stubBrowser } from './harness.mjs'
 stubBrowser({ window: globalThis, location: new URL('http://localhost/'), navigator: true })
 
 const { module: lib, close } = await load('/src/lib/mailhome.ts')
-const { bulkSentence, recommendationText, recommendationActions, noisyLine, tidiedLine } = lib
+const {
+  bulkSentence,
+  recommendationText,
+  recommendationActions,
+  noisyLine,
+  tidiedLine,
+  searchValue,
+  noisyQuery,
+  recommendationTarget,
+  mailPanelHasContent,
+} = lib
 
 const day = (personal, bulk) => ({ date: '2026-12-18', personal, bulk })
 
@@ -128,6 +138,58 @@ assert.deepEqual(
 assert.equal(noisyLine({ count: 42, opened: 3 }), '42 this week · opened 3')
 assert.equal(tidiedLine({ today: 0 }), '')
 assert.equal(tidiedLine({ today: 214 }), 'Tidied 214 today')
+
+// Clicking a row searches for its mail.
+assert.equal(noisyQuery({ email: 'news@morning.example' }), 'from:news@morning.example')
+assert.equal(
+  noisyQuery({ email: 'me+deals@shop.example' }),
+  'from:me+deals@shop.example',
+  'a plus is left alone',
+)
+assert.equal(searchValue('Sign-in codes'), '"Sign-in codes"')
+assert.equal(searchValue('Receipts'), 'Receipts')
+assert.equal(searchValue('Say "hi" now'), '"Say hi now"', 'a quote inside would end the quoting')
+assert.equal(searchValue('  Two   spaces '), '"Two spaces"')
+
+const search = (kind, name) => recommendationTarget(kind, name)
+assert.deepEqual(
+  search({ type: 'archiveOld', category: 'promotions', name: 'Promotions', count: 38, days: 7 }),
+  { type: 'search', query: 'category:Promotions in:inbox older_than:7d' },
+)
+assert.deepEqual(
+  search({ type: 'archiveOld', category: 'news', name: 'Daily news', count: 4, days: 3 }),
+  { type: 'search', query: 'category:"Daily news" in:inbox older_than:3d' },
+)
+assert.deepEqual(
+  search({ type: 'archiveAutomatically', category: 'promotions', name: '', byHand: 6, days: 3 }),
+  { type: 'search', query: 'category:promotions in:inbox' },
+  'the id stands in for a missing name',
+)
+assert.deepEqual(
+  search({ type: 'unsubscribe', account: 'a', email: 'a+b@x.example', unopened: 6 }),
+  { type: 'search', query: 'from:a+b@x.example' },
+)
+assert.deepEqual(search({ type: 'clearCodes', category: 'codes', count: 12 }, 'Sign-in codes'), {
+  type: 'search',
+  query: 'category:"Sign-in codes" older_than:1d',
+})
+assert.deepEqual(search({ type: 'clearCodes', category: 'codes', count: 12 }), {
+  type: 'search',
+  query: 'category:codes older_than:1d',
+})
+assert.deepEqual(search({ type: 'archiveInvites', count: 2 }), {
+  type: 'search',
+  query: 'has:invite in:inbox',
+})
+assert.deepEqual(search({ type: 'turnOnScreener' }), { type: 'screener' })
+
+const home = { noisy: [], recommendations: [], worthALook: undefined }
+assert.equal(mailPanelHasContent('mailNoisy', null), true, 'before it loads, cards show')
+assert.equal(mailPanelHasContent('mailNoisy', home), false)
+assert.equal(mailPanelHasContent('mailSuggestions', home), false)
+assert.equal(mailPanelHasContent('mailWorthALook', home), false)
+assert.equal(mailPanelHasContent('mailCounts', home), true)
+assert.equal(mailPanelHasContent('mailNoisy', { ...home, noisy: [{}] }), true)
 
 close()
 process.exit(0)

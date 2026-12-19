@@ -24,6 +24,7 @@
   import { upnext } from '../lib/upnext.svelte'
   import AddSource from './AddSource.svelte'
   import EmptyState from './EmptyState.svelte'
+  import FeedHome from './FeedHome.svelte'
   import HistoryView from './HistoryView.svelte'
   import Icon from './Icon.svelte'
   import InProgressView from './InProgressView.svelte'
@@ -125,13 +126,7 @@
       {#if story}
         <StoryView {story} />
       {:else}
-        <EmptyState lead="Select a story">
-          {#snippet note()}
-            {scope === 'recommended'
-              ? 'The arrow keys move, Enter opens.'
-              : 'j and k move, Enter opens.'}
-          {/snippet}
-        </EmptyState>
+        <FeedHome />
       {/if}
     </main>
   {/if}

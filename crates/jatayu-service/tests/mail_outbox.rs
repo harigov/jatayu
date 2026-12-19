@@ -2232,7 +2232,7 @@ async fn a_send_that_fails_for_good_keeps_why_on_the_draft_and_says_so() {
 }
 
 #[tokio::test]
-async fn a_send_being_retried_says_why_and_tells_once_it_has_gone_on_a_while() {
+async fn a_send_being_retried_says_why_at_once_and_again_once_it_has_gone_on_a_while() {
     let (svc, _dir) = service();
     let account = seed_account(&svc);
     let collector = Arc::new(Collector::default());
@@ -2251,14 +2251,13 @@ async fn a_send_being_retried_says_why_and_tells_once_it_has_gone_on_a_while() {
         let draft = vault_draft(&svc, id);
         assert!(matches!(draft.state, DraftState::Queued { .. }), "still on its way");
         assert_eq!(draft.send_error.as_deref(), Some("network error: connection timed out"));
-        let told = collector
-            .notices
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|n| n.title == "Not sent yet: Lunch on Friday")
-            .count();
-        assert_eq!(told, usize::from(attempt >= 4), "attempt {attempt}");
+        // Told on the first failure, and again -- as stuck -- once it has
+        // gone on a while; not on every retry in between or after.
+        let titles: Vec<String> =
+            collector.notices.lock().unwrap().iter().map(|n| n.title.clone()).collect();
+        let yet = titles.iter().filter(|t| *t == "Not sent yet: Lunch on Friday").count();
+        let still = titles.iter().filter(|t| *t == "Still not sent: Lunch on Friday").count();
+        assert_eq!((yet, still), (1, usize::from(attempt >= 4)), "attempt {attempt}: {titles:?}");
         // Due again at once, rather than after the backoff.
         let DraftState::Queued { op } = draft.state else { unreachable!() };
         let mut op = vault.op(op).unwrap();

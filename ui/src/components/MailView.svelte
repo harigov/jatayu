@@ -105,6 +105,7 @@
   import MailLabelPicker from './MailLabelPicker.svelte'
   import MailScheduled from './MailScheduled.svelte'
   import MailOutbox from './MailOutbox.svelte'
+  import OutboxAlert from './OutboxAlert.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
   import MailReplyBar from './MailReplyBar.svelte'
   import MailScreener from './MailScreener.svelte'
@@ -1840,6 +1841,9 @@
   >
     <ListBar spec={listSpec} />
 
+    <!-- Whether or not a thread is open: the list column is always here. -->
+    <OutboxAlert inOutbox={mail.sendsView?.list === 'outbox'} />
+
     {#if phone.on}
       <div class="phone-home-row">
         <button class="btn btn-sm btn-outline" onclick={() => (phoneHome = true)}>
@@ -1922,8 +1926,8 @@
       {#if mail.searchQuery.trim()}
         <p class="hint operator-hint">
           Try <code>from:</code>, <code>to:</code>, <code>subject:</code>,
-          <code>has:attachment</code>, <code>before:</code>, <code>after:</code>, <code>in:</code>
-          or <code>is:unread</code>.
+          <code>has:attachment</code>, <code>before:</code>, <code>after:</code>, <code>in:</code>,
+          <code>category:</code> or <code>is:unread</code>.
         </p>
         {#if mail.searching && mail.searchResults.length === 0}
           <Loading label="Searching…" centred />

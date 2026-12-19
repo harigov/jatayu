@@ -923,10 +923,10 @@ async fn revert_queued_send(
     Ok(())
 }
 
-/// After this many failed attempts at a `Send` still being retried, the
-/// person is told: about ten minutes in, past a dropped connection or a
-/// server briefly refusing, and long before the hourly retries go on for
-/// days.
+/// A `Send` still being retried is told about on its first failure; after
+/// this many it is told about again, as stuck: about ten minutes in, past a
+/// dropped connection or a server briefly refusing, and long before the
+/// hourly retries go on for days.
 const SEND_RETRIES_BEFORE_TELLING: u32 = 4;
 
 fn subject_or_none(subject: &str) -> &str {
@@ -936,7 +936,8 @@ fn subject_or_none(subject: &str) -> &str {
 
 /// A `Send` that failed and will be tried again: its draft says why (it is
 /// still queued, so nothing else on screen would), and after
-/// [`SEND_RETRIES_BEFORE_TELLING`] attempts a notification does too.
+/// its first failure, and again after [`SEND_RETRIES_BEFORE_TELLING`]
+/// attempts, a notification does too.
 /// Best-effort, like every follow-up write here.
 async fn note_send_retry(svc: &Arc<Service>, vault: &Arc<jatayu_core::Vault>, op: &Op) {
     let (OpKind::Send, OpTarget::Draft(id)) = (&op.kind, op.target) else { return };
@@ -967,13 +968,25 @@ async fn note_send_retry(svc: &Arc<Service>, vault: &Arc<jatayu_core::Vault>, op
     // it will be tried next, and that has moved.
     draft_changed(svc, id);
     tracing::warn!(op = %op.id, draft = %id, attempts = op.attempts, error = %error, "a send failed and will be retried");
-    // Once, at the threshold -- or the first time one already past it is
-    // noted at all, as a send stuck since before drafts kept the reason is.
-    let past = op.attempts > SEND_RETRIES_BEFORE_TELLING && first;
-    if op.attempts == SEND_RETRIES_BEFORE_TELLING || past {
+    // On the first failure, so a send that is not going is never silent, and
+    // again once it has gone on a while, in stronger words. A send first
+    // noted already past either point (stuck since before drafts kept the
+    // reason) is told once too. One key per draft: each notice replaces the
+    // last.
+    let stuck = op.attempts >= SEND_RETRIES_BEFORE_TELLING;
+    if op.attempts == 1 || op.attempts == SEND_RETRIES_BEFORE_TELLING || first {
+        let subject = subject_or_none(&draft.subject);
+        let (title, body) = if stuck {
+            (
+                format!("Still not sent: {subject}"),
+                format!("{error}. It is stuck in the Outbox and keeps being tried again."),
+            )
+        } else {
+            (format!("Not sent yet: {subject}"), format!("{error}. It will be tried again."))
+        };
         svc.events().notify(
-            Notification::warning(format!("Not sent yet: {}", subject_or_none(&draft.subject)))
-                .body(format!("{error}. It will be tried again."))
+            Notification::warning(title)
+                .body(body)
                 .domain(Scope::Mail)
                 .for_user()
                 .key(format!("mail-send:{id}")),

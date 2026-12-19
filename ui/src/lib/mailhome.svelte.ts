@@ -49,7 +49,20 @@ class MailHomeState {
     }, delay)
   }
 
-  async refresh(opts: { quiet?: boolean } = {}) {
+  /** The first quiet read in flight, which another quiet ask shares while
+   *  nothing has been read yet: every card on a page asks as it mounts, and
+   *  that is one read, not one a card. Once something is here, a read after
+   *  a write is a read of its own, so it cannot hand back an answer from
+   *  before the write. */
+  #quietRead: Promise<void> | null = null
+
+  refresh(opts: { quiet?: boolean } = {}): Promise<void> {
+    if (!opts.quiet || this.data) return this.#read(opts)
+    this.#quietRead ??= this.#read(opts).finally(() => (this.#quietRead = null))
+    return this.#quietRead
+  }
+
+  async #read(opts: { quiet?: boolean }) {
     if (!app.supportsMail) return
     const generation = ++this.#generation
     if (!opts.quiet && !this.data) this.loading = true
@@ -92,12 +105,15 @@ class MailHomeState {
   /** Open the Inbox (the unified row when there is one), optionally narrowed
    *  to unread mail. */
   async openInbox(onlyUnread: boolean) {
+    if (!(await app.goTo('mail'))) return
     const inbox =
       mail.unifiedMailboxes.find((b) => b.role === 'inbox') ??
       mail.mailboxes.find((b) => b.role === 'inbox') ??
       null
     if (!inbox) return
     screener.close()
+    // A search left in the field would stand in front of the Inbox asked for.
+    mail.setSearchQuery('')
     await mail.selectMailbox(inbox.id)
     mail.setCategory(null)
     mail.setOnly(onlyUnread ? new Set<MailOnly>(['unread']) : new Set<MailOnly>())
@@ -105,7 +121,26 @@ class MailHomeState {
 
   /** Show the Screener's waiting senders in the list column. */
   async openScreener() {
+    if (!(await app.goTo('mail'))) return
     screener.show()
+  }
+
+  /** Show the threads a search finds, in Mail's list, so they can be acted
+   *  on one by one or all at once. A search reads every account whichever
+   *  mailbox is selected, so this only makes sure Mail is on screen, with a
+   *  mailbox to sit behind the results and no Screener or list of sends over
+   *  them, and then puts the query in the field the top bar draws. */
+  async showMail(query: string) {
+    if (!(await app.goTo('mail'))) return
+    screener.close()
+    if (!mail.selectedMailbox || mail.sendsView) {
+      const inbox =
+        mail.unifiedMailboxes.find((b) => b.role === 'inbox') ??
+        mail.mailboxes.find((b) => b.role === 'inbox') ??
+        null
+      if (inbox) await mail.selectMailbox(inbox.id)
+    }
+    mail.setSearchQuery(query)
   }
 
   /** Set one category's archive or Trash day count through the sorting store,

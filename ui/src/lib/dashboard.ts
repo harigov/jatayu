@@ -226,7 +226,11 @@ export type Need = (typeof NEEDS)[number]
  * app's own page or on the Overview. The Overview's `needs` leaves them out,
  * so its staleness bookkeeping never waits on a read it will not make.
  */
-export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>(['healthPanels', 'mailHome', 'feedHome'])
+export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
+  'healthPanels',
+  'mailHome',
+  'feedHome',
+])
 
 /** Which picker, if the widget is about one particular thing. */
 export type Subject = 'tracker'

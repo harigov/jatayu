@@ -7,7 +7,9 @@ use std::sync::Arc;
 use jatayu_core::MailDoc;
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, PackId, ThreadId};
-use jatayu_core::mail::{Address, CategorySource, Mailbox, MailboxRole, Message, MessageFlags};
+use jatayu_core::mail::{
+    Address, CategorySource, Invite, InviteMethod, Mailbox, MailboxRole, Message, MessageFlags,
+};
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_service::Service;
@@ -54,6 +56,18 @@ fn seed_searchable_thread_in(
     body_text: &str,
     role: MailboxRole,
 ) -> ThreadId {
+    seed_searchable_thread_with(svc, account, subject, body_text, role, None)
+}
+
+/// [`seed_searchable_thread_in`], its one message carrying `invite`.
+fn seed_searchable_thread_with(
+    svc: &Arc<Service>,
+    account: AccountId,
+    subject: &str,
+    body_text: &str,
+    role: MailboxRole,
+    invite: Option<Invite>,
+) -> ThreadId {
     let vault = svc.get().unwrap();
     let mailbox = Mailbox::new(account, role.as_str().to_uppercase(), role);
     vault.save_mailbox(&mailbox).unwrap();
@@ -81,7 +95,7 @@ fn seed_searchable_thread_in(
         category_source: CategorySource::Rules,
         pack: PackRef { account: account.to_string(), pack: PackId::new(), offset: 0, len: 0 },
         gmail: None,
-        invite: None,
+        invite,
         unsubscribe: None,
         authenticated: None,
     };
@@ -266,6 +280,98 @@ async fn the_unified_search_tool_can_search_mail_with_a_date_range() {
     )
     .await;
     assert_eq!(outside["count"], 0, "{outside}");
+}
+
+/// `category:` is not in the index: the search reads it off the threads the
+/// index found, by the name (any case) or id of one of the person's own
+/// categories.
+#[tokio::test]
+async fn search_mail_keeps_only_threads_in_the_category_asked_for() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let code = seed_searchable_thread(&svc, account, "Your code", "marmalade one-time code");
+    let other = seed_searchable_thread(&svc, account, "Jam news", "marmalade newsletter");
+    let vault = svc.get().unwrap();
+    let message = vault.thread(code).unwrap().1[0].id;
+    vault.sort_mail_message(message, jatayu_core::mail::Category::Notification, "codes").unwrap();
+
+    let ids = |result: &Value| -> Vec<String> {
+        result["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let by_name =
+        call(&svc, "search_mail", json!({ "query": "marmalade category:\"sign-in CODES\"" })).await;
+    assert_eq!(ids(&by_name), [code.to_string()], "{by_name}");
+
+    let by_id = call(&svc, "search_mail", json!({ "query": "marmalade category:codes" })).await;
+    assert_eq!(ids(&by_id), [code.to_string()], "{by_id}");
+
+    let only_category =
+        call(&svc, "search_mail", json!({ "query": "category:codes in:inbox" })).await;
+    assert_eq!(ids(&only_category), [code.to_string()], "{only_category}");
+
+    let negated =
+        call(&svc, "search_mail", json!({ "query": "marmalade -category:\"Sign-in codes\"" }))
+            .await;
+    assert_eq!(ids(&negated), [other.to_string()], "{negated}");
+
+    let unknown =
+        call(&svc, "search_mail", json!({ "query": "marmalade category:nonsense" })).await;
+    assert!(ids(&unknown).is_empty(), "{unknown}");
+}
+
+/// `has:invite` is not in the index either: the search reads it off the
+/// threads the index found, as it does `category:`.
+#[tokio::test]
+async fn search_mail_keeps_only_threads_with_an_invitation_for_has_invite() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let start = Timestamp::now();
+    let invite = Invite {
+        uid: "standup@example.com".into(),
+        method: InviteMethod::Request,
+        summary: "Stand-up".into(),
+        start,
+        end: start + jiff::SignedDuration::from_mins(15),
+        all_day: false,
+        location: None,
+        organizer: Address::bare("sender@example.com"),
+        attendees: Vec::new(),
+        my_response: None,
+        recurrence: None,
+    };
+    let invited = seed_searchable_thread_with(
+        &svc,
+        account,
+        "Stand-up",
+        "marmalade meeting",
+        MailboxRole::Inbox,
+        Some(invite),
+    );
+    let other = seed_searchable_thread(&svc, account, "Jam news", "marmalade newsletter");
+
+    let ids = |result: &Value| -> Vec<String> {
+        result["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let alone = call(&svc, "search_mail", json!({ "query": "has:invite in:inbox" })).await;
+    assert_eq!(ids(&alone), [invited.to_string()], "{alone}");
+
+    let with_text = call(&svc, "search_mail", json!({ "query": "marmalade has:invite" })).await;
+    assert_eq!(ids(&with_text), [invited.to_string()], "{with_text}");
+
+    let negated = call(&svc, "search_mail", json!({ "query": "marmalade -has:invite" })).await;
+    assert_eq!(ids(&negated), [other.to_string()], "{negated}");
 }
 
 #[tokio::test]

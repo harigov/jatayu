@@ -1996,10 +1996,19 @@ export function mockScheduledSends(account?: AccountId | null): ScheduledSend[] 
 export function mockOutbox(account?: AccountId | null): OutboxItem[] {
   return drafts
     .filter(
-      (d) => d.state.type === 'editing' && d.sendError && (!account || d.accountId === account),
+      (d) =>
+        d.sendError &&
+        (d.state.type === 'editing' || d.state.type === 'queued') &&
+        (!account || d.accountId === account),
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .map((draft) => ({ draft, attempts: 0 }))
+    .map((draft) =>
+      // A recipient at `stuck.example` stays queued, failing -- the retried
+      // send the real Outbox lists, with its next try.
+      draft.state.type === 'queued'
+        ? { draft, attempts: 3, nextAttempt: new Date(Date.now() + 10 * 60_000).toISOString() }
+        : { draft, attempts: 0 },
+    )
 }
 
 export function mockRecategorizeMail(account?: AccountId | null): { changed: number } {
@@ -2293,6 +2302,14 @@ export function mockSendDraft(id: DraftId, delaySeconds: number, sendAt?: string
     // A recipient at `refused.example` stands in for a server saying no: the
     // draft comes back, saying why, as the outbox's permanent failure does.
     const refused = [...d.to, ...d.cc, ...d.bcc].find((a) => a.email.endsWith('@refused.example'))
+    // One at `stuck.example` is a server that keeps saying "try later": the
+    // send stays queued, with why, and shows in the Outbox being retried.
+    const stuck = [...d.to, ...d.cc, ...d.bcc].find((a) => a.email.endsWith('@stuck.example'))
+    if (stuck) {
+      d.sendError = 'network error: connection timed out'
+      mockRaiseChange({ kind: 'draft', op: 'updated', id: d.id, origin: 'mock-outbox' })
+      return
+    }
     if (refused) {
       d.state = { type: 'editing' }
       d.sendError = `550 5.1.1 <${refused.email}>: Recipient address rejected: User unknown`
@@ -2401,23 +2418,58 @@ interface ParsedSearchQuery {
   subject?: string
   isUnread?: boolean
   hasAttachment?: boolean
+  /** `has:invite`: a thread carrying a calendar invitation, or with `-`, not. */
+  hasInvite?: { negate: boolean }
+  /** `in:` names, lowercased: a mailbox's role or its own name. */
+  inBox?: string
+  /** `older_than:` as the instant a thread's last message must precede. */
+  olderThan?: string
+  /** `category:` names or ids, lowercased, and whether each was negated. */
+  categories: { value: string; negate: boolean }[]
+}
+
+/** Split on spaces, except inside double quotes, so `category:"Sign-in codes"`
+ *  stays one token. */
+function searchTokens(query: string): string[] {
+  return query.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []
+}
+
+/** `7d`, `2m`, `1y` before now, or a plain date, as an ISO instant. */
+function searchDateBound(value: string): string | undefined {
+  const rel = /^(\d+)([dmy])$/.exec(value)
+  if (rel) {
+    const days = Number(rel[1]) * (rel[2] === 'd' ? 1 : rel[2] === 'm' ? 30 : 365)
+    return new Date(Date.now() - days * 86_400_000).toISOString()
+  }
+  const at = new Date(value.replace(/\//g, '-'))
+  return Number.isNaN(at.getTime()) ? undefined : at.toISOString()
 }
 
 function parseSearchQuery(query: string): ParsedSearchQuery {
-  const parsed: ParsedSearchQuery = { terms: [] }
-  for (const token of query.trim().split(/\s+/).filter(Boolean)) {
+  const parsed: ParsedSearchQuery = { terms: [], categories: [] }
+  for (const raw of searchTokens(query)) {
+    const negate = raw.startsWith('-') && raw.length > 1
+    const token = negate ? raw.slice(1) : raw
     const m = /^(\w+):(.+)$/.exec(token)
     if (!m) {
-      parsed.terms.push(token.toLowerCase())
+      parsed.terms.push(token.toLowerCase().replace(/"/g, ''))
       continue
     }
     const key = m[1]!.toLowerCase()
-    const value = m[2]!.toLowerCase()
-    if (key === 'from') parsed.from = value
+    const value = m[2]!
+      .replace(/^"(.*)"$/, '$1')
+      .trim()
+      .toLowerCase()
+    if (key === 'category') parsed.categories.push({ value, negate })
+    else if (key === 'from') parsed.from = value
     else if (key === 'to') parsed.to = value
     else if (key === 'subject') parsed.subject = value
+    else if (key === 'in') parsed.inBox = value
+    else if (key === 'older_than' && searchDateBound(value))
+      parsed.olderThan = searchDateBound(value)
     else if (key === 'is' && value === 'unread') parsed.isUnread = true
     else if (key === 'has' && value === 'attachment') parsed.hasAttachment = true
+    else if (key === 'has' && value === 'invite') parsed.hasInvite = { negate }
     else parsed.terms.push(token.toLowerCase())
   }
   return parsed
@@ -2433,7 +2485,16 @@ export function mockSearchMail(
 ): { threads: Thread[]; places: Record<ThreadId, MailboxRole[]>; next?: string | null } {
   const q = parseSearchQuery(query)
   const empty =
-    q.terms.length === 0 && !q.from && !q.to && !q.subject && !q.isUnread && !q.hasAttachment
+    q.terms.length === 0 &&
+    !q.from &&
+    !q.to &&
+    !q.subject &&
+    !q.isUnread &&
+    !q.hasAttachment &&
+    !q.hasInvite &&
+    !q.inBox &&
+    !q.olderThan &&
+    q.categories.length === 0
   const matches = empty
     ? []
     : seed.threads.filter((t) => {
@@ -2443,6 +2504,25 @@ export function mockSearchMail(
         if (q.subject && !t.subject.toLowerCase().includes(q.subject)) return false
         if (q.isUnread && t.unreadCount === 0) return false
         if (q.hasAttachment && !msgs.some((m) => m.hasAttachments)) return false
+        if (q.hasInvite && Boolean(t.invite) === q.hasInvite.negate) return false
+        if (q.olderThan && t.lastDate >= q.olderThan) return false
+        if (q.inBox) {
+          const filed = (seed.threadMailboxes.get(t.id) ?? []).map((id) =>
+            mailboxes.find((m) => m.id === id),
+          )
+          if (
+            !filed.some((m) => m && (m.role === q.inBox || m.remoteName.toLowerCase() === q.inBox))
+          )
+            return false
+        }
+        // A category is a name or an id of one of the person's own, and a
+        // name nobody has matches nothing.
+        for (const { value, negate } of q.categories) {
+          const ids = mockSorting.categories
+            .filter((c) => c.id.toLowerCase() === value || c.name.trim().toLowerCase() === value)
+            .map((c) => c.id)
+          if (ids.includes(mockCategoryOf(t)) === negate) return false
+        }
         if (q.terms.length > 0) {
           const text = (html: string) =>
             html.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ')
