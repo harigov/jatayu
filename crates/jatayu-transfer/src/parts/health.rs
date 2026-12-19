@@ -1527,8 +1527,10 @@ fn read_body_checkins(
                 let name = path.rsplit('/').next().unwrap_or(path);
                 crate::seal_into_catalog(store, body, name, "", FileOrigin::Health, &held)?
             } else {
+                // Named but missing, as in a cut-short archive: the replaced
+                // check-in keeps its own, as a meal and a document do.
                 report.problem(CHECKINS, format!("{path} is listed but is not in the archive"));
-                None
+                held.get(i).copied()
             };
             if let Some(file) = id {
                 photos.push(CheckinPhoto { file, view: photo.view });

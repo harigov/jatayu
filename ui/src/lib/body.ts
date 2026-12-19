@@ -73,14 +73,18 @@ export interface BodyReadings {
   weightAt?: string | null
 }
 
-/** How much older than the weight a body-fat reading may be and still shape
- *  the body: an old one would hold the body at a weight long since left. */
+/** How much older than the weight a body fat may be and still shape the
+ *  body: an old one would hold the body at a weight long since left. */
 const BODY_FAT_BEHIND_WEIGHT_MS = 14 * 86_400_000
 
-function bodyFatCurrent(readings: BodyReadings): boolean {
-  if (!readings.weightAt) return true
-  const weight = Date.parse(readings.weightAt)
-  const fat = readings.bodyFatAt ? Date.parse(readings.bodyFatAt) : NaN
+/** Whether a body fat from `fatAt` keeps up with the weight from `weightAt`. */
+function fatKeepsUp(
+  fatAt: string | null | undefined,
+  weightAt: string | null | undefined,
+): boolean {
+  if (!weightAt) return true
+  const weight = Date.parse(weightAt)
+  const fat = fatAt ? Date.parse(fatAt) : NaN
   if (!Number.isFinite(weight)) return true
   return Number.isFinite(fat) && fat >= weight - BODY_FAT_BEHIND_WEIGHT_MS
 }
@@ -274,7 +278,9 @@ function cleanSizes(
  * The body drawn for a health profile. Without a profile it is neutral.
  * A check-in shapes it whether or not "Shape the body from my weight" is on
  * -- that setting governs only readings. Body fat sets the weight slider
- * when known; otherwise, with the setting on, weight comes from BMI.
+ * when known; otherwise, with the setting on, weight comes from BMI. A body
+ * fat more than two weeks behind the newest weighing, a check-in's or a
+ * reading's, gives way to BMI.
  */
 export function shapeFromProfile(
   profile: HealthProfile | null | undefined,
@@ -288,13 +294,19 @@ export function shapeFromProfile(
   const heightCm = profile?.heightCm ?? null
   const shapeFromWeight = profile?.look?.shapeFromWeight ?? false
 
+  // With weights read, a check-in's body fat gives way to them as a
+  // reading's does once they are well past it.
   const checkinFat =
-    checkin?.bodyFatPct != null && Number.isFinite(checkin.bodyFatPct) ? checkin.bodyFatPct : null
+    checkin?.bodyFatPct != null &&
+    Number.isFinite(checkin.bodyFatPct) &&
+    (!shapeFromWeight || fatKeepsUp(checkin.at, readings?.weightAt))
+      ? checkin.bodyFatPct
+      : null
   const readFat =
     shapeFromWeight &&
     readings?.bodyFatPct != null &&
     Number.isFinite(readings.bodyFatPct) &&
-    bodyFatCurrent(readings)
+    fatKeepsUp(readings.bodyFatAt, readings.weightAt)
       ? readings.bodyFatPct
       : null
   let bodyFatPct: number | null = null

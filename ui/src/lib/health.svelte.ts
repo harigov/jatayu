@@ -1896,6 +1896,14 @@ class HealthState {
     if (pending.length > 0) await this.discardFiles(pending.map((p) => p.file))
   }
 
+  /** A read overtaken while the model answered: whatever overtook it (a
+   *  cancel, a new read, the vault closing) has dealt with its photos, unless
+   *  they are somehow still the ones pending. A newer read's are not touched. */
+  async #dropStaleRead(uploaded: CheckinPhoto[]): Promise<CheckinEstimate> {
+    if (this.#pendingCheckinPhotos === uploaded) await this.#discardPendingCheckin()
+    return { estimate: null, photos: [], error: null, cancelled: true }
+  }
+
   /**
    * Upload the chosen photos (sealed, as Health's) and ask the model to read
    * them. A failed read keeps the files so the person can set sizes by hand
@@ -1945,16 +1953,10 @@ class HealthState {
       this.#pendingCheckinPhotos = uploaded
       try {
         const estimate = await this.#track(api.estimateBodyCheckin(uploaded))
-        if (run !== this.#checkinRun) {
-          await this.#discardPendingCheckin()
-          return { estimate: null, photos: [], error: null, cancelled: true }
-        }
+        if (run !== this.#checkinRun) return await this.#dropStaleRead(uploaded)
         return { estimate, photos: uploaded, error: null, cancelled: false }
       } catch (e) {
-        if (run !== this.#checkinRun) {
-          await this.#discardPendingCheckin()
-          return { estimate: null, photos: [], error: null, cancelled: true }
-        }
+        if (run !== this.#checkinRun) return await this.#dropStaleRead(uploaded)
         if (isLocked(e)) {
           await handle(e)
           return { estimate: null, photos: uploaded, error: null, cancelled: false }
@@ -2039,28 +2041,34 @@ class HealthState {
   }
 
   /** Save the measurements typed before a read as readings, so the model sees
-   *  them. Answers why they could not be saved, or null when they were. */
-  async saveCheckinMeasurements(readings: ManualReading[]): Promise<string | null> {
-    if (readings.length === 0) return null
-    if (!app.supportsHealth) return 'Health is not available in this vault.'
+   *  them, in order, stopping at the first refused. Answers how many were
+   *  saved -- so a second try sends only the rest -- and why the next could
+   *  not be, or null when all were. */
+  async saveCheckinMeasurements(
+    readings: ManualReading[],
+  ): Promise<{ saved: number; error: string | null }> {
+    if (readings.length === 0) return { saved: 0, error: null }
+    if (!app.supportsHealth) return { saved: 0, error: 'Health is not available in this vault.' }
     this.#busy(1)
+    let saved = 0
     try {
       await this.#track(
         (async () => {
           for (const reading of readings) {
             await api.addHealthReading({ ...reading, tz: reading.tz || localZone() })
+            saved += 1
           }
         })(),
       )
-      await this.#loadPane(true)
-      return null
+      return { saved, error: null }
     } catch (e) {
       if (isLocked(e)) {
         await handle(e)
-        return null
+        return { saved, error: null }
       }
-      return errorMessage(e)
+      return { saved, error: errorMessage(e) }
     } finally {
+      if (saved > 0) await this.#loadPane(true)
       this.#busy(-1)
     }
   }

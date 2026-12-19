@@ -1909,6 +1909,65 @@ assert.equal(health.date, today)
   )
 }
 
+{
+  // A read cancelled while the model thought, then answering after a newer
+  // read has its photos up, leaves the newer read's photos alone.
+  const answer = api.estimateBodyCheckin
+  let answerFirst
+  api.estimateBodyCheckin = () =>
+    new Promise((resolve, reject) => {
+      answerFirst = () => reject(new Error('timed out'))
+    })
+  const first = health.estimateCheckin([
+    { file: new File(['front'], 'slow-front.jpg', { type: 'image/jpeg' }), view: 'front' },
+  ])
+  while (!answerFirst) await sleep(5)
+  await health.cancelCheckin()
+  api.estimateBodyCheckin = async () => {
+    throw new Error('the model is not available')
+  }
+  const second = await health.estimateCheckin([
+    { file: new File(['front'], 'again-front.jpg', { type: 'image/jpeg' }), view: 'front' },
+  ])
+  api.estimateBodyCheckin = answer
+  answerFirst()
+  assert.equal((await first).cancelled, true)
+  assert.equal(
+    (await api.getFile(second.photos[0].file)).file.status.state,
+    'present',
+    "the overtaken read does not trash the newer read's photo",
+  )
+  await health.cancelCheckin()
+}
+
+{
+  // Measurements saved one by one: a refusal says how many went in, so a
+  // second try sends only the rest.
+  const add = api.addHealthReading
+  const sent = []
+  api.addHealthReading = async (reading) => {
+    if (reading.value > 500) throw new Error('too large')
+    sent.push(reading.metric)
+    return add(reading)
+  }
+  const at = new Date().toISOString()
+  const reading = (metric, value) => ({ metric, at, value, unit: 'cm', second: null, tz: 'UTC' })
+  const partly = await health.saveCheckinMeasurements([
+    reading('waist_circumference', 84),
+    reading('neck_circumference', 950),
+    reading('chest_circumference', 100),
+  ])
+  assert.equal(partly.saved, 1, 'the waist went in')
+  assert.match(partly.error, /too large/)
+  const rest = await health.saveCheckinMeasurements([
+    reading('neck_circumference', 38),
+    reading('chest_circumference', 100),
+  ])
+  api.addHealthReading = add
+  assert.deepEqual(rest, { saved: 2, error: null })
+  assert.deepEqual(sent, ['waist_circumference', 'neck_circumference', 'chest_circumference'])
+}
+
 // ── the assistant is told where, never what ──────────────────────────
 
 {

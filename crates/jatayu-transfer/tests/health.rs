@@ -664,6 +664,31 @@ fn without_attachments_a_document_comes_back_without_its_files() {
 }
 
 #[test]
+fn a_check_in_photo_missing_from_the_archive_leaves_the_one_there() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let source = vault(source_dir.path());
+    let filled = fill(&source);
+    let whole = archive_of(&source, true);
+    // Cut short: the check-in's photograph is named but not there.
+    let files: BTreeMap<String, Vec<u8>> = whole
+        .names()
+        .filter(|name| whole.get(name).unwrap() != BODY)
+        .map(|name| (name.to_string(), whole.get(name).unwrap().to_vec()))
+        .collect();
+    assert_eq!(files.len() + 1, whole.names().count(), "the one photograph left out");
+    let archive = zip::Reader::from_files(files);
+
+    let reports =
+        jatayu_transfer::import(&source, &archive, &health_part(), Mode::Replace).unwrap();
+    let missing = reports[0].problems.iter().any(|p| p.contains("is not in the archive"));
+    assert!(missing, "{:?}", reports[0]);
+    assert_eq!(every_checkin(&source)[0].photos, filled.checkin.photos, "the photo it had");
+    let photo = filled.checkin.photos[0].file;
+    assert!(!source.file(photo).unwrap().status.is_trashed(), "and not to the trash");
+    assert_eq!(source.file_uses(photo).unwrap().len(), 1, "still used by the check-in");
+}
+
+#[test]
 fn a_hand_made_archive_lands_what_it_can_and_names_the_rest() {
     let known = MedicationId::new();
     let medications = json!({ "medications": [
