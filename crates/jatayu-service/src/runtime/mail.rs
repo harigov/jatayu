@@ -151,6 +151,10 @@ pub(crate) struct MailRuntime {
     /// contact index revision and the public-domain fingerprint they were
     /// built for -- see `crate::mail::screener::facts`.
     screener_facts: Mutex<Option<(Timestamp, u64, u64, Arc<crate::mail::screener::ScreenerFacts>)>>,
+    /// Per-sender reading over the last 90 days, per account, kept for six
+    /// hours -- what the Screener's weekly look and the mail home read. See
+    /// [`crate::mail::engagement`].
+    sender_readings: crate::mail::engagement::EngagementCache,
 }
 
 /// [`MailRuntime::new_mail`].
@@ -162,6 +166,11 @@ struct NewMailQueue {
 }
 
 impl MailRuntime {
+    /// See [`MailRuntime::sender_readings`]'s field.
+    pub(crate) fn sender_readings(&self) -> &crate::mail::engagement::EngagementCache {
+        &self.sender_readings
+    }
+
     /// Re-seed both token buckets to `now`.
     ///
     /// For [`Service::set_clock`](crate::service::Service::set_clock) only.
@@ -222,6 +231,7 @@ impl MailRuntime {
             new_mail: Mutex::new(NewMailQueue::default()),
             sorting_now: Mutex::new(HashSet::new()),
             screener_facts: Mutex::new(None),
+            sender_readings: crate::mail::engagement::EngagementCache::new(),
         }
     }
 
@@ -716,6 +726,7 @@ impl MailRuntime {
     /// why that gap is deliberate, and `tests/runtime_lifecycle.rs` for the
     /// test that pins it.
     pub(crate) fn on_lock(&self) {
+        self.sender_readings.clear();
         self.forget_notify();
         self.forget_draft_debounce();
         self.forget_rate_limits();

@@ -435,6 +435,12 @@ impl Service {
         self.mail.set_voice_learn_looked(at);
     }
 
+    /// The per-sender reading cache the Screener's weekly look and the mail
+    /// home share: pass it to `crate::mail::engagement::readings`.
+    pub(crate) fn sender_readings(&self) -> &crate::mail::engagement::EngagementCache {
+        self.mail.sender_readings()
+    }
+
     /// When the tidy pass last looked at `account`.
     pub(crate) fn mail_tidy_looked(&self, account: AccountId) -> Option<Timestamp> {
         self.mail.tidy_looked(account)
