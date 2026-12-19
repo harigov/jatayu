@@ -127,7 +127,17 @@
     URL.revokeObjectURL(old)
   }
 
+  /** The photos sent for a read that failed no longer match the tiles once
+   *  one changes: to the trash, so setting sizes by hand does not keep a
+   *  photo taken away. */
+  function dropUploaded() {
+    if (uploaded.length === 0) return
+    uploaded = []
+    void health.cancelCheckin()
+  }
+
   function setPhoto(view: PhotoView, file: File) {
+    dropUploaded()
     revoke(view)
     const url = URL.createObjectURL(file)
     urls[view] = url
@@ -135,6 +145,7 @@
   }
 
   function removePhoto(view: PhotoView) {
+    dropUploaded()
     revoke(view)
     chosen = { ...chosen, [view]: null }
   }
@@ -160,19 +171,22 @@
 
   // ── measurements and fields ───────────────────────────────────────────
 
-  function buildReadings(): ManualReading[] {
+  function buildReadings(): { key: MeasureKey; reading: ManualReading }[] {
     const when = new Date().toISOString()
-    const out: ManualReading[] = []
+    const out: { key: MeasureKey; reading: ManualReading }[] = []
     for (const item of MEASUREMENTS) {
       const value = typedNumber(measurements[item.key])
       if (value === null || value <= 0) continue
       out.push({
-        metric: item.metric,
-        at: when,
-        value,
-        unit: health.displayUnit(item.metric),
-        second: null,
-        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        key: item.key,
+        reading: {
+          metric: item.metric,
+          at: when,
+          value,
+          unit: health.displayUnit(item.metric),
+          second: null,
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
       })
     }
     return out
@@ -238,16 +252,22 @@
     error = null
     busy = true
     try {
-      const readings = buildReadings()
-      if (readings.length > 0) {
-        const failed = await health.saveCheckinMeasurements(readings)
+      const typed = buildReadings()
+      if (typed.length > 0) {
+        const { saved, error: failed } = await health.saveCheckinMeasurements(
+          typed.map((t) => t.reading),
+        )
+        // Those saved are readings now: cleared, so reading again does not
+        // save them twice; after a refusal the rest are left to put right.
+        const cleared = { ...measurements }
+        const done = failed ? typed.slice(0, saved).map((t) => t.key) : Object.keys(cleared)
+        for (const key of done as MeasureKey[]) cleared[key] = ''
+        measurements = cleared
         if (token !== run) return
         if (failed) {
           error = `The measurements could not be saved. ${failed}`
           return
         }
-        // Saved as readings now, so reading again does not save them twice.
-        for (const key of Object.keys(measurements) as MeasureKey[]) measurements[key] = ''
       }
       readingPrior = latestWithPhotos()
       step = 'reading'

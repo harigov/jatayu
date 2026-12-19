@@ -481,9 +481,12 @@ departs from the plan above:
   in the assistant's `check_in_body`, whose body fat must be 2 to 70. Only
   an `unreadable` answer is blamed on the photos in the dialog; any other
   failure (no model, a refused key) is said as it is.
-- **Reminder.** Due only on the check-in's weekday (in the person's zone),
-  once a week from `body_checkin_weeks` on, since what was announced is
-  remembered for a day.
+- **Reminder.** Due any daytime (9:00 to 22:00, the person's zone) once
+  `body_checkin_weeks` weeks have passed, keyed by the whole weeks since the
+  check-in, so a machine off on the check-in's weekday still says it that
+  week, and once a week until the next check-in. What was told is
+  remembered for a day in memory and, past that or after a restart, by the
+  notices the router keeps in the vault.
 - **Model.** The 18 local targets took `body.glb` from 1.45 to 1.86 MB; the
   test's cap is 1.9 MB.
 - **Dialog.** The sliders grow from Average in the middle and mark the last

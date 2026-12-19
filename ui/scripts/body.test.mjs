@@ -387,6 +387,23 @@ const olderReading = shapeFromProfile(
 )
 check('an older body-fat reading does not beat the check-in', olderReading.bodyFatPct, 25)
 
+// A check-in months behind the scale does not hold the body at its body fat
+// either: with weights read, BMI shapes it.
+const oldCheckin = makeCheckin('c3', '2026-06-10T10:00:00Z', { bodyFatPct: 30 })
+const scaleSince = { weightKg: 72, heightCm: 178, bmi: 22.7, weightAt: '2026-12-17T08:00:00Z' }
+const pastCheckin = shapeFromProfile(weightedProfile, scaleSince, '2026-12-18', oldCheckin)
+check('a check-in far older than the weight leaves out its body fat', pastCheckin.bodyFatPct, null)
+check(
+  'and BMI sets the weight',
+  pastCheckin.weight,
+  shapeFromProfile(weightedProfile, scaleSince, '2026-12-18').weight,
+)
+check(
+  'with the setting off no weight is read, so the check-in still leads',
+  shapeFromProfile(profile, scaleSince, '2026-12-18', oldCheckin).bodyFatPct,
+  30,
+)
+
 const leanReading = shapeFromProfile(
   weightedProfile,
   {

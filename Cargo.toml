@@ -129,7 +129,8 @@ tracing = "0.1"
 # mail did nothing on a Mac. `vendor/wry` allows those to reach the new window
 # handler, as WebKitGTK already does (its CHANGELOG says how). Goes when
 # upstream tells the two apart; `jatayu-app`'s navigation tests fail once the
-# patch is not the wry in use.
+# patch is not the wry in use. It also makes an Android photo field offer the
+# camera beside the files, as iOS does, keeping the photo in the app's cache.
 #
 # tao 0.35.3's iOS app delegate hands UIKit the scene configuration it has
 # just freed (`configuration_for_connecting_scene_session`), so an app with

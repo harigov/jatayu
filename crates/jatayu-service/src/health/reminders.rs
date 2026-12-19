@@ -7,7 +7,8 @@
 //! memory for the day; a restart within those five minutes may announce
 //! once more, which is the better failure. A Health Auto Export source
 //! quiet for longer than `HealthSettings::stale_hours` gets one notice a
-//! day.
+//! day. A body check-in reminder comes once a week, any daytime of the
+//! week, and the notices kept in the vault stop a restart saying it again.
 //!
 //! Nothing here is a clinical alarm. A reminder says it is time for a
 //! medication the person asked to be reminded of, by the name they gave it;
@@ -97,8 +98,8 @@ fn look(vault: &Vault, memory: &Announced, now: Timestamp) -> Vec<Notification> 
     notices
 }
 
-/// The newest check-in's reminder, when one is due this minute and has not
-/// been announced yet.
+/// The newest check-in's reminder, when one is due and has not been told
+/// this week.
 fn body_checkin_notice(
     vault: &Vault,
     every_weeks: u8,
@@ -117,7 +118,15 @@ fn body_checkin_notice(
         }
     };
     let (weeks, key) = body_checkin_due(newest.id, newest.at, every_weeks, now, zone)?;
-    if announced.insert(key.clone(), now).is_some() {
+    let told = |key: &str| match vault.notice_log() {
+        Ok(log) => log.notices.iter().any(|n| n.key.as_deref() == Some(key)),
+        Err(e) => {
+            // Not said rather than said twice; the next day asks again.
+            tracing::warn!(code = e.code(), "could not read the notices for a check-in reminder");
+            true
+        }
+    };
+    if !first_telling(&key, now, announced, told) {
         return None;
     }
     Some(
@@ -129,13 +138,30 @@ fn body_checkin_notice(
     )
 }
 
+/// Whether `key` is told now, for the first time. This process remembers
+/// what it told for a day ([`REMEMBER`]); past that, or after a restart,
+/// the notices the router keeps in the vault say whether it was told
+/// already (`told`). Their 500 are some weeks of even a busy mailbox.
+fn first_telling(
+    key: &str,
+    now: Timestamp,
+    announced: &mut HashMap<String, Timestamp>,
+    told: impl FnOnce(&str) -> bool,
+) -> bool {
+    if announced.contains_key(key) {
+        return false;
+    }
+    announced.insert(key.to_string(), now);
+    !told(key)
+}
+
 /// Whether a check-in is due a reminder: at least `every_weeks` weeks have
-/// passed since `newest`, today falls on the check-in's weekday, and it is
-/// daytime. Answers the whole weeks since the check-in and the key.
+/// passed since `newest`, on the person's calendar, and it is daytime.
+/// Answers the whole weeks since the check-in and the key.
 ///
-/// Only that one day of each week is due, so the reminder comes once a week
-/// until the person checks in again: what was announced is remembered for a
-/// day (`REMEMBER`), longer than the daytime window but not a week.
+/// Any day of a week is due, so a machine that is off on the check-in's
+/// weekday still says it later that week; the key names the week, so it
+/// is said once a week until the person checks in again.
 fn body_checkin_due(
     id: BodyCheckinId,
     newest: Timestamp,
@@ -148,15 +174,16 @@ fn body_checkin_due(
     }
     let local = now.to_zoned(zone.clone());
     let days = local.date().since(newest.to_zoned(zone.clone()).date()).ok()?.get_days();
-    if days < 0 || days % 7 != 0 {
-        return None;
-    }
     let weeks = u32::try_from(days / 7).ok()?;
-    if weeks < u32::from(every_weeks) || !(9..20).contains(&local.hour()) {
+    if days < 0 || weeks < u32::from(every_weeks) || !DAYTIME.contains(&local.hour()) {
         return None;
     }
     Some((weeks, format!("body-checkin:{id}:{weeks}")))
 }
+
+/// The hours a check-in reminder may come in: not before breakfast, and not
+/// after the 22:00 the notices take for night when quiet hours are off.
+const DAYTIME: std::ops::Range<i8> = 9..22;
 
 /// Every due time that could be announced now, with the medications that
 /// asked for reminders. Today's, and yesterday's when the window reaches back
@@ -579,34 +606,56 @@ mod tests {
             body_checkin_due(id, newest, 4, at("2026-10-29T09:00:00Z"), &zone).unwrap();
         assert_eq!(weeks, 4);
         assert_eq!(key, format!("body-checkin:{id}:4"));
+        assert!(body_checkin_due(id, newest, 4, at("2026-10-29T21:30:00Z"), &zone).is_some());
         assert_eq!(
-            body_checkin_due(id, newest, 4, at("2026-10-29T20:00:00Z"), &zone),
+            body_checkin_due(id, newest, 4, at("2026-10-29T22:00:00Z"), &zone),
             None,
-            "20:00 is no longer daytime"
+            "22:00 is night"
         );
-        // The days between are not due, so a day's memory of the key is
-        // enough to say it once a week.
+        // A machine off on the check-in's weekday is told later that week,
+        // under the same week's key.
         for day in ["2026-10-30", "2026-11-01", "2026-11-04"] {
-            assert_eq!(
-                body_checkin_due(id, newest, 4, at(&format!("{day}T10:00:00Z")), &zone),
-                None,
-                "{day} is not the check-in's weekday"
-            );
+            let later = body_checkin_due(id, newest, 4, at(&format!("{day}T10:00:00Z")), &zone);
+            assert_eq!(later, Some((4, key.clone())), "{day}");
         }
         // The key moves on with the week, so the next week is announced once more.
         let (weeks5, key5) =
             body_checkin_due(id, newest, 4, at("2026-11-05T10:00:00Z"), &zone).unwrap();
         assert_eq!(weeks5, 5);
         assert_ne!(key5, key);
-        // The weekday is the person's own: 23:30 in New York is already the
+        // The weeks are the person's own: 23:30 in New York is already the
         // next day in UTC.
         let late = at("2026-10-02T03:30:00Z");
         let new_york = TimeZone::get("America/New_York").unwrap();
+        assert!(body_checkin_due(id, late, 4, at("2026-10-28T14:00:00Z"), &new_york).is_none());
         assert!(body_checkin_due(id, late, 4, at("2026-10-29T14:00:00Z"), &new_york).is_some());
-        assert_eq!(body_checkin_due(id, late, 4, at("2026-10-30T14:00:00Z"), &new_york), None);
         // Off is off, and a check-in in the future is not due.
         assert_eq!(body_checkin_due(id, newest, 0, at("2026-11-05T10:00:00Z"), &zone), None);
         assert_eq!(body_checkin_due(id, newest, 4, at("2026-09-01T10:00:00Z"), &zone), None);
+    }
+
+    #[test]
+    fn a_check_in_reminder_is_told_once_a_week_across_restarts() {
+        let key = "body-checkin:x:4";
+        let first = at("2026-10-29T09:00:00Z");
+        let mut announced = HashMap::new();
+        let never = |_: &str| false;
+        assert!(first_telling(key, first, &mut announced, never), "told the first time");
+        assert!(!first_telling(key, first, &mut announced, never), "not the next minute");
+        // A restart forgets; the notices in the vault remember.
+        let mut restarted = HashMap::new();
+        let in_log = |k: &str| k == key;
+        assert!(!first_telling(key, at("2026-10-29T14:00:00Z"), &mut restarted, in_log));
+        // As does a day later, when this process has let it go.
+        let mut next_day = HashMap::new();
+        assert!(!first_telling(key, at("2026-10-30T10:00:00Z"), &mut next_day, in_log));
+        // Another week's key is told.
+        assert!(first_telling(
+            "body-checkin:x:5",
+            at("2026-11-05T10:00:00Z"),
+            &mut next_day,
+            in_log
+        ));
     }
 
     #[test]
