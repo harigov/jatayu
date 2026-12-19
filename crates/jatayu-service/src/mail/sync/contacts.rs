@@ -46,6 +46,9 @@ pub struct ContactIndex(Mutex<State>);
 
 struct State {
     book: ContactBook,
+    /// Bumped on every change, so a cache of derived sets can tell the book
+    /// moved without reading it.
+    revision: u64,
     /// Set by every `record_*` call, cleared by
     /// [`ContactIndex::persist_if_dirty`] -- what lets that function skip
     /// writing a row nothing has changed since the last time it did.
@@ -62,7 +65,7 @@ impl ContactIndex {
     /// search index and the pack store already have.
     pub fn load(vault: &Vault) -> Self {
         let book = vault.mail_contacts().unwrap_or_default();
-        Self(Mutex::new(State { book, dirty: false, persisted_at: None }))
+        Self(Mutex::new(State { book, revision: 0, dirty: false, persisted_at: None }))
     }
 
     /// Note that the account itself sent a message naming `address` in
@@ -72,6 +75,7 @@ impl ContactIndex {
     pub fn record_sent_to(&self, address: &str, name: &str) {
         let mut state = self.lock();
         state.book.record_sent_to(address, name);
+        state.revision += 1;
         state.dirty = true;
     }
 
@@ -79,7 +83,14 @@ impl ContactIndex {
     pub fn record_received_from(&self, address: &str, name: &str) {
         let mut state = self.lock();
         state.book.record_received_from(address, name);
+        state.revision += 1;
         state.dirty = true;
+    }
+
+    /// Changes since this index was loaded; a cache of sets derived from the
+    /// book compares this rather than re-reading it.
+    pub fn revision(&self) -> u64 {
+        self.lock().revision
     }
 
     /// Has this vault's owner ever sent a message naming `address`? What
@@ -179,6 +190,7 @@ impl ContactIndex {
         let mut state = self.lock();
         state.book.merge_max(recount);
         state.book.backfilled = true;
+        state.revision += 1;
         state.dirty = true;
         drop(state);
         self.persist_if_dirty(vault);

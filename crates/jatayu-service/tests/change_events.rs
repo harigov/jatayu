@@ -762,6 +762,41 @@ async fn every_offline_write_announces_what_was_written_down() {
     run(
         &svc,
         &h,
+        "file_threads",
+        json!({
+            "threads": [thread_id.to_string()],
+            "category": "people",
+            "scope": "thread",
+        }),
+    )
+    .await;
+    run(&svc, &h, "set_screener", json!({ "on": true })).await;
+    run(
+        &svc,
+        &h,
+        "screen_sender",
+        json!({
+            "account": mail_account_id.to_string(),
+            "email": "sender@example.com",
+            "verdict": "allow",
+        }),
+    )
+    .await;
+    // A logged tidy run over a thread of its own, undone: the bare
+    // `Thread/Updated` a move back to the Inbox announces.
+    let tidied = seed_thread(&vault, mail_account_id, inbox_id, 91, "Tidied");
+    let tidy_run = jatayu_core::mail::TidyRun::new(
+        Timestamp::now(),
+        mail_account_id,
+        Some("people".into()),
+        jatayu_core::mail::TidyAction::Archive,
+        vec![tidied],
+    );
+    vault.save_tidy_run(&tidy_run).unwrap();
+    run(&svc, &h, "undo_tidy", json!({ "run": tidy_run.id })).await;
+    run(
+        &svc,
+        &h,
         "set_thread_priority",
         json!({ "threads": [thread_id.to_string()], "priority": true }),
     )
@@ -828,6 +863,7 @@ async fn every_offline_write_announces_what_was_written_down() {
     run(&svc, &h, "rebuild_mail_index", json!({ "id": null })).await;
     let sorting = call(&svc, &h, "mail_sorting", json!({})).await;
     run(&svc, &h, "save_mail_sorting", json!({ "sorting": sorting["sorting"] })).await;
+    run(&svc, &h, "dismiss_mail_recommendation", json!({ "id": "turnOnScreener" })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
     run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;

@@ -506,6 +506,43 @@ pub struct Invite {
     pub recurrence: Option<String>,
 }
 
+/// The calendar invitation a thread is about: the newest message in the
+/// thread carrying a request or a cancellation. A lighter record than
+/// [`Invite`] -- the event's title, organiser and attendees stay on the
+/// message -- so a list can show an invite waiting for an answer without
+/// opening every thread.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadInvite {
+    pub message: MailMessageId,
+    pub method: InviteMethod,
+    pub start: Timestamp,
+    pub end: Timestamp,
+    pub all_day: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub my_response: Option<AttendeeResponse>,
+}
+
+impl ThreadInvite {
+    /// The thread mark a message's [`Invite`] makes, for a request or a
+    /// cancellation; `None` for a reply or a counter, which are not
+    /// invitations the thread is waiting on an answer to.
+    pub fn from_invite(message: MailMessageId, invite: &Invite) -> Option<Self> {
+        match invite.method {
+            InviteMethod::Request | InviteMethod::Cancel => Some(Self {
+                message,
+                method: invite.method,
+                start: invite.start,
+                end: invite.end,
+                all_day: invite.all_day,
+                my_response: invite.my_response,
+            }),
+            InviteMethod::Reply | InviteMethod::Counter => None,
+        }
+    }
+}
+
 // ---- bodies -----------------------------------------------------------
 
 /// One part of a message's raw bytes: an attachment, or an inline image
@@ -777,6 +814,11 @@ pub struct Thread {
     /// thread no decision model has sorted, or one that has moved on since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sorted_as: Option<super::SortedAs>,
+    /// The invite this thread is about, from the newest message in it that
+    /// carries one (a request or a cancellation), so the Inbox can show
+    /// invites waiting for an answer without opening every thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<super::ThreadInvite>,
     /// When a decision model was last asked about this thread, whatever it
     /// answered -- see [`super::SortMark`]. `None`: never.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1103,9 +1145,21 @@ impl Timestamped for Draft {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Origin {
     Person,
-    Assistant { conversation: String },
-    Routine { run: String },
-    Mcp { client: String },
+    Assistant {
+        conversation: String,
+    },
+    Routine {
+        run: String,
+    },
+    Mcp {
+        client: String,
+    },
+    /// An automatic rule of the app's own -- `"skip-inbox"`, `"tidy"`,
+    /// `"screener"` -- named so what it did can be traced without pretending
+    /// a person or a model asked for it.
+    Rule {
+        rule: String,
+    },
 }
 
 impl Origin {
@@ -1118,6 +1172,7 @@ impl Origin {
             Origin::Assistant { .. } => "assistant",
             Origin::Routine { .. } => "routine",
             Origin::Mcp { .. } => "mcp",
+            Origin::Rule { .. } => "rule",
         }
     }
 
@@ -1487,6 +1542,7 @@ mod tests {
         assert_eq!(Origin::Assistant { conversation: "secret-thread".into() }.kind(), "assistant");
         assert_eq!(Origin::Routine { run: "secret-run".into() }.kind(), "routine");
         assert_eq!(Origin::Mcp { client: "secret-client".into() }.kind(), "mcp");
+        assert_eq!(Origin::Rule { rule: "tidy".into() }.kind(), "rule");
     }
 
     #[test]
@@ -1495,6 +1551,7 @@ mod tests {
         assert!(Origin::Assistant { conversation: "x".into() }.is_rate_limited());
         assert!(!Origin::Routine { run: "x".into() }.is_rate_limited(), "a routine fires rarely");
         assert!(Origin::Mcp { client: "x".into() }.is_rate_limited());
+        assert!(!Origin::Rule { rule: "tidy".into() }.is_rate_limited());
     }
 
     #[test]

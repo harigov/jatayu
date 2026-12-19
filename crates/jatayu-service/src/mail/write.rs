@@ -1237,6 +1237,7 @@ mod tests {
             ai_auto_draft_asked_at_count: None,
             ai_priority_asked_at_count: None,
             sorted_as: None,
+            invite: None,
             ai_sorted: None,
             follow_up: None,
             follow_up_asked: None,

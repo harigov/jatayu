@@ -402,7 +402,7 @@ pub fn senders(
     for account in vault.accounts()?.into_iter().filter(|a| a.services.mail) {
         // An account that has not synced an Inbox yet has nothing in one.
         let Some(inbox) = inbox_of(&vault.mailboxes(account.id)?) else { continue };
-        messages.extend(inbox_messages(vault, inbox, since, newsletters, None)?);
+        messages.extend(inbox_messages(vault, inbox, since, newsletters.clone(), None)?);
     }
     messages.retain(|m| m.category == Some(Category::Newsletter));
     let found = cleanup::inbox_senders(&messages, &me, since, usize::MAX);

@@ -2952,6 +2952,22 @@ export interface MailInvite {
   recurrence?: string | null
 }
 
+/**
+ * The invitation a thread is about: the newest message in it carrying a
+ * request or a cancellation. Mirrors `jatayu_core::mail::ThreadInvite`.
+ */
+export interface ThreadInvite {
+  /** The message carrying the invitation. */
+  message: MailMessageId
+  /** A request or a cancellation, never a reply or a counter. */
+  method: 'request' | 'cancel'
+  start: string
+  end: string
+  allDay: boolean
+  /** This vault's own reply, when one has been sent. */
+  myResponse?: 'accepted' | 'tentative' | 'declined' | 'needsAction' | null
+}
+
 export interface MailMessage {
   id: MailMessageId
   accountId: AccountId
@@ -3071,6 +3087,26 @@ export interface SenderRef {
 }
 
 /**
+ * One sender's mail in one account, as `sender_mail` finds it for "Remove all
+ * from …": every thread some non-draft message of theirs is in, in every folder
+ * except Trash and Spam, split into what would move and what stays.
+ */
+export interface SenderMail {
+  account: AccountId
+  /** Lower-cased and trimmed. */
+  email: string
+  /** Their display name on their newest message that carried one, if any. */
+  name?: string | null
+  /** Conversations to move to Trash, newest first. */
+  threads: ThreadId[]
+  /** Conversations left alone: you wrote in them, or starred them. */
+  kept: number
+  /** How unsubscribing from them would go; absent when their mail names no
+   *  way out. */
+  unsubscribe?: UnsubscribeVia | null
+}
+
+/**
  * A thread, exactly as `jatayu_core::mail::Thread` carries it.
  *
  * `snippet`, `starred` and `hasAttachments` are aggregates
@@ -3097,6 +3133,9 @@ export interface Thread {
   starred: boolean
   /** True when any message in the thread has at least one attachment. */
   hasAttachments: boolean
+  /** The invite this thread is about, from the newest message carrying a
+   *  request or a cancellation. Absent when it has none. */
+  invite?: ThreadInvite | null
   /** Which Mail sorting category a decision model sorted it into, if any. */
   sortedAs?: SortedAs | null
   /** When a decision model was last asked about it -- `SortMark`. */
@@ -3136,11 +3175,20 @@ export interface FollowUpList {
   threads: Thread[]
 }
 
+/** `mail_invites`: unanswered invitations in the Inbox. */
+export interface InviteList {
+  /** Each with `invite` set: newest first. */
+  threads: Thread[]
+}
+
 /** `jatayu_core::mail::SortMark`. */
 export interface SortMark {
   messageCount: number
   at: string
 }
+
+/** Who settled which of the person's categories a thread is in. */
+export type SortedBy = 'model' | 'rules' | 'person'
 
 /** `jatayu_core::mail::SortedAs`. */
 export interface SortedAs {
@@ -3148,6 +3196,33 @@ export interface SortedAs {
   category: string
   /** The message it was decided for -- the thread's newest at the time. */
   message: MailMessageId
+  /** Who settled it. */
+  by: SortedBy
+  /** How sure the model was, when it said. */
+  probability?: number | null
+}
+
+/** Whether mail in a category is announced: as the account is set, always
+ *  unless the account turns notifications off, or never. */
+export type CategoryNotify = 'account' | 'always' | 'never'
+
+/** What a category does when mail is filed into it or grows old in it --
+ *  `jatayu_core::mail::CategorySettings`. */
+export interface CategorySettings {
+  /** Shown as a tab; `null` when it is the fallback for its kind. */
+  tab?: boolean | null
+  /** Mail filed here is archived as soon as it is filed. */
+  skipInbox?: boolean
+  /** Whether mail in this category is announced. */
+  notify?: CategoryNotify
+  /** `null`: on except for categories that work like Notification. */
+  screenNewSenders?: boolean | null
+  /** Inbox threads older than this are archived, 1..=3650 days. */
+  archiveAfterDays?: number | null
+  /** Threads older than this are moved to Trash, 1..=3650 days. */
+  trashAfterDays?: number | null
+  /** In the Inbox, keep only the newest N from each sender, 1..=50. */
+  keepNewest?: number | null
 }
 
 /** One of the categories mail is sorted into -- `jatayu_core::mail::SortCategory`. */
@@ -3160,6 +3235,8 @@ export interface SortCategory {
   description: string
   /** The inbox tab mail sorted here files under. */
   treatAs: MailCategory
+  /** What the category does when mail is filed into it or grows old. */
+  settings?: CategorySettings
 }
 
 /** Settings → Mail sorting -- `jatayu_core::mail::MailSorting`. */
@@ -3170,6 +3247,16 @@ export interface MailSorting {
   /** Follow-ups at the top of the Inbox. Absent from a record saved before
    *  they existed; the backend reads that as the defaults. */
   followUp?: FollowUpSettings
+  /** How invitations are treated in the Inbox. */
+  invites?: InviteSettings
+  /** Starting categories already offered, so a deleted one is not put back. */
+  offered?: string[]
+}
+
+/** `jatayu_core::mail::InviteSettings`. */
+export interface InviteSettings {
+  /** Archive an invite once the person has answered it here. On by default. */
+  archiveAnswered: boolean
 }
 
 /** Settings → Mail sorting, "Follow-ups" -- `jatayu_core::mail::FollowUpSettings`. */
@@ -3325,6 +3412,46 @@ export interface ThreadFilter {
   starred?: boolean | null
   /** Only threads with an attachment, or with none. */
   hasAttachments?: boolean | null
+  /** Only threads in one of the person's own categories. */
+  sort?: SortFilter | null
+}
+
+/** Which of the person's categories a list is filtered to, and whether a
+ *  thread with no sorted category of its own falls in it by kind. */
+export interface SortFilter {
+  category: string
+  orKind?: MailCategory | null
+}
+
+/** `sort_counts`: how many of one mailbox's threads are in a category of
+ *  the person's own list -- `CategoryTabCount` in Rust. */
+export interface CategoryTabCount {
+  category: string
+  threads: number
+  unread: number
+}
+
+/** `preview_category`: what one category's settings would do now. */
+export interface PreviewCounts {
+  archive: number
+  trash: number
+  keepNewest: number
+  /** More than one pass moves in some account: the tidy pass works through
+   *  it a few hundred an hour. */
+  spread: boolean
+}
+
+/** One logged tidy pass run -- `jatayu_core::mail::TidyRun` as `tidy_runs`
+ *  answers it. */
+export interface TidyRunView {
+  id: string
+  at: string
+  account: AccountId
+  category?: string | null
+  categoryName?: string | null
+  action: 'archive' | 'trash'
+  count: number
+  undone: boolean
 }
 
 /** `category_counts`: how many of one mailbox's threads carry `category`
@@ -3579,6 +3706,7 @@ export type MailOrigin =
   | { type: 'assistant'; conversation: string }
   | { type: 'routine'; run: string }
   | { type: 'mcp'; client: string }
+  | { type: 'rule'; rule: string }
 
 /** Where a [[Draft]] is in its life. `queued` carries the [[Op]] sending it,
  * so the compose window can show "sending…" and still be the same record if
@@ -11030,4 +11158,197 @@ export interface HelperView {
   needs?: string | null
   project?: string
   activeAt?: string | null
+}
+
+// ── The Screener ─────────────────────────────────────────────────────────
+
+/** Why a sender is waiting in the Screener -- `jatayu_core::mail::WaitReason`. */
+export type ScreenerWaitReason = 'new' | { faded: FadedStats }
+
+/** `jatayu_core::mail::engagement::FadedStats`: what the weekly look saw. */
+export interface FadedStats {
+  received: number
+  opened: number
+  days: number
+  spike: boolean
+  unopenedIssues: number
+}
+
+/** Who a Screener decision is about -- `jatayu_core::mail::SenderKey`. */
+export type ScreenerSenderKey =
+  { type: 'address'; value: string } | { type: 'organisation'; value: string }
+
+/** `jatayu_core::mail::Verdict`. */
+export type ScreenerVerdict =
+  | { type: 'allow'; value: { category: string | null } }
+  | { type: 'block' }
+  | { type: 'keep'; value: { until: string } }
+
+/** One standing decision -- `jatayu_core::mail::ScreenDecision`. */
+export interface ScreenDecision {
+  key: ScreenerSenderKey
+  verdict: ScreenerVerdict
+  at: string
+}
+
+/** One sender waiting -- `jatayu_core::mail::WaitingSender`. */
+export interface WaitingSender {
+  account: AccountId
+  email: string
+  name?: string | null
+  reason: ScreenerWaitReason
+  since: string
+  letThrough: boolean
+}
+
+/** `jatayu_core::mail::Screener`, the sealed settings record. */
+export interface Screener {
+  on: boolean
+  letUrgentThrough: boolean
+  publicDomainsAdded: string[]
+  publicDomainsRemoved: string[]
+  decisions: ScreenDecision[]
+  waiting: WaitingSender[]
+  fadedCheckedAt?: string | null
+  since?: string | null
+}
+
+/** One held thread as the Screener card shows it. */
+export interface ScreenerWaitingThread {
+  id: ThreadId
+  subject: string
+  snippet: string
+  date: string
+}
+
+/** One waiting sender, as `screener` answers it. */
+export interface ScreenerWaiting {
+  account: AccountId
+  email: string
+  name: string | null
+  organisation: string | null
+  reason: ScreenerWaitReason
+  since: string
+  letThrough: boolean
+  threads: ScreenerWaitingThread[]
+  count: number
+}
+
+export interface ScreenerPublicDomains {
+  /** The built-in list; a provider at every country's domain is `brand.*`. */
+  builtIn: string[]
+  added: string[]
+  removed: string[]
+}
+
+/** `screener`: the Screener's settings and the senders waiting in it. */
+export interface ScreenerView {
+  on: boolean
+  letUrgentThrough: boolean
+  publicDomains: ScreenerPublicDomains
+  waiting: ScreenerWaiting[]
+}
+
+/** `set_screener`: only the fields given change. */
+export interface SetScreenerArgs {
+  on?: boolean | null
+  letUrgentThrough?: boolean | null
+  publicDomainsAdded?: string[] | null
+  publicDomainsRemoved?: string[] | null
+}
+
+/** `screen_sender`'s verdict. */
+export type ScreenSenderVerdict = 'allow' | 'allowOrganisation' | 'block' | 'keep'
+
+/** `screen_sender`: the person's decision about one sender. */
+export interface ScreenSenderArgs {
+  account: AccountId
+  email: string
+  verdict: ScreenSenderVerdict
+  category?: string | null
+  removeAll?: boolean | null
+  unsubscribe?: boolean | null
+}
+
+// ── The mail home ────────────────────────────────────────────────────────
+
+/** `mail_home`: what the reading pane shows when nothing is open. */
+export interface MailHome {
+  counts: HomeCounts
+  days: HomeDay[]
+  noisy: NoisySender[]
+  tidied: TidySummary
+  recommendations: MailRecommendation[]
+  /** Unread recent threads worth a look, newest first. Empty when none. */
+  worthALook?: MailHomeThread[]
+}
+
+/** `jatayu_service::mail::home::HomeCounts`. */
+export interface HomeCounts {
+  replies: number
+  nudges: number
+  invites: number
+  screener: number
+  inboxThreads: number
+  inboxUnread: number
+}
+
+/** One day of the fortnight's arrivals in the Inbox. */
+export interface HomeDay {
+  /** `YYYY-MM-DD`, in the person's time zone. */
+  date: string
+  personal: number
+  bulk: number
+}
+
+/** One noisy sender this week. */
+export interface NoisySender {
+  account: AccountId
+  email: string
+  name: string
+  count: number
+  opened: number
+  unsubscribe?: UnsubscribeVia | null
+}
+
+/** What the tidy pass did today, and the run Undo takes back. */
+export interface TidySummary {
+  today: number
+  lastRun?: string | null
+}
+
+/** One suggestion from `mail_home`, mapped to actions by its typed kind. */
+export interface MailRecommendation {
+  id: string
+  kind: MailRecommendationKind
+}
+
+/** `jatayu_service::mail::home::MailRecommendationKind`. */
+export type MailRecommendationKind =
+  | { type: 'archiveOld'; category: string; name: string; count: number; days: number }
+  | {
+      type: 'archiveAutomatically'
+      category: string
+      name: string
+      byHand: number
+      days: number
+    }
+  | {
+      type: 'unsubscribe'
+      account: AccountId
+      email: string
+      name?: string | null
+      unopened: number
+    }
+  | { type: 'clearCodes'; category: string; count: number }
+  | { type: 'archiveInvites'; count: number }
+  | { type: 'turnOnScreener' }
+
+/** One unread thread in "Worth a look". */
+export interface MailHomeThread {
+  id: ThreadId
+  account: AccountId
+  subject: string
+  from: MailAddress
+  date: string
 }

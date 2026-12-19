@@ -8,6 +8,7 @@
 //! block would otherwise be the longest file in the crate; what stays here
 //! is the [`Record`] shape of each table and every read.
 
+mod screener;
 mod threads;
 mod write;
 
@@ -19,16 +20,17 @@ use jatayu_core::id::{
     AccountId, BlobId, DraftId, MailMessageId, MailboxId, OpId, PackId, ThreadId,
 };
 use jatayu_core::mail::{
-    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, Invite,
-    MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget, RemoteImageSettings,
-    Thread,
+    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, HomeState,
+    Invite, MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget,
+    RemoteImageSettings, Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::{
-    CategoryCount, IngestMessage, LocalChange, MailStore, ThreadFilter, ThreadPage, body_aad,
-    category_rules_aad, contacts_aad, draft_aad, draft_blob_refs_of, mail_sorting_aad,
-    mail_writing_aad, mailbox_aad, message_aad, op_aad, remote_image_settings_aad,
-    voice_learning_aad, vouch_book_aad,
+    CategoryCorrection, CategoryCount, IngestMessage, LocalChange, MailStore, SortCount,
+    ThreadFilter, ThreadPage, body_aad, category_rules_aad, contacts_aad, draft_aad,
+    draft_blob_refs_of, mail_home_aad, mail_sorting_aad, mail_writing_aad, mailbox_aad,
+    message_aad, op_aad, remote_image_settings_aad, tidy_run_aad, voice_learning_aad,
+    vouch_book_aad,
 };
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -937,6 +939,10 @@ impl MailStore for SqlStore {
         write::set_thread_snoozed_until(self, thread, until)
     }
 
+    fn set_thread_invite(&self, thread: ThreadId, invite: Option<ThreadInvite>) -> Result<()> {
+        write::set_thread_invite(self, thread, invite)
+    }
+
     fn set_thread_ai_categorize_asked(&self, thread: ThreadId, message_count: u32) -> Result<()> {
         write::set_thread_ai_categorize_asked(self, thread, message_count)
     }
@@ -1048,6 +1054,29 @@ impl MailStore for SqlStore {
                     category: r.opt_text(0)?.and_then(|c| Category::parse(&c)),
                     threads: r.u64(1)?,
                     unread: r.u64(2)?,
+                })
+            })
+            .collect()
+    }
+
+    fn sort_counts(&self, mailbox: MailboxId) -> Result<Vec<SortCount>> {
+        let rows = self.read().query(
+            "SELECT ts.category_id, t.category, CAST(COUNT(*) AS BIGINT),
+                    CAST(COALESCE(SUM(CASE WHEN tm.unread > 0 THEN 1 ELSE 0 END), 0) AS BIGINT)
+             FROM thread_mailboxes tm
+             JOIN threads t ON t.id = tm.thread_id
+             LEFT JOIN thread_sort ts ON ts.thread_id = t.id
+             WHERE tm.mailbox_id = ?1 AND t.snoozed_until_us IS NULL
+             GROUP BY ts.category_id, t.category",
+            &vals![mailbox.to_string()],
+        )?;
+        rows.into_iter()
+            .map(|r| {
+                Ok(SortCount {
+                    category_id: r.opt_text(0)?,
+                    kind: r.opt_text(1)?.and_then(|c| Category::parse(&c)),
+                    threads: r.u64(2)?,
+                    unread: r.u64(3)?,
                 })
             })
             .collect()
@@ -1261,7 +1290,7 @@ impl MailStore for SqlStore {
     fn correct_categories(
         &self,
         account: AccountId,
-        corrections: &[(CategoryMatch, Category)],
+        corrections: &[CategoryCorrection],
     ) -> Result<u32> {
         write::correct_categories(self, account, corrections)
     }
@@ -1273,12 +1302,89 @@ impl MailStore for SqlStore {
     fn correct_categories_in(
         &self,
         ids: &[MailMessageId],
-        corrections: &[(CategoryMatch, Category)],
+        corrections: &[CategoryCorrection],
     ) -> Result<u32> {
         write::correct_categories_in(self, ids, corrections)
     }
 
     // ---- sorting by a decision model -------------------------------------
+
+    fn backfill_done(&self, name: &str) -> Result<bool> {
+        let row =
+            self.read().query_opt("SELECT 1 FROM mail_backfills WHERE name = ?1", &vals![name])?;
+        Ok(row.is_some())
+    }
+
+    fn mark_backfill_done(&self, name: &str) -> Result<()> {
+        self.write().execute(
+            "INSERT INTO mail_backfills (name, done_us) VALUES (?1, ?2)
+             ON CONFLICT (name) DO UPDATE SET done_us = ?2",
+            &vals![name, to_us(Timestamp::now())],
+        )?;
+        Ok(())
+    }
+
+    fn reconcile_thread_sort(&self) -> Result<u32> {
+        write::reconcile_thread_sort(self)
+    }
+
+    fn put_tidy_run(&self, run: &TidyRun) -> Result<()> {
+        let data = self.seal(&tidy_run_aad(&run.id), run)?;
+        self.write().execute(
+            "INSERT INTO mail_tidy_runs (id, at_us, data) VALUES (?1, ?2, ?3)
+             ON CONFLICT (id) DO UPDATE SET at_us = ?2, data = ?3",
+            &vals![run.id.clone(), to_us(run.at), data],
+        )?;
+        Ok(())
+    }
+
+    fn tidy_runs(&self, since: Option<Timestamp>) -> Result<Vec<TidyRun>> {
+        let (sql, args) = match since {
+            Some(since) => (
+                "SELECT id, data FROM mail_tidy_runs WHERE at_us >= ?1 \
+                 ORDER BY at_us DESC, id DESC",
+                vals![to_us(since)],
+            ),
+            None => ("SELECT id, data FROM mail_tidy_runs ORDER BY at_us DESC, id DESC", vals![]),
+        };
+        let rows = self.read().records(sql, &args)?;
+        rows.into_iter().map(|(id, data)| self.unseal(&tidy_run_aad(&id), &data)).collect()
+    }
+
+    fn tidy_run(&self, id: &str) -> Result<Option<TidyRun>> {
+        let Some(data) = self
+            .read()
+            .sealed("SELECT data FROM mail_tidy_runs WHERE id = ?1", &vals![id.to_string()])?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(self.unseal(&tidy_run_aad(id), &data)?))
+    }
+
+    fn delete_tidy_runs_before(&self, before: Timestamp) -> Result<u32> {
+        let removed = self
+            .write()
+            .execute("DELETE FROM mail_tidy_runs WHERE at_us < ?1", &vals![to_us(before)])?;
+        Ok(u32::try_from(removed).unwrap_or(u32::MAX))
+    }
+
+    fn mail_home(&self) -> Result<HomeState> {
+        let sealed = self.read().sealed("SELECT data FROM mail_home WHERE id = 1", &[])?;
+        match sealed {
+            Some(sealed) => self.unseal(&mail_home_aad(), &sealed),
+            None => Ok(HomeState::default()),
+        }
+    }
+
+    fn put_mail_home(&self, state: &HomeState) -> Result<()> {
+        let data = self.seal(&mail_home_aad(), state)?;
+        self.write().execute(
+            "INSERT INTO mail_home (id, data) VALUES (1, ?1)
+             ON CONFLICT (id) DO UPDATE SET data = ?1",
+            &vals![data],
+        )?;
+        Ok(())
+    }
 
     fn mail_sorting(&self) -> Result<MailSorting> {
         let sealed = self.read().sealed("SELECT data FROM mail_sorting WHERE id = 1", &[])?;
@@ -1289,13 +1395,7 @@ impl MailStore for SqlStore {
     }
 
     fn put_mail_sorting(&self, sorting: &MailSorting) -> Result<()> {
-        let data = self.seal(&mail_sorting_aad(), sorting)?;
-        self.write().execute(
-            "INSERT INTO mail_sorting (id, data) VALUES (1, ?1)
-             ON CONFLICT (id) DO UPDATE SET data = ?1",
-            &vals![data],
-        )?;
-        Ok(())
+        write::put_mail_sorting(self, sorting)
     }
 
     fn mail_writing(&self) -> Result<MailWriting> {
@@ -1335,8 +1435,49 @@ impl MailStore for SqlStore {
         Ok(())
     }
 
-    fn sort_message(&self, id: MailMessageId, category: Category, sorted_as: &str) -> Result<bool> {
-        write::sort_message(self, id, category, sorted_as)
+    fn sort_message(
+        &self,
+        id: MailMessageId,
+        category: Category,
+        sorted_as: &str,
+        by: SortedBy,
+        probability: Option<f64>,
+    ) -> Result<bool> {
+        write::sort_message(self, id, category, sorted_as, by, probability)
+    }
+
+    fn screener(&self) -> Result<Screener> {
+        screener::screener(self)
+    }
+
+    fn put_screener(&self, screener: &Screener) -> Result<()> {
+        screener::put_screener(self, screener)
+    }
+
+    fn hold_screener_thread(
+        &self,
+        thread: ThreadId,
+        account: AccountId,
+        mailbox: MailboxId,
+        held: Timestamp,
+    ) -> Result<()> {
+        screener::hold_screener_thread(self, thread, account, mailbox, held)
+    }
+
+    fn release_screener_thread(&self, thread: ThreadId) -> Result<Option<AccountId>> {
+        screener::release_screener_thread(self, thread)
+    }
+
+    fn screener_held(&self, account: Option<AccountId>) -> Result<Vec<ScreenerHeld>> {
+        screener::screener_held(self, account)
+    }
+
+    fn is_screener_held(&self, thread: ThreadId) -> Result<bool> {
+        screener::is_screener_held(self, thread)
+    }
+
+    fn screener_held_threads(&self, threads: &[ThreadId]) -> Result<HashSet<ThreadId>> {
+        screener::screener_held_threads(self, threads)
     }
 }
 

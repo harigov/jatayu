@@ -1431,10 +1431,13 @@ fn respond_to_invite_inner(
 
     vault.save_draft(&draft)?;
     let not_before = now + undo_send_delay(None);
-    vault.queue_draft_send(draft.id, not_before, origin)?;
+    vault.queue_draft_send(draft.id, not_before, origin.clone())?;
 
     inv.my_response = Some(attendee_response);
     vault.set_message_invite(message.id, Some(inv))?;
+    // Archiving an answered invitation waits for the answer to go
+    // (`mail::outbox`'s `archive_answered_invite`): an Undo send, or a reply
+    // that fails for good, leaves it in the Inbox where it can be answered.
 
     Ok((message.account_id, message.thread_id))
 }
@@ -1465,7 +1468,7 @@ async fn respond_to_invite(
     })
     .await?;
 
-    svc.notify_outbox(account_id);
+    svc.notify_mail_write(account_id);
     svc.events().changed(Change {
         kind: Kind::Thread,
         op: crate::events::Op::Updated,
@@ -1517,7 +1520,7 @@ pub(crate) fn respond_to_invite_for_tool(
     )
     .map_err(to_core_error)?;
 
-    svc.notify_outbox(account_id);
+    svc.notify_mail_write(account_id);
     svc.events().changed(Change {
         kind: Kind::Thread,
         op: crate::events::Op::Updated,
@@ -1681,6 +1684,7 @@ async fn mail_actions_by_origin(
                 Origin::Assistant { conversation } => (None, Some(conversation.clone()), None),
                 Origin::Routine { run } => (None, None, Some(run.clone())),
                 Origin::Mcp { client } => (Some(client.clone()), None, None),
+                Origin::Rule { rule } => (None, None, Some(rule.clone())),
             };
             out.push(MailActionByOrigin {
                 op_id: op.id,
@@ -1781,7 +1785,10 @@ async fn set_thread_category(
 /// before it. `None` when nothing is left -- a thread of the person's own
 /// mail and drafts. `messages` oldest first, as [`Vault::thread`] returns
 /// them (by date, then id), so the newest is the last one that qualifies.
-fn thread_sender(messages: &[Message], own: &std::collections::HashSet<String>) -> Option<String> {
+pub(crate) fn thread_sender(
+    messages: &[Message],
+    own: &std::collections::HashSet<String>,
+) -> Option<String> {
     messages
         .iter()
         .rev()
@@ -1867,6 +1874,97 @@ async fn set_sender_category(
         Ok(moved)
     })
     .await
+}
+
+/// How far a `file_threads` press files: the threads named, or also every
+/// other thread from the same sender.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FileScope {
+    Thread,
+    Sender,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileThreads {
+    pub threads: Vec<ThreadId>,
+    /// The id of one of the person's categories (`SortCategory::id`).
+    pub category: String,
+    pub scope: FileScope,
+}
+
+/// The most threads one `file_threads` call files: a selection somebody
+/// made by hand, each thread read whole.
+const MAX_FILE_THREADS: usize = 2000;
+
+/// File `threads` under one of the person's own categories -- and with
+/// `scope: sender`, keep their senders' mail there too. This is what the
+/// UI's "Move to category" does. More than [`MAX_FILE_THREADS`] is refused.
+async fn file_threads(svc: Arc<Service>, _ctx: Ctx, args: FileThreads) -> CommandResult<()> {
+    if args.threads.len() > MAX_FILE_THREADS {
+        return Err(CommandError::new(
+            codes::INVALID,
+            format!("move at most {MAX_FILE_THREADS} conversations at a time"),
+        ));
+    }
+    let vault = svc.require()?;
+    let touched = blocking(move || {
+        let sorting = vault.mail_sorting()?;
+        let Some(chosen) = sorting.by_id(&args.category).cloned() else {
+            return Err(CommandError::new(
+                codes::INVALID,
+                format!("no category called {:?}", args.category),
+            ));
+        };
+        let mut own_by_account = std::collections::HashMap::new();
+        let mut accounts: BTreeSet<AccountId> = BTreeSet::new();
+        let mut senders: std::collections::BTreeMap<AccountId, BTreeSet<String>> =
+            std::collections::BTreeMap::new();
+        for &thread_id in &args.threads {
+            let Ok((thread, messages)) = vault.thread(thread_id) else { continue };
+            let account_id = thread.account_id;
+            accounts.insert(account_id);
+            let own = match own_by_account.entry(account_id) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(crate::mail::address::own_mailboxes(&vault.account(account_id)?))
+                }
+            };
+            if args.scope == FileScope::Sender
+                && let Some(sender) = thread_sender(&messages, own)
+            {
+                senders.entry(account_id).or_default().insert(sender);
+            }
+            let target = messages.iter().rev().find(|m| {
+                !m.flags.draft
+                    && !m.labels.iter().any(|l| l == "\\Draft")
+                    && !crate::mail::address::is_own(&m.from.email, own)
+            });
+            if let Some(target) = target {
+                vault.sort_mail_message_by(
+                    target.id,
+                    chosen.treat_as,
+                    &chosen.id,
+                    jatayu_core::mail::SortedBy::Person,
+                    None,
+                )?;
+            }
+        }
+        for (account_id, addresses) in senders {
+            let corrections: Vec<(String, Category, Option<String>)> = addresses
+                .into_iter()
+                .map(|address| (address, chosen.treat_as, Some(chosen.id.clone())))
+                .collect();
+            vault.file_mail_senders(account_id, &corrections)?;
+        }
+        Ok(accounts)
+    })
+    .await?;
+    for account in touched {
+        svc.notify_mail_write(account);
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -2050,6 +2148,56 @@ async fn category_counts(
 ) -> CommandResult<Vec<CategoryCount>> {
     let vault = svc.require()?;
     blocking(move || Ok(vault.mail_category_counts(args.mailbox)?)).await
+}
+
+/// One row of `sort_counts`: the person's category and how many threads in
+/// this mailbox are filed under it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryTabCount {
+    pub category: String,
+    pub threads: u64,
+    pub unread: u64,
+}
+
+/// `mailbox`'s threads counted by the person's categories -- see
+/// `jatayu_core::store::mail::MailStore::sort_counts`.
+async fn sort_counts(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: CategoryCountsQuery,
+) -> CommandResult<Vec<CategoryTabCount>> {
+    let vault = svc.require()?;
+    blocking(move || {
+        let sorting = vault.mail_sorting()?;
+        let rows = vault.mail_sort_counts(args.mailbox)?;
+        let mut folded: std::collections::BTreeMap<String, (u64, u64)> =
+            std::collections::BTreeMap::new();
+        for row in rows {
+            let category = row
+                .category_id
+                .filter(|id| sorting.by_id(id).is_some())
+                .or_else(|| {
+                    row.kind.and_then(|kind| sorting.fallback_for(kind)).map(|c| c.id.clone())
+                })
+                .or_else(|| sorting.fallback_for(Category::Other).map(|c| c.id.clone()));
+            let Some(category) = category else { continue };
+            let entry = folded.entry(category).or_default();
+            entry.0 = entry.0.saturating_add(row.threads);
+            entry.1 = entry.1.saturating_add(row.unread);
+        }
+        let order =
+            |id: &str| sorting.categories.iter().position(|c| c.id == id).unwrap_or(usize::MAX);
+        let mut out: Vec<CategoryTabCount> = folded
+            .into_iter()
+            .map(|(category, (threads, unread))| CategoryTabCount { category, threads, unread })
+            .collect();
+        out.sort_by(|a, b| {
+            order(&a.category).cmp(&order(&b.category)).then(a.category.cmp(&b.category))
+        });
+        Ok(out)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -2444,6 +2592,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
         run: category_counts,
     },
     command! {
+        name: "sort_counts", scope: Mail, effect: Read,
+        args: CategoryCountsQuery, returns: "CategoryTabCount[]",
+        signature: &[("mailbox", "MailboxId", true)],
+        run: sort_counts,
+    },
+    command! {
         name: "mail_unread_badges", scope: Mail, effect: Read,
         args: UnreadBadgesQuery, returns: "UnreadBadge[]",
         signature: &[("targets", "UnreadTarget[]", true)],
@@ -2734,6 +2888,17 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: SetSenderCategory, returns: "number",
         signature: &[("senders", "SenderRef[]", true), ("category", "MailCategory", true)],
         run: set_sender_category,
+    },
+    command! {
+        name: "file_threads", scope: Mail, effect: Write,
+        change: Thread/Updated,
+        args: FileThreads, returns: "void",
+        signature: &[
+            ("threads", "ThreadId[]", true),
+            ("category", "string", true),
+            ("scope", "string", true),
+        ],
+        run: file_threads,
     },
     command! {
         name: "set_thread_priority", scope: Mail, effect: Write,

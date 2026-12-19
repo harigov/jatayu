@@ -1,28 +1,20 @@
 <script lang="ts">
   // The bar over every app's list, beside a pointer: see `lib/list-bar.ts`.
   // A phone has the same spec as its top bar (`toTopBar`), which the page
-  // says itself; here only the chips are drawn there, and only when asked.
+  // says itself, so nothing is drawn here on one.
   //
   // First line: the title and its line, the step, then Filter, Sort, the
   // layout, the main action, the rest and the ⋯ -- always in that order.
   // Second line: the views as chips, and the filters in force.
 
-  import { barActions, type ListBarSpec } from '../lib/list-bar'
+  import { barActions, type ListBarSpec, type ListBarView } from '../lib/list-bar'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { phone } from '../lib/phone.svelte'
   import { asMenuItem, type TopBarAction } from '../lib/topbar'
   import Icon from './Icon.svelte'
 
-  let {
-    spec,
-    chipsOnPhone = false,
-  }: {
-    spec: ListBarSpec
-    /** Keep the views as a strip of chips on a phone too, under its top bar:
-     *  for a row looked at on every visit (Mail's categories). */
-    chipsOnPhone?: boolean
-  } = $props()
+  let { spec }: { spec: ListBarSpec } = $props()
 
   const actions = $derived(barActions(spec))
   /** Drawn as buttons: the fixed ones, and the main one. The app's extra
@@ -44,17 +36,6 @@
   const views = $derived(spec.views && spec.views.length > 1 ? spec.views : null)
   const active = $derived(spec.active ?? [])
 
-  let strip = $state<HTMLElement | null>(null)
-  // The open view scrolled into sight when it changes, in a strip wider
-  // than its column (a phone's sideways chips).
-  $effect(() => {
-    const open = views?.find((v) => v.on)?.id
-    if (!strip || !open) return
-    strip
-      .querySelector<HTMLElement>(`[data-view="${CSS.escape(open)}"]`)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  })
-
   function moreMenu(): MenuItem[] {
     return tidyMenu([...rest.map(asMenuItem), rest.length > 0 && SEP, ...(spec.more?.() ?? [])])
   }
@@ -66,6 +47,12 @@
     }
     void action.run?.(e)
   }
+  /** A view is looked at; one with a menu (Mail's More) opens it. */
+  function pick(e: MouseEvent, view: ListBarView) {
+    if (!view.menu) return void view.run()
+    if (menu.at) return menu.close()
+    menu.show(e, tidyMenu(view.menu()))
+  }
   function openMore(e: MouseEvent) {
     if (menu.at) return menu.close()
     menu.show(e, moreMenu())
@@ -76,12 +63,7 @@
   {#if views || active.length > 0}
     <div class="chips">
       {#if views}
-        <div
-          class="filters"
-          bind:this={strip}
-          role="tablist"
-          aria-label={spec.viewsLabel ?? 'Views'}
-        >
+        <div class="filters" role="tablist" aria-label={spec.viewsLabel ?? 'Views'}>
           {#each views as v (v.id)}
             <button
               class="filter"
@@ -91,8 +73,9 @@
               aria-selected={v.on}
               aria-label={v.count !== undefined ? `${v.label}, ${v.count}` : v.label}
               title={v.label}
+              aria-haspopup={v.menu ? 'menu' : undefined}
               data-view={v.id}
-              onclick={() => void v.run()}
+              onclick={(e) => pick(e, v)}
             >
               {#if v.busy}<span class="spinner small" aria-hidden="true"></span>{/if}
               {#if v.dot}<span class="dot" style="--dot: {v.dot}"></span>{/if}
@@ -105,7 +88,7 @@
           {/each}
         </div>
       {/if}
-      {#if active.length > 0 && !phone.on}
+      {#if active.length > 0}
         <div class="active" aria-label="Filters in force">
           {#each active as a (a.id)}
             <button
@@ -126,11 +109,7 @@
   {/if}
 {/snippet}
 
-{#if phone.on}
-  {#if chipsOnPhone}
-    <div class="listbar phone">{@render chips()}</div>
-  {/if}
-{:else}
+{#if !phone.on}
   <div class="listbar" role="toolbar" aria-label="{spec.title ?? 'List'} controls">
     <div class="line">
       {#if spec.title || spec.detail}
@@ -232,9 +211,6 @@
     flex-direction: column;
     gap: var(--sp-2);
     padding: var(--sp-3) var(--sp-4) var(--sp-2);
-  }
-  .listbar.phone {
-    padding: var(--sp-1) var(--sp-3) var(--sp-2);
   }
   .line {
     display: flex;
@@ -357,15 +333,6 @@
     align-items: center;
     gap: var(--sp-2);
     min-width: 0;
-  }
-  .phone .chips {
-    align-items: stretch;
-  }
-  .phone .filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    justify-content: flex-start;
-    scrollbar-width: none;
   }
   .dot {
     width: 8px;

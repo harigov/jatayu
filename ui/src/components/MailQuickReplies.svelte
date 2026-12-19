@@ -16,7 +16,7 @@
   import { accounts } from '../lib/accounts.svelte'
   import * as mailApi from '../lib/mail-api'
   import { mail } from '../lib/mail.svelte'
-  import { isBulkCategory } from '../lib/mail'
+  import { isBulkCategory, quickRepliesEligible } from '../lib/mail'
   import { mailwrite } from '../lib/mailwrite.svelte'
   import {
     SUGGESTION_LASTS_MS,
@@ -38,9 +38,7 @@
   const ownAddresses = $derived(accounts.ownAddresses(message.accountId))
 
   const eligible = $derived(
-    Boolean(
-      account?.mailAi?.writing === true && !ownAddresses.has(message.from.email.toLowerCase()),
-    ),
+    Boolean(account?.mailAi?.writing === true && quickRepliesEligible(message, ownAddresses)),
   )
 
   /** The message by its ids alone: the open thread is read again whenever

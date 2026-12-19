@@ -23,16 +23,18 @@ use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
     Address, Category, CategoryMatch, CategoryRules, CategorySource, Invite, MailboxRole, Message,
-    MessageFlags, Op, OpTarget, SortedAs, Thread,
+    MessageFlags, Op, OpTarget, SortedAs, SortedBy, Thread, ThreadInvite,
     categorize::{self, CategorizeInput},
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::record::RecordDescriptor;
-use jatayu_core::store::mail::{IngestMessage, LocalChange, MailStore, message_aad, thread_aad};
+use jatayu_core::store::mail::{
+    CategoryCorrection, IngestMessage, LocalChange, MailStore, message_aad, thread_aad,
+};
 
 use crate::conn::{Sql, SqlExt, Value, Where};
 use crate::record::upsert_stmt;
-use crate::{SqlStore, from_us, placeholders, vals};
+use crate::{SqlStore, from_us, placeholders, to_us, vals};
 
 /// A batch of [`IngestMessage`]s closes at this many rows -- "a few hundred,
 /// committed per batch," per the plan's own words for the first sync pass.
@@ -55,15 +57,45 @@ const INGEST_BATCH_ROWS: usize = 500;
 /// would need.
 pub(super) const IN_CHUNK: usize = 500;
 
+/// Mirror `thread`'s sorted category into the clear `thread_sort` table, or
+/// delete the row when it has none. Called wherever a thread's sealed row is
+/// written, in the same transaction.
+fn write_thread_sort(tx: &mut dyn Sql, thread: &Thread) -> Result<()> {
+    if let Some(sorted) = &thread.sorted_as {
+        tx.execute(
+            "INSERT INTO thread_sort (thread_id, account_id, category_id) VALUES (?1, ?2, ?3)
+             ON CONFLICT (thread_id) DO UPDATE SET account_id = ?2, category_id = ?3",
+            &vals![thread.id.to_string(), thread.account_id.to_string(), sorted.category.clone()],
+        )?;
+    } else {
+        tx.execute("DELETE FROM thread_sort WHERE thread_id = ?1", &vals![thread.id.to_string()])?;
+    }
+    Ok(())
+}
+
+/// Drop a deleted thread's clear sort row.
+fn delete_thread_sort(tx: &mut dyn Sql, thread: ThreadId) -> Result<()> {
+    tx.execute("DELETE FROM thread_sort WHERE thread_id = ?1", &vals![thread.to_string()])?;
+    Ok(())
+}
+
 /// See [`jatayu_core::store::mail::MailStore::ingest`].
 pub(super) fn ingest(
     store: &SqlStore,
-    _account: AccountId,
+    account: AccountId,
     messages: Vec<IngestMessage>,
 ) -> Result<()> {
     if messages.is_empty() {
         return Ok(());
     }
+    let own = {
+        use jatayu_core::store::accounts::AccountStore;
+        store
+            .get_account(account)
+            .ok()
+            .map(|a| jatayu_core::mail::authorship::own_addresses(&a))
+            .unwrap_or_default()
+    };
     for batch in messages.chunks(INGEST_BATCH_ROWS) {
         let mut conn = store.write();
         let mut tx = conn.begin()?;
@@ -98,6 +130,12 @@ pub(super) fn ingest(
         }
         for (thread_id, hints) in &touched {
             recompute_thread(store, tx.as_mut(), *thread_id, hints)?;
+        }
+        for im in batch {
+            mark_thread_invite(store, tx.as_mut(), &im.message)?;
+        }
+        for im in batch {
+            mark_invite_reply(store, tx.as_mut(), &im.message, &own)?;
         }
         tx.commit()?;
     }
@@ -365,26 +403,35 @@ pub(super) fn set_message_category(
 ///
 /// [`set_message_category`], with the thread's label written in the same
 /// transaction once [`recompute_thread`] has settled what the thread now
-/// is -- and only if this message is still its newest, since the label is
-/// for the message it was decided about, and recompute clears one that is
-/// not (see there).
+/// is -- only if this message is still its newest, except a person's own
+/// filing, which stays the thread's label even when a newer message of
+/// theirs is in it. A model never replaces a person's mark; rules never
+/// replace a person's or a model's.
 pub(super) fn sort_message(
     store: &SqlStore,
     id: MailMessageId,
     category: Category,
     sorted_as: &str,
+    by: SortedBy,
+    probability: Option<f64>,
 ) -> Result<bool> {
     let mut conn = store.write();
     let mut tx = conn.begin()?;
     let Some(mut message) = message_by_id(store, tx.as_mut(), id)? else {
         return Ok(false);
     };
-    if message.category_source == CategorySource::Person {
+    let refused = (message.category_source == CategorySource::Person && by != SortedBy::Person)
+        || (by == SortedBy::Rules && message.category_source != CategorySource::Rules);
+    if refused {
         return Ok(false);
     }
     let thread_id = message.thread_id;
     message.category = Some(category);
-    message.category_source = CategorySource::Model;
+    message.category_source = match by {
+        SortedBy::Model => CategorySource::Model,
+        SortedBy::Rules => CategorySource::Rules,
+        SortedBy::Person => CategorySource::Person,
+    };
     let sealed = store.seal(&message_aad(id), &message)?;
     let (sql, args) = upsert_stmt(&message, sealed);
     tx.execute(&sql, &args)?;
@@ -394,19 +441,33 @@ pub(super) fn sort_message(
         "SELECT id FROM mail_messages WHERE thread_id = ?1 ORDER BY date_us DESC, id DESC LIMIT 1",
         &vals![thread_id.to_string()],
     )?;
-    let is_newest = match &newest {
-        Some(row) => row.text(0)? == id.to_string(),
-        None => false,
+    let newest =
+        match &newest {
+            Some(row) => Some(row.text(0)?.parse().map_err(
+                |e: <MailMessageId as std::str::FromStr>::Err| Error::Invalid(e.to_string()),
+            )?),
+            None => None,
+        };
+    // A person files the conversation, whichever message the caller named
+    // (the newest from somebody else, when the newest is their own reply):
+    // the label is stamped with the thread's newest message, as `SortedAs`
+    // says, so `recompute_thread` keeps it until a newer one arrives rather
+    // than dropping it on the next mark-read.
+    let stamp = match newest {
+        Some(newest) if newest == id || by == SortedBy::Person => Some(newest),
+        _ => None,
     };
-    if is_newest
+    if let Some(stamp) = stamp
         && let Some(row) =
             tx.query_opt("SELECT data FROM threads WHERE id = ?1", &vals![thread_id.to_string()])?
     {
         let mut thread: Thread = store.unseal(&thread_aad(thread_id), &row.bytes(0)?)?;
-        thread.sorted_as = Some(SortedAs { category: sorted_as.to_string(), message: id });
+        thread.sorted_as =
+            Some(SortedAs { category: sorted_as.to_string(), message: stamp, by, probability });
         let sealed = store.seal(&thread_aad(thread_id), &thread)?;
         let (sql, args) = upsert_stmt(&thread, sealed);
         tx.execute(&sql, &args)?;
+        write_thread_sort(tx.as_mut(), &thread)?;
     }
     tx.commit()?;
     Ok(true)
@@ -516,12 +577,19 @@ pub(super) fn unhide_thread_from_mailbox(
 ) -> Result<()> {
     let mut conn = store.write();
     let mut tx = conn.begin()?;
+    unhide_in(tx.as_mut(), thread, mailbox)?;
+    tx.commit()
+}
+
+/// [`unhide_thread_from_mailbox`]'s two statements, inside a transaction the
+/// caller holds.
+fn unhide_in(tx: &mut dyn Sql, thread: ThreadId, mailbox: MailboxId) -> Result<()> {
     tx.execute(
         "DELETE FROM hidden_thread_mailboxes WHERE thread_id = ?1 AND mailbox_id = ?2",
         &vals![thread.to_string(), mailbox.to_string()],
     )?;
-    recompute_thread_mailboxes(tx.as_mut(), thread)?;
-    tx.commit()
+    recompute_thread_mailboxes(tx, thread)?;
+    Ok(())
 }
 
 /// See [`jatayu_core::store::mail::MailStore::hide_and_enqueue`]: the
@@ -589,6 +657,7 @@ pub(super) fn apply_and_enqueue(
                 touched.insert(message.thread_id);
             }
             LocalChange::Hide(thread, mailbox) => hide_in(tx.as_mut(), *thread, *mailbox)?,
+            LocalChange::Unhide(thread, mailbox) => unhide_in(tx.as_mut(), *thread, *mailbox)?,
             LocalChange::Snooze(thread, until) => snooze_in(store, tx.as_mut(), *thread, *until)?,
         }
     }
@@ -600,6 +669,114 @@ pub(super) fn apply_and_enqueue(
         tx.execute(&sql, &args)?;
     }
     tx.commit()
+}
+
+/// Record a message's invitation on its thread when it is at least as new as
+/// the thread's current invite, as ingest does for every message carrying a
+/// request or a cancellation.
+fn mark_thread_invite(store: &SqlStore, tx: &mut dyn Sql, message: &Message) -> Result<()> {
+    let Some(invite) = message.invite.as_ref() else { return Ok(()) };
+    let Some(mut mark) = ThreadInvite::from_invite(message.id, invite) else { return Ok(()) };
+    let Some(row) = tx.query_opt(
+        "SELECT data FROM threads WHERE id = ?1",
+        &vals![message.thread_id.to_string()],
+    )?
+    else {
+        return Ok(());
+    };
+    let mut thread: Thread = store.unseal(&thread_aad(message.thread_id), &row.bytes(0)?)?;
+    if let Some(current) = &thread.invite
+        && current.message == message.id
+    {
+        // Re-ingesting the same invitation (a label move, a body refresh)
+        // must not wipe an answer already recorded on the mark.
+        if current.my_response.is_some()
+            && matches!(
+                mark.my_response,
+                None | Some(jatayu_core::mail::AttendeeResponse::NeedsAction)
+            )
+        {
+            mark.my_response = current.my_response;
+        }
+    }
+    if let Some(current) = &thread.invite
+        && current.message != message.id
+    {
+        let current_date = match tx.query_opt(
+            "SELECT date_us FROM mail_messages WHERE id = ?1",
+            &vals![current.message.to_string()],
+        )? {
+            Some(row) => Some(row.i64(0)?),
+            None => None,
+        };
+        if current_date.is_some_and(|date| to_us(message.date) < date) {
+            return Ok(());
+        }
+    }
+    if thread.invite.as_ref() == Some(&mark) {
+        return Ok(());
+    }
+    thread.invite = Some(mark);
+    let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
+    let (sql, args) = upsert_stmt(&thread, sealed);
+    tx.execute(&sql, &args)?;
+    write_thread_sort(tx, &thread)?;
+    Ok(())
+}
+
+/// An invitation answered in another mail client: a reply the person sent,
+/// carrying an iTIP `REPLY` for the same event as the thread's invitation
+/// mark, records their answer on the mark so the Inbox drops it without
+/// waiting for a resync of the original message.
+fn mark_invite_reply(
+    store: &SqlStore,
+    tx: &mut dyn Sql,
+    message: &Message,
+    own: &std::collections::HashSet<String>,
+) -> Result<()> {
+    use jatayu_core::mail::authorship::is_own_address;
+    let Some(invite) = message.invite.as_ref() else { return Ok(()) };
+    if invite.method != jatayu_core::mail::InviteMethod::Reply {
+        return Ok(());
+    }
+    if !is_own_address(&message.from.email, own) {
+        return Ok(());
+    }
+    let Some(response) = invite.my_response.or_else(|| {
+        invite.attendees.iter().find(|a| is_own_address(&a.address.email, own)).map(|a| a.response)
+    }) else {
+        return Ok(());
+    };
+    let Some(row) = tx.query_opt(
+        "SELECT data FROM threads WHERE id = ?1",
+        &vals![message.thread_id.to_string()],
+    )?
+    else {
+        return Ok(());
+    };
+    let mut thread: Thread = store.unseal(&thread_aad(message.thread_id), &row.bytes(0)?)?;
+    let Some(mut mark) = thread.invite.clone() else { return Ok(()) };
+    let Some(mark_message) = message_by_id(store, tx, mark.message)? else { return Ok(()) };
+    let Some(mark_invite) = mark_message.invite.as_ref() else { return Ok(()) };
+    if mark_invite.uid != invite.uid || mark.my_response == Some(response) {
+        return Ok(());
+    }
+    mark.my_response = Some(response);
+    thread.invite = Some(mark);
+    let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
+    let (sql, args) = upsert_stmt(&thread, sealed);
+    tx.execute(&sql, &args)?;
+    write_thread_sort(tx, &thread)?;
+    Ok(())
+}
+
+/// See [`jatayu_core::store::mail::MailStore::set_thread_invite`].
+pub(super) fn set_thread_invite(
+    store: &SqlStore,
+    thread: ThreadId,
+    invite: Option<ThreadInvite>,
+) -> Result<()> {
+    patch_thread(store, thread, |t| t.invite = invite)
 }
 
 /// See [`jatayu_core::store::mail::MailStore::set_thread_snoozed_until`].
@@ -632,6 +809,7 @@ fn snooze_in(
     let sealed = store.seal(&thread_aad(thread), &t)?;
     let (sql, args) = upsert_stmt(&t, sealed);
     tx.execute(&sql, &args)?;
+    write_thread_sort(tx, &t)?;
     Ok(())
 }
 
@@ -676,6 +854,7 @@ fn patch_thread_when(
     let sealed = store.seal(&thread_aad(thread), &t)?;
     let (sql, args) = upsert_stmt(&t, sealed);
     tx.execute(&sql, &args)?;
+    write_thread_sort(tx.as_mut(), &t)?;
     tx.commit()?;
     Ok(true)
 }
@@ -1291,6 +1470,16 @@ pub(super) fn recompute_thread(
             "DELETE FROM thread_mailboxes WHERE thread_id = ?1",
             &vals![thread_id.to_string()],
         )?;
+        delete_thread_sort(tx, thread_id)?;
+        // Nor is a Screener hold left for an id that comes back: a Gmail
+        // thread id is deterministic, and a stale hold would hide the
+        // conversation again with no card left to release it. A thread
+        // merged into another ends here too; the merged one is not held for
+        // it, since that could hide a conversation the person is in.
+        tx.execute(
+            "DELETE FROM screener_held WHERE thread_id = ?1",
+            &vals![thread_id.to_string()],
+        )?;
         // `recompute_thread_mailboxes` is also the only place that clears a
         // stale `hidden_thread_mailboxes` marker, and this branch used to
         // return before ever reaching it -- harmless on IMAP, where a new
@@ -1329,11 +1518,16 @@ pub(super) fn recompute_thread(
     // newer one arriving, or a person settling the category themselves,
     // leaves a label that no longer describes what the thread is filed as
     // -- so it goes, and the next sorting pass (if any) decides afresh.
-    if let Some(sorted) = &thread.sorted_as
-        && (newest_id.as_deref() != Some(sorted.message.to_string().as_str())
-            || newest_source == Some(CategorySource::Person))
-    {
-        thread.sorted_as = None;
+    if let Some(sorted) = &thread.sorted_as {
+        let newest_changed = newest_id.as_deref() != Some(sorted.message.to_string().as_str());
+        let changed_to_somebody_else =
+            newest_changed && newest_source != Some(CategorySource::Person);
+        let filed_by_person = sorted.by == SortedBy::Person;
+        if changed_to_somebody_else
+            || (newest_source == Some(CategorySource::Person) && !filed_by_person)
+        {
+            thread.sorted_as = None;
+        }
     }
     // A follow-up is about the newest message that is not a draft -- a reply
     // being written does not answer anybody yet. Once another one is newest,
@@ -1350,6 +1544,7 @@ pub(super) fn recompute_thread(
     let sealed = store.seal(&thread_aad(thread_id), &thread)?;
     let (sql, args) = upsert_stmt(&thread, sealed);
     tx.execute(&sql, &args)?;
+    write_thread_sort(tx, &thread)?;
 
     recompute_thread_mailboxes(tx, thread_id)?;
     Ok(())
@@ -1390,6 +1585,7 @@ fn seed_thread(
             ai_auto_draft_asked_at_count: None,
             ai_priority_asked_at_count: None,
             sorted_as: None,
+            invite: None,
             ai_sorted: None,
             follow_up: None,
             follow_up_asked: None,
@@ -1441,6 +1637,7 @@ fn seed_thread(
         ai_auto_draft_asked_at_count: None,
         ai_priority_asked_at_count: None,
         sorted_as: None,
+        invite: None,
         ai_sorted: None,
         follow_up: None,
         follow_up_asked: None,
@@ -1648,9 +1845,11 @@ pub(super) fn recategorize(
                 subject: Some(&message.subject),
                 gmail_labels: &message.labels,
                 ever_written_to: contacts.has_sent_to(&message.from.email),
+                invite: message.invite.is_some(),
             };
             (categorize::categorize(&input, rules), CategorySource::Rules)
         },
+        |_| None,
     )
 }
 
@@ -1661,43 +1860,55 @@ pub(super) fn correct_category(
     target: CategoryMatch,
     category: Category,
 ) -> Result<u32> {
-    correct_categories(store, account, &[(target, category)])
+    correct_categories(
+        store,
+        account,
+        &[CategoryCorrection { target, category, sort_category: None }],
+    )
 }
 
 /// See [`jatayu_core::store::mail::MailStore::correct_categories`]: one
 /// sweep, each message given the category of the correction that names it,
-/// an exact address before a domain and the last of either.
+/// an exact address before a domain and the last of either. A correction
+/// naming a sorted category also files every thread whose newest message is
+/// from that sender under it, by person.
 pub(super) fn correct_categories(
     store: &SqlStore,
     account: AccountId,
-    corrections: &[(CategoryMatch, Category)],
+    corrections: &[CategoryCorrection],
 ) -> Result<u32> {
     if corrections.is_empty() {
         return Ok(0);
     }
-    let pick = |email: &str| picked_category(corrections, email);
+    let pick = |email: &str| picked_correction(corrections, email);
+    let sort_for = move |email: &str| pick(email).and_then(|c| c.sort_category.clone());
     sweep_categories(
         store,
         account,
         |message| pick(&message.from.email).is_some(),
         // `eligible` has already said a correction names this sender, so the
         // fallback is never reached.
-        |message| (pick(&message.from.email).unwrap_or(Category::Other), CategorySource::Person),
+        |message| {
+            (
+                pick(&message.from.email).map(|c| c.category).unwrap_or(Category::Other),
+                CategorySource::Person,
+            )
+        },
+        sort_for,
     )
 }
 
-/// The category the correction naming `email` gives -- an exact address
-/// before a domain, and the last of either -- or `None` when none names it.
-fn picked_category(corrections: &[(CategoryMatch, Category)], email: &str) -> Option<Category> {
+/// The correction naming `email` -- an exact address before a domain, and
+/// the last of either -- or `None` when none names it.
+fn picked_correction<'a>(
+    corrections: &'a [CategoryCorrection],
+    email: &str,
+) -> Option<&'a CategoryCorrection> {
     let named = |by_sender: bool| {
-        corrections
-            .iter()
-            .rev()
-            .find(|(target, _)| {
-                matches!(target, CategoryMatch::Sender(_)) == by_sender
-                    && matches_target(target, email)
-            })
-            .map(|(_, category)| *category)
+        corrections.iter().rev().find(|c| {
+            matches!(c.target, CategoryMatch::Sender(_)) == by_sender
+                && matches_target(&c.target, email)
+        })
     };
     named(true).or_else(|| named(false))
 }
@@ -1707,18 +1918,103 @@ fn picked_category(corrections: &[(CategoryMatch, Category)], email: &str) -> Op
 pub(super) fn correct_categories_in(
     store: &SqlStore,
     ids: &[MailMessageId],
-    corrections: &[(CategoryMatch, Category)],
+    corrections: &[CategoryCorrection],
 ) -> Result<u32> {
     if corrections.is_empty() {
         return Ok(0);
     }
-    let pick = |email: &str| picked_category(corrections, email);
+    let pick = |email: &str| picked_correction(corrections, email);
+    let sort_for = move |email: &str| pick(email).and_then(|c| c.sort_category.clone());
     sweep_ids(
         store,
         ids,
         |message| pick(&message.from.email).is_some(),
-        |message| (pick(&message.from.email).unwrap_or(Category::Other), CategorySource::Person),
+        |message| {
+            (
+                pick(&message.from.email).map(|c| c.category).unwrap_or(Category::Other),
+                CategorySource::Person,
+            )
+        },
+        sort_for,
     )
+}
+
+/// Bring `thread_sort` in line with every stored thread's sealed
+/// `sorted_as`, once per vault.
+pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
+    let mut after = String::new();
+    let mut written = 0u32;
+    loop {
+        let rows = store.read().records(
+            "SELECT id, data FROM threads WHERE id > ?1 ORDER BY id LIMIT 500",
+            &vals![after.clone()],
+        )?;
+        if rows.is_empty() {
+            break;
+        }
+        let mut conn = store.write();
+        let mut tx = conn.begin()?;
+        for (id, data) in &rows {
+            after = id.clone();
+            let thread_id: ThreadId = id
+                .parse()
+                .map_err(|e: <ThreadId as std::str::FromStr>::Err| Error::Invalid(e.to_string()))?;
+            let thread: Thread = store.unseal(&thread_aad(thread_id), data)?;
+            if thread.sorted_as.is_some() {
+                written += 1;
+            }
+            write_thread_sort(tx.as_mut(), &thread)?;
+        }
+        tx.commit()?;
+        if rows.len() < 500 {
+            break;
+        }
+    }
+    Ok(written)
+}
+
+/// Save the category list, and in the same transaction take the label off
+/// every thread sorted into a category the list no longer has. A count
+/// folds such a thread into its kind's fallback tab, and a list filters on
+/// `thread_sort` -- left in place, the thread would be counted in a tab
+/// that never lists it. Without the label it is its kind's like any
+/// unsorted thread, in both.
+pub(super) fn put_mail_sorting(
+    store: &SqlStore,
+    sorting: &jatayu_core::mail::MailSorting,
+) -> Result<()> {
+    let data = store.seal(&jatayu_core::store::mail::mail_sorting_aad(), sorting)?;
+    let mut conn = store.write();
+    let mut tx = conn.begin()?;
+    tx.execute(
+        "INSERT INTO mail_sorting (id, data) VALUES (1, ?1)
+         ON CONFLICT (id) DO UPDATE SET data = ?1",
+        &vals![data],
+    )?;
+    let ids: Vec<Value> = sorting.categories.iter().map(|c| Value::Text(c.id.clone())).collect();
+    let sql = if ids.is_empty() {
+        "SELECT t.id, t.data FROM thread_sort ts JOIN threads t ON t.id = ts.thread_id".to_string()
+    } else {
+        format!(
+            "SELECT t.id, t.data FROM thread_sort ts JOIN threads t ON t.id = ts.thread_id \
+             WHERE ts.category_id NOT IN ({})",
+            placeholders(1, ids.len())
+        )
+    };
+    for row in tx.query(&sql, &ids)? {
+        let thread_id: ThreadId = row
+            .text(0)?
+            .parse()
+            .map_err(|e: <ThreadId as std::str::FromStr>::Err| Error::Invalid(e.to_string()))?;
+        let mut thread: Thread = store.unseal(&thread_aad(thread_id), &row.bytes(1)?)?;
+        thread.sorted_as = None;
+        let sealed = store.seal(&thread_aad(thread_id), &thread)?;
+        let (sql, args) = upsert_stmt(&thread, sealed);
+        tx.execute(&sql, &args)?;
+        write_thread_sort(tx.as_mut(), &thread)?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 /// See [`jatayu_core::store::mail::MailStore::message_ids`]: newest first,
@@ -1790,8 +2086,9 @@ fn sweep_categories(
     account: AccountId,
     eligible: impl Fn(&Message) -> bool,
     resolve: impl Fn(&Message) -> (Category, CategorySource),
+    sort_for: impl Fn(&str) -> Option<String>,
 ) -> Result<u32> {
-    sweep_categories_with_hook(store, account, eligible, resolve, || {})
+    sweep_categories_with_hook(store, account, eligible, resolve, sort_for, || {})
 }
 
 /// [`sweep_categories`], with one extra seam: `after_scan` runs once, right
@@ -1809,11 +2106,12 @@ fn sweep_categories_with_hook(
     account: AccountId,
     eligible: impl Fn(&Message) -> bool,
     resolve: impl Fn(&Message) -> (Category, CategorySource),
+    sort_for: impl Fn(&str) -> Option<String>,
     after_scan: impl FnOnce(),
 ) -> Result<u32> {
     let ids = message_ids(store, account)?;
     after_scan();
-    sweep_ids(store, &ids, eligible, resolve)
+    sweep_ids(store, &ids, eligible, resolve, sort_for)
 }
 
 /// The batches of [`sweep_categories`], over `ids`.
@@ -1831,6 +2129,7 @@ fn sweep_ids(
     ids: &[MailMessageId],
     eligible: impl Fn(&Message) -> bool,
     resolve: impl Fn(&Message) -> (Category, CategorySource),
+    sort_for: impl Fn(&str) -> Option<String>,
 ) -> Result<u32> {
     let mut changed = 0u32;
     for batch in ids.chunks(INGEST_BATCH_ROWS) {
@@ -1857,6 +2156,7 @@ fn sweep_ids(
         let mut conn = store.write();
         let mut tx = conn.begin()?;
         let mut touched: BTreeSet<ThreadId> = BTreeSet::new();
+        let mut check_sort: BTreeSet<ThreadId> = BTreeSet::new();
         for mid in candidates {
             // Fresh, from inside this transaction -- see `sweep_categories`'
             // own docs on why. `None` means a concurrent removal took the
@@ -1866,6 +2166,9 @@ fn sweep_ids(
             };
             if !eligible(&message) {
                 continue;
+            }
+            if sort_for(&message.from.email).is_some() {
+                check_sort.insert(message.thread_id);
             }
             let (category, source) = resolve(&message);
             if message.category != Some(category) || message.category_source != source {
@@ -1880,6 +2183,41 @@ fn sweep_ids(
         }
         for thread_id in touched {
             recompute_thread(store, tx.as_mut(), thread_id, &[])?;
+        }
+        for thread_id in check_sort {
+            let Some(newest) = tx.query_opt(
+                "SELECT id FROM mail_messages WHERE thread_id = ?1 ORDER BY date_us DESC, id DESC LIMIT 1",
+                &vals![thread_id.to_string()],
+            )? else {
+                continue;
+            };
+            let newest_id: MailMessageId = newest.text(0)?.parse().map_err(
+                |e: <MailMessageId as std::str::FromStr>::Err| Error::Invalid(e.to_string()),
+            )?;
+            let Some(newest_message) = message_by_id(store, tx.as_mut(), newest_id)? else {
+                continue;
+            };
+            let Some(sort_category) = sort_for(&newest_message.from.email) else {
+                continue;
+            };
+            let Some(row) = tx.query_opt(
+                "SELECT data FROM threads WHERE id = ?1",
+                &vals![thread_id.to_string()],
+            )?
+            else {
+                continue;
+            };
+            let mut thread: Thread = store.unseal(&thread_aad(thread_id), &row.bytes(0)?)?;
+            thread.sorted_as = Some(SortedAs {
+                category: sort_category,
+                message: newest_id,
+                by: SortedBy::Person,
+                probability: None,
+            });
+            let sealed = store.seal(&thread_aad(thread_id), &thread)?;
+            let (sql, args) = upsert_stmt(&thread, sealed);
+            tx.execute(&sql, &args)?;
+            write_thread_sort(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
     }
@@ -2008,6 +2346,7 @@ pub fn run_recategorize_staleness_regression(store: &SqlStore) {
         account_id,
         |_message| true,
         |_message| (Category::Important, CategorySource::Rules),
+        |_| None,
         || {
             store.set_message_flags(message_id, starred).unwrap();
         },

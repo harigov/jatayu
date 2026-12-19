@@ -162,6 +162,7 @@ export const THEME_TOKENS = [
   '--bg-hover',
   '--bg-active',
   '--bg-selected',
+  '--section-tint',
   '--card',
   // Floating layers.
   '--float',

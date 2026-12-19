@@ -58,6 +58,7 @@ import type {
   CalendarInfo,
   CashFlowMonth,
   CategoryCount,
+  CategoryTabCount,
   ChangeId,
   ChangeQuery,
   ChatDevice,
@@ -189,6 +190,7 @@ import type {
   IngestReport,
   InterviewAnswers,
   InterviewDraft,
+  InviteList,
   Item,
   ItemId,
   ItemQuery,
@@ -224,6 +226,7 @@ import type {
   MailAddress,
   MailAttachment,
   MailCategory,
+  MailHome,
   MailMessageId,
   MailProviderInfo,
   MailSorting,
@@ -310,6 +313,7 @@ import type {
   PodcastBrief,
   PodcastGenre,
   PodcastHit,
+  PreviewCounts,
   PriorityHorizon,
   Profile,
   ProgressReport,
@@ -380,12 +384,14 @@ import type {
   ScreenReport,
   ScreenTimeSettings,
   ScreenTimeline,
+  ScreenerView,
   SearchEngine,
   SearchHit,
   SearchKind,
   SearchMailResult,
   SearchRequest,
   SearchResult,
+  SenderMail,
   SenderRef,
   SeriesQuery,
   SeriesResult,
@@ -396,6 +402,7 @@ import type {
   SkillId,
   SleepNight,
   SnapshotInfo,
+  SortCategory,
   SourceInfo,
   SourcePref,
   SourceSummary,
@@ -426,6 +433,7 @@ import type {
   ThreadId,
   ThreadPage,
   ThreadSummary,
+  TidyRunView,
   TimeBlock,
   ToolInfo,
   ToolPolicy,
@@ -767,6 +775,7 @@ export interface Commands {
   discardRecording: { args: { id: RecordingId }; result: void }
   discoverFeeds: { args: { url: string }; result: FoundFeed[] }
   dismissFollowUp: { args: { id: ThreadId }; result: void }
+  dismissMailRecommendation: { args: { id: string }; result: void }
   dismissMeetingOffer: {
     args: { calendarId: CalendarId; uid: string; series?: string | null; never: boolean }
     result: void
@@ -827,6 +836,7 @@ export interface Commands {
   fetchImage: { args: { url: string }; result: string }
   fileContents: { args: { id: FileId }; result: FileContents }
   fileMemory: { args: { id: MemoryId; topicId?: MemoryTopicId | null }; result: Memory }
+  fileThreads: { args: { threads: ThreadId[]; category: string; scope: string }; result: void }
   filesFacets: { args: Record<string, never>; result: FilesFacets }
   filesStatus: { args: Record<string, never>; result: FilesStatus }
   findTopics: { args: { id: StoryId }; result: void }
@@ -1070,6 +1080,8 @@ export interface Commands {
   }
   mailActivity: { args: { from: string; to: string; tz?: string }; result: MailActivity }
   mailFollowUps: { args: { account?: AccountId | null }; result: FollowUpList }
+  mailHome: { args: { accounts?: AccountId[] | null }; result: MailHome }
+  mailInvites: { args: { account?: AccountId | null }; result: InviteList }
   mailSorting: { args: Record<string, never>; result: MailSortingView }
   mailUnreadBadges: { args: { targets: UnreadTarget[] }; result: UnreadBadge[] }
   mailWriting: { args: Record<string, never>; result: MailWriting }
@@ -1163,6 +1175,7 @@ export interface Commands {
     args: { messageId: MailMessageId; index: number }
     result: AttachmentPreview
   }
+  previewCategory: { args: { category: SortCategory }; result: PreviewCounts }
   previewImport: {
     args: { content: string; format?: ImportFormat | null; currency?: string | null }
     result: ImportPreview
@@ -1371,6 +1384,17 @@ export interface Commands {
   }
   saveWorkout: { args: { workout: Workout }; result: Workout }
   scheduledSends: { args: { account?: AccountId | null }; result: ScheduledSend[] }
+  screenSender: {
+    args: {
+      account: AccountId
+      email: string
+      verdict: string
+      category?: string | null
+      removeAll?: boolean | null
+      unsubscribe?: boolean | null
+    }
+    result: void
+  }
   screenTimeCollector: { args: Record<string, never>; result: CollectorConfig }
   screenTimeReport: { args: { query: ScreenQuery }; result: ScreenReport }
   screenTimeSettings: { args: Record<string, never>; result: ScreenTimeSettings }
@@ -1378,6 +1402,8 @@ export interface Commands {
     args: { date: string; tz: string; devices?: string[] }
     result: ScreenTimeline
   }
+  screener: { args: Record<string, never>; result: ScreenerView }
+  screenerCount: { args: Record<string, never>; result: number }
   search: {
     args: { query: string; journalId?: JournalId | null; kind?: SearchKind | null; limit: number }
     result: SearchHit[]
@@ -1418,6 +1444,7 @@ export interface Commands {
     }
     result: void
   }
+  senderMail: { args: { senders: SenderRef[] }; result: SenderMail[] }
   separateRecording: { args: { id: RecordingId; title?: string | null }; result: Recording }
   setAgentAccess: {
     args: { id: AccountId; caller: AgentCallerKind; access: AgentMailAccess }
@@ -1464,6 +1491,15 @@ export interface Commands {
   setPushPreview: { args: { id: string; preview: PushPreview }; result: void }
   setQuickAsk: { args: { name: string; on: boolean }; result: QuickAskRow[] }
   setRecoveryCode: { args: { password: string }; result: RecoveryIssued }
+  setScreener: {
+    args: {
+      on?: boolean | null
+      letUrgentThrough?: boolean | null
+      publicDomainsAdded?: string[] | null
+      publicDomainsRemoved?: string[] | null
+    }
+    result: void
+  }
   setSenderCategory: { args: { senders: SenderRef[]; category: MailCategory }; result: number }
   setSourceLean: { args: { source: NewsSourceId; lean: number }; result: FeedSettings }
   setThisComputer: { args: { on: boolean }; result: void }
@@ -1476,6 +1512,7 @@ export interface Commands {
   signOutConnection: { args: { id: ConnectionId }; result: ConnectionView }
   skillLibrary: { args: Record<string, never>; result: LibrarySkillEntry[] }
   snooze: { args: { threads: ThreadId[]; until: string }; result: Op[] }
+  sortCounts: { args: { mailbox: MailboxId }; result: CategoryTabCount[] }
   sortOlderMail: {
     args: { account?: AccountId | null; days?: number | null; again?: boolean }
     result: MailSortingView
@@ -1520,6 +1557,7 @@ export interface Commands {
     args: { mailboxes: MailboxId[]; filter?: ThreadFilter; threads: ThreadId[] }
     result: ThreadId[]
   }
+  tidyRuns: { args: { since?: string | null }; result: TidyRunView[] }
   timeByPurpose: { args: { from: string; to: string }; result: BalanceReport }
   topPodcasts: { args: { genre?: number | null; limit?: number | null }; result: PodcastHit[] }
   touch: { args: Record<string, never>; result: void }
@@ -1534,6 +1572,7 @@ export interface Commands {
   trustSite: { args: { site: string }; result: AgentSettings }
   undoChange: { args: { id: ChangeId }; result: AssistantChange }
   undoSend: { args: { draftId: DraftId }; result: Draft }
+  undoTidy: { args: { run: string }; result: void }
   unlabel: { args: { threads: ThreadId[]; label: string }; result: Op[] }
   unlock: { args: { password: string }; result: VaultStatus }
   unseenJobs: { args: Record<string, never>; result: number }
@@ -1737,6 +1776,7 @@ export const COMMAND_NAMES = {
   discardRecording: 'discard_recording',
   discoverFeeds: 'discover_feeds',
   dismissFollowUp: 'dismiss_follow_up',
+  dismissMailRecommendation: 'dismiss_mail_recommendation',
   dismissMeetingOffer: 'dismiss_meeting_offer',
   documentChapter: 'document_chapter',
   documentOutline: 'document_outline',
@@ -1772,6 +1812,7 @@ export const COMMAND_NAMES = {
   fetchImage: 'fetch_image',
   fileContents: 'file_contents',
   fileMemory: 'file_memory',
+  fileThreads: 'file_threads',
   filesFacets: 'files_facets',
   filesStatus: 'files_status',
   findTopics: 'find_topics',
@@ -1931,6 +1972,8 @@ export const COMMAND_NAMES = {
   mailActionsByOrigin: 'mail_actions_by_origin',
   mailActivity: 'mail_activity',
   mailFollowUps: 'mail_follow_ups',
+  mailHome: 'mail_home',
+  mailInvites: 'mail_invites',
   mailSorting: 'mail_sorting',
   mailUnreadBadges: 'mail_unread_badges',
   mailWriting: 'mail_writing',
@@ -1998,6 +2041,7 @@ export const COMMAND_NAMES = {
   prepareMeetingBrief: 'prepare_meeting_brief',
   preparePicture: 'prepare_picture',
   previewAttachment: 'preview_attachment',
+  previewCategory: 'preview_category',
   previewImport: 'preview_import',
   previewMeetingTemplate: 'preview_meeting_template',
   profile: 'profile',
@@ -2147,10 +2191,13 @@ export const COMMAND_NAMES = {
   saveWebSearch: 'save_web_search',
   saveWorkout: 'save_workout',
   scheduledSends: 'scheduled_sends',
+  screenSender: 'screen_sender',
   screenTimeCollector: 'screen_time_collector',
   screenTimeReport: 'screen_time_report',
   screenTimeSettings: 'screen_time_settings',
   screenTimeTimeline: 'screen_time_timeline',
+  screener: 'screener',
+  screenerCount: 'screener_count',
   search: 'search',
   searchDocument: 'search_document',
   searchDocuments: 'search_documents',
@@ -2163,6 +2210,7 @@ export const COMMAND_NAMES = {
   seedAreas: 'seed_areas',
   sendDraft: 'send_draft',
   sendMessage: 'send_message',
+  senderMail: 'sender_mail',
   separateRecording: 'separate_recording',
   setAgentAccess: 'set_agent_access',
   setAutoLock: 'set_auto_lock',
@@ -2188,6 +2236,7 @@ export const COMMAND_NAMES = {
   setPushPreview: 'set_push_preview',
   setQuickAsk: 'set_quick_ask',
   setRecoveryCode: 'set_recovery_code',
+  setScreener: 'set_screener',
   setSenderCategory: 'set_sender_category',
   setSourceLean: 'set_source_lean',
   setThisComputer: 'set_this_computer',
@@ -2200,6 +2249,7 @@ export const COMMAND_NAMES = {
   signOutConnection: 'sign_out_connection',
   skillLibrary: 'skill_library',
   snooze: 'snooze',
+  sortCounts: 'sort_counts',
   sortOlderMail: 'sort_older_mail',
   speechModels: 'speech_models',
   stackFiles: 'stack_files',
@@ -2235,6 +2285,7 @@ export const COMMAND_NAMES = {
   testTranscriber: 'test_transcriber',
   thinkNow: 'think_now',
   threadsListed: 'threads_listed',
+  tidyRuns: 'tidy_runs',
   timeByPurpose: 'time_by_purpose',
   topPodcasts: 'top_podcasts',
   touch: 'touch',
@@ -2249,6 +2300,7 @@ export const COMMAND_NAMES = {
   trustSite: 'trust_site',
   undoChange: 'undo_change',
   undoSend: 'undo_send',
+  undoTidy: 'undo_tidy',
   unlabel: 'unlabel',
   unlock: 'unlock',
   unseenJobs: 'unseen_jobs',
@@ -2459,6 +2511,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'discard_recording',
   'discover_feeds',
   'dismiss_follow_up',
+  'dismiss_mail_recommendation',
   'dismiss_meeting_offer',
   'document_chapter',
   'document_outline',
@@ -2494,6 +2547,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'fetch_image',
   'file_contents',
   'file_memory',
+  'file_threads',
   'files_facets',
   'files_status',
   'find_topics',
@@ -2653,6 +2707,8 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mail_actions_by_origin',
   'mail_activity',
   'mail_follow_ups',
+  'mail_home',
+  'mail_invites',
   'mail_sorting',
   'mail_unread_badges',
   'mail_writing',
@@ -2720,6 +2776,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'prepare_meeting_brief',
   'prepare_picture',
   'preview_attachment',
+  'preview_category',
   'preview_import',
   'preview_meeting_template',
   'profile',
@@ -2869,10 +2926,13 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_web_search',
   'save_workout',
   'scheduled_sends',
+  'screen_sender',
   'screen_time_collector',
   'screen_time_report',
   'screen_time_settings',
   'screen_time_timeline',
+  'screener',
+  'screener_count',
   'search',
   'search_document',
   'search_documents',
@@ -2884,6 +2944,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'search_sources',
   'seed_areas',
   'send_draft',
+  'sender_mail',
   'separate_recording',
   'set_agent_access',
   'set_auto_lock',
@@ -2909,6 +2970,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_push_preview',
   'set_quick_ask',
   'set_recovery_code',
+  'set_screener',
   'set_sender_category',
   'set_source_lean',
   'set_this_computer',
@@ -2921,6 +2983,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'sign_out_connection',
   'skill_library',
   'snooze',
+  'sort_counts',
   'sort_older_mail',
   'speech_models',
   'stack_files',
@@ -2956,6 +3019,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'test_transcriber',
   'think_now',
   'threads_listed',
+  'tidy_runs',
   'time_by_purpose',
   'top_podcasts',
   'touch',
@@ -2970,6 +3034,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'trust_site',
   'undo_change',
   'undo_send',
+  'undo_tidy',
   'unlabel',
   'unlock',
   'unseen_jobs',
@@ -3148,6 +3213,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'discard_draft',
   'discard_recording',
   'dismiss_follow_up',
+  'dismiss_mail_recommendation',
   'dismiss_meeting_offer',
   'download_decision_model',
   'download_episode',
@@ -3168,6 +3234,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'fetch_full_article',
   'fetch_image',
   'file_memory',
+  'file_threads',
   'find_topics',
   'finish_recording',
   'finish_upload',
@@ -3322,6 +3389,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_voice_learning',
   'save_web_search',
   'save_workout',
+  'screen_sender',
   'seed_areas',
   'send_draft',
   'send_message',
@@ -3350,6 +3418,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_push_preview',
   'set_quick_ask',
   'set_recovery_code',
+  'set_screener',
   'set_sender_category',
   'set_source_lean',
   'set_this_computer',
@@ -3388,6 +3457,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'trust_site',
   'undo_change',
   'undo_send',
+  'undo_tidy',
   'unlabel',
   'unlock',
   'unsnooze',
@@ -3524,6 +3594,7 @@ export const CHANGE_KINDS = {
   discard_draft: 'draft',
   discard_recording: 'recording',
   dismiss_follow_up: 'thread',
+  dismiss_mail_recommendation: 'settings',
   download_decision_model: 'settings',
   download_episode: 'story',
   download_image_model: 'settings',
@@ -3540,6 +3611,7 @@ export const CHANGE_KINDS = {
   extract_health_document: 'healthDocument',
   fetch_full_article: 'story',
   file_memory: 'memory',
+  file_threads: 'thread',
   finish_recording: 'recording',
   finish_upload: 'file',
   follow_helpers: 'job',
@@ -3674,6 +3746,7 @@ export const CHANGE_KINDS = {
   save_voice_learning: 'settings',
   save_web_search: 'settings',
   save_workout: 'workout',
+  screen_sender: 'settings',
   seed_areas: 'area',
   send_draft: 'draft',
   send_message: 'conversation',
@@ -3702,6 +3775,7 @@ export const CHANGE_KINDS = {
   set_push_preview: 'notice',
   set_quick_ask: 'settings',
   set_recovery_code: 'settings',
+  set_screener: 'settings',
   set_sender_category: 'thread',
   set_source_lean: 'settings',
   set_this_computer: 'calendar',
@@ -3728,6 +3802,7 @@ export const CHANGE_KINDS = {
   trust_site: 'settings',
   undo_change: 'change',
   undo_send: 'draft',
+  undo_tidy: 'thread',
   unlabel: 'thread',
   unsnooze: 'thread',
   unstack_files: 'file',

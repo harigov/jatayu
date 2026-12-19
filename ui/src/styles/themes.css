@@ -63,6 +63,7 @@
   --bg-hover: rgb(0 0 0 / 0.035);
   --bg-active: rgb(0 0 0 / 0.06);
   --bg-selected: color-mix(in oklab, var(--accent) 13%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 7%, transparent);
   --card: #f7f6f3;
 
   --float: #fffefc;
@@ -120,6 +121,7 @@
   --bg-hover: rgb(255 255 255 / 0.045);
   --bg-active: rgb(255 255 255 / 0.08);
   --bg-selected: color-mix(in oklab, var(--accent) 22%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 12%, transparent);
   --card: #2a292f;
 
   --float: #201f24;
@@ -183,6 +185,7 @@
   --bg-hover: rgb(20 55 110 / 0.05);
   --bg-active: rgb(20 55 110 / 0.09);
   --bg-selected: color-mix(in oklab, var(--accent) 14%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 7%, transparent);
   --card: #f3f7fc;
 
   --float: rgb(255 255 255 / 0.98);
@@ -246,6 +249,7 @@
   --bg-hover: rgb(110 30 60 / 0.05);
   --bg-active: rgb(110 30 60 / 0.09);
   --bg-selected: color-mix(in oklab, var(--accent) 14%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 7%, transparent);
   --card: #fcf4f6;
 
   --float: rgb(255 255 255 / 0.98);
@@ -309,6 +313,7 @@
   --bg-hover: rgb(20 70 40 / 0.05);
   --bg-active: rgb(20 70 40 / 0.09);
   --bg-selected: color-mix(in oklab, var(--accent) 14%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 7%, transparent);
   --card: #f3f8f3;
 
   --float: rgb(255 255 255 / 0.98);
@@ -372,6 +377,7 @@
   --bg-hover: rgb(90 55 20 / 0.05);
   --bg-active: rgb(90 55 20 / 0.09);
   --bg-selected: color-mix(in oklab, var(--accent) 14%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 7%, transparent);
   --card: #fbf5ec;
 
   --float: rgb(255 255 255 / 0.98);
@@ -436,6 +442,7 @@
   --bg-hover: rgb(0 0 0 / 0.037);
   --bg-active: rgb(0 0 0 / 0.065);
   --bg-selected: color-mix(in oklab, var(--accent) 12%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 7%, transparent);
   --card: #fbfbfb;
 
   --float: rgb(250 250 250 / 0.985);
@@ -498,6 +505,7 @@
   --bg-hover: rgb(255 255 255 / 0.07);
   --bg-active: rgb(255 255 255 / 0.12);
   --bg-selected: rgb(190 170 255 / 0.2);
+  --section-tint: color-mix(in oklab, var(--accent) 12%, transparent);
   --card: #2a1d57;
 
   --float: rgb(54 42 118 / 0.98);
@@ -562,6 +570,7 @@
   --bg-hover: rgb(255 255 255 / 0.07);
   --bg-active: rgb(255 255 255 / 0.12);
   --bg-selected: rgb(255 185 150 / 0.2);
+  --section-tint: color-mix(in oklab, var(--accent) 12%, transparent);
   --card: #3f1d1a;
 
   --float: rgb(84 36 30 / 0.98);
@@ -626,6 +635,7 @@
   --bg-hover: rgb(255 255 255 / 0.07);
   --bg-active: rgb(255 255 255 / 0.12);
   --bg-selected: rgb(150 180 255 / 0.2);
+  --section-tint: color-mix(in oklab, var(--accent) 12%, transparent);
   --card: #262a6b;
 
   --float: rgb(46 52 136 / 0.98);
@@ -690,6 +700,7 @@
   --bg-hover: rgb(255 255 255 / 0.07);
   --bg-active: rgb(255 255 255 / 0.12);
   --bg-selected: rgb(140 225 255 / 0.2);
+  --section-tint: color-mix(in oklab, var(--accent) 12%, transparent);
   --card: #0f3552;
 
   --float: rgb(20 68 106 / 0.98);
@@ -755,6 +766,7 @@
   --bg-hover: rgb(255 255 255 / 0.06);
   --bg-active: rgb(255 255 255 / 0.1);
   --bg-selected: color-mix(in oklab, var(--accent) 20%, transparent);
+  --section-tint: color-mix(in oklab, var(--accent) 12%, transparent);
   --card: #2b2b2b;
 
   --float: rgb(44 44 44 / 0.985);

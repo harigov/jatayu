@@ -47,8 +47,9 @@
 use crate::error::Result;
 use crate::id::{AccountId, BlobId, DraftId, MailMessageId, MailboxId, OpId, ThreadId};
 use crate::mail::{
-    Body, Category, CategoryRules, CategorySource, ContactBook, Draft, DraftState, Invite,
-    MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, RemoteImageSettings, Thread,
+    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, DraftState,
+    Invite, MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, RemoteImageSettings,
+    Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use crate::packstore::PackRef;
 use jiff::Timestamp;
@@ -72,9 +73,21 @@ pub struct IngestMessage {
     pub uid: u32,
 }
 
+/// The person's own category a list is filtered to, and whether a thread
+/// with no sorted category of its own falls in it by kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SortFilter {
+    pub category: String,
+    /// Set when this category is its kind's fallback: threads with no sort
+    /// category of their own and this kind count as this category.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub or_kind: Option<Category>,
+}
+
 /// Filters for [`MailStore::list_threads`]. `None` on any field means "do
 /// not filter on this at all"; every set field is ANDed with the rest.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ThreadFilter {
     /// `Some(true)` for only threads with an unread message in this
@@ -95,6 +108,9 @@ pub struct ThreadFilter {
     pub starred: Option<bool>,
     /// The same for an attachment -- what [`Thread::has_attachments`] says.
     pub has_attachments: Option<bool>,
+    /// Only threads in one of the person's own categories, with the
+    /// fallback-kind rule [`SortFilter`] describes.
+    pub sort: Option<SortFilter>,
 }
 
 /// How many of one mailbox's threads carry one category -- a row of
@@ -108,6 +124,28 @@ pub struct CategoryCount {
     pub threads: u64,
     /// Of those, the ones with something unread in this mailbox.
     pub unread: u64,
+}
+
+/// One row of [`MailStore::sort_counts`]: how many of one mailbox's threads
+/// are filed under a sorted category id and kind, or have no sorted category
+/// of their own. `category_id` is `None` for threads no sorted category
+/// points at, whose `kind` is the tab they fall back to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SortCount {
+    pub category_id: Option<String>,
+    pub kind: Option<Category>,
+    pub threads: u64,
+    pub unread: u64,
+}
+
+/// One sender correction for the sweep: the person's own category too, when
+/// the correction names one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CategoryCorrection {
+    pub target: CategoryMatch,
+    pub category: Category,
+    pub sort_category: Option<String>,
 }
 
 /// One badge the mail sidebar shows: the unread total of `mailboxes`' threads,
@@ -189,6 +227,9 @@ pub enum LocalChange {
     Labels(MailMessageId, Vec<String>),
     /// [`MailStore::hide_thread_from_mailbox`].
     Hide(ThreadId, MailboxId),
+    /// The inverse: clear the hidden marker for `(thread, mailbox)` and
+    /// rebuild its per-mailbox row.
+    Unhide(ThreadId, MailboxId),
     /// [`MailStore::set_thread_snoozed_until`].
     Snooze(ThreadId, Option<Timestamp>),
 }
@@ -904,6 +945,9 @@ pub trait MailStore: Send + Sync {
                 LocalChange::Hide(thread, mailbox) => {
                     self.hide_thread_from_mailbox(*thread, *mailbox)?
                 }
+                LocalChange::Unhide(thread, mailbox) => {
+                    self.unhide_thread_from_mailbox(*thread, *mailbox)?
+                }
                 LocalChange::Snooze(thread, until) => {
                     self.set_thread_snoozed_until(*thread, *until)?
                 }
@@ -966,6 +1010,12 @@ pub trait MailStore: Send + Sync {
     /// thread back from snooze needs no server round trip at all -- snooze
     /// is local-only, per the plan's phase 7 section.
     fn set_thread_snoozed_until(&self, thread: ThreadId, until: Option<Timestamp>) -> Result<()>;
+
+    /// Set (or clear, with `None`) the invitation mark on `thread` -- see
+    /// [`crate::mail::Thread::invite`]. What ingest, the one-off backfill and
+    /// [`crate::Vault::set_message_invite`] write through; a thread this store
+    /// does not have is a no-op.
+    fn set_thread_invite(&self, thread: ThreadId, invite: Option<ThreadInvite>) -> Result<()>;
 
     /// Record that `jatayu_service::mail::ai`'s categorisation pass has now
     /// asked about `thread`, at `message_count` -- see
@@ -1056,6 +1106,11 @@ pub trait MailStore: Send + Sync {
     /// out of the list those tabs filter. A clear-column aggregate, like
     /// [`MailStore::unread_counts`]: nothing is decrypted.
     fn category_counts(&self, mailbox: MailboxId) -> Result<Vec<CategoryCount>>;
+
+    /// `mailbox`'s threads counted by sorted category id and kind, leaving
+    /// snoozed threads out as [`MailStore::category_counts`] does. A
+    /// clear-column aggregate that reads no sealed thread row.
+    fn sort_counts(&self, mailbox: MailboxId) -> Result<Vec<SortCount>>;
 
     // ---- the Overview's mail widgets ----------------------------------------
 
@@ -1260,7 +1315,12 @@ pub trait MailStore: Send + Sync {
         account: AccountId,
         target: crate::mail::CategoryMatch,
         category: Category,
-    ) -> Result<u32>;
+    ) -> Result<u32> {
+        self.correct_categories(
+            account,
+            &[CategoryCorrection { target, category, sort_category: None }],
+        )
+    }
 
     /// [`MailStore::correct_category`] for several senders or domains at
     /// once, in one sweep of the account rather than one each -- a sweep
@@ -1273,7 +1333,7 @@ pub trait MailStore: Send + Sync {
     fn correct_categories(
         &self,
         account: AccountId,
-        corrections: &[(crate::mail::CategoryMatch, Category)],
+        corrections: &[CategoryCorrection],
     ) -> Result<u32>;
 
     /// Every message id `account` has, from the clear column, newest first
@@ -1297,8 +1357,43 @@ pub trait MailStore: Send + Sync {
     fn correct_categories_in(
         &self,
         ids: &[MailMessageId],
-        corrections: &[(crate::mail::CategoryMatch, Category)],
+        corrections: &[CategoryCorrection],
     ) -> Result<u32>;
+
+    // ---- one-off backfills ------------------------------------------------
+
+    /// Whether the one-off backfill named `name` has already run for this
+    /// vault -- see [`MailStore::mark_backfill_done`].
+    fn backfill_done(&self, name: &str) -> Result<bool>;
+
+    /// Remember that the one-off backfill named `name` has run, once per
+    /// vault. Marking the same name twice is harmless.
+    fn mark_backfill_done(&self, name: &str) -> Result<()>;
+
+    /// Bring `thread_sort` in line with every stored thread's sealed
+    /// `sorted_as`, paging through thread rows. Returns how many rows were
+    /// written.
+    fn reconcile_thread_sort(&self) -> Result<u32>;
+
+    /// Save one tidy run. Replacing the same id is an update.
+    fn put_tidy_run(&self, run: &TidyRun) -> Result<()>;
+
+    /// The tidy runs at or after `since` (all when absent), newest first.
+    fn tidy_runs(&self, since: Option<Timestamp>) -> Result<Vec<TidyRun>>;
+
+    /// One tidy run by id, or `None`.
+    fn tidy_run(&self, id: &str) -> Result<Option<TidyRun>>;
+
+    /// Delete tidy runs older than `before`; returns how many went.
+    fn delete_tidy_runs_before(&self, before: Timestamp) -> Result<u32>;
+
+    // ---- the mail home ----------------------------------------------------
+
+    /// The mail home's sealed suggestions record -- see [`crate::mail::home`].
+    fn mail_home(&self) -> Result<crate::mail::HomeState>;
+
+    /// Replace the mail home's suggestions record.
+    fn put_mail_home(&self, state: &crate::mail::HomeState) -> Result<()>;
 
     // ---- sorting by a decision model ------------------------------------
 
@@ -1308,6 +1403,9 @@ pub trait MailStore: Send + Sync {
     /// answers a real default.
     fn mail_sorting(&self) -> Result<MailSorting>;
 
+    /// Save the category list. A thread sorted into a category the list no
+    /// longer has loses its label in the same write, so it is counted and
+    /// listed as its kind's, like any unsorted thread.
     fn put_mail_sorting(&self, sorting: &MailSorting) -> Result<()>;
     /// What the person has said about how mail is written for them. The
     /// defaults until somebody saves it.
@@ -1331,7 +1429,48 @@ pub trait MailStore: Send + Sync {
     /// carrying [`crate::mail::CategorySource::Person`] is left as it is,
     /// and one this store does not have is a no-op. Answers whether it
     /// wrote anything.
-    fn sort_message(&self, id: MailMessageId, category: Category, sorted_as: &str) -> Result<bool>;
+    fn sort_message(
+        &self,
+        id: MailMessageId,
+        category: Category,
+        sorted_as: &str,
+        by: SortedBy,
+        probability: Option<f64>,
+    ) -> Result<bool>;
+
+    // ---- the Screener -----------------------------------------------------
+
+    /// The Screener's one sealed record -- see [`crate::mail::screener`].
+    fn screener(&self) -> Result<Screener>;
+
+    fn put_screener(&self, screener: &Screener) -> Result<()>;
+
+    /// Put `thread` in `screener_held` and hide it from `mailbox`'s own list,
+    /// both in one transaction. An already-held thread keeps its first held
+    /// time; the marker is (re)applied so new mail cannot bring it back.
+    fn hold_screener_thread(
+        &self,
+        thread: ThreadId,
+        account: AccountId,
+        mailbox: MailboxId,
+        held: Timestamp,
+    ) -> Result<()>;
+
+    /// Delete `thread`'s `screener_held` row, answering the account it named
+    /// when there was one. The caller clears the Inbox hide marker.
+    fn release_screener_thread(&self, thread: ThreadId) -> Result<Option<AccountId>>;
+
+    /// Every held thread, one account's when given, newest first by held time.
+    fn screener_held(&self, account: Option<AccountId>) -> Result<Vec<ScreenerHeld>>;
+
+    /// Whether `thread` has a `screener_held` row.
+    fn is_screener_held(&self, thread: ThreadId) -> Result<bool>;
+
+    /// Which of `threads` have a `screener_held` row.
+    fn screener_held_threads(
+        &self,
+        threads: &[ThreadId],
+    ) -> Result<std::collections::HashSet<ThreadId>>;
 }
 
 // ---- associated data --------------------------------------------------
@@ -1432,6 +1571,11 @@ pub fn mail_sorting_aad() -> Vec<u8> {
     b"jatayu.mail_sorting.v1".to_vec()
 }
 
+/// One row of `mail_tidy_runs`, bound to its own id.
+pub fn tidy_run_aad(id: &str) -> Vec<u8> {
+    format!("jatayu.mail_tidy_run.v1:{id}").into_bytes()
+}
+
 /// The one row of [`crate::mail::MailWriting`], sealed on the same terms
 /// [`remote_image_settings_aad`] is.
 pub fn mail_writing_aad() -> Vec<u8> {
@@ -1448,6 +1592,18 @@ pub fn voice_learning_aad() -> Vec<u8> {
 /// [`remote_image_settings_aad`] is.
 pub fn contacts_aad() -> Vec<u8> {
     b"jatayu.mail_contacts.v1".to_vec()
+}
+
+/// The one row of [`crate::mail::Screener`], sealed on the same terms
+/// [`remote_image_settings_aad`] is.
+pub fn screener_aad() -> Vec<u8> {
+    b"jatayu.mail_screener.v1".to_vec()
+}
+
+/// The one row of [`crate::mail::HomeState`], sealed on the same terms
+/// [`remote_image_settings_aad`] is.
+pub fn mail_home_aad() -> Vec<u8> {
+    b"jatayu.mail_home.v1".to_vec()
 }
 
 #[cfg(test)]

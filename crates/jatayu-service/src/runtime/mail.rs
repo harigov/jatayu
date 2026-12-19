@@ -18,6 +18,10 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::mail::sync::wiring::MailState;
 
+/// The Screener facts read last: when, the vault revision and domain-list
+/// generation they were read at, and the facts themselves.
+type CachedScreenerFacts = (Timestamp, u64, u64, Arc<crate::mail::screener::ScreenerFacts>);
+
 /// A thread's suggestions: how many messages it had, when they were written, and
 /// the suggestions.
 type CachedReplies = (u32, Timestamp, Vec<crate::mail::write::ReplySuggestion>);
@@ -99,6 +103,9 @@ pub(crate) struct MailRuntime {
     /// When the unattended learning pass last looked for replies to learn
     /// from -- see `crate::mail::voicelearn`'s `LOOK_AGAIN`.
     voice_learn_looked: Mutex<Option<Timestamp>>,
+    /// When the tidy pass last looked at each account -- see
+    /// `crate::mail::tidy`'s hourly cadence.
+    tidy_looks: Mutex<HashMap<AccountId, Timestamp>>,
     /// `summarize_thread`'s cache: a thread's summary, keyed by how many
     /// messages it had when it was written. A thread that has grown since
     /// -- a new message landed -- misses the cache and is summarised again;
@@ -144,6 +151,14 @@ pub(crate) struct MailRuntime {
     /// Threads being asked about on that lane right now, which the minute's
     /// ordinary sorting passes over rather than asking about twice.
     sorting_now: Mutex<HashSet<ThreadId>>,
+    /// The Screener's known-sender sets, with when they were built, the
+    /// contact index revision and the public-domain fingerprint they were
+    /// built for -- see `crate::mail::screener::facts`.
+    screener_facts: Mutex<Option<CachedScreenerFacts>>,
+    /// Per-sender reading over the last 90 days, per account, kept for six
+    /// hours -- what the Screener's weekly look and the mail home read. See
+    /// [`crate::mail::engagement`].
+    sender_readings: crate::mail::engagement::EngagementCache,
 }
 
 /// [`MailRuntime::new_mail`].
@@ -155,6 +170,11 @@ struct NewMailQueue {
 }
 
 impl MailRuntime {
+    /// See [`MailRuntime::sender_readings`]'s field.
+    pub(crate) fn sender_readings(&self) -> &crate::mail::engagement::EngagementCache {
+        &self.sender_readings
+    }
+
     /// Re-seed both token buckets to `now`.
     ///
     /// For [`Service::set_clock`](crate::service::Service::set_clock) only.
@@ -203,6 +223,7 @@ impl MailRuntime {
             follow_up_tallies: Mutex::new(HashMap::new()),
             voice_learning: Mutex::new(()),
             voice_learn_looked: Mutex::new(None),
+            tidy_looks: Mutex::new(HashMap::new()),
             summary_cache: Mutex::new(HashMap::new()),
             categorize_cursor: Mutex::new(HashMap::new()),
             autodraft_cursor: Mutex::new(HashMap::new()),
@@ -213,6 +234,8 @@ impl MailRuntime {
             reply_question_failed: Mutex::new(None),
             new_mail: Mutex::new(NewMailQueue::default()),
             sorting_now: Mutex::new(HashSet::new()),
+            screener_facts: Mutex::new(None),
+            sender_readings: crate::mail::engagement::EngagementCache::new(),
         }
     }
 
@@ -450,6 +473,34 @@ impl MailRuntime {
         set_cursor(&self.priority_cursor, account, cursor);
     }
 
+    pub(crate) fn screener_facts_cached(
+        &self,
+        now: Timestamp,
+        revision: u64,
+        domains: u64,
+    ) -> Option<Arc<crate::mail::screener::ScreenerFacts>> {
+        let cache = self.screener_facts.lock().unwrap();
+        cache
+            .as_ref()
+            .filter(|(at, rev, dom, _)| {
+                *rev == revision
+                    && *dom == domains
+                    && *at <= now
+                    && now.duration_since(*at) < crate::mail::screener::FACTS_TTL
+            })
+            .map(|(_, _, _, facts)| facts.clone())
+    }
+
+    pub(crate) fn screener_facts_put(
+        &self,
+        now: Timestamp,
+        revision: u64,
+        domains: u64,
+        facts: Arc<crate::mail::screener::ScreenerFacts>,
+    ) {
+        *self.screener_facts.lock().unwrap() = Some((now, revision, domains, facts));
+    }
+
     /// `account`'s cached profile, if one was read no longer than `max_age`
     /// before `now`.
     pub(crate) fn voice_cached(
@@ -571,6 +622,22 @@ impl MailRuntime {
         *self.voice_learn_looked.lock().unwrap() = at;
     }
 
+    pub(crate) fn tidy_looked(&self, account: AccountId) -> Option<Timestamp> {
+        self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner()).get(&account).copied()
+    }
+
+    pub(crate) fn set_tidy_looked(&self, account: AccountId, at: Option<Timestamp>) {
+        let mut looks = self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner());
+        match at {
+            Some(at) => {
+                looks.insert(account, at);
+            }
+            None => {
+                looks.remove(&account);
+            }
+        }
+    }
+
     pub(crate) fn voice_learning_lock(&self) -> std::sync::MutexGuard<'_, ()> {
         self.voice_learning.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -638,6 +705,15 @@ impl MailRuntime {
         self.follow_up_tallies.lock().unwrap().clear();
     }
 
+    /// When the tidy pass last looked is about this vault's accounts.
+    fn forget_tidy_looks(&self) {
+        self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    fn forget_screener_facts(&self) {
+        *self.screener_facts.lock().unwrap() = None;
+    }
+
     /// A profile, suggestions and whether a thread wants a reply are all read
     /// from this vault's mail, so none may outlive it being open.
     fn forget_writing_caches(&self) {
@@ -654,6 +730,7 @@ impl MailRuntime {
     /// why that gap is deliberate, and `tests/runtime_lifecycle.rs` for the
     /// test that pins it.
     pub(crate) fn on_lock(&self) {
+        self.sender_readings.clear();
         self.forget_notify();
         self.forget_draft_debounce();
         self.forget_rate_limits();
@@ -663,6 +740,8 @@ impl MailRuntime {
         self.forget_priority_cursor();
         self.forget_older_sorts();
         self.forget_follow_up_tallies();
+        self.forget_tidy_looks();
+        self.forget_screener_facts();
         self.forget_writing_caches();
     }
 }

@@ -14,20 +14,22 @@
 //! confirmation, reset -- which arrives with the account task that drives
 //! it.
 
+mod screener;
+
 use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
 use crate::id::{AccountId, DraftId, MailMessageId, MailboxId, OpId, ThreadId};
 use crate::mail::{
-    Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, DraftState,
-    Mailbox, MailboxRole, Message, MessageFlags, Op, OpKind, OpState, OpTarget, Origin,
-    RemoteImageSettings, Thread, apply_optimistic,
+    AttendeeResponse, Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook,
+    Draft, DraftState, Mailbox, MailboxRole, Message, MessageFlags, Op, OpKind, OpState, OpTarget,
+    Origin, RemoteImageSettings, SortedBy, Thread, ThreadInvite, TidyRun, apply_optimistic,
 };
 use crate::packstore::{PackRef, PackStore};
 use crate::record::RecordKind;
 use crate::store::mail::{
-    CategoryCount, IngestMessage, LocalChange, MailStore, ThreadFilter, ThreadPage, UnreadBadge,
-    UnreadTarget,
+    CategoryCorrection, CategoryCount, IngestMessage, LocalChange, MailStore, SortCount,
+    ThreadFilter, ThreadPage, UnreadBadge, UnreadTarget,
 };
 use crate::timestamped::Timestamped;
 use jiff::Timestamp;
@@ -112,8 +114,10 @@ impl Vault {
             .filter(|i| keyable(&i.message.message_id_header))
             .map(|i| (message_key(&key, &i.message.message_id_header), i.message.id))
             .collect();
+        let threads: Vec<ThreadId> = messages.iter().map(|i| i.message.thread_id).collect();
         self.with_mail(|m| {
             m.ingest(account, messages)?;
+            screener::rehide_held(m, account, &threads)?;
             m.put_message_keys(account, &keys)
         })
     }
@@ -515,8 +519,16 @@ impl Vault {
         invite: Option<crate::mail::Invite>,
     ) -> Result<()> {
         self.writable()?;
-        self.with_mail(move |m| m.set_message_invite(id, invite))?;
+        let response = invite.as_ref().and_then(|i| i.my_response);
+        let thread = self.write(|u| {
+            let mail = u.mail()?;
+            mail.set_message_invite(id, invite.clone())?;
+            sync_thread_invite_response(mail, id, response)
+        })?;
         self.wrote(RecordKind::MailMessage, id);
+        if let Some(thread) = thread {
+            self.wrote(RecordKind::Thread, thread);
+        }
         Ok(())
     }
 
@@ -533,15 +545,20 @@ impl Vault {
     /// nothing to revert, and this must never manufacture one.
     pub fn revert_invite_response(&self, message_id: MailMessageId) -> Result<()> {
         self.writable()?;
-        let changed = self.with_mail(|m| {
-            let message = m.get_message(message_id)?;
-            let Some(mut invite) = message.invite else { return Ok(false) };
+        let (changed, thread) = self.write(|u| {
+            let mail = u.mail()?;
+            let message = mail.get_message(message_id)?;
+            let Some(mut invite) = message.invite else { return Ok((false, None)) };
             invite.my_response = None;
-            m.set_message_invite(message_id, Some(invite))?;
-            Ok(true)
+            mail.set_message_invite(message_id, Some(invite))?;
+            let thread = sync_thread_invite_response(mail, message_id, None)?;
+            Ok((true, thread))
         })?;
         if changed {
             self.wrote(RecordKind::MailMessage, message_id);
+        }
+        if let Some(thread) = thread {
+            self.wrote(RecordKind::Thread, thread);
         }
         Ok(())
     }
@@ -811,14 +828,98 @@ impl Vault {
         self.with_mail(|m| m.category_counts(mailbox))
     }
 
+    /// `mailbox`'s threads counted by sorted category id and kind -- see
+    /// [`MailStore::sort_counts`].
+    pub fn mail_sort_counts(&self, mailbox: MailboxId) -> Result<Vec<SortCount>> {
+        self.with_mail(|m| m.sort_counts(mailbox))
+    }
+
     /// The messages of `threads` filed in `mailbox`, oldest first -- see
     /// [`MailStore::messages_filed_in`].
     pub fn mail_filed_in(&self, mailbox: MailboxId, threads: &[ThreadId]) -> Result<Vec<Message>> {
         self.with_mail(|m| m.messages_filed_in(mailbox, threads))
     }
 
+    /// Whether the one-off backfill named `name` has already run -- see
+    /// [`crate::store::mail::MailStore::backfill_done`].
+    pub fn mail_backfill_done(&self, name: &str) -> Result<bool> {
+        self.with_mail(|m| m.backfill_done(name))
+    }
+
+    /// Record that the one-off backfill named `name` has run -- see
+    /// [`crate::store::mail::MailStore::mark_backfill_done`].
+    pub fn mark_mail_backfill_done(&self, name: &str) -> Result<()> {
+        self.writable()?;
+        self.with_mail(|m| m.mark_backfill_done(name))
+    }
+
+    /// Bring the clear `thread_sort` index in line with every thread's
+    /// sealed sorted category once per vault. Answers whether it ran.
+    pub fn mail_backfill_thread_sort(&self) -> Result<bool> {
+        const NAME: &str = "thread_sort";
+        if self.mail_backfill_done(NAME)? {
+            return Ok(false);
+        }
+        self.writable()?;
+        self.with_mail(|m| m.reconcile_thread_sort())?;
+        self.mark_mail_backfill_done(NAME)?;
+        Ok(true)
+    }
+
+    // ---- tidy runs -----------------------------------------------------------
+
+    /// Save one logged tidy run -- see [`crate::mail::TidyRun`].
+    pub fn save_tidy_run(&self, run: &TidyRun) -> Result<()> {
+        self.writable()?;
+        self.with_mail(|m| m.put_tidy_run(run))
+    }
+
+    /// The tidy runs at or after `since`, newest first.
+    pub fn tidy_runs(&self, since: Option<Timestamp>) -> Result<Vec<TidyRun>> {
+        self.with_mail(|m| m.tidy_runs(since))
+    }
+
+    /// One tidy run by id.
+    pub fn tidy_run(&self, id: &str) -> Result<Option<TidyRun>> {
+        self.with_mail(|m| m.tidy_run(id))
+    }
+
+    /// Mark a tidy run undone, read and written inside the vault. Answers
+    /// whether it changed (false for a missing or already-undone run).
+    pub fn mark_tidy_run_undone(&self, id: &str) -> Result<bool> {
+        self.writable()?;
+        self.write(|u| {
+            let mail = u.mail()?;
+            let Some(mut run) = mail.tidy_run(id)? else { return Ok(false) };
+            if run.undone {
+                return Ok(false);
+            }
+            run.undone = true;
+            mail.put_tidy_run(&run)?;
+            Ok(true)
+        })
+    }
+
+    /// Delete tidy runs older than `before`; returns how many went.
+    pub fn delete_tidy_runs_before(&self, before: Timestamp) -> Result<u32> {
+        self.writable()?;
+        self.with_mail(|m| m.delete_tidy_runs_before(before))
+    }
+
+    /// Call `each` with every message `account` has stored, one at a time,
+    /// Trash and Spam included -- a full, decrypting scan that never holds
+    /// more than one message. See
+    /// [`crate::store::mail::MailStore::each_message`].
+    pub fn each_mail_message(
+        &self,
+        account: AccountId,
+        each: &mut dyn FnMut(Message),
+    ) -> Result<()> {
+        self.with_mail(|m| m.each_message(account, each))
+    }
+
     /// `account`'s messages dated in `[from, to)`, spam left out -- see
-    /// [`MailStore::messages_between`].
+    /// [`crate::store::mail::MailStore::messages_between`].
     pub fn mail_between(
         &self,
         account: AccountId,
@@ -871,18 +972,55 @@ impl Vault {
     // ---- sorting by a decision model ---------------------------------------
 
     /// The categories mail is sorted into -- see [`crate::mail::sorting`].
+    /// Offers any new starting category this vault has never been shown, so
+    /// an old list gains Calendar and Sign-in codes once and a deleted one
+    /// stays deleted.
     pub fn mail_sorting(&self) -> Result<crate::mail::MailSorting> {
-        self.with_mail(|m| m.mail_sorting())
+        self.with_mail(|m| {
+            let mut sorting = m.mail_sorting()?;
+            sorting.offer_starting();
+            Ok(sorting)
+        })
     }
 
     /// Replace the categories. Mail already sorted keeps its label until it
-    /// is sorted again -- a category deleted here is simply drawn as nothing
-    /// -- because re-sorting is `sort_older_mail`'s, asked for, not a side
-    /// effect of fixing a typo.
+    /// is sorted again, because re-sorting is `sort_older_mail`'s, asked
+    /// for, not a side effect of fixing a typo -- except a label naming a
+    /// category deleted here, which goes, so the thread is its kind's (see
+    /// [`MailStore::put_mail_sorting`](crate::store::mail::MailStore::put_mail_sorting)).
     pub fn save_mail_sorting(&self, sorting: &crate::mail::MailSorting) -> Result<()> {
         self.writable()?;
         sorting.validate()?;
-        self.with_mail(|m| m.put_mail_sorting(sorting))
+        self.with_mail(|m| {
+            sorting.keeps_every_kind_of(&m.mail_sorting()?)?;
+            m.put_mail_sorting(sorting)
+        })
+    }
+
+    // ---- the mail home ------------------------------------------------------
+
+    /// The mail home's dismissed suggestions -- see [`crate::mail::HomeState`].
+    pub fn mail_home(&self) -> Result<crate::mail::HomeState> {
+        self.with_mail(|m| m.mail_home())
+    }
+
+    /// Read the mail home's suggestions record, change it and write it back,
+    /// with no other edit in between. Saves only when something changed.
+    pub fn update_mail_home<T>(
+        &self,
+        change: impl FnOnce(&mut crate::mail::HomeState) -> T,
+    ) -> Result<T> {
+        self.writable()?;
+        self.write(|u| {
+            let mail = u.mail()?;
+            let mut state = mail.mail_home()?;
+            let before = state.clone();
+            let out = change(&mut state);
+            if state != before {
+                mail.put_mail_home(&state)?;
+            }
+            Ok(out)
+        })
     }
 
     // ---- what is said about writing ------------------------------------------
@@ -922,8 +1060,21 @@ impl Vault {
         category: Category,
         sorted_as: &str,
     ) -> Result<bool> {
+        self.sort_mail_message_by(id, category, sorted_as, SortedBy::Model, None)
+    }
+
+    /// [`Vault::sort_mail_message`], naming who settled it and, for a
+    /// model, how sure it was.
+    pub fn sort_mail_message_by(
+        &self,
+        id: MailMessageId,
+        category: Category,
+        sorted_as: &str,
+        by: SortedBy,
+        probability: Option<f64>,
+    ) -> Result<bool> {
         self.writable()?;
-        let wrote = self.with_mail(|m| m.sort_message(id, category, sorted_as))?;
+        let wrote = self.with_mail(|m| m.sort_message(id, category, sorted_as, by, probability))?;
         if wrote {
             self.wrote(RecordKind::MailMessage, id);
         }
@@ -992,22 +1143,58 @@ impl Vault {
         account: AccountId,
         corrections: &[(String, Category)],
     ) -> Result<u32> {
+        if corrections.is_empty() {
+            return Ok(0);
+        }
+        let sorting = self.mail_sorting()?;
+        let wanted: Vec<(String, Category, Option<String>)> = corrections
+            .iter()
+            .map(|(sender, category)| {
+                let fallback = sorting.fallback_for(*category).map(|c| c.id.clone());
+                (sender.clone(), *category, fallback)
+            })
+            .collect();
+        self.file_mail_senders(account, &wanted)
+    }
+
+    /// File `sender`'s mail under one of the person's categories and keep
+    /// their future mail there: the rule records the sorted category id and
+    /// the sweep files every thread whose newest message is from them.
+    pub fn file_mail_sender(
+        &self,
+        account: AccountId,
+        sender: &str,
+        category: Category,
+        sort_category: Option<String>,
+    ) -> Result<u32> {
+        self.file_mail_senders(account, &[(sender.to_string(), category, sort_category)])
+    }
+
+    /// File several senders of one account under their categories in one
+    /// sweep, recording each rule with its sorted category id.
+    pub fn file_mail_senders(
+        &self,
+        account: AccountId,
+        corrections: &[(String, Category, Option<String>)],
+    ) -> Result<u32> {
         self.writable()?;
         if corrections.is_empty() {
             return Ok(0);
         }
         let ids = self.with_mail(|m| {
             let mut rules = m.category_rules(account)?;
-            for (sender, category) in corrections {
-                rules.set_sender(sender, *category);
+            for (sender, category, sort_category) in corrections {
+                rules.set_sender_sort(sender, *category, sort_category.clone());
             }
             m.put_category_rules(account, &rules)?;
             m.message_ids(account)
         })?;
-        let targets: Vec<(CategoryMatch, Category)> = corrections
+        let targets: Vec<CategoryCorrection> = corrections
             .iter()
-            .map(|(sender, category)| {
-                (CategoryMatch::Sender(sender.trim().to_ascii_lowercase()), *category)
+            .map(|(sender, category, sort_category)| CategoryCorrection {
+                target: CategoryMatch::Sender(sender.trim().to_ascii_lowercase()),
+                category: *category,
+                sort_category: sort_category.clone(),
             })
             .collect();
         let mut changed = 0;
@@ -1083,6 +1270,8 @@ impl Vault {
     /// marks, is what a thread's category always mirrors.
     pub fn set_thread_priority(&self, thread: ThreadId, priority: bool) -> Result<()> {
         self.writable()?;
+        let category = if priority { Category::Priority } else { Category::Important };
+        let fallback = self.mail_sorting()?.fallback_for(category).map(|c| c.id.clone());
         let target = self.write(|u| {
             let mail = u.mail()?;
             let (thread_row, messages) = mail.thread(thread)?;
@@ -1095,8 +1284,18 @@ impl Vault {
             let target = thread_priority_target(&messages, &own).ok_or_else(|| {
                 Error::Invalid("a thread with no messages has nothing to mark".into())
             })?;
-            let category = if priority { Category::Priority } else { Category::Important };
-            mail.set_message_category_with_source(target, category, CategorySource::Person)?;
+            match &fallback {
+                Some(id) => {
+                    mail.sort_message(target, category, id, SortedBy::Person, None)?;
+                }
+                None => {
+                    mail.set_message_category_with_source(
+                        target,
+                        category,
+                        CategorySource::Person,
+                    )?;
+                }
+            }
             Ok(target)
         })?;
         self.wrote(RecordKind::MailMessage, target);
@@ -1129,15 +1328,37 @@ impl Vault {
         category: Category,
     ) -> Result<bool> {
         self.writable()?;
+        let fallback = self.mail_sorting()?.fallback_for(category).map(|c| c.id.clone());
         let stamped = self.with_mail(|m| {
-            let (_, messages) = m.thread(thread)?;
+            let (thread_row, messages) = m.thread(thread)?;
             let Some(newest) = messages.last() else { return Ok(None) };
-            if newest.category == Some(category) && newest.category_source == CategorySource::Person
-            {
+            let already = newest.category == Some(category)
+                && newest.category_source == CategorySource::Person
+                && fallback.as_deref().is_none_or(|id| {
+                    thread_row.sorted_as.as_ref().is_some_and(|s| {
+                        s.category == id && s.by == SortedBy::Person && s.message == newest.id
+                    })
+                });
+            if already {
                 return Ok(None);
             }
-            m.set_message_category_with_source(newest.id, category, CategorySource::Person)?;
-            Ok(Some(newest.id))
+            match &fallback {
+                Some(id) => {
+                    if m.sort_message(newest.id, category, id, SortedBy::Person, None)? {
+                        Ok(Some(newest.id))
+                    } else {
+                        Ok(None)
+                    }
+                }
+                None => {
+                    m.set_message_category_with_source(
+                        newest.id,
+                        category,
+                        CategorySource::Person,
+                    )?;
+                    Ok(Some(newest.id))
+                }
+            }
         })?;
         let Some(message) = stamped else { return Ok(false) };
         self.wrote(RecordKind::MailMessage, message);
@@ -1182,6 +1403,14 @@ impl Vault {
     pub fn set_thread_ai_priority_asked(&self, thread: ThreadId, message_count: u32) -> Result<()> {
         self.writable()?;
         self.with_mail(|m| m.set_thread_ai_priority_asked(thread, message_count))
+    }
+
+    /// See [`crate::store::mail::MailStore::set_thread_invite`].
+    pub fn set_thread_invite(&self, thread: ThreadId, invite: Option<ThreadInvite>) -> Result<()> {
+        self.writable()?;
+        self.with_mail(|m| m.set_thread_invite(thread, invite))?;
+        self.wrote(RecordKind::Thread, thread);
+        Ok(())
     }
 
     /// The follow-up pass's answer for one thread -- see
@@ -1344,8 +1573,14 @@ impl Vault {
                                     inbox
                                 }
                             };
-                            if let Some(inbox) = inbox {
-                                changes.push(LocalChange::Hide(thread_id, inbox));
+                            match (&kind, inbox) {
+                                (OpKind::Move { to }, Some(inbox)) if *to == inbox => {
+                                    changes.push(LocalChange::Unhide(thread_id, inbox));
+                                }
+                                (_, Some(inbox)) => {
+                                    changes.push(LocalChange::Hide(thread_id, inbox));
+                                }
+                                (_, None) => {}
                             }
                         }
                         OpKind::Snooze { until } => {
@@ -1367,6 +1602,14 @@ impl Vault {
                         }
                     }
                     op_for(thread.account_id, thread_id);
+                }
+            }
+            // A thread the Screener held and that now leaves for somewhere
+            // else is no longer waiting: drop its hold, or a later move back
+            // to the Inbox would find it still hidden there.
+            if matches!(kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
+                for thread_id in mail.screener_held_threads(threads)? {
+                    mail.release_screener_thread(thread_id)?;
                 }
             }
             // The whole batch -- every local change and every op -- in one
@@ -1541,11 +1784,11 @@ impl Vault {
                 Inverse::UnhideInbox => {
                     let (t, _) = mail.thread(thread)?;
                     match inbox_mailbox(mail, t.account_id)? {
-                        Some(inbox) => mail.unhide_thread_from_mailbox(thread, inbox),
+                        Some(inbox) => screener::unhide_unless_held(mail, thread, inbox),
                         None => Ok(()),
                     }
                 }
-                Inverse::Unhide(mailbox) => mail.unhide_thread_from_mailbox(thread, mailbox),
+                Inverse::Unhide(mailbox) => screener::unhide_unless_held(mail, thread, mailbox),
                 Inverse::ClearSnooze => mail.set_thread_snoozed_until(thread, None),
                 Inverse::None => Ok(()),
             }
@@ -2036,6 +2279,25 @@ fn delete_forever_from(
         .collect();
     mail.hide_and_enqueue(from.id, &ops)?;
     Ok(ops)
+}
+
+/// Keep the thread's invite mark in step with the message it names when
+/// that message's own `my_response` changes -- what `respond_to_invite` and
+/// its revert write through the message.
+fn sync_thread_invite_response(
+    mail: &dyn MailStore,
+    message: MailMessageId,
+    response: Option<AttendeeResponse>,
+) -> Result<Option<ThreadId>> {
+    let Some(thread_id) = mail.thread_of(message)? else { return Ok(None) };
+    let (thread, _) = mail.thread(thread_id)?;
+    let Some(mut mark) = thread.invite else { return Ok(None) };
+    if mark.message != message || mark.my_response == response {
+        return Ok(None);
+    }
+    mark.my_response = response;
+    mail.set_thread_invite(thread_id, Some(mark))?;
+    Ok(Some(thread_id))
 }
 
 fn inbox_mailbox(mail: &dyn MailStore, account: AccountId) -> Result<Option<MailboxId>> {

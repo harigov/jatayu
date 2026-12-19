@@ -592,6 +592,54 @@
       ]
     },
     {
+      "command": "file_threads",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "set_screener",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "screen_sender",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "undo_tidy",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "thread",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "set_thread_priority",
       "events": [
         {
@@ -761,6 +809,18 @@
     },
     {
       "command": "save_mail_sorting",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "dismiss_mail_recommendation",
       "events": [
         {
           "idPresent": false,

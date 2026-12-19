@@ -476,10 +476,16 @@ async fn mark_auto_draft_asked(vault: &Arc<Vault>, thread_id: ThreadId, message_
 /// as follow-ups do, so mail to `s.am+shop@gmail.com` is mail to `sam@gmail.com`.
 fn eligible_last_message<'a>(
     account: &Account,
-    _thread: &Thread,
+    thread: &Thread,
     messages: &'a [Message],
 ) -> Option<&'a Message> {
+    if thread.invite.is_some() {
+        return None; // an invitation is answered by its card, not a drafted reply
+    }
     let last = &messages[crate::mail::followup::newest(messages)?];
+    if last.invite.is_some() {
+        return None;
+    }
     let own = own_mailboxes(account);
     if is_own(&last.from.email, &own) {
         return None; // the last word was already this person's own
@@ -722,6 +728,62 @@ mod tests {
             "Are you free Friday for dinner?",
         )];
         assert!(eligible_last_message(&account, &t, &messages).is_some());
+    }
+
+    #[test]
+    fn an_invitation_or_invite_thread_gets_no_auto_draft() {
+        use jatayu_core::mail::{
+            AttendeeResponse, Invite, InviteAttendee, InviteMethod, ThreadInvite,
+        };
+        let account = account();
+        let t = thread(account.id);
+        let mut invitation = message(
+            "friend@example.com",
+            &[account.address.as_str()],
+            "Dinner?",
+            "Are you free Friday?",
+        );
+        let start = at("2026-11-25");
+        invitation.invite = Some(Invite {
+            uid: "evt-1@example.com".into(),
+            method: InviteMethod::Request,
+            summary: "Dinner".into(),
+            start,
+            end: start + jiff::SignedDuration::from_hours(1),
+            all_day: false,
+            location: None,
+            organizer: Address::bare("friend@example.com"),
+            attendees: vec![InviteAttendee {
+                address: Address::bare(account.address.as_str()),
+                response: AttendeeResponse::NeedsAction,
+            }],
+            my_response: Some(AttendeeResponse::NeedsAction),
+            recurrence: None,
+        });
+        assert!(
+            eligible_last_message(&account, &t, &[invitation]).is_none(),
+            "a message carrying an invitation is answered by its card"
+        );
+
+        let plain = message(
+            "friend@example.com",
+            &[account.address.as_str()],
+            "Dinner?",
+            "Are you free Friday?",
+        );
+        let mut marked = thread(account.id);
+        marked.invite = Some(ThreadInvite {
+            message: plain.id,
+            method: InviteMethod::Request,
+            start,
+            end: start + jiff::SignedDuration::from_hours(1),
+            all_day: false,
+            my_response: None,
+        });
+        assert!(
+            eligible_last_message(&account, &marked, &[plain]).is_none(),
+            "a thread carrying an invite mark gets no reply drafted either"
+        );
     }
 
     #[test]

@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -35,7 +35,13 @@ pub const SCHEMA_VERSION: i64 = 5;
 /// need a real migration, which this has never needed: records are sealed
 /// JSON, and a new field is a `#[serde(default)]` inside the payload.
 fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
-    vec![(2, understanding(d)), (3, vouching(d)), (4, mind_entries(d)), (5, body_checkins(d))]
+    vec![
+        (2, understanding(d)),
+        (3, vouching(d)),
+        (4, mind_entries(d)),
+        (5, body_checkins(d)),
+        (6, mail_control(d)),
+    ]
 }
 
 /// How a driver remembers which schema a database has.
@@ -164,6 +170,8 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         mind_entries(d),
         // Version 5's step, likewise.
         body_checkins(d),
+        // Version 6's step, likewise.
+        mail_control(d),
     ]
     .concat()
 }
@@ -247,6 +255,56 @@ fn body_checkins(d: Dialect) -> Vec<String> {
              )"
         ),
         "CREATE INDEX IF NOT EXISTS body_checkins_by_at ON body_checkins (at_us)".into(),
+    ]
+}
+
+/// Version 6: the mail-control features -- a small clear table remembering
+/// which one-off backfills have already run for this vault, the clear
+/// `thread_sort` index that mirrors each thread's sorted category, and the
+/// sealed log of the tidy pass's runs. Later phases of the plan add their
+/// own tables here, in the same release's step.
+fn mail_control(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_backfills (
+                 name       TEXT PRIMARY KEY NOT NULL,
+                 done_us    {int} NOT NULL
+             )"
+        ),
+        "CREATE TABLE IF NOT EXISTS thread_sort (
+             thread_id    TEXT PRIMARY KEY NOT NULL,
+             account_id   TEXT NOT NULL,
+             category_id  TEXT NOT NULL
+         )"
+        .into(),
+        "CREATE INDEX IF NOT EXISTS thread_sort_category ON thread_sort (category_id)".into(),
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_tidy_runs (
+                 id       TEXT PRIMARY KEY NOT NULL,
+                 at_us    {int} NOT NULL,
+                 data     {blob} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS screener_held (
+                 thread_id    TEXT PRIMARY KEY NOT NULL,
+                 account_id   TEXT NOT NULL,
+                 held_us      {int} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_screener (
+                 id       {int} PRIMARY KEY CHECK (id = 1),
+                 data     {blob} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_home (
+                 id       {int} PRIMARY KEY CHECK (id = 1),
+                 data     {blob} NOT NULL
+             )"
+        ),
     ]
 }
 

@@ -2279,6 +2279,33 @@
           "CREATE UNIQUE INDEX logs_pkey ON <schema>.logs USING btree (id)"
         ]
       },
+      "mail_backfills": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "name",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "done_us",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (name)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX mail_backfills_pkey ON <schema>.mail_backfills USING btree (name)"
+        ]
+      },
       "mail_category_rules": {
         "columns": [
           {
@@ -2355,6 +2382,37 @@
         ],
         "indexes": [
           "CREATE UNIQUE INDEX mail_draft_recounted_accounts_pkey ON <schema>.mail_draft_recounted_accounts USING btree (account_id)"
+        ]
+      },
+      "mail_home": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX mail_home_pkey ON <schema>.mail_home USING btree (id)"
         ]
       },
       "mail_keyed_accounts": {
@@ -2586,6 +2644,37 @@
           "CREATE UNIQUE INDEX mail_remote_image_settings_pkey ON <schema>.mail_remote_image_settings USING btree (id)"
         ]
       },
+      "mail_screener": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX mail_screener_pkey ON <schema>.mail_screener USING btree (id)"
+        ]
+      },
       "mail_sorting": {
         "columns": [
           {
@@ -2615,6 +2704,40 @@
         ],
         "indexes": [
           "CREATE UNIQUE INDEX mail_sorting_pkey ON <schema>.mail_sorting USING btree (id)"
+        ]
+      },
+      "mail_tidy_runs": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "at_us",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 3
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX mail_tidy_runs_pkey ON <schema>.mail_tidy_runs USING btree (id)"
         ]
       },
       "mail_voice_learning": {
@@ -4446,6 +4569,40 @@
           "CREATE UNIQUE INDEX screen_spans_pkey ON <schema>.screen_spans USING btree (id)"
         ]
       },
+      "screener_held": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "thread_id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "account_id",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "held_us",
+            "nullable": "NO",
+            "ordinal_position": 3
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (thread_id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX screener_held_pkey ON <schema>.screener_held USING btree (thread_id)"
+        ]
+      },
       "setup_progress": {
         "columns": [
           {
@@ -4713,6 +4870,41 @@
         "indexes": [
           "CREATE INDEX thread_mailboxes_by_mailbox ON <schema>.thread_mailboxes USING btree (mailbox_id, last_date_us DESC, thread_id)",
           "CREATE UNIQUE INDEX thread_mailboxes_pkey ON <schema>.thread_mailboxes USING btree (thread_id, mailbox_id)"
+        ]
+      },
+      "thread_sort": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "thread_id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "account_id",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "category_id",
+            "nullable": "NO",
+            "ordinal_position": 3
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (thread_id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE INDEX thread_sort_category ON <schema>.thread_sort USING btree (category_id)",
+          "CREATE UNIQUE INDEX thread_sort_pkey ON <schema>.thread_sort USING btree (thread_id)"
         ]
       },
       "threads": {

@@ -140,6 +140,7 @@ import type {
   DreamScope,
   LLMConfig,
   MailSorting,
+  SortCategory,
   MailWriting,
   MailSortingView,
   FollowUpStatus,
@@ -170,6 +171,7 @@ import type {
   ImproveMode,
   MailCategory,
   SenderRef,
+  ScreenSenderArgs,
 } from './types'
 import type {
   ChatDevice,
@@ -306,6 +308,11 @@ import {
   mockPreviewAttachment,
   mockGetThread,
   mockInboxSenders,
+  mockSenderMail,
+  mockScreener,
+  mockScreenerCount,
+  mockSetScreener,
+  mockScreenSender,
   mockSetSenderCategory,
   mockUnsubscribe,
   mockUnsubscribeOffer,
@@ -314,6 +321,9 @@ import {
   mockListMailboxes,
   mockListThreads,
   mockListThreadsAcross,
+  mockMailInvites,
+  mockMailHome,
+  mockDismissMailRecommendation,
   mockThreadsListed,
   mockMailActionsByOrigin,
   mockMailActivity,
@@ -321,8 +331,13 @@ import {
   mockMarkUnread,
   mockMoveToMailbox,
   mockNewDraft,
+  mockFileThreads,
   mockMailSorting,
   mockMailWriting,
+  mockPreviewCategory,
+  mockSortCounts,
+  mockTidyRuns,
+  mockUndoTidy,
   mockOlderSortViews,
   mockRecategorizeMail,
   mockRespondToInvite,
@@ -9349,6 +9364,10 @@ export const mockInvoke = async <T>(
         strArray(args.threads),
       ) as T
 
+    case 'sender_mail':
+      requireUnlocked()
+      return mockSenderMail(Array.isArray(args.senders) ? (args.senders as SenderRef[]) : []) as T
+
     case 'inbox_senders':
       requireUnlocked()
       return mockInboxSenders({
@@ -9369,6 +9388,10 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       return mockCategoryCounts(str(args.mailbox)) as T
 
+    case 'sort_counts':
+      requireUnlocked()
+      return mockSortCounts(str(args.mailbox)) as T
+
     case 'mail_unread_badges':
       requireUnlocked()
       return mockUnreadBadges((args.targets ?? []) as UnreadTarget[]) as T
@@ -9378,9 +9401,19 @@ export const mockInvoke = async <T>(
     case 'mail_follow_ups':
       requireUnlocked()
       return mockFollowUps(args.account == null ? null : str(args.account)) as T
+    case 'mail_invites':
+      requireUnlocked()
+      return mockMailInvites(args.account == null ? null : str(args.account)) as T
     case 'dismiss_follow_up':
       requireUnlocked()
       mockDismissFollowUp(str(args.id))
+      return undefined as T
+    case 'mail_home':
+      requireUnlocked()
+      return mockMailHome(args.accounts == null ? null : strArray(args.accounts)) as T
+    case 'dismiss_mail_recommendation':
+      requireUnlocked()
+      mockDismissMailRecommendation(str(args.id))
       return undefined as T
 
     case 'fetch_attachment':
@@ -9437,6 +9470,14 @@ export const mockInvoke = async <T>(
     case 'set_thread_category':
       requireUnlocked()
       mockSetThreadCategory(strArray(args.threads), args.category as MailCategory)
+      return undefined as T
+    case 'file_threads':
+      requireUnlocked()
+      mockFileThreads(
+        strArray(args.threads),
+        str(args.category),
+        str(args.scope) === 'sender' ? 'sender' : 'thread',
+      )
       return undefined as T
     case 'set_sender_category':
       requireUnlocked()
@@ -9547,6 +9588,39 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       mockSaveMailSorting(args.sorting as MailSorting)
       return mailSortingView() as T
+
+    case 'tidy_runs':
+      requireUnlocked()
+      return mockTidyRuns(args.since as string | null | undefined) as T
+    case 'undo_tidy':
+      requireUnlocked()
+      mockUndoTidy(str(args.run))
+      return undefined as T
+    case 'preview_category':
+      requireUnlocked()
+      return mockPreviewCategory(args.category as SortCategory) as T
+
+    case 'screener':
+      requireUnlocked()
+      return mockScreener() as T
+    case 'screener_count':
+      requireUnlocked()
+      return mockScreenerCount() as T
+    case 'set_screener':
+      requireUnlocked()
+      mockSetScreener(args)
+      return undefined as T
+    case 'screen_sender':
+      requireUnlocked()
+      mockScreenSender({
+        account: str(args.account),
+        email: str(args.email),
+        verdict: str(args.verdict) as ScreenSenderArgs['verdict'],
+        category: args.category == null ? null : str(args.category),
+        removeAll: args.removeAll === true,
+        unsubscribe: args.unsubscribe === true,
+      })
+      return undefined as T
 
     case 'sort_older_mail': {
       requireUnlocked()

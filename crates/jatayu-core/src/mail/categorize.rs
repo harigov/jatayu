@@ -92,6 +92,10 @@ pub struct CategorizeInput<'a> {
     /// keeping this pure and free of the vault is what makes the table of
     /// tests below possible with no store in sight.
     pub ever_written_to: bool,
+    /// Does the message carry a calendar invitation? Read by the caller from
+    /// the message itself, since a stored message's `invite` is known only
+    /// after its body has arrived.
+    pub invite: bool,
 }
 
 /// Decide a [`Category`] for one message, `corrections` first. Pure and
@@ -99,25 +103,69 @@ pub struct CategorizeInput<'a> {
 /// failing, because a sync pass that stopped ingesting on a malformed
 /// header would be a worse outcome than a message mis-filed as `Other`.
 pub fn categorize(input: &CategorizeInput<'_>, corrections: &CategoryRules) -> Category {
+    categorize_with_starting(input, corrections).0
+}
+
+/// [`categorize`], also answering the starting category id of somebody's
+/// own list that the rules know this message belongs in: `calendar` for an
+/// invitation, `codes` for an automated message whose subject reads as a
+/// sign-in code. `None` when neither applies, or when a person's correction
+/// already decided the sender.
+pub fn categorize_with_starting(
+    input: &CategorizeInput<'_>,
+    corrections: &CategoryRules,
+) -> (Category, Option<&'static str>) {
     if let Some(category) = corrections.for_sender(input.from) {
-        return category;
+        return (category, None);
     }
     if let Some(category) = gmail_label_category(input.gmail_labels) {
-        return category;
+        return (category, starting_for(input));
     }
     if looks_promotional(input) {
-        return Category::Promotion;
+        return (Category::Promotion, starting_for(input));
     }
     if looks_automated(input) {
-        return Category::Notification;
+        return (Category::Notification, starting_for(input));
     }
     if input.list_id.is_some() || input.list_unsubscribe.is_some() {
-        return Category::Newsletter;
+        return (Category::Newsletter, starting_for(input));
     }
     if input.ever_written_to {
-        return Category::Important;
+        return (Category::Important, starting_for(input));
     }
-    Category::Other
+    (Category::Other, starting_for(input))
+}
+
+/// The starting category id the rules can tell from an envelope alone.
+fn starting_for(input: &CategorizeInput<'_>) -> Option<&'static str> {
+    if input.invite {
+        return Some("calendar");
+    }
+    if looks_automated(input) && subject_reads_as_code(input.subject.unwrap_or("")) {
+        return Some("codes");
+    }
+    None
+}
+
+/// Does a subject read as a sign-in or verification code? Whole words,
+/// case-insensitive, so "code review" and "my code" are not one.
+pub fn subject_reads_as_code(subject: &str) -> bool {
+    const PHRASES: &[&str] = &[
+        "verification code",
+        "security code",
+        "sign-in code",
+        "login code",
+        "one-time code",
+        "one-time password",
+        "passcode",
+        "your code",
+        "2fa",
+        "otp",
+        "confirm your sign-in",
+        "reset your password",
+    ];
+    let subject = subject.to_lowercase();
+    PHRASES.iter().any(|phrase| has_words(&subject, phrase))
 }
 
 fn gmail_label_category(labels: &[String]) -> Option<Category> {
@@ -427,6 +475,10 @@ pub struct CategoryRule {
     #[serde(rename = "match")]
     pub matches: CategoryMatch,
     pub category: Category,
+    /// The person's own category id this sender is filed under, when they
+    /// chose one of their categories rather than a tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_category: Option<String>,
 }
 
 /// The sealed, per-account list of corrections `set_thread_category`
@@ -448,34 +500,55 @@ impl CategoryRules {
     /// either kind wins, so replacing a correction is "set it again" rather
     /// than "find and remove the old one first."
     pub fn for_sender(&self, sender: &str) -> Option<Category> {
+        self.rule_for_sender(sender).map(|r| r.category)
+    }
+
+    /// The category of somebody's own list a correction puts `sender` under,
+    /// if the winning correction names one.
+    pub fn sort_category_for_sender(&self, sender: &str) -> Option<&str> {
+        self.rule_for_sender(sender).and_then(|r| r.sort_category.as_deref())
+    }
+
+    fn rule_for_sender(&self, sender: &str) -> Option<&CategoryRule> {
         let sender = sender.trim().to_ascii_lowercase();
         if let Some(rule) = self.rules.iter().rev().find(|r| match &r.matches {
             CategoryMatch::Sender(s) => s.eq_ignore_ascii_case(&sender),
             CategoryMatch::Domain(_) => false,
         }) {
-            return Some(rule.category);
+            return Some(rule);
         }
         let domain = sender.rsplit_once('@').map(|(_, d)| d)?;
-        self.rules
-            .iter()
-            .rev()
-            .find(|r| match &r.matches {
-                CategoryMatch::Domain(d) => d.eq_ignore_ascii_case(domain),
-                CategoryMatch::Sender(_) => false,
-            })
-            .map(|r| r.category)
+        self.rules.iter().rev().find(|r| match &r.matches {
+            CategoryMatch::Domain(d) => d.eq_ignore_ascii_case(domain),
+            CategoryMatch::Sender(_) => false,
+        })
     }
 
     /// Record (or replace) a sender-address correction. What
     /// `set_thread_category` calls, once per distinct sender among the
     /// threads it was given.
     pub fn set_sender(&mut self, sender: &str, category: Category) {
+        self.set_sender_sort(sender, category, None);
+    }
+
+    /// As [`CategoryRules::set_sender`], also naming the person's own
+    /// category the sender is filed into.
+    pub fn set_sender_sort(
+        &mut self,
+        sender: &str,
+        category: Category,
+        sort_category: Option<String>,
+    ) {
         let sender = sender.trim().to_ascii_lowercase();
         if sender.is_empty() {
             return;
         }
         self.rules.retain(|r| !matches!(&r.matches, CategoryMatch::Sender(s) if s == &sender));
-        self.rules.push(CategoryRule { matches: CategoryMatch::Sender(sender), category });
+        self.rules.push(CategoryRule {
+            matches: CategoryMatch::Sender(sender),
+            category,
+            sort_category,
+        });
     }
 
     /// As [`CategoryRules::set_sender`], for a whole domain.
@@ -485,7 +558,11 @@ impl CategoryRules {
             return;
         }
         self.rules.retain(|r| !matches!(&r.matches, CategoryMatch::Domain(d) if d == &domain));
-        self.rules.push(CategoryRule { matches: CategoryMatch::Domain(domain), category });
+        self.rules.push(CategoryRule {
+            matches: CategoryMatch::Domain(domain),
+            category,
+            sort_category: None,
+        });
     }
 }
 
@@ -505,6 +582,7 @@ fn bare(from: &str) -> CategorizeInput<'_> {
         subject: None,
         gmail_labels: &[],
         ever_written_to: false,
+        invite: false,
     }
 }
 
@@ -854,5 +932,58 @@ mod tests {
         let mut corrections = CategoryRules::default();
         corrections.set_sender("Boss@Example.com", Category::Important);
         assert_eq!(categorize(&bare("boss@example.com"), &corrections), Category::Important);
+    }
+
+    #[test]
+    fn an_invite_is_calendar_and_an_automated_code_subject_is_codes() {
+        let rules = CategoryRules::default();
+        for subject in [
+            "Your verification code",
+            "Security code: 123456",
+            "Sign-in code for Jatayu",
+            "Your login code",
+            "One-time code inside",
+            "Your one-time password",
+            "Your passcode",
+            "Here is your code",
+            "2FA code",
+            "Your OTP",
+            "Confirm your sign-in",
+            "Reset your password",
+        ] {
+            let input = CategorizeInput {
+                precedence: Some("bulk"),
+                subject: Some(subject),
+                ..bare("noreply@service.example")
+            };
+            let (_, id) = categorize_with_starting(&input, &rules);
+            assert_eq!(id, Some("codes"), "{subject}");
+        }
+        let input = CategorizeInput {
+            precedence: Some("bulk"),
+            subject: Some("How to use code review"),
+            ..bare("noreply@service.example")
+        };
+        assert_eq!(categorize_with_starting(&input, &rules).1, None);
+
+        let invited = CategorizeInput { invite: true, ..bare("ada@example.com") };
+        assert_eq!(categorize_with_starting(&invited, &rules).1, Some("calendar"));
+        let mut corrected = CategoryRules::default();
+        corrected.set_sender("ada@example.com", Category::Important);
+        assert_eq!(
+            categorize_with_starting(&invited, &corrected).1,
+            None,
+            "a person's correction already settled the sender"
+        );
+    }
+
+    #[test]
+    fn a_sender_rule_can_name_one_of_the_persons_categories() {
+        let mut rules = CategoryRules::default();
+        rules.set_sender_sort("bills@example.com", Category::Notification, Some("bills".into()));
+        assert_eq!(rules.for_sender("bills@example.com"), Some(Category::Notification));
+        assert_eq!(rules.sort_category_for_sender("bills@example.com"), Some("bills"));
+        rules.set_sender("bills@example.com", Category::Other);
+        assert_eq!(rules.sort_category_for_sender("bills@example.com"), None);
     }
 }

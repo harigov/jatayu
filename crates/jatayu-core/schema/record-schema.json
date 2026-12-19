@@ -2645,6 +2645,23 @@
               "client"
             ],
             "type": "object"
+          },
+          {
+            "description": "An automatic rule of the app's own -- `\"skip-inbox\"`, `\"tidy\"`,\n`\"screener\"` -- named so what it did can be traced without pretending\na person or a model asked for it.",
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "type": {
+                "const": "rule",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "rule"
+            ],
+            "type": "object"
           }
         ]
       }
@@ -10168,6 +10185,23 @@
             "required": [
               "type",
               "client"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An automatic rule of the app's own -- `\"skip-inbox\"`, `\"tidy\"`,\n`\"screener\"` -- named so what it did can be traced without pretending\na person or a model asked for it.",
+            "properties": {
+              "rule": {
+                "type": "string"
+              },
+              "type": {
+                "const": "rule",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "rule"
             ],
             "type": "object"
           }
@@ -17825,6 +17859,16 @@
         ],
         "type": "object"
       },
+      "AttendeeResponse": {
+        "description": "One attendee's own answer, `PARTSTAT`'s four values this application\ntracks. iCalendar also defines `DELEGATED`, `COMPLETED`, `IN-PROCESS` and\n`FAILED` — none of them a state a meeting attendee's own RSVP is ever in\npractice, so `jatayu_mail::invite::parse_invite` folds all four into\n[`AttendeeResponse::NeedsAction`] rather than growing this enum for a\nvalue the interface has no button for.",
+        "enum": [
+          "accepted",
+          "tentative",
+          "declined",
+          "needsAction"
+        ],
+        "type": "string"
+      },
       "Category": {
         "description": "A closed set of split-inbox categories, small and fixed rather than\nfree text, because [`Message::category`] and [`Thread::category`] are\nboth clear columns — see `crate::store::mail`. A user-named category\n(phase 7 of the plan: \"the ones the user names\") cannot be one of these\nwithout leaking its name into the clear the way a goal's name is kept out\nof `purposes` by being a pointer rather than a string; that side table is\nphase 7's to add, alongside the model rules that assign one. What exists\nnow is the fixed set phase 7's own preview names, so `Option<Category>`\nhas somewhere to live before the rules that fill it do.\n\n[`Category::Priority`] is the odd one out: first among\n[`Category::ALL`] and the split inbox's first tab, ahead of `Important`,\nbut nothing [`crate::mail::categorize::categorize`] ever answers on its\nown -- see that function's own precedence list. A message only ever\nreaches it through a sealed [`CategoryRules`] correction (a sender\nmarked a standing \"VIP\", through the existing `set_thread_category`\ncommand), through [`crate::vault::Vault::set_thread_priority`] (one\nthread marked by hand, no sender rule), or through the model-assisted\npass that promotes an `Important` thread whose newest message needs the\nperson soon. The first two write [`CategorySource::Person`] alongside\nit; the third writes [`CategorySource::Model`] — see that type's own\ndocs for what each source is allowed to overwrite later.",
         "enum": [
@@ -17902,6 +17946,16 @@
         ],
         "type": "object"
       },
+      "InviteMethod": {
+        "description": "What kind of iTIP message a `text/calendar` part carries — RFC 5546's own\nfour verbs a client is expected to draw something for. `Publish`, `Add`,\n`Refresh` and `Declinecounter` exist in the RFC too but are not something\nthis application offers a reply banner for, so\n`jatayu_mail::invite::parse_invite` returns `None` for a message\ncarrying one of those rather than inventing a fifth [`InviteMethod`]\nvariant nothing in the interface would know what to do with.",
+        "enum": [
+          "request",
+          "cancel",
+          "reply",
+          "counter"
+        ],
+        "type": "string"
+      },
       "SortMark": {
         "description": "When a decision model was last asked about a thread, and how many\nmessages it had then -- [`super::Thread::ai_sorted`].\n\nIts own marker rather than the small model's\n`ai_categorize_asked_at_count`: that one says a thread was asked about\nthe *five tabs*, which is not an answer to the person's own categories,\nand sharing it would leave every thread Small had already looked at\nunsorted the day a decision model is switched on. The time is what lets\nan asked-for re-sort tell a thread it has reached from one sorted before\nit began, without remembering every thread it has been through.",
         "properties": {
@@ -17924,19 +17978,93 @@
       "SortedAs": {
         "description": "Which of somebody's categories a decision model sorted a thread into,\nand for which message.\n\nOn the [`super::Thread`] rather than on each message: it is what a\nthread row shows, and a thread's category is its newest message's. The\nmessage it was decided for is kept so that the moment a newer message\narrives -- or a person moves the thread themselves -- the label stops\nbeing shown, rather than naming a sorting nobody made of what the thread\nnow is. `jatayu_store_sql::mail::write::recompute_thread` does that.",
         "properties": {
+          "by": {
+            "$ref": "#/$defs/SortedBy",
+            "default": "model",
+            "description": "Who settled it."
+          },
           "category": {
-            "description": "[`SortCategory::id`]. One since deleted from the list names nothing,\nand is drawn as nothing.",
+            "description": "[`SortCategory::id`]. Deleting the category takes the label off (see\n`MailStore::put_mail_sorting`).",
             "type": "string"
           },
           "message": {
             "description": "The message it was decided for: the thread's newest at the time.",
             "format": "uuid",
             "type": "string"
+          },
+          "probability": {
+            "description": "How sure the model was, when it said.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
           "category",
           "message"
+        ],
+        "type": "object"
+      },
+      "SortedBy": {
+        "description": "Who settled which of the person's categories a thread is in.",
+        "oneOf": [
+          {
+            "const": "model",
+            "description": "The decision model's answer.",
+            "type": "string"
+          },
+          {
+            "const": "rules",
+            "description": "The rules' own starting category (an invitation, a sign-in code).",
+            "type": "string"
+          },
+          {
+            "const": "person",
+            "description": "The person, by moving the thread or a sender rule.",
+            "type": "string"
+          }
+        ]
+      },
+      "ThreadInvite": {
+        "description": "The calendar invitation a thread is about: the newest message in the\nthread carrying a request or a cancellation. A lighter record than\n[`Invite`] -- the event's title, organiser and attendees stay on the\nmessage -- so a list can show an invite waiting for an answer without\nopening every thread.",
+        "properties": {
+          "allDay": {
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "method": {
+            "$ref": "#/$defs/InviteMethod"
+          },
+          "myResponse": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AttendeeResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "method",
+          "start",
+          "end",
+          "allDay"
         ],
         "type": "object"
       }
@@ -18037,6 +18165,17 @@
       "id": {
         "format": "uuid",
         "type": "string"
+      },
+      "invite": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ThreadInvite"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The invite this thread is about, from the newest message in it that\ncarries one (a request or a cancellation), so the Inbox can show\ninvites waiting for an answer without opening every thread."
       },
       "lastDate": {
         "format": "date-time",

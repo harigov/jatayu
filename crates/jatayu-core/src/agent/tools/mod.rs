@@ -863,6 +863,7 @@ pub const NOT_OVER_MCP: &[&str] = &[
     "report_progress",
     // What it keeps and is told about the person.
     "remember",
+    "save_mail_category",
     "confirm_memory",
     "forget",
     "file_memories",
@@ -961,6 +962,77 @@ pub type InviteResponder<'a> = dyn Fn(
         crate::mail::Origin,
     ) -> Result<()>
     + 'a;
+
+/// What a mail category's settings would do right now, as
+/// [`ToolContext::mail_sorting`] answers it: how many threads the tidy pass
+/// would archive and move to Trash, and how many of the keep-newest ones it
+/// would archive in the Inbox.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MailCategoryPreview {
+    pub archive: u32,
+    pub trash: u32,
+    pub keep_newest: u32,
+}
+
+/// The service's half of the mail category tools, behind
+/// [`ToolContext::mail_sorting`].
+///
+/// `jatayu-core` has no dependency on the service's tidy pass or on the
+/// runtime state that re-sorts older mail, so `save_mail_category`,
+/// `delete_mail_category` and `preview_mail_category` call back through this
+/// hook. The service implements it over the very same selection code and
+/// post-save work the settings commands run, so a tool and a person's own
+/// click agree on what the settings would do and on what follows a save.
+pub trait MailSortingHook {
+    /// What `category`'s settings would do now, across every mail account.
+    fn preview(&self, category: &crate::mail::SortCategory) -> Result<MailCategoryPreview>;
+    /// The work that follows a save: resetting the full looks and starting
+    /// the asked-for older sort for any category the save added.
+    fn after_save(
+        &self,
+        previous: &crate::mail::MailSorting,
+        saved: &crate::mail::MailSorting,
+    ) -> Result<()>;
+}
+
+/// Which decision `screen_sender` asks the service to make about one sender,
+/// named here so the core tool can pass it through [`ScreenerHook`] without
+/// depending on the service's own wire enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenVerdict {
+    Allow,
+    AllowOrganisation,
+    Block,
+    Keep,
+}
+
+/// Everything `screen_sender` asks the service to do, behind
+/// [`ToolContext::mail_screener`].
+#[derive(Debug, Clone)]
+pub struct ScreenSenderRequest {
+    pub account: crate::id::AccountId,
+    pub email: String,
+    pub verdict: ScreenVerdict,
+    /// A category id, resolved from the id or name the model gave.
+    pub category: Option<String>,
+    pub remove_all: bool,
+    pub unsubscribe: bool,
+}
+
+/// The service's half of the Screener tools, behind
+/// [`ToolContext::mail_screener`].
+///
+/// `jatayu-core` has no dependency on the service's hold store or on the
+/// commands `screen_sender` also calls (`sender_mail`, `unsubscribe`), so
+/// `screen_sender` calls back through this hook. The service implements it
+/// over the very same function its own `screen_sender` command wraps, so a
+/// tool call and a person's own click run identical code.
+pub trait ScreenerHook {
+    /// Apply `request` to the sender's held mail, their future mail, and the
+    /// Screener's waiting list and decisions.
+    fn screen_sender(&self, request: &ScreenSenderRequest) -> Result<()>;
+}
 
 /// The calendar tools' way out to an account's server, behind
 /// [`ToolContext::calendar_writer`].
@@ -1077,6 +1149,15 @@ pub struct ToolContext<'a> {
     /// behalf -- the interface already reacts to its own writes) and for a
     /// test with nothing wired up.
     pub after_mail_write: Option<&'a dyn Fn(crate::id::AccountId)>,
+    /// The service's half of the mail category tools -- see
+    /// [`MailSortingHook`]. `None` for a test or a caller with nothing wired
+    /// up: saving and deleting a category still work, while previewing one
+    /// refuses with "not available right now".
+    pub mail_sorting: Option<&'a dyn MailSortingHook>,
+    /// The service's half of `screen_sender` -- see [`ScreenerHook`]. `None`
+    /// for a test or a caller with nothing wired up, in which case the tool
+    /// refuses with "not available right now".
+    pub mail_screener: Option<&'a dyn ScreenerHook>,
     /// The one gate `respond_to_invite` passes an answer through to actually
     /// build and queue the iTIP `REPLY` -- see [`InviteResponder`]. `None`
     /// for the vault's owner acting directly (that path is
@@ -1177,6 +1258,8 @@ impl<'a> ToolContext<'a> {
             assistant_provider: None,
             mail_rate_limit: None,
             after_mail_write: None,
+            mail_sorting: None,
+            mail_screener: None,
             invite_responder: None,
             calendar_writer: None,
             drafting: None,
@@ -1287,6 +1370,20 @@ impl<'a> ToolContext<'a> {
     /// [`ToolContext::after_mail_write`].
     pub fn with_after_mail_write(mut self, hook: &'a dyn Fn(crate::id::AccountId)) -> Self {
         self.after_mail_write = Some(hook);
+        self
+    }
+
+    /// The service's half of the mail category tools. See
+    /// [`ToolContext::mail_sorting`].
+    pub fn with_mail_sorting(mut self, hook: &'a dyn MailSortingHook) -> Self {
+        self.mail_sorting = Some(hook);
+        self
+    }
+
+    /// The service's half of `screen_sender`. See
+    /// [`ToolContext::mail_screener`].
+    pub fn with_mail_screener(mut self, hook: &'a dyn ScreenerHook) -> Self {
+        self.mail_screener = Some(hook);
         self
     }
 
@@ -2901,6 +2998,8 @@ mod tests {
             assistant_provider: None,
             mail_rate_limit: None,
             after_mail_write: None,
+            mail_sorting: None,
+            mail_screener: None,
             invite_responder: None,
             calendar_writer: None,
             drafting: None,

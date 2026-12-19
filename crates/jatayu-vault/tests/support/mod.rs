@@ -54,6 +54,8 @@ pub fn ctx(vault: &Vault) -> ToolContext<'_> {
         assistant_provider: None,
         mail_rate_limit: None,
         after_mail_write: None,
+        mail_sorting: None,
+        mail_screener: None,
         invite_responder: None,
         calendar_writer: None,
         drafting: None,

@@ -23,6 +23,10 @@ import { inShell } from './platform'
 import type {
   AccountId,
   AttachmentPreview,
+  CategoryTabCount,
+  PreviewCounts,
+  SortCategory,
+  TidyRunView,
   CategoryCount,
   UnreadBadge,
   UnreadTarget,
@@ -33,10 +37,12 @@ import type {
   FollowUpList,
   InboxSender,
   InboxSendersArgs,
+  InviteList,
   MailAddress,
   MailAttachment,
   MailboxId,
   MailCategory,
+  MailHome,
   MailMessageId,
   MailSyncProgress,
   Op,
@@ -52,6 +58,10 @@ import type {
   ReplySuggestions,
   OutboxItem,
   ScheduledSend,
+  SenderMail,
+  ScreenerView,
+  SetScreenerArgs,
+  ScreenSenderArgs,
   SenderRef,
   UnsubscribeOffer,
   UnsubscribeOutcome,
@@ -88,6 +98,9 @@ export const getThread = (id: ThreadId): Promise<ThreadDetail> => api.thread(id)
  *  tabs show beside their names. */
 export const categoryCounts = (mailbox: MailboxId): Promise<CategoryCount[]> =>
   api.categoryCounts(mailbox)
+/** `mailbox`'s threads counted under the person's own categories. */
+export const sortCounts = (mailbox: MailboxId): Promise<CategoryTabCount[]> =>
+  api.sortCounts(mailbox)
 /** Every unread badge the sidebar shows, one per target, in one call --
  *  computed by the store from clear columns, nothing decrypted. */
 export const unreadBadges = (targets: UnreadTarget[]): Promise<UnreadBadge[]> =>
@@ -127,6 +140,8 @@ export async function unreadBadgesListed(targets: UnreadTarget[]): Promise<Unrea
  *  account's for "All inboxes" (`null`). Reply ones first, newest first. */
 export const followUps = (account: AccountId | null): Promise<FollowUpList> =>
   api.mailFollowUps(account)
+/** Unanswered invitations in the Inbox, `account`'s or every account's. */
+export const invites = (account: AccountId | null): Promise<InviteList> => api.mailInvites(account)
 /** "Not needed": the thread's follow-up goes until something new arrives. */
 export const dismissFollowUp = (id: ThreadId): Promise<void> => api.dismissFollowUp(id)
 
@@ -314,6 +329,10 @@ export const inboxSenders = (args: InboxSendersArgs): Promise<InboxSender[]> =>
 export const setSenderCategory = (senders: SenderRef[], category: MailCategory): Promise<number> =>
   api.setSenderCategory(senders, category)
 
+/** Every thread from each sender in their account, in every folder but Trash
+ *  and Spam, for "Remove all from …". Nothing is written. */
+export const senderMail = (senders: SenderRef[]): Promise<SenderMail[]> => api.senderMail(senders)
+
 // ── Unsubscribing ──────────────────────────────────────────────────────
 
 /** What unsubscribing from `thread`'s sender would do, or `null`. */
@@ -348,6 +367,24 @@ export const respondToInvite = (
 
 export const setThreadCategory = (threads: ThreadId[], category: MailCategory): Promise<void> =>
   callCommand<void>('set_thread_category', { threads, category })
+
+/** File threads under one of the person's own categories, and with `sender`
+ *  their senders' future mail too. */
+export const fileThreads = (
+  threads: ThreadId[],
+  category: string,
+  scope: 'thread' | 'sender',
+): Promise<void> => api.fileThreads(threads, category, scope)
+
+/** The tidy pass's logged runs, newest first. */
+export const tidyRuns = (since?: string | null): Promise<TidyRunView[]> => api.tidyRuns(since)
+
+/** Put a tidy run's threads back in the Inbox. */
+export const undoTidy = (run: string): Promise<void> => api.undoTidy(run)
+
+/** What one category's settings would do now. */
+export const previewCategory = (category: SortCategory): Promise<PreviewCounts> =>
+  api.previewCategory(category)
 
 export const summarizeThread = (id: ThreadId): Promise<{ summary: string }> =>
   callCommand<{ summary: string }>('summarize_thread', { id })
@@ -428,3 +465,16 @@ export const improveWriting = (opts: {
     mode: opts.mode,
     instruction: opts.instruction ?? null,
   })
+
+// ── The Screener ────────────────────────────────────────────────────────
+
+/** `mail_home`: what the reading pane shows when nothing is open -- `accounts`' mail, or all of it. */
+export const mailHome = (accounts?: AccountId[] | null): Promise<MailHome> => api.mailHome(accounts)
+/** Put one of the mail home's suggestions away for thirty days. */
+export const dismissMailRecommendation = (id: string): Promise<void> =>
+  api.dismissMailRecommendation(id)
+
+export const screener = (): Promise<ScreenerView> => api.screener()
+export const screenerCount = (): Promise<number> => api.screenerCount()
+export const setScreener = (args: SetScreenerArgs): Promise<void> => api.setScreener(args)
+export const screenSender = (args: ScreenSenderArgs): Promise<void> => api.screenSender(args)

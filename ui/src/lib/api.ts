@@ -174,6 +174,14 @@ import type {
   MailboxId,
   MailCategory,
   MailMessageId,
+  CategoryTabCount,
+  PreviewCounts,
+  SortCategory,
+  TidyRunView,
+  MailHome,
+  ScreenerView,
+  SetScreenerArgs,
+  ScreenSenderArgs,
   MailSorting,
   MailWriting,
   McpStatus,
@@ -2875,6 +2883,8 @@ export const api = {
   thread: (id: ThreadId) => call('getThread', { id }),
   /** `mailbox`'s threads counted by category -- the inbox tabs' badges. */
   categoryCounts: (mailbox: MailboxId) => call('categoryCounts', { mailbox }),
+  /** `mailbox`'s threads counted under the person's own categories. */
+  sortCounts: (mailbox: MailboxId): Promise<CategoryTabCount[]> => call('sortCounts', { mailbox }),
   /** Every unread badge the mail sidebar shows, in one call. */
   mailUnreadBadges: (targets: UnreadTarget[]) => call('mailUnreadBadges', { targets }),
 
@@ -2896,18 +2906,39 @@ export const api = {
    *  every mail account's when `account` is omitted. */
   mailFollowUps: (account?: AccountId | null) =>
     call('mailFollowUps', { account: account ?? null }),
+  /** Unanswered invitations in the Inbox. */
+  mailInvites: (account?: AccountId | null) => call('mailInvites', { account: account ?? null }),
   dismissFollowUp: (id: ThreadId) => call('dismissFollowUp', { id }),
 
   // ── Mail sorting: the categories a decision model sorts into ─────────
 
   mailSorting: () => call('mailSorting', {}),
   saveMailSorting: (sorting: MailSorting) => call('saveMailSorting', { sorting }),
+  fileThreads: (threads: ThreadId[], category: string, scope: 'thread' | 'sender'): Promise<void> =>
+    call('fileThreads', { threads, category, scope }),
+  tidyRuns: (since?: string | null): Promise<TidyRunView[]> =>
+    call('tidyRuns', { since: since ?? null }),
+  undoTidy: (run: string): Promise<void> => call('undoTidy', { run }),
+  previewCategory: (category: SortCategory): Promise<PreviewCounts> =>
+    call('previewCategory', { category }),
   /** Sort older mail too, `days` back (`null`: all of it), in the background.
    *  `again` re-asks about threads already sorted. */
   sortOlderMail: (days: number | null, again: boolean, account?: AccountId | null) =>
     call('sortOlderMail', { account: account ?? null, days, again }),
   stopSortingOlderMail: (account?: AccountId | null) =>
     call('stopSortingOlderMail', { account: account ?? null }),
+
+  // ── The mail home: what the reading pane shows when nothing is open ──
+  mailHome: (accounts?: AccountId[] | null): Promise<MailHome> =>
+    call('mailHome', { accounts: accounts ?? null }),
+  dismissMailRecommendation: (id: string): Promise<void> =>
+    call('dismissMailRecommendation', { id }),
+
+  // ── The Screener: new senders waiting for a decision ─────────────────
+  screener: (): Promise<ScreenerView> => call('screener', {}),
+  screenerCount: (): Promise<number> => call('screenerCount', {}),
+  setScreener: (args: SetScreenerArgs): Promise<void> => call('setScreener', args),
+  screenSender: (args: ScreenSenderArgs): Promise<void> => call('screenSender', args),
   /** A part left `available: false` on a `MailMessageDetail` -- over the
    *  attachment cap, with no blob yet. */
   fetchAttachment: (messageId: MailMessageId, index: number) =>
@@ -3019,6 +3050,9 @@ export const api = {
    *  (1..365, `null` for all of it), most first -- narrowed by account, by
    *  kind of mail and by name, see `InboxSendersArgs`. */
   inboxSenders: (args: InboxSendersArgs) => call('inboxSenders', args),
+  /** Every thread from each sender in their account, in every folder but
+   *  Trash and Spam: what "Remove all from …" would move and what it keeps. */
+  senderMail: (senders: SenderRef[]) => call('senderMail', { senders }),
   /** File every message from these senders under `category`, and keep
    *  their future mail there. Answers how many messages moved. */
   setSenderCategory: (senders: SenderRef[], category: MailCategory) =>

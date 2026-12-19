@@ -283,7 +283,8 @@ bar, so the two never drift apart:
   with nothing in them are left out: a list bar has no thumb to train.
 - **`views`** are ways to look at the same list -- categories, shelves,
   ranges, pages. Chips on a second line beside a pointer; the title's menu on
-  a phone (`chipsOnPhone` keeps them as a strip there too, for Mail).
+  a phone. A view with a `menu` stands for more than fit as chips (Mail's
+  More); a phone's title menu lists its rows in its place.
 - **`filter`** is one menu, whatever narrows it; **`active`** is what is in
   force, each with its way out. They are the Filter button's badge, chips
   beside a pointer, and the line under the title on a phone. No toggles,

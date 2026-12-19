@@ -73,7 +73,7 @@ fn a_window_of_an_accounts_mail_is_a_range_of_one_index() {
 fn category_counts_never_read_a_thread_row() {
     let dir = tempfile::tempdir().unwrap();
     let store = store(dir.path());
-    let plan = plan(
+    let counts_plan = plan(
         &store,
         "SELECT t.category, CAST(COUNT(*) AS BIGINT),
                 CAST(COALESCE(SUM(CASE WHEN tm.unread > 0 THEN 1 ELSE 0 END), 0) AS BIGINT)
@@ -83,7 +83,21 @@ fn category_counts_never_read_a_thread_row() {
          GROUP BY t.category",
         &[text("mailbox")],
     );
-    assert!(plan.contains("COVERING INDEX threads_by_id_snooze_cat"), "{plan}");
+    assert!(counts_plan.contains("COVERING INDEX threads_by_id_snooze_cat"), "{counts_plan}");
+
+    let sort_plan = plan(
+        &store,
+        "SELECT ts.category_id, t.category, CAST(COUNT(*) AS BIGINT),
+                CAST(COALESCE(SUM(CASE WHEN tm.unread > 0 THEN 1 ELSE 0 END), 0) AS BIGINT)
+         FROM thread_mailboxes tm
+         JOIN threads t ON t.id = tm.thread_id
+         LEFT JOIN thread_sort ts ON ts.thread_id = t.id
+         WHERE tm.mailbox_id = ?1 AND t.snoozed_until_us IS NULL
+         GROUP BY ts.category_id, t.category",
+        &[text("mailbox")],
+    );
+    assert!(sort_plan.contains("COVERING INDEX threads_by_id_snooze_cat"), "{sort_plan}");
+    assert!(!sort_plan.contains("thread_sort_category"), "{sort_plan}");
 }
 
 #[test]

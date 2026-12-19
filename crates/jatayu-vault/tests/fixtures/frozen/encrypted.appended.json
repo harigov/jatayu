@@ -4666,54 +4666,165 @@
           "description": "A real person directly asks you to do, answer or decide something; a deadline or a time-sensitive matter involves you; or someone is waiting on you. Not: FYI updates, anything automated, threads you are only cc'd on, or a pitch from somebody you have never written to, however personal or urgent it sounds.",
           "id": "needs-you",
           "name": "Needs you",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "priority"
         },
         {
           "description": "Written by a real person, to you, and worth reading: conversations, replies, introductions and updates from people you know or work with, that do not need anything from you soon. Not: sales, recruiting or partnership pitches from people you have never written to.",
           "id": "people",
           "name": "People",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "important"
         },
         {
           "description": "Writing you subscribed to read: newsletters, digests, blog posts, columns, and updates from publications, writers, communities and organisations you follow. Not: a shop's or a brand's sales, offers and product announcements, which are Promotions.",
           "id": "newsletters",
           "name": "Newsletters",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "newsletter"
         },
         {
           "description": "Marketing from shops, brands and services: sales, offers, discounts, coupons and deals, product launches and new arrivals, loyalty and reward programmes, and invitations to buy, book, upgrade or come back.",
           "id": "promotions",
           "name": "Promotions",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "promotion"
         },
         {
           "description": "Orders, receipts, invoices, payment confirmations, bills and shipping or delivery updates.",
           "id": "receipts",
           "name": "Receipts",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "notification"
         },
         {
           "description": "Automated messages from apps and services: alerts, account and security notices, sign-in codes, calendar notices, comments and mentions.",
           "id": "notifications",
           "name": "Notifications",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
+          "treatAs": "notification"
+        },
+        {
+          "description": "Invitations to meetings and events, their updates and cancellations, and replies to them.",
+          "id": "calendar",
+          "name": "Calendar",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
+          "treatAs": "notification"
+        },
+        {
+          "description": "Verification, sign-in and one-time codes, password resets and two-step login messages.",
+          "id": "codes",
+          "name": "Sign-in codes",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "notification"
         },
         {
           "description": "Unsolicited mail from somebody you have never written to who wants something from you: sales, partnerships, investment or advertising offers, recruiting, link building, PR, podcast or event pitches, requests for a demo or a quick call, and their \"just following up\" emails.",
           "id": "pitches",
           "name": "Pitches",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "other"
         },
         {
           "description": "Anything that fits none of the other categories.",
           "id": "other",
           "name": "Other",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "other"
         },
         {
           "description": "Mail about fixtures.",
           "id": "fixture-f4240",
           "name": "Fixture f4240",
+          "settings": {
+            "archiveAfterDays": null,
+            "keepNewest": null,
+            "notify": "account",
+            "screenNewSenders": null,
+            "skipInbox": false,
+            "tab": null,
+            "trashAfterDays": null
+          },
           "treatAs": "important"
         }
       ],
@@ -4722,6 +4833,13 @@
         "on": true,
         "windowDays": 14
       },
+      "invites": {
+        "archiveAnswered": true
+      },
+      "offered": [
+        "calendar",
+        "codes"
+      ],
       "windowDays": 45
     }
   },
@@ -4857,6 +4975,14 @@
       },
       "hasAttachments": true,
       "id": "00000000-0000-0000-0000-0000000f427b",
+      "invite": {
+        "allDay": false,
+        "end": "2027-01-15T08:01:24Z",
+        "message": "00000000-0000-0000-0000-0000000f427a",
+        "method": "request",
+        "myResponse": "accepted",
+        "start": "2027-01-15T08:01:23Z"
+      },
       "lastDate": "2027-01-15T08:01:22Z",
       "messageCount": 1,
       "participants": [
@@ -4874,6 +5000,11 @@
         }
       ],
       "snippet": "The second fixture message.",
+      "sortedAs": {
+        "by": "person",
+        "category": "needs-you",
+        "message": "00000000-0000-0000-0000-0000000f427a"
+      },
       "starred": true,
       "subject": "Fixture newsletter f4240",
       "unreadCount": 1

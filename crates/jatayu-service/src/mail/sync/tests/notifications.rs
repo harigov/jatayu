@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------
 
 use jatayu_core::account::MailNotify;
-use jatayu_core::mail::Category;
+use jatayu_core::mail::{Category, CategoryNotify};
 use jatayu_mail::session::Flags;
 
 use super::fixtures::*;
@@ -518,4 +518,40 @@ async fn all_still_tells_you_about_a_stranger_gmail_calls_important() {
     );
     env.sync(&mut FakeMailSession::new(server)).await;
     assert_eq!(noted(&env), ["pitch"]);
+}
+
+/// A category's own notification setting: `Never` stays quiet even under
+/// "All new mail", `Always` speaks even for a tab the account's rule leaves
+/// out, and never when the account's notifications are off.
+#[tokio::test]
+async fn a_categories_notification_setting_overrides_the_accounts_rule() {
+    let (env, server) = synced_with(MailNotify::All).await;
+    let mut sorting = env.vault.mail_sorting().unwrap();
+    sorting.categories.iter_mut().find(|c| c.id == "other").unwrap().settings.notify =
+        CategoryNotify::Never;
+    env.vault.save_mail_sorting(&sorting).unwrap();
+    arrive(&server, "quiet", "stranger@example.com");
+    let mut session = FakeMailSession::new(server);
+    env.sync(&mut session).await;
+    assert_eq!(noted(&env), Vec::<String>::new(), "Never overrides All");
+
+    let (env, server) = synced_with(MailNotify::Important).await;
+    let mut sorting = env.vault.mail_sorting().unwrap();
+    sorting.categories.iter_mut().find(|c| c.id == "other").unwrap().settings.notify =
+        CategoryNotify::Always;
+    env.vault.save_mail_sorting(&sorting).unwrap();
+    arrive(&server, "loud", "stranger@example.com");
+    let mut session = FakeMailSession::new(server);
+    env.sync(&mut session).await;
+    assert_eq!(noted(&env), ["loud"], "Always overrides the account's Important-only rule");
+
+    let (env, server) = synced_with(MailNotify::Off).await;
+    let mut sorting = env.vault.mail_sorting().unwrap();
+    sorting.categories.iter_mut().find(|c| c.id == "other").unwrap().settings.notify =
+        CategoryNotify::Always;
+    env.vault.save_mail_sorting(&sorting).unwrap();
+    arrive(&server, "muted", "stranger@example.com");
+    let mut session = FakeMailSession::new(server);
+    env.sync(&mut session).await;
+    assert_eq!(noted(&env), Vec::<String>::new(), "off means off");
 }

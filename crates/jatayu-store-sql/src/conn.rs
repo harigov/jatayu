@@ -336,6 +336,20 @@ impl Where {
         self
     }
 
+    /// A caller-built condition, given the placeholder number its first
+    /// value will be bound at.
+    pub fn expr(
+        mut self,
+        values: impl IntoIterator<Item = Value>,
+        clause: impl FnOnce(usize) -> String,
+    ) -> Self {
+        let start = self.args.len() + 1;
+        self.args.extend(values);
+        self.sql.push_str(" AND ");
+        self.sql.push_str(&clause(start));
+        self
+    }
+
     /// The clause and its arguments, in the order a query needs them.
     pub fn finish(self) -> (String, Vec<Value>) {
         (self.sql, self.args)

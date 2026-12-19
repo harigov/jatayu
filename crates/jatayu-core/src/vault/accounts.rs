@@ -81,7 +81,21 @@ impl Vault {
         self.writable()?;
         self.with_accounts(|a| a.delete_account(id))?;
         self.forget_offered_replies(id)?;
+        self.forget_screener_waiting(id)?;
         self.wrote(RecordKind::Account, id);
+        Ok(())
+    }
+
+    /// The senders waiting in the Screener for an account go with it: the
+    /// Screener is one vault-wide record, which no account's cascade reaches,
+    /// and its held threads went with the account's mail. Decisions stay --
+    /// they are about a sender, not an account.
+    fn forget_screener_waiting(&self, id: AccountId) -> Result<()> {
+        // A backend without mail has no Screener.
+        if self.screener().is_err() {
+            return Ok(());
+        }
+        self.update_screener(|screener| screener.waiting.retain(|w| w.account != id))?;
         Ok(())
     }
 

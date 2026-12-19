@@ -597,6 +597,27 @@ pub(crate) async fn sync_due(
             out.reports.push(report);
         }
     }
+    // An invitation answered in the calendar leaves "Waiting on you", as the
+    // background refresh does after each calendar it syncs.
+    if !out.reports.is_empty() {
+        let vault = vault.clone();
+        let answered = blocking(move || Ok(crate::mail::invites::sync_calendar_answers(&vault)?))
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(
+                    error = %e,
+                    "could not check mail invitations against the synced calendar"
+                );
+                false
+            });
+        if answered {
+            svc.state.glance.forget_needs_you();
+            svc.events().changed(crate::events::Change::new(
+                crate::events::Kind::Thread,
+                crate::events::Op::Updated,
+            ));
+        }
+    }
     Ok(out)
 }
 

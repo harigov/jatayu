@@ -796,8 +796,18 @@ pub(crate) async fn announce_filed(
         service.events().changed(Change::new(Kind::Thread, Op::Updated));
     }
     let Some(statuses) = service.mail_statuses() else { return };
+    let sorting = {
+        let vault = vault.clone();
+        blocking(move || Ok(vault.mail_sorting()?)).await.unwrap_or_default()
+    };
     let at = service.instant();
+    let now = service.now();
+    let screener = {
+        let vault = vault.clone();
+        blocking(move || Ok(vault.screener()?)).await.unwrap_or_default()
+    };
     let own = own_addresses(account);
+    let account_id = account.id;
     // As a mailbox: mail from `s.am+shop@gmail.com` is the person's own as
     // much as from `sam@gmail.com`.
     let mailboxes = own_mailboxes(account);
@@ -810,7 +820,7 @@ pub(crate) async fn announce_filed(
             continue;
         }
         let reader = vault.clone();
-        let Ok((msg, in_inbox)) = blocking(move || {
+        let Ok((msg, in_inbox, thread_sorted)) = blocking(move || {
             let vault = reader;
             let msg = vault.mail_message(id)?;
             // Gmail files the inbox as a label row of its own, so any of
@@ -819,13 +829,78 @@ pub(crate) async fn announce_filed(
             for (mailbox, _) in vault.mail_message_locations(id)? {
                 in_inbox |= crate::arrivals::in_inbox(vault.mailbox(mailbox)?.role, &msg.labels);
             }
-            Ok((msg, in_inbox))
+            let thread_sorted = vault
+                .mail_threads(&[msg.thread_id])
+                .ok()
+                .and_then(|mut rows| rows.pop())
+                .and_then(|thread| thread.sorted_as)
+                .map(|sorted| sorted.category);
+            Ok((msg, in_inbox, thread_sorted))
         })
         .await
         else {
             continue;
         };
-        if !account.mail_notify.wants_filed(msg.category, item.sorted_as.as_deref())
+        let sorted_as = item.sorted_as.as_deref().or(thread_sorted.as_deref());
+        let held = {
+            let (vault, thread) = (vault.clone(), msg.thread_id);
+            blocking(move || Ok(vault.is_screener_held(thread)?)).await.unwrap_or(false)
+        };
+        let mut urgent_pass = false;
+        if held {
+            let screens =
+                crate::mail::screener::resolved_screens_new_senders(&sorting, &msg, sorted_as);
+            if !screens {
+                let (v, m, boxes) = (vault.clone(), msg.clone(), mailboxes.clone());
+                let released = blocking(move || {
+                    Ok(crate::mail::screener::release_after_filing(
+                        &v, account_id, &m, &boxes, false, now,
+                    )?)
+                })
+                .await
+                .unwrap_or(false);
+                if !released {
+                    continue;
+                }
+                service.events().changed(Change::new(Kind::Thread, Op::Updated));
+            } else {
+                let mut let_through = false;
+                if screener.on && screener.let_urgent_through {
+                    let standing = standing_after_filing(service, vault, &msg, &own).await;
+                    if crate::arrivals::after_filing(&standing)
+                        == crate::arrivals::AfterFiling::AskIfWaiting
+                    {
+                        let waits = match crate::mail::followup::stranger_waits(
+                            service, vault, account, msg.id,
+                        )
+                        .await
+                        {
+                            Some(waits) => waits,
+                            None => msg.category == Some(Category::Priority),
+                        };
+                        if waits {
+                            let (v, m, boxes) = (vault.clone(), msg.clone(), mailboxes.clone());
+                            let released = blocking(move || {
+                                Ok(crate::mail::screener::release_after_filing(
+                                    &v, account_id, &m, &boxes, true, now,
+                                )?)
+                            })
+                            .await
+                            .unwrap_or(false);
+                            if released {
+                                let_through = true;
+                                urgent_pass = true;
+                                service.events().changed(Change::new(Kind::Thread, Op::Updated));
+                            }
+                        }
+                    }
+                }
+                if !let_through {
+                    continue;
+                }
+            }
+        }
+        if !sorting.wants_notified(&account.mail_notify, msg.category, sorted_as)
             || !crate::arrivals::filed_is_news(&crate::arrivals::FiledFacts {
                 unread: msg.flags.unread(),
                 in_inbox,
@@ -844,7 +919,7 @@ pub(crate) async fn announce_filed(
         // Filed where a person writing to you lands: only for somebody you
         // know, or a stranger a model says is waiting on you -- see
         // `arrivals`' "people, and strangers who write like people".
-        if crate::arrivals::guarded(&account.mail_notify, msg.category) {
+        if crate::arrivals::guarded(&account.mail_notify, msg.category) && !urgent_pass {
             let standing = standing_after_filing(service, vault, &msg, &own).await;
             let announce = match crate::arrivals::after_filing(&standing) {
                 crate::arrivals::AfterFiling::Announce => true,

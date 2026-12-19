@@ -1518,6 +1518,7 @@ impl More<'_> {
             name: format!("Fixture {tag}"),
             description: "Mail about fixtures.".into(),
             treat_as: Category::Important,
+            settings: jatayu_core::mail::CategorySettings::default(),
         });
         vault.save_mail_sorting(&sorting).unwrap();
         vault

@@ -130,6 +130,8 @@ impl AccountStore for SqlStore {
                  (SELECT id FROM threads WHERE account_id = ?1)",
             &account,
         )?;
+        tx.execute("DELETE FROM thread_sort WHERE account_id = ?1", &account)?;
+        tx.execute("DELETE FROM screener_held WHERE account_id = ?1", &account)?;
         tx.execute("DELETE FROM mail_messages WHERE account_id = ?1", &account)?;
         tx.execute("DELETE FROM mail_message_keys WHERE account_id = ?1", &account)?;
         tx.execute("DELETE FROM mail_keyed_accounts WHERE account_id = ?1", &account)?;
@@ -186,6 +188,7 @@ const ACCOUNT_KEYED_MAIL_TABLES: &[&str] = &[
     "mailboxes",
     "mail_messages",
     "threads",
+    "thread_sort",
     "drafts",
     "ops",
     "mail_packs",
@@ -250,6 +253,15 @@ pub fn run_account_delete_cascade_regression(store: &SqlStore) {
         authenticated: None,
     };
     store.ingest(account_id, vec![IngestMessage { message, mailbox: mailbox.id, uid: 1 }]).unwrap();
+    store
+        .sort_message(
+            message_id,
+            Category::Notification,
+            "receipts",
+            jatayu_core::mail::SortedBy::Model,
+            None,
+        )
+        .unwrap();
 
     store.put_draft(&Draft::new(account_id, "me@example.com", Origin::Person)).unwrap();
     store

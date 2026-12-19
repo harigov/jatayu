@@ -47,7 +47,8 @@ pub enum GlanceStat {
     InboxTasks,
     /// Unread mail in every Inbox.
     UnreadMail,
-    /// Mail waiting on the person's reply (follow-ups of the Reply kind).
+    /// Mail waiting on the person: follow-ups of the Reply kind and
+    /// unanswered invitations together.
     NeedsYou,
     /// How far the active goals' tasks have got.
     GoalProgress,
@@ -177,20 +178,26 @@ async fn needs_you(service: &Arc<Service>, vault: &Arc<Vault>) -> Option<u64> {
     {
         return Some(n);
     }
-    match crate::mail::followup::follow_ups(service, None).await {
-        Ok(threads) => {
-            let n = threads
-                .iter()
-                .filter(|t| t.follow_up.as_ref().is_some_and(|f| f.kind == FollowUpKind::Reply))
-                .count() as u64;
-            *service.state.glance.needs_you.lock().unwrap() = Some((Instant::now(), key, n));
-            Some(n)
-        }
+    let replies = match crate::mail::followup::follow_ups(service, None).await {
+        Ok(threads) => threads
+            .iter()
+            .filter(|t| t.follow_up.as_ref().is_some_and(|f| f.kind == FollowUpKind::Reply))
+            .count() as u64,
         Err(e) => {
             tracing::debug!(error = %e.message, "the glance could not count mail that needs a reply");
-            None
+            return None;
         }
-    }
+    };
+    let invites = match crate::mail::invites::invites(service, None).await {
+        Ok(threads) => threads.len() as u64,
+        Err(e) => {
+            tracing::debug!(error = %e.message, "the glance could not count unanswered invitations");
+            return None;
+        }
+    };
+    let n = replies.saturating_add(invites);
+    *service.state.glance.needs_you.lock().unwrap() = Some((Instant::now(), key, n));
+    Some(n)
 }
 
 /// Everything but the follow-ups, which are async.
@@ -420,7 +427,7 @@ impl Service {
                     }
                 },
             };
-            let lists: Vec<_> = inboxes.iter().map(|&inbox| (inbox, snoozed)).collect();
+            let lists: Vec<_> = inboxes.iter().map(|&inbox| (inbox, snoozed.clone())).collect();
             let held = vault.mail_listed_unread(&lists, SNOOZED_PAGE).unwrap_or_default();
             for (i, inbox) in inboxes.into_iter().enumerate() {
                 let unread: u64 =

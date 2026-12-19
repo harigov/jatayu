@@ -24,12 +24,13 @@ import { notify, windowInFront } from './notify.svelte'
 import { debounce } from './store/debounce'
 import { proposals } from './proposals.svelte'
 import {
-  CATEGORY_TABS,
   applyInviteResponse,
   applyRowPatch,
+  fallbackCategory,
   followUpRows as pickFollowUpRows,
   followUpScope,
   followUpsFirst,
+  inviteRows as pickInviteRows,
   isSnoozedMailbox,
   isUnifiedMailbox,
   keepLingering,
@@ -53,9 +54,10 @@ import {
   sameJson,
   serializeOnlyPref,
   snoozeChoices,
+  sortFilterFor,
   stepCategoryTab,
   emptiableRole,
-  sumCategoryCounts,
+  sumSortCounts,
   syncInProgress,
   syntheticSnoozedMailboxId,
   threadRange,
@@ -77,7 +79,7 @@ import { guardedRefresh } from './store/refresh'
 import { VaultError } from './types'
 import type {
   AccountId,
-  CategoryCount,
+  CategoryTabCount,
   UnreadBadge,
   UnreadTarget,
   Draft,
@@ -178,12 +180,12 @@ const onlyPref = pref(
   serializeOnlyPref,
 )
 
-/** The inbox tab last picked -- kept across mailboxes and restarts, so
- *  coming back to an inbox shows Priority again rather than All. Absent
- *  means All; a key that is no longer a tab reads as All too. */
-const categoryPref = pref<MailCategory | null>(
+/** The inbox category last picked, by its own id -- kept across mailboxes
+ *  and restarts, so coming back to an inbox shows the same one again. Absent
+ *  means All; an id no longer in the person's list reads as All too. */
+const categoryPref = pref<string | null>(
   'jatayu.mail.category',
-  (raw) => CATEGORY_TABS.find((t) => t.key === raw)?.key ?? null,
+  (raw) => (raw && raw.trim() ? raw : null),
   null,
 )
 
@@ -211,10 +213,11 @@ class MailState {
 
   selectedAccount = $state<AccountScope>(null)
   selectedMailbox = $state<MailboxId | null>(null)
-  /** The inbox tab picked, `null` for All. Left alone by a mailbox with no
-   *  tabs -- `#filter` and the rest only read it where `mailboxHasTabs` --
-   *  so going to Sent and back finds the same tab still picked. */
-  category = $state<MailCategory | null>(categoryPref.get())
+  /** The inbox category picked (one of the person's categories, by id),
+   *  `null` for All. Left alone by a mailbox with no tabs -- `#filter` and
+   *  the rest only read it where `mailboxHasTabs` -- so going to Sent and
+   *  back finds the same category still picked. */
+  category = $state<string | null>(categoryPref.get())
   /** Which of the list's "show only" toggles each mailbox was left on --
    *  per mailbox, so Unread in the Inbox does not empty Sent, and kept across
    *  restarts, like the sidebar's own fold. See `only`. */
@@ -335,9 +338,12 @@ class MailState {
    * reaches, and a nudge is from Sent. Read through `followUps`.
    */
   #followUps = $state.raw<Thread[]>([])
-  /** Whose follow-ups those are -- an account's id, `''` for every
-   *  account's, `null` for nobody's -- so one Inbox's never show for a moment
-   *  under another while that one's are on their way. */
+  /** The open Inbox's unanswered invitations, as `mail_invites` last gave
+   *  them, for the section beside the follow-ups. Read through `invites`. */
+  #invites = $state.raw<Thread[]>([])
+  /** Whose follow-ups and invitations those are -- an account's id, `''`
+   *  for every account's, `null` for nobody's -- so one Inbox's never show
+   *  for a moment under another while that one's are on their way. */
   #followUpsFor: string | null = null
   #followUpGeneration = 0
   nextCursor = $state<string | null>(null)
@@ -357,9 +363,9 @@ class MailState {
    *  one. Approximate at scale -- see the module doc -- fine at a mailbox's
    *  worth of mock data. */
   unreadCounts = $state<Map<MailboxId, number>>(new Map())
-  /** The open inbox's threads by category -- the tabs' badges. Empty for a
-   *  mailbox with no tabs. See `refreshCategoryCounts`. */
-  categoryCounts = $state<CategoryCount[]>([])
+  /** The open inbox's threads by the person's categories -- the tabs'
+   *  badges. Empty for a mailbox with no tabs. See `refreshCategoryCounts`. */
+  categoryCounts = $state<CategoryTabCount[]>([])
   syncStatus = $state<MailSyncProgress[]>([])
   /** True from a "Sync now" press until status has been read back after it
    *  -- see `SYNC_SETTLE_MS` -- so the button answers the press at once,
@@ -458,6 +464,7 @@ class MailState {
     this.unifiedMailboxes = []
     this.threads = []
     this.#followUps = []
+    this.#invites = []
     this.#followUpsFor = null
     this.#followUpGeneration += 1
     this.nextCursor = null
@@ -481,7 +488,9 @@ class MailState {
     // See `todo.start` for why this is idempotent and safe to ask twice.
     // Alongside the first list rather than ahead of it: what proposals draw
     // here (a draft waiting in Drafts) is drawn reactively whenever it lands.
-    await Promise.all([proposals.loaded ? null : proposals.refresh(), this.refreshMailboxes()])
+    await Promise.all([proposals.loaded ? null : proposals.refresh(), sorting.load()])
+    this.#normalizeCategory()
+    await this.refreshMailboxes()
     await this.refreshSyncStatus()
   }
 
@@ -671,8 +680,8 @@ class MailState {
       // One count per member mailbox, added up: the unified Inbox's tabs
       // are every account's tabs at once, and no thread is in two
       // accounts' inboxes to be counted twice.
-      const lists = await Promise.all(target.mailboxIds.map((id) => mailApi.categoryCounts(id)))
-      const counts = sumCategoryCounts(lists)
+      const lists = await Promise.all(target.mailboxIds.map((id) => mailApi.sortCounts(id)))
+      const counts = sumSortCounts(lists)
       if (generation !== this.#categoryGeneration || this.mailbox?.id !== box?.id) return
       if (!sameJson(counts, $state.snapshot(this.categoryCounts))) this.categoryCounts = counts
     } catch (e) {
@@ -826,15 +835,28 @@ class MailState {
     void this.refreshOutbox()
   }
 
-  setCategory(category: MailCategory | null) {
+  /** Drop a picked category that is no longer in the person's list, so an
+   *  id deleted in Settings falls back to All. */
+  #normalizeCategory() {
+    const id = this.category
+    if (!id) return
+    const categories = sorting.sorting?.categories
+    if (!categories) return
+    if (categories.some((c) => c.id === id)) return
+    this.category = null
+    categoryPref.set(null)
+  }
+
+  setCategory(category: string | null) {
     this.category = category
     categoryPref.set(category)
     this.#lingering.clear()
     this.#putBack.clear()
     this.clearChecked()
     this.#listPicked = true
-    // The follow-ups are the Inbox's, whichever tab is on: drawn from what
-    // is already here (`followUpRows`), not asked for again on every Tab.
+    // The follow-ups are the Inbox's, whichever category is on: drawn from
+    // what is already here (`followUpRows`), not asked for again on every
+    // Tab.
     void this.refresh({ followUps: false })
   }
 
@@ -895,11 +917,10 @@ class MailState {
     return new Set(asking.filter((id) => !still.has(id)))
   }
 
-  /** `Tab`/`Shift+Tab`: the next or previous category tab -- see
-   *  `mail.ts`'s `stepCategoryTab` for the fixed order (All, then
-   *  `CATEGORY_TABS`). */
+  /** `Tab`/`Shift+Tab`: the next or previous visible category tab -- see
+   *  `mail.ts`'s `stepCategoryTab` for the order (All, then the tabs). */
   stepCategory(step: 1 | -1) {
-    this.setCategory(stepCategoryTab(this.category, step))
+    this.setCategory(stepCategoryTab(this.category, sorting.sorting?.categories ?? [], step))
   }
 
   async selectAccount(id: AccountScope) {
@@ -935,6 +956,7 @@ class MailState {
    * which there are.
    */
   async refresh(opts: { followUps?: boolean } = {}) {
+    this.#normalizeCategory()
     // The top of an Inbox comes along with every reload of it -- opening it,
     // Sync now, a live change -- and goes as another list is opened.
     const scope = followUpScope(this.mailbox)
@@ -1086,7 +1108,11 @@ class MailState {
     // Finding 1: a category filter only means anything for the inbox's own
     // tabs -- sent elsewhere, it silently narrowed a mailbox with no tab
     // strip to have set it from.
-    if (this.category && mailboxHasTabs(this.mailbox)) filter.category = this.category
+    if (this.category && mailboxHasTabs(this.mailbox)) {
+      const categories = sorting.sorting?.categories ?? []
+      const chosen = categories.find((c) => c.id === this.category)
+      if (chosen) filter.sort = sortFilterFor(categories, chosen)
+    }
     return filter
   }
 
@@ -1122,13 +1148,19 @@ class MailState {
     if (owner !== this.#followUpsFor) {
       this.#followUpsFor = owner
       this.#followUps = []
+      this.#invites = []
     }
     if (!scope) return
     try {
-      const { threads } = await mailApi.followUps(scope.account)
+      const [{ threads }, { threads: invites }] = await Promise.all([
+        mailApi.followUps(scope.account),
+        mailApi.invites(scope.account),
+      ])
       if (generation !== this.#followUpGeneration) return
       const next = reuseRows(threads, this.#followUps)
       if (next !== this.#followUps) this.#followUps = next
+      const nextInvites = reuseRows(invites, this.#invites)
+      if (nextInvites !== this.#invites) this.#invites = nextInvites
     } catch (e) {
       await quietly(e)
     }
@@ -1144,12 +1176,26 @@ class MailState {
     return this.#followUps
   }
 
-  /** The follow-ups drawn at the top, for the tab and toggles on -- see
-   *  `mail.ts`'s `followUpRows`. A row read or unstarred here keeps its
-   *  place, as it does in the list below. */
+  /** The invitations for the Inbox on screen: none over a search or a list
+   *  of sends, as for the follow-ups. */
+  get invites(): readonly Thread[] {
+    if (this.sendsView !== null || this.searchQuery.trim()) return []
+    return this.#invites
+  }
+
+  /** The follow-ups and invitations drawn at the top, for the tab and
+   *  toggles on -- see `mail.ts`'s `followUpRows` and `inviteRows`. A row
+   *  read or unstarred here keeps its place, as it does in the list below. */
   get followUpRows(): FollowUpRows {
-    const tab = mailboxHasTabs(this.mailbox) ? this.category : null
-    return pickFollowUpRows(this.followUps, tab, this.only, this.#lingering)
+    const categories = sorting.sorting?.categories ?? []
+    const tab =
+      mailboxHasTabs(this.mailbox) && categories.some((c) => c.id === this.category)
+        ? this.category
+        : null
+    return {
+      ...pickFollowUpRows(this.followUps, tab, categories, this.only, this.#lingering),
+      invite: pickInviteRows(this.invites, tab, categories, this.only, this.#lingering),
+    }
   }
 
   /**
@@ -1576,6 +1622,7 @@ class MailState {
     // The top of the Inbox too: its rows are copies of their own, and a nudge
     // is drawn nowhere else.
     const followBefores: Thread[] = []
+    const inviteBefores: Thread[] = []
     for (const id of ids) {
       const { rows, before } = applyRowPatch(this.threads, id, patch)
       this.threads = rows
@@ -1592,6 +1639,11 @@ class MailState {
         this.#followUps = followRows
         followBefores.push(followBefore)
       }
+      const { rows: inviteRows, before: inviteBefore } = applyRowPatch(this.#invites, id, patch)
+      if (inviteBefore) {
+        this.#invites = inviteRows
+        inviteBefores.push(inviteBefore)
+      }
     }
     // A row this stops matching stays listed; one it matches again does not
     // need to be, should it be read elsewhere later. Both undone if this fails.
@@ -1600,7 +1652,7 @@ class MailState {
     if (this.only.size > 0) {
       // Each thread once, wherever it is drawn.
       const touched = new Map(
-        [...followBefores, ...befores].map((t): [ThreadId, Thread] => [t.id, t]),
+        [...followBefores, ...inviteBefores, ...befores].map((t): [ThreadId, Thread] => [t.id, t]),
       )
       for (const before of touched.values()) {
         const stopsMatching = !matchesOnly({ ...before, ...patch }, this.only)
@@ -1633,6 +1685,9 @@ class MailState {
       for (const before of followBefores) {
         this.#followUps = revertRow(this.#followUps, before.id, before)
       }
+      for (const before of inviteBefores) {
+        this.#invites = revertRow(this.#invites, before.id, before)
+      }
       if (openBefore && this.openThread?.thread.id === openBefore.id) {
         this.openThread = { ...this.openThread, thread: openBefore }
       }
@@ -1663,6 +1718,7 @@ class MailState {
     const searchRemoved: { row: Thread; index: number }[] = []
     // Archived, trashed or snoozed, a thread is done with: off the top too.
     const followRemoved: { row: Thread; index: number }[] = []
+    const inviteRemoved: { row: Thread; index: number }[] = []
     for (const id of ids) {
       const out = removeRow(this.threads, id)
       this.threads = out.rows
@@ -1674,6 +1730,11 @@ class MailState {
       if (followOut.removed) {
         this.#followUps = followOut.rows
         followRemoved.push(followOut.removed)
+      }
+      const inviteOut = removeRow(this.#invites, id)
+      if (inviteOut.removed) {
+        this.#invites = inviteOut.rows
+        inviteRemoved.push(inviteOut.removed)
       }
     }
     try {
@@ -1687,6 +1748,9 @@ class MailState {
       }
       for (const r of followRemoved.reverse()) {
         this.#followUps = restoreRow(this.#followUps, r)
+      }
+      for (const r of inviteRemoved.reverse()) {
+        this.#invites = restoreRow(this.#invites, r)
       }
       await handle(e)
       return false
@@ -1720,7 +1784,8 @@ class MailState {
         const row =
           this.threads.find((t) => t.id === id) ??
           this.searchResults.find((t) => t.id === id) ??
-          this.#followUps.find((t) => t.id === id)
+          this.#followUps.find((t) => t.id === id) ??
+          this.#invites.find((t) => t.id === id)
         const account =
           row?.accountId ??
           (this.openThread?.thread.id === id ? this.openThread.thread.accountId : undefined)
@@ -1811,6 +1876,7 @@ class MailState {
               unreadCount: 0,
             }).rows
             this.#followUps = applyRowPatch(this.#followUps, thread, { unreadCount: 0 }).rows
+            this.#invites = applyRowPatch(this.#invites, thread, { unreadCount: 0 }).rows
           }
           done += ids.length
           cursor = page.nextCursor ?? null
@@ -1986,9 +2052,11 @@ class MailState {
     const removed = removedFrom(this.threads)
     const searchRemoved = removedFrom(this.searchResults)
     const followRemoved = removedFrom(this.#followUps)
+    const inviteRemoved = removedFrom(this.#invites)
     this.threads = this.threads.filter((t) => !gone.has(t.id))
     this.searchResults = this.searchResults.filter((t) => !gone.has(t.id))
     this.#followUps = this.#followUps.filter((t) => !gone.has(t.id))
+    this.#invites = this.#invites.filter((t) => !gone.has(t.id))
     let sent = 0
     try {
       while (sent < unique.length) {
@@ -2004,6 +2072,7 @@ class MailState {
       this.threads = this.threads.filter((t) => !gone.has(t.id))
       this.searchResults = this.searchResults.filter((t) => !gone.has(t.id))
       this.#followUps = this.#followUps.filter((t) => !gone.has(t.id))
+      this.#invites = this.#invites.filter((t) => !gone.has(t.id))
       if (this.loading) void this.refresh()
       return true
     } catch (e) {
@@ -2018,6 +2087,7 @@ class MailState {
       this.threads = putBack(this.threads, removed)
       this.searchResults = putBack(this.searchResults, searchRemoved)
       this.#followUps = putBack(this.#followUps, followRemoved)
+      this.#invites = putBack(this.#invites, inviteRemoved)
       await handle(e)
       return false
     } finally {
@@ -2067,39 +2137,67 @@ class MailState {
   }
 
   /** (p) TODO: teaches the split-inbox rules -- see `mail-api.ts`'s own
-   *  TODO(p) for `set_thread_category`'s contract. */
+   *  TODO(p) for `set_thread_category`'s contract. Files under the kind's
+   *  fallback category in the person's own list too. */
   setCategoryFor(id: ThreadId, category: MailCategory) {
     return this.setCategoryForMany([id], category)
   }
   setCategoryForMany(ids: readonly ThreadId[], category: MailCategory) {
-    return this.moveToCategory(ids, category)
+    const unique = [...new Set(ids)]
+    if (unique.length === 0) return Promise.resolve()
+    const fallback = fallbackCategory(sorting.sorting?.categories ?? [], category)
+    const patch: Partial<Thread> = fallback
+      ? { category, sortedAs: { category: fallback.id, message: '', by: 'person' } }
+      : { category }
+    const result = this.#act(unique, patch, (t) => mailApi.setThreadCategory(t, category))
+    void this.refreshCategoryCounts()
+    return result
   }
 
   /**
-   * File these threads under `category` -- a standing rule for each one's
-   * sender, as `set_thread_category` always is, so their other mail and
-   * their new mail go there too. Answers whether it went.
+   * File these threads under one of the person's own categories, by its id
+   * -- `file_threads`, scope `thread` unless the caller asks to keep the
+   * sender's mail there too. Answers whether it went.
    *
-   * In a tab that is not `category`, the rows leave the list at once, the
-   * way an archive takes them out of the Inbox, and come back where they
-   * were if it fails: patched in place, a thread moved out of Newsletters
-   * went on being listed under Newsletters until the next reload. Anywhere
-   * else -- All, a search, a mailbox with no tabs -- the row stays and says
-   * where it went. The tabs' counts are read again either way.
+   * In a tab that is not the picked category, the rows leave the list at
+   * once, the way an archive takes them out of the Inbox, and come back
+   * where they were if it fails. Anywhere else -- All, a search, a mailbox
+   * with no tabs -- the row stays and says where it went. The tabs' counts
+   * are read again either way.
    */
-  async moveToCategory(ids: readonly ThreadId[], category: MailCategory): Promise<boolean> {
+  async fileThreads(
+    ids: readonly ThreadId[],
+    categoryId: string,
+    scope: 'thread' | 'sender' = 'thread',
+  ): Promise<boolean> {
     const unique = [...new Set(ids)]
     if (unique.length === 0) return false
+    const chosen = sorting.sorting?.categories.find((c) => c.id === categoryId)
+    const patch: Partial<Thread> = {
+      ...(chosen ? { category: chosen.treatAs } : {}),
+      sortedAs: { category: categoryId, message: '', by: 'person' },
+    }
     const tab = mailboxHasTabs(this.mailbox) && !this.searchQuery.trim() ? this.category : null
     let ok = false
     const call = async (t: ThreadId[]) => {
-      await mailApi.setThreadCategory(t, category)
+      await mailApi.fileThreads(t, categoryId, scope)
       ok = true
     }
-    if (tab !== null && tab !== category) await this.#remove(unique, call)
-    else await this.#act(unique, { category }, call)
-    void this.refreshCategoryCounts()
+    if (scope === 'thread' && tab !== null && tab !== categoryId) {
+      await this.#remove(unique, call)
+    } else {
+      await this.#act(unique, patch, call)
+    }
+    if (ok) {
+      void this.refreshCategoryCounts()
+      if (scope === 'sender') void this.refresh({ followUps: false })
+    }
     return ok
+  }
+
+  /** [`fileThreads`] scope `thread`, kept under its old name. */
+  moveToCategory(ids: readonly ThreadId[], categoryId: string): Promise<boolean> {
+    return this.fileThreads(ids, categoryId, 'thread')
   }
 
   /**
@@ -2176,10 +2274,17 @@ class MailState {
         ),
       }
     }
+    // Off the "Waiting on you" band at once, not only when the reload lands.
+    const invitesBefore = this.#invites
+    if (this.#invites.some((t) => t.invite?.message === messageId)) {
+      this.#invites = this.#invites.filter((t) => t.invite?.message !== messageId)
+    }
     try {
       await mailApi.respondToInvite(messageId, response)
+      await this.refreshFollowUps()
     } catch (e) {
       if (before) this.openThread = before
+      this.#invites = invitesBefore
       await handle(e)
     }
   }
@@ -2717,6 +2822,7 @@ class MailState {
         this.threads = this.threads.filter((t) => t.id !== id)
         this.searchResults = this.searchResults.filter((t) => t.id !== id)
         this.#followUps = this.#followUps.filter((t) => t.id !== id)
+        this.#invites = this.#invites.filter((t) => t.id !== id)
       },
       onUpserted: (id) => {
         this.#forgetDetails([id])
@@ -2915,7 +3021,10 @@ class MailState {
   async #patchOne(id: ThreadId) {
     const open = this.openThread?.thread.id === id
     const drawn =
-      open || this.threads.some((t) => t.id === id) || this.#followUps.some((t) => t.id === id)
+      open ||
+      this.threads.some((t) => t.id === id) ||
+      this.#followUps.some((t) => t.id === id) ||
+      this.#invites.some((t) => t.id === id)
     if (!drawn) return
     const version = open ? ++this.#openVersion : this.#openVersion
     try {
@@ -2924,6 +3033,9 @@ class MailState {
       // gone from the fresh copy, and so is its row there.
       if (this.#followUps.some((t) => t.id === id)) {
         this.#followUps = this.#followUps.map((t) => (t.id === id ? detail.thread : t))
+      }
+      if (this.#invites.some((t) => t.id === id)) {
+        this.#invites = this.#invites.map((t) => (t.id === id ? detail.thread : t))
       }
       const at = this.threads.findIndex((t) => t.id === id)
       if (at >= 0 && !sameJson(this.threads[at], detail.thread)) {
@@ -3111,7 +3223,10 @@ class MailState {
       }
     }
     const box = this.mailbox
-    const tab = mailboxHasTabs(box) ? CATEGORY_TABS.find((t) => t.key === this.category) : undefined
+    const tab =
+      mailboxHasTabs(box) && this.category
+        ? sorting.sorting?.categories.find((c) => c.id === this.category)
+        : undefined
     const detail = this.openThread
     // Several threads picked replace the open one in the reading pane.
     const shown =
@@ -3120,14 +3235,14 @@ class MailState {
     const latest = shown?.messages.at(-1)
     // An "All accounts" row is a view too, and the one pseudo-mailbox with
     // tabs: the unified Inbox's tab is worth naming alongside it.
-    const onTab = tab ? `, on the ${tab.label} tab` : ''
+    const onTab = tab ? `, on the ${tab.name} tab` : ''
     const view =
       box && isUnifiedMailbox(box)
         ? `${mailboxDisplayName(box)}, from every account${onTab}`
         : box?.pseudo
           ? mailboxDisplayName(box)
           : tab
-            ? `the ${tab.label} tab`
+            ? `the ${tab.name} tab`
             : null
     // So "archive everything here" means what is on screen, not the mailbox.
     const narrowed =

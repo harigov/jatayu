@@ -36,6 +36,22 @@ async fn mail_follow_ups(
     Ok(FollowUpList { threads })
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InviteList {
+    /// Each with its `invite` set: newest first.
+    pub threads: Vec<Thread>,
+}
+
+async fn mail_invites(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: MailFollowUpsArgs,
+) -> CommandResult<InviteList> {
+    let threads = crate::mail::invites::invites(&svc, args.account).await?;
+    Ok(InviteList { threads })
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DismissFollowUp {
@@ -48,7 +64,6 @@ async fn dismiss_follow_up(
     args: DismissFollowUp,
 ) -> CommandResult<()> {
     crate::mail::followup::dismiss_follow_up(&svc, args.id).await?;
-    svc.state.glance.forget_needs_you();
     Ok(())
 }
 
@@ -58,6 +73,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: MailFollowUpsArgs, returns: "FollowUpList",
         signature: &[("account", "AccountId | null", false)],
         run: mail_follow_ups,
+    },
+    command! {
+        name: "mail_invites", scope: Mail, effect: Read,
+        args: MailFollowUpsArgs, returns: "InviteList",
+        signature: &[("account", "AccountId | null", false)],
+        run: mail_invites,
     },
     command! {
         name: "dismiss_follow_up", scope: Mail, effect: Write,

@@ -39,7 +39,7 @@ const {
     { api },
     mockMail,
     { VaultError },
-    { listTarget },
+    { listTarget, waitingOnYou },
   ],
   close,
 } = await load(
@@ -266,7 +266,7 @@ assert.equal(mail.loading, false, 'loading settles back to false once the load l
   // A tab whose reload failed settled nothing, and what is opened after it is
   // not the pick's to close when a sync's reload comes.
   api.threadsAcross = () => Promise.reject(new Error('busy'))
-  mail.setCategory('newsletter')
+  mail.setCategory('newsletters')
   await mail.refresh()
   api.threadsAcross = across
   app.error = null
@@ -303,19 +303,27 @@ assert.equal(mail.loading, false, 'loading settles back to false once the load l
   )
   const [nudge] = top.nudge
   assert.ok(!mail.threads.some((t) => t.id === nudge.id), 'a nudge is from Sent, in no Inbox page')
+  const waiting = waitingOnYou(top)
+  const expectedTop = [...new Set([...waiting, ...top.nudge].map((t) => t.id))]
   assert.deepEqual(
-    mail.shownThreads.slice(0, 3).map((t) => t.id),
-    [...top.reply, ...top.nudge].map((t) => t.id),
+    mail.shownThreads.slice(0, expectedTop.length).map((t) => t.id),
+    expectedTop,
     'the keys walk the top first, in the order it is drawn',
   )
+  assert.ok(waiting.length >= 2, 'the waiting section has both accounts and any invites')
   const walked = mail.shownThreads.map((t) => t.id)
   assert.equal(new Set(walked).size, walked.length, 'and every thread once')
 
   // A tab shows the replies filed under it; nudges, only All and Priority.
-  mail.setCategory('newsletter')
+  mail.setCategory('newsletters')
   await mail.refresh()
-  assert.equal(mail.followUpRows.reply.length + mail.followUpRows.nudge.length, 0)
-  mail.setCategory('priority')
+  assert.equal(
+    mail.followUpRows.reply.length +
+      mail.followUpRows.nudge.length +
+      (mail.followUpRows.invite?.length ?? 0),
+    0,
+  )
+  mail.setCategory('needs-you')
   await mail.refresh()
   assert.deepEqual(
     mail.followUpRows.nudge.map((t) => t.id),
@@ -328,7 +336,7 @@ assert.equal(mail.loading, false, 'loading settles back to false once the load l
   // A tab or a toggle draws another part of the follow-ups already here, and
   // asks for none: they are the Inbox's whichever is on.
   const asked = await counting(['mailFollowUps'], async () => {
-    mail.setCategory('priority')
+    mail.setCategory('needs-you')
     mail.setCategory(null)
     mail.toggleOnly('starred')
     mail.toggleOnly('starred')
@@ -502,7 +510,7 @@ async function until(check, what, ms = 2000) {
 
   // ── Not a newsletter ──
   // From the Newsletters tab, a thread filed elsewhere leaves the tab at once.
-  mail.setCategory('newsletter')
+  mail.setCategory('newsletters')
   await mail.refresh()
   assert.ok(mail.threads.length >= 2, 'the Newsletters tab has a few to work with')
   assert.ok(mail.threads.every((t) => t.category === 'newsletter'))
@@ -532,7 +540,7 @@ async function until(check, what, ms = 2000) {
   await mail.refresh()
   const news = mail.threads.find((t) => t.category === 'newsletter')
   assert.ok(news)
-  assert.equal(await mail.moveToCategory([news.id], 'notification'), true)
+  assert.equal(await mail.moveToCategory([news.id], 'notifications'), true)
   assert.equal(
     mail.threads.find((t) => t.id === news.id)?.category,
     'notification',
@@ -1164,6 +1172,14 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 900))
   assert.ok(mail.categoryCounts.length > 0, 'the inbox has its threads counted by category')
   const counted = mail.categoryCounts.reduce((n, c) => n + c.threads, 0)
   assert.ok(counted >= mail.threads.length, 'every listed thread is counted somewhere')
+  assert.ok(
+    mail.categoryCounts.every((c) => typeof c.category === 'string'),
+    "each count names one of the person's categories",
+  )
+  // A category id that no longer exists falls back to All.
+  mail.setCategory('no-such-category')
+  await mail.refresh()
+  assert.equal(mail.category, null, 'a deleted category falls back to All')
 }
 
 // ── The "show only" toggles ─────────────────────────────────────────
@@ -1315,7 +1331,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 900))
   await mail.refresh()
   const notANewsletter = mail.threads.find((t) => t.category !== 'newsletter')
   await mail.openThreadById(notANewsletter.id)
-  mail.setCategory('newsletter')
+  mail.setCategory('newsletters')
   await mail.refresh()
   assert.equal(mail.selectedThread, null, 'a tab change with no toggle closes it, as it always has')
   mail.setCategory(null)
@@ -1323,7 +1339,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 900))
   mail.toggleOnly('unread')
   await mail.refresh()
   await mail.openThreadById(mail.threads[0].id)
-  mail.setCategory(mail.threads[0].category === 'newsletter' ? 'notification' : 'newsletter')
+  mail.setCategory(mail.threads[0].category === 'newsletter' ? 'notifications' : 'newsletters')
   await mail.refresh()
   const kept = mail.selectedThread
   assert.ok(kept, 'with a toggle on, hidden from the tab but still in the mailbox: stays open')
@@ -1380,7 +1396,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 900))
   const onTab = mail.threads.find((t) => t.category !== 'newsletter' && t.unreadCount === 0)
   await mail.openThreadById(onTab.id)
   await mail.reply(mail.openThread.messages.at(-1).id, false)
-  mail.setCategory('newsletter')
+  mail.setCategory('newsletters')
   await mail.refresh()
   assert.equal(mail.openThread, null)
   assert.equal(mail.composing, null, 'no draft left in `composing` with nowhere to draw it')

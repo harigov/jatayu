@@ -9,10 +9,10 @@
   //
   // Narrowed three ways at once: to one account (it opens on the one the
   // list column was showing, or on every account from the unified Inbox), to
-  // one kind of mail -- an inbox tab, or one of the person's own sorted
-  // categories -- and to the senders whose name or address holds what was
-  // typed. The kind picks conversations rather than senders, so a shop's
-  // receipts stay put when its promotions are cleared out.
+  // one of the person's own categories -- and to the senders whose name or
+  // address holds what was typed. The category picks conversations rather
+  // than senders, so a shop's receipts stay put when its promotions are
+  // cleared out.
   //
   // Every sender is asked for at once, and the list is paged and filtered
   // here: the count costs the same however many rows come back, and typing
@@ -30,17 +30,17 @@
   // Two more things can be done with a sender than moving their mail. They
   // can be asked to stop (`unsubscribe`), with their conversations archived
   // as well or left where they are; the row then says "Unsubscribed" rather
-  // than offering it again as new. And they can be filed under another kind
-  // of mail (`set_sender_category`), their new mail with them -- how the
-  // newsletters that are not newsletters get out of that tab in bulk. Both
-  // hand over the row's own conversations and accounts, never a bare
-  // address, for the reason the archive does.
+  // than offering it again as new. And they can be filed under another of
+  // the person's categories (`file_threads`, scope sender), their new mail
+  // with them -- how the newsletters that are not newsletters get out of
+  // that tab in bulk. Both hand over the row's own conversations and
+  // accounts, never a bare address, for the reason the archive does.
 
   import { untrack } from 'svelte'
   import { accounts } from '../lib/accounts.svelte'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { plural } from '../lib/format'
-  import { CATEGORY_TABS, senderMatches } from '../lib/mail'
+  import { senderMatches } from '../lib/mail'
   import * as mailApi from '../lib/mail-api'
   import { mail } from '../lib/mail.svelte'
   import type { MenuItem } from '../lib/menu'
@@ -54,8 +54,8 @@
     AccountId,
     InboxSender,
     InboxSendersArgs,
-    MailCategory,
     SenderRef,
+    SortCategory,
     ThreadId,
     UnsubscribeOutcome,
     UnsubscribeVia,
@@ -71,6 +71,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
+  import MailRemoveAll from './MailRemoveAll.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
 
   let {
@@ -80,9 +81,9 @@
   }: {
     /** The account to open on, or `null` for every mail account. */
     accountId: AccountId | null
-    /** The kind of mail to open on, spelt as `sort` spells it --
-     *  `tab:newsletter` from Mail's Newsletters tab -- or every kind when
-     *  absent. Only where it starts: the menu changes it from there. */
+    /** The category to open on, spelt as `sort` spells it -- `own:<id>`
+     *  from a category tab in Mail -- or every one when absent. Only where
+     *  it starts: the menu changes it from there. */
     kind?: string
     onclose: () => void
   } = $props()
@@ -116,9 +117,8 @@
   /** Counting mail older than `days` rather than within it. */
   let older = $state(false)
   let account = $state<AccountId | null>(untrack(() => accountId))
-  /** `''` for every kind of mail, `tab:<category>` for an inbox tab,
-   *  `own:<id>` for one of the person's own sorted categories -- one
-   *  string, so one `<select>` can offer both. */
+  /** `''` for every category, `own:<id>` for one of the person's own
+   *  categories. */
   let sort = $state(untrack(() => kind))
   let query = $state('')
   let page = $state(0)
@@ -140,7 +140,7 @@
    *  pages: an archive, a trash, or a move to another kind of mail. */
   type Asking =
     | { move: 'archive' | 'trash'; list: InboxSender[]; unseen: number }
-    | { move: 'file'; to: MailCategory; list: InboxSender[]; unseen: number }
+    | { move: 'file'; to: SortCategory; list: InboxSender[]; unseen: number }
   let asking = $state<Asking | null>(null)
   /** An unsubscribe waiting on how: with the senders' conversations
    *  archived too, or left where they are. Always asked -- it writes to
@@ -150,6 +150,9 @@
   /** What an unsubscribe left over: pages to open, and senders it could not
    *  reach. Listed until the person says they are done. */
   let leftOver = $state.raw<UnsubscribeOutcome[] | null>(null)
+  /** "Remove all…" for a row's sender: every account the row names, asked in
+   *  MailRemoveAll's own dialog, since its counts are the whole mailbox's. */
+  let removingAll = $state<SenderRef[] | null>(null)
 
   // A phone's back button closes the question over the dialog first, then
   // the dialog, as Escape does.
@@ -180,12 +183,8 @@
   // since in Settings.
   void sorting.refresh()
 
-  /** The kind picked, as the menu names it -- `''` for every kind. */
-  const sortLabel = $derived(
-    CATEGORY_TABS.find((t) => `tab:${t.key}` === sort)?.label ??
-      ownCategories.find((c) => `own:${c.id}` === sort)?.name ??
-      '',
-  )
+  /** The category picked, as the menu names it -- `''` for every one. */
+  const sortLabel = $derived(ownCategories.find((c) => `own:${c.id}` === sort)?.name ?? '')
 
   /** Who this is looking through, in words, where there is no menu to say
    *  it: one account's address, or every account's -- which, with only
@@ -208,8 +207,8 @@
   const chosenThreads = $derived(threadsOf(chosen))
   /** The ticked senders whose mail says how to leave their list. */
   const unsubscribable = $derived(chosen.filter((s) => !!s.unsubscribe))
-  /** The inbox tab the list is narrowed to, which "Move to…" leaves out. */
-  const inTab = $derived(sort.startsWith('tab:') ? (sort.slice(4) as MailCategory) : null)
+  /** The category the list is narrowed to, which "Move to…" leaves out. */
+  const inCategory = $derived(sort.startsWith('own:') ? sort.slice(4) : null)
   const pageSelected = $derived(shown.length > 0 && shown.every((s) => selected.has(s.email)))
 
   // A header checkbox's third state is a DOM property with no attribute
@@ -226,8 +225,8 @@
       olderThanDays: older ? days : null,
       accounts: account ? [account] : null,
       limit: ALL,
-      category: sort.startsWith('tab:') ? (sort.slice(4) as MailCategory) : null,
-      sortedAs: sort.startsWith('own:') ? sort.slice(4) : null,
+      category: null,
+      sortedAs: inCategory,
     }
   }
 
@@ -303,6 +302,10 @@
     return sender.name || sender.email
   }
 
+  function removeAllFrom(sender: InboxSender) {
+    removingAll = sender.accounts.map((account) => ({ account, email: sender.email }))
+  }
+
   /** "from Petra Raman, The Economist and 3 others" -- the toast's own line. */
   function fromLine(list: readonly InboxSender[]): string {
     const names = list.map(nameOf)
@@ -350,7 +353,7 @@
   }
 
   /** "Move to…"'s choice, asked first on the same terms as `bulk`. */
-  function fileChosen(to: MailCategory) {
+  function fileChosen(to: SortCategory) {
     const unseen = offPage(chosen)
     if (unseen > 0) asking = { move: 'file', to, list: chosen, unseen }
     else void file(chosen, to)
@@ -364,11 +367,6 @@
     if (!question) return
     if (question.move === 'file') void file(question.list, question.to)
     else void act(question.move, question.list)
-  }
-
-  /** An inbox tab's name, as the tabs and the kind menu say it. */
-  function labelOf(category: MailCategory): string {
-    return CATEGORY_TABS.find((t) => t.key === category)?.label ?? category
   }
 
   async function act(move: 'archive' | 'trash', list: readonly InboxSender[]) {
@@ -600,34 +598,31 @@
 
   // ── Filing senders under another kind of mail ───────────────────────
 
-  /** "Move to…"'s menu: every inbox tab but the one the list is narrowed
+  /** "Move to…"'s menu: every category but the one the list is narrowed
    *  to, which is where these senders already are. */
   function moveItems(): MenuItem[] {
     return [
       { kind: 'heading', label: 'Move their mail to' },
-      ...CATEGORY_TABS.filter((t) => t.key !== inTab).map((t): MenuItem => ({
-        label: t.label,
-        run: () => fileChosen(t.key),
-      })),
+      ...ownCategories
+        .filter((c) => c.id !== inCategory)
+        .map((c): MenuItem => ({ label: c.name || 'Unnamed category', run: () => fileChosen(c) })),
     ]
   }
 
   /**
    * File every message from `list`'s senders under `to`, in each account
    * they write to, and keep their new mail there -- the newsletters that
-   * are not, moved where they belong. Under a tab, their rows leave at
+   * are not, moved where they belong. In a category, their rows leave at
    * once; the quiet re-ask settles the rest.
    */
-  async function file(list: readonly InboxSender[], to: MailCategory) {
+  async function file(list: readonly InboxSender[], to: SortCategory) {
     if (busy || list.length === 0) return
-    const refs: SenderRef[] = list.flatMap((s) =>
-      s.accounts.map((account) => ({ account, email: s.email })),
-    )
+    const ids = threadsOf(list)
     busy = true
     let moved = false
     try {
-      for (let at = 0; at < refs.length; at += MOVE_AT_ONCE) {
-        await mailApi.setSenderCategory(refs.slice(at, at + MOVE_AT_ONCE), to)
+      for (let at = 0; at < ids.length; at += MOVE_AT_ONCE) {
+        await mailApi.fileThreads(ids.slice(at, at + MOVE_AT_ONCE), to.id, 'sender')
       }
       moved = true
     } catch (e) {
@@ -637,9 +632,9 @@
     }
     if (moved) {
       const acted = new Set(list.map((s) => s.email))
-      if (inTab) senders = senders.filter((s) => !acted.has(s.email))
+      if (inCategory) senders = senders.filter((s) => !acted.has(s.email))
       selected = new Set([...selected].filter((email) => !acted.has(email)))
-      notify.success(`Moved ${plural(list.length, 'sender')} to ${labelOf(to)}`, {
+      notify.success(`Moved ${plural(list.length, 'sender')} to ${to.name || 'that category'}`, {
         body: 'Their new mail goes there too.',
       })
       dialog?.focus()
@@ -655,7 +650,7 @@
   const askingTitle = $derived.by(() => {
     if (!asking) return ''
     const from = plural(asking.list.length, 'sender')
-    if (asking.move === 'file') return `Move ${from} to ${labelOf(asking.to)}?`
+    if (asking.move === 'file') return `Move ${from} to ${asking.to.name || 'that category'}?`
     const what = plural(threadsOf(asking.list).length, 'conversation')
     return asking.move === 'archive'
       ? `Archive ${what} from ${from}?`
@@ -820,18 +815,9 @@
       onchange={restart}
     >
       <option value="">All categories</option>
-      {#if ownCategories.length > 0}
-        <optgroup label="Your categories">
-          {#each ownCategories as c (c.id)}
-            <option value="own:{c.id}">{c.name}</option>
-          {/each}
-        </optgroup>
-      {/if}
-      <optgroup label="Inbox tabs">
-        {#each CATEGORY_TABS as tab (tab.key)}
-          <option value="tab:{tab.key}">{tab.label}</option>
-        {/each}
-      </optgroup>
+      {#each ownCategories as c (c.id)}
+        <option value="own:{c.id}">{c.name || 'Unnamed category'}</option>
+      {/each}
     </select>
   </div>
   {#if sortNote}
@@ -984,6 +970,15 @@
               <Icon name="trash" size={13} />
               Trash
             </button>
+            <button
+              class="act remove"
+              title="Remove all from {nameOf(s)} in every folder…"
+              disabled={busy || loading}
+              onclick={() => removeAllFrom(s)}
+            >
+              <Icon name="trash" size={13} />
+              Remove all…
+            </button>
           </li>
         {/each}
       </ul>
@@ -1055,6 +1050,21 @@
     send={sendUnsubscribe}
     onclose={() => {
       leftOver = null
+      dialog?.focus()
+    }}
+  />
+{/if}
+
+{#if removingAll}
+  <MailRemoveAll
+    senders={removingAll}
+    ondone={() => {
+      const acted = new Set(removingAll?.map((r) => r.email) ?? [])
+      selected = new Set([...selected].filter((email) => !acted.has(email)))
+      void load(filters(), true)
+    }}
+    onclose={() => {
+      removingAll = null
       dialog?.focus()
     }}
   />
@@ -1336,7 +1346,8 @@
     background: var(--bg-active);
     color: var(--fg);
   }
-  .act.danger:hover {
+  .act.danger:hover,
+  .act.remove:hover {
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
   }
@@ -1492,7 +1503,8 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'pick pick unsub'
-      'tally archive trash';
+      'tally tally tally'
+      'archive remove trash';
     align-items: center;
     gap: 0 var(--sp-2);
     padding: var(--sp-1) var(--sp-4) var(--sp-2);
@@ -1518,6 +1530,7 @@
   }
   :global([data-phone]) .sender .act {
     grid-area: archive;
+    justify-self: start;
     height: 40px;
     padding: 0 var(--sp-3);
     border: 1px solid var(--border);
@@ -1526,6 +1539,10 @@
   /* Each row is a grid of its own, so the last column is as wide as the
      wider of Trash and the way out above it; both keep to their own width
      at its right-hand edge rather than stretching to fill it. */
+  :global([data-phone]) .sender .act.remove {
+    grid-area: remove;
+    justify-self: center;
+  }
   :global([data-phone]) .sender .act.danger {
     grid-area: trash;
     justify-self: end;

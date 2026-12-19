@@ -37,21 +37,33 @@ pub mod categorize;
 pub mod cleanup;
 pub mod compose;
 pub mod contacts;
+pub mod engagement;
 pub mod follow_up;
+pub mod home;
 pub mod learning;
 pub mod outbox;
 pub mod rate_limit;
 pub mod records;
+pub mod screener;
 pub mod sorting;
+pub mod tidy;
 pub mod unsubscribe;
 pub mod voice;
 pub mod writing;
 
 pub use ai_gate::{MailAiFeature, MailAiRefusal, mail_ai_allowed};
 pub use authorship::Authorship;
-pub use categorize::{CategorizeInput, CategoryMatch, CategoryRule, CategoryRules, categorize};
+pub use categorize::{
+    CategorizeInput, CategoryMatch, CategoryRule, CategoryRules, categorize,
+    categorize_with_starting,
+};
 pub use contacts::{ContactBook, MailContact};
+pub use engagement::{
+    FadedExemptions, FadedPick, FadedStats, SenderReading, WalkMessage, faded_candidates,
+    sender_readings,
+};
 pub use follow_up::{FollowUp, FollowUpKind, FollowUpMark, FollowUpSettings};
+pub use home::{DismissedRecommendation, HomeState};
 pub use learning::{OfferedReplies, VoiceLearning};
 pub use outbox::{
     RETRY_BACKOFF, UNDO_SEND_DEFAULT_SECONDS, UNDO_SEND_MAX_SECONDS, UNDO_SEND_MIN_SECONDS,
@@ -59,7 +71,15 @@ pub use outbox::{
 };
 pub use rate_limit::{RateLimitState, TokenBucket};
 pub use records::*;
-pub use sorting::{MailSorting, SortCategory, SortMark, SortedAs};
+pub use screener::{
+    JudgeFacts, Judgement, ScreenDecision, Screener, ScreenerHeld, SenderKey, Verdict, WaitReason,
+    WaitingSender, judge, mailbox_key, organisation,
+};
+pub use sorting::{
+    CategoryNotify, CategorySettings, InviteSettings, MailSorting, SortCategory, SortMark,
+    SortedAs, SortedBy,
+};
+pub use tidy::{TidyAction, TidyRun};
 pub use unsubscribe::{ListUnsubscribe, UnsubscribeVia};
 pub use writing::{MailWriting, SendCheck};
 
