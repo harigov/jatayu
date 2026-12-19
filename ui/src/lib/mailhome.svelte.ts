@@ -122,12 +122,7 @@ class MailHomeState {
     for (const box of boxes) {
       let cursor: string | null = null
       for (let page = 0; page < 100; page++) {
-        const result = await mailApi.listThreads(
-          box.id,
-          { snoozed: false, ...filter },
-          cursor,
-          200,
-        )
+        const result = await mailApi.listThreads(box.id, { snoozed: false, ...filter }, cursor, 200)
         for (const thread of result.threads) {
           if (!seen.has(thread.id)) {
             seen.add(thread.id)

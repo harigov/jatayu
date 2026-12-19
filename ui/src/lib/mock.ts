@@ -172,7 +172,6 @@ import type {
   MailCategory,
   SenderRef,
   ScreenSenderArgs,
-  SetScreenerArgs,
 } from './types'
 import type {
   ChatDevice,
@@ -9609,11 +9608,18 @@ export const mockInvoke = async <T>(
       return mockScreenerCount() as T
     case 'set_screener':
       requireUnlocked()
-      mockSetScreener(args as SetScreenerArgs)
+      mockSetScreener(args)
       return undefined as T
     case 'screen_sender':
       requireUnlocked()
-      mockScreenSender(args as ScreenSenderArgs)
+      mockScreenSender({
+        account: str(args.account),
+        email: str(args.email),
+        verdict: str(args.verdict) as ScreenSenderArgs['verdict'],
+        category: args.category == null ? null : str(args.category),
+        removeAll: args.removeAll === true,
+        unsubscribe: args.unsubscribe === true,
+      })
       return undefined as T
 
     case 'sort_older_mail': {

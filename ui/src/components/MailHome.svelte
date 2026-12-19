@@ -4,7 +4,7 @@
   // the noisiest senders, one-click suggestions, a short "worth a look" list
   // and what the tidy pass did today.
   //
-  // Each suggestion is a typed `RecommendationKind`; the words and buttons
+  // Each suggestion is a typed `MailRecommendationKind`; the words and buttons
   // are mapped here, never turned into commands from server-supplied text.
 
   import { onMount } from 'svelte'
@@ -29,7 +29,7 @@
     HomeDay,
     NoisySender,
     PreviewCounts,
-    Recommendation,
+    MailRecommendation,
     SenderRef,
     UnsubscribeOutcome,
     UnsubscribeVia,
@@ -200,7 +200,7 @@
     })
   }
 
-  async function runAction(rec: Recommendation, action: string) {
+  async function runAction(rec: MailRecommendation, action: string) {
     const kind = rec.kind
     if (action === 'archiveOld' && kind.type === 'archiveOld') {
       await runBusy(rec.id, async () => {
@@ -224,9 +224,7 @@
     } else if (action === 'autoTrash' && kind.type === 'clearCodes') {
       const name =
         sorting.sorting?.categories.find((c) => c.id === kind.category)?.name || 'Sign-in codes'
-      await runBusy(`${rec.id}:preview`, () =>
-        openAutoSetting(kind.category, name, 'trash', 1),
-      )
+      await runBusy(`${rec.id}:preview`, () => openAutoSetting(kind.category, name, 'trash', 1))
     } else if (action === 'archiveInvites' && kind.type === 'archiveInvites') {
       await runBusy(rec.id, async () => {
         const done = await mailHome.archiveInvites()
@@ -505,10 +503,8 @@
           <span>{tidiedLine(tidied)}</span>
           {#if runId}
             <span aria-hidden="true">·</span>
-            <button
-              class="link"
-              disabled={busy !== null}
-              onclick={() => void undoLastTidy(runId)}>Undo</button
+            <button class="link" disabled={busy !== null} onclick={() => void undoLastTidy(runId)}
+              >Undo</button
             >
           {/if}
         </div>

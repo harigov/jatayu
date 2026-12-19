@@ -200,7 +200,7 @@ pub async fn faded_tick(service: &Arc<Service>) {
         };
     let base = match blocking({
         let vault = vault.clone();
-        move || Ok(crate::mail::engagement::base_exemptions(&vault))
+        move || Ok(crate::mail::engagement::base_exemptions(&vault)?)
     })
     .await
     {

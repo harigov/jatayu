@@ -5,9 +5,7 @@
 import type { FadedStats, ScreenerWaitReason, ScreenerWaiting } from './types'
 
 /** Is this sender one the weekly look stopped reading? */
-export function isFadedReason(
-  reason: ScreenerWaitReason,
-): reason is { faded: FadedStats } {
+export function isFadedReason(reason: ScreenerWaitReason): reason is { faded: FadedStats } {
   return typeof reason === 'object' && reason !== null && 'faded' in reason
 }
 
@@ -37,9 +35,7 @@ export function screenerReason(reason: ScreenerWaitReason): string {
 
 /** The cards in the order the Screener draws them: newest waiting first, a
  *  tie broken by address then account so the list never reshuffles itself. */
-export function sortScreenerWaiting(
-  waiting: readonly ScreenerWaiting[],
-): ScreenerWaiting[] {
+export function sortScreenerWaiting(waiting: readonly ScreenerWaiting[]): ScreenerWaiting[] {
   return [...waiting].sort((a, b) => {
     const at = Date.parse(a.since)
     const bt = Date.parse(b.since)

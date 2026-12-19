@@ -1287,6 +1287,27 @@
       "title": "Delete log"
     },
     {
+      "domain": "mail",
+      "effect": "destructive",
+      "name": "delete_mail_category",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Id of the category to delete, from list_mail_categories.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "scope": "mail",
+      "sensitivity": "ordinary",
+      "title": "Delete mail category"
+    },
+    {
       "domain": "notes",
       "effect": "destructive",
       "name": "delete_note",
@@ -1797,6 +1818,37 @@
       "scope": "files",
       "sensitivity": "ordinary",
       "title": "File info"
+    },
+    {
+      "domain": "mail",
+      "effect": "write",
+      "name": "file_mail_from",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "Id from list_accounts — which mailbox the sender is in.",
+            "type": "string"
+          },
+          "category": {
+            "description": "A category's id or name, from list_mail_categories.",
+            "type": "string"
+          },
+          "sender": {
+            "description": "The sender's email address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "sender",
+          "category"
+        ],
+        "type": "object"
+      },
+      "scope": "mail",
+      "sensitivity": "ordinary",
+      "title": "File mail from"
     },
     {
       "domain": "agent",
@@ -2985,6 +3037,20 @@
       "scope": "library",
       "sensitivity": "ordinary",
       "title": "List logs"
+    },
+    {
+      "domain": "mail",
+      "effect": "read",
+      "name": "list_mail_categories",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "scope": "mail",
+      "sensitivity": "ordinary",
+      "title": "List mail categories"
     },
     {
       "domain": "health",
@@ -4868,6 +4934,39 @@
     {
       "domain": "mail",
       "effect": "read",
+      "name": "preview_mail_category",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "archive_after_days": {
+            "description": "Test this archive-after days setting instead of the saved one, 1 to 3650; 0 turns it off.",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Id of the category to preview, from list_mail_categories.",
+            "type": "string"
+          },
+          "keep_newest": {
+            "description": "Test this keep-newest setting instead of the saved one, 1 to 50; 0 turns it off.",
+            "type": "integer"
+          },
+          "trash_after_days": {
+            "description": "Test this move-to-Trash-after days setting instead of the saved one, 1 to 3650; 0 turns it off.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "scope": "mail",
+      "sensitivity": "ordinary",
+      "title": "Preview mail category"
+    },
+    {
+      "domain": "mail",
+      "effect": "read",
       "name": "read_attachment",
       "parameters": {
         "additionalProperties": false,
@@ -5535,6 +5634,78 @@
       "title": "Save file"
     },
     {
+      "domain": "mail",
+      "effect": "write",
+      "name": "save_mail_category",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "archive_after_days": {
+            "description": "Archive Inbox threads here whose newest message is older than this many days, 1 to 3650; 0 turns it off.",
+            "type": "integer"
+          },
+          "description": {
+            "description": "What belongs in it and what does not, in the person's own words. This is what the sorting model is shown; an empty string clears it.",
+            "type": "string"
+          },
+          "id": {
+            "description": "Id of an existing category, from list_mail_categories. Omit to create a new one.",
+            "type": "string"
+          },
+          "keep_newest": {
+            "description": "In the Inbox, keep only the newest this many threads (1 to 50) from each sender and archive the older ones; 0 turns it off.",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the category is called. Required when creating one.",
+            "type": "string"
+          },
+          "notify": {
+            "description": "When mail in this category is announced: account (as the account is set), always or never.",
+            "enum": [
+              "account",
+              "always",
+              "never"
+            ],
+            "type": "string"
+          },
+          "screen_new_senders": {
+            "description": "Hold mail from unknown senders in this category in the Screener.",
+            "type": "boolean"
+          },
+          "skip_inbox": {
+            "description": "Archive mail filed here straight away instead of leaving it in the Inbox.",
+            "type": "boolean"
+          },
+          "tab": {
+            "description": "Show this category as a tab over the mail list.",
+            "type": "boolean"
+          },
+          "trash_after_days": {
+            "description": "Move threads here in any folder but Trash and Spam whose newest message is older than this many days to Trash, 1 to 3650; 0 turns it off.",
+            "type": "integer"
+          },
+          "works_like": {
+            "description": "The kind of mail this category behaves like: which tab it falls under, whether it is bulk, and what it replaces if removed. Required when creating one.",
+            "enum": [
+              "priority",
+              "important",
+              "newsletter",
+              "promotion",
+              "notification",
+              "other"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "mail",
+      "sensitivity": "ordinary",
+      "title": "Save mail category"
+    },
+    {
       "domain": "news",
       "effect": "write",
       "name": "save_story",
@@ -5558,6 +5729,55 @@
       "scope": "news",
       "sensitivity": "ordinary",
       "title": "Save story"
+    },
+    {
+      "domain": "mail",
+      "effect": "write",
+      "name": "screen_sender",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "description": "Id from list_accounts — which mailbox the sender is waiting in.",
+            "type": "string"
+          },
+          "category": {
+            "description": "With allow or allow_organisation: a category's id or name, from list_mail_categories, to file this sender's mail under.",
+            "type": "string"
+          },
+          "email": {
+            "description": "The sender's email address.",
+            "type": "string"
+          },
+          "remove_all": {
+            "description": "With block: also move all their other mail, not just the held threads, to Trash.",
+            "type": "boolean"
+          },
+          "unsubscribe": {
+            "description": "With block: also try to unsubscribe from their mail.",
+            "type": "boolean"
+          },
+          "verdict": {
+            "description": "What to do with this sender: allow (let them through and their mail in), allow_organisation (let everyone at their organisation through), block (move their waiting mail to Trash) or keep (let them through for 180 days without deciding).",
+            "enum": [
+              "allow",
+              "allow_organisation",
+              "block",
+              "keep"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "account_id",
+          "email",
+          "verdict"
+        ],
+        "type": "object"
+      },
+      "scope": "mail",
+      "sensitivity": "ordinary",
+      "title": "Screen sender"
     },
     {
       "domain": "screentime",

@@ -55,7 +55,7 @@ async fn a_new_senders_mail_is_held_and_not_announced() {
     screener_on(&env);
     server.lock().unwrap().append(
         "INBOX",
-        raw_message("stranger-1@example.com", None, "stranger@example.com", "Hello", DATE, "hi"),
+        raw_message("stranger-1@example.com", None, "stranger@elsewhere.example", "Hello", DATE, "hi"),
         Flags::NONE,
         None,
     );
@@ -75,7 +75,7 @@ async fn a_new_senders_mail_is_held_and_not_announced() {
     );
     let screener = env.vault.screener().unwrap();
     assert_eq!(screener.waiting.len(), 1);
-    assert_eq!(screener.waiting[0].email, "stranger@example.com");
+    assert_eq!(screener.waiting[0].email, "stranger@elsewhere.example");
     let (_, total) = env.statuses.take_new_mail(env.account_id);
     assert_eq!(total, 0, "not announced as it arrived");
 
@@ -85,7 +85,7 @@ async fn a_new_senders_mail_is_held_and_not_announced() {
         raw_message(
             "stranger-2@example.com",
             Some("stranger-1@example.com"),
-            "stranger@example.com",
+            "stranger@elsewhere.example",
             "Re: Hello",
             DATE,
             "again",

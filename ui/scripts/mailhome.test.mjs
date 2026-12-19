@@ -6,13 +6,7 @@ import { load, stubBrowser } from './harness.mjs'
 stubBrowser({ window: globalThis, location: new URL('http://localhost/'), navigator: true })
 
 const { module: lib, close } = await load('/src/lib/mailhome.ts')
-const {
-  bulkSentence,
-  recommendationText,
-  recommendationActions,
-  noisyLine,
-  tidiedLine,
-} = lib
+const { bulkSentence, recommendationText, recommendationActions, noisyLine, tidiedLine } = lib
 
 const day = (personal, bulk) => ({ date: '2026-12-18', personal, bulk })
 

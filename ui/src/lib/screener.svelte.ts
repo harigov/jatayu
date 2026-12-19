@@ -9,12 +9,7 @@ import * as mailApi from './mail-api'
 import { mail } from './mail.svelte'
 import { sortScreenerWaiting } from './screener'
 import { app, errorMessage, handle, isLocked, quietly } from './state.svelte'
-import type {
-  ScreenerView,
-  ScreenerWaiting,
-  ScreenSenderVerdict,
-  SetScreenerArgs,
-} from './types'
+import type { ScreenerView, ScreenerWaiting, ScreenSenderVerdict, SetScreenerArgs } from './types'
 
 /** The options `screen_sender` takes beside the verdict. */
 interface ScreenOptions {
@@ -232,12 +227,11 @@ class ScreenerState {
       const next: ScreenerView = {
         ...before,
         ...(args.on != null ? { on: args.on } : {}),
-        ...(args.letUrgentThrough != null
-          ? { letUrgentThrough: args.letUrgentThrough }
-          : {}),
+        ...(args.letUrgentThrough != null ? { letUrgentThrough: args.letUrgentThrough } : {}),
       }
       if (args.publicDomainsAdded != null || args.publicDomainsRemoved != null) {
         next.publicDomains = {
+          builtIn: before.publicDomains.builtIn,
           added:
             args.publicDomainsAdded != null
               ? [...args.publicDomainsAdded]

@@ -3843,7 +3843,9 @@ fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
     m.put_screener(&screener).unwrap();
     assert_eq!(m.screener().unwrap(), screener);
 
-    let first = now - SignedDuration::from_secs(60);
+    // The held time is kept to the microsecond, as every clear time column is.
+    let first =
+        Timestamp::from_microsecond((now - SignedDuration::from_secs(60)).as_microsecond()).unwrap();
     m.hold_screener_thread(thread_id, account, inbox.id, first).unwrap();
     assert!(m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.is_empty());
     assert!(m.is_screener_held(thread_id).unwrap());

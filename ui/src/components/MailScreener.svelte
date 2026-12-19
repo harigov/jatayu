@@ -77,10 +77,7 @@
   }
 
   function allowOrganisation(sender: ScreenerWaiting) {
-    void act(
-      () => screener.allowOrganisation(sender),
-      `Everyone at ${sender.organisation} allowed`,
-    )
+    void act(() => screener.allowOrganisation(sender), `Everyone at ${sender.organisation} allowed`)
   }
 
   function keep(sender: ScreenerWaiting) {
@@ -259,8 +256,10 @@
               disabled={busy}
               onclick={() => unsubscribeAndTrash(sender)}>Unsubscribe and move to Trash</button
             >
-            <button class="btn btn-sm btn-ghost-danger" disabled={busy} onclick={() => block(sender)}
-              >Block</button
+            <button
+              class="btn btn-sm btn-ghost-danger"
+              disabled={busy}
+              onclick={() => block(sender)}>Block</button
             >
             <button
               class="btn btn-sm btn-ghost-danger"
@@ -290,10 +289,7 @@
               onclick={(e) => menu.show(e, blockMenu(sender))}>Block ▾</button
             >
             {#if sender.organisation}
-              <button
-                class="btn btn-sm"
-                disabled={busy}
-                onclick={() => allowOrganisation(sender)}
+              <button class="btn btn-sm" disabled={busy} onclick={() => allowOrganisation(sender)}
                 >Allow everyone at {sender.organisation}</button
               >
             {/if}

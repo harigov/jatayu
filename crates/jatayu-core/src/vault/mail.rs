@@ -1588,6 +1588,14 @@ impl Vault {
                     op_for(thread.account_id, thread_id);
                 }
             }
+            // A thread the Screener held and that now leaves for somewhere
+            // else is no longer waiting: drop its hold, or a later move back
+            // to the Inbox would find it still hidden there.
+            if matches!(kind, OpKind::Archive | OpKind::Trash | OpKind::Move { .. }) {
+                for thread_id in mail.screener_held_threads(threads)? {
+                    mail.release_screener_thread(thread_id)?;
+                }
+            }
             // The whole batch -- every local change and every op -- in one
             // commit, rather than one or two per thread.
             mail.apply_and_enqueue(&changes, &ops)?;

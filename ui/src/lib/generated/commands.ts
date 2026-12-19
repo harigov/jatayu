@@ -226,6 +226,7 @@ import type {
   MailAddress,
   MailAttachment,
   MailCategory,
+  MailHome,
   MailMessageId,
   MailProviderInfo,
   MailSorting,
@@ -774,6 +775,7 @@ export interface Commands {
   discardRecording: { args: { id: RecordingId }; result: void }
   discoverFeeds: { args: { url: string }; result: FoundFeed[] }
   dismissFollowUp: { args: { id: ThreadId }; result: void }
+  dismissMailRecommendation: { args: { id: string }; result: void }
   dismissMeetingOffer: {
     args: { calendarId: CalendarId; uid: string; series?: string | null; never: boolean }
     result: void
@@ -1078,6 +1080,7 @@ export interface Commands {
   }
   mailActivity: { args: { from: string; to: string; tz?: string }; result: MailActivity }
   mailFollowUps: { args: { account?: AccountId | null }; result: FollowUpList }
+  mailHome: { args: { accounts?: AccountId[] | null }; result: MailHome }
   mailInvites: { args: { account?: AccountId | null }; result: InviteList }
   mailSorting: { args: Record<string, never>; result: MailSortingView }
   mailUnreadBadges: { args: { targets: UnreadTarget[] }; result: UnreadBadge[] }
@@ -1381,6 +1384,17 @@ export interface Commands {
   }
   saveWorkout: { args: { workout: Workout }; result: Workout }
   scheduledSends: { args: { account?: AccountId | null }; result: ScheduledSend[] }
+  screenSender: {
+    args: {
+      account: AccountId
+      email: string
+      verdict: string
+      category?: string | null
+      removeAll?: boolean | null
+      unsubscribe?: boolean | null
+    }
+    result: void
+  }
   screenTimeCollector: { args: Record<string, never>; result: CollectorConfig }
   screenTimeReport: { args: { query: ScreenQuery }; result: ScreenReport }
   screenTimeSettings: { args: Record<string, never>; result: ScreenTimeSettings }
@@ -1388,6 +1402,8 @@ export interface Commands {
     args: { date: string; tz: string; devices?: string[] }
     result: ScreenTimeline
   }
+  screener: { args: Record<string, never>; result: ScreenerView }
+  screenerCount: { args: Record<string, never>; result: number }
   search: {
     args: { query: string; journalId?: JournalId | null; kind?: SearchKind | null; limit: number }
     result: SearchHit[]
@@ -1429,19 +1445,6 @@ export interface Commands {
     result: void
   }
   senderMail: { args: { senders: SenderRef[] }; result: SenderMail[] }
-  screenSender: {
-    args: {
-      account: AccountId
-      email: string
-      verdict: string
-      category?: string | null
-      removeAll?: boolean | null
-      unsubscribe?: boolean | null
-    }
-    result: void
-  }
-  screener: { args: Record<string, never>; result: ScreenerView }
-  screenerCount: { args: Record<string, never>; result: number }
   separateRecording: { args: { id: RecordingId; title?: string | null }; result: Recording }
   setAgentAccess: {
     args: { id: AccountId; caller: AgentCallerKind; access: AgentMailAccess }
@@ -1773,6 +1776,7 @@ export const COMMAND_NAMES = {
   discardRecording: 'discard_recording',
   discoverFeeds: 'discover_feeds',
   dismissFollowUp: 'dismiss_follow_up',
+  dismissMailRecommendation: 'dismiss_mail_recommendation',
   dismissMeetingOffer: 'dismiss_meeting_offer',
   documentChapter: 'document_chapter',
   documentOutline: 'document_outline',
@@ -1968,6 +1972,7 @@ export const COMMAND_NAMES = {
   mailActionsByOrigin: 'mail_actions_by_origin',
   mailActivity: 'mail_activity',
   mailFollowUps: 'mail_follow_ups',
+  mailHome: 'mail_home',
   mailInvites: 'mail_invites',
   mailSorting: 'mail_sorting',
   mailUnreadBadges: 'mail_unread_badges',
@@ -2186,10 +2191,13 @@ export const COMMAND_NAMES = {
   saveWebSearch: 'save_web_search',
   saveWorkout: 'save_workout',
   scheduledSends: 'scheduled_sends',
+  screenSender: 'screen_sender',
   screenTimeCollector: 'screen_time_collector',
   screenTimeReport: 'screen_time_report',
   screenTimeSettings: 'screen_time_settings',
   screenTimeTimeline: 'screen_time_timeline',
+  screener: 'screener',
+  screenerCount: 'screener_count',
   search: 'search',
   searchDocument: 'search_document',
   searchDocuments: 'search_documents',
@@ -2203,9 +2211,6 @@ export const COMMAND_NAMES = {
   sendDraft: 'send_draft',
   sendMessage: 'send_message',
   senderMail: 'sender_mail',
-  screenSender: 'screen_sender',
-  screener: 'screener',
-  screenerCount: 'screener_count',
   separateRecording: 'separate_recording',
   setAgentAccess: 'set_agent_access',
   setAutoLock: 'set_auto_lock',
@@ -2506,6 +2511,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'discard_recording',
   'discover_feeds',
   'dismiss_follow_up',
+  'dismiss_mail_recommendation',
   'dismiss_meeting_offer',
   'document_chapter',
   'document_outline',
@@ -2701,6 +2707,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mail_actions_by_origin',
   'mail_activity',
   'mail_follow_ups',
+  'mail_home',
   'mail_invites',
   'mail_sorting',
   'mail_unread_badges',
@@ -2919,10 +2926,13 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_web_search',
   'save_workout',
   'scheduled_sends',
+  'screen_sender',
   'screen_time_collector',
   'screen_time_report',
   'screen_time_settings',
   'screen_time_timeline',
+  'screener',
+  'screener_count',
   'search',
   'search_document',
   'search_documents',
@@ -2935,9 +2945,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'seed_areas',
   'send_draft',
   'sender_mail',
-  'screen_sender',
-  'screener',
-  'screener_count',
   'separate_recording',
   'set_agent_access',
   'set_auto_lock',
@@ -3096,7 +3103,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'apply_metadata',
   'apply_money_rules',
   'archive',
-  'screen_sender',
   'ask_assistant',
   'attach_oauth_sign_in',
   'await_connection_sign_in',
@@ -3207,6 +3213,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'discard_draft',
   'discard_recording',
   'dismiss_follow_up',
+  'dismiss_mail_recommendation',
   'dismiss_meeting_offer',
   'download_decision_model',
   'download_episode',
@@ -3382,6 +3389,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_voice_learning',
   'save_web_search',
   'save_workout',
+  'screen_sender',
   'seed_areas',
   'send_draft',
   'send_message',
@@ -3493,7 +3501,6 @@ export const CHANGE_KINDS = {
   apply_metadata: 'item',
   apply_money_rules: 'txn',
   archive: 'thread',
-  screen_sender: 'settings',
   attach_oauth_sign_in: 'account',
   await_connection_sign_in: 'settings',
   begin_recording: 'recording',
@@ -3587,6 +3594,7 @@ export const CHANGE_KINDS = {
   discard_draft: 'draft',
   discard_recording: 'recording',
   dismiss_follow_up: 'thread',
+  dismiss_mail_recommendation: 'settings',
   download_decision_model: 'settings',
   download_episode: 'story',
   download_image_model: 'settings',
@@ -3738,6 +3746,7 @@ export const CHANGE_KINDS = {
   save_voice_learning: 'settings',
   save_web_search: 'settings',
   save_workout: 'workout',
+  screen_sender: 'settings',
   seed_areas: 'area',
   send_draft: 'draft',
   send_message: 'conversation',
@@ -3766,6 +3775,7 @@ export const CHANGE_KINDS = {
   set_push_preview: 'notice',
   set_quick_ask: 'settings',
   set_recovery_code: 'settings',
+  set_screener: 'settings',
   set_sender_category: 'thread',
   set_source_lean: 'settings',
   set_this_computer: 'calendar',
@@ -3804,7 +3814,6 @@ export const CHANGE_KINDS = {
   update_event: 'event',
   update_files: 'file',
   update_transactions: 'txn',
-  set_screener: 'settings',
 } as const
 
 /**

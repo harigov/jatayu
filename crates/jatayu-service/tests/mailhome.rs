@@ -126,7 +126,7 @@ async fn mail_home_counts_suggestions_and_dismissals() {
         one_click: false,
         asked_at: None,
     };
-    for i in 1..=6i64 {
+    for i in 1..=6i32 {
         seed_message(
             &svc,
             account,

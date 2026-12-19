@@ -469,8 +469,7 @@ export const improveWriting = (opts: {
 // ── The Screener ────────────────────────────────────────────────────────
 
 /** `mail_home`: what the reading pane shows when nothing is open -- `accounts`' mail, or all of it. */
-export const mailHome = (accounts?: AccountId[] | null): Promise<MailHome> =>
-  api.mailHome(accounts)
+export const mailHome = (accounts?: AccountId[] | null): Promise<MailHome> => api.mailHome(accounts)
 /** Put one of the mail home's suggestions away for thirty days. */
 export const dismissMailRecommendation = (id: string): Promise<void> =>
   api.dismissMailRecommendation(id)

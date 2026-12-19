@@ -199,13 +199,7 @@
     const [inboxRow, ...restFixed] = fixed
     const screenerHere: Row[] =
       screenerVisible && mail.unifiedMailboxes.length === 0 ? [screenerRow()] : []
-    return [
-      ...(inboxRow ? [inboxRow] : []),
-      ...screenerHere,
-      ...pseudo,
-      ...restFixed,
-      ...folders,
-    ]
+    return [...(inboxRow ? [inboxRow] : []), ...screenerHere, ...pseudo, ...restFixed, ...folders]
   }
 
   function scheduledCountFor(accountId: string): number {
@@ -262,9 +256,7 @@
         mail.selectOutbox(accountId)
       },
       sel:
-        !screener.open &&
-        mail.sendsView?.list === 'outbox' &&
-        mail.sendsView.account === accountId,
+        !screener.open && mail.sendsView?.list === 'outbox' && mail.sendsView.account === accountId,
       count,
       accountId: accountId ?? '',
     }

@@ -3610,6 +3610,26 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "dismiss_mail_recommendation",
+      "orScope": null,
+      "returns": "void",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "calendarId",
           "required": true,
           "type": "CalendarId"
@@ -7158,6 +7178,23 @@
       "name": "mail_follow_ups",
       "orScope": null,
       "returns": "FollowUpList",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "accounts",
+          "required": false,
+          "type": "AccountId[] | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "mail_home",
+      "orScope": null,
+      "returns": "MailHome",
       "scope": "mail",
       "sensitive": false,
       "streams": false
@@ -11515,6 +11552,51 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "account",
+          "required": true,
+          "type": "AccountId"
+        },
+        {
+          "name": "email",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "verdict",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "category",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "removeAll",
+          "required": false,
+          "type": "boolean | null"
+        },
+        {
+          "name": "unsubscribe",
+          "required": false,
+          "type": "boolean | null"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "screen_sender",
+      "orScope": null,
+      "returns": "void",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -11577,6 +11659,28 @@
       "orScope": null,
       "returns": "ScreenTimeline",
       "scope": "screentime",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "screener",
+      "orScope": null,
+      "returns": "ScreenerView",
+      "scope": "mail",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "screener_count",
+      "orScope": null,
+      "returns": "number",
+      "scope": "mail",
       "sensitive": false,
       "streams": false
     },
@@ -12545,6 +12649,41 @@
       "orScope": null,
       "returns": "RecoveryIssued",
       "scope": "journals",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "on",
+          "required": false,
+          "type": "boolean | null"
+        },
+        {
+          "name": "letUrgentThrough",
+          "required": false,
+          "type": "boolean | null"
+        },
+        {
+          "name": "publicDomainsAdded",
+          "required": false,
+          "type": "string[] | null"
+        },
+        {
+          "name": "publicDomainsRemoved",
+          "required": false,
+          "type": "string[] | null"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "set_screener",
+      "orScope": null,
+      "returns": "void",
+      "scope": "mail",
       "sensitive": false,
       "streams": false
     },

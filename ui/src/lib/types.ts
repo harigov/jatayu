@@ -11173,8 +11173,7 @@ export interface FadedStats {
 
 /** Who a Screener decision is about -- `jatayu_core::mail::SenderKey`. */
 export type ScreenerSenderKey =
-  | { type: 'address'; value: string }
-  | { type: 'organisation'; value: string }
+  { type: 'address'; value: string } | { type: 'organisation'; value: string }
 
 /** `jatayu_core::mail::Verdict`. */
 export type ScreenerVerdict =
@@ -11276,7 +11275,7 @@ export interface MailHome {
   days: HomeDay[]
   noisy: NoisySender[]
   tidied: TidySummary
-  recommendations: Recommendation[]
+  recommendations: MailRecommendation[]
   /** Unread recent threads worth a look, newest first. Empty when none. */
   worthALook?: MailHomeThread[]
 }
@@ -11316,13 +11315,13 @@ export interface TidySummary {
 }
 
 /** One suggestion from `mail_home`, mapped to actions by its typed kind. */
-export interface Recommendation {
+export interface MailRecommendation {
   id: string
-  kind: RecommendationKind
+  kind: MailRecommendationKind
 }
 
-/** `jatayu_service::mail::home::RecommendationKind`. */
-export type RecommendationKind =
+/** `jatayu_service::mail::home::MailRecommendationKind`. */
+export type MailRecommendationKind =
   | { type: 'archiveOld'; category: string; name: string; count: number; days: number }
   | {
       type: 'archiveAutomatically'
@@ -11331,7 +11330,13 @@ export type RecommendationKind =
       byHand: number
       days: number
     }
-  | { type: 'unsubscribe'; account: AccountId; email: string; name?: string | null; unopened: number }
+  | {
+      type: 'unsubscribe'
+      account: AccountId
+      email: string
+      name?: string | null
+      unopened: number
+    }
   | { type: 'clearCodes'; category: string; count: number }
   | { type: 'archiveInvites'; count: number }
   | { type: 'turnOnScreener' }

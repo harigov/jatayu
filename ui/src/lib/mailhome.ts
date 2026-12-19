@@ -4,7 +4,7 @@
 // tested from `scripts/mailhome.test.mjs`.
 
 import { plural } from './format'
-import type { HomeDay, NoisySender, RecommendationKind, TidySummary } from './types'
+import type { HomeDay, NoisySender, MailRecommendationKind, TidySummary } from './types'
 
 /** How much of the last week's mail was bulk, in one sentence. Empty when
  *  nothing arrived in the last seven days. */
@@ -28,7 +28,7 @@ export function bulkSentence(days: readonly HomeDay[]): string {
 
 /** A suggestion's headline, mapped from its typed kind -- never a string the
  *  server sent. */
-export function recommendationText(kind: RecommendationKind): string {
+export function recommendationText(kind: MailRecommendationKind): string {
   switch (kind.type) {
     case 'archiveOld': {
       const old = kind.days === 7 ? 'a week' : kind.days === 1 ? 'a day' : `${kind.days} days`
@@ -64,7 +64,7 @@ export interface HomeAction {
 }
 
 /** The buttons one suggestion offers, in the order drawn. */
-export function recommendationActions(kind: RecommendationKind): HomeAction[] {
+export function recommendationActions(kind: MailRecommendationKind): HomeAction[] {
   switch (kind.type) {
     case 'archiveOld':
       return [

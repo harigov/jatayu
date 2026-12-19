@@ -34,7 +34,7 @@ import type {
   HomeDay,
   MailHome,
   MailHomeThread,
-  Recommendation,
+  MailRecommendation,
   InboxSender,
   InboxSendersArgs,
   InviteList,
@@ -2897,7 +2897,9 @@ function screenerWaiting(email: string, account: AccountId): ThreadId[] {
     .filter((t) => t.accountId === account)
     .map((t) => ({ t, msgs: messagesOf(t.id) }))
     .filter(({ msgs }) => {
-      const newest = [...msgs].reverse().find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
+      const newest = [...msgs]
+        .reverse()
+        .find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
       return newest?.from.email.trim().toLowerCase() === key
     })
   return matching.map(({ t }) => t.id)
@@ -2998,7 +3000,6 @@ export function mockScreenSender(args: ScreenSenderArgs): void {
   }
 }
 
-
 // ── The mail home ───────────────────────────────────────────────────────
 
 const mockHomeDismissed = new Map<string, string>()
@@ -3069,7 +3070,14 @@ export function mockMailHome(accounts?: AccountId[] | null): MailHome {
   const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
   const tallies = new Map<
     string,
-    { account: AccountId; email: string; name: string; count: number; opened: number; newest?: MailMessage }
+    {
+      account: AccountId
+      email: string
+      name: string
+      count: number
+      opened: number
+      newest?: MailMessage
+    }
   >()
   for (const m of seed.messages.values()) {
     if (m.date < weekAgo || m.flags.draft || OWN.has(m.from.email.toLowerCase())) continue
@@ -3093,7 +3101,8 @@ export function mockMailHome(accounts?: AccountId[] | null): MailHome {
     }
     row.count += 1
     if (m.flags.seen) row.opened += 1
-    if (m.from.name.trim() && (!row.newest || m.date >= row.newest.date)) row.name = m.from.name.trim()
+    if (m.from.name.trim() && (!row.newest || m.date >= row.newest.date))
+      row.name = m.from.name.trim()
     if (!row.newest || m.date >= row.newest.date) row.newest = m
     tallies.set(key, row)
   }
@@ -3118,7 +3127,7 @@ export function mockMailHome(accounts?: AccountId[] | null): MailHome {
     .reduce((sum, r) => sum + r.count, 0)
 
   const sevenBefore = new Date(Date.now() - 7 * 86_400_000).toISOString()
-  const recommendations: Recommendation[] = []
+  const recommendations: MailRecommendation[] = []
   for (const category of mockSorting.categories) {
     if (
       category.treatAs !== 'promotion' &&
@@ -3190,10 +3199,17 @@ export function mockMailHome(accounts?: AccountId[] | null): MailHome {
     })
 
   return {
-    counts: { replies, nudges, invites: invites.length, screener: screenerCount, inboxThreads, inboxUnread },
+    counts: {
+      replies,
+      nudges,
+      invites: invites.length,
+      screener: screenerCount,
+      inboxThreads,
+      inboxUnread,
+    },
     days,
     noisy,
-    tidied: { today: tidiedToday, lastRun: tidiedToday > 0 ? runs[0]?.id ?? null : null },
+    tidied: { today: tidiedToday, lastRun: tidiedToday > 0 ? (runs[0]?.id ?? null) : null },
     recommendations: shownRecommendations,
     worthALook,
   }

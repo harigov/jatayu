@@ -152,18 +152,18 @@
     screener.open
       ? 'Screener'
       : mail.sendsView
-      ? mail.sendsView.list === 'scheduled'
-        ? 'Scheduled'
-        : mail.sendsView.account === null
-          ? 'Outbox, all accounts'
-          : 'Outbox'
-      : mail.mailbox
-        ? unifiedView && mail.mailbox.id !== unifiedMailboxId('inbox')
-          ? // "All inboxes" already says it; "Sent" alone would read as one
-            // account's Sent.
-            `${mailboxDisplayName(mail.mailbox)}, all accounts`
-          : mailboxDisplayName(mail.mailbox)
-        : 'Mail',
+        ? mail.sendsView.list === 'scheduled'
+          ? 'Scheduled'
+          : mail.sendsView.account === null
+            ? 'Outbox, all accounts'
+            : 'Outbox'
+        : mail.mailbox
+          ? unifiedView && mail.mailbox.id !== unifiedMailboxId('inbox')
+            ? // "All inboxes" already says it; "Sent" alone would read as one
+              // account's Sent.
+              `${mailboxDisplayName(mail.mailbox)}, all accounts`
+            : mailboxDisplayName(mail.mailbox)
+          : 'Mail',
   )
 
   const mailAccounts = $derived(accounts.list.filter((a) => a.services.mail))
@@ -1574,9 +1574,7 @@
   // open thread's toolbar are the top bar's on a phone. A message being
   // written has its own: `MailCompose`.
 
-  const filterable = $derived(
-    !!mail.selectedMailbox && !mail.searchQuery.trim() && !screener.open,
-  )
+  const filterable = $derived(!!mail.selectedMailbox && !mail.searchQuery.trim() && !screener.open)
 
   /** The rows of the Filter menu: the three "show only" toggles. */
   const filterMenu = (): MenuItem[] =>

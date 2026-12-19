@@ -58,7 +58,7 @@ pub struct MailHome {
     pub days: Vec<HomeDay>,
     pub noisy: Vec<NoisySender>,
     pub tidied: TidySummary,
-    pub recommendations: Vec<Recommendation>,
+    pub recommendations: Vec<MailRecommendation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub worth_a_look: Vec<MailHomeThread>,
 }
@@ -106,14 +106,14 @@ pub struct TidySummary {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Recommendation {
+pub struct MailRecommendation {
     pub id: String,
-    pub kind: RecommendationKind,
+    pub kind: MailRecommendationKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum RecommendationKind {
+pub enum MailRecommendationKind {
     ArchiveOld {
         category: String,
         name: String,
@@ -530,9 +530,9 @@ fn build_recommendations(
     readings: &[SenderReading],
     packs: Option<&dyn PackStore>,
     now: Timestamp,
-) -> CommandResult<Vec<Recommendation>> {
+) -> CommandResult<Vec<MailRecommendation>> {
     let account_ids: HashSet<AccountId> = accounts.iter().map(|a| a.id).collect();
-    let mut recommendations: Vec<Recommendation> = Vec::new();
+    let mut recommendations: Vec<MailRecommendation> = Vec::new();
 
     // Archive old mail sitting in a category that works like bulk mail.
     let seven_days = now - SignedDuration::from_hours(24 * 7);
@@ -554,9 +554,9 @@ fn build_recommendations(
     }
     archive_old.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     for (count, category, name) in archive_old {
-        recommendations.push(Recommendation {
+        recommendations.push(MailRecommendation {
             id: format!("archiveOld:{category}"),
-            kind: RecommendationKind::ArchiveOld { category, name, count, days: 7 },
+            kind: MailRecommendationKind::ArchiveOld { category, name, count, days: 7 },
         });
     }
 
@@ -598,9 +598,9 @@ fn build_recommendations(
             .collect();
         picked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
         for (count, category, name) in picked {
-            recommendations.push(Recommendation {
+            recommendations.push(MailRecommendation {
                 id: format!("archiveAutomatically:{category}"),
-                kind: RecommendationKind::ArchiveAutomatically {
+                kind: MailRecommendationKind::ArchiveAutomatically {
                     category,
                     name,
                     by_hand: count,
@@ -661,9 +661,9 @@ fn build_recommendations(
             } else {
                 Some(name.to_string())
             };
-            recommendations.push(Recommendation {
+            recommendations.push(MailRecommendation {
                 id: format!("unsubscribe:{}:{}", reading.account, reading.email),
-                kind: RecommendationKind::Unsubscribe {
+                kind: MailRecommendationKind::Unsubscribe {
                     account: reading.account,
                     email: reading.email.clone(),
                     name,
@@ -679,9 +679,9 @@ fn build_recommendations(
         let day_ago = now - SignedDuration::from_hours(24);
         let count = count_inbox_older(vault, accounts, sorting, codes, day_ago)?;
         if count > 0 {
-            recommendations.push(Recommendation {
+            recommendations.push(MailRecommendation {
                 id: format!("clearCodes:{}", codes.id),
-                kind: RecommendationKind::ClearCodes { category: codes.id.clone(), count },
+                kind: MailRecommendationKind::ClearCodes { category: codes.id.clone(), count },
             });
         }
     }
@@ -690,18 +690,18 @@ fn build_recommendations(
     let archive_answered = sorting.invites.archive_answered;
     let invite_count = count_archive_invites(vault, accounts, archive_answered, now)?;
     if invite_count > 0 {
-        recommendations.push(Recommendation {
+        recommendations.push(MailRecommendation {
             id: "archiveInvites".into(),
-            kind: RecommendationKind::ArchiveInvites { count: invite_count },
+            kind: MailRecommendationKind::ArchiveInvites { count: invite_count },
         });
     }
 
     // The Screener switched off.
     let screener = vault.screener()?;
     if !screener.on {
-        recommendations.push(Recommendation {
+        recommendations.push(MailRecommendation {
             id: "turnOnScreener".into(),
-            kind: RecommendationKind::TurnOnScreener,
+            kind: MailRecommendationKind::TurnOnScreener,
         });
     }
 
