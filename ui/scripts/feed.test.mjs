@@ -44,7 +44,7 @@ const {
   shortAge,
   scopeTitle,
   scopeUnread,
-  searchNav,
+  searchSources,
   siteOf,
   sortStories,
   sourceLabel,
@@ -537,53 +537,30 @@ assert.deepEqual(Object.keys(KIND_NONE).sort(), ['feed', 'newsletter', 'podcast'
 // ── finding a row in the sidebar ─────────────────────────────────────────
 
 {
-  const folders = groupFolders([
+  const rows = [
     summary('dl', 1, { title: 'The Download', folder: 'Tech' }),
     summary('algo', 2, { title: 'The Algorithm', folder: 'Tech' }),
     summary('long', 0, { title: 'Longform Weekly', folder: 'Reading' }),
     summary('radar', 3, { title: 'Tech Radar', folder: 'Reading' }),
     summary('slow', 0, { title: 'The Slow Hour', podcast: show }),
-  ])
-  // Folders: unfiled, Reading, Tech.
-  const found = (query) =>
-    searchNav(folders, query).map((f) => [f.folder.name, f.rows.map((s) => s.source.id)])
+  ]
+  const found = (query) => searchSources(rows, query).map((s) => s.source.id)
 
   assert.deepEqual(
     found(''),
-    [
-      ['', ['slow']],
-      ['Reading', ['long', 'radar']],
-      ['Tech', ['dl', 'algo']],
-    ],
+    ['dl', 'algo', 'long', 'radar', 'slow'],
     'nothing typed is everything',
   )
   assert.deepEqual(found('   '), found(''), 'and so is a blank')
-  assert.deepEqual(found('download'), [['Tech', ['dl']]], 'a source by its name')
-  assert.deepEqual(found('DOWNLOAD'), [['Tech', ['dl']]], 'in any case')
-  assert.deepEqual(found('slow'), [['', ['slow']]], 'an unfiled source')
-  assert.deepEqual(found('the algo'), [['Tech', ['algo']]], 'every word, in the name, in any order')
-  assert.deepEqual(found('algo the'), [['Tech', ['algo']]])
-  assert.deepEqual(
-    found('reading'),
-    [['Reading', ['long', 'radar']]],
-    'a folder by its own name keeps every row it has',
-  )
-  assert.deepEqual(
-    found('tech'),
-    [
-      ['Reading', ['radar']],
-      ['Tech', ['dl', 'algo']],
-    ],
-    'a name that matches in one place and a folder that matches in another',
-  )
-  assert.deepEqual(found('unfiled'), [], 'the unfiled sources have no folder name to find')
+  assert.deepEqual(found('download'), ['dl'], 'a source by its name')
+  assert.deepEqual(found('DOWNLOAD'), ['dl'], 'in any case')
+  assert.deepEqual(found('slow'), ['slow'], 'a show is a row like any other')
+  assert.deepEqual(found('the algo'), ['algo'], 'every word, in the name, in any order')
+  assert.deepEqual(found('algo the'), ['algo'])
+  assert.deepEqual(found('tech'), ['radar'], 'a folder name is not matched: there are no folders')
   assert.deepEqual(found('zzz'), [], 'nothing matches')
   assert.deepEqual(found('download zzz'), [], 'every word has to')
-  assert.equal(
-    searchNav(folders, 'download')[0].folder,
-    folders[2],
-    'the folder is the grouped one, with the unread it had, for its menu',
-  )
+  assert.deepEqual(found('the'), ['dl', 'algo', 'slow'], 'the order given is the order kept')
 }
 
 assert.equal(

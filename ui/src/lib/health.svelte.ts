@@ -434,6 +434,12 @@ class HealthState {
   #workoutGen = latest()
   #importGen = latest()
   #checkinsGen = latest()
+  /** The Dashboard's day read for a card while another pane is on screen. */
+  #dashboardGen = latest()
+  /** The one `ensureDashboard` in flight, which every card mounting shares. */
+  #dashboardLoad: Promise<void> | null = null
+  /** When `ensureDashboard` last read the Dashboard's day itself. */
+  #dashboardAt = 0
   /** Pane loads and writes in flight, so `busy` lasts until the last answers. */
   #loads = 0
   /** When samples arriving last caused a reload. See `LIVE_EVERY_MS`. */
@@ -653,6 +659,38 @@ class HealthState {
   }
 
   /**
+   * What a Health card needs, wherever it is placed: Health started, and the
+   * Dashboard's day read even while another pane is the one on screen -- a
+   * card on the Overview draws from it while Health was left on Sleep.
+   * Every card on a page calls this as it mounts, so the calls share one
+   * load rather than each starting their own.
+   */
+  ensureDashboard(): Promise<void> {
+    if (!app.supportsHealth) return Promise.resolve()
+    this.#dashboardLoad ??= this.#loadDashboard().finally(() => (this.#dashboardLoad = null))
+    return this.#dashboardLoad
+  }
+
+  async #loadDashboard(): Promise<void> {
+    // Taken before `start`, which clears `stale` when it re-reads the pane
+    // Health was left on -- and that read is not the Dashboard's day.
+    const wasStale = this.stale
+    await this.start()
+    // The Dashboard pane is the one on screen: `start` read it.
+    if (this.view === 'today' || app.screen !== 'main') return
+    const fresh = Date.now() - this.#dashboardAt < FRESH_MS
+    if (this.today && this.dashboard && fresh && !wasStale) return
+    await guardedRefresh(
+      this.#dashboardGen,
+      async (isCurrent) => {
+        await this.#read('today', isCurrent)
+        if (isCurrent()) this.#dashboardAt = Date.now()
+      },
+      { onError: (e) => quietly(e) },
+    )
+  }
+
+  /**
    * What the live router calls instead of reloading while Health is off
    * screen: the next `start` reads in full rather than drawing what it has.
    */
@@ -687,6 +725,7 @@ class HealthState {
       this.#workoutGen,
       this.#importGen,
       this.#checkinsGen,
+      this.#dashboardGen,
     ]) {
       gen.next()
     }
@@ -697,6 +736,7 @@ class HealthState {
     this.loaded = false
     this.stale = false
     this.#loadedAt = 0
+    this.#dashboardAt = 0
     this.busy = false
     this.error = null
     this.#today = todayIso()

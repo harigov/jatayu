@@ -2232,7 +2232,7 @@ async fn a_send_that_fails_for_good_keeps_why_on_the_draft_and_says_so() {
 }
 
 #[tokio::test]
-async fn a_send_being_retried_says_why_and_tells_once_it_has_gone_on_a_while() {
+async fn a_send_being_retried_says_why_at_once_and_again_once_it_has_gone_on_a_while() {
     let (svc, _dir) = service();
     let account = seed_account(&svc);
     let collector = Arc::new(Collector::default());
@@ -2251,14 +2251,13 @@ async fn a_send_being_retried_says_why_and_tells_once_it_has_gone_on_a_while() {
         let draft = vault_draft(&svc, id);
         assert!(matches!(draft.state, DraftState::Queued { .. }), "still on its way");
         assert_eq!(draft.send_error.as_deref(), Some("network error: connection timed out"));
-        let told = collector
-            .notices
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|n| n.title == "Not sent yet: Lunch on Friday")
-            .count();
-        assert_eq!(told, usize::from(attempt >= 4), "attempt {attempt}");
+        // Told on the first failure, and again -- as stuck -- once it has
+        // gone on a while; not on every retry in between or after.
+        let titles: Vec<String> =
+            collector.notices.lock().unwrap().iter().map(|n| n.title.clone()).collect();
+        let yet = titles.iter().filter(|t| *t == "Not sent yet: Lunch on Friday").count();
+        let still = titles.iter().filter(|t| *t == "Still not sent: Lunch on Friday").count();
+        assert_eq!((yet, still), (1, usize::from(attempt >= 4)), "attempt {attempt}: {titles:?}");
         // Due again at once, rather than after the backoff.
         let DraftState::Queued { op } = draft.state else { unreachable!() };
         let mut op = vault.op(op).unwrap();
@@ -2275,6 +2274,39 @@ async fn a_send_being_retried_says_why_and_tells_once_it_has_gone_on_a_while() {
     assert!(vault_draft(&svc, id).message_id.is_some());
     let report = drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
     assert_eq!(report.attempted, 0, "nothing left to try: {report:?}");
+}
+
+/// The warning a failed try leaves is replaced, under its own key, once a
+/// later try goes: a notice must not go on saying mail was not sent.
+#[tokio::test]
+async fn a_retried_send_that_goes_replaces_its_warning() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let collector = Arc::new(Collector::default());
+    svc.set_events(collector.clone());
+    let id = queued_send(&svc, account).await;
+    let mut session = FakeSession::default();
+
+    let failing = FakeSender {
+        fail: Some(MailError::Network("connection timed out".into())),
+        ..FakeSender::default()
+    };
+    drain_outbox(&svc, account, &mut session, &failing).await.unwrap();
+    let vault = svc.get().unwrap();
+    let DraftState::Queued { op } = vault_draft(&svc, id).state else { panic!("still queued") };
+    let mut op = vault.op(op).unwrap();
+    op.not_before = Timestamp::now() - SignedDuration::from_secs(1);
+    vault.update_op(&op).unwrap();
+
+    drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert!(matches!(vault_draft(&svc, id).state, DraftState::Sent));
+    let notices = collector.notices.lock().unwrap();
+    let keyed: Vec<&str> = notices
+        .iter()
+        .filter(|n| n.key.as_deref() == Some(format!("mail-send:{id}").as_str()))
+        .map(|n| n.title.as_str())
+        .collect();
+    assert_eq!(keyed, ["Not sent yet: Lunch on Friday", "Sent: Lunch on Friday"]);
 }
 
 #[tokio::test]

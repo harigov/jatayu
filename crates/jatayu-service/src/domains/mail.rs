@@ -1050,6 +1050,10 @@ pub struct ScheduledSend {
     pub send_at: Timestamp,
 }
 
+/// How far past due a queued send that was never tried may be before the
+/// Outbox lists it as waiting: longer than any pause between sync rounds.
+const OUTBOX_WAITING_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);
+
 /// One message in the Outbox: asked to be sent and not gone, because the
 /// server would not take it. See [`outbox`].
 #[derive(Debug, Serialize)]
@@ -1064,6 +1068,11 @@ pub struct OutboxItem {
     /// Failed attempts so far, for one still being retried; `0` for one that
     /// failed for good.
     pub attempts: u32,
+    /// A send that is past due and was never even tried -- its account's task
+    /// has not got to it -- so the UI can say "Waiting to send" rather than
+    /// show an error there is none of. Always `false` for one that failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
 }
 
 #[derive(Deserialize)]
@@ -1118,7 +1127,9 @@ async fn scheduled_sends(
 /// not take it, newest first: a send failing and waiting to be tried again,
 /// and one that failed for good and came back to be written, with its
 /// [`Draft::send_error`]. What a mail client calls its Outbox. A send in its
-/// undo window, or being sent right now, is not stuck and is not listed.
+/// undo window, or being sent right now, is not stuck and is not listed. A
+/// send more than [`OUTBOX_WAITING_AFTER`] past due that was never tried is,
+/// and is listed as [`OutboxItem::waiting`].
 async fn outbox(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -1130,6 +1141,7 @@ async fn outbox(
             Some(id) => vec![vault.account(id)?],
             None => vault.accounts()?,
         };
+        let now = Timestamp::now();
         let mut out = Vec::new();
         for account in accounts.into_iter().filter(|a| a.services.mail) {
             for draft in vault.open_drafts(account.id)? {
@@ -1140,12 +1152,27 @@ async fn outbox(
                             out.push(OutboxItem {
                                 next_attempt: Some(op.not_before),
                                 attempts: op.attempts,
+                                waiting: false,
+                                draft,
+                            });
+                        } else if op.state == OpState::Pending
+                            && op.not_before < now - OUTBOX_WAITING_AFTER
+                        {
+                            out.push(OutboxItem {
+                                next_attempt: Some(op.not_before),
+                                attempts: 0,
+                                waiting: true,
                                 draft,
                             });
                         }
                     }
                     DraftState::Editing if draft.send_error.is_some() => {
-                        out.push(OutboxItem { draft, next_attempt: None, attempts: 0 });
+                        out.push(OutboxItem {
+                            draft,
+                            next_attempt: None,
+                            attempts: 0,
+                            waiting: false,
+                        });
                     }
                     _ => {}
                 }

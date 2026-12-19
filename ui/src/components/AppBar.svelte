@@ -22,6 +22,7 @@
   import { APPS as APP_REGISTRY } from '../lib/apps'
   import { assistant } from '../lib/assistant.svelte'
   import { jobs } from '../lib/jobs.svelte'
+  import { mail } from '../lib/mail.svelte'
   import { proposals } from '../lib/proposals.svelte'
   import { meetings } from '../lib/meetings.svelte'
   import { menu } from '../lib/menu.svelte'
@@ -104,6 +105,10 @@
    * before opening it.
    */
   const unseen = $derived(assistant.unseen + jobs.unseen + proposals.unseen)
+
+  /** Mail waiting to go that the server would not take: the one thing in
+   *  Mail worth a mark on the bar, so it is seen without opening the app. */
+  const mailStuck = $derived(mail.outbox.length)
 
   /**
    * A tray entry as a menu row.
@@ -198,7 +203,17 @@
           onfocus={() => warm(a.id)}
           oncontextmenu={(e) => menu.show(e, appMenu(a))}
         >
-          <span class="glyph app"><Symbol name={a.symbol} size={24} /></span>
+          <span class="glyph app">
+            <Symbol name={a.symbol} size={24} />
+            {#if a.id === 'mail' && mailStuck > 0}
+              <span
+                class="warn-dot"
+                title="Mail stuck in the Outbox"
+                role="img"
+                aria-label="Mail stuck in the Outbox"
+              ></span>
+            {/if}
+          </span>
           <span class="barlabel">{a.label}</span>
         </button>
       {/each}
@@ -295,6 +310,18 @@
     font-size: 10px;
     font-weight: 700;
     line-height: 1;
+  }
+
+  /* Not the accent: a count of things waiting is good news by comparison. */
+  .warn-dot {
+    position: absolute;
+    top: -3px;
+    right: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--danger);
+    border: 2px solid var(--chrome);
   }
 
   nav {

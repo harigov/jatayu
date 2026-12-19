@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Everything the Overview could show, as a dialog opened from its Add
+  // Everything a page could show, as a dialog opened from its Add
   // button, filed under what each card is about.
   //
   // It used to be the Overview's half of the sidebar: a permanent column
@@ -13,17 +13,41 @@
   // which then asks where on the page it goes -- see `placing` in
   // `OverviewView`.
 
-  import { GROUPS, SIZE_LABELS, WIDGET_TYPES, specOf, type WidgetType } from '../lib/dashboard'
+  import { APPS, type Section } from '../lib/apps'
+  import {
+    GROUPS,
+    SIZE_LABELS,
+    WIDGET_TYPES,
+    offeredOn,
+    specOf,
+    type Widget,
+    type WidgetType,
+  } from '../lib/dashboard'
   import { focusOnMount, trapFocus } from '../lib/focus'
-  import { overview, widgetShown } from '../lib/overview.svelte'
+  import { widgetShown } from '../lib/overview.svelte'
   import Icon from './Icon.svelte'
 
-  const { onpick, onclose }: { onpick: (type: WidgetType) => void; onclose: () => void } = $props()
+  const {
+    section,
+    widgets,
+    onpick,
+    onclose,
+  }: {
+    /** Whose cards to offer: an app's page offers that app's, the Overview
+     *  (`null`) every app's. */
+    section: Section | null
+    /** What is on the page now, for the counts. */
+    widgets: Widget[]
+    onpick: (type: WidgetType) => void
+    onclose: () => void
+  } = $props()
+
+  const title = $derived(section === null ? 'Add to the Overview' : `Add to ${APPS[section].label}`)
 
   /** How many of each type are already on the page, so a tile can say so. */
   const counts = $derived.by(() => {
     const out = new Map<WidgetType, number>()
-    for (const w of overview.widgets) out.set(w.type, (out.get(w.type) ?? 0) + 1)
+    for (const w of widgets) out.set(w.type, (out.get(w.type) ?? 0) + 1)
     return out
   })
 
@@ -35,7 +59,7 @@
    * it needs routines.
    */
   function offered(type: WidgetType): boolean {
-    return widgetShown(type)
+    return offeredOn(type, section) && widgetShown(type)
   }
 
   const byGroup = $derived(
@@ -54,16 +78,10 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div class="scrim" onclick={onclose}></div>
-<div
-  class="sheet picker"
-  role="dialog"
-  aria-modal="true"
-  aria-label="Add to the Overview"
-  use:trapFocus
->
+<div class="sheet picker" role="dialog" aria-modal="true" aria-label={title} use:trapFocus>
   <header>
     <div>
-      <h2>Add to the Overview</h2>
+      <h2>{title}</h2>
       <p class="lead">
         Pick a card, then choose where on the page it goes. The page is kept on this device.
       </p>

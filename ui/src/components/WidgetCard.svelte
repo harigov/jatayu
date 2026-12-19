@@ -19,7 +19,7 @@
   import { APPS } from '../lib/apps'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
-  import { overview } from '../lib/overview.svelte'
+  import type { Board } from '../lib/board.svelte'
   import { phone } from '../lib/phone.svelte'
   import { app } from '../lib/state.svelte'
   import { SIZE_LABELS, specOf, WIDGET_SIZES, type Widget } from '../lib/dashboard'
@@ -28,26 +28,44 @@
 
   interface Props {
     widget: Widget
+    /** The page it is on: every layout change goes through it. */
+    board: Board
     /** Its place on the page, for "is this the first one". */
     index: number
     count: number
     /** The card whose edge the pointer is over, while something is dragged. */
     dragOver?: boolean
+    /** Move earlier (-1) or later (1) among the cards drawn: the page's own
+     *  `move` unless the grid hides some of its cards. */
+    move?: (id: string, by: number) => void
     children: import('svelte').Snippet
     /** Drawn in the header, to the left of the handles. A picker, a count. */
     tools?: import('svelte').Snippet
   }
 
-  const { widget, index, count, dragOver = false, children, tools }: Props = $props()
+  const {
+    widget,
+    board,
+    index,
+    count,
+    dragOver = false,
+    move = (id: string, by: number) => board.move(id, by),
+    children,
+    tools,
+  }: Props = $props()
 
   const spec = $derived(specOf(widget.type))
 
   /**
    * The app a card's title opens, or null where there is nowhere better to
    * go than the page already on screen: the cards about the Overview's own
-   * things, and the brief, which has its Read button.
+   * things, a card on its own app's page, and the brief, which has its Read button.
    */
-  const opens = $derived(spec.app === 'overview' || spec.app === 'assistant' ? null : spec.app)
+  const opens = $derived(
+    spec.app === 'overview' || spec.app === 'assistant' || spec.app === board.section
+      ? null
+      : spec.app,
+  )
 
   /**
    * The tracker a tracker card is about: the one chosen, or -- as the card
@@ -67,7 +85,7 @@
       label: t.name,
       dot: t.color,
       checked: tracker?.id === t.id,
-      run: () => overview.retarget(widget.id, t.id),
+      run: () => board.retarget(widget.id, t.id),
     }))
   }
 
@@ -85,7 +103,7 @@
     return (spec.windows ?? []).map((days) => ({
       label: windowLabel(days),
       checked: widget.days === days,
-      run: () => overview.rewindow(widget.id, days),
+      run: () => board.rewindow(widget.id, days),
     }))
   }
 
@@ -101,13 +119,13 @@
         label: 'Move earlier',
         icon: 'chevron',
         disabled: index === 0,
-        run: () => overview.move(widget.id, -1),
+        run: () => move(widget.id, -1),
       },
       {
         label: 'Move later',
         icon: 'chevron',
         disabled: index === count - 1,
-        run: () => overview.move(widget.id, 1),
+        run: () => move(widget.id, 1),
       },
       SEP,
       !phone.on &&
@@ -117,7 +135,7 @@
           items: WIDGET_SIZES.filter((s) => spec.sizes.includes(s)).map((size) => ({
             label: SIZE_LABELS[size],
             checked: widget.size === size,
-            run: () => overview.resize(widget.id, size),
+            run: () => board.resize(widget.id, size),
           })),
         },
       spec.subject === 'tracker' && {
@@ -132,15 +150,15 @@
       },
       SEP,
       {
-        label: overview.editing ? 'Stop arranging' : 'Arrange this page',
+        label: board.editing ? 'Stop arranging' : 'Arrange this page',
         icon: 'grip',
-        run: () => (overview.editing = !overview.editing),
+        run: () => (board.editing = !board.editing),
       },
       {
         label: 'Take it off the page',
         icon: 'close',
         danger: true,
-        run: () => overview.remove(widget.id),
+        run: () => board.remove(widget.id),
       },
     ])
   }
@@ -148,7 +166,7 @@
 
 <section
   class="card"
-  class:editing={overview.editing}
+  class:editing={board.editing}
   class:over={dragOver}
   data-widget={widget.id}
   aria-label={spec.label}
@@ -156,7 +174,7 @@
   oncontextmenu={(e) => menu.show(e, cardMenu())}
 >
   <header>
-    {#if overview.editing}
+    {#if board.editing}
       <!-- The grip is the drag handle and says so. `draggable` is set on the
            card itself by the grid, because a drag started from a button
            inside a text field would otherwise select text instead. -->
@@ -167,7 +185,7 @@
          card is mail and which is the calendar before a word is read. -->
     <span class="mark" aria-hidden="true"><Icon name={spec.icon} size={15} weight={1.8} /></span>
     <h2>
-      {#if opens && !overview.editing}
+      {#if opens && !board.editing}
         <!-- The title is the way into the app the card is about. Inert while
              arranging, where a press on the card is the start of a drag. -->
         <button
@@ -205,14 +223,14 @@
         <span class="down"><Icon name="chevron" size={10} /></span>
       </button>
     {/if}
-    {#if overview.editing}
+    {#if board.editing}
       <div class="handles">
         <button
           class="handle"
           title="Move earlier"
           aria-label="Move earlier"
           disabled={index === 0}
-          onclick={() => overview.move(widget.id, -1)}
+          onclick={() => move(widget.id, -1)}
         >
           <span class="back"><Icon name="chevron" size={13} /></span>
         </button>
@@ -221,7 +239,7 @@
           title="Move later"
           aria-label="Move later"
           disabled={index === count - 1}
-          onclick={() => overview.move(widget.id, 1)}
+          onclick={() => move(widget.id, 1)}
         >
           <span class="fwd"><Icon name="chevron" size={13} /></span>
         </button>
@@ -233,7 +251,7 @@
                 class:on={widget.size === size}
                 title={SIZE_LABELS[size]}
                 aria-pressed={widget.size === size}
-                onclick={() => overview.resize(widget.id, size)}
+                onclick={() => board.resize(widget.id, size)}
               >
                 {SIZE_LABELS[size]}
               </button>
@@ -244,7 +262,7 @@
           class="handle danger"
           title="Take it off the page"
           aria-label="Take {spec.label} off the page"
-          onclick={() => overview.remove(widget.id)}
+          onclick={() => board.remove(widget.id)}
         >
           <Icon name="close" size={13} />
         </button>

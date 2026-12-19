@@ -26,7 +26,7 @@ use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use jatayu_core::id::{AccountId, ThreadId};
-use jatayu_core::mail::{Address, Mailbox, MailboxRole, Thread};
+use jatayu_core::mail::{Address, MailSorting, Mailbox, MailboxRole, Thread};
 use jatayu_core::{Clause, MailQuery, QueryGroup, QueryOp, SearchCursor, Vault};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -199,6 +199,106 @@ fn resolve_mailbox_names(
     MailQuery { any_of: groups, accounts: query.accounts }
 }
 
+/// What `category:` and `has:invite` clauses ask of a thread, kept apart
+/// from the query because neither is in the search index: the thread is
+/// checked after the index finds it.
+///
+/// One entry per OR'd group of the query, each a list of (check, negated)
+/// pairs that must all hold. A thread passes when any group's pairs hold.
+/// The index cannot say which group a hit matched, so this is exact only when
+/// every group has a check -- see [`ThreadChecks::mixed_with_or`], which
+/// keeps the other kind of query from getting here.
+struct ThreadChecks {
+    groups: Vec<Vec<(Check, bool)>>,
+}
+
+/// One clause [`ThreadChecks`] settles.
+enum Check {
+    /// In one of these categories, by id.
+    Category(HashSet<String>),
+    /// Carrying a calendar invitation.
+    Invite,
+}
+
+impl ThreadChecks {
+    /// Take every `category:` and `has:invite` clause out of `query`,
+    /// resolving each category name (any case) or id against `sorting`. A
+    /// name nobody has matches no id, so a positive clause for it matches
+    /// nothing. `None` when the query has no such clause.
+    fn take_from(query: &mut MailQuery, sorting: &MailSorting) -> Option<ThreadChecks> {
+        let mut any = false;
+        let mut groups = Vec::with_capacity(query.any_of.len());
+        for group in &mut query.any_of {
+            let mut wanted = Vec::new();
+            group.clauses.retain(|clause| {
+                let check = match &clause.op {
+                    QueryOp::Category(name) => Check::Category(
+                        sorting
+                            .categories
+                            .iter()
+                            .filter(|c| {
+                                c.id.to_lowercase() == *name
+                                    || c.name.trim().to_lowercase() == *name
+                            })
+                            .map(|c| c.id.clone())
+                            .collect(),
+                    ),
+                    QueryOp::HasInvite => Check::Invite,
+                    _ => return true,
+                };
+                wanted.push((check, clause.negate));
+                false
+            });
+            any |= !wanted.is_empty();
+            groups.push(wanted);
+        }
+        any.then_some(ThreadChecks { groups })
+    }
+
+    /// Whether `query` ORs a group holding one of these clauses with a group
+    /// holding none. The index cannot say which group a hit matched, so the
+    /// second group's hits could not be told from the first's, and every
+    /// thread the first group's other clauses found would pass: such a query
+    /// is refused rather than answered with mail it did not ask for.
+    fn mixed_with_or(query: &MailQuery) -> bool {
+        let checked = |g: &QueryGroup| {
+            g.clauses.iter().any(|c| matches!(c.op, QueryOp::Category(_) | QueryOp::HasInvite))
+        };
+        query.any_of.len() > 1
+            && query.any_of.iter().any(checked)
+            && !query.any_of.iter().all(checked)
+    }
+
+    /// Whether no thread can pass: every group asks for a category by a name
+    /// nobody has.
+    fn finds_nothing(&self) -> bool {
+        self.groups.iter().all(|wanted| {
+            wanted.iter().any(|(check, negate)| {
+                !*negate && matches!(check, Check::Category(ids) if ids.is_empty())
+            })
+        })
+    }
+
+    /// Whether `thread` holds to the clauses taken out. Its category is the
+    /// one it was sorted into, else the one its kind falls back to -- as the
+    /// mail list's own category tabs file it.
+    fn keeps(&self, thread: &Thread, sorting: &MailSorting) -> bool {
+        let category = thread.sorted_as.as_ref().map(|s| s.category.as_str()).or_else(|| {
+            let kind = thread.category?;
+            sorting.fallback_for(kind).map(|c| c.id.as_str())
+        });
+        self.groups.iter().any(|wanted| {
+            wanted.iter().all(|(check, negate)| {
+                let holds = match check {
+                    Check::Category(ids) => category.is_some_and(|id| ids.contains(id)),
+                    Check::Invite => thread.invite.is_some(),
+                };
+                holds != *negate
+            })
+        })
+    }
+}
+
 /// Parse `args.query` in the interface's own syntax, search the sealed
 /// index, and load the thread each distinct result belongs to -- first hit
 /// per thread, in the order the index already ranked them, so two hits in
@@ -216,6 +316,12 @@ async fn search_mail(
     let mut query = MailQuery::parse(&args.query);
     if let Some(ids) = &args.account_ids {
         query.accounts = ids.iter().map(ToString::to_string).collect();
+    }
+    if ThreadChecks::mixed_with_or(&query) {
+        return Err(CommandError::new(
+            codes::INVALID,
+            "category: and has:invite cannot be OR'd with a search that has neither: search each side on its own",
+        ));
     }
     let cursor = args.cursor.as_deref().and_then(decode_cursor);
     let limit = args.limit.max(1) as usize;
@@ -240,6 +346,21 @@ async fn search_mail(
             .iter()
             .map(|a| (a.id, vault.mailboxes(a.id).unwrap_or_default()))
             .collect();
+        // `category:` and `has:invite` are settled here rather than in the
+        // index, which holds neither: the clauses come out of the query, and
+        // the threads it finds are checked against them below.
+        let mut query = query;
+        let sorting = vault.mail_sorting().unwrap_or_default();
+        let checks = ThreadChecks::take_from(&mut query, &sorting);
+        if checks.as_ref().is_some_and(ThreadChecks::finds_nothing) {
+            // Every group asks for a category nobody has: nothing to read
+            // the index for, page after page, as a name is typed.
+            return Ok(SearchMailResult {
+                threads: Vec::new(),
+                places: std::collections::BTreeMap::new(),
+                next: None,
+            });
+        }
         let query = resolve_mailbox_names(&vault, &known, query);
         let roles: std::collections::HashMap<jatayu_core::id::MailboxId, MailboxRole> = known
             .iter()
@@ -252,7 +373,9 @@ async fn search_mail(
         // A page left short by what was left out is topped up from the next,
         // a few times at most.
         let mut next = None;
-        for _ in 0..SEARCH_TOP_UPS {
+        // Those checks can leave most of a page behind, so it reads further.
+        let top_ups = if checks.is_some() { CATEGORY_TOP_UPS } else { SEARCH_TOP_UPS };
+        for _ in 0..top_ups {
             let page = index.search(&query, limit, cursor.take())?;
             let mut hits = Vec::new();
             for hit in &page.hits {
@@ -290,6 +413,9 @@ async fn search_mail(
                 }
             }
             for (mut thread, date) in found {
+                if checks.as_ref().is_some_and(|c| !c.keeps(&thread, &sorting)) {
+                    continue;
+                }
                 let filed = filed.remove(&thread.id).unwrap_or_default();
                 if !asks_where && !filed.is_empty() && filed.iter().all(|r| r.empties()) {
                     continue;
@@ -314,6 +440,10 @@ async fn search_mail(
 /// How many index pages [`search_mail`] reads at most for one page of
 /// results, when Trash and Spam left the first short.
 const SEARCH_TOP_UPS: usize = 4;
+
+/// The same when a `category:` or `has:invite` clause is leaving threads
+/// out, which can be most of them.
+const CATEGORY_TOP_UPS: usize = 40;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

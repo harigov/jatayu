@@ -299,10 +299,12 @@ check(
 // not decrypt the other two's threads. The three shelf cards share `going`.
 // Twenty-four since the brief, whose one need is the briefs store's own load;
 // twenty-seven since Money, Health and Screen time each brought one small
-// read of their own; twenty-eight since the assistant's priorities; twenty-nine since feedback.
+// read of their own; twenty-eight since the assistant's priorities; twenty-nine since feedback;
+// thirty-two since Health, Mail and the Feed each brought their own panels, one
+// self-loading need per app.
 ok(
   'the union of every need is bounded',
-  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 29,
+  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 32,
 )
 check(
   'the three shelf cards share one read with "What\'s going on"',

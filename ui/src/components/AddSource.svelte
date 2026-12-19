@@ -17,7 +17,7 @@
 
   import { onMount } from 'svelte'
   import { feed } from '../lib/feed.svelte'
-  import { HN_LIST_LABELS, HN_LIST_NOTES, clampPoints, folderNames, hostOf } from '../lib/feed'
+  import { HN_LIST_LABELS, HN_LIST_NOTES, clampPoints, hostOf } from '../lib/feed'
   import { plural } from '../lib/format'
   import { closesOnBack } from '../lib/phone.svelte'
   import { focusOnMount, trapFocus } from '../lib/focus'
@@ -46,10 +46,6 @@
   ])
 
   let tab = $state<Tab>('address')
-
-  /** The folder the next thing followed goes in. Shared: it is the same decision on every tab. */
-  let folder = $state('')
-  const folders = $derived(folderNames(feed.sources))
 
   let busy = $state(false)
   let problem = $state<string | null>(null)
@@ -84,7 +80,6 @@
       type: 'web',
       url: pick.url,
       title: pick.title || undefined,
-      folder: folder.trim() || undefined,
     })
     busy = false
     if (added) feed.closeAdd()
@@ -112,7 +107,6 @@
       type: 'hackerNews',
       list,
       minPoints: clampPoints(minPoints),
-      folder: folder.trim() || undefined,
     })
     busy = false
     if (added) feed.closeAdd()
@@ -150,7 +144,6 @@
       type: 'mail',
       sender: sender.email,
       title: sender.name || undefined,
-      folder: folder.trim() || undefined,
     })
     following = null
     if (added) followedNow = new Set([...followedNow, sender.email])
@@ -164,7 +157,7 @@
     if (following) return
     following = '*'
     problem = null
-    const added = await feed.addSource({ type: 'newsletters', folder: folder.trim() || undefined })
+    const added = await feed.addSource({ type: 'newsletters' })
     following = null
     if (!added) problem = 'That could not be followed.'
   }
@@ -284,25 +277,6 @@
       {/each}
     </div>
 
-    {#snippet folderField()}
-      <label class="field-label spaced" for="follow-folder">
-        Folder <span class="opt">optional</span>
-      </label>
-      <input
-        id="follow-folder"
-        class="field"
-        list="follow-folders"
-        placeholder="None"
-        autocomplete="off"
-        bind:value={folder}
-      />
-      <datalist id="follow-folders">
-        {#each folders as name (name)}
-          <option value={name}></option>
-        {/each}
-      </datalist>
-    {/snippet}
-
     {#if tab === 'address'}
       <label class="field-label" for="follow-address">Web address</label>
       <div class="find">
@@ -359,7 +333,6 @@
               </li>
             {/each}
           </ul>
-          {@render folderField()}
         {/if}
       {/if}
 
@@ -411,8 +384,6 @@
       {#if needsPoints}
         <p class="hint under">This list is every story above a score, so it needs one.</p>
       {/if}
-
-      {@render folderField()}
 
       {#if problem}<p class="error spaced">{problem}</p>{/if}
 
@@ -494,7 +465,6 @@
             <li class="hint none">Nobody matches “{filter.trim()}”.</li>
           {/each}
         </ul>
-        {@render folderField()}
       {/if}
 
       {#if problem}<p class="error spaced">{problem}</p>{/if}

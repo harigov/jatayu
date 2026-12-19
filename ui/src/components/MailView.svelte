@@ -105,6 +105,7 @@
   import MailLabelPicker from './MailLabelPicker.svelte'
   import MailScheduled from './MailScheduled.svelte'
   import MailOutbox from './MailOutbox.svelte'
+  import OutboxAlert from './OutboxAlert.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
   import MailReplyBar from './MailReplyBar.svelte'
   import MailScreener from './MailScreener.svelte'
@@ -1840,6 +1841,9 @@
   >
     <ListBar spec={listSpec} />
 
+    <!-- Whether or not a thread is open: the list column is always here. -->
+    <OutboxAlert inOutbox={mail.sendsView?.list === 'outbox'} />
+
     {#if phone.on}
       <div class="phone-home-row">
         <button class="btn btn-sm btn-outline" onclick={() => (phoneHome = true)}>
@@ -1922,14 +1926,27 @@
       {#if mail.searchQuery.trim()}
         <p class="hint operator-hint">
           Try <code>from:</code>, <code>to:</code>, <code>subject:</code>,
-          <code>has:attachment</code>, <code>before:</code>, <code>after:</code>, <code>in:</code>
-          or <code>is:unread</code>.
+          <code>has:attachment</code>, <code>before:</code>, <code>after:</code>, <code>in:</code>,
+          <code>category:</code> or <code>is:unread</code>.
         </p>
         {#if mail.searching && mail.searchResults.length === 0}
           <Loading label="Searching…" centred />
         {:else if mail.searchResults.length === 0}
           <EmptyState lead="Nothing matched “{mail.searchQuery}”">
             {#snippet note()}Try fewer words, or a different spelling.{/snippet}
+            {#snippet action()}
+              <!-- The server stops after many pages with nothing kept, on a
+                 large mailbox; the cursor is where it would go on from. -->
+              {#if mail.searchCursor}
+                <button
+                  class="btn btn-outline"
+                  disabled={mail.searching}
+                  onclick={() => void mail.loadMoreSearchResults()}
+                >
+                  Nothing yet — search further back
+                </button>
+              {/if}
+            {/snippet}
           </EmptyState>
         {:else}
           <!-- `SearchMailResult.threads` is the same `Thread` shape every other

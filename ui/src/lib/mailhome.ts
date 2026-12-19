@@ -4,7 +4,7 @@
 // tested from `scripts/mailhome.test.mjs`.
 
 import { plural } from './format'
-import type { HomeDay, NoisySender, MailRecommendationKind, TidySummary } from './types'
+import type { HomeDay, MailHome, MailRecommendationKind, NoisySender, TidySummary } from './types'
 
 /** How much of the last week's mail was bulk, in one sentence. Empty when
  *  nothing arrived in the last seven days. */
@@ -102,4 +102,68 @@ export function noisyLine(sender: Pick<NoisySender, 'count' | 'opened'>): string
 export function tidiedLine(summary: Pick<TidySummary, 'today'>): string {
   if (summary.today <= 0) return ''
   return `Tidied ${summary.today.toLocaleString()} today`
+}
+
+/** One search value, quoted when it has a space or a quote in it. A double
+ *  quote inside would end the quoting early, so it is left out; a plus or a
+ *  dot in an address is no trouble and stays as it is. */
+export function searchValue(value: string): string {
+  const clean = value.replace(/"/g, '').replace(/\s+/g, ' ').trim()
+  return /\s/.test(clean) ? `"${clean}"` : clean
+}
+
+/** Where clicking a suggestion's text goes: a search for the mail it is
+ *  about, or -- where no search operator can say it -- the list that holds
+ *  it. `categoryName` is the sorting list's name for a `clearCodes` category,
+ *  which carries only the id. */
+export type HomeTarget = { type: 'search'; query: string } | { type: 'screener' }
+
+/** What a noisy sender's row shows: everything from that address. */
+export function noisyQuery(sender: Pick<NoisySender, 'email'>): string {
+  return `from:${searchValue(sender.email)}`
+}
+
+/** What a suggestion's row shows. */
+export function recommendationTarget(
+  kind: MailRecommendationKind,
+  categoryName?: string,
+): HomeTarget {
+  const category = (name: string | undefined, id: string) =>
+    `category:${searchValue((name ?? '').trim() || id)}`
+  switch (kind.type) {
+    case 'archiveOld':
+      return {
+        type: 'search',
+        query: `${category(kind.name, kind.category)} in:inbox older_than:${kind.days}d`,
+      }
+    case 'archiveAutomatically':
+      return { type: 'search', query: `${category(kind.name, kind.category)} in:inbox` }
+    case 'unsubscribe':
+      return { type: 'search', query: `from:${searchValue(kind.email)}` }
+    case 'clearCodes':
+      return {
+        type: 'search',
+        query: `${category(categoryName, kind.category)} older_than:1d`,
+      }
+    case 'archiveInvites':
+      return { type: 'search', query: 'has:invite in:inbox' }
+    case 'turnOnScreener':
+      return { type: 'screener' }
+  }
+}
+
+/** Whether a mail card has anything to show, so a page hides the ones that
+ *  would only say "nothing here" -- while arranging, every card shows. */
+export function mailPanelHasContent(type: string, data: MailHome | null): boolean {
+  if (!data) return true
+  switch (type) {
+    case 'mailNoisy':
+      return data.noisy.length > 0
+    case 'mailSuggestions':
+      return data.recommendations.length > 0
+    case 'mailWorthALook':
+      return (data.worthALook ?? []).length > 0
+    default:
+      return true
+  }
 }

@@ -1794,9 +1794,18 @@ class FeedState {
   }
 
   /**
-   * The sidebar's folders, unfiled first, each with its unread total: the
-   * sources under the chip, bar an empty Newsletters source -- see
-   * `listedSources`.
+   * The sidebar's rows: every source under the chip, in the store's order, bar
+   * an empty Newsletters source -- see `listedSources`. One flat list: feeds,
+   * newsletters and shows together.
+   */
+  get listed(): SourceSummary[] {
+    return listedSources(this.sources, this.kind, this.source?.source.id ?? null)
+  }
+
+  /**
+   * The listed sources grouped by folder, unfiled first, each with its unread
+   * total -- see `listed`. The sidebar no longer draws these; folders stay in the
+   * data for OPML and the Overview.
    */
   get folders(): FeedFolder[] {
     return groupFolders(listedSources(this.sources, this.kind, this.source?.source.id ?? null))

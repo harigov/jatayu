@@ -551,7 +551,7 @@ async fn reconcile_stranded_drafts(
             }
         };
         let outcome = match op.state {
-            OpState::Done => mark_draft_sent(svc, vault, draft.id).await,
+            OpState::Done => mark_draft_sent(svc, vault, draft.id).await.map(|_| ()),
             OpState::Cancelled => revert_queued_send(svc, vault, draft.id, op_id, None).await,
             OpState::Failed { permanent: true, .. } => {
                 let error = op.last_error.clone().or_else(|| Some("it failed".into()));
@@ -677,7 +677,22 @@ async fn on_success(
                 // failure.
                 tracing::warn!(op = %op.id, error = %note, "sent, but the Sent copy was not appended");
             }
-            mark_draft_sent(svc, vault, id).await?;
+            let draft = mark_draft_sent(svc, vault, id).await?;
+            if op.attempts > 0 {
+                // It failed before, and [`note_send_retry`] said so at the
+                // first failure: the same key puts this in that warning's
+                // place, so it does not go on saying the mail was not sent.
+                svc.events().notify(
+                    Notification::new(
+                        crate::events::Level::Success,
+                        format!("Sent: {}", subject_or_none(&draft.subject)),
+                    )
+                    .body("It had been waiting in the Outbox, and has gone now.")
+                    .domain(Scope::Mail)
+                    .for_user()
+                    .key(format!("mail-send:{id}")),
+                );
+            }
             forget_sent_copy(svc, vault, id).await;
             // Its copy is out of Drafts: one batch change redraws the list,
             // the counts and the open thread -- whose card for the reply
@@ -923,10 +938,10 @@ async fn revert_queued_send(
     Ok(())
 }
 
-/// After this many failed attempts at a `Send` still being retried, the
-/// person is told: about ten minutes in, past a dropped connection or a
-/// server briefly refusing, and long before the hourly retries go on for
-/// days.
+/// A `Send` still being retried is told about on its first failure; after
+/// this many it is told about again, as stuck: about ten minutes in, past a
+/// dropped connection or a server briefly refusing, and long before the
+/// hourly retries go on for days.
 const SEND_RETRIES_BEFORE_TELLING: u32 = 4;
 
 fn subject_or_none(subject: &str) -> &str {
@@ -936,7 +951,8 @@ fn subject_or_none(subject: &str) -> &str {
 
 /// A `Send` that failed and will be tried again: its draft says why (it is
 /// still queued, so nothing else on screen would), and after
-/// [`SEND_RETRIES_BEFORE_TELLING`] attempts a notification does too.
+/// its first failure, and again after [`SEND_RETRIES_BEFORE_TELLING`]
+/// attempts, a notification does too.
 /// Best-effort, like every follow-up write here.
 async fn note_send_retry(svc: &Arc<Service>, vault: &Arc<jatayu_core::Vault>, op: &Op) {
     let (OpKind::Send, OpTarget::Draft(id)) = (&op.kind, op.target) else { return };
@@ -967,13 +983,25 @@ async fn note_send_retry(svc: &Arc<Service>, vault: &Arc<jatayu_core::Vault>, op
     // it will be tried next, and that has moved.
     draft_changed(svc, id);
     tracing::warn!(op = %op.id, draft = %id, attempts = op.attempts, error = %error, "a send failed and will be retried");
-    // Once, at the threshold -- or the first time one already past it is
-    // noted at all, as a send stuck since before drafts kept the reason is.
-    let past = op.attempts > SEND_RETRIES_BEFORE_TELLING && first;
-    if op.attempts == SEND_RETRIES_BEFORE_TELLING || past {
+    // On the first failure, so a send that is not going is never silent, and
+    // again once it has gone on a while, in stronger words. A send first
+    // noted already past either point (stuck since before drafts kept the
+    // reason) is told once too. One key per draft: each notice replaces the
+    // last.
+    let stuck = op.attempts >= SEND_RETRIES_BEFORE_TELLING;
+    if op.attempts == 1 || op.attempts == SEND_RETRIES_BEFORE_TELLING || first {
+        let subject = subject_or_none(&draft.subject);
+        let (title, body) = if stuck {
+            (
+                format!("Still not sent: {subject}"),
+                format!("{error}. It is stuck in the Outbox and keeps being tried again."),
+            )
+        } else {
+            (format!("Not sent yet: {subject}"), format!("{error}. It will be tried again."))
+        };
         svc.events().notify(
-            Notification::warning(format!("Not sent yet: {}", subject_or_none(&draft.subject)))
-                .body(format!("{error}. It will be tried again."))
+            Notification::warning(title)
+                .body(body)
                 .domain(Scope::Mail)
                 .for_user()
                 .key(format!("mail-send:{id}")),
@@ -990,7 +1018,7 @@ async fn mark_draft_sent(
     svc: &Arc<Service>,
     vault: &Arc<jatayu_core::Vault>,
     id: DraftId,
-) -> CommandResult<()> {
+) -> CommandResult<Draft> {
     let vault_for_draft = vault.clone();
     let draft = blocking(move || {
         // `Vault::with_draft`, not a bare read-modify-save -- see its own
@@ -1010,7 +1038,7 @@ async fn mark_draft_sent(
         }
         contacts.persist_if_dirty(vault);
     }
-    Ok(())
+    Ok(draft)
 }
 
 /// The origin rule an answered invitation's archive carries.

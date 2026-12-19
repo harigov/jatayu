@@ -232,9 +232,9 @@ function isEmptyCatchAll(summary: SourceSummary): boolean {
 /**
  * The sources the sidebar has rows for under the chip `kind`.
  *
- * `open` is the source on screen, and its row stays whatever the chip says --
- * the way a folder stays unfolded over the open source -- since a list with
- * nothing in the sidebar marked as where it came from reads as lost.
+ * `open` is the source on screen, and its row stays whatever the chip says,
+ * since a list with nothing in the sidebar marked as where it came from reads
+ * as lost.
  */
 export function listedSources(
   sources: SourceSummary[],
@@ -270,7 +270,8 @@ export function scopeSources(
 }
 
 /**
- * Sources folded into the sidebar's folders.
+ * Sources folded into folders, for the places that still read `folder` (the
+ * Overview's Reading card); the Feed's sidebar is one flat list and does not.
  *
  * The unfiled sources come first, under the empty name, because they are the
  * ones with nothing to open; the folders follow alphabetically, ignoring
@@ -307,33 +308,21 @@ export function folderNames(sources: SourceSummary[]): string[] {
     .filter((name) => name !== '')
 }
 
-/** A folder, and the rows of it the sidebar's search leaves showing. */
-export interface NavFolder {
-  folder: FeedFolder
-  rows: SourceSummary[]
-}
-
 /**
- * The folders as the sidebar's search leaves them.
+ * The sidebar's rows as its search leaves them.
  *
  * Every word typed has to be in a source's name, in any order and in any case
- * -- "tech review" finds "MIT Technology Review". A folder whose own name
- * matches keeps every row it has, since somebody looking for "Engineering"
- * wants what is in it; a folder with no match in it is gone. The unfiled
- * sources have no folder name to match. Nothing typed is everything.
+ * -- "tech review" finds "MIT Technology Review". The rows are one flat list,
+ * so nothing else is matched and the order given is the order kept. Nothing
+ * typed is everything.
  */
-export function searchNav(folders: FeedFolder[], query: string): NavFolder[] {
+export function searchSources(sources: SourceSummary[], query: string): SourceSummary[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const found = (text: string) => words.every((word) => text.toLowerCase().includes(word))
-  const out: NavFolder[] = []
-  for (const folder of folders) {
-    const wholeFolder = words.length === 0 || (folder.name !== '' && found(folder.name))
-    const rows = wholeFolder
-      ? folder.sources
-      : folder.sources.filter((s) => found(sourceLabel(s.source)))
-    if (rows.length > 0) out.push({ folder, rows })
-  }
-  return out
+  if (words.length === 0) return sources
+  return sources.filter((s) => {
+    const label = sourceLabel(s.source).toLowerCase()
+    return words.every((word) => label.includes(word))
+  })
 }
 
 /** What the list's heading says for `scope`, with the chip `kind` over All. */

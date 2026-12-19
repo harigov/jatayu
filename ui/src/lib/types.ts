@@ -2899,6 +2899,8 @@ export interface OutboxItem {
   nextAttempt?: string | null
   /** Failed attempts so far, for one still being retried. */
   attempts: number
+  /** Past due and never tried: say "Waiting to send", not an error. */
+  waiting?: boolean
 }
 
 export interface MailAddress {

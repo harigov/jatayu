@@ -115,6 +115,8 @@
     onclick: () => void
     sel: boolean
     count: number
+    /** Drawn as a warning: the Outbox row, mail that is not going. */
+    warn?: boolean
     /** The Screener row's waiting count, drawn where a mailbox draws unread. */
     waiting?: number
     pseudo?: boolean
@@ -258,6 +260,7 @@
       sel:
         !screener.open && mail.sendsView?.list === 'outbox' && mail.sendsView.account === accountId,
       count,
+      warn: true,
       accountId: accountId ?? '',
     }
   }
@@ -528,6 +531,7 @@
     <button
       class="side-row"
       class:sel={row.sel}
+      class:warn={row.warn}
       class:nested
       onclick={row.onclick}
       oncontextmenu={(e) => menu.show(e, mailboxMenu(row))}
@@ -557,7 +561,9 @@
         </span>
       {/if}
       {#if row.count > 0}
-        <span class="side-count" class:strong={row.role === 'inbox'}>{row.count}</span>
+        <span class="side-count" class:strong={row.role === 'inbox'} class:warn={row.warn}
+          >{row.count}</span
+        >
       {/if}
     </button>
   {/snippet}
@@ -662,6 +668,18 @@
 </nav>
 
 <style>
+  /* The Outbox row: mail that is not going out reads as a warning, not as
+     one more folder with a number. */
+  :global(.side-row.warn),
+  :global(.side-row.warn .side-icon) {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  :global(.side-count.warn),
+  :global(.side-row.sel .side-count.warn) {
+    background: var(--danger);
+    color: #fff;
+  }
   /* The rows, headings and counts are the shared sidebar's -- see app.css's
      "Sidebars". What is Mail's own: a nested account's folders set in under
      its name, the per-account sync button that shows on hover, and the

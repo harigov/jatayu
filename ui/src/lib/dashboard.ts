@@ -199,8 +199,38 @@ export const NEEDS = [
   'healthToday',
   /** Screen time so far today, as one report over the day. Only where the backend keeps it. */
   'screenToday',
+  /**
+   * Health's dashboard: the day the Health store reads for its Dashboard
+   * pane, its trends and insights. One of `SELF_LOADING`: a health panel
+   * starts the Health store itself when it mounts, wherever it is placed.
+   */
+  'healthPanels',
+  /**
+   * The mail home (`mail_home`): counts, a fortnight of arrivals, the noisy
+   * senders, suggestions and "worth a look". One of `SELF_LOADING`: a mail
+   * panel asks `mailHome` for it when it mounts.
+   */
+  'mailHome',
+  /**
+   * The Feed's own figures: unread, lined up, in progress, what was read and
+   * heard day by day, the sources read most and the ones piling up. One of
+   * `SELF_LOADING`: a feed panel asks `feedHome` for it when it mounts.
+   */
+  'feedHome',
 ] as const
 export type Need = (typeof NEEDS)[number]
+
+/**
+ * Needs the Overview store never reads: each belongs to a panel that loads
+ * from its own app's store when it mounts, wherever it is placed -- on the
+ * app's own page or on the Overview. The Overview's `needs` leaves them out,
+ * so its staleness bookkeeping never waits on a read it will not make.
+ */
+export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
+  'healthPanels',
+  'mailHome',
+  'feedHome',
+])
 
 /** Which picker, if the widget is about one particular thing. */
 export type Subject = 'tracker'
@@ -215,7 +245,9 @@ export const GROUPS = [
   'Meetings',
   'Mail',
   'People',
-  'Money and health',
+  'Health',
+  'Feed',
+  'Money',
   'Everything else',
 ] as const
 export type Group = (typeof GROUPS)[number]
@@ -244,6 +276,12 @@ export interface WidgetSpec {
    * month and leave the quarter to somebody who asks for it.
    */
   window?: number
+  /**
+   * Offered on the Overview only, never on its app's own page -- where the
+   * app's page already has the same thing in more detail ("Health today"
+   * on Health's dashboard, which has every one of its panels).
+   */
+  overviewOnly?: boolean
 }
 
 /**
@@ -629,6 +667,59 @@ export const WIDGETS = {
     windows: [7, 30, 90],
     window: 30,
   },
+  // The mail home's panels, drawn by `MailPanel` from `mailHome` wherever
+  // they are placed: the mail home (what the reading pane shows when no
+  // thread is open) is a board of these (`mailBoard`).
+  mailCounts: {
+    label: 'Mail at a glance',
+    note: 'Waiting on you, to follow up, in the Screener and unread, each opening its list.',
+    group: 'Mail',
+    app: 'mail',
+    icon: 'inbox',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['mailHome'],
+  },
+  mailArrivals: {
+    label: 'Mail arriving',
+    note: 'What reached the Inbox each day of the last fortnight, personal and bulk.',
+    group: 'Mail',
+    app: 'mail',
+    icon: 'mail',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['mailHome'],
+  },
+  mailNoisy: {
+    label: 'Noisy senders',
+    note: 'Who sent the most this week and how much of it you opened; click one to see their mail.',
+    group: 'Mail',
+    app: 'mail',
+    icon: 'alert',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['mailHome'],
+  },
+  mailSuggestions: {
+    label: 'Mail suggestions',
+    note: 'One-click ways to clear the Inbox out; click one to see the mail it is about.',
+    group: 'Mail',
+    app: 'mail',
+    icon: 'sparkle',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['mailHome'],
+  },
+  mailWorthALook: {
+    label: 'Worth a look',
+    note: 'A few threads worth opening that are not waiting on you.',
+    group: 'Mail',
+    app: 'mail',
+    icon: 'flag',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['mailHome'],
+  },
 
   // ── People ─────────────────────────────────────────────────────────
   inTouch: {
@@ -678,30 +769,224 @@ export const WIDGETS = {
     window: 30,
   },
 
-  // ── Money and health ───────────────────────────────────────────────
+  // ── Health ─────────────────────────────────────────────────────────
   //
-  // The apps with the most to say in a glance that the page used to leave
-  // out. Each is one small read, offered only where the backend keeps the
-  // app, and each opens it.
-  moneyMonth: {
-    label: 'Money this month',
-    note: 'What came in, what went out, and what is left over so far this month.',
-    group: 'Money and health',
-    app: 'money',
-    icon: 'wallet',
-    size: 'small',
-    sizes: ['small', 'medium'],
-    needs: ['moneyMonth'],
-  },
+  // "Health today" is the Overview's one small read. The panels after it are
+  // Health's own dashboard, one card per block, drawn by `HealthPanel` from
+  // the Health store wherever they are placed -- the Dashboard pane is a
+  // board of these (`healthBoard`), and any of them can go on the Overview.
   healthToday: {
     label: 'Health today',
     note: 'The doses due, the steps so far, and how long you slept last night.',
-    group: 'Money and health',
+    group: 'Health',
     app: 'health',
     icon: 'heart-pulse',
     size: 'small',
     sizes: ['small', 'medium'],
     needs: ['healthToday'],
+    overviewOnly: true,
+  },
+  healthGlance: {
+    label: 'Health at a glance',
+    note: 'The day in a row of figures: steps, sleep, readings, what was eaten.',
+    group: 'Health',
+    app: 'health',
+    icon: 'heart-pulse',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthBody: {
+    label: 'Body',
+    note: 'Your body in 3D: the muscles worked lately, and how your shape has changed.',
+    group: 'Health',
+    app: 'health',
+    icon: 'heart-pulse',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthTrends: {
+    label: 'Health trends',
+    note: 'How the measures you follow have moved over recent weeks.',
+    group: 'Health',
+    app: 'health',
+    icon: 'board',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthInsights: {
+    label: 'Health insights',
+    note: 'What changed between the last week and the weeks before it.',
+    group: 'Health',
+    app: 'health',
+    icon: 'sparkle',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthDoses: {
+    label: 'Medications due',
+    note: 'Doses due today, each ready to mark taken or skipped.',
+    group: 'Health',
+    app: 'health',
+    icon: 'clock',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthActivity: {
+    label: 'Activity',
+    note: 'Move, exercise, stand and steps against your goals.',
+    group: 'Health',
+    app: 'health',
+    icon: 'target',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthSleep: {
+    label: 'Last night',
+    note: 'How long you slept, and the night stage by stage.',
+    group: 'Health',
+    app: 'health',
+    icon: 'hourglass',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthVitals: {
+    label: 'Latest readings',
+    note: 'The newest heart rate, weight, blood pressure and other readings.',
+    group: 'Health',
+    app: 'health',
+    icon: 'heart-pulse',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthFood: {
+    label: 'Eaten today',
+    note: 'Calories and nutrients so far today, against your targets.',
+    group: 'Health',
+    app: 'health',
+    icon: 'sun',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthGlucose: {
+    label: 'Glucose today',
+    note: 'Time in range and the day split by band.',
+    group: 'Health',
+    app: 'health',
+    icon: 'board',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthTiming: {
+    label: 'Medicine timing',
+    note: 'Notes on doses taken early, late or close together.',
+    group: 'Health',
+    app: 'health',
+    icon: 'info',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthLabs: {
+    label: 'Tests coming due',
+    note: 'Lab tests your care plan says are due soon or overdue.',
+    group: 'Health',
+    app: 'health',
+    icon: 'calendar',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['healthPanels'],
+  },
+  healthWorkouts: {
+    label: 'Workouts',
+    note: 'The latest workouts with their time, distance and energy.',
+    group: 'Health',
+    app: 'health',
+    icon: 'play',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['healthPanels'],
+  },
+
+  // ── Feed ───────────────────────────────────────────────────────────
+  //
+  // "Reading" is the Overview store's read of what is unread. The panels
+  // after it are the Feed's own, drawn by `FeedPanel` from `feedHome`: the
+  // Feed's home (what the reading pane shows when no story is open) is a
+  // board of these (`feedBoard`).
+  reading: {
+    label: 'Reading',
+    note: 'What is unread in the Feed, folder by folder, and the few stories to open first.',
+    group: 'Feed',
+    app: 'feed',
+    icon: 'rss',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['news'],
+  },
+  feedGlance: {
+    label: 'Feed at a glance',
+    note: 'Unread, lined up, in progress, and how much you read this week.',
+    group: 'Feed',
+    app: 'feed',
+    icon: 'rss',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['feedHome'],
+  },
+  feedActivity: {
+    label: 'Reading and listening',
+    note: 'Stories read and episodes heard, a day at a time over the last fortnight.',
+    group: 'Feed',
+    app: 'feed',
+    icon: 'board',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['feedHome'],
+  },
+  feedTopSources: {
+    label: 'What you read most',
+    note: 'The sources you read and listen to most, over the last month.',
+    group: 'Feed',
+    app: 'feed',
+    icon: 'newspaper',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['feedHome'],
+  },
+  feedBacklog: {
+    label: 'Piling up',
+    note: 'The sources with the most unread, and how old their oldest unread story is.',
+    group: 'Feed',
+    app: 'feed',
+    icon: 'inbox',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['feedHome'],
+  },
+
+  // ── Money ──────────────────────────────────────────────────────────
+  //
+  // One small read, offered only where the backend keeps Money, that opens
+  // it.
+  moneyMonth: {
+    label: 'Money this month',
+    note: 'What came in, what went out, and what is left over so far this month.',
+    group: 'Money',
+    app: 'money',
+    icon: 'wallet',
+    size: 'small',
+    sizes: ['small', 'medium'],
+    needs: ['moneyMonth'],
   },
 
   // ── Everything else ────────────────────────────────────────────────
@@ -748,16 +1033,6 @@ export const WIDGETS = {
     size: 'small',
     sizes: ['small', 'medium'],
     needs: ['library'],
-  },
-  reading: {
-    label: 'Reading',
-    note: 'What is unread in the Feed, folder by folder, and the few stories to open first.',
-    group: 'Everything else',
-    app: 'feed',
-    icon: 'rss',
-    size: 'medium',
-    sizes: ['medium', 'large'],
-    needs: ['news'],
   },
   writing: {
     label: 'What you have written',
@@ -867,6 +1142,69 @@ export function defaultLayout(): Widget[] {
     widget('whatsGoingOn'),
     widget('habitsToday'),
   ]
+}
+
+// ── Boards: the Overview and the apps' own pages ─────────────────────────
+//
+// Every card in `WIDGETS` is part of one library. The Overview offers all of
+// them; an app's own page -- Health's dashboard, the mail home, the Feed's
+// home -- offers the cards whose `app` is that app (bar `overviewOnly`).
+// Each page is arranged separately and kept on this device: see
+// `board.svelte.ts`.
+
+/** The apps with a page of cards of their own, besides the Overview. */
+export const BOARD_APPS = ['health', 'mail', 'feed'] as const satisfies readonly Section[]
+export type BoardApp = (typeof BOARD_APPS)[number]
+
+/**
+ * Whether a page offers this card: the Overview (`null`) offers every card,
+ * an app's page the cards of that app.
+ */
+export function offeredOn(type: WidgetType, section: Section | null): boolean {
+  const spec = specOf(type)
+  return section === null || (spec.app === section && !spec.overviewOnly)
+}
+
+/**
+ * Which component draws a card: an app's own panel component, reading its
+ * app's store, or `OverviewWidget`, reading the Overview store. Decided by
+ * the card's self-loading need, so a new panel cannot be routed to the wrong
+ * host without also declaring the wrong need.
+ */
+export function panelHost(type: WidgetType): BoardApp | 'overview' {
+  const needs = specOf(type).needs
+  if (needs.includes('healthPanels')) return 'health'
+  if (needs.includes('mailHome')) return 'mail'
+  if (needs.includes('feedHome')) return 'feed'
+  return 'overview'
+}
+
+/** The page each app's board starts with, and goes back to. */
+export function defaultBoard(app: BoardApp): Widget[] {
+  const page: Record<BoardApp, WidgetType[]> = {
+    // Health's dashboard as it was drawn before it was a board, top to
+    // bottom: what pairs sat side by side are Half cards here.
+    health: [
+      'healthGlance',
+      'healthBody',
+      'healthTrends',
+      'healthInsights',
+      'healthDoses',
+      'healthActivity',
+      'healthSleep',
+      'healthVitals',
+      'healthFood',
+      'healthGlucose',
+      'healthTiming',
+      'healthLabs',
+      'healthWorkouts',
+    ],
+    mail: ['mailCounts', 'mailArrivals', 'mailNoisy', 'mailSuggestions', 'mailWorthALook'],
+    feed: ['feedGlance', 'feedActivity', 'feedTopSources', 'feedBacklog'],
+  }
+  const out: Widget[] = []
+  for (const type of page[app]) out.push(widget(type, null, nextId(out, type)))
+  return out
 }
 
 /** One widget of a type, at the size the catalogue says it arrives at. */

@@ -55,6 +55,9 @@ export type PrefKey =
   | 'jatayu.mail.accounts.open'
   | 'jatayu.mail.list.only'
   | 'jatayu.mail.category'
+  | 'jatayu.board.health'
+  | 'jatayu.board.mail'
+  | 'jatayu.board.feed'
   | 'jatayu:assistant-open'
   | 'jatayu:assistant-width'
 

@@ -17,6 +17,7 @@
 //     thing this file adds is which fields each action touches and what it
 //     calls.
 
+import { untrack } from 'svelte'
 import * as mailApi from './mail-api'
 import { accounts } from './accounts.svelte'
 import { registerApply, type ChangeWithIds } from './live-apply'
@@ -413,6 +414,33 @@ class MailState {
     // `proposals.svelte.ts` -- so the store that just sent a draft tells
     // itself to reload.
     proposals.onAccepted('mail', () => this.refresh())
+    this.#watchOutbox()
+  }
+
+  /** How often a non-empty Outbox is looked at again, whoever is looking. */
+  static readonly OUTBOX_CHECK_MS = 2 * 60_000
+
+  /**
+   * Keep the Outbox known from the moment the vault opens, Mail opened or
+   * not: a message stuck in it is announced on the Overview, the app bar and
+   * the sidebar, and none of those can wait for somebody to visit Mail. Read
+   * once on unlock, then every couple of minutes while anything is in it --
+   * a retry that finally went, or one that failed again, only ever says so
+   * to a window that is listening, and a sleeping one is not.
+   */
+  #watchOutbox() {
+    $effect.root(() => {
+      $effect(() => {
+        if (app.screen !== 'main' || !app.supportsMail) return
+        // Only the screen and mail support are what this waits on: nothing
+        // the read touches may restart it.
+        untrack(() => void this.refreshOutbox())
+        const timer = setInterval(() => {
+          if (this.outbox.length > 0) void this.refreshOutbox()
+        }, MailState.OUTBOX_CHECK_MS)
+        return () => clearInterval(timer)
+      })
+    })
   }
 
   reset() {
@@ -477,6 +505,8 @@ class MailState {
     this.scheduled = []
     this.outbox = []
     this.#sent.clear()
+    for (const timer of this.#stallChecks) clearTimeout(timer)
+    this.#stallChecks.clear()
     this.clearSearch()
     this.#loaded = false
   }
@@ -2518,6 +2548,13 @@ class MailState {
    *  Outbox -- is still to come as a change. */
   #sent = new Set<DraftId>()
 
+  /** One Outbox read set for just after a send from this window is due to
+   *  have gone. The interval in `#watchOutbox` only looks while the Outbox
+   *  has something in it, and a send whose account task never ran is in no
+   *  list at all until the server calls it `waiting`, five minutes past due. */
+  #stallChecks = new Set<ReturnType<typeof setTimeout>>()
+  static readonly STALL_CHECK_MS = 5.5 * 60_000
+
   async send(draft: Draft, delaySeconds?: number, sendAt?: string) {
     try {
       await mailApi.sendDraft(draft.id, delaySeconds, sendAt)
@@ -2539,6 +2576,16 @@ class MailState {
     if (this.#undoTimer) clearInterval(this.#undoTimer)
     const at = sendAt ? new Date(sendAt).getTime() : Date.now() + (delaySeconds ?? 0) * 1000
     const scheduled = Boolean(sendAt)
+    // A timer past about 24 days fires at once; a send that far off is
+    // looked at again by the Outbox reads on the way to it instead.
+    const stallDelay = Math.max(0, at - Date.now()) + MailState.STALL_CHECK_MS
+    if (stallDelay < 2 ** 31 - 1) {
+      const stallCheck = setTimeout(() => {
+        this.#stallChecks.delete(stallCheck)
+        void this.refreshOutbox()
+      }, stallDelay)
+      this.#stallChecks.add(stallCheck)
+    }
     // A "send later" is now one more row `scheduled_sends` answers with --
     // the Scheduled nav row and `MailScheduled.svelte` want to know the
     // moment it is queued, not only once something later reloads mailboxes.
@@ -2783,7 +2830,11 @@ class MailState {
 
   #applyChanges(changes: ChangeWithIds[]): boolean {
     // Nothing read yet, so nothing to bring up to date: `start` reads it all.
-    if (!this.#loaded) return true
+    // The Outbox is the exception: it is read from unlock, for the warning.
+    if (!this.#loaded) {
+      if (changes.some((c) => c.kind === 'draft')) this.#scheduleOutboxRefresh()
+      return true
+    }
     // A background sync pass that changed something says so with one thread
     // change naming no thread at all -- it may have touched hundreds, in any
     // mailbox. Declining it would send `live` to `RELOAD.mail`, which reloads
@@ -2885,7 +2936,14 @@ class MailState {
       // A send failed, failed again, or went -- one sent from here, or one
       // already in the Outbox. Not every autosave, of which there is one
       // every few seconds while somebody types.
-      if (ids.some((id) => this.#sent.has(id) || this.outbox.some((i) => i.draft.id === id))) {
+      // A send failing for the first time, from another window or by the
+      // assistant, is in neither list, so any draft but the one being
+      // written here asks as well.
+      const writing = this.composing && ids.includes(this.composing.id)
+      if (
+        !writing ||
+        ids.some((id) => this.#sent.has(id) || this.outbox.some((i) => i.draft.id === id))
+      ) {
         this.#scheduleOutboxRefresh()
       }
     }
@@ -3060,11 +3118,8 @@ class MailState {
 
   #outboxRefreshTimer: ReturnType<typeof setTimeout> | null = null
   #scheduleOutboxRefresh() {
-    // Only Mail's own sidebar and list draw the Outbox.
-    if (!this.#isLive()) {
-      this.#stale = joinRounds(this.#stale, { outbox: true })
-      return
-    }
+    // Not held back while Mail is out of sight: the Overview and the app bar
+    // draw the warning too.
     if (this.#outboxRefreshTimer) clearTimeout(this.#outboxRefreshTimer)
     this.#outboxRefreshTimer = setTimeout(() => {
       this.#outboxRefreshTimer = null
