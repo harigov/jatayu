@@ -34,6 +34,11 @@ assert.equal(updates.ready, false, 'nothing is said before the shell has answere
 await updates.load()
 assert.equal(updates.ready, true)
 
+assert.equal(updates.status.checkedAt, null)
+await updates.check()
+assert.ok(updates.status.checkedAt, 'a check can still be asked for while a version is on offer')
+assert.equal(updates.ready, true, 'and keeps what was on offer')
+
 await updates.skip(true)
 assert.equal(updates.status.available.skipped, true)
 assert.equal(updates.ready, false, 'a version that was declined is not mentioned')
