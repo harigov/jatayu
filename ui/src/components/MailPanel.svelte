@@ -29,7 +29,7 @@
   import { mail } from '../lib/mail.svelte'
   import { notify } from '../lib/notify.svelte'
   import { sorting } from '../lib/sorting.svelte'
-  import { handle } from '../lib/state.svelte'
+  import { app, handle } from '../lib/state.svelte'
   import { needsAttention, summarize, unsubscribeLabel } from '../lib/unsubscribe'
   import type {
     AccountId,
@@ -38,6 +38,7 @@
     PreviewCounts,
     MailRecommendation,
     SenderRef,
+    ThreadId,
     UnsubscribeOutcome,
     UnsubscribeVia,
   } from '../lib/types'
@@ -100,7 +101,7 @@
   // On the Overview the Mail app may never have been opened, so the card asks
   // for its own figures; on Mail's page the home has usually loaded already.
   onMount(() => {
-    if (!mailHome.data && !mailHome.loading) void mailHome.refresh({ quiet: true })
+    void mailHome.ensureFresh()
   })
 
   function dayTotal(day: HomeDay): number {
@@ -175,6 +176,8 @@
     kind: 'archive' | 'trash',
     days: number,
   ) {
+    // The card may sit on the Overview with Mail's sorting never read.
+    if (!sorting.sorting) await sorting.refresh()
     const list = sorting.sorting
     const found = list?.categories.find((c) => c.id === categoryId)
     if (!list || !found) {
@@ -308,6 +311,16 @@
       await mail.refresh()
       await mailHome.refresh({ quiet: true })
     })
+  }
+
+  /** A "Worth a look" row: the thread in Mail, which off the mail page
+   *  means going there first, so the thread is not opened out of sight. */
+  async function openLook(id: ThreadId) {
+    if (elsewhere) {
+      if (!(await app.goTo('mail'))) return
+      await mail.start()
+    }
+    await mail.openThreadById(id)
   }
 
   /** A sender's row: the mail from that address, in Mail's list. */
@@ -523,7 +536,7 @@
     <ul class="look">
       {#each worthALook as t (t.id)}
         <li>
-          <button class="look-row list-row" onclick={() => void mail.openThreadById(t.id)}>
+          <button class="look-row list-row" onclick={() => void openLook(t.id)}>
             <span class="who">{t.from.name || t.from.email}</span>
             <span class="subject">{t.subject || '(no subject)'}</span>
             <span class="when">{relativeTime(t.date)}</span>

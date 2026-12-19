@@ -204,9 +204,10 @@ fn resolve_mailbox_names(
 /// checked after the index finds it.
 ///
 /// One entry per OR'd group of the query, each a list of (check, negated)
-/// pairs that must all hold. A thread passes when any group's pairs hold,
-/// which is a little generous for an `OR` query whose groups differ in more
-/// than these clauses -- the index cannot say which group a hit matched.
+/// pairs that must all hold. A thread passes when any group's pairs hold.
+/// The index cannot say which group a hit matched, so this is exact only when
+/// every group has a check -- see [`ThreadChecks::mixed_with_or`], which
+/// keeps the other kind of query from getting here.
 struct ThreadChecks {
     groups: Vec<Vec<(Check, bool)>>,
 }
@@ -254,6 +255,30 @@ impl ThreadChecks {
         any.then_some(ThreadChecks { groups })
     }
 
+    /// Whether `query` ORs a group holding one of these clauses with a group
+    /// holding none. The index cannot say which group a hit matched, so the
+    /// second group's hits could not be told from the first's, and every
+    /// thread the first group's other clauses found would pass: such a query
+    /// is refused rather than answered with mail it did not ask for.
+    fn mixed_with_or(query: &MailQuery) -> bool {
+        let checked = |g: &QueryGroup| {
+            g.clauses.iter().any(|c| matches!(c.op, QueryOp::Category(_) | QueryOp::HasInvite))
+        };
+        query.any_of.len() > 1
+            && query.any_of.iter().any(checked)
+            && !query.any_of.iter().all(checked)
+    }
+
+    /// Whether no thread can pass: every group asks for a category by a name
+    /// nobody has.
+    fn finds_nothing(&self) -> bool {
+        self.groups.iter().all(|wanted| {
+            wanted.iter().any(|(check, negate)| {
+                !*negate && matches!(check, Check::Category(ids) if ids.is_empty())
+            })
+        })
+    }
+
     /// Whether `thread` holds to the clauses taken out. Its category is the
     /// one it was sorted into, else the one its kind falls back to -- as the
     /// mail list's own category tabs file it.
@@ -292,6 +317,12 @@ async fn search_mail(
     if let Some(ids) = &args.account_ids {
         query.accounts = ids.iter().map(ToString::to_string).collect();
     }
+    if ThreadChecks::mixed_with_or(&query) {
+        return Err(CommandError::new(
+            codes::INVALID,
+            "category: and has:invite cannot be OR'd with a search that has neither: search each side on its own",
+        ));
+    }
     let cursor = args.cursor.as_deref().and_then(decode_cursor);
     let limit = args.limit.max(1) as usize;
 
@@ -321,6 +352,15 @@ async fn search_mail(
         let mut query = query;
         let sorting = vault.mail_sorting().unwrap_or_default();
         let checks = ThreadChecks::take_from(&mut query, &sorting);
+        if checks.as_ref().is_some_and(ThreadChecks::finds_nothing) {
+            // Every group asks for a category nobody has: nothing to read
+            // the index for, page after page, as a name is typed.
+            return Ok(SearchMailResult {
+                threads: Vec::new(),
+                places: std::collections::BTreeMap::new(),
+                next: None,
+            });
+        }
         let query = resolve_mailbox_names(&vault, &known, query);
         let roles: std::collections::HashMap<jatayu_core::id::MailboxId, MailboxRole> = known
             .iter()

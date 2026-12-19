@@ -77,6 +77,17 @@
       : board.shownWidgets.filter(visible),
   )
 
+  // Move earlier and later count over the cards drawn, not over
+  // `board.move`'s list, which still holds the empty cards hidden here:
+  // stepping past one of those changes the saved layout and nothing on
+  // screen. So the card lands just past its visible neighbour instead.
+  function moveVisible(id: string, by: number) {
+    const from = cards.findIndex((w) => w.id === id)
+    const to = from + by
+    if (from < 0 || to < 0 || to >= cards.length) return
+    board.reorder(id, (by < 0 ? cards[to] : cards[to + 1])?.id ?? null)
+  }
+
   function pick(type: WidgetType) {
     adding = false
     // An empty page has only one place, so there is nothing to ask.
@@ -237,7 +248,14 @@
             onDrop(w.id)
           }}
         >
-          <WidgetCard widget={w} {board} index={i} count={cards.length} dragOver={over === w.id}>
+          <WidgetCard
+            widget={w}
+            {board}
+            move={moveVisible}
+            index={i}
+            count={cards.length}
+            dragOver={over === w.id}
+          >
             <PanelBody widget={w} {board} />
           </WidgetCard>
           {#if placing}

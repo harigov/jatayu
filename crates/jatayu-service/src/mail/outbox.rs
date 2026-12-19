@@ -551,7 +551,7 @@ async fn reconcile_stranded_drafts(
             }
         };
         let outcome = match op.state {
-            OpState::Done => mark_draft_sent(svc, vault, draft.id).await,
+            OpState::Done => mark_draft_sent(svc, vault, draft.id).await.map(|_| ()),
             OpState::Cancelled => revert_queued_send(svc, vault, draft.id, op_id, None).await,
             OpState::Failed { permanent: true, .. } => {
                 let error = op.last_error.clone().or_else(|| Some("it failed".into()));
@@ -677,7 +677,22 @@ async fn on_success(
                 // failure.
                 tracing::warn!(op = %op.id, error = %note, "sent, but the Sent copy was not appended");
             }
-            mark_draft_sent(svc, vault, id).await?;
+            let draft = mark_draft_sent(svc, vault, id).await?;
+            if op.attempts > 0 {
+                // It failed before, and [`note_send_retry`] said so at the
+                // first failure: the same key puts this in that warning's
+                // place, so it does not go on saying the mail was not sent.
+                svc.events().notify(
+                    Notification::new(
+                        crate::events::Level::Success,
+                        format!("Sent: {}", subject_or_none(&draft.subject)),
+                    )
+                    .body("It had been waiting in the Outbox, and has gone now.")
+                    .domain(Scope::Mail)
+                    .for_user()
+                    .key(format!("mail-send:{id}")),
+                );
+            }
             forget_sent_copy(svc, vault, id).await;
             // Its copy is out of Drafts: one batch change redraws the list,
             // the counts and the open thread -- whose card for the reply
@@ -1003,7 +1018,7 @@ async fn mark_draft_sent(
     svc: &Arc<Service>,
     vault: &Arc<jatayu_core::Vault>,
     id: DraftId,
-) -> CommandResult<()> {
+) -> CommandResult<Draft> {
     let vault_for_draft = vault.clone();
     let draft = blocking(move || {
         // `Vault::with_draft`, not a bare read-modify-save -- see its own
@@ -1023,7 +1038,7 @@ async fn mark_draft_sent(
         }
         contacts.persist_if_dirty(vault);
     }
-    Ok(())
+    Ok(draft)
 }
 
 /// The origin rule an answered invitation's archive carries.

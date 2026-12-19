@@ -35,12 +35,24 @@
     count: number
     /** The card whose edge the pointer is over, while something is dragged. */
     dragOver?: boolean
+    /** Move earlier (-1) or later (1) among the cards drawn: the page's own
+     *  `move` unless the grid hides some of its cards. */
+    move?: (id: string, by: number) => void
     children: import('svelte').Snippet
     /** Drawn in the header, to the left of the handles. A picker, a count. */
     tools?: import('svelte').Snippet
   }
 
-  const { widget, board, index, count, dragOver = false, children, tools }: Props = $props()
+  const {
+    widget,
+    board,
+    index,
+    count,
+    dragOver = false,
+    move = (id: string, by: number) => board.move(id, by),
+    children,
+    tools,
+  }: Props = $props()
 
   const spec = $derived(specOf(widget.type))
 
@@ -107,13 +119,13 @@
         label: 'Move earlier',
         icon: 'chevron',
         disabled: index === 0,
-        run: () => board.move(widget.id, -1),
+        run: () => move(widget.id, -1),
       },
       {
         label: 'Move later',
         icon: 'chevron',
         disabled: index === count - 1,
-        run: () => board.move(widget.id, 1),
+        run: () => move(widget.id, 1),
       },
       SEP,
       !phone.on &&
@@ -218,7 +230,7 @@
           title="Move earlier"
           aria-label="Move earlier"
           disabled={index === 0}
-          onclick={() => board.move(widget.id, -1)}
+          onclick={() => move(widget.id, -1)}
         >
           <span class="back"><Icon name="chevron" size={13} /></span>
         </button>
@@ -227,7 +239,7 @@
           title="Move later"
           aria-label="Move later"
           disabled={index === count - 1}
-          onclick={() => board.move(widget.id, 1)}
+          onclick={() => move(widget.id, 1)}
         >
           <span class="fwd"><Icon name="chevron" size={13} /></span>
         </button>

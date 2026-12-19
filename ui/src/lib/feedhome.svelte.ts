@@ -38,6 +38,7 @@ class FeedHomeState {
       this.data = null
       this.loading = false
       this.error = null
+      this.#readAt = 0
       this.#generation += 1
       if (this.#soon) clearTimeout(this.#soon)
       this.#soon = null
@@ -65,6 +66,21 @@ class FeedHomeState {
     if (!opts.quiet || this.data) return this.#read(opts)
     this.#quietRead ??= this.#read(opts).finally(() => (this.#quietRead = null))
     return this.#quietRead
+  }
+
+  /** When the last read succeeded, for `ensureFresh`. */
+  #readAt = 0
+
+  /** What a card asks for as it mounts: nothing within a minute of the last
+   *  read, a quiet read otherwise. Every card on a page asks at once, and
+   *  they share one read, data or no data, so an Overview that is left
+   *  open and come back to does not show figures from hours ago. */
+  #fresh: Promise<void> | null = null
+
+  ensureFresh(): Promise<void> {
+    if (Date.now() - this.#readAt < 60_000) return Promise.resolve()
+    this.#fresh ??= this.#read({ quiet: true }).finally(() => (this.#fresh = null))
+    return this.#fresh
   }
 
   async #read(opts: { quiet?: boolean }) {
@@ -97,6 +113,7 @@ class FeedHomeState {
         top: topSources(records, sources, now),
         backlog,
       }
+      this.#readAt = Date.now()
       this.error = null
     } catch (e) {
       if (generation !== this.#generation) return

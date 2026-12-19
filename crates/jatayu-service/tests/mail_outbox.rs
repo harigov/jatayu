@@ -2276,6 +2276,39 @@ async fn a_send_being_retried_says_why_at_once_and_again_once_it_has_gone_on_a_w
     assert_eq!(report.attempted, 0, "nothing left to try: {report:?}");
 }
 
+/// The warning a failed try leaves is replaced, under its own key, once a
+/// later try goes: a notice must not go on saying mail was not sent.
+#[tokio::test]
+async fn a_retried_send_that_goes_replaces_its_warning() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let collector = Arc::new(Collector::default());
+    svc.set_events(collector.clone());
+    let id = queued_send(&svc, account).await;
+    let mut session = FakeSession::default();
+
+    let failing = FakeSender {
+        fail: Some(MailError::Network("connection timed out".into())),
+        ..FakeSender::default()
+    };
+    drain_outbox(&svc, account, &mut session, &failing).await.unwrap();
+    let vault = svc.get().unwrap();
+    let DraftState::Queued { op } = vault_draft(&svc, id).state else { panic!("still queued") };
+    let mut op = vault.op(op).unwrap();
+    op.not_before = Timestamp::now() - SignedDuration::from_secs(1);
+    vault.update_op(&op).unwrap();
+
+    drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert!(matches!(vault_draft(&svc, id).state, DraftState::Sent));
+    let notices = collector.notices.lock().unwrap();
+    let keyed: Vec<&str> = notices
+        .iter()
+        .filter(|n| n.key.as_deref() == Some(format!("mail-send:{id}").as_str()))
+        .map(|n| n.title.as_str())
+        .collect();
+    assert_eq!(keyed, ["Not sent yet: Lunch on Friday", "Sent: Lunch on Friday"]);
+}
+
 #[tokio::test]
 async fn a_send_not_yet_tried_cannot_be_stopped_only_undone() {
     let (svc, _dir) = service();

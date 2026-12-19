@@ -33,7 +33,7 @@
   const now = new Date()
 
   onMount(() => {
-    if (!feedHome.data && !feedHome.loading) void feedHome.refresh()
+    void feedHome.ensureFresh()
   })
 
   async function open(scope: FeedScope) {

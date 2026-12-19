@@ -492,7 +492,21 @@ class OverviewState {
   borrow(key: string, widgets: Widget[]) {
     const list = widgets.filter((w) => widgetShown(w.type))
     this.#borrowed = { ...this.#borrowed, [key]: list }
-    if (list.length > 0) void this.#visit()
+    if (list.length > 0) void this.#visitBorrowed(list)
+  }
+
+  /**
+   * Read what the borrowed cards need and has gone stale, and nothing else:
+   * the rest of the page is the Overview's own visit to make, not a reason
+   * for every Feed or Mail visit to read the brief, calendar and tasks.
+   */
+  async #visitBorrowed(list: Widget[]) {
+    if (!this.enabled) return
+    const mine = needsOf(list)
+    for (const need of SELF_LOADING) mine.delete(need)
+    const want = new Set<Need>()
+    for (const need of this.#stale()) if (mine.has(need)) want.add(need)
+    if (want.size > 0) await this.refresh(want)
   }
 
   /** Stop reading what board `key` borrowed. */

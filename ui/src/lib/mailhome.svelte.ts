@@ -32,6 +32,7 @@ class MailHomeState {
       this.loading = false
       this.error = null
       this.#askedFrom = []
+      this.#readAt = 0
       this.#generation += 1
       if (this.#soon) clearTimeout(this.#soon)
       this.#soon = null
@@ -62,6 +63,21 @@ class MailHomeState {
     return this.#quietRead
   }
 
+  /** When the last read succeeded, for `ensureFresh`. */
+  #readAt = 0
+
+  /** What a card asks for as it mounts: nothing within a minute of the last
+   *  read, a quiet read otherwise. Every card on a page asks at once, and
+   *  they share one read, data or no data, so an Overview that is left
+   *  open and come back to does not show figures from hours ago. */
+  #fresh: Promise<void> | null = null
+
+  ensureFresh(): Promise<void> {
+    if (Date.now() - this.#readAt < 60_000) return Promise.resolve()
+    this.#fresh ??= this.#read({ quiet: true }).finally(() => (this.#fresh = null))
+    return this.#fresh
+  }
+
   async #read(opts: { quiet?: boolean }) {
     if (!app.supportsMail) return
     const generation = ++this.#generation
@@ -70,6 +86,7 @@ class MailHomeState {
       const next = await mailApi.mailHome(null)
       if (generation !== this.#generation) return
       this.data = next
+      this.#readAt = Date.now()
       this.error = null
     } catch (e) {
       if (generation !== this.#generation) return
@@ -106,6 +123,8 @@ class MailHomeState {
    *  to unread mail. */
   async openInbox(onlyUnread: boolean) {
     if (!(await app.goTo('mail'))) return
+    // A fresh session has no mailboxes until Mail has started.
+    await mail.start()
     const inbox =
       mail.unifiedMailboxes.find((b) => b.role === 'inbox') ??
       mail.mailboxes.find((b) => b.role === 'inbox') ??
@@ -132,6 +151,7 @@ class MailHomeState {
    *  them, and then puts the query in the field the top bar draws. */
   async showMail(query: string) {
     if (!(await app.goTo('mail'))) return
+    await mail.start()
     screener.close()
     if (!mail.selectedMailbox || mail.sendsView) {
       const inbox =

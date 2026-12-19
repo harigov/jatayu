@@ -323,6 +323,18 @@ async fn search_mail_keeps_only_threads_in_the_category_asked_for() {
     let unknown =
         call(&svc, "search_mail", json!({ "query": "marmalade category:nonsense" })).await;
     assert!(ids(&unknown).is_empty(), "{unknown}");
+
+    // Two categories OR'd is one check or the other.
+    let either =
+        call(&svc, "search_mail", json!({ "query": "category:codes OR category:nonsense" })).await;
+    assert_eq!(ids(&either), [code.to_string()], "{either}");
+
+    // OR'd with a group that has no category, the index could not say which
+    // side a thread matched: refused, rather than every thread found.
+    let mixed = svc
+        .call(Ctx::local(), "search_mail", json!({ "query": "category:codes OR marmalade" }))
+        .await;
+    assert!(mixed.is_err(), "{mixed:?}");
 }
 
 /// `has:invite` is not in the index either: the search reads it off the

@@ -1934,6 +1934,19 @@
         {:else if mail.searchResults.length === 0}
           <EmptyState lead="Nothing matched “{mail.searchQuery}”">
             {#snippet note()}Try fewer words, or a different spelling.{/snippet}
+            {#snippet action()}
+              <!-- The server stops after many pages with nothing kept, on a
+                 large mailbox; the cursor is where it would go on from. -->
+              {#if mail.searchCursor}
+                <button
+                  class="btn btn-outline"
+                  disabled={mail.searching}
+                  onclick={() => void mail.loadMoreSearchResults()}
+                >
+                  Nothing yet — search further back
+                </button>
+              {/if}
+            {/snippet}
           </EmptyState>
         {:else}
           <!-- `SearchMailResult.threads` is the same `Thread` shape every other

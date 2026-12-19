@@ -505,6 +505,8 @@ class MailState {
     this.scheduled = []
     this.outbox = []
     this.#sent.clear()
+    for (const timer of this.#stallChecks) clearTimeout(timer)
+    this.#stallChecks.clear()
     this.clearSearch()
     this.#loaded = false
   }
@@ -2546,6 +2548,13 @@ class MailState {
    *  Outbox -- is still to come as a change. */
   #sent = new Set<DraftId>()
 
+  /** One Outbox read set for just after a send from this window is due to
+   *  have gone. The interval in `#watchOutbox` only looks while the Outbox
+   *  has something in it, and a send whose account task never ran is in no
+   *  list at all until the server calls it `waiting`, five minutes past due. */
+  #stallChecks = new Set<ReturnType<typeof setTimeout>>()
+  static readonly STALL_CHECK_MS = 5.5 * 60_000
+
   async send(draft: Draft, delaySeconds?: number, sendAt?: string) {
     try {
       await mailApi.sendDraft(draft.id, delaySeconds, sendAt)
@@ -2567,6 +2576,16 @@ class MailState {
     if (this.#undoTimer) clearInterval(this.#undoTimer)
     const at = sendAt ? new Date(sendAt).getTime() : Date.now() + (delaySeconds ?? 0) * 1000
     const scheduled = Boolean(sendAt)
+    // A timer past about 24 days fires at once; a send that far off is
+    // looked at again by the Outbox reads on the way to it instead.
+    const stallDelay = Math.max(0, at - Date.now()) + MailState.STALL_CHECK_MS
+    if (stallDelay < 2 ** 31 - 1) {
+      const stallCheck = setTimeout(() => {
+        this.#stallChecks.delete(stallCheck)
+        void this.refreshOutbox()
+      }, stallDelay)
+      this.#stallChecks.add(stallCheck)
+    }
     // A "send later" is now one more row `scheduled_sends` answers with --
     // the Scheduled nav row and `MailScheduled.svelte` want to know the
     // moment it is queued, not only once something later reloads mailboxes.

@@ -672,11 +672,14 @@ class HealthState {
   }
 
   async #loadDashboard(): Promise<void> {
+    // Taken before `start`, which clears `stale` when it re-reads the pane
+    // Health was left on -- and that read is not the Dashboard's day.
+    const wasStale = this.stale
     await this.start()
     // The Dashboard pane is the one on screen: `start` read it.
     if (this.view === 'today' || app.screen !== 'main') return
     const fresh = Date.now() - this.#dashboardAt < FRESH_MS
-    if (this.today && this.dashboard && fresh && !this.stale) return
+    if (this.today && this.dashboard && fresh && !wasStale) return
     await guardedRefresh(
       this.#dashboardGen,
       async (isCurrent) => {
