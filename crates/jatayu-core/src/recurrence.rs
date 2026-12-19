@@ -231,6 +231,16 @@ pub struct Recurrence {
 pub const MAX_COUNT: u32 = 1_000;
 
 impl Recurrence {
+    /// The first day this rule falls on that is after `after`, counting the
+    /// rule from `seed` (the day the series started, or the last due day).
+    /// `None` once `until` has passed. `count` is not used: a repeat of a
+    /// task has no first occurrence to count from. Work package A2 fills
+    /// this in.
+    pub fn next_after(&self, seed: Date, after: Date) -> Option<Date> {
+        let _ = (seed, after);
+        None
+    }
+
     /// A plain repeat with nothing narrowing it: every day, every week on the
     /// start's own day, every month on its date, every year on its date.
     pub fn every(frequency: Frequency) -> Self {

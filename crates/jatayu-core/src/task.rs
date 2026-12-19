@@ -34,7 +34,8 @@
 //! garbage-collector's job unchanged.
 
 use crate::completable::Completable;
-use crate::id::{BlockId, ProjectId, TaskId};
+use crate::health::Activity;
+use crate::id::{BlockId, GoalId, ProjectId, TaskId, WorkoutId};
 use crate::purpose::Purpose;
 use crate::timestamped::Timestamped;
 use jiff::{
@@ -432,10 +433,151 @@ pub struct Task {
     /// it was planned and not kept, rather than forget it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deferred_from: Vec<Date>,
+    /// How this task comes back once it is done. Code owns the repeat: on
+    /// Done the next one is written as a new task with this repeat, and this
+    /// one drops it, so history stays one task per time it was done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// Set on a session of a goal's plan: a workout, a study block, a sit.
+    /// A session is still a task -- it has a day, a time and a Done -- but it
+    /// belongs to its goal rather than a backlog, so lists of to-dos leave it
+    /// out. See `docs/plans/goals-and-plans.md`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Session>,
+    /// Who wrote this task: the person, the assistant in a chat, a goal's
+    /// plan, or a repeat. What the assistant may move on its own depends on
+    /// it.
+    #[serde(default, skip_serializing_if = "TaskOrigin::is_user")]
+    pub origin: TaskOrigin,
+    /// What the person set by hand, which the assistant then leaves alone.
+    #[serde(default, skip_serializing_if = "Pins::is_empty")]
+    pub pins: Pins,
 }
 
 /// How many of the dates a task was put off from it keeps.
 pub const MAX_DEFERRED_FROM: usize = 20;
+
+/// How a task comes back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Repeat {
+    pub every: RepeatEvery,
+    /// The time of day each one is due, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<Time>,
+}
+
+/// The two ways a repeat counts: by the calendar ("every Monday"), or from
+/// when it was last done ("three days after the last one").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RepeatEvery {
+    /// Due on the rule's next day after the last due day, whenever it was
+    /// done. `count` on the rule is not used; `until` ends the repeat.
+    Calendar { rule: crate::recurrence::Recurrence },
+    /// Due this many days after the day it was done.
+    SinceLastDone { days: u32 },
+}
+
+/// What makes a task a session of a goal's plan.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub goal_id: GoalId,
+    /// What the session holds, in order: "Squat", "5×5 @ 140 kg".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<SessionItem>,
+    /// A test of where things stand -- a time trial, a mock exam, a max --
+    /// rather than practice. Never written as a placeholder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
+    /// The kind of workout that counts as this session, when it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<Activity>,
+    /// Written by the watchdog from last week's shape while the plan had not
+    /// been topped up, so the week is not empty. The next plan run replaces
+    /// it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub placeholder: bool,
+    /// The workout that was matched to this session and marked it done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workout_id: Option<WorkoutId>,
+    /// The person said the matched workout was not this session; matching
+    /// leaves it alone from then on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlinked: bool,
+    /// How hard it felt, 1 to 10.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<u8>,
+    /// What the person said about how it went.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub felt: String,
+}
+
+impl Session {
+    pub fn new(goal_id: GoalId) -> Self {
+        Self {
+            goal_id,
+            items: Vec::new(),
+            test: false,
+            activity: None,
+            placeholder: false,
+            workout_id: None,
+            unlinked: false,
+            effort: None,
+            felt: String::new(),
+        }
+    }
+}
+
+/// One thing a session holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SessionItem {
+    pub what: String,
+    #[serde(default)]
+    pub target: String,
+}
+
+/// Who wrote a task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub enum TaskOrigin {
+    #[default]
+    User,
+    Assistant,
+    Plan,
+    Repeat,
+}
+
+impl TaskOrigin {
+    pub fn is_user(&self) -> bool {
+        matches!(self, TaskOrigin::User)
+    }
+}
+
+/// What the person fixed by hand on a task: its time, its content. Set by
+/// the owner's save path when those fields change, never by the assistant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct Pins {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub time: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content: bool,
+}
+
+impl Pins {
+    pub fn is_empty(&self) -> bool {
+        !self.time && !self.content
+    }
+}
 
 fn is_zero(n: &u32) -> bool {
     *n == 0
@@ -728,7 +870,17 @@ impl Task {
             filed: None,
             deferrals: 0,
             deferred_from: Vec::new(),
+            repeat: None,
+            session: None,
+            origin: TaskOrigin::User,
+            pins: Pins::default(),
         }
+    }
+
+    /// A session of a goal's plan: hidden from backlogs, never
+    /// time-sensitive, and filed so filing leaves it alone.
+    pub fn is_session(&self) -> bool {
+        self.session.is_some()
     }
 
     /// Keep what only the service writes from `stored`, the copy already
@@ -746,6 +898,14 @@ impl Task {
     /// `nudged_at` only ever moves forwards: the later of the two stands, so a
     /// copy from before a deadline's reminder went out does not send it again.
     pub fn keep_server_fields(&mut self, stored: &Task) {
+        // Who wrote it is not the interface's to change, and what matching
+        // decided about a session's workout is the service's.
+        self.origin = stored.origin;
+        if let (Some(mine), Some(theirs)) = (self.session.as_mut(), stored.session.as_ref()) {
+            mine.workout_id = theirs.workout_id;
+            mine.unlinked = theirs.unlinked;
+            mine.placeholder = theirs.placeholder;
+        }
         self.nudged_at = self.nudged_at.max(stored.nudged_at);
         self.deferrals = self.deferrals.max(stored.deferrals);
         if stored.deferred_from.len() > self.deferred_from.len() {
@@ -981,6 +1141,10 @@ pub struct TimeBlock {
     /// See [`BlockSeries`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series: Option<BlockSeries>,
+    /// The person moved this block by hand, so the assistant leaves its
+    /// time alone. Set by the owner's save path, not by the interface.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -1042,6 +1206,7 @@ impl TimeBlock {
             tags: Vec::new(),
             purpose: None,
             series: None,
+            pinned: false,
             created_at: now,
             updated_at: now,
         }

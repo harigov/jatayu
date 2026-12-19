@@ -533,3 +533,78 @@ fn measure_words(t: &Tracker, target: &Target, p: &TargetProgress) -> (String, &
         standing,
     )
 }
+
+// The plan API the rest of the change is written against. Work package A1
+// fills these in; their signatures are fixed.
+impl Vault {
+    /// Sets how much the assistant does for a goal: see
+    /// [`crate::plan::Attention`]. Refused on a goal that is done or dropped
+    /// unless `attention` is Quiet.
+    pub fn set_attention(
+        &self,
+        id: GoalId,
+        attention: crate::plan::Attention,
+    ) -> Result<Goal> {
+        self.writable()?;
+        let mut goal = self.goal(id)?;
+        goal.attention = attention;
+        self.put_driven(goal)
+    }
+
+    /// Writes a goal's plan prose and/or guardrails, keeping the plan as it
+    /// was in its versions with `edit.reason`. Makes the plan when the goal
+    /// has none.
+    pub fn write_plan(
+        &self,
+        id: GoalId,
+        edit: crate::plan::PlanEdit,
+        today: Date,
+    ) -> Result<Goal> {
+        let _ = (edit, today);
+        self.goal(id)
+    }
+
+    /// Sets or removes plan facts ("working weight: squat 140 kg"), logging
+    /// each change in the plan's fact log with `reason`. Not a new version.
+    pub fn set_plan_facts(
+        &self,
+        id: GoalId,
+        facts: Vec<crate::plan::FactEdit>,
+        reason: &str,
+        today: Date,
+    ) -> Result<Goal> {
+        let _ = (facts, reason, today);
+        self.goal(id)
+    }
+
+    /// Records how far ahead the plan has written sessions.
+    pub fn set_planned_through(&self, id: GoalId, through: Option<Date>) -> Result<Goal> {
+        let _ = through;
+        self.goal(id)
+    }
+
+    /// Writes sessions for a goal's plan, as tasks with origin Plan.
+    pub fn plan_sessions(
+        &self,
+        id: GoalId,
+        plan: crate::plan::SessionPlan,
+        today: Date,
+    ) -> Result<crate::plan::PlannedSessions> {
+        let _ = (id, plan, today);
+        Ok(crate::plan::PlannedSessions { written: Vec::new(), removed: 0 })
+    }
+
+    /// Every goal whose attention is not Quiet, each as a few plain lines for
+    /// a dream's digest. Replaces `driven_goals_digest`.
+    pub fn goals_digest(&self, today: Date) -> Result<Vec<String>> {
+        self.driven_goals_digest(today)
+    }
+
+    /// The watchdog: for a goal at Nudge or Push whose plan has not been
+    /// topped up, copies the last seven days' sessions forward as bare
+    /// placeholders. Returns how many it wrote.
+    pub fn write_plan_placeholders(&self, today: Date) -> Result<usize> {
+        let _ = today;
+        Ok(0)
+    }
+}

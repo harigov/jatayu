@@ -161,9 +161,191 @@ export interface Goal {
   createdAt: string
   updatedAt: string
   completedAt?: string | null
-  /** Set when the assistant is driving this goal. Kept by the core on a whole
-   *  save: change it with `driveGoal` and `setGoalDrive`. */
+  /** Why it matters, in the owner's words. */
+  why?: string
+  /** How much the assistant does for it; absent is `quiet`. */
+  attention?: Attention
+  /** What counts as on track: targets on trackers (the goal's metrics). */
+  targets?: GoalTarget[]
+  /** Weekly reviews, oldest first. Kept by the core on a whole save. */
+  reviews?: GoalReview[]
+  /** The plan, when there is one. Kept by the core on a whole save: change
+   *  it with `saveGoalPlan`. */
+  plan?: Plan | null
+  /** Experiments run toward this goal. Kept by the core on a whole save. */
+  experiments?: Experiment[]
+  /** Legacy: only an unmigrated vault carries it. */
   drive?: Drive | null
+}
+
+/** How much the assistant does for a goal. `quiet` counts only; `nudge`
+ *  writes sessions from the agreed plan, reminds and proposes; `push` also
+ *  moves missed sessions on its own and chases. */
+export type Attention = 'quiet' | 'nudge' | 'push'
+
+/** A target on one of the goal's metrics -- `jatayu_core::plan::GoalTarget`. */
+export interface GoalTarget {
+  metric: TrackerId
+  target: Target
+  /** Points a day toward Karma, ±50. */
+  karma?: number | null
+}
+
+/** A goal's plan: prose, facts it keeps current, guardrails, versions. */
+export interface Plan {
+  /** Markdown. */
+  prose: string
+  facts?: PlanFact[]
+  factLog?: FactChange[]
+  /** What the assistant must not do: "never more than 3 runs a week". */
+  guardrails?: string
+  skillId?: SkillId | null
+  /** `YYYY-MM-DD`: how far ahead sessions are written. */
+  plannedThrough?: string | null
+  /** Earlier versions, oldest first. */
+  versions?: PlanVersion[]
+}
+
+export interface PlanFact {
+  key: string
+  value: string
+  /** `YYYY-MM-DD`. */
+  on: string
+}
+
+export interface FactChange {
+  on: string
+  key: string
+  from?: string | null
+  to?: string | null
+  reason: string
+}
+
+export interface PlanVersion {
+  on: string
+  prose: string
+  guardrails: string
+  reason: string
+}
+
+/** A change to a plan; what is absent stays. */
+export interface PlanEdit {
+  prose?: string
+  guardrails?: string
+  skillId?: SkillId
+  reason: string
+}
+
+/** Does this change help? Kept on its goal. */
+export interface Experiment {
+  /** "x" and 8 hex characters, unique within the goal. */
+  id: string
+  question: string
+  /** Outcome metrics; empty means the goal's target metrics. */
+  measures?: TrackerId[]
+  exposure?: Exposure | null
+  baseline: Baseline
+  /** `YYYY-MM-DD`. */
+  created: string
+  /** The change began; absent while collecting a baseline. */
+  started?: string | null
+  checkBy: string
+  changes?: ExperimentChange[]
+  status: ExperimentStatus
+  verdict?: Verdict | null
+  /** The owner's call. */
+  decision?: Decision | null
+}
+
+/** How it is known the change was kept up. */
+export type Exposure =
+  | { kind: 'tracker'; id: TrackerId }
+  | { kind: 'medication'; id: MedicationId }
+  | { kind: 'sessions' }
+
+export type Baseline =
+  | { kind: 'window'; from: string; to: string }
+  | { kind: 'collect'; days: number }
+
+/** What the experiment changed, living in one place elsewhere. */
+export type ExperimentChange =
+  | { kind: 'planVersion'; on: string }
+  | { kind: 'medication'; id: MedicationId }
+  | { kind: 'task'; id: TaskId }
+
+export type ExperimentStatus = 'collecting' | 'running' | 'concluded' | 'abandoned'
+
+export interface Verdict {
+  outcome: Outcome
+  text: string
+  on: string
+}
+
+export type Outcome = 'helped' | 'didNot' | 'inconclusive'
+export type Decision = 'keep' | 'drop'
+
+export interface ExperimentDraft {
+  question: string
+  measures?: TrackerId[]
+  exposure?: Exposure | null
+  baseline: Baseline
+  checkBy: string
+  changes?: ExperimentChange[]
+}
+
+export interface ExperimentUpdate {
+  status?: ExperimentStatus | null
+  verdict?: Verdict | null
+  decision?: Decision | null
+  checkBy?: string | null
+  started?: string | null
+}
+
+export interface ExperimentRow {
+  goalId: GoalId
+  goalTitle: string
+  experiment: Experiment
+}
+
+/** The numbers behind an experiment, worked out by the core. */
+export interface ExperimentNumbers {
+  experimentId: string
+  before: DateSpan
+  during: DateSpan
+  measures: MeasureComparison[]
+  exposure?: ExposureNumbers | null
+  otherChanges: string[]
+  /** Set when there is too little to say: fewer than 7 days, or the change
+   *  kept on under 70% of days. */
+  inconclusiveBecause?: string | null
+}
+
+export interface DateSpan {
+  from: string
+  to: string
+}
+
+export interface MeasureComparison {
+  trackerId: TrackerId
+  name: string
+  unit: string
+  before: Sample
+  during: Sample
+  change?: number | null
+  /** The change over the pooled standard deviation. */
+  effect?: number | null
+}
+
+export interface Sample {
+  days: number
+  mean?: number | null
+  sd?: number | null
+}
+
+export interface ExposureNumbers {
+  expected: number
+  done: number
+  ratio: number
 }
 
 /**
@@ -2016,6 +2198,54 @@ export interface Task {
   deferrals?: number
   /** The due dates it was put off from, YYYY-MM-DD, oldest first; kept by the vault. */
   deferredFrom?: string[]
+  /** How it comes back once done. On Done the core writes the next one. */
+  repeat?: Repeat | null
+  /** Set on a session of a goal's plan. Sessions stay out of to-do lists. */
+  session?: Session | null
+  /** Who wrote it; absent is `user`. Kept by the core. */
+  origin?: TaskOrigin
+  /** What the owner set by hand, which the assistant leaves alone. Set by
+   *  the core when the owner changes the time or a session's content. */
+  pins?: Pins
+}
+
+export interface Repeat {
+  every: RepeatEvery
+  /** `HH:MM:SS`, when each one has a time. */
+  time?: string | null
+}
+
+export type RepeatEvery =
+  | { kind: 'calendar'; rule: Recurrence }
+  | { kind: 'sinceLastDone'; days: number }
+
+export interface Session {
+  goalId: GoalId
+  items?: SessionItem[]
+  /** A test of where things stand: a time trial, a mock exam. */
+  test?: boolean
+  activity?: Activity | null
+  /** Copied forward from last week by the watchdog; the next plan run replaces it. */
+  placeholder?: boolean
+  /** The workout matched to it. Kept by the core. */
+  workoutId?: WorkoutId | null
+  /** The owner said the matched workout was not this session. Kept by the core. */
+  unlinked?: boolean
+  /** How hard it felt, 1 to 10. */
+  effort?: number | null
+  felt?: string
+}
+
+export interface SessionItem {
+  what: string
+  target: string
+}
+
+export type TaskOrigin = 'user' | 'assistant' | 'plan' | 'repeat'
+
+export interface Pins {
+  time?: boolean
+  content?: boolean
 }
 
 /** Where a task came from -- `jatayu_core::task::TaskSource`. `subject` and
@@ -2198,6 +2428,8 @@ export interface TimeBlock {
   purpose?: Purpose | null
   /** Set on every block of a repeating series, the first included. */
   series?: BlockSeries | null
+  /** The owner moved it by hand; the assistant leaves its time alone. */
+  pinned?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -9284,6 +9516,8 @@ export interface Medication {
   stopped?: string | null
   stopReason: string
   history: DoseChange[]
+  /** Dose changes still to come, soonest first: a taper written ahead. */
+  doseSteps?: DoseChange[]
   conditionIds: ConditionId[]
   prescriber: string
   pharmacy: string

@@ -188,6 +188,18 @@ impl Vault {
         Ok(days)
     }
 
+    /// Every target of every given goal, measured over its current period,
+    /// one line per target. Replaces [`Vault::target_progress`]. Work
+    /// package A1 fills this in.
+    pub fn goal_targets_progress(
+        &self,
+        goals: &[crate::purpose::Goal],
+        today: Date,
+    ) -> Result<Vec<crate::plan::TargetLine>> {
+        let _ = (goals, today);
+        Ok(Vec::new())
+    }
+
     /// Every target of every given tracker, measured over its current period.
     ///
     /// One `tracker_days` query, reaching back to the start of the longest

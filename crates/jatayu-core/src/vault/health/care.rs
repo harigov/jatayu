@@ -348,6 +348,14 @@ impl Vault {
         Ok(saved)
     }
 
+    /// Moves every dose step that has come due by `today` into its
+    /// medication's dose and history. Returns how many medications changed.
+    /// Work package A5 fills this in.
+    pub fn apply_dose_steps(&self, today: Date) -> Result<usize> {
+        let _ = today;
+        Ok(0)
+    }
+
     /// Deletes its doses too.
     ///
     /// Kept in Recently deleted first, with every dose, hidden ones included.
@@ -2519,6 +2527,7 @@ mod tests {
             stopped: None,
             stop_reason: String::new(),
             history: Vec::new(),
+            dose_steps: Vec::new(),
             condition_ids: Vec::new(),
             prescriber: String::new(),
             pharmacy: String::new(),

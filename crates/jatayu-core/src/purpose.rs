@@ -65,6 +65,7 @@
 use crate::completable::Completable;
 use crate::error::{Error, Result};
 use crate::id::{AreaId, GoalId};
+use crate::plan::{Attention, Experiment, GoalTarget, Plan};
 use crate::timestamped::Timestamped;
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
@@ -274,15 +275,40 @@ pub struct Goal {
     pub updated_at: Timestamp,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<Timestamp>,
-    /// Set while the assistant drives this goal: it owns the plan, keeps the
-    /// sessions on the calendar, checks in, and reviews it weekly with an
-    /// honest forecast. `None` for a goal they keep themselves. See
-    /// [`Drive`].
+    /// Why it matters to them, in their own words -- what the assistant
+    /// leans on in a low week. Asked, never guessed. At most
+    /// [`MAX_WHY_CHARS`](crate::plan::MAX_WHY_CHARS).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    /// How much the assistant does about this goal. See [`Attention`].
+    #[serde(default, skip_serializing_if = "Attention::is_quiet")]
+    pub attention: Attention,
+    /// What counts as enough, each on one of their trackers. A goal with
+    /// targets and no date is one they keep up rather than reach.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub targets: Vec<GoalTarget>,
+    /// Weekly reviews, oldest first, at most [`MAX_GOAL_REVIEWS`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reviews: Vec<GoalReview>,
+    /// How it is being gone after right now. `None` until there is a plan;
+    /// most habit-like goals never have one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Plan>,
+    /// Questions being answered under this goal, open and closed, at most
+    /// [`MAX_EXPERIMENTS`](crate::plan::MAX_EXPERIMENTS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub experiments: Vec<Experiment>,
+    /// Legacy: the "driven goal" this record carried before plans and the
+    /// attention dial replaced it. Read only by
+    /// `Vault::migrate_goals_and_plans`, which folds it into the fields
+    /// above and clears it; nothing else reads or writes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drive: Option<Drive>,
 }
 
-/// The assistant driving a goal -- "hold me to this".
+/// Legacy: the assistant driving a goal -- "hold me to this". Replaced by
+/// [`Attention`], [`Plan`] and `Goal::reviews`; kept so that records written
+/// before the change still read, until the migration has folded them in.
 ///
 /// Any goal can be driven: a marathon, time with the family, reading more,
 /// a lower A1c, shipping a project. What differs is how progress is measured
@@ -483,6 +509,42 @@ impl Goal {
                  {chars}. Put the rest in its notes."
             )));
         }
+        use crate::plan::{
+            MAX_EXPERIMENTS, MAX_FACTS, MAX_GOAL_TARGETS, MAX_GUARDRAILS_CHARS, MAX_PLAN_CHARS,
+            MAX_WHY_CHARS,
+        };
+        let too_long = |what: &str, text: &str, max: usize| -> Result<()> {
+            let n = text.chars().count();
+            if n > max {
+                return Err(Error::Invalid(format!(
+                    "a goal's {what} is at most {max} characters; this one is {n}"
+                )));
+            }
+            Ok(())
+        };
+        too_long("why", &self.why, MAX_WHY_CHARS)?;
+        if self.targets.len() > MAX_GOAL_TARGETS {
+            return Err(Error::Invalid(format!(
+                "a goal holds at most {MAX_GOAL_TARGETS} targets"
+            )));
+        }
+        if self.reviews.len() > MAX_GOAL_REVIEWS {
+            return Err(Error::Invalid(format!(
+                "a goal keeps at most {MAX_GOAL_REVIEWS} reviews"
+            )));
+        }
+        if self.experiments.len() > MAX_EXPERIMENTS {
+            return Err(Error::Invalid(format!(
+                "a goal keeps at most {MAX_EXPERIMENTS} experiments"
+            )));
+        }
+        if let Some(plan) = &self.plan {
+            too_long("plan", &plan.prose, MAX_PLAN_CHARS)?;
+            too_long("guardrails", &plan.guardrails, MAX_GUARDRAILS_CHARS)?;
+            if plan.facts.len() > MAX_FACTS {
+                return Err(Error::Invalid(format!("a plan holds at most {MAX_FACTS} facts")));
+            }
+        }
         Ok(())
     }
 
@@ -499,6 +561,14 @@ impl Goal {
             created_at: now,
             updated_at: now,
             completed_at: None,
+            why: String::new(),
+            // A goal made now gets the assistant's help by default; one
+            // written before the dial existed reads as Quiet.
+            attention: Attention::Nudge,
+            targets: Vec::new(),
+            reviews: Vec::new(),
+            plan: None,
+            experiments: Vec::new(),
             drive: None,
         }
     }
@@ -519,6 +589,14 @@ impl Goal {
         out.push_str(&self.title);
         out.push('\n');
         out.push_str(&self.notes);
+        if !self.why.is_empty() {
+            out.push('\n');
+            out.push_str(&self.why);
+        }
+        if let Some(plan) = &self.plan {
+            out.push('\n');
+            out.push_str(&plan.prose);
+        }
         out
     }
 }

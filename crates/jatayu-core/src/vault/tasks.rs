@@ -218,6 +218,25 @@ impl Vault {
         Ok(())
     }
 
+    /// The person's save of a task, from the interface: as
+    /// [`Vault::save_task`], and a change of its day or time pins its time,
+    /// a change of a session's content pins its content, so the assistant
+    /// leaves them alone. Work package A2 fills in the pins.
+    pub fn save_task_by_owner(&self, task: &Task) -> Result<()> {
+        self.save_task(task)
+    }
+
+    /// [`Vault::save_task_by_owner`] for several tasks at once.
+    pub fn save_tasks_by_owner(&self, tasks: &[Task]) -> Result<()> {
+        self.save_tasks(tasks)
+    }
+
+    /// The person's save of a block: as [`Vault::save_block`], and a change
+    /// of its time pins it.
+    pub fn save_block_by_owner(&self, block: &TimeBlock) -> Result<()> {
+        self.save_block(block)
+    }
+
     /// Bring every block's [`BlockKind`] in line with the clock: a block
     /// whose end has passed is time spent, one that has not started yet is
     /// a plan. Answers how many changed.

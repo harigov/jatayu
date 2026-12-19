@@ -327,6 +327,7 @@ pub(crate) mod fixtures {
             stopped: None,
             stop_reason: String::new(),
             history: Vec::new(),
+            dose_steps: Vec::new(),
             condition_ids: Vec::new(),
             prescriber: String::new(),
             pharmacy: String::new(),

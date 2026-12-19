@@ -2226,6 +2226,7 @@ impl More<'_> {
                 strength: "50 mcg".into(),
                 note: "started".into(),
             }],
+            dose_steps: Vec::new(),
             condition_ids: vec![condition_id],
             prescriber: "Dr Fixture".into(),
             pharmacy: "Fixture Pharmacy".into(),
