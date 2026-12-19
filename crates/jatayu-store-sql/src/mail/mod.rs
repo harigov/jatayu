@@ -8,6 +8,7 @@
 //! block would otherwise be the longest file in the crate; what stays here
 //! is the [`Record`] shape of each table and every read.
 
+mod screener;
 mod threads;
 mod write;
 
@@ -21,7 +22,7 @@ use jatayu_core::id::{
 use jatayu_core::mail::{
     Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, Invite,
     MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, OpTarget, RemoteImageSettings,
-    SortedBy, Thread, ThreadInvite, TidyRun,
+    Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::{
@@ -1430,6 +1431,40 @@ impl MailStore for SqlStore {
         probability: Option<f64>,
     ) -> Result<bool> {
         write::sort_message(self, id, category, sorted_as, by, probability)
+    }
+
+    fn screener(&self) -> Result<Screener> {
+        screener::screener(self)
+    }
+
+    fn put_screener(&self, screener: &Screener) -> Result<()> {
+        screener::put_screener(self, screener)
+    }
+
+    fn hold_screener_thread(
+        &self,
+        thread: ThreadId,
+        account: AccountId,
+        mailbox: MailboxId,
+        held: Timestamp,
+    ) -> Result<()> {
+        screener::hold_screener_thread(self, thread, account, mailbox, held)
+    }
+
+    fn release_screener_thread(&self, thread: ThreadId) -> Result<Option<AccountId>> {
+        screener::release_screener_thread(self, thread)
+    }
+
+    fn screener_held(&self, account: Option<AccountId>) -> Result<Vec<ScreenerHeld>> {
+        screener::screener_held(self, account)
+    }
+
+    fn is_screener_held(&self, thread: ThreadId) -> Result<bool> {
+        screener::is_screener_held(self, thread)
+    }
+
+    fn screener_held_threads(&self, threads: &[ThreadId]) -> Result<HashSet<ThreadId>> {
+        screener::screener_held_threads(self, threads)
     }
 }
 

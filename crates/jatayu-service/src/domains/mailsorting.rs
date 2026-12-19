@@ -11,8 +11,9 @@ use crate::mail::followup::FollowUpStatus;
 use crate::mail::sort::OlderSortView;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
+use jatayu_core::agent::tools::{MailCategoryPreview, MailSortingHook};
 use jatayu_core::id::AccountId;
-use jatayu_core::mail::{MailAiFeature, MailSorting};
+use jatayu_core::mail::{MailAiFeature, MailSorting, SortCategory};
 use jiff::SignedDuration;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -73,6 +74,45 @@ pub struct SaveMailSorting {
     pub sorting: MailSorting,
 }
 
+/// The work that follows saving the category list, shared by the settings
+/// command and the assistant's `save_mail_category` tool: reset both full
+/// looks, and when a category was added start the asked-for older sort over
+/// the window so existing mail can land in it.
+pub(crate) fn after_save(
+    svc: &Service,
+    vault: &Vault,
+    previous: &MailSorting,
+    saved: &MailSorting,
+) -> jatayu_core::Result<()> {
+    let added = saved.categories.iter().any(|c| !previous.categories.iter().any(|old| old.id == c.id));
+    // A longer window reaches mail the last full look stopped short of --
+    // sorting's, and the follow-ups', which have a window of their own.
+    if vault.supports_accounts() {
+        for account in vault.accounts()? {
+            svc.set_mail_sort_full_look(account.id, None);
+            svc.set_mail_follow_up_full_look(account.id, None);
+        }
+    }
+    if added && let Ok(decision) = vault.decision_access() {
+        let ready = decision
+            .config
+            .local_model()
+            .is_none_or(|model| crate::local::decide::not_ready(model).is_none());
+        if ready {
+            let since = svc
+                .now()
+                .checked_sub(SignedDuration::from_hours(24 * i64::from(saved.window_days)))
+                .ok();
+            for account in vault.accounts()?.into_iter().filter(|a| a.services.mail) {
+                if decision.mail_allowed(&account, MailAiFeature::Categorize).is_ok() {
+                    crate::mail::sort::start_older_sort(svc, account.id, since, true);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 async fn save_mail_sorting(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -82,42 +122,50 @@ async fn save_mail_sorting(
     let s = svc.clone();
     blocking(move || {
         let previous = vault.mail_sorting()?;
-        let added = args
-            .sorting
-            .categories
-            .iter()
-            .any(|c| !previous.categories.iter().any(|old| old.id == c.id));
         vault.save_mail_sorting(&args.sorting)?;
-        // A longer window reaches mail the last full look stopped short of --
-        // sorting's, and the follow-ups', which have a window of their own.
-        if vault.supports_accounts() {
-            for account in vault.accounts()? {
-                s.set_mail_sort_full_look(account.id, None);
-                s.set_mail_follow_up_full_look(account.id, None);
-            }
-        }
-        if added && let Ok(decision) = vault.decision_access() {
-            let ready = decision
-                .config
-                .local_model()
-                .is_none_or(|model| crate::local::decide::not_ready(model).is_none());
-            if ready {
-                let since = s
-                    .now()
-                    .checked_sub(SignedDuration::from_hours(
-                        24 * i64::from(args.sorting.window_days),
-                    ))
-                    .ok();
-                for account in vault.accounts()?.into_iter().filter(|a| a.services.mail) {
-                    if decision.mail_allowed(&account, MailAiFeature::Categorize).is_ok() {
-                        crate::mail::sort::start_older_sort(&s, account.id, since, true);
-                    }
-                }
-            }
-        }
+        after_save(&s, &vault, &previous, &args.sorting)?;
         Ok(view(&s, &vault)?)
     })
     .await
+}
+
+/// The service's implementation of [`MailSortingHook`], handed to the mail
+/// category tools through `ToolContext::with_mail_sorting`.
+pub(crate) struct ToolMailSorting {
+    svc: Arc<Service>,
+}
+
+impl ToolMailSorting {
+    pub(crate) fn new(svc: Arc<Service>) -> Self {
+        Self { svc }
+    }
+
+    fn vault(&self) -> jatayu_core::Result<Arc<Vault>> {
+        self.svc
+            .get()
+            .ok_or(jatayu_core::Error::Unsupported("the vault is not open right now"))
+    }
+}
+
+impl MailSortingHook for ToolMailSorting {
+    fn preview(&self, category: &SortCategory) -> jatayu_core::Result<MailCategoryPreview> {
+        let vault = self.vault()?;
+        let counts = crate::mail::tidy::preview_category(&vault, category, self.svc.now())?;
+        Ok(MailCategoryPreview {
+            archive: counts.archive,
+            trash: counts.trash,
+            keep_newest: counts.keep_newest,
+        })
+    }
+
+    fn after_save(
+        &self,
+        previous: &MailSorting,
+        saved: &MailSorting,
+    ) -> jatayu_core::Result<()> {
+        let vault = self.vault()?;
+        after_save(&self.svc, &vault, previous, saved)
+    }
 }
 
 #[derive(Deserialize)]

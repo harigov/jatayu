@@ -10,7 +10,6 @@
   import { accounts } from '../lib/accounts.svelte'
   import { accountColor } from '../lib/avatar'
   import {
-    CATEGORY_TABS,
     MAIL_ONLY,
     categoryTabCount,
     followUpPill,
@@ -21,16 +20,20 @@
     isSnoozedMailbox,
     isUnifiedMailbox,
     mailboxDisplayName,
+    moreCategories,
     newestSyncedAt,
     mailboxEmptyCopy,
     onlyEmptyLead,
     recentActionLine,
     snippetText,
     snoozedUntilLabel,
+    tabCategories,
+    threadCategoryId,
     threadListDate,
     threadPeople,
     threadRowDate,
     unifiedMailboxId,
+    waitingOnYou,
     weekdayAndTime,
     draftsShownInThread,
     messagesShownInThread,
@@ -80,6 +83,7 @@
     MailCategory,
     MailMessageDetail,
     SenderRef,
+    SortCategory,
     Thread,
     ThreadDetail,
     ThreadId,
@@ -201,6 +205,54 @@
     return mail.only.size === 1 && mail.only.has('unread') ? count.unread : null
   }
 
+  /** One category's badge out of `sort_counts`' rows. */
+  function categoryCountOf(id: string): { threads: number; unread: number } {
+    return categoryTabCount(mail.categoryCounts, id)
+  }
+
+  /** The categories the phone's title menu offers: All, then every one in
+   *  list order (the tabs and those behind More). */
+  function phoneCategoryViews() {
+    const choices: { id: string; label: string; icon: IconName; key: string | null }[] = [
+      { id: 'all', label: 'All', icon: TAB_ICONS.all, key: null },
+      ...categories.map((c) => ({
+        id: c.id,
+        label: c.name || 'Unnamed category',
+        icon: TAB_ICONS[c.treatAs],
+        key: c.id,
+      })),
+    ]
+    return choices.map((tab) => {
+      const count = categoryTabCount(mail.categoryCounts, tab.key)
+      const number = tabNumber(count)
+      return {
+        id: tab.id,
+        label: tab.label,
+        icon: tab.icon,
+        count: number ? compactCount(number) : undefined,
+        fresh: count.unread > 0,
+        on: mail.category === tab.key,
+        run: () => mail.setCategory(tab.key),
+      }
+    })
+  }
+
+  /** The "More" menu at the end of the tab strip: every category that is
+   *  not shown as a tab, with its count. */
+  function moreCategoryMenu(): MenuItem[] {
+    return hiddenCategories.map((category) => {
+      const count = categoryCountOf(category.id)
+      const number = tabNumber(count)
+      return {
+        label: category.name || 'Unnamed category',
+        icon: TAB_ICONS[category.treatAs],
+        checked: mail.category === category.id,
+        hint: number ? compactCount(number) : undefined,
+        run: () => mail.setCategory(category.id),
+      }
+    })
+  }
+
   /** The account a list row belongs to, as compactly as it can be named. */
   function accountLabel(id: AccountId): string {
     const account = accounts.account(id)
@@ -247,8 +299,8 @@
   })
 
   let cleaning = $state(false)
-  /** What kind of mail Quick cleanup opens on: everything, or -- from the
-   *  Newsletters tab's bar -- that tab's (`'tab:newsletter'`). */
+  /** What kind of mail Quick cleanup opens on: everything, or -- from a
+   *  Newsletters category's bar -- that category's (`'own:<id>'`). */
   let cleaningKind = $state<string | undefined>(undefined)
 
   /** Open Quick cleanup, on one kind of mail or on all of it. */
@@ -292,8 +344,8 @@
    *  on -- nothing for any other list, search included: see
    *  `mail.followUpRows`. */
   const followUpRows = $derived(mail.followUpRows)
-  const followUpCount = $derived(followUpRows.reply.length + followUpRows.nudge.length)
-  const inviteCount = $derived(followUpRows.invite?.length ?? 0)
+  const waitingRows = $derived(waitingOnYou(followUpRows))
+  const topCount = $derived(waitingRows.length + followUpRows.nudge.length)
 
   /** The list column's own rows, headings interleaved, an Inbox's follow-ups
    *  in sections of their own above the dates -- never grouped in the
@@ -307,7 +359,7 @@
   /** Nothing to draw at all: no rows of the mailbox's own, and nothing
    *  waiting at the top -- which a tab with no mail of its own can still
    *  have, in a nudge. */
-  const listEmpty = $derived(mail.threads.length === 0 && followUpCount === 0 && inviteCount === 0)
+  const listEmpty = $derived(mail.threads.length === 0 && topCount === 0)
   const searchRows = $derived<ListRow[]>(withDateSections(mail.searchResults, (t) => t.lastDate))
 
   /**
@@ -323,7 +375,7 @@
     if (mail.sendsView || mail.searchQuery.trim()) return null
     // Follow-ups on the list say for themselves that something is running;
     // a notice above them saying nothing is would only argue with them.
-    if (followUpCount > 0) return null
+    if (topCount > 0) return null
     const scope = followUpScope(mail.mailbox)
     if (!scope) return null
     const on = sorting.sorting?.followUp?.on !== false
@@ -348,7 +400,9 @@
   let settingsWasOpen = false
   $effect(() => {
     const open = panels.settings !== null
-    if (settingsWasOpen && !open) void sorting.refresh()
+    if (settingsWasOpen && !open) {
+      void sorting.refresh().then(() => mail.refresh({ followUps: false }))
+    }
     settingsWasOpen = open
   })
 
@@ -375,21 +429,16 @@
     return row.invite === true
   }
 
-  /** Which tinted band a row belongs to, for the two sections that share
-   *  the same background: the replies, the invitations, or none. */
-  function bandOf(row: ListRow): 'reply' | 'invites' | null {
-    if (row.type === 'header') {
-      if (row.key === 'followups:reply') return 'reply'
-      if (row.key === 'followups:invites') return 'invites'
-      return null
-    }
-    if (row.invite) return 'invites'
-    if (row.followUp === 'reply') return 'reply'
+  /** Which tinted band a row belongs to: the one "Waiting on you" band
+   *  holding replies and invitations, or none. */
+  function bandOf(row: ListRow): 'waiting' | null {
+    if (row.type === 'header') return row.key === 'followups:waiting' ? 'waiting' : null
+    if (row.invite || row.followUp === 'reply') return 'waiting'
     return null
   }
 
   /** Whether the band ends at this row, so it can round off its bottom. */
-  function bandEndsAt(index: number, band: 'reply' | 'invites' | null): boolean {
+  function bandEndsAt(index: number, band: 'waiting' | null): boolean {
     if (!band) return false
     const next = listRows[index + 1]
     return !next || bandOf(next) !== band
@@ -405,11 +454,21 @@
    *  `docs/plans/mail.md`'s "Split inbox". Every other mailbox (Sent,
    *  Archive, a label) shows everything in it, uncategorised or not. */
   const showTabs = $derived(mail.mailbox?.role === 'inbox')
+  const categories = $derived(sorting.sorting?.categories ?? [])
+  const activeCategory = $derived(
+    mail.category ? (categories.find((c) => c.id === mail.category) ?? null) : null,
+  )
+  const visibleTabs = $derived(tabCategories(categories))
+  const hiddenCategories = $derived(moreCategories(categories))
 
-  /** The Newsletters tab's tip: over that tab, not over a search, and not
-   *  once it has been put away on this device. */
+  /** The newsletters category's tip: over a category that works like
+   *  newsletters, not over a search, and not once it has been put away on
+   *  this device. */
   const newsletterTipShown = $derived(
-    showTabs && mail.category === 'newsletter' && !mail.searchQuery.trim() && !newsletterBarHidden,
+    showTabs &&
+      activeCategory?.treatAs === 'newsletter' &&
+      !mail.searchQuery.trim() &&
+      !newsletterBarHidden,
   )
 
   const openAccount = $derived(
@@ -458,52 +517,87 @@
     messagesShownInThread(mail.openThread?.messages ?? [], mail.composing?.id),
   )
 
-  function categoryMoveItems(ids: ThreadId[], current: MailCategory | null): MenuItem[] {
-    return CATEGORY_TABS.map((tab) => ({
-      label: tab.label,
-      checked: current === tab.key,
-      run: () => void mail.moveToCategory(ids, tab.key),
+  function categoryMoveItems(ids: ThreadId[], current: string | null): MenuItem[] {
+    return categories.map((category) => ({
+      label: category.name || 'Unnamed category',
+      icon: TAB_ICONS[category.treatAs],
+      checked: current === category.id,
+      run: () => void refile(ids, category),
     }))
   }
 
-  /** Where mail filed as a newsletter by mistake usually belongs: the tabs a
-   *  "Not a newsletter" offers, Promotions first -- a shop's marketing is
-   *  what is most often taken for one -- then the rest in the strip's own
-   *  order. Priority is left to its own "Always priority from…", and
-   *  Newsletters is where it is. */
-  const NOT_NEWSLETTER_TABS = [
-    ...CATEGORY_TABS.filter((tab) => tab.key === 'promotion'),
-    ...CATEGORY_TABS.filter(
-      (tab) => tab.key === 'important' || tab.key === 'other' || tab.key === 'notification',
-    ),
-  ]
-
-  /** "Not a newsletter"'s choices, each `prefix` + the tab's name. */
+  /** The categories a "Not a newsletter" offers: those that do not work like
+   *  Newsletter, Promotions first -- a shop's marketing is what is most
+   *  often taken for one -- then the rest in list order. */
   function notNewsletterItems(ids: ThreadId[], prefix = ''): MenuItem[] {
-    return NOT_NEWSLETTER_TABS.map((tab) => ({
-      label: `${prefix}${tab.label}`,
-      icon: TAB_ICONS[tab.key],
-      run: () => void refile(ids, tab.key, tab.label),
+    const allowed = categories.filter((c) => c.treatAs !== 'newsletter')
+    const ordered = [
+      ...allowed.filter((c) => c.treatAs === 'promotion'),
+      ...allowed.filter((c) => c.treatAs !== 'promotion'),
+    ]
+    return ordered.map((category) => ({
+      label: `${prefix}${category.name || 'Unnamed category'}`,
+      icon: TAB_ICONS[category.treatAs],
+      run: () => void refile(ids, category),
     }))
+  }
+
+  /** The one sender all `ids` share, when they do and it is not the person's
+   *  own -- what "Always for {sender}" in the toast names. */
+  function senderForIds(ids: readonly ThreadId[]): MailAddress | null {
+    const byId = new Map<string, Thread>()
+    for (const t of mail.threads) byId.set(t.id, t)
+    for (const t of [
+      ...mail.followUpRows.reply,
+      ...(mail.followUpRows.invite ?? []),
+      ...mail.followUpRows.nudge,
+    ]) {
+      byId.set(t.id, t)
+    }
+    if (mail.openThread) byId.set(mail.openThread.thread.id, mail.openThread.thread)
+    let who: MailAddress | null = null
+    for (const id of new Set(ids)) {
+      const t = byId.get(id)
+      if (!t) return null
+      const sender = removeSenderFor(t)
+      if (!sender) return null
+      const email = sender.email.toLowerCase()
+      if (who && who.email.toLowerCase() !== email) return null
+      who = sender
+    }
+    return who
+  }
+
+  async function alwaysFor(ids: readonly ThreadId[], category: SortCategory, sender: MailAddress) {
+    if (!(await mail.fileThreads(ids, category.id, 'sender'))) return
+    notify.success(
+      `New mail from ${sender.name || sender.email} goes to ${category.name || 'that category'}`,
+      { key: 'mail-refile' },
+    )
   }
 
   /**
-   * Move threads out of Newsletters, and say so. It is a rule for each
-   * sender rather than a move of these threads alone (`set_thread_category`
-   * files all their mail), which the toast says, since otherwise their
-   * other newsletters vanishing from the tab would be a surprise.
+   * File threads under one of the person's own categories, and say so. The
+   * toast offers to make it a standing rule for that sender too
+   * (`file_threads` scope `sender`).
    */
-  async function refile(ids: ThreadId[], category: MailCategory, label: string) {
+  async function refile(ids: ThreadId[], category: SortCategory) {
     const count = new Set(ids).size
-    if (!(await mail.moveToCategory(ids, category))) return
+    const sender = senderForIds(ids)
+    if (!(await mail.moveToCategory(ids, category.id))) return
+    const name = category.name || 'that category'
     notify.success(
-      count === 1 ? `Moved to ${label}` : `Moved ${plural(count, 'conversation')} to ${label}`,
+      count === 1 ? `Moved to ${name}` : `Moved ${plural(count, 'conversation')} to ${name}`,
       {
         key: 'mail-refile',
-        body:
-          count === 1
-            ? 'New mail from this sender goes there too.'
-            : 'New mail from their senders goes there too.',
+        ...(sender
+          ? {
+              action: {
+                label: `Always for ${sender.name || sender.email}`,
+                run: () => void alwaysFor(ids, category, sender),
+              },
+            }
+          : {}),
       },
     )
   }
@@ -635,7 +729,7 @@
       {
         label: 'Move to category',
         icon: 'inbox',
-        items: categoryMoveItems([t.id], t.category ?? null),
+        items: categoryMoveItems([t.id], threadCategoryId(t, categories)),
       },
       t.category === 'newsletter' && {
         label: 'Not a newsletter',
@@ -891,7 +985,7 @@
   /** Are the picked threads newsletters -- the Newsletters tab's, or every
    *  one of them anywhere else? What offers "Not newsletters" for them. */
   const pickedNewsletters = $derived(
-    (showTabs && mail.category === 'newsletter' && !mail.searchQuery.trim()) ||
+    (showTabs && activeCategory?.treatAs === 'newsletter' && !mail.searchQuery.trim()) ||
       (pickedThreads.length > 0 && pickedThreads.every((t) => t.category === 'newsletter')),
   )
   /** Is any picked thread the kind of mail one unsubscribes from? Then the
@@ -1437,21 +1531,9 @@
     return {
       title: heading,
       detail: unreadLine || undefined,
-      views: tabs
-        ? [{ key: null, label: 'All' }, ...CATEGORY_TABS].map((tab) => {
-            const count = categoryTabCount(mail.categoryCounts, tab.key)
-            const number = tabNumber(count)
-            return {
-              id: tab.key ?? 'all',
-              label: tab.label,
-              icon: TAB_ICONS[tab.key ?? 'all'],
-              count: number ? compactCount(number) : undefined,
-              fresh: count.unread > 0,
-              on: mail.category === tab.key,
-              run: () => mail.setCategory(tab.key),
-            }
-          })
-        : undefined,
+      // On a phone the title's menu lists every category; beside a pointer
+      // the strip below the bar is drawn by this component, with More last.
+      views: tabs && phone.on ? phoneCategoryViews() : undefined,
       viewsLabel: 'Mail categories',
       compact: true,
       filter: filterable && !mail.sendsView ? filterMenu : undefined,
@@ -1684,7 +1766,85 @@
     data-thread-list
     data-mail-pane
   >
-    <ListBar spec={listSpec} chipsOnPhone />
+    <ListBar spec={listSpec} />
+
+    {#if showTabs && !mail.searchQuery.trim()}
+      {@const allCount = categoryTabCount(mail.categoryCounts, null)}
+      {@const allNumber = tabNumber(allCount)}
+      <div class="mail-cats-wrap">
+        <div class="filters mail-cats" role="tablist" aria-label="Mail categories">
+          <button
+            class="filter"
+            class:on={mail.category === null}
+            class:icon-only={mail.category !== null}
+            role="tab"
+            aria-selected={mail.category === null}
+            aria-label={allNumber ? `All, ${allNumber}` : 'All'}
+            title="All"
+            data-view="all"
+            onclick={() => mail.setCategory(null)}
+          >
+            <Icon name={TAB_ICONS.all} size={14} />
+            {#if mail.category === null}<span>All</span>{/if}
+            {#if allNumber}
+              <span class="n" class:fresh={allCount.unread > 0}>{compactCount(allNumber)}</span>
+            {/if}
+          </button>
+          {#each visibleTabs as category (category.id)}
+            {@const count = categoryCountOf(category.id)}
+            {@const number = tabNumber(count)}
+            {@const on = mail.category === category.id}
+            <button
+              class="filter"
+              class:on
+              class:icon-only={!on}
+              role="tab"
+              aria-selected={on}
+              aria-label={number
+                ? `${category.name || 'Unnamed category'}, ${number}`
+                : category.name || 'Unnamed category'}
+              title={category.name || 'Unnamed category'}
+              data-view={category.id}
+              onclick={() => mail.setCategory(category.id)}
+            >
+              <Icon name={TAB_ICONS[category.treatAs]} size={14} />
+              {#if on}<span>{category.name || 'Unnamed category'}</span>{/if}
+              {#if number}
+                <span class="n" class:fresh={count.unread > 0}>{compactCount(number)}</span>
+              {/if}
+            </button>
+          {/each}
+          {#if hiddenCategories.length > 0}
+            {@const hiddenOn =
+              mail.category !== null &&
+              activeCategory !== null &&
+              !visibleTabs.some((c) => c.id === activeCategory.id)}
+            {@const activeCount =
+              hiddenOn && activeCategory ? categoryCountOf(activeCategory.id) : null}
+            {@const activeNumber = activeCount ? tabNumber(activeCount) : null}
+            <button
+              class="filter more-cats"
+              class:on={hiddenOn}
+              role="tab"
+              aria-selected={hiddenOn}
+              aria-haspopup="menu"
+              aria-label={hiddenOn && activeCategory ? activeCategory.name : 'More categories'}
+              title={hiddenOn && activeCategory ? activeCategory.name : 'More categories'}
+              data-view="more"
+              onclick={(e) => menu.show(e, moreCategoryMenu())}
+            >
+              <Icon name="more" size={14} />
+              <span>{hiddenOn && activeCategory ? activeCategory.name : 'More'}</span>
+              {#if activeNumber}
+                <span class="n" class:fresh={activeCount!.unread > 0}
+                  >{compactCount(activeNumber)}</span
+                >
+              {/if}
+            </button>
+          {/if}
+        </div>
+      </div>
+    {/if}
 
     {#if mail.sendsView?.list === 'scheduled' && mail.sendsView.account}
       <MailScheduled accountId={mail.sendsView.account} />
@@ -1716,7 +1876,7 @@
             class="follow-note-link"
             aria-haspopup="dialog"
             title="Open Quick cleanup on your newsletters"
-            onclick={() => openCleanup('tab:newsletter')}
+            onclick={() => openCleanup(activeCategory ? `own:${activeCategory.id}` : undefined)}
           >
             Clean up
           </button>
@@ -2405,6 +2565,34 @@
   }
 
   /* ── Rows ───────────────────────────────────────────────────────── */
+
+  /* The category strip under the list bar: the visible tabs, with More at
+     the end for the categories not shown as tabs. It scrolls sideways on a
+     phone rather than wrapping into a second line per tab. */
+  .mail-cats-wrap {
+    flex: none;
+    padding: 0 var(--sp-4) var(--sp-2);
+    overflow-x: auto;
+  }
+  .mail-cats {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    width: max-content;
+    min-width: 100%;
+  }
+  .mail-cats .filter {
+    flex: none;
+  }
+  .mail-cats .filter.icon-only {
+    padding: 0 var(--sp-2);
+  }
+  .mail-cats .filter .n.fresh {
+    color: var(--accent);
+    font-weight: 650;
+  }
+  .mail-cats .filter.on .n.fresh {
+    color: inherit;
+  }
 
   /* What each row's width query below measures. */
   .thread-rows {

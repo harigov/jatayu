@@ -234,14 +234,20 @@
     }
   }
 
-  /** How many replies wait on the person beside an Inbox row: all accounts'
-   *  on the unified row, that account's on its own. */
+  /** How many conversations wait on the person beside an Inbox row -- the
+   *  replies and the unanswered invitations together: all accounts' on the
+   *  unified row, that account's on its own. */
   function repliesWaiting(row: Row): number {
     if (row.role !== 'inbox') return 0
-    const replies = mail.followUps.filter((t) => t.followUp?.kind === 'reply')
-    return row.unified
-      ? replies.length
-      : replies.filter((t) => t.accountId === row.accountId).length
+    const ids = new Set<string>()
+    for (const t of mail.followUps) {
+      if (t.followUp?.kind !== 'reply') continue
+      if (row.unified || t.accountId === row.accountId) ids.add(t.id)
+    }
+    for (const t of mail.invites) {
+      if (row.unified || t.accountId === row.accountId) ids.add(t.id)
+    }
+    return ids.size
   }
 
   // ── What a right-click offers ─────────────────────────────────────
@@ -479,8 +485,8 @@
       {#if waiting > 0}
         <span
           class="needs-reply"
-          title="{waiting} {waiting === 1 ? 'needs' : 'need'} your reply"
-          aria-label="{waiting} {waiting === 1 ? 'needs' : 'need'} your reply">{waiting}</span
+          title="{waiting} waiting on you"
+          aria-label="{waiting} waiting on you">{waiting}</span
         >
       {/if}
       {#if row.role === 'drafts' && pendingSends > 0}

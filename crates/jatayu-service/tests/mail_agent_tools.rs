@@ -14,7 +14,8 @@ mod support;
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, CategorySource, Draft, Mailbox, MailboxRole, Message, MessageFlags,
+    Address, Category, CategorySource, Draft, Mailbox, MailboxRole, Message, MessageFlags,
+    SortedBy,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -94,6 +95,49 @@ fn seed_thread(
     };
     vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
     thread_id
+}
+
+/// A thread from `sender` at a chosen time, handing back both its id and its
+/// first message's id -- what the category tools' tests need for a thread
+/// old enough for a day setting to act on.
+fn seed_thread_dated(
+    svc: &std::sync::Arc<jatayu_service::Service>,
+    account: AccountId,
+    mailbox: MailboxId,
+    uid: u32,
+    sender: &str,
+    date: Timestamp,
+) -> (ThreadId, MailMessageId) {
+    let vault = svc.get().unwrap();
+    let thread_id = ThreadId::new();
+    let message_id = MailMessageId::new();
+    let message = Message {
+        id: message_id,
+        account_id: account,
+        thread_id,
+        message_id_header: format!("<{message_id}@example.com>"),
+        date,
+        from: Address::bare(sender),
+        to: vec![Address::bare("me@example.com")],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
+        subject: "A message".into(),
+        snippet: String::new(),
+        flags: MessageFlags::default(),
+        labels: Vec::new(),
+        has_attachments: false,
+        size: 128,
+        category: None,
+        category_source: CategorySource::Rules,
+        pack: PackRef { account: account.to_string(), pack: PackId::new(), offset: 0, len: 0 },
+        gmail: None,
+        invite: None,
+        unsubscribe: None,
+        authenticated: None,
+    };
+    vault.ingest_mail(account, vec![IngestMessage { message, mailbox, uid }]).unwrap();
+    (thread_id, message_id)
 }
 
 /// As [`seed_thread`], but handing back the whole [`Message`] rather than
@@ -823,4 +867,88 @@ fn draft_reply_all_never_duplicates_an_address_listed_in_both_to_and_cc() {
         "the other cc recipient must still be carried over: {:?}",
         draft.cc
     );
+}
+
+// ---- the category list and sender rules ----------------------------------
+
+/// "Make sure sign-in codes are auto-deleted in 3 days" end to end: list
+/// finds Sign-in codes, saving the Trash setting is confirmed first, and the
+/// service's preview hook counts what it would move to Trash already.
+#[test]
+fn the_assistant_auto_deletes_sign_in_codes_after_three_days() {
+    let (svc, _dir) = support::vault::service(None);
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account.id, MailboxRole::Inbox);
+    let old = Timestamp::now() - jiff::SignedDuration::from_hours(24 * 5);
+    let (_thread, message) =
+        seed_thread_dated(&svc, account.id, inbox, 1, "login@service.example", old);
+    svc.get()
+        .unwrap()
+        .sort_mail_message_by(message, Category::Notification, "codes", SortedBy::Person, None)
+        .unwrap();
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let listed = svc
+            .call(
+                Ctx::local(),
+                "run_tool",
+                json!({ "name": "list_mail_categories", "arguments": {} }),
+            )
+            .await
+            .expect("listing categories works");
+        let codes = listed["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == "codes")
+            .expect("Sign-in codes is listed");
+        assert_eq!(codes["inbox_count"], 1, "{codes}");
+
+        let err = svc
+            .call(
+                Ctx::local(),
+                "run_tool",
+                json!({
+                    "name": "save_mail_category",
+                    "arguments": { "id": "codes", "trash_after_days": 3 },
+                }),
+            )
+            .await
+            .expect_err("a Trash setting must be confirmed");
+        assert_eq!(err.code, codes::CONFIRM_REQUIRED, "{err:?}");
+
+        let saved = svc
+            .call(
+                Ctx::local(),
+                "run_tool",
+                json!({
+                    "name": "save_mail_category",
+                    "arguments": { "id": "codes", "trash_after_days": 3 },
+                    "confirmDestructive": true,
+                }),
+            )
+            .await
+            .expect("saving the setting works");
+        assert_eq!(saved["action"], "updated", "{saved}");
+        assert_eq!(saved["category"]["settings"]["trash_after_days"], 3, "{saved}");
+        assert_eq!(saved["preview"]["trash"], 1, "{saved}");
+        assert_eq!(
+            svc.get().unwrap().mail_sorting().unwrap().by_id("codes").unwrap().settings.trash_after_days,
+            Some(3)
+        );
+
+        let preview = svc
+            .call(
+                Ctx::local(),
+                "run_tool",
+                json!({
+                    "name": "preview_mail_category",
+                    "arguments": { "id": "codes", "trash_after_days": 3 },
+                }),
+            )
+            .await
+            .expect("previewing works");
+        assert_eq!(preview["trash"], 1, "{preview}");
+    });
 }

@@ -111,9 +111,28 @@ pub async fn run(
                 which.remove(&id);
                 if let Ok((_, (calendar, result))) = landed {
                     let (svc, vault) = (svc.clone(), vault.clone());
-                    changed |= blocking(move || Ok(settle(&svc, &vault, &calendar, &result)))
-                        .await
-                        .unwrap_or(false);
+                    let svc_settled = svc.clone();
+                    let (settled, answered) = blocking(move || {
+                        let settled = settle(&svc_settled, &vault, &calendar, &result);
+                        let answered = match crate::mail::invites::sync_calendar_answers(&vault) {
+                            Ok(changed) => changed,
+                            Err(e) => {
+                                tracing::warn!(
+                                    error = %e,
+                                    "could not check mail invitations against the synced calendar"
+                                );
+                                false
+                            }
+                        };
+                        Ok((settled, answered))
+                    })
+                    .await
+                    .unwrap_or((false, false));
+                    changed |= settled;
+                    if answered {
+                        svc.state.glance.forget_needs_you();
+                        svc.events().changed(Change::new(Kind::Thread, Op::Updated));
+                    }
                 }
                 // A pass announces a change once, when it is over, and only
                 // when an event came or went or a failure started or stopped:

@@ -286,6 +286,19 @@ fn mail_control(d: Dialect) -> Vec<String> {
                  data     {blob} NOT NULL
              )"
         ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS screener_held (
+                 thread_id    TEXT PRIMARY KEY NOT NULL,
+                 account_id   TEXT NOT NULL,
+                 held_us      {int} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS mail_screener (
+                 id       {int} PRIMARY KEY CHECK (id = 1),
+                 data     {blob} NOT NULL
+             )"
+        ),
     ]
 }
 

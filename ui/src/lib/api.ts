@@ -178,6 +178,9 @@ import type {
   PreviewCounts,
   SortCategory,
   TidyRunView,
+  ScreenerView,
+  SetScreenerArgs,
+  ScreenSenderArgs,
   MailSorting,
   MailWriting,
   McpStatus,
@@ -2923,6 +2926,12 @@ export const api = {
     call('sortOlderMail', { account: account ?? null, days, again }),
   stopSortingOlderMail: (account?: AccountId | null) =>
     call('stopSortingOlderMail', { account: account ?? null }),
+
+  // ── The Screener: new senders waiting for a decision ─────────────────
+  screener: (): Promise<ScreenerView> => call('screener', {}),
+  screenerCount: (): Promise<number> => call('screenerCount', {}),
+  setScreener: (args: SetScreenerArgs): Promise<void> => call('setScreener', args),
+  screenSender: (args: ScreenSenderArgs): Promise<void> => call('screenSender', args),
   /** A part left `available: false` on a `MailMessageDetail` -- over the
    *  attachment cap, with no blob yet. */
   fetchAttachment: (messageId: MailMessageId, index: number) =>

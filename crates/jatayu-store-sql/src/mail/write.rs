@@ -82,12 +82,20 @@ fn delete_thread_sort(tx: &mut dyn Sql, thread: ThreadId) -> Result<()> {
 /// See [`jatayu_core::store::mail::MailStore::ingest`].
 pub(super) fn ingest(
     store: &SqlStore,
-    _account: AccountId,
+    account: AccountId,
     messages: Vec<IngestMessage>,
 ) -> Result<()> {
     if messages.is_empty() {
         return Ok(());
     }
+    let own = {
+        use jatayu_core::store::accounts::AccountStore;
+        store
+            .get_account(account)
+            .ok()
+            .map(|a| jatayu_core::mail::authorship::own_addresses(&a))
+            .unwrap_or_default()
+    };
     for batch in messages.chunks(INGEST_BATCH_ROWS) {
         let mut conn = store.write();
         let mut tx = conn.begin()?;
@@ -125,6 +133,9 @@ pub(super) fn ingest(
         }
         for im in batch {
             mark_thread_invite(store, tx.as_mut(), &im.message)?;
+        }
+        for im in batch {
+            mark_invite_reply(store, tx.as_mut(), &im.message, &own)?;
         }
         tx.commit()?;
     }
@@ -653,7 +664,7 @@ pub(super) fn apply_and_enqueue(
 /// request or a cancellation.
 fn mark_thread_invite(store: &SqlStore, tx: &mut dyn Sql, message: &Message) -> Result<()> {
     let Some(invite) = message.invite.as_ref() else { return Ok(()) };
-    let Some(mark) = ThreadInvite::from_invite(message.id, invite) else { return Ok(()) };
+    let Some(mut mark) = ThreadInvite::from_invite(message.id, invite) else { return Ok(()) };
     let Some(row) = tx.query_opt(
         "SELECT data FROM threads WHERE id = ?1",
         &vals![message.thread_id.to_string()],
@@ -662,6 +673,20 @@ fn mark_thread_invite(store: &SqlStore, tx: &mut dyn Sql, message: &Message) -> 
         return Ok(());
     };
     let mut thread: Thread = store.unseal(&thread_aad(message.thread_id), &row.bytes(0)?)?;
+    if let Some(current) = &thread.invite
+        && current.message == message.id
+    {
+        // Re-ingesting the same invitation (a label move, a body refresh)
+        // must not wipe an answer already recorded on the mark.
+        if current.my_response.is_some()
+            && matches!(
+                mark.my_response,
+                None | Some(jatayu_core::mail::AttendeeResponse::NeedsAction)
+            )
+        {
+            mark.my_response = current.my_response;
+        }
+    }
     if let Some(current) = &thread.invite
         && current.message != message.id
     {
@@ -679,6 +704,56 @@ fn mark_thread_invite(store: &SqlStore, tx: &mut dyn Sql, message: &Message) -> 
     if thread.invite.as_ref() == Some(&mark) {
         return Ok(());
     }
+    thread.invite = Some(mark);
+    let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
+    let (sql, args) = upsert_stmt(&thread, sealed);
+    tx.execute(&sql, &args)?;
+    write_thread_sort(tx, &thread)?;
+    Ok(())
+}
+
+/// An invitation answered in another mail client: a reply the person sent,
+/// carrying an iTIP `REPLY` for the same event as the thread's invitation
+/// mark, records their answer on the mark so the Inbox drops it without
+/// waiting for a resync of the original message.
+fn mark_invite_reply(
+    store: &SqlStore,
+    tx: &mut dyn Sql,
+    message: &Message,
+    own: &std::collections::HashSet<String>,
+) -> Result<()> {
+    use jatayu_core::mail::authorship::is_own_address;
+    let Some(invite) = message.invite.as_ref() else { return Ok(()) };
+    if invite.method != jatayu_core::mail::InviteMethod::Reply {
+        return Ok(());
+    }
+    if !is_own_address(&message.from.email, own) {
+        return Ok(());
+    }
+    let Some(response) = invite.my_response.or_else(|| {
+        invite
+            .attendees
+            .iter()
+            .find(|a| is_own_address(&a.address.email, own))
+            .map(|a| a.response)
+    }) else {
+        return Ok(());
+    };
+    let Some(row) = tx.query_opt(
+        "SELECT data FROM threads WHERE id = ?1",
+        &vals![message.thread_id.to_string()],
+    )?
+    else {
+        return Ok(());
+    };
+    let mut thread: Thread = store.unseal(&thread_aad(message.thread_id), &row.bytes(0)?)?;
+    let Some(mut mark) = thread.invite.clone() else { return Ok(()) };
+    let Some(mark_message) = message_by_id(store, tx, mark.message)? else { return Ok(()) };
+    let Some(mark_invite) = mark_message.invite.as_ref() else { return Ok(()) };
+    if mark_invite.uid != invite.uid || mark.my_response == Some(response) {
+        return Ok(());
+    }
+    mark.my_response = Some(response);
     thread.invite = Some(mark);
     let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
     let (sql, args) = upsert_stmt(&thread, sealed);

@@ -111,6 +111,10 @@ pub(super) async fn run_tool(
         // siblings to reach an account's server through. Built before the
         // closure below takes `service` for its own.
         let calendar_writer = crate::domains::calendars::ToolCalendarWriter::new(service.clone());
+        // See `jatayu_core::agent::tools::MailSortingHook`: the service's
+        // tidy-pass preview and post-save re-sort work, for the mail
+        // category tools.
+        let mail_sorting = crate::domains::mailsorting::ToolMailSorting::new(service.clone());
         // See `agent::tools::mail`'s `respond_to_invite` and
         // `jatayu_core::agent::tools::InviteResponder`'s own doc: the
         // core cannot build an iTIP reply itself, so this closure is the
@@ -136,6 +140,7 @@ pub(super) async fn run_tool(
             .with_assistant_provider(assistant_provider)
             .with_mail_rate_limit(&rate_limit)
             .with_after_mail_write(&after_mail_write)
+            .with_mail_sorting(&mail_sorting)
             .with_invite_responder(&invite_responder)
             .with_calendar_writer(&calendar_writer)
             .with_drafting(meta.drafting.clone());
@@ -482,8 +487,12 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
                     Kind::Event
                 }
             }
-            // What `save_profile`'s own command row raises.
-            "update_profile" => Kind::Settings,
+            // What `save_profile`'s own command row raises, and the mail
+            // category list -- one shared record Settings → Mail sorting
+            // draws from.
+            "update_profile" | "save_mail_category" | "delete_mail_category" => Kind::Settings,
+            // Filing a sender's mail into a category moves threads too.
+            "file_mail_from" => Kind::Thread,
             // The Feed's two writes to a source rather than a story.
             "follow_source" | "unfollow_source" | "follow_podcast" => Kind::NewsSource,
             // Up Next is its own list, drawn by the player and the Feed.

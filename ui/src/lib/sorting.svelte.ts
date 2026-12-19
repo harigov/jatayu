@@ -13,7 +13,14 @@
 
 import { api } from './api'
 import { app, errorMessage, isLocked, quietly } from './state.svelte'
-import type { FollowUpStatus, MailSorting, MailSortingView, SortCategory, Thread } from './types'
+import type {
+  FollowUpStatus,
+  MailSorting,
+  MailSortingView,
+  SortCategory,
+  Thread,
+  TidyRunView,
+} from './types'
 
 /**
  * Where the dismissed follow-up notice is kept, on this device. Written out
@@ -61,9 +68,16 @@ function savedDismissals(): string[] {
   }
 }
 
+function sameRuns(a: readonly TidyRunView[], b: readonly TidyRunView[]): boolean {
+  return a.length === b.length && a.every((r, i) => JSON.stringify(r) === JSON.stringify(b[i]))
+}
+
 class SortingState {
   view = $state<MailSortingView | null>(null)
   error = $state<string | null>(null)
+  /** What the tidy pass did lately, newest first -- Settings → Mail sorting's
+   *  "Recently tidied", and its Undo. */
+  tidyRuns = $state.raw<TidyRunView[]>([])
 
   /** Counts a command's own answer being put in `view`, so a `refresh` that
    *  was on its way meanwhile knows it is the older of the two. */
@@ -78,6 +92,7 @@ class SortingState {
     app.onLock(() => {
       this.view = null
       this.error = null
+      this.tidyRuns = []
     })
   }
 
@@ -141,6 +156,20 @@ class SortingState {
       await quietly(e)
       return false
     }
+  }
+
+  async refreshTidyRuns() {
+    try {
+      const runs = await api.tidyRuns()
+      if (!sameRuns(runs, this.tidyRuns)) this.tidyRuns = runs
+    } catch (e) {
+      await quietly(e)
+    }
+  }
+
+  async undoTidy(run: string) {
+    await api.undoTidy(run)
+    await this.refreshTidyRuns()
   }
 
   async save(sorting: MailSorting) {

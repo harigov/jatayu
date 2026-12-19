@@ -49,7 +49,7 @@ use crate::id::{AccountId, BlobId, DraftId, MailMessageId, MailboxId, OpId, Thre
 use crate::mail::{
     Body, Category, CategoryMatch, CategoryRules, CategorySource, ContactBook, Draft, DraftState,
     Invite, MailSorting, MailWriting, Mailbox, Message, MessageFlags, Op, RemoteImageSettings,
-    SortedBy, Thread, ThreadInvite, TidyRun,
+    Screener, ScreenerHeld, SortedBy, Thread, ThreadInvite, TidyRun,
 };
 use crate::packstore::PackRef;
 use jiff::Timestamp;
@@ -1426,6 +1426,40 @@ pub trait MailStore: Send + Sync {
         by: SortedBy,
         probability: Option<f64>,
     ) -> Result<bool>;
+
+    // ---- the Screener -----------------------------------------------------
+
+    /// The Screener's one sealed record -- see [`crate::mail::screener`].
+    fn screener(&self) -> Result<Screener>;
+
+    fn put_screener(&self, screener: &Screener) -> Result<()>;
+
+    /// Put `thread` in `screener_held` and hide it from `mailbox`'s own list,
+    /// both in one transaction. An already-held thread keeps its first held
+    /// time; the marker is (re)applied so new mail cannot bring it back.
+    fn hold_screener_thread(
+        &self,
+        thread: ThreadId,
+        account: AccountId,
+        mailbox: MailboxId,
+        held: Timestamp,
+    ) -> Result<()>;
+
+    /// Delete `thread`'s `screener_held` row, answering the account it named
+    /// when there was one. The caller clears the Inbox hide marker.
+    fn release_screener_thread(&self, thread: ThreadId) -> Result<Option<AccountId>>;
+
+    /// Every held thread, one account's when given, newest first by held time.
+    fn screener_held(&self, account: Option<AccountId>) -> Result<Vec<ScreenerHeld>>;
+
+    /// Whether `thread` has a `screener_held` row.
+    fn is_screener_held(&self, thread: ThreadId) -> Result<bool>;
+
+    /// Which of `threads` have a `screener_held` row.
+    fn screener_held_threads(
+        &self,
+        threads: &[ThreadId],
+    ) -> Result<std::collections::HashSet<ThreadId>>;
 }
 
 // ---- associated data --------------------------------------------------
@@ -1547,6 +1581,12 @@ pub fn voice_learning_aad() -> Vec<u8> {
 /// [`remote_image_settings_aad`] is.
 pub fn contacts_aad() -> Vec<u8> {
     b"jatayu.mail_contacts.v1".to_vec()
+}
+
+/// The one row of [`crate::mail::Screener`], sealed on the same terms
+/// [`remote_image_settings_aad`] is.
+pub fn screener_aad() -> Vec<u8> {
+    b"jatayu.mail_screener.v1".to_vec()
 }
 
 #[cfg(test)]

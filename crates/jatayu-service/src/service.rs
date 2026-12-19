@@ -570,6 +570,25 @@ impl Service {
     /// matches what it was written against -- see
     /// [`crate::runtime::mail::MailRuntime`]'s own docs on the field this
     /// reads.
+    pub(crate) fn mail_screener_facts_cached(
+        &self,
+        now: Timestamp,
+        revision: u64,
+        domains: u64,
+    ) -> Option<Arc<crate::mail::screener::ScreenerFacts>> {
+        self.mail.screener_facts_cached(now, revision, domains)
+    }
+
+    pub(crate) fn mail_screener_facts_put(
+        &self,
+        now: Timestamp,
+        revision: u64,
+        domains: u64,
+        facts: Arc<crate::mail::screener::ScreenerFacts>,
+    ) {
+        self.mail.screener_facts_put(now, revision, domains, facts);
+    }
+
     pub fn mail_summary_cached(&self, thread: ThreadId, message_count: u32) -> Option<String> {
         self.mail.summary_cached(thread, message_count)
     }

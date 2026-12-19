@@ -132,6 +132,7 @@ fn allowed_threads(
             unique.push(id);
         }
     }
+    let held = vault.screener_held_threads(&unique)?;
     let threads: HashMap<ThreadId, Thread> =
         vault.mail_threads(&unique)?.into_iter().map(|t| (t.id, t)).collect();
     let sent_filed: HashSet<ThreadId> = if sent.is_empty() {
@@ -151,6 +152,7 @@ fn allowed_threads(
             || thread.follow_up.is_some()
             || thread.snoozed_until.is_some()
             || sent_filed.contains(&id)
+            || held.contains(&id)
         {
             continue;
         }
@@ -592,6 +594,9 @@ pub(crate) fn skip_inbox_if_set(
     }
     let Ok((thread_row, _)) = vault.thread(thread) else { return Ok(false) };
     if thread_row.starred || thread_row.follow_up.is_some() || thread_row.snoozed_until.is_some() {
+        return Ok(false);
+    }
+    if vault.is_screener_held(thread).unwrap_or(false) {
         return Ok(false);
     }
     let Ok(account_record) = vault.account(account) else { return Ok(false) };

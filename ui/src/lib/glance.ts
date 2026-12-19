@@ -45,7 +45,7 @@ export const GLANCE_STATS: readonly GlanceKind[] = [
   { stat: 'timeSensitive', label: 'Time-sensitive tasks', icon: 'hourglass', app: 'todo' },
   { stat: 'inboxTasks', label: 'Tasks in the inbox', icon: 'inbox', app: 'todo' },
   { stat: 'unreadMail', label: 'Unread mail', icon: 'mail', app: 'mail' },
-  { stat: 'needsYou', label: 'Mail that needs you', icon: 'reply', app: 'mail' },
+  { stat: 'needsYou', label: 'Mail waiting on you', icon: 'reply', app: 'mail' },
   { stat: 'karmaToday', label: 'Karma today', icon: 'sparkle', app: 'overview' },
   { stat: 'karmaWeek', label: 'Karma this week', icon: 'sparkle', app: 'overview' },
   { stat: 'goalProgress', label: 'Goal progress', icon: 'target', app: 'todo' },
@@ -280,7 +280,7 @@ export function formatGlance(
       return counted(
         data.needsYou,
         'need you',
-        (n) => `${count(n)} ${n === 1 ? 'email needs' : 'emails need'} a reply from you`,
+        (n) => `${count(n)} ${n === 1 ? 'email is' : 'emails are'} waiting on you`,
         (n) => (n > 0 ? 'warn' : null),
       )
     case 'goalProgress':

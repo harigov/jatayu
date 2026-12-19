@@ -11156,3 +11156,112 @@ export interface HelperView {
   project?: string
   activeAt?: string | null
 }
+
+// ── The Screener ─────────────────────────────────────────────────────────
+
+/** Why a sender is waiting in the Screener -- `jatayu_core::mail::WaitReason`. */
+export type ScreenerWaitReason = 'new' | { faded: FadedStats }
+
+/** `jatayu_core::mail::engagement::FadedStats`: what the weekly look saw. */
+export interface FadedStats {
+  received: number
+  opened: number
+  days: number
+  spike: boolean
+  unopenedIssues: number
+}
+
+/** Who a Screener decision is about -- `jatayu_core::mail::SenderKey`. */
+export type ScreenerSenderKey =
+  | { type: 'address'; value: string }
+  | { type: 'organisation'; value: string }
+
+/** `jatayu_core::mail::Verdict`. */
+export type ScreenerVerdict =
+  | { type: 'allow'; value: { category: string | null } }
+  | { type: 'block' }
+  | { type: 'keep'; value: { until: string } }
+
+/** One standing decision -- `jatayu_core::mail::ScreenDecision`. */
+export interface ScreenDecision {
+  key: ScreenerSenderKey
+  verdict: ScreenerVerdict
+  at: string
+}
+
+/** One sender waiting -- `jatayu_core::mail::WaitingSender`. */
+export interface WaitingSender {
+  account: AccountId
+  email: string
+  name?: string | null
+  reason: ScreenerWaitReason
+  since: string
+  letThrough: boolean
+}
+
+/** `jatayu_core::mail::Screener`, the sealed settings record. */
+export interface Screener {
+  on: boolean
+  letUrgentThrough: boolean
+  publicDomainsAdded: string[]
+  publicDomainsRemoved: string[]
+  decisions: ScreenDecision[]
+  waiting: WaitingSender[]
+  fadedCheckedAt?: string | null
+  since?: string | null
+}
+
+/** One held thread as the Screener card shows it. */
+export interface ScreenerWaitingThread {
+  id: ThreadId
+  subject: string
+  snippet: string
+  date: string
+}
+
+/** One waiting sender, as `screener` answers it. */
+export interface ScreenerWaiting {
+  account: AccountId
+  email: string
+  name: string | null
+  organisation: string | null
+  reason: ScreenerWaitReason
+  since: string
+  letThrough: boolean
+  threads: ScreenerWaitingThread[]
+  count: number
+}
+
+export interface ScreenerPublicDomains {
+  added: string[]
+  removed: string[]
+}
+
+/** `screener`: the Screener's settings and the senders waiting in it. */
+export interface ScreenerView {
+  on: boolean
+  letUrgentThrough: boolean
+  publicDomains: ScreenerPublicDomains
+  waiting: ScreenerWaiting[]
+}
+
+/** `set_screener`: only the fields given change. */
+export interface SetScreenerArgs {
+  on?: boolean | null
+  letUrgentThrough?: boolean | null
+  publicDomainsAdded?: string[] | null
+  publicDomainsRemoved?: string[] | null
+}
+
+/** `screen_sender`'s verdict. */
+export type ScreenSenderVerdict = 'allow' | 'allowOrganisation' | 'block' | 'keep'
+
+/** `screen_sender`: the person's decision about one sender. */
+export interface ScreenSenderArgs {
+  account: AccountId
+  email: string
+  verdict: ScreenSenderVerdict
+  category?: string | null
+  removeAll?: boolean | null
+  unsubscribe?: boolean | null
+}

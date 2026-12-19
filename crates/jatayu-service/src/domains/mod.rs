@@ -34,6 +34,7 @@ pub mod mail;
 pub mod mailcleanup;
 pub mod mailfollowup;
 pub mod mailsearch;
+pub mod mailscreener;
 pub mod mailsorting;
 pub mod mailsync;
 pub mod mailtidy;
@@ -117,6 +118,7 @@ pub fn catalog() -> &'static [&'static Command] {
             mailunsub::COMMANDS,
             mailsorting::COMMANDS,
             mailtidy::COMMANDS,
+            mailscreener::COMMANDS,
             mailfollowup::COMMANDS,
             mailsearch::COMMANDS,
             mailview::COMMANDS,

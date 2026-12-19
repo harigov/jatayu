@@ -171,6 +171,8 @@ import type {
   ImproveMode,
   MailCategory,
   SenderRef,
+  ScreenSenderArgs,
+  SetScreenerArgs,
 } from './types'
 import type {
   ChatDevice,
@@ -308,6 +310,10 @@ import {
   mockGetThread,
   mockInboxSenders,
   mockSenderMail,
+  mockScreener,
+  mockScreenerCount,
+  mockSetScreener,
+  mockScreenSender,
   mockSetSenderCategory,
   mockUnsubscribe,
   mockUnsubscribeOffer,
@@ -9585,6 +9591,21 @@ export const mockInvoke = async <T>(
     case 'preview_category':
       requireUnlocked()
       return mockPreviewCategory(args.category as SortCategory) as T
+
+    case 'screener':
+      requireUnlocked()
+      return mockScreener() as T
+    case 'screener_count':
+      requireUnlocked()
+      return mockScreenerCount() as T
+    case 'set_screener':
+      requireUnlocked()
+      mockSetScreener(args as SetScreenerArgs)
+      return undefined as T
+    case 'screen_sender':
+      requireUnlocked()
+      mockScreenSender(args as ScreenSenderArgs)
+      return undefined as T
 
     case 'sort_older_mail': {
       requireUnlocked()

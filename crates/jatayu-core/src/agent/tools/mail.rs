@@ -78,7 +78,7 @@
 //! limiter all see an assistant's or an MCP client's write exactly as they
 //! see a person's.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
@@ -91,8 +91,8 @@ use crate::documents::DocFormat;
 use crate::error::{Error, Result};
 use crate::id::{AccountId, DraftId, MailMessageId, MailboxId, ThreadId};
 use crate::mail::{
-    Address, AttendeeResponse, Authorship, Draft, DraftState, Invite, MailboxRole, OpKind, Origin,
-    Thread, compose,
+    Address, AttendeeResponse, Authorship, Category, CategoryNotify, CategorySettings, Draft,
+    DraftState, Invite, MailboxRole, MailSorting, OpKind, Origin, SortCategory, Thread, compose,
 };
 use crate::mailsearch::MailQuery;
 use crate::markup::strip_tags;
@@ -625,6 +625,103 @@ pub(super) static TOOLS: &[Tool] = &[
             Some(describe_respond_to_invite)
         )
     },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "list_mail_categories",
+            Read,
+            Mail,
+            empty_schema(),
+            "Every mail category the person has, in their order: id, name, description (what \
+             belongs in it, and what does not, as the sorting model is shown it), works_like (the \
+             kind of mail it behaves like: priority, important, newsletter, promotion, \
+             notification or other), settings (tab, skip_inbox, notify, screen_new_senders, \
+             archive_after_days, trash_after_days, keep_newest) and inbox_count (Inbox threads \
+             filed under it across every mail account). Call this before save_mail_category, \
+             delete_mail_category, preview_mail_category or file_mail_from.",
+            run_list_mail_categories
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::Always),
+        destructive_when: Some(save_mail_category_is_destructive),
+        ..tool!(
+            "save_mail_category",
+            Write,
+            Mail,
+            schema(category_save_fields(), &[]),
+            "Create a mail category (omit id) or change one (give id from list_mail_categories): \
+             name, description, works_like and any settings field given; fields omitted stay as \
+             they are. Settings: skip_inbox archives mail filed here straight away instead of \
+             leaving it in the Inbox; notify is account, always or never; tab shows it as a tab \
+             over the mail list; screen_new_senders holds mail from unknown senders in the \
+             Screener; archive_after_days archives Inbox threads whose newest message is older \
+             than this many days; trash_after_days moves threads whose newest message is older \
+             than this many days, in any folder but Trash and Spam, to Trash; keep_newest keeps \
+             only the newest N threads from each sender in the Inbox and archives the older \
+             ones. 0 turns an optional day or keep-newest setting off. Nothing is deleted for \
+             good. A category's description is read into the sorting model's prompt, so write \
+             what belongs and what does not. Setting or shortening trash_after_days, or turning \
+             on skip_inbox, is confirmed first. The answer includes the saved category and what \
+             its settings would do now.",
+            run_save_mail_category,
+            Some(describe_save_mail_category)
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "delete_mail_category",
+            Destructive,
+            Mail,
+            schema(vec![("id", text("Id of the category to delete, from list_mail_categories."))], &["id"]),
+            "Delete one of the person's mail categories by id. Refuses the last category of its \
+             kind, because every kind of mail needs a category to fall back to. Threads already \
+             sorted into it keep their label until sorted again, and the category is no longer \
+             listed. Confirmed before it runs.",
+            run_delete_mail_category,
+            Some(describe_delete_mail_category)
+        )
+    },
+    Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "preview_mail_category",
+            Read,
+            Mail,
+            schema(category_preview_fields(), &["id"]),
+            "What one category's settings would do right now, across every mail account, without \
+             changing anything: how many threads it would archive (archive_after_days and \
+             keep_newest) and how many it would move to Trash (trash_after_days). Give id from \
+             list_mail_categories and optionally the settings to test in place of the saved \
+             ones; 0 turns one off. Nothing is moved or deleted.",
+            run_preview_mail_category
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "file_mail_from",
+            Write,
+            Mail,
+            schema(
+                vec![
+                    ("account_id", text("Id from list_accounts \u{2014} which mailbox the sender is in.")),
+                    ("sender", text("The sender's email address.")),
+                    (
+                        "category",
+                        text("A category's id or name, from list_mail_categories.")
+                    ),
+                ],
+                &["account_id", "sender", "category"]
+            ),
+            "Send a sender's mail to one of the person's categories now and as it arrives: \
+             files every thread whose newest message is from that sender and keeps a rule for \
+             their future mail. Refused for the person's own address. Nothing is deleted or \
+             taken out of the Inbox by this; archive_thread and trash_thread still do that.",
+            run_file_mail_from
+        )
+    },
 ];
 
 // ---- who is asking, and what they may do -----------------------------
@@ -798,17 +895,17 @@ pub(super) fn readable_account_ids(
 
 /// Which [`Permission`] each tool in this file needs, or `None` for
 /// `list_accounts`, whose entire job is to say what is and is not permitted
-/// -- see the plan's table, where its own column reads "\u{2014}".
+/// -- see the plan's table, where its own column reads "\u{2014}" -- and for
+/// `save_mail_category`, whose needed switch depends on which settings the
+/// call gives and is checked per account when it runs.
 fn permission_for(tool: &str) -> Option<Permission> {
     match tool {
-        "search_mail" | "list_threads" | "read_thread" | "read_attachment" | "find_address" => {
-            Some(Permission::Read)
-        }
+        "search_mail" | "list_threads" | "read_thread" | "read_attachment" | "find_address"
+        | "list_mail_categories" | "preview_mail_category" => Some(Permission::Read),
         "draft_reply" | "draft_message" => Some(Permission::Draft),
         "update_draft" | "mark_read" | "mark_unread" | "star_thread" | "unstar_thread"
-        | "label_thread" | "move_thread" | "snooze_thread" | "unsnooze_thread" => {
-            Some(Permission::Edit)
-        }
+        | "label_thread" | "move_thread" | "snooze_thread" | "unsnooze_thread"
+        | "delete_mail_category" | "file_mail_from" => Some(Permission::Edit),
         "archive_thread" => Some(Permission::Archive),
         "trash_thread" | "discard_draft" => Some(Permission::Remove),
         "send_draft" | "respond_to_invite" => Some(Permission::Send),
@@ -2393,6 +2490,576 @@ fn run_respond_to_invite(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value
     Ok(out)
 }
 
+
+// ---- the category list and sender rules ----------------------------------
+
+/// Ask `permission` of every mail account for a vault-wide category call --
+/// `MailSorting` is one record shared by all of them, so the assistant or an
+/// MCP client is held to each account's switch and refused naming the one
+/// that is off.
+fn require_mail_wide_permission(
+    ctx: &ToolContext<'_>,
+    permission: Permission,
+    tool: &str,
+) -> Result<()> {
+    require_mail_wide_all(ctx, &[permission], tool)
+}
+
+/// [`require_mail_wide_permission`] for a call that needs more than one
+/// switch: every permission named must be on for every mail account.
+fn require_mail_wide_all(
+    ctx: &ToolContext<'_>,
+    permissions: &[Permission],
+    tool: &str,
+) -> Result<()> {
+    if ctx.caller.is_none() {
+        return Ok(());
+    }
+    for account in ctx.vault.accounts()? {
+        if !account.services.mail {
+            continue;
+        }
+        for &permission in permissions {
+            require_permission(ctx, &account, permission, tool)?;
+        }
+    }
+    Ok(())
+}
+
+/// Which switches a `save_mail_category` call needs. Setting or changing a
+/// Trash rule needs `remove`; archive, keep-newest and skip-inbox need
+/// `archive`; anything else about a category is `edit`.
+fn save_category_permissions(args: &Args<'_>) -> Vec<Permission> {
+    let mut need = Vec::new();
+    if args.has_key("trash_after_days") {
+        need.push(Permission::Remove);
+    }
+    if args.has_key("archive_after_days")
+        || args.has_key("keep_newest")
+        || args.has_key("skip_inbox")
+    {
+        need.push(Permission::Archive);
+    }
+    if need.is_empty() {
+        need.push(Permission::Edit);
+    }
+    need
+}
+
+/// An optional day or keep-newest setting as given: `Ok(None)` when the key
+/// is absent (leave it alone), `Ok(Some(None))` when it is 0 (turn it off),
+/// and `Ok(Some(Some(n)))` for a value in `1..=max`.
+fn category_given_number(
+    args: &Args<'_>,
+    key: &str,
+    max: u16,
+) -> Result<Option<Option<u16>>> {
+    if !args.has_key(key) {
+        return Ok(None);
+    }
+    let bad = || {
+        args.bad(format!(
+            "`{key}` must be a whole number from 1 to {max}, or 0 to turn it off"
+        ))
+    };
+    let raw = args.opt_u32(key).ok_or_else(bad)?;
+    if raw == 0 {
+        return Ok(Some(None));
+    }
+    let value = u16::try_from(raw).ok().filter(|n| *n <= max).ok_or_else(bad)?;
+    Ok(Some(Some(value)))
+}
+
+/// [`category_given_number`] for the confirmation gate, which only needs to
+/// know what a call would do and never fails a call with bad arguments.
+fn category_number_lenient(args: &Args<'_>, key: &str) -> Option<Option<u16>> {
+    if !args.has_key(key) {
+        return None;
+    }
+    let raw = args.opt_u32(key)?;
+    if raw == 0 {
+        return Some(None);
+    }
+    u16::try_from(raw).ok().map(Some)
+}
+
+fn category_given_bool(args: &Args<'_>, key: &str) -> Result<Option<bool>> {
+    if !args.has_key(key) {
+        return Ok(None);
+    }
+    args.opt_bool(key).map(Some).ok_or_else(|| args.bad(format!("`{key}` must be true or false")))
+}
+
+/// Apply every field `args` gives to `category`, leaving the rest alone.
+fn apply_category_fields(args: &Args<'_>, category: &mut SortCategory) -> Result<()> {
+    if args.has_key("name") {
+        let name = args.opt_str("name").ok_or_else(|| args.bad("`name` cannot be blank"))?;
+        category.name = name.trim().to_string();
+    }
+    if args.has_key("description") {
+        category.description =
+            args.opt_str("description").map(|d| d.trim().to_string()).unwrap_or_default();
+    }
+    if args.has_key("works_like") {
+        let raw = args.str("works_like")?.trim().to_lowercase();
+        category.treat_as = Category::parse(&raw).ok_or_else(|| {
+            args.bad(
+                "`works_like` must be one of priority, important, newsletter, promotion, \
+                 notification or other",
+            )
+        })?;
+    }
+    if let Some(value) = category_given_bool(args, "skip_inbox")? {
+        category.settings.skip_inbox = value;
+    }
+    if let Some(value) = category_given_bool(args, "tab")? {
+        category.settings.tab = Some(value);
+    }
+    if let Some(value) = category_given_bool(args, "screen_new_senders")? {
+        category.settings.screen_new_senders = Some(value);
+    }
+    if args.has_key("notify") {
+        category.settings.notify =
+            args.opt_enum::<CategoryNotify>("notify", &["account", "always", "never"])?.ok_or_else(
+                || args.bad("`notify` must be one of account, always, never"),
+            )?;
+    }
+    if let Some(value) =
+        category_given_number(args, "archive_after_days", CategorySettings::MAX_DAYS)?
+    {
+        category.settings.archive_after_days = value;
+    }
+    if let Some(value) =
+        category_given_number(args, "trash_after_days", CategorySettings::MAX_DAYS)?
+    {
+        category.settings.trash_after_days = value;
+    }
+    if let Some(value) =
+        category_given_number(args, "keep_newest", CategorySettings::MAX_KEEP_NEWEST)?
+    {
+        category.settings.keep_newest = value;
+    }
+    Ok(())
+}
+
+fn category_save_fields() -> Vec<(&'static str, Value)> {
+    vec![
+        (
+            "id",
+            text(
+                "Id of an existing category, from list_mail_categories. Omit to create a new \
+                 one.",
+            ),
+        ),
+        ("name", text("What the category is called. Required when creating one.")),
+        (
+            "description",
+            text(
+                "What belongs in it and what does not, in the person's own words. This is \
+                 what the sorting model is shown; an empty string clears it.",
+            ),
+        ),
+        (
+            "works_like",
+            one_of(
+                "The kind of mail this category behaves like: which tab it falls under, \
+                 whether it is bulk, and what it replaces if removed. Required when creating \
+                 one.",
+                &["priority", "important", "newsletter", "promotion", "notification", "other"],
+            ),
+        ),
+        (
+            "skip_inbox",
+            flag("Archive mail filed here straight away instead of leaving it in the Inbox."),
+        ),
+        (
+            "notify",
+            one_of(
+                "When mail in this category is announced: account (as the account is set), \
+                 always or never.",
+                &["account", "always", "never"],
+            ),
+        ),
+        ("tab", flag("Show this category as a tab over the mail list.")),
+        (
+            "screen_new_senders",
+            flag("Hold mail from unknown senders in this category in the Screener."),
+        ),
+        (
+            "archive_after_days",
+            number(
+                "Archive Inbox threads here whose newest message is older than this many \
+                 days, 1 to 3650; 0 turns it off.",
+            ),
+        ),
+        (
+            "trash_after_days",
+            number(
+                "Move threads here in any folder but Trash and Spam whose newest message is \
+                 older than this many days to Trash, 1 to 3650; 0 turns it off.",
+            ),
+        ),
+        (
+            "keep_newest",
+            number(
+                "In the Inbox, keep only the newest this many threads (1 to 50) from each \
+                 sender and archive the older ones; 0 turns it off.",
+            ),
+        ),
+    ]
+}
+
+fn category_preview_fields() -> Vec<(&'static str, Value)> {
+    vec![
+        ("id", text("Id of the category to preview, from list_mail_categories.")),
+        (
+            "archive_after_days",
+            number(
+                "Test this archive-after days setting instead of the saved one, 1 to 3650; \
+                 0 turns it off.",
+            ),
+        ),
+        (
+            "trash_after_days",
+            number(
+                "Test this move-to-Trash-after days setting instead of the saved one, 1 to \
+                 3650; 0 turns it off.",
+            ),
+        ),
+        (
+            "keep_newest",
+            number(
+                "Test this keep-newest setting instead of the saved one, 1 to 50; 0 turns it \
+                 off.",
+            ),
+        ),
+    ]
+}
+
+fn notify_word(notify: CategoryNotify) -> &'static str {
+    match notify {
+        CategoryNotify::Account => "account",
+        CategoryNotify::Always => "always",
+        CategoryNotify::Never => "never",
+    }
+}
+
+fn category_settings_json(settings: &CategorySettings) -> Value {
+    json!({
+        "tab": settings.tab,
+        "skip_inbox": settings.skip_inbox,
+        "notify": notify_word(settings.notify),
+        "screen_new_senders": settings.screen_new_senders,
+        "archive_after_days": settings.archive_after_days,
+        "trash_after_days": settings.trash_after_days,
+        "keep_newest": settings.keep_newest,
+    })
+}
+
+fn category_json(category: &SortCategory, inbox_count: u64) -> Value {
+    json!({
+        "id": category.id.clone(),
+        "name": category.name.clone(),
+        "description": category.description.clone(),
+        "works_like": category.treat_as.as_str(),
+        "settings": category_settings_json(&category.settings),
+        "inbox_count": inbox_count,
+    })
+}
+
+/// Inbox threads per category across every mail account, folded the way
+/// `sort_counts` folds them so a category that is its kind's fallback also
+/// counts threads with no sorted label of their own.
+fn category_inbox_counts(
+    vault: &crate::vault::Vault,
+    sorting: &MailSorting,
+) -> Result<HashMap<String, u64>> {
+    let mut counts: HashMap<String, u64> = HashMap::new();
+    for account in vault.accounts()? {
+        if !account.services.mail {
+            continue;
+        }
+        let Some(inbox) = vault.mail_inbox(account.id)? else { continue };
+        for row in vault.mail_sort_counts(inbox)? {
+            let category = row
+                .category_id
+                .filter(|id| sorting.by_id(id).is_some())
+                .or_else(|| {
+                    row.kind.and_then(|kind| sorting.fallback_for(kind)).map(|c| c.id.clone())
+                })
+                .or_else(|| sorting.fallback_for(Category::Other).map(|c| c.id.clone()));
+            if let Some(id) = category {
+                *counts.entry(id).or_insert(0) += row.threads;
+            }
+        }
+    }
+    Ok(counts)
+}
+
+fn run_list_mail_categories(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
+    require_mail_wide_permission(ctx, Permission::Read, "list_mail_categories")?;
+    let sorting = ctx.vault.mail_sorting()?;
+    let counts = category_inbox_counts(ctx.vault, &sorting)?;
+    let rows: Vec<Value> = sorting
+        .categories
+        .iter()
+        .map(|category| {
+            category_json(category, counts.get(&category.id).copied().unwrap_or(0))
+        })
+        .collect();
+    Ok(json!({ "count": rows.len(), "categories": rows }))
+}
+
+fn save_mail_category_is_destructive(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+    let Ok(sorting) = ctx.vault.mail_sorting() else { return false };
+    let existing = match args.opt_str("id") {
+        Some(id) => match sorting.by_id(id) {
+            Some(category) => Some(category),
+            None => return false,
+        },
+        None => None,
+    };
+    if let Some(Some(days)) = category_number_lenient(args, "trash_after_days") {
+        let old = existing.and_then(|c| c.settings.trash_after_days);
+        if old.is_none_or(|old| days < old) {
+            return true;
+        }
+    }
+    args.opt_bool("skip_inbox") == Some(true)
+        && !existing.is_some_and(|c| c.settings.skip_inbox)
+}
+
+fn describe_save_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let sorting = ctx.vault.mail_sorting().ok()?;
+    let existing = match args.opt_str("id") {
+        Some(id) => Some(sorting.by_id(id)?),
+        None => None,
+    };
+    let name = existing
+        .map(|c| c.name.clone())
+        .or_else(|| args.opt_str("name").map(|n| n.trim().to_string()))
+        .filter(|n| !n.is_empty())?;
+    let name = super::one_line(&name);
+    let mut parts = Vec::new();
+    let old_trash = existing.and_then(|c| c.settings.trash_after_days);
+    if let Some(Some(days)) = category_number_lenient(args, "trash_after_days")
+        && old_trash.is_none_or(|old| days < old)
+    {
+        parts.push(format!(
+            "Move mail in {name} to Trash after {days} {}",
+            if days == 1 { "day" } else { "days" }
+        ));
+    }
+    if args.opt_bool("skip_inbox") == Some(true)
+        && !existing.is_some_and(|c| c.settings.skip_inbox)
+    {
+        parts.push(format!(
+            "Archive new mail in {name} straight away instead of leaving it in the Inbox"
+        ));
+    }
+    if parts.is_empty() { None } else { Some(parts.join("; ")) }
+}
+
+fn run_save_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    require_mail_wide_all(ctx, &save_category_permissions(args), "save_mail_category")?;
+    let previous = ctx.vault.mail_sorting()?;
+    let mut sorting = previous.clone();
+    let creating = args.opt_str("id").is_none();
+    let mut category = if let Some(id) = args.opt_str("id") {
+        sorting.by_id(id).cloned().ok_or_else(|| {
+            Error::Invalid(format!(
+                "save_mail_category: no category with id {id:?}. Call list_mail_categories \
+                 and use an id from it, or omit id to create one."
+            ))
+        })?
+    } else {
+        SortCategory {
+            id: uuid::Uuid::now_v7().to_string(),
+            name: String::new(),
+            description: String::new(),
+            treat_as: Category::Other,
+            settings: CategorySettings::default(),
+        }
+    };
+    apply_category_fields(args, &mut category)?;
+    if creating {
+        if category.name.trim().is_empty() {
+            return Err(args.bad("`name` is required when creating a category"));
+        }
+        if args.opt_str("works_like").is_none() {
+            return Err(args.bad(
+                "`works_like` is required when creating a category: priority, important, \
+                 newsletter, promotion, notification or other",
+            ));
+        }
+    }
+    if let Some(existing) = sorting.categories.iter_mut().find(|c| c.id == category.id) {
+        *existing = category.clone();
+    } else {
+        sorting.categories.push(category.clone());
+    }
+    sorting.validate()?;
+    ctx.vault.save_mail_sorting(&sorting)?;
+    if let Some(hook) = ctx.mail_sorting {
+        hook.after_save(&previous, &sorting)?;
+    }
+    let counts = category_inbox_counts(ctx.vault, &sorting)?;
+    let mut out = done(
+        if creating { "created" } else { "updated" },
+        "category",
+        &category.name,
+        category.id.clone(),
+    )?;
+    if let Some(map) = out.as_object_mut() {
+        map.insert(
+            "category".into(),
+            category_json(&category, counts.get(&category.id).copied().unwrap_or(0)),
+        );
+        if let Some(hook) = ctx.mail_sorting {
+            let preview = hook.preview(&category)?;
+            map.insert(
+                "preview".into(),
+                json!({
+                    "archive": preview.archive,
+                    "trash": preview.trash,
+                    "keep_newest": preview.keep_newest,
+                }),
+            );
+        }
+    }
+    Ok(out)
+}
+
+fn describe_delete_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let id = args.opt_str("id")?;
+    let sorting = ctx.vault.mail_sorting().ok()?;
+    let category = sorting.by_id(id)?;
+    Some(format!("Delete the mail category \"{}\"", super::one_line(&category.name)))
+}
+
+fn run_delete_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    require_mail_wide_permission(ctx, Permission::Edit, "delete_mail_category")?;
+    let id = args.str("id")?.trim();
+    let previous = ctx.vault.mail_sorting()?;
+    let category = previous.by_id(id).cloned().ok_or_else(|| {
+        Error::Invalid(format!(
+            "delete_mail_category: no category with id {id:?}. Call list_mail_categories and \
+             use an id from it."
+        ))
+    })?;
+    let same_kind =
+        previous.categories.iter().filter(|c| c.treat_as == category.treat_as).count();
+    if same_kind <= 1 {
+        return Err(Error::Invalid(format!(
+            "delete_mail_category: \"{}\" is the last category that works like {}. Every kind \
+             of mail needs a category to fall back to: add one or change another to work like \
+             {} first.",
+            category.name,
+            category.treat_as.as_str(),
+            category.treat_as.as_str()
+        )));
+    }
+    let mut sorting = previous.clone();
+    sorting.categories.retain(|c| c.id != category.id);
+    sorting.validate()?;
+    ctx.vault.save_mail_sorting(&sorting)?;
+    if let Some(hook) = ctx.mail_sorting {
+        hook.after_save(&previous, &sorting)?;
+    }
+    done("deleted", "category", &category.name, category.id.clone())
+}
+
+fn category_for_preview(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<SortCategory> {
+    let sorting = ctx.vault.mail_sorting()?;
+    let id = args.str("id")?.trim();
+    let mut category = sorting.by_id(id).cloned().ok_or_else(|| {
+        Error::Invalid(format!(
+            "preview_mail_category: no category with id {id:?}. Call list_mail_categories and \
+             use an id from it."
+        ))
+    })?;
+    if let Some(value) =
+        category_given_number(args, "archive_after_days", CategorySettings::MAX_DAYS)?
+    {
+        category.settings.archive_after_days = value;
+    }
+    if let Some(value) =
+        category_given_number(args, "trash_after_days", CategorySettings::MAX_DAYS)?
+    {
+        category.settings.trash_after_days = value;
+    }
+    if let Some(value) =
+        category_given_number(args, "keep_newest", CategorySettings::MAX_KEEP_NEWEST)?
+    {
+        category.settings.keep_newest = value;
+    }
+    let mut test = sorting;
+    if let Some(slot) = test.categories.iter_mut().find(|c| c.id == category.id) {
+        *slot = category.clone();
+    }
+    test.validate()?;
+    Ok(category)
+}
+
+fn run_preview_mail_category(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    require_mail_wide_permission(ctx, Permission::Read, "preview_mail_category")?;
+    let category = category_for_preview(ctx, args)?;
+    let hook = ctx
+        .mail_sorting
+        .ok_or(Error::Unsupported("previewing mail categories is not available right now"))?;
+    let preview = hook.preview(&category)?;
+    Ok(json!({
+        "category_id": category.id.clone(),
+        "name": category.name.clone(),
+        "archive": preview.archive,
+        "trash": preview.trash,
+        "keep_newest": preview.keep_newest,
+    }))
+}
+
+fn run_file_mail_from(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let account_id: AccountId = args.id("account_id", "account")?;
+    let account = ctx.vault.account(account_id)?;
+    require_permission(ctx, &account, Permission::Edit, "file_mail_from")?;
+    let raw_sender = args.str("sender")?;
+    let sender = raw_sender.trim().to_lowercase();
+    if !is_plausible_email(&sender) {
+        return Err(args.bad(format!("`sender` must be an email address, got {raw_sender:?}")));
+    }
+    let own = own_addresses(&account);
+    if crate::mail::authorship::is_own_address(&sender, &own) {
+        return Err(args
+            .bad("that is one of the person's own addresses, so there is no sender rule to make"));
+    }
+    let sorting = ctx.vault.mail_sorting()?;
+    let wanted = args.str("category")?.trim();
+    let chosen = sorting
+        .by_id(wanted)
+        .or_else(|| sorting.by_name(wanted))
+        .cloned()
+        .ok_or_else(|| {
+            Error::Invalid(format!(
+                "file_mail_from: no category called {wanted:?}. Call list_mail_categories and \
+                 use an id or name from it."
+            ))
+        })?;
+    let changed =
+        ctx.vault.file_mail_sender(account.id, &sender, chosen.treat_as, Some(chosen.id.clone()))?;
+    after_write(ctx, account.id);
+    Ok(json!({
+        "ok": true,
+        "action": "filed",
+        "kind": "sender",
+        "name": &sender,
+        "sender": &sender,
+        "account_id": account.id.to_string(),
+        "category_id": chosen.id.clone(),
+        "category": chosen.name.clone(),
+        "changed": changed,
+        "note": "Their mail is filed under this category now and as it arrives.",
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2440,6 +3107,11 @@ mod tests {
         assert_eq!(permission_for("unsnooze_thread"), Some(Permission::Edit));
         assert_eq!(permission_for("discard_draft"), Some(Permission::Remove));
         assert_eq!(permission_for("find_address"), Some(Permission::Read));
+        assert_eq!(permission_for("list_mail_categories"), Some(Permission::Read));
+        assert_eq!(permission_for("preview_mail_category"), Some(Permission::Read));
+        assert_eq!(permission_for("delete_mail_category"), Some(Permission::Edit));
+        assert_eq!(permission_for("file_mail_from"), Some(Permission::Edit));
+        assert_eq!(permission_for("save_mail_category"), None, "depends on the settings given");
     }
 
     #[test]
@@ -2451,6 +3123,11 @@ mod tests {
             "unsnooze_thread",
             "discard_draft",
             "find_address",
+            "list_mail_categories",
+            "save_mail_category",
+            "delete_mail_category",
+            "preview_mail_category",
+            "file_mail_from",
         ] {
             let tool = TOOLS.iter().find(|t| t.name == name);
             assert!(tool.is_some(), "{name} is missing from TOOLS");

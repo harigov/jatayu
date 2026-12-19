@@ -36,8 +36,8 @@ use futures::StreamExt;
 use jatayu_core::id::{AccountId, BlobId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::categorize::{self, CategorizeInput};
 use jatayu_core::mail::{
-    Body, Category, CategorySource, MailSorting, MailboxRole, Message, MessageFlags, PartRef,
-    SortedBy,
+    Body, Category, CategorySource, MailSorting, MailboxRole, Message, MessageFlags, OpKind,
+    Origin, PartRef, SortedBy,
 };
 use jatayu_core::packstore::{PackRef, PackStore};
 use jatayu_core::store::mail::IngestMessage;
@@ -972,6 +972,56 @@ struct Ingested {
     news: usize,
 }
 
+/// Apply the Screener's holds and Trash moves to a batch just stored.
+fn apply_screened(
+    ctx: &SyncContext<'_>,
+    screened: &[(
+        ThreadId,
+        crate::mail::screener::ScreenAction,
+        String,
+        String,
+    )],
+) {
+    use crate::mail::screener::ScreenAction;
+    let now = jiff::Timestamp::now();
+    let inbox = ctx
+        .vault
+        .mailboxes(ctx.account_id)
+        .ok()
+        .and_then(|mailboxes| crate::domains::mailcleanup::inbox_of(&mailboxes));
+    let mut trash = Vec::new();
+    for (thread, action, email, name) in screened {
+        match action {
+            ScreenAction::Pass => {}
+            ScreenAction::Hold => {
+                if let Some(inbox) = inbox
+                    && let Err(e) = crate::mail::screener::hold_thread(
+                        ctx.vault,
+                        ctx.account_id,
+                        inbox,
+                        *thread,
+                        email,
+                        Some(name.as_str()),
+                        now,
+                    )
+                {
+                    tracing::warn!(error = %e, %thread, "could not hold a thread in the Screener");
+                }
+            }
+            ScreenAction::Trash => trash.push(*thread),
+        }
+    }
+    if !trash.is_empty()
+        && let Err(e) = ctx.vault.apply_thread_ops(
+            &trash,
+            OpKind::Trash,
+            Origin::Rule { rule: crate::mail::screener::SCREENER_RULE.into() },
+        )
+    {
+        tracing::warn!(error = %e, "could not move screened mail to Trash");
+    }
+}
+
 /// Fetch and store the headers of `new_uids` in `mailbox`, which the session
 /// must have selected: in batches of [`HEADER_BATCH_SIZE`], newest first,
 /// each batch committed as it lands and its news noted for the account task
@@ -1008,6 +1058,9 @@ async fn ingest_new<S: MailSession>(
     // call ingests is categorised against the same corrections.
     let category_rules = ctx.vault.category_rules(ctx.account_id).unwrap_or_default();
     let sorting = ctx.vault.mail_sorting().unwrap_or_default();
+    let screener = ctx.vault.screener().unwrap_or_default();
+    let screener_facts = crate::mail::screener::ScreenerFacts::build(ctx.vault, &screener)
+        .unwrap_or_default();
     const MAX_SKIP_ARCHIVE: u32 = 500;
     let mut skip_archived = 0u32;
 
@@ -1023,9 +1076,11 @@ async fn ingest_new<S: MailSession>(
         let account = ctx.vault.account(ctx.account_id).ok();
         let notify = account.as_ref().map(|a| a.mail_notify.clone()).unwrap_or_default();
         let own = account.as_ref().map(crate::mail::address::own_addresses).unwrap_or_default();
+        let own_keys = account.as_ref().map(crate::mail::address::own_mailboxes).unwrap_or_default();
         let mut ingest_batch = Vec::with_capacity(headers.len());
         let mut arrivals = Vec::new();
         let mut planned_sorts = Vec::new();
+        let mut screened = Vec::new();
         for header in &headers {
             let mut resolved = match ingest::resolve_header(
                 ctx.vault,
@@ -1059,6 +1114,43 @@ async fn ingest_new<S: MailSession>(
             if let Some(plan) = planned {
                 planned_sorts.push(plan);
             }
+            // The Screener: new Inbox mail from somebody unknown, after it was
+            // switched on, and not machine mail a category already placed.
+            let screen_action = match &account {
+                Some(account) if screener.on => {
+                    let thread = resolved.message.thread_id;
+                    let already_held =
+                        ctx.vault.is_screener_held(thread).unwrap_or(false);
+                    let wrote_in_thread = ctx.vault.thread(thread).is_ok_and(|(_, messages)| {
+                        messages.iter().any(|m| {
+                            !m.flags.draft
+                                && !m.labels.iter().any(|l| l == "\\Draft")
+                                && crate::mail::address::is_own(&m.from.email, &own_keys)
+                        })
+                    });
+                    crate::mail::screener::screen_ingest(
+                        account,
+                        &screener,
+                        &screener_facts,
+                        &resolved.message,
+                        resolved.message.category,
+                        crate::arrivals::in_inbox(mailbox.row.role, &resolved.message.labels),
+                        resolved.is_new,
+                        already_held,
+                        wrote_in_thread,
+                        jiff::Timestamp::now(),
+                    )
+                }
+                _ => crate::mail::screener::ScreenAction::Pass,
+            };
+            if screen_action != crate::mail::screener::ScreenAction::Pass {
+                screened.push((
+                    resolved.message.thread_id,
+                    screen_action,
+                    resolved.message.from.email.trim().to_string(),
+                    resolved.message.from.name.clone(),
+                ));
+            }
             // Held until the batch is stored, then noted for the account
             // task, which announces it as soon as it wakes, beside the pass
             // -- a headers batch is the wrong place to post, and a first
@@ -1081,7 +1173,8 @@ async fn ingest_new<S: MailSession>(
                 // announced now when it comes from somebody you know -- see
                 // `arrivals`' "people, and strangers who write like people".
                 // The rest waits for a model to read it.
-                let wanted = sorting.wants_notified(&notify, category, planned_id.as_deref())
+                let wanted = screen_action == crate::mail::screener::ScreenAction::Pass
+                    && sorting.wants_notified(&notify, category, planned_id.as_deref())
                     && (!crate::arrivals::guarded(&notify, category)
                         || crate::arrivals::announce_on_arrival(
                             &standing_on_arrival(ctx, &resolved, &own),
@@ -1184,6 +1277,9 @@ async fn ingest_new<S: MailSession>(
                     }
                     ctx.statuses.mark_changed(ctx.account_id);
                     marked_new = true;
+                }
+                if !screened.is_empty() {
+                    apply_screened(ctx, &screened);
                 }
                 for plan in planned_sorts {
                     match ctx.vault.sort_mail_message_by(

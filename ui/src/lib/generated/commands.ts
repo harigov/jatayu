@@ -383,6 +383,7 @@ import type {
   ScreenReport,
   ScreenTimeSettings,
   ScreenTimeline,
+  ScreenerView,
   SearchEngine,
   SearchHit,
   SearchKind,
@@ -1428,6 +1429,19 @@ export interface Commands {
     result: void
   }
   senderMail: { args: { senders: SenderRef[] }; result: SenderMail[] }
+  screenSender: {
+    args: {
+      account: AccountId
+      email: string
+      verdict: string
+      category?: string | null
+      removeAll?: boolean | null
+      unsubscribe?: boolean | null
+    }
+    result: void
+  }
+  screener: { args: Record<string, never>; result: ScreenerView }
+  screenerCount: { args: Record<string, never>; result: number }
   separateRecording: { args: { id: RecordingId; title?: string | null }; result: Recording }
   setAgentAccess: {
     args: { id: AccountId; caller: AgentCallerKind; access: AgentMailAccess }
@@ -1474,6 +1488,15 @@ export interface Commands {
   setPushPreview: { args: { id: string; preview: PushPreview }; result: void }
   setQuickAsk: { args: { name: string; on: boolean }; result: QuickAskRow[] }
   setRecoveryCode: { args: { password: string }; result: RecoveryIssued }
+  setScreener: {
+    args: {
+      on?: boolean | null
+      letUrgentThrough?: boolean | null
+      publicDomainsAdded?: string[] | null
+      publicDomainsRemoved?: string[] | null
+    }
+    result: void
+  }
   setSenderCategory: { args: { senders: SenderRef[]; category: MailCategory }; result: number }
   setSourceLean: { args: { source: NewsSourceId; lean: number }; result: FeedSettings }
   setThisComputer: { args: { on: boolean }; result: void }
@@ -2180,6 +2203,9 @@ export const COMMAND_NAMES = {
   sendDraft: 'send_draft',
   sendMessage: 'send_message',
   senderMail: 'sender_mail',
+  screenSender: 'screen_sender',
+  screener: 'screener',
+  screenerCount: 'screener_count',
   separateRecording: 'separate_recording',
   setAgentAccess: 'set_agent_access',
   setAutoLock: 'set_auto_lock',
@@ -2205,6 +2231,7 @@ export const COMMAND_NAMES = {
   setPushPreview: 'set_push_preview',
   setQuickAsk: 'set_quick_ask',
   setRecoveryCode: 'set_recovery_code',
+  setScreener: 'set_screener',
   setSenderCategory: 'set_sender_category',
   setSourceLean: 'set_source_lean',
   setThisComputer: 'set_this_computer',
@@ -2908,6 +2935,9 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'seed_areas',
   'send_draft',
   'sender_mail',
+  'screen_sender',
+  'screener',
+  'screener_count',
   'separate_recording',
   'set_agent_access',
   'set_auto_lock',
@@ -2933,6 +2963,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_push_preview',
   'set_quick_ask',
   'set_recovery_code',
+  'set_screener',
   'set_sender_category',
   'set_source_lean',
   'set_this_computer',
@@ -3065,6 +3096,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'apply_metadata',
   'apply_money_rules',
   'archive',
+  'screen_sender',
   'ask_assistant',
   'attach_oauth_sign_in',
   'await_connection_sign_in',
@@ -3378,6 +3410,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_push_preview',
   'set_quick_ask',
   'set_recovery_code',
+  'set_screener',
   'set_sender_category',
   'set_source_lean',
   'set_this_computer',
@@ -3460,6 +3493,7 @@ export const CHANGE_KINDS = {
   apply_metadata: 'item',
   apply_money_rules: 'txn',
   archive: 'thread',
+  screen_sender: 'settings',
   attach_oauth_sign_in: 'account',
   await_connection_sign_in: 'settings',
   begin_recording: 'recording',
@@ -3770,6 +3804,7 @@ export const CHANGE_KINDS = {
   update_event: 'event',
   update_files: 'file',
   update_transactions: 'txn',
+  set_screener: 'settings',
 } as const
 
 /**

@@ -14,6 +14,8 @@
 //! confirmation, reset -- which arrives with the account task that drives
 //! it.
 
+mod screener;
+
 use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
@@ -112,8 +114,10 @@ impl Vault {
             .filter(|i| keyable(&i.message.message_id_header))
             .map(|i| (message_key(&key, &i.message.message_id_header), i.message.id))
             .collect();
+        let threads: Vec<ThreadId> = messages.iter().map(|i| i.message.thread_id).collect();
         self.with_mail(|m| {
             m.ingest(account, messages)?;
+            screener::rehide_held(m, account, &threads)?;
             m.put_message_keys(account, &keys)
         })
     }
@@ -1730,11 +1734,11 @@ impl Vault {
                 Inverse::UnhideInbox => {
                     let (t, _) = mail.thread(thread)?;
                     match inbox_mailbox(mail, t.account_id)? {
-                        Some(inbox) => mail.unhide_thread_from_mailbox(thread, inbox),
+                        Some(inbox) => screener::unhide_unless_held(mail, thread, inbox),
                         None => Ok(()),
                     }
                 }
-                Inverse::Unhide(mailbox) => mail.unhide_thread_from_mailbox(thread, mailbox),
+                Inverse::Unhide(mailbox) => screener::unhide_unless_held(mail, thread, mailbox),
                 Inverse::ClearSnooze => mail.set_thread_snoozed_until(thread, None),
                 Inverse::None => Ok(()),
             }

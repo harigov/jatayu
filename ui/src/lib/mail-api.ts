@@ -58,6 +58,9 @@ import type {
   OutboxItem,
   ScheduledSend,
   SenderMail,
+  ScreenerView,
+  SetScreenerArgs,
+  ScreenSenderArgs,
   SenderRef,
   UnsubscribeOffer,
   UnsubscribeOutcome,
@@ -461,3 +464,10 @@ export const improveWriting = (opts: {
     mode: opts.mode,
     instruction: opts.instruction ?? null,
   })
+
+// ── The Screener ────────────────────────────────────────────────────────
+
+export const screener = (): Promise<ScreenerView> => api.screener()
+export const screenerCount = (): Promise<number> => api.screenerCount()
+export const setScreener = (args: SetScreenerArgs): Promise<void> => api.setScreener(args)
+export const screenSender = (args: ScreenSenderArgs): Promise<void> => api.screenSender(args)

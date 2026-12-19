@@ -147,6 +147,10 @@ pub(crate) struct MailRuntime {
     /// Threads being asked about on that lane right now, which the minute's
     /// ordinary sorting passes over rather than asking about twice.
     sorting_now: Mutex<HashSet<ThreadId>>,
+    /// The Screener's known-sender sets, with when they were built, the
+    /// contact index revision and the public-domain fingerprint they were
+    /// built for -- see `crate::mail::screener::facts`.
+    screener_facts: Mutex<Option<(Timestamp, u64, u64, Arc<crate::mail::screener::ScreenerFacts>)>>,
 }
 
 /// [`MailRuntime::new_mail`].
@@ -217,6 +221,7 @@ impl MailRuntime {
             reply_question_failed: Mutex::new(None),
             new_mail: Mutex::new(NewMailQueue::default()),
             sorting_now: Mutex::new(HashSet::new()),
+            screener_facts: Mutex::new(None),
         }
     }
 
@@ -454,6 +459,34 @@ impl MailRuntime {
         set_cursor(&self.priority_cursor, account, cursor);
     }
 
+    pub(crate) fn screener_facts_cached(
+        &self,
+        now: Timestamp,
+        revision: u64,
+        domains: u64,
+    ) -> Option<Arc<crate::mail::screener::ScreenerFacts>> {
+        let cache = self.screener_facts.lock().unwrap();
+        cache
+            .as_ref()
+            .filter(|(at, rev, dom, _)| {
+                *rev == revision
+                    && *dom == domains
+                    && *at <= now
+                    && now.duration_since(*at) < crate::mail::screener::FACTS_TTL
+            })
+            .map(|(_, _, _, facts)| facts.clone())
+    }
+
+    pub(crate) fn screener_facts_put(
+        &self,
+        now: Timestamp,
+        revision: u64,
+        domains: u64,
+        facts: Arc<crate::mail::screener::ScreenerFacts>,
+    ) {
+        *self.screener_facts.lock().unwrap() = Some((now, revision, domains, facts));
+    }
+
     /// `account`'s cached profile, if one was read no longer than `max_age`
     /// before `now`.
     pub(crate) fn voice_cached(
@@ -663,6 +696,10 @@ impl MailRuntime {
         self.tidy_looks.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
+    fn forget_screener_facts(&self) {
+        *self.screener_facts.lock().unwrap() = None;
+    }
+
     /// A profile, suggestions and whether a thread wants a reply are all read
     /// from this vault's mail, so none may outlive it being open.
     fn forget_writing_caches(&self) {
@@ -689,6 +726,7 @@ impl MailRuntime {
         self.forget_older_sorts();
         self.forget_follow_up_tallies();
         self.forget_tidy_looks();
+        self.forget_screener_facts();
         self.forget_writing_caches();
     }
 }

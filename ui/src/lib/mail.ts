@@ -18,6 +18,8 @@ import type {
   Account,
   AccountId,
   CategoryCount,
+  CategorySettings,
+  CategoryTabCount,
   Draft,
   FollowUp,
   FollowUpAccountStatus,
@@ -36,11 +38,15 @@ import type {
   MailOrigin,
   MailSyncProgress,
   OpKind,
+  PreviewCounts,
   RecentAction,
   RemoteImageSettings,
+  SortCategory,
+  SortFilter,
   Thread,
   ThreadFilter,
   ThreadId,
+  TidyRunView,
   UnreadTarget,
 } from './types'
 
@@ -382,19 +388,22 @@ export interface FollowUpRows {
  */
 export function followUpRows(
   followUps: readonly Thread[],
-  category: MailCategory | null,
+  category: string | null,
+  categories: readonly SortCategory[],
   only: ReadonlySet<MailOnly>,
   keep: ReadonlySet<ThreadId> = new Set(),
 ): FollowUpRows {
   const rows: FollowUpRows = { reply: [], nudge: [] }
   const seen = new Set<ThreadId>()
-  const nudges = category === null || category === 'priority'
+  const priority = fallbackCategory(categories, 'priority')?.id ?? null
+  const nudges = category === null || category === priority
   for (const thread of followUps) {
     const kind = thread.followUp?.kind
     if (!kind || seen.has(thread.id)) continue
     seen.add(thread.id)
     if (!matchesOnly(thread, only) && !keep.has(thread.id)) continue
-    if (kind === 'reply' && category !== null && thread.category !== category) continue
+    if (kind === 'reply' && category !== null && !threadInCategory(thread, category, categories))
+      continue
     if (kind === 'nudge' && !nudges) continue
     rows[kind].push(thread)
   }
@@ -409,7 +418,8 @@ export function followUpRows(
  */
 export function inviteRows(
   invites: readonly Thread[],
-  category: MailCategory | null,
+  category: string | null,
+  categories: readonly SortCategory[],
   only: ReadonlySet<MailOnly>,
   keep: ReadonlySet<ThreadId> = new Set(),
 ): Thread[] {
@@ -419,7 +429,7 @@ export function inviteRows(
     if (!thread.invite || seen.has(thread.id)) continue
     seen.add(thread.id)
     if (!matchesOnly(thread, only) && !keep.has(thread.id)) continue
-    if (category !== null && thread.category !== category) continue
+    if (category !== null && !threadInCategory(thread, category, categories)) continue
     rows.push(thread)
   }
   return rows
@@ -439,22 +449,49 @@ export function inviteRowWhen(
   return `${friendlyDate(isoDate(start), now)} · ${timeOfDay(start)}`
 }
 
+/** Does this invitation's event start within the next two days? */
+export function inviteStartsSoon(thread: Pick<Thread, 'invite'>, now = new Date()): boolean {
+  const invite = thread.invite
+  if (!invite) return false
+  const start = Date.parse(invite.start)
+  const at = now.getTime()
+  return Number.isFinite(start) && start >= at && start - at <= 48 * 3_600_000
+}
+
 /**
- * The threads in the order the list draws them: the follow-ups and invites
- * at the top, then the mailbox's own without the ones already drawn above.
- * What `j`/`k`, Shift+click and Mod+A all walk, so the keys go where the eye
- * does. `threads` itself when there is nothing at the top.
+ * "Waiting on you": the replies and the unanswered invitations as one list,
+ * newest first except that an invitation whose event starts in the next 48
+ * hours goes to the top. A thread in both shows once, as the invitation.
  */
-export function followUpsFirst(rows: FollowUpRows, threads: readonly Thread[]): readonly Thread[] {
+export function waitingOnYou(rows: FollowUpRows, now = new Date()): Thread[] {
   const invites = rows.invite ?? []
-  const inviteIds = new Set(invites.map((t) => t.id))
+  const seen = new Set<ThreadId>()
+  const all: Thread[] = []
+  for (const thread of [...invites, ...rows.reply]) {
+    if (seen.has(thread.id)) continue
+    seen.add(thread.id)
+    all.push(thread)
+  }
+  all.sort((a, b) => Date.parse(b.lastDate) - Date.parse(a.lastDate))
+  const soon = all.filter((t) => inviteStartsSoon(t, now))
+  const rest = all.filter((t) => !inviteStartsSoon(t, now))
+  return [...soon, ...rest]
+}
+
+/**
+ * The threads in the order the list draws them: "Waiting on you" and the
+ * nudges at the top, then the mailbox's own without the ones already drawn
+ * above. What `j`/`k`, Shift+click and Mod+A all walk, so the keys go where
+ * the eye does. `threads` itself when there is nothing at the top.
+ */
+export function followUpsFirst(
+  rows: FollowUpRows,
+  threads: readonly Thread[],
+  now = new Date(),
+): readonly Thread[] {
   const top: Thread[] = []
   const seen = new Set<ThreadId>()
-  for (const thread of [
-    ...rows.reply.filter((t) => !inviteIds.has(t.id)),
-    ...invites,
-    ...rows.nudge,
-  ]) {
+  for (const thread of [...waitingOnYou(rows, now), ...rows.nudge]) {
     if (seen.has(thread.id)) continue
     seen.add(thread.id)
     top.push(thread)
@@ -465,21 +502,17 @@ export function followUpsFirst(rows: FollowUpRows, threads: readonly Thread[]): 
 
 /** The headings over the follow-ups, keyed apart from anything `dateSection`
  *  can answer: the list keys a heading by it, and two alike freeze the list. */
-const FOLLOW_UP_HEADINGS: Record<FollowUpKind, { key: string; label: string }> = {
-  reply: { key: 'followups:reply', label: 'Needs your reply' },
-  nudge: { key: 'followups:nudge', label: 'Follow up' },
-}
-const INVITES_HEADING = { key: 'followups:invites', label: 'Invites' }
+const WAITING_HEADING = { key: 'followups:waiting', label: 'Waiting on you' }
+const NUDGE_HEADING = { key: 'followups:nudge', label: 'Follow up' }
 
 /**
- * The list column's rows with the follow-ups first: "Needs your reply · N"
- * over the replies, "Invites · N" over the invitations, "Follow up" over the
- * nudges -- each heading only over rows of its own -- then
- * `withDateSections` over the rest of `threads`, without any thread already
- * drawn above. A thread in both reply and invites is drawn once, under
- * Invites. A thread twice in one keyed list is the `each_key_duplicate`
- * error that stops `{#each}` drawing, so this is where that is made
- * impossible, whatever it is handed.
+ * The list column's rows with the follow-ups first: "Waiting on you · N"
+ * over the replies and invitations, "Follow up" over the nudges -- each
+ * heading only over rows of its own -- then `withDateSections` over the rest
+ * of `threads`, without any thread already drawn above. A thread in both
+ * reply and invites is drawn once, as an invitation. A thread twice in one
+ * keyed list is the `each_key_duplicate` error that stops `{#each}` drawing,
+ * so this is where that is made impossible, whatever it is handed.
  */
 export function withFollowUpSections(
   rows: FollowUpRows,
@@ -489,38 +522,26 @@ export function withFollowUpSections(
 ): ListRow[] {
   const out: ListRow[] = []
   const drawn = new Set<ThreadId>()
-  const invites = rows.invite ?? []
-  const inviteIds = new Set(invites.map((t) => t.id))
-  const groups: { kind: FollowUpKind | 'invite'; rows: Thread[] }[] = [
-    { kind: 'reply', rows: rows.reply.filter((t) => !inviteIds.has(t.id)) },
-    { kind: 'invite', rows: invites },
-    { kind: 'nudge', rows: rows.nudge },
-  ]
-  for (const group of groups) {
-    const fresh: Thread[] = []
-    for (const thread of group.rows) {
-      if (drawn.has(thread.id) || fresh.some((t) => t.id === thread.id)) continue
-      fresh.push(thread)
-    }
-    if (fresh.length === 0) continue
-    if (group.kind === 'invite') {
-      out.push({
-        type: 'header',
-        ...INVITES_HEADING,
-        label: `${INVITES_HEADING.label} · ${fresh.length}`,
-      })
-      for (const thread of fresh) {
-        drawn.add(thread.id)
-        out.push({ type: 'thread', thread, invite: true })
-      }
-      continue
-    }
-    const heading = FOLLOW_UP_HEADINGS[group.kind]
-    const label = group.kind === 'reply' ? `${heading.label} · ${fresh.length}` : heading.label
-    out.push({ type: 'header', key: heading.key, label })
-    for (const thread of fresh) {
+  const waiting = waitingOnYou(rows, now)
+  if (waiting.length > 0) {
+    out.push({
+      type: 'header',
+      ...WAITING_HEADING,
+      label: `${WAITING_HEADING.label} · ${waiting.length}`,
+    })
+    for (const thread of waiting) {
       drawn.add(thread.id)
-      out.push({ type: 'thread', thread, followUp: group.kind })
+      if (thread.invite) out.push({ type: 'thread', thread, invite: true })
+      else out.push({ type: 'thread', thread, followUp: 'reply' })
+    }
+  }
+  const nudges = rows.nudge.filter((t) => !drawn.has(t.id) && !waiting.some((w) => w.id === t.id))
+  if (nudges.length > 0) {
+    out.push({ type: 'header', ...NUDGE_HEADING })
+    for (const thread of nudges) {
+      if (drawn.has(thread.id)) continue
+      drawn.add(thread.id)
+      out.push({ type: 'thread', thread, followUp: 'nudge' })
     }
   }
   if (drawn.size === 0) return withDateSections(threads, dateOf, now)
@@ -1151,30 +1172,183 @@ export function isBulkCategory(category: MailCategory | null | undefined): boole
   return category === 'newsletter' || category === 'promotion' || category === 'notification'
 }
 
+/** The starting category each kind of mail falls back to, as `MailSorting`
+ *  ships it -- `fallback_for`'s own starting ids in `jatayu_core::mail`. */
+export const STARTING_CATEGORY_IDS: Record<MailCategory, string> = {
+  priority: 'needs-you',
+  important: 'people',
+  newsletter: 'newsletters',
+  promotion: 'promotions',
+  notification: 'notifications',
+  other: 'other',
+}
+
+/** The category of mail a kind falls back to: its starting category when
+ *  still in the list, else the first one that works like it. */
+export function fallbackCategory(
+  categories: readonly SortCategory[],
+  kind: MailCategory,
+): SortCategory | undefined {
+  const starting = STARTING_CATEGORY_IDS[kind]
+  return categories.find((c) => c.id === starting) ?? categories.find((c) => c.treatAs === kind)
+}
+
+/** Is this the category its kind of mail falls back to? */
+export function isFallbackCategory(
+  categories: readonly SortCategory[],
+  category: Pick<SortCategory, 'id' | 'treatAs'>,
+): boolean {
+  return fallbackCategory(categories, category.treatAs)?.id === category.id
+}
+
+/** Whether a category shows as a tab: `settings.tab` when set, else when it
+ *  is its kind's fallback, which gives the six starting tabs. */
+export function showsAsTab(categories: readonly SortCategory[], category: SortCategory): boolean {
+  return category.settings?.tab ?? isFallbackCategory(categories, category)
+}
+
+/** The categories shown as tabs, in list order. */
+export function tabCategories(categories: readonly SortCategory[]): SortCategory[] {
+  return categories.filter((c) => showsAsTab(categories, c))
+}
+
+/** The categories behind "More", in list order. */
+export function moreCategories(categories: readonly SortCategory[]): SortCategory[] {
+  return categories.filter((c) => !showsAsTab(categories, c))
+}
+
+/** The `ThreadFilter.sort` that lists this category: with `orKind` when it
+ *  is its kind's fallback, so unsorted threads of that kind count. */
+export function sortFilterFor(
+  categories: readonly SortCategory[],
+  category: SortCategory,
+): SortFilter {
+  return {
+    category: category.id,
+    orKind: isFallbackCategory(categories, category) ? category.treatAs : null,
+  }
+}
+
+/** Which category a thread belongs to in the list: its own sorted category
+ *  when still in the list, else its kind's fallback. */
+export function threadCategoryId(
+  thread: Pick<Thread, 'sortedAs' | 'category'>,
+  categories: readonly SortCategory[],
+): string | null {
+  const own = thread.sortedAs?.category
+  if (own && categories.some((c) => c.id === own)) return own
+  if (thread.category) return fallbackCategory(categories, thread.category)?.id ?? null
+  return null
+}
+
+/** Does `thread` show under category `categoryId`? */
+export function threadInCategory(
+  thread: Pick<Thread, 'sortedAs' | 'category'>,
+  categoryId: string,
+  categories: readonly SortCategory[],
+): boolean {
+  const chosen = categories.find((c) => c.id === categoryId)
+  if (!chosen) return false
+  const own = thread.sortedAs?.category
+  if (own === chosen.id) return true
+  if (own && categories.some((c) => c.id === own)) return false
+  return isFallbackCategory(categories, chosen) && thread.category === chosen.treatAs
+}
+
 /** `Tab`/`Shift+Tab`'s own arithmetic: the tab `step` positions from
  *  `current`, wrapping -- `null` for "All" (no category filter) wraps in
- *  alongside the four named ones, at the front. */
-export function stepCategoryTab(current: MailCategory | null, step: 1 | -1): MailCategory | null {
-  const order: (MailCategory | null)[] = [null, ...CATEGORY_TABS.map((t) => t.key)]
+ *  alongside the visible tabs, at the front. */
+export function stepCategoryTab(
+  current: string | null,
+  categories: readonly SortCategory[],
+  step: 1 | -1,
+): string | null {
+  const order: (string | null)[] = [null, ...tabCategories(categories).map((c) => c.id)]
   const at = order.indexOf(current)
   const next = ((((at < 0 ? 0 : at) + step) % order.length) + order.length) % order.length
   return order[next]!
 }
 
 /**
- * A tab's badge, out of `category_counts`' rows: one category's threads, or
- * every row together for "All" (`null`) -- the uncategorised included,
- * since "All" lists them too.
+ * A tab's badge, out of `sort_counts`' rows (or `category_counts`'): one
+ * category's threads, or every row together for "All" (`null`) -- the
+ * threads in no category included, since "All" lists them too.
  */
 export function categoryTabCount(
-  counts: readonly CategoryCount[],
-  key: MailCategory | null,
+  counts: readonly { category: string | null; threads: number; unread: number }[],
+  key: string | null,
 ): { threads: number; unread: number } {
   const rows = key === null ? counts : counts.filter((c) => c.category === key)
   return {
     threads: rows.reduce((sum, c) => sum + c.threads, 0),
     unread: rows.reduce((sum, c) => sum + c.unread, 0),
   }
+}
+
+/** A category's settings at their defaults -- `CategorySettings::default`. */
+export function blankCategorySettings(): CategorySettings {
+  return {
+    tab: null,
+    skipInbox: false,
+    notify: 'account',
+    screenNewSenders: null,
+    archiveAfterDays: null,
+    trashAfterDays: null,
+    keepNewest: null,
+  }
+}
+
+/** Why a category cannot be removed, or `null` when it can: the last one
+ *  that works like its kind has to stay, because every kind needs one. */
+export function deleteCategoryProblem(
+  categories: readonly SortCategory[],
+  category: Pick<SortCategory, 'id' | 'treatAs'>,
+): string | null {
+  const sameKind = categories.filter((c) => c.treatAs === category.treatAs)
+  if (sameKind.length > 1) return null
+  const label = CATEGORY_TABS.find((t) => t.key === category.treatAs)?.label ?? category.treatAs
+  return `Every kind of mail needs a category: add one that works like ${label} before removing this one.`
+}
+
+/** What one category's settings would do right now, in a sentence -- the
+ *  live preview under a category's settings, and the Trash confirmation. */
+export function categoryPreviewSentence(counts: PreviewCounts): string {
+  const parts: string[] = []
+  if (counts.archive > 0) {
+    parts.push(`archive ${plural(counts.archive, 'conversation')}`)
+  }
+  if (counts.keepNewest > 0) {
+    parts.push(
+      `archive ${plural(counts.keepNewest, 'conversation')} by keeping only the newest from each sender`,
+    )
+  }
+  if (counts.trash > 0) {
+    parts.push(`move ${counts.trash.toLocaleString()} to Trash`)
+  }
+  if (parts.length === 0) return 'Right now this would not change anything.'
+  const joined =
+    parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`
+  return `Right now this would ${joined}.`
+}
+
+/** One logged tidy run in words: "Archived 34 from Promotions", or "Moved
+ *  34 from Promotions to Trash". */
+export function tidyRunLine(run: Pick<TidyRunView, 'action' | 'count' | 'categoryName'>): string {
+  const verb = run.action === 'archive' ? 'Archived' : 'Moved'
+  const from = run.categoryName ? ` from ${run.categoryName}` : ''
+  const to = run.action === 'trash' ? ' to Trash' : ''
+  return `${verb} ${run.count.toLocaleString()}${from}${to}`
+}
+
+/** May the quick-reply row be offered under this message? Not for an
+ *  invitation -- the invite card's buttons are how it is answered -- and
+ *  never for the person's own message. */
+export function quickRepliesEligible(
+  message: Pick<MailMessage, 'from' | 'invite'>,
+  ownAddresses: ReadonlySet<string>,
+): boolean {
+  if (message.invite) return false
+  return !ownAddresses.has(message.from.email.toLowerCase())
 }
 
 // ── Showing only some of a list ─────────────────────────────────────────
@@ -1686,6 +1860,19 @@ export function reuseRows<T extends HasId>(next: T[], prev: T[]): T[] {
  */
 export function sumCategoryCounts(lists: readonly (readonly CategoryCount[])[]): CategoryCount[] {
   const sums = new Map<MailCategory | null, CategoryCount>()
+  for (const count of lists.flat()) {
+    const sum = sums.get(count.category) ?? { category: count.category, threads: 0, unread: 0 }
+    sum.threads += count.threads
+    sum.unread += count.unread
+    sums.set(count.category, sum)
+  }
+  return [...sums.values()]
+}
+
+/** Several mailboxes' `sort_counts` as one, each person's category added up
+ *  in the order first met -- what the unified Inbox's tab badges read. */
+export function sumSortCounts(lists: readonly (readonly CategoryTabCount[])[]): CategoryTabCount[] {
+  const sums = new Map<string, CategoryTabCount>()
   for (const count of lists.flat()) {
     const sum = sums.get(count.category) ?? { category: count.category, threads: 0, unread: 0 }
     sum.threads += count.threads

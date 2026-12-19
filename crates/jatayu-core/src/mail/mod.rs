@@ -37,11 +37,13 @@ pub mod categorize;
 pub mod cleanup;
 pub mod compose;
 pub mod contacts;
+pub mod engagement;
 pub mod follow_up;
 pub mod learning;
 pub mod outbox;
 pub mod rate_limit;
 pub mod records;
+pub mod screener;
 pub mod sorting;
 pub mod tidy;
 pub mod unsubscribe;
@@ -55,6 +57,10 @@ pub use categorize::{
     categorize_with_starting,
 };
 pub use contacts::{ContactBook, MailContact};
+pub use engagement::{
+    FadedExemptions, FadedPick, FadedStats, SenderReading, WalkMessage, faded_candidates,
+    sender_readings,
+};
 pub use follow_up::{FollowUp, FollowUpKind, FollowUpMark, FollowUpSettings};
 pub use learning::{OfferedReplies, VoiceLearning};
 pub use outbox::{
@@ -63,6 +69,10 @@ pub use outbox::{
 };
 pub use rate_limit::{RateLimitState, TokenBucket};
 pub use records::*;
+pub use screener::{
+    JudgeFacts, Judgement, ScreenDecision, Screener, ScreenerHeld, SenderKey, WaitingSender,
+    WaitReason, Verdict, judge, mailbox_key, organisation,
+};
 pub use sorting::{
     CategoryNotify, CategorySettings, InviteSettings, MailSorting, SortCategory, SortMark,
     SortedAs, SortedBy,

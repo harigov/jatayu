@@ -55,6 +55,7 @@ pub fn run_mail_suite(store: &dyn JournalStore) {
     a_sorted_label_lasts_until_the_thread_moves_on(store);
     thread_sort_counts_and_filters_follow_the_thread(store);
     tidy_runs_round_trip(store);
+    screener_record_and_holds_round_trip(store);
     a_follow_up_lasts_until_somebody_answers(store);
     a_follow_up_is_not_written_over_a_thread_that_moved_on(store);
     a_follow_up_needs_the_same_newest_message_not_only_the_same_count(store);
@@ -3796,5 +3797,72 @@ fn blob_refs_reach_every_body_however_many_there_are(store: &dyn JournalStore) {
         m.attachment_blob_refs().unwrap().into_iter().collect();
     assert!(held.iter().all(|blob| refs.contains(blob)), "every page of bodies was read");
 
+    cleanup_account(store, account);
+}
+
+/// The Screener's sealed settings row and clear `screener_held` rows: a held
+/// thread leaves the Inbox list, keeps its first held time, releases, and the
+/// record round-trips whole.
+fn screener_record_and_holds_round_trip(store: &dyn JournalStore) {
+    use crate::mail::screener::{
+        Screener, ScreenDecision, SenderKey, Verdict, WaitReason, WaitingSender,
+    };
+
+    let m = mail_store(store);
+    assert_eq!(m.screener().unwrap(), Screener::default(), "off until somebody switches it on");
+    let account = AccountId::new();
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    m.put_mailbox(&inbox).unwrap();
+    let thread_id = ThreadId::new();
+    let now = Timestamp::now();
+    let msg = message(account, thread_id, "new sender", "stranger@example.com", now);
+    m.ingest(account, vec![IngestMessage { message: msg, mailbox: inbox.id, uid: 1 }]).unwrap();
+
+    let mut screener = Screener {
+        on: true,
+        let_urgent_through: false,
+        public_domains_added: vec!["acme.com".into()],
+        public_domains_removed: vec!["gmail.com".into()],
+        decisions: vec![ScreenDecision {
+            key: SenderKey::Address("a@b.com".into()),
+            verdict: Verdict::Allow { category: None },
+            at: now,
+        }],
+        waiting: vec![WaitingSender {
+            account,
+            email: "stranger@example.com".into(),
+            name: Some("Stranger".into()),
+            reason: WaitReason::New,
+            since: now,
+            let_through: false,
+        }],
+        faded_checked_at: Some(now),
+        since: Some(now),
+    };
+    m.put_screener(&screener).unwrap();
+    assert_eq!(m.screener().unwrap(), screener);
+
+    let first = now - SignedDuration::from_secs(60);
+    m.hold_screener_thread(thread_id, account, inbox.id, first).unwrap();
+    assert!(m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.is_empty());
+    assert!(m.is_screener_held(thread_id).unwrap());
+    assert_eq!(
+        m.screener_held_threads(&[thread_id, ThreadId::new()]).unwrap(),
+        [thread_id].into_iter().collect()
+    );
+    // Holding again keeps the first held time.
+    m.hold_screener_thread(thread_id, account, inbox.id, now).unwrap();
+    let held = m.screener_held(Some(account)).unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!((held[0].thread, held[0].account, held[0].held), (thread_id, account, first));
+
+    assert_eq!(m.release_screener_thread(thread_id).unwrap(), Some(account));
+    assert!(!m.is_screener_held(thread_id).unwrap());
+    assert_eq!(m.release_screener_thread(thread_id).unwrap(), None);
+    m.unhide_thread_from_mailbox(thread_id, inbox.id).unwrap();
+    assert_eq!(m.list_threads(inbox.id, &ThreadFilter::default(), None, 10).unwrap().threads.len(), 1);
+
+    screener = Screener::default();
+    m.put_screener(&screener).unwrap();
     cleanup_account(store, account);
 }

@@ -770,6 +770,18 @@ async fn every_offline_write_announces_what_was_written_down() {
         }),
     )
     .await;
+    run(&svc, &h, "set_screener", json!({ "on": true })).await;
+    run(
+        &svc,
+        &h,
+        "screen_sender",
+        json!({
+            "account": mail_account_id.to_string(),
+            "email": "sender@example.com",
+            "verdict": "allow",
+        }),
+    )
+    .await;
     // A logged tidy run over a thread of its own, undone: the bare
     // `Thread/Updated` a move back to the Inbox announces.
     let tidied = seed_thread(&vault, mail_account_id, inbox_id, 91, "Tidied");

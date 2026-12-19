@@ -29,32 +29,57 @@
     FOLLOW_UP_DEFAULTS,
     FOLLOW_UP_MAX_WINDOW_DAYS,
     FOLLOW_UP_MIN_WINDOW_DAYS,
+    agoLabel,
+    blankCategorySettings,
+    categoryPreviewSentence,
+    deleteCategoryProblem,
     followUpAccountLine,
     followUpHint,
     followUpModelLine,
     followUpSettingsProblems,
+    showsAsTab,
+    tidyRunLine,
   } from '../lib/mail'
+  import * as mailApi from '../lib/mail-api'
+  import { mail } from '../lib/mail.svelte'
   import { panels } from '../lib/panels.svelte'
   import { sorting } from '../lib/sorting.svelte'
   import type {
+    CategorySettings,
     FollowUpAccountStatus,
     FollowUpSettings,
+    InviteSettings,
     MailCategory,
     MailSorting,
+    PreviewCounts,
     SortCategory,
+    TidyRunView,
   } from '../lib/types'
+  import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import SubTabs from './SubTabs.svelte'
 
-  /** `MailSorting` as this pane edits it: with its follow-up settings always
-   *  there to bind to, the defaults standing in for a record saved before
-   *  they existed. */
-  type Editing = MailSorting & { followUp: FollowUpSettings }
+  /** `MailSorting` as this pane edits it: with its follow-up settings and
+   *  invite setting always there to bind to, the defaults standing in for a
+   *  record saved before they existed. */
+  type Editing = MailSorting & { followUp: FollowUpSettings; invites: InviteSettings }
+
+  function editableCategory(category: SortCategory): SortCategory {
+    return {
+      ...category,
+      settings: { ...blankCategorySettings(), ...category.settings },
+    }
+  }
 
   function editable(s: MailSorting): Editing {
     const copy = structuredClone(s)
-    return { ...copy, followUp: { ...FOLLOW_UP_DEFAULTS, ...copy.followUp } }
+    return {
+      ...copy,
+      categories: copy.categories.map(editableCategory),
+      followUp: { ...FOLLOW_UP_DEFAULTS, ...copy.followUp },
+      invites: { archiveAnswered: copy.invites?.archiveAnswered ?? true },
+    }
   }
 
   let draft = $state<Editing | null>(null)
@@ -62,6 +87,24 @@
   let saving = $state(false)
   let olderDays = $state<number | null>(365)
   let olderAgain = $state(false)
+  /** The last loaded answer, serialised, and what the server said most
+   *  recently -- what tells an unsaved draft from one changed in Settings. */
+  let baseline = $state<string | null>(null)
+  let lastSeen: string | null = null
+  let changedElsewhere = $state(false)
+  /** Which categories have their "Settings" open. */
+  let expanded = $state<Set<string>>(new Set())
+  /** The live preview for each open category. */
+  let previews = $state<Record<string, PreviewCounts>>({})
+  let previewTimer: ReturnType<typeof setTimeout> | null = null
+  let previewGeneration = 0
+  /** The Trash setting waiting on a yes before the save goes. */
+  let pendingTrash = $state<{
+    category: SortCategory
+    days: number
+    name: string
+    preview: PreviewCounts
+  } | null>(null)
   /** Categories and Follow-ups are the draft, saved by the one Save at the
    *  foot of either; Older mail is a button that does the work at once. */
   let sub = $state<'categories' | 'followups' | 'older'>('categories')
@@ -87,18 +130,89 @@
   const poll = setInterval(() => {
     ticks += 1
     if (sorting.view?.older.length || ticks % 2 === 0) void sorting.refresh()
+    if (ticks % 2 === 0) void sorting.refreshTidyRuns()
   }, 15_000)
   onDestroy(() => {
     clearInterval(poll)
     if (noticeTimer) clearTimeout(noticeTimer)
+    if (previewTimer) clearTimeout(previewTimer)
+  })
+
+  /** Seed the draft from a saved sorting, and remember it as the baseline. */
+  function seed(s: MailSorting | null | undefined) {
+    if (!s) return
+    const next = editable($state.snapshot(s))
+    const key = JSON.stringify(next)
+    baseline = key
+    lastSeen = key
+    draft = next
+    changedElsewhere = false
+  }
+
+  const savedKey = $derived.by(() => {
+    const s = sorting.sorting
+    return s ? JSON.stringify(editable($state.snapshot(s))) : null
+  })
+
+  $effect(() => {
+    const now = savedKey
+    if (!now || saving) return
+    if (lastSeen === null) {
+      seed(sorting.sorting)
+      return
+    }
+    if (now === lastSeen) return
+    lastSeen = now
+    if (draft && baseline !== null && JSON.stringify(draft) === baseline) {
+      seed(sorting.sorting)
+    } else {
+      changedElsewhere = true
+    }
   })
 
   // Fresh every time the tab opens, as the models pane is: a draft seeded
   // from a cached copy would save over what another window changed.
-  void sorting.refresh().then((ok) => {
-    if (ok && sorting.sorting) draft = editable($state.snapshot(sorting.sorting))
-  })
+  void sorting.refresh()
+  void sorting.refreshTidyRuns()
   void accounts.load()
+
+  // The live preview under each open category's settings, 400 ms after the
+  // last edit so typing a number is one ask, not one per key.
+  $effect(() => {
+    if (!draft) return
+    const wanted = draft.categories
+      .filter((c) => expanded.has(c.id))
+      .map((c) => structuredClone($state.snapshot(c)))
+    const signature = JSON.stringify(wanted)
+    if (previewTimer) clearTimeout(previewTimer)
+    const gen = ++previewGeneration
+    if (wanted.length === 0) {
+      previews = {}
+      void signature
+      return
+    }
+    void signature
+    previewTimer = setTimeout(() => {
+      previewTimer = null
+      void Promise.all(
+        wanted.map(async (category) => {
+          try {
+            return [category.id, await mailApi.previewCategory(category)] as const
+          } catch {
+            return null
+          }
+        }),
+      ).then((results) => {
+        if (gen !== previewGeneration) return
+        const next: Record<string, PreviewCounts> = {}
+        for (const result of results) if (result) next[result[0]] = result[1]
+        previews = next
+      })
+    }, 400)
+    return () => {
+      if (previewTimer) clearTimeout(previewTimer)
+    }
+  })
 
   /** What is wrong with the follow-up numbers, said under each, and what
    *  holds Save back until it is put right. */
@@ -140,12 +254,76 @@
       name: '',
       description: '',
       treatAs: 'other',
+      settings: blankCategorySettings(),
     })
   }
 
   function remove(category: SortCategory) {
-    if (!draft) return
+    if (!draft || deleteCategoryProblem(draft.categories, category)) return
     draft.categories = draft.categories.filter((c) => c.id !== category.id)
+    const next = new Set(expanded)
+    next.delete(category.id)
+    expanded = next
+  }
+
+  function toggleSettings(id: string) {
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    expanded = next
+  }
+
+  function settingsOf(category: SortCategory): CategorySettings {
+    if (!category.settings) category.settings = blankCategorySettings()
+    return category.settings
+  }
+
+  function setDays(
+    category: SortCategory,
+    key: 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest',
+    value: number | null,
+  ) {
+    settingsOf(category)[key] = value
+  }
+
+  function toggleDays(
+    category: SortCategory,
+    key: 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest',
+    on: boolean,
+  ) {
+    setDays(
+      category,
+      key,
+      on ? (key === 'keepNewest' ? 5 : key === 'trashAfterDays' ? 90 : 30) : null,
+    )
+  }
+
+  function typeDays(
+    category: SortCategory,
+    key: 'archiveAfterDays' | 'trashAfterDays' | 'keepNewest',
+    raw: string,
+  ) {
+    const n = Number(raw)
+    setDays(category, key, raw.trim() === '' || !Number.isFinite(n) ? null : Math.round(n))
+  }
+
+  function showsTab(category: SortCategory): boolean {
+    return draft ? showsAsTab(draft.categories, category) : false
+  }
+
+  function deleteProblem(category: SortCategory): string | null {
+    return draft ? deleteCategoryProblem(draft.categories, category) : null
+  }
+
+  function trashWouldShorten(d: Editing, saved: MailSorting | null): SortCategory | null {
+    const before = new Map((saved?.categories ?? []).map((c) => [c.id, c]))
+    for (const category of d.categories) {
+      const next = category.settings?.trashAfterDays ?? null
+      if (next === null) continue
+      const prev = before.get(category.id)?.settings?.trashAfterDays ?? null
+      if (prev === null || next < prev) return category
+    }
+    return null
   }
 
   function move(index: number, by: -1 | 1) {
@@ -158,17 +336,54 @@
 
   async function save() {
     if (!draft || followUpsWrong) return
+    const risky = trashWouldShorten(draft, sorting.sorting)
+    if (risky) {
+      let preview: PreviewCounts = { archive: 0, trash: 0, keepNewest: 0 }
+      try {
+        preview = await mailApi.previewCategory($state.snapshot(risky))
+      } catch {
+        // The question can still ask; the preview line simply has no counts.
+      }
+      pendingTrash = {
+        category: risky,
+        days: risky.settings?.trashAfterDays ?? 1,
+        name: risky.name || 'this category',
+        preview,
+      }
+      return
+    }
+    await performSave()
+  }
+
+  async function performSave() {
+    pendingTrash = null
+    if (!draft || followUpsWrong) return
     notice = null
     saving = true
     try {
       await sorting.save($state.snapshot(draft))
-      draft = editable($state.snapshot(sorting.sorting!))
+      seed(sorting.sorting)
       confirm('Saved.')
+      void sorting.refreshTidyRuns()
     } catch (e) {
       notice = e instanceof Error ? e.message : String(e)
     } finally {
       saving = false
     }
+  }
+
+  async function undoRun(run: TidyRunView) {
+    notice = null
+    try {
+      await sorting.undoTidy(run.id)
+      void mail.refresh()
+    } catch (e) {
+      notice = e instanceof Error ? e.message : String(e)
+    }
+  }
+
+  function reloadFromSaved() {
+    seed(sorting.sorting)
   }
 
   async function sortOlder() {
@@ -221,6 +436,14 @@
     label="Mail sorting"
   />
 
+  {#if changedElsewhere}
+    <div class="stored changed" role="status">
+      <span><Icon name="info" size={14} />Changed elsewhere</span>
+      <span>·</span>
+      <button class="link" onclick={reloadFromSaved}>Reload</button>
+    </div>
+  {/if}
+
   <div class="panes">
     {#if sub === 'categories'}
       <p class="hint lead">
@@ -234,10 +457,10 @@
       <div class="stored">
         <span>
           <Icon name="info" size={14} />
-          No model is set up for sorting yet, so these categories are not used: mail goes into the five
-          inbox tabs, sorted by your smaller model, which also decides follow-ups.
+          Only Calendar, Sign-in codes and the categories each kind of mail falls back to fill on their
+          own. Turn on a decision model in Settings → Models to sort into the rest.
         </span>
-        <button class="link" onclick={() => panels.openSettings('models')}>Set up a model</button>
+        <button class="link" onclick={() => panels.openSettings('models')}>Open Models</button>
       </div>
     {:else if sub !== 'followups'}
       <p class="hint">Sorting on {sorting.view.decisionModel}.</p>
@@ -254,22 +477,13 @@
 
         <ol class="categories">
           {#each draft.categories as category, i (category.id)}
+            {@const settings = settingsOf(category)}
+            {@const problem = deleteProblem(category)}
             <li class="category">
               <div class="row">
                 <label class="setting grow">
                   <span>Name</span>
                   <input bind:value={category.name} placeholder="Receipts" spellcheck="false" />
-                </label>
-                <label class="setting">
-                  <span>Files under</span>
-                  <select
-                    value={category.treatAs}
-                    onchange={(e) => (category.treatAs = e.currentTarget.value as MailCategory)}
-                  >
-                    {#each CATEGORY_TABS as tab (tab.key)}
-                      <option value={tab.key}>{tab.label}</option>
-                    {/each}
-                  </select>
                 </label>
                 <div class="actions">
                   <button
@@ -291,7 +505,8 @@
                   <button
                     class="icon-btn"
                     aria-label="Remove {category.name || 'this category'}"
-                    disabled={draft.categories.length === 1}
+                    disabled={problem !== null}
+                    title={problem ?? undefined}
                     onclick={() => remove(category)}
                   >
                     <Icon name="trash" size={14} />
@@ -306,8 +521,163 @@
                   placeholder="Orders, receipts and invoices. Not: marketing from the same shops."
                 ></textarea>
               </label>
-              {#if category.treatAs === 'priority'}
-                <p class="hint">Mail sorted here shows under Priority, ahead of everything else.</p>
+              {#if problem}<p class="hint problem">{problem}</p>{/if}
+              <div class="category-foot">
+                <button
+                  class="btn btn-sm settings-toggle"
+                  aria-expanded={expanded.has(category.id)}
+                  onclick={() => toggleSettings(category.id)}
+                >
+                  <Icon name="settings" size={13} />
+                  Settings
+                </button>
+              </div>
+              {#if expanded.has(category.id)}
+                <div class="category-settings">
+                  <label class="check-row">
+                    <input
+                      type="checkbox"
+                      checked={showsTab(category)}
+                      onchange={(e) => (settingsOf(category).tab = e.currentTarget.checked)}
+                    />
+                    <span>
+                      <b>Show as a tab</b>
+                      <small>Over the mail list, with its count.</small>
+                    </span>
+                  </label>
+                  <label class="setting">
+                    <span>Works like</span>
+                    <select
+                      value={category.treatAs}
+                      onchange={(e) => (category.treatAs = e.currentTarget.value as MailCategory)}
+                    >
+                      {#each CATEGORY_TABS as tab (tab.key)}
+                        <option value={tab.key}>{tab.label}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  {#if category.treatAs === 'priority'}
+                    <p class="hint">
+                      Mail sorted here shows under Priority, ahead of everything else.
+                    </p>
+                  {/if}
+                  <label class="check-row">
+                    <input
+                      type="checkbox"
+                      checked={settings.skipInbox ?? false}
+                      onchange={(e) => (settingsOf(category).skipInbox = e.currentTarget.checked)}
+                    />
+                    <span>
+                      <b>Skip the Inbox</b>
+                      <small>Mail filed here is archived as soon as it is filed.</small>
+                    </span>
+                  </label>
+                  <label class="setting">
+                    <span>Notifications</span>
+                    <select
+                      value={settings.notify ?? 'account'}
+                      onchange={(e) =>
+                        (settingsOf(category).notify = e.currentTarget
+                          .value as CategorySettings['notify'])}
+                    >
+                      <option value="account">As the account is set</option>
+                      <option value="always">Always</option>
+                      <option value="never">Never</option>
+                    </select>
+                  </label>
+                  <label class="check-row">
+                    <input
+                      type="checkbox"
+                      checked={settings.screenNewSenders ?? category.treatAs !== 'notification'}
+                      onchange={(e) =>
+                        (settingsOf(category).screenNewSenders = e.currentTarget.checked)}
+                    />
+                    <span>
+                      <b>Hold mail from new senders in the Screener</b>
+                      <small>
+                        On by default, except for categories that work like Notifications.
+                      </small>
+                    </span>
+                  </label>
+                  <div class="rule-row">
+                    <label class="rule-check">
+                      <input
+                        type="checkbox"
+                        checked={settings.archiveAfterDays != null}
+                        onchange={(e) =>
+                          toggleDays(category, 'archiveAfterDays', e.currentTarget.checked)}
+                      />
+                      <span>Archive after</span>
+                    </label>
+                    <span class="days">
+                      <input
+                        type="number"
+                        min="1"
+                        max="3650"
+                        step="1"
+                        aria-label="Archive after days"
+                        disabled={settings.archiveAfterDays == null}
+                        value={settings.archiveAfterDays ?? ''}
+                        oninput={(e) =>
+                          typeDays(category, 'archiveAfterDays', e.currentTarget.value)}
+                      />
+                      days
+                    </span>
+                  </div>
+                  <div class="rule-row">
+                    <label class="rule-check">
+                      <input
+                        type="checkbox"
+                        checked={settings.trashAfterDays != null}
+                        onchange={(e) =>
+                          toggleDays(category, 'trashAfterDays', e.currentTarget.checked)}
+                      />
+                      <span>Move to Trash after</span>
+                    </label>
+                    <span class="days">
+                      <input
+                        type="number"
+                        min="1"
+                        max="3650"
+                        step="1"
+                        aria-label="Move to Trash after days"
+                        disabled={settings.trashAfterDays == null}
+                        value={settings.trashAfterDays ?? ''}
+                        oninput={(e) => typeDays(category, 'trashAfterDays', e.currentTarget.value)}
+                      />
+                      days
+                    </span>
+                  </div>
+                  <div class="rule-row">
+                    <label class="rule-check">
+                      <input
+                        type="checkbox"
+                        checked={settings.keepNewest != null}
+                        onchange={(e) =>
+                          toggleDays(category, 'keepNewest', e.currentTarget.checked)}
+                      />
+                      <span>In the Inbox, keep only the newest</span>
+                    </label>
+                    <span class="days">
+                      <input
+                        type="number"
+                        min="1"
+                        max="50"
+                        step="1"
+                        aria-label="Keep newest from each sender"
+                        disabled={settings.keepNewest == null}
+                        value={settings.keepNewest ?? ''}
+                        oninput={(e) => typeDays(category, 'keepNewest', e.currentTarget.value)}
+                      />
+                      from each sender
+                    </span>
+                  </div>
+                  {#if previews[category.id]}
+                    <p class="hint preview" role="status">
+                      {categoryPreviewSentence(previews[category.id]!)}
+                    </p>
+                  {/if}
+                </div>
               {/if}
             </li>
           {/each}
@@ -316,6 +686,24 @@
           <button class="btn" onclick={add}><Icon name="plus" size={14} /> Add a category</button>
         </div>
       </section>
+
+      {#if sorting.tidyRuns.length > 0}
+        <section class="card" aria-labelledby="sorting-tidied">
+          <span class="eyebrow" id="sorting-tidied">Recently tidied</span>
+          <ul class="tidied">
+            {#each sorting.tidyRuns.slice(0, 10) as run (run.id)}
+              <li>
+                <span>{tidyRunLine(run)} · {agoLabel(run.at)}</span>
+                {#if run.undone}
+                  <span class="hint">Undone</span>
+                {:else}
+                  <button class="link" onclick={() => void undoRun(run)}>Undo</button>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
 
       <section class="card" aria-labelledby="sorting-window">
         <span class="eyebrow" id="sorting-window">Which mail</span>
@@ -401,6 +789,13 @@
               Bills, renewals, forms: anything asking for something by a date that cannot move. Uses
               the same model and window as follow-ups.
             </small>
+          </span>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" bind:checked={draft.invites.archiveAnswered} />
+          <span>
+            <b>Archive an invite once you've answered it</b>
+            <small>An invitation you accept, maybe or decline here leaves the Inbox.</small>
           </span>
         </label>
         <p class="hint">
@@ -515,6 +910,17 @@
   {/if}
 {/if}
 
+{#if pendingTrash}
+  <ConfirmDialog
+    title={`Move to Trash after ${plural(pendingTrash.days, 'day')}?`}
+    detail={`In ${pendingTrash.name}: ${categoryPreviewSentence(pendingTrash.preview)} Trash holds them until you empty it.`}
+    confirmLabel="Save"
+    danger={false}
+    onconfirm={() => void performSave()}
+    oncancel={() => (pendingTrash = null)}
+  />
+{/if}
+
 <style>
   .panes {
     display: flex;
@@ -622,6 +1028,73 @@
   }
   .actions .icon-btn:last-child :global(svg) {
     transform: none;
+  }
+
+  .category-foot {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .category-settings {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border);
+    min-width: 0;
+  }
+  .rule-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-3);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .rule-check {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+  }
+  .rule-row .days {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .rule-row .days input {
+    width: 5.5em;
+    font-variant-numeric: tabular-nums;
+  }
+  .rule-row .days input:disabled {
+    opacity: 0.5;
+  }
+  .preview {
+    margin: 0;
+    color: var(--fg-muted);
+  }
+  .hint.problem {
+    color: var(--danger, var(--fg-subtle));
+  }
+  .tidied {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tidied li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .changed {
+    align-items: center;
   }
 
   .setting {

@@ -2,16 +2,19 @@
 //! `mail_invites` lists, and the one-off backfill that gives threads stored
 //! before the thread mark existed their mark.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use jatayu_core::Vault;
+use jatayu_core::calendar::Event;
 use jatayu_core::id::{AccountId, ThreadId};
 use jatayu_core::mail::{AttendeeResponse, InviteMethod, Thread, ThreadInvite};
+use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::mail::ThreadFilter;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::error::CommandResult;
+use crate::mail::address::{is_own, own_mailboxes};
 use crate::service::{Service, blocking};
 
 /// Threads read per page.
@@ -37,21 +40,7 @@ pub async fn invites(
         let mut found = Vec::new();
         for a in accounts.iter().filter(|a| a.services.mail && account.is_none_or(|id| id == a.id))
         {
-            let Some(mailbox) = vault.mail_inbox(a.id)? else { continue };
-            let filter = ThreadFilter { snoozed: Some(false), ..ThreadFilter::default() };
-            let mut cursor: Option<String> = None;
-            for _ in 0..WINDOW_PAGES {
-                let page = vault.list_threads(mailbox, &filter, cursor.as_deref(), PAGE)?;
-                for thread in page.threads {
-                    if waiting(&thread, now) {
-                        found.push(thread);
-                    }
-                }
-                match page.next_cursor {
-                    None => break,
-                    Some(next) => cursor = Some(next),
-                }
-            }
+            found.extend(waiting_inbox(&vault, a.id, now)?);
         }
         found.sort_by_key(|thread| std::cmp::Reverse(thread.last_date));
         found.truncate(MAX_SHOWN);
@@ -60,12 +49,128 @@ pub async fn invites(
     .await
 }
 
+/// The Inbox threads of `account` whose invitation is still waiting for an
+/// answer, newest first.
+fn waiting_inbox(
+    vault: &Vault,
+    account: AccountId,
+    now: Timestamp,
+) -> jatayu_core::Result<Vec<Thread>> {
+    let Some(mailbox) = vault.mail_inbox(account)? else { return Ok(Vec::new()) };
+    let filter = ThreadFilter { snoozed: Some(false), ..ThreadFilter::default() };
+    let mut cursor: Option<String> = None;
+    let mut found = Vec::new();
+    for _ in 0..WINDOW_PAGES {
+        let page = vault.list_threads(mailbox, &filter, cursor.as_deref(), PAGE)?;
+        for thread in page.threads {
+            if waiting(&thread, now) {
+                found.push(thread);
+            }
+        }
+        match page.next_cursor {
+            None => break,
+            Some(next) => cursor = Some(next),
+        }
+    }
+    found.sort_by_key(|thread| std::cmp::Reverse(thread.last_date));
+    Ok(found)
+}
+
 /// Whether `thread` carries an invitation still waiting for an answer.
 fn waiting(thread: &Thread, now: Timestamp) -> bool {
     let Some(invite) = &thread.invite else { return false };
     invite.method == InviteMethod::Request
         && matches!(invite.my_response, None | Some(AttendeeResponse::NeedsAction))
         && now < ends_at(invite)
+}
+
+/// Record answers given in a calendar: every pending Inbox invitation whose
+/// iCalendar UID matches a synced event gets the person's own attendee
+/// response on the thread mark, when it is no longer `NeedsAction`. Answers
+/// whether any thread changed.
+pub fn sync_calendar_answers(vault: &Vault) -> jatayu_core::Result<bool> {
+    let events = vault.events(&EventQuery::default())?;
+    if events.is_empty() {
+        return Ok(false);
+    }
+    let now = Timestamp::now();
+    let accounts = vault.accounts()?;
+    let mut changed = false;
+    for account in accounts.iter().filter(|a| a.services.mail) {
+        let own = own_mailboxes(account);
+        for thread in waiting_inbox(vault, account.id, now)? {
+            let Some(mark) = thread.invite.clone() else { continue };
+            let Ok(mark_message) = vault.mail_message(mark.message) else { continue };
+            let Some(uid) = mark_message.invite.as_ref().map(|i| i.uid.as_str()) else { continue };
+            let Some(response) = answer_in_events(&events, uid, &own) else { continue };
+            if mark.my_response == Some(response) {
+                continue;
+            }
+            let mut updated = mark;
+            updated.my_response = Some(response);
+            if let Err(e) = vault.set_thread_invite(thread.id, Some(updated)) {
+                tracing::warn!(
+                    error = %e,
+                    thread = %thread.id,
+                    "could not record a calendar answer on a thread's invitation"
+                );
+                continue;
+            }
+            changed = true;
+        }
+    }
+    Ok(changed)
+}
+
+/// The person's own non-`NeedsAction` answer on a synced event matching the
+/// invitation's iCalendar UID, if there is one.
+fn answer_in_events(
+    events: &[Event],
+    uid: &str,
+    own: &HashSet<String>,
+) -> Option<AttendeeResponse> {
+    for event in events {
+        if !event_matches_uid(event, uid) {
+            continue;
+        }
+        for guest in &event.guests {
+            if !is_own(&guest.email, own) {
+                continue;
+            }
+            if let Some(response) = guest.response
+                && response != AttendeeResponse::NeedsAction
+            {
+                return Some(response);
+            }
+        }
+    }
+    None
+}
+
+/// Whether a synced event carries `uid` -- either its own identifier, the
+/// provider's iCalendar UID kept in `series` (Google and Graph, where the
+/// event id is not one), or the base of a per-occurrence uid (a feed's
+/// `<uid>@<start>`, CalDAV's `<href>#<start>`).
+fn event_matches_uid(event: &Event, uid: &str) -> bool {
+    if uid.is_empty() {
+        return false;
+    }
+    if event.uid == uid || event.series.as_deref() == Some(uid) {
+        return true;
+    }
+    if let Some((base, _)) = event.uid.rsplit_once('#') {
+        let tail = base.rsplit('/').next().unwrap_or(base);
+        if base == uid || tail == uid || tail == format!("{uid}.ics") {
+            return true;
+        }
+    }
+    if let Some((base, suffix)) = event.uid.rsplit_once('@')
+        && base == uid
+        && suffix.as_bytes().first().is_some_and(u8::is_ascii_digit)
+    {
+        return true;
+    }
+    false
 }
 
 /// When an invitation's event has ended. An all-day event's end is the

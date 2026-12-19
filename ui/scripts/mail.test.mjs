@@ -25,6 +25,20 @@ const {
   earliestSnoozeDate,
   CATEGORY_TABS,
   stepCategoryTab,
+  fallbackCategory,
+  isFallbackCategory,
+  showsAsTab,
+  tabCategories,
+  moreCategories,
+  sortFilterFor,
+  threadCategoryId,
+  threadInCategory,
+  deleteCategoryProblem,
+  categoryPreviewSentence,
+  tidyRunLine,
+  quickRepliesEligible,
+  inviteStartsSoon,
+  waitingOnYou,
   isBulkCategory,
   isCurrentInviteResponse,
   inviteIsCancelled,
@@ -46,6 +60,7 @@ const {
   newestSyncedAt,
   messageDateLabel,
   sumCategoryCounts,
+  sumSortCounts,
   gmailSystemLabel,
   senderMatches,
   mailboxDisplayName,
@@ -308,15 +323,170 @@ assert.deepEqual(
   'Priority leads, ahead of Important -- mirrors Category::ALL in jatayu_core::mail',
 )
 
-assert.equal(stepCategoryTab(null, 1), 'priority', 'All -> the first named tab')
+const catSettings = (extra = {}) => ({
+  tab: null,
+  skipInbox: false,
+  notify: 'account',
+  screenNewSenders: null,
+  archiveAfterDays: null,
+  trashAfterDays: null,
+  keepNewest: null,
+  ...extra,
+})
+const sortCat = (id, name, treatAs, extra = {}) => ({
+  id,
+  name,
+  description: '',
+  treatAs,
+  settings: catSettings(extra.settings),
+  ...(extra.tab !== undefined ? { settings: catSettings({ tab: extra.tab }) } : {}),
+})
+const SORT_CATEGORIES = [
+  sortCat('needs-you', 'Needs you', 'priority'),
+  sortCat('people', 'People', 'important'),
+  sortCat('newsletters', 'Newsletters', 'newsletter'),
+  sortCat('promotions', 'Promotions', 'promotion'),
+  sortCat('receipts', 'Receipts', 'notification'),
+  sortCat('notifications', 'Notifications', 'notification'),
+  sortCat('calendar', 'Calendar', 'notification'),
+  sortCat('codes', 'Sign-in codes', 'notification'),
+  sortCat('pitches', 'Pitches', 'other'),
+  sortCat('other', 'Other', 'other'),
+]
+
+assert.equal(stepCategoryTab(null, SORT_CATEGORIES, 1), 'needs-you', 'All -> first tab')
 assert.equal(
-  stepCategoryTab('notification', 1),
+  stepCategoryTab('other', SORT_CATEGORIES, 1),
   null,
-  'stepping past the last tab wraps back to All',
+  'stepping past the last visible tab wraps back to All',
 )
-assert.equal(stepCategoryTab(null, -1), 'notification', 'stepping back from All wraps to the last')
-assert.equal(stepCategoryTab('important', -1), 'priority')
-assert.equal(stepCategoryTab('newsletter', 1), 'promotion', 'Promotions sits after Newsletters')
+assert.equal(
+  stepCategoryTab(null, SORT_CATEGORIES, -1),
+  'other',
+  'stepping back from All wraps to the last visible tab',
+)
+assert.equal(stepCategoryTab('people', SORT_CATEGORIES, -1), 'needs-you')
+assert.equal(
+  stepCategoryTab('newsletters', SORT_CATEGORIES, 1),
+  'promotions',
+  'Promotions sits after Newsletters',
+)
+assert.equal(stepCategoryTab('needs-you', SORT_CATEGORIES, 1), 'people')
+assert.deepEqual(
+  tabCategories(SORT_CATEGORIES).map((c) => c.id),
+  ['needs-you', 'people', 'newsletters', 'promotions', 'notifications', 'other'],
+  'the six kinds fall back to their starting categories as tabs',
+)
+assert.deepEqual(
+  moreCategories(SORT_CATEGORIES).map((c) => c.id),
+  ['receipts', 'calendar', 'codes', 'pitches'],
+  'everything else sits behind More',
+)
+assert.equal(fallbackCategory(SORT_CATEGORIES, 'priority')?.id, 'needs-you')
+assert.equal(
+  fallbackCategory(
+    SORT_CATEGORIES.filter((c) => c.id !== 'notifications'),
+    'notification',
+  )?.id,
+  'receipts',
+  'without its starting category, the first of the kind is the fallback',
+)
+assert.ok(isFallbackCategory(SORT_CATEGORIES, SORT_CATEGORIES[0]))
+assert.equal(showsAsTab(SORT_CATEGORIES, SORT_CATEGORIES[0]), true)
+assert.equal(showsAsTab(SORT_CATEGORIES, SORT_CATEGORIES[4]), false)
+assert.equal(
+  showsAsTab(SORT_CATEGORIES, { ...SORT_CATEGORIES[4], settings: catSettings({ tab: true }) }),
+  true,
+  'a category explicitly shown as a tab is',
+)
+assert.equal(
+  showsAsTab(SORT_CATEGORIES, { ...SORT_CATEGORIES[0], settings: catSettings({ tab: false }) }),
+  false,
+  'a fallback category explicitly hidden is not',
+)
+assert.deepEqual(sortFilterFor(SORT_CATEGORIES, SORT_CATEGORIES[3]), {
+  category: 'promotions',
+  orKind: 'promotion',
+})
+assert.deepEqual(sortFilterFor(SORT_CATEGORIES, SORT_CATEGORIES[4]), {
+  category: 'receipts',
+  orKind: null,
+})
+const inboxThread = { category: 'promotion', sortedAs: null }
+assert.equal(threadCategoryId(inboxThread, SORT_CATEGORIES), 'promotions')
+assert.equal(threadInCategory(inboxThread, 'promotions', SORT_CATEGORIES), true)
+assert.equal(threadInCategory(inboxThread, 'receipts', SORT_CATEGORIES), false)
+assert.equal(
+  threadCategoryId(
+    { category: 'promotion', sortedAs: { category: 'codes', message: 'm', by: 'model' } },
+    SORT_CATEGORIES,
+  ),
+  'codes',
+)
+assert.equal(
+  threadCategoryId(
+    { category: 'promotion', sortedAs: { category: 'gone', message: 'm', by: 'model' } },
+    SORT_CATEGORIES,
+  ),
+  'promotions',
+  'a deleted category falls back to its kind',
+)
+assert.match(
+  deleteCategoryProblem(SORT_CATEGORIES, SORT_CATEGORIES[0]) ?? '',
+  /Priority.*before removing/,
+  'the last category of a kind says why it cannot go',
+)
+assert.equal(deleteCategoryProblem(SORT_CATEGORIES, SORT_CATEGORIES[4]), null)
+assert.equal(
+  categoryPreviewSentence({ archive: 212, trash: 40, keepNewest: 0 }),
+  'Right now this would archive 212 conversations and move 40 to Trash.',
+)
+assert.equal(
+  categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 0 }),
+  'Right now this would not change anything.',
+)
+assert.equal(
+  categoryPreviewSentence({ archive: 1, trash: 0, keepNewest: 0 }),
+  'Right now this would archive 1 conversation.',
+)
+assert.match(
+  categoryPreviewSentence({ archive: 0, trash: 0, keepNewest: 3 }),
+  /keep(ing)? only the newest/,
+)
+assert.equal(
+  tidyRunLine({ action: 'archive', count: 34, categoryName: 'Promotions' }),
+  'Archived 34 from Promotions',
+)
+assert.equal(
+  tidyRunLine({ action: 'trash', count: 12, categoryName: 'Promotions' }),
+  'Moved 12 from Promotions to Trash',
+)
+assert.equal(tidyRunLine({ action: 'archive', count: 5 }), 'Archived 5')
+assert.equal(
+  quickRepliesEligible(
+    { from: { name: '', email: 'me@example.com' }, invite: null },
+    new Set(['me@example.com']),
+  ),
+  false,
+)
+assert.equal(
+  quickRepliesEligible(
+    {
+      from: { name: '', email: 'them@example.com' },
+      invite: { uid: 'u', method: 'request' },
+    },
+    new Set(['me@example.com']),
+  ),
+  false,
+  'an invitation gets no quick-reply row',
+)
+assert.equal(
+  quickRepliesEligible(
+    { from: { name: '', email: 'them@example.com' }, invite: null },
+    new Set(['me@example.com']),
+  ),
+  true,
+)
 
 // ── Mail sent to many: newsletters, promotions and notifications ────────
 
@@ -326,7 +496,11 @@ for (const category of ['newsletter', 'promotion', 'notification']) {
 for (const category of ['priority', 'important', 'other', null, undefined]) {
   assert.ok(!isBulkCategory(category), `${category} is not`)
 }
-assert.equal(stepCategoryTab('other', -1), 'important')
+assert.equal(
+  stepCategoryTab('other', SORT_CATEGORIES, -1),
+  'notifications',
+  'the last two kinds in the strip are Notifications then Other',
+)
 
 // ── (i) Invitations: response state ─────────────────────────────────────
 
@@ -1174,6 +1348,25 @@ assert.deepEqual(
   'each category is added up across every inbox, in the order first met',
 )
 assert.deepEqual(sumCategoryCounts([]), [], 'no inboxes, no badges')
+assert.deepEqual(
+  sumSortCounts([
+    [
+      { category: 'people', threads: 3, unread: 1 },
+      { category: 'codes', threads: 2, unread: 0 },
+    ],
+    [
+      { category: 'people', threads: 1, unread: 1 },
+      { category: 'receipts', threads: 4, unread: 2 },
+    ],
+  ]),
+  [
+    { category: 'people', threads: 4, unread: 2 },
+    { category: 'codes', threads: 2, unread: 0 },
+    { category: 'receipts', threads: 4, unread: 2 },
+  ],
+  'sort counts add up across every inbox, in the order first met',
+)
+assert.deepEqual(sumSortCounts([]), [], 'no inboxes, no badges')
 
 // ── messageDateLabel: an open message's day and time together ───────
 
@@ -1358,32 +1551,32 @@ assert.equal(followUpScope(null), null)
   const ids = (rows) => ({ reply: rows.reply.map((t) => t.id), nudge: rows.nudge.map((t) => t.id) })
 
   assert.deepEqual(
-    ids(followUpRows(followUps, null, new Set())),
+    ids(followUpRows(followUps, null, SORT_CATEGORIES, new Set())),
     { reply: ['r1', 'r2'], nudge: ['n1'] },
     'All shows every one, each once, and none dismissed since the last load',
   )
   assert.deepEqual(
-    ids(followUpRows(followUps, 'priority', new Set())),
+    ids(followUpRows(followUps, 'needs-you', SORT_CATEGORIES, new Set())),
     { reply: ['r2'], nudge: ['n1'] },
     'Priority: the replies filed under it, and every nudge',
   )
   assert.deepEqual(
-    ids(followUpRows(followUps, 'important', new Set())),
+    ids(followUpRows(followUps, 'people', SORT_CATEGORIES, new Set())),
     { reply: ['r1'], nudge: [] },
     'any other tab: its own replies, and no nudges',
   )
   assert.deepEqual(
-    ids(followUpRows(followUps, null, new Set(['unread']))),
+    ids(followUpRows(followUps, null, SORT_CATEGORIES, new Set(['unread']))),
     { reply: ['r1'], nudge: [] },
     'the toggles narrow them as they narrow the list',
   )
   assert.deepEqual(
-    ids(followUpRows(followUps, null, new Set(['unread']), new Set(['r2']))),
+    ids(followUpRows(followUps, null, SORT_CATEGORIES, new Set(['unread']), new Set(['r2']))),
     { reply: ['r1', 'r2'], nudge: [] },
     'but one read here a moment ago keeps its place',
   )
 
-  const rows = followUpRows(followUps, null, new Set())
+  const rows = followUpRows(followUps, null, SORT_CATEGORIES, new Set())
   const empty = { reply: [], nudge: [] }
   const list = [
     thread('a', '2026-09-14T09:00:00'),
@@ -1407,7 +1600,7 @@ assert.equal(followUpScope(null), null)
   assert.deepEqual(
     drawn.map(named),
     [
-      '#followups:reply',
+      '#followups:waiting',
       'reply:r1',
       'reply:r2',
       '#followups:nudge',
@@ -1417,10 +1610,10 @@ assert.equal(followUpScope(null), null)
       '#yesterday',
       'b',
     ],
-    'replies, then nudges, then the dates -- and r1 only at the top',
+    'one waiting section, then nudges, then the dates -- and r1 only at the top',
   )
   const labels = drawn.filter((r) => r.type === 'header').map((r) => r.label)
-  assert.deepEqual(labels.slice(0, 2), ['Needs your reply · 2', 'Follow up'])
+  assert.deepEqual(labels.slice(0, 2), ['Waiting on you · 2', 'Follow up'])
   // `MailView`'s own `rowKey`: two rows with one key freeze a keyed list.
   const keys = drawn.map((r) => (r.type === 'header' ? `header:${r.key}` : r.thread.id))
   assert.equal(new Set(keys).size, keys.length, 'no key twice')
@@ -1434,7 +1627,7 @@ assert.equal(followUpScope(null), null)
   const twice = { reply: [waiting('x', 'reply')], nudge: [waiting('x', 'nudge')] }
   assert.deepEqual(
     withFollowUpSections(twice, [thread('x', '2026-09-14T09:00:00')], byLastDate, now).map(named),
-    ['#followups:reply', 'reply:x'],
+    ['#followups:waiting', 'reply:x'],
     'handed one thread twice, it is still drawn once',
   )
   assert.deepEqual(
@@ -1443,23 +1636,23 @@ assert.equal(followUpScope(null), null)
     'nothing at the top: the date sections alone',
   )
 
-  // Invitations: their own section between replies and nudges, one thread
-  // drawn once even when it is in both lists, and both headings carry counts.
+  // Invitations join replies in the one "Waiting on you" section, a thread
+  // in both drawn once as an invitation, and urgents go to the top.
   const inviteThread = (id, extra = {}) => ({
     ...waiting(id, 'reply', extra),
     invite: {
       message: `${id}-message`,
       method: 'request',
-      start: '2026-09-15T14:00:00',
-      end: '2026-09-15T15:00:00',
+      start: '2026-09-20T14:00:00',
+      end: '2026-09-20T15:00:00',
       allDay: false,
       myResponse: null,
     },
   })
   const invites = [inviteThread('i1'), inviteThread('r2', { category: 'priority' })]
   const withInvites = {
-    ...followUpRows(followUps, null, new Set()),
-    invite: inviteRows(invites, null, new Set()),
+    ...followUpRows(followUps, null, SORT_CATEGORIES, new Set()),
+    invite: inviteRows(invites, null, SORT_CATEGORIES, new Set()),
   }
   assert.deepEqual(
     withInvites.reply.map((t) => t.id),
@@ -1469,17 +1662,17 @@ assert.equal(followUpScope(null), null)
   assert.deepEqual(
     withInvites.invite?.map((t) => t.id),
     ['i1', 'r2'],
-    'the invitation section keeps its own order',
+    'the invitation list keeps its own order',
   )
   assert.deepEqual(
-    inviteRows(invites, 'priority', new Set()).map((t) => t.id),
+    inviteRows(invites, 'needs-you', SORT_CATEGORIES, new Set()).map((t) => t.id),
     ['r2'],
-    'invitations narrow by the tab and toggles as replies do',
+    'invitations narrow by the category and toggles as replies do',
   )
   assert.deepEqual(
     followUpsFirst(withInvites, list).map((t) => t.id),
-    ['r1', 'i1', 'r2', 'n1', 'a', 'b'].filter((id, i, a) => a.indexOf(id) === i),
-    'keys walk replies, then invites, then nudges, each thread once',
+    ['i1', 'r2', 'r1', 'n1', 'a', 'b'],
+    'keys walk the waiting section, then nudges, each thread once',
   )
   const inviteDrawn = withFollowUpSections(withInvites, list, byLastDate, now)
   const inviteNamed = (r) => {
@@ -1490,11 +1683,10 @@ assert.equal(followUpScope(null), null)
   assert.deepEqual(
     inviteDrawn.map(inviteNamed),
     [
-      '#followups:reply',
-      'reply:r1',
-      '#followups:invites',
+      '#followups:waiting',
       'invite:i1',
       'invite:r2',
+      'reply:r1',
       '#followups:nudge',
       'nudge:n1',
       '#today',
@@ -1502,16 +1694,39 @@ assert.equal(followUpScope(null), null)
       '#yesterday',
       'b',
     ],
-    'replies, invites, then nudges -- r2 only under Invites',
+    'replies and invites share one section -- r2 only as an invitation',
   )
   assert.deepEqual(
     inviteDrawn
       .filter((r) => r.type === 'header')
       .map((r) => r.label)
-      .slice(0, 3),
-    ['Needs your reply · 1', 'Invites · 2', 'Follow up'],
-    'the two tinted headings show their counts',
+      .slice(0, 2),
+    ['Waiting on you · 3', 'Follow up'],
+    'the waiting heading counts both',
   )
+  const urgent = inviteThread('u1', { lastDate: '2026-09-14T08:00:00' })
+  urgent.invite.start = '2026-09-15T14:00:00'
+  urgent.invite.end = '2026-09-15T15:00:00'
+  const older = {
+    ...waiting('r9', 'reply', { lastDate: '2026-09-14T09:00:00' }),
+  }
+  assert.equal(inviteStartsSoon(urgent, now), true)
+  assert.equal(inviteStartsSoon(invites[0], now), false)
+  assert.deepEqual(
+    waitingOnYou({ reply: [older], nudge: [], invite: [urgent, invites[0]] }, now).map((t) => t.id),
+    ['u1', 'r9', 'i1'],
+    'an invitation starting within 48 hours goes above newer mail',
+  )
+  const justOver = {
+    ...inviteThread('u2'),
+    invite: { ...invites[0].invite, start: '2026-09-16T10:01:00', end: '2026-09-16T11:00:00' },
+  }
+  assert.equal(inviteStartsSoon(justOver, now), false, 'just past 48 hours is not urgent')
+  const started = {
+    ...inviteThread('u3'),
+    invite: { ...invites[0].invite, start: '2026-09-14T09:00:00', end: '2026-09-14T10:00:00' },
+  }
+  assert.equal(inviteStartsSoon(started, now), false, 'one already under way is not "next"')
   const timedInvite = new Date(2026, 8, 15, 14, 0)
   assert.match(
     inviteRowWhen({ start: timedInvite.toISOString(), allDay: false }, now),

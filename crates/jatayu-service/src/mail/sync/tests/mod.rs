@@ -9,6 +9,7 @@ mod compaction;
 mod fixtures;
 mod incremental;
 mod notifications;
+mod screener;
 mod sync;
 mod unsubscribe_header;
 mod wiring;

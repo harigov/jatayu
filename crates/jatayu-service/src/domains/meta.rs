@@ -31,7 +31,7 @@
 use crate::command;
 use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes, mail_rate_limit_error};
-use crate::events::{Kind, Op};
+use crate::events::{Change, Kind, Op};
 use crate::service::{PROTOCOL, Service, blocking};
 use jatayu_core::agent::tools::{self, Caller as ToolCaller};
 use jatayu_core::mail::Origin as MailOrigin;
@@ -475,6 +475,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // by the time a tool body runs -- see
         // `domains::mail::respond_to_invite_for_tool`'s doc for why
         // `Change::origin` is `None` from this path too.
+        // See `jatayu_core::agent::tools::MailSortingHook`: the service's
+        // tidy-pass preview and post-save re-sort work, for the mail
+        // category tools.
+        let mail_sorting = crate::domains::mailsorting::ToolMailSorting::new(svc.clone());
         let svc_for_invite = svc.clone();
         let invite_responder = move |message_id: jatayu_core::id::MailMessageId,
                                      response: jatayu_core::mail::AttendeeResponse,
@@ -506,6 +510,7 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
             .with_documents(documents.as_ref().map(|d| d as &dyn jatayu_core::documents::Documents))
             .with_mail_rate_limit(&rate_limit)
             .with_after_mail_write(&after_mail_write)
+            .with_mail_sorting(&mail_sorting)
             .with_invite_responder(&invite_responder)
             .with_calendar_writer(&calendar_writer)
             .with_withheld(&withheld);
@@ -531,13 +536,27 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // depends on which tool it named rather than being fixed at the
         // table.
         if let Some((kind, op)) = mail_tool_change_kind(&args.name) {
-            crate::events::emit_touched(
-                svc.events().as_ref(),
-                origin.clone(),
-                &dispatched,
-                kind,
-                op,
-            );
+            if kind == Kind::Settings || dispatched.is_empty() {
+                // Settings has no `RecordKind` for `emit_touched` to filter
+                // by, and a sender rule swept through the vault may have
+                // touched no thread row the collector saw -- both still
+                // announce themselves, as their direct command does.
+                svc.events().changed(Change {
+                    kind,
+                    op,
+                    id: None,
+                    ids: Vec::new(),
+                    origin: origin.clone(),
+                });
+            } else {
+                crate::events::emit_touched(
+                    svc.events().as_ref(),
+                    origin.clone(),
+                    &dispatched,
+                    kind,
+                    op,
+                );
+            }
         }
         // A job queued from a script or an MCP client is picked up now, the
         // way one the rail's assistant starts is, rather than at the worker's
@@ -583,7 +602,8 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
         "update_draft" | "send_draft" | "discard_draft" => Some((Kind::Draft, Op::Updated)),
         "mark_read" | "mark_unread" | "star_thread" | "unstar_thread" | "label_thread"
         | "move_thread" | "snooze_thread" | "unsnooze_thread" | "archive_thread"
-        | "trash_thread" => Some((Kind::Thread, Op::Updated)),
+        | "trash_thread" | "file_mail_from" => Some((Kind::Thread, Op::Updated)),
+        "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
         _ => None,
     }
 }

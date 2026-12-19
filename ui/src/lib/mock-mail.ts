@@ -67,6 +67,11 @@ import type {
   ScheduledSend,
   SenderMail,
   SenderRef,
+  ScreenerView,
+  SetScreenerArgs,
+  ScreenSenderArgs,
+  ScreenerWaiting,
+  ScreenerWaitReason,
   UnsubscribeOffer,
   UnsubscribeOutcome,
   UnsubscribeVia,
@@ -2809,4 +2814,146 @@ export function mockSetSenderCategory(senders: SenderRef[], category: MailCatego
     if (newest && theirs(newest)) Object.assign(t, { category, sortedAs: null })
   }
   return moved
+}
+
+// ── The Screener ────────────────────────────────────────────────────────
+
+interface MockWaiting {
+  account: AccountId
+  email: string
+  name: string | null
+  reason: ScreenerWaitReason
+  since: string
+  letThrough: boolean
+}
+
+const mockScreenerState: {
+  on: boolean
+  letUrgentThrough: boolean
+  publicDomains: { added: string[]; removed: string[] }
+  waiting: MockWaiting[]
+} = {
+  on: false,
+  letUrgentThrough: true,
+  publicDomains: { added: [], removed: [] },
+  waiting: [],
+}
+let mockScreenerSeeded = false
+
+function seedMockScreenerWaiting(): void {
+  mockScreenerSeeded = true
+  const seen = new Set<string>()
+  for (const t of seed.threads) {
+    const filed = seed.threadMailboxes.get(t.id) ?? []
+    if (!filed.some((id) => mailboxes.find((m) => m.id === id)?.role === 'inbox')) continue
+    const newest = [...messagesOf(t.id)]
+      .reverse()
+      .find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
+    if (!newest) continue
+    const email = newest.from.email.trim().toLowerCase()
+    const key = `${t.accountId}\n${email}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    mockScreenerState.waiting.push({
+      account: t.accountId,
+      email,
+      name: newest.from.name || null,
+      reason: 'new',
+      since: iso(26 + mockScreenerState.waiting.length * 24),
+      letThrough: mockScreenerState.waiting.length === 1,
+    })
+    if (mockScreenerState.waiting.length >= 2) break
+  }
+}
+
+function screenerWaiting(email: string, account: AccountId): ThreadId[] {
+  const key = email.trim().toLowerCase()
+  const matching = seed.threads
+    .filter((t) => t.accountId === account)
+    .map((t) => ({ t, msgs: messagesOf(t.id) }))
+    .filter(({ msgs }) => {
+      const newest = [...msgs].reverse().find((m) => !m.flags.draft && !OWN.has(m.from.email.toLowerCase()))
+      return newest?.from.email.trim().toLowerCase() === key
+    })
+  return matching.map(({ t }) => t.id)
+}
+
+/** `screener` and `screener_count`: settings and waiting senders. */
+export function mockScreener(): ScreenerView {
+  if (!mockScreenerSeeded) seedMockScreenerWaiting()
+  const waiting: ScreenerWaiting[] = mockScreenerState.waiting.map((w) => {
+    const ids = screenerWaiting(w.email, w.account)
+    const threads = ids
+      .map((id) => seed.threads.find((t) => t.id === id))
+      .filter((t): t is Thread => t !== undefined)
+      .sort((a, b) => b.lastDate.localeCompare(a.lastDate))
+    const email = w.email.toLowerCase()
+    const domain = email.includes('@') ? (email.split('@')[1] ?? null) : null
+    const org =
+      domain && !/^(gmail|googlemail|outlook|hotmail|yahoo|icloud)\./.test(domain) ? domain : null
+    return {
+      account: w.account,
+      email,
+      name: w.name,
+      organisation: org,
+      reason: w.reason,
+      since: w.since,
+      letThrough: w.letThrough,
+      count: threads.length,
+      threads: threads.slice(0, 3).map((t) => ({
+        id: t.id,
+        subject: t.subject,
+        snippet: t.snippet,
+        date: t.lastDate,
+      })),
+    }
+  })
+  return {
+    on: mockScreenerState.on,
+    letUrgentThrough: mockScreenerState.letUrgentThrough,
+    publicDomains: structuredClone(mockScreenerState.publicDomains),
+    waiting,
+  }
+}
+
+export function mockScreenerCount(): number {
+  if (!mockScreenerSeeded) seedMockScreenerWaiting()
+  return mockScreenerState.waiting.length
+}
+
+/** `set_screener`: change the settings given and nothing else. */
+export function mockSetScreener(args: SetScreenerArgs): void {
+  if (args.on != null) {
+    if (args.on && !mockScreenerState.on) {
+      mockScreenerState.on = true
+    }
+    mockScreenerState.on = args.on
+  }
+  if (args.letUrgentThrough != null) mockScreenerState.letUrgentThrough = args.letUrgentThrough
+  if (args.publicDomainsAdded != null) {
+    mockScreenerState.publicDomains.added = args.publicDomainsAdded.map((d) =>
+      d.trim().replace(/\.$/, '').toLowerCase(),
+    )
+  }
+  if (args.publicDomainsRemoved != null) {
+    mockScreenerState.publicDomains.removed = args.publicDomainsRemoved.map((d) =>
+      d.trim().replace(/\.$/, '').toLowerCase(),
+    )
+  }
+}
+
+/** `screen_sender`: decide about one waiting sender. */
+export function mockScreenSender(args: ScreenSenderArgs): void {
+  const email = args.email.trim().toLowerCase()
+  mockScreenerState.waiting = mockScreenerState.waiting.filter(
+    (w) => !(w.account === args.account && w.email.toLowerCase() === email),
+  )
+  if (args.verdict === 'block') {
+    const ids = screenerWaiting(email, args.account)
+    for (const t of seed.threads) {
+      if (ids.includes(t.id)) {
+        seed.threadMailboxes.set(t.id, [mailboxId(t.accountId, 'trash')])
+      }
+    }
+  }
 }

@@ -22,11 +22,11 @@
 mod support;
 
 use jatayu_core::account::{Account, AgentCaller, AgentMailAccess, Provider};
-use jatayu_core::agent::tools::{self, Caller, ToolContext};
+use jatayu_core::agent::tools::{self, Caller, Effect, ToolContext};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, AttendeeResponse, Body, CategorySource, Invite, InviteAttendee, InviteMethod, Mailbox,
-    MailboxRole, Message, MessageFlags, Origin,
+    Address, AttendeeResponse, Body, Category, CategoryNotify, CategorySource, Invite,
+    InviteAttendee, InviteMethod, Mailbox, MailboxRole, Message, MessageFlags, Origin, SortedBy,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -155,6 +155,7 @@ fn ctx<'a>(vault: &'a Vault, caller: Option<Caller>, provider: Option<&str>) -> 
         assistant_provider: provider.map(str::to_string),
         mail_rate_limit: None,
         after_mail_write: None,
+        mail_sorting: None,
         invite_responder: None,
         calendar_writer: None,
         drafting: None,
@@ -757,4 +758,236 @@ fn access_for_reads_the_matching_caller_not_the_other_ones() {
     v.save_account(&account).unwrap();
     assert!(!account.access_for(AgentCaller::Assistant).read);
     assert!(account.access_for(AgentCaller::Mcp).read, "mcp's own switch is untouched");
+}
+
+// ---- categories and sender rules ----------------------------------------
+
+#[test]
+fn save_mail_category_creates_changes_and_the_list_shows_its_inbox_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let account = seed_account(&v, true);
+    let inbox = seed_mailbox(&v, account.id, MailboxRole::Inbox);
+    let (message_id, _thread_id) = seed_invite_message(&v, account.id, inbox, 1);
+    v.sort_mail_message_by(message_id, Category::Notification, "codes", SortedBy::Person, None)
+        .unwrap();
+    let plain = ctx(&v, None, None);
+
+    let listed = tools::dispatch(&plain, "list_mail_categories", &serde_json::json!({}))
+        .expect("listing categories works");
+    let codes = listed["categories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "codes")
+        .expect("Sign-in codes is in the starting list");
+    assert_eq!(codes["works_like"], "notification");
+    assert_eq!(codes["inbox_count"], 1, "{codes}");
+
+    let changed = tools::dispatch(
+        &plain,
+        "save_mail_category",
+        &serde_json::json!({ "id": "codes", "trash_after_days": 3, "notify": "never" }),
+    )
+    .expect("changing a category works");
+    assert_eq!(changed["action"], "updated");
+    let sorting = v.mail_sorting().unwrap();
+    let codes = sorting.by_id("codes").unwrap();
+    assert_eq!(codes.settings.trash_after_days, Some(3));
+    assert_eq!(codes.settings.notify, CategoryNotify::Never);
+
+    let created = tools::dispatch(
+        &plain,
+        "save_mail_category",
+        &serde_json::json!({
+            "name": "Bills",
+            "description": "Invoices and statements",
+            "works_like": "notification",
+            "archive_after_days": 30,
+        }),
+    )
+    .expect("creating a category works");
+    assert_eq!(created["action"], "created");
+    let id = created["id"].as_str().unwrap().to_string();
+    let sorting = v.mail_sorting().unwrap();
+    let bills = sorting.by_id(&id).expect("the new category is saved");
+    assert_eq!(bills.name, "Bills");
+    assert_eq!(bills.treat_as, Category::Notification);
+    assert_eq!(bills.settings.archive_after_days, Some(30));
+}
+
+#[test]
+fn save_mail_category_refuses_without_the_switch_each_setting_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut account = seed_account(&v, true);
+    // Over MCP it is refused outright: a category's description steers later
+    // turns the way a memory does.
+    let mcp = ctx(&v, Some(Caller::Mcp { client: "claude".into() }), None);
+    let err = tools::dispatch(
+        &mcp,
+        "save_mail_category",
+        &serde_json::json!({ "id": "codes", "trash_after_days": 3 }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("not over MCP"), "{err}");
+
+    account.assistant_provider_acknowledged = Some(PROVIDER.to_string());
+    account.assistant_access.remove = false;
+    v.save_account(&account).unwrap();
+    let caller = Caller::Assistant { conversation: ConversationId::new() };
+    let ctx = ctx(&v, Some(caller), Some(PROVIDER));
+
+    let err = tools::dispatch(
+        &ctx,
+        "save_mail_category",
+        &serde_json::json!({ "id": "codes", "trash_after_days": 3 }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains(&account.address), "{err}");
+    assert!(err.to_lowercase().contains("remove"), "{err}");
+    assert!(v.mail_sorting().unwrap().by_id("codes").unwrap().settings.trash_after_days.is_none());
+
+    let mut account = account.clone();
+    account.assistant_access.remove = true;
+    account.assistant_access.archive = false;
+    v.save_account(&account).unwrap();
+    let err = tools::dispatch(
+        &ctx,
+        "save_mail_category",
+        &serde_json::json!({ "id": "codes", "archive_after_days": 30 }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.to_lowercase().contains("archive"), "{err}");
+
+    let mut account = account.clone();
+    account.assistant_access.archive = true;
+    account.assistant_access.edit = false;
+    v.save_account(&account).unwrap();
+    let err = tools::dispatch(
+        &ctx,
+        "save_mail_category",
+        &serde_json::json!({ "id": "codes", "name": "Codes" }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.to_lowercase().contains("edit"), "{err}");
+}
+
+#[test]
+fn a_trash_setting_is_destructive_and_its_card_names_what_it_will_do() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    seed_account(&v, true);
+    let plain = ctx(&v, None, None);
+    let trash = serde_json::json!({ "id": "codes", "trash_after_days": 3 });
+    assert_eq!(tools::effect_for(&plain, "save_mail_category", &trash), Some(Effect::Destructive));
+    let card = tools::describe(&plain, "save_mail_category", &trash).expect("a card for Trash");
+    assert_eq!(card, "Move mail in Sign-in codes to Trash after 3 days");
+
+    let rename = serde_json::json!({ "id": "codes", "name": "Codes" });
+    assert_eq!(tools::effect_for(&plain, "save_mail_category", &rename), Some(Effect::Write));
+
+    let skip = serde_json::json!({ "id": "codes", "skip_inbox": true });
+    assert_eq!(tools::effect_for(&plain, "save_mail_category", &skip), Some(Effect::Destructive));
+    let card = tools::describe(&plain, "save_mail_category", &skip).expect("a card for skip-inbox");
+    assert!(card.contains("Sign-in codes") && card.contains("Inbox"), "{card}");
+
+    tools::dispatch(&plain, "save_mail_category", &trash).unwrap();
+    let longer = serde_json::json!({ "id": "codes", "trash_after_days": 5 });
+    assert_eq!(
+        tools::effect_for(&plain, "save_mail_category", &longer),
+        Some(Effect::Write),
+        "waiting longer to move mail to Trash loses nothing"
+    );
+    let shorter = serde_json::json!({ "id": "codes", "trash_after_days": 2 });
+    assert_eq!(
+        tools::effect_for(&plain, "save_mail_category", &shorter),
+        Some(Effect::Destructive)
+    );
+}
+
+#[test]
+fn delete_mail_category_refuses_the_last_of_a_kind_and_deletes_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    seed_account(&v, true);
+    let plain = ctx(&v, None, None);
+
+    let mut sorting = v.mail_sorting().unwrap();
+    sorting
+        .categories
+        .retain(|c| c.treat_as != Category::Notification || c.id == "codes");
+    v.save_mail_sorting(&sorting).unwrap();
+    let card = tools::describe(
+        &plain,
+        "delete_mail_category",
+        &serde_json::json!({ "id": "codes" }),
+    )
+    .expect("a card names the category");
+    assert!(card.contains("Sign-in codes"), "{card}");
+    let err = tools::dispatch(
+        &plain,
+        "delete_mail_category",
+        &serde_json::json!({ "id": "codes" }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("last category"), "{err}");
+    assert!(err.to_lowercase().contains("notification"), "{err}");
+    assert!(v.mail_sorting().unwrap().by_id("codes").is_some());
+
+    tools::dispatch(
+        &plain,
+        "delete_mail_category",
+        &serde_json::json!({ "id": "pitches" }),
+    )
+    .expect("Other still has another category, so Pitches can go");
+    assert!(v.mail_sorting().unwrap().by_id("pitches").is_none());
+}
+
+#[test]
+fn file_mail_from_files_the_senders_mail_and_records_a_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let account = seed_account(&v, true);
+    let inbox = seed_mailbox(&v, account.id, MailboxRole::Inbox);
+    let (_message_id, thread_id) = seed_invite_message(&v, account.id, inbox, 1);
+    let plain = ctx(&v, None, None);
+
+    let out = tools::dispatch(
+        &plain,
+        "file_mail_from",
+        &serde_json::json!({
+            "account_id": account.id.to_string(),
+            "sender": "Dana@Example.com",
+            "category": "People",
+        }),
+    )
+    .expect("filing a sender from a category name works");
+    assert_eq!(out["action"], "filed");
+    assert!(out["changed"].as_u64().is_some(), "{out}");
+    let rules = v.category_rules(account.id).unwrap();
+    assert_eq!(rules.for_sender("dana@example.com"), Some(Category::Important));
+    assert_eq!(rules.sort_category_for_sender("dana@example.com"), Some("people"));
+    let (thread, _) = v.thread(thread_id).unwrap();
+    let sorted = thread.sorted_as.expect("the thread is filed under the category");
+    assert_eq!(sorted.category, "people");
+    assert_eq!(sorted.by, SortedBy::Person);
+
+    let err = tools::dispatch(
+        &plain,
+        "file_mail_from",
+        &serde_json::json!({
+            "account_id": account.id.to_string(),
+            "sender": "me@example.com",
+            "category": "people",
+        }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.to_lowercase().contains("own"), "{err}");
 }
