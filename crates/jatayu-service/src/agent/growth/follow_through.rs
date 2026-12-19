@@ -543,6 +543,9 @@ fn steps_block(vault: &Vault, now: &Zoned, tz: &TimeZone) -> String {
                 sort: TaskSort::CompletedDesc,
                 statuses: vec![TaskStatus::Done],
                 limit: Some(300),
+                // A session of a goal's plan is practice, not a step taken
+                // on something the person said they would do.
+                sessions: Some(false),
                 ..Default::default()
             })
             .unwrap_or_default()

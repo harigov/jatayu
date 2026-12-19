@@ -8,9 +8,10 @@ mod support;
 
 use jatayu_core::agent::changes::{ChangeArea, ChangeQuery};
 use jatayu_core::agent::tools::{self, Drafting};
+use jatayu_core::plan::Attention;
 use jatayu_core::proposal::ProposalSource;
-use jatayu_core::task::{BlockKind, BlockSubject, TimeBlock};
-use jatayu_core::{Journal, RoutineRunId, Task, Vault};
+use jatayu_core::task::{BlockKind, BlockSubject, Session, TimeBlock};
+use jatayu_core::{Area, Goal, Journal, RoutineRunId, Task, Vault};
 use serde_json::{Value, json};
 use support::{ctx_drafting, vault};
 
@@ -363,6 +364,177 @@ fn undoing_a_move_puts_the_task_back() {
         v.changes(&ChangeQuery { run_id: Some(run_id), ..Default::default() }).unwrap().remove(0);
     v.undo_change(change.id).unwrap();
     assert_eq!(v.task(task.id).unwrap().due_date, Some("2030-06-04".parse().unwrap()));
+}
+
+// ---- pins, sessions and attention -----------------------------------------
+
+fn a_goal(v: &Vault, title: &str, attention: Attention) -> Goal {
+    let area = Area::new("Health");
+    v.save_area(&area).unwrap();
+    let mut g = Goal::new(area.id, title);
+    g.attention = attention;
+    v.save_goal(&g).unwrap();
+    g
+}
+
+#[test]
+fn a_pinned_task_or_time_sensitive_task_is_not_moved_directly() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let (drafting, _) = a_run();
+
+    let pinned = a_task(&v, "Pinned plan", "2030-06-04");
+    let mut pinned = v.task(pinned.id).unwrap();
+    pinned.pins.time = true;
+    v.save_task(&pinned).unwrap();
+    let out = call(
+        &v,
+        &drafting,
+        "update_task",
+        json!({ "task_id": pinned.id.to_string(), "due_date": "2030-06-06" }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "proposed", "{out}");
+
+    let mut sensitive = a_task(&v, "File taxes", "2030-04-15");
+    sensitive.time_sensitive = true;
+    v.save_task(&sensitive).unwrap();
+    let out = call(
+        &v,
+        &drafting,
+        "update_task",
+        json!({
+            "task_id": sensitive.id.to_string(),
+            "due_date": "2030-04-18",
+            "deadline_changed": true,
+        }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "proposed", "{out}");
+}
+
+#[test]
+fn a_pinned_block_is_not_moved_directly() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let (drafting, run_id) = a_run();
+    let block = a_block(&v, "Reading", 3);
+    let mut pinned = block.clone();
+    pinned.pinned = true;
+    v.save_block(&pinned).unwrap();
+    let out = call(
+        &v,
+        &drafting,
+        "update_time_block",
+        json!({ "block_id": block.id.to_string(), "date": day_from_now(&v, 4).to_string() }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "proposed", "{out}");
+    assert_eq!(v.block(block.id).unwrap().start, block.start);
+    assert_eq!(schedule_changes(&v, run_id), 0);
+}
+
+#[test]
+fn a_quiet_sessions_time_is_not_moved_directly() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let (drafting, _) = a_run();
+    let goal = a_goal(&v, "Rest", Attention::Quiet);
+    let mut task = Task::new("Quiet session");
+    task.due_date = Some("2030-06-04".parse().unwrap());
+    task.session = Some(Session::new(goal.id));
+    v.save_task(&task).unwrap();
+    let out = call(
+        &v,
+        &drafting,
+        "update_task",
+        json!({ "task_id": task.id.to_string(), "due_date": "2030-06-06" }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "proposed", "{out}");
+}
+
+#[test]
+fn plan_sessions_are_written_directly_and_moved_only_on_push() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+
+    let nudge = a_goal(&v, "Nudge goal", Attention::Nudge);
+    let (nudge_run, nudge_id) = a_run();
+    let nudge_drafting = Drafting { direct: vec!["plan_sessions"], ..nudge_run };
+    let out = call(
+        &v,
+        &nudge_drafting,
+        "plan_sessions",
+        json!({
+            "goal": nudge.id.to_string(),
+            "sessions": [
+                { "title": "Session one", "date": DAY },
+                { "title": "Session two", "date": "2030-06-04" },
+            ],
+            "planned_through": "2030-06-10",
+            "why": "the plan's next two",
+        }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "planned sessions", "{out}");
+    assert_eq!(schedule_changes(&v, nudge_id), 2, "one move per session");
+    let session_id = out["written"][0]["id"].as_str().unwrap().to_string();
+    let out = call(
+        &v,
+        &nudge_drafting,
+        "update_task",
+        json!({ "task_id": session_id, "due_date": "2030-06-05" }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "proposed", "a plan session waits for Push: {out}");
+
+    let push = a_goal(&v, "Push goal", Attention::Push);
+    let (push_run, push_id) = a_run();
+    let push_drafting = Drafting { direct: vec!["plan_sessions"], ..push_run };
+    let out = call(
+        &v,
+        &push_drafting,
+        "plan_sessions",
+        json!({
+            "goal": push.id.to_string(),
+            "sessions": [{ "title": "Push session", "date": DAY }],
+            "planned_through": "2030-06-10",
+            "why": "the plan's next one",
+        }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "planned sessions", "{out}");
+    let session_id = out["written"][0]["id"].as_str().unwrap().to_string();
+    let out = call(
+        &v,
+        &push_drafting,
+        "update_task",
+        json!({ "task_id": session_id, "due_date": "2030-06-05", "why": "clashes with work" }),
+    )
+    .unwrap();
+    assert_eq!(out["action"], "updated", "a plan session on Push moves directly: {out}");
+    assert!(schedule_changes(&v, push_id) >= 2);
+}
+
+#[test]
+fn plan_sessions_refuse_more_than_the_run_can_move() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let goal = a_goal(&v, "Nudge goal", Attention::Nudge);
+    let (run, _) = a_run();
+    let drafting = Drafting { direct: vec!["plan_sessions"], ..run };
+    let sessions: Vec<Value> = (0..=MAX_DIRECT_MOVES)
+        .map(|i| json!({ "title": format!("Session {i}"), "date": DAY }))
+        .collect();
+    let err = call(
+        &v,
+        &drafting,
+        "plan_sessions",
+        json!({ "goal": goal.id.to_string(), "sessions": sessions, "planned_through": DAY }),
+    )
+    .unwrap_err();
+    assert!(err.contains(&MAX_DIRECT_MOVES.to_string()), "{err}");
 }
 
 // ---- journals ---------------------------------------------------------------

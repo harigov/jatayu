@@ -8,7 +8,6 @@ mod support;
 
 mod calendar;
 mod documents;
-mod drive;
 mod growth;
 mod health;
 mod jobs;
@@ -23,6 +22,7 @@ mod news;
 mod notes;
 mod over_mcp;
 mod partial_patch;
+mod plan;
 mod proactive;
 mod purpose;
 mod routines;

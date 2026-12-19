@@ -223,7 +223,12 @@ export const RELOAD = {
   purpose: () => purpose.load(true),
   // How each goal is doing against its targets: the meters on the todo
   // sidebar's goal rows and in a goal's Targets section. See `TARGET_FEEDING`.
-  goalTargets: () => goalTargets.refresh(),
+  // The targets are the goals' own, so the goals are read first: a change to
+  // one is what this was asked for, and the meters measure what it now says.
+  goalTargets: async () => {
+    await purpose.load(true)
+    await goalTargets.refresh()
+  },
   // Settings that moved: the auto-lock, the assistant's configuration. What
   // draws them re-reads on open, so the useful thing is the status word.
   // Settings → Feed is one of them, read again only once it has been read

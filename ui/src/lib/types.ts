@@ -264,8 +264,7 @@ export type Exposure =
   | { kind: 'sessions' }
 
 export type Baseline =
-  | { kind: 'window'; from: string; to: string }
-  | { kind: 'collect'; days: number }
+  { kind: 'window'; from: string; to: string } | { kind: 'collect'; days: number }
 
 /** What the experiment changed, living in one place elsewhere. */
 export type ExperimentChange =
@@ -276,12 +275,12 @@ export type ExperimentChange =
 export type ExperimentStatus = 'collecting' | 'running' | 'concluded' | 'abandoned'
 
 export interface Verdict {
-  outcome: Outcome
+  outcome: ExperimentOutcome
   text: string
   on: string
 }
 
-export type Outcome = 'helped' | 'didNot' | 'inconclusive'
+export type ExperimentOutcome = 'helped' | 'didNot' | 'inconclusive'
 export type Decision = 'keep' | 'drop'
 
 export interface ExperimentDraft {
@@ -388,7 +387,7 @@ export type Forecast = 'onTrack' | 'atRisk' | 'offTrack'
 /** Where a driven goal stands, worked out from the vault. */
 export interface GoalProgress {
   goalId: GoalId
-  /** The plan note's text, if there is one. */
+  /** The plan's prose, if there is a plan. */
   plan?: string | null
   measures: MeasureLine[]
   /** This week's sessions: time blocks filed under the goal. */
@@ -696,16 +695,13 @@ export interface Tracker {
   /** Absent is `manual`. See `TrackerSource`. */
   source?: TrackerSource | null
   /**
-   * What it is meant to come to, first one first. Absent or empty means
-   * nothing is asked of it — a dose is taken when it is taken, and has no
-   * streak.
+   * Legacy: targets now live on goals (`Goal.targets`). Only a vault not yet
+   * migrated carries them; the interface never reads or writes this.
    */
   targets?: Target[]
   /**
-   * Karma on a day this counts, signed: earned on a day a habit being built
-   * is kept, lost on a day one being broken happens (or, with a daily
-   * maximum, a day over it). Absent is the default for its kind -- see
-   * `defaultKarma` in `karma.ts` -- and `0` is nothing either way.
+   * Legacy: Karma now rides on the goal's target (`GoalTarget.karma`). The
+   * interface never reads or writes this.
    */
   karma?: number | null
   /**
@@ -2216,8 +2212,7 @@ export interface Repeat {
 }
 
 export type RepeatEvery =
-  | { kind: 'calendar'; rule: Recurrence }
-  | { kind: 'sinceLastDone'; days: number }
+  { kind: 'calendar'; rule: Recurrence } | { kind: 'sinceLastDone'; days: number }
 
 export interface Session {
   goalId: GoalId
@@ -2475,6 +2470,10 @@ export interface TaskQuery {
   dueTo?: string | null
   hasDue?: boolean | null
   text?: string
+  /** Absent is any; `false` leaves sessions out, `true` keeps only them. */
+  sessions?: boolean | null
+  /** Only the sessions of this goal. */
+  sessionGoal?: GoalId | null
   sort?: TaskSort
   offset?: number
   limit?: number | null
@@ -9416,7 +9415,8 @@ export interface ExerciseSession {
   volumeKg: number
 }
 
-export type PersonalRecordKind = 'heaviestWeight' | 'bestE1rm' | 'mostReps'
+export type PersonalRecordKind =
+  'heaviestWeight' | 'bestE1rm' | 'mostReps' | 'longestDistance' | 'longestDuration' | 'fastestPace'
 
 export interface PersonalRecord {
   exercise: string

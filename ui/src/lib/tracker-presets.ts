@@ -11,7 +11,7 @@
 // Everything here is editable afterwards. A preset is a starting point, not
 // a category: the fields it fills are the same fields the empty form has.
 
-import type { Tracker, TrackerKind } from './types'
+import type { Target, Tracker, TrackerKind } from './types'
 
 export interface TrackerPreset {
   name: string
@@ -151,6 +151,15 @@ export const TRACKER_PRESETS: TrackerPreset[] = [
   },
 ]
 
+/**
+ * What a preset asks of its tracker. The tracker no longer carries it: a goal
+ * does, so the caller files the tracker under a Keeping-up goal with these
+ * (`keepUp` in `keep-up.ts`).
+ */
+export function presetTargets(preset: TrackerPreset): Target[] {
+  return preset.target ? [{ min: preset.target, per: 'day', tally: 'value' }] : []
+}
+
 /** Apply a preset to a freshly minted tracker. */
 export function fromPreset(tracker: Tracker, preset: TrackerPreset): Tracker {
   return {
@@ -161,7 +170,6 @@ export function fromPreset(tracker: Tracker, preset: TrackerPreset): Tracker {
     color: preset.color,
     unit: preset.unit ?? '',
     defaultValue: preset.defaultValue ?? 1,
-    targets: preset.target ? [{ min: preset.target, per: 'day', tally: 'value' }] : [],
     onCalendar: preset.onCalendar ?? false,
   }
 }

@@ -452,6 +452,9 @@ pub enum PersonalRecordKind {
     HeaviestWeight,
     BestE1rm,
     MostReps,
+    LongestDistance,
+    LongestDuration,
+    FastestPace,
 }
 
 /// One best-ever number for an exercise.
@@ -705,7 +708,9 @@ pub fn exercise_history(
 }
 
 /// All-time bests for each exercise: heaviest working weight, best estimated
-/// one-rep max and most reps, newest record first.
+/// one-rep max and most reps; and for runs and walks of at least a kilometre,
+/// the longest distance, longest duration and fastest pace; newest record
+/// first.
 pub fn records(workouts: &[Workout]) -> Vec<PersonalRecord> {
     struct Best {
         name: String,
@@ -713,10 +718,58 @@ pub fn records(workouts: &[Workout]) -> Vec<PersonalRecord> {
         e1rm: Option<PersonalRecord>,
         reps: Option<PersonalRecord>,
     }
+    struct ActivityBest {
+        key: &'static str,
+        name: &'static str,
+        distance: Option<PersonalRecord>,
+        duration: Option<PersonalRecord>,
+        pace: Option<PersonalRecord>,
+    }
     let mut ordered: Vec<&Workout> = workouts.iter().collect();
     ordered.sort_by_key(|w| (w.start, w.id));
     let mut bests: BTreeMap<String, Best> = BTreeMap::new();
+    let mut activity_bests: BTreeMap<&'static str, ActivityBest> = BTreeMap::new();
     for workout in ordered {
+        if let Some((key, name)) = activity_record_name(workout.activity)
+            && let Some(distance) = workout.distance_m.filter(|d| d.is_finite() && *d >= 1_000.0)
+        {
+            let entry = activity_bests.entry(key).or_insert_with(|| ActivityBest {
+                key,
+                name,
+                distance: None,
+                duration: None,
+                pace: None,
+            });
+            let at = workout.end;
+            let (key, name) = (entry.key, entry.name);
+            let consider = |slot: &mut Option<PersonalRecord>, kind, value: f64, higher: bool| {
+                if !value.is_finite() || value <= 0.0 {
+                    return;
+                }
+                let better = match slot.as_ref() {
+                    None => true,
+                    Some(held) if higher => value > held.value,
+                    Some(held) => value < held.value,
+                };
+                if better {
+                    *slot = Some(PersonalRecord {
+                        exercise: key.to_string(),
+                        name: name.to_string(),
+                        kind,
+                        value,
+                        at,
+                        workout_id: workout.id,
+                    });
+                }
+            };
+            consider(&mut entry.distance, PersonalRecordKind::LongestDistance, distance, true);
+            let seconds = (workout.end.as_second() - workout.start.as_second()) as f64;
+            if seconds > 0.0 {
+                consider(&mut entry.duration, PersonalRecordKind::LongestDuration, seconds, true);
+                let pace = seconds / (distance / 1_000.0);
+                consider(&mut entry.pace, PersonalRecordKind::FastestPace, pace, false);
+            }
+        }
         for log in &workout.exercises {
             let entry = bests.entry(log.exercise.clone()).or_insert_with(|| Best {
                 name: log.name.clone(),
@@ -767,6 +820,11 @@ pub fn records(workouts: &[Workout]) -> Vec<PersonalRecord> {
         out.extend(best.e1rm);
         out.extend(best.reps);
     }
+    for (_, best) in activity_bests {
+        out.extend(best.distance);
+        out.extend(best.duration);
+        out.extend(best.pace);
+    }
     out.sort_by(|a, b| {
         b.at.cmp(&a.at)
             .then_with(|| a.name.cmp(&b.name))
@@ -775,11 +833,24 @@ pub fn records(workouts: &[Workout]) -> Vec<PersonalRecord> {
     out
 }
 
+/// The key and label an activity uses for its distance records; only runs
+/// and walks carry them.
+fn activity_record_name(activity: super::Activity) -> Option<(&'static str, &'static str)> {
+    match activity {
+        super::Activity::Running => Some(("running", "Running")),
+        super::Activity::Walking => Some(("walking", "Walking")),
+        _ => None,
+    }
+}
+
 fn kind_order(kind: PersonalRecordKind) -> u8 {
     match kind {
         PersonalRecordKind::HeaviestWeight => 0,
         PersonalRecordKind::BestE1rm => 1,
         PersonalRecordKind::MostReps => 2,
+        PersonalRecordKind::LongestDistance => 3,
+        PersonalRecordKind::LongestDuration => 4,
+        PersonalRecordKind::FastestPace => 5,
     }
 }
 

@@ -198,6 +198,71 @@ await todo.flush()
   api.deleteTask = realDelete
 }
 
+// ── sessions, pins and repeats ───────────────────────────────────────
+
+{
+  // The backlogs leave sessions out; Today and Upcoming still show them.
+  await todo.setScope({ kind: 'all' })
+  assert.ok(!todo.tasks.some((t) => t.session), 'All leaves sessions out')
+  await todo.setScope({ kind: 'inbox' })
+  assert.ok(!todo.tasks.some((t) => t.session), 'the inbox leaves sessions out')
+  await todo.setScope({ kind: 'upcoming' })
+  assert.ok(
+    todo.tasks.some((t) => t.session),
+    'Upcoming shows the plan sessions the mock vault ships',
+  )
+  assert.equal(todo.query().sessions, undefined, 'and asks for them with no filter')
+  await todo.setScope({ kind: 'all' })
+  assert.equal(todo.query().sessions, false, 'a backlog asks to leave them out')
+
+  // How it went.
+  const upcoming = await api.tasks({ sessions: true })
+  const open = upcoming.find((t) => t.status !== 'done')
+  assert.ok(open?.session, 'the mock vault ships open sessions')
+  assert.equal(await todo.recordSession(open.id, 8, '  felt strong  '), true)
+  const recorded = await api.task(open.id)
+  assert.equal(recorded.session.effort, 8, 'the effort is written')
+  assert.equal(recorded.session.felt, 'felt strong', 'and the note, trimmed')
+  assert.equal(await todo.recordSession(open.id, 11, ''), false, 'an effort of 11 is refused')
+  app.error = null
+
+  // The core sets the time pin when the day changes, and an unpin clears it.
+  await todo.setScope({ kind: 'upcoming' })
+  const moved = todo.tasks.find((t) => t.id === open.id)
+  todo.patch(moved.id, { dueDate: '2099-01-01' })
+  assert.equal(moved.pins?.time, true, 'moving a session pins its time at once')
+  await todo.flush()
+  assert.equal((await api.task(open.id)).pins?.time, true, 'and the core agrees')
+  assert.equal(await todo.unpin(open.id, 'time'), true)
+  assert.equal((await api.task(open.id)).pins?.time, false, 'unpinning clears it')
+  assert.equal(await todo.unpin(open.id, 'all'), true)
+
+  // A repeating to-do that goes Done has a next one.
+  const made = await todo.add('pay the rent')
+  todo.patch(made.id, {
+    dueDate: '2026-12-01',
+    repeat: { every: { kind: 'sinceLastDone', days: 30 } },
+  })
+  await todo.flush()
+  todo.setStatus(made.id, 'done')
+  await todo.flush()
+  const all = await api.tasks({ text: 'pay the rent' })
+  const next = all.find((t) => t.id !== made.id)
+  assert.ok(next, 'a next occurrence was written')
+  assert.equal(next.status, 'todo', 'it is open')
+  assert.equal(next.origin, 'repeat', 'and marked as a repeat')
+  assert.equal((await api.task(made.id)).repeat ?? null, null, 'the done one drops its repeat')
+
+  // Unlinking reopens a done session.
+  const done = (await api.tasks({ sessions: true })).find((t) => t.status === 'done')
+  if (done) {
+    assert.equal(await todo.unlinkSession(done.id), true)
+    const reopened = await api.task(done.id)
+    assert.equal(reopened.status, 'todo', 'an unlinked session is open again')
+    assert.equal(reopened.session.unlinked, true, 'and stays unlinked')
+  }
+}
+
 await close()
 console.log('todo-store: all checks passed')
 

@@ -19,8 +19,11 @@ use crate::command;
 use crate::ctx::Ctx;
 use crate::error::CommandResult;
 use crate::service::{Service, blocking};
+use jatayu_core::plan::{
+    Experiment, ExperimentDraft, ExperimentNumbers, ExperimentRow, ExperimentUpdate, PlanEdit,
+};
 use jatayu_core::purpose::{
-    Area, AreaEventMinutes, Drive, Goal, GoalActivity, GoalProgress, PurposeMinutes,
+    Area, AreaEventMinutes, Goal, GoalActivity, GoalProgress, PurposeMinutes,
 };
 use jatayu_core::store::purpose::GoalQuery;
 use jatayu_core::{AreaId, GoalId, PurposeWindow};
@@ -99,19 +102,39 @@ pub struct SaveGoals {
     pub goals: Vec<Goal>,
 }
 
-/// Hand a goal to the assistant to drive, or take it back.
+/// Write a goal's plan prose and/or guardrails, with the reason for the
+/// version kept in its history.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DriveGoal {
+pub struct SaveGoalPlan {
     pub id: GoalId,
-    pub on: bool,
+    #[serde(default)]
+    pub prose: Option<String>,
+    #[serde(default)]
+    pub guardrails: Option<String>,
+    pub reason: String,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SetGoalDrive {
-    pub id: GoalId,
-    pub drive: Drive,
+pub struct StartExperiment {
+    pub goal: GoalId,
+    pub draft: ExperimentDraft,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateExperiment {
+    pub goal: GoalId,
+    pub experiment: String,
+    pub change: ExperimentUpdate,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExperimentRef {
+    pub goal: GoalId,
+    pub experiment: String,
 }
 
 #[derive(Deserialize)]
@@ -206,35 +229,61 @@ async fn goal_activity(svc: Arc<Service>, _ctx: Ctx, args: GoalRef) -> CommandRe
     svc.on_vault(move |vault| vault.goal_activity(args.id)).await
 }
 
-/// Start driving a goal (it begins in kickoff, waiting for the
-/// conversation that agrees the plan), or stop. Stopping keeps the drive's
-/// history on the goal, marked finished, rather than throwing it away.
-async fn drive_goal(svc: Arc<Service>, _ctx: Ctx, args: DriveGoal) -> CommandResult<Goal> {
+/// Write a goal's plan prose and/or guardrails, keeping the earlier version
+/// in the plan's history.
+async fn save_goal_plan(svc: Arc<Service>, _ctx: Ctx, args: SaveGoalPlan) -> CommandResult<Goal> {
     let today = svc.today();
-    svc.on_vault(move |vault| vault.drive_goal(args.id, args.on, today)).await
-}
-
-/// The owner's edit of how a goal is driven: why it matters, the rhythm,
-/// the stage (pause, resume), the skill, how hard to push. The plan note,
-/// the start date and the reviews are the assistant's record of what
-/// happened and are kept as stored, whatever the editor sent.
-async fn set_goal_drive(svc: Arc<Service>, _ctx: Ctx, args: SetGoalDrive) -> CommandResult<Goal> {
+    let SaveGoalPlan { id, prose, guardrails, reason } = args;
     svc.on_vault(move |vault| {
-        let new = args.drive;
-        vault.update_drive(args.id, move |drive| {
-            drive.why = new.why;
-            drive.rhythm = new.rhythm;
-            drive.stage = new.stage;
-            drive.skill_id = new.skill_id;
-            drive.push = new.push;
-            Ok(())
-        })
+        let edit = PlanEdit { prose, guardrails, skill_id: None, reason };
+        vault.write_plan(id, edit, today)
     })
     .await
 }
 
-/// Where a driven goal stands this week: plan, measures, sessions, tasks,
-/// weeks left and the last review.
+/// Start an experiment on a goal.
+async fn start_experiment(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: StartExperiment,
+) -> CommandResult<Experiment> {
+    let today = svc.today();
+    let StartExperiment { goal, draft } = args;
+    svc.on_vault(move |vault| vault.start_experiment(goal, draft, today)).await
+}
+
+/// Change an experiment's status, verdict, decision or dates.
+async fn update_experiment(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: UpdateExperiment,
+) -> CommandResult<Experiment> {
+    let UpdateExperiment { goal, experiment, change } = args;
+    svc.on_vault(move |vault| vault.update_experiment(goal, &experiment, change)).await
+}
+
+/// The before and during numbers of one experiment.
+async fn experiment_numbers(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ExperimentRef,
+) -> CommandResult<ExperimentNumbers> {
+    let today = svc.today();
+    let ExperimentRef { goal, experiment } = args;
+    svc.on_vault(move |vault| vault.experiment_numbers(goal, &experiment, today)).await
+}
+
+/// Every experiment on every goal, newest first.
+async fn list_experiments(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<Vec<ExperimentRow>> {
+    svc.on_vault(move |vault| vault.experiments()).await
+}
+
+/// Where a goal stands this week: plan, measures, sessions, tasks, weeks
+/// left and the last review.
 async fn goal_progress(svc: Arc<Service>, _ctx: Ctx, args: GoalRef) -> CommandResult<GoalProgress> {
     let today = svc.today();
     svc.on_vault(move |vault| vault.goal_progress(args.id, today)).await
@@ -329,20 +378,48 @@ pub static COMMANDS: &[crate::command::Command] = &[
         run: goal_activity,
     },
     command! {
-        name: "drive_goal", scope: Purpose, effect: Write,
+        name: "save_goal_plan", scope: Purpose, effect: Write,
         change: Goal / Updated,
-        id: |a: &DriveGoal| Some(a.id.to_string()),
-        args: DriveGoal, returns: "Goal",
-        signature: &[("id", "GoalId", true), ("on", "boolean", true)],
-        run: drive_goal,
+        id: |a: &SaveGoalPlan| Some(a.id.to_string()),
+        args: SaveGoalPlan, returns: "Goal",
+        signature: &[
+            ("id", "GoalId", true),
+            ("prose", "string | null", false),
+            ("guardrails", "string | null", false),
+            ("reason", "string", true),
+        ],
+        run: save_goal_plan,
     },
     command! {
-        name: "set_goal_drive", scope: Purpose, effect: Write,
+        name: "start_experiment", scope: Purpose, effect: Write,
         change: Goal / Updated,
-        id: |a: &SetGoalDrive| Some(a.id.to_string()),
-        args: SetGoalDrive, returns: "Goal",
-        signature: &[("id", "GoalId", true), ("drive", "Drive", true)],
-        run: set_goal_drive,
+        id: |a: &StartExperiment| Some(a.goal.to_string()),
+        args: StartExperiment, returns: "Experiment",
+        signature: &[("goal", "GoalId", true), ("draft", "ExperimentDraft", true)],
+        run: start_experiment,
+    },
+    command! {
+        name: "update_experiment", scope: Purpose, effect: Write,
+        change: Goal / Updated,
+        id: |a: &UpdateExperiment| Some(a.goal.to_string()),
+        args: UpdateExperiment, returns: "Experiment",
+        signature: &[
+            ("goal", "GoalId", true),
+            ("experiment", "string", true),
+            ("change", "ExperimentUpdate", true),
+        ],
+        run: update_experiment,
+    },
+    command! {
+        name: "experiment_numbers", scope: Purpose, effect: Read,
+        args: ExperimentRef, returns: "ExperimentNumbers",
+        signature: &[("goal", "GoalId", true), ("experiment", "string", true)],
+        run: experiment_numbers,
+    },
+    command! {
+        name: "list_experiments", scope: Purpose, effect: Read,
+        args: Nothing, returns: "ExperimentRow[]", signature: &[],
+        run: list_experiments,
     },
     command! {
         name: "goal_progress", scope: Purpose, effect: Read,

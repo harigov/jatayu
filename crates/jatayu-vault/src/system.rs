@@ -94,11 +94,15 @@ impl SystemVault {
         Ok(())
     }
 
-    /// The server's own vault gets the default reasoning effort like a
-    /// person's does; a failure is logged rather than keeping it locked.
+    /// The server's own vault gets the default reasoning effort and the
+    /// goals migration like a person's does; a failure is logged rather than
+    /// keeping it locked.
     fn bring_models_up_to_date(&self) {
         if let Err(e) = self.vault.upgrade_model_settings() {
             tracing::warn!(error = %e, "could not bring the server's model defaults up to date");
+        }
+        if let Err(e) = self.vault.migrate_goals_and_plans() {
+            tracing::warn!(error = %e, "could not move the server vault's goals and plans onto goals");
         }
     }
 

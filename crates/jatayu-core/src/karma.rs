@@ -48,10 +48,13 @@
 //! vault's half -- reading the records and handing them over -- is
 //! `Vault::karma`.
 
+use crate::id::TrackerId;
+use crate::purpose::Goal;
 use crate::store::trackers::TrackerDay;
-use crate::tracker::{Period, Standing, Tally, Tracker, TrackerKind, TrackerSource};
+use crate::tracker::{Period, Standing, Tally, Target, Tracker, TrackerKind, TrackerSource};
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// Which version of the rules below a report was scored under. Bumped when a
 /// rule changes what a day is worth, so a reader can tell two reports apart.
@@ -491,8 +494,81 @@ pub fn book_aad() -> Vec<u8> {
     b"jatayu.karma-book.v1".to_vec()
 }
 
+/// One goal's targets on one tracker: the unit a habit is scored by. A goal
+/// with several targets on the same metric is one view, and the first
+/// `karma` set among them speaks for all of them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HabitView {
+    pub tracker: Tracker,
+    pub targets: Vec<Target>,
+    pub karma: Option<i32>,
+}
+
+impl HabitView {
+    /// What this habit earns or costs on a day it counts.
+    pub fn points(&self) -> i32 {
+        points_for(&self.tracker, &self.targets, self.karma)
+    }
+
+    /// What one day is worth under this habit.
+    pub fn habit_points(&self, day: Option<&TrackerDay>) -> i32 {
+        habit_points(&self.tracker, &self.targets, self.karma, day)
+    }
+
+    /// The daily target on the habit's value, if it has one.
+    pub fn daily_target(&self) -> Option<&Target> {
+        daily_target(&self.targets)
+    }
+
+    /// Is this a habit read a day at a time?
+    pub fn is_daily_habit(&self) -> bool {
+        is_daily_habit(&self.targets)
+    }
+}
+
+/// Every habit a set of goals and trackers makes: the goal targets grouped
+/// by goal and metric, plus any tracker with no target on a goal so that a
+/// plain tick keeps scoring as it always did.
+pub fn habit_views(trackers: &[Tracker], goals: &[Goal]) -> Vec<HabitView> {
+    let mut out = Vec::new();
+    let mut covered: HashSet<TrackerId> = HashSet::new();
+    for goal in goals {
+        let mut groups: Vec<(TrackerId, Vec<Target>, Option<i32>)> = Vec::new();
+        for held in &goal.targets {
+            covered.insert(held.metric);
+            if let Some((_, targets, karma)) =
+                groups.iter_mut().find(|(metric, _, _)| *metric == held.metric)
+            {
+                targets.push(held.target);
+                if karma.is_none() {
+                    *karma = held.karma;
+                }
+            } else {
+                groups.push((held.metric, vec![held.target], held.karma));
+            }
+        }
+        for (metric, targets, karma) in groups {
+            if let Some(tracker) = trackers.iter().find(|t| t.id == metric) {
+                out.push(HabitView { tracker: tracker.clone(), targets, karma });
+            }
+        }
+    }
+    // A tracker no goal sets a target on keeps its own karma: "a drink" at
+    // -20 costs on every day one is logged, as it always did.
+    for tracker in trackers {
+        if !covered.contains(&tracker.id) {
+            out.push(HabitView {
+                tracker: tracker.clone(),
+                targets: Vec::new(),
+                karma: tracker.karma,
+            });
+        }
+    }
+    out
+}
+
 /// What a tracker earns (positive) or costs (negative) on a day it counts,
-/// when its own [`Tracker::karma`] is not set.
+/// when the target's karma is not set.
 ///
 /// * A tracker shaped like a limit -- a maximum on some target and a minimum
 ///   on none, "at most an hour of TV", "at most seven drinks a week" --
@@ -504,9 +580,9 @@ pub fn book_aad() -> Vec<u8> {
 /// * Derived trackers earn nothing by default, except screen time or a
 ///   Health measure with a target: time on a goal and things finished are
 ///   already deeds of their own, and counting them twice would be farming.
-pub fn default_points(tracker: &Tracker) -> i32 {
-    let limit = limit_shaped(tracker);
-    let has_min = tracker.targets.iter().any(|t| t.min.is_some());
+pub fn default_points(tracker: &Tracker, targets: &[Target]) -> i32 {
+    let limit = limit_shaped(targets);
+    let has_min = targets.iter().any(|t| t.min.is_some());
     match &tracker.source {
         TrackerSource::Manual => match tracker.kind {
             TrackerKind::Check | TrackerKind::Amount if limit => -HABIT_DEFAULT,
@@ -531,24 +607,24 @@ pub fn default_points(tracker: &Tracker) -> i32 {
     }
 }
 
-/// What a tracker is worth on a day it counts: its own setting, or
+/// What a tracker is worth on a day it counts: the target's own setting, or
 /// [`default_points`], held to [`HABIT_LIMIT`] either way.
-pub fn points_for(tracker: &Tracker) -> i32 {
-    tracker.karma.unwrap_or_else(|| default_points(tracker)).clamp(-HABIT_LIMIT, HABIT_LIMIT)
+pub fn points_for(tracker: &Tracker, targets: &[Target], karma: Option<i32>) -> i32 {
+    karma.unwrap_or_else(|| default_points(tracker, targets)).clamp(-HABIT_LIMIT, HABIT_LIMIT)
 }
 
-/// The tracker's daily target on its value, if it has one -- the only kind a
+/// The habit's daily target on its value, if it has one -- the only kind a
 /// single day can be judged against.
-pub fn daily_target(tracker: &Tracker) -> Option<&crate::tracker::Target> {
-    tracker.targets.iter().find(|t| t.per == Period::Day && t.tally == Tally::Value)
+pub fn daily_target(targets: &[Target]) -> Option<&Target> {
+    targets.iter().find(|t| t.per == Period::Day && t.tally == Tally::Value)
 }
 
 /// Is this a habit read a day at a time -- the kind a return or four kept
 /// weeks is judged on? It has a daily target of either tally (a check's is
 /// "days", and always is: [`Tracker::normalize`] makes it so), or no target
 /// at all, which the interface holds to "every day".
-pub fn is_daily_habit(tracker: &Tracker) -> bool {
-    tracker.targets.is_empty() || tracker.targets.iter().any(|t| t.per == Period::Day)
+pub fn is_daily_habit(targets: &[Target]) -> bool {
+    targets.is_empty() || targets.iter().any(|t| t.per == Period::Day)
 }
 
 /// Is this a habit being kept down rather than built up: a maximum on some
@@ -556,9 +632,8 @@ pub fn is_daily_habit(tracker: &Tracker) -> bool {
 /// seven drinks a week" and "smoked on at most two days a week" all are,
 /// whatever their period -- a day with any of it recorded is a day it
 /// happened, which is what a habit being broken costs on.
-fn limit_shaped(tracker: &Tracker) -> bool {
-    tracker.targets.iter().any(|t| t.max.is_some())
-        && tracker.targets.iter().all(|t| t.min.is_none())
+fn limit_shaped(targets: &[Target]) -> bool {
+    targets.iter().any(|t| t.max.is_some()) && targets.iter().all(|t| t.min.is_none())
 }
 
 /// What one tracker's day is worth: `0` when the day does not count.
@@ -575,8 +650,13 @@ fn limit_shaped(tracker: &Tracker) -> bool {
 /// drink" with no target costs on every day one is recorded; "at most an
 /// hour of TV" costs only on a day past the hour; and logging "no alcohol
 /// today" as a deliberate zero costs nothing.
-pub fn habit_points(tracker: &Tracker, day: Option<&TrackerDay>) -> i32 {
-    let points = points_for(tracker);
+pub fn habit_points(
+    tracker: &Tracker,
+    targets: &[Target],
+    karma: Option<i32>,
+    day: Option<&TrackerDay>,
+) -> i32 {
+    let points = points_for(tracker, targets, karma);
     let Some(day) = day.filter(|d| d.count > 0) else { return 0 };
     if points == 0 {
         return 0;
@@ -588,7 +668,7 @@ pub fn habit_points(tracker: &Tracker, day: Option<&TrackerDay>) -> i32 {
     if day.sum <= 0.0 {
         return 0;
     }
-    let target = daily_target(tracker);
+    let target = daily_target(targets);
     let standing = target.map(|t| t.standing(value));
     let counts = if points > 0 {
         // Kept: within the bounds, or at least the tiny version.
@@ -652,60 +732,65 @@ mod tests {
     #[test]
     fn a_kept_habit_earns_and_a_missed_one_does_not() {
         let t = tracker(TrackerKind::Check);
-        assert_eq!(habit_points(&t, Some(&day(1, 1.0))), HABIT_DEFAULT);
-        assert_eq!(habit_points(&t, None), 0);
+        assert_eq!(habit_points(&t, &[], None, Some(&day(1, 1.0))), HABIT_DEFAULT);
+        assert_eq!(habit_points(&t, &[], None, None), 0);
         // A deliberate "not done" is not a kept day.
-        assert_eq!(habit_points(&t, Some(&day(1, 0.0))), 0);
+        assert_eq!(habit_points(&t, &[], None, Some(&day(1, 0.0))), 0);
     }
 
     #[test]
     fn a_habit_being_broken_costs_on_every_day_it_happens() {
-        let mut drink = tracker(TrackerKind::Check);
-        drink.karma = Some(-20);
-        assert_eq!(habit_points(&drink, Some(&day(1, 1.0))), -20);
-        assert_eq!(habit_points(&drink, Some(&day(1, 0.0))), 0, "\"none today\" costs nothing");
-        assert_eq!(habit_points(&drink, None), 0);
+        let drink = tracker(TrackerKind::Check);
+        assert_eq!(habit_points(&drink, &[], Some(-20), Some(&day(1, 1.0))), -20);
+        assert_eq!(
+            habit_points(&drink, &[], Some(-20), Some(&day(1, 0.0))),
+            0,
+            "\"none today\" costs nothing"
+        );
+        assert_eq!(habit_points(&drink, &[], Some(-20), None), 0);
     }
 
     #[test]
     fn a_limit_costs_only_past_it() {
-        let mut tv = tracker(TrackerKind::Amount);
-        tv.targets = vec![Target::at_most(60.0, Period::Day)];
-        assert_eq!(default_points(&tv), -HABIT_DEFAULT);
-        assert_eq!(habit_points(&tv, Some(&day(1, 45.0))), 0);
-        assert_eq!(habit_points(&tv, Some(&day(1, 60.0))), 0, "the bound is inclusive");
-        assert_eq!(habit_points(&tv, Some(&day(2, 90.0))), -HABIT_DEFAULT);
+        let tv = tracker(TrackerKind::Amount);
+        let target = Target::at_most(60.0, Period::Day);
+        assert_eq!(default_points(&tv, &[target]), -HABIT_DEFAULT);
+        assert_eq!(habit_points(&tv, &[target], None, Some(&day(1, 45.0))), 0);
+        assert_eq!(
+            habit_points(&tv, &[target], None, Some(&day(1, 60.0))),
+            0,
+            "the bound is inclusive"
+        );
+        assert_eq!(habit_points(&tv, &[target], None, Some(&day(2, 90.0))), -HABIT_DEFAULT);
     }
 
     #[test]
     fn a_deliberate_zero_is_a_day_it_did_not_happen_for_every_kind() {
-        let mut drinks = tracker(TrackerKind::Amount);
-        drinks.karma = Some(-20);
-        assert_eq!(habit_points(&drinks, Some(&day(1, 0.0))), 0);
-        assert_eq!(habit_points(&drinks, Some(&day(1, 2.0))), -20);
+        let drinks = tracker(TrackerKind::Amount);
+        assert_eq!(habit_points(&drinks, &[], Some(-20), Some(&day(1, 0.0))), 0);
+        assert_eq!(habit_points(&drinks, &[], Some(-20), Some(&day(1, 2.0))), -20);
         let run = tracker(TrackerKind::Amount);
-        assert_eq!(habit_points(&run, Some(&day(1, 0.0))), 0, "nought minutes is no run");
+        assert_eq!(
+            habit_points(&run, &[], None, Some(&day(1, 0.0))),
+            0,
+            "nought minutes is no run"
+        );
     }
 
     #[test]
     fn a_limit_over_any_period_is_a_habit_being_broken() {
-        let mut drinks = tracker(TrackerKind::Amount);
-        drinks.targets = vec![Target::at_most(7.0, Period::Week)];
-        assert_eq!(default_points(&drinks), -HABIT_DEFAULT);
-        assert_eq!(habit_points(&drinks, Some(&day(1, 1.0))), -HABIT_DEFAULT);
-        let mut smoked = tracker(TrackerKind::Check);
-        smoked.targets = vec![Target {
-            min: None,
-            max: Some(2.0),
-            per: Period::Week,
-            tally: Tally::Days,
-            tiny: None,
-        }];
-        assert_eq!(default_points(&smoked), -HABIT_DEFAULT);
+        let drinks = tracker(TrackerKind::Amount);
+        let week = Target::at_most(7.0, Period::Week);
+        assert_eq!(default_points(&drinks, &[week]), -HABIT_DEFAULT);
+        assert_eq!(habit_points(&drinks, &[week], None, Some(&day(1, 1.0))), -HABIT_DEFAULT);
+        let smoked = tracker(TrackerKind::Check);
+        let two =
+            Target { min: None, max: Some(2.0), per: Period::Week, tally: Tally::Days, tiny: None };
+        assert_eq!(default_points(&smoked, &[two]), -HABIT_DEFAULT);
         // A minimum anywhere makes it a habit being built.
-        let mut piano = tracker(TrackerKind::Amount);
-        piano.targets = vec![Target::between(60.0, 120.0, Period::Week)];
-        assert_eq!(default_points(&piano), HABIT_DEFAULT);
+        let piano = tracker(TrackerKind::Amount);
+        let piano_target = Target::between(60.0, 120.0, Period::Week);
+        assert_eq!(default_points(&piano, &[piano_target]), HABIT_DEFAULT);
     }
 
     #[test]
@@ -718,31 +803,29 @@ mod tests {
 
     #[test]
     fn a_daily_minimum_has_to_be_reached_to_earn() {
-        let mut read = tracker(TrackerKind::Amount);
-        read.targets = vec![Target::at_least(30.0, Period::Day)];
-        assert_eq!(habit_points(&read, Some(&day(1, 10.0))), 0);
-        assert_eq!(habit_points(&read, Some(&day(1, 30.0))), HABIT_DEFAULT);
+        let read = tracker(TrackerKind::Amount);
+        let target = Target::at_least(30.0, Period::Day);
+        assert_eq!(habit_points(&read, &[target], None, Some(&day(1, 10.0))), 0);
+        assert_eq!(habit_points(&read, &[target], None, Some(&day(1, 30.0))), HABIT_DEFAULT);
     }
 
     #[test]
     fn doses_symptoms_and_double_counted_sources_earn_nothing_by_default() {
-        assert_eq!(default_points(&tracker(TrackerKind::Dose)), 0);
-        assert_eq!(default_points(&tracker(TrackerKind::Scale)), 0);
+        assert_eq!(default_points(&tracker(TrackerKind::Dose), &[]), 0);
+        assert_eq!(default_points(&tracker(TrackerKind::Scale), &[]), 0);
         let mut time = tracker(TrackerKind::Amount);
         time.source = TrackerSource::Time;
-        assert_eq!(default_points(&time), 0);
+        assert_eq!(default_points(&time, &[]), 0);
         let mut finished = tracker(TrackerKind::Amount);
         finished.source = TrackerSource::Finished { kind_id: None };
-        assert_eq!(default_points(&finished), 0);
+        assert_eq!(default_points(&finished, &[]), 0);
     }
 
     #[test]
     fn a_tracker_cannot_be_set_past_the_limit() {
-        let mut t = tracker(TrackerKind::Check);
-        t.karma = Some(1000);
-        assert_eq!(points_for(&t), HABIT_LIMIT);
-        t.karma = Some(-1000);
-        assert_eq!(points_for(&t), -HABIT_LIMIT);
+        let t = tracker(TrackerKind::Check);
+        assert_eq!(points_for(&t, &[], Some(1000)), HABIT_LIMIT);
+        assert_eq!(points_for(&t, &[], Some(-1000)), -HABIT_LIMIT);
     }
 
     #[test]
@@ -784,14 +867,67 @@ mod tests {
 
     #[test]
     fn the_tiny_version_earns_the_habits_points() {
-        let mut read = tracker(TrackerKind::Amount);
-        read.targets = vec![Target { tiny: Some(5.0), ..Target::at_least(30.0, Period::Day) }];
-        assert_eq!(habit_points(&read, Some(&day(1, 5.0))), HABIT_DEFAULT);
-        assert_eq!(habit_points(&read, Some(&day(1, 4.0))), 0);
+        let read = tracker(TrackerKind::Amount);
+        let tiny = Target { tiny: Some(5.0), ..Target::at_least(30.0, Period::Day) };
+        assert_eq!(habit_points(&read, &[tiny], None, Some(&day(1, 5.0))), HABIT_DEFAULT);
+        assert_eq!(habit_points(&read, &[tiny], None, Some(&day(1, 4.0))), 0);
         // A limit-shaped habit has no tiny version and is unchanged.
-        let mut tv = tracker(TrackerKind::Amount);
-        tv.targets = vec![Target::at_most(60.0, Period::Day)];
-        assert_eq!(habit_points(&tv, Some(&day(1, 90.0))), -HABIT_DEFAULT);
+        let tv = tracker(TrackerKind::Amount);
+        let limit = Target::at_most(60.0, Period::Day);
+        assert_eq!(habit_points(&tv, &[limit], None, Some(&day(1, 90.0))), -HABIT_DEFAULT);
+    }
+
+    #[test]
+    fn a_habit_view_groups_targets_by_goal_and_metric_and_takes_the_first_karma() {
+        use crate::purpose::Area;
+        let first = Tracker::new("Walk", TrackerKind::Check);
+        let second = Tracker::new("Run", TrackerKind::Amount);
+        let area = Area::new("Health");
+        let mut a = Goal::new(area.id, "Keep walking");
+        a.targets = vec![
+            crate::plan::GoalTarget {
+                metric: first.id,
+                target: Target::days(3, Period::Week),
+                karma: None,
+            },
+            crate::plan::GoalTarget {
+                metric: first.id,
+                target: Target::days(5, Period::Week),
+                karma: Some(7),
+            },
+            crate::plan::GoalTarget {
+                metric: first.id,
+                target: Target::days(6, Period::Week),
+                karma: Some(9),
+            },
+        ];
+        let mut b = Goal::new(area.id, "Keep running");
+        b.targets = vec![crate::plan::GoalTarget {
+            metric: first.id,
+            target: Target::days(2, Period::Week),
+            karma: Some(-3),
+        }];
+        let views = habit_views(&[first.clone(), second.clone()], &[a, b]);
+        // Two goals' targets on the first tracker, then the second tracker
+        // with no target anywhere so it still scores as it did.
+        assert_eq!(views.len(), 3);
+        assert_eq!(
+            views[0].targets,
+            vec![
+                Target::days(3, Period::Week),
+                Target::days(5, Period::Week),
+                Target::days(6, Period::Week)
+            ]
+        );
+        assert_eq!(views[0].karma, Some(7));
+        assert_eq!(views[1].karma, Some(-3));
+        assert_eq_view(&views[2], &second, &[]);
+    }
+
+    fn assert_eq_view(view: &HabitView, tracker: &Tracker, targets: &[Target]) {
+        assert_eq!(view.tracker.id, tracker.id);
+        assert_eq!(view.targets, targets);
+        assert_eq!(view.karma, None);
     }
 
     #[test]

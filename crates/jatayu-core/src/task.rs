@@ -481,6 +481,26 @@ pub enum RepeatEvery {
     SinceLastDone { days: u32 },
 }
 
+impl Repeat {
+    /// Refuse a repeat that could not mean one thing when a task is done.
+    /// A calendar rule with a count has no first occurrence to count from,
+    /// so only an `until` date can end a repeating task.
+    pub fn validate(&self) -> crate::Result<()> {
+        match &self.every {
+            RepeatEvery::Calendar { rule } => {
+                rule.validate()?;
+                if rule.count.is_some() {
+                    return Err(crate::Error::Invalid(
+                        "a repeating task ends on a date, not after a number of times".into(),
+                    ));
+                }
+            }
+            RepeatEvery::SinceLastDone { .. } => {}
+        }
+        Ok(())
+    }
+}
+
 /// What makes a task a session of a goal's plan.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

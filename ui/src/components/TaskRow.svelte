@@ -30,6 +30,8 @@
   import { menu } from '../lib/menu.svelte'
   import { PRIORITY_LABELS, deadlineTitle, deadlineTone } from '../lib/labels'
   import { taskMenu } from '../lib/menus'
+  import { purpose } from '../lib/purpose.svelte'
+  import { repeatLabel, sessionSummary } from '../lib/goal-plan'
   import { lateLabel, nextReminder, reminderLabel, zoneAt } from '../lib/tasklist'
   import { addDays, todayIso } from '../lib/time'
   import type { SwipeAction } from '../lib/swipe'
@@ -70,6 +72,21 @@
   /** Who it is to be raised with at the next meeting they are at, when anybody. */
   const raiseWith = $derived(task.raiseWith ?? [])
   const project = $derived(todo.projectOf(task.projectId))
+  /** A session of a goal's plan: which goal, and what is in it. */
+  const session = $derived(task.session ?? null)
+  const sessionGoal = $derived(session ? (purpose.goal(session.goalId)?.title ?? '') : '')
+  const sessionLine = $derived(session ? sessionSummary(task) : '')
+  /** "Every Monday", "3 days after done": how it comes back, when it does. */
+  const repeatText = $derived(repeatLabel(task.repeat))
+  /** Set by hand, so the assistant leaves it where it is. */
+  const pinned = $derived(!!task.pins?.time || (!!task.pins?.content && !!session))
+  /** The goal and what is in the session, on one line. */
+  const sessionText = $derived([sessionGoal, sessionLine].filter(Boolean).join(' · ') || 'Session')
+  const sessionName = $derived(
+    session
+      ? `${session.test ? 'Test' : 'Session'}${sessionGoal ? ` for ${sessionGoal}` : ''}`
+      : '',
+  )
   /** The project badge is noise inside a project and orientation outside it. */
   const showProject = $derived(project !== null && todo.scope.kind !== 'project')
 
@@ -101,6 +118,8 @@
       raiseWith.length > 0 ||
       !!reminder ||
       fixed ||
+      !!session ||
+      !!repeatText ||
       task.tags.length > 0,
   )
   const priorityName = $derived(
@@ -392,6 +411,14 @@
                     {/if}
                   </span>
                 {/if}
+                {#if session}
+                  <span class="part session cut" title={sessionName}>
+                    {session.test ? 'Test · ' : ''}{sessionText}
+                  </span>
+                {/if}
+                {#if repeatText}
+                  <span class="part cut" title="Repeats">{repeatText}</span>
+                {/if}
                 {#if task.tags.length > 0}
                   <span class="part tags cut">
                     #{task.tags[0]}{task.tags.length > 1 ? ` +${task.tags.length - 1}` : ''}
@@ -399,7 +426,7 @@
                 {/if}
               </span>
             {/if}
-          {:else if task.dueDate || task.estimateMinutes || task.tags.length || showProject || task.status === 'blocked' || task.status === 'doing' || reminder || assistants || raiseWith.length}
+          {:else if task.dueDate || task.estimateMinutes || task.tags.length || showProject || task.status === 'blocked' || task.status === 'doing' || reminder || assistants || raiseWith.length || session || repeatText}
             <span class="meta">
               {#if showProject && project}
                 <!-- Not a button: it sits inside the row's own button, and
@@ -423,6 +450,28 @@
                   }}
                 >
                   <span class="dot"></span>{project.name}
+                </span>
+              {/if}
+              {#if session}
+                <span class="chip session" title={sessionName}>
+                  <Icon name="target" size={11} weight={1.7} />
+                  {#if session.test}<b class="test">Test</b>{/if}
+                  <span class="sumtext">{sessionText}</span>
+                </span>
+              {/if}
+              {#if repeatText}
+                <span class="chip" title="Repeats">
+                  <Icon name="refresh" size={11} weight={1.7} />
+                  {repeatText}
+                </span>
+              {/if}
+              {#if pinned}
+                <span
+                  class="chip"
+                  title="You set this by hand, so the assistant leaves it where it is"
+                >
+                  <Icon name="lock" size={11} weight={1.7} />
+                  Pinned
                 </span>
               {/if}
               {#if assistants}
@@ -808,6 +857,20 @@
   }
   .chip.raise {
     color: var(--fg-subtle);
+  }
+  /* What is in a session, cut short rather than wrapping the row. */
+  .chip.session {
+    max-width: 22rem;
+    min-width: 0;
+  }
+  .chip.session .sumtext {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chip.session .test {
+    color: var(--accent);
+    font-weight: 650;
   }
   .dot {
     width: 6px;

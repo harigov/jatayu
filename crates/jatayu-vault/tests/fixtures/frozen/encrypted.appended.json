@@ -2139,11 +2139,24 @@
     "kind": "goal",
     "record": {
       "areaId": "00000000-0000-0000-0000-0000000f4240",
+      "attention": "nudge",
       "createdAt": "2027-01-15T08:00:01Z",
       "id": "00000000-0000-0000-0000-0000000f4241",
       "notes": "",
       "sortOrder": 0,
       "status": "active",
+      "targets": [
+        {
+          "karma": -1,
+          "metric": "00000000-0000-0000-0000-0000000f426c",
+          "target": {
+            "min": 8000.0,
+            "per": "day",
+            "tally": "value",
+            "tiny": 1000.0
+          }
+        }
+      ],
       "title": "Fixture goal f4240",
       "updatedAt": "2027-01-15T08:00:01Z"
     }
@@ -7315,7 +7328,6 @@
       "defaultValue": 1.0,
       "icon": "dot",
       "id": "00000000-0000-0000-0000-0000000f426c",
-      "karma": -1,
       "kind": "amount",
       "name": "Fixture steps f4240",
       "onCalendar": false,
@@ -7332,14 +7344,6 @@
         },
         "type": "health"
       },
-      "targets": [
-        {
-          "min": 8000.0,
-          "per": "day",
-          "tally": "value",
-          "tiny": 1000.0
-        }
-      ],
       "unit": "steps",
       "updatedAt": "<stamped at write time, excluded from the fixture>"
     }

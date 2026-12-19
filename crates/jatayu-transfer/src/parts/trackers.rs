@@ -19,16 +19,20 @@
 //! thousands that change daily. That split is the same one the vault makes,
 //! where a tracker is a sealed record and a reading is a row in the clear.
 //!
-//! A tracker's targets are one column, `; `-separated, each written
+//! A tracker's `targets` column is `; `-separated, each written
 //! `min..max per period` with either bound left out when there is none and
 //! `days` before `per` when it counts days rather than adding values up:
 //! `60..120 per week`, `..60 per day`, `3.. days per week`, and `30.. per day tiny 5` with a tiny
-//! version. Its source is `manual`, `time`, `tasksDone`, or `finished` with a
-//! shelf's id after it when it counts one shelf; a tracker counting screen
-//! time, a health metric or workouts has what it counts after the word, as
-//! JSON. A derived tracker's file holds no readings: they are worked out from
-//! the blocks, the tasks, the library log, screen time and health data, which
-//! travel on their own.
+//! version. Targets now live on goals -- the goals part writes them with the
+//! tracker's id -- so a new export leaves this column empty. An archive from
+//! before that change still has tracker targets here, which import reads back
+//! onto the legacy field so the migration that follows can move them onto
+//! goals. A tracker's source is `manual`, `time`, `tasksDone`, or `finished`
+//! with a shelf's id after it when it counts one shelf; a tracker counting
+//! screen time, a health metric or workouts has what it counts after the word,
+//! as JSON. A derived tracker's file holds no readings: they are worked out
+//! from the blocks, the tasks, the library log, screen time and health data,
+//! which travel on their own.
 //!
 //! Archives written before targets had a `target` column (a daily amount)
 //! and a `cadence` column (`3 per week`); both are still read.
@@ -110,7 +114,9 @@ impl Portable for TrackersPart {
                 tracker.icon.clone(),
                 tracker.color.clone(),
                 tracker.default_value.to_string(),
-                targets_text(&tracker.targets),
+                // Targets now travel on their goal, in the goals part; the
+                // column stays for older readers and old archives.
+                String::new(),
                 tracker.scale_max.to_string(),
                 source_text(&tracker.source),
                 tracker.on_calendar.to_string(),
@@ -240,6 +246,9 @@ fn read_tracker(
     if let Some(max) = row.parse("scale_max") {
         tracker.scale_max = max;
     }
+    // An old archive carries tracker targets here; the import's migration
+    // moves them onto goals right after the archive lands, so they are read
+    // onto the legacy field for it. A new export leaves the column empty.
     tracker.targets = parse_targets(row.get("targets"));
     if tracker.targets.is_empty() {
         // An archive from before targets, which had one column for each of
@@ -355,7 +364,7 @@ fn cadence(text: &str) -> Option<Target> {
 
 /// `60..120 per week; 3.. days per week; 30.. per day tiny 5`. See the
 /// module docs.
-fn targets_text(targets: &[Target]) -> String {
+pub(crate) fn targets_text(targets: &[Target]) -> String {
     targets
         .iter()
         .map(|t| {
@@ -373,7 +382,7 @@ fn targets_text(targets: &[Target]) -> String {
 /// The reverse of [`targets_text`]. A piece that does not read is dropped
 /// rather than failing the row: the tracker and its readings are worth more
 /// than one unreadable target.
-fn parse_targets(text: &str) -> Vec<Target> {
+pub(crate) fn parse_targets(text: &str) -> Vec<Target> {
     text.split(';')
         .filter_map(|piece| {
             let (piece, tiny) = match piece.trim().rsplit_once(" tiny ") {

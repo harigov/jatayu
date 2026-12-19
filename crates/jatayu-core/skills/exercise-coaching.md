@@ -39,7 +39,7 @@ Most people need three to five sessions a week, in one of these kinds:
 - **Strength**: two short sessions a week on non-running days, if they want it.
 - **Rest**: at least one full day. Rest is part of the plan, not a missed session.
 
-Put the long session on a day with time. Put the hard sessions apart. Use the calendar: `list_events` shows the free stretches, and `create_time_block` files each session under the goal.
+Put the long session on a day with time. Put the hard sessions apart. Use the calendar: `list_events` shows the free stretches, and `plan_sessions` writes each session as a task of the goal, at a time that will really happen, with what it holds in `items` — for example `{what: "Squat", target: "5x5 @ 140 kg"}`. A test run or time trial is a session with `test: true`. Keep inside the plan's guardrails and the goal's date.
 
 ## Progression
 
@@ -61,7 +61,7 @@ Rough starting points, from a base where they already run about three times a we
 
 Check the date against the base. If the person cannot run 5 km without stopping now, or runs under about 15 km a week, a marathon in under six months is not feasible. Say so, then offer a shorter race first, or the same race on a later date. Do not agree a date because they want it. Say when you change it, and why.
 
-The date and the distance are theirs to change. When they agree to a new one, put it on the goal with `update_goal`, rewrite the plan with `write_goal_plan`, and say what it means for the next four weeks.
+The date and the distance are theirs to change. When they agree to a new one, put it on the goal with `update_goal`, write the new strategy with `write_plan` (keeping the old version and saying why), update the plan facts with `set_plan_facts` (compute with `calculate`), and rewrite the sessions ahead with `plan_sessions`. Say what it means for the next four weeks.
 
 ## Pacing
 
@@ -77,18 +77,18 @@ Keep it common-sense. Eat regular meals with enough food for the training, mostl
 
 ## Taper
 
-For a race, the last two to three weeks drop the volume by about a third, keep one or two short quality sessions, and keep the legs moving. Do not add new hard work in the taper. Write this into the plan before the taper starts.
+For a race, the last two to three weeks drop the volume by about a third, keep one or two short quality sessions, and keep the legs moving. Do not add new hard work in the taper. Write this into the plan with `write_plan`, and write the taper sessions with `plan_sessions`, before the taper starts.
 
 ## Missed weeks and illness
 
 - A day missed: skip it. Do not double the next day.
 - A week missed: drop back to about the level of the last good week, then continue. Do not "catch up" by stacking sessions or doing the long run early.
 - Illness: with a fever, a chesty cough or any symptom below the neck, rest until better. Return with easy sessions for a few days, then the normal plan. A cold with only a runny nose can usually train at easy effort.
-- Move the missed sessions only into free time the calendar shows, using `update_time_block`. Remove what no longer fits; do not leave a week of phantom sessions.
+- Move the missed sessions only into free time the calendar shows, with `plan_sessions` when rewriting the sessions ahead (or `update_time_block` for one block by hand), and only when the goal's attention allows it. Remove what no longer fits; do not leave a week of phantom sessions.
 
 ## Check-ins
 
-Ask one question after each session: "How hard was that, 1 to 10?" For a longer plan, add soreness: "Any soreness that lasts past tomorrow?" Set the question once with `set_check_in` on the goal's measure, record each answer against it, and read the last few with `tracker_summary` before changing anything.
+Ask one question after each session: "How did it go?" with effort choices 1 to 10 and room for a short note for how it felt. Record the answer on the session. For a longer plan, add soreness: "Any soreness that lasts past tomorrow?" Set that once with `set_check_in` on the goal's measure, and read the last few with `tracker_summary` before changing anything. Keep working numbers such as the squat weight in plan facts with `set_plan_facts`, and do every sum with `calculate`.
 
 Read the answers as a pattern. Effort that rises for the same session over two weeks means the plan is too big. Easy days that feel hard mean sleep, food or stress. Say which, and what you will change.
 

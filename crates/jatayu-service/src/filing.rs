@@ -173,9 +173,11 @@ fn task_unfiled(task: &Task) -> bool {
     task.filed.is_none() && task.project_id.is_none() && task.purpose.is_none()
 }
 
-/// A task filing may look at: top level, open, unfiled and new.
+/// A task filing may look at: top level, open, unfiled, not a session and
+/// new. A session belongs to its goal's plan and is never filed.
 fn task_eligible(task: &Task, now: Timestamp) -> bool {
-    task_unfiled(task)
+    !task.is_session()
+        && task_unfiled(task)
         && task.parent_id.is_none()
         && task.status.is_open()
         && recent(task.created_at, now)

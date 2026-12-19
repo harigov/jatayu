@@ -151,10 +151,28 @@ pub fn adherence(
     out
 }
 
+/// The dose and strength in force on `day`: the latest change dated on or
+/// before `day`, from the medication's `history` and its planned
+/// `dose_steps`; with none, the medication's current dose and strength.
+pub fn dose_on(medication: &Medication, day: Date) -> (f64, String) {
+    let mut dose = medication.dose;
+    let mut strength = medication.strength.clone();
+    let mut at: Option<Date> = None;
+    for change in medication.history.iter().chain(medication.dose_steps.iter()) {
+        if change.on <= day && at.is_none_or(|held| change.on >= held) {
+            dose = change.dose;
+            strength = change.strength.clone();
+            at = Some(change.on);
+        }
+    }
+    (dose, strength)
+}
+
 /// Days of supply left at the scheduled rate, if a supply is tracked.
 pub fn days_left(medication: &Medication) -> Option<f64> {
     let supply = medication.supply.as_ref()?;
-    let used_per_day = doses_per_day(&medication.schedule)? * medication.dose;
+    let today = jiff::Zoned::now().date();
+    let used_per_day = doses_per_day(&medication.schedule)? * dose_on(medication, today).0;
     if used_per_day.is_finite() && used_per_day > 0.0 {
         Some((supply.remaining / used_per_day).max(0.0))
     } else {

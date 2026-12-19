@@ -36,6 +36,7 @@ const {
   defaultLayout,
   eventPhase,
   fillRows,
+  GROUPS,
   importantThreads,
   introduce,
   INTRODUCED,
@@ -821,6 +822,22 @@ check('an empty list means nobody has arranged one', parseLayout('[]'), null)
   ok(
     'every need named is a real need',
     kinds.every((kind) => staleAfter(kind).every((need) => NEEDS.includes(need))),
+  )
+}
+
+// ── the habit widgets are Stats & check-ins ───────────────────────────
+
+{
+  ok('the group is named Stats & check-ins', GROUPS.includes('Stats & check-ins'))
+  ok('and there is no Habits group left', !GROUPS.includes('Habits'))
+  check(
+    'the streaks, heatmap and chart sit in it',
+    ['habitStreaks', 'habitHeatmap', 'trackerChart'].map((type) => WIDGETS[type].group),
+    ['Stats & check-ins', 'Stats & check-ins', 'Stats & check-ins'],
+  )
+  ok(
+    'every widget is filed under a group that exists',
+    Object.values(WIDGETS).every((spec) => GROUPS.includes(spec.group)),
   )
 }
 

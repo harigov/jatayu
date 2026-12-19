@@ -10,6 +10,7 @@
 // never reaches a released application.
 
 import type {
+  Workout,
   AddedItem,
   FileId,
   Deed,
@@ -51,6 +52,7 @@ import type {
   RecordingQuery,
   EventQuery,
   Goal,
+  GoalTarget,
   GoalActivity,
   GoalQuery,
   GoalStatus,
@@ -269,6 +271,7 @@ import {
 } from './mock-feed'
 import {
   FINISHED_POINTS,
+  HABIT_LIMIT,
   JOURNAL_POINTS,
   RETURN_POINTS,
   habitPoints,
@@ -282,11 +285,11 @@ import { MOCK_SECTIONS, mockBrief, mockBriefRoutine, mockBriefRun } from './mock
 import { isMockDocumentsCommand, mockDocumentFields, mockDocumentsInvoke } from './mock-documents'
 import { mockDomainFor } from './mock-registry'
 import { attachMockMemories, mockMemoryTopics } from './mock-memory-topics'
-import { connectMockGoals, mockMeasureDays } from './mock-drive'
+import { connectMockGoals, mockMeasureDays } from './mock-plans'
 import { mockFreshVault } from './mock-setup'
 import { mockScreenMinutes } from './mock-screentime'
 import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-files'
-import { mockHealthDaily } from './mock-health'
+import { mockHealth, mockHealthDaily } from './mock-health'
 import {
   mockAllowRemoteImagesOnce,
   mockAutomaticImages,
@@ -533,7 +536,6 @@ function tracker(
     color,
     unit: '',
     defaultValue: 1,
-    targets: [],
     scaleMax: 10,
     onCalendar: false,
     archived: false,
@@ -1586,9 +1588,11 @@ function fakeWeather(place: string): WeatherReport {
 
 // The vault's trackers, out of the journals that used to hold them.
 //
-// One of them measures a goal and is held to three days a week, because a
-// habits view drawn against five daily checks looks finished when it is not:
-// three runs a week is the shape that actually needs the arithmetic.
+// None of them carries a target: what is asked of a tracker is on a goal
+// (`Goal.targets`), as the migration leaves a vault. One tracker is measured
+// three days a week by a goal, because a habits view drawn against five daily
+// checks looks finished when it is not: three runs a week is the shape that
+// actually needs the arithmetic.
 //
 // The last two are derived: nobody records them, the backend works them out
 // -- minutes of time filed under a goal, and books finished -- and they are
@@ -1596,7 +1600,7 @@ function fakeWeather(place: string): WeatherReport {
 const trackers: Tracker[] = [
   tracker('t-walk', 'Walk the dog', 'check', 'paw', '#16a34a', {
     sortOrder: 0,
-    targets: [{ min: 1, per: 'day', tally: 'days' }],
+    purpose: { type: 'goal', id: 'g-walk' },
   }),
   tracker('t-vitd', 'Vitamin D', 'dose', 'tablet', '#f59e0b', {
     unit: 'iu',
@@ -1612,43 +1616,33 @@ const trackers: Tracker[] = [
     defaultValue: 30,
     onCalendar: true,
     sortOrder: 3,
-    // What a run tracker from before targets folds into: its cadence first,
-    // then its daily amount.
-    targets: [
-      { min: 3, per: 'week', tally: 'days' },
-      { min: 30, per: 'day', tally: 'value' },
-    ],
     purpose: { type: 'goal', id: 'g-run' },
   }),
   tracker('t-read', 'Pages read', 'amount', 'book', '#4f46e5', {
     unit: 'pages',
     defaultValue: 20,
-    targets: [{ min: 20, per: 'day', tally: 'value' }],
     sortOrder: 4,
+    purpose: { type: 'goal', id: 'g-pages' },
   }),
   tracker('t-ship-time', 'Time on the rewrite', 'amount', 'clock', '#0284c7', {
     unit: 'min',
     sortOrder: 5,
     source: { type: 'time' },
-    targets: [{ min: 300, max: 600, per: 'week', tally: 'value' }],
     purpose: { type: 'goal', id: 'g-ship' },
   }),
   tracker('t-drink', 'Alcohol', 'check', 'dot', '#78716c', {
     sortOrder: 7,
-    // A habit being broken: every day one is recorded costs Karma.
-    karma: -20,
+    purpose: { type: 'goal', id: 'g-drink' },
   }),
   tracker('t-books', 'Books finished', 'amount', 'book', '#9333ea', {
     sortOrder: 6,
     source: { type: 'finished', kindId: 'k-book' },
-    targets: [{ min: 12, per: 'year', tally: 'value' }],
     purpose: { type: 'goal', id: 'g-read' },
   }),
   tracker('t-marathon-km', 'Running from Health', 'amount', 'run', '#0284c7', {
     unit: 'km',
     sortOrder: 8,
     source: { type: 'workouts', activity: 'running', measure: 'kilometres' },
-    targets: [{ min: 30, per: 'week', tally: 'value' }],
     purpose: { type: 'goal', id: 'g-marathon' },
   }),
   tracker('t-marathon-tasks', 'Marathon tasks finished', 'amount', 'check', '#0284c7', {
@@ -2553,6 +2547,86 @@ function seedTask(t: Partial<Task> & { title: string }): Task {
   }
 }
 
+/**
+ * The marathon plan's session tasks: the last session done and linked to the
+ * newest run the mock's Health holds, with the effort and note the owner gave,
+ * then three still to come -- an easy run, a time trial and the long run.
+ */
+function marathonSessions(): Task[] {
+  const goalId = 'g-marathon'
+  const base = (t: Partial<Task> & { title: string }): Task => ({
+    origin: 'plan',
+    pins: {},
+    ...seedTask(t),
+  })
+  const out: Task[] = []
+  // Done yesterday, with the effort and note the owner gave. Not linked to a
+  // workout: the seed must not reach into the mock's Health, whose own seed
+  // fills Files with its photos.
+  out.push(
+    base({
+      id: 't-sess-done',
+      title: 'Easy run',
+      status: 'done',
+      dueDate: ahead(-1),
+      dueTime: '07:00:00',
+      completedAt: `${ahead(-1)}T07:45:00Z`,
+      estimateMinutes: 40,
+      session: {
+        goalId,
+        items: [{ what: 'Easy run', target: '6 km easy' }],
+        activity: 'running',
+        effort: 7,
+        felt: 'Legs heavy for the first two kilometres, then fine.',
+      },
+    }),
+  )
+  out.push(
+    base({
+      id: 't-sess-easy',
+      title: 'Easy run',
+      dueDate: ahead(1),
+      dueTime: '07:00:00',
+      estimateMinutes: 45,
+      session: {
+        goalId,
+        items: [{ what: 'Easy run', target: '5 km at 6:20 per km' }],
+        activity: 'running',
+      },
+    }),
+    base({
+      id: 't-sess-test',
+      title: 'Time trial: 5 km',
+      dueDate: ahead(5),
+      dueTime: '07:30:00',
+      estimateMinutes: 40,
+      session: {
+        goalId,
+        test: true,
+        items: [{ what: '5 km time trial', target: 'all out, after a warm-up' }],
+        activity: 'running',
+      },
+    }),
+    base({
+      id: 't-sess-long',
+      title: 'Long run',
+      dueDate: ahead(3),
+      dueTime: '08:00:00',
+      estimateMinutes: 120,
+      pins: { time: true },
+      session: {
+        goalId,
+        items: [
+          { what: 'Long run', target: '16 km easy' },
+          { what: 'Strides', target: '4 × 20 s at the end' },
+        ],
+        activity: 'running',
+      },
+    }),
+  )
+  return out
+}
+
 const tasks: Task[] = [
   // Time-sensitive: a deadline nobody can move, made from an email, and one
   // filing is asking about (a new goal under Money... here, Work).
@@ -2735,6 +2809,11 @@ const tasks: Task[] = [
     title: 'Enter the autumn marathon',
     purpose: { type: 'goal', id: 'g-marathon' },
   }),
+  // The marathon's sessions, written from its plan: no project, no purpose of
+  // their own (their blocks carry the goal), and kept out of every backlog.
+  // One was run and matched to the workout; one is a time trial; the long run
+  // has its time pinned.
+  ...marathonSessions(),
 ]
 
 function blockAt(
@@ -2766,22 +2845,26 @@ function blockAt(
 }
 
 const blocks: TimeBlock[] = [
-  // The marathon's sessions this week: one done, two still to come.
-  ...[
-    blockAt('b-m1', 't-books', 2, 7, 40, 'actual'),
-    blockAt('b-m2', 't-books', -1, 7, 45, 'planned'),
-    blockAt('b-m3', 't-books', -3, 8, 120, 'planned'),
-  ].map((b): TimeBlock => ({
-    ...b,
-    subject: { type: 'adhoc' },
-    title: 'Run',
-    purpose: { type: 'goal', id: 'g-marathon' },
-  })),
+  // The marathon's sessions this week: one done, two still to come on the
+  // calendar. The two to come are the plan's own sessions, placed.
+  blockAt('b-m1', 't-books', 2, 7, 40, 'actual'),
+  blockAt('b-m2', 't-sess-easy', -1, 7, 45, 'planned'),
+  blockAt('b-m3', 't-sess-long', -3, 8, 120, 'planned'),
   blockAt('b-1', 't-books', 1, 10, 150, 'actual'),
   blockAt('b-2', 't-pack', 0, 9, 120, 'planned'),
   blockAt('b-3', 't-type', 2, 14, 75, 'actual'),
   blockAt('b-4', 't-van', -1, 11, 30, 'planned'),
-]
+].map((b): TimeBlock =>
+  b.id === 'b-m1' || b.id === 'b-m2' || b.id === 'b-m3'
+    ? {
+        ...b,
+        // A session's block carries the goal itself, so the time counts
+        // toward it though the session task has no purpose of its own.
+        ...(b.id === 'b-m1' ? { subject: { type: 'adhoc' as const }, title: 'Run' } : {}),
+        purpose: { type: 'goal', id: 'g-marathon' },
+      }
+    : b,
+)
 
 // ── The calendar domain ──────────────────────────────────────────────────
 //
@@ -3822,6 +3905,74 @@ function putTask(t: Task) {
   else tasks.push(structuredClone(t))
 }
 
+/**
+ * `Vault::save_task_by_owner`: what the owner's save does beyond writing.
+ *
+ * The core keeps `origin` and a session's `workoutId`, `unlinked` and
+ * `placeholder`; sets the time pin when the day or hour changed and the
+ * content pin when a session's items did; takes the incoming pins when they
+ * are the only difference (an unpin); and, when a repeating task goes Done,
+ * writes the next one.
+ */
+function saveTaskByOwner(incoming: Task) {
+  const next = structuredClone(incoming)
+  const old = tasks.find((x) => x.id === next.id)
+  if (old) {
+    next.origin = old.origin
+    if (next.session && old.session) {
+      next.session.workoutId = old.session.workoutId ?? null
+      next.session.unlinked = old.session.unlinked ?? false
+      next.session.placeholder = old.session.placeholder ?? false
+    }
+    const bare = (t: Task) => ({ ...t, pins: undefined, updatedAt: undefined })
+    if (JSON.stringify(bare(old)) !== JSON.stringify(bare(next))) {
+      const time =
+        (old.dueDate ?? null) !== (next.dueDate ?? null) ||
+        (old.dueTime ?? null) !== (next.dueTime ?? null) ||
+        (old.startDate ?? null) !== (next.startDate ?? null)
+      const content =
+        JSON.stringify(old.session?.items ?? []) !== JSON.stringify(next.session?.items ?? []) ||
+        !!old.session?.test !== !!next.session?.test
+      next.pins = {
+        time: !!next.pins?.time || time,
+        content: !!next.pins?.content || content,
+      }
+    }
+  }
+  putTask(next)
+  if (!(old && old.status !== 'done' && next.status === 'done' && next.repeat)) return
+  // The completed one drops its repeat, so saving it again writes no second copy.
+  const done = tasks.find((x) => x.id === next.id)!
+  const repeat = next.repeat
+  done.repeat = null
+  const completed = day(0)
+  const finished = next.completedAt ? localDayOf(next.completedAt) : completed
+  const from = old.dueDate ?? finished
+  const after = from > finished ? from : finished
+  let due: string | undefined
+  if (repeat.every.kind === 'sinceLastDone') {
+    due = addDays(finished, repeat.every.days)
+  } else {
+    due = expandDays(repeat.every.rule, from, addDays(after, 800), 800).find((d) => d > after)
+  }
+  if (!due) return
+  const now = new Date().toISOString()
+  tasks.push({
+    ...structuredClone({ ...next, repeat }),
+    id: `t-${nextId++}`,
+    status: 'todo',
+    completedAt: null,
+    dueDate: due,
+    ...(repeat.time ? { dueTime: repeat.time } : {}),
+    origin: 'repeat',
+    pins: {},
+    deferrals: 0,
+    deferredFrom: [],
+    createdAt: now,
+    updatedAt: now,
+  })
+}
+
 /** `roots` plus every task nested under them, at any depth. */
 function subtreeOf(roots: string[]): Set<string> {
   const out = new Set(roots)
@@ -3866,6 +4017,9 @@ function applyTaskQuery(q: TaskQuery): Task[] {
     if (parent.scope === 'of' && t.parentId !== parent.id) return false
 
     if (q.statuses?.length && !q.statuses.includes(t.status)) return false
+    // Sessions: any, none, or only them -- and only one goal's.
+    if (q.sessions != null && !!t.session !== q.sessions) return false
+    if (q.sessionGoal && t.session?.goalId !== q.sessionGoal) return false
     if (q.priorityAtLeast && priorityRank(t.priority) < priorityRank(q.priorityAtLeast)) {
       return false
     }
@@ -4006,52 +4160,138 @@ function area(id: string, name: string, color: string, icon: string, sortOrder: 
 }
 
 const goals: Goal[] = [
-  goal('g-ship', 'r-work', 'Ship the vault rewrite', 'active', ahead(60), 0),
+  // The goals as a migrated vault leaves them: what each asks of its trackers
+  // is on the goal, and a goal nobody handed to the assistant is Quiet.
+  {
+    ...goal('g-ship', 'r-work', 'Ship the vault rewrite', 'active', ahead(60), 0),
+    targets: [
+      { metric: 't-ship-time', target: { min: 300, max: 600, per: 'week', tally: 'value' } },
+    ],
+  },
   goal('g-hire', 'r-work', 'Hire a second engineer', 'paused', null, 1),
   goal('g-review', 'r-work', 'Finish the pay review', 'done', null, 2),
   goal('g-bike', 'r-parent', 'Vera rides without stabilisers', 'active', ahead(180), 0),
-  goal('g-run', 'r-health', 'Run 10k without stopping', 'active', ahead(90), 0),
+  {
+    ...goal('g-run', 'r-health', 'Run 10k without stopping', 'active', ahead(90), 0),
+    targets: [
+      { metric: 't-run', target: { min: 3, per: 'week', tally: 'days' } },
+      { metric: 't-run', target: { min: 30, per: 'day', tally: 'value' } },
+    ],
+  },
   // Nothing points at this one, which is what makes it the interesting row:
   // the Overview has to say "not touched since March" well.
   goal('g-write', 'r-self', 'Write something every week', 'active', null, 0),
-  goal('g-read', 'r-self', 'Read twelve books this year', 'active', null, 1),
-  // Driven by the assistant: a marathon well under way, with three weekly
-  // reviews, and a goal whose kickoff conversation has not happened yet.
+  {
+    ...goal('g-read', 'r-self', 'Read twelve books this year', 'active', null, 1),
+    targets: [{ metric: 't-books', target: { min: 12, per: 'year', tally: 'value' } }],
+  },
+  // A dated goal the assistant pushes: a marathon well under way, with a plan
+  // that has facts, guardrails and an earlier version, three weekly reviews,
+  // and an experiment running.
   {
     ...goal('g-marathon', 'r-health', 'Run a marathon', 'active', ahead(112), 1),
-    drive: {
-      since: day(35),
-      stage: 'underWay',
-      why: 'To prove to myself that I finish what I start, and to be fit when Vera is old enough to ride beside me.',
-      rhythm: 'Three runs a week: two easy, a long one on Sunday.',
-      planNoteId: 'n-plan-marathon',
-      push: 'steady',
-      reviews: [
-        {
-          on: day(21),
-          forecast: 'onTrack',
-          summary: 'Three runs of three planned, and the long one reached 14 km. Legs were fine.',
-          next: 'Long run to 16 km on Sunday; keep the two easy runs under 6 km.',
-        },
+    attention: 'push',
+    why: 'To prove to myself that I finish what I start, and to be fit when Vera is old enough to ride beside me.',
+    targets: [{ metric: 't-marathon-km', target: { min: 30, per: 'week', tally: 'value' } }],
+    plan: {
+      prose:
+        'Sixteen weeks back from the race. Three runs a week: two easy, one long on Sunday.\n\n' +
+        'The long run grows by 2 km a week for three weeks, then drops back for one.\n\n' +
+        'A missed run is not made up; the next one is simply the next one.',
+      facts: [
+        { key: 'Long run', value: '16 km', on: day(7) },
+        { key: 'Easy run', value: '5 km, at most 6', on: day(7) },
+        { key: 'Week volume', value: '30 km', on: day(7) },
+        { key: '5 km time trial', value: '27:40', on: day(30) },
+      ],
+      factLog: [
         {
           on: day(14),
-          forecast: 'atRisk',
-          summary:
-            'Two of three. A work trip took the Thursday run, and the long run was cut to 10 km.',
-          next: 'Move the easy run to the morning before the trip, and put the long run back to 14 km.',
+          key: 'Long run',
+          from: '12 km',
+          to: '14 km',
+          reason: 'Two long runs of 12 km felt easy.',
         },
         {
           on: day(7),
-          forecast: 'atRisk',
-          summary: 'Two of three again, 19 km for the week against 30 planned.',
-          next: 'Drop the Tuesday run to 25 minutes so it is never the one that gets skipped.',
+          key: 'Long run',
+          from: '14 km',
+          to: '16 km',
+          reason: 'Reached 14 km last Sunday.',
+        },
+      ],
+      guardrails: 'Never more than three runs a week. No weekday run over 6 km.',
+      plannedThrough: ahead(6),
+      versions: [
+        {
+          on: day(21),
+          prose:
+            'Sixteen weeks back from the race. Four runs a week, one long on Sunday.\n\n' +
+            'A missed run is made up the next day.',
+          guardrails: '',
+          reason: 'Four runs a week left no day to recover, and make-up runs piled up.',
         },
       ],
     },
+    reviews: [
+      {
+        on: day(21),
+        forecast: 'onTrack',
+        summary: 'Three runs of three planned, and the long one reached 14 km. Legs were fine.',
+        next: 'Long run to 16 km on Sunday; keep the two easy runs under 6 km.',
+      },
+      {
+        on: day(14),
+        forecast: 'atRisk',
+        summary:
+          'Two of three. A work trip took the Thursday run, and the long run was cut to 10 km.',
+        next: 'Move the easy run to the morning before the trip, and put the long run back to 14 km.',
+      },
+      {
+        on: day(7),
+        forecast: 'atRisk',
+        summary: 'Two of three again, 19 km for the week against 30 planned.',
+        next: 'Drop the Tuesday run to 25 minutes so it is never the one that gets skipped.',
+      },
+    ],
+    experiments: [
+      {
+        id: 'x7c1a9e02',
+        question: 'Do shorter weekday runs mean I miss fewer of them?',
+        measures: ['t-marathon-km'],
+        exposure: { kind: 'sessions' },
+        baseline: { kind: 'window', from: day(42), to: day(15) },
+        created: day(14),
+        started: day(14),
+        checkBy: ahead(14),
+        changes: [{ kind: 'planVersion', on: day(21) }],
+        status: 'running',
+        verdict: null,
+        decision: null,
+      },
+    ],
   },
+  // An ongoing goal with no date, at Quiet, held to a check-in: "How was the
+  // evening with the kids?" answered on two evenings a week.
   {
     ...goal('g-family', 'r-parent', 'Two family evenings a week, phones away', 'active', null, 1),
-    drive: { since: day(0), stage: 'kickoff', why: '', rhythm: '' },
+    targets: [{ metric: 't-evening', target: { min: 2, per: 'week', tally: 'days' } }],
+  },
+  // The goals the migration makes for trackers that asked something of
+  // themselves and were not filed under one: titled for the tracker, no date,
+  // Quiet.
+  {
+    ...goal('g-walk', 'r-health', 'Walk the dog', 'active', null, 2),
+    targets: [{ metric: 't-walk', target: { min: 1, per: 'day', tally: 'days' } }],
+  },
+  {
+    ...goal('g-pages', 'r-self', 'Pages read', 'active', null, 2),
+    targets: [{ metric: 't-read', target: { min: 20, per: 'day', tally: 'value' } }],
+  },
+  {
+    // A habit being broken: every day one is recorded costs Karma.
+    ...goal('g-drink', 'r-health', 'Alcohol', 'active', null, 3),
+    targets: [{ metric: 't-drink', target: { max: 0, per: 'day', tally: 'days' }, karma: -20 }],
   },
 ]
 
@@ -4063,6 +4303,7 @@ connectMockGoals({
   },
   tasks: (goalId) =>
     tasks.filter((t) => (goalId ? t.purpose?.type === 'goal' && t.purpose.id === goalId : true)),
+  sessions: (goalId) => tasks.filter((t) => t.session?.goalId === goalId),
   blocks: (goalId) =>
     blocks.filter((b) => {
       const p = purposeOfBlock(b)
@@ -4070,17 +4311,8 @@ connectMockGoals({
     }),
   measures: (goalId) =>
     trackers.filter((t) => t.purpose?.type === 'goal' && t.purpose.id === goalId && !t.archived),
-  noteText: (id) => {
-    const note = notes.find((n) => n.id === id)
-    if (!note) return null
-    const lines: string[] = []
-    const walk = (node: { type?: string; text?: string; content?: unknown[] }): void => {
-      if (node.text) lines.push(node.text)
-      for (const child of node.content ?? []) walk(child as typeof node)
-    }
-    walk(note.body)
-    return `${note.title}\n\n${lines.join('\n\n')}`
-  },
+  tracker: (id) => trackers.find((t) => t.id === id),
+  trackerDays: (trackerId, from, to) => trackerDaysOf({ trackerIds: [trackerId], from, to }),
 })
 
 function goal(
@@ -4102,6 +4334,7 @@ function goal(
     createdAt: iso(150),
     updatedAt: iso(10),
     completedAt: status === 'done' ? iso(20) : null,
+    attention: 'quiet',
   }
 }
 
@@ -5628,6 +5861,32 @@ function trackerDaysOf(q: ReadingQuery): TrackerDay[] {
 }
 
 /**
+ * A goal's targets as the core saves them: a target on a tracker that does not
+ * exist is refused; a check's tally is days, a derived tracker's is the value;
+ * a target with no bound is dropped; karma is held to the limit.
+ */
+function normalisedTargets(incoming: GoalTarget[]): GoalTarget[] {
+  const out: GoalTarget[] = []
+  for (const g of incoming) {
+    const tracker = trackers.find((t) => t.id === g.metric)
+    if (!tracker) throw new VaultError('notFound', 'A target names a tracker that is gone.')
+    if (g.target.min == null && g.target.max == null) continue
+    const derived = !!tracker.source && tracker.source.type !== 'manual'
+    out.push({
+      metric: g.metric,
+      target: {
+        ...g.target,
+        tally: tracker.kind === 'check' ? 'days' : derived ? 'value' : g.target.tally,
+      },
+      ...(g.karma != null
+        ? { karma: Math.max(-HABIT_LIMIT, Math.min(HABIT_LIMIT, Math.trunc(g.karma))) }
+        : {}),
+    })
+  }
+  return out
+}
+
+/**
  * `karma`, from the mock's own records, by the rules `karma.ts` mirrors.
  *
  * Karma "started" a fortnight ago here rather than today, which is what a
@@ -5656,6 +5915,8 @@ function mockKarma(from: string, to: string): KarmaReport {
     })
   }
   const days = trackerDaysOf({ from: since, to: today })
+  const aimsOf = (trackerId: string) =>
+    goals.flatMap((g) => g.targets ?? []).filter((t) => t.metric === trackerId)
   for (const tracker of trackers) {
     // A return: the first kept day after two or more missed in a row, once a
     // week per tracker, and only once there was something to come back to.
@@ -5666,7 +5927,7 @@ function mockKarma(from: string, to: string): KarmaReport {
       .filter((d) => d.trackerId === tracker.id)
       .sort((a, b) => a.date.localeCompare(b.date))
     for (const d of mine) {
-      const points = habitPoints(tracker, d)
+      const points = habitPoints(tracker, aimsOf(tracker.id), d)
       add(d.date, { kind: 'habit', label: tracker.name, points })
       if (points <= 0) continue
       const missed = !keptOn.has(addDays(d.date, -1)) && !keptOn.has(addDays(d.date, -2))
@@ -5756,7 +6017,7 @@ function derivedDays(q: ReadingQuery): TrackerDay[] {
         byDay.set(date, value)
       }
     } else if (t.source.type === 'tasksDone' || t.source.type === 'workouts') {
-      // Worked out from the mock's tasks and workouts: see `mock-drive.ts`.
+      // Worked out from the mock's tasks and workouts: see `mock-plans.ts`.
       for (const [date, value] of mockMeasureDays(t)) if (within(date)) byDay.set(date, value)
     } else {
       const kindId = t.source.kindId ?? null
@@ -7001,13 +7262,47 @@ export const mockInvoke = async <T>(
 
     case 'save_task':
       requireUnlocked()
-      putTask(args.task as Task)
+      saveTaskByOwner(args.task as Task)
       return undefined as T
 
     case 'save_tasks':
       requireUnlocked()
-      for (const t of args.tasks as Task[]) putTask(t)
+      for (const t of args.tasks as Task[]) saveTaskByOwner(t)
       return undefined as T
+
+    // `Vault::record_session`: how it went, on the session and on the
+    // workout it is linked to.
+    case 'record_session': {
+      requireUnlocked()
+      const task = tasks.find((t) => t.id === args.id)
+      if (!task?.session) throw new VaultError('not_found', 'That is not a session.')
+      const effort = (args.effort as number | null | undefined) ?? null
+      if (effort != null && (!Number.isInteger(effort) || effort < 1 || effort > 10)) {
+        throw new VaultError('invalid', 'Effort is a whole number from 1 to 10.')
+      }
+      task.session.effort = effort
+      task.session.felt = typeof args.felt === 'string' ? args.felt.trim() : ''
+      task.updatedAt = new Date().toISOString()
+      const workoutId = task.session.workoutId
+      if (workoutId && effort != null) {
+        const detail = mockHealth('get_workout', { id: workoutId }) as { workout: Workout }
+        mockHealth('save_workout', { workout: { ...detail.workout, effort } })
+      }
+      return structuredClone(task) as T
+    }
+
+    // `Vault::unlink_session`: the matched workout was not this session.
+    case 'unlink_session': {
+      requireUnlocked()
+      const task = tasks.find((t) => t.id === args.id)
+      if (!task?.session) throw new VaultError('not_found', 'That is not a session.')
+      task.session.unlinked = true
+      task.session.workoutId = null
+      task.status = 'todo'
+      task.completedAt = null
+      task.updatedAt = new Date().toISOString()
+      return structuredClone(task) as T
+    }
 
     case 'delete_task':
       requireUnlocked()
@@ -7478,7 +7773,6 @@ export const mockInvoke = async <T>(
         color: '#e11d48',
         unit: '',
         defaultValue: 1,
-        targets: [],
         scaleMax: 10,
         onCalendar: false,
         archived: false,
@@ -7590,7 +7884,6 @@ export const mockInvoke = async <T>(
         // Screen time is counted in minutes too.
         t.unit = t.source.type === 'time' || t.source.type === 'screenTime' ? 'min' : ''
       }
-      t.targets = (t.targets ?? []).filter((x) => x.min != null || x.max != null)
       const at = trackers.findIndex((x) => x.id === t.id)
       if (at >= 0) trackers[at] = t
       else trackers.push(t)
@@ -7610,6 +7903,13 @@ export const mockInvoke = async <T>(
       }
       const at = trackers.findIndex((t) => t.id === from)
       if (at >= 0) trackers.splice(at, 1)
+      // Goal targets and experiment measures follow the readings.
+      for (const g of goals) {
+        for (const t of g.targets ?? []) if (t.metric === from) t.metric = into
+        for (const e of g.experiments ?? []) {
+          e.measures = [...new Set((e.measures ?? []).map((m) => (m === from ? into : m)))]
+        }
+      }
       // Every journal drawing the old chip draws the new one; left alone,
       // the strip would silently stop showing anything.
       for (const j of journals) {
@@ -7625,6 +7925,13 @@ export const mockInvoke = async <T>(
       const id = str(args.id)
       const at = trackers.findIndex((t) => t.id === id)
       if (at >= 0) trackers.splice(at, 1)
+      // Goal targets that measured it go with it, and so do experiment
+      // measures that named it.
+      for (const g of goals) {
+        if (g.targets?.some((t) => t.metric === id))
+          g.targets = g.targets.filter((t) => t.metric !== id)
+        for (const e of g.experiments ?? []) e.measures = (e.measures ?? []).filter((m) => m !== id)
+      }
       let gone = 0
       for (let i = readings.length - 1; i >= 0; i--) {
         if (readings[i]!.trackerId === id) {
@@ -8072,6 +8379,8 @@ export const mockInvoke = async <T>(
         createdAt: now,
         updatedAt: now,
         completedAt: null,
+        // A goal made now starts at Nudge; a migrated one is Quiet.
+        attention: 'nudge',
       } as T
     }
 
@@ -8084,10 +8393,19 @@ export const mockInvoke = async <T>(
           throw new VaultError('notFound', 'no such area')
         }
         const at = goals.findIndex((g) => g.id === goal.id)
-        // How the assistant drives it is not this command's to change: the
-        // stored one is kept, as the real save does.
-        if (at >= 0) goals[at] = { ...goal, drive: goals[at]?.drive ?? null }
-        else goals.push({ ...goal, drive: null })
+        // The plan, the experiments and the reviews are the assistant's and
+        // the plan screens': the stored ones are kept, as the real save does.
+        const kept = at >= 0 ? goals[at]! : null
+        const written: Goal = {
+          ...structuredClone(goal),
+          targets: normalisedTargets(goal.targets ?? []),
+          plan: kept?.plan ?? null,
+          experiments: kept?.experiments ?? [],
+          reviews: kept?.reviews ?? [],
+          drive: null,
+        }
+        if (at >= 0) goals[at] = written
+        else goals.push(written)
       }
       return undefined as T
     }

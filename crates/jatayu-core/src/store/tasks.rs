@@ -28,7 +28,7 @@
 //! the one question this domain exists to answer.
 
 use crate::error::Result;
-use crate::id::{BlockId, ProjectId, TaskId};
+use crate::id::{BlockId, GoalId, ProjectId, TaskId};
 use crate::task::{Assignee, BlockKind, Priority, Project, Task, TaskStats, TaskStatus, TimeBlock};
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -112,6 +112,11 @@ pub struct TaskQuery {
     /// Only tasks whose reminder is waiting and due at or before this: what
     /// the scheduler's minute looks for. See [`Task::next_reminder`].
     pub reminders_due_by: Option<Timestamp>,
+    /// `Some(true)` keeps only sessions, `Some(false)` leaves them out,
+    /// `None` is both.
+    pub sessions: Option<bool>,
+    /// Only sessions of this goal. `None` is any.
+    pub session_goal: Option<GoalId>,
     pub sort: TaskSort,
     pub offset: u32,
     /// `None` means no limit.
@@ -189,6 +194,16 @@ impl TaskQuery {
         }
         if let Some(by) = self.reminders_due_by
             && !t.reminder_due(by)
+        {
+            return false;
+        }
+        if let Some(want) = self.sessions
+            && t.is_session() != want
+        {
+            return false;
+        }
+        if let Some(goal) = self.session_goal
+            && t.session.as_ref().map(|s| s.goal_id) != Some(goal)
         {
             return false;
         }

@@ -240,7 +240,7 @@ export const GROUPS = [
   'Today',
   'Your time',
   'Goals',
-  'Habits',
+  'Stats & check-ins',
   'Tasks',
   'Meetings',
   'Mail',
@@ -511,7 +511,7 @@ export const WIDGETS = {
   habitStreaks: {
     label: 'Streaks',
     note: 'Every tracker, longest chain first, with how often it is kept.',
-    group: 'Habits',
+    group: 'Stats & check-ins',
     app: 'overview',
     icon: 'refresh',
     size: 'medium',
@@ -522,7 +522,7 @@ export const WIDGETS = {
   habitHeatmap: {
     label: 'A habit, day by day',
     note: 'Four months of one tracker, a square a day.',
-    group: 'Habits',
+    group: 'Stats & check-ins',
     app: 'overview',
     icon: 'grid',
     size: 'large',
@@ -533,7 +533,7 @@ export const WIDGETS = {
   trackerChart: {
     label: 'A number over time',
     note: 'Pages, minutes, glasses — one tracker plotted day by day.',
-    group: 'Habits',
+    group: 'Stats & check-ins',
     app: 'overview',
     icon: 'board',
     size: 'medium',

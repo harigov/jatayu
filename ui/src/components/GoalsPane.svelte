@@ -21,56 +21,31 @@
   import { goalAreaItems, goalStatusItems } from '../lib/menus'
   import { details, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
-  import type { TopBarAction } from '../lib/topbar'
   import ActionPane from './ActionPane.svelte'
   import { GOAL_STATUS_LABELS as STATUS_LABELS } from '../lib/labels'
   import { panels } from '../lib/panels.svelte'
   import { purpose } from '../lib/purpose.svelte'
   import { todo } from '../lib/todo.svelte'
+  import { agent } from '../lib/agent.svelte'
   import { app } from '../lib/state.svelte'
-  import { activityName } from '../lib/health'
-  import {
-    FORECAST_LABELS,
-    WORKOUT_ACTIVITIES,
-    WORKOUT_MEASURES,
-    latestForecast,
-    workoutsName,
-  } from '../lib/goal-drive'
+  import { FORECAST_LABELS, attentionLabel, shelfOf } from '../lib/goal-plan'
   import { focusOnMount } from '../lib/focus'
-  import type {
-    AreaId,
-    Activity,
-    Goal,
-    GoalId,
-    GoalStatus,
-    QuickBackfillPick,
-    Target,
-    Tracker,
-    WorkoutMeasure,
-  } from '../lib/types'
+  import type { AreaId, Goal, GoalId, GoalStatus, QuickBackfillPick } from '../lib/types'
   import { api } from '../lib/api'
   import { ask, quick, slot } from '../lib/quick.svelte'
-  import { library } from '../lib/library.svelte'
-  import { screentime } from '../lib/screentime.svelte'
-  import { rowName } from '../lib/screentime'
-  import { targets } from '../lib/targets.svelte'
   import { tracking } from '../lib/tracking.svelte'
-  import {
-    describeProgress,
-    HEALTH_MEASURES,
-    healthMeasure,
-    healthSource,
-    isDayReading,
-    isManual,
-  } from '../lib/tracker'
   import Suggestions from './Suggestions.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import EmptyState from './EmptyState.svelte'
-  import GoalDrive from './GoalDrive.svelte'
+  import GoalAttention from './GoalAttention.svelte'
+  import GoalExperiments from './GoalExperiments.svelte'
+  import GoalPlan from './GoalPlan.svelte'
+  import GoalTargets from './GoalTargets.svelte'
+  import GoalWeek from './GoalWeek.svelte'
   import Icon from './Icon.svelte'
-  import Meter from './Meter.svelte'
-  import TargetEditor from './TargetEditor.svelte'
-  import TrackerIcon from './TrackerIcon.svelte'
+  import SubTabs from './SubTabs.svelte'
+  import { goalPage, talkAbout, talkMessage, type GoalTab } from './goalpage.svelte'
+  import type { GoalRow } from '../lib/purpose.svelte'
 
   let newGoal = $state<Record<string, string>>({})
   let pendingDelete = $state<{ id: string; title: string } | null>(null)
@@ -279,9 +254,44 @@
     ])
   }
 
-  /** What can be done to the drive, which `GoalDrive` works out. */
-  let driveControls = $state<TopBarAction[]>([])
+  // The two shelves: goals with a date to reach, and goals to keep up.
+  const SHELVES = [
+    { id: 'reaching', label: 'Reaching for', note: 'Goals with a date' },
+    { id: 'keeping', label: 'Keeping up', note: 'No end date' },
+  ] as const
 
+  /** Each area's goals on one shelf. Keeping up lists every area, to add to. */
+  function onShelf(id: 'reaching' | 'keeping') {
+    return purpose.byArea
+      .map((g) => ({ ...g, goals: g.goals.filter((r) => shelfOf(r.goal) === id) }))
+      .filter((g) => id === 'keeping' || g.goals.length > 0)
+  }
+  const reaching = $derived(onShelf('reaching'))
+  const keeping = $derived(onShelf('keeping'))
+
+  /** A row toggles its rail on a desktop; on a phone the goal's page is
+   *  shown over the list, and this opens it. A different goal starts on its
+   *  Overview. */
+  function openRow(id: GoalId) {
+    const closing = !phone.on && purpose.selected === id
+    if (!closing && purpose.selected !== id) goalPage.tab = 'overview'
+    purpose.selected = closing ? null : id
+  }
+
+  /** Counts up each time "Add a target" is asked for from the action pane. */
+  let addRequest = $state(0)
+
+  /** The goal's pages. Which is open is shared, so the experiments list can open one. */
+  const tabs = $derived.by(() => {
+    const live = (goal?.experiments ?? []).filter(
+      (x) => x.status === 'collecting' || x.status === 'running',
+    ).length
+    return [
+      { id: 'overview' as GoalTab, label: 'Overview' },
+      { id: 'plan' as GoalTab, label: 'Plan' },
+      { id: 'experiments' as GoalTab, label: 'Experiments', count: live },
+    ]
+  })
   /** What the goal's menu has that the action pane already does. */
   const IN_PANE = new Set(['Targets and notes', 'Rename…', 'Delete goal…', 'Status'])
 
@@ -305,8 +315,21 @@
       variants: () => goalStatusItems(now),
       voice: askByVoice(),
       actions: [
-        tracking.enabled &&
-          !adding && { id: 'target', label: 'Add a target', icon: 'target', run: startAdding },
+        tracking.enabled && {
+          id: 'target',
+          label: 'Add a target',
+          icon: 'target',
+          run: () => {
+            goalPage.tab = 'overview'
+            addRequest += 1
+          },
+        },
+        agent.supported && {
+          id: 'talk',
+          label: 'Talk about it',
+          icon: 'sparkle',
+          run: () => void talkAbout(talkMessage(now)),
+        },
         {
           id: 'delete',
           label: 'Delete goal',
@@ -323,287 +346,10 @@
             run: () => void backfill(now.id),
           },
         { id: 'edit', label: 'Rename', icon: 'pencil', run: () => startRename(now) },
-        ...driveControls,
       ],
       more: () => goalMenu(now).filter((row) => row.kind || !IN_PANE.has(row.label)),
     }
   })
-
-  // ── targets ──────────────────────────────────────────────────────────
-  //
-  // A goal measures itself through the trackers filed under it. What this
-  // section adds is the other direction: starting from the goal, pick what
-  // to count -- time filed under it, things finished off a shelf, a tracker
-  // you already keep, or a new one -- and say how much of it, per what.
-  // Behind "time on this goal" and "books finished" is a derived tracker the
-  // core works out for itself; the section never says so, because from here
-  // it is a target, not a tracker.
-
-  const measured = $derived(goal ? targets.trackersOf(goal.id) : [])
-  const measures = $derived(goal ? targets.measuresOf(goal.id) : [])
-
-  /** The tracker whose targets are open for editing, if any. */
-  let editingTargets = $state<string | null>(null)
-  /**
-   * What its editor shows: the saved targets plus any still being written.
-   * Only the ones with a number are saved, on every change, so a row just
-   * added is not dropped by the save before anybody has typed into it.
-   */
-  let editDraft = $state<Target[]>([])
-
-  function toggleEditing(tracker: Tracker) {
-    if (editingTargets === tracker.id) {
-      editingTargets = null
-      return
-    }
-    editDraft = structuredClone($state.snapshot(tracker.targets ?? []))
-    editingTargets = tracker.id
-  }
-
-  /** The add form: what to count, and the targets drafted for it. */
-  let adding = $state<{
-    measure: string
-    name: string
-    unit: string
-    /** For a workouts measure: one activity, or `''` for every one. */
-    activity: string
-    workout: WorkoutMeasure
-    draft: Target[]
-  } | null>(null)
-
-  $effect(() => {
-    // A new goal selected is a different form.
-    void purpose.selected
-    adding = null
-    editingTargets = null
-  })
-
-  /** A shelf in its own words: "Books: read", "Restaurants: been". */
-  function shelfWords(shelf: { name: string; verbs: { done: string } }): string {
-    return `${shelf.name}: ${shelf.verbs.done.toLowerCase()}`
-  }
-
-  /** Manual trackers not already filed under this goal: "use one I keep". */
-  const reusable = $derived(
-    goal
-      ? tracking.loggable.filter((t) => !(t.purpose?.type === 'goal' && t.purpose.id === goal.id))
-      : [],
-  )
-
-  /** The apps and sites a goal can be measured by: the most used, by key. */
-  const screenItems = $derived(
-    app.supportsScreenTime
-      ? [...screentime.apps]
-          .filter((r) => !r.label?.ignored)
-          .sort((a, b) => b.recentSecs - a.recentSecs)
-          .slice(0, 15)
-      : [],
-  )
-
-  /** A screen-time measure's source: `screen`, `screen:cat:<id>`, `screen:item:<key>`. */
-  function screenSource(m: string): Extract<Tracker['source'], { type: 'screenTime' }> {
-    if (m.startsWith('screen:cat:')) {
-      return { type: 'screenTime', category: m.slice('screen:cat:'.length) }
-    }
-    if (m.startsWith('screen:item:')) {
-      return { type: 'screenTime', item: m.slice('screen:item:'.length) }
-    }
-    return { type: 'screenTime' }
-  }
-
-  function startAdding() {
-    if (library.kinds.length === 0) void library.refreshKinds()
-    if (app.supportsScreenTime) void screentime.ensureLabels()
-    adding = {
-      measure: 'time',
-      name: '',
-      unit: 'min',
-      activity: '',
-      workout: 'sessions',
-      draft: [{ min: null, max: null, per: 'week', tally: 'value' }],
-    }
-  }
-
-  function workoutsSource(): Extract<Tracker['source'], { type: 'workouts' }> {
-    return {
-      type: 'workouts',
-      activity: (adding?.activity || null) as Activity | null,
-      measure: adding?.workout ?? 'sessions',
-    }
-  }
-
-  function workoutUnit(): string {
-    return WORKOUT_MEASURES.find((w) => w.id === adding?.workout)?.unit ?? ''
-  }
-
-  /** The shape the draft is being written against, for the editor's words. */
-  const addingShape = $derived.by((): Pick<Tracker, 'kind' | 'unit' | 'source'> => {
-    const m = adding?.measure ?? 'time'
-    if (m === 'time') return { kind: 'amount', unit: 'min', source: { type: 'time' } }
-    if (m.startsWith('finished:')) return { kind: 'amount', unit: '', source: { type: 'finished' } }
-    if (m === 'screen' || m.startsWith('screen:'))
-      return { kind: 'amount', unit: 'min', source: screenSource(m) }
-    if (m === 'workouts') {
-      return { kind: 'amount', unit: workoutUnit(), source: workoutsSource() }
-    }
-    if (m === 'tasksDone') return { kind: 'amount', unit: '', source: { type: 'tasksDone' } }
-    const health = healthMeasure(m)
-    if (health) return { kind: 'amount', unit: health.unit, source: healthSource(health) }
-    if (m.startsWith('tracker:')) {
-      const t = tracking.tracker(m.slice('tracker:'.length))
-      if (t) return t
-    }
-    return { kind: 'amount', unit: adding?.unit ?? '', source: { type: 'manual' } }
-  })
-
-  /**
-   * Bring the draft's tallies in line with what is being counted.
-   *
-   * The editor shows a fixed word for a derived measure or a check, but the
-   * draft keeps whatever tally was picked before the switch -- so "days",
-   * chosen against a tracker kept by hand and then carried onto time filed
-   * under the goal, would save as "60 days a week".
-   */
-  function fitTallies(draft: Target[], shape: Pick<Tracker, 'kind' | 'source'>): Target[] {
-    const derived = !!shape.source && shape.source.type !== 'manual'
-    const tally =
-      derived || shape.kind === 'scale' ? 'value' : shape.kind === 'check' ? 'days' : null
-    return tally ? draft.map((t) => ({ ...t, tally })) : draft
-  }
-
-  /**
-   * Bring the draft's periods in line with what is being counted: a health
-   * reading that is a value of its day -- an average, a last reading, a
-   * share in range -- is only ever counted "a day", and a week of them does
-   * not add up to anything.
-   */
-  function fitPeriods(draft: Target[], shape: Pick<Tracker, 'source'>): Target[] {
-    return isDayReading(shape) ? draft.map((t) => ({ ...t, per: 'day' as const })) : draft
-  }
-
-  const ready = $derived(
-    !!adding &&
-      adding.draft.some((t) => t.min != null || t.max != null) &&
-      (adding.measure !== 'new' || adding.name.trim() !== ''),
-  )
-
-  async function commitAdding() {
-    const form = adding
-    const g = goal
-    if (!form || !g || !ready) return
-    const draft = fitPeriods(
-      fitTallies(
-        form.draft.filter((t) => t.min != null || t.max != null),
-        addingShape,
-      ),
-      addingShape,
-    )
-    const health = healthMeasure(form.measure)
-    const filed = { type: 'goal' as const, id: g.id }
-
-    if (form.measure.startsWith('tracker:')) {
-      const existing = tracking.tracker(form.measure.slice('tracker:'.length))
-      if (!existing) return
-      await tracking.saveTracker({
-        ...$state.snapshot(existing),
-        purpose: filed,
-        targets: [...(existing.targets ?? []), ...draft],
-      })
-    } else {
-      let name: string
-      let source: Tracker['source'] = { type: 'manual' }
-      let icon = 'target'
-      if (form.measure === 'time') {
-        name = `Time on ${g.title}`
-        source = { type: 'time' }
-        icon = 'clock'
-      } else if (form.measure.startsWith('finished:')) {
-        const kindId = form.measure.slice('finished:'.length) || null
-        const shelf = kindId ? library.kinds.find((k) => k.id === kindId) : null
-        name = shelf ? shelfWords(shelf) : 'Things finished'
-        source = { type: 'finished', kindId }
-        icon = 'trophy'
-      } else if (form.measure === 'screen' || form.measure.startsWith('screen:cat:')) {
-        const category = screentime.categoryOf(form.measure.slice('screen:cat:'.length) || null)
-        name = category ? `Screen time: ${category.name}` : 'Screen time'
-        source = screenSource(form.measure)
-        icon = 'stopwatch'
-      } else if (form.measure.startsWith('screen:item:')) {
-        // An app or site is measured by its key, so resetting or deleting
-        // its label never changes what the goal counts.
-        const key = form.measure.slice('screen:item:'.length)
-        const row = screentime.apps.find((r) => r.key === key)
-        if (!row) return
-        name = `Time on ${rowName(row)}`
-        source = { type: 'screenTime', item: key }
-        icon = 'stopwatch'
-      } else if (form.measure === 'workouts') {
-        const source_ = workoutsSource()
-        name = workoutsName(source_.activity)
-        source = source_
-        icon = 'run'
-      } else if (form.measure === 'tasksDone') {
-        name = `Tasks finished for ${g.title}`
-        source = { type: 'tasksDone' }
-        icon = 'check'
-      } else if (health) {
-        // A metric's day, counted one way: steps summed, resting heart rate
-        // averaged, glucose as a share in range.
-        name = health.name
-        source = healthSource(health)
-        icon = health.icon
-      } else {
-        name = form.name.trim()
-      }
-      const made = await tracking.addTracker(name, 'amount')
-      if (!made) return
-      await tracking.saveTracker({
-        ...$state.snapshot(made),
-        icon,
-        unit:
-          form.measure === 'new'
-            ? form.unit.trim()
-            : form.measure.startsWith('screen')
-              ? 'min'
-              : form.measure === 'workouts'
-                ? workoutUnit()
-                : health
-                  ? health.unit
-                  : made.unit,
-        source,
-        purpose: filed,
-        targets: draft,
-      })
-    }
-    adding = null
-    await targets.refresh()
-  }
-
-  async function saveTargets(tracker: Tracker, next: Target[]) {
-    editDraft = next
-    await tracking.saveTracker({
-      ...$state.snapshot(tracker),
-      targets: next.filter((t) => t.min != null || t.max != null),
-    })
-    await targets.refresh()
-  }
-
-  /**
-   * Stop measuring the goal by this tracker.
-   *
-   * A derived tracker exists only to measure, and holds nothing that is not
-   * worked out afresh from blocks or the library, so it goes. A tracker you
-   * record by hand keeps its history and its targets and is only unfiled.
-   */
-  async function stopMeasuring(tracker: Tracker) {
-    if (isManual(tracker)) {
-      await tracking.saveTracker({ ...$state.snapshot(tracker), purpose: null })
-    } else {
-      await tracking.deleteTracker(tracker.id)
-    }
-    editingTargets = null
-    await targets.refresh()
-  }
 
   // ── A phone's top bar ────────────────────────────────────────────────
   //
@@ -731,89 +477,110 @@
           </p>
         {/if}
       </div>
-      {#each purpose.byArea as group (group.area.id)}
-        <div class="areagroup">
+      {#snippet goalRow(row: GoalRow)}
+        <li>
           <button
-            class="areahead"
-            aria-expanded={!purpose.collapsed.has(group.area.id)}
-            onclick={() => purpose.toggleArea(group.area.id)}
+            class="goalrow"
+            class:sel={purpose.selected === row.goal.id}
+            class:closed={row.goal.status === 'done' || row.goal.status === 'dropped'}
+            aria-current={purpose.selected === row.goal.id ? 'true' : undefined}
+            oncontextmenu={(e) => menu.show(e, goalMenu(row.goal))}
+            onclick={() => openRow(row.goal.id)}
           >
-            <span
-              class="disclose"
-              class:shut={purpose.collapsed.has(group.area.id)}
-              aria-hidden="true"><Icon name="chevron" size={12} /></span
-            >
-            <span class="dot" style="background: {group.area.color}"></span>
-            <span class="glyph">{group.area.icon}</span>
-            <span class="rname">{group.area.name}</span>
-            <span class="num">{plural(group.goals.length, 'goal')}</span>
+            <Icon name="target" size={14} />
+            <span class="gname">{row.goal.title}</span>
+            {#if row.goal.status !== 'active'}
+              <span class="tag">{STATUS_LABELS[row.goal.status]}</span>
+            {/if}
+            {#if (row.goal.attention ?? 'quiet') !== 'quiet'}
+              {@const forecast = row.goal.reviews?.at(-1)?.forecast}
+              <span
+                class="drivemark {forecast ?? ''}"
+                title={forecast
+                  ? `${attentionLabel(row.goal.attention ?? 'quiet')}: ${FORECAST_LABELS[forecast].toLowerCase()}`
+                  : `The assistant helps with this one (${attentionLabel(row.goal.attention ?? 'quiet').toLowerCase()})`}
+              >
+                <Icon name="wing" size={11} />
+                {forecast
+                  ? FORECAST_LABELS[forecast]
+                  : attentionLabel(row.goal.attention ?? 'quiet')}
+              </span>
+            {/if}
+            {#if row.goal.horizon}
+              <span class="num">by {friendlyDate(row.goal.horizon)}</span>
+            {/if}
+            {#if row.activity}
+              <span class="num">
+                {#if row.activity.actualMinutes > 0}
+                  {formatMinutes(row.activity.actualMinutes)}
+                {/if}
+                {#if row.activity.openTasks > 0}
+                  · {row.activity.openTasks} open
+                {/if}
+              </span>
+              <span class="when" class:never={!row.activity.lastTouched}>
+                {row.activity.lastTouched
+                  ? friendlyDate(row.activity.lastTouched.slice(0, 10))
+                  : 'never touched'}
+              </span>
+            {/if}
           </button>
+        </li>
+      {/snippet}
 
-          {#if !purpose.collapsed.has(group.area.id)}
-            <ul class="plain">
-              {#each group.goals as row (row.goal.id)}
-                <li>
-                  <button
-                    class="goalrow"
-                    class:sel={purpose.selected === row.goal.id}
-                    class:closed={row.goal.status === 'done' || row.goal.status === 'dropped'}
-                    aria-current={purpose.selected === row.goal.id ? 'true' : undefined}
-                    oncontextmenu={(e) => menu.show(e, goalMenu(row.goal))}
-                    onclick={() =>
-                      // A row toggles its rail on a desktop; on a phone the
-                      // goal's page is shown over the list, and this opens it.
-                      (purpose.selected =
-                        !phone.on && purpose.selected === row.goal.id ? null : row.goal.id)}
+      {#each SHELVES as shelf (shelf.id)}
+        {@const groups = shelf.id === 'reaching' ? reaching : keeping}
+        {#if groups.length > 0}
+          <section class="shelf" aria-labelledby="shelf-{shelf.id}">
+            <h2 class="shelfhead" id="shelf-{shelf.id}">
+              {shelf.label}
+              <span class="shelfnote">{shelf.note}</span>
+            </h2>
+            {#each groups as group (group.area.id)}
+              <div class="areagroup">
+                <button
+                  class="areahead"
+                  aria-expanded={!purpose.collapsed.has(group.area.id)}
+                  onclick={() => purpose.toggleArea(group.area.id)}
+                >
+                  <span
+                    class="disclose"
+                    class:shut={purpose.collapsed.has(group.area.id)}
+                    aria-hidden="true"><Icon name="chevron" size={12} /></span
                   >
-                    <Icon name="target" size={14} />
-                    <span class="gname">{row.goal.title}</span>
-                    {#if row.goal.status !== 'active'}
-                      <span class="tag">{STATUS_LABELS[row.goal.status]}</span>
-                    {/if}
-                    {#if row.goal.drive && row.goal.drive.stage !== 'finished'}
-                      {@const forecast = latestForecast(row.goal)}
-                      <span
-                        class="drivemark {forecast ?? ''}"
-                        title={forecast
-                          ? `The assistant is driving this: ${FORECAST_LABELS[forecast].toLowerCase()}`
-                          : 'The assistant is driving this'}
-                      >
-                        <Icon name="wing" size={11} />
-                        {forecast ? FORECAST_LABELS[forecast] : 'Driven'}
-                      </span>
-                    {/if}
-                    {#if row.activity}
-                      <span class="num">
-                        {#if row.activity.actualMinutes > 0}
-                          {formatMinutes(row.activity.actualMinutes)}
-                        {/if}
-                        {#if row.activity.openTasks > 0}
-                          · {row.activity.openTasks} open
-                        {/if}
-                      </span>
-                      <span class="when" class:never={!row.activity.lastTouched}>
-                        {row.activity.lastTouched
-                          ? friendlyDate(row.activity.lastTouched.slice(0, 10))
-                          : 'never touched'}
-                      </span>
-                    {/if}
-                  </button>
-                </li>
-              {/each}
-            </ul>
+                  <span class="dot" style="background: {group.area.color}"></span>
+                  <span class="glyph">{group.area.icon}</span>
+                  <span class="rname">{group.area.name}</span>
+                  <span class="num">{plural(group.goals.length, 'goal')}</span>
+                </button>
 
-            <input
-              class="newgoal"
-              data-newgoal={group.area.id}
-              placeholder="Something you want under {group.area.name}…"
-              value={newGoal[group.area.id] ?? ''}
-              oninput={(e) => (newGoal = { ...newGoal, [group.area.id]: e.currentTarget.value })}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') void add(group.area.id)
-              }}
-            />
-          {/if}
-        </div>
+                {#if !purpose.collapsed.has(group.area.id)}
+                  <ul class="plain">
+                    {#each group.goals as row (row.goal.id)}
+                      {@render goalRow(row)}
+                    {/each}
+                  </ul>
+
+                  <!-- A goal written here has no date yet, so it starts on the
+                       Keeping up shelf; a date moves it. -->
+                  {#if shelf.id === 'keeping'}
+                    <input
+                      class="newgoal"
+                      data-newgoal={group.area.id}
+                      placeholder="Something you want under {group.area.name}…"
+                      value={newGoal[group.area.id] ?? ''}
+                      oninput={(e) =>
+                        (newGoal = { ...newGoal, [group.area.id]: e.currentTarget.value })}
+                      onkeydown={(e) => {
+                        if (e.key === 'Enter') void add(group.area.id)
+                      }}
+                    />
+                  {/if}
+                {/if}
+              </div>
+            {/each}
+          </section>
+        {/if}
       {/each}
     {/if}
   </div>
@@ -850,273 +617,144 @@
         {/if}
       </header>
 
-      <!-- "Get fitter" is not a goal; "run 10k without stopping" is. Offered
-         against a goal that already exists, so declining costs nothing. -->
-      {#if wording && wording.goalId === goal.id}
-        <Suggestions
-          scope={goal.id}
-          items={[{ key: 'w', label: wording.text }]}
-          label="Or:"
-          onaccept={() => {
-            void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
-            wording = null
-          }}
-          ondismiss={() => (wording = null)}
-        />
-      {/if}
+      <SubTabs {tabs} bind:value={goalPage.tab} label="This goal" />
 
-      <!-- A goal written today points at nothing, so its chart is empty and it
+      {#if goalPage.tab === 'overview'}
+        <!-- "Get fitter" is not a goal; "run 10k without stopping" is. Offered
+         against a goal that already exists, so declining costs nothing. -->
+        {#if wording && wording.goalId === goal.id}
+          <Suggestions
+            scope={goal.id}
+            items={[{ key: 'w', label: wording.text }]}
+            label="Or:"
+            onaccept={() => {
+              void purpose.saveGoal({ ...$state.snapshot(goal), title: wording!.text })
+              wording = null
+            }}
+            ondismiss={() => (wording = null)}
+          />
+        {/if}
+
+        <!-- A goal written today points at nothing, so its chart is empty and it
          looks abandoned on the day it was made. These are tasks with no
          purpose yet that it might already cover. -->
-      <Suggestions
-        scope={goal.id}
-        items={backfillChips}
-        label="Already this?"
-        onaccept={acceptBackfill}
-        ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
-      />
+        <Suggestions
+          scope={goal.id}
+          items={backfillChips}
+          label="Already this?"
+          onaccept={acceptBackfill}
+          ondismiss={() => backfillSlot.dismiss(() => (backfillChips = []))}
+        />
 
-      <!-- Which part of a life it sits under. A goal is moved here, or from
+        <!-- In their own words, and the one thing the assistant is told about
+         the goal before anything else. -->
+        <label class="eyebrow lab" for="g-why">Why it matters</label>
+        <textarea
+          id="g-why"
+          rows="2"
+          value={goal.why ?? ''}
+          disabled={!app.status?.writable}
+          placeholder="In your own words."
+          onchange={(e) =>
+            purpose.saveGoal({ ...$state.snapshot(goal), why: e.currentTarget.value.trim() })}
+        ></textarea>
+
+        <!-- Which part of a life it sits under. A goal is moved here, or from
          its menu anywhere it is listed; nothing filed under it moves with it
          or needs to, since everything points at the goal. -->
-      <label class="eyebrow lab" for="g-area">Area</label>
-      <select
-        id="g-area"
-        value={goal.areaId}
-        disabled={!app.status?.writable}
-        onchange={(e) => moveGoal(e.currentTarget)}
-      >
-        {#if !purpose.area(goal.areaId)}
-          <!-- An area that has gone: said, rather than shown as the first one. -->
-          <option value={goal.areaId} disabled>No area</option>
-        {/if}
-        {#each areaChoices as a (a.id)}
-          <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
-        {/each}
-      </select>
-
-      <label class="eyebrow lab" for="g-status">Status</label>
-      <select
-        id="g-status"
-        value={goal.status}
-        onchange={(e) =>
-          purpose.saveGoal({
-            ...$state.snapshot(goal),
-            status: e.currentTarget.value as GoalStatus,
-          })}
-      >
-        {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
-          <option value={id}>{label}</option>
-        {/each}
-      </select>
-
-      <label class="eyebrow lab" for="g-horizon">Horizon</label>
-      <input
-        id="g-horizon"
-        type="date"
-        value={goal.horizon ?? ''}
-        onchange={(e) =>
-          purpose.saveGoal({
-            ...$state.snapshot(goal),
-            horizon: e.currentTarget.value || null,
-          })}
-      />
-      <p class="dim small">
-        Soft, deliberately. Nothing is ever overdue against a goal and nothing is notified — a
-        horizon that nagged would make it a task.
-      </p>
-
-      <label class="eyebrow lab" for="g-notes">What done looks like</label>
-      <textarea
-        id="g-notes"
-        rows="4"
-        value={goal.notes}
-        onchange={(e) =>
-          purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
-      ></textarea>
-
-      <GoalDrive {goal} bind:controls={driveControls} />
-
-      <h3>Targets</h3>
-      {#if measured.length === 0 && !adding}
-        <p class="dim small">
-          How you would know it is happening: an hour or two a week on it, twelve books this year,
-          no more than an hour of TV a day.
-        </p>
-      {/if}
-      {#each measured as tracker (tracker.id)}
-        {@const mine = measures.filter((m) => m.tracker.id === tracker.id)}
-        <div class="measure">
-          <div class="mhead">
-            <TrackerIcon name={tracker.icon} color={tracker.color} size={16} />
-            <span class="mname">{tracker.name}</span>
-            <button
-              class="quiet"
-              title="Edit targets"
-              aria-label="Edit targets for {tracker.name}"
-              onclick={() => toggleEditing(tracker)}
-            >
-              <Icon name="pencil" size={13} />
-            </button>
-          </div>
-          {#each mine as m, i (i)}
-            {@const words = describeProgress(tracker, m.progress)}
-            <Meter
-              label={words.line}
-              value={words.ratio}
-              color={words.over ? 'var(--danger)' : tracker.color}
-              note={words.status ?? undefined}
-            />
+        <label class="eyebrow lab" for="g-area">Area</label>
+        <select
+          id="g-area"
+          value={goal.areaId}
+          disabled={!app.status?.writable}
+          onchange={(e) => moveGoal(e.currentTarget)}
+        >
+          {#if !purpose.area(goal.areaId)}
+            <!-- An area that has gone: said, rather than shown as the first one. -->
+            <option value={goal.areaId} disabled>No area</option>
+          {/if}
+          {#each areaChoices as a (a.id)}
+            <option value={a.id}>{a.icon} {a.name}{a.archived ? ' (retired)' : ''}</option>
           {/each}
-          {#if mine.length === 0 && editingTargets !== tracker.id}
-            <p class="dim small">Filed here, with nothing asked of it yet.</p>
-          {/if}
-          {#if editingTargets === tracker.id}
-            <div class="edit">
-              <TargetEditor
-                {tracker}
-                targets={editDraft}
-                onchange={(next: Target[]) => saveTargets(tracker, next)}
-              />
-              <button class="link-danger" onclick={() => stopMeasuring(tracker)}>
-                {isManual(tracker) ? 'Unfile from this goal' : 'Stop measuring this'}
-              </button>
-            </div>
-          {/if}
-        </div>
-      {/each}
+        </select>
 
-      {#if adding}
-        <div class="adding">
-          <label class="eyebrow lab" for="t-measure">Count</label>
-          <select
-            id="t-measure"
-            value={adding.measure}
-            onchange={(e) => {
-              if (!adding) return
-              adding.measure = e.currentTarget.value
-              adding.draft = fitPeriods(fitTallies(adding.draft, addingShape), addingShape)
-            }}
-          >
-            <option value="time">Time filed under this goal</option>
-            {#each library.kinds as shelf (shelf.id)}
-              <option value="finished:{shelf.id}">{shelfWords(shelf)}</option>
-            {/each}
-            <option value="finished:">Anything finished, on any shelf</option>
-            {#if app.supportsScreenTime}
-              <option value="screen">Screen time (all)</option>
-              {#each screentime.categories as c (c.id)}
-                <option value="screen:cat:{c.id}">Screen time: {c.name}</option>
-              {/each}
-              {#each screenItems as r (r.key)}
-                <option value="screen:item:{r.key}">Screen time on {rowName(r)}</option>
-              {/each}
-            {/if}
-            {#if app.supportsHealth}
-              <option value="workouts">Workouts from Health</option>
-            {/if}
-            <option value="tasksDone">Tasks finished</option>
-            {#if app.supportsHealth}
-              {#each HEALTH_MEASURES as h (h.id)}
-                <option value="health:{h.id}">Health: {h.name}</option>
-              {/each}
-            {/if}
-            {#each reusable as t (t.id)}
-              <option value="tracker:{t.id}">{t.name}</option>
-            {/each}
-            <option value="new">Something new…</option>
-          </select>
-          {#if adding.measure === 'workouts'}
-            <label class="eyebrow lab" for="t-activity">Activity</label>
-            <select
-              id="t-activity"
-              value={adding.activity}
-              onchange={(e) => {
-                if (adding) adding.activity = e.currentTarget.value
-              }}
-            >
-              <option value="">Any workout</option>
-              {#each WORKOUT_ACTIVITIES as a (a)}
-                <option value={a}>{activityName(a)}</option>
-              {/each}
-            </select>
-            <label class="eyebrow lab" for="t-count">What to count</label>
-            <select
-              id="t-count"
-              value={adding.workout}
-              onchange={(e) => {
-                if (!adding) return
-                adding.workout = e.currentTarget.value as WorkoutMeasure
-                adding.draft = fitPeriods(fitTallies(adding.draft, addingShape), addingShape)
-              }}
-            >
-              {#each WORKOUT_MEASURES as w (w.id)}
-                <option value={w.id}>{w.label}</option>
-              {/each}
-            </select>
+        <label class="eyebrow lab" for="g-status">Status</label>
+        <select
+          id="g-status"
+          value={goal.status}
+          onchange={(e) =>
+            purpose.saveGoal({
+              ...$state.snapshot(goal),
+              status: e.currentTarget.value as GoalStatus,
+            })}
+        >
+          {#each Object.entries(STATUS_LABELS) as [id, label] (id)}
+            <option value={id}>{label}</option>
+          {/each}
+        </select>
+
+        <label class="eyebrow lab" for="g-horizon">By when</label>
+        <input
+          id="g-horizon"
+          type="date"
+          value={goal.horizon ?? ''}
+          onchange={(e) =>
+            purpose.saveGoal({
+              ...$state.snapshot(goal),
+              horizon: e.currentTarget.value || null,
+            })}
+        />
+        <p class="dim small">
+          A date puts it under Reaching for; no date keeps it under Keeping up. Nothing is ever
+          overdue against it.
+        </p>
+
+        <label class="eyebrow lab" for="g-notes">What done looks like</label>
+        <textarea
+          id="g-notes"
+          rows="4"
+          value={goal.notes}
+          onchange={(e) =>
+            purpose.saveGoal({ ...$state.snapshot(goal), notes: e.currentTarget.value })}
+        ></textarea>
+
+        <GoalAttention {goal} disabled={!app.status?.writable} />
+
+        <GoalTargets {goal} request={addRequest} />
+
+        <GoalWeek {goal} />
+
+        {#if activity}
+          <h3>Against it</h3>
+          <ul class="tally">
+            {#if activity.actualMinutes > 0}<li>
+                {formatMinutes(activity.actualMinutes)} recorded
+              </li>{/if}
+            {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
+            {#if activity.doneTasks > 0}<li>{plural(activity.doneTasks, 'task')} finished</li>{/if}
+            {#if activity.projects > 0}<li>
+                <button
+                  class="link"
+                  onclick={() => todo.setScope({ kind: 'goal', id: goal.id })}
+                  title="The projects filed under this goal"
+                  >{plural(activity.projects, 'project')}</button
+                >
+              </li>{/if}
+            {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
+            {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
+            {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
+          </ul>
+          {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && (goal.targets?.length ?? 0) === 0}
             <p class="dim small">
-              Counted on the day each workout started, from what Health has recorded.
-            </p>
-          {:else if adding.measure === 'tasksDone'}
-            <p class="dim small">
-              Tasks you finish under this goal, counted on the day you finish them.
+              Nothing points at this yet. File a project, an hour or a tracker under it and it
+              starts adding up.
             </p>
           {/if}
-          {#if adding.measure === 'new'}
-            <div class="pair">
-              <input placeholder="What, e.g. TV" aria-label="Name" bind:value={adding.name} />
-              <input class="unit" placeholder="min" aria-label="Unit" bind:value={adding.unit} />
-            </div>
-          {/if}
-          {#if adding.measure.startsWith('tracker:')}
-            {@const t = tracking.tracker(adding.measure.slice('tracker:'.length))}
-            {#if t?.purpose?.type === 'goal'}
-              <p class="dim small">
-                It counts towards “{purpose.label(t.purpose)}” now, and moves here.
-              </p>
-            {/if}
-          {/if}
-          <div class="draft">
-            <TargetEditor
-              tracker={addingShape}
-              targets={adding.draft}
-              addLabel="Another target"
-              onchange={(next: Target[]) => adding && (adding.draft = next)}
-            />
-          </div>
-          <div class="formfoot">
-            <button class="btn btn-primary" disabled={!ready} onclick={commitAdding}>Add</button>
-            <button class="btn" onclick={() => (adding = null)}>Cancel</button>
-          </div>
-        </div>
-      {/if}
-
-      {#if activity}
-        <h3>Against it</h3>
-        <ul class="tally">
-          {#if activity.actualMinutes > 0}<li>
-              {formatMinutes(activity.actualMinutes)} recorded
-            </li>{/if}
-          {#if activity.openTasks > 0}<li>{plural(activity.openTasks, 'task')} open</li>{/if}
-          {#if activity.doneTasks > 0}<li>{plural(activity.doneTasks, 'task')} finished</li>{/if}
-          {#if activity.projects > 0}<li>
-              <button
-                class="link"
-                onclick={() => todo.setScope({ kind: 'goal', id: goal.id })}
-                title="The projects filed under this goal"
-                >{plural(activity.projects, 'project')}</button
-              >
-            </li>{/if}
-          {#if activity.entries > 0}<li>{plural(activity.entries, 'entry', 'entries')}</li>{/if}
-          {#if activity.readings > 0}<li>{plural(activity.readings, 'reading')}</li>{/if}
-          {#if activity.items > 0}<li>{plural(activity.items, 'thing')} on a shelf</li>{/if}
-        </ul>
-        {#if activity.openTasks === 0 && activity.actualMinutes === 0 && activity.entries === 0 && activity.readings === 0 && measured.length === 0}
-          <p class="dim small">
-            Nothing points at this yet. File a project, an hour or a tracker under it and it starts
-            adding up.
-          </p>
         {/if}
+      {:else if goalPage.tab === 'plan'}
+        <GoalPlan {goal} />
+      {:else}
+        <GoalExperiments {goal} />
       {/if}
     </div>
     {#if spec && phone.on}
@@ -1163,9 +801,26 @@
     padding: var(--sp-4);
   }
 
-  .areagroup {
+  .shelf {
     max-width: var(--page-w);
-    margin-bottom: var(--sp-6);
+    margin-bottom: var(--sp-8);
+  }
+  .shelfhead {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-2);
+    font-size: var(--text-lg);
+    font-weight: 650;
+  }
+  .shelfnote {
+    color: var(--fg-faint);
+    font-size: var(--text-sm);
+    font-weight: 400;
+  }
+
+  .areagroup {
+    margin-bottom: var(--sp-5);
   }
 
   .areahead {
@@ -1406,19 +1061,6 @@
     color: var(--fg);
   }
 
-  .quiet {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: var(--radius-sm);
-    color: var(--fg-faint);
-  }
-  .quiet:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
-
   /* `.eyebrow` supplies the type; this is the label's place above its control. */
   .lab {
     display: block;
@@ -1473,67 +1115,6 @@
     line-height: var(--leading-normal);
   }
 
-  /* ── Targets ────────────────────────────────────────────────────── */
-
-  .measure {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    margin-bottom: var(--sp-4);
-  }
-  .mhead {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  .mname {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: var(--text-sm);
-    font-weight: 600;
-  }
-  .edit,
-  .adding {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-    padding: var(--sp-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-  }
-  .adding {
-    margin-bottom: var(--sp-2);
-  }
-  .adding .lab {
-    margin-top: 0;
-  }
-  .pair {
-    display: flex;
-    gap: var(--sp-2);
-  }
-  .detail .pair .unit {
-    width: 5rem;
-    flex: none;
-  }
-  .formfoot {
-    display: flex;
-    gap: var(--sp-2);
-  }
-  .link-danger {
-    align-self: flex-start;
-    color: var(--fg-subtle);
-    font-size: var(--text-xs);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-  .link-danger:hover {
-    color: var(--danger);
-  }
-
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
   /* The goal's rail is a page over the list of goals, the whole of the stage,
@@ -1556,10 +1137,6 @@
   :global([data-phone]) .detail h2 {
     font-size: var(--text-lg);
   }
-  :global([data-phone]) .quiet {
-    width: 44px;
-    height: 44px;
-  }
   :global([data-phone]) .detail select,
   :global([data-phone]) .detail input,
   :global([data-phone]) .detail textarea {
@@ -1572,8 +1149,7 @@
   :global([data-phone]) .titlebtn {
     min-height: 44px;
   }
-  :global([data-phone]) .link,
-  :global([data-phone]) .link-danger {
+  :global([data-phone]) .link {
     display: inline-block;
     padding: var(--sp-2) 0;
   }

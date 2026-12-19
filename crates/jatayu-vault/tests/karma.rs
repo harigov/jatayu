@@ -9,7 +9,8 @@ use jatayu_core::karma::{
     DeedKind, HABIT_DEFAULT, LOSS_FLOOR, RETURN_POINTS, Rank, Siddhi, TASK_POINTS,
 };
 use jatayu_core::model::{local_date_in, system_tz};
-use jatayu_core::task::{Task, TaskStatus};
+use jatayu_core::purpose::{Area, Goal};
+use jatayu_core::task::{Session, Task, TaskStatus};
 use jatayu_core::tracker::{Period, Target};
 use jatayu_core::{Reading, Tracker, TrackerKind};
 use jiff::ToSpan;
@@ -60,6 +61,25 @@ fn a_day_earns_for_what_was_done_and_loses_for_what_slipped() {
     assert_eq!(report.today, day.net);
     assert!(day.deeds.iter().any(|d| d.kind == DeedKind::Habit && d.label == "Alcohol"));
     assert!(!day.deeds.iter().any(|d| d.label == "Old chore"));
+}
+
+#[test]
+fn a_done_session_earns_no_task_karma() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let now = jiff::Timestamp::now();
+    let today = local_date_in(now, &system_tz());
+    vault.settle_karma(today).unwrap();
+    let area = Area::new("Health");
+    vault.save_area(&area).unwrap();
+    let goal = Goal::new(area.id, "Run a marathon");
+    vault.save_goal(&goal).unwrap();
+    let mut task = done("Tuesday run", now);
+    task.session = Some(Session::new(goal.id));
+    vault.save_task(&task).unwrap();
+    let report = vault.karma(today, today, today).unwrap();
+    assert_eq!(report.today, 0, "a session is not a task deed");
+    assert!(!report.days.iter().any(|d| d.deeds.iter().any(|x| x.kind == DeedKind::Task)));
 }
 
 #[test]

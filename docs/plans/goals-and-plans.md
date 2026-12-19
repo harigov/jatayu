@@ -438,8 +438,11 @@ Data-driven and idempotent.
     - Each run counts against `MAX_DIRECT_MOVES`, as one move per session.
   - `calculate` evaluates `+ - * / ^ ( )`, `round(x, n)`, `min`, `max` and
     `floor`/`ceil` with a small parser. No new dependency.
-- **`set_target`** becomes `{goal, tracker, per, min?, max?, tally?, tiny?, karma?, remove?}`
-  and writes `Goal.targets`. Chat only.
+- **`set_target`** becomes `{goal, tracker | measure, per, min?, max?, tally?, tiny?, karma?, remove?}`
+  and writes `Goal.targets`. Chat only. With `measure` (time, finished,
+  screen, health, workouts, tasks_done, new) instead of `tracker`, it finds
+  the tracker that already counts it or makes one filed under the goal, as
+  the old tool did.
 - **`tasks.rs` and `time.rs`:**
   - `create_task` and `update_task` gain `repeat` (chat only; refused in
     dreams) and `session`.

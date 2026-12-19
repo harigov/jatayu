@@ -74,7 +74,7 @@ pub(super) static TOOLS: &[Tool] = &[Tool {
          before, for 'more or less than last week?'. A browser's time is split by site where \
          the browser extension is installed; browser_other marks what was left over in the \
          browser itself. Defaults to today. Window titles are never available. To set a limit \
-         or a goal on screen time, use set_target with measure 'screen'.",
+         or a goal on screen time, use set_target on the goal with its screen-time tracker.",
         run_screen_time
     )
 }];

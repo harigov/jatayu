@@ -573,7 +573,7 @@ impl Vault {
             )));
         }
         let now = Timestamp::now();
-        let (tally, workouts) = self.write_in(&self.gates.health, |u| {
+        let (tally, workouts, workout_range) = self.write_in(&self.gates.health, |u| {
             let key = u.subkey(HEALTH_KEY_LABEL);
             let health = u.health()?;
             let mut connection = health.get_source(source)?;
@@ -594,6 +594,13 @@ impl Vault {
             let carried = (samples.len() + workouts.len() + doses.len() + documents.len()) as u64;
             let mut tally =
                 HealthIngestReport { skipped, samples_rejected: rejected, ..Default::default() };
+            let mut workout_range: Option<(Timestamp, Timestamp)> = None;
+            for raw in workouts.iter().filter(|w| w.end >= w.start) {
+                workout_range = Some(match workout_range {
+                    None => (raw.start, raw.end),
+                    Some((from, to)) => (from.min(raw.start), to.max(raw.end)),
+                });
+            }
 
             let mut intake = Intake::new(&connection.name);
             let mut withdrawn: BTreeMap<Metric, Vec<Incoming>> = BTreeMap::new();
@@ -657,12 +664,20 @@ impl Vault {
                 note_automation(&mut status.automations, headers, carried, now);
             }
             health.put_source(&connection)?;
-            Ok((tally, touched))
+            Ok((tally, touched, workout_range))
         })?;
         for id in &workouts {
             self.wrote(RecordKind::Workout, id);
         }
         self.wrote(RecordKind::HealthSource, source);
+        if let Some((start, end)) = workout_range {
+            let zone = self.zone();
+            let from = start.to_zoned(zone.clone()).date();
+            let to = end.to_zoned(zone).date().max(from);
+            if let Err(error) = self.match_sessions(from, to) {
+                tracing::warn!(error = %error, "matching sessions after an ingest failed");
+            }
+        }
         Ok(tally)
     }
 
@@ -1707,6 +1722,12 @@ impl Vault {
         self.wrote(RecordKind::Workout, saved.id);
         if let Some(gone) = gone {
             self.wrote(RecordKind::Workout, gone);
+        }
+        let zone = self.zone();
+        let from = saved.start.to_zoned(zone.clone()).date();
+        let to = saved.end.to_zoned(zone).date().max(from);
+        if let Err(error) = self.match_sessions(from, to) {
+            tracing::warn!(error = %error, "matching sessions after saving a workout failed");
         }
         Ok(saved)
     }

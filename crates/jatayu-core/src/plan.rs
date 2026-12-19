@@ -23,8 +23,8 @@
 use jiff::civil::{Date, Time};
 use serde::{Deserialize, Serialize};
 
-use crate::id::{GoalId, MedicationId, NoteId, SkillId, TaskId, TrackerId};
 use crate::health::Activity;
+use crate::id::{GoalId, MedicationId, NoteId, SkillId, TaskId, TrackerId};
 use crate::task::{SessionItem, Task};
 use crate::tracker::{Target, TargetProgress, Tracker};
 
@@ -131,8 +131,9 @@ pub struct Plan {
     /// Every earlier strategy, newest last, at most [`MAX_PLAN_VERSIONS`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub versions: Vec<PlanVersion>,
-    /// The note a driven goal's plan used to live in, until the migration
-    /// copies its text into `prose`. Read only by that migration.
+    /// The note a plan used to live in before plans moved onto the goal,
+    /// until the migration copies its text into `prose`. Read only by that
+    /// migration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_note_id: Option<NoteId>,
 }
@@ -267,9 +268,15 @@ pub enum Baseline {
 pub enum ExperimentChange {
     /// The plan version that ended on this day, i.e. the strategy the change
     /// replaced. Dropping the change means going back to it.
-    PlanVersion { on: Date },
-    Medication { id: MedicationId },
-    Task { id: TaskId },
+    PlanVersion {
+        on: Date,
+    },
+    Medication {
+        id: MedicationId,
+    },
+    Task {
+        id: TaskId,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,7 +304,7 @@ impl ExperimentStatus {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct Verdict {
-    pub outcome: Outcome,
+    pub outcome: ExperimentOutcome,
     /// At most [`MAX_VERDICT_CHARS`].
     #[serde(default)]
     pub text: String,
@@ -307,7 +314,7 @@ pub struct Verdict {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
-pub enum Outcome {
+pub enum ExperimentOutcome {
     Helped,
     DidNot,
     /// Too little data, too little of the change, or too much else going on
@@ -384,7 +391,7 @@ pub struct ExperimentNumbers {
     #[serde(default)]
     pub other_changes: Vec<String>,
     /// Set when the data cannot support a verdict either way; the verdict
-    /// must then be [`Outcome::Inconclusive`].
+    /// must then be [`ExperimentOutcome::Inconclusive`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inconclusive_because: Option<String>,
 }

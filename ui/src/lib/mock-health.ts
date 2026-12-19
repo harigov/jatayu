@@ -2305,6 +2305,11 @@ function buildMedications(): void {
         { on: addDays(TODAY, -400), dose: 1, strength: '50 mcg', note: 'Started' },
         { on: addDays(TODAY, -35), dose: 1, strength: '75 mcg', note: 'Raised after a TSH of 6.8' },
       ],
+      // A taper written ahead: two steps down, each applied on its day.
+      doseSteps: [
+        { on: addDays(TODAY, 14), dose: 1, strength: '62.5 mcg', note: 'First step down' },
+        { on: addDays(TODAY, 28), dose: 1, strength: '50 mcg', note: 'Second step down' },
+      ],
       notes: 'Take with water, an hour before anything else.',
       sortOrder: 1,
     }),
@@ -4389,6 +4394,11 @@ function saveMedication(input: Medication): Medication {
       { on: med.started ?? TODAY, dose: med.dose, strength: med.strength, note: 'Started' },
     ]
   }
+  // Steps still to come, soonest first; a step whose day has come is applied
+  // by the vault's daily pass, so only the ones ahead are kept.
+  med.doseSteps = [...(med.doseSteps ?? [])]
+    .filter((step) => step.on > TODAY)
+    .sort((a, b) => a.on.localeCompare(b.on))
   med.updatedAt = now
   if (!before) med.createdAt = now
   return upsert(medications, med)

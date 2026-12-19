@@ -915,3 +915,74 @@ fn a_notes_origin_goes_out_and_comes_back_and_is_never_wiped() {
     assert!(reports.iter().flat_map(|r| &r.problems).next().is_none(), "{reports:?}");
     assert_eq!(vault.note(id).unwrap().origin, Some(NoteOrigin::Assistant));
 }
+
+#[test]
+fn a_goal_keeps_its_why_attention_targets_and_plan() {
+    use jatayu_core::TrackerId;
+    use jatayu_core::plan::{Attention, GoalTarget, Plan};
+    use jatayu_core::tracker::{Period, Target};
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = vault(dir.path());
+    let area = Area::new("Health");
+    let mut goal = Goal::new(area.id, "Run a marathon");
+    goal.why = "To keep up with the children.".into();
+    goal.attention = Attention::Push;
+    goal.targets = vec![
+        GoalTarget {
+            metric: TrackerId::new(),
+            target: Target::at_least(3.0, Period::Week),
+            karma: Some(2),
+        },
+        GoalTarget {
+            metric: TrackerId::new(),
+            target: Target::between(10.0, 20.0, Period::Month),
+            karma: None,
+        },
+    ];
+    // A heading and a checklist inside the plan must stay the plan's, not
+    // start an area or a goal of their own.
+    goal.plan = Some(Plan {
+        prose:
+            "## Week 1\n\nEasy runs, no more than five.\n\n- Mon: 5 km\n- [ ] Long run on Sunday"
+                .into(),
+        ..Plan::default()
+    });
+    source
+        .with_store(|store| {
+            let purpose = store.purpose().unwrap();
+            purpose.put_area(&area)?;
+            purpose.put_goal(&goal)
+        })
+        .unwrap();
+
+    let (bytes, _) = jatayu_transfer::export(
+        &source,
+        &Options { parts: vec!["purpose".into()], media: false },
+        Vec::new(),
+    )
+    .unwrap();
+    let archive = zip::Reader::open(&bytes).unwrap();
+    let target_dir = tempfile::tempdir().unwrap();
+    let target = vault(target_dir.path());
+    let reports = jatayu_transfer::import(&target, &archive, &importable(), Mode::Skip).unwrap();
+    let problems: Vec<&String> = reports.iter().flat_map(|r| &r.problems).collect();
+    assert!(problems.is_empty(), "{problems:?}");
+    target
+        .with_store(|store| {
+            let purpose = store.purpose().unwrap();
+            let goals = purpose.list_goals(&GoalQuery::default())?;
+            assert_eq!(goals.len(), 1);
+            let got = &goals[0];
+            assert_eq!(got.why, goal.why);
+            assert_eq!(got.attention, Attention::Push);
+            assert_eq!(got.targets, goal.targets, "targets lost their metric or karma");
+            assert_eq!(
+                got.plan.as_ref().map(|p| p.prose.as_str()),
+                Some(goal.plan.as_ref().unwrap().prose.as_str()),
+                "the plan prose was dropped or reshaped"
+            );
+            Ok(())
+        })
+        .unwrap();
+}

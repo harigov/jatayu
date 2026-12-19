@@ -13,6 +13,8 @@
   import { SEP } from '../lib/menu'
   import { inTopBar } from '../lib/topbar.svelte'
   import PurposeField from './PurposeField.svelte'
+  import TaskRepeat from './TaskRepeat.svelte'
+  import TaskSession from './TaskSession.svelte'
   import { formatInstantTime, formatMinutes, friendlyDate, toLocalInputValue } from '../lib/format'
   import ActionPane from './ActionPane.svelte'
   import Icon from './Icon.svelte'
@@ -39,6 +41,13 @@
 
   const task = $derived(todo.detail)
   const project = $derived(todo.projectOf(task?.projectId))
+
+  /** A session lives under its goal, not in the inbox or a project, so that
+   *  is what the heading names. */
+  const where = $derived.by(() => {
+    if (task?.session) return purpose.goal(task.session.goalId)?.title ?? 'A session'
+    return project ? project.name : 'Inbox'
+  })
   const time = $derived(todo.detailMinutes)
   const assistants = $derived(task?.assignee === 'assistant')
   /** Set, and already gone out: the field says so rather than looking pending. */
@@ -50,7 +59,7 @@
   inTopBar(() =>
     task
       ? {
-          title: project?.name ?? 'Inbox',
+          title: where,
           mark: project?.icon,
           back: { label: 'the list', run: () => details.close('todo') },
         }
@@ -80,6 +89,7 @@
         task.assignee === 'assistant' ||
         !!task.remindAt ||
         !!task.purpose ||
+        !!task.repeat ||
         (task.raiseWith?.length ?? 0) > 0),
   )
   const showMore = $derived(moreOpen || moreSet)
@@ -128,6 +138,26 @@
   // ── where it came from, and what filing did ──────────────────────────
 
   const source = $derived(task?.source?.type === 'mail' ? task.source : null)
+
+  /** Who wrote it, said quietly -- only when it was not the owner. */
+  const originHint = $derived.by(() => {
+    if (!task) return ''
+    const goal = task.session ? purpose.goal(task.session.goalId)?.title : null
+    switch (task.origin) {
+      case 'plan':
+        return goal ? `From the plan for ${goal}` : 'From a plan'
+      case 'assistant':
+        return 'Added by the assistant'
+      case 'repeat':
+        return 'Made by a repeat'
+      default:
+        return ''
+    }
+  })
+
+  // What the owner set by hand, which the assistant then leaves alone.
+  const pinnedTime = $derived(!!task?.pins?.time)
+  const pinnedContent = $derived(!!task?.pins?.content && !!task?.session)
 
   async function openEmail() {
     if (source) await mail.openFromElsewhere(source.threadId)
@@ -374,7 +404,7 @@
       <ActionPane {spec} label="Actions for this task" />
     {/if}
     <header class="top desktop-only">
-      <span class="eyebrow where">{project ? project.name : 'Inbox'}</span>
+      <span class="eyebrow where">{where}</span>
     </header>
 
     <div class="scroll body">
@@ -392,6 +422,10 @@
             From an email: “{source.subject}” — {source.from}
           </span>
         </div>
+      {/if}
+
+      {#if originHint}
+        <div class="note-line"><span class="said">{originHint}</span></div>
       {/if}
 
       {#if filedInto}
@@ -439,16 +473,18 @@
           {/each}
         </select>
 
-        <label class="lab" for="d-project">Project</label>
-        <select
-          id="d-project"
-          class="pick"
-          value={task.projectId ?? ''}
-          onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
-        >
-          <option value="">Inbox</option>
-          {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-        </select>
+        {#if !task.session}
+          <label class="lab" for="d-project">Project</label>
+          <select
+            id="d-project"
+            class="pick"
+            value={task.projectId ?? ''}
+            onchange={(e) => todo.setProject(task.id, e.currentTarget.value || null)}
+          >
+            <option value="">Inbox</option>
+            {#each todo.liveProjects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+          </select>
+        {/if}
 
         <label class="lab" for="d-due">Due</label>
         <div class="pair">
@@ -491,23 +527,27 @@
           </p>
         {/if}
 
-        <span></span>
-        <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
-          <input
-            type="checkbox"
-            checked={!!task.timeSensitive}
-            disabled={!task.dueDate && !task.timeSensitive}
-            onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
-          />
-          <span>
-            <b>{TIME_SENSITIVE.label}</b>
-            <small
-              >{task.dueDate || task.timeSensitive
-                ? TIME_SENSITIVE.hint
-                : TIME_SENSITIVE.needsDate}</small
-            >
-          </span>
-        </label>
+        <!-- A session is never time-sensitive: the core refuses it, since the
+             plan moves sessions and a deadline nobody can move is not one. -->
+        {#if !task.session}
+          <span></span>
+          <label class="check-row ts" class:disabled={!task.dueDate && !task.timeSensitive}>
+            <input
+              type="checkbox"
+              checked={!!task.timeSensitive}
+              disabled={!task.dueDate && !task.timeSensitive}
+              onchange={(e) => todo.setTimeSensitive(task.id, e.currentTarget.checked)}
+            />
+            <span>
+              <b>{TIME_SENSITIVE.label}</b>
+              <small
+                >{task.dueDate || task.timeSensitive
+                  ? TIME_SENSITIVE.hint
+                  : TIME_SENSITIVE.needsDate}</small
+              >
+            </span>
+          </label>
+        {/if}
 
         <label class="lab" for="d-estimate">Estimate</label>
         <div class="pair">
@@ -617,6 +657,11 @@
             onchange={(e) => todo.patch(task.id, { startDate: e.currentTarget.value || null })}
           />
 
+          {#if !task.session}
+            <label class="lab" for="d-repeat">Repeat</label>
+            <TaskRepeat {task} />
+          {/if}
+
           <label class="lab" for="d-purpose" title="Which goal or area of your life this is for"
             >Goal or area</label
           >
@@ -631,6 +676,45 @@
           </div>
         {/if}
       </div>
+
+      {#if pinnedTime || pinnedContent}
+        <!-- Set by hand, so the assistant leaves it where it is. One tap hands
+             it back. -->
+        <div class="tags pins">
+          {#if pinnedTime}
+            <span class="tag" title="You set the day or time, so the assistant will not move it">
+              Time pinned
+              <button
+                class="x"
+                title="Let the assistant move it"
+                aria-label="Unpin the time"
+                onclick={() => void todo.unpin(task.id, 'time')}
+              >
+                <Icon name="close" size={10} weight={2} />
+              </button>
+            </span>
+          {/if}
+          {#if pinnedContent}
+            <span
+              class="tag"
+              title="You changed what is in it, so the assistant will not rewrite it"
+            >
+              Content pinned
+              <button
+                class="x"
+                title="Let the assistant change it"
+                aria-label="Unpin the content"
+                onclick={() => void todo.unpin(task.id, 'content')}
+              >
+                <Icon name="close" size={10} weight={2} />
+              </button>
+            </span>
+          {/if}
+        </div>
+        <p class="hint pinhint">You set this by hand, so the assistant leaves it alone.</p>
+      {/if}
+
+      {#if task.session}<TaskSession {task} />{/if}
 
       <div class="head"><span class="eyebrow">Tags</span></div>
       <div class="tags">
@@ -1061,6 +1145,12 @@
     width: 104px;
   }
   .hint.raise {
+    margin-top: var(--sp-1);
+  }
+  .tags.pins {
+    margin-top: var(--sp-4);
+  }
+  .hint.pinhint {
     margin-top: var(--sp-1);
   }
 

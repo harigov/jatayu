@@ -3636,6 +3636,7 @@ fn last_week(vault: &Vault, today: Date, zone: &TimeZone, d: &mut BriefDigest) {
         d.done = tasks
             .iter()
             .filter(|t| t.assignee == crate::task::Assignee::Owner)
+            .filter(|t| !t.is_session())
             .filter(|t| {
                 t.completed_at.is_some_and(|at| {
                     let day = at.to_zoned(zone.clone()).date();
@@ -3769,7 +3770,7 @@ fn hours_said(minutes: u64) -> String {
 /// was last touched, what is open and done and due on it, and the projects
 /// under it -- the delegated ones, and those with nothing moving, said as
 /// such. What the weekly brief's goals section is about; the digest's
-/// tracker targets are only the measured part of it.
+/// goal targets are only the measured part of it.
 ///
 /// A task counts toward a goal by the rule everything else in the purpose
 /// domain uses: its own purpose, else its project's.
@@ -3912,6 +3913,7 @@ fn review(vault: &Vault, today: Date, now: &Zoned, zone: &TimeZone, d: &mut Brie
         d.done = tasks
             .iter()
             .filter(|t| t.assignee == crate::task::Assignee::Owner)
+            .filter(|t| !t.is_session())
             .filter(|t| t.completed_at.is_some_and(|at| at.to_zoned(zone.clone()).date() == today))
             .take(MAX_ITEMS)
             .map(|t| task(vault, t))
@@ -4063,33 +4065,36 @@ fn goal_line(area: &str, goal: &crate::purpose::Goal) -> String {
 }
 
 fn goals(vault: &Vault, today: Date) -> Vec<BriefGoal> {
-    let live: Vec<_> =
-        vault.trackers().unwrap_or_default().into_iter().filter(|t| !t.archived).collect();
-    let Ok(measured) = vault.target_progress(&live, today) else { return Vec::new() };
+    let Ok(goals) = vault.goals(&GoalQuery::open()) else { return Vec::new() };
+    let Ok(measured) = vault.goal_targets_progress(&goals, today) else { return Vec::new() };
     let mut out = Vec::new();
-    for (tracker, each) in measured {
-        for (target, p) in each {
-            let limit = target.min.is_none() && target.max.is_some();
-            out.push(BriefGoal {
-                tracker_id: tracker.id,
-                name: tracker.name.clone(),
-                color: tracker.color.clone(),
-                icon: tracker.icon.clone(),
-                target: target.describe(&tracker.unit),
-                value: p.value,
-                aim: target.min.or(target.max),
-                limit,
-                from: p.from,
-                to: p.to,
-                standing: match p.standing {
-                    crate::tracker::Standing::Short => "short",
-                    crate::tracker::Standing::Within => "within",
-                    crate::tracker::Standing::Over => "over",
-                }
-                .into(),
-                on_pace: p.on_pace,
-            });
+    for line in measured {
+        if line.tracker.archived {
+            continue;
         }
+        let tracker = &line.tracker;
+        let target = &line.target;
+        let p = &line.progress;
+        let limit = target.min.is_none() && target.max.is_some();
+        out.push(BriefGoal {
+            tracker_id: tracker.id,
+            name: tracker.name.clone(),
+            color: tracker.color.clone(),
+            icon: tracker.icon.clone(),
+            target: target.describe(&tracker.unit),
+            value: p.value,
+            aim: target.min.or(target.max),
+            limit,
+            from: p.from,
+            to: p.to,
+            standing: match p.standing {
+                crate::tracker::Standing::Short => "short",
+                crate::tracker::Standing::Within => "within",
+                crate::tracker::Standing::Over => "over",
+            }
+            .into(),
+            on_pace: p.on_pace,
+        });
     }
     // What is short of its pace first: it is the one worth a line.
     out.sort_by_key(|g| match (g.standing.as_str(), g.limit) {

@@ -1,33 +1,78 @@
 <script lang="ts">
-  // A tracker's targets, each edited as the sentence it reads as.
+  // A goal's targets, each edited as the sentence it reads as.
   //
   // "At least [3] [days] a [week]", "At most [60] [min] a [day]", "Between
   // [60] and [120] [min] a [week]". The same few controls for every kind of
-  // tracker, because a target is one shape: a bound, a tally and a period.
-  // Used where a tracker is edited -- a journal's settings -- and where a
-  // goal is, in its detail rail.
+  // metric, because a target is one shape: a bound, a tally and a period.
+  // Each target names the metric it counts -- a tracker -- so a row starts
+  // with a picker for it, and ends with what a day of it is worth in Karma.
   //
-  // Changes are handed up whole through `onchange` rather than bound: one
-  // caller edits a draft it saves on Done, the other saves on every change,
-  // and a target half-typed ("Between 60 and") should not be written by
-  // either until the field is left.
+  // A caller adding a target for a metric that does not exist yet (the goal's
+  // "Add a target" form makes the tracker after the numbers are typed) passes
+  // `shape` instead of `metrics`: the rows are then worded for that shape and
+  // there is no picker.
+  //
+  // Changes are handed up whole through `onchange` rather than bound: the
+  // goal saves on every change, the add form edits a draft, and a target
+  // half-typed ("Between 60 and") should not be written by either until the
+  // field is left.
 
+  import { defaultKarma, signed } from '../lib/karma'
   import { describeTarget, isDayReading } from '../lib/tracker'
+  import { tracking } from '../lib/tracking.svelte'
   import { PERIODS } from '../lib/types'
-  import type { Period, Target, Tracker } from '../lib/types'
+  import type { GoalTarget, Period, Target, Tracker } from '../lib/types'
   import Icon from './Icon.svelte'
 
+  type Shape = Pick<Tracker, 'kind' | 'unit' | 'source'>
+
   let {
-    tracker,
     targets,
+    metrics = [],
+    shape = null,
     onchange,
     addLabel = 'Add a target',
   }: {
-    tracker: Pick<Tracker, 'kind' | 'unit' | 'source'>
-    targets: Target[]
-    onchange: (next: Target[]) => void
+    targets: GoalTarget[]
+    /** What a target can count, for the picker. */
+    metrics?: Tracker[]
+    /** Word every row for this shape, with no picker. */
+    shape?: Shape | null
+    onchange: (next: GoalTarget[]) => void
     addLabel?: string
   } = $props()
+
+  /** Until a metric is chosen, a row reads as a plain amount. */
+  const PLAIN: Shape = { kind: 'amount', unit: '', source: { type: 'manual' } }
+
+  /** The metric a row counts, or the shape it is being worded for. */
+  function metricOf(row: GoalTarget): Tracker | Shape {
+    return (
+      shape ?? tracking.tracker(row.metric) ?? metrics.find((m) => m.id === row.metric) ?? PLAIN
+    )
+  }
+
+  /** The Karma a target can be set to: a few steps either way, and the
+   *  value it already has if somebody set an odd one elsewhere. */
+  const KARMA_STEPS = [20, 10, 5, 0, -5, -10, -20, -50]
+  function karmaChoices(current: number | null | undefined): number[] {
+    return current == null || KARMA_STEPS.includes(current)
+      ? KARMA_STEPS
+      : [...KARMA_STEPS, current].sort((a, b) => b - a)
+  }
+
+  /** "Earns 5 a day it is kept", "Costs 20 a day it happens", "Nothing". */
+  function karmaChoice(k: number): string {
+    if (k > 0) return `Earns ${signed(k)} a day it is kept`
+    if (k < 0) return `Costs ${signed(k)} a day it happens`
+    return 'Nothing either way'
+  }
+
+  /** What a row earns when it names no Karma of its own. */
+  function karmaDefault(row: GoalTarget): number {
+    const m = metricOf(row)
+    return 'id' in m ? defaultKarma(m, [row]) : 0
+  }
 
   type Bound = 'min' | 'max' | 'range'
 
@@ -40,37 +85,41 @@
    * numbers to be read off, and would otherwise snap back to "At least".
    */
   let modes = $state<(Bound | undefined)[]>([])
-  const modeOf = (i: number): Bound => modes[i] ?? boundOf(targets[i]!)
+  const modeOf = (i: number): Bound => modes[i] ?? boundOf(targets[i]!.target)
 
   /** A check only ever counts days; a derived tracker only ever its value. */
-  const fixedTally = $derived(
-    tracker.kind === 'check'
+  function fixedTallyOf(m: Shape): 'days' | 'value' | null {
+    return m.kind === 'check'
       ? 'days'
-      : tracker.source && tracker.source.type !== 'manual'
+      : m.source && m.source.type !== 'manual'
         ? 'value'
-        : tracker.kind === 'scale'
+        : m.kind === 'scale'
           ? 'value'
-          : null,
-  )
+          : null
+  }
 
   /** What a value is counted in, for the tally picker and the label. */
-  const valueWord = $derived(
-    tracker.source?.type === 'finished'
+  function valueWordOf(m: Shape): string {
+    return m.source?.type === 'finished'
       ? 'done'
-      : tracker.kind === 'scale'
+      : m.kind === 'scale'
         ? 'average'
-        : tracker.unit || 'total',
-  )
+        : m.unit || 'total'
+  }
+
+  function updateRow(i: number, patch: Partial<GoalTarget>) {
+    onchange(targets.map((row, j) => (j === i ? { ...row, ...patch } : row)))
+  }
 
   function update(i: number, patch: Partial<Target>) {
     onchange(
-      targets.map((t, j) => {
-        if (j !== i) return t
-        const next = { ...t, ...patch }
+      targets.map((row, j) => {
+        if (j !== i) return row
+        const next = { ...row.target, ...patch }
         // A tiny version is a fraction of the minimum: with no minimum
         // there is nothing for it to be a fraction of.
         if (next.min == null || (next.tiny != null && next.tiny >= next.min)) delete next.tiny
-        return next
+        return { ...row, target: next }
       }),
     )
   }
@@ -83,7 +132,7 @@
 
   /** Set a row's tiny version, refusing one that is not below the minimum. */
   function setTiny(i: number, text: string) {
-    const t = targets[i]!
+    const t = targets[i]!.target
     const n = number(text)
     if (n === undefined) return
     if (n === null || n === 0) {
@@ -99,11 +148,24 @@
 
   function setBound(i: number, bound: Bound) {
     modes[i] = bound
-    const t = targets[i]!
+    const t = targets[i]!.target
     const known = t.min ?? t.max ?? null
     if (bound === 'min') update(i, { min: known, max: null })
     else if (bound === 'max') update(i, { min: null, max: known })
     else update(i, { min: t.min ?? t.max ?? null, max: t.max ?? t.min ?? null })
+  }
+
+  /** Counting something else: the tally and period follow what it allows. */
+  function setMetric(i: number, id: string) {
+    const picked = metrics.find((m) => m.id === id)
+    if (!picked) return
+    const fixed = fixedTallyOf(picked)
+    const row = targets[i]!
+    const target = { ...row.target }
+    if (fixed) target.tally = fixed
+    if (isDayReading(picked)) target.per = 'day'
+    delete target.tiny
+    onchange(targets.map((r, j) => (j === i ? { ...r, metric: id, target } : r)))
   }
 
   /** An emptied field is no bound; anything else that is not a number is ignored. */
@@ -114,9 +176,14 @@
   }
 
   function add() {
-    const tally = fixedTally ?? 'value'
-    const per = isDayReading(tracker) ? 'day' : 'week'
-    onchange([...targets, { min: null, max: null, per, tally }])
+    const first = shape ? null : metrics[0]
+    const m: Shape = shape ?? first ?? PLAIN
+    const tally = fixedTallyOf(m) ?? 'value'
+    const per = isDayReading(m) ? 'day' : 'week'
+    onchange([
+      ...targets,
+      { metric: first?.id ?? '', target: { min: null, max: null, per, tally } },
+    ])
   }
 
   function remove(i: number) {
@@ -131,8 +198,8 @@
    * that was somehow saved over another period keeps it, so the field never
    * goes blank on what it was set to.
    */
-  const periodsFor = (t: Target): readonly Period[] =>
-    isDayReading(tracker) ? PERIODS.filter((p) => p === 'day' || p === t.per) : PERIODS
+  const periodsFor = (m: Shape, t: Target): readonly Period[] =>
+    isDayReading(m) ? PERIODS.filter((p) => p === 'day' || p === t.per) : PERIODS
 
   const PERIOD_WORDS: Record<Period, string> = {
     day: 'a day',
@@ -144,9 +211,32 @@
 </script>
 
 <div class="targets">
-  {#each targets as t, i (i)}
+  {#each targets as row, i (i)}
+    {@const t = row.target}
+    {@const m = metricOf(row)}
     {@const bound = modeOf(i)}
+    {@const fixedTally = fixedTallyOf(m)}
+    {@const valueWord = valueWordOf(m)}
     <div class="target">
+      {#if !shape}
+        <div class="line">
+          <select
+            class="metric"
+            aria-label="What it counts"
+            value={row.metric}
+            onchange={(e) => setMetric(i, e.currentTarget.value)}
+          >
+            {#if !metrics.some((x) => x.id === row.metric)}
+              <option value={row.metric} disabled={row.metric !== ''}>
+                {row.metric === ''
+                  ? 'Pick what to count'
+                  : (tracking.tracker(row.metric)?.name ?? 'A stat that is gone')}
+              </option>
+            {/if}
+            {#each metrics as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+          </select>
+        </div>
+      {/if}
       <div class="line">
         <select
           aria-label="Bound"
@@ -203,7 +293,7 @@
           value={t.per}
           onchange={(e) => update(i, { per: e.currentTarget.value as Period })}
         >
-          {#each periodsFor(t) as p (p)}<option value={p}>{PERIOD_WORDS[p]}</option>{/each}
+          {#each periodsFor(m, t) as p (p)}<option value={p}>{PERIOD_WORDS[p]}</option>{/each}
         </select>
         <button
           class="drop"
@@ -230,28 +320,51 @@
               onchange={(e) => setTiny(i, e.currentTarget.value)}
             />
           </label>
-          <span class="word">{tracker.unit}</span>
+          <span class="word">{m.unit}</span>
         </div>
         <p class="reads" id="tiny-hint-{i}">
           {tinyProblem[i] ??
             'Counts as kept on a hard day: 5 minutes of a 30-minute walk. Optional.'}
         </p>
       {/if}
+      <!-- What a day of it is worth. A habit being built earns on a day it is
+           kept; one being broken -- a drink, a cigarette -- costs on a day it
+           happens, or with a daily limit, a day over it. -->
+      <div class="line karma">
+        <label>
+          <span class="word">Karma</span>
+          <select
+            aria-label="Karma"
+            value={row.karma == null ? '' : String(row.karma)}
+            onchange={(e) => {
+              const v = e.currentTarget.value
+              updateRow(i, { karma: v === '' ? null : Number(v) })
+            }}
+          >
+            <option value="">Usual ({karmaChoice(karmaDefault(row))})</option>
+            {#each karmaChoices(row.karma) as k (k)}
+              <option value={String(k)}>{karmaChoice(k)}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
       <!-- The sentence it will be read back as, with time in hours: typing
            "90" into a minutes field is easy to get wrong by a factor. -->
       <p class="reads">
         {#if t.min == null && t.max == null}
           Give it a number.
         {:else}
-          Reads as “{describeTarget(tracker, t)}”.
+          Reads as “{describeTarget(m, t)}”.
         {/if}
       </p>
     </div>
   {/each}
-  <button class="add" onclick={add}>
-    <Icon name="plus" size={13} />
-    {addLabel}
-  </button>
+  {#if shape || metrics.length > 0}
+    <button class="add" onclick={add}>
+      <Icon name="plus" size={13} />
+      {addLabel}
+    </button>
+  {/if}
 </div>
 
 <style>
@@ -289,7 +402,16 @@
     border-color: var(--accent);
   }
 
-  .tiny label {
+  .metric {
+    max-width: 100%;
+  }
+  .target + .target {
+    padding-top: var(--sp-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .tiny label,
+  .karma label {
     display: inline-flex;
     align-items: center;
     gap: 4px;

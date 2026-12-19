@@ -155,7 +155,7 @@ async fn list_trackers(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandRe
 /// Both sources are held to the scope: the one being saved, so a Health
 /// tracker cannot be made by a caller that cannot read Health, and the one
 /// already stored under this id, so a caller that cannot see a Health tracker
-/// cannot rewrite it -- into a manual one, say, to read its name and targets
+/// cannot rewrite it -- into a manual one, say, to read its name and readings
 /// back -- either.
 async fn save_tracker(svc: Arc<Service>, ctx: Ctx, args: SaveTracker) -> CommandResult<()> {
     refuse_out_of_reach(&ctx, &args.tracker.source)?;

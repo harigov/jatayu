@@ -1,96 +1,38 @@
-//! The vault's side of a driven goal ([`crate::purpose::Drive`]): handing a
-//! goal over, its plan note, its weekly reviews, and how it is doing.
+//! Goals with plans: the attention dial, plan prose and facts, reviews,
+//! sessions written from a plan, the watchdog and the digest a dream reads.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 
 use super::Vault;
-use crate::agent::proactive::Push;
 use crate::error::{Error, Result};
+use crate::filing::{FilingMark, FilingOutcome};
 use crate::id::{GoalId, ProjectId, TaskId};
-use crate::note::{Note, NoteOrigin};
+use crate::plan::{
+    Attention, ExperimentStatus, FactChange, FactEdit, MAX_FACT_KEY_CHARS, MAX_FACT_LOG,
+    MAX_FACT_VALUE_CHARS, MAX_FACTS, MAX_GUARDRAILS_CHARS, MAX_PLAN_CHARS, MAX_PLAN_VERSIONS, Plan,
+    PlanEdit, PlanFact, PlanVersion, PlannedSessions, SessionPlan,
+};
 use crate::purpose::{
-    Drive, DriveStage, Forecast, Goal, GoalProgress, GoalReview, MAX_GOAL_REVIEWS, MAX_PLAN_CHARS,
-    MeasureLine, Purpose,
+    Forecast, Goal, GoalProgress, GoalReview, MAX_GOAL_REVIEWS, MAX_REVIEW_CHARS, MeasureLine,
+    Purpose,
 };
 use crate::record::RecordKind;
-use crate::richtext::RichDoc;
 use crate::store::purpose::GoalQuery;
 use crate::store::tasks::{BlockQuery, TaskQuery};
 use crate::store::trackers::ReadingQuery;
-use crate::task::{BlockSubject, TimeBlock};
+use crate::task::{BlockSubject, Pins, Session, Task, TaskOrigin, TaskStatus, TimeBlock};
 use crate::timestamped::Timestamped;
 use crate::tracker::{Period, Standing, Target, TargetProgress, Tracker};
 
-/// The most characters one driven goal takes in a digest.
+/// The most characters one goal takes in a digest.
 const DIGEST_GOAL_CHARS: usize = 1_500;
 
 impl Vault {
-    /// Starts driving a goal (a fresh [`Drive`] at kickoff, `since` today),
-    /// or reopens one that was finished or paused -- at kickoff when it has no
-    /// plan note, otherwise under way -- keeping its plan and reviews. With
-    /// `on: false` the drive is finished and everything on it kept. Refused
-    /// on a goal that is done or dropped, and on stopping one that was never
-    /// driven.
-    pub fn drive_goal(&self, id: GoalId, on: bool, today: Date) -> Result<Goal> {
-        self.writable()?;
-        let mut goal = self.goal(id)?;
-        if !goal.status.is_open() {
-            return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is {}, so it cannot be driven",
-                goal.title,
-                goal.status.as_str()
-            )));
-        }
-        if on {
-            match goal.drive.as_mut() {
-                None => goal.drive = Some(Drive::new(today)),
-                Some(drive) if !drive.is_live() => {
-                    drive.stage = if drive.plan_note_id.is_some() {
-                        DriveStage::UnderWay
-                    } else {
-                        DriveStage::Kickoff
-                    };
-                }
-                Some(_) => return Ok(goal),
-            }
-        } else {
-            let Some(drive) = goal.drive.as_mut() else {
-                return Err(Error::Invalid(format!(
-                    "\u{201c}{}\u{201d} is not being driven",
-                    goal.title
-                )));
-            };
-            drive.stage = DriveStage::Finished;
-        }
-        self.put_driven(goal)
-    }
-
-    /// Changes a driven goal's drive with `change` and saves it, after
-    /// [`Drive::validate`]. Refused on a goal not being driven. The one path
-    /// that writes `Goal::drive`: [`Vault::save_goal`] keeps what is stored.
-    pub fn update_drive(
-        &self,
-        id: GoalId,
-        change: impl FnOnce(&mut Drive) -> Result<()>,
-    ) -> Result<Goal> {
-        self.writable()?;
-        let mut goal = self.goal(id)?;
-        let Some(drive) = goal.drive.as_mut() else {
-            return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is not being driven",
-                goal.title
-            )));
-        };
-        change(drive)?;
-        drive.validate()?;
-        self.put_driven(goal)
-    }
-
-    /// Saves a goal with its drive as given, which [`Vault::save_goal`] never
-    /// does.
-    fn put_driven(&self, mut goal: Goal) -> Result<Goal> {
+    /// Saves a goal with its server-kept fields as given, which
+    /// [`Vault::save_goal`] never does.
+    fn put_goal_as_given(&self, mut goal: Goal) -> Result<Goal> {
         goal.touch();
         self.with_domain(super::session::Domain::Purpose, |s| {
             s.purpose().map(|p| p.put_goal(&goal))
@@ -99,79 +41,305 @@ impl Vault {
         self.goal(goal.id)
     }
 
-    /// Writes a driven goal's plan: rewrites its plan note, or makes one --
-    /// titled "Plan: <goal>", filed under the goal, written by the assistant
-    /// -- and keeps its id on the drive. At most
-    /// [`crate::purpose::MAX_PLAN_CHARS`]. Returns the note and, when it
-    /// already existed, the note as it was. A goal at kickoff goes under way
-    /// once it has a plan.
-    pub fn write_goal_plan(&self, id: GoalId, markdown: &str) -> Result<(Note, Option<Note>)> {
+    /// Sets how much the assistant does for a goal: see
+    /// [`crate::plan::Attention`]. Refused on a goal that is done or dropped
+    /// unless `attention` is Quiet.
+    pub fn set_attention(&self, id: GoalId, attention: Attention) -> Result<Goal> {
         self.writable()?;
-        let goal = self.goal(id)?;
-        let Some(drive) = &goal.drive else {
+        let mut goal = self.goal(id)?;
+        if !goal.status.is_open() && !attention.is_quiet() {
             return Err(Error::Invalid(format!(
-                "\u{201c}{}\u{201d} is not being driven, so it has no plan",
-                goal.title
-            )));
-        };
-        let chars = markdown.trim().chars().count();
-        if chars == 0 {
-            return Err(Error::Invalid("a plan needs some words".into()));
-        }
-        if chars > MAX_PLAN_CHARS {
-            return Err(Error::Invalid(format!(
-                "a plan is at most {MAX_PLAN_CHARS} characters; this one is {chars}. Keep what \
-                 matters now and leave the rest out."
+                "\u{201c}{}\u{201d} is {}, so the assistant cannot take it on",
+                goal.title,
+                goal.status.as_str()
             )));
         }
-        let title = format!("Plan: {}", goal.title.trim());
-        let before = drive.plan_note_id.and_then(|n| self.note(n).ok());
-        let note = match &before {
-            Some(stored) => {
-                if !stored.body.blob_refs().is_empty() {
-                    return Err(Error::Invalid(
-                        "the plan note has photographs or files in it, and rewriting its text \
-                         would take them off the page. Ask them to move those first."
-                            .into(),
-                    ));
-                }
-                let mut note = stored.clone();
-                note.title = title;
-                note.body = RichDoc::from_markdown(markdown.trim());
-                note.purpose = Some(goal.purpose());
-                note.touch();
-                note
-            }
-            None => {
-                let mut note = Note::written_by(NoteOrigin::Assistant, title, markdown.trim());
-                note.purpose = Some(goal.purpose());
-                note
-            }
-        };
-        self.overwrite_note(&note)?;
-        let note_id = note.id;
-        self.update_drive(id, |d| {
-            d.plan_note_id = Some(note_id);
-            if d.stage == DriveStage::Kickoff {
-                d.stage = DriveStage::UnderWay;
-            }
-            Ok(())
-        })?;
-        Ok((self.note(note_id)?, before))
+        goal.attention = attention;
+        self.put_goal_as_given(goal)
     }
 
-    /// Adds a weekly review to a driven goal, keeping the newest
+    /// Writes a goal's plan prose and/or guardrails, keeping the plan as it
+    /// was in its versions with `edit.reason`. Makes the plan when the goal
+    /// has none.
+    pub fn write_plan(&self, id: GoalId, edit: PlanEdit, today: Date) -> Result<Goal> {
+        self.writable()?;
+        if edit.prose.is_none() && edit.guardrails.is_none() && edit.skill_id.is_none() {
+            return Err(Error::Invalid("a plan edit needs some prose or guardrails".into()));
+        }
+        let mut goal = self.goal(id)?;
+        let had_plan = goal.plan.is_some();
+        let mut plan = goal.plan.take().unwrap_or_default();
+        let old_prose = plan.prose.clone();
+        let old_guardrails = plan.guardrails.clone();
+        if let Some(prose) = edit.prose {
+            plan.prose = prose.trim().to_string();
+        }
+        if let Some(guardrails) = edit.guardrails {
+            plan.guardrails = guardrails.trim().to_string();
+        }
+        if let Some(skill) = edit.skill_id {
+            plan.skill_id = Some(skill);
+        }
+        let prose_chars = plan.prose.chars().count();
+        if prose_chars > MAX_PLAN_CHARS {
+            return Err(Error::Invalid(format!(
+                "a plan is at most {MAX_PLAN_CHARS} characters; this one is {prose_chars}. Keep \
+                 what matters now and leave the rest out."
+            )));
+        }
+        let guard_chars = plan.guardrails.chars().count();
+        if guard_chars > MAX_GUARDRAILS_CHARS {
+            return Err(Error::Invalid(format!(
+                "a plan's guardrails are at most {MAX_GUARDRAILS_CHARS} characters; these are \
+                 {guard_chars}"
+            )));
+        }
+        if plan.prose.trim().is_empty()
+            && plan.guardrails.trim().is_empty()
+            && plan.facts.is_empty()
+        {
+            return Err(Error::Invalid("a plan needs some words".into()));
+        }
+        if (plan.prose != old_prose || plan.guardrails != old_guardrails) && had_plan {
+            plan.versions.push(PlanVersion {
+                on: today,
+                prose: old_prose,
+                guardrails: old_guardrails,
+                reason: edit.reason.trim().to_string(),
+            });
+            let extra = plan.versions.len().saturating_sub(MAX_PLAN_VERSIONS);
+            if extra > 0 {
+                plan.versions.drain(..extra);
+            }
+        }
+        goal.plan = Some(plan);
+        self.put_goal_as_given(goal)
+    }
+
+    /// Sets or removes plan facts ("working weight: squat 140 kg"), logging
+    /// each change in the plan's fact log with `reason`. Not a new version.
+    pub fn set_plan_facts(
+        &self,
+        id: GoalId,
+        facts: Vec<FactEdit>,
+        reason: &str,
+        today: Date,
+    ) -> Result<Goal> {
+        self.writable()?;
+        let mut goal = self.goal(id)?;
+        let had_plan = goal.plan.is_some();
+        let mut plan = goal.plan.take().unwrap_or_default();
+        let reason = reason.trim().to_string();
+        let mut changed = false;
+        for edit in facts {
+            let key = edit.key.trim().to_string();
+            if key.is_empty() {
+                return Err(Error::Invalid("a plan fact needs a key".into()));
+            }
+            if key.chars().count() > MAX_FACT_KEY_CHARS {
+                return Err(Error::Invalid(format!(
+                    "a plan fact's key is at most {MAX_FACT_KEY_CHARS} characters"
+                )));
+            }
+            match edit.value {
+                Some(value) => {
+                    let value = value.trim().to_string();
+                    if value.is_empty() {
+                        return Err(Error::Invalid(
+                            "a plan fact needs a value; leave it out to remove it".into(),
+                        ));
+                    }
+                    if value.chars().count() > MAX_FACT_VALUE_CHARS {
+                        return Err(Error::Invalid(format!(
+                            "a plan fact's value is at most {MAX_FACT_VALUE_CHARS} characters"
+                        )));
+                    }
+                    if let Some(pos) =
+                        plan.facts.iter().position(|f| f.key.eq_ignore_ascii_case(&key))
+                    {
+                        let from = plan.facts[pos].value.clone();
+                        if from == value {
+                            continue;
+                        }
+                        let canonical = plan.facts[pos].key.clone();
+                        plan.facts[pos].value = value.clone();
+                        plan.facts[pos].on = today;
+                        log_fact(&mut plan, today, canonical, Some(from), Some(value), &reason);
+                        changed = true;
+                    } else {
+                        if plan.facts.len() >= MAX_FACTS {
+                            return Err(Error::Invalid(format!(
+                                "a plan holds at most {MAX_FACTS} facts"
+                            )));
+                        }
+                        plan.facts.push(PlanFact {
+                            key: key.clone(),
+                            value: value.clone(),
+                            on: today,
+                        });
+                        log_fact(&mut plan, today, key, None, Some(value), &reason);
+                        changed = true;
+                    }
+                }
+                None => {
+                    if let Some(pos) =
+                        plan.facts.iter().position(|f| f.key.eq_ignore_ascii_case(&key))
+                    {
+                        let removed = plan.facts.remove(pos);
+                        log_fact(&mut plan, today, removed.key, Some(removed.value), None, &reason);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if !changed {
+            goal.plan = if had_plan || !plan.is_empty() { Some(plan) } else { None };
+            return Ok(goal);
+        }
+        goal.plan = Some(plan);
+        self.put_goal_as_given(goal)
+    }
+
+    /// Records how far ahead the plan has written sessions.
+    pub fn set_planned_through(&self, id: GoalId, through: Option<Date>) -> Result<Goal> {
+        self.writable()?;
+        let mut goal = self.goal(id)?;
+        let current = goal.plan.as_ref().and_then(|p| p.planned_through);
+        if current == through && (goal.plan.is_some() || through.is_none()) {
+            return Ok(goal);
+        }
+        let mut plan = goal.plan.take().unwrap_or_default();
+        plan.planned_through = through;
+        goal.plan = Some(plan);
+        self.put_goal_as_given(goal)
+    }
+
+    /// Writes sessions for a goal's plan, as tasks with origin Plan.
+    pub fn plan_sessions(
+        &self,
+        id: GoalId,
+        plan: SessionPlan,
+        today: Date,
+    ) -> Result<PlannedSessions> {
+        self.writable()?;
+        let mut goal = self.goal(id)?;
+        if let Some(horizon) = goal.horizon
+            && (plan.planned_through > horizon || plan.sessions.iter().any(|s| s.date > horizon))
+        {
+            return Err(Error::Invalid(format!(
+                "\u{201c}{}\u{201d} has a horizon of {horizon}; a session or plan date \
+                     past that would look only at the gap",
+                goal.title
+            )));
+        }
+        for s in &plan.sessions {
+            if s.title.trim().is_empty() {
+                return Err(Error::Invalid("a session needs a title".into()));
+            }
+        }
+        let first_date = plan.sessions.iter().map(|s| s.date).min().unwrap_or(today);
+        let mut removed = 0usize;
+        if plan.replace && self.supports_tasks() {
+            let pinned_blocks: HashSet<TaskId> = self
+                .blocks(&BlockQuery::between(first_date, plan.planned_through))?
+                .into_iter()
+                .filter(|b| b.pinned)
+                .filter_map(|b| b.subject.task_id())
+                .collect();
+            let old: Vec<Task> = self
+                .tasks(&TaskQuery::default())?
+                .into_iter()
+                .filter(|t| t.session.as_ref().is_some_and(|s| s.goal_id == id))
+                .filter(|t| t.origin == TaskOrigin::Plan)
+                .filter(|t| t.status.is_open())
+                .filter(|t| t.pins.is_empty() && !pinned_blocks.contains(&t.id))
+                .filter(|t| {
+                    t.due_date
+                        .is_some_and(|d| d >= today && d >= first_date && d <= plan.planned_through)
+                })
+                .collect();
+            for task in old {
+                self.delete_task(task.id)?;
+                removed += 1;
+            }
+        }
+        let mut written = Vec::with_capacity(plan.sessions.len());
+        for planned in plan.sessions {
+            let mut task = Task::new(planned.title);
+            task.due_date = Some(planned.date);
+            task.due_time = planned.time;
+            task.estimate_minutes = planned.minutes;
+            task.purpose = None;
+            task.time_sensitive = false;
+            task.pins = Pins::default();
+            task.origin = TaskOrigin::Plan;
+            task.filed = Some(FilingMark::now(FilingOutcome::Left));
+            let mut session = Session::new(id);
+            session.items = planned.items;
+            session.test = planned.test;
+            session.activity = planned.activity;
+            task.session = Some(session);
+            self.save_task(&task)?;
+            if let (Some(time), Some(minutes)) = (planned.time, planned.minutes) {
+                self.write_session_block(&goal, task.id, planned.date, time, minutes)?;
+            }
+            written.push(self.task(task.id)?);
+        }
+        let mut state = goal.plan.take().unwrap_or_default();
+        state.planned_through = Some(plan.planned_through);
+        goal.plan = Some(state);
+        self.put_goal_as_given(goal)?;
+        Ok(PlannedSessions { written, removed })
+    }
+
+    /// Writes a planned block for one session of a goal, when the session
+    /// has both a time and a length.
+    fn write_session_block(
+        &self,
+        goal: &Goal,
+        task: TaskId,
+        date: Date,
+        time: Time,
+        minutes: u32,
+    ) -> Result<()> {
+        let zone = self.zone();
+        let Ok(start) =
+            zone.to_ambiguous_zoned(date.to_datetime(time)).later().map(|z| z.timestamp())
+        else {
+            return Err(Error::Invalid(format!(
+                "could not place a session on {date} at that time"
+            )));
+        };
+        let tz = self.zone_name();
+        // A session planned on a day that has already passed is still a
+        // plan, not a record that it happened, so the clock does not settle
+        // its kind here.
+        let block = TimeBlock::new(BlockSubject::Task { id: task }, start, minutes, &tz)
+            .for_purpose(goal.purpose());
+        self.put_back_tasks(None, &[], std::slice::from_ref(&block))
+    }
+
+    /// Adds a weekly review to a goal, keeping the newest
     /// [`crate::purpose::MAX_GOAL_REVIEWS`]; a second review on the same day
     /// replaces the first.
     pub fn add_goal_review(&self, id: GoalId, review: GoalReview) -> Result<Goal> {
-        self.update_drive(id, |d| {
-            d.reviews.retain(|r| r.on != review.on);
-            d.reviews.push(review);
-            d.reviews.sort_by_key(|r| r.on);
-            let extra = d.reviews.len().saturating_sub(MAX_GOAL_REVIEWS);
-            d.reviews.drain(..extra);
-            Ok(())
-        })
+        self.writable()?;
+        if review.summary.chars().count() > MAX_REVIEW_CHARS
+            || review.next.chars().count() > MAX_REVIEW_CHARS
+        {
+            return Err(Error::Invalid(format!(
+                "a review's summary and next step are at most {MAX_REVIEW_CHARS} characters"
+            )));
+        }
+        let mut goal = self.goal(id)?;
+        goal.reviews.retain(|r| r.on != review.on);
+        goal.reviews.push(review);
+        goal.reviews.sort_by_key(|r| r.on);
+        let extra = goal.reviews.len().saturating_sub(MAX_GOAL_REVIEWS);
+        if extra > 0 {
+            goal.reviews.drain(..extra);
+        }
+        self.put_goal_as_given(goal)
     }
 
     /// How a goal is doing, as of `today`: see [`GoalProgress`].
@@ -181,9 +349,38 @@ impl Vault {
         let week_to = Period::Week.end_from(week_from);
         let now = jiff::Timestamp::now();
 
+        let tasks =
+            if self.supports_tasks() { self.tasks(&TaskQuery::default())? } else { Vec::new() };
         let sessions = self.goal_sessions(&goal, week_from, week_to)?;
-        let (mut planned, mut done, mut minutes_planned, mut minutes_done) = (0, 0, 0u32, 0u32);
+        let mut linked_minutes: HashMap<TaskId, u32> = HashMap::new();
         for b in &sessions {
+            if let Some(id) = b.subject.task_id() {
+                *linked_minutes.entry(id).or_default() += block_minutes(b);
+            }
+        }
+        let mut session_ids: HashSet<TaskId> = HashSet::new();
+        let (mut planned, mut done, mut minutes_planned, mut minutes_done) = (0, 0, 0u32, 0u32);
+        for t in &tasks {
+            let Some(session) = &t.session else { continue };
+            if session.goal_id != goal.id {
+                continue;
+            }
+            session_ids.insert(t.id);
+            if t.due_date.is_some_and(|d| d >= week_from && d <= week_to) {
+                planned += 1;
+                let minutes =
+                    t.estimate_minutes.or_else(|| linked_minutes.get(&t.id).copied()).unwrap_or(0);
+                minutes_planned += minutes;
+                if t.status == TaskStatus::Done {
+                    done += 1;
+                    minutes_done += minutes;
+                }
+            }
+        }
+        for b in &sessions {
+            if b.subject.task_id().is_some_and(|id| session_ids.contains(&id)) {
+                continue;
+            }
             let minutes = block_minutes(b);
             planned += 1;
             minutes_planned += minutes;
@@ -195,13 +392,15 @@ impl Vault {
 
         let (mut open_tasks, mut tasks_done_this_week) = (0, 0);
         if self.supports_tasks() {
-            let tasks = self.tasks(&TaskQuery::default())?;
             let filed = self.purposes_of_tasks(tasks.iter())?;
             let zone = self.zone();
-            for t in tasks.iter().filter(|t| filed.get(&t.id) == Some(&goal.purpose())) {
+            for t in tasks
+                .iter()
+                .filter(|t| !t.is_session() && filed.get(&t.id) == Some(&goal.purpose()))
+            {
                 if t.status.is_open() {
                     open_tasks += 1;
-                } else if t.status == crate::task::TaskStatus::Done
+                } else if t.status == TaskStatus::Done
                     && t.completed_at.is_some_and(|c| {
                         let day = c.to_zoned(zone.clone()).date();
                         day >= week_from && day <= today
@@ -212,12 +411,8 @@ impl Vault {
             }
         }
 
-        let plan = goal
-            .drive
-            .as_ref()
-            .and_then(|d| d.plan_note_id)
-            .and_then(|n| self.note(n).ok())
-            .map(|n| n.body.to_markdown());
+        let plan =
+            goal.plan.as_ref().map(|p| p.prose.clone()).filter(|prose| !prose.trim().is_empty());
         Ok(GoalProgress {
             goal_id: id,
             plan,
@@ -229,7 +424,7 @@ impl Vault {
             open_tasks,
             tasks_done_this_week,
             weeks_left: goal.horizon.map(|h| (h - today).get_days().div_euclid(7).into()),
-            last_review: goal.drive.as_ref().and_then(|d| d.last_review().cloned()),
+            last_review: goal.reviews.last().cloned(),
         })
     }
 
@@ -278,35 +473,45 @@ impl Vault {
         *cache.entry(id).or_insert_with(|| self.project(id).ok().and_then(|p| p.purpose))
     }
 
-    /// Each live tracker filed under the goal, in words, against its targets.
+    /// A goal's targets and check-in trackers, in words, with how they stand.
     fn goal_measures(&self, goal: &Goal, today: Date) -> Result<Vec<MeasureLine>> {
         if !self.supports_trackers() {
             return Ok(Vec::new());
         }
-        let trackers: Vec<Tracker> = self
-            .trackers()?
-            .into_iter()
-            .filter(|t| !t.archived && t.purpose == Some(goal.purpose()))
-            .collect();
-        let measured = self.target_progress(&trackers, today)?;
-        let mut out = Vec::new();
-        for t in &trackers {
-            let each = measured.iter().find(|(m, _)| m.id == t.id).map(|(_, e)| e.as_slice());
-            let (line, standing) = match each {
-                Some(each) if !each.is_empty() => {
-                    let words: Vec<(String, &'static str)> =
-                        each.iter().map(|(g, p)| measure_words(t, g, p)).collect();
-                    let standing = words.first().map(|(_, s)| (*s).to_string());
-                    (words.into_iter().map(|(l, _)| l).collect::<Vec<_>>().join("; "), standing)
-                }
-                _ => (self.last_answer(t, today)?, None),
-            };
+        let all = self.trackers()?;
+        let lines = self.goal_targets_progress(std::slice::from_ref(goal), today)?;
+        let mut out: Vec<MeasureLine> = Vec::new();
+        let mut index: HashMap<crate::id::TrackerId, usize> = HashMap::new();
+        for line in lines.into_iter().filter(|line| !line.tracker.archived) {
+            let (words, standing) = measure_words(&line.tracker, &line.target, &line.progress);
+            if let Some(&at) = index.get(&line.tracker.id) {
+                out[at].line.push_str("; ");
+                out[at].line.push_str(&words);
+            } else {
+                index.insert(line.tracker.id, out.len());
+                out.push(MeasureLine {
+                    tracker_id: line.tracker.id,
+                    name: line.tracker.name.clone(),
+                    line: words,
+                    standing: Some(standing.to_string()),
+                    question: line.tracker.question.clone(),
+                });
+            }
+        }
+        for tracker in all
+            .iter()
+            .filter(|t| !t.archived && t.purpose == Some(goal.purpose()) && t.question.is_some())
+        {
+            if index.contains_key(&tracker.id) {
+                continue;
+            }
+            let line = self.last_answer(tracker, today)?;
             out.push(MeasureLine {
-                tracker_id: t.id,
-                name: t.name.clone(),
+                tracker_id: tracker.id,
+                name: tracker.name.clone(),
                 line,
-                standing,
-                question: t.question.clone(),
+                standing: None,
+                question: tracker.question.clone(),
             });
         }
         Ok(out)
@@ -328,52 +533,27 @@ impl Vault {
         })
     }
 
-    /// Every goal being driven (kickoff or under way), each as a few
-    /// plain lines for a dream's digest: the goal with its stage, push and
-    /// weeks left; its why and rhythm; each measure against its target; this
-    /// week's sessions planned and done and the days still ahead with none;
-    /// yesterday's session and whether a measure moved; the last review; and
-    /// the ids the tools take. A goal paused gets one line. Empty when none
-    /// is driven. Each goal stays under about 1,500 characters.
-    pub fn driven_goals_digest(&self, today: Date) -> Result<Vec<String>> {
+    /// Every goal whose attention is not Quiet, each as a few plain lines for
+    /// a dream's digest. Replaces `driven_goals_digest`.
+    pub fn goals_digest(&self, today: Date) -> Result<Vec<String>> {
         if !self.supports_purpose() {
             return Ok(Vec::new());
         }
-        let zone = self.zone();
-        let clock = |b: &TimeBlock| {
-            let (s, e) = (b.start.to_zoned(zone.clone()), b.end.to_zoned(zone.clone()));
-            format!("{}-{}", s.strftime("%H:%M"), e.strftime("%H:%M"))
-        };
+        let tasks =
+            if self.supports_tasks() { self.tasks(&TaskQuery::default())? } else { Vec::new() };
         let mut out = Vec::new();
         for goal in self.goals(&GoalQuery::open())? {
-            let Some(drive) = &goal.drive else { continue };
-            if drive.stage == DriveStage::Paused {
-                out.push(format!(
-                    "{} -- driving paused since {}; goal id {}",
-                    goal.title, drive.since, goal.id
-                ));
-                continue;
-            }
-            if !drive.is_live() {
+            if goal.attention.is_quiet() {
                 continue;
             }
             let progress = self.goal_progress(goal.id, today)?;
-            let stage = match drive.stage {
-                DriveStage::Kickoff => "kickoff",
-                _ => "under way",
-            };
-            let push = match drive.push {
-                Some(Push::Gentle) => "gentle",
-                Some(Push::Firm) => "firm",
-                Some(Push::Steady) => "steady",
-                None => "the usual push",
-            };
             let left = match progress.weeks_left {
                 Some(w) if w < 0 => format!("{} weeks past its date", -w),
                 Some(w) => format!("{w} weeks left"),
                 None => "no date".into(),
             };
-            let mut lines = vec![format!("{} -- {stage}, push {push}, {left}", goal.title)];
+            let mut lines =
+                vec![format!("{} -- attention {}, {left}", goal.title, goal.attention.as_str())];
             let short = |text: &str, max: usize| -> String {
                 let one: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
                 if one.chars().count() > max {
@@ -382,23 +562,59 @@ impl Vault {
                     one
                 }
             };
-            if !drive.why.trim().is_empty() {
-                lines.push(format!("Why: {}", short(&drive.why, 250)));
+            if !goal.why.trim().is_empty() {
+                lines.push(format!("Why: {}", short(&goal.why, 250)));
             }
-            if !drive.rhythm.trim().is_empty() {
-                lines.push(format!("Rhythm: {}", short(&drive.rhythm, 250)));
+            if let Some(plan) = &goal.plan {
+                if !plan.prose.trim().is_empty() {
+                    lines.push(format!("Plan: {}", short(&plan.prose, 300)));
+                }
+                if !plan.facts.is_empty() {
+                    let facts = plan
+                        .facts
+                        .iter()
+                        .map(|f| format!("{}: {}", f.key, f.value))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    lines.push(format!("Facts: {}", short(&facts, 300)));
+                }
+                if !plan.guardrails.trim().is_empty() {
+                    lines.push(format!("Guardrails: {}", short(&plan.guardrails, 250)));
+                }
+                if let Some(through) = plan.planned_through {
+                    lines.push(format!("Planned through {through}"));
+                }
             }
-            for m in progress.measures.iter().take(5) {
-                lines.push(format!("Measure {}: {}", m.name, short(&m.line, 200)));
+            if goal.plan.as_ref().is_none_or(|p| p.is_empty()) {
+                lines.push("No plan yet".into());
+            }
+            let targets = self.goal_targets_progress(std::slice::from_ref(&goal), today)?;
+            for line in targets.iter().filter(|l| !l.tracker.archived).take(5) {
+                let (words, _) = measure_words(&line.tracker, &line.target, &line.progress);
+                lines.push(format!("Target {}: {}", line.tracker.name, short(&words, 200)));
             }
 
             let week_from = Period::Week.start_of(today);
             let week_to = Period::Week.end_from(week_from);
-            let sessions = self.goal_sessions(&goal, week_from, week_to)?;
+            let mut days: HashSet<Date> = self
+                .goal_sessions(&goal, week_from, week_to)?
+                .into_iter()
+                .map(|b| b.local_date)
+                .collect();
+            for t in
+                tasks.iter().filter(|t| t.session.as_ref().is_some_and(|s| s.goal_id == goal.id))
+            {
+                if let Some(day) = t.due_date
+                    && day >= week_from
+                    && day <= week_to
+                {
+                    days.insert(day);
+                }
+            }
             let mut ahead = Vec::new();
             let mut day = today;
             while day <= week_to {
-                if !sessions.iter().any(|b| b.local_date == day) {
+                if !days.contains(&day) {
                     ahead.push(day.strftime("%a").to_string());
                 }
                 day = match day.tomorrow() {
@@ -418,25 +634,20 @@ impl Vault {
                 progress.minutes_done,
                 progress.minutes_planned
             ));
-
-            if let Ok(yesterday) = today.yesterday() {
-                let held: Vec<String> =
-                    self.goal_sessions(&goal, yesterday, yesterday)?.iter().map(clock).collect();
-                if !held.is_empty() {
-                    let moved = self.measures_moved(&goal, yesterday)?;
-                    lines.push(format!(
-                        "Yesterday: session {}; {}",
-                        held.join(", "),
-                        if moved {
-                            "a measure recorded something that day"
-                        } else {
-                            "no measure recorded anything that day, so check whether it happened"
-                        }
-                    ));
-                }
+            for experiment in goal.experiments.iter().filter(|e| e.status.is_open()) {
+                let status = match experiment.status {
+                    ExperimentStatus::Collecting => "collecting",
+                    ExperimentStatus::Running => "running",
+                    _ => "open",
+                };
+                lines.push(format!(
+                    "Experiment {}: {} -- {status}, check by {}",
+                    experiment.id,
+                    short(&experiment.question, 180),
+                    experiment.check_by
+                ));
             }
-
-            if let Some(r) = drive.last_review() {
+            if let Some(r) = goal.reviews.last() {
                 let forecast = match r.forecast {
                     Forecast::OnTrack => "on track",
                     Forecast::AtRisk => "at risk",
@@ -449,19 +660,10 @@ impl Vault {
                 }
                 lines.push(line);
             }
-            match drive.plan_note_id {
-                Some(note) if drive.stage == DriveStage::UnderWay => {
-                    lines.push(format!("Plan note id {note}; goal id {}", goal.id))
-                }
-                Some(note) => lines.push(format!(
-                    "Plan written but not yet under way; plan note id {note}; goal id {}",
-                    goal.id
-                )),
-                None => lines.push(format!("No plan yet; goal id {}", goal.id)),
-            }
+            lines.push(format!("goal id {}", goal.id));
 
             // Held to the cap by cutting the middle first: the heading and the
-            // ids at the ends are what the tools need.
+            // id at the ends are what the tools need.
             let mut total: usize = lines.iter().map(|l| l.chars().count() + 1).sum();
             while total > DIGEST_GOAL_CHARS && lines.len() > 2 {
                 let cut = lines.remove(lines.len() - 2);
@@ -472,22 +674,102 @@ impl Vault {
         Ok(out)
     }
 
-    /// Did any tracker filed under the goal have something on `day`?
-    fn measures_moved(&self, goal: &Goal, day: Date) -> Result<bool> {
-        if !self.supports_trackers() {
-            return Ok(false);
+    /// The watchdog: for a goal at Nudge or Push whose plan has not been
+    /// topped up, copies the last seven days' sessions forward as bare
+    /// placeholders. Returns how many it wrote.
+    pub fn write_plan_placeholders(&self, today: Date) -> Result<usize> {
+        self.writable()?;
+        if !self.supports_purpose() || !self.supports_tasks() {
+            return Ok(0);
         }
-        let ids: Vec<_> = self
-            .trackers()?
-            .into_iter()
-            .filter(|t| !t.archived && t.purpose == Some(goal.purpose()))
-            .map(|t| t.id)
-            .collect();
-        if ids.is_empty() {
-            return Ok(false);
+        let tasks = self.tasks(&TaskQuery::default())?;
+        let soon = today.checked_add(jiff::Span::new().days(3)).unwrap_or(today);
+        let next_end = today.checked_add(jiff::Span::new().days(7)).unwrap_or(today);
+        let source_from = today.checked_sub(jiff::Span::new().days(6)).unwrap_or(today);
+        let mut total = 0usize;
+        for mut goal in self.goals(&GoalQuery::open())? {
+            if goal.attention.is_quiet() {
+                continue;
+            }
+            let Some(plan) = &goal.plan else { continue };
+            let Some(through) = plan.planned_through else { continue };
+            if through >= soon {
+                continue;
+            }
+            let has_open_ahead = tasks.iter().any(|t| {
+                t.status.is_open()
+                    && t.session.as_ref().is_some_and(|s| s.goal_id == goal.id)
+                    && t.due_date.is_some_and(|d| d > today && d <= next_end)
+            });
+            if has_open_ahead {
+                continue;
+            }
+            let sources: Vec<Task> = tasks
+                .iter()
+                .filter(|t| {
+                    t.session.as_ref().is_some_and(|s| s.goal_id == goal.id && !s.test)
+                        && t.due_date.is_some_and(|d| d >= source_from && d <= today)
+                })
+                .cloned()
+                .collect();
+            let mut written = 0usize;
+            let mut last_filled: Option<Date> = None;
+            for source in sources {
+                let Some(due) = source.due_date else { continue };
+                let Some(target) = due
+                    .checked_add(jiff::Span::new().days(7))
+                    .ok()
+                    .filter(|d| *d > today && *d <= next_end)
+                else {
+                    continue;
+                };
+                if goal.horizon.is_some_and(|h| target > h) {
+                    continue;
+                }
+                let mut task = Task::new(source.title.clone());
+                task.due_date = Some(target);
+                task.due_time = source.due_time;
+                task.estimate_minutes = source.estimate_minutes;
+                task.purpose = None;
+                task.time_sensitive = false;
+                task.pins = Pins::default();
+                task.origin = TaskOrigin::Plan;
+                task.filed = Some(FilingMark::now(FilingOutcome::Left));
+                let mut session = Session::new(goal.id);
+                session.placeholder = true;
+                task.session = Some(session);
+                self.save_task(&task)?;
+                if let (Some(time), Some(minutes)) = (source.due_time, source.estimate_minutes) {
+                    self.write_session_block(&goal, task.id, target, time, minutes)?;
+                }
+                written += 1;
+                last_filled = Some(last_filled.map_or(target, |d: Date| d.max(target)));
+            }
+            if written > 0 {
+                let mut state = goal.plan.take().unwrap_or_default();
+                state.planned_through = last_filled;
+                goal.plan = Some(state);
+                self.put_goal_as_given(goal)?;
+                total += written;
+            }
         }
-        let query = ReadingQuery { tracker_ids: ids, ..ReadingQuery::between(day, day) };
-        Ok(self.tracker_days(&query)?.iter().any(|d| d.sum > 0.0))
+        Ok(total)
+    }
+}
+
+/// Log one fact change, keeping the newest [`MAX_FACT_LOG`].
+fn log_fact(
+    plan: &mut Plan,
+    on: Date,
+    key: String,
+    from: Option<String>,
+    to: Option<String>,
+    reason: &str,
+) {
+    plan.fact_log.push(FactChange { on, key, from, to, reason: reason.to_string() });
+    let extra = plan.fact_log.len().saturating_sub(MAX_FACT_LOG);
+    if extra > 0 {
+        plan.fact_log.drain(..extra);
     }
 }
 
@@ -532,79 +814,4 @@ fn measure_words(t: &Tracker, target: &Target, p: &TargetProgress) -> (String, &
         ),
         standing,
     )
-}
-
-// The plan API the rest of the change is written against. Work package A1
-// fills these in; their signatures are fixed.
-impl Vault {
-    /// Sets how much the assistant does for a goal: see
-    /// [`crate::plan::Attention`]. Refused on a goal that is done or dropped
-    /// unless `attention` is Quiet.
-    pub fn set_attention(
-        &self,
-        id: GoalId,
-        attention: crate::plan::Attention,
-    ) -> Result<Goal> {
-        self.writable()?;
-        let mut goal = self.goal(id)?;
-        goal.attention = attention;
-        self.put_driven(goal)
-    }
-
-    /// Writes a goal's plan prose and/or guardrails, keeping the plan as it
-    /// was in its versions with `edit.reason`. Makes the plan when the goal
-    /// has none.
-    pub fn write_plan(
-        &self,
-        id: GoalId,
-        edit: crate::plan::PlanEdit,
-        today: Date,
-    ) -> Result<Goal> {
-        let _ = (edit, today);
-        self.goal(id)
-    }
-
-    /// Sets or removes plan facts ("working weight: squat 140 kg"), logging
-    /// each change in the plan's fact log with `reason`. Not a new version.
-    pub fn set_plan_facts(
-        &self,
-        id: GoalId,
-        facts: Vec<crate::plan::FactEdit>,
-        reason: &str,
-        today: Date,
-    ) -> Result<Goal> {
-        let _ = (facts, reason, today);
-        self.goal(id)
-    }
-
-    /// Records how far ahead the plan has written sessions.
-    pub fn set_planned_through(&self, id: GoalId, through: Option<Date>) -> Result<Goal> {
-        let _ = through;
-        self.goal(id)
-    }
-
-    /// Writes sessions for a goal's plan, as tasks with origin Plan.
-    pub fn plan_sessions(
-        &self,
-        id: GoalId,
-        plan: crate::plan::SessionPlan,
-        today: Date,
-    ) -> Result<crate::plan::PlannedSessions> {
-        let _ = (id, plan, today);
-        Ok(crate::plan::PlannedSessions { written: Vec::new(), removed: 0 })
-    }
-
-    /// Every goal whose attention is not Quiet, each as a few plain lines for
-    /// a dream's digest. Replaces `driven_goals_digest`.
-    pub fn goals_digest(&self, today: Date) -> Result<Vec<String>> {
-        self.driven_goals_digest(today)
-    }
-
-    /// The watchdog: for a goal at Nudge or Push whose plan has not been
-    /// topped up, copies the last seven days' sessions forward as bare
-    /// placeholders. Returns how many it wrote.
-    pub fn write_plan_placeholders(&self, today: Date) -> Result<usize> {
-        let _ = today;
-        Ok(0)
-    }
 }

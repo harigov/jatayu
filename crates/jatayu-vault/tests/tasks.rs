@@ -193,3 +193,127 @@ mod settling_blocks {
         assert_eq!(kind(&v, &plan), BlockKind::Actual);
     }
 }
+
+mod pins_and_sessions {
+    //! What the owner's save path pins by field, and the rules a session
+    //! and a repeat's validation carry.
+
+    use super::*;
+    use jatayu_core::Vault;
+    use jatayu_core::id::GoalId;
+    use jatayu_core::recurrence::{Frequency, Recurrence};
+    use jatayu_core::task::{
+        BlockSubject, Pins, Repeat, RepeatEvery, Session, SessionItem, Task, TimeBlock,
+    };
+    use jiff::civil::{date, time};
+    use jiff::{SignedDuration, Timestamp};
+
+    fn vault() -> (Vault, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let v = create(dir.path(), VaultConfig { password: None, ..Default::default() }).unwrap();
+        (v, dir)
+    }
+
+    #[test]
+    fn the_owner_save_pins_time_and_content_and_can_unpin() {
+        let (v, _dir) = vault();
+        let mut task = Task::new("Call the bank");
+        task.due_date = Some(date(2026, 5, 1));
+        task.start_date = Some(date(2026, 4, 30));
+        let mut session = Session::new(GoalId::new());
+        session.items = vec![SessionItem { what: "Squat".into(), target: "5x5".into() }];
+        task.session = Some(session);
+        // The ordinary save never pins.
+        v.save_task(&task).unwrap();
+        assert!(v.task(task.id).unwrap().pins.is_empty());
+
+        // A new task saved by the owner gets no pins either.
+        let mut fresh = Task::new("Fresh");
+        fresh.pins = Pins { time: true, content: true };
+        v.save_task_by_owner(&fresh).unwrap();
+        assert!(v.task(fresh.id).unwrap().pins.is_empty());
+
+        let mut moved = v.task(task.id).unwrap();
+        moved.start_date = Some(date(2026, 4, 29));
+        v.save_task_by_owner(&moved).unwrap();
+        let stored = v.task(task.id).unwrap();
+        assert!(stored.pins.time, "a changed start date pins the time");
+        assert!(!stored.pins.content);
+
+        let mut content = stored.clone();
+        content.session.as_mut().unwrap().items[0].target = "6x5".into();
+        v.save_task_by_owner(&content).unwrap();
+        let stored = v.task(task.id).unwrap();
+        assert!(stored.pins.time && stored.pins.content, "changed items pin content");
+
+        // Changing the title pins nothing new and keeps what was pinned.
+        let mut titled = stored.clone();
+        titled.title = "Call the bank manager".into();
+        v.save_tasks_by_owner(&[titled]).unwrap();
+        let stored = v.task(task.id).unwrap();
+        assert!(stored.pins.time && stored.pins.content);
+
+        // Sending back only a cleared pin unpins it.
+        let mut unpinned = stored.clone();
+        unpinned.pins.time = false;
+        v.save_task_by_owner(&unpinned).unwrap();
+        let stored = v.task(task.id).unwrap();
+        assert!(!stored.pins.time);
+        assert!(stored.pins.content);
+
+        let mut unpinned = stored.clone();
+        unpinned.pins.content = false;
+        v.save_task_by_owner(&unpinned).unwrap();
+        assert!(!v.task(task.id).unwrap().pins.content);
+
+        let mut test_changed = v.task(task.id).unwrap();
+        test_changed.session.as_mut().unwrap().test = true;
+        v.save_task_by_owner(&test_changed).unwrap();
+        assert!(v.task(task.id).unwrap().pins.content, "making it a test pins content");
+    }
+
+    #[test]
+    fn the_owner_save_pins_a_moved_block_and_can_unpin() {
+        let (v, _dir) = vault();
+        let start: Timestamp = "2026-05-01T09:00:00Z".parse().unwrap();
+        let block = TimeBlock::new(BlockSubject::Adhoc, start, 30, "UTC");
+        v.save_block(&block).unwrap();
+        assert!(!v.block(block.id).unwrap().pinned);
+
+        let mut moved = v.block(block.id).unwrap();
+        moved.start = start + SignedDuration::from_mins(15);
+        moved.end = moved.start + SignedDuration::from_mins(30);
+        v.save_block_by_owner(&moved).unwrap();
+        let stored = v.block(block.id).unwrap();
+        assert!(stored.pinned, "moving a block pins it");
+
+        let mut unpinned = stored.clone();
+        unpinned.pinned = false;
+        v.save_block_by_owner(&unpinned).unwrap();
+        assert!(!v.block(block.id).unwrap().pinned, "clearing the pin alone unpins");
+
+        let mut fresh = TimeBlock::new(BlockSubject::Adhoc, start, 30, "UTC");
+        fresh.pinned = true;
+        v.save_block_by_owner(&fresh).unwrap();
+        assert!(!v.block(fresh.id).unwrap().pinned, "a new block gets no pin");
+    }
+
+    #[test]
+    fn a_session_is_never_time_sensitive_and_a_repeat_refuses_a_count() {
+        let (v, _dir) = vault();
+        let mut task = Task::new("Session");
+        task.time_sensitive = true;
+        task.session = Some(Session::new(GoalId::new()));
+        v.save_task(&task).unwrap();
+        assert!(!v.task(task.id).unwrap().time_sensitive);
+
+        let mut repeated = Task::new("Daily");
+        repeated.repeat = Some(Repeat {
+            every: RepeatEvery::Calendar {
+                rule: Recurrence { count: Some(3), ..Recurrence::every(Frequency::Daily) },
+            },
+            time: Some(time(9, 0, 0, 0)),
+        });
+        assert_eq!(v.save_task(&repeated).unwrap_err().code(), "invalid");
+    }
+}

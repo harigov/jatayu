@@ -10,7 +10,13 @@
 //! - **Their schedule**: moving when a task is due or starts, and creating or
 //!   moving their own time blocks. Never an event with other people, never a
 //!   deletion, never what a task *is* -- those are still proposals.
-//! - **A goal it drives**: rewriting the plan, adding a weekly review.
+//! - **A goal it is helping with**: updating its plan facts, writing sessions
+//!   that follow the approved plan on a Nudge or Push goal, adding a weekly
+//!   review, and drafting an experiment's verdict. The goal's attention, the
+//!   plan's versions, its facts, sessions and experiments all live on the goal
+//!   record, so each change keeps the goal as it was and can be put back in one
+//!   tap. A strategy change and an experiment's keep or drop are never made
+//!   here: they need the person.
 //!
 //! Each is one [`Change`]: what was done and why, the records as they were
 //! before ([`Before`]), the records it made ([`RecordRef`]), and each touched
@@ -44,7 +50,10 @@ pub struct Change {
     pub tool: String,
     pub area: ChangeArea,
     /// What was done, in a line the person reads: "Moved “Draft the Q1
-    /// plan” to Thursday", "Merged 3 memories about films".
+    /// plan” to Thursday", "Merged 3 memories about films", "Set squat to
+    /// 140 kg on Run a marathon", "Planned 3 sessions for Run a marathon",
+    /// "Reviewed Run a marathon: on track", "Drafted a verdict for
+    /// Magnesium and sleep".
     pub summary: String,
     /// Why, in the assistant's words: the `why` it gave the tool, or empty.
     #[serde(default)]
@@ -65,7 +74,9 @@ pub struct Change {
 }
 
 /// What a change was about, for grouping: the Memory view shows `Memory`
-/// changes as "Changed last night"; What it did shows the rest.
+/// changes as "Changed last night"; What it did shows the rest -- `Schedule`
+/// for their tasks and time blocks, `Goal` for attention, plan versions,
+/// facts, sessions, reviews and experiment verdicts.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

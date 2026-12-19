@@ -9,6 +9,7 @@ use jatayu_core::agent::topics::{MAX_TOPICS, MemoryTopic};
 use jatayu_core::agent::{
     MAX_ALL_MEMORIES, MAX_MEMORIES, MAX_TESTS, Memory, MemoryKind, MemoryOrigin, PredictionTest,
 };
+use jatayu_core::plan::{Attention, PlanEdit};
 use jatayu_core::task::{BlockSubject, TimeBlock};
 use jatayu_core::{Area, Goal, Task, Vault};
 use jiff::civil::date;
@@ -450,19 +451,34 @@ fn undoing_a_task_moved_earlier_does_not_count_as_putting_it_off() {
 }
 
 #[test]
-fn undoing_a_change_to_a_goal_puts_its_drive_back() {
+fn undoing_a_change_to_a_goal_puts_its_plan_and_dial_back() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());
     let area = Area::new("Health");
     v.save_area(&area).unwrap();
     let goal = Goal::new(area.id, "Run a marathon");
     v.save_goal(&goal).unwrap();
-    v.drive_goal(goal.id, true, date(2026, 12, 1)).unwrap();
+    v.set_attention(goal.id, Attention::Push).unwrap();
+    v.write_plan(
+        goal.id,
+        PlanEdit {
+            prose: Some("Run on Tuesday.".into()),
+            reason: "first draft".into(),
+            ..Default::default()
+        },
+        date(2026, 12, 1),
+    )
+    .unwrap();
     let was = v.goal(goal.id).unwrap();
-    v.update_drive(goal.id, |d| {
-        d.why = "My kids".into();
-        Ok(())
-    })
+    v.write_plan(
+        goal.id,
+        PlanEdit {
+            prose: Some("Run on Wednesday.".into()),
+            reason: "moved".into(),
+            ..Default::default()
+        },
+        date(2026, 12, 2),
+    )
     .unwrap();
 
     let change = v

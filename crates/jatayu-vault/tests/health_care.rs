@@ -1344,3 +1344,185 @@ fn meditation_is_a_mindful_minutes_interval_and_the_summary_adds_it_up() {
     vault.save_health_settings(&settings).unwrap();
     assert!(vault.mind_summary(days_ago(29), today).unwrap().due.is_empty());
 }
+
+// ---- dose steps and the dose in force ---------------------------------------
+
+#[test]
+fn dose_on_reads_history_and_planned_steps_by_their_date() {
+    let mut med = medication("Levothyroxine");
+    med.dose = 50.0;
+    med.strength = "50 mcg".into();
+    med.history = vec![DoseChange {
+        on: Date::constant(2026, 1, 10),
+        dose: 75.0,
+        strength: "75 mcg".into(),
+        note: String::new(),
+    }];
+    med.dose_steps = vec![
+        DoseChange {
+            on: Date::constant(2026, 1, 20),
+            dose: 100.0,
+            strength: "100 mcg".into(),
+            note: String::new(),
+        },
+        DoseChange {
+            on: Date::constant(2026, 2, 1),
+            dose: 50.0,
+            strength: "50 mcg".into(),
+            note: String::new(),
+        },
+    ];
+    let dose_on = jatayu_core::health::schedule::dose_on;
+    assert_eq!(dose_on(&med, Date::constant(2026, 1, 9)), (50.0, "50 mcg".to_string()));
+    assert_eq!(dose_on(&med, Date::constant(2026, 1, 10)), (75.0, "75 mcg".to_string()));
+    assert_eq!(dose_on(&med, Date::constant(2026, 1, 19)), (75.0, "75 mcg".to_string()));
+    assert_eq!(dose_on(&med, Date::constant(2026, 1, 20)), (100.0, "100 mcg".to_string()));
+    assert_eq!(dose_on(&med, Date::constant(2026, 2, 1)), (50.0, "50 mcg".to_string()));
+}
+
+#[test]
+fn dose_steps_are_checked_and_kept_in_date_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+
+    let mut zero = medication("Zero");
+    zero.dose_steps = vec![DoseChange {
+        on: Date::constant(2026, 3, 1),
+        dose: 0.0,
+        strength: String::new(),
+        note: String::new(),
+    }];
+    assert_eq!(vault.save_medication(&zero).unwrap_err().code(), "invalid");
+
+    let mut negative = medication("Negative");
+    negative.dose_steps = vec![DoseChange {
+        on: Date::constant(2026, 3, 1),
+        dose: -1.0,
+        strength: String::new(),
+        note: String::new(),
+    }];
+    assert_eq!(vault.save_medication(&negative).unwrap_err().code(), "invalid");
+
+    let mut duplicate = medication("Duplicate");
+    duplicate.dose_steps = vec![
+        DoseChange {
+            on: Date::constant(2026, 3, 1),
+            dose: 1.0,
+            strength: String::new(),
+            note: String::new(),
+        },
+        DoseChange {
+            on: Date::constant(2026, 3, 1),
+            dose: 2.0,
+            strength: String::new(),
+            note: String::new(),
+        },
+    ];
+    assert_eq!(vault.save_medication(&duplicate).unwrap_err().code(), "invalid");
+
+    let mut too_many = medication("Too many");
+    too_many.dose_steps = (0..61)
+        .map(|i| DoseChange {
+            on: Date::constant(2026, 1, 1).checked_add(Span::new().days(i)).unwrap(),
+            dose: 1.0,
+            strength: String::new(),
+            note: String::new(),
+        })
+        .collect();
+    assert_eq!(vault.save_medication(&too_many).unwrap_err().code(), "invalid");
+
+    let mut unsorted = medication("Sorted");
+    unsorted.dose_steps = vec![
+        DoseChange {
+            on: Date::constant(2026, 3, 4),
+            dose: 2.0,
+            strength: "10 mg".into(),
+            note: String::new(),
+        },
+        DoseChange {
+            on: Date::constant(2026, 3, 2),
+            dose: 3.0,
+            strength: "15 mg".into(),
+            note: String::new(),
+        },
+    ];
+    let saved = vault.save_medication(&unsorted).unwrap();
+    let dates: Vec<Date> = saved.dose_steps.iter().map(|step| step.on).collect();
+    assert_eq!(dates, [Date::constant(2026, 3, 2), Date::constant(2026, 3, 4)]);
+}
+
+#[test]
+fn applying_dose_steps_moves_due_steps_into_the_dose_and_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut med = medication("Prednisone");
+    med.dose = 4.0;
+    med.strength = "20 mg".into();
+    med.dose_steps = vec![
+        DoseChange {
+            on: Date::constant(2026, 3, 2),
+            dose: 3.0,
+            strength: "15 mg".into(),
+            note: "first taper".into(),
+        },
+        DoseChange {
+            on: Date::constant(2026, 3, 4),
+            dose: 2.0,
+            strength: "10 mg".into(),
+            note: "second taper".into(),
+        },
+    ];
+    vault.save_medication(&med).unwrap();
+    let mut other = medication("Statin");
+    other.dose = 1.0;
+    vault.save_medication(&other).unwrap();
+
+    assert_eq!(vault.apply_dose_steps(Date::constant(2026, 3, 1)).unwrap(), 0);
+    assert_eq!(vault.apply_dose_steps(Date::constant(2026, 3, 2)).unwrap(), 1);
+    let held = vault.get_medication(med.id).unwrap();
+    assert_eq!((held.dose, held.strength.as_str()), (3.0, "15 mg"));
+    assert_eq!(held.history.len(), 1);
+    assert_eq!(held.history[0].on, Date::constant(2026, 3, 2));
+    assert_eq!(held.history[0].note, "first taper");
+    assert_eq!(held.dose_steps.len(), 1);
+    assert_eq!(vault.apply_dose_steps(Date::constant(2026, 3, 2)).unwrap(), 0);
+
+    assert_eq!(vault.apply_dose_steps(Date::constant(2026, 3, 5)).unwrap(), 1);
+    let held = vault.get_medication(med.id).unwrap();
+    assert_eq!((held.dose, held.strength.as_str()), (2.0, "10 mg"));
+    let history: Vec<Date> = held.history.iter().map(|change| change.on).collect();
+    assert_eq!(history, [Date::constant(2026, 3, 2), Date::constant(2026, 3, 4)]);
+    assert!(held.dose_steps.is_empty());
+    assert_eq!(vault.get_medication(other.id).unwrap().dose, 1.0);
+}
+
+#[test]
+fn a_logged_dose_with_no_amount_uses_the_dose_in_force_that_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut med = medication("Levothyroxine");
+    med.dose = 3.0;
+    med.strength = "300 mcg".into();
+    med.supply = Some(Supply { remaining: 10.0, refill_days: 7, last_refill: None });
+    med.history = vec![
+        DoseChange {
+            on: Date::constant(2026, 1, 10),
+            dose: 1.0,
+            strength: "100 mcg".into(),
+            note: String::new(),
+        },
+        DoseChange {
+            on: Date::constant(2026, 1, 20),
+            dose: 2.0,
+            strength: "200 mcg".into(),
+            note: String::new(),
+        },
+    ];
+    vault.save_medication(&med).unwrap();
+    let zone = vault.zone();
+    let at = zone.to_timestamp(Date::constant(2026, 1, 15).at(12, 0, 0, 0)).unwrap();
+    vault.log_dose(&dose(&med, at, DoseStatus::Taken, None)).unwrap();
+    let held = vault.get_medication(med.id).unwrap();
+    let left = held.supply.unwrap().remaining;
+    assert!((left - 9.0).abs() < 1e-9, "one dose came off, not three: {left}");
+}

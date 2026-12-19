@@ -3898,31 +3898,6 @@
     {
       "args": [
         {
-          "name": "id",
-          "required": true,
-          "type": "GoalId"
-        },
-        {
-          "name": "on",
-          "required": true,
-          "type": "boolean"
-        }
-      ],
-      "changes": {
-        "kind": "goal",
-        "op": "updated"
-      },
-      "effect": "write",
-      "name": "drive_goal",
-      "orScope": null,
-      "returns": "Goal",
-      "scope": "purpose",
-      "sensitive": false,
-      "streams": false
-    },
-    {
-      "args": [
-        {
           "name": "copies",
           "required": true,
           "type": "MailMessageId[]"
@@ -4161,6 +4136,28 @@
       "orScope": null,
       "returns": "ExerciseInfo[]",
       "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "goal",
+          "required": true,
+          "type": "GoalId"
+        },
+        {
+          "name": "experiment",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "experiment_numbers",
+      "orScope": null,
+      "returns": "ExperimentNumbers",
+      "scope": "purpose",
       "sensitive": false,
       "streams": false
     },
@@ -6093,6 +6090,17 @@
       "orScope": null,
       "returns": "CalendarEvent[]",
       "scope": "calendars",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "list_experiments",
+      "orScope": null,
+      "returns": "ExperimentRow[]",
+      "scope": "purpose",
       "sensitive": false,
       "streams": false
     },
@@ -9216,6 +9224,36 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "TaskId"
+        },
+        {
+          "name": "effort",
+          "required": false,
+          "type": "number | null"
+        },
+        {
+          "name": "felt",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "task",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "record_session",
+      "orScope": null,
+      "returns": "Task",
+      "scope": "tasks",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "source",
           "required": false,
           "type": "NewsSourceId | null"
@@ -10438,6 +10476,41 @@
       "name": "save_goal",
       "orScope": null,
       "returns": "void",
+      "scope": "purpose",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "GoalId"
+        },
+        {
+          "name": "prose",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "guardrails",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "reason",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "goal",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_goal_plan",
+      "orScope": null,
+      "returns": "Goal",
       "scope": "purpose",
       "sensitive": false,
       "streams": false
@@ -12370,31 +12443,6 @@
     {
       "args": [
         {
-          "name": "id",
-          "required": true,
-          "type": "GoalId"
-        },
-        {
-          "name": "drive",
-          "required": true,
-          "type": "Drive"
-        }
-      ],
-      "changes": {
-        "kind": "goal",
-        "op": "updated"
-      },
-      "effect": "write",
-      "name": "set_goal_drive",
-      "orScope": null,
-      "returns": "Goal",
-      "scope": "purpose",
-      "sensitive": false,
-      "streams": false
-    },
-    {
-      "args": [
-        {
           "name": "sourceId",
           "required": true,
           "type": "HealthSourceId"
@@ -13064,6 +13112,31 @@
       "orScope": null,
       "returns": "void",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "goal",
+          "required": true,
+          "type": "GoalId"
+        },
+        {
+          "name": "draft",
+          "required": true,
+          "type": "ExperimentDraft"
+        }
+      ],
+      "changes": {
+        "kind": "goal",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "start_experiment",
+      "orScope": null,
+      "returns": "Experiment",
+      "scope": "purpose",
       "sensitive": false,
       "streams": false
     },
@@ -13938,6 +14011,26 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "TaskId"
+        }
+      ],
+      "changes": {
+        "kind": "task",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "unlink_session",
+      "orScope": null,
+      "returns": "Task",
+      "scope": "tasks",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "password",
           "required": true,
           "type": "string"
@@ -14174,6 +14267,36 @@
       "orScope": null,
       "returns": "void",
       "scope": "calendars",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "goal",
+          "required": true,
+          "type": "GoalId"
+        },
+        {
+          "name": "experiment",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "change",
+          "required": true,
+          "type": "ExperimentUpdate"
+        }
+      ],
+      "changes": {
+        "kind": "goal",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "update_experiment",
+      "orScope": null,
+      "returns": "Experiment",
+      "scope": "purpose",
       "sensitive": false,
       "streams": false
     },

@@ -193,7 +193,7 @@
       ]
     },
     {
-      "command": "drive_goal",
+      "command": "save_goal_plan",
       "events": [
         {
           "idPresent": true,
@@ -205,12 +205,60 @@
       ]
     },
     {
-      "command": "set_goal_drive",
+      "command": "start_experiment",
       "events": [
         {
           "idPresent": true,
           "idsLen": 0,
           "kind": "goal",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "update_experiment",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "goal",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_task",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "task",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "record_session",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "task",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "unlink_session",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "task",
           "op": "updated",
           "origin": "local"
         }

@@ -95,19 +95,18 @@ pub struct HabitStats {
 
 /// The target a habit is read by, in the order `ui/src/lib/habits.ts`'s
 /// `streakTarget` picks: one that counts days, else the first that is not a
-/// plain daily amount, else whatever the tracker has -- where the interface
+/// plain daily amount, else whatever the goal has -- where the interface
 /// would fall back to "any day recorded", this reads the amount asked for.
 /// The `habit_stats` tool and the assistant's digest both read by this, so they
 /// never report one habit two ways.
-pub fn streak_target(tracker: &Tracker) -> Option<&Target> {
+pub fn streak_target(targets: &[Target]) -> Option<&Target> {
     use crate::tracker::{Period, Tally};
     let ring = |t: &&Target| t.per == Period::Day && t.tally == Tally::Value && t.max.is_none();
-    tracker
-        .targets
+    targets
         .iter()
         .find(|t| t.tally == Tally::Days)
-        .or_else(|| tracker.targets.iter().find(|t| !ring(t)))
-        .or_else(|| tracker.targets.first())
+        .or_else(|| targets.iter().find(|t| !ring(t)))
+        .or_else(|| targets.first())
 }
 
 /// How `tracker` is going against `target` up to `today`, from its days

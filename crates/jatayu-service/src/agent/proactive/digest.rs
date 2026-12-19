@@ -21,7 +21,7 @@ pub use jatayu_core::dream::DIGEST_MARKER;
 
 /// Stuck tasks listed.
 const STUCK_SHOWN: usize = 8;
-/// Trackers with a target listed under habits.
+/// Habits -- a goal's targets on one tracker -- listed.
 const HABITS_SHOWN: usize = 15;
 /// Goals listed in all, and projects.
 const GOALS_SHOWN: usize = 20;
@@ -75,8 +75,9 @@ pub fn daytime_prompt(service: &Arc<Service>, vault: &Vault, woke: &str, extra: 
 
 /// The digest a daytime run reads, as Markdown: one heading per section,
 /// each cut to a sensible size -- the situation; their priorities; the
-/// picture as it stands; goals, projects and tracker standings with each
-/// habit's consistency; what is stuck; the calendar today and tomorrow with
+/// picture as it stands; goals, projects and the goals the assistant is
+/// helping with; habits with each one's consistency; what is stuck; the
+/// calendar today and tomorrow with
 /// its free stretches; yesterday's dream digest; the day's first and last
 /// sign of the owner over two weeks and their usual day; the last three days'
 /// contacts and what came of them; and the thread so far today. What cannot
@@ -119,9 +120,9 @@ fn sections(service: &Arc<Service>, vault: &Vault, with_yesterday: bool) -> Stri
     if with_yesterday {
         // The nightly dream's own digest carries these; a daytime run has no
         // such digest, so it reads them here.
-        let driven = vault.driven_goals_digest(today).unwrap_or_default().join("\n\n");
-        if !driven.trim().is_empty() {
-            section(&mut out, "Goals you drive", &driven);
+        let helping = vault.goals_digest(today).unwrap_or_default().join("\n\n");
+        if !helping.trim().is_empty() {
+            section(&mut out, "Goals with plans", &helping);
         }
     }
     section(&mut out, "Habits", &habits(vault, &book, today));
@@ -279,23 +280,14 @@ fn goals_and_projects(vault: &Vault) -> String {
                     break;
                 }
                 shown += 1;
-                // A goal it drives is told in full under "Goals you drive";
-                // here it is only marked, so the same plan
-                // and measures are not read twice.
-                let driven = if goal.drive.as_ref().is_some_and(|d| {
-                    matches!(
-                        d.stage,
-                        jatayu_core::purpose::DriveStage::Kickoff
-                            | jatayu_core::purpose::DriveStage::UnderWay
-                    )
-                }) {
-                    " [you drive this one]"
-                } else {
-                    ""
-                };
+                // A goal with attention Nudge or Push is told in full under
+                // "Goals with plans"; here it is only marked, so the same
+                // plan and measures are not read twice.
+                let helping =
+                    if goal.attention.is_quiet() { "" } else { " [you are helping with this one]" };
                 let _ = match goal.horizon {
-                    Some(h) => writeln!(out, "- {} (by {h}){driven}", goal.title),
-                    None => writeln!(out, "- {}{driven}", goal.title),
+                    Some(h) => writeln!(out, "- {} (by {h}){helping}", goal.title),
+                    None => writeln!(out, "- {}{helping}", goal.title),
                 };
             }
         }
@@ -339,19 +331,35 @@ fn goals_and_projects(vault: &Vault) -> String {
 }
 
 fn habits(vault: &Vault, book: &AssistantBook, today: Date) -> String {
+    use jatayu_core::store::purpose::GoalQuery;
     use jatayu_core::store::trackers::ReadingQuery;
     if !vault.supports_trackers() {
         return String::new();
     }
-    let trackers: Vec<_> = vault
-        .trackers()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|t| !t.archived && !t.targets.is_empty())
-        .collect();
+    let trackers = vault.trackers().unwrap_or_default();
+    let goals = vault.goals(&GoalQuery::default()).unwrap_or_default();
+    // A habit is a goal's targets on one tracker: the same tracker can be
+    // counted differently by two goals, so each (goal, tracker) is its own.
+    let mut habits = Vec::new();
+    for goal in goals.iter().filter(|g| g.status.is_open()) {
+        let mut grouped: Vec<(&jatayu_core::TrackerId, Vec<jatayu_core::tracker::Target>)> =
+            Vec::new();
+        for held in &goal.targets {
+            match grouped.iter_mut().find(|(metric, _)| **metric == held.metric) {
+                Some((_, targets)) => targets.push(held.target),
+                None => grouped.push((&held.metric, vec![held.target])),
+            }
+        }
+        for (metric, targets) in grouped {
+            let Some(tracker) = trackers.iter().find(|t| t.id == *metric && !t.archived) else {
+                continue;
+            };
+            habits.push((goal, tracker, targets));
+        }
+    }
     let mut out = String::new();
-    for tracker in trackers.iter().take(HABITS_SHOWN) {
-        let Some(target) = jatayu_core::habit::streak_target(tracker) else { continue };
+    for (goal, tracker, targets) in habits.iter().take(HABITS_SHOWN) {
+        let Some(target) = jatayu_core::habit::streak_target(targets) else { continue };
         let days = vault
             .tracker_days(&ReadingQuery {
                 tracker_ids: vec![tracker.id],
@@ -363,7 +371,12 @@ fn habits(vault: &Vault, book: &AssistantBook, today: Date) -> String {
         let paused = |d: Date| book.paused_on(d);
         let stats = jatayu_core::habit::habit_stats(tracker, target, &days, today, &paused);
         // `describe` already says the tiny version ("5 at the least").
-        let mut line = format!("- {}: {}", tracker.name, target.describe(&tracker.unit));
+        let name = if goal.title.eq_ignore_ascii_case(&tracker.name) {
+            tracker.name.clone()
+        } else {
+            format!("{} ({})", tracker.name, goal.title)
+        };
+        let mut line = format!("- {}: {}", name, target.describe(&tracker.unit));
         match stats {
             Some(s) => {
                 let _ = write!(
@@ -390,7 +403,7 @@ fn habits(vault: &Vault, book: &AssistantBook, today: Date) -> String {
         out.push_str(&line);
         out.push('\n');
     }
-    if trackers.len() > HABITS_SHOWN {
+    if habits.len() > HABITS_SHOWN {
         out.push_str("- ...and more, cut for length\n");
     }
     out

@@ -31,13 +31,14 @@
   import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { formatInstantTime, friendlyDate } from '../lib/format'
-  import { isoDate, todayIso } from '../lib/time'
+  import { addDays, isoDate, todayIso } from '../lib/time'
   import type {
     LabelLine,
     MedKind,
     MedRule,
     MedSchedule,
     MedStatus,
+    DoseChange,
     Medication,
     Nutrients,
     Supply,
@@ -410,6 +411,44 @@
     return raw.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null
   }
 
+  // ── Steps to come: a taper, or a change you know about ──────────────────
+  //
+  // Dated amounts written ahead. On the day, the app makes the change itself
+  // and notes it in the changes of dose, so a taper needs no reminding. Only
+  // you write these; the assistant never touches a medication.
+
+  const steps = $derived(med.doseSteps ?? [])
+
+  function byDate(list: DoseChange[]): DoseChange[] {
+    return [...list].sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))
+  }
+
+  function addStep() {
+    const list = med.doseSteps ?? []
+    const last = byDate(list).at(-1)
+    med.doseSteps = byDate([
+      ...list,
+      {
+        on: addDays(last?.on ?? todayIso(), 7),
+        dose: last?.dose ?? med.dose,
+        strength: last?.strength ?? med.strength,
+        note: '',
+      },
+    ])
+  }
+
+  function setStep(i: number, patch: Partial<DoseChange>) {
+    const list = [...steps]
+    list[i] = { ...list[i]!, ...patch }
+    // Sorted when a date is set, not as the amount is typed: a row that
+    // jumped away under the cursor would be lost.
+    med.doseSteps = 'on' in patch ? byDate(list) : list
+  }
+
+  function removeStep(i: number) {
+    med.doseSteps = steps.filter((_, j) => j !== i)
+  }
+
   // ── What the vault holds about it ───────────────────────────────────────
 
   const changes = $derived([...med.history].sort((a, b) => (a.on < b.on ? 1 : -1)))
@@ -456,10 +495,21 @@
           refillDays: Math.max(0, Math.round(Number(draft.supply.refillDays) || 0)),
         }
       : null
+    const doseSteps = (draft.doseSteps ?? []).map((st) => ({
+      ...st,
+      dose: Number(st.dose),
+      strength: st.strength.trim(),
+      note: st.note.trim(),
+    }))
+    if (doseSteps.some((st) => !st.on || !(st.dose > 0))) {
+      formError = 'Each step needs a date and an amount of more than zero.'
+      return
+    }
     saving = true
     try {
       const saved = await health.saveMedication({
         ...draft,
+        doseSteps: byDate(doseSteps),
         name,
         form: draft.form.trim(),
         strength: draft.strength.trim(),
@@ -981,6 +1031,79 @@
       </div>
     </div>
 
+    <!-- Steps to come -->
+    <h3 class="eyebrow">Taper or change steps</h3>
+    <p class="hint small">
+      Write the amounts ahead of time. On each date the amount changes by itself and is noted in the
+      changes of dose.
+    </p>
+    {#if steps.length > 0}
+      <ul class="steps">
+        {#each steps as st, i (i)}
+          <li class="step">
+            <div class="stepline">
+              <label class="sr" for="step-on-{i}">Date of step {i + 1}</label>
+              <input
+                id="step-on-{i}"
+                class="field small"
+                type="date"
+                value={st.on}
+                onchange={(e) => setStep(i, { on: e.currentTarget.value })}
+              />
+              <label class="sr" for="step-dose-{i}">Amount</label>
+              <input
+                id="step-dose-{i}"
+                class="field small num"
+                type="number"
+                min="0"
+                step="any"
+                inputmode="decimal"
+                value={st.dose}
+                onchange={(e) => {
+                  const n = numberOf(e.currentTarget.value)
+                  if (n !== null) setStep(i, { dose: n })
+                }}
+              />
+              <span class="faint">{med.doseUnit || 'each time'}</span>
+              <button
+                type="button"
+                class="icon-btn danger"
+                title="Remove this step"
+                aria-label="Remove step {i + 1}"
+                onclick={() => removeStep(i)}
+              >
+                <Icon name="close" size={13} />
+              </button>
+            </div>
+            <div class="stepline">
+              <label class="sr" for="step-strength-{i}">Strength</label>
+              <input
+                id="step-strength-{i}"
+                class="field small"
+                value={st.strength}
+                placeholder="Strength, if it changes"
+                autocomplete="off"
+                onchange={(e) => setStep(i, { strength: e.currentTarget.value })}
+              />
+              <label class="sr" for="step-note-{i}">Note</label>
+              <input
+                id="step-note-{i}"
+                class="field small grow"
+                value={st.note}
+                placeholder="Note"
+                autocomplete="off"
+                onchange={(e) => setStep(i, { note: e.currentTarget.value })}
+              />
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <button type="button" class="btn btn-outline btn-sm" onclick={addStep}>
+      <Icon name="plus" size={13} />
+      Add a step
+    </button>
+
     <!-- Supply -->
     <h3 class="eyebrow">Supply</h3>
     <label class="check">
@@ -1411,6 +1534,33 @@
   .icon-btn.danger:hover {
     background: color-mix(in oklab, var(--danger) 12%, transparent);
     color: var(--danger);
+  }
+
+  .steps {
+    margin: 0 0 var(--sp-2);
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+  .step {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+    padding: var(--sp-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .stepline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  .stepline .grow {
+    flex: 1;
+    min-width: 8em;
   }
 
   .log {

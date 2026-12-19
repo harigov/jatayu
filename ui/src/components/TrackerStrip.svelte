@@ -15,6 +15,8 @@
   import { app } from '../lib/state.svelte'
   import { dayValue, formatDay, formatValue, shownTrackers } from '../lib/tracker'
   import { tracking } from '../lib/tracking.svelte'
+  import { purpose } from '../lib/purpose.svelte'
+  import { boundsFor } from '../lib/habits'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import type { Reading, Tracker } from '../lib/types'
@@ -46,6 +48,11 @@
 
   $effect(() => {
     void tracking.open(journalId, date)
+  })
+
+  // A day's amount is held against what the goals ask of it.
+  $effect(() => {
+    void purpose.load()
   })
 
   // On a phone a panel is a sheet over the screen, and back puts it away.
@@ -171,13 +178,17 @@
 
   /**
    * Fraction of the day's amount reached, or null when nothing is asked of
-   * a day. Read from the first daily target that adds values up -- "30
-   * minutes a day", or "at most 60" filling towards its limit -- since that
-   * is the only kind a single day's readings can be measured against.
+   * a day. Read from the first daily target, on any goal, that adds values
+   * up -- "30 minutes a day", or "at most 60" filling towards its limit --
+   * since that is the only kind a single day's readings can be measured
+   * against.
    */
   function progress(tracker: Tracker): number | null {
     if (tracker.kind === 'scale' || tracker.kind === 'check') return null
-    const daily = tracker.targets?.find((t) => t.per === 'day' && t.tally === 'value')
+    const daily = boundsFor(
+      purpose.goals.flatMap((g) => g.targets ?? []),
+      tracker.id,
+    ).find((t) => t.per === 'day' && t.tally === 'value')
     const bound = daily?.min ?? daily?.max
     if (!bound) return null
     const done = dayValue(tracker, readingsOf(tracker))

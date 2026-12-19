@@ -19,11 +19,19 @@ import { app, handle } from './state.svelte'
 import { guardedRefresh } from './store/refresh'
 import type {
   AreaSuggestion,
-  Drive,
+  Attention,
+  Experiment,
+  ExperimentDraft,
+  ExperimentNumbers,
+  ExperimentRow,
+  ExperimentUpdate,
   Goal,
   GoalActivity,
   GoalId,
+  GoalProgress,
   GoalQuery,
+  GoalTarget,
+  PlanEdit,
   Purpose,
   Area,
   AreaId,
@@ -318,12 +326,34 @@ class PurposeState {
   }
 
   /**
-   * Hand a goal to the assistant, or take it back. The core keeps the drive
-   * itself, so a whole-goal save never touches it: this is the way in.
+   * Change how much the assistant does for a goal. Attention is the owner's
+   * field, so it goes through the whole-goal save, from the goal as the
+   * store has it now.
    */
-  async driveGoal(id: GoalId, on: boolean): Promise<boolean> {
+  async setAttention(id: GoalId, attention: Attention): Promise<boolean> {
+    const goal = this.goal(id)
+    if (!goal) return false
+    return this.saveGoal({ ...goal, attention })
+  }
+
+  /**
+   * Replace a goal's targets. Karma rides on each one, and the core refuses a
+   * target whose metric is gone.
+   */
+  async saveTargets(id: GoalId, targets: GoalTarget[]): Promise<boolean> {
+    const goal = this.goal(id)
+    if (!goal) return false
+    return this.saveGoal({ ...goal, targets })
+  }
+
+  /**
+   * Edit a goal's plan: prose and guardrails, with the reason the core keeps
+   * as a version. The facts, sessions and reviews are the assistant's, so a
+   * whole-goal save never reaches them and this is the way in.
+   */
+  async savePlan(id: GoalId, edit: PlanEdit): Promise<boolean> {
     try {
-      await api.driveGoal(id, on)
+      await api.saveGoalPlan(id, $state.snapshot(edit))
       await this.load(true)
       return true
     } catch (e) {
@@ -332,15 +362,64 @@ class PurposeState {
     }
   }
 
-  /** Change what the owner may change of a drive: why, rhythm, push, stage. */
-  async setDrive(id: GoalId, drive: Drive): Promise<boolean> {
+  /** Begin an experiment under a goal; the goal is reloaded to hold it. */
+  async startExperiment(goalId: GoalId, draft: ExperimentDraft): Promise<Experiment | null> {
     try {
-      await api.setGoalDrive(id, $state.snapshot(drive))
+      const made = await api.startExperiment(goalId, $state.snapshot(draft))
       await this.load(true)
-      return true
+      return made
     } catch (e) {
       await handle(e)
-      return false
+      return null
+    }
+  }
+
+  /** Change an experiment: its status, check-by day, verdict or the owner's decision. */
+  async updateExperiment(
+    goalId: GoalId,
+    experimentId: string,
+    change: ExperimentUpdate,
+  ): Promise<Experiment | null> {
+    try {
+      const next = await api.updateExperiment(goalId, experimentId, $state.snapshot(change))
+      await this.load(true)
+      return next
+    } catch (e) {
+      await handle(e)
+      return null
+    }
+  }
+
+  /** The numbers behind one experiment, worked out by the core. */
+  async experimentNumbers(goalId: GoalId, experimentId: string): Promise<ExperimentNumbers | null> {
+    if (!this.enabled) return null
+    try {
+      return await api.experimentNumbers(goalId, experimentId)
+    } catch (e) {
+      await handle(e)
+      return null
+    }
+  }
+
+  /** Every experiment of every goal, for the list that spans them. */
+  async experiments(): Promise<ExperimentRow[]> {
+    if (!this.enabled) return []
+    try {
+      return await api.experiments()
+    } catch (e) {
+      await handle(e)
+      return []
+    }
+  }
+
+  /** How a goal's week is going: sessions, measures, the plan's prose. */
+  async progress(id: GoalId): Promise<GoalProgress | null> {
+    if (!this.enabled) return null
+    try {
+      return await api.goalProgress(id)
+    } catch (e) {
+      await handle(e)
+      return null
     }
   }
 

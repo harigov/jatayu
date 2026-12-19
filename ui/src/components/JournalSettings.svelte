@@ -21,8 +21,10 @@
   import { todayIso } from '../lib/time'
   import { tracking } from '../lib/tracking.svelte'
   import { describeTarget, isManual } from '../lib/tracker'
-  import { defaultKarma, signed } from '../lib/karma'
-  import { KIND_COPY, TRACKER_PRESETS, fromPreset } from '../lib/tracker-presets'
+  import { purpose } from '../lib/purpose.svelte'
+  import { openGoalPage } from './goalpage.svelte'
+  import { KIND_COPY, TRACKER_PRESETS, fromPreset, presetTargets } from '../lib/tracker-presets'
+  import { keepUp } from '../lib/keep-up'
   import { TRACKER_ICON_GROUPS } from '../lib/tracker-icons'
   import { focusOnMount, trapFocus } from '../lib/focus'
   import { closesOnBack } from '../lib/phone.svelte'
@@ -30,7 +32,6 @@
   import type {
     Journal,
     JournalTemplates,
-    Target,
     TemplateRule,
     Tracker,
     TrackerKind,
@@ -40,7 +41,6 @@
   import Icon from './Icon.svelte'
   import TrackerIcon from './TrackerIcon.svelte'
   import ConfirmDialog from './ConfirmDialog.svelte'
-  import TargetEditor from './TargetEditor.svelte'
 
   let { journal, onclose }: { journal: Journal; onclose: () => void } = $props()
 
@@ -57,21 +57,22 @@
   /** The tracker being edited, or a freshly minted one being added. */
   let editing = $state<Tracker | null>(null)
 
-  /** The Karma a tracker can be set to: a few steps either way, and the
-   *  value it already has if somebody set an odd one elsewhere. */
-  const KARMA_STEPS = [20, 10, 5, 0, -5, -10, -20, -50]
-  function karmaChoices(current: number | null | undefined): number[] {
-    return current == null || KARMA_STEPS.includes(current)
-      ? KARMA_STEPS
-      : [...KARMA_STEPS, current].sort((a, b) => b - a)
+  // Targets live on goals. Which goals count a stat is read from the goals
+  // themselves, so loading them is all this needs.
+  $effect(() => {
+    void purpose.load()
+  })
+
+  /** The goals that aim for something with this stat, once each. */
+  function goalsUsing(tracker: Tracker) {
+    return purpose.goals.filter((g) => (g.targets ?? []).some((t) => t.metric === tracker.id))
   }
 
-  /** "Earns 5 a day it is kept", "Costs 20 a day it happens", "Nothing". */
-  function karmaChoice(k: number): string {
-    if (k > 0) return `Earns ${signed(k)} a day it is kept`
-    if (k < 0) return `Costs ${signed(k)} a day it happens`
-    return 'Nothing either way'
+  async function openGoal(id: string) {
+    onclose()
+    if (await app.goTo('todo')) await openGoalPage(id)
   }
+
   let adding = $state(false)
   let pickingIcon = $state(false)
   let newName = $state('')
@@ -304,7 +305,22 @@
   async function addPreset(preset: (typeof TRACKER_PRESETS)[number]) {
     const minted = await mint(preset.name, preset.kind)
     if (!minted) return
-    await upsert(fromPreset(minted, preset))
+    const tracker = fromPreset(minted, preset)
+    await upsert(tracker)
+    // A preset with a target ("8,000 steps a day") makes a Keeping-up goal
+    // to hold it, since targets live on goals; the tracker is filed under it.
+    const targets = presetTargets(preset)
+    if (targets.length) {
+      try {
+        const goal = await keepUp(tracker, targets)
+        if (goal) {
+          await upsert({ ...tracker, purpose: { type: 'goal', id: goal.id } })
+          await purpose.load()
+        }
+      } catch {
+        app.error = 'The goal for this tracker could not be made.'
+      }
+    }
     // Made here, so it is drawn here. Adding a tracker from a journal's own
     // settings and then having to tick it on would be a form with a step
     // in it that is never the answer.
@@ -350,13 +366,10 @@
     if (!tracker.name.trim()) return
     tracker.scaleMax = Math.min(sane(tracker.scaleMax, 10), 100)
     tracker.defaultValue = sane(tracker.defaultValue, 1)
-    // A target left without a number is one nobody finished writing.
-    tracker.targets = (tracker.targets ?? []).filter((t) => t.min != null || t.max != null)
     // A check has nothing to measure, so it keeps no unit, and counts days.
     if (tracker.kind === 'check') {
       tracker.unit = ''
       tracker.defaultValue = 1
-      tracker.targets = tracker.targets.map((t) => ({ ...t, tally: 'days' }))
     }
     tracker.updatedAt = new Date().toISOString()
     await upsert(tracker)
@@ -428,8 +441,8 @@
    * only tells you which of four buttons was pressed.
    */
   function describe(tracker: Tracker): string {
-    const first = tracker.targets?.[0]
-    const goal = first ? ` · ${describeTarget(tracker, first)}` : ''
+    const first = purpose.goals.flatMap((g) => g.targets ?? []).find((t) => t.metric === tracker.id)
+    const goal = first ? ` · ${describeTarget(tracker, first.target)}` : ''
     switch (tracker.kind) {
       case 'check':
         return `Done, or not yet${goal}`
@@ -1007,37 +1020,27 @@
               </label>
             {/if}
 
-            <!-- What it is meant to come to. A habit is "at least 3 days a
-                 week"; a limit is "at most 60 min a day". Empty is fine: a
-                 dose is taken when it is taken. -->
-            <div class="lbl">
-              Target
-              <TargetEditor
-                tracker={editing}
-                targets={editing.targets ?? []}
-                onchange={(next: Target[]) => editing && (editing.targets = next)}
-              />
-            </div>
-
-            <!-- What a day of it is worth. A habit being built earns on a day
-                 it is kept; one being broken -- a drink, a cigarette -- costs
-                 on a day it happens, or with a daily limit, a day over it. -->
-            <label class="lbl">
-              Karma
-              <select
-                class="text"
-                value={editing.karma == null ? '' : String(editing.karma)}
-                onchange={(e) => {
-                  const v = e.currentTarget.value
-                  if (editing) editing.karma = v === '' ? null : Number(v)
-                }}
-              >
-                <option value="">Default ({karmaChoice(defaultKarma(editing))})</option>
-                {#each karmaChoices(editing.karma) as k (k)}
-                  <option value={String(k)}>{karmaChoice(k)}</option>
-                {/each}
-              </select>
-            </label>
+            <!-- What it is meant to come to is a target, and a target belongs to
+                 a goal: "at least 3 days a week" is part of reaching
+                 something. So this says where to find it. -->
+            {#if !adding}
+              {@const users = goalsUsing(editing)}
+              <div class="lbl">
+                Targets live on the goal
+                {#if users.length > 0}
+                  <span class="goal-links">
+                    {#each users as g (g.id)}
+                      <button class="link" onclick={() => void openGoal(g.id)}>{g.title}</button>
+                    {/each}
+                  </span>
+                {:else}
+                  <small class="hint">
+                    No goal aims for this yet. Add it as a target on a goal, with how much and how
+                    often, and Karma for it is set there too.
+                  </small>
+                {/if}
+              </div>
+            {/if}
 
             <label class="check">
               <input type="checkbox" bind:checked={editing.onCalendar} />
@@ -1639,6 +1642,12 @@
   }
   .link.danger:hover {
     color: var(--danger);
+  }
+  .goal-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-3);
+    margin-top: var(--sp-1);
   }
 
   /* ── Adding ────────────────────────────────────────────────────────── */

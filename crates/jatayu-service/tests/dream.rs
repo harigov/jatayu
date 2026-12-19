@@ -878,7 +878,7 @@ async fn the_nightly_digest_lists_what_is_not_yet_filed_and_the_weekly_the_whole
 }
 
 #[tokio::test]
-async fn a_quiet_night_with_only_memories_is_still_empty_and_a_driven_goal_is_not() {
+async fn a_quiet_night_with_only_memories_is_still_empty_and_a_goal_with_a_plan_is_not() {
     let (svc, _dir) = service("http://127.0.0.1:9");
     let vault = svc.get().unwrap();
     let now = vault.agent_settings().unwrap().now();
@@ -898,11 +898,11 @@ async fn a_quiet_night_with_only_memories_is_still_empty_and_a_driven_goal_is_no
 
     let area = jatayu_core::purpose::Area::new("Health");
     vault.save_area(&area).unwrap();
-    let goal = jatayu_core::purpose::Goal::new(area.id, "Run a marathon");
+    let mut goal = jatayu_core::purpose::Goal::new(area.id, "Run a marathon");
+    goal.attention = jatayu_core::plan::Attention::Nudge;
     vault.save_goal(&goal).unwrap();
-    vault.drive_goal(goal.id, true, now.date()).unwrap();
     let d = jatayu_core::dream::digest(&vault, DreamScope::Day, &now, &[]).unwrap();
-    assert!(!d.driven.is_empty(), "the goal it drives is in the digest");
+    assert!(!d.driven.is_empty(), "the goal it is helping with is in the digest");
     assert!(!d.is_empty());
-    assert!(d.to_markdown().contains("## Goals you drive"));
+    assert!(d.to_markdown().contains("## Goals with plans"));
 }

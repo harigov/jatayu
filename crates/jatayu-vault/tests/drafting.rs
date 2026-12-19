@@ -237,10 +237,13 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "test_prediction",
     "mark_raised",
     "reject_memory",
-    "drive_goal",
-    "set_goal_drive",
-    "write_goal_plan",
+    "set_attention",
+    "write_plan",
+    "set_plan_facts",
+    "plan_sessions",
     "review_goal",
+    "start_experiment",
+    "conclude_experiment",
     "set_check_in",
     // The journal is the person's own record of a day they lived; a dream
     // never writes to it, in either direction.

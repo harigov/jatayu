@@ -4997,7 +4997,8 @@ fn a_brief_and_a_dream_each_have_a_context_of_their_own() {
         "one of the app's own dreams",
         "do not ask one",
         "saved as proposals for them to accept or decline in the app, except your own memory of them",
-        "you change directly with a reason they can read and undo",
+        "what a goal with attention Nudge or Push lets you write directly",
+        "each with a reason they can read and undo",
         "the account of this run",
     ] {
         assert!(dream.contains(said), "{said:?}: {dream}");
@@ -5163,9 +5164,10 @@ fn the_apps_it_names_are_the_ones_this_vault_has_and_this_turn_may_use() {
 }
 
 #[test]
-fn the_prompt_is_told_the_topics_and_how_each_driven_goal_stands() {
+fn the_prompt_is_told_the_topics_and_how_each_goal_with_a_plan_stands() {
     use jatayu_core::agent::topics::MemoryTopic;
-    use jatayu_core::purpose::{Area, DriveStage, Goal};
+    use jatayu_core::plan::{Attention, PlanEdit};
+    use jatayu_core::purpose::{Area, Goal};
     let (vault, _dir) = test_vault();
     assert!(prompt_context(&vault, false, true).topics.is_empty(), "no tree, no topics");
 
@@ -5178,38 +5180,49 @@ fn the_prompt_is_told_the_topics_and_how_each_driven_goal_stands() {
 
     let area = Area::new("Health");
     vault.save_area(&area).unwrap();
-    let marathon = Goal::new(area.id, "Run a marathon");
-    let plain = Goal::new(area.id, "Sleep more");
+    let mut marathon = Goal::new(area.id, "Run a marathon");
+    marathon.attention = Attention::Nudge;
+    marathon.why = "To keep up with the children.".into();
+    let mut plain = Goal::new(area.id, "Sleep more");
+    plain.attention = Attention::Quiet;
     vault.save_goal(&marathon).unwrap();
     vault.save_goal(&plain).unwrap();
-    vault.drive_goal(marathon.id, true, jiff::civil::date(2026, 12, 11)).unwrap();
     vault
-        .update_drive(marathon.id, |drive| {
-            drive.why = "To keep up with the children.".into();
-            drive.rhythm = "Three runs a week".into();
-            Ok(())
-        })
+        .write_plan(
+            marathon.id,
+            PlanEdit {
+                prose: Some("Three runs a week.".into()),
+                guardrails: Some("Three runs a week".into()),
+                skill_id: None,
+                reason: "The first plan.".into(),
+            },
+            jiff::civil::date(2026, 12, 11),
+        )
         .unwrap();
 
     let said = priorities_for(&vault, false);
-    let driven = said.goals.iter().find(|g| g.title == "Run a marathon").unwrap();
-    let drive = driven.drive.as_ref().expect("a driven goal says so, in kickoff too");
-    assert_eq!(drive.stage, DriveStage::Kickoff);
-    assert_eq!(drive.why, "To keep up with the children.");
-    assert_eq!(drive.rhythm, "Three runs a week");
-    assert!(said.goals.iter().find(|g| g.title == "Sleep more").unwrap().drive.is_none());
+    let planned = said.goals.iter().find(|g| g.title == "Run a marathon").unwrap();
+    assert_eq!(planned.attention, Attention::Nudge);
+    assert_eq!(planned.why, "To keep up with the children.");
+    let plan = planned.plan.as_ref().expect("a goal with a plan says so");
+    assert_eq!(plan.guardrails, "Three runs a week");
+    let sleeping = said.goals.iter().find(|g| g.title == "Sleep more").unwrap();
+    assert_eq!(sleeping.attention, Attention::Quiet);
+    assert!(sleeping.plan.is_none());
 
-    // And once stopped, it is no longer said to be driven.
-    vault.drive_goal(marathon.id, false, jiff::civil::date(2026, 12, 12)).unwrap();
+    // And once turned down to Quiet, it is no longer one the assistant helps
+    // with.
+    vault.set_attention(marathon.id, Attention::Quiet).unwrap();
     let stopped = priorities_for(&vault, false);
     assert!(
-        stopped.goals.iter().find(|g| g.title == "Run a marathon").unwrap().drive.is_none(),
-        "a drive that was stopped is not told"
+        stopped.goals.iter().find(|g| g.title == "Run a marathon").unwrap().attention.is_quiet(),
+        "a goal turned to Quiet is not told the assistant is helping"
     );
 }
 
 #[test]
 fn their_priorities_are_read_from_the_vault_in_their_order_without_what_is_set_aside() {
+    use jatayu_core::plan::{Attention, GoalTarget};
     use jatayu_core::purpose::{Area, Goal, GoalStatus};
     use jatayu_core::tracker::{Period, Target, Tracker, TrackerKind};
     let (vault, _dir) = test_vault();
@@ -5224,35 +5237,55 @@ fn their_priorities_are_read_from_the_vault_in_their_order_without_what_is_set_a
     for area in [&family, &work, &old] {
         vault.save_area(area).unwrap();
     }
+    let mut walk = Tracker::new("Walking", TrackerKind::Amount);
+    walk.unit = "min".into();
+    let mut cello = Tracker::new("Cello practice", TrackerKind::Amount);
+    cello.unit = "min".into();
+    let loose = Tracker::new("Mood", TrackerKind::Amount);
+    for tracker in [&walk, &cello, &loose] {
+        vault.save_tracker(tracker).unwrap();
+    }
     let mut beta =
         Goal::new(work.id, "Ship the beta").with_horizon(jiff::civil::date(2026, 12, 31));
     beta.notes = "Tier 1\nmore".into();
+    beta.attention = Attention::Quiet;
     let mut docs = Goal::new(work.id, "Write the docs");
     docs.sort_order = 1;
-    let soon = Goal::new(work.id, "Hire a designer").with_horizon(jiff::civil::date(2026, 12, 1));
-    let trip = Goal::new(family.id, "Visit Mum");
+    docs.attention = Attention::Quiet;
+    let mut soon =
+        Goal::new(work.id, "Hire a designer").with_horizon(jiff::civil::date(2026, 12, 1));
+    soon.attention = Attention::Quiet;
+    let mut trip = Goal::new(family.id, "Visit Mum");
+    trip.attention = Attention::Quiet;
+    trip.targets = vec![GoalTarget {
+        metric: walk.id,
+        target: Target::at_least(150.0, Period::Week),
+        karma: None,
+    }];
     let mut paused = Goal::new(family.id, "Learn the cello");
+    paused.attention = Attention::Quiet;
     paused.status = GoalStatus::Paused;
+    paused.targets = vec![GoalTarget {
+        metric: cello.id,
+        target: Target::at_least(60.0, Period::Week),
+        karma: None,
+    }];
     let mut done = Goal::new(family.id, "Paint the fence");
+    done.attention = Attention::Quiet;
     done.status = GoalStatus::Done;
-    let retired = Goal::new(old.id, "Hand over the keys");
+    let mut retired = Goal::new(old.id, "Hand over the keys");
+    retired.attention = Attention::Quiet;
+    retired.targets = vec![GoalTarget {
+        metric: loose.id,
+        target: Target::at_least(1.0, Period::Day),
+        karma: None,
+    }];
     for goal in [&beta, &docs, &soon, &trip, &paused, &done, &retired] {
         vault.save_goal(goal).unwrap();
     }
-    let mut walk = Tracker::new("Walking", TrackerKind::Amount);
-    walk.unit = "min".into();
-    walk.purpose = Some(trip.purpose());
-    walk.targets = vec![Target::at_least(150.0, Period::Week)];
-    let mut cello = Tracker::new("Cello practice", TrackerKind::Amount);
-    cello.purpose = Some(paused.purpose());
-    cello.targets = vec![Target::at_least(60.0, Period::Week)];
-    let mut loose = Tracker::new("Mood", TrackerKind::Amount);
-    loose.targets = vec![Target::at_least(1.0, Period::Day)];
     let mut untargeted = Tracker::new("Water", TrackerKind::Amount);
     untargeted.purpose = Some(family.purpose());
-    for tracker in [&walk, &cello, &loose, &untargeted] {
-        vault.save_tracker(tracker).unwrap();
-    }
+    vault.save_tracker(&untargeted).unwrap();
 
     let said = priorities_for(&vault, false);
     assert_eq!(said.areas, ["Family", "Work"], "in their order, the retired one gone");
@@ -5272,7 +5305,7 @@ fn their_priorities_are_read_from_the_vault_in_their_order_without_what_is_set_a
     assert_eq!(
         standards,
         [("Walking", ["at least 150 min a week".to_string()].as_slice(), "Visit Mum")],
-        "targets, filed to something active"
+        "targets on active goals, with a tracker that exists"
     );
 
     // And what the model reads of it.

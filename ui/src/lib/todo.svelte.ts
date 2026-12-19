@@ -91,6 +91,7 @@ export type Scope =
    * task query for this scope entirely; see `query`.
    */
   | { kind: 'goals' }
+  | { kind: 'experiments' }
   /**
    * One goal, and the projects filed under it.
    *
@@ -396,14 +397,17 @@ class TodoState {
         return { ...base, dueTo: today }
       case 'upcoming':
         return { ...base, dueFrom: today, dueTo: addDays(today, UPCOMING_DAYS) }
+      // The backlogs leave sessions out: a session is a line of a plan, and
+      // belongs to Today, Upcoming and the calendar, not to a pile of to-dos.
       case 'inbox':
-        return { ...base, project: { scope: 'inbox' } }
+        return { ...base, project: { scope: 'inbox' }, sessions: false }
       case 'project':
-        return { ...base, project: { scope: 'project', id: this.scope.id } }
+        return { ...base, project: { scope: 'project', id: this.scope.id }, sessions: false }
       case 'all':
-        return base
+        return { ...base, sessions: false }
       case 'goals':
       case 'goal':
+      case 'experiments':
         // Nothing. Neither goal pane draws a task list, and asking for two
         // thousand tasks to throw them away would be a query per switch to
         // a pane that never reads the answer.
@@ -430,7 +434,7 @@ class TodoState {
     // One goal's pane draws its name, its area and the projects under it --
     // nothing of what has happened against every goal, which is a round
     // trip per goal and not worth making for a page that never reads it.
-    if (scope.kind === 'goal') await purpose.load()
+    if (scope.kind === 'goal' || scope.kind === 'experiments') await purpose.load()
     await this.refresh()
   }
 
@@ -446,7 +450,9 @@ class TodoState {
 
   /** Is the pane a list of tasks at all? Neither goal pane is. */
   get showingTasks(): boolean {
-    return this.scope.kind !== 'goals' && this.scope.kind !== 'goal'
+    return (
+      this.scope.kind !== 'goals' && this.scope.kind !== 'goal' && this.scope.kind !== 'experiments'
+    )
   }
 
   /** Can this scope be shown as a board? */
@@ -651,14 +657,21 @@ class TodoState {
         within: seen('goal', goal?.id, goal?.title ?? ''),
       }
     }
-    const scope: Record<Exclude<Scope['kind'], 'project' | 'goals' | 'goal'>, string> = {
+    const scope: Record<
+      Exclude<Scope['kind'], 'project' | 'goals' | 'goal' | 'experiments'>,
+      string
+    > = {
       today: 'Today',
       upcoming: 'Upcoming',
       inbox: 'the inbox, tasks in no project',
       all: 'all tasks',
     }
     const view = [
-      this.scope.kind === 'project' || this.scope.kind === 'goals' ? null : scope[this.scope.kind],
+      this.scope.kind === 'project' ||
+      this.scope.kind === 'goals' ||
+      this.scope.kind === 'experiments'
+        ? null
+        : scope[this.scope.kind],
       this.statusFilter === 'open' ? null : `status ${FILTER_LABELS[this.statusFilter]}`,
       this.priorityFilter ? `${this.priorityFilter} priority` : null,
       this.tagFilter ? `tagged ${this.tagFilter}` : null,
@@ -704,11 +717,35 @@ class TodoState {
       this.#refuseMove()
       return
     }
-    this.#patcher.patch(id, changes)
+    this.#patcher.patch(id, this.#withPins(id, changes))
     // Re-filing a task moves whatever time it holds from one goal to
     // another, and a goal's time target is read off exactly that. Written
     // first, so the meter reads the new filing rather than the old one.
     if ('purpose' in changes) void this.flush().then(() => targets.refresh())
+  }
+
+  /**
+   * `changes` with the pins the core will set for them: a new day or hour pins
+   * the time, new session items pin the content. The core decides on the
+   * write; this is only so the chips are right before it comes back.
+   */
+  #withPins(id: TaskId, changes: Partial<Task>): Partial<Task> {
+    if ('pins' in changes) return changes
+    const task = this.tasks.find((t) => t.id === id)
+    if (!task) return changes
+    const time =
+      ('dueDate' in changes && (changes.dueDate ?? null) !== (task.dueDate ?? null)) ||
+      ('dueTime' in changes && (changes.dueTime ?? null) !== (task.dueTime ?? null)) ||
+      ('startDate' in changes && (changes.startDate ?? null) !== (task.startDate ?? null))
+    const content =
+      'session' in changes &&
+      !!task.session &&
+      JSON.stringify(changes.session?.items ?? []) !== JSON.stringify(task.session.items ?? [])
+    if (!time && !content) return changes
+    const pins = { ...(task.pins ?? {}) }
+    if (time) pins.time = true
+    if (content) pins.content = true
+    return { ...changes, pins }
   }
 
   /** Is this task a deadline nobody can move, and still open? */
@@ -831,6 +868,9 @@ class TodoState {
       await api.saveTasks($state.snapshot(pending))
       // Ticking something off has to move the sidebar counts with it.
       void this.refreshStats()
+      // A repeating to-do that went Done has a next one the core just wrote,
+      // and this list has not seen it.
+      if (pending.some((t) => t.status === 'done' && t.repeat)) void this.refresh()
     } catch (e) {
       await handle(e)
       // Report it *and* rethrow. `Autosave` reads the rejection as "these
@@ -913,6 +953,75 @@ class TodoState {
     } catch (e) {
       await handle(e)
       return null
+    }
+  }
+
+  // ── sessions and pins ────────────────────────────────────────────────
+
+  /** Swap in the core's answer for one task, wherever this store holds it. */
+  #adopt(task: Task) {
+    this.tasks = this.tasks.map((t) => (t.id === task.id ? task : t))
+  }
+
+  /**
+   * How a session went: effort 1 to 10 and a note. The core fills the linked
+   * workout's effort too. Pending edits go first, so the answer it sends back
+   * is the whole task.
+   */
+  async recordSession(id: TaskId, effort: number | null, felt: string): Promise<boolean> {
+    try {
+      await this.flush()
+      this.#adopt(await api.recordSession(id, effort, felt))
+      return true
+    } catch (e) {
+      await handle(e)
+      return false
+    }
+  }
+
+  /** The matched workout was not this session: reopen it and stop matching. */
+  async unlinkSession(id: TaskId): Promise<boolean> {
+    try {
+      await this.flush()
+      this.#adopt(await api.unlinkSession(id))
+      void this.refreshStats()
+      return true
+    } catch (e) {
+      await handle(e)
+      return false
+    }
+  }
+
+  /**
+   * Hand a task back to the assistant: clear the time pin, the content pin or
+   * both. When only the pins differ, the core takes the ones sent, so this is
+   * a plain save of the task with them cleared.
+   */
+  async unpin(id: TaskId, which: 'time' | 'content' | 'all'): Promise<boolean> {
+    const clear = (pins: Task['pins']): NonNullable<Task['pins']> => ({
+      time: which === 'content' ? !!pins?.time : false,
+      content: which === 'time' ? !!pins?.content : false,
+    })
+    const held = this.tasks.find((t) => t.id === id)
+    if (held) {
+      // Not `patch`: that would pin whatever else it changes, and nothing
+      // else changes here.
+      this.#patcher.patch(id, { pins: clear(held.pins) })
+      try {
+        await this.flush()
+        return true
+      } catch {
+        // `#writeTasks` has already reported it, and the queue kept it.
+        return false
+      }
+    }
+    try {
+      const current = await api.task(id)
+      await api.saveTask({ ...current, pins: clear(current.pins) })
+      return true
+    } catch (e) {
+      await handle(e)
+      return false
     }
   }
 
@@ -1418,7 +1527,8 @@ class TodoState {
       case 'project':
         return { kind: 'project', id: this.scope.id }
       case 'goal':
-        // A goal's pane draws projects, not tasks, so no ghost lands on it.
+      case 'experiments':
+        // These panes draw no task list, so no ghost lands on them.
         return { kind: 'goals' }
       default:
         return { kind: this.scope.kind }

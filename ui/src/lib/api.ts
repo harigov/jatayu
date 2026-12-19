@@ -9,7 +9,6 @@ import type {
   Account,
   ChangeId,
   ChangeQuery,
-  Drive,
   MemoryTopic,
   MemoryTopicId,
   FoundServer,
@@ -148,6 +147,8 @@ import type {
   EventId,
   EventQuery,
   EventScope,
+  ExperimentDraft,
+  ExperimentUpdate,
   Goal,
   GoalId,
   GoalQuery,
@@ -239,6 +240,7 @@ import type {
   ProgressReport,
   QueueEntryId,
   QueuePlace,
+  PlanEdit,
   Task,
   TaskId,
   TaskQuery,
@@ -2092,6 +2094,11 @@ export const api = {
   saveTask: (task: Task) => call('saveTask', { task }),
   /** One write for many tasks: what a board reorder is. */
   saveTasks: (tasks: Task[]) => call('saveTasks', { tasks }),
+  /** How a session went: 1 to 10, and a note. Fills the linked workout's effort too. */
+  recordSession: (id: TaskId, effort: number | null, felt: string) =>
+    call('recordSession', { id, effort, felt }),
+  /** The matched workout was not this session: reopen it and stop matching. */
+  unlinkSession: (id: TaskId) => call('unlinkSession', { id }),
   /** Deletes the task, its subtasks and their time blocks. */
   deleteTask: (id: TaskId) => call('deleteTask', { id }),
 
@@ -2385,10 +2392,26 @@ export const api = {
 
   goalActivity: (id: GoalId) => call('goalActivity', { id }),
 
-  /** Hand a goal to the assistant to drive (it starts in kickoff), or stop. */
-  driveGoal: (id: GoalId, on: boolean) => call('driveGoal', { id, on }),
-  /** The owner's edits to why, rhythm, stage, skill and push. The rest is kept. */
-  setGoalDrive: (id: GoalId, drive: Drive) => call('setGoalDrive', { id, drive }),
+  /**
+   * The owner's edit to a goal's plan: its prose and guardrails, with the
+   * reason, which the core keeps as a version. Facts, sessions and reviews
+   * are the assistant's.
+   */
+  saveGoalPlan: (id: GoalId, edit: PlanEdit) =>
+    call('saveGoalPlan', {
+      id,
+      ...(edit.prose !== undefined ? { prose: edit.prose } : {}),
+      ...(edit.guardrails !== undefined ? { guardrails: edit.guardrails } : {}),
+      reason: edit.reason,
+    }),
+  startExperiment: (goal: GoalId, draft: ExperimentDraft) =>
+    call('startExperiment', { goal, draft }),
+  updateExperiment: (goal: GoalId, experiment: string, change: ExperimentUpdate) =>
+    call('updateExperiment', { goal, experiment, change }),
+  experimentNumbers: (goal: GoalId, experiment: string) =>
+    call('experimentNumbers', { goal, experiment }),
+  /** Every experiment of every goal, newest first. */
+  experiments: () => call('listExperiments', {}),
   goalProgress: (id: GoalId) => call('goalProgress', { id }),
 
   /**

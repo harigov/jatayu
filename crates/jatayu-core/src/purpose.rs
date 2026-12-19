@@ -346,7 +346,7 @@ pub struct Drive {
     pub reviews: Vec<GoalReview>,
 }
 
-/// Where a driven goal is.
+/// Legacy: where a drive is.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -363,7 +363,7 @@ pub enum DriveStage {
     Finished,
 }
 
-/// One weekly review of a driven goal.
+/// One weekly review of a goal.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -394,10 +394,11 @@ pub enum Forecast {
 #[serde(rename_all = "camelCase")]
 pub struct GoalProgress {
     pub goal_id: GoalId,
-    /// The plan note's text, as Markdown, when there is one.
+    /// The plan's prose, as Markdown, when there is a plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// Each tracker filed under the goal, against its targets.
+    /// The goal's targets, and any check-in trackers filed under it, in
+    /// words.
     #[serde(default)]
     pub measures: Vec<MeasureLine>,
     /// This week (Monday to Sunday): time blocks filed under the goal --
@@ -435,16 +436,16 @@ pub struct MeasureLine {
     pub question: Option<String>,
 }
 
-/// The most weekly reviews a driven goal keeps; the oldest goes first.
+/// The most weekly reviews a goal keeps; the oldest goes first.
 pub const MAX_GOAL_REVIEWS: usize = 26;
 
-/// The longest a driven goal's `why` or `rhythm` may be.
+/// Legacy: the longest a drive's `why` or `rhythm` may be.
 pub const MAX_DRIVE_TEXT_CHARS: usize = 600;
 
 /// The longest a review's summary or next step may be.
 pub const MAX_REVIEW_CHARS: usize = 800;
 
-/// The longest a driven goal's plan note may be, in characters.
+/// Legacy: the longest a drive's plan note may be, in characters.
 pub const MAX_PLAN_CHARS: usize = 8_000;
 
 impl Drive {
@@ -475,14 +476,12 @@ impl Drive {
         for (what, text) in [("why", &self.why), ("rhythm", &self.rhythm)] {
             if text.chars().count() > MAX_DRIVE_TEXT_CHARS {
                 return Err(Error::Invalid(format!(
-                    "a driven goal's {what} is at most {MAX_DRIVE_TEXT_CHARS} characters"
+                    "a drive's {what} is at most {MAX_DRIVE_TEXT_CHARS} characters"
                 )));
             }
         }
         if self.reviews.len() > MAX_GOAL_REVIEWS {
-            return Err(Error::Invalid(format!(
-                "a driven goal keeps at most {MAX_GOAL_REVIEWS} reviews"
-            )));
+            return Err(Error::Invalid(format!("a goal keeps at most {MAX_GOAL_REVIEWS} reviews")));
         }
         for r in &self.reviews {
             if r.summary.chars().count() > MAX_REVIEW_CHARS
@@ -509,6 +508,13 @@ impl Goal {
                  {chars}. Put the rest in its notes."
             )));
         }
+        self.check_plan_fields()
+    }
+
+    /// Checks the parts of a goal besides its title -- why, targets, reviews,
+    /// experiments and plan -- so a goal whose title predates the title cap
+    /// can still be saved when something else about it changes.
+    pub fn check_plan_fields(&self) -> Result<()> {
         use crate::plan::{
             MAX_EXPERIMENTS, MAX_FACTS, MAX_GOAL_TARGETS, MAX_GUARDRAILS_CHARS, MAX_PLAN_CHARS,
             MAX_WHY_CHARS,
@@ -524,14 +530,10 @@ impl Goal {
         };
         too_long("why", &self.why, MAX_WHY_CHARS)?;
         if self.targets.len() > MAX_GOAL_TARGETS {
-            return Err(Error::Invalid(format!(
-                "a goal holds at most {MAX_GOAL_TARGETS} targets"
-            )));
+            return Err(Error::Invalid(format!("a goal holds at most {MAX_GOAL_TARGETS} targets")));
         }
         if self.reviews.len() > MAX_GOAL_REVIEWS {
-            return Err(Error::Invalid(format!(
-                "a goal keeps at most {MAX_GOAL_REVIEWS} reviews"
-            )));
+            return Err(Error::Invalid(format!("a goal keeps at most {MAX_GOAL_REVIEWS} reviews")));
         }
         if self.experiments.len() > MAX_EXPERIMENTS {
             return Err(Error::Invalid(format!(

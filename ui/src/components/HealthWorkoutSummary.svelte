@@ -16,7 +16,7 @@
     sessionWorkingSets,
   } from '../lib/health'
   import { durationText } from '../lib/health'
-  import { dateFormat, formatInstantTime } from '../lib/format'
+  import { dateFormat, formatInstantTime, formatMinutes } from '../lib/format'
   import { minutesBetween } from '../lib/time'
   import { trapFocus } from '../lib/focus'
   import { closesOnBack, phone } from '../lib/phone.svelte'
@@ -57,11 +57,23 @@
   function recordKind(kind: PersonalRecord['kind']): string {
     if (kind === 'heaviestWeight') return 'Heaviest weight'
     if (kind === 'bestE1rm') return 'Best estimated 1RM'
+    if (kind === 'longestDistance') return 'Longest distance'
+    if (kind === 'longestDuration') return 'Longest duration'
+    if (kind === 'fastestPace') return 'Fastest pace'
     return 'Most reps'
   }
 
   function recordValue(record: PersonalRecord): string {
     if (record.kind === 'mostReps') return `${Math.round(record.value)} reps`
+    // Distance is held in metres, duration in seconds, pace in seconds a km.
+    if (record.kind === 'longestDistance') {
+      return `${Math.round(record.value / 10) / 100} km`
+    }
+    if (record.kind === 'longestDuration') return formatMinutes(Math.round(record.value / 60))
+    if (record.kind === 'fastestPace') {
+      const secs = Math.round(record.value)
+      return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} /km`
+    }
     return health.display('weight', record.value)
   }
 
