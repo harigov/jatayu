@@ -123,6 +123,10 @@ impl OpenAiSynthesiser {
         if let Some(instructions) = &self.instructions {
             body["instructions"] = serde_json::Value::String(instructions.clone());
         }
+        // At OpenRouter, only to providers that keep nothing of the words.
+        if jatayu_core::llm::openrouter::is_openrouter(&self.base_url) {
+            jatayu_core::llm::openrouter::keep_private(&mut body);
+        }
         let mut request = http::model_client(&self.base_url)?
             .post(self.url())
             .timeout(REQUEST_TIMEOUT)

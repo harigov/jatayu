@@ -53,7 +53,7 @@ import java.time.ZoneId
  * Android brings back after killing the process, say -- may go there only
  * with an exemption, such as battery optimisation off. Then it stops at
  * once, and is not brought back until the app is opened or the phone
- * restarts ([PhonePlugin.onResume], [BootReceiver]), rather than crash the
+ * restarts ([PhonePlugin]'s `cameToFront`, [BootReceiver]), rather than crash the
  * process, and crash it again at every retry.
  *
  * Its notification is the low-importance "Focus guard is on", which a

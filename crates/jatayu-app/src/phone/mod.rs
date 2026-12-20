@@ -26,6 +26,11 @@
 //! process lives, and whenever the interface comes back to the front and asks
 //! (`phone_sync`). See `docs/plans/phone.md`, which is the contract.
 //!
+//! A phone can also keep a vault of its own (`docs/plans/phone-own-vault.md`):
+//! `local` opens it and keeps its key, `background` runs the service in the
+//! time the system hands out, and `pages` and `folders` are how the service
+//! draws, prints and writes backups through the phone's own system.
+//!
 //! The parts, one file each: `config` is the settings file, `beats` cuts
 //! usage into heartbeats, `health` cuts a health read into calls, `status`
 //! is what the settings page shows, `notify` is the rules for the phone's
@@ -49,15 +54,23 @@ pub(crate) mod notify;
 pub(crate) mod status;
 
 #[cfg(mobile)]
+pub(crate) mod background;
+#[cfg(mobile)]
 pub(crate) mod badge;
 #[cfg(mobile)]
 pub(crate) mod calls;
 #[cfg(mobile)]
 pub(crate) mod commands;
 #[cfg(mobile)]
+pub(crate) mod folders;
+#[cfg(mobile)]
+pub(crate) mod local;
+#[cfg(mobile)]
 pub(crate) mod native;
 #[cfg(mobile)]
 pub(crate) mod notify_shell;
+#[cfg(mobile)]
+pub(crate) mod pages;
 #[cfg(mobile)]
 mod platform;
 #[cfg(mobile)]

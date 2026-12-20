@@ -101,6 +101,13 @@ impl RoutineRuntime {
         self.in_flight.lock().unwrap().contains(&routine)
     }
 
+    /// Whether any run carried out beside the tick is still going.
+    pub(crate) fn detached_going(&self) -> bool {
+        let mut detached = self.detached.lock().unwrap();
+        detached.retain(|h| !h.is_finished());
+        !detached.is_empty()
+    }
+
     /// Carry `run` out beside the tick. `routine`, when given, is held in
     /// flight until it finishes, however it finishes -- including an abort.
     pub(crate) fn detach(

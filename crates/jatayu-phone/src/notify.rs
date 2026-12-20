@@ -184,19 +184,12 @@ impl<R: Runtime> Phone<R> {
         Ok(())
     }
 
-    /// iOS: show these at their times, in place of every one scheduled before.
+    /// Show these at their times, in place of every one scheduled before:
+    /// iOS's own scheduled notifications, Android's alarms.
     pub async fn schedule_notifications(&self, items: Vec<Later>) -> Result<()> {
-        #[cfg(target_os = "android")]
-        {
-            let _ = items;
-            Err(Error::Unsupported("Android schedules no notifications yet".into()))
-        }
-        #[cfg(not(target_os = "android"))]
-        {
-            let items = serde_json::json!({ "items": items });
-            let _: Value = self.run("scheduleNotifications", items).await?;
-            Ok(())
-        }
+        let items = serde_json::json!({ "items": items });
+        let _: Value = self.run("scheduleNotifications", items).await?;
+        Ok(())
     }
 
     /// Take down the notifications with these ids, if they are up, and on iOS

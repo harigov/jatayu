@@ -98,9 +98,12 @@ pub(crate) fn background() -> &'static tokio::runtime::Handle {
     })
 }
 
-/// Whether this computer has a browser this can drive.
+/// Whether this computer has a browser this can drive, and this host lets
+/// the assistant drive one (a phone does not).
 pub fn available() -> bool {
-    launch::supported() && launch::executable().is_some()
+    crate::host::capabilities().drive_browser
+        && launch::supported()
+        && launch::executable().is_some()
 }
 
 /// How many Chromes are open on this machine, whoever's they are. One person

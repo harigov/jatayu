@@ -43,13 +43,22 @@
   } from '../lib/accounts'
   import { isLoopback } from '../lib/agent'
   import { agent } from '../lib/agent.svelte'
-  import { hasShell, isMock } from '../lib/api'
+  import { api, hasShell, isMock } from '../lib/api'
   import { errorMessage, handle, isLocked } from '../lib/errors'
   import { humanBytes } from '../lib/format'
   import { meetings } from '../lib/meetings.svelte'
   import { LOCAL_RECOGNISERS, formatRealtimeFactor, isTooSlow } from '../lib/meetings-format'
   import { models } from '../lib/models.svelte'
+  import { openExternal } from '../lib/open-external'
+  import {
+    OPENROUTER_CREDITS_URL,
+    OPENROUTER_PRIVACY,
+    canConnectOpenRouter,
+    connectOpenRouter,
+    openRouterModelRefusal,
+  } from '../lib/openrouter'
   import { panels } from '../lib/panels.svelte'
+  import { OPENROUTER_URL } from '../lib/providers'
   import { app, quietly } from '../lib/state.svelte'
   import type {
     DecisionApi,
@@ -64,6 +73,7 @@
     ModelSettings,
     ModelSlot,
     ModelTier,
+    OpenRouterAccount,
     ReasoningEffort,
     SynthesiserConfig,
     TranscriberConfig,
@@ -79,6 +89,124 @@
   /** Only an app shell knows what this device can hear and speak with; the
    *  browser preview stands in for one. */
   const onDevice = hasShell || isMock
+
+  // ── OpenRouter ───────────────────────────────────────────────────
+  //
+  // One account for every model. The card is there once OpenRouter's address
+  // has a key (however it got there), and says what is left to spend; before
+  // that, in the apps that can catch a redirect, it is the one-tap way in.
+
+  const openRouterAddress = endpointOf(OPENROUTER_URL)
+  /** Whether this shell can catch OpenRouter's redirect: the apps, not a browser. */
+  let canConnect = $state(false)
+  void canConnectOpenRouter()
+    .then((ok) => (canConnect = ok))
+    .catch(quietly)
+  const routerKeyed = $derived(models.hasKeyAt(openRouterAddress))
+  let account = $state<OpenRouterAccount | null>(null)
+  let accountError = $state<string | null>(null)
+  let routerBusy = $state(false)
+
+  async function loadAccount() {
+    try {
+      account = await api.openrouterAccount()
+      accountError = null
+    } catch (e) {
+      account = null
+      accountError = errorMessage(e)
+    }
+  }
+
+  $effect(() => {
+    if (routerKeyed) void loadAccount()
+    else account = null
+  })
+
+  /** What is left to spend: the key's own limit, else the account's credit. */
+  function creditLeft(a: OpenRouterAccount): number | null {
+    if (a.limitRemaining != null) return a.limitRemaining
+    if (a.totalCredits != null && a.totalUsage != null) return a.totalCredits - a.totalUsage
+    return null
+  }
+
+  function dollars(amount: number): string {
+    return `$${Math.max(0, amount).toFixed(2)}`
+  }
+
+  /** The vault's settings changed under the draft (the service filled models):
+   *  read them again and start the draft from them. */
+  async function settingsChangedBehindUs() {
+    if (await models.refresh()) {
+      if (models.settings) draft = structuredClone($state.snapshot(models.settings))
+      keys = { ...NO_KEYS }
+    }
+    speechChanged()
+  }
+
+  async function routerDo(work: () => Promise<string>) {
+    if (routerBusy) return
+    clearNotice()
+    routerBusy = true
+    try {
+      const said = await work()
+      await settingsChangedBehindUs()
+      say(said)
+    } catch (e) {
+      notice = errorMessage(e)
+    } finally {
+      routerBusy = false
+    }
+  }
+
+  const connectRouter = () =>
+    routerDo(async () => {
+      await connectOpenRouter()
+      return 'OpenRouter is connected.'
+    })
+
+  const routerEverywhere = () =>
+    routerDo(async () => {
+      await api.openrouterUseEverywhere()
+      return 'Every model now uses OpenRouter.'
+    })
+
+  async function addCredit() {
+    if (!(await openExternal(OPENROUTER_CREDITS_URL))) {
+      say(`Add credit at ${OPENROUTER_CREDITS_URL}.`)
+    }
+  }
+
+  /** Whether `baseUrl` is OpenRouter's. */
+  function atOpenRouter(baseUrl: string | null | undefined): boolean {
+    return endpointOf(baseUrl) === openRouterAddress
+  }
+
+  /**
+   * Why the draft cannot be saved because of an OpenRouter model name, or
+   * `null`. The service refuses these too; this says it before the Save.
+   */
+  function openRouterRefused(d: ModelSettings): string | null {
+    const named: (string | null | undefined)[] = []
+    for (const tier of ['large', 'medium', 'small', 'voiceMode'] as const) {
+      const c = d[tier]
+      if (c && atOpenRouter(c.baseUrl)) named.push(c.model)
+    }
+    if (d.decision) {
+      const at = decisionEndpointOf(d.decision)
+      if (at && at.startsWith('https://openrouter.ai')) named.push(d.decision.model)
+    }
+    const t = d.speech?.transcriber
+    if (t && t.type === 'compatible' && atOpenRouter(t.baseUrl)) named.push(t.model)
+    const v = d.voice?.synthesiser
+    if (v && v.type === 'compatible' && atOpenRouter(v.baseUrl)) named.push(v.model)
+    const g = d.image?.generator
+    if (g && g.type === 'compatible' && atOpenRouter(g.baseUrl)) named.push(g.model)
+    for (const model of named) {
+      const refused = model ? openRouterModelRefusal(model) : null
+      if (refused) return refused
+    }
+    return null
+  }
 
   // Edited on a copy. The pane has a Save, so a half-typed base URL must not
   // be what the next message is sent to.
@@ -904,6 +1032,11 @@
   async function save() {
     if (!draft) return
     clearNotice()
+    const refused = openRouterRefused($state.snapshot(draft))
+    if (refused) {
+      notice = refused
+      return
+    }
     saving = true
     try {
       // The addresses first, then the keys: a key is stored for the address
@@ -1031,6 +1164,49 @@
         its own provider and model name.
       </p>
 
+      <section class="card" aria-labelledby="model-openrouter">
+        <div class="head">
+          <span class="eyebrow" id="model-openrouter">OpenRouter</span>
+        </div>
+        {#if routerKeyed}
+          <p class="hint">
+            {#if account}
+              {@const left = creditLeft(account)}
+              <b>{left != null ? `${dollars(left)} left` : `${dollars(account.usage)} used`}</b>
+              {#if account.label}on the key “{account.label}”{/if}.
+              {#if account.isFreeTier}This account is on the free tier.{/if}
+            {:else if accountError}
+              The account could not be read: {accountError}
+            {:else}
+              Reading the account…
+            {/if}
+          </p>
+          <div class="router-actions">
+            <button class="btn" onclick={() => void addCredit()}>Add credit</button>
+            <button class="btn" disabled={routerBusy} onclick={() => void routerEverywhere()}>
+              Use OpenRouter for everything
+            </button>
+            {#if canConnect}
+              <button class="btn" disabled={routerBusy} onclick={() => void connectRouter()}>
+                {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
+              </button>
+            {/if}
+          </div>
+        {:else if canConnect}
+          <p class="hint">One account for every model, with no key to copy.</p>
+          <div class="router-actions">
+            <button
+              class="btn btn-primary"
+              disabled={routerBusy}
+              onclick={() => void connectRouter()}
+            >
+              {routerBusy ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
+            </button>
+          </div>
+        {/if}
+        <p class="hint">{OPENROUTER_PRIVACY}</p>
+      </section>
+
       {#each CARDS as card (card.tier)}
         {@const config = configOf(card.tier)}
         <section class="card" aria-labelledby="model-{card.tier}">
@@ -1093,6 +1269,9 @@
                 {/each}
               </datalist>
             </label>
+            {#if atOpenRouter(config.baseUrl) && openRouterModelRefusal(config.model)}
+              <p class="error" role="alert">{openRouterModelRefusal(config.model)}</p>
+            {/if}
 
             <!-- Rarely changed, so folded away -- but open when the card
                  already points somewhere custom or has an effort set, so a
@@ -2367,6 +2546,11 @@
     min-width: 0;
     line-height: var(--leading-normal);
     color: var(--fg-muted);
+  }
+  .router-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
   }
   .link {
     flex: none;

@@ -54,13 +54,28 @@
     before; nothing keeps it awake that is not making or hearing sound.
     `voip`, so that a call from the assistant (a PushKit VoIP push) starts the
     app and rings it through CallKit (jatayu-phone, Calls.swift). Notifications
-    remain alerts through a relay and wake the app by no background fetch or
-    silent push.
+    remain alerts through a relay and wake the app by no silent push.
+
+    With `fetch` and `processing`, a vault the phone keeps itself is given
+    time while the app is closed: a short refresh now and then
+    (app.jatayu.Jatayu.refresh), a longer pass overnight on power
+    (app.jatayu.Jatayu.overnight), and a job or routine that was running when
+    the app went behind kept going, with its progress shown by the system
+    (app.jatayu.Jatayu.keepgoing.*, iOS 26). The system decides when. See
+    docs/plans/phone-own-vault.md.
   -->
   <key>UIBackgroundModes</key>
   <array>
     <string>audio</string>
     <string>voip</string>
+    <string>fetch</string>
+    <string>processing</string>
+  </array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array>
+    <string>app.jatayu.Jatayu.refresh</string>
+    <string>app.jatayu.Jatayu.overnight</string>
+    <string>app.jatayu.Jatayu.keepgoing.*</string>
   </array>
   <!--
     Live Activities, so a conversation with the assistant shows on the

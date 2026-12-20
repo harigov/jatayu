@@ -19,6 +19,11 @@
   import { isLoopback } from '../../lib/agent'
   import { errorMessage } from '../../lib/errors'
   import { models } from '../../lib/models.svelte'
+  import {
+    canConnectOpenRouter,
+    connectOpenRouter,
+    openRouterModelRefusal,
+  } from '../../lib/openrouter'
   import { onboarding, type StepProps } from '../../lib/onboarding.svelte'
   import {
     OLLAMA_URL,
@@ -94,9 +99,23 @@
   const KEYED = PROVIDERS.filter((p) => p.needsKey)
   const preset = $derived(PROVIDERS.find((p) => p.id === provider) ?? null)
 
-  /** On a phone or a remote window the models run on the computer that holds
-   *  the vault, not on the device in the hand. */
-  const remoteish = $derived(mobileShell || !!app.remote)
+  /** Whether this device holds the vault itself. An older shell does not say:
+   *  then only a phone is read as keeping it elsewhere. */
+  const vaultHere = $derived(app.boot?.local ?? !mobileShell)
+  /** On a phone that keeps its vault on a computer, or a remote window, the
+   *  models run on the computer that holds the vault, not on the device in
+   *  the hand. */
+  const remoteish = $derived(!vaultHere || !!app.remote)
+  /** Whether models can run on the machine the service runs on at all: a phone
+   *  cannot, so it is never offered Ollama or a download. */
+  const localModelsOk = $derived(app.boot?.capabilities?.localModels !== false)
+  /** The providers offered: Ollama only where something can run it. */
+  const offered = $derived(PROVIDERS.filter((p) => p.id !== 'local' || localModelsOk))
+  /** Whether this shell can catch OpenRouter's redirect: the apps, not a browser. */
+  let canConnect = $state(false)
+  let connecting = $state(false)
+  /** What the one-tap connection filled, said above the screens that follow. */
+  let connectedNote = $state<string | null>(null)
   const thisComputer = $derived(remoteish ? 'the computer that holds your vault' : 'this computer')
   function blurbOf(p: { id: string; blurb: string }): string {
     return p.id === 'local' && remoteish
@@ -106,6 +125,9 @@
 
   onMount(() => {
     void models.load()
+    void canConnectOpenRouter()
+      .then((ok) => (canConnect = ok))
+      .catch(() => {})
     void api
       .machineInfo()
       .then((m) => (machine = m))
@@ -147,6 +169,53 @@
       void useLocal()
     } else {
       phase = 'key'
+    }
+  }
+
+  const TIER_NAMES: Record<string, string> = {
+    large: 'Large',
+    medium: 'Medium',
+    small: 'Small',
+    pictures: 'Pictures',
+    image: 'Pictures',
+  }
+
+  /** "Large, Medium, Small and Pictures now use OpenRouter". */
+  function filledNote(filled: string[]): string {
+    const names = filled.map((f) => TIER_NAMES[f] ?? f)
+    if (names.length === 0) return 'OpenRouter is connected.'
+    const list =
+      names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    return `${list} now ${names.length === 1 ? 'uses' : 'use'} OpenRouter.`
+  }
+
+  /** The one-tap way: sign in at OpenRouter, and the service fills the models.
+   *  Nothing is typed, so there is no key to file when the step saves; the
+   *  step moves on as it does after a key is checked. */
+  async function connectRouter() {
+    if (connecting) return
+    connecting = true
+    error = null
+    try {
+      const got = await connectOpenRouter()
+      await models.refresh()
+      const base = startFrom()
+      if (!base) {
+        error = models.error ?? 'Your model settings could not be read.'
+        return
+      }
+      provider = 'openrouter'
+      settings = base
+      slotLists = {}
+      via = {}
+      gapWay = {}
+      gapFilled = {}
+      connectedNote = filledNote(got.filled)
+      next(settings)
+    } catch (e) {
+      error = errorMessage(e)
+    } finally {
+      connecting = false
     }
   }
 
@@ -398,7 +467,16 @@
   }
 
   function setModel(slot: SlotId, model: string) {
-    if (settings) settings = withSlotModel(settings, slot, model.trim())
+    if (!settings) return
+    if (providerOfEndpoint(slotEndpoint(settings, slot)) === 'OpenRouter') {
+      const refused = openRouterModelRefusal(model)
+      if (refused) {
+        error = refused
+        return
+      }
+    }
+    error = null
+    settings = withSlotModel(settings, slot, model.trim())
   }
 
   function toggleLlmDecision(on: boolean) {
@@ -486,8 +564,26 @@
       Pick who answers. One key fills everything that provider can do, and you can change any of it
       on the next screen, or later in Settings.
     </p>
+    {#if canConnect}
+      <button
+        class="provider recommended"
+        disabled={connecting}
+        onclick={() => void connectRouter()}
+      >
+        <b>
+          {connecting ? 'Waiting for OpenRouter…' : 'Connect OpenRouter'}
+          <span class="badge">Recommended</span>
+        </b>
+        <span>
+          One account for every model. Jatayu only uses providers that don't keep or train on what
+          you send.
+        </span>
+      </button>
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+      <p class="hint">Or use a provider's own key.</p>
+    {/if}
     <div class="providers" role="group" aria-label="AI provider">
-      {#each PROVIDERS as p (p.id)}
+      {#each offered as p (p.id)}
         <button class="provider" class:on={provider === p.id} onclick={() => choose(p.id)}>
           <b>{p.label}</b>
           <span>{blurbOf(p)}</span>
@@ -561,6 +657,7 @@
       </div>
     {/if}
   {:else if phase === 'gaps' && settings && preset}
+    {#if connectedNote}<p class="hint note">{connectedNote}</p>{/if}
     <p class="hint lead">
       {preset.label} cannot do everything. How should these be filled?
     </p>
@@ -586,7 +683,7 @@
             class:on={way === 'computer'}
             role="radio"
             aria-checked={way === 'computer'}
-            disabled={!canRunLocal(slot, caps, machine)}
+            disabled={!localModelsOk || !canRunLocal(slot, caps, machine)}
             onclick={() => pickWay(slot, 'computer')}
           >
             {remoteish ? 'Vault computer' : 'This computer'}
@@ -669,6 +766,7 @@
       <button class="btn btn-primary" onclick={enterReview}>Continue</button>
     </div>
   {:else if phase === 'review' && settings}
+    {#if connectedNote}<p class="hint note">{connectedNote}</p>{/if}
     <p class="hint lead">
       Here is what will be used. Change a model to any name the provider lists, or type your own.
     </p>
@@ -779,6 +877,25 @@
   }
   .provider.on {
     border-color: var(--accent);
+  }
+  .provider.recommended {
+    border-color: var(--accent);
+  }
+  .provider:disabled {
+    opacity: 0.7;
+    cursor: default;
+  }
+  .provider .badge {
+    margin-left: var(--sp-2);
+    padding: 1px 7px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    font-size: var(--text-xs);
+    font-weight: 500;
+    color: var(--accent);
+  }
+  .note {
+    color: var(--fg);
   }
   .link {
     align-self: flex-start;

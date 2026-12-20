@@ -94,11 +94,15 @@ export function blankDestination(
   kind: DestinationKind,
   from: Destination | null = null,
 ): Destination {
-  const bucket = from && from.type !== 'folder' ? from.bucket : ''
-  const prefix = from && from.type !== 'folder' ? from.prefix : 'jatayu'
+  const inBucket = from && (from.type === 's3' || from.type === 'gcs') ? from : null
+  const bucket = inBucket ? inBucket.bucket : ''
+  const prefix = inBucket ? inBucket.prefix : 'jatayu'
   switch (kind) {
     case 'folder':
       return { type: 'folder', path: '' }
+    // Chosen through the phone's own picker, which fills both in.
+    case 'phoneFolder':
+      return { type: 'phoneFolder', uri: '', label: '' }
     case 's3':
       return {
         type: 's3',
@@ -135,6 +139,8 @@ export function normalizeDestination(d: Destination): Destination {
   switch (d.type) {
     case 'folder':
       return { type: 'folder', path: d.path.trim() }
+    case 'phoneFolder':
+      return { type: 'phoneFolder', uri: d.uri, label: d.label }
     case 's3':
       return {
         type: 's3',
@@ -192,6 +198,9 @@ export function usesStoredKey(d: Destination | null | undefined): boolean {
 export function destinationUrl(d: Destination): string {
   const n = normalizeDestination(d)
   if (n.type === 'folder') return n.path
+  // The command line on a computer cannot reach a phone's folder; the copy
+  // there is restored from a computer that can see it (Drive, a USB stick).
+  if (n.type === 'phoneFolder') return n.label || n.uri
   const scheme = n.type === 's3' ? 's3' : 'gs'
   return n.prefix ? `${scheme}://${n.bucket}/${n.prefix}` : `${scheme}://${n.bucket}`
 }

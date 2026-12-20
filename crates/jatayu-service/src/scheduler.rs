@@ -119,6 +119,35 @@ impl Service {
     pub fn wake_scheduler(&self) {
         wake(self);
     }
+
+    /// Have the scheduler's loop make a whole tick now -- due routines,
+    /// reminders, snoozes, as well as the queued runs a [`wake`] takes up --
+    /// rather than at the end of its minute. What a phone does with the few
+    /// seconds the system gives it in the background, when the loop's own
+    /// minute may have passed while the app was frozen. The tick is the
+    /// loop's, so runs stay one at a time. Answers a mark to hand
+    /// [`Service::scheduler_ticked_since`].
+    pub fn tick_scheduler(&self) -> u64 {
+        use std::sync::atomic::Ordering;
+        let before = self.state.sched.ticks_done.load(Ordering::SeqCst);
+        self.state.sched.tick_asked.store(true, Ordering::SeqCst);
+        wake(self);
+        before
+    }
+
+    /// Whether the tick asked for when [`Service::tick_scheduler`] answered
+    /// `mark` is over: the loop has taken the ask up, and every tick it has
+    /// started since has finished. A tick already going when it was asked
+    /// does not count, since it may have read the vault before whatever the
+    /// ask was for.
+    pub fn scheduler_ticked_since(&self, mark: u64) -> bool {
+        use std::sync::atomic::Ordering;
+        let sched = &self.state.sched;
+        let done = sched.ticks_done.load(Ordering::SeqCst);
+        !sched.tick_asked.load(Ordering::SeqCst)
+            && done > mark
+            && sched.ticks_started.load(Ordering::SeqCst) == done
+    }
 }
 
 /// Run the scheduler until `stop` says otherwise.
@@ -128,6 +157,7 @@ impl Service {
 /// single-writer rule was being kept by two sets of threads that know nothing
 /// about each other -- the rule `jatayu_server::start` already states.
 pub async fn run(service: Arc<Service>, mut stop: tokio::sync::watch::Receiver<bool>) {
+    use std::sync::atomic::Ordering;
     tracing::info!("the assistant's scheduler is awake");
     // A deadline rather than a sleep per turn, so a wake does not push the
     // next tick back.
@@ -147,11 +177,19 @@ pub async fn run(service: Arc<Service>, mut stop: tokio::sync::watch::Receiver<b
         // be left saying `Running` with nothing to finish it. Stopping is
         // therefore checked between ticks, and whoever asked for it waits.
         // A wake is taken up in the same loop, so runs stay one at a time.
-        if woken {
+        // A tick asked for (`Service::tick_scheduler`) is a whole one, and a
+        // tick of the clock's answers the ask as well.
+        let sched = &service.state.sched;
+        if woken && !sched.tick_asked.load(Ordering::SeqCst) {
             run_queued_now(&service).await;
             continue;
         }
+        // Counted as started before the ask is marked taken up, so nobody
+        // waiting on the ask sees it answered while this tick is going.
+        sched.ticks_started.fetch_add(1, Ordering::SeqCst);
+        sched.tick_asked.store(false, Ordering::SeqCst);
         tick(&service).await;
+        sched.ticks_done.fetch_add(1, Ordering::SeqCst);
         next_tick = tokio::time::Instant::now() + TICK;
     }
     // A run waiting on somebody's answer would hold this up for half an
@@ -2705,6 +2743,13 @@ pub struct SchedulerMarks {
     /// derived `Default` (which would say 0, a look at the epoch) is not
     /// mistaken for a recent look.
     wide_look_seeded: std::sync::atomic::AtomicBool,
+    /// A whole tick was asked for: the next wake makes one rather than only
+    /// taking up the queued runs. See [`Service::tick_scheduler`].
+    pub(crate) tick_asked: std::sync::atomic::AtomicBool,
+    /// How many whole ticks the loop has started, and how many it has
+    /// finished.
+    pub(crate) ticks_started: std::sync::atomic::AtomicU64,
+    pub(crate) ticks_done: std::sync::atomic::AtomicU64,
 }
 
 impl SchedulerMarks {
@@ -2784,6 +2829,40 @@ impl SchedulerMarks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the loop does around a tick, as `run` does it.
+    fn loop_starts(svc: &Service) {
+        use std::sync::atomic::Ordering;
+        svc.state.sched.ticks_started.fetch_add(1, Ordering::SeqCst);
+        svc.state.sched.tick_asked.store(false, Ordering::SeqCst);
+    }
+    fn loop_finishes(svc: &Service) {
+        svc.state.sched.ticks_done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    #[test]
+    fn an_asked_for_tick_is_over_once_the_loop_has_made_one_after_the_ask() {
+        let svc = Service::new();
+        let mark = svc.tick_scheduler();
+        assert!(!svc.scheduler_ticked_since(mark), "not taken up yet");
+        loop_starts(&svc);
+        assert!(!svc.scheduler_ticked_since(mark), "taken up, still going");
+        loop_finishes(&svc);
+        assert!(svc.scheduler_ticked_since(mark));
+    }
+
+    #[test]
+    fn a_tick_already_going_when_one_is_asked_for_does_not_answer_it() {
+        let svc = Service::new();
+        loop_starts(&svc);
+        let mark = svc.tick_scheduler();
+        loop_finishes(&svc);
+        assert!(!svc.scheduler_ticked_since(mark), "began before the ask");
+        loop_starts(&svc);
+        assert!(!svc.scheduler_ticked_since(mark));
+        loop_finishes(&svc);
+        assert!(svc.scheduler_ticked_since(mark));
+    }
 
     #[test]
     fn each_dream_may_do_what_its_prompt_asks_of_it_directly_and_no_more() {

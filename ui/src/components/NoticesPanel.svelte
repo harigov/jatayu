@@ -23,10 +23,13 @@
   // by polling while this or the rail is on screen.
 
   import { onMount, untrack } from 'svelte'
+  import { mobileShell } from '../lib/api'
   import { mayEscalate, needsYou, noticeOfPart } from '../lib/notices'
   import { notices, POLL_MS } from '../lib/notices.svelte'
   import { windowInFront } from '../lib/notify.svelte'
   import { panels } from '../lib/panels.svelte'
+  import { userAgentAndroid } from '../lib/platform'
+  import { app } from '../lib/state.svelte'
   import type { Notice } from '../lib/types'
   import EmptyState from './EmptyState.svelte'
   import Loading from './Loading.svelte'
@@ -34,6 +37,10 @@
   import NoticesRow from './NoticesRow.svelte'
   import NoticesStanding from './NoticesStanding.svelte'
   import SubTabs from './SubTabs.svelte'
+
+  /** The phone holds this vault itself, so what runs while the app is closed
+   *  is a question of the phone, not of a computer left on. */
+  const phoneVault = $derived(mobileShell && !!app.boot?.local)
 
   type Sub = 'needs' | 'recent' | 'standing' | 'reach'
   const SUBS: readonly Sub[] = ['needs', 'recent', 'standing', 'reach']
@@ -143,6 +150,15 @@
   })
 </script>
 
+{#if phoneVault}
+  <p class="hint phone-note">
+    While Jatayu is closed, reminders still arrive on time as notifications. The phone wakes Jatayu
+    now and then to check your mail and run your routines, when the system allows it. Anything that
+    has to happen right away waits until you open the app.{#if userAgentAndroid}
+      If you swipe Jatayu away, nothing runs until you open it again.{/if}
+  </p>
+{/if}
+
 <SubTabs {tabs} bind:value={sub} label="Notices sections" />
 
 {#if sub === 'needs'}
@@ -199,6 +215,9 @@
 {/if}
 
 <style>
+  .phone-note {
+    margin: 0 0 var(--sp-3);
+  }
   section {
     display: flex;
     flex-direction: column;

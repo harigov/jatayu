@@ -75,6 +75,8 @@ use crate::imagegen::ImageConfig;
 use crate::speech::{SpeechConfig, VoiceConfig};
 use serde::{Deserialize, Serialize};
 
+pub mod openrouter;
+
 /// Which family of API the model is spoken to over.
 ///
 /// An enum with one variant, and not a mistake. Every place that needs to

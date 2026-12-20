@@ -12,6 +12,12 @@
   @app.tauri.annotation.PermissionCallback <methods>;
 }
 
+# The arguments `parseArgs` reads by reflection: the class, its constructor
+# and its fields, by name. Tauri keeps an `@InvokeArg` class, which this is;
+# said again for the same reason as above. Without it a release build could
+# not start a single watch (background passes, calls, notification taps).
+-keep class app.jatayu.phone.WatchArgs { *; }
+
 # Debug builds only: the health seed is reached by name (Class.forName), so
 # that a release build carries neither it nor the permission to write.
 # There is no such class in a release build, and keeping one that is not

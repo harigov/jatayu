@@ -297,6 +297,9 @@ import type {
   NutritionDay,
   OnScreen,
   Op,
+  OpenRouterAccount,
+  OpenRouterBegun,
+  OpenRouterConnected,
   OpmlImportReport,
   OutboxItem,
   OwnExercise,
@@ -1159,6 +1162,10 @@ export interface Commands {
   noticeSettings: { args: Record<string, never>; result: NoticeSettings }
   noticeSources: { args: Record<string, never>; result: NoticeSource[] }
   nutrientCatalog: { args: Record<string, never>; result: MicroInfo[] }
+  openrouterAccount: { args: Record<string, never>; result: OpenRouterAccount }
+  openrouterConnectBegin: { args: { callback: string }; result: OpenRouterBegun }
+  openrouterConnectFinish: { args: { state: string; code: string }; result: OpenRouterConnected }
+  openrouterUseEverywhere: { args: Record<string, never>; result: OpenRouterConnected }
   outbox: { args: { account?: AccountId | null }; result: OutboxItem[] }
   ownerVoice: { args: Record<string, never>; result: OwnerVoice | null }
   phoneReminders: { args: Record<string, never>; result: PhoneReminder[] }
@@ -2034,6 +2041,10 @@ export const COMMAND_NAMES = {
   noticeSettings: 'notice_settings',
   noticeSources: 'notice_sources',
   nutrientCatalog: 'nutrient_catalog',
+  openrouterAccount: 'openrouter_account',
+  openrouterConnectBegin: 'openrouter_connect_begin',
+  openrouterConnectFinish: 'openrouter_connect_finish',
+  openrouterUseEverywhere: 'openrouter_use_everywhere',
   outbox: 'outbox',
   ownerVoice: 'owner_voice',
   phoneReminders: 'phone_reminders',
@@ -2766,6 +2777,10 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'notice_settings',
   'notice_sources',
   'nutrient_catalog',
+  'openrouter_account',
+  'openrouter_connect_begin',
+  'openrouter_connect_finish',
+  'openrouter_use_everywhere',
   'outbox',
   'owner_voice',
   'phone_reminders',
@@ -3272,6 +3287,8 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'move_to_mailbox',
   'name_speaker',
   'new_draft',
+  'openrouter_connect_finish',
+  'openrouter_use_everywhere',
   'poll_auto_lock',
   'prepare_picture',
   'push_public_key',
@@ -3642,6 +3659,8 @@ export const CHANGE_KINDS = {
   move_to_mailbox: 'thread',
   name_speaker: 'transcript',
   new_draft: 'draft',
+  openrouter_connect_finish: 'settings',
+  openrouter_use_everywhere: 'settings',
   record_health_push: 'healthSample',
   record_phone_health: 'healthSample',
   record_progress: 'consumption',

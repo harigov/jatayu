@@ -7,14 +7,37 @@ that it keeps working on a phone.
 
 ## What the phone app is
 
-**Always a remote client.** The vault, its search index, the models, mail
+The phone can hold the vault itself, or leave it on a computer. Setup offers
+both: **"Keep everything on this phone"** and **"Connect to a computer"**.
+The design is in `docs/plans/phone-own-vault.md`.
+
+**Connected to a computer.** The vault, its search index, the models, mail
 sync, the routines and the briefs stay on the computer that holds the vault.
 The phone pairs with it once -- Settings → Vault → Share on the network
 there, a pairing link here -- and from then on every command the interface
 runs goes to that computer over TLS, pinned to the certificate the link
 named. Exactly what a desktop window looking at another computer's vault
-already did (`crates/jatayu-app/src/remote.rs`); the phone just never
-offers a vault of its own.
+already did (`crates/jatayu-app/src/remote.rs`).
+
+**Its own vault.** The service runs inside the app, and the vault lives in
+the app's data folder. The models come from one OpenRouter account, connected
+in one tap. Every request to OpenRouter asks it to use only providers that do
+not keep or train on what they are sent, and there is no switch for that.
+Mail is added with an app password (Gmail, iCloud, Yahoo) for now. Background
+work runs when the system gives the app time: it catches up when the app
+opens, reminders are scheduled as system notifications, and the OS wakes the
+app in the background (WorkManager on Android, `BGTaskScheduler` on iOS).
+Meeting notes are not offered on iOS. Nothing here syncs a vault between
+devices yet.
+
+Not on a phone vault, and refused with a sentence that says so: driving a
+browser; local models (speech, decisions, pictures); tool servers started as
+programs (`stdio` MCP); serving other devices (sharing, web access, MCP
+serving); meeting notes; and instant reaction to new mail.
+Background limits are said once, in Settings → Notices: on Android a pass runs
+only while the app's process is alive, so swiping the app away stops it until
+the app is opened again; on iOS the system decides how often the app gets
+time, often hours apart; and nothing reacts the moment mail arrives.
 
 What the phone has that the desktop's remote window does not: it reconnects
 to the last computer it paired with when it starts, its interface is laid
@@ -487,9 +510,9 @@ Not yet known, or not done:
 - **Adding files from the phone** (Files' Add, a picture in the composer)
   uses the webview's own file chooser, which has not been tried on Android.
 - **Size.** The release library is 87 MB, the APK 89 MB: the whole service
-  crate is linked in for its types and the remote client, though the phone
-  runs none of it. Trimming that to what a remote client needs is a job of
-  its own.
+  crate is linked in, and a phone that keeps its own vault runs it. A phone
+  that is only a remote client runs none of it. Trimming that to what a
+  remote client needs is a job of its own.
 - **Landscape** was checked app by app on each app's first screen; a few
   deeper screens on their side are untested (the journal with its month
   unfolded leaves little room for the list).
@@ -1138,3 +1161,36 @@ seed: N records written" for the seed.
 
 `adb logcat -s Jatayu` shows the sync's own lines (they begin `phone:`),
 among them each feature's failure as the settings page then words it.
+
+## Testing a phone vault
+
+Start the emulator or simulator as in the sections above. Then, on the
+phone:
+
+- **Create the vault.** Setup → "Keep everything on this phone" → "On this
+  phone". It asks for a password, because it opens a backup on a new phone.
+- **Connect OpenRouter.** Setup's AI step → "Connect OpenRouter", which opens
+  the browser for the sign-in and comes back by the redirect catcher.
+- **Run the background work now.** Background passes are scheduled by the
+  system, so force one. On Android, run the job directly:
+
+  ```sh
+  adb shell cmd jobscheduler run -f app.jatayu.Jatayu <job-id>
+  ```
+
+  The job's id is in `adb shell dumpsys jobscheduler`. Or ask WorkManager
+  for its state:
+
+  ```sh
+  adb shell am broadcast -a "androidx.work.diagnostics.REQUEST_DIAGNOSTICS" -p app.jatayu.Jatayu
+  ```
+
+  On the iOS simulator, pause the app in Xcode and run this in the debugger
+  console. It launches the refresh task as the system would:
+
+  ```text
+  e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"app.jatayu.Jatayu.refresh"]
+  ```
+
+The overnight pass (`app.jatayu.Jatayu.overnight` on iOS, and the job that
+needs charging on Android) is forced the same way, with its own identifier.

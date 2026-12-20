@@ -212,10 +212,23 @@ says so, rather than a compile error or an arm in the caller.
   on each function.
 - **A whole feature** only one shell has stays `#[cfg(desktop)] mod x;`.
 
-The phone apps are remote clients: everything they need from the computer
-crosses `jatayu-server`'s `/v1` API, whose request and response types
-now live once, in `jatayu_server::wire`, for the router and the client
-both.
+A phone that is only a remote client gets everything it needs from the
+computer across `jatayu-server`'s `/v1` API, whose request and response types
+now live once, in `jatayu_server::wire`, for the router and the client both.
+A phone that keeps its own vault runs the service itself, in the app.
+
+When what differs is the program hosting the service (the desktop app, the
+phone app, the Docker server, the command line), the difference is an
+interface, not a module per system. The host hands the service one
+implementation of each at start, in `jatayu_service::host`: `PageRenderer`
+for drawing and printing pages, `FolderAccess` for a folder the person
+picked, and `Capabilities` for what the host can do at all. Each has a
+default, which is what the desktop, the server and the CLI already did. Shared
+logic stays shared, and an implementation does only the step that differs:
+the PDF steps around `PageRenderer` are the same for every renderer. The
+design, and the list of what each host can do, is in
+`docs/plans/phone-own-vault.md`, "Platform differences live behind named
+interfaces".
 
 In the interface, what the page is running on is answered by
 `ui/src/lib/platform.ts` and nowhere else; the phone's layout rule stays

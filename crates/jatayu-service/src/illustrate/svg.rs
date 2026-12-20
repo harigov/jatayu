@@ -214,6 +214,12 @@ fn fonts() -> &'static Arc<fontdb::Database> {
     FONTS.get_or_init(|| {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
+        // fontdb looks in no folder at all on Android, and in Linux's on an
+        // iPhone: there, text in a drawing came out as nothing.
+        #[cfg(target_os = "android")]
+        db.load_fonts_dir("/system/fonts");
+        #[cfg(target_os = "ios")]
+        db.load_fonts_dir("/System/Library/Fonts");
         let has = |family: &str| {
             db.faces().any(|face| face.families.iter().any(|(name, _)| name == family))
         };
@@ -232,6 +238,8 @@ fn fonts() -> &'static Arc<fontdb::Database> {
             "DejaVu Sans",
             "Liberation Sans",
             "Ubuntu",
+            // Android's.
+            "Roboto",
         ]);
         let serif = first(&[
             "Georgia",
@@ -248,6 +256,8 @@ fn fonts() -> &'static Arc<fontdb::Database> {
             "Liberation Mono",
             "Noto Sans Mono",
             "Ubuntu Mono",
+            // Android's.
+            "Droid Sans Mono",
         ]);
         if let Some(sans) = sans {
             db.set_sans_serif_family(sans);

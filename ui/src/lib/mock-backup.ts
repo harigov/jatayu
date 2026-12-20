@@ -42,6 +42,9 @@ import type {
 /** What the folder picker answers: an external disk, as Linux mounts one. */
 const PICKED_FOLDER = '/media/you/Backup Disk/Jatayu'
 
+/** What the phone's folder picker answers: a Drive folder, as Android's document tree names one. */
+const PICKED_PHONE_FOLDER = 'content://com.android.externalstorage.documents/tree/primary%3AJatayu'
+
 const CONFIG_DIR = '/home/you/.config/jatayu'
 
 const HOUR = 3_600_000
@@ -164,6 +167,7 @@ function snapshotAt(ms: number): SnapshotInfo {
 /** `Destination::label`. */
 function label(d: Destination): string {
   if (d.type === 'folder') return d.path
+  if (d.type === 'phoneFolder') return d.label
   const scheme = d.type === 's3' ? 's3' : 'gs'
   const url = d.prefix ? `${scheme}://${d.bucket}/${d.prefix}` : `${scheme}://${d.bucket}`
   return d.type === 's3' && d.endpoint ? `${url} (${d.endpoint})` : url
@@ -176,6 +180,8 @@ function normalized(d: Destination): Destination {
   switch (d.type) {
     case 'folder':
       return { type: 'folder', path: (d.path ?? '').trim() }
+    case 'phoneFolder':
+      return { type: 'phoneFolder', uri: (d.uri ?? '').trim(), label: (d.label ?? '').trim() }
     case 's3':
       return {
         type: 's3',
@@ -204,6 +210,9 @@ function destinationProblem(d: Destination): string | null {
       return `${d.path} is not a full path; choose the folder again`
     }
     return null
+  }
+  if (d.type === 'phoneFolder') {
+    return d.uri ? null : 'choose a folder on this phone for backups'
   }
   const b = d.bucket
   if (!(b.length >= 3 && b.length <= 222 && /^[a-z0-9][a-z0-9._-]*$/.test(b))) {
@@ -352,7 +361,7 @@ function check(m: MockBackups, raw: Destination): DestinationCheck {
       message: `${d.path} is not there -- if it is on a disk, is the disk plugged in?`,
     }
   }
-  if (d.type !== 'folder' && d.bucket.includes('someone-else')) {
+  if ((d.type === 's3' || d.type === 'gcs') && d.bucket.includes('someone-else')) {
     return {
       ok: false,
       message: `${label(d)} holds another vault's backups; choose somewhere else`,
@@ -387,11 +396,17 @@ export const MOCK_BACKUP_COMMANDS: ReadonlySet<string> = new Set([
 ])
 
 /** The shell's own, answered whether or not a vault is unlocked. */
-export const MOCK_BACKUP_SHELL_COMMANDS: ReadonlySet<string> = new Set(['pick_folder'])
+export const MOCK_BACKUP_SHELL_COMMANDS: ReadonlySet<string> = new Set([
+  'pick_folder',
+  'phone_pick_folder',
+])
 
 export function mockBackup(cmd: string, args: Record<string, unknown>): unknown {
   // The shell's, and answered whether or not a vault is open.
   if (cmd === 'pick_folder') return PICKED_FOLDER
+  if (cmd === 'phone_pick_folder') {
+    return { uri: PICKED_PHONE_FOLDER, label: 'Google Drive: Jatayu backups' }
+  }
 
   const m = current()
   switch (cmd) {

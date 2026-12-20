@@ -329,6 +329,17 @@ pub async fn phone_scan_code(app: AppHandle) -> CommandResult<Option<String>> {
         .map_err(native_error)
 }
 
+/// Show the system's folder picker, for backups kept in a folder on this
+/// phone (Android): Google Drive, a USB stick, the phone's storage. The app
+/// keeps its permission to the folder. `{}` when the person backed out. Waits
+/// on the person, so no limit. See `phone::folders`.
+#[tauri::command]
+pub async fn phone_pick_folder(app: AppHandle) -> CommandResult<jatayu_phone::PickedFolder> {
+    ask(&app, None, |app| async move { app.phone().folder_pick().await })
+        .await
+        .map_err(native_error)
+}
+
 /// Open this app's page in the phone's settings, where the keyboard and iOS
 /// Full Access are enabled.
 #[tauri::command]

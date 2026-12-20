@@ -146,10 +146,14 @@
   }
 </script>
 
-{#if app.remote}
+{#if app.remote || !app.can('serveOthers')}
   <section>
     <span class="eyebrow">Let another agent in</span>
-    <RemoteNote what="Letting another agent use this vault" />
+    {#if app.remote}
+      <RemoteNote what="Letting another agent use this vault" />
+    {:else}
+      <p class="hint">A phone does not let other agents in.</p>
+    {/if}
   </section>
 {:else if mcp}
   <section>

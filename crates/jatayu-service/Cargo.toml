@@ -145,7 +145,7 @@ jpeg-encoder = "0.7.1"
 # This computer's fonts are read once and kept (`illustrate::svg::fonts`).
 resvg = { version = "0.45.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 # Takes `http-equiv` off every `<meta>` of a page the assistant draws, read as
-# a browser reads it -- see `illustrate::html::without_refresh`. Pinned as
+# a browser reads it -- see `host::pages::without_refresh`. Pinned as
 # jatayu-mail pins it; already in the tree.
 lol_html = "=3.0.1"
 # Files: what a photo or a video says about itself -- when it was taken, on

@@ -34,6 +34,16 @@
 // Activities off) and `watchLive` (`{handler: Channel}`; each button pressed
 // is sent as `{"action": "mute" | "end"}`).
 //
+// The phone's own vault adds three more, each in a file of its own: pages
+// drawn and printed under the same locks headless Chrome has -- no page
+// scripts, no network -- (Pages.swift: `drawPage`, `printPage`), the key to
+// the vault in this phone's own keychain (VaultKey.swift: `vaultKeyStore`,
+// `vaultKeyRecall`, `vaultKeyForget`), and time while the app is not in
+// front (Background.swift: `watchBackground`, `backgroundDone`,
+// `backgroundSchedule`, `backgroundBusy`, `appForeground`). The folder
+// commands (`folderPick`, `folderPut`, `folderGet`, `folderList`,
+// `folderDelete`) are Android's: here they answer `unsupported`.
+//
 // Nothing here talks to the computer: the shell does, over its own
 // connection, and asks this plugin only to read and to apply.
 //
@@ -220,11 +230,15 @@ class PhonePlugin: Plugin {
   var screenTimeSettling: Task<Void, Never>?
 
   /// Hear taps on notifications from the moment the app starts: one that
-  /// launched it is held by iOS only until a delegate exists.
+  /// launched it is held by iOS only until a delegate exists. The background
+  /// tasks' launch handlers are registered here too, for the same reason:
+  /// iOS wants them before the app has finished launching, and this is the
+  /// first code of the plugin to run.
   override init() {
     super.init()
     Notifications.shared.install()
     Calls.shared.start()
+    BackgroundWork.register()
   }
 
   override func load(webview: WKWebView) {
@@ -758,6 +772,30 @@ class PhonePlugin: Plugin {
       }
       invoke.resolve(Self.emptyAnswer)
     }
+  }
+
+  // ---- a folder to back up to (Android only) --------------------------------------
+
+  static let noFolders = "Backing up to a folder on the phone is for Android."
+
+  @objc public func folderPick(_ invoke: Invoke) throws {
+    invoke.reject(Self.noFolders, code: "unsupported")
+  }
+
+  @objc public func folderPut(_ invoke: Invoke) throws {
+    invoke.reject(Self.noFolders, code: "unsupported")
+  }
+
+  @objc public func folderGet(_ invoke: Invoke) throws {
+    invoke.reject(Self.noFolders, code: "unsupported")
+  }
+
+  @objc public func folderList(_ invoke: Invoke) throws {
+    invoke.reject(Self.noFolders, code: "unsupported")
+  }
+
+  @objc public func folderDelete(_ invoke: Invoke) throws {
+    invoke.reject(Self.noFolders, code: "unsupported")
   }
 
   // ---- shared --------------------------------------------------------------------

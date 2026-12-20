@@ -76,7 +76,11 @@ impl OpenAiPainter {
     /// `size` is one the API takes as it is -- see
     /// [`super::Shape::openai_size`].
     pub async fn paint(&self, prompt: &str, size: &str) -> CommandResult<Vec<u8>> {
-        let body = request_body(&self.model, prompt, size);
+        let mut body = request_body(&self.model, prompt, size);
+        // At OpenRouter, only to providers that keep nothing of the prompt.
+        if jatayu_core::llm::openrouter::is_openrouter(&self.base_url) {
+            jatayu_core::llm::openrouter::keep_private(&mut body);
+        }
         let mut request = http::model_client(&self.base_url)?
             .post(self.url())
             .timeout(REQUEST_TIMEOUT)

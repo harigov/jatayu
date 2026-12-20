@@ -40,6 +40,7 @@ import type {
   Audience,
   SetupProgress,
   Bootstrap,
+  HostCapabilities,
   Connected,
   Connection,
   Entry,
@@ -163,6 +164,16 @@ const sectionPref = pref<Section | null>('jatayu.section', parseSection, null)
 class AppState {
   screen = $state<Screen>('loading')
   boot = $state<Bootstrap | null>(null)
+
+  /**
+   * Whether the program hosting the service can do `what` at all (run other
+   * programs, drive a browser, run local models, record meetings, serve
+   * other devices, run the chat bot). A shell that does not say -- an old
+   * desktop one -- can do everything, so only an explicit `false` is no.
+   */
+  can(what: keyof HostCapabilities): boolean {
+    return this.boot?.capabilities?.[what] !== false
+  }
   status = $state<VaultStatus | null>(null)
   error = $state<string | null>(null)
 
@@ -480,7 +491,14 @@ class AppState {
       // screen, which offers to try again or to pair with another.
       const lastId = localStorage.getItem(LAST_REMOTE)
       const last = boot.remotes.find((r) => r.id === lastId) ?? boot.remotes.at(-1)
-      if (mobileShell && !boot.remote && last && !this.stayAway) {
+      // A phone that holds a vault itself opens that, not a computer's.
+      if (
+        mobileShell &&
+        !boot.remote &&
+        !(boot.local && boot.vaultExists) &&
+        last &&
+        !this.stayAway
+      ) {
         await this.reconnectRemote(last.id)
         return
       }
@@ -610,6 +628,12 @@ class AppState {
       const boot = await api.bootstrap()
       this.opensItself = boot.opensItself
       this.noteTrustsLogin(boot.trustsLogin)
+      // Where the vault is and what that machine can do are the computer's
+      // now, not the answer the phone gave about itself as it started:
+      // `local` and `capabilities` are what `can` and the phone's own
+      // choices (a folder on this phone, its notifications) are read from.
+      if (this.boot)
+        this.boot = { ...this.boot, local: boot.local, capabilities: boot.capabilities }
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }

@@ -1,15 +1,12 @@
 //! This computer's own vault: opening it, creating it, and what a window on it
 //! needs before the person has done either.
 
-use jatayu_core::{Journal, VaultConfig, VaultStatus};
 use jatayu_server::client::RemoteClient;
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::service::blocking;
-use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::State;
 
-use super::close_app_windows;
 use crate::commands::{Bootstrap, Connected, attach, remote_bootstrap};
 use crate::remotes;
 use crate::state::AppState;
@@ -408,6 +405,8 @@ pub(in crate::commands) async fn bootstrap_local(
         remote: None,
         trusts_login: false,
         mobile: false,
+        local: true,
+        capabilities: jatayu_service::host::capabilities(),
     })
 }
 
@@ -431,84 +430,6 @@ async fn resume_listener(
     if let Err(e) = start().await {
         tracing::warn!(error = %e, "could not resume {what}");
     }
-}
-
-#[tauri::command]
-pub async fn create_vault(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    path: PathBuf,
-    name: String,
-    backend: String,
-    // `settings` is whatever the chosen backend asked for in its spec -- a
-    // connection URL, a schema name -- and is absent for a local vault. It is
-    // sealed under the vault key once the vault exists; see `VaultHeader`.
-    settings: Option<jatayu_core::BackendSettings>,
-    password: Option<String>,
-) -> CommandResult<VaultStatus> {
-    if let Some(p) = password.as_deref() {
-        jatayu_vault::validate_password(p)?;
-    }
-    let settings = settings.unwrap_or_default();
-    // Checked here as well as inside `create`, so a missing connection URL is a
-    // message on the setup screen and not a half-made vault directory.
-    jatayu_vault::validate_settings(&backend, &settings)?;
-    let config = VaultConfig {
-        name,
-        backend,
-        settings,
-        password,
-        kdf: Default::default(),
-        auto_lock_seconds: 15 * 60,
-        // Never, by default. The machine holding a vault serves it -- to its
-        // own window, to a phone, to the assistant -- and a key that went
-        // away because one keyboard was idle would take all of that with it.
-        forget_key_seconds: 0,
-    };
-    let service = state.service();
-    close_app_windows(&app).await;
-    state.disconnect();
-    service.close().await;
-    let created = {
-        let path = path.clone();
-        blocking(move || {
-            let vault = jatayu_vault::create(&path, config)?;
-            // A vault with no journal is a dead end; give it one.
-            vault.save_journal(&Journal::new("Journal"))?;
-            Ok(vault)
-        })
-        .await?
-    };
-    service.remember(&path);
-    let vault = service.set(created);
-    service.start_refreshers();
-    Ok(vault.status())
-}
-
-#[tauri::command]
-pub async fn open_vault(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    path: PathBuf,
-) -> CommandResult<VaultStatus> {
-    let service = state.service();
-    // Windows of apps first: they hold what was typed in them for the vault
-    // being left.
-    close_app_windows(&app).await;
-    // Back to a vault in this process, if this window was looking elsewhere.
-    state.disconnect();
-    // Release the vault we already hold first. Its write lock is this process's,
-    // and opening a second vault -- including the same one again -- while still
-    // holding it would come up read-only. See `Service::close`.
-    service.close().await;
-    let opened = {
-        let path = path.clone();
-        blocking(move || jatayu_vault::open(&path).map_err(CommandError::from)).await?
-    };
-    service.remember(&path);
-    let vault = service.set(opened);
-    service.start_refreshers();
-    Ok(vault.status())
 }
 
 #[cfg(test)]
