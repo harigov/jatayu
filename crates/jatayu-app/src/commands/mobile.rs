@@ -33,6 +33,15 @@ impl Questions {
 /// A phone has no windows of apps of their own to close.
 pub(super) async fn close_app_windows(_app: &tauri::AppHandle) {}
 
+/// Held while `create_vault` or `open_vault` puts a vault in place, so that
+/// the phone's own opening of its vault -- from `bootstrap`, or a background
+/// pass -- waits and then finds the work done, rather than open the same
+/// folder a second time, read-only, and perhaps be the one kept. See
+/// `phone::local::OPENING`.
+pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    Some(crate::phone::local::hold_opening().await)
+}
+
 /// Before this phone stops looking at computer `id`, or forgets it: take the
 /// phone off that computer's list, so it does not go on pushing to one that no
 /// longer shows it. The answer is held until the connection is gone: a

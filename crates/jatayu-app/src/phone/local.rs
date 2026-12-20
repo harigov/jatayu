@@ -36,11 +36,20 @@ pub(crate) fn open_at_start(app: &AppHandle) {
 
 /// Held while the vault is opened and unlocked. Setup, the page's
 /// `bootstrap` and a background pass may all arrive at once as the app
-/// starts; two opens of one folder in one process would leave the second
-/// read-only (the first holds the write claim) and might be the one kept, and
-/// two unlocks would start the vault's tasks twice. One at a time, the later
-/// ones find the work done.
+/// starts, and `bootstrap` may arrive while `create_vault` or `open_vault` is
+/// putting a vault in place (they hold this too, through [`hold_opening`]);
+/// two opens of one folder in one process would leave the second read-only
+/// (the first holds the write claim) and might be the one kept, and two
+/// unlocks would start the vault's tasks twice. One at a time, the later ones
+/// find the work done.
 static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// [`OPENING`], for `create_vault` and `open_vault` to hold while they put a
+/// vault in place. Let go before unlocking with the kept key, which takes it
+/// too.
+pub(crate) async fn hold_opening() -> tokio::sync::MutexGuard<'static, ()> {
+    OPENING.lock().await
+}
 
 /// Open the vault this phone keeps and unlock it with the kept key. Does
 /// nothing while the app looks at a computer's vault, when there is no vault

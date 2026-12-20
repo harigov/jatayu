@@ -53,14 +53,6 @@ const IDLE_CLOSE: Duration = Duration::from_secs(2 * 60);
 /// asked for. Something a `100vh` can mean.
 const FIRST_HEIGHT: u32 = 600;
 
-/// Asked of the page once it has been written: wait for its fonts and
-/// pictures, then say how big it came out. Run by the browser for us, which
-/// the page's own policy does not stop.
-///
-/// A lazy picture below the first screen would never load, and so never say
-/// it had, so every picture is made eager first; and the waiting is capped,
-/// so a page that never settles is drawn as it stands rather than holding
-/// the browser until the protocol gives up.
 /// Asked of a page whose scripts run, before it is measured: wait for the
 /// load, two animation frames and a moment more, so a chart that draws
 /// itself or counts up has done so. Capped, so a page that never settles is
@@ -79,6 +71,14 @@ const SETTLE: &str = r"(async () => {
   ]);
 })()";
 
+/// Asked of the page once it has been written: wait for its fonts and
+/// pictures, then say how big it came out. Run by the browser for us, which
+/// the page's own policy does not stop.
+///
+/// A lazy picture below the first screen would never load, and so never say
+/// it had, so every picture is made eager first; and the waiting is capped,
+/// so a page that never settles is drawn as it stands rather than holding
+/// the browser until the protocol gives up.
 const MEASURE: &str = r"(async () => {
   for (const i of document.images) i.loading = 'eager';
   const settled = (i) => i.complete ? null

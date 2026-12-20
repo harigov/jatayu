@@ -14,9 +14,13 @@ import androidx.activity.result.ActivityResult
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.tauri.PermissionState
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
+import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
@@ -119,20 +123,35 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   /**
+   * The app coming to the front and leaving it, as the whole process sees it
+   * (any of the app's screens in front counts). Tauri 2.11 defines an
+   * observer that would pass these on to a plugin's `onResume` and `onPause`
+   * (`TauriLifecycleObserver`) but never registers it, so on Android those
+   * are never called: the plugin watches for itself. Android tells an
+   * observer added while the app is in front so at once. Leaving is said
+   * 700 ms after the last screen goes, well inside the seconds Android still
+   * lets an app that was just in front start a foreground service
+   * ([Background.moved] may start one).
+   */
+  private val lifecycle = object : DefaultLifecycleObserver {
+    override fun onResume(owner: LifecycleOwner) = cameToFront()
+
+    override fun onPause(owner: LifecycleOwner) = Background.moved(context, false)
+  }
+
+  init {
+    // The lifecycle takes observers on the main thread only.
+    activity.runOnUiThread { ProcessLifecycleOwner.get().lifecycle.addObserver(lifecycle) }
+  }
+
+  /**
    * The app came to the front. If the guard should be running and is not
    * -- the app was force-stopped, which stops its services until it is
    * opened again -- this is the moment Android allows starting it.
    */
-  override fun onResume() {
-    super.onResume()
+  private fun cameToFront() {
     if (!GuardService.running && GuardService.shouldRun(context)) GuardService.start(context)
     Background.moved(context, true)
-  }
-
-  /** The app left the front. */
-  override fun onPause() {
-    super.onPause()
-    Background.moved(context, false)
   }
 
   /** A tap on a notification while the app runs. */
@@ -1216,7 +1235,14 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 }
 
-/** `watchOpened`'s, `watchLive`'s, `watchCalls`' and `watchBackground`'s arguments: the Rust channel every tap, press, call event or background event is sent through. */
+/**
+ * `watchOpened`'s, `watchLive`'s, `watchCalls`' and `watchBackground`'s
+ * arguments: the Rust channel every tap, press, call event or background event
+ * is sent through. Read by reflection, so `@InvokeArg` keeps it whole in a
+ * minified build; without it R8 renamed the class and dropped its
+ * constructor, and every watch failed to start in a release build.
+ */
+@InvokeArg
 class WatchArgs {
   lateinit var handler: Channel
 }

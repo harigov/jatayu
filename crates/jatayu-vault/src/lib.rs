@@ -128,8 +128,10 @@ static APP_DIRS: OnceLock<AppDirs> = OnceLock::new();
 /// below come back empty and every setting would land relative to `/`, which
 /// it cannot write. Its folders are the app's private storage, which only the
 /// platform knows -- Tauri asks it -- so the phone shell sets them once at
-/// startup, before anything reads a setting. The first call wins.
+/// startup, before anything reads a setting. The first call wins. The
+/// files folder offered by default goes in `data` too.
 pub fn set_app_dirs(config: PathBuf, data: PathBuf) {
+    jatayu_core::files::disk::set_default_parent(data.clone());
     let _ = APP_DIRS.set(AppDirs { config, data });
 }
 

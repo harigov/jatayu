@@ -49,6 +49,8 @@ pub async fn create_vault(
     };
     let service = state.service();
     close_app_windows(&app).await;
+    // Until the new vault is the service's: see `shell::opening`.
+    let opening = shell::opening().await;
     state.disconnect();
     service.close().await;
     let created = {
@@ -63,6 +65,7 @@ pub async fn create_vault(
     };
     service.remember(&path);
     let vault = service.set(created);
+    drop(opening);
     service.start_refreshers();
     // A phone keeps the key so the vault opens by itself, in the background
     // too; a computer has its own switch for that (`set_opens_itself`).
@@ -80,6 +83,9 @@ pub async fn open_vault(
     // Windows of apps first: they hold what was typed in them for the vault
     // being left.
     close_app_windows(&app).await;
+    // Until the vault is the service's: see `shell::opening`. Let go before
+    // `vault_opened`, which on a phone unlocks under the same lock.
+    let opening = shell::opening().await;
     // Back to a vault in this process, if this window was looking elsewhere.
     state.disconnect();
     // Release the vault we already hold first. Its write lock is this process's,
@@ -92,6 +98,7 @@ pub async fn open_vault(
     };
     service.remember(&path);
     let vault = service.set(opened);
+    drop(opening);
     service.start_refreshers();
     shell::vault_opened(&app, &vault).await;
     Ok(vault.status())

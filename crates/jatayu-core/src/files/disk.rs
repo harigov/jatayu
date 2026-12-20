@@ -1468,8 +1468,22 @@ pub(crate) fn truncate(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-/// `~/Jatayu`: the folder offered when nobody chose one. `None` when
-/// this machine has no home folder to put it in.
+/// Where a phone puts the default folder: its app's own storage. See
+/// [`set_default_parent`].
+static DEFAULT_PARENT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Put the default folder in `dir` rather than the home folder, for the rest
+/// of the process. For a phone: an Android app has no `$HOME`, and an
+/// iPhone's is the bare app container, so the shell names the app's own
+/// storage once at startup (`jatayu_vault::set_app_dirs` does it). The first
+/// call wins.
+pub fn set_default_parent(dir: PathBuf) {
+    let _ = DEFAULT_PARENT.set(dir);
+}
+
+/// `~/Jatayu`: the folder offered when nobody chose one -- on a phone, in
+/// the app's own storage ([`set_default_parent`]). `None` when this machine
+/// has no home folder to put it in.
 ///
 /// In a test binary, a folder under the temporary directory instead -- the
 /// same sandbox `jatayu_vault` keeps a test's settings in. A test that
@@ -1480,6 +1494,9 @@ pub fn default_folder() -> Option<PathBuf> {
         return Some(
             std::env::temp_dir().join("jatayu-test-home").join(super::DEFAULT_FOLDER_NAME),
         );
+    }
+    if let Some(parent) = DEFAULT_PARENT.get() {
+        return Some(parent.join(super::DEFAULT_FOLDER_NAME));
     }
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
     if home.is_empty() {

@@ -101,6 +101,14 @@ What the phone does with its own vault:
   - Android's own backup is capped at 25 MB per app, so Android has the
     phone-folder backup target (below).
   - The search indexes are rebuilt when missing.
+  - The files folder the assistant writes documents into is `Jatayu` in that
+    same data folder: `set_app_dirs` names it to
+    `jatayu_core::files::disk::set_default_parent`, because an Android app
+    has no `$HOME` for the desktop's `~/Jatayu`. A backup copies it under
+    `files/` like a computer's.
+  - Text in an SVG is drawn by resvg in Rust, with the phone's own fonts:
+    fontdb finds none by itself on Android, nor on an iPhone, so
+    `illustrate::svg` loads `/system/fonts` and `/System/Library/Fonts`.
 
 ## Work while the app is closed
 

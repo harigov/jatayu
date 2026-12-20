@@ -242,7 +242,41 @@ class Pages(private val activity: Activity) {
     fun drawing(width: Int, height: Int?, scale0: Int, maxSide: Int, maxPixels: Long, density: Float) {
       // Android cannot measure what overflows sideways without scripts: the
       // content is as wide as the view.
-      val contentHeight = max(1, webView.contentHeight)
+      val first = webView.contentHeight
+      if (first > (height ?: DEFAULT_HEIGHT)) {
+        drawn(width, height, first, scale0, maxSide, maxPixels, density)
+        return
+      }
+      // The WebView's content is never shorter than the view itself, so a
+      // short page laid out at the first height measures as that height and
+      // comes out with blank space under it. Laid out a pixel tall, it says
+      // how tall it really is (Chrome's measure asks the page itself).
+      resize(widthPx, 1)
+      ui.postDelayed({
+        if (over) return@postDelayed
+        drawn(width, height, webView.contentHeight, scale0, maxSide, maxPixels, density)
+      }, MEASURE_MS)
+    }
+
+    private fun resize(widthPx: Int, tallPx: Int) {
+      webView.layoutParams = FrameLayout.LayoutParams(widthPx, tallPx)
+      webView.measure(
+        View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(tallPx, View.MeasureSpec.EXACTLY),
+      )
+      webView.layout(0, 0, widthPx, tallPx)
+    }
+
+    private fun drawn(
+      width: Int,
+      height: Int?,
+      measured: Int,
+      scale0: Int,
+      maxSide: Int,
+      maxPixels: Long,
+      density: Float,
+    ) {
+      val contentHeight = max(1, measured)
       var scale = scale0
       var h = max(1, height ?: contentHeight)
       val fits = width.toLong() * scale <= maxSide && h.toLong() * scale <= maxSide &&
@@ -251,13 +285,7 @@ class Pages(private val activity: Activity) {
         scale = 1
         h = max(1L, min(h.toLong(), min(maxPixels / width, maxSide.toLong()))).toInt()
       }
-      val tallPx = max(1, (h * density).roundToInt())
-      webView.layoutParams = FrameLayout.LayoutParams(widthPx, tallPx)
-      webView.measure(
-        View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(tallPx, View.MeasureSpec.EXACTLY),
-      )
-      webView.layout(0, 0, widthPx, tallPx)
+      resize(widthPx, max(1, (h * density).roundToInt()))
       // Let the page lay itself out at the new height before it is drawn.
       ui.postDelayed({
         if (over) return@postDelayed
@@ -327,5 +355,6 @@ class Pages(private val activity: Activity) {
     private const val SETTLE_MS = 300L
     private const val SCRIPTS_SETTLE_MS = 1_200L
     private const val LAYOUT_MS = 150L
+    private const val MEASURE_MS = 300L
   }
 }

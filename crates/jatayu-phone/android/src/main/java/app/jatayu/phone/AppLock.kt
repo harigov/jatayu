@@ -70,9 +70,9 @@ class Away {
  *
  * Everything that touches the prompt or the window runs on the main thread.
  *
- * The activity is watched here rather than through the plugin's `onStop` and
- * `onResume`, which Tauri calls for the whole process: late by most of a
- * second, and not at all when another screen of this app -- the focus guard's,
+ * The activity is watched here rather than through the whole process's
+ * lifecycle (which Tauri 2.11 does not pass on to a plugin at all; see
+ * `PhonePlugin.lifecycle`): that is late by most of a second, and not at all when another screen of this app -- the focus guard's,
  * over an app that is out of time -- is up as this one goes away.
  *
  * On Android 9 and 10 the prompt, and on any version the credential screen

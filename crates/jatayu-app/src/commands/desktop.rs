@@ -31,6 +31,12 @@ pub(super) async fn close_app_windows(app: &tauri::AppHandle) {
     crate::windows::settle(app, crate::CLOSE_GRACE / 2).await;
 }
 
+/// Nothing: on a computer only the page opens or makes a vault, one command
+/// at a time.
+pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    None
+}
+
 /// Nothing: a desktop has no notification registration to take down before it
 /// stops looking at a computer.
 pub(super) async fn leaving<'a>(
