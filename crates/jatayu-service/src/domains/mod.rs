@@ -13,7 +13,6 @@ pub mod assistant;
 pub mod backup;
 pub mod briefs;
 pub mod calendars;
-pub mod chat;
 pub mod clip;
 pub mod connections;
 pub mod documents;
@@ -173,7 +172,6 @@ pub fn catalog() -> &'static [&'static Command] {
             models::COMMANDS,
             openrouter::COMMANDS,
             setup::COMMANDS,
-            chat::COMMANDS,
             quick::COMMANDS,
             writing::COMMANDS,
             meta::COMMANDS,

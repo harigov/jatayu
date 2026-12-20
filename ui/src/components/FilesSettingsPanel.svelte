@@ -71,7 +71,6 @@
     { id: 'journal', label: 'Journal', words: 'Pictures and films in entries.' },
     { id: 'notes', label: 'Notes', words: 'Pictures and films in notes.' },
     { id: 'assistant', label: 'Assistant', words: 'Files it is handed or makes.' },
-    { id: 'chat', label: 'Chat', words: 'Files sent to it in Matrix.' },
     { id: 'mail', label: 'Mail', words: 'Attachments saved from messages.' },
     { id: 'jobs', label: 'Background jobs', words: 'Files a job brings back.' },
   ]

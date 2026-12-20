@@ -5,19 +5,16 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use futures::future::BoxFuture;
 use jatayu_core::notice::{
     Away, Channel, HelperAsk, Notice, NoticeAnswer, NoticeState, Reply, StandingRequest, Until,
     Urgency,
 };
-use jatayu_core::{AgentSettings, ChatLinkId, ConversationId, JobId, QuietHours, Vault};
+use jatayu_core::{AccountId, AgentSettings, ConversationId, JobId, QuietHours, Vault};
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::run::{ENDED_TITLE, WHILE_OUT_TITLE, ended_line, pass};
 use super::{QUESTION_ENDED, lock};
-use crate::agent::ConfirmAnswer;
-use crate::chat::{ChatOutlet, FromRun};
 use crate::ctx::Scope;
 use crate::events::{Change, EventSink, Kind, Level, Notification};
 use crate::service::Service;
@@ -74,73 +71,41 @@ impl crate::clock::Clock for Hands {
     }
 }
 
-/// The person's chat on their phone, as a running link registers it.
-#[derive(Default)]
-struct Phone {
-    posts: Mutex<Vec<(FromRun, String)>>,
+/// The phone app, reachable, with Apple's stand-in answering every push.
+async fn phone_app(svc: &Arc<Service>, status: u16) -> crate::push::testing::AtApple {
+    crate::push::testing::phone_app(svc, status).await
 }
 
-impl ChatOutlet for Phone {
-    fn post(&self, from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
-        self.posts.lock().unwrap().push((from, markdown));
-        Box::pin(async { Ok(()) })
-    }
-
-    fn confirm(
-        &self,
-        _from: FromRun,
-        _kind: String,
-        _subject: String,
-        _can_park: bool,
-        _site: Option<String>,
-    ) -> BoxFuture<'static, ConfirmAnswer> {
-        Box::pin(async { ConfirmAnswer::Decline })
-    }
-
-    fn ask(
-        &self,
-        _from: FromRun,
-        _question: String,
-        _choices: Vec<String>,
-    ) -> BoxFuture<'static, Option<String>> {
-        Box::pin(async { None })
-    }
+/// A phone app whose pushes hang: Apple's stand-in accepts the connection
+/// and never answers.
+async fn stuck_phone(svc: &Arc<Service>) {
+    let _ = crate::push::testing::phone_app(svc, 200).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let host = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    svc.set_apple_hosts(host.clone(), host);
 }
 
-fn open_phone(svc: &Arc<Service>) -> Arc<Phone> {
-    let phone = Arc::new(Phone::default());
-    svc.open_chat_outlet(ChatLinkId::new(), phone.clone());
-    phone
-}
-
-/// A chat link that takes a message and never says whether it went: a post
-/// on a link that hangs.
-struct Stuck;
-
-impl ChatOutlet for Stuck {
-    fn post(&self, _from: FromRun, _markdown: String) -> BoxFuture<'static, Result<(), String>> {
-        Box::pin(std::future::pending())
-    }
-
-    fn confirm(
-        &self,
-        _from: FromRun,
-        _kind: String,
-        _subject: String,
-        _can_park: bool,
-        _site: Option<String>,
-    ) -> BoxFuture<'static, ConfirmAnswer> {
-        Box::pin(async { ConfirmAnswer::Decline })
-    }
-
-    fn ask(
-        &self,
-        _from: FromRun,
-        _question: String,
-        _choices: Vec<String>,
-    ) -> BoxFuture<'static, Option<String>> {
-        Box::pin(async { None })
-    }
+/// An account that can send mail, chosen to email notices from.
+fn email_from(vault: &Vault) -> AccountId {
+    let mut account = jatayu_core::account::Account::new(
+        jatayu_core::account::Provider::Custom,
+        "me@example.com",
+    );
+    account.services.mail = true;
+    vault.save_account(&account).unwrap();
+    vault
+        .update_notice_settings(|s| {
+            s.email_from = Some(account.id);
+            Ok(())
+        })
+        .unwrap();
+    account.id
 }
 
 fn service() -> (Arc<Service>, Told) {
@@ -194,7 +159,7 @@ impl Session {
 
 fn open_voice(svc: &Arc<Service>) -> Session {
     let (input, heard) = unbounded_channel();
-    svc.register_voice(ConversationId::new(), None, input.clone());
+    svc.register_voice(ConversationId::new(), input.clone());
     Session { heard, _input: input }
 }
 
@@ -421,11 +386,11 @@ async fn a_private_notice_shows_no_words_on_the_desktop() {
 #[tokio::test]
 async fn the_same_request_raised_again_is_brought_up_to_date_and_told_once() {
     let (svc, _vault, _told, _dir) = with_vault();
-    let phone = open_phone(&svc);
+    let apple = phone_app(&svc, 200).await;
     let key = "helpers:paseo:agent-1:request-1";
     let first = svc.notice(a_permission_request(&svc).with_key(key));
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 1);
+    assert_eq!(apple.titles().len(), 1);
 
     // A follow job whose last look was not saved sees the request as new,
     // and raises it again under a fresh id.
@@ -433,7 +398,7 @@ async fn the_same_request_raised_again_is_brought_up_to_date_and_told_once() {
     again.text = "May it run the migration on staging?".into();
     assert_eq!(svc.notice(again), first, "the same notice");
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 1, "not told again");
+    assert_eq!(apple.titles().len(), 1, "not told again");
 
     // And once more before the saved log was read, as after a restart.
     svc.events().lock_state(true);
@@ -441,7 +406,7 @@ async fn the_same_request_raised_again_is_brought_up_to_date_and_told_once() {
     once_more.text = "May it run the migration on production?".into();
     svc.notice(once_more);
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 1, "still not told again");
+    assert_eq!(apple.titles().len(), 1, "still not told again");
 
     let under_key: Vec<Notice> =
         svc.notices_now().into_iter().filter(|n| n.key.as_deref() == Some(key)).collect();
@@ -450,13 +415,13 @@ async fn the_same_request_raised_again_is_brought_up_to_date_and_told_once() {
     assert_eq!(notice.id, first);
     assert!(notice.is_open());
     assert_eq!(notice.text, "May it run the migration on production?", "its words brought up");
-    assert_eq!(went(notice), [(Channel::Chat, true)], "told once");
+    assert_eq!(went(notice), [(Channel::Push, true)], "told once");
 }
 
 #[tokio::test]
 async fn a_helpers_news_under_the_same_key_is_newer_news_and_is_told_again() {
     let (svc, _vault, _told, _dir) = with_vault();
-    let phone = open_phone(&svc);
+    let apple = phone_app(&svc, 200).await;
     let key = "helpers:paseo:agent-1:done";
     let first = svc.notice(from_a_helper(&svc, "Finished saved filters.").with_key(key));
     pass(&svc).await;
@@ -464,7 +429,7 @@ async fn a_helpers_news_under_the_same_key_is_newer_news_and_is_told_again() {
     pass(&svc).await;
 
     assert_ne!(first, second);
-    assert_eq!(phone.posts.lock().unwrap().len(), 2, "it finished again: told again");
+    assert_eq!(apple.titles().len(), 2, "it finished again: told again");
     assert_eq!(svc.notice_by_id(first).unwrap().state, NoticeState::Resolved);
     assert!(svc.notice_by_id(second).unwrap().is_open());
 }
@@ -475,7 +440,7 @@ async fn a_helpers_news_under_the_same_key_is_newer_news_and_is_told_again() {
 async fn a_legacy_notice_with_nothing_asked_for_gets_nothing_more() {
     let (svc, _vault, told, _dir) = with_vault();
     let mut session = open_voice(&svc);
-    svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Chat]);
+    svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Push]);
     pass(&svc).await;
     assert!(session.said().is_empty(), "the promise: nothing said beyond today's path");
     assert!(told.notifications.lock().unwrap().is_empty());
@@ -496,8 +461,8 @@ async fn a_standing_request_for_voice_says_it_in_the_open_session() {
     );
 
     let helper = svc.notice(from_a_helper(&svc, "Finished saved filters."));
-    // A job's update the chat already took: voice as well, because asked.
-    let update = svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Chat]);
+    // A job's update the phone already took: voice as well, because asked.
+    let update = svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Push]);
     pass(&svc).await;
 
     let said = session.said();
@@ -507,7 +472,7 @@ async fn a_standing_request_for_voice_says_it_in_the_open_session() {
     let helper = svc.notice_by_id(helper).unwrap();
     assert_eq!(went(&helper), [(Channel::Voice, true)]);
     let update = svc.notice_by_id(update).unwrap();
-    assert_eq!(went(&update), [(Channel::Chat, true), (Channel::Voice, true)]);
+    assert_eq!(went(&update), [(Channel::Push, true), (Channel::Voice, true)]);
 
     // Routed once: another pass says nothing again.
     pass(&svc).await;
@@ -690,7 +655,7 @@ async fn a_notice_settled_while_kept_for_the_persons_return_is_not_told_as_kept(
 #[tokio::test]
 async fn a_post_that_hangs_holds_up_no_other_notice() {
     let (svc, vault, _told, _dir) = with_vault();
-    svc.open_chat_outlet(ChatLinkId::new(), Arc::new(Stuck));
+    stuck_phone(&svc).await;
     let mut session = open_voice(&svc);
     let now = svc.now();
     ask_for(
@@ -698,7 +663,7 @@ async fn a_post_that_hangs_holds_up_no_other_notice() {
         StandingRequest::new(
             "helpers",
             "brave chipmunk",
-            Some(Channel::Chat),
+            Some(Channel::Push),
             None,
             Until::Stop,
             "",
@@ -740,7 +705,7 @@ async fn a_post_that_hangs_holds_up_no_other_notice() {
     assert!(went(&svc.notice_by_id(posted).unwrap()).is_empty(), "the post is still going");
 
     let router = &svc.router().shared;
-    assert_eq!(router.in_flight(posted), [Channel::Chat]);
+    assert_eq!(router.in_flight(posted), [Channel::Push]);
     assert_eq!(
         router.interruptions_last_hour(svc.now()),
         0,
@@ -751,13 +716,13 @@ async fn a_post_that_hangs_holds_up_no_other_notice() {
 #[tokio::test]
 async fn a_post_on_its_way_counts_against_the_limit_only_when_the_router_chose_it() {
     let (svc, vault, _told, _dir) = with_vault();
-    svc.open_chat_outlet(ChatLinkId::new(), Arc::new(Stuck));
+    stuck_phone(&svc).await;
     ask_for(
         &vault,
         StandingRequest::new(
             "helpers",
             "brave chipmunk",
-            Some(Channel::Chat),
+            Some(Channel::Push),
             None,
             Until::Stop,
             "",
@@ -769,8 +734,8 @@ async fn a_post_on_its_way_counts_against_the_limit_only_when_the_router_chose_i
     pass(&svc).await;
 
     let router = &svc.router().shared;
-    assert_eq!(router.in_flight(asked), [Channel::Chat]);
-    assert_eq!(router.in_flight(chosen), [Channel::Chat]);
+    assert_eq!(router.in_flight(asked), [Channel::Push]);
+    assert_eq!(router.in_flight(chosen), [Channel::Push]);
     assert_eq!(
         router.interruptions_last_hour(svc.now()),
         1,
@@ -782,7 +747,7 @@ async fn a_post_on_its_way_counts_against_the_limit_only_when_the_router_chose_i
 #[tokio::test]
 async fn only_what_the_router_chose_by_itself_counts_against_the_hourly_limit() {
     let (svc, vault, _told, _dir) = with_vault();
-    let phone = open_phone(&svc);
+    let apple = phone_app(&svc, 200).await;
     vault
         .update_notice_settings(|s| {
             s.limit_per_hour = 1;
@@ -794,7 +759,7 @@ async fn only_what_the_router_chose_by_itself_counts_against_the_hourly_limit() 
         StandingRequest::new(
             "helpers",
             "brave chipmunk",
-            Some(Channel::Chat),
+            Some(Channel::Push),
             None,
             Until::Stop,
             "",
@@ -804,20 +769,20 @@ async fn only_what_the_router_chose_by_itself_counts_against_the_hourly_limit() 
     svc.notice(from_a_helper(&svc, "Finished saved filters."));
     svc.notice(from_a_helper(&svc, "Tests pass on the branch."));
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 2, "asked for: both posted");
+    assert_eq!(apple.titles().len(), 2, "asked for: both pushed");
     let router = &svc.router().shared;
     assert_eq!(router.interruptions_last_hour(svc.now()), 0, "and neither counted");
 
     // Nobody asked about this helper: the router's own choice, which counts.
     let chosen = svc.notice(an_otter(&svc, "Lint is clean."));
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 3, "under the limit: posted");
-    assert_eq!(went(&svc.notice_by_id(chosen).unwrap()), [(Channel::Chat, true)]);
+    assert_eq!(apple.titles().len(), 3, "under the limit: pushed");
+    assert_eq!(went(&svc.notice_by_id(chosen).unwrap()), [(Channel::Push, true)]);
     assert_eq!(router.interruptions_last_hour(svc.now()), 1);
 
     let over = svc.notice(an_otter(&svc, "The docs are updated."));
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 3, "over the limit: not posted");
+    assert_eq!(apple.titles().len(), 3, "over the limit: not pushed");
     let over = svc.notice_by_id(over).unwrap();
     assert!(over.held, "batched instead");
     assert!(
@@ -832,7 +797,7 @@ async fn a_must_reach_notice_tries_the_next_channel_until_it_is_seen() {
     let (svc, _vault, told, _dir) = with_vault();
     let hands = Hands::at(Timestamp::now());
     svc.set_clock(hands.clone());
-    let phone = open_phone(&svc);
+    let apple = phone_app(&svc, 200).await;
     let id = svc.notice(
         Notice::new(
             "helpers",
@@ -844,15 +809,7 @@ async fn a_must_reach_notice_tries_the_next_channel_until_it_is_seen() {
         .with_domain(Some("agent")),
     );
     pass(&svc).await;
-    {
-        let posts = phone.posts.lock().unwrap();
-        assert_eq!(posts.len(), 1, "away from the desk: their phone first");
-        assert_eq!(
-            posts[0].0,
-            FromRun { routine: "Paseo · brave chipmunk".into(), conversation: None, job: None }
-        );
-        assert!(posts[0].1.contains("It deleted the wrong branch."), "{}", posts[0].1);
-    }
+    assert_eq!(apple.titles(), ["Paseo · brave chipmunk"], "away from the desk: their phone first");
     pass(&svc).await;
     assert!(told.keys().is_empty(), "not again before it has waited");
 
@@ -861,14 +818,14 @@ async fn a_must_reach_notice_tries_the_next_channel_until_it_is_seen() {
     assert_eq!(told.keys(), [format!("notice:{id}")], "then the desktop");
     assert_eq!(
         went(&svc.notice_by_id(id).unwrap()),
-        [(Channel::Chat, true), (Channel::Desktop, true)]
+        [(Channel::Push, true), (Channel::Desktop, true)]
     );
 
     // Calls are not allowed, and once it is seen nothing more is tried.
     svc.mark_notices_seen(&[id]);
     hands.forward(SignedDuration::from_mins(11));
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 1);
+    assert_eq!(apple.titles().len(), 1);
     assert_eq!(told.keys().len(), 1);
 }
 
@@ -946,9 +903,9 @@ fn the_end_of_a_request_is_said_in_plain_words() {
     let request =
         StandingRequest::new("helpers", "", Some(Channel::Voice), None, Until::VoiceEnds, "", now);
     assert_eq!(
-        ended_line(&request, "voice mode ended", "They come to your chat now."),
+        ended_line(&request, "voice mode ended", "They come to your phone now."),
         "I've stopped keeping you informed about agents and helpers by voice: voice mode ended. \
-         They come to your chat now."
+         They come to your phone now."
     );
     let about = StandingRequest::new("jobs", "CI", None, None, Until::EndOfDay, "", now);
     assert_eq!(
@@ -966,9 +923,9 @@ fn the_persons_settings_say_when_it_is_quiet_when_a_call_may_go_and_when_the_day
         ..AgentSettings::default()
     };
     let at = |text: &str| text.parse::<Timestamp>().unwrap();
-    let person_at = |now: &str, chat_ready: bool| {
+    let person_at = |now: &str, phone: bool| {
         let mut person = jatayu_core::notice::PersonNow::nowhere(at(now));
-        person.chat_ready = chat_ready;
+        person.phone = phone;
         super::situation::apply_settings(&mut person, &settings);
         person
     };
@@ -976,7 +933,7 @@ fn the_persons_settings_say_when_it_is_quiet_when_a_call_may_go_and_when_the_day
     assert!(!afternoon.quiet);
     assert!(afternoon.calls_allowed);
     assert_eq!(afternoon.end_of_day, Some(at("2026-12-03T22:00:00Z")), "tonight's night");
-    assert!(!person_at("2026-12-03T15:00:00Z", false).calls_allowed, "no chat to ring through");
+    assert!(!person_at("2026-12-03T15:00:00Z", false).calls_allowed, "no phone to ring");
     let late = person_at("2026-12-03T23:00:00Z", true);
     assert!(late.quiet);
     assert!(!late.calls_allowed, "never in their night");
@@ -988,7 +945,7 @@ fn the_persons_settings_say_when_it_is_quiet_when_a_call_may_go_and_when_the_day
 #[tokio::test]
 async fn the_log_is_saved_and_read_back_after_a_lock() {
     let (svc, vault, told, _dir) = with_vault();
-    let id = svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Chat]);
+    let id = svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Push]);
     pass(&svc).await;
     assert!(vault.notice_log().unwrap().get(id).is_some(), "written by the loop");
     assert_eq!(told.notice_changes(), 0, "with no change raised");
@@ -998,13 +955,13 @@ async fn the_log_is_saved_and_read_back_after_a_lock() {
     let back = svc.notices_now();
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].id, id);
-    assert_eq!(went(&back[0]), [(Channel::Chat, true)]);
+    assert_eq!(went(&back[0]), [(Channel::Push, true)]);
 }
 
 #[tokio::test]
 async fn what_is_looked_at_while_the_vault_is_locked_never_costs_the_saved_log() {
     let (svc, vault, _told, _dir) = with_vault();
-    let before = svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Chat]);
+    let before = svc.notice_delivered(a_jobs_update(&svc, JobId::new()), &[Channel::Push]);
     pass(&svc).await;
     assert!(vault.notice_log().unwrap().get(before).is_some());
 
@@ -1086,7 +1043,7 @@ async fn the_first_answer_wins_and_the_rest_are_told_why_not() {
     // Another channel's answer is running: this one is refused.
     lock(&svc.router().shared.log).answering.insert(id);
     assert_eq!(
-        svc.answer_notice(id, "Allow", Channel::Chat).await.unwrap_err(),
+        svc.answer_notice(id, "Allow", Channel::Push).await.unwrap_err(),
         "That one is being answered already."
     );
     lock(&svc.router().shared.log).answering.remove(&id);
@@ -1106,12 +1063,12 @@ async fn the_first_answer_wins_and_the_rest_are_told_why_not() {
 
     svc.router().shared.update(id, |n| n.state = NoticeState::Answered);
     assert_eq!(
-        svc.answer_notice(id, "Deny", Channel::Chat).await.unwrap_err(),
+        svc.answer_notice(id, "Deny", Channel::Push).await.unwrap_err(),
         "That one was already answered."
     );
     svc.router().shared.update(id, |n| n.state = NoticeState::Resolved);
     assert_eq!(
-        svc.answer_notice(id, "Deny", Channel::Chat).await.unwrap_err(),
+        svc.answer_notice(id, "Deny", Channel::Push).await.unwrap_err(),
         "That one was already settled."
     );
 }
@@ -1140,7 +1097,7 @@ fn an_answer_whose_caller_went_away_lets_go_of_its_notice() {
         // notice and waits for the helper's service: held there, and dropped,
         // as a stopped turn or a phone that hung up drops it.
         let before_the_log = hold();
-        let mut answering = Box::pin(svc.answer_notice(id, "Allow", Channel::Chat));
+        let mut answering = Box::pin(svc.answer_notice(id, "Allow", Channel::Push));
         assert!(futures::poll!(answering.as_mut()).is_pending(), "it waits for the log");
         let before_the_service = hold();
         drop(before_the_log);
@@ -1151,7 +1108,7 @@ fn an_answer_whose_caller_went_away_lets_go_of_its_notice() {
         drop(answering);
         assert!(!claimed(), "let go when dropped");
         drop(before_the_service);
-        let again = svc.answer_notice(id, "Allow", Channel::Chat).await;
+        let again = svc.answer_notice(id, "Allow", Channel::Push).await;
         assert_ne!(
             again.as_ref().err().map(String::as_str),
             Some("That one is being answered already."),
@@ -1171,7 +1128,7 @@ async fn a_question_a_turn_waits_on_is_answered_where_it_was_asked() {
             )
             .with_reply(Reply::Question { id: "call-1".into() });
     let id = svc.notice_delivered(waiting, &[Channel::Panel]);
-    let why = svc.answer_notice(id, "Yes", Channel::Chat).await.unwrap_err();
+    let why = svc.answer_notice(id, "Yes", Channel::Push).await.unwrap_err();
     assert!(why.contains("where it was asked"), "{why}");
     assert!(svc.notice_by_id(id).unwrap().is_open());
 }
@@ -1185,30 +1142,58 @@ fn urgent_news(svc: &Service) -> Notice {
 }
 
 #[tokio::test]
-async fn urgent_news_while_away_is_a_push_to_the_app_and_not_a_chat_message() {
+async fn urgent_news_while_away_is_a_push_to_the_app() {
     let (svc, vault, _told, _dir) = with_vault();
-    let phone = open_phone(&svc);
-    let apple = crate::push::testing::phone_app(&svc, 200).await;
+    let apple = phone_app(&svc, 200).await;
     go_away(&vault, svc.now());
     let id = svc.notice(urgent_news(&svc));
     pass(&svc).await;
     assert_eq!(apple.titles(), ["Paseo · eager otter"]);
-    assert!(phone.posts.lock().unwrap().is_empty());
     assert_eq!(went(&svc.notice_by_id(id).unwrap()), [(Channel::Push, true)]);
 }
 
 #[tokio::test]
-async fn urgent_news_the_app_refuses_goes_to_the_chat_and_the_notice_says_both() {
+async fn urgent_news_the_app_refuses_goes_by_email_and_the_notice_says_both() {
     let (svc, vault, _told, _dir) = with_vault();
-    let phone = open_phone(&svc);
-    crate::push::testing::phone_app(&svc, 400).await;
+    phone_app(&svc, 400).await;
+    let account = email_from(&vault);
     go_away(&vault, svc.now());
     let id = svc.notice(urgent_news(&svc));
     pass(&svc).await;
-    assert_eq!(phone.posts.lock().unwrap().len(), 1);
+    assert_eq!(vault.drafts(account).unwrap().len(), 1);
     let sent = went(&svc.notice_by_id(id).unwrap());
     assert!(sent.contains(&(Channel::Push, false)), "{sent:?}");
-    assert!(sent.contains(&(Channel::Chat, true)), "{sent:?}");
+    assert!(sent.contains(&(Channel::Email, true)), "{sent:?}");
+}
+
+#[tokio::test]
+async fn away_with_no_phone_and_an_email_account_gets_the_notice_by_email() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let account = email_from(&vault);
+    go_away(&vault, svc.now());
+    let id = svc.notice(urgent_news(&svc));
+    pass(&svc).await;
+    assert_eq!(went(&svc.notice_by_id(id).unwrap()), [(Channel::Email, true)]);
+    let drafts = vault.drafts(account).unwrap();
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(drafts[0].to[0].email, "me@example.com");
+    assert_eq!(drafts[0].subject, "Paseo · eager otter");
+    assert!(drafts[0].body_html.contains("Open Jatayu to see it."), "{}", drafts[0].body_html);
+    assert!(
+        !drafts[0].body_html.contains("The build broke."),
+        "private words stay out: {}",
+        drafts[0].body_html
+    );
+}
+
+#[tokio::test]
+async fn away_with_no_phone_and_no_email_account_gets_the_notice_on_the_desktop() {
+    let (svc, vault, told, _dir) = with_vault();
+    go_away(&vault, svc.now());
+    let id = svc.notice(urgent_news(&svc));
+    pass(&svc).await;
+    assert_eq!(went(&svc.notice_by_id(id).unwrap()), [(Channel::Desktop, true)]);
+    assert_eq!(told.keys(), [format!("notice:{id}")]);
 }
 
 #[tokio::test]

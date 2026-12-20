@@ -160,7 +160,7 @@ files arrive.
    backups, Postgres blobs on disk, bringing old attachments in.
 2. **Files app**: browse, add, organise, preview, trash, storage, settings.
 3. **Photos view**: timeline, albums, people, places, stacks, ratings.
-4. **Every app on it**: any file in the composer and from Matrix; pictures
+4. **Every app on it**: any file in the composer and from the phone app; pictures
    and films in journal entries and notes; "Save to Files" on mail
    attachments.
 5. **Assistant and MCP**: find, read, organise and save files, behind

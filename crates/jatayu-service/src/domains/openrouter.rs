@@ -299,7 +299,7 @@ fn card_at_openrouter(settings: &ModelSettings) -> Option<ModelSlot> {
         ModelSlot::Voice,
     ];
     let at = |wanted: &dyn Fn(&str) -> bool| {
-        SLOTS.into_iter().find(|slot| settings.endpoint_of(*slot).is_some_and(|e| wanted(e)))
+        SLOTS.into_iter().find(|slot| settings.endpoint_of(*slot).is_some_and(wanted))
     };
     at(&|e| e.trim_end_matches('/') == BASE).or_else(|| at(&openrouter::is_openrouter))
 }

@@ -108,8 +108,8 @@ num_cpus = "1.17"
 reqwest = { version = "0.13", features = ["gzip", "multipart"] }
 tokio = { version = "1.53.1", features = ["sync", "rt", "time", "macros", "net", "io-util"] }
 futures = "0.3.34"
-# A routine's emailed result: the model's Markdown as the message's HTML --
-# see `delivery::html_of`. Already in the tree through the Matrix SDK.
+# A routine's or notice's emailed result: the Markdown as the message's HTML
+# -- see `delivery::html_of`. Already in the tree.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 # A podcast episode, a recording or a film's sound read as samples, to be
 # transcribed -- see `speech::decode`. Pure Rust; MP3, AAC and ALAC in MP4/M4A,
@@ -118,8 +118,8 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm", "mkv", "alac", "adpcm", "aiff", "caf"] }
 # What `speech::render` writes an article or the daily podcast out as: Opus
 # in an Ogg file, a few megabytes for a quarter of an hour of speech. libopus
-# (BSD) is built from the source the crate bundles, as it already is for
-# calls in jatayu-chat. Only with `speech`, where the voices are.
+# (BSD) is built from the source the crate bundles. Only with `speech`,
+# where the voices are.
 opus = { version = "0.4", optional = true }
 ogg = { version = "0.9", optional = true }
 # An attached text file read in the encoding it was written in -- see
@@ -145,7 +145,7 @@ jpeg-encoder = "0.7.1"
 # This computer's fonts are read once and kept (`illustrate::svg::fonts`).
 resvg = { version = "0.45.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 # Takes `http-equiv` off every `<meta>` of a page the assistant draws, read as
-# a browser reads it -- see `illustrate::html::without_refresh`. Pinned as
+# a browser reads it -- see `host::pages::without_refresh`. Pinned as
 # jatayu-mail pins it; already in the tree.
 lol_html = "=3.0.1"
 # Files: what a photo or a video says about itself -- when it was taken, on

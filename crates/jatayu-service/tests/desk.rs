@@ -322,7 +322,6 @@ async fn a_timer_said_to_voice_mode_is_set_on_this_computer() {
     let assistant = ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: None,
         typist: None,
         woken: false,
         seat: jatayu_service::voice::assistant::Seat::Here,

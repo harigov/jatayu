@@ -12,11 +12,11 @@
   // A notice that needs the person but has no answers to press is answered
   // the way the router would take it: words typed for a helper that takes
   // them, and for the rest a line saying where it is answered instead --
-  // a question on its card or in the chat, which the router refuses here --
+  // a question on its card or on the phone, which the router refuses here --
   // so no row under Needs you is a dead end.
   //
   // One that must reach them is never marked seen by being drawn (seeing it
-  // stops the router carrying it on to the chat and a call), so while it is
+  // stops the router carrying it on to the phone and a call), so while it is
   // unseen and has nothing to press it offers "Got it": the person saying
   // they have seen it.
 
@@ -193,7 +193,7 @@
       <button
         class="btn btn-sm btn-outline"
         disabled={acknowledging}
-        title="Stops it being carried on to your chat and a call"
+        title="Stops it being carried on to your phone and a call"
         onclick={() => void acknowledge()}
       >
         Got it

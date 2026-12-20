@@ -19,8 +19,14 @@ pub(crate) const ACTIVE_SECONDS: i64 = 120;
 const MIN_GAP_MINUTES: i64 = 10;
 /// Where today's waking hours end when the owner's usual day is not known.
 const DEFAULT_DAY_ENDS_HOUR: i8 = 21;
-/// How far back a quiet-hours-style "reachable" look goes for the chat.
+/// How far back a quiet-hours-style "reachable" look goes for the phone.
 const REACHABLE_MINUTES: i64 = 30;
+
+/// Whether the owner's phone can be reached now: its app or a browser has
+/// notifications on. Reads the vault.
+pub(crate) fn phones_reachable(service: &Arc<Service>) -> bool {
+    service.get().is_some_and(|v| service.phone_count(&v) > 0 || service.phone_app_count(&v) > 0)
+}
 
 /// Build the situation as of now: the desktop (live sense, screen time),
 /// the other places the owner was last seen, the calendar (the event under
@@ -64,15 +70,12 @@ pub fn situation(service: &Arc<Service>, vault: &Vault, book: &AssistantBook) ->
     // Their night: the one the hard limit in `contact::asleep` keeps, so what
     // the model is told and what the code holds it to are the same hours.
     let quiet_now = settings.night().contains(&zoned);
-    // Their phone can be reached through its app, the chat, or the web app's
+    // Their phone can be reached through its app, or through the web app's
     // notifications on it.
-    let has_phone = service
-        .get()
-        .is_some_and(|v| service.phone_count(&v) > 0 || service.phone_app_count(&v) > 0);
-    let chat_ready = service.first_outlet().is_some() || has_phone;
+    let has_phone = phones_reachable(service);
     // Never in their night: their quiet hours, or 22:00 to 07:00 while those
     // are off.
-    let calls_allowed_now = settings.calls && !settings.night().contains(&zoned) && chat_ready;
+    let calls_allowed_now = settings.calls && !settings.night().contains(&zoned) && has_phone;
 
     let todays = book.contacts_on(day, &tz);
     let answered_today = todays
@@ -93,9 +96,8 @@ pub fn situation(service: &Arc<Service>, vault: &Vault, book: &AssistantBook) ->
         local: zoned.strftime("%A %-d %B, %H:%M").to_string(),
         desk,
         remote_seen: book.last_seen.remote,
-        chat_seen: book.last_seen.chat,
         voice_open: service.voice_session_open(),
-        chat_ready,
+        phone_ready: has_phone,
         in_event,
         next_event,
         gaps,
@@ -291,10 +293,10 @@ pub(crate) fn gaps_between(
     out
 }
 
-/// Whether the owner was seen on the phone or in the chat within the last
-/// half hour: reachable there even when they are not at the desk.
+/// Whether the owner was seen on the phone within the last half hour:
+/// reachable there even when they are not at the desk.
 pub(crate) fn reachable_on_phone(s: &Situation, now: Timestamp) -> bool {
-    [s.chat_seen, s.remote_seen]
+    [s.remote_seen]
         .into_iter()
         .flatten()
         .any(|t| now.as_second() - t.as_second() <= REACHABLE_MINUTES * 60)

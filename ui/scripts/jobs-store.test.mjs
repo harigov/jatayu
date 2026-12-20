@@ -309,7 +309,7 @@ assert.equal(project.kind.type, 'project')
 assert.equal(project.status, 'running')
 assert.equal(project.updates.length, 1, 'a project says what it has told them so far')
 assert.equal(project.updates[0].delivered, true)
-assert.deepEqual(project.updates[0].sentTo, ['thread', 'chat'])
+assert.deepEqual(project.updates[0].sentTo, ['thread', 'phone'])
 assert.equal(project.rules, undefined, 'a project has no rules, and the record leaves them off')
 
 const watch = jobs.byId('job-4')
@@ -393,10 +393,10 @@ assert.deepEqual(ids(jobs.watching), ['job-4'], 'a watch that has stopped is not
   )
 
   assert.equal(sentToText({ delivered: false }), 'Not sent yet')
-  assert.equal(sentToText({ delivered: true, sentTo: ['chat'] }), 'Sent to your chat')
+  assert.equal(sentToText({ delivered: true, sentTo: ['phone'] }), 'Sent to your phone')
   assert.equal(
-    sentToText({ delivered: true, sentTo: ['thread', 'chat', 'voice'] }),
-    'Sent to the thread, your chat and the voice session',
+    sentToText({ delivered: true, sentTo: ['thread', 'phone', 'voice'] }),
+    'Sent to the thread, your phone and the voice session',
   )
   assert.equal(
     sentToText({ delivered: true, sentTo: ['thread', 'held'] }),

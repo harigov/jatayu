@@ -2190,7 +2190,7 @@ pub fn instructions(spec: &BriefSpec, first_name: &str) -> String {
     let scope = headline_scope(kind);
     out.push_str(&format!(
         "Your final message is the brief and nothing else. The app takes it apart: the written \
-         half is what they read in the app, in their chat and in an email; the spoken half is \
+         half is what they read in the app, as a notification on their phone and in an email; the spoken half is \
          what Listen and a phone call say. Use exactly this shape:\n\n\
          # <one sentence: {scope}, with that one thing in **bold**>\n\n\
          <the bottom line: one short paragraph of one to three complete sentences, or nothing on \

@@ -147,6 +147,15 @@ struct LiveArgs: Decodable {
   let live: State?
 }
 
+struct CallWatchArgs: Decodable {
+  /// A Rust `Channel`: every answer or end of a call is sent through it.
+  let handler: Channel
+}
+
+struct CallEndArgs: Decodable {
+  let call: String
+}
+
 struct LiveWatchArgs: Decodable {
   /// A Rust `Channel`: every button pressed is sent through it.
   let handler: Channel
@@ -228,11 +237,13 @@ class PhonePlugin: Plugin {
   override init() {
     super.init()
     Notifications.shared.install()
+    Calls.shared.start()
     BackgroundWork.register()
   }
 
   override func load(webview: WKWebView) {
     Notifications.shared.install()
+    Calls.shared.start()
     endLeftoverLiveActivities()
   }
 
@@ -683,6 +694,44 @@ class PhonePlugin: Plugin {
         await activity.end(nil, dismissalPolicy: .immediate)
       }
     }
+  }
+
+  // ---- calls ------------------------------------------------------------------
+
+  /// The PushKit VoIP token, `{token}`, waiting up to 10 s for Apple to give
+  /// one. Answers from a task of its own so the command queue is not held.
+  @objc public func registerVoip(_ invoke: Invoke) throws {
+    Task {
+      if let token = await Calls.shared.token(waiting: 10) {
+        invoke.resolve(["token": token])
+      } else {
+        invoke.reject("Apple has not given this iPhone a VoIP token yet; try again in a moment")
+      }
+    }
+  }
+
+  /// Hear answers and ends of calls from now on: each is sent through the
+  /// channel as `{"action": "answer" | "end", "call": id}`; one that came
+  /// before anything watched is sent at once.
+  @objc public func watchCalls(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(CallWatchArgs.self)
+    Calls.shared.watch(args.handler)
+    invoke.resolve(Self.emptyAnswer)
+  }
+
+  /// The answer or end that came while nothing watched, once; `null` when
+  /// there is none.
+  @objc public func takeCallAction(_ invoke: Invoke) throws {
+    // An optional encodes as JSON `null` when there is nothing.
+    let action: CallActionOut? = Calls.shared.takePending()
+    invoke.resolve(action)
+  }
+
+  /// End the ring or call screen of one call. An unknown call is not an error.
+  @objc public func endCall(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(CallEndArgs.self)
+    Calls.shared.endCall(args.call)
+    invoke.resolve(Self.emptyAnswer)
   }
 
   // ---- the custom keyboard ----------------------------------------------------

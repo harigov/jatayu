@@ -27,6 +27,12 @@ pub struct DrawPage {
     pub max_side: u32,
     /// The most pixels the picture may have.
     pub max_pixels: u64,
+    /// Let the page's own inline scripts run, and give them a moment to
+    /// settle, before it is measured and captured: an interactive
+    /// infographic's still picture. The page's policy still forbids every
+    /// fetch; off, nothing runs at all.
+    #[serde(default)]
+    pub scripts: bool,
 }
 
 /// A page the phone drew.

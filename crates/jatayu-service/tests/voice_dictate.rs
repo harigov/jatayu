@@ -217,7 +217,6 @@ fn assistant(svc: &Arc<Service>, typist: Option<Arc<Keyboard>>) -> ServiceAssist
     ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: None,
         typist: typist.map(|k| k as Arc<dyn Typist>),
         woken: false,
         seat: jatayu_service::voice::assistant::Seat::Here,
@@ -311,7 +310,6 @@ async fn a_typed_turn_is_not_offered_dictation_even_with_a_typist_about() {
         channel: quiet(),
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -336,24 +334,18 @@ async fn a_typed_turn_is_not_offered_dictation_even_with_a_typist_about() {
 }
 
 #[tokio::test]
-async fn a_call_through_a_chat_is_not_offered_dictation() {
+async fn a_remote_call_is_not_offered_dictation() {
     // On a call there is no desktop: the session is given no typist, and a
     // turn that somehow had one would still not be offered it.
     let model = fake_model(Script { calls: Vec::new(), then: "Hello.".into() }).await;
     let (svc, _dir) = service(&model.endpoint);
     let keyboard = keyboard();
-    let via = jatayu_core::chat::Via {
-        link: jatayu_core::id::ChatLinkId::new(),
-        service: "Matrix".into(),
-        chat: "!room:example.org".into(),
-    };
     let assistant = ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: Some(via),
         typist: Some(keyboard as Arc<dyn Typist>),
         woken: false,
-        seat: jatayu_service::voice::assistant::Seat::Here,
+        seat: jatayu_service::voice::assistant::Seat::Away,
         first_turn_done: Default::default(),
     };
 

@@ -706,10 +706,11 @@ pub enum ReminderTo {
     /// A notification on this computer.
     Desktop,
     /// The person's phone: a notification on the Jatayu app when it can be
-    /// reached, otherwise their chat, through the first chat link that is
-    /// connected -- or the desktop when none is, so a reminder is never lost
-    /// to a chat that is down.
-    Chat,
+    /// reached, otherwise by email when a mail account is chosen -- or the
+    /// desktop when none is, so a reminder is never lost to a phone that is
+    /// out of reach. Stored records that called this "chat" still read.
+    #[serde(alias = "chat")]
+    Phone,
     /// Both of those.
     Both,
 }
@@ -719,13 +720,14 @@ impl ReminderTo {
         matches!(self, ReminderTo::Desktop | ReminderTo::Both)
     }
 
-    pub fn chat(self) -> bool {
-        matches!(self, ReminderTo::Chat | ReminderTo::Both)
+    pub fn phone(self) -> bool {
+        matches!(self, ReminderTo::Phone | ReminderTo::Both)
     }
 }
 
 /// Where reminders go, by whose task they are about. Kept with the
-/// assistant's settings, which is where the chat they may go to is set up.
+/// assistant's settings, which is where the mail account they may go by is
+/// set up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -826,7 +828,7 @@ impl ReminderSettings {
     }
 
     fn default_assistants() -> ReminderTo {
-        ReminderTo::Chat
+        ReminderTo::Phone
     }
 
     fn default_time_sensitive() -> ReminderTo {

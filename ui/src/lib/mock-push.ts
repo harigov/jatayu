@@ -53,6 +53,7 @@ export const MOCK_PUSH_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'set_phone_reminders',
   'sync_phone_notify',
   'take_opened_notification',
+  'phone_take_call',
   'clear_notifications',
   'post_notification',
 ])
@@ -209,6 +210,7 @@ export function mockPush(cmd: string, args: Record<string, unknown>): unknown {
       if (on && allowed() === 'granted') registered = true
       return status()
     case 'take_opened_notification':
+    case 'phone_take_call':
       return null
     case 'clear_notifications':
     case 'post_notification':

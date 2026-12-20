@@ -20,7 +20,10 @@
 //!   model's: styles and pictures only from inside the page (`data:`), no
 //!   scripts, no frames, no forms.
 //! - **No scripts** at all, by the same policy: a drawing is what the markup
-//!   and its styles say, and nothing runs to change it.
+//!   and its styles say, and nothing runs to change it. The one exception is
+//!   an interactive infographic's still picture ([`Scripts::On`]): its own
+//!   inline scripts run, under a policy that still forbids every fetch, a
+//!   frame, a worker and a form (`SCRIPT_POLICY`), behind the same shut door.
 //!
 //! # Warm, briefly
 //!
@@ -38,7 +41,7 @@ use base64::Engine;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
-use super::{Drawn, MAX_PRINTED_BYTES, MM_PER_INCH, PageRenderer, SHARP, Sheet, fit};
+use super::{Drawn, MAX_PRINTED_BYTES, MM_PER_INCH, PageRenderer, SHARP, Scripts, Sheet, fit};
 use crate::browser::cdp::Cdp;
 use crate::browser::launch;
 use crate::error::{CommandError, CommandResult, codes};
@@ -58,6 +61,24 @@ const FIRST_HEIGHT: u32 = 600;
 /// it had, so every picture is made eager first; and the waiting is capped,
 /// so a page that never settles is drawn as it stands rather than holding
 /// the browser until the protocol gives up.
+/// Asked of a page whose scripts run, before it is measured: wait for the
+/// load, two animation frames and a moment more, so a chart that draws
+/// itself or counts up has done so. Capped, so a page that never settles is
+/// drawn as it stands.
+const SETTLE: &str = r"(async () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await Promise.race([
+    (async () => {
+      if (document.readyState !== 'complete') {
+        await new Promise((done) => addEventListener('load', done, { once: true }));
+      }
+      await frame();
+      await new Promise((done) => setTimeout(done, 300));
+    })(),
+    new Promise((done) => setTimeout(done, 1500)),
+  ]);
+})()";
+
 const MEASURE: &str = r"(async () => {
   for (const i of document.images) i.loading = 'eager';
   const settled = (i) => i.complete ? null
@@ -120,8 +141,9 @@ impl PageRenderer for ChromiumRenderer {
         page: String,
         width: u32,
         height: Option<u32>,
+        scripts: Scripts,
     ) -> BoxFuture<'static, CommandResult<Drawn>> {
-        Box::pin(async move { render(&page, width, height).await })
+        Box::pin(async move { render(&page, width, height, scripts).await })
     }
 
     fn print(&self, page: String, sheet: Sheet) -> BoxFuture<'static, CommandResult<Vec<u8>>> {
@@ -129,9 +151,14 @@ impl PageRenderer for ChromiumRenderer {
     }
 }
 
-/// Draw `page`, a whole document already under the policy, `width` CSS
+/// Draw `page`, a whole document already under its policy, `width` CSS
 /// pixels wide, and `height` tall or as tall as it comes out.
-async fn render(page: &str, width: u32, height: Option<u32>) -> CommandResult<Drawn> {
+async fn render(
+    page: &str,
+    width: u32,
+    height: Option<u32>,
+    scripts: Scripts,
+) -> CommandResult<Drawn> {
     let mut warm = WARM.lock().await;
     if warm.as_ref().is_none_or(|w| w.cdp.is_closed()) {
         if let Some(gone) = warm.take() {
@@ -141,7 +168,7 @@ async fn render(page: &str, width: u32, height: Option<u32>) -> CommandResult<Dr
         reap_when_idle();
     }
     let browser = warm.as_mut().expect("started above");
-    let drawn = draw(&browser.cdp, page, width, height).await;
+    let drawn = draw(&browser.cdp, page, width, height, scripts).await;
     browser.last_used = Instant::now();
     if drawn.is_err()
         && browser.cdp.is_closed()
@@ -320,7 +347,13 @@ fn reap_when_idle() {
 }
 
 /// Draw one page in a tab of its own, and close the tab whatever happened.
-async fn draw(cdp: &Cdp, page: &str, width: u32, height: Option<u32>) -> Result<Drawn, String> {
+async fn draw(
+    cdp: &Cdp,
+    page: &str,
+    width: u32,
+    height: Option<u32>,
+    scripts: Scripts,
+) -> Result<Drawn, String> {
     let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?;
     let target_id = target.get("targetId").and_then(Value::as_str).ok_or("no tab")?.to_string();
     let drawn = async {
@@ -328,7 +361,7 @@ async fn draw(cdp: &Cdp, page: &str, width: u32, height: Option<u32>) -> Result<
             .call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))
             .await?;
         let tab = attached.get("sessionId").and_then(Value::as_str).ok_or("no tab")?;
-        draw_in(cdp, tab, page, width, height).await
+        draw_in(cdp, tab, page, width, height, scripts).await
     }
     .await;
     let _ = cdp.call(None, "Target.closeTarget", json!({ "targetId": target_id })).await;
@@ -341,6 +374,7 @@ async fn draw_in(
     page: &str,
     width: u32,
     height: Option<u32>,
+    scripts: Scripts,
 ) -> Result<Drawn, String> {
     let tab = Some(tab);
     let viewport = |w: u32, h: u32, scale: u32| json!({ "width": w, "height": h, "deviceScaleFactor": scale, "mobile": false });
@@ -354,6 +388,14 @@ async fn draw_in(
     let tree = cdp.call(tab, "Page.getFrameTree", json!({})).await?;
     let frame = tree.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("no frame")?;
     cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": page })).await?;
+    if scripts == Scripts::On {
+        cdp.call(
+            tab,
+            "Runtime.evaluate",
+            json!({ "expression": SETTLE, "awaitPromise": true, "returnByValue": true }),
+        )
+        .await?;
+    }
     let measured = cdp
         .call(
             tab,
@@ -446,6 +488,25 @@ mod tests {
         assert_eq!(img.width(), 600);
         assert!(img.height() >= 300, "{}", img.height());
         assert_eq!(img.get_pixel(10, 10).0, [0, 255, 0, 255]);
+    }
+
+    /// An interactive page's script runs before it is drawn, and a fetch it
+    /// tries reaches nothing.
+    #[tokio::test]
+    async fn a_page_with_a_script_is_drawn_after_it_has_run() {
+        if !super::super::available() {
+            eprintln!("no Chrome or Chromium here; skipping");
+            return;
+        }
+        let page = "<style>body{margin:0}div{height:100px}</style><div id=\"d\"></div>\
+                    <script>document.getElementById('d').style.background='#00ff00';</script>";
+        let out = super::super::draw_page(page, 200, Some(100)).await.unwrap();
+        let img = image::load_from_memory(&out.png).unwrap().to_rgba8();
+        assert_eq!(img.get_pixel(10, 10).0, [0, 255, 0, 255]);
+        // The same page drawn as a still has no script run.
+        let still = super::super::draw(page, 200, Some(100)).await.unwrap();
+        let img = image::load_from_memory(&still.png).unwrap().to_rgba8();
+        assert_ne!(img.get_pixel(10, 10).0, [0, 255, 0, 255]);
     }
 
     /// A lazy picture far below the first screen is loaded, not waited on

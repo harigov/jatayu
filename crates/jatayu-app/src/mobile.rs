@@ -233,6 +233,9 @@ pub fn run() {
             phone::notify_shell::sync_phone_notify,
             phone::notify_shell::take_opened_notification,
             phone::notify_shell::clear_notifications,
+            // A call answered on the phone's system call screen, and the last
+            // call event the page may have missed. See `phone::calls`.
+            phone::calls::phone_take_call,
             // The icon's badge: the desktop's command of the same name, for
             // the Home Screen. See `phone::badge`.
             phone::badge::set_badge,

@@ -147,7 +147,6 @@ pub(crate) async fn write(
         // built with nobody to ask, and its reply is the only thing drawn.
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,

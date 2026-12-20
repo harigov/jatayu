@@ -13,10 +13,13 @@
   // A source left at its own priority and Auto is not written at all, so a
   // better default later reaches everybody who never chose.
 
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { api } from '../lib/api'
   import { awayText, channelLabel, sourceName, urgencyLabel } from '../lib/notices'
   import { notices } from '../lib/notices.svelte'
   import type {
+    Account,
+    AccountId,
     NoticeChannel,
     NoticeSettings,
     NoticeSource,
@@ -40,6 +43,8 @@
   interface Draft {
     prefs: Record<string, Choice>
     limit: number
+    /** The mail account notices are emailed from; empty is never. */
+    emailFrom: AccountId
   }
 
   const NO_CHOICE: Choice = { urgency: null, channel: null, muted: false }
@@ -50,7 +55,7 @@
       const c = { urgency: p.urgency ?? null, channel: p.channel ?? null, muted: p.muted ?? false }
       if (c.urgency || c.channel || c.muted) prefs[p.source] = c
     }
-    return { prefs, limit: s.limitPerHour }
+    return { prefs, limit: s.limitPerHour, emailFrom: s.emailFrom ?? '' }
   }
 
   let draft = $state<Draft | null>(null)
@@ -88,7 +93,16 @@
     notice = null
   }
 
-  /** "Needs you · Your chat", "Muted": what a closed row says it is set to. */
+  /** The mail accounts a notice could be emailed from. */
+  let mailAccounts = $state<Account[]>([])
+  onMount(() => {
+    void api
+      .accounts()
+      .then((all) => (mailAccounts = all.filter((a) => a.services.mail)))
+      .catch(() => (mailAccounts = []))
+  })
+
+  /** "Needs you · Your phone", "Muted": what a closed row says it is set to. */
   function summary(s: NoticeSource): string {
     const c = choiceOf(s.key)
     if (c.muted) return 'Muted'
@@ -112,7 +126,7 @@
     try {
       // A failure is said over the window by the store, as every failed
       // write is; the draft stays, so pressing Save again is a retry.
-      if (!(await notices.savePrefs(prefs, limit))) return
+      if (!(await notices.savePrefs(prefs, limit, draft.emailFrom || null))) return
       draft = notices.settings ? draftOf(notices.settings) : { ...draft, limit }
       base = JSON.stringify(draft)
       notice = 'Saved.'
@@ -257,6 +271,33 @@
   </section>
 
   <section>
+    <h3 class="eyebrow">When your phone can’t be reached</h3>
+    <label class="setting">
+      <span>Email me from</span>
+      <select
+        aria-label="Email me from"
+        value={draft.emailFrom}
+        onchange={(e) => {
+          if (draft) draft.emailFrom = e.currentTarget.value
+          notice = null
+        }}
+      >
+        <option value="">Don’t email</option>
+        {#each mailAccounts as account (account.id)}
+          <option value={account.id}>{account.address}</option>
+        {/each}
+        {#if draft.emailFrom && !mailAccounts.some((a) => a.id === draft?.emailFrom)}
+          <option value={draft.emailFrom}>{draft.emailFrom}</option>
+        {/if}
+      </select>
+    </label>
+    <p class="hint">
+      With no phone to reach, notices and questions wait in the app’s own conversation, and go by
+      email too when an account is chosen here. The mail goes from that account to its own address.
+    </p>
+  </section>
+
+  <section>
     <h3 class="eyebrow">Interruptions</h3>
     <label class="setting narrow">
       <span>Interruptions an hour</span>
@@ -370,7 +411,8 @@
     font-weight: 550;
     color: var(--fg-muted);
   }
-  .setting input {
+  .setting input,
+  .setting select {
     padding: var(--sp-2) var(--sp-3);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -380,7 +422,8 @@
     font-size: var(--text-base);
     user-select: text;
   }
-  .setting input:focus {
+  .setting input:focus,
+  .setting select:focus {
     outline: none;
     border-color: var(--accent);
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);

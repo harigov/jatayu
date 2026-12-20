@@ -9,7 +9,10 @@
 //! - the page is the model's writing, so it can reach nothing: its
 //!   `http-equiv` refreshes are taken out ([`without_refresh`]) and it is put
 //!   under the content policy ([`document`]) before a renderer sees it. A
-//!   renderer adds its own locks -- no scripts, no network -- on top;
+//!   renderer adds its own locks -- no scripts, no network -- on top. The one
+//!   page whose scripts run is an interactive infographic's still picture
+//!   ([`draw_page`], [`Scripts::On`]), under a policy that still forbids
+//!   every fetch, frame, worker and form ([`SCRIPT_POLICY`]);
 //! - a page's own `@page` rule decides its paper and margin ([`sheet_for`]);
 //! - what comes back is checked: a PDF that is a PDF and not too big, a
 //!   picture with notes about what was cut off;
@@ -31,10 +34,41 @@ use crate::illustrate::{MAX_PIXELS, MAX_SIDE, Rendered};
 /// this decade.
 pub const SHARP: u32 = 2;
 
-/// What the page may load: only what is written into it.
+/// What a still page may load: only what is written into it.
 pub(crate) const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; \
                       font-src data:; media-src data:; script-src 'none'; frame-src 'none'; \
                       form-action 'none'; base-uri 'none'";
+
+/// What an interactive page may do: run the scripts written into it, and
+/// nothing that reaches out (`connect-src`, frames, workers and forms are
+/// shut). The same policy the app serves such a page under, so what is drawn
+/// here is what is shown there.
+pub(crate) const SCRIPT_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline'; \
+                      style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; \
+                      media-src data: blob:; connect-src 'none'; frame-src 'none'; \
+                      worker-src 'none'; form-action 'none'; base-uri 'none'";
+
+/// Whether a page's own scripts run while it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Scripts {
+    /// A drawing: nothing runs, under [`POLICY`].
+    #[default]
+    Off,
+    /// An interactive page: its inline scripts run, under [`SCRIPT_POLICY`],
+    /// and are given a moment to settle (a chart that draws itself or counts
+    /// up) before it is measured and captured.
+    On,
+}
+
+impl Scripts {
+    /// The policy a page drawn this way is put under.
+    pub fn policy(self) -> &'static str {
+        match self {
+            Scripts::Off => POLICY,
+            Scripts::On => SCRIPT_POLICY,
+        }
+    }
+}
 
 /// The most a printed PDF may be, as the renderer hands it over.
 pub(crate) const MAX_PRINTED_BYTES: usize = 48 * 1024 * 1024;
@@ -85,8 +119,9 @@ pub struct Sheet {
 ///
 /// `page` is always a whole document the shared code made ([`document`]):
 /// the policy first, the model's markup after it. An implementation must
-/// add its own locks: no script of the page's runs, and nothing is fetched
-/// from anywhere -- `data:` addresses inside the page are all it can load.
+/// add its own locks: no script of the page's runs unless [`Scripts::On`]
+/// says so, and nothing is fetched from anywhere -- `data:` addresses inside
+/// the page are all it can load.
 pub trait PageRenderer: Send + Sync + 'static {
     /// For logs: "chromium", "webkit", "android-webview", "none".
     fn name(&self) -> &'static str;
@@ -99,12 +134,14 @@ pub trait PageRenderer: Send + Sync + 'static {
     fn numbers_pages(&self) -> bool;
 
     /// Draw `page` laid out `width` CSS pixels wide, `height` tall or as tall
-    /// as its content, fitted by [`fit`].
+    /// as its content, fitted by [`fit`]. With [`Scripts::On`], the page's
+    /// own scripts run and are given a moment to settle first.
     fn draw(
         &self,
         page: String,
         width: u32,
         height: Option<u32>,
+        scripts: Scripts,
     ) -> BoxFuture<'static, CommandResult<Drawn>>;
 
     /// Print `page` on `sheet` as a PDF.
@@ -132,6 +169,7 @@ impl PageRenderer for NoRenderer {
         _page: String,
         _width: u32,
         _height: Option<u32>,
+        _scripts: Scripts,
     ) -> BoxFuture<'static, CommandResult<Drawn>> {
         Box::pin(async { Err(unavailable()) })
     }
@@ -178,10 +216,28 @@ pub fn available() -> bool {
 }
 
 /// Draw `markup` `width` CSS pixels wide, and `height` tall or as tall as it
-/// comes out.
+/// comes out. Nothing in it runs.
 pub async fn draw(markup: &str, width: u32, height: Option<u32>) -> CommandResult<Rendered> {
+    draw_with(markup, width, height, Scripts::Off).await
+}
+
+/// Draw an interactive page the same way, with its inline scripts allowed to
+/// run (see [`SCRIPT_POLICY`]) and given a moment to settle first: the still
+/// picture of an infographic, for where only a picture can go. The door is
+/// as shut as for a drawing, so what runs can reach nothing.
+pub async fn draw_page(page: &str, width: u32, height: Option<u32>) -> CommandResult<Rendered> {
+    draw_with(page, width, height, Scripts::On).await
+}
+
+async fn draw_with(
+    markup: &str,
+    width: u32,
+    height: Option<u32>,
+    scripts: Scripts,
+) -> CommandResult<Rendered> {
     let markup = without_refresh(markup)?;
-    let drawn = renderer().draw(document(&markup), width, height).await?;
+    let page = document(&markup, scripts.policy());
+    let drawn = renderer().draw(page, width, height, scripts).await?;
     let mut notes = Vec::new();
     if drawn.content_width > width + 1 {
         notes.push(format!(
@@ -211,7 +267,7 @@ pub async fn print(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
     let markup = without_refresh(page)?;
     let renderer = renderer();
     let sheet = sheet_for(&markup, print);
-    let pdf = renderer.print(document(&markup), sheet).await?;
+    let pdf = renderer.print(document(&markup, POLICY), sheet).await?;
     if pdf.len() > MAX_PRINTED_BYTES {
         return Err(CommandError::new(codes::INTERNAL, "the printed PDF came out too large"));
     }
@@ -241,14 +297,14 @@ pub(crate) fn fit(width: u32, height: u32) -> (u32, u32, u32) {
     (width, height.min(by_area).max(1), 1)
 }
 
-/// `markup` as a whole page, under the policy. A whole document the model
+/// `markup` as a whole page, under `policy`. A whole document the model
 /// wrote itself is fine inside this one: a second `<html>` or `<body>` only
 /// adds its attributes to the first, and its `<style>`s apply wherever they
 /// are.
-pub(crate) fn document(markup: &str) -> String {
+pub(crate) fn document(markup: &str, policy: &str) -> String {
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\">\
-         <meta http-equiv=\"Content-Security-Policy\" content=\"{POLICY}\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">\
          </head><body>{markup}</body></html>"
     )
 }
@@ -551,12 +607,27 @@ mod tests {
 
     #[test]
     fn the_policy_comes_before_anything_the_model_wrote() {
-        let page = document("<img src=\"https://example.com/x.png\">");
+        let page = document("<img src=\"https://example.com/x.png\">", POLICY);
         let policy = page.find("Content-Security-Policy").unwrap();
         let theirs = page.find("<img").unwrap();
         assert!(policy < theirs);
         assert!(POLICY.contains("script-src 'none'"));
         assert!(POLICY.contains("img-src data:"));
+    }
+
+    #[test]
+    fn an_interactive_page_may_run_its_own_scripts_and_nothing_more() {
+        let page = document("<script>1</script>", SCRIPT_POLICY);
+        assert!(page.find(SCRIPT_POLICY).unwrap() < page.find("<script>").unwrap());
+        assert_eq!(Scripts::On.policy(), SCRIPT_POLICY);
+        assert_eq!(Scripts::default().policy(), POLICY);
+        assert!(SCRIPT_POLICY.contains("script-src 'unsafe-inline'"));
+        for shut in
+            ["connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "form-action 'none'"]
+        {
+            assert!(SCRIPT_POLICY.contains(shut), "{shut}");
+        }
+        assert!(!SCRIPT_POLICY.contains("http"));
     }
 
     #[test]

@@ -548,7 +548,7 @@ mod tests {
         let c = ConversationId::new();
         let thread = vec![
             said(c, "a place to eat"),
-            answered(c, "Here.", &["search_places", "browser_open", "draw_illustration"]),
+            answered(c, "Here.", &["search_places", "browser_open", "draw_infographic"]),
             said(c, "ok"),
         ];
         let current = thread.last().unwrap().id;
@@ -920,9 +920,10 @@ mod tests {
                     crate::images::tools::draw_illustration_tool(
                         service.clone(),
                         origin,
-                        allowance,
+                        allowance.clone(),
                         false,
                     ),
+                    crate::images::tools::draw_infographic_tool(service.clone(), origin, allowance),
                 ],
             ),
             (

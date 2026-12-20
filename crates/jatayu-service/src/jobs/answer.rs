@@ -1,5 +1,5 @@
 //! Coming back: the follow-up turn a finished job is owed in the
-//! conversation that asked for it, and its delivery to a chat on a phone.
+//! conversation that asked for it.
 //!
 //! See `docs/plans/jobs.md`, "Coming back". The shape is deliberately
 //! small. A job that ends `Done` with `asked_in` set owes that conversation
@@ -29,21 +29,12 @@
 //! [`answer`] waits for the conversation to go quiet first. If it does not
 //! within ten minutes the job is simply left owing and the next pass tries
 //! again.
-//!
-//! # Through a chat
-//!
-//! A conversation that arrived through a chat link carries a
-//! [`Via`](jatayu_core::chat::Via). The follow-up's reply is then sent to
-//! that chat as well, through the link's [`ChatOutlet`] -- the same way a
-//! routine's result goes there -- naming the asking conversation, so the
-//! relay carries on in it when the owner replies. Nobody on a phone is
-//! looking at the rail.
 
-use crate::agent::{AgentEvent, Asker, ConfirmAnswer, Pending, Reach, Sink, Turn, Turned};
-use crate::asking::DeskOrChat;
-use crate::chat::{ChatOutlet, FromRun};
+use crate::agent::{AgentEvent, Asker, ConfirmAnswer, Pending, Reach, Sink, Turn};
+use crate::asking::DeskOrPhone;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
+use crate::reach::FromRun;
 use crate::service::{Service, blocking};
 use jatayu_core::{
     Conversation, ConversationId, Error, Job, JobId, JobKind, JobStatus, Message, NoteId, Vault,
@@ -182,17 +173,17 @@ pub async fn answer_now(
     let Some(job) = owed(vault, job_id).await? else { return Ok(()) };
 
     let (conversation, note) = read_context(vault, &job, asked_in).await?;
-    let Some(conversation) = conversation else {
+    if conversation.is_none() {
         // The thread that asked has been deleted. Nobody is owed anything, and
         // leaving it owing would have the worker try again for ever.
         tracing::info!(job = %job_id, "the conversation that asked is gone; nothing to answer");
         return settle(service, vault, job_id).await;
-    };
+    }
 
     let prompt = follow_up_prompt(&job, note.as_ref().map(|(id, title)| (*id, title.as_str())));
-    // What came from a chat is asked in that chat; the rest, on the app on
-    // their phone when it can be reached.
-    let phone = conversation.via.is_none() && service.has_phone_app().await;
+    // Warm what the asker reads of the app on their phone, here where
+    // waiting is allowed.
+    service.has_phone_app().await;
     let turn = Turn {
         caller_withheld: Vec::new(),
         spoken_confidence: None,
@@ -207,10 +198,9 @@ pub async fn answer_now(
         // is nothing on it to describe.
         on_screen: None,
         page: None,
-        channel: questions_for(service, &conversation, &job, asked_in, phone),
+        channel: questions_for(service, &job, asked_in),
         unattended: None,
         drafting: None,
-        via: conversation.via.clone(),
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -222,7 +212,7 @@ pub async fn answer_now(
         read_only: false,
         effort: None,
         // A person's own conversation, not a scheduled run: nobody to reach
-        // beyond the chat this turn's reply is already sent to.
+        // beyond the conversation this turn's reply is written to.
         reach: Reach::default(),
     };
 
@@ -248,103 +238,12 @@ pub async fn answer_now(
     // from this, exactly as it does when a turn the person typed ends.
     service.announce_turn(&turned, asked_in, Some("assistant".to_string()));
 
-    if let Some(via) = &conversation.via {
-        let note_title = note.as_ref().map(|(_, title)| title.as_str());
-        if let Some(markdown) = chat_message(&turned, &job, note_title) {
-            // What the job drew while it worked, and what the answer drew,
-            // go with it: the chat cannot open the Assistant app's thread.
-            let mut pictures = match job.conversation_id {
-                Some(transcript) => blocking({
-                    let vault = vault.clone();
-                    move || Ok(crate::images::tools::made_in(&vault.messages(transcript)?))
-                })
-                .await
-                .unwrap_or_default(),
-                None => Vec::new(),
-            };
-            pictures.extend(turned.pictures.iter().copied());
-            let label = job.kind.label();
-            match tell_chat(service, via, label, job.id, asked_in, markdown).await {
-                Ok(()) if !pictures.is_empty() => {
-                    if let Err(e) = show_chat(service, via, label, job.id, asked_in, pictures).await
-                    {
-                        tracing::warn!(job = %job_id, error = %e, "could not send its pictures");
-                    }
-                }
-                Ok(()) => {}
-                // Not worth failing the answer over. It is in the thread, and
-                // a link that is down has nobody listening on it to be told.
-                Err(e) => {
-                    tracing::warn!(job = %job_id, error = %e, "could not send the answer to the chat");
-                }
-            }
-        }
-    }
-
     ATTEMPTS.lock().unwrap().failed.remove(&job_id);
     settle(service, vault, job_id).await
 }
 
-/// Send `markdown` to the chat a conversation came from.
-///
-/// Through the link's [`ChatOutlet`], which queues it on the owner's chat in
-/// turn with whatever that chat is doing, and -- because the message names the
-/// asking conversation -- has the relay carry on in that conversation when
-/// the owner replies, so "and which one is lightest?" has the research behind
-/// it. `Err` says why it could not go, for the log: the link is not running
-/// here, or the relay refused.
-async fn tell_chat(
-    service: &Arc<Service>,
-    via: &jatayu_core::chat::Via,
-    label: &str,
-    job: JobId,
-    asked_in: ConversationId,
-    markdown: String,
-) -> Result<(), String> {
-    let outlet: Arc<dyn ChatOutlet> = service
-        .chat_outlet(via.link)
-        .ok_or_else(|| format!("the {} link is not running here", via.service))?;
-    // Bounded the way a routine's delivery is: it waits behind whatever the
-    // owner's chat is doing, and a chat stuck on something must not hold the
-    // job's claim, and the follow-up behind it, for ever.
-    match tokio::time::timeout(
-        crate::delivery::POST_TIMEOUT,
-        outlet.post(from_job(label, job, asked_in), markdown),
-    )
-    .await
-    {
-        Ok(sent) => sent,
-        Err(_) => Err("the chat did not take it in time".to_string()),
-    }
-}
-
-/// Send pictures to the chat a conversation came from, after its answer, as
-/// [`tell_chat`] sends the answer.
-async fn show_chat(
-    service: &Arc<Service>,
-    via: &jatayu_core::chat::Via,
-    label: &str,
-    job: JobId,
-    asked_in: ConversationId,
-    pictures: Vec<jatayu_core::FileId>,
-) -> Result<usize, String> {
-    let outlet: Arc<dyn ChatOutlet> = service
-        .chat_outlet(via.link)
-        .ok_or_else(|| format!("the {} link is not running here", via.service))?;
-    tokio::time::timeout(
-        crate::delivery::POST_TIMEOUT,
-        outlet.show(from_job(label, job, asked_in), pictures),
-    )
-    .await
-    .unwrap_or_else(|_| Err("the chat did not take them in time".to_string()))
-}
-
-/// Who a message to the owner's chat is from: a job of this kind, and the
-/// conversation that asked for it -- which the relay carries on in when the
-/// owner replies. It names the job too, so that a reply to the message is a
-/// turn about that job (see [`crate::agent::Turn::about_job`]) in the
-/// conversation that asked: the answer adopts the conversation, as it always
-/// has, and the job tells the assistant what the person is replying to.
+/// Who a question from a job's follow-up is from: a job of this kind, the
+/// conversation that asked for it, and the job itself.
 fn from_job(label: &str, job: JobId, asked_in: ConversationId) -> FromRun {
     FromRun { routine: label.to_string(), conversation: Some(asked_in), job: Some(job) }
 }
@@ -352,9 +251,9 @@ fn from_job(label: &str, job: JobId, asked_in: ConversationId) -> FromRun {
 /// Say, in the conversation that asked, that a job could not finish.
 ///
 /// No model is asked: the job failed because something was wrong, and a turn
-/// to say so would meet the same thing. One system line goes into the thread,
-/// and into the chat if that is where it was asked. The worker calls this once
-/// for each job that ends `Failed` with `asked_in` set.
+/// to say so would meet the same thing. One system line goes into the thread.
+/// The worker calls this once for each job that ends `Failed` with
+/// `asked_in` set.
 ///
 /// Whether it has been done is `Job::answered`, the same flag a follow-up
 /// sets: a failed job has no follow-up to be owed, and being called twice --
@@ -397,24 +296,13 @@ pub async fn report_failure(
             };
             job.answered = true;
             vault.save_job(&job)?;
-            Ok(Some(Reported {
-                asked_in,
-                via: conversation.and_then(|c| c.via),
-                label: job.kind.label(),
-                line,
-            }))
+            Ok(Some(Reported { asked_in, line }))
         })
         .await?
     };
     let Some(reported) = reported else { return Ok(()) };
 
-    if let Some(line) = reported.line {
-        if let Some(via) = &reported.via
-            && let Err(e) =
-                tell_chat(service, via, reported.label, job_id, reported.asked_in, line).await
-        {
-            tracing::warn!(job = %job_id, error = %e, "could not tell the chat the job failed");
-        }
+    if reported.line.is_some() {
         service.events().changed(Change {
             kind: Kind::Conversation,
             op: Op::Updated,
@@ -430,9 +318,6 @@ pub async fn report_failure(
 /// What [`report_failure`] did, for the half that raises events.
 struct Reported {
     asked_in: ConversationId,
-    via: Option<jatayu_core::chat::Via>,
-    /// What kind of job it was, to name it to the chat: "Research".
-    label: &'static str,
     /// What went into the thread, or `None` if the thread was gone.
     line: Option<String>,
 }
@@ -517,53 +402,36 @@ fn failed(job: JobId, error: CommandError) -> CommandError {
 
 /// Where a question the follow-up asks goes.
 ///
-/// A conversation that came from a chat whose link is running here has
-/// somebody to ask: the owner, on their phone, through the link's
-/// [`ChatOutlet`] -- the same yes, no or later a turn they started in that
-/// chat would put to them. One that did not come from a chat has the app on
-/// their phone to ask when it can be reached (`phone`): the question is a
-/// notice there, in the chat's place. When the app has handed over a desk
-/// ([`Service::desk_asker_any`]) the person at this computer is asked too, on the
-/// panel, and the first answer is taken ([`ask_at_desk`]); the panel waits
-/// only [`FOLLOW_UP_DESK_WAIT`] for it. Anything else has nobody listening,
-/// and [`decline_questions`] says no for them -- as does a desk that does not
-/// put the question, with no chat beside it.
-fn questions_for(
-    service: &Arc<Service>,
-    conversation: &Conversation,
-    job: &Job,
-    asked_in: ConversationId,
-    phone: bool,
-) -> Sink {
-    let outlet = conversation.via.as_ref().and_then(|via| service.chat_outlet(via.link));
+/// The owner, on the app on their phone when it can be reached -- the
+/// question is a notice there. When the app has handed over a desk
+/// ([`Service::desk_asker_any`]) the person at this computer is asked too, on
+/// the panel, and the first answer is taken ([`ask_at_desk`]); the panel
+/// waits only [`FOLLOW_UP_DESK_WAIT`] for it. Anything else has nobody
+/// listening, and [`decline_questions`] says no for them -- as does a desk
+/// that does not put the question, with no phone beside it.
+fn questions_for(service: &Arc<Service>, job: &Job, asked_in: ConversationId) -> Sink {
     let from = from_job(job.kind.label(), job.id, asked_in);
+    let phone = service.owner_asker(from);
     if let Some(desk) = service.desk_asker_any() {
-        let chat = if phone {
-            Some(service.phone_asker(from, service.first_outlet()))
-        } else {
-            outlet.map(|outlet| service.chat_asker(outlet, from))
-        };
-        let asker = follow_up_asker(desk, chat, job);
+        let asker = follow_up_asker(desk, phone, job);
         return ask_at_desk(service.pending(), Arc::new(asker));
     }
-    if phone {
-        return ask_at_desk(service.pending(), service.phone_asker(from, service.first_outlet()));
-    }
-    match outlet {
-        Some(outlet) => ask_in_chat(service.pending(), outlet, from),
+    match phone {
+        Some(phone) => ask_at_desk(service.pending(), phone),
         None => decline_questions(service.pending()),
     }
 }
 
-/// The desk, and the chat when there is one, asked about `job`'s follow-up.
-/// Declined with nobody to ask, as it always was: never parked. And answered
-/// by silence after [`FOLLOW_UP_DESK_WAIT`], before the turn runs out of time.
+/// The desk, and the phone when it can be reached, asked about `job`'s
+/// follow-up. Declined with nobody to ask, as it always was: never parked.
+/// And answered by silence after [`FOLLOW_UP_DESK_WAIT`], before the turn
+/// runs out of time.
 fn follow_up_asker(
     desk: Arc<dyn crate::asking::DeskAsker>,
-    chat: Option<Arc<dyn Asker>>,
+    phone: Option<Arc<dyn Asker>>,
     job: &Job,
-) -> DeskOrChat {
-    DeskOrChat::new(desk, chat, desk_from(job))
+) -> DeskOrPhone {
+    DeskOrPhone::new(desk, phone, desk_from(job))
         .park_unasked(false)
         .waiting(FOLLOW_UP_DESK_WAIT)
         .budget(FOLLOW_UP_DESK_BUDGET)
@@ -579,14 +447,14 @@ fn desk_from(job: &Job) -> String {
 const DESK_FROM_CHARS: usize = 60;
 
 /// A sink that puts each question the follow-up asks to `asker` -- the desk,
-/// and the chat when there is one -- and answers the waiting call with what
-/// came back.
+/// and the phone when it can be reached -- and answers the waiting call with
+/// what came back.
 ///
-/// As [`ask_in_chat`], each from a task of its own, the call registered
-/// before the event is sent. Unlike a chat, the desk shows a card that must
-/// not outlive the question: a question whose call has started or finished,
-/// or whose turn has ended -- answered in the window, cancelled, out of time
-/// -- has its task stopped, which takes the card down (see [`Asked`]).
+/// Each from a task of its own, the call registered before the event is
+/// sent. The desk shows a card that must not outlive the question: a question
+/// whose call has started or finished, or whose turn has ended -- answered in
+/// the window, cancelled, out of time -- has its task stopped, which takes
+/// the card down (see [`Asked`]).
 fn ask_at_desk(pending: Arc<Pending>, asker: Arc<dyn Asker>) -> Sink {
     let asked = Asked::default();
     Arc::new(move |event| match event {
@@ -641,37 +509,14 @@ impl Drop for Asked {
     }
 }
 
-/// A sink that puts each question the follow-up asks to the owner in their
-/// chat, and answers the waiting call with what they said.
-///
-/// The question is sent from a task of its own because a sink cannot wait,
-/// and the call is registered before the event is sent -- see the
-/// confirmation gate -- so the answer finds it however long the owner takes.
-/// Silence comes back from the outlet as what silence means there, never as
-/// a hang; a turn that has ended by then has forgotten the call, and the
-/// late answer finds nothing to answer, which is harmless.
-fn ask_in_chat(pending: Arc<Pending>, outlet: Arc<dyn ChatOutlet>, from: FromRun) -> Sink {
-    Arc::new(move |event| {
-        if let AgentEvent::ConfirmationRequired { call_id, kind, subject, can_park, site, .. } =
-            event
-        {
-            let (pending, outlet, from) = (pending.clone(), outlet.clone(), from.clone());
-            tokio::spawn(async move {
-                let answer = outlet.confirm(from, kind, subject, can_park, site).await;
-                pending.answer(&call_id, answer);
-            });
-        }
-    })
-}
-
 /// A sink that says no to any question the follow-up asks.
 ///
 /// For a follow-up with nobody to ask: the rail only refreshes when the turn
-/// ends, so no card is ever drawn for it, and a chat whose link is not running
-/// here cannot be reached. A destructive call, or a web address
-/// the model composed itself, would otherwise stop and wait for an answer no
-/// card is there to give, holding the thread until the timeout. Declining is
-/// the safe reading of nobody being there, and the model is told so.
+/// ends, so no card is ever drawn for it. A destructive call, or a web
+/// address the model composed itself, would otherwise stop and wait for an
+/// answer no card is there to give, holding the thread until the timeout.
+/// Declining is the safe reading of nobody being there, and the model is
+/// told so.
 ///
 /// The call is registered before the event is sent -- see the confirmation
 /// gate -- so the answer finds it.
@@ -879,7 +724,7 @@ pub fn follow_up_guide(job: &Job) -> &'static str {
     }
 }
 
-/// The line that goes into a conversation, and a chat, when a job it asked
+/// The line that goes into the conversation that asked when a job it asked
 /// for could not finish. `note` is the title of the note it had written by
 /// then, if it had made one.
 pub(crate) fn failure_line(job: &Job, note: Option<&str>) -> String {
@@ -897,53 +742,12 @@ pub(crate) fn failure_line(job: &Job, note: Option<&str>) -> String {
     line
 }
 
-/// The one message a chat is sent for a follow-up, if there is one.
-///
-/// What the assistant said, as it would to a message of theirs. A turn that
-/// said nothing still gets one sentence, so a phone does not go quiet on a
-/// question that took an hour; one the person stopped does not, for the reason
-/// the relay does not repeat their `!stop`.
-pub(crate) fn chat_message(turned: &Turned, job: &Job, note: Option<&str>) -> Option<String> {
-    let text = turned.text.trim();
-    if !text.is_empty() {
-        return Some(text.to_string());
-    }
-    if turned.stopped {
-        return None;
-    }
-    let question = shorten(&job.title(), QUESTION_CHARS);
-    let (what, wrote) = match job.kind {
-        JobKind::Project { .. } => (format!("The project «{question}»"), "The result"),
-        _ => (format!("The research on «{question}»"), "The write-up"),
-    };
-    Some(match note {
-        Some(title) => {
-            format!("{what} has finished. {wrote} is in {} in Jatayu.", note_phrase(title))
-        }
-        None => format!("{what} has finished, but there was nothing to read from it."),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn research(question: &str) -> Job {
         Job::research(question, "", Some(ConversationId::new()))
-    }
-
-    fn turned(text: &str, stopped: bool) -> Turned {
-        Turned {
-            text: text.into(),
-            prose: text.into(),
-            steps: 0,
-            wrote: Vec::new(),
-            stopped,
-            ended_voice: false,
-            read_aloud: Vec::new(),
-            dictate: false,
-            pictures: Vec::new(),
-        }
     }
 
     // ---- the follow-up's prompt ----
@@ -1049,39 +853,6 @@ mod tests {
         let mut job = research("q");
         job.fail("");
         assert_eq!(failure_line(&job, None), "Research on «q» could not finish.");
-    }
-
-    // ---- what a chat is sent ----
-
-    #[test]
-    fn a_chat_is_sent_what_the_assistant_said() {
-        let job = research("q");
-        assert_eq!(
-            chat_message(&turned("  Air-to-water.  ", false), &job, Some("Heat pumps")),
-            Some("Air-to-water.".to_string())
-        );
-    }
-
-    #[test]
-    fn a_turn_with_nothing_to_say_still_tells_the_chat_the_research_is_done() {
-        let job = research("heat pumps");
-        let message = chat_message(&turned("", false), &job, Some("Heat pumps")).unwrap();
-        assert!(message.contains("heat pumps"), "{message}");
-        assert!(message.contains("«Heat pumps»"), "{message}");
-
-        let message = chat_message(&turned(" ", false), &job, None).unwrap();
-        assert!(message.contains("nothing to read"), "{message}");
-    }
-
-    #[test]
-    fn a_turn_the_person_stopped_sends_nothing_when_it_said_nothing() {
-        let job = research("q");
-        assert_eq!(chat_message(&turned("", true), &job, None), None);
-        // What it had said before the stop still goes.
-        assert_eq!(
-            chat_message(&turned("Half a thought", true), &job, None),
-            Some("Half a thought".to_string())
-        );
     }
 
     // ---- how the model is told to answer ----
@@ -1190,26 +961,15 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_chat_is_told_a_project_has_finished_when_it_said_nothing_itself() {
-        let job = project("Plan a week in Lisbon");
-        let message = chat_message(&turned("", false), &job, Some("Lisbon")).unwrap();
-        let head = "The project «Plan a week in Lisbon» has finished.";
-        assert!(message.starts_with(head), "{message}");
-        assert!(message.contains("The result is in the note «Lisbon»"), "{message}");
-        let message = chat_message(&turned("", false), &job, None).unwrap();
-        assert!(message.contains("nothing to read"), "{message}");
-    }
-
-    // ---- who a message to the chat is from ----
+    // ---- who a question from a follow-up is from ----
 
     #[test]
-    fn a_message_to_the_chat_names_the_job_and_the_thread_that_asked() {
+    fn a_follow_up_question_names_the_job_and_the_thread_that_asked() {
         let (job, thread) = (JobId::new(), ConversationId::new());
         assert_eq!(
             from_job("Project", job, thread),
             FromRun { routine: "Project".into(), conversation: Some(thread), job: Some(job) },
-            "a reply to it is about that job, and carries on in the thread that asked"
+            "its answer carries on in the thread that asked"
         );
     }
 
@@ -1313,7 +1073,7 @@ mod tests {
     #[tokio::test]
     async fn a_question_at_the_desk_goes_once_its_call_or_its_turn_is_over() {
         let desk = Arc::new(WaitingDesk::default());
-        let asker = DeskOrChat::new(desk.clone(), None, "Research: heat pumps");
+        let asker = DeskOrPhone::new(desk.clone(), None, "Research: heat pumps");
         let sink = ask_at_desk(Arc::new(Pending::default()), Arc::new(asker));
 
         sink(question("c1", "the old plan"));

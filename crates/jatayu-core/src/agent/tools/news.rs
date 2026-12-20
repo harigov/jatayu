@@ -714,7 +714,7 @@ fn unfollowable_host(address: &str) -> Option<&'static str> {
         Some(Host::Ipv4(_) | Host::Ipv6(_)) => {
             Some("That address is a bare IP address, which could be anything on a network.")
         }
-        Some(Host::Domain(name)) if crate::chat::is_private_network_host(name) => {
+        Some(Host::Domain(name)) if crate::is_private_network_host(name) => {
             Some("That address is on a private network or this computer, not the internet.")
         }
         Some(Host::Domain(_)) => None,

@@ -1726,11 +1726,7 @@ fn arxiv_stamp_in(text: &str) -> Option<String> {
 pub fn origin_considered(origin: FileOrigin) -> bool {
     matches!(
         origin,
-        FileOrigin::Files
-            | FileOrigin::Found
-            | FileOrigin::Assistant
-            | FileOrigin::Chat
-            | FileOrigin::Mail
+        FileOrigin::Files | FileOrigin::Found | FileOrigin::Assistant | FileOrigin::Mail
     )
 }
 
@@ -2736,13 +2732,9 @@ mod tests {
         assert!(!considers(&s, &entry("a.pdf")));
         s.catalogue_files = true;
 
-        for origin in [
-            FileOrigin::Files,
-            FileOrigin::Found,
-            FileOrigin::Assistant,
-            FileOrigin::Chat,
-            FileOrigin::Mail,
-        ] {
+        for origin in
+            [FileOrigin::Files, FileOrigin::Found, FileOrigin::Assistant, FileOrigin::Mail]
+        {
             let mut f = entry("a.pdf");
             f.origin = origin;
             assert!(considers(&s, &f), "{origin:?}");

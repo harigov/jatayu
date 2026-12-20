@@ -1507,8 +1507,6 @@ function defaultDir(origin: FileOrigin): string {
       return 'Notes'
     case 'assistant':
       return 'Assistant'
-    case 'chat':
-      return 'Chat'
     case 'mail':
       return 'Mail'
     case 'jobs':

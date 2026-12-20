@@ -56,7 +56,6 @@ export type RecordingId = string
 export type TranscriptId = string
 export type VoiceprintId = string
 export type TemplateId = string
-export type ChatLinkId = string
 export type NewsSourceId = string
 export type StoryId = string
 export type QueueEntryId = string
@@ -1097,31 +1096,29 @@ export interface Routine {
  * whatever this says; this adds places.
  */
 export interface Delivery {
-  /** The chat link whose private room with its owner gets the result. A
-   *  reply there carries on the run's own conversation. */
-  chat?: ChatLinkId | null
-  /** Ask in that chat while the run works -- approvals for what deletes or
-   *  sends, and a question only they can answer. Read only with `chat`. */
+  /** Ask on the phone while the run works -- approvals for what deletes or
+   *  sends, and a question only they can answer. Read only with `phone`. */
   ask: boolean
-  /** Call them on that chat link with the result: the assistant says it and
-   *  stays on the line for questions. Written there instead if they do not
-   *  pick up. Read only with `chat`. */
+  /** Ring the phone app with the result: the assistant says it and stays on
+   *  the line for questions. Not answered, it is the missed call on the
+   *  phone; no phone to ring, it goes as a notification, or by email.
+   *  Read only with `phone`. */
   call?: boolean
   /** Email the result from this account to its own address. */
   email?: AccountId | null
   /** Send the result to the person's phone: the app's notification, which
-   *  opens the run. Takes `ask` and `call` too, as the chat does. */
+   *  opens the run. Takes `ask` and `call` too. */
   phone?: boolean
 }
 
 /** One of the places a routine's result can go. */
-export type DeliveredTo = 'chat' | 'email' | 'phone'
+export type DeliveredTo = 'email' | 'phone'
 
 /** Where a run's result was sent, or why it could not be. */
 export interface Delivered {
   to: DeliveredTo
   ok: boolean
-  /** Where it went ("Matrix", "me@example.com"), or why it did not. */
+  /** Where it went ("your phone", "me@example.com"), or why it did not. */
   detail: string
 }
 
@@ -2017,7 +2014,6 @@ export interface HostCapabilities {
   localModels: boolean
   recordMeetings: boolean
   serveOthers: boolean
-  chatBot: boolean
 }
 
 /** A folder the person chose through the system's picker; empty when they backed out. */
@@ -2419,8 +2415,8 @@ export interface TaskPerson {
 
 export type Assignee = 'owner' | 'assistant'
 
-/** Where a reminder is sent. Chat falls back to the desktop when no chat is connected. */
-export type ReminderTo = 'desktop' | 'chat' | 'both'
+/** Where a reminder is sent. The phone falls back to the desktop when no phone app can be reached. */
+export type ReminderTo = 'desktop' | 'phone' | 'both'
 
 /** Where reminders go, by whose task they are about. */
 export interface ReminderSettings {
@@ -4691,7 +4687,7 @@ export interface LogEntry {
 // Mirrors `jatayu_core::keepintouch`. A person is an item on the Contacts
 // shelf and a catch-up is a row in its log. See docs/plans/keep-in-touch.md.
 
-/** How a catch-up happened. `Via` on the Rust side; that name is the chat's here. */
+/** How a catch-up happened. `Via` on the Rust side. */
 export const VIAS = ['call', 'video', 'message', 'email', 'inPerson', 'other'] as const
 export type CatchUpVia = (typeof VIAS)[number]
 
@@ -5774,10 +5770,6 @@ export interface Conversation {
   updatedAt: string
   /** The background job this thread is the transcript of, if it is one. */
   jobId?: JobId | null
-  /** The chat this thread arrived through, when somebody started it from
-   *  another device rather than in the rail. Absent for every other
-   *  conversation -- the Rust side leaves it off the wire entirely. */
-  via?: Via | null
   /** Started from the browser extension's side panel; a browser's narrow
    *  token may continue only such a thread. */
   fromBrowser?: boolean
@@ -5786,151 +5778,6 @@ export interface Conversation {
 /** A thread in the history list, with how long it is. */
 export interface ConversationSummary extends Conversation {
   messages: number
-}
-
-// ── Chat links ───────────────────────────────────────────────────────────
-//
-// The assistant, reached from a chat app on another device -- see
-// `docs/plans/chat.md` and `jatayu_core::chat`. A link is one bot account
-// on one chat service, and the one person it answers.
-
-/** The chat a conversation arrived through. */
-export interface Via {
-  link: ChatLinkId
-  /** The service's name as a person would say it ("Matrix"), copied onto the
-   *  conversation so the label outlives the link. */
-  service: string
-  /** The chat on that service: a Matrix room id. */
-  chat: string
-}
-
-/** One bot account on one chat service, and the one person it answers. */
-export interface ChatLink {
-  id: ChatLinkId
-  /** Off stops the bot without forgetting how it signs in. */
-  enabled: boolean
-  service: ChatService
-  /** Quiet this many minutes and the next message starts a fresh
-   *  conversation. Zero means never. */
-  freshAfterMinutes: number
-  createdAt: string
-  updatedAt: string
-}
-
-/** Which service a link is on, tagged by `kind` -- Matrix is the only one so
- *  far, and its fields sit beside the tag rather than under it. */
-export type ChatService = { kind: 'matrix' } & MatrixLink
-
-/** A bot account on a Matrix homeserver. */
-export interface MatrixLink {
-  /** Where the homeserver's client API answers, used exactly as given. */
-  homeserver: string
-  /** The bot's own account: `@jatayu:example.org`. */
-  userId: string
-  /** The one person it answers. Anybody else's messages and invitations are
-   *  ignored, whatever room they arrive in. */
-  owner: string
-  /** The owner's devices the bot believes, by device id, chosen in Settings
-   *  on this computer. A message from any other device of the owner's is
-   *  ignored; reactions are still taken as answers. */
-  trustedDevices: string[]
-}
-
-export const CHAT_STATES = ['off', 'connecting', 'online', 'needsSignIn', 'failing'] as const
-/**
- * Where a link stands, in a word. `needsSignIn` is the sign-in missing or
- * refused -- nothing else will happen until a password is given; `failing`
- * is something going wrong that is being retried.
- */
-export type ChatState = (typeof CHAT_STATES)[number]
-
-/** Where a link stands, for the settings pane. */
-export interface ChatStatus {
-  state: ChatState
-  /** One sentence somebody can act on. May be empty. */
-  detail: string
-  since: string
-}
-
-/** What `chat_links` answers for each link: the record, where it stands, and
- *  what it holds. The password and the session themselves never leave the
- *  vault -- the interface is told only whether each is there. */
-export interface ChatLinkView {
-  link: ChatLink
-  status: ChatStatus
-  /** The bot has a session, so it needs no password to start. */
-  signedIn: boolean
-  /** A password is stored, waiting to be used to sign in. */
-  hasPassword: boolean
-  /** Whether the bot has verified its owner's encryption keys. `null` when it
-   *  cannot say: it is not running, or has not seen the owner's keys yet. */
-  ownerVerified: boolean | null
-  /** The verification the bot is in, or the last one this run. */
-  verification: ChatVerification | null
-  /** The owner's device that last wrote to the bot without being trusted,
-   *  and was ignored. `null` when none has. */
-  untrustedDevice: ChatUntrustedDevice | null
-}
-
-/** One of the owner's Matrix devices, as Settings → Chat lists it. */
-export interface ChatDevice {
-  deviceId: string
-  /** The name its owner gave it ("Element on iPhone"), if any. */
-  displayName: string | null
-  /** Whether the owner's account has signed it. Shown, not decisive: only
-   *  the trusted list decides. */
-  crossSigned: boolean
-  /** On the trusted list. */
-  trusted: boolean
-}
-
-/** An owner's device that wrote to the bot while not trusted. */
-export interface ChatUntrustedDevice {
-  deviceId: string
-  displayName: string | null
-  /** When it last tried. */
-  at: string
-}
-
-export const VERIFICATION_STAGES = [
-  'requested',
-  'comparing',
-  'confirmed',
-  'done',
-  'cancelled',
-] as const
-/**
- * How far the owner verifying the bot has got. `comparing` is the one that
- * wants an answer here: the emoji are ready, and the bot -- which has no
- * screen -- shows its half in Settings → Chat.
- */
-export type VerificationStage = (typeof VERIFICATION_STAGES)[number]
-
-/** What the person says about the emoji. */
-export type VerificationAnswer = 'match' | 'mismatch' | 'cancel'
-
-/** One of the seven pictures a verification compares. */
-export interface VerificationEmoji {
-  symbol: string
-  /** Its name in the specification, which chat clients show under it. */
-  name: string
-}
-
-/** One interactive verification between a link's bot and its owner. */
-export interface ChatVerification {
-  /** The service's id for it, which an answer names. */
-  flow: string
-  stage: VerificationStage
-  /** Asked from Settings rather than from the owner's chat app. */
-  weStarted: boolean
-  /** The owner's device on the other end, by name or id. */
-  device: string | null
-  /** Seven while comparing, otherwise empty. */
-  emoji: VerificationEmoji[]
-  decimals: [number, number, number] | null
-  /** Where it stands, as a sentence: why it was cancelled, mostly. */
-  detail: string
-  since: string
 }
 
 export interface Memory {
@@ -8304,7 +8151,6 @@ export type FileOrigin =
   | 'journal'
   | 'notes'
   | 'assistant'
-  | 'chat'
   | 'mail'
   | 'jobs'
   /** A clinical document's page or a meal's photograph, sealed by Health. */
@@ -10553,9 +10399,8 @@ export interface Situation {
   local: string
   desk: DeskSeen
   remoteSeen?: string | null
-  chatSeen?: string | null
   voiceOpen: boolean
-  chatReady: boolean
+  phoneReady: boolean
   inEvent?: EventLine | null
   nextEvent?: EventLine | null
   gaps: Gap[]
@@ -11183,7 +11028,6 @@ export type NoticeChannel =
   | 'thread'
   | 'desktop'
   | 'panel'
-  | 'chat'
   | 'voice'
   | 'call'
   | 'email'
@@ -11281,6 +11125,15 @@ export interface PushPhones {
 
 /** A call ringing the person's phone (`jatayu_service::events::Ring`): an
  *  open app shows an Answer / Decline card while `ringing`. */
+/**
+ * What the phone's own ringing did with a call, as the phone shell tells the
+ * page (`phone-call`): `answered` in `conversation` -- voice mode is already
+ * running there -- or `ended`.
+ */
+export type PhoneCall =
+  | { action: 'answered'; call: string; conversation: ConversationId | null }
+  | { action: 'ended'; call: string }
+
 export interface Ring {
   id: string
   title: string
@@ -11421,6 +11274,9 @@ export interface NoticeSettings {
   away?: NoticeAway | null
   /** Interruptions an hour before what is not urgent is batched. 0: no limit. */
   limitPerHour: number
+  /** The mail account a notice is emailed from, to that account's own address,
+   *  when no phone can be reached. Absent: notices are never emailed. */
+  emailFrom?: AccountId | null
 }
 
 /** One kind of thing that has something to tell the person. */

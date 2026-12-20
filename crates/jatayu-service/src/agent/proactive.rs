@@ -20,8 +20,8 @@
 //! Presence comes from three places: the vault (screen time, conversations),
 //! [`Presence`] -- the desktop's own live sense, handed over by the app --
 //! and [`Service::saw_owner`], stamped wherever the owner is seen (the
-//! window's activity pings, a turn they start, a chat message, a request
-//! from another device).
+//! window's activity pings, a turn they start, a request from another
+//! device).
 
 pub mod check;
 pub mod contact;
@@ -243,9 +243,9 @@ fn worth_writing(
             let last = match place {
                 Place::Desk => book.last_seen.desk,
                 Place::App => book.last_seen.app,
-                Place::Chat => book.last_seen.chat,
                 Place::Remote => book.last_seen.remote,
                 Place::Voice => book.last_seen.voice,
+                _ => None,
             };
             let new_day = book.day(jatayu_core::agent::proactive::owner_day(*at, tz)).is_none();
             new_day || last.is_none_or(|last| *at >= last + grain)
@@ -482,7 +482,6 @@ pub(crate) fn detect(
     let last = [
         book.last_seen.desk,
         book.last_seen.app,
-        book.last_seen.chat,
         book.last_seen.remote,
         book.last_seen.voice,
         book.days.last().map(|d| d.last),
@@ -816,7 +815,7 @@ mod tests {
         s.desk.active_now = false;
         assert_eq!(run(&book, &s, &[], &mem, at(9, 31)), None);
         // ...until the phone saw them.
-        s.chat_seen = Some(minutes_ago(at(9, 31), 10));
+        s.remote_seen = Some(minutes_ago(at(9, 31), 10));
         assert!(run(&book, &s, &[], &mem, at(9, 31)).is_some());
         // Done: no longer owed.
         s.floor.start = true;
@@ -992,7 +991,7 @@ mod tests {
         let later = now + jiff::SignedDuration::from_mins(5);
         assert_eq!(worth_writing(&book, &[(Place::Desk, later)], &TZ).len(), 1);
         // Another place, first time: written.
-        assert_eq!(worth_writing(&book, &[(Place::Chat, soon)], &TZ).len(), 1);
+        assert_eq!(worth_writing(&book, &[(Place::App, soon)], &TZ).len(), 1);
         // Midnight is still the same day for the owner (it turns over at
         // four): two minutes on is not worth a write...
         let late = at(23, 58);

@@ -129,6 +129,14 @@
 //!   That is also why `harden` matters more here than anywhere: whatever type
 //!   the catalog holds is what opening the address as a document would
 //!   be told, and the sandbox is what makes that harmless.
+//! * **A page is not a file.** `jatayu://files/page/{id}` (and
+//!   `http://jatayu.localhost/files/page/{id}`) serves an interactive page the
+//!   assistant wrote -- an infographic -- only for a file whose type is
+//!   `text/html`, to be put in a frame with `sandbox="allow-scripts"`. It is
+//!   answered under [`page_policy`] instead of [`DOCUMENT_POLICY`]: its own
+//!   inline scripts may run and nothing may reach out, and the frame has an
+//!   opaque origin, so it cannot call the shell. The twin of the server's
+//!   `/v1/files/page/{id}`.
 //! * **A small file is answered whole** even when nothing asked for a range
 //!   (see [`jatayu_server::routes::file_plan`]), because a picture draws what
 //!   it is sent and a `206` of the top of a photograph is a broken picture.
@@ -177,10 +185,15 @@ pub fn handle<R: Runtime>(
         return;
     }
 
-    // `jatayu://files/…`, a file in the catalog, likewise.
+    // `jatayu://files/…`, a file in the catalog, likewise. A page the
+    // assistant wrote is answered under a policy of its own.
     if files_path(&request).is_some() {
         tauri::async_runtime::spawn(async move {
-            responder.respond(harden(serve_files(session, &request).await));
+            if is_page_route(&request) {
+                responder.respond(harden_page(serve_page(session, &request).await));
+            } else {
+                responder.respond(harden(serve_files(session, &request).await));
+            }
         });
         return;
     }
@@ -244,6 +257,33 @@ fn harden(mut response: Response<Vec<u8>>) -> Response<Vec<u8>> {
     headers
         .insert(header::CONTENT_SECURITY_POLICY, header::HeaderValue::from_static(DOCUMENT_POLICY));
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, header::HeaderValue::from_static("nosniff"));
+    response
+}
+
+/// What an interactive page is answered under: the server's own policy for
+/// it ([`jatayu_server::routes::FILE_PAGE_POLICY`]) with the windows that may
+/// frame it named instead of `'self'`, which here would be this scheme.
+fn page_policy() -> &'static str {
+    static POLICY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        jatayu_server::routes::FILE_PAGE_POLICY.replace(
+            "frame-ancestors 'self'",
+            "frame-ancestors tauri://localhost http://tauri.localhost https://tauri.localhost",
+        )
+    });
+    &POLICY
+}
+
+/// [`harden`] for a page: the same `nosniff`, the page's own policy in place
+/// of the one that forbids scripts, and no DNS prefetching, which no policy
+/// covers and a name looked up could carry what the page holds.
+fn harden_page(response: Response<Vec<u8>>) -> Response<Vec<u8>> {
+    let mut response = harden(response);
+    if let Ok(policy) = header::HeaderValue::from_str(page_policy()) {
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
+    response
+        .headers_mut()
+        .insert("x-dns-prefetch-control", header::HeaderValue::from_static("off"));
     response
 }
 
@@ -826,10 +866,26 @@ fn files_path(request: &Request<Vec<u8>>) -> Option<String> {
 /// [`parse_mail_route`] is, so a test can drive it with the address the
 /// interface builds (`fileUrl` in `ui/src/lib/api.ts`).
 fn parse_files_route(request: &Request<Vec<u8>>) -> Option<FileRoute> {
+    parse_route_of(request, "file")
+}
+
+/// Parses `request` into a [`FileRoute`] when it is `page/{id}`: an
+/// interactive page, see [`serve_page`].
+fn parse_page_route(request: &Request<Vec<u8>>) -> Option<FileRoute> {
+    parse_route_of(request, "page")
+}
+
+/// Whether a files address asks for a page rather than a file's bytes.
+fn is_page_route(request: &Request<Vec<u8>>) -> bool {
+    files_path(request).is_some_and(|path| path.starts_with("page/"))
+}
+
+/// `kind/{id}` of a files address, with its `?v=`.
+fn parse_route_of(request: &Request<Vec<u8>>, kind: &str) -> Option<FileRoute> {
     let path = files_path(request)?;
     let mut segments = path.split('/');
     match (segments.next(), segments.next(), segments.next()) {
-        (Some("file"), Some(id), None) => {
+        (Some(first), Some(id), None) if first == kind => {
             let id = FileId::parse(&percent_decode(id)).ok()?;
             let version = query_param(request.uri().query().unwrap_or(""), "v")
                 .filter(|version| !version.is_empty());
@@ -850,6 +906,38 @@ async fn serve_files(
         request.headers().get(header::RANGE).and_then(|v| v.to_str().ok()).map(str::to_string);
     match read_file(session, route, range).await {
         Ok(part) => respond_file(&part.mime, part.plan, part.bytes, part.current),
+        Err(refused) => *refused,
+    }
+}
+
+/// An interactive page kept in Files, whole, for a frame to show: refused
+/// unless the catalog says the file is `text/html`, so this is no way to read
+/// a file that is not a page. See the module docs for the policy it goes out
+/// under ([`harden_page`]).
+async fn serve_page(
+    session: Option<SessionHandle>,
+    request: &Request<Vec<u8>>,
+) -> Response<Vec<u8>> {
+    let Some(route) = parse_page_route(request) else {
+        return error(StatusCode::BAD_REQUEST, "not a page address");
+    };
+    match read_file(session, route, None).await {
+        Ok(part) if part.mime.eq_ignore_ascii_case("text/html") && !part.plan.partial => {
+            Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+                .header(header::CONTENT_LENGTH, part.bytes.len().to_string())
+                .header(
+                    header::CACHE_CONTROL,
+                    jatayu_server::routes::file_cache_control(part.current),
+                )
+                .header(header::REFERRER_POLICY, "no-referrer")
+                .body(part.bytes)
+                .unwrap_or_else(|_| {
+                    error(StatusCode::INTERNAL_SERVER_ERROR, "could not build a response")
+                })
+        }
+        Ok(_) => error(StatusCode::NOT_FOUND, "that file is not a page"),
         Err(refused) => *refused,
     }
 }
@@ -1281,6 +1369,39 @@ mod news_route_tests {
 
     /// Where a custom scheme has no host of its own to ride, `news` is the
     /// first path segment -- the shape `mail_path` documents.
+    #[test]
+    fn a_page_address_is_its_own_route_and_a_file_address_is_not_one() {
+        let id = FileId::new();
+        let page = request(&format!("jatayu://files/page/{id}?v=abc"));
+        assert!(is_page_route(&page));
+        assert_eq!(parse_page_route(&page), Some(FileRoute { id, version: Some("abc".into()) }));
+        // Neither reads as the other, so a page cannot be asked for as a file
+        // nor a file as a page.
+        assert_eq!(parse_files_route(&page), None);
+        let file = request(&format!("jatayu://files/file/{id}"));
+        assert!(!is_page_route(&file));
+        assert_eq!(parse_page_route(&file), None);
+        let windows = request(&format!("http://jatayu.localhost/files/page/{id}"));
+        assert!(is_page_route(&windows));
+        assert_eq!(parse_page_route(&windows), Some(FileRoute { id, version: None }));
+    }
+
+    #[test]
+    fn a_page_may_run_its_scripts_but_no_other_response_may() {
+        fn header_of<'a>(response: &'a Response<Vec<u8>>, name: &str) -> Option<&'a str> {
+            response.headers().get(name).and_then(|v| v.to_str().ok())
+        }
+        let page = harden_page(Response::builder().body(Vec::new()).unwrap());
+        let policy = header_of(&page, "content-security-policy").unwrap();
+        assert!(policy.starts_with("sandbox allow-scripts;"), "{policy}");
+        assert!(policy.contains("connect-src 'none'"), "{policy}");
+        assert!(policy.contains("frame-ancestors tauri://localhost"), "{policy}");
+        assert!(!policy.contains("allow-same-origin"), "{policy}");
+        assert_eq!(header_of(&page, "x-content-type-options"), Some("nosniff"));
+        let other = harden(Response::builder().body(Vec::new()).unwrap());
+        assert_eq!(header_of(&other, "content-security-policy"), Some(DOCUMENT_POLICY));
+    }
+
     #[test]
     fn the_windows_shape_of_the_address_parses_too() {
         let story = StoryId::new();

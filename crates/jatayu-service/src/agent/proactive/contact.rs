@@ -14,10 +14,12 @@ use jatayu_core::{Conversation, ConversationId, Message, Vault};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use crate::asking::{DeskAsk, DeskAsker};
-use crate::chat::{CallDelivered, FromRun};
+use crate::agent::Asker;
+use crate::asking::{DeskAsk, DeskAsker, DeskOrPhone};
 use crate::ctx::Scope;
 use crate::events::{Change, Kind, Op};
+use crate::push::CallDelivered;
+use crate::reach::FromRun;
 use crate::service::{Service, blocking};
 
 /// A card on the panel nobody answered for this long is lost: a restart took
@@ -48,8 +50,9 @@ const DESK_RECENT_SECONDS: i64 = 10 * 60;
 /// of the day), to the book, and as a line in the assistant's own journal
 /// with its why-now; and recorded with the notices router, with where it
 /// went, which changes none of that. What comes back -- an answer on the
-/// panel, a reply in the chat, a call picked up -- settles it; a panel answer
-/// then runs a turn in the thread and puts its reply back on the panel.
+/// panel, a reply in the thread, a call picked up -- settles it; a panel
+/// answer then runs a turn in the thread and puts its reply back on the
+/// panel.
 pub async fn reach(
     service: &Arc<Service>,
     vault: &Arc<Vault>,
@@ -178,10 +181,9 @@ fn contact_notice(contact: &Contact, thread: Option<ConversationId>, now: Timest
 }
 
 /// The router's channel for where a contact went: a card is the panel, and
-/// a call nobody picked up was written to `phone` instead -- or, when it was
-/// rung on the app (`left_on_phone`), is the missed call there, which is the
-/// call. `phone` is the app's notification when it can be reached, else their
-/// chat, else the web app's notifications.
+/// a call nobody picked up went by `phone` instead -- or, when it was rung on
+/// the app (`left_on_phone`), is the missed call there, which is the call.
+/// `phone` is the app's notification or the web app's notifications.
 fn notice_channel(
     channel: Channel,
     outcome: ContactOutcome,
@@ -208,13 +210,7 @@ fn record_contact(
     outcome: ContactOutcome,
     left_on_phone: bool,
 ) {
-    let phone = if service.app_reachable() {
-        NoticeChannel::Push
-    } else if service.first_outlet().is_some() {
-        NoticeChannel::Chat
-    } else {
-        NoticeChannel::Push
-    };
+    let phone = NoticeChannel::Push;
     let Some(channel) = notice_channel(contact.channel, outcome, phone, left_on_phone) else {
         return;
     };
@@ -277,7 +273,8 @@ fn prepare(
     let today = jatayu_core::agent::proactive::owner_day(now, &tz);
     let book = vault.assistant_book().map_err(|e| e.to_string())?;
     let situation = super::situation::situation(service, vault, &book);
-    let channel = resolve_channel(request.channel, &situation, has_desk);
+    let phone = super::situation::phones_reachable(service);
+    let channel = resolve_channel(request.channel, &situation, has_desk, phone);
     let held = !settings.reach_out;
     // One of the day's two conversations is free of the daily limit -- once
     // each. A second "start of the day" is an ordinary contact.
@@ -376,7 +373,6 @@ pub(crate) fn awake(book: &AssistantBook, situation: &Situation, now: jiff::Time
     let seen = [
         book.last_seen.desk,
         book.last_seen.app,
-        book.last_seen.chat,
         book.last_seen.remote,
         book.last_seen.voice,
         situation.desk.last_active,
@@ -444,8 +440,8 @@ fn announce(service: &Arc<Service>, thread: ConversationId) {
 /// - a named channel is honoured when it can be: a call only when
 ///   [`Situation::calls_allowed_now`], else the phone; voice only with a
 ///   session open; the desktop only when the owner was at it in the last ten
-///   minutes and there is a panel to ask on; the phone only with a chat
-///   running;
+///   minutes and there is a panel to ask on; the phone only when a phone is
+///   reachable (`phone`);
 /// - what cannot be done falls back to the owner's most likely place, then
 ///   to the phone, then to nothing sent (silent);
 /// - no channel named: voice if one is open, else the desktop if they are at
@@ -454,6 +450,7 @@ pub fn resolve_channel(
     requested: Option<Channel>,
     situation: &Situation,
     has_desk_asker: bool,
+    phone: bool,
 ) -> Channel {
     let now = situation.at;
     let at_desk = has_desk_asker
@@ -461,7 +458,6 @@ pub fn resolve_channel(
             now.is_none_or(|now| now.as_second() - t.as_second() <= DESK_RECENT_SECONDS)
         })
         && !situation.desk.locked;
-    let phone = situation.chat_ready;
     // The place to land when the named one is out of reach.
     let elsewhere = |skip: Channel| {
         if skip != Channel::Desktop && at_desk {
@@ -523,68 +519,44 @@ pub fn resolve_channel(
 
 /// Send the contact to the owner's phone, in today's thread so a reply
 /// carries on there: a notification from the app on it when it can be
-/// reached, else a message in their chat, else one from the web app.
+/// reached, else one from a browser with the web app's notifications on.
 async fn send_to_phone(
     service: &Arc<Service>,
     contact: &Contact,
     thread: ConversationId,
     name: &str,
 ) -> (ContactOutcome, Option<String>) {
-    // The app on their phone is where it goes, when it can be reached; a
-    // phone with only the web app's notifications is the way when there is no
-    // chat. A push that did not go leaves the chat, if there is one.
     let app = service.has_phone_app().await;
-    let outlet = service.first_outlet();
-    if app || outlet.is_none() {
-        // A notification on their phone, which opens on today's thread. Its
-        // words stay off the lock screen, as an update's do.
-        let payload = crate::push::Payload {
-            kind: crate::push::PayloadKind::Notice,
-            title: name.to_string(),
-            body: Some("Open to read.".into()),
-            tag: format!("contact-{thread}"),
-            url: if app { format!("/?conversation={thread}") } else { "/".into() },
-            call: None,
-            token: None,
-            conversation: Some(thread),
-            notice: None,
-            full: Some(plain(&contact.text)),
-            stands_for: Vec::new(),
-        };
-        match service
-            .push_to_phones(&payload, 6 * 60 * 60, crate::push::Urgency::Normal, None, None)
-            .await
-        {
-            Ok(n) if n > 0 => return (ContactOutcome::Sent, None),
-            Ok(_) => {}
-            Err(why) => tracing::warn!(%why, "the assistant could not reach the owner's phone"),
-        }
-    }
-    match outlet {
-        Some(outlet) => write_to_chat(outlet, contact, thread, name).await,
-        None => (ContactOutcome::Failed, None),
-    }
-}
-
-/// Write the contact to the owner's chat on `outlet`.
-async fn write_to_chat(
-    outlet: Arc<dyn crate::chat::ChatOutlet>,
-    contact: &Contact,
-    thread: ConversationId,
-    name: &str,
-) -> (ContactOutcome, Option<String>) {
-    let from = FromRun { routine: name.to_string(), conversation: Some(thread), job: None };
-    match Service::post_to_chat(outlet, from, chat_text(contact)).await {
-        Ok(()) => (ContactOutcome::Sent, None),
+    // A notification on their phone, which opens on today's thread. Its
+    // words stay off the lock screen, as an update's do.
+    let payload = crate::push::Payload {
+        kind: crate::push::PayloadKind::Notice,
+        title: name.to_string(),
+        body: Some("Open to read.".into()),
+        tag: format!("contact-{thread}"),
+        url: if app { format!("/?conversation={thread}") } else { "/".into() },
+        call: None,
+        token: None,
+        conversation: Some(thread),
+        notice: None,
+        full: Some(plain(&contact.text)),
+        stands_for: Vec::new(),
+    };
+    match service
+        .push_to_phones(&payload, 6 * 60 * 60, crate::push::Urgency::Normal, None, None)
+        .await
+    {
+        Ok(n) if n > 0 => (ContactOutcome::Sent, None),
+        Ok(_) => (ContactOutcome::Failed, None),
         Err(why) => {
-            tracing::warn!(%why, "the assistant could not write to the owner's chat");
+            tracing::warn!(%why, "the assistant could not reach the owner's phone");
             (ContactOutcome::Failed, None)
         }
     }
 }
 
-/// Ring the owner. Picking up is the answer; a message in its place is a
-/// contact sent like any other. The last says whether the call was left on
+/// Ring the owner. Picking up is the answer; a call that could not ring is
+/// sent to their phone instead. The last says whether the call was left on
 /// the app on their phone, as a missed call there.
 async fn ring(
     service: &Arc<Service>,
@@ -592,34 +564,19 @@ async fn ring(
     thread: ConversationId,
     name: &str,
 ) -> (ContactOutcome, Option<String>, bool) {
-    // Their phone first, through its notifications, then the chat.
-    let outlet = service.first_outlet();
     let from = FromRun { routine: name.to_string(), conversation: Some(thread), job: None };
     let spoken = contact.spoken.clone().unwrap_or_else(|| contact.text.clone());
-    match service.call_owner(outlet, from, chat_text(contact), spoken).await {
-        Ok(CallDelivered::PickedUp) => (ContactOutcome::Answered, Some("picked up".into()), false),
-        Ok(CallDelivered::Messaged { why }) => {
-            tracing::info!(%why, "the assistant wrote instead of calling");
-            (ContactOutcome::Sent, None, false)
-        }
-        Ok(CallDelivered::Declined { .. }) => {
-            (ContactOutcome::Sent, Some("declined the call".into()), false)
-        }
+    match service.call_owner(from, spoken).await {
+        CallDelivered::PickedUp => (ContactOutcome::Answered, Some("picked up".into()), false),
+        CallDelivered::Declined => (ContactOutcome::Sent, Some("declined the call".into()), false),
         // The missed call is on their phone, and opens this conversation.
-        Ok(CallDelivered::LeftOnPhone { why }) => (ContactOutcome::Sent, Some(why), true),
-        Err(why) => {
-            tracing::warn!(%why, "the assistant could not call or write");
-            (ContactOutcome::Failed, None, false)
+        CallDelivered::LeftOnPhone { why } => (ContactOutcome::Sent, Some(why), true),
+        CallDelivered::NotRung { why } => {
+            tracing::info!(%why, "the assistant could not ring; sending it as a notification");
+            let (outcome, answer) = send_to_phone(service, contact, thread, name).await;
+            (outcome, answer, false)
         }
     }
-}
-
-/// The chat message: the words, then any answers offered, in a line.
-fn chat_text(contact: &Contact) -> String {
-    if contact.choices.is_empty() {
-        return contact.text.clone();
-    }
-    format!("{}\n\n_{}_", contact.text, contact.choices.join(" \u{b7} "))
 }
 
 /// A card on the panel, and what follows an answer to it: a turn in the
@@ -809,15 +766,20 @@ async fn answer_turn(
     name: &str,
 ) -> Result<Option<String>, String> {
     // A call that needs a yes -- a delete, a send -- is put to them the way
-    // a routine's is: on the panel, or in their chat. The channel draws the
+    // a routine's is: on the panel, or on their phone. The channel draws the
     // reply onto the card that is waiting for it; it is not where a question
     // goes, because nothing in the window is watching this turn.
     service.has_phone_app().await;
-    let owner = service.owner_asker(FromRun {
-        routine: name.to_string(),
-        conversation: Some(thread),
-        job: None,
-    });
+    let from = FromRun { routine: name.to_string(), conversation: Some(thread), job: None };
+    let phone = service.owner_asker(from.clone());
+    let owner = match service.desk_asker_any() {
+        Some(desk) => Some(Arc::new(
+            DeskOrPhone::new(desk, phone, from.routine)
+                .until(service.runs_withdrawn())
+                .budget(crate::asking::PROJECT_DESK_BUDGET),
+        ) as Arc<dyn Asker>),
+        None => phone,
+    };
     let turned = crate::agent::run_turn_routed(crate::agent::Turn {
         caller_withheld: Vec::new(),
         spoken_confidence: None,
@@ -834,7 +796,6 @@ async fn answer_turn(
         // They are at the computer: a destructive call stops and asks.
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -965,7 +926,7 @@ pub fn settle_decision(
     out
 }
 
-/// Settle contacts whose answer came back in the thread (a chat reply) or
+/// Settle contacts whose answer came back in the thread (a reply there) or
 /// whose time ran out. Called on every tick.
 pub fn settle_replies(service: &Arc<Service>, vault: &Vault) {
     let Ok(book) = vault.assistant_book() else { return };
@@ -1047,65 +1008,58 @@ mod tests {
     #[test]
     fn a_call_is_a_call_only_when_calls_are_allowed() {
         let mut s = situation();
-        s.chat_ready = true;
-        assert_eq!(resolve_channel(Some(Channel::Call), &s, false), Channel::Phone);
+        assert_eq!(resolve_channel(Some(Channel::Call), &s, false, true), Channel::Phone);
         s.calls_allowed_now = true;
-        assert_eq!(resolve_channel(Some(Channel::Call), &s, false), Channel::Call);
-        s.chat_ready = false;
+        assert_eq!(resolve_channel(Some(Channel::Call), &s, false, true), Channel::Call);
         s.calls_allowed_now = false;
-        assert_eq!(resolve_channel(Some(Channel::Call), &s, false), Channel::Silent);
+        assert_eq!(resolve_channel(Some(Channel::Call), &s, false, false), Channel::Silent);
         // With nobody on the phone but somebody at the desk: the desk.
         let s = at_desk(s);
-        assert_eq!(resolve_channel(Some(Channel::Call), &s, true), Channel::Desktop);
+        assert_eq!(resolve_channel(Some(Channel::Call), &s, true, false), Channel::Desktop);
     }
 
     #[test]
     fn voice_needs_a_session() {
         let mut s = at_desk(situation());
-        s.chat_ready = true;
-        assert_eq!(resolve_channel(Some(Channel::Voice), &s, true), Channel::Desktop);
+        assert_eq!(resolve_channel(Some(Channel::Voice), &s, true, true), Channel::Desktop);
         s.voice_open = true;
-        assert_eq!(resolve_channel(Some(Channel::Voice), &s, true), Channel::Voice);
+        assert_eq!(resolve_channel(Some(Channel::Voice), &s, true, true), Channel::Voice);
     }
 
     #[test]
     fn the_desktop_needs_somebody_at_it_and_a_panel() {
         let mut s = at_desk(situation());
-        s.chat_ready = true;
-        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, true), Channel::Desktop);
+        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, true, true), Channel::Desktop);
         // No panel to ask on.
-        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, false), Channel::Phone);
+        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, false, true), Channel::Phone);
         // Gone from the desk for an hour.
         s.desk.last_active = Some(at(96_000));
-        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, true), Channel::Phone);
-        // And no chat either: nothing is sent.
-        s.chat_ready = false;
-        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, true), Channel::Silent);
+        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, true, true), Channel::Phone);
+        // And no phone either: nothing is sent.
+        assert_eq!(resolve_channel(Some(Channel::Desktop), &s, true, false), Channel::Silent);
         // A locked screen is nobody at it.
         let mut locked = at_desk(situation());
         locked.desk.locked = true;
-        assert_eq!(resolve_channel(Some(Channel::Desktop), &locked, true), Channel::Silent);
+        assert_eq!(resolve_channel(Some(Channel::Desktop), &locked, true, false), Channel::Silent);
     }
 
     #[test]
-    fn the_phone_needs_a_chat_and_silent_stays_silent() {
-        let mut s = situation();
-        assert_eq!(resolve_channel(Some(Channel::Phone), &s, false), Channel::Silent);
-        s.chat_ready = true;
-        assert_eq!(resolve_channel(Some(Channel::Phone), &s, false), Channel::Phone);
-        assert_eq!(resolve_channel(Some(Channel::Silent), &s, false), Channel::Silent);
+    fn the_phone_needs_a_reachable_phone_and_silent_stays_silent() {
+        let s = situation();
+        assert_eq!(resolve_channel(Some(Channel::Phone), &s, false, false), Channel::Silent);
+        assert_eq!(resolve_channel(Some(Channel::Phone), &s, false, true), Channel::Phone);
+        assert_eq!(resolve_channel(Some(Channel::Silent), &s, false, true), Channel::Silent);
     }
 
     #[test]
     fn no_channel_picks_by_the_situation() {
-        let mut s = situation();
-        assert_eq!(resolve_channel(None, &s, true), Channel::Silent);
-        s.chat_ready = true;
-        assert_eq!(resolve_channel(None, &s, true), Channel::Phone);
+        let s = situation();
+        assert_eq!(resolve_channel(None, &s, true, false), Channel::Silent);
+        assert_eq!(resolve_channel(None, &s, true, true), Channel::Phone);
         let mut s2 = at_desk(s.clone());
-        assert_eq!(resolve_channel(None, &s2, true), Channel::Desktop);
+        assert_eq!(resolve_channel(None, &s2, true, true), Channel::Desktop);
         s2.voice_open = true;
-        assert_eq!(resolve_channel(None, &s2, true), Channel::Voice);
+        assert_eq!(resolve_channel(None, &s2, true, true), Channel::Voice);
     }
 
     fn sent(id: &str, channel: Channel, at_s: i64) -> Contact {
@@ -1196,14 +1150,14 @@ mod tests {
         let eleven = local(23);
         situation.desk.active_now = true;
         assert!(!asleep(&settings, &book, &situation, &eleven, eleven.timestamp()));
-        // Eleven at night, last seen in the chat five minutes ago: awake.
+        // Eleven at night, last seen on the phone five minutes ago: awake.
         situation.desk.active_now = false;
         let mut book = AssistantBook::default();
-        book.saw(Place::Chat, eleven.timestamp() - jiff::SignedDuration::from_mins(5), &tz);
+        book.saw(Place::App, eleven.timestamp() - jiff::SignedDuration::from_mins(5), &tz);
         assert!(!asleep(&settings, &book, &situation, &eleven, eleven.timestamp()));
         // ...an hour ago: asleep.
         let mut book = AssistantBook::default();
-        book.saw(Place::Chat, eleven.timestamp() - jiff::SignedDuration::from_mins(60), &tz);
+        book.saw(Place::App, eleven.timestamp() - jiff::SignedDuration::from_mins(60), &tz);
         assert!(asleep(&settings, &book, &situation, &eleven, eleven.timestamp()));
     }
 
@@ -1249,41 +1203,6 @@ mod tests {
     }
 
     // ---- recorded as notices ------------------------------------------------
-
-    /// The owner's chat, taking every message.
-    #[derive(Default)]
-    struct FakeOutlet {
-        posts: std::sync::Mutex<Vec<(FromRun, String)>>,
-    }
-
-    impl crate::chat::ChatOutlet for FakeOutlet {
-        fn post(
-            &self,
-            from: FromRun,
-            markdown: String,
-        ) -> futures::future::BoxFuture<'static, Result<(), String>> {
-            self.posts.lock().unwrap().push((from, markdown));
-            Box::pin(async { Ok(()) })
-        }
-        fn confirm(
-            &self,
-            _from: FromRun,
-            _kind: String,
-            _subject: String,
-            _can_park: bool,
-            _site: Option<String>,
-        ) -> futures::future::BoxFuture<'static, crate::agent::ConfirmAnswer> {
-            Box::pin(async { crate::agent::ConfirmAnswer::Decline })
-        }
-        fn ask(
-            &self,
-            _from: FromRun,
-            _question: String,
-            _choices: Vec<String>,
-        ) -> futures::future::BoxFuture<'static, Option<String>> {
-            Box::pin(async { None })
-        }
-    }
 
     /// A service with a vault whose assistant may reach out (or not), at any
     /// hour: quiet hours that cover no time leave no night to be in.
@@ -1331,35 +1250,30 @@ mod tests {
         use NoticeChannel as N;
         let n = |channel, outcome, phone, left| notice_channel(channel, outcome, phone, left);
         let sent = ContactOutcome::Sent;
-        assert_eq!(n(Channel::Desktop, sent, N::Chat, false), Some(N::Panel));
-        assert_eq!(n(Channel::Phone, sent, N::Chat, false), Some(N::Chat));
-        assert_eq!(n(Channel::Voice, sent, N::Chat, false), Some(N::Voice));
-        assert_eq!(n(Channel::Call, ContactOutcome::Answered, N::Chat, false), Some(N::Call));
-        assert_eq!(
-            n(Channel::Call, sent, N::Chat, false),
-            Some(N::Chat),
-            "nobody picked up: it was written instead"
-        );
-        assert_eq!(n(Channel::Silent, sent, N::Chat, false), None);
-        // No chat: the phone was reached by the web app's notifications.
+        assert_eq!(n(Channel::Desktop, sent, N::Push, false), Some(N::Panel));
         assert_eq!(n(Channel::Phone, sent, N::Push, false), Some(N::Push));
-        assert_eq!(n(Channel::Call, sent, N::Push, false), Some(N::Push));
+        assert_eq!(n(Channel::Voice, sent, N::Push, false), Some(N::Voice));
+        assert_eq!(n(Channel::Call, ContactOutcome::Answered, N::Push, false), Some(N::Call));
+        assert_eq!(
+            n(Channel::Call, sent, N::Push, false),
+            Some(N::Push),
+            "nobody picked up: it went to the phone instead"
+        );
+        assert_eq!(n(Channel::Silent, sent, N::Push, false), None);
         // With the app, a contact is a push, and a call nobody picked up is
         // the missed call there: a call, sent by call.
-        assert_eq!(n(Channel::Phone, sent, N::Push, false), Some(N::Push));
         assert_eq!(n(Channel::Call, sent, N::Push, true), Some(N::Call));
     }
 
     #[tokio::test]
-    async fn a_contact_sent_to_the_phone_is_recorded_as_the_assistants_notice_in_the_chat() {
+    async fn a_contact_sent_to_the_phone_is_recorded_as_the_assistants_notice_in_the_thread() {
         let (svc, vault, _dir) = reaching(true);
-        let outlet = Arc::new(FakeOutlet::default());
-        svc.open_chat_outlet(jatayu_core::ChatLinkId::new(), outlet.clone());
+        let apple = crate::push::testing::phone_app(&svc, 200).await;
 
         let made =
             reach(&svc, &vault, asking("**Lunch** or a walk?", &["Lunch", "Walk"])).await.unwrap();
         assert_eq!(made.outcome, ContactOutcome::Sent);
-        assert_eq!(outlet.posts.lock().unwrap().len(), 1, "sent as before");
+        assert_eq!(apple.titles(), [jatayu_core::agent::ASSISTANT_NAME]);
         let thread = vault.assistant_book().unwrap().thread.unwrap().conversation;
 
         let notices = svc.notices_now();
@@ -1377,7 +1291,7 @@ mod tests {
         assert_eq!(labels, ["Lunch", "Walk"]);
         assert!(notice.legacy && notice.is_open());
         let went: Vec<_> = notice.deliveries.iter().map(|d| (d.channel, d.ok)).collect();
-        assert_eq!(went, [(NoticeChannel::Chat, true)]);
+        assert_eq!(went, [(NoticeChannel::Push, true)]);
 
         // The owner answers in the thread: the contact settles, and its
         // notice with it.
@@ -1390,13 +1304,10 @@ mod tests {
     #[tokio::test]
     async fn a_contact_sent_to_the_phone_goes_to_the_app_when_it_is_reachable() {
         let (svc, vault, _dir) = reaching(true);
-        let outlet = Arc::new(FakeOutlet::default());
-        svc.open_chat_outlet(jatayu_core::ChatLinkId::new(), outlet.clone());
         let apple = crate::push::testing::phone_app(&svc, 200).await;
 
         let made = reach(&svc, &vault, asking("Lunch or a walk?", &["Lunch", "Walk"])).await;
         assert_eq!(made.unwrap().outcome, ContactOutcome::Sent);
-        assert!(outlet.posts.lock().unwrap().is_empty(), "nothing in the chat");
         assert_eq!(apple.titles(), [jatayu_core::agent::ASSISTANT_NAME]);
         let thread = vault.assistant_book().unwrap().thread.unwrap().conversation;
         assert_eq!(apple.sent()[0]["jatayu"]["url"], format!("/?conversation={thread}"));
@@ -1405,12 +1316,9 @@ mod tests {
     #[tokio::test]
     async fn a_held_contact_is_recorded_as_sent_nowhere_and_waits_for_nothing() {
         let (svc, vault, _dir) = reaching(false);
-        let outlet = Arc::new(FakeOutlet::default());
-        svc.open_chat_outlet(jatayu_core::ChatLinkId::new(), outlet.clone());
 
         let made = reach(&svc, &vault, asking("How did it go?", &["Well", "Badly"])).await.unwrap();
         assert_eq!(made.outcome, ContactOutcome::Held);
-        assert!(outlet.posts.lock().unwrap().is_empty(), "nothing leaves while held");
 
         let notices = svc.notices_now();
         assert_eq!(notices.len(), 1, "{notices:?}");

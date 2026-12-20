@@ -61,7 +61,6 @@ const PAGES = [
   ['memory', 'Memory'],
   ['skills', 'Skills'],
   ['proposals', 'Waiting for you'],
-  ['chat', 'Chat'],
   ['money', 'Money'],
   ['screentime', 'Screen time'],
   ['files', 'Files'],
@@ -139,10 +138,6 @@ onPage('skills-new', 'Skills', async ({ page, settle }) => {
 })
 onPage('templates-edit', 'Templates', async ({ page, settle }) => {
   await press(page.getByRole('button', { name: 'Edit', exact: true }).first())
-  await settle()
-})
-onPage('chat-add', 'Chat', async ({ page, settle }) => {
-  await press(page.getByRole('button', { name: 'Add a Matrix bot' }))
   await settle()
 })
 onPage('about-you-area-menu', 'About you', async ({ page, settle }) => {

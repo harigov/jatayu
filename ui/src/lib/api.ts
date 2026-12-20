@@ -46,6 +46,7 @@ import type {
   PhoneFeatureName,
   PhonePermission,
   AppLockView,
+  PhoneCall,
   PhoneNotify,
   PushPreview,
   PhoneStatus,
@@ -129,9 +130,7 @@ import type {
   CalendarId,
   CaptureStatus,
   ChangeEvent,
-  ChatLink,
   CheckinPhoto,
-  ChatLinkId,
   Connected,
   Connection,
   Enrolled,
@@ -259,7 +258,6 @@ import type {
   TrackerKind,
   TrayMenuItem,
   VaultStatus,
-  VerificationAnswer,
   VoiceEvent,
   VoiceprintId,
   VoiceprintInfo,
@@ -409,6 +407,18 @@ export let onRing: (handler: (ring: Ring) => void) => void = () => {}
  * shell emits it.
  */
 export let onNotificationOpened: (handler: (address: string) => void) => void = () => {}
+
+/**
+ * Register a handler for a call the phone's own ringing (CallKit, or the
+ * full-screen call notification) was answered or ended on. The shell has
+ * already asked the computer to answer and started voice mode natively, so
+ * this only says what happened: `answered`, in `conversation`, or `ended`.
+ * Only the phone shell emits it. One that happened before the page listened
+ * is asked for with `api.phoneTakeCall`.
+ */
+export let onPhoneCall: (handler: (event: PhoneCall) => void) => void = () => {}
+/** What the voice session of a call the phone shell answered says (`phone-call-voice`). */
+export let onPhoneCallVoice: (handler: (event: VoiceEvent) => void) => void = () => {}
 
 /**
  * Register the handler for a write that landed somewhere else.
@@ -698,6 +708,12 @@ if (SHELL) {
   onRing = (handler) => {
     void listen<Ring>('jatayu://ring', (e) => handler(e.payload))
   }
+  onPhoneCall = (handler) => {
+    void listen<PhoneCall>('phone-call', (e) => handler(e.payload))
+  }
+  onPhoneCallVoice = (handler) => {
+    void listen<VoiceEvent>('phone-call-voice', (e) => handler(e.payload))
+  }
   onNotificationOpened = (handler) => {
     void listen<string>('phone://notification-opened', (e) => handler(e.payload))
   }
@@ -945,6 +961,9 @@ const PHONE_SHELL_COMMANDS = new Set([
   'sync_phone_notify',
   'take_opened_notification',
   'clear_notifications',
+  // A call this phone rang for and answered natively (CallKit, or Android's
+  // ringing notification), which the page may have missed while it loaded.
+  'phone_take_call',
   // Face ID, a fingerprint or the passcode before the app shows anything.
   // See docs/plans/app-lock.md.
   'app_lock_status',
@@ -992,7 +1011,7 @@ if (MOBILE_SHELL) {
 /**
  * The error code a server answers with when a paired desktop asks for
  * something that wants the password typed just now (see `Ctx::require_trusted`
- * in the service): changing a Matrix trusted device, an account's server, a
+ * in the service): changing an account's server, a
  * health token. Matches `codes::PROOF_NEEDED` there.
  */
 export const PROOF_NEEDED = 'proof_needed'
@@ -1940,8 +1959,10 @@ export const api = {
   noticeSettings: () => call('noticeSettings', {}),
   /** Every source of notices, in the order to list them. */
   noticeSources: () => call('noticeSources', {}),
-  saveNoticePrefs: (prefs: SourcePref[], limitPerHour: number) =>
-    call('saveNoticePrefs', { prefs, limitPerHour }),
+  /** `emailFrom` is the mail account notices are emailed from when no phone
+   *  can be reached; `null` or absent means they are never emailed. */
+  saveNoticePrefs: (prefs: SourcePref[], limitPerHour: number, emailFrom?: AccountId | null) =>
+    call('saveNoticePrefs', { prefs, limitPerHour, emailFrom }),
   addStandingRequest: (request: {
     source: string
     about?: string
@@ -3401,6 +3422,8 @@ export const api = {
   syncPhoneNotify: () => invoke<PhoneNotify>('sync_phone_notify'),
   /** The address of the notification last tapped, once; null when none. */
   takeOpenedNotification: () => invoke<string | null>('take_opened_notification'),
+  /** The last `phone-call` event the page may have missed, once; null when none. */
+  phoneTakeCall: () => invoke<PhoneCall | null>('phone_take_call'),
   /** Take these notifications off the phone's list, by their keys. */
   clearNotifications: (keys: string[]) => invoke<void>('clear_notifications', { keys }),
 
@@ -3838,51 +3861,6 @@ export const api = {
    */
   attachOauthSignIn: (id: AccountId, signInId: string, clientSecret?: string, scopes?: string[]) =>
     call('attachOauthSignIn', { id, signInId, clientSecret, scopes }),
-
-  // ── Chat links ─────────────────────────────────────────────────────
-  //
-  // The assistant as a bot on a chat service -- see `docs/plans/chat.md`.
-  // Like an account, a link's secrets (the bot's password, its session)
-  // never come back: a view says only whether each is there.
-
-  /** Every link, each with where it stands right now. */
-  chatLinks: () => call('chatLinks', {}),
-  /** A fresh, switched-on Matrix link with nothing filled in. Not saved. */
-  newChatLink: () => call('newChatLink', {}),
-  /**
-   * Create or update a link, and restart it so the change takes effect at
-   * once. `password` is the bot's, given once to sign in; `null` or absent
-   * keeps whatever sign-in the link already has. Rejects with the server's
-   * own message when the link is invalid.
-   */
-  saveChatLink: (link: ChatLink, password?: string | null) =>
-    call('saveChatLink', { link, password }),
-  /** Stop a link and forget it, its sign-in and what it kept on this machine. */
-  removeChatLink: (id: ChatLinkId) => call('removeChatLink', { id }),
-  /**
-   * Answer the emoji comparison a link's bot is in: they match, they do not,
-   * or stop. `flow` is `ChatVerification.flow`, so an answer cannot land on a
-   * newer verification than the one on screen.
-   */
-  answerChatVerification: (id: ChatLinkId, flow: string, answer: VerificationAnswer) =>
-    call('answerChatVerification', { id, flow, answer }),
-  /** Have a link's bot ask its owner to verify it; their chat app shows the
-   *  request. Rejects when the bot is not running here. */
-  startChatVerification: (id: ChatLinkId) => call('startChatVerification', { id }),
-  /**
-   * The owner's devices as a link's running bot sees them, each with whether
-   * it is trusted. Rejects when the bot is not running here.
-   */
-  chatDevices: (id: ChatLinkId) => call('chatDevices', { id }),
-  /**
-   * Choose, by hand, which of the owner's devices the bot trusts: exactly
-   * `devices`, replacing the list. It believes an encrypted message only from
-   * one of them and gives its keys to no other, and it takes effect at once.
-   * Rejects with `forbidden` from anywhere but this computer (its own window or
-   * its local socket).
-   */
-  setChatTrustedDevices: (id: ChatLinkId, devices: string[]) =>
-    call('setChatTrustedDevices', { id, devices }),
 }
 
 /**

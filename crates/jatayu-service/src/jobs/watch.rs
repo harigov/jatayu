@@ -1063,7 +1063,6 @@ impl Look {
             // rather than a routine run's id: it has none.
             unattended: None,
             drafting: None,
-            via: None,
             spoken: false,
             voice_approves: false,
             woken: false,
@@ -1738,8 +1737,8 @@ fn add_draft(update: String, written: Result<Option<String>, String>) -> String 
 /// The update and its draft reply, as the person receives them: the update,
 /// a blank line, `Draft reply: "..."`, a blank line, and how to send it.
 ///
-/// Blank lines rather than single breaks because the same words go to the
-/// chat as Markdown, where a single break runs the lines together. The update
+/// Blank lines rather than single breaks because the same words go out as
+/// Markdown, where a single break runs the lines together. The update
 /// is cut, if it has to be, so the whole fits in [`MAX_UPDATE_BYTES`] with the
 /// draft and the way to send it whole: [`Look::tell`] cuts from the end, and
 /// a draft without its last line is a draft nobody knows how to send.
@@ -2381,7 +2380,7 @@ mod tests {
     }
 
     fn told(text: &str) -> Told {
-        Told { text: text.into(), sent_to: vec!["chat".into(), "thread".into()] }
+        Told { text: text.into(), sent_to: vec!["phone".into(), "thread".into()] }
     }
 
     // ---- what counts as a change -------------------------------------------
@@ -3010,7 +3009,7 @@ mod tests {
         let update = &job.updates[0];
         assert_eq!(update.text, "CI failed on lint.");
         assert!(update.delivered);
-        assert_eq!(update.sent_to, ["chat", "thread"]);
+        assert_eq!(update.sent_to, ["phone", "thread"]);
         assert_eq!(job.status, JobStatus::Waiting, "an update does not end a watch");
 
         // Judged quiet: the new look becomes what the next is compared with.

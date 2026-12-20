@@ -68,7 +68,7 @@ Each layer assumes the one above it failed.
    the page names it, and the site as the browser knows it. A page can read
    keystrokes as they happen, so this is the moment something leaves the
    vault, exactly as sending mail is. No switch turns it off. A routine with
-   nobody to ask is refused; one that asks in Matrix asks there.
+   nobody to ask is refused; one that asks reaches the person on their phone.
 4. **Some fields are never typed into**: passwords, one-time codes, payment
    cards, identity numbers, file uploads. These are recognised by `type`,
    `autocomplete`, and what the field, its name and its id say. The model is

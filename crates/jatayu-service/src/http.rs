@@ -276,7 +276,7 @@ pub fn person_client() -> CommandResult<&'static reqwest::Client> {
 /// Whether `host`, as a person typed it for a mail or calendar server, names
 /// somewhere on this computer or a private network: a numeric address in a
 /// private range ([`is_forbidden_address`]) or a name that says so
-/// ([`jatayu_core::chat::is_private_network_host`] -- `localhost`, one-label
+/// ([`jatayu_core::is_private_network_host`] -- `localhost`, one-label
 /// names, `.local`, `.lan`, a tailnet's `.ts.net`). Textual, so a public name
 /// pointing inward is not caught here; see [`refuse_private_host`].
 pub(crate) fn names_private_host(host: &str) -> bool {
@@ -286,7 +286,7 @@ pub(crate) fn names_private_host(host: &str) -> bool {
         return false;
     }
     literal_ip(host).is_some_and(|ip| is_forbidden_address(ip, false))
-        || jatayu_core::chat::is_private_network_host(host)
+        || jatayu_core::is_private_network_host(host)
         || match numeric_ipv4(host) {
             None => false,
             Some(None) => true,

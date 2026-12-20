@@ -45,8 +45,6 @@ pub struct Capabilities {
     pub record_meetings: bool,
     /// Serve this vault to other devices: sharing, web access, MCP.
     pub serve_others: bool,
-    /// Run the assistant as a bot on the person's Matrix server.
-    pub chat_bot: bool,
 }
 
 impl Capabilities {
@@ -58,7 +56,6 @@ impl Capabilities {
         local_models: true,
         record_meetings: true,
         serve_others: true,
-        chat_bot: true,
     };
 
     /// A phone holding its own vault.
@@ -68,7 +65,6 @@ impl Capabilities {
         local_models: false,
         record_meetings: false,
         serve_others: false,
-        chat_bot: false,
     };
 }
 
@@ -120,6 +116,6 @@ mod tests {
     fn capabilities_cross_the_wire_in_camel_case() {
         let json = serde_json::to_value(Capabilities::PHONE).unwrap();
         assert_eq!(json["runPrograms"], false);
-        assert_eq!(json["chatBot"], false);
+        assert_eq!(json["serveOthers"], false);
     }
 }

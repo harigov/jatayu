@@ -104,7 +104,6 @@ sonora = "0.3"
 # docs/plans/mail-sorting.md.
 jatayu-service = { workspace = true, features = ["speech", "decisions"] }
 jatayu-server = { path = "../jatayu-server", features = ["speech"] }
-jatayu-chat.workspace = true
 # This machine's screen time: which app has focus, idle, locked. See
 # `src/screentime.rs`.
 jatayu-focus.workspace = true

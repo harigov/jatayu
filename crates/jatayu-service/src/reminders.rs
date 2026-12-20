@@ -28,30 +28,21 @@
 //! # On their phone
 //!
 //! The app on their phone takes it as a notification when it can be reached
-//! ([`Service::tell_phone`]); otherwise it is a message in their chat, and the
-//! desktop has it when there is no chat either.
+//! ([`Service::tell_phone`]); otherwise the desktop has it.
 //!
 //! The iPhone app also schedules what is coming up by itself ([`for_phone`]),
 //! so that it is told with this computer off or asleep, and says which it has:
 //! those are not pushed to it as well.
 //!
-//! A reminder sent to the chat gets a thread of its own, holding what was
-//! sent, so that "done" or "again in an hour" typed back is answered by a
-//! turn that knows which task it is about -- the same way a reply to a
-//! routine's message carries on in the run's thread.
-//!
 //! [`ReminderSettings::yours`]: jatayu_core::ReminderSettings::yours
 //! [`ReminderSettings::assistants`]: jatayu_core::ReminderSettings::assistants
 
-use crate::chat::{ChatOutlet, FromRun};
 use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::service::{Service, blocking};
 use jatayu_core::store::jobs::JobQuery;
 use jatayu_core::store::tasks::TaskQuery;
-use jatayu_core::{
-    Assignee, Conversation, ConversationId, JobKind, Message, ReminderTo, Task, Vault,
-};
+use jatayu_core::{Assignee, JobKind, ReminderTo, Task, Vault};
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 use std::sync::Arc;
@@ -59,10 +50,6 @@ use std::sync::Arc;
 /// How late a reminder may be and still be sent. A day: the evening's
 /// reminder is still worth having the next morning, last week's is not.
 pub const MISSED_AFTER: SignedDuration = SignedDuration::from_hours(24);
-
-/// What the chat calls whoever a reminder of theirs is from, the way it names
-/// a routine.
-const FROM: &str = "Reminder";
 
 /// One pass: everything whose reminder is due, sent or started. Called by
 /// the scheduler's tick, which has already checked the vault is open and
@@ -90,9 +77,8 @@ pub(crate) async fn sweep(service: &Arc<Service>) {
         service.wake_jobs();
     }
     for reminder in due.send {
-        // Off the tick's path: a message to the chat waits behind whatever
-        // the owner's chat is doing, which can be minutes, and the routines
-        // due this same minute should not wait for it.
+        // Off the tick's path: pushing to a phone may take a moment, and the
+        // routines due this same minute should not wait for it.
         let (service, vault) = (service.clone(), vault.clone());
         tokio::spawn(async move { send(&service, &vault, reminder, now).await });
     }
@@ -196,9 +182,8 @@ fn already_on_it(vault: &Vault, task: &Task) -> jatayu_core::Result<bool> {
 }
 
 /// Send one reminder where it is to go: for their phone, the app on it, else
-/// their chat. A chat that is not connected, or does not take the message,
-/// sends it to the desktop instead, so a reminder is never lost to a chat that
-/// is down.
+/// the desktop. A phone that does not take it leaves the reminder on the
+/// desktop, so it is never lost.
 async fn send(service: &Arc<Service>, vault: &Arc<Vault>, reminder: Reminder, now: Timestamp) {
     let zone = vault
         .agent_settings()
@@ -210,13 +195,9 @@ async fn send(service: &Arc<Service>, vault: &Arc<Vault>, reminder: Reminder, no
     let notice = notice(&reminder.task, &detail);
     let mut desktop = reminder.to.desktop();
     // The moment is theirs: it sounds in quiet hours, as it would here.
-    if reminder.to.chat() && !service.remind_phone(&notice, None, false, Some(reminder.at)).await {
-        let message = chat_message(&reminder.task.title, &detail);
-        let sent = to_chat(service, vault, FROM, &reminder.task.title, message, None).await;
-        if let Err(why) = sent {
-            tracing::info!(task = %reminder.task.id, %why, "a reminder went to the desktop instead");
-            desktop = true;
-        }
+    if reminder.to.phone() && !service.remind_phone(&notice, None, false, Some(reminder.at)).await {
+        tracing::info!(task = %reminder.task.id, "a reminder went to the desktop instead");
+        desktop = true;
     }
     if desktop {
         service.events().notify(notice);
@@ -287,7 +268,7 @@ pub(crate) fn for_phone(
     let off = vault.apps_off();
     let off = |notice: &Notification| crate::notices::sink::switched_off(notice, &off);
     let mut out = Vec::new();
-    if tasks && routes.yours.chat() && vault.supports_tasks() {
+    if tasks && routes.yours.phone() && vault.supports_tasks() {
         let query = TaskQuery { reminders_due_by: Some(until), ..TaskQuery::open() };
         for task in vault.tasks(&query)? {
             let Some(at) = task.next_reminder() else { continue };
@@ -331,75 +312,11 @@ fn detail(task: &Task, late: Option<&str>, now: Timestamp, zone: &jiff::tz::Time
     parts.join(" \u{b7} ")
 }
 
-/// A reminder as the chat shows it.
-fn chat_message(title: &str, detail: &str) -> String {
-    let mut out = format!("\u{23f0} **{}**", crate::chat::escape_markdown(title.trim()));
-    if !detail.is_empty() {
-        out.push_str(&format!("\n\n{detail}"));
-    }
-    out
-}
-
-/// Send `message` to the person's chat, in a thread a reply carries on in.
-///
-/// `conversation` is that thread when there already is one -- a job's own
-/// transcript. Otherwise one is made, titled `title` and holding the message
-/// as the assistant's, so a reply has it to go on.
-pub(crate) async fn to_chat(
-    service: &Arc<Service>,
-    vault: &Arc<Vault>,
-    from: &str,
-    title: &str,
-    message: String,
-    conversation: Option<ConversationId>,
-) -> Result<(), String> {
-    let Some(outlet) = owner_outlet(service, vault).await else {
-        return Err("no chat link is connected".into());
-    };
-    let conversation = match conversation {
-        Some(id) => Some(id),
-        None => blocking({
-            let (vault, title, message) = (vault.clone(), title.to_string(), message.clone());
-            move || {
-                let conversation = Conversation {
-                    title: Conversation::title_from(&format!("{FROM}: {title}")),
-                    ..Conversation::new()
-                };
-                vault.save_conversation(&conversation)?;
-                vault.save_message(&Message::assistant(conversation.id, message))?;
-                Ok(conversation.id)
-            }
-        })
-        .await
-        .ok(),
-    };
-    let post = outlet.post(FromRun { routine: from.to_string(), conversation, job: None }, message);
-    match tokio::time::timeout(crate::delivery::POST_TIMEOUT, post).await {
-        Ok(sent) => sent,
-        Err(_) => Err("the chat did not take the message in time".into()),
-    }
-}
-
-/// The way to the person's chat: the first of their chat links, in the order
-/// Settings lists them, that is switched on and connected here.
-async fn owner_outlet(service: &Arc<Service>, vault: &Arc<Vault>) -> Option<Arc<dyn ChatOutlet>> {
-    let links = blocking({
-        let vault = vault.clone();
-        move || Ok(vault.chat_settings()?.links)
-    })
-    .await
-    .ok()?;
-    links.iter().filter(|l| l.enabled).find_map(|l| service.chat_outlet(l.id))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    use crate::agent::ConfirmAnswer;
     use crate::events::{Change, EventSink};
-    use futures::future::BoxFuture;
-    use jatayu_core::chat::{ChatLink, ChatService, ChatSettings};
     use jatayu_core::notice::Channel;
     use std::sync::Mutex;
 
@@ -414,39 +331,8 @@ mod tests {
         fn changed(&self, _: Change) {}
     }
 
-    /// A chat link that keeps what it is sent.
-    #[derive(Default)]
-    struct Chat(Mutex<Vec<String>>);
-
-    impl ChatOutlet for Chat {
-        fn post(&self, _from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
-            self.0.lock().unwrap().push(markdown);
-            Box::pin(async { Ok(()) })
-        }
-
-        fn confirm(
-            &self,
-            _from: FromRun,
-            _kind: String,
-            _subject: String,
-            _can_park: bool,
-            _site: Option<String>,
-        ) -> BoxFuture<'static, ConfirmAnswer> {
-            Box::pin(async { ConfirmAnswer::Decline })
-        }
-
-        fn ask(
-            &self,
-            _from: FromRun,
-            _question: String,
-            _choices: Vec<String>,
-        ) -> BoxFuture<'static, Option<String>> {
-            Box::pin(async { None })
-        }
-    }
-
-    /// A service with an open vault, and a chat link running when `chat`.
-    fn setup(chat: bool) -> (tempfile::TempDir, Arc<Service>, Arc<Vault>, Told, Arc<Chat>) {
+    /// A service with an open vault.
+    fn setup() -> (tempfile::TempDir, Arc<Service>, Arc<Vault>, Told) {
         let dir = tempfile::tempdir().unwrap();
         let config = jatayu_core::VaultConfig {
             password: Some("correct horse battery".into()),
@@ -457,17 +343,7 @@ mod tests {
         let service = Arc::new(Service::new());
         service.set_events(Arc::new(told.clone()));
         let vault = service.set(jatayu_vault::create(dir.path(), config).unwrap());
-        let posts = Arc::new(Chat::default());
-        if chat {
-            let mut link = ChatLink::new_matrix();
-            let ChatService::Matrix(matrix) = &mut link.service;
-            matrix.homeserver = "https://matrix.example.org".into();
-            matrix.user_id = "@jatayu:example.org".into();
-            matrix.owner = "@owner:example.org".into();
-            vault.save_chat_settings(&ChatSettings { links: vec![link.clone()] }).unwrap();
-            service.open_chat_outlet(link.id, posts.clone());
-        }
-        (dir, service, vault, told, posts)
+        (dir, service, vault, told)
     }
 
     async fn remind(service: &Arc<Service>, vault: &Arc<Vault>, to: ReminderTo) {
@@ -478,7 +354,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_phone_is_given_the_reminders_that_go_to_it() {
-        let (_dir, service, vault, _, _) = setup(false);
+        let (_dir, service, vault, _) = setup();
         let now = service.now();
         let soon = now + SignedDuration::from_hours(2);
         let task = |title: &str, at: Timestamp| {
@@ -510,24 +386,22 @@ mod tests {
 
     #[tokio::test]
     async fn a_reminder_for_the_phone_is_a_push_when_the_app_takes_it() {
-        let (_dir, service, vault, told, chat) = setup(true);
+        let (_dir, service, vault, told) = setup();
         let apple = crate::push::testing::phone_app(&service, 200).await;
-        remind(&service, &vault, ReminderTo::Chat).await;
+        remind(&service, &vault, ReminderTo::Phone).await;
         assert_eq!(apple.titles(), ["Call the dentist"]);
-        assert!(chat.0.lock().unwrap().is_empty());
         assert!(told.0.lock().unwrap().is_empty(), "no desktop notification");
     }
 
     #[tokio::test]
     async fn a_reminder_for_both_is_one_push_one_notification_and_one_notice() {
-        let (_dir, service, vault, told, chat) = setup(true);
+        let (_dir, service, vault, told) = setup();
         let apple = crate::push::testing::phone_app(&service, 200).await;
         remind(&service, &vault, ReminderTo::Both).await;
         crate::notices::run::pass(&service).await;
         crate::notices::run::pass(&service).await;
         assert_eq!(apple.titles(), ["Call the dentist"], "pushed once");
         assert_eq!(told.0.lock().unwrap().len(), 1);
-        assert!(chat.0.lock().unwrap().is_empty());
         let notices = service.notices_now();
         assert_eq!(notices.len(), 1, "{notices:?}");
         let channels: Vec<_> = notices[0].deliveries.iter().map(|d| d.channel).collect();
@@ -536,22 +410,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_reminder_apple_refuses_goes_to_the_running_chat() {
-        let (_dir, service, vault, told, chat) = setup(true);
+    async fn a_reminder_apple_refuses_goes_to_the_desktop() {
+        let (_dir, service, vault, told) = setup();
         crate::push::testing::phone_app(&service, 400).await;
-        remind(&service, &vault, ReminderTo::Chat).await;
-        assert_eq!(chat.0.lock().unwrap().len(), 1);
-        assert!(told.0.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_reminder_in_the_chat_is_its_title_and_the_line_under_it() {
-        assert_eq!(chat_message("Call the dentist", ""), "\u{23f0} **Call the dentist**");
-        assert_eq!(
-            chat_message("Pay *rent*", "Due today"),
-            "\u{23f0} **Pay \\*rent\\***\n\nDue today",
-            "a title is the person's words, not markup",
-        );
+        remind(&service, &vault, ReminderTo::Phone).await;
+        assert_eq!(told.0.lock().unwrap().len(), 1);
     }
 
     #[test]

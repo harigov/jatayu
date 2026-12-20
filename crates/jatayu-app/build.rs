@@ -245,6 +245,8 @@ const PHONE_COMMANDS: &[&str] = &[
     "sync_phone_notify",
     "take_opened_notification",
     "clear_notifications",
+    // The last call answered or ended on the phone's system call screen.
+    "phone_take_call",
     // The custom keyboard: its narrow token, connection and settings page.
     "keyboard_setup",
     "keyboard_clear",

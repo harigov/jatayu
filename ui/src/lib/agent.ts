@@ -38,6 +38,7 @@ import type {
   MailLink,
   SearchSite,
 } from './types'
+import { infographicOf } from './infographic'
 
 /**
  * One tool call as the panel draws it.
@@ -400,9 +401,25 @@ export function sitesCover(sites: readonly string[], host: string): boolean {
   )
 }
 
-/** The pictures a turn's calls made, in the order they were made. */
+/**
+ * The pictures a turn's calls made, in the order they were made. An
+ * infographic contributes its still only: its page is drawn live, by
+ * `madeInfographics`, not as a file in the viewer.
+ */
 export function madePictures(turn: Turn): FileId[] {
-  return turn.cards.flatMap((c) => (c.state === 'done' ? c.files : []))
+  return turn.cards.flatMap((c) => {
+    if (c.state !== 'done') return []
+    const info = infographicOf(c)
+    return info ? [info.still] : c.files
+  })
+}
+
+/** The infographics a turn's calls made, in call order. */
+export function madeInfographics(turn: Turn): { still: FileId; page: FileId; callId: string }[] {
+  return turn.cards.flatMap((c) => {
+    const info = infographicOf(c)
+    return info ? [{ ...info, callId: c.callId }] : []
+  })
 }
 
 /**

@@ -10,7 +10,10 @@
 //
 // - No page scripts: `allowsContentJavaScript = false`. The app's own
 //   measuring script still runs, in the client world, which that switch does
-//   not turn off.
+//   not turn off. The one exception is an interactive infographic's still
+//   picture (`scripts`): its own inline scripts run, under its policy that
+//   still forbids every fetch, behind the same rules, and are given a
+//   moment before the page is measured.
 // - No network: a content rule list blocks every `http`, `https`, `ws`,
 //   `wss`, `ftp`, `file` and `blob` load (`data:` stays, a picture the page
 //   carries inside itself is fine), the page is loaded with no base URL, and
@@ -34,6 +37,8 @@ struct DrawPageArgs: Decodable {
   let scale: Int
   let maxSide: Int
   let maxPixels: Int64
+  /// Let the page's own scripts run; missing is no.
+  let scripts: Bool?
 }
 
 /// `jatayu_phone::PrintPage`.
@@ -161,13 +166,15 @@ final class PageDrawer {
 
   /// A fresh, locked web view in the window, off to the left where nobody
   /// sees it, with the page loaded. The caller takes it out of the window.
-  private func loaded(html: String, width: CGFloat, height: CGFloat) async throws -> WKWebView {
+  private func loaded(
+    html: String, width: CGFloat, height: CGFloat, scripts: Bool = false
+  ) async throws -> WKWebView {
     let rules = try await contentRules()
     guard let window = keyWindow() else {
       throw PageError(message: "There is no window to draw the page in")
     }
     let config = WKWebViewConfiguration()
-    config.defaultWebpagePreferences.allowsContentJavaScript = false
+    config.defaultWebpagePreferences.allowsContentJavaScript = scripts
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(rules)
     let webView = WKWebView(
@@ -222,9 +229,15 @@ final class PageDrawer {
     await acquire()
     defer { release() }
     let w = max(args.width, 1)
+    let scripts = args.scripts ?? false
     let webView = try await loaded(
-      html: args.html, width: CGFloat(w), height: CGFloat(args.height ?? Self.measuringHeight))
+      html: args.html, width: CGFloat(w), height: CGFloat(args.height ?? Self.measuringHeight),
+      scripts: scripts)
     defer { finished(webView) }
+    if scripts {
+      // A chart that draws itself or counts up is given time to have done so.
+      try? await Task.sleep(nanoseconds: 1_200_000_000)
+    }
 
     let content = try await measured(webView)
 

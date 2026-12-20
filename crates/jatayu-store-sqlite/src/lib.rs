@@ -292,11 +292,10 @@ impl Driver for SqliteDriver {
     /// order. A blob or a mail pack present in the copy that nothing
     /// references is reclaimed by the next GC or compaction; a record
     /// referencing one that was missed would be an attachment, or a message,
-    /// lost in the backup. That is all of it -- the media, mail's packs, a
-    /// chat link's own store -- not only the media, which is all this used
-    /// to copy: a backup made before that left every raw message behind.
-    /// Another database among them (a chat link's) is copied through SQLite
-    /// as this one is, for the same reason.
+    /// lost in the backup. That is all of it -- the media and mail's packs --
+    /// not only the media, which is all this used to copy: a backup made
+    /// before that left every raw message behind. Another database among
+    /// them is copied through SQLite as this one is, for the same reason.
     fn snapshot(&self, conn: &mut dyn Sql, root: &Path, dir: &Path) -> Result<()> {
         std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
         let db = dir.join(DB_FILENAME);
@@ -333,7 +332,7 @@ impl Driver for SqliteDriver {
 
     /// A consistent copy of the database through SQLite's backup API, and
     /// every other file under the store listed to be read in place -- any
-    /// other database among them (a chat link's) copied the same way.
+    /// other database among them copied the same way.
     ///
     /// The backup API rather than `VACUUM INTO`, which [`snapshot`] uses,
     /// because of what happens next: a backup cuts the copy into chunks and

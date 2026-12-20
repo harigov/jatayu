@@ -2086,8 +2086,8 @@ fn describe_send_draft(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String>
 /// A body that is one short line stays on that first line, where its
 /// preview always was, so the everyday "Thanks, see you then" card looks as
 /// it did. Anything longer goes below it after a blank line, whole, which
-/// the chat panel draws as a block of its own (`ToolCard.svelte`) and the
-/// Matrix question quotes line by line.
+/// the chat panel draws as a block of its own (`ToolCard.svelte`) and a
+/// question on the phone quotes line by line.
 fn send_draft_card(draft: &Draft) -> String {
     let addresses =
         |list: &[Address]| list.iter().map(display_address).collect::<Vec<_>>().join(", ");

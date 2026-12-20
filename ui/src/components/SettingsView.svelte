@@ -416,17 +416,6 @@
       sub: true,
       about: 'Things the assistant suggests, waiting for your word.',
     },
-    // The assistant, reached from a phone. Not indented under Assistant with
-    // the panes above: those are what it does, and this is how it is reached
-    // -- bot accounts on a server the person runs, much as Accounts holds
-    // mailboxes.
-    {
-      id: 'chat',
-      label: 'Chat',
-      icon: 'send',
-      group: 'apps',
-      about: 'Talk to the assistant from a chat app on your phone.',
-    },
     // The Plaid keys a person brings to link banks. Its own tab rather than
     // under Accounts, which holds mailboxes: a bank is not signed in to here,
     // only the keys that let Money ask Plaid to sign one in.
@@ -547,7 +536,6 @@
           t.id !== 'models' &&
           t.id !== 'ai' &&
           t.id !== 'skills' &&
-          t.id !== 'chat' &&
           t.id !== 'notices' &&
           !isPane(t.id)) ||
         agent.supported,

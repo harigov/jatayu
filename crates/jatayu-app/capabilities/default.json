@@ -175,6 +175,7 @@
     "allow-sync-phone-notify",
     "allow-take-opened-notification",
     "allow-clear-notifications",
+    "allow-phone-take-call",
     "allow-app-lock-status",
     "allow-app-lock-unlock",
     "allow-app-lock-returned",

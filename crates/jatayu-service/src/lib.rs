@@ -51,7 +51,6 @@ pub mod brief;
 pub mod browser;
 pub mod calendar_refresh;
 pub mod catalogue;
-pub mod chat;
 pub mod clock;
 pub mod command;
 pub mod connections;

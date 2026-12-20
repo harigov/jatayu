@@ -202,9 +202,6 @@ pub struct Service {
     /// [`Service::close`] waits for them: one still running kept the vault's
     /// write lock, and opening it again came up read-only.
     karma_settling: std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>,
-    /// The chat links' runner and the last status each reported. See
-    /// [`crate::chat`].
-    pub(crate) chat: crate::chat::ChatHub,
     /// The background-job worker's session state. See [`crate::jobs`].
     pub(crate) jobs: crate::jobs::JobRuntime,
     /// Where background updates go: the open voice sessions, and what is
@@ -300,7 +297,6 @@ impl Service {
             documents: crate::documents::Slot::default(),
             meetings: MeetingRuntime::default(),
             meeting_briefs: crate::meeting::brief::Briefs::default(),
-            chat: crate::chat::ChatHub::default(),
             jobs: crate::jobs::JobRuntime::default(),
             reach: crate::reach::ReachState::default(),
             notices: crate::notices::NoticeRouter::default(),
@@ -790,7 +786,7 @@ impl Service {
     }
 
     /// Hand over a way to ask the person at this computer, so the assistant's
-    /// questions reach them on the panel as well as in their chat. The app's,
+    /// questions reach them on the panel as well as on their phone. The app's,
     /// once, as it starts. See [`crate::asking`].
     pub fn set_desk_asker(&self, asker: Arc<dyn crate::asking::DeskAsker>) {
         *self.desk_asker.write().unwrap_or_else(|e| e.into_inner()) = Some(asker);
@@ -987,8 +983,8 @@ impl Service {
     /// Start what keeps the open vault's subscriptions current: the Feed's
     /// refresher and the calendars', one supervised task each, started on the
     /// first unlock and restarted by `restart_registered` on every one after.
-    /// Only where this process may write, as with chat: a refresh stores what it
-    /// fetched.
+    /// Only where this process may write, as with mail: a refresh stores what
+    /// it fetched.
     ///
     /// [`Service::unlocked`] calls this, and so does a shell after setting a vault
     /// that is already usable, which is never unlocked: one with no password, or
@@ -1066,17 +1062,7 @@ impl Service {
         self.open_mail(&vault);
         self.supervisor().restart_registered();
         self.start_refreshers();
-        // Chat links, last of the supervised tasks, because it has the final
-        // say: `restart_registered` brings back every task that was stopped
-        // by the lock, including one whose link has since been switched off
-        // or removed (the supervisor cannot forget a factory), and
-        // `reconcile` stops those again and starts whichever the settings
-        // ask for that nothing has registered yet. Only a process that holds
-        // the vault's write claim does it, the way mail's account tasks are
-        // registered: a reply the bot sends is a write, and a second window
-        // that merely reads must not answer the same phone.
         if vault.is_writable() {
-            crate::chat::reconcile(self, &vault);
             // Old vaults kept a goal's drive and a tracker's targets in
             // places plans and goals no longer use; the migration folds them
             // onto the goals once. A failure is logged rather than keeping
@@ -1252,12 +1238,6 @@ impl Service {
         // must start exactly as promptly as everything else does.
         if vault.is_unlocked() {
             self.open_mail(&vault);
-            // Chat links likewise -- see `crate::chat::reconcile`. A no-op
-            // until a runner is installed, which the shells do after setting
-            // the vault; `set_chat_runner` reconciles again then.
-            if vault.is_writable() {
-                crate::chat::reconcile(self, &vault);
-            }
         }
         vault
     }
@@ -1906,8 +1886,6 @@ impl Service {
             unattended: None,
             // Only a dream drafts. This is somebody typing in the rail.
             drafting: None,
-            // Typed in the rail, not sent from a chat.
-            via: None,
             spoken: false,
             voice_approves: false,
             woken: false,
@@ -1940,15 +1918,14 @@ impl Service {
 
     /// Say what a finished assistant turn did, to everyone who did not do it.
     ///
-    /// The tail of a turn, shared by [`Service::send_message`] (somebody
-    /// typing in the rail) and [`Service::chat_turn`] (somebody writing from
-    /// a phone) because it is the half of a turn that must not differ between
-    /// them: both are the assistant writing into a vault with a window open
-    /// in front of somebody, and a window refreshes from what it is told.
-    /// `origin` is the only thing that does -- `"assistant"` for the rail and
-    /// background work, `"voice"`, `"writing"` or `"chat"` for the other ways
-    /// in -- so every window, including the one that asked, treats a write
-    /// the assistant made as somebody else's and updates what it is showing.
+    /// The tail of a turn, shared by every way a turn can be started, because
+    /// it is the half of a turn that must not differ between them: the
+    /// assistant writing into a vault with a window open in front of
+    /// somebody, and a window refreshes from what it is told. `origin` is the
+    /// only thing that does -- `"assistant"` for the rail and background
+    /// work, `"voice"` or `"writing"` for the other ways in -- so
+    /// every window, including the one that asked, treats a write the
+    /// assistant made as somebody else's and updates what it is showing.
     ///
     /// What its tools wrote comes first, then the thread itself. The
     /// assistant reaches the vault directly rather than back through

@@ -18,9 +18,11 @@ and is settled; the rest is the design the code follows.
   through it, the way Android's own push does. Nothing self-hosted (no
   UnifiedPush / ntfy).
 - **Calls ring the phone by a push** ("Jatayu is calling"); answering opens
-  voice mode. Unanswered, a call goes on through the chat as before (a
-  Matrix call via FluffyChat when a chat runs). A web app can never ring the
-  way CallKit does.
+  voice mode. In the native phone app an iPhone rings with CallKit (VoIP
+  pushes) and an Android phone with a full-screen call notification. A web
+  app can never ring the way CallKit does; unanswered, a call leaves the
+  missed call on the phone app when one rang, and otherwise the result goes
+  the usual way (a notification, an email).
 
 ## Voice mode in a browser
 
@@ -81,15 +83,16 @@ permission, from a tap; a subscription made with the vault's VAPID key
   delivered to the desktop is planned `[Push]` too. With no phone set up,
   everything is exactly as before -- turning a phone's notifications on is
   the person asking for this.
-- "Their phone" (`phone_channel`) is the push when a phone has one, else
-  the chat; a notice with answers prefers the chat when both can reach them
-  (a reply there answers it). Away and the router's own choice use it.
+- "Their phone" (`phone_channel`) is the push when an app phone or a browser
+  phone has notifications; else the email notice setting when a mail account
+  is chosen (`PersonNow::email`); else none. Away and the router's own choice
+  use it.
 - "On my phone" asked for lands wherever the phone is reached
-  (`phone_stand_in`): a push without a phone set up becomes the chat, the
-  chat without a chat running becomes a push.
-- Must-reach escalation: desktop → push → chat → call.
-- The proactive assistant counts a phone with notifications as its phone
-  (`Situation::chat_ready`) and pushes when there is no chat.
+  (`phone_stand_in`): a push asked for with nothing pushable but email becomes
+  email, and an email asked for with nothing emailed but a pushable phone
+  becomes a push.
+- Must-reach escalation: desktop → push → email → call. Email is a rung only
+  when there is no app or a push has already failed.
 
 ## Calls
 
@@ -104,15 +107,18 @@ assistant):
    in the call's conversation and starts voice mode; the first voice session
    to open after an answer is handed `VoiceInput::Say` with why it called.
 3. **Unanswered** in 45 s: the ringing notification becomes a missed call,
-   and the call goes on through the chat when one runs (which writes the
-   message when nobody picks up there either). **Declined**: written to the
-   chat, not rung again.
+   and the phone app that rang ends there (`CallDelivered::LeftOnPhone`):
+   the missed call stays on the phone, opening the call's conversation, and
+   nothing more is sent. **Declined** ends there too (`Declined`). When no
+   phone could ring, or only a browser rang and nobody answered, it is
+   `CallDelivered::NotRung` and the caller sends the result its usual way
+   (a notification, an email).
 
-When the phone app took the ring (see `phone-notifications.md`), unanswered
-and declined end there instead: the missed call stays on the phone, opening
-the call's conversation, and nothing is sent to the chat
-(`CallDelivered::LeftOnPhone`). The ring sent to Apple never carries the
-call's token; the app is signed in and opens the call with `hold_call`.
+The native phone app rings for real (see `phone-notifications.md`): an
+iPhone through PushKit VoIP pushes shown by CallKit, an Android phone through
+an FCM data message with a full-screen call notification. A ring sent to
+Apple with its owner's key never carries the call's token; the app is signed
+in and opens the call with `hold_call`.
 
 A page opened from the notification may have to sign in first. It posts
 `/web/ring {call, token, action: "opening"}`, which holds the call 90 s more,
@@ -128,11 +134,11 @@ Answering always needs a signed-in page.
 - A browser session still ends after an hour unused or twelve hours in all,
   so a tapped notification often opens on the lock screen; the call is held
   while the password is typed.
-- The native Android app (a WebView) has no Web Push; it shows the call card
-  when it is open and gets the chat as before. The iPhone app is pushed to
-  through Apple's push service with a key of the person's own (Settings →
-  Notices); until that key is saved it is not counted as a way to reach them.
-  Apple can read a notification's title and body, so private notices send a
-  title only. Its calls are notifications too: no call screen.
+- The native Android app is pushed to through Google's FCM via the relay and
+  rings with a full-screen call notification. The iPhone app is pushed to
+  through Apple's push service via the relay (or with its owner's own key,
+  Settings → Notices) and rings with CallKit through PushKit VoIP pushes.
+  Apple can read a notification's title and body when no relay seals it, so
+  private notices send a title only.
 - Opening the app needs Tailscale connected on the phone; receiving a push
   does not.

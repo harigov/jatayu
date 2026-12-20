@@ -18,12 +18,14 @@ import org.json.JSONObject
  * nothing: the shell (`jatayu-app/src/phone/notify.rs`) says what to post.
  *
  * Android shows a notification in front too, as a banner, so there is nothing
- * to do for that. Nothing reaches a closed app: Google's pushes need a
- * Firebase project, which this app does not have.
+ * to do for that. A closed app is reached by Firebase Cloud Messaging
+ * ([PushService]), which posts through here and rings through [Ringer].
  *
  * A tap starts the app's launcher activity with the address as an extra; the
  * plugin hands it to [opened] from `onNewIntent`, and from the intent that
- * started the app. It is kept until the shell takes it.
+ * started the app. It is kept until the shell takes it. The Answer button of a
+ * ringing call starts the app the same way, with the call id as an extra
+ * instead ([Ringer]).
  */
 class Notifications(private val context: Context) {
   private val manager = NotificationManagerCompat.from(context)
@@ -94,14 +96,19 @@ class Notifications(private val context: Context) {
 
   /**
    * The activity was started or brought back by an intent: when a tap on one
-   * of our notifications made it, keep where it goes, and tell the watcher.
+   * of our notifications made it, keep where it goes, and tell the watcher; when
+   * the Answer button of a call did, tell [Ringer].
    */
   fun heard(intent: Intent?) {
     // Reopened from Recents after the system stopped the app: the intent is the
     // one that first made the activity, whose tap was followed long ago.
     if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-    val url = intent.getStringExtra(EXTRA_URL) ?: return
     // Once: the same intent comes back with a rotation or a restart.
+    intent.getStringExtra(Ringer.EXTRA_CALL)?.let { call ->
+      intent.removeExtra(Ringer.EXTRA_CALL)
+      Ringer.answered(context, call)
+    }
+    val url = intent.getStringExtra(EXTRA_URL) ?: return
     intent.removeExtra(EXTRA_URL)
     val channel = synchronized(lock) {
       opened = url

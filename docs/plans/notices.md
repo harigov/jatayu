@@ -19,7 +19,7 @@ spoken answers back.
 - **Jatayu stays generic.** Nothing is tied to a tool or a role (engineer,
   entrepreneur). Paseo is the first service with helpers, described as data.
 - **Everything that reaches the person goes through one router**, which picks
-  the desktop, the panel, their phone's chat, a voice session or a call. Live
+  the desktop, the panel, their phone, a voice session or a call. Live
   screens (recording, talk, voice typing) and passive counts (the badge, the
   glance, toasts about something the person just did) stay outside it.
 - **Names:** **notice** (not "item", which is the Library's, nor "update",
@@ -49,7 +49,7 @@ spoken answers back.
 Defaults chosen where the owner left it open (say so if any should change):
 - **Spoken words on a call**: the person's own words, passed unchanged to a
   helper Jatayu follows, go without a tap when the heard-right check passes --
-  also on a Matrix call (a call's spoken words today approve nothing). Merging
+  also on a phone call (a call's spoken words today approve nothing). Merging
   shared work, deploying or deleting are never decided by Jatayu: they are the
   helper's to ask about, and its permission request comes back as a notice.
 - **End of day** = the start of the person's night: quiet hours' start, or
@@ -76,15 +76,15 @@ request, away, following a connection's helpers) or a new source speaks.
   (open, answered, resolved, withdrawn, expired), deliveries (every attempt),
   answer, job, conversation, legacy (delivered by today's path), held, seen.
 - `Urgency`: low (never interrupts), normal, high (needs them), critical
-  (must reach: escalates desktop → push → chat → call; with the app on the
-  phone the chat comes only after a push failed for that notice).
-- `Channel`: thread (a record, not "told"), desktop, panel, chat, voice,
+  (must reach: escalates desktop → push → email → call; with the app on the
+  phone email comes only after a push failed for that notice).
+- `Channel`: thread (a record, not "told"), desktop, panel, voice,
   call, email, brief, push (a notification from the web app on a phone --
   see `docs/plans/phone-web-app.md`, which also says how the router uses it:
   what reaches the desktop reaches the phone while away from the desk, and
   a call rings the phone first; or a push to the Jatayu app, see
   `docs/plans/phone-notifications.md`: with the app reachable it is where
-  things end up, and the chat is the fallback).
+  things end up, and email is the fallback).
 - `Reply`: none; helper {connection, helper, ask: permission|question|words,
   request}; recover {connection, helpers}; conversation; job; question (a
   live question a turn waits on, answered through its own path); ask {id,
@@ -98,7 +98,7 @@ request, away, following a connection's helpers) or a new source speaks.
 - `NoticeSettings` (the person's half): standing requests, per-source prefs
   (urgency, channel, muted), away, limit per hour.
 - `NoticeLog` (the router's half): the last 500 notices.
-- `PersonNow`: at desk, voice open, chat ready, phone (a push can reach a
+- `PersonNow`: at desk, voice open, email (a mail account is chosen for notices), phone (a push can reach a
   browser or the app), app (the app can), quiet, calls allowed, in an event,
   end of day.
 - `plan()`: the router's rules -- see the doc on the function. In short:
@@ -108,10 +108,9 @@ request, away, following a connection's helpers) or a new source speaks.
   asked for gets nothing more**; a new source's notice: low → brief, quiet
   hours keep it off voice/calls, over the hourly limit anything below high is
   batched, otherwise `auto_channel` (voice if open → desk → phone → desktop,
-  where "phone" is a push with the app, else the chat with a browser's push
-  only when no chat answers).
+  where "phone" is a push with the app, else a browser's push, else email).
   With the app: the phone is always a push, answers or not (a tap opens the
-  question); the chat is still used when a standing request or a source names
+  question); email is used when a standing request or a source names
   it; and in quiet hours what the desktop got is pushed quietly (no sound,
   app only) instead of not at all.
 - Words: `spoken_line`, `chat_line`, `away_digest`, `own_words`,
@@ -139,7 +138,7 @@ Neither calls `wrote()`.
   the worker runs it). Each pass: load the log for the open vault; route
   queued work through `plan` and `channels::deliver`; end standing requests
   whose condition came (telling the person once, by the channel they were on
-  or else chat/desktop); away ended or they came back → "while you were out";
+  or else email/desktop); away ended or they came back → "while you were out";
   flush batches every 15 minutes; expire notices past deadline; escalate
   critical ones unanswered after 10 minutes; save the log when dirty
   (swallowing `VaultInUse` in a read-only process).
@@ -154,21 +153,21 @@ Neither calls `wrote()`.
     the line; a notice that takes an answer and may not show its words says
     "Needs your answer."; the tap opens the notice, or the conversation. In
     quiet hours, below critical, with the app reachable, quiet. Not taken by
-    anyone: the chat, as the panel's, except a question only the app answers
-    (`Reply::Ask`), which is shown on this computer instead;
-  - chat: `Service::post_to_chat(first_outlet, FromRun { routine: title,
-    conversation: None, job: notice.job }, chat_line)` -- a notice with a job
-    is sent at once and a Matrix reply to it is a turn about that job;
+    anyone: the app's own conversation, as the panel's, except a question only
+    the app answers (`Reply::Ask`), which is shown on this computer instead;
+  - email: `mail_text(notice)` from the mail account chosen in
+    `NoticeSettings::email_from`, to that account's own address, when one is
+    set;
   - voice: `speak_in_open_voices(spoken_line)` (quiet hours already weighed
     by `plan`);
   - call: `Service::call_owner` when calls are allowed; the app is rung
     first, and a call left unanswered there is a missed call on the phone, not
-    a chat message (it counts as not reached by a call, so a must-reach notice
+    an email (it counts as not reached by a call, so a must-reach notice
     tries on);
   - thread: a system line in the notice's conversation;
   - brief: held; read by "while you were out" and the brief.
 - Situation (`notices::situation::person_now`): voice open
-  (`voice_session_open`), chat ready (`first_outlet`), at desk (the desk
+  (`voice_session_open`), at desk (the desk
   asker is present and the proactive assistant's desk-seen rule says active
   in the last 10 minutes with the screen unlocked -- reuse
   `agent::proactive::situation`), quiet (`reach::is_quiet` on the settings,
@@ -178,31 +177,28 @@ Neither calls `wrote()`.
 
 Each calls `notice_delivered` beside what it already does, never instead:
 - `reach::deliver_update` (job and watch updates; with the app reachable the
-  chat is skipped unless the job's conversation came from a chat, and the
   update is a notification the router pushes): source `jobs`, about the
   job's title, key `update:{job}`, job set, channels = its `sent_to`
-  mapped (thread, chat, voice, call, desktop for "notification", brief for
+  mapped (thread, phone, voice, call, desktop for "notification", brief for
   "held").
 - `agent::proactive::contact::reach`: source `assistant`, channel the
   contact used.
 - Routine results (`scheduler` around `delivery::deliver`): source
   `routines`, about the routine's name, channels from the delivery records.
-  With the app reachable a routine's result (`Delivery.phone`, or a chat
-  link) is one push -- the routine's name and "It's ready to read." -- that
-  opens the run, and the chat has it only if the push was not taken; the
+  With the app reachable a routine's result (`Delivery.phone`) is one push -- the routine's name and "It's ready to read." -- that
+  opens the run, and an email has it only if the push was not taken; the
   notice records it as pushed, so the router does not push it again.
 
 ## Questions on the phone (`crate::asking_phone`)
 
 With the app reachable, a run, project or job that needs a yes or an answer
-asks through `PhoneAsker` where it would have asked in the chat (`owner_asker`,
-`scheduler::reach_for`, `jobs::answer`), unless the job or conversation came
-from a chat. The question is a notice from the `questions` source (key
+asks through `PhoneAsker` (`owner_asker`,
+`scheduler::reach_for`, `jobs::answer`). The question is a notice from the `questions` source (key
 `question:<id>`, urgency high, domain `all`) with the answers on it and
 `Reply::Ask`, delivered on the phone alone (`Service::notice_on`): beside the
-desk's panel card (`DeskOrChat`) it is not shown twice here, and in a voice
+desk's panel card (`DeskOrPhone`) it is not shown twice here, and in a voice
 session nothing is said that could not be answered. It waits `DESK_WAIT`;
-silence is later where offered, no otherwise, as in the chat. `records()` is
+silence is later where offered, no otherwise. `records()` is
 true, so the gate and `RecordingAsker` raise no second notice. Dropped,
 unanswered or stopped, the notice is withdrawn; answered at the desk beside
 it, it is settled as answered on the panel. A push already on the phone is
@@ -291,7 +287,7 @@ read `list_agents` and `list_pending_permissions`; compare with the last look
 `tell_helper` and `answer_notice` are the two tools that pass something on to
 a helper. The gate lets them run without a question when **all** hold:
 - the turn is the person's own: typed in a chat, or spoken (at the desk, or
-  on a call or in a voice note through the chat) and heard clear, and not a
+  on a call or in a voice note on the phone app) and heard clear, and not a
   wake-word conversation;
 - the words are theirs: `own_words(words, said)` (for `answer_notice`: the
   answer's label or value is in what they said, or they said a plain yes
@@ -311,13 +307,13 @@ dropped by the Rust wrapper -- vendor `sherpa-onnx` 2.0.1 with
 `#[serde(default)] ys_log_probs`), mean exp; Whisper-compatible servers'
 `avg_logprob`; `None` for the rest (unknown, never "unsure").
 
-## Voice notes in the chat
+## Voice notes from the phone
 
-A voice note from the owner (Matrix `m.audio` with the voice marker) is
-speech: transcribed with the conversation recogniser and run as a spoken-style
-chat turn (with its confidence), not a file. The reply is text as now, plus a
-voice note of it (Ogg Opus via `speech::render`), so a phone in a pocket on a
-patchy signal works without a live call.
+A voice note from the owner in the phone app is speech: transcribed with the
+conversation recogniser and run as a spoken-style chat turn (with its
+confidence), not a file. The reply is text as now, plus a voice note of it
+(Ogg Opus via `speech::render`), so a phone in a pocket on a patchy signal
+works without a live call.
 
 ## Watches that draft
 
@@ -381,7 +377,6 @@ and `mark_notices_seen` write only the router's log (INVISIBLE);
 | gate | `agent/gate.rs`, `agent/confirm.rs`, `agent/trust.rs`, `agent/turn.rs`, `agent/tests.rs`, `voice/confirm.rs`, `notices/relay.rs` |
 | tools | `notices/tools.rs`, `agent/prompt.rs`, `agent/notes.rs`, `jatayu-core/src/agent/tools/kits.rs`, `agent/summary.rs` (or wherever `summarise` lives), `jatayu-core/src/agent/tools/jobs.rs` |
 | speech | `vendor/sherpa-onnx/**`, root `Cargo.toml` (`[patch.crates-io]` only), `speech/{local,utterance,live}.rs`, `speech/transcribe/**`, `speech/owner.rs`, `infer/worker/speech.rs`, `infer/wire.rs`, `voice/session.rs`, `voice/assistant.rs` |
-| chat | `jatayu-chat/src/**`, `jatayu-chat/tests/**`, `jatayu-service/src/chat.rs`, `speech/render.rs` |
 | watch | `jobs/watch.rs`, `jatayu-vault/tests/tools/jobs.rs` |
 | commands | `domains/notices.rs`, `tests/notices_commands.rs` (new), `tests/change_events.rs` |
 | ui-data | `ui/src/lib/notices.svelte.ts`, `ui/src/lib/notices.ts`, `ui/src/lib/mock-notices.ts`, `ui/src/lib/mock-registry.ts`, `ui/src/lib/live.svelte.ts`, `ui/scripts/notices*.test.mjs` |

@@ -17,7 +17,7 @@
   // just done something in it -- chosen the tab, come back to the window,
   // pressed a key or a button -- and never because a poll redrew the list:
   // a page left open behind an editor is drawn for nobody. The router stops
-  // carrying a must-reach notice on to the chat and a call once it is seen,
+  // carrying a must-reach notice on to the phone and a call once it is seen,
   // so one that may be escalating is never marked here by being drawn; an
   // answer settles it, or the row's "Got it". The store keeps itself current
   // by polling while this or the rail is on screen.
@@ -165,7 +165,7 @@
   <section>
     <p class="hint">
       Questions and decisions waiting on you, from the assistant and the helpers it follows. An
-      answer given here counts the same as one given aloud, in your chat or on the panel; the first
+      answer given here counts the same as one given aloud, on your phone or on the panel; the first
       one wins. One that is answered somewhere else says where.
     </p>
     {#if gone}<p class="said" role="status">That notice is no longer kept.</p>{/if}

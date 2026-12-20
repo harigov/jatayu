@@ -817,7 +817,7 @@ fn seed(files: &dyn FilesStore) -> Seed {
     let scan = with(sealed("scan.pdf"), |f| {
         f.kind = FileKind::Document;
         f.size = 70;
-        f.origin = FileOrigin::Chat;
+        f.origin = FileOrigin::Jobs;
         f.modified_at = t(2);
         f.added_at = t(150);
     });
@@ -957,7 +957,7 @@ fn every_filter_asks_for_exactly_what_it_says(files: &dyn FilesStore) {
     expect(files, from(FileOrigin::Found), &[&s.raw], "found in the folder");
     expect(files, from(FileOrigin::Assistant), &[&s.film], "from the assistant");
     expect(files, from(FileOrigin::Mail), &[&s.report], "from mail");
-    expect(files, from(FileOrigin::Jobs), &[], "from no job");
+    expect(files, from(FileOrigin::Jobs), &[&s.scan], "from a job");
 
     // Each status.
     let status = |st| FileFilter { status: st, include_hidden: true, ..f() };

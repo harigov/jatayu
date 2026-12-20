@@ -41,8 +41,11 @@ class Pages(private val activity: Activity) {
   private var running = false
 
   /**
-   * Draw the page in `args` (`{html, width, height?, scale, maxSide, maxPixels}`)
-   * and answer `{png, width, height, contentWidth, contentHeight}`.
+   * Draw the page in `args` (`{html, width, height?, scale, maxSide, maxPixels,
+   * scripts}`) and answer `{png, width, height, contentWidth, contentHeight}`.
+   * With `scripts`, the page's own inline scripts run (an interactive
+   * infographic's still picture: its policy still forbids every fetch, and
+   * the view loads nothing from outside) and are given a moment first.
    */
   fun draw(args: JSObject, done: (JSObject?, String?) -> Unit) {
     val html = args.optString("html", "")
@@ -51,10 +54,12 @@ class Pages(private val activity: Activity) {
     val scale = max(1, args.optInt("scale", 2))
     val maxSide = args.optInt("maxSide", Int.MAX_VALUE)
     val maxPixels = args.optLong("maxPixels", Long.MAX_VALUE)
+    val scripts = args.optBoolean("scripts", false)
     val density = activity.resources.displayMetrics.density
     enqueue { finished ->
       Session(
         html = html,
+        scripts = scripts,
         widthPx = (width * density).roundToInt(),
         heightPx = ((height ?: DEFAULT_HEIGHT) * density).roundToInt(),
         work = { session -> session.drawing(width, height, scale, maxSide, maxPixels, density) },
@@ -109,6 +114,8 @@ class Pages(private val activity: Activity) {
   /** One page in one WebView, from loading it to taking it down. */
   private inner class Session(
     private val html: String,
+    /** The page's own scripts may run. Off for everything but [draw]'s `scripts`. */
+    private val scripts: Boolean = false,
     private val widthPx: Int,
     private val heightPx: Int,
     private val work: (Session) -> Unit,
@@ -158,9 +165,12 @@ class Pages(private val activity: Activity) {
       finished()
     }
 
-    /** The locks: nothing runs, nothing is fetched, nothing is read from the phone. */
+    /**
+     * The locks: nothing runs (unless [scripts]), nothing is fetched,
+     * nothing is read from the phone.
+     */
     private fun lock(settings: WebSettings) {
-      settings.javaScriptEnabled = false
+      settings.javaScriptEnabled = scripts
       settings.blockNetworkLoads = true
       settings.blockNetworkImage = true
       settings.allowFileAccess = false
@@ -191,7 +201,11 @@ class Pages(private val activity: Activity) {
       }
     }
 
-    /** Wait for a frame to have been drawn, or a moment, whichever comes first; then do the work. */
+    /**
+     * Wait for a frame to have been drawn, or a moment, whichever comes
+     * first; then do the work. A page whose scripts run is given longer, and
+     * no early start, so a chart that draws itself or counts up has done so.
+     */
     private fun settle() {
       val proceed = {
         if (!settled && !over) {
@@ -204,6 +218,10 @@ class Pages(private val activity: Activity) {
             end(null, "The page could not be turned into a file: ${e.message ?: e.javaClass.simpleName}")
           }
         }
+      }
+      if (scripts) {
+        ui.postDelayed({ proceed() }, SCRIPTS_SETTLE_MS)
+        return
       }
       try {
         webView.postVisualStateCallback(
@@ -307,6 +325,7 @@ class Pages(private val activity: Activity) {
     private const val TIMEOUT_MS = 30_000L
     private const val WORK_MS = 170_000L
     private const val SETTLE_MS = 300L
+    private const val SCRIPTS_SETTLE_MS = 1_200L
     private const val LAYOUT_MS = 150L
   }
 }

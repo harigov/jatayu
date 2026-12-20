@@ -347,6 +347,16 @@ async fn the_media_token_reaches_a_files_bytes_and_not_its_upload() {
     let refusal = json_of(admitted).await;
     assert_ne!(refusal["message"], "Nothing is here.", "{refusal}");
 
+    // An infographic's page, which the app frames, is reached the same way.
+    let page = send(
+        &rig,
+        get(&format!("/m/{media}/v1/files/page/{file}?v=abc")).body(Body::empty()).unwrap(),
+        PEER,
+    )
+    .await;
+    let refusal = json_of(page).await;
+    assert_ne!(refusal["message"], "Nothing is here.", "{refusal}");
+
     let wrong = send(
         &rig,
         get(&format!("/m/not-it/v1/files/file/{file}")).body(Body::empty()).unwrap(),
@@ -354,6 +364,13 @@ async fn the_media_token_reaches_a_files_bytes_and_not_its_upload() {
     )
     .await;
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let wrong_page = send(
+        &rig,
+        get(&format!("/m/not-it/v1/files/page/{file}")).body(Body::empty()).unwrap(),
+        PEER,
+    )
+    .await;
+    assert_eq!(wrong_page.status(), StatusCode::UNAUTHORIZED);
 
     // An upload is a write: not through the media token, whatever it is
     // posted to...
@@ -587,4 +604,28 @@ async fn a_person_named_by_the_client_is_not_believed_either() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// An infographic's page may run scripts, and nothing of its own can stop it
+/// navigating its frame elsewhere with what it holds; the interface's
+/// `frame-src` naming only itself is what does (see
+/// `routes::FILE_PAGE_POLICY`). Same for the app's window.
+#[test]
+fn frames_may_only_go_to_this_origin() {
+    let frame_src = |policy: &str| {
+        policy
+            .split(';')
+            .map(str::trim)
+            .find_map(|d| d.strip_prefix("frame-src "))
+            .map(str::to_string)
+    };
+    assert_eq!(frame_src(CSP).as_deref(), Some("'self'"));
+    let conf: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../jatayu-app/tauri.conf.json")).unwrap();
+    let app = conf["app"]["security"]["csp"]["frame-src"].as_str().unwrap();
+    assert!(
+        app.split_whitespace()
+            .all(|s| matches!(s, "'self'" | "jatayu:" | "http://jatayu.localhost")),
+        "{app}"
+    );
 }

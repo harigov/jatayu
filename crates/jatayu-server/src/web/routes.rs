@@ -220,7 +220,8 @@ async fn gatekeeper(State(state): State<Arc<WebState>>, mut req: Request, next: 
         let (token, tail) = rest.split_once('/').unwrap_or((rest, ""));
         let tail = format!("/{tail}");
         // Only what a page draws with an `<img>` or a `<video>`: a file's bytes
-        // are `/v1/files/file/`, and not `/v1/files/upload/`, which is a POST
+        // are `/v1/files/file/`, and an infographic's page, framed by the
+        // app, `/v1/files/page/`; not `/v1/files/upload/`, which is a POST
         // and goes through the cookie like every other write. Listen in a
         // browser is a `<video>` playing a reading as it is made, and where
         // its sentences begin (`crate::listen_stream`).
@@ -229,6 +230,7 @@ async fn gatekeeper(State(state): State<Arc<WebState>>, mut req: Request, next: 
             "/v1/mail/",
             "/v1/news/",
             "/v1/files/file/",
+            "/v1/files/page/",
             "/v1/listen/audio",
             "/v1/listen/timeline",
         ]

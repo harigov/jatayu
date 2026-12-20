@@ -1,5 +1,5 @@
 //! Where the person is, for the router: at the desk, on a voice session,
-//! reachable in their chat, in quiet hours, in a meeting.
+//! reachable on their phone or by email, in quiet hours, in a meeting.
 //!
 //! Built from what the service already senses, with the same rules the
 //! proactive assistant uses, so the two never disagree about whether the
@@ -36,15 +36,14 @@ pub(crate) async fn person_now(service: &Arc<Service>) -> PersonNow {
 }
 
 /// What the router knows of the person without a vault: a voice session,
-/// a chat link, a panel to put a card on, and the desk.
+/// a panel to put a card on, and the desk.
 fn sensed(service: &Service, now: Timestamp) -> PersonNow {
     let mut person = PersonNow::nowhere(now);
     person.voice_open = service.voice_session_open();
-    person.chat_ready = service.first_outlet().is_some();
     // A card goes on the panel through a desk's asker, as
     // `channels::panel` puts it; with none -- a headless server, no
     // desktop paired -- there is no panel, and a notice with answers goes
-    // to the desktop or the chat instead.
+    // to the desktop or the phone instead.
     person.panel = service.desk_asker_any().is_some();
     person.at_desk = person.panel && used_lately(service, now);
     person.on_phone = on_phone_lately(service, now);
@@ -77,6 +76,11 @@ pub(crate) async fn person_now_for(
             let phones = service.phone_count(&vault);
             let apps = service.phone_app_count(&vault);
             let settings = vault.agent_settings().ok();
+            let email = vault
+                .notice_settings()
+                .ok()
+                .and_then(|s| s.email_from)
+                .is_some_and(|id| vault.account(id).is_ok_and(|a| a.services.mail));
             let in_event = calendar
                 && settings.as_ref().is_some_and(|s| {
                     let tz = s.zone();
@@ -85,17 +89,18 @@ pub(crate) async fn person_now_for(
                         events_on(&vault, today, &tz).into_iter().map(|(e, _)| e).collect();
                     pick_events(&events, now).0.is_some()
                 });
-            Ok((settings, in_event, phones, apps))
+            Ok((settings, in_event, phones, apps, email))
         })
         .await
     };
-    let (settings, in_event, phones, apps) = read.unwrap_or_else(|e| {
+    let (settings, in_event, phones, apps, email) = read.unwrap_or_else(|e| {
         tracing::debug!(error = %e.message, "the router could not read the assistant's settings");
-        (None, false, 0, 0)
+        (None, false, 0, 0, false)
     });
     person.in_event = in_event;
     person.app = apps > 0;
     person.phone = phones > 0 || person.app;
+    person.email = email;
     if let Some(settings) = settings {
         apply_settings(&mut person, &settings);
     }
@@ -109,12 +114,10 @@ pub(crate) fn apply_settings(person: &mut PersonNow, settings: &AgentSettings) {
     person.quiet = crate::reach::is_quiet(Some(settings), now);
     // The proactive assistant's rule (`agent::proactive::situation`): never
     // in their night -- quiet hours, or 22:00 to 07:00 while those are off
-    // -- and only when they allow calls and a chat or a phone's
-    // notifications can ring them.
+    // -- and only when they allow calls and a phone app can ring them.
     let zoned = now.to_zoned(settings.zone());
-    person.calls_allowed = settings.calls
-        && !settings.night().contains(&zoned)
-        && (person.chat_ready || person.phone || person.app);
+    person.calls_allowed =
+        settings.calls && !settings.night().contains(&zoned) && (person.phone || person.app);
     // The start of the night that closes their day: the one they are in,
     // or else the next.
     person.end_of_day = jatayu_core::notice::tonight(settings, now);

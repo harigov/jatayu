@@ -9,7 +9,7 @@ use base64::Engine;
 use futures_util::future::BoxFuture;
 use jatayu_phone::{DrawPage, PhoneExt, PrintPage};
 use jatayu_service::error::{CommandError, CommandResult, codes};
-use jatayu_service::host::pages::{Drawn, PageRenderer, SHARP, Sheet};
+use jatayu_service::host::pages::{Drawn, PageRenderer, SHARP, Scripts, Sheet};
 use jatayu_service::illustrate::{MAX_PIXELS, MAX_SIDE};
 use tauri::AppHandle;
 
@@ -66,6 +66,7 @@ impl PageRenderer for PhoneRenderer {
         page: String,
         width: u32,
         height: Option<u32>,
+        scripts: Scripts,
     ) -> BoxFuture<'static, CommandResult<Drawn>> {
         let app = self.app.clone();
         Box::pin(async move {
@@ -76,6 +77,7 @@ impl PageRenderer for PhoneRenderer {
                 scale: SHARP,
                 max_side: MAX_SIDE,
                 max_pixels: MAX_PIXELS,
+                scripts: scripts == Scripts::On,
             };
             let drawn = ask(&app, Some(PAGE_LIMIT), move |app| async move {
                 app.phone().draw_page(asked).await

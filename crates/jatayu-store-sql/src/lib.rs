@@ -63,7 +63,6 @@
 //! | `mail_remote_image_settings` (singleton) | that a standing remote-image allow-list exists -- every sender and domain on it stays sealed |
 //! | `vouch_book` (singleton) | that a model has been asked whether some website or sender is an established, well-known one -- every name it judged, and what it said, stays sealed |
 //! | `mail_contacts` (singleton) | that a contact index exists, for address autocomplete -- every address and name it has seen stays sealed |
-//! | `chat_settings` (singleton) | that chat links exist -- every homeserver, account and owner stays sealed |
 //! | `model_settings` (singleton) | that models are configured -- every endpoint and model name stays sealed |
 //! | `backup_settings` (singleton) | that backups have been set up, or have run -- where they go, how often and how the last one went stay sealed |
 //! | `connections` (singleton) | that MCP servers have been connected -- which, where, and what they offer stay sealed; their credentials are `record_secrets` rows |

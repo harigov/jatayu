@@ -24,6 +24,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The assistant calling: a ringing full-screen notification (Ringer),
+         with vibration. From Android 14 the person can turn full-screen
+         intents off; the call then shows as a heads-up. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -171,6 +177,23 @@
         <receiver
             android:name="app.jatayu.phone.AlarmReceiver"
             android:exported="false" />
+
+        <!-- Decline on the ringing call notification. Only its own pending
+             intent reaches it. -->
+        <receiver
+            android:name="app.jatayu.phone.CallReceiver"
+            android:exported="false" />
+
+        <!-- Pushes from Firebase Cloud Messaging: what the computer sealed
+             for this phone, opened and shown or rung (PushService). Inert
+             in a build with no Firebase project. -->
+        <service
+            android:name="app.jatayu.phone.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name="app.jatayu.phone.BootReceiver"

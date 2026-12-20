@@ -1,20 +1,20 @@
 //! This phone's notifications: the page's commands, and telling the computer
 //! how to reach the phone.
 //!
-//! The system shows the notifications; this decides whether it may, and on an
-//! iPhone keeps the computer able to push to it through Apple. The person's
-//! switch is in `phone.json` ([`super::notify::NotifyConfig`]), on until
-//! turned off. Nothing here shows the system's question except
-//! `set_phone_notify` turning the switch on, and `sync_phone_notify` -- run
-//! at start, after pairing and every ten minutes -- never does. Android has
-//! no push for a closed app, so there only the permission matters. The rules
-//! are in `super::notify`; `docs/plans/phone-notifications.md` is the
-//! contract.
+//! The system shows the notifications; this decides whether it may, and keeps
+//! the computer able to push to the phone through Apple on an iPhone or through
+//! Google's FCM on Android (both through the project's relay, or on an iPhone
+//! with the person's own Apple key). The person's switch is in `phone.json`
+//! ([`super::notify::NotifyConfig`]), on until turned off. Nothing here shows
+//! the system's question except `set_phone_notify` turning the switch on, and
+//! `sync_phone_notify` -- run at start, after pairing and every ten minutes --
+//! never does. The rules are in `super::notify`;
+//! `docs/plans/phone-notifications.md` is the contract.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use jatayu_phone::{Later, NotifyPermission, PhoneExt, Post, PushKeys, PushToken};
+use jatayu_phone::{Later, NotifyPermission, PhoneExt, Post, PushKeys, PushToken, VoipToken};
 use jatayu_service::Ctx;
 use jatayu_service::arrivals::{FRESH_INDIVIDUAL_CAP, SEVERAL_SOON};
 use jatayu_service::error::{CommandError, CommandResult, codes};
@@ -25,7 +25,9 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::native::{NATIVE_LIMIT, ask, native_error};
-use super::notify::{KeptPass, PhoneNotify, Registered, clean_url, holding, must_tell};
+use super::notify::{
+    KeptPass, NotifyConfig, PhoneNotify, Registered, clean_url, holding, must_tell,
+};
 use super::platform;
 use super::status::said;
 use super::sync::Shell;
@@ -52,13 +54,28 @@ const NOT_ALLOWED: &str =
 const NOT_SUPPORTED: &str = "This phone can't show notifications";
 const OLD_COMPUTER: &str = "Update Jatayu on your computer to get notifications on this phone";
 const NO_ANSWER: &str = "The computer did not answer in time";
+const NO_ANDROID_SERVICE: &str = "Android needs Jatayu's notification service, and this build \
+     has no address for it. Update Jatayu on your computer, or use the web app on this phone";
+
+/// The relay's name for each kind of push.
+const APPLE: &str = "ios";
+const APPLE_VOIP: &str = "ios-voip";
+const GOOGLE: &str = "android";
 
 fn ctx() -> Ctx {
     Ctx::window(ORIGIN)
 }
 
-/// A closed app can be reached: iPhones, through Apple.
+/// A closed app can be reached: an iPhone through Apple, an Android through
+/// Google's FCM.
 fn pushes() -> bool {
+    matches!(platform::NAME, "ios" | "android")
+}
+
+/// Reminders and events can be scheduled on the phone itself: an iPhone's
+/// notifications, which the system keeps while the app is closed. Android's
+/// are posted by the app while it runs.
+fn schedules() -> bool {
     platform::NAME == "ios"
 }
 
@@ -107,7 +124,7 @@ pub(crate) async fn may_post(app: &AppHandle) -> bool {
 pub(crate) fn shown(app: &AppHandle, title: &str, body: &str, private: bool) -> (String, String) {
     match app.state::<Shell>().snapshot().notify.preview {
         Preview::Hidden => (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()),
-        Preview::Careful if private && pushes() => (title.into(), String::new()),
+        Preview::Careful if private && schedules() => (title.into(), String::new()),
         Preview::Full | Preview::Careful => (title.into(), body.into()),
     }
 }
@@ -260,9 +277,11 @@ async fn put_up(app: &AppHandle, items: Vec<Later>, held: Vec<HeldReminder>) -> 
 }
 
 /// Show nothing by itself any more: the switch is off, or the computer these
-/// came from has been left.
+/// came from has been left. Whatever system put them up -- an iPhone for a
+/// computer's vault, either for the phone's own ([`schedule_here`]) -- is
+/// what holds some.
 async fn unschedule(app: &AppHandle) {
-    if pushes() && !app.state::<Shell>().snapshot().notify.held.is_empty() {
+    if !app.state::<Shell>().snapshot().notify.held.is_empty() {
         put_up(app, Vec::new(), Vec::new()).await;
     }
 }
@@ -357,57 +376,155 @@ async fn withdraw(app: &AppHandle) {
     }
 }
 
-/// The relay's pass for this phone and the keys to seal for it with: the pass
-/// kept, or a new one. `None` in a build that has no relay, or that could not
-/// open what is sealed: the computer then needs a key of the person's own.
-async fn relay_keys(
-    app: &AppHandle,
-    token: &PushToken,
-) -> Result<Option<(String, PushKeys)>, String> {
-    let Some(relay) = relay::url().filter(|_| token.topic == relay::APP) else { return Ok(None) };
-    let keys = ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().push_keys().await })
+/// Which of the phone's pushes a relay pass is kept for.
+#[derive(Clone, Copy)]
+enum PassSlot {
+    /// Ordinary notifications: the phone's alert token, or its FCM token.
+    Alert,
+    /// Calls on an iPhone: the PushKit VoIP token.
+    Voip,
+}
+
+fn kept_pass(config: &NotifyConfig, slot: PassSlot) -> Option<&KeptPass> {
+    match slot {
+        PassSlot::Alert => config.pass.as_ref(),
+        PassSlot::Voip => config.voip_pass.as_ref(),
+    }
+}
+
+fn put_pass(config: &mut NotifyConfig, slot: PassSlot, kept: Option<KeptPass>) {
+    match slot {
+        PassSlot::Alert => config.pass = kept,
+        PassSlot::Voip => config.voip_pass = kept,
+    }
+}
+
+/// The keys to seal this phone's pushes with, or none in a build that cannot
+/// open what is sealed.
+async fn push_keys(app: &AppHandle) -> Result<Option<PushKeys>, String> {
+    ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().push_keys().await })
         .await
-        .map_err(|e| e.to_string())?;
-    let Some(keys) = keys else { return Ok(None) };
+        .map_err(|e| e.to_string())
+}
+
+/// The relay's pass for `token` on `platform`, kept or new.
+async fn relay_pass(
+    app: &AppHandle,
+    relay_url: &str,
+    platform: &str,
+    token: &str,
+    sandbox: bool,
+    slot: PassSlot,
+) -> Result<relay::Pass, String> {
     let shell = app.state::<Shell>();
     let now = Timestamp::now();
-    let kept =
-        shell.snapshot().notify.pass.filter(|k| k.works(relay, &token.token, token.sandbox, now));
+    let config = shell.snapshot().notify;
+    let kept = kept_pass(&config, slot)
+        .filter(|k| k.works(relay_url, platform, token, sandbox, now))
+        .cloned();
     if let Some(kept) = kept.as_ref().filter(|k| !k.ending(now)) {
-        return Ok(Some((kept.pass.pass.clone(), keys)));
+        return Ok(kept.pass.clone());
     }
-    let pass = match (relay::register(relay, &token.token, token.sandbox).await, kept) {
+    let pass = match (relay::register(relay_url, platform, token, sandbox).await, kept) {
         (Ok(pass), _) => pass,
         // Due to be replaced, and good until it is.
-        (Err(_), Some(kept)) => return Ok(Some((kept.pass.pass, keys))),
+        (Err(_), Some(kept)) => return Ok(kept.pass),
         (Err(e), None) => return Err(e),
     };
-    let text = pass.pass.clone();
-    let kept =
-        KeptPass { relay: relay.into(), token: token.token.clone(), sandbox: token.sandbox, pass };
-    shell.change_quietly(|c| c.notify.pass = Some(kept));
-    Ok(Some((text, keys)))
+    let kept = KeptPass {
+        relay: relay_url.into(),
+        platform: platform.into(),
+        token: token.into(),
+        sandbox,
+        pass: pass.clone(),
+    };
+    shell.change_quietly(|c| put_pass(&mut c.notify, slot, Some(kept)));
+    Ok(pass)
+}
+
+/// What `tell` got back: the computer's answer, why the phone may still be
+/// out of reach, and the VoIP token actually given to it (none when a VoIP
+/// trouble left it out).
+struct Told {
+    answer: serde_json::Value,
+    out_of_reach: Option<String>,
+    voip: Option<String>,
 }
 
 /// Write this phone into the computer's list, as it is to be reached now. With
 /// no pass to be had it is written without one, for a computer that has a key
 /// of the person's own, and the reason is answered too where that leaves the
-/// phone out of reach: the reminders it shows by itself need no relay.
+/// phone out of reach: the reminders it shows by itself need no relay. An
+/// Android phone has no key of its own to fall back on, so it needs the relay
+/// and the keys to seal with.
 async fn tell(
     app: &AppHandle,
     remote: &Arc<Remote>,
+    platform: &str,
     token: &PushToken,
-) -> Result<(serde_json::Value, Option<String>), String> {
+    voip: Option<&VoipToken>,
+) -> Result<Told, String> {
     let shell = app.state::<Shell>();
-    let (relayed, no_pass) = match relay_keys(app, token).await {
-        Ok(relayed) => (relayed, None),
-        Err(e) => (None, Some(e)),
+    let android = platform == "android";
+    let relay_url = relay::url().filter(|_| token.topic == relay::APP);
+    if android && relay_url.is_none() {
+        return Err(NO_ANDROID_SERVICE.to_string());
+    }
+    let keys = match relay_url {
+        Some(_) => push_keys(app).await?,
+        None => None,
     };
+    if android && keys.is_none() {
+        return Err(NO_ANDROID_SERVICE.to_string());
+    }
+    let has_keys = keys.is_some();
+    let (relayed, no_pass) = match (relay_url, keys) {
+        (Some(relay_url), Some(keys)) => {
+            let pass_platform = if android { GOOGLE } else { APPLE };
+            match relay_pass(
+                app,
+                relay_url,
+                pass_platform,
+                &token.token,
+                token.sandbox,
+                PassSlot::Alert,
+            )
+            .await
+            {
+                Ok(pass) => (Some((pass.pass, keys)), None),
+                Err(e) if android => return Err(e),
+                Err(e) => (None, Some(e)),
+            }
+        }
+        _ => (None, None),
+    };
+    let mut voip_sent = None;
+    let mut voip_pass = None;
+    if let Some(voip) = voip.filter(|_| !android) {
+        if let (Some(relay_url), true) = (relay_url, has_keys) {
+            match relay_pass(app, relay_url, APPLE_VOIP, &voip.token, token.sandbox, PassSlot::Voip)
+                .await
+            {
+                Ok(pass) => {
+                    voip_pass = Some(pass.pass);
+                    voip_sent = Some(voip.token.clone());
+                }
+                // Ordinary notifications still go to the computer; VoIP is
+                // tried again on the next pass.
+                Err(e) => {
+                    tracing::info!(error = %e, "phone: the VoIP token was not registered with the relay");
+                }
+            }
+        } else {
+            voip_sent = Some(voip.token.clone());
+        }
+    }
     let config = shell.snapshot();
     let mut args = json!({
         "token": token.token,
         "topic": token.topic,
         "sandbox": token.sandbox,
+        "platform": platform,
         "label": shell.device(&config),
         "preview": config.notify.preview,
     });
@@ -416,18 +533,24 @@ async fn tell(
         args["p256dh"] = keys.p256dh.into();
         args["auth"] = keys.auth.into();
     }
+    if let Some(voip) = &voip_sent {
+        args["voip"] = voip.clone().into();
+        if let Some(pass) = voip_pass {
+            args["voipPass"] = pass.into();
+        }
+    }
     let answer = call(Session::Remote(remote.clone()), "add_app_phone", args)
         .await
         .map_err(|e| told_wrong(&e))?;
     let out_of_reach = no_pass.filter(|_| answer["reachable"] != true);
-    Ok((answer, out_of_reach))
+    Ok(Told { answer, out_of_reach, voip: voip_sent })
 }
 
 /// Make the computer's list of phones, and this phone's registration with
-/// Apple, match what is chosen and allowed. Asks the person nothing. An
-/// error is a sentence for the settings page. `again` writes the phone into the
-/// computer's list even when it was lately: the list is the computer's, and
-/// may have lost the phone since (removed there, a vault restored).
+/// Apple or Google, match what is chosen and allowed. Asks the person nothing.
+/// An error is a sentence for the settings page. `again` writes the phone into
+/// the computer's list even when it was lately: the list is the computer's,
+/// and may have lost the phone since (removed there, a vault restored).
 async fn reconcile(app: &AppHandle, again: bool) -> Result<(), String> {
     let shell = app.state::<Shell>();
     let config = shell.snapshot().notify;
@@ -448,30 +571,64 @@ async fn reconcile(app: &AppHandle, again: bool) -> Result<(), String> {
         return Ok(());
     }
     let Some(remote) = remote(app) else { return Ok(()) };
+    let platform_name = platform::NAME;
+    if platform_name == "android" && relay::url().is_none() {
+        return Err(NO_ANDROID_SERVICE.to_string());
+    }
     let token = ask(app, Some(CALL_LIMIT), |app| async move { app.phone().register_push().await })
         .await
         .map_err(|e| e.to_string())?;
+    let voip = if platform_name == "ios" {
+        match ask(app, Some(CALL_LIMIT), |app| async move { app.phone().register_voip().await })
+            .await
+        {
+            Ok(voip) => Some(voip),
+            Err(e) => {
+                tracing::info!(error = %e, "phone: no VoIP token; calls will not ring the call screen");
+                // A VoIP trouble must not keep ordinary notifications from
+                // settling: keep the token told before, if there was one.
+                config
+                    .registered
+                    .as_ref()
+                    .and_then(|r| r.voip.clone())
+                    .map(|token| VoipToken { token })
+            }
+        }
+    } else {
+        None
+    };
     let server = server_of(&remote);
     let now = Timestamp::now();
-    if !again && !must_tell(config.registered.as_ref(), &token.token, &server, now) {
+    let voip_token = voip.as_ref().map(|v| v.token.as_str());
+    if !again && !must_tell(config.registered.as_ref(), &token.token, voip_token, &server, now) {
         return Ok(());
     }
-    let (mut answer, mut out_of_reach) = tell(app, &remote, &token).await?;
-    if answer["newPass"] == true {
+    let mut told = tell(app, &remote, platform_name, &token, voip.as_ref()).await?;
+    if told.answer["newPass"] == true {
         // The relay would not take the pass the computer had.
-        shell.change_quietly(|c| c.notify.pass = None);
-        (answer, out_of_reach) = tell(app, &remote, &token).await?;
+        shell.change_quietly(|c| {
+            c.notify.pass = None;
+            c.notify.voip_pass = None;
+        });
+        told = tell(app, &remote, platform_name, &token, voip.as_ref()).await?;
     }
-    let phone = answer.get("id").and_then(|id| id.as_str()).map(str::to_string);
+    let phone = told.answer.get("id").and_then(|id| id.as_str()).map(str::to_string);
     // Or will be, once the relay answers: no key is wanted meanwhile.
-    let relayed = answer["relayed"] == true || out_of_reach.is_some();
+    let relayed = told.answer["relayed"] == true || told.out_of_reach.is_some();
     // Out of reach for now, it is told again on the next pass.
-    let at = if out_of_reach.is_some() { Timestamp::UNIX_EPOCH } else { now };
-    let held = Registered { token: token.token, server: server.clone(), at, phone, relayed };
+    let at = if told.out_of_reach.is_some() { Timestamp::UNIX_EPOCH } else { now };
+    let held = Registered {
+        token: token.token,
+        voip: told.voip,
+        server: server.clone(),
+        at,
+        phone,
+        relayed,
+    };
     shell.change_quietly(|c| c.notify.hold(held));
     // A token Apple replaced would otherwise stay in this computer's list.
     settle_left(app, Some(&server)).await;
-    out_of_reach.map_or(Ok(()), Err)
+    told.out_of_reach.map_or(Ok(()), Err)
 }
 
 /// [`reconcile`], and keep how it went for the page.
@@ -482,10 +639,11 @@ async fn settle(app: &AppHandle, tell: bool) {
     }
     app.state::<Shell>().change_quietly(|c| c.notify.problem = problem.unwrap_or_default());
     // A vault on this phone schedules its own reminders, on either system;
-    // one on a computer has them scheduled here where the computer can push.
+    // one on a computer has them scheduled here on an iPhone, which keeps
+    // them while the app is closed (an Android posts them while it runs).
     if remote(app).is_none() {
         schedule_here(app).await;
-    } else if pushes() {
+    } else if schedules() {
         schedule(app).await;
     }
 }
@@ -501,6 +659,7 @@ pub(crate) async fn keep(app: &AppHandle) {
 
 /// Hear taps on notifications while the app runs, and tell the page.
 pub(crate) fn start(app: &AppHandle) {
+    super::calls::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let emitter = app.clone();
@@ -528,8 +687,8 @@ pub async fn phone_notify(app: AppHandle) -> CommandResult<PhoneNotify> {
 }
 
 /// Turn notifications on -- asking the system's question when it was never
-/// asked, registering with Apple and telling the computer -- or off, which
-/// takes the phone off the computer's list and shows nothing more.
+/// asked, registering with Apple or Google and telling the computer -- or off,
+/// which takes the phone off the computer's list and shows nothing more.
 #[tauri::command]
 pub async fn set_phone_notify(app: AppHandle, on: bool) -> CommandResult<PhoneNotify> {
     let shell = app.state::<Shell>();
@@ -553,7 +712,7 @@ pub async fn set_phone_notify(app: AppHandle, on: bool) -> CommandResult<PhoneNo
             ask(&app, Some(NATIVE_LIMIT), |app| async move { app.phone().unregister_push().await })
                 .await;
         if let Err(e) = stopped {
-            tracing::debug!(error = %e, "phone: Apple was not told to stop");
+            tracing::debug!(error = %e, "phone: the push service was not told to stop");
         }
     }
     Ok(view(&app).await)

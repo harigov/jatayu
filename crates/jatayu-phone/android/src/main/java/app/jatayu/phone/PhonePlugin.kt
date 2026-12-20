@@ -72,7 +72,13 @@ import java.lang.reflect.InvocationTargetException
  * | `clearNotifications` | takes some down | `{}` |
  * | `takeOpened` | the address of the last notification tapped, once | `{url}` |
  * | `watchOpened` | sends the address of each tap through a channel | `{}` |
- * | `registerPush`, `unregisterPush` | (iOS only) | rejected `unsupported` |
+ * | `registerPush` | the Firebase token, when this build has a Firebase project ([Push]) | `{token, topic, sandbox}`, else rejected `unsupported` |
+ * | `pushKeys` | the key pair and secret pushes are sealed to, made once ([Push]) | `{p256dh, auth}` |
+ * | `unregisterPush` | deletes the Firebase token | `{}` |
+ * | `registerVoip` | (iOS only) | rejected `unsupported` |
+ * | `watchCalls` | sends each Answer or Decline on a ringing call (`{action: "answer" \| "end", call}`) through a channel ([Ringer]) | `{}` |
+ * | `takeCallAction` | the last of those nobody was watching for, once | `{action, call}` or null |
+ * | `endCall` | stops a call ringing | `{}` |
  * | `drawPage` | draws a page as a PNG in a locked-down web view ([Pages]) | `{png, width, height, contentWidth, contentHeight}` |
  * | `printPage` | prints a page as a PDF the same way | `{pdf}` |
  * | `vaultKeyStore`, `vaultKeyRecall`, `vaultKeyForget` | keep the vault's key under the Keystore ([VaultKey]) | `{}`, `{key}` (null if none), `{}` |
@@ -821,11 +827,66 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun registerPush(invoke: Invoke) {
-    invoke.reject("Android has no push for a closed app", UNSUPPORTED)
+    if (!Push.configured(context)) {
+      invoke.reject("This build has no Firebase project", UNSUPPORTED)
+      return
+    }
+    Push.token { token, failure ->
+      if (token == null) {
+        invoke.reject("The push token could not be had: ${failure?.let { describe(it) }}")
+      } else {
+        invoke.resolve(JSObject().put("token", token).put("topic", context.packageName).put("sandbox", false))
+      }
+    }
+  }
+
+  @Command
+  fun pushKeys(invoke: Invoke) {
+    try {
+      val keys = Push.keys(context)
+      invoke.resolve(JSObject().put("p256dh", keys.p256dh).put("auth", keys.authText))
+    } catch (e: Exception) {
+      invoke.reject("The push keys could not be made: ${describe(e)}")
+    }
   }
 
   @Command
   fun unregisterPush(invoke: Invoke) {
+    if (!Push.configured(context)) {
+      invoke.resolve(JSObject())
+      return
+    }
+    Push.deleteToken { failure ->
+      if (failure == null) invoke.resolve(JSObject()) else invoke.reject("The push token could not be deleted: ${describe(failure)}")
+    }
+  }
+
+  /** A VoIP push is Apple's: a ringing call here is a Firebase message ([Ringer]). */
+  @Command
+  fun registerVoip(invoke: Invoke) {
+    invoke.reject("Android has no VoIP push", UNSUPPORTED)
+  }
+
+  @Command
+  fun watchCalls(invoke: Invoke) {
+    try {
+      Ringer.watch(invoke.parseArgs(WatchArgs::class.java).handler)
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("Calls could not be watched: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun takeCallAction(invoke: Invoke) {
+    val event = Ringer.take()
+    if (event == null) invoke.resolve() else invoke.resolve(event)
+  }
+
+  @Command
+  fun endCall(invoke: Invoke) {
+    val call = text(args(invoke), "call")
+    if (call != null) Ringer.cancel(context, call)
     invoke.resolve(JSObject())
   }
 
@@ -1155,7 +1216,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 }
 
-/** `watchOpened`'s, `watchLive`'s and `watchBackground`'s arguments: the Rust channel every tap or press is sent through. */
+/** `watchOpened`'s, `watchLive`'s, `watchCalls`' and `watchBackground`'s arguments: the Rust channel every tap, press, call event or background event is sent through. */
 class WatchArgs {
   lateinit var handler: Channel
 }

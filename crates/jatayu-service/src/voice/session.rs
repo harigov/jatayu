@@ -40,8 +40,7 @@
 //! Everything waiting is said together, as the session's own speech, led by
 //! "An update:" (past a few, the rest are counted: "And 2 more."). Muting does
 //! not hold it: the session's own speech goes on while muted. If they talk
-//! over it, it is cut like any speech and not said again: it is in the thread
-//! and in the chat.
+//! over it, it is cut like any speech and not said again: it is in the thread.
 //!
 //! # What is not a turn
 //!
@@ -170,7 +169,7 @@ const GOODBYE_TAIL: Duration = Duration::from_millis(1500);
 /// turn that background work finished several times over, would otherwise read
 /// out a page of news in one go. The rest are not dropped without a word: the
 /// session says how many more there are ("And 3 more."), and each of them is
-/// in the thread and in the chat.
+/// in the thread.
 const MAX_SAID_TOGETHER: usize = 5;
 
 // ---- saying something while it works (6) ----------------------------------

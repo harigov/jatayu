@@ -259,8 +259,7 @@ pub struct NextWake {
 pub enum Channel {
     /// A card on the desktop's panel, with answers to pick and a reply box.
     Desktop,
-    /// A message on the owner's phone: a notification from the app on it,
-    /// else a message in their chat.
+    /// A notification from the app on the owner's phone.
     Phone,
     /// Said aloud in a voice session already open.
     Voice,
@@ -742,13 +741,12 @@ pub struct Situation {
     pub desk: DeskSeen,
     /// The last time the owner used the application from another device.
     pub remote_seen: Option<Timestamp>,
-    /// The last time the owner wrote in the chat.
-    pub chat_seen: Option<Timestamp>,
     /// A voice session is open (at the computer or on a call).
     pub voice_open: bool,
-    /// Whether their phone can be reached -- its app or a browser has
-    /// notifications on, or a chat link is running -- and so can be called.
-    pub chat_ready: bool,
+    /// The phone app or a browser with notifications can be reached, and so
+    /// can be called.
+    #[serde(alias = "chatReady")]
+    pub phone_ready: bool,
     pub in_event: Option<EventLine>,
     pub next_event: Option<EventLine>,
     /// Free stretches for the rest of today, ten minutes or more.
@@ -759,7 +757,7 @@ pub struct Situation {
     /// their quiet hours, or 22:00 to 07:00 while those are off.
     pub quiet_now: bool,
     /// A call is allowed now: calls on, outside the no-call hours and quiet
-    /// hours, and their phone reachable ([`Situation::chat_ready`]).
+    /// hours, and their phone reachable ([`Situation::phone_ready`]).
     pub calls_allowed_now: bool,
     pub floor: FloorStatus,
     pub contacts_today: u32,
@@ -834,9 +832,6 @@ impl Situation {
         }
         if let Some(t) = self.remote_seen {
             out.push(format!("- phone: used Jatayu {}", ago(t)));
-        }
-        if let Some(t) = self.chat_seen {
-            out.push(format!("- chat: wrote {}", ago(t)));
         }
         if self.voice_open {
             out.push("- voice: a session is open".into());
@@ -1489,7 +1484,7 @@ mod tests {
         }
         let contact_line = md.lines().find(|l| l.starts_with("- last contact")).unwrap();
         assert!(contact_line.ends_with('\u{2026}'));
-        assert!(!md.contains("chat:") && !md.contains("paused") && !md.contains("quiet hours"));
+        assert!(!md.contains("paused") && !md.contains("quiet hours"));
     }
 
     #[test]

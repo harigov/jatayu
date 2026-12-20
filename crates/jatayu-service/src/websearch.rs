@@ -1064,7 +1064,7 @@ mod tests {
         // What a page can name as its picture as easily as a photograph:
         // this machine, the router, a cloud's metadata service.
         for url in [
-            "http://127.0.0.1:6167/_matrix/key",
+            "http://127.0.0.1:6167/private/key",
             "http://192.168.1.1/cgi-bin/reboot",
             "http://[::1]/cover.jpg",
             "http://169.254.169.254/latest/meta-data/",

@@ -37,7 +37,8 @@
 //! notifications, and on the phone alone `sync` is the
 //! sync, `commands` the settings page's way in, `badge` the icon's number,
 //! `notify_shell` the notifications' commands and their registration with the
-//! computer, `native` the one way every call reaches the plugin, and
+//! computer, `calls` answering and ending the calls that ring the phone
+//! natively, `native` the one way every call reaches the plugin, and
 //! `platform` what this phone is called and says on each system
 //! (`platform/android.rs`, `platform/ios.rs`).
 //!
@@ -56,6 +57,8 @@ pub(crate) mod status;
 pub(crate) mod background;
 #[cfg(mobile)]
 pub(crate) mod badge;
+#[cfg(mobile)]
+pub(crate) mod calls;
 #[cfg(mobile)]
 pub(crate) mod commands;
 #[cfg(mobile)]

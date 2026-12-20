@@ -26,7 +26,7 @@
 //! shows one honest row per morning instead of seven briefs at once.
 
 use crate::brief::{Brief, BriefKind, BriefSpec};
-use crate::id::{AccountId, AreaId, ChatLinkId, RoutineId, RoutineRunId};
+use crate::id::{AccountId, AreaId, RoutineId, RoutineRunId};
 use crate::timestamped::Timestamped;
 use crate::{ConversationId, Error, Result};
 use jiff::civil::{Time, Weekday as CivilWeekday, time};
@@ -402,51 +402,70 @@ impl DreamScope {
 /// The email goes to the sending account's own address, always. It is the
 /// person's own report reaching them, not a message to anybody else, and a
 /// routine the assistant set up must not be able to point it anywhere else.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// A routine saved while the Matrix chat existed may name a chat link
+/// (`chat`): it reads as delivering to the phone, which took the chat's place,
+/// so the routine keeps reaching its person ([`Delivery`]'s `Deserialize`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Delivery {
-    /// The chat link whose private room with its owner gets the result. A
-    /// reply there carries on the run's own conversation. See
-    /// `docs/plans/chat.md`'s "Routines in the chat".
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub chat: Option<ChatLinkId>,
     /// Send a notification to the app on their phone when the run is done:
-    /// what it wrote opens with a tap. With no phone to take it, the chat
-    /// has the result instead, when one is running.
+    /// what it wrote opens with a tap. With no phone to ring or notify, the
+    /// result goes by email when `email` is set.
     pub phone: bool,
-    /// Put questions to the owner there while the run works: approvals
-    /// for what would delete or send something, and a free question when it
-    /// needs a fact or a decision only they have. Read only when `chat` or
-    /// `phone` is set. Off, a run has nobody to ask and refuses or parks as
-    /// it always has.
+    /// Put questions to the owner on their phone while the run works:
+    /// approvals for what would delete or send something, and a free question
+    /// when it needs a fact or a decision only they have. Read only when
+    /// `phone` is set. Off, a run has nobody to ask and refuses or parks as it
+    /// always has.
     pub ask: bool,
-    /// Call the owner on that chat link with the result instead of writing
-    /// it there: the assistant says it, and stays on the line for whatever
-    /// they ask about it, in the run's own conversation (which the app keeps,
-    /// as it keeps every run). Written in the chat only if they do not pick
-    /// up, or the call cannot be made. Read only when `chat` or `phone` is
-    /// set; the phone rings first.
+    /// Call the owner on the app on their phone with the result instead of
+    /// notifying them: the assistant says it, and stays on the line for
+    /// whatever they ask about it, in the run's own conversation (which the
+    /// app keeps, as it keeps every run). Not answered, the missed call on
+    /// their phone opens the conversation. When no phone could ring, the
+    /// result goes as a phone notification when possible, and by email when
+    /// `email` is set. Read only when `phone` is set; the phone rings first.
     pub call: bool,
     /// Email the result from this account to its own address.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<AccountId>,
 }
 
+impl<'de> Deserialize<'de> for Delivery {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        /// [`Delivery`] as stored, with the chat link older records name.
+        #[derive(Default, Deserialize)]
+        #[serde(rename_all = "camelCase", default)]
+        struct Stored {
+            chat: Option<serde::de::IgnoredAny>,
+            phone: bool,
+            ask: bool,
+            call: bool,
+            email: Option<AccountId>,
+        }
+        let Stored { chat, phone, ask, call, email } = Stored::deserialize(deserializer)?;
+        Ok(Self { phone: phone || chat.is_some(), ask, call, email })
+    }
+}
+
 impl Delivery {
     /// Whether this sends the result anywhere beyond the app.
     pub fn is_empty(&self) -> bool {
-        self.chat.is_none() && !self.phone && self.email.is_none()
+        !self.phone && self.email.is_none()
     }
 
     /// Whether a run may ask its person something while it works.
     pub fn asks(&self) -> bool {
-        self.ask && (self.chat.is_some() || self.phone)
+        self.ask && self.phone
     }
 
     /// Whether the result is delivered by calling its person.
     pub fn calls(&self) -> bool {
-        self.call && (self.chat.is_some() || self.phone)
+        self.call && self.phone
     }
 }
 
@@ -457,7 +476,7 @@ impl Delivery {
 pub struct Delivered {
     pub to: DeliveredTo,
     pub ok: bool,
-    /// Where it went ("Matrix", "me@example.com"), or why it did not.
+    /// Where it went ("your phone", "me@example.com"), or why it did not.
     pub detail: String,
 }
 
@@ -1419,11 +1438,30 @@ mod tests {
     }
 
     #[test]
-    fn asking_needs_a_chat_to_ask_in() {
+    fn a_routine_that_went_to_the_chat_goes_to_the_phone() {
+        let old: Delivery = serde_json::from_str(
+            r#"{"chat":"0190f3c1-7a2b-7c3d-8e4f-5a6b7c8d9e0f","ask":true,"call":true}"#,
+        )
+        .unwrap();
+        assert_eq!(old, Delivery { phone: true, ask: true, call: true, email: None });
+        assert!(old.asks() && old.calls());
+        let none: Delivery = serde_json::from_str(r#"{"chat":null}"#).unwrap();
+        assert!(none.is_empty());
+        let today = Delivery { phone: true, ..Default::default() };
+        let json = serde_json::to_string(&today).unwrap();
+        assert!(!json.contains("chat"), "{json}");
+        assert_eq!(serde_json::from_str::<Delivery>(&json).unwrap(), today);
+    }
+
+    #[test]
+    fn asking_needs_a_phone_to_ask_on() {
         let mut d = Delivery { ask: true, ..Default::default() };
         assert!(!d.asks(), "nowhere to ask");
-        d.chat = Some(ChatLinkId::new());
+        d.phone = true;
         assert!(d.asks());
+        assert!(!d.calls(), "calling is its own choice");
+        d.call = true;
+        assert!(d.calls());
     }
 
     #[test]

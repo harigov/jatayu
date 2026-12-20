@@ -93,11 +93,6 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // The scheduler, the jobs loop and the mail supervisor, as the
     // phone starts them for a vault of its own. See `loops`.
     crate::loops::start(&service);
-    // Chat links -- the assistant as a bot on the person's own Matrix
-    // server -- run as supervised tasks too, so they are installed
-    // after the supervisor they will be registered on. Nothing starts
-    // until a vault is unlocked; see `jatayu_service::chat`.
-    service.set_chat_runner(std::sync::Arc::new(jatayu_chat::Runner));
     // Keeps the tray's optional "current/next meeting" line current
     // between whatever else would rebuild it -- a calendar sync
     // (`events::WindowSink::changed`), a lock

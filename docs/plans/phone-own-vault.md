@@ -42,7 +42,7 @@ in its `setup`.
 |---|---|---|
 | `host::pages::PageRenderer` | Draws an HTML page as a picture, and prints one as a PDF. Nothing on the page may reach the network or run a script. | `ChromiumRenderer` (desktop, server, CLI: today's headless Chrome); `PhoneRenderer` in `jatayu-app`, whose native halves are WebKit on iOS and Android's WebView; `NoRenderer` |
 | `host::folders::FolderAccess` | Put, get, list and delete named files in a folder the person picked through the system (Android's document tree). It is the backup target "a folder on this phone". | `PhoneFolders` in `jatayu-app` (Android); none elsewhere |
-| `host::Capabilities` | What this host can do at all: start other programs, drive a browser, run local models, record meetings, serve other devices, run the Matrix bot. The service refuses plainly, and the interface hides. | `Capabilities::FULL` (default), `Capabilities::PHONE` |
+| `host::Capabilities` | What this host can do at all: start other programs, drive a browser, run local models, record meetings, serve other devices. The service refuses plainly, and the interface hides. | `Capabilities::FULL` (default), `Capabilities::PHONE` |
 
 Two things already worked this way and only needed documenting:
 
@@ -76,7 +76,6 @@ What the phone does with its own vault:
   on disk the way the desktop's does.
 - **The loops.** The scheduler, the jobs loop and the mail supervisor start
   in the phone's `setup`, from `crate::loops::start`, which both shells call.
-  The Matrix chat runner stays desktop-only (`Capabilities::chat_bot`).
 - **The key.** It is kept by the phone so the vault opens by itself: the
   same arrangement as the desktop's "opens itself" switch, but in a store
   that background work can read.
@@ -318,7 +317,6 @@ to the phone's own recogniser and voices.
 - Local models (speech, decisions, pictures).
 - Tool servers started as programs (`stdio` MCP).
 - Serving other devices: sharing, web access, MCP serving.
-- The Matrix bot.
 - Meeting notes.
 - Instant reaction to new mail.
 
