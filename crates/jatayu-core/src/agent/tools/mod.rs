@@ -124,6 +124,7 @@ macro_rules! tool {
     };
 }
 
+mod boards;
 mod calc;
 mod calendar;
 mod conversations;
@@ -849,6 +850,10 @@ pub fn is_mcp_device_id(id: &str) -> bool {
 /// does the opposite -- `act` is something the assistant does at every look --
 /// so `update_job` is, with the tools that start a watch or a project and the
 /// one a project reports through.
+///
+/// The pages of cards are here too, including the read `show_board`: they
+/// are the person's own screen, and an outside client has no business seeing
+/// or rearranging them.
 pub const NOT_OVER_MCP: &[&str] = &[
     // Standing work: making it, changing it, running it, removing it.
     "create_routine",
@@ -915,6 +920,10 @@ pub const NOT_OVER_MCP: &[&str] = &[
     // whole copy of the app revives them. (`list_deleted` is a read, and a
     // token withheld any domain is not offered it -- see its `draws_from`.)
     "restore_deleted",
+    // The pages of cards are the person's own screen: an outside client has
+    // no business reading or rearranging them, though `show_board` is a read.
+    "show_board",
+    "arrange_board",
 ];
 
 /// The destructive tools a dream runs for real, with nobody there to ask:
@@ -1897,6 +1906,7 @@ fn all() -> &'static [Tool] {
             memory::TOOLS,
             conversations::TOOLS,
             skills::TOOLS,
+            boards::TOOLS,
             mail::TOOLS,
             meetings::TOOLS,
             news::TOOLS,
@@ -2620,9 +2630,17 @@ mod tests {
     /// next year fails this rather than shipping reachable.
     #[test]
     fn nothing_that_makes_the_assistant_act_or_remember_is_left_to_mcp() {
+        // The pages of cards are the person's own screen, so the one read
+        // kept from an outside client too.
+        const READS_KEPT_FROM_CLIENTS: &[&str] = &["show_board"];
         for name in NOT_OVER_MCP {
             let tool = find(name).unwrap_or_else(|| panic!("{name} is not a tool"));
-            assert_ne!(tool.effect, Effect::Read, "{name} is a read, and an MCP client may read");
+            if tool.effect == Effect::Read {
+                assert!(
+                    READS_KEPT_FROM_CLIENTS.contains(name),
+                    "{name} is a read, and an MCP client may read"
+                );
+            }
         }
         for tool in catalog() {
             let assistants_own =

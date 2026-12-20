@@ -424,6 +424,9 @@ pub enum Kind {
     /// [`Kind::ScreenSpan`]'s reason: a phone pushes every hour, and what a
     /// listener does about any of it is reload what it shows.
     HealthSample,
+    /// An arranged page of cards -- the Overview, Health's dashboard, the
+    /// mail home or the Feed's home. See `jatayu_core::board`.
+    Board,
     /// The vault's own settings: auto-lock, the assistant's configuration.
     Settings,
     /// The assistant's book: the person's priorities and pauses, the
@@ -514,6 +517,9 @@ impl Kind {
             | Kind::BodyCheckin
             | Kind::HealthEntry
             | Kind::HealthSample => Some(Scope::Health),
+            // Pages of cards are arranged by commands every whole copy of
+            // the app may call.
+            Kind::Board => Some(Scope::All),
             // Entries of every domain: only a whole copy of the app is told.
             Kind::Settings | Kind::BackgroundTask | Kind::Trash => None,
         }
@@ -603,6 +609,8 @@ impl TryFrom<Kind> for RecordKind {
             Kind::Trash => Err(()),
             // Not a record: the notices row is one sealed singleton.
             Kind::Notice => Err(()),
+            // Not a record: the pages of cards are one sealed singleton.
+            Kind::Board => Err(()),
         }
     }
 }
@@ -953,6 +961,11 @@ mod tests {
     fn settings_and_background_task_name_no_record() {
         assert_eq!(RecordKind::try_from(Kind::Settings), Err(()));
         assert_eq!(RecordKind::try_from(Kind::BackgroundTask), Err(()));
+    }
+
+    #[test]
+    fn a_board_names_no_record() {
+        assert_eq!(RecordKind::try_from(Kind::Board), Err(()));
     }
 
     #[test]

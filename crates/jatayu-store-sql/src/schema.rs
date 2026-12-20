@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -43,6 +43,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (5, body_checkins(d)),
         (6, mail_control(d)),
         (7, removed_chat(d)),
+        (8, boards(d)),
     ]
 }
 
@@ -175,6 +176,8 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         mail_control(d),
         // Version 7 only takes away the removed chat links' table and
         // secrets, which a fresh database never had.
+        // Version 8's step, part of every fresh database like 2 to 6.
+        boards(d),
     ]
     .concat()
 }
@@ -320,6 +323,21 @@ fn removed_chat(_d: Dialect) -> Vec<String> {
         "DROP TABLE IF EXISTS chat_settings".into(),
         "DELETE FROM record_secrets WHERE owner_kind = 'chat'".into(),
     ]
+}
+
+/// Version 8: pages of cards -- `jatayu_core::board::Boards`: the Overview,
+/// Health's dashboard, the mail home and the Feed's home. One sealed row and
+/// nothing in the clear, on `mail_home`'s pattern; kept in the vault so a
+/// page arranged on one device follows the person to the others, and so the
+/// assistant can read and arrange it.
+fn boards(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![format!(
+        "CREATE TABLE IF NOT EXISTS boards (
+             id       {int} PRIMARY KEY CHECK (id = 1),
+             data     {blob} NOT NULL
+         )"
+    )]
 }
 
 /// The journal domain.

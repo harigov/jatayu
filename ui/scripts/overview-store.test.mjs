@@ -51,6 +51,16 @@ const { app } = stateModule
 const { api } = apiModule
 const { todo } = todoModule
 
+// The page of cards is a record in the vault, which the browser mock does not
+// hold: an empty vault, whose Overview follows the default page.
+api.boards = async () => ({})
+api.saveBoard = async (_board, cards, introduced) => ({
+  cards,
+  introduced: introduced ?? [],
+  updatedAt: '2026-12-20T00:00:00Z',
+})
+api.resetBoard = async () => {}
+
 await app.start()
 assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
 assert.ok(overview.enabled, 'the mock vault keeps an Overview')

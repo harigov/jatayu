@@ -288,6 +288,14 @@ impl JournalStore for SqlStore {
         self.write_notice_log(log)
     }
 
+    fn boards(&self) -> Result<Option<jatayu_core::board::Boards>> {
+        self.read_boards()
+    }
+
+    fn put_boards(&self, boards: &jatayu_core::board::Boards) -> Result<()> {
+        self.write_boards(boards)
+    }
+
     // ---- journals -------------------------------------------------------
 
     fn list_journals(&self) -> Result<Vec<Journal>> {

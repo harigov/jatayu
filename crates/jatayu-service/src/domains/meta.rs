@@ -541,10 +541,10 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
         // depends on which tool it named rather than being fixed at the
         // table.
         if let Some((kind, op)) = mail_tool_change_kind(&args.name) {
-            if kind == Kind::Settings || dispatched.is_empty() {
-                // Settings has no `RecordKind` for `emit_touched` to filter
-                // by, and a sender rule swept through the vault may have
-                // touched no thread row the collector saw -- both still
+            if kind == Kind::Settings || kind == Kind::Board || dispatched.is_empty() {
+                // Settings and Board have no `RecordKind` for `emit_touched`
+                // to filter by, and a sender rule swept through the vault may
+                // have touched no thread row the collector saw -- both still
                 // announce themselves, as their direct command does.
                 svc.events().changed(Change {
                     kind,
@@ -609,6 +609,7 @@ fn mail_tool_change_kind(name: &str) -> Option<(Kind, Op)> {
         | "move_thread" | "snooze_thread" | "unsnooze_thread" | "archive_thread"
         | "trash_thread" | "file_mail_from" | "screen_sender" => Some((Kind::Thread, Op::Updated)),
         "save_mail_category" | "delete_mail_category" => Some((Kind::Settings, Op::Updated)),
+        "arrange_board" => Some((Kind::Board, Op::Updated)),
         _ => None,
     }
 }

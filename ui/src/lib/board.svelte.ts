@@ -4,10 +4,14 @@
 //
 // One library of cards (`WIDGETS` in `dashboard.ts`), many pages. The
 // Overview offers every card; an app's page offers that app's cards (see
-// `offeredOn`). Each page is arranged on its own and kept on this device,
-// under its own key, by the same pure rules the Overview's page has always
-// used -- `addWidget`, `reorderWidget` and the rest -- so moving a card means
-// the same thing on every page.
+// `offeredOn`). Each page is arranged on its own and kept in the vault (see
+// `boards.svelte.ts`), so it follows the person to every device and the
+// assistant can rearrange it. The arranging is the same pure rules the
+// Overview's page has always used -- `addWidget`, `reorderWidget` and the
+// rest -- so moving a card means the same thing on every page.
+//
+// Nothing is drawn until the pages have been read (`boards.ready`): `widgets`
+// is empty until then, and the grid waits.
 //
 // The Overview's store (`overview.svelte.ts`) is a board too: it has every
 // member `Board` asks for. The app pages are `AppBoard`s, here.
@@ -25,13 +29,13 @@
 //     on unmount.
 
 import type { Section } from './apps'
+import { boards, PageCards } from './boards.svelte'
 import {
   addWidget,
   defaultBoard,
   moveWidget,
   offeredOn,
   panelHost,
-  parseLayout,
   removeWidget,
   reorderWidget,
   setDays,
@@ -43,7 +47,6 @@ import {
   type WidgetType,
 } from './dashboard'
 import { overview, widgetShown } from './overview.svelte'
-import { pref, type Pref } from './prefs'
 
 /** What the grid, the card frame and the catalogue need of a page of cards. */
 export interface Board {
@@ -51,7 +54,10 @@ export interface Board {
   readonly id: string
   /** Whose cards the catalogue offers: `null` is every app's (the Overview). */
   readonly section: Section | null
-  /** The page, in the order it is drawn, cards of switched-off apps included. */
+  /**
+   * The page, in the order it is drawn, cards of switched-off apps included.
+   * Empty until the pages are read. Setting it arranges the page.
+   */
   widgets: Widget[]
   /** The cards drawn: those whose app is on. */
   readonly shownWidgets: Widget[]
@@ -77,25 +83,34 @@ export interface Board {
 export class AppBoard implements Board {
   readonly id: BoardApp
   readonly section: BoardApp
-  widgets = $state<Widget[]>([])
   editing = $state(false)
-  #pref: Pref<Widget[]>
+  #cards: PageCards
   #mounted = 0
 
   constructor(app: BoardApp) {
     this.id = app
     this.section = app
-    // Only the cards this page offers: a layout written by hand, or by a
-    // build whose catalogue said otherwise, does not get to put a Money card
-    // on the mail home.
-    const parse = (raw: string | null): Widget[] => {
-      const read = parseLayout(raw)?.filter((w) => offeredOn(w.type, app)) ?? null
-      return read && read.length > 0 ? read : defaultBoard(app)
-    }
-    this.#pref = pref<Widget[]>(`jatayu.board.${app}`, parse, defaultBoard(app), (widgets) =>
-      JSON.stringify($state.snapshot(widgets)),
+    // Only the cards this page offers: a page written by hand, by the
+    // assistant, or by a build whose catalogue said otherwise, does not get
+    // to put a Money card on the mail home.
+    this.#cards = new PageCards(
+      app,
+      () => defaultBoard(app),
+      (w) => offeredOn(w.type, app),
     )
-    this.widgets = this.#pref.get()
+    // The page changed under us, on another device or by the assistant's
+    // hand: what its Overview cards read has to follow.
+    boards.onChange((board, why) => {
+      if (board === app && why === 'changed') this.#borrow()
+    })
+  }
+
+  get widgets(): Widget[] {
+    return this.#cards.get()
+  }
+
+  set widgets(next: Widget[]) {
+    this.#cards.save(next)
   }
 
   get shownWidgets(): Widget[] {
@@ -105,7 +120,7 @@ export class AppBoard implements Board {
   mount(): () => void {
     this.#mounted += 1
     this.editing = false
-    this.#borrow()
+    void boards.ensure().then(() => this.#borrow())
     return () => {
       this.#mounted = Math.max(0, this.#mounted - 1)
       if (this.#mounted === 0) overview.release(this.id)
@@ -114,13 +129,11 @@ export class AppBoard implements Board {
 
   add(type: WidgetType, subject: string | null = null, before: string | null = null) {
     this.widgets = addWidget(this.widgets, type, subject, before)
-    this.#save()
     this.#borrow()
   }
 
   remove(id: string) {
     this.widgets = removeWidget(this.widgets, id)
-    this.#save()
     this.#borrow()
   }
 
@@ -131,38 +144,28 @@ export class AppBoard implements Board {
     if (moved === shown) return
     const before = moved[moved.findIndex((w) => w.id === id) + 1]?.id ?? null
     this.widgets = reorderWidget(this.widgets, id, before)
-    this.#save()
   }
 
   reorder(id: string, before: string | null) {
     this.widgets = reorderWidget(this.widgets, id, before)
-    this.#save()
   }
 
   resize(id: string, size: WidgetSize) {
     this.widgets = setSize(this.widgets, id, size)
-    this.#save()
   }
 
   retarget(id: string, subject: string | null) {
     this.widgets = setSubject(this.widgets, id, subject)
-    this.#save()
   }
 
   rewindow(id: string, days: number) {
     this.widgets = setDays(this.widgets, id, days)
-    this.#save()
     this.#borrow()
   }
 
   restoreDefaults() {
-    this.widgets = defaultBoard(this.id)
-    this.#save()
+    boards.reset(this.id)
     this.#borrow()
-  }
-
-  #save() {
-    this.#pref.set(this.widgets)
   }
 
   /** Ask the Overview store for what this page's Overview cards read, while mounted. */

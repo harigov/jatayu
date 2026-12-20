@@ -1100,6 +1100,218 @@
     "title": "BankLink",
     "type": "object"
   },
+  "BoardPage": {
+    "$defs": {
+      "BoardCard": {
+        "description": "One card placed on a page. `Widget` in `dashboard.ts`, field for field.",
+        "properties": {
+          "days": {
+            "default": null,
+            "description": "The day window, for a card that has one; `None` for every other card.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "This card, as distinct from another of the same type on the page:\n`<type>:<n>`, the first free `n` -- see [`next_id`].",
+            "type": "string"
+          },
+          "size": {
+            "$ref": "#/$defs/CardSize"
+          },
+          "subject": {
+            "default": null,
+            "description": "Which record the card is about, for a card that asks for one (a\ntracker's id). `None` until chosen, and for every other card.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "Which card: a key of the catalogue (`brief`, `healthSleep`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "size"
+        ],
+        "type": "object"
+      },
+      "CardSize": {
+        "description": "How wide a card is, in the page's six-column grid. `WidgetSize` in\n`dashboard.ts`.",
+        "enum": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One arranged page.",
+    "properties": {
+      "cards": {
+        "description": "The cards, in the order they are drawn.",
+        "items": {
+          "$ref": "#/$defs/BoardCard"
+        },
+        "type": "array"
+      },
+      "introduced": {
+        "default": [],
+        "description": "Which of the catalogue's newcomers ([`Catalogue::introduced`]) this\npage has already been shown, so a card somebody removed is not put\nback at the top. Only the Overview uses it; empty on the others.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "updatedAt": {
+        "description": "When it was last arranged, by anyone.",
+        "format": "date-time",
+        "type": "string"
+      }
+    },
+    "required": [
+      "cards",
+      "updatedAt"
+    ],
+    "title": "BoardPage",
+    "type": "object"
+  },
+  "Boards": {
+    "$defs": {
+      "BoardCard": {
+        "description": "One card placed on a page. `Widget` in `dashboard.ts`, field for field.",
+        "properties": {
+          "days": {
+            "default": null,
+            "description": "The day window, for a card that has one; `None` for every other card.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "This card, as distinct from another of the same type on the page:\n`<type>:<n>`, the first free `n` -- see [`next_id`].",
+            "type": "string"
+          },
+          "size": {
+            "$ref": "#/$defs/CardSize"
+          },
+          "subject": {
+            "default": null,
+            "description": "Which record the card is about, for a card that asks for one (a\ntracker's id). `None` until chosen, and for every other card.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "description": "Which card: a key of the catalogue (`brief`, `healthSleep`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "size"
+        ],
+        "type": "object"
+      },
+      "BoardPage": {
+        "description": "One arranged page.",
+        "properties": {
+          "cards": {
+            "description": "The cards, in the order they are drawn.",
+            "items": {
+              "$ref": "#/$defs/BoardCard"
+            },
+            "type": "array"
+          },
+          "introduced": {
+            "default": [],
+            "description": "Which of the catalogue's newcomers ([`Catalogue::introduced`]) this\npage has already been shown, so a card somebody removed is not put\nback at the top. Only the Overview uses it; empty on the others.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "description": "When it was last arranged, by anyone.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cards",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CardSize": {
+        "description": "How wide a card is, in the page's six-column grid. `WidgetSize` in\n`dashboard.ts`.",
+        "enum": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "type": "string"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Every arranged page: the vault's one sealed record of them. A page never\narranged -- or put back to its default -- is `None` and follows the\ncatalogue's default page, so a card the catalogue adds to a default later\nreaches it.",
+    "properties": {
+      "feed": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BoardPage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "health": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BoardPage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "mail": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BoardPage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "overview": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BoardPage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "title": "Boards",
+    "type": "object"
+  },
   "BodyCheckin": {
     "$defs": {
       "CheckinPhoto": {

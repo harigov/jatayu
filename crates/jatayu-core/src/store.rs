@@ -1030,6 +1030,17 @@ pub trait JournalStore: Send + Sync {
         Err(Error::Unsupported("storing notices"))
     }
 
+    /// Every arranged page of cards -- see [`crate::board::Boards`] -- or
+    /// `None` before one was saved.
+    fn boards(&self) -> Result<Option<crate::board::Boards>> {
+        Ok(None)
+    }
+
+    fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
+        let _ = boards;
+        Err(Error::Unsupported("storing pages of cards"))
+    }
+
     /// What a backup needs from this store, as a job to run *outside* the
     /// vault's lock -- see [`crate::backup::BackupJob`].
     ///

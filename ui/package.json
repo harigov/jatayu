@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node scripts/harness.mjs",
-    "gen:api": "node scripts/gen-api.mjs && prettier --write --log-level warn src/lib/generated"
+    "gen:api": "node scripts/gen-api.mjs && prettier --write --log-level warn src/lib/generated",
+    "gen:cards": "node scripts/gen-cards.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

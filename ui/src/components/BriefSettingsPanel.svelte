@@ -360,7 +360,7 @@
 
   /** Leave Settings for the Overview, where the Brief panel lives. */
   async function openInOverview() {
-    overview.openBrief()
+    void overview.openBrief()
     panels.closeSettings()
     await app.goTo('overview')
   }

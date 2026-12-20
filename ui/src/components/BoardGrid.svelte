@@ -14,6 +14,7 @@
   import type { Snippet } from 'svelte'
   import { untrack } from 'svelte'
   import type { Board } from '../lib/board.svelte'
+  import { boards } from '../lib/boards.svelte'
   import { fillRows, specOf, SPAN, type Widget, type WidgetType } from '../lib/dashboard'
   import { menu } from '../lib/menu.svelte'
   import { tidyMenu, type MenuItem } from '../lib/menu'
@@ -66,6 +67,13 @@
   $effect(() => {
     const b = board
     return untrack(() => b.mount?.())
+  })
+
+  // The pages live in the vault. Read them when the first grid mounts, and
+  // draw nothing until they are here, so the default page is never seen
+  // for a moment before the one somebody arranged.
+  $effect(() => {
+    void boards.ensure()
   })
 
   const trueSizes = $derived(board.editing || placing !== null)
@@ -189,7 +197,7 @@
   }}
 />
 
-{#if adding}
+{#if adding && boards.ready}
   <AddWidgetDialog
     section={board.section}
     widgets={board.widgets}
@@ -208,81 +216,83 @@
   }}
   ondrop={() => onDrop(null)}
 >
-  {#if placing}
-    <div class="placing" role="status">
-      <span>
-        Choose where <b>{specOf(placing).label}</b> goes: {phone.on ? 'tap' : 'click'} a card to put it
-        in front of it, or the space at the end.
-      </span>
-      <button class="btn" onclick={() => (placing = null)}>Cancel</button>
-    </div>
-  {/if}
+  {#if boards.ready}
+    {#if placing}
+      <div class="placing" role="status">
+        <span>
+          Choose where <b>{specOf(placing).label}</b> goes: {phone.on ? 'tap' : 'click'} a card to put
+          it in front of it, or the space at the end.
+        </span>
+        <button class="btn" onclick={() => (placing = null)}>Cancel</button>
+      </div>
+    {/if}
 
-  {#if board.shownWidgets.length === 0 && empty}
-    {@render empty()}
-  {:else}
-    <div
-      class="grid"
-      bind:this={box}
-      style="--cols: {columns}"
-      data-board={board.id}
-      data-adding={adding}
-    >
-      {#each cards as w, i (w.id)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="slot"
-          style="--span: {spanOf(w)}"
-          draggable={board.editing && !phone.on}
-          ondragstart={(e) => onDragStart(e, w.id)}
-          ondragend={() => {
-            dragging = null
-            over = null
-          }}
-          ondragover={(e) => onDragOver(e, w.id)}
-          ondragleave={() => {
-            if (over === w.id) over = null
-          }}
-          ondrop={(e) => {
-            e.stopPropagation()
-            onDrop(w.id)
-          }}
-        >
-          <WidgetCard
-            widget={w}
-            {board}
-            move={moveVisible}
-            index={i}
-            count={cards.length}
-            dragOver={over === w.id}
+    {#if board.shownWidgets.length === 0 && empty}
+      {@render empty()}
+    {:else}
+      <div
+        class="grid"
+        bind:this={box}
+        style="--cols: {columns}"
+        data-board={board.id}
+        data-adding={adding}
+      >
+        {#each cards as w, i (w.id)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="slot"
+            style="--span: {spanOf(w)}"
+            draggable={board.editing && !phone.on}
+            ondragstart={(e) => onDragStart(e, w.id)}
+            ondragend={() => {
+              dragging = null
+              over = null
+            }}
+            ondragover={(e) => onDragOver(e, w.id)}
+            ondragleave={() => {
+              if (over === w.id) over = null
+            }}
+            ondrop={(e) => {
+              e.stopPropagation()
+              onDrop(w.id)
+            }}
           >
-            <PanelBody widget={w} {board} />
-          </WidgetCard>
-          {#if placing}
-            <!-- Over the card rather than between cards: a gap in a grid is a
-                 sliver nobody can hit, and a card is a target. -->
-            <button
-              class="target"
-              aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
-              onclick={() => place(w.id)}
+            <WidgetCard
+              widget={w}
+              {board}
+              move={moveVisible}
+              index={i}
+              count={cards.length}
+              dragOver={over === w.id}
             >
-              <span><Icon name="plus" size={14} /> Put it here</span>
-            </button>
-          {/if}
-        </div>
-      {/each}
-      {#if placing}
-        <!-- The end of the page, drawn at the width the card will arrive at,
-             so this is also a preview of what it will take up. -->
-        <button
-          class="slot ghost"
-          style="--span: {SPAN[specOf(placing).size]}"
-          onclick={() => place(null)}
-        >
-          <Icon name="plus" size={14} /> At the end
-        </button>
-      {/if}
-    </div>
+              <PanelBody widget={w} {board} />
+            </WidgetCard>
+            {#if placing}
+              <!-- Over the card rather than between cards: a gap in a grid is a
+                   sliver nobody can hit, and a card is a target. -->
+              <button
+                class="target"
+                aria-label="Put {specOf(placing).label} in front of {specOf(w.type).label}"
+                onclick={() => place(w.id)}
+              >
+                <span><Icon name="plus" size={14} /> Put it here</span>
+              </button>
+            {/if}
+          </div>
+        {/each}
+        {#if placing}
+          <!-- The end of the page, drawn at the width the card will arrive at,
+               so this is also a preview of what it will take up. -->
+          <button
+            class="slot ghost"
+            style="--span: {SPAN[specOf(placing).size]}"
+            onclick={() => place(null)}
+          >
+            <Icon name="plus" size={14} /> At the end
+          </button>
+        {/if}
+      </div>
+    {/if}
   {/if}
 </div>
 

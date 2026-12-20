@@ -11,6 +11,7 @@
 pub mod accounts;
 pub mod assistant;
 pub mod backup;
+pub mod boards;
 pub mod briefs;
 pub mod calendars;
 pub mod clip;
@@ -106,6 +107,7 @@ pub fn catalog() -> &'static [&'static Command] {
         [
             vault::COMMANDS,
             backup::COMMANDS,
+            boards::COMMANDS,
             connections::COMMANDS,
             accounts::COMMANDS,
             journals::COMMANDS,
