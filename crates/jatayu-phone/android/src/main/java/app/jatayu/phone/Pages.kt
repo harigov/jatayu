@@ -120,6 +120,10 @@ class Pages(private val activity: Activity) {
     private var loaded = false
     private var settled = false
     private val timeout = Runnable { end(null, "The page took too long to load") }
+    // Its own, longer limit once the page is in: a long document's layout
+    // and print take far more than its load, and the Rust side waits
+    // `PAGE_LIMIT` (180 s) for the whole of it.
+    private val workTimeout = Runnable { end(null, "The page took too long to draw or print") }
 
     fun start() {
       try {
@@ -139,6 +143,7 @@ class Pages(private val activity: Activity) {
       if (over) return
       over = true
       ui.removeCallbacks(timeout)
+      ui.removeCallbacks(workTimeout)
       try {
         (webView.parent as? ViewGroup)?.removeView(webView)
       } catch (e: Exception) {
@@ -191,6 +196,8 @@ class Pages(private val activity: Activity) {
       val proceed = {
         if (!settled && !over) {
           settled = true
+          ui.removeCallbacks(timeout)
+          ui.postDelayed(workTimeout, WORK_MS)
           try {
             work(this)
           } catch (e: Exception) {
@@ -298,6 +305,7 @@ class Pages(private val activity: Activity) {
     /** The view's height, in CSS pixels, until the content's is known. */
     private const val DEFAULT_HEIGHT = 600
     private const val TIMEOUT_MS = 30_000L
+    private const val WORK_MS = 170_000L
     private const val SETTLE_MS = 300L
     private const val LAYOUT_MS = 150L
   }

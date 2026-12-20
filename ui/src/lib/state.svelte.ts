@@ -628,6 +628,12 @@ class AppState {
       const boot = await api.bootstrap()
       this.opensItself = boot.opensItself
       this.noteTrustsLogin(boot.trustsLogin)
+      // Where the vault is and what that machine can do are the computer's
+      // now, not the answer the phone gave about itself as it started:
+      // `local` and `capabilities` are what `can` and the phone's own
+      // choices (a folder on this phone, its notifications) are read from.
+      if (this.boot)
+        this.boot = { ...this.boot, local: boot.local, capabilities: boot.capabilities }
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }

@@ -135,7 +135,11 @@ not otherwise. So:
      periodic 30-minute one, and an overnight one constrained to charging.
 4. **Keep going.** When a job (research, a project) or a routine is running
    and the app goes to the background, the shell has told the native side
-   (`background_busy(label)`).
+   (`background_busy(label)`). It says so while the app is still in front
+   (looking every 5 seconds), because iOS takes a continued processing
+   request only from an app in front: the native side remembers the label
+   and makes the request as the app resigns (`willResignActive`, Android's
+   `onPause`), then lets it go when the app comes back.
    - iOS asks for a background task's grace period, and on iOS 26 or later
      submits a `BGContinuedProcessingTask`
      (`app.jatayu.Jatayu.keepgoing.<n>`), which shows its progress in the

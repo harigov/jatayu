@@ -56,9 +56,24 @@ object Background {
     for (message in waiting) channel.send(message)
   }
 
+  /**
+   * What is running that would need to keep going were the app to leave the
+   * front now, as Rust last said (`backgroundBusy`); null when nothing is.
+   * Kept here so the service can be started the moment the app leaves, while
+   * Android still counts it as in front, rather than after a round trip to
+   * Rust, by which time it may refuse.
+   */
+  @Volatile private var pending: String? = null
+
   /** The app moved: true = to the front. */
-  fun moved(foreground: Boolean) {
+  fun moved(context: Context, foreground: Boolean) {
     this.foreground = foreground
+    if (foreground) {
+      // Nothing needs keeping going while the person is looking.
+      hold(context, null)
+    } else {
+      pending?.let { hold(context, it) }
+    }
     send(JSObject().put("kind", if (foreground) "foreground" else "background"))
   }
 
@@ -146,12 +161,22 @@ object Background {
   }
 
   /**
+   * What is running (`label`), or that nothing is. In front, it is only
+   * remembered, for the moment the app leaves ([moved]); behind, the
+   * service is started for it or stopped at once.
+   */
+  fun busy(context: Context, label: String?) {
+    pending = label
+    if (!foreground) hold(context, label)
+  }
+
+  /**
    * Work to keep going behind the app: a foreground service with a
    * notification naming `label`, or none when `label` is null. Android
    * refuses to start one when the app is not allowed to just now; that is
    * logged and the work goes on as the process lives.
    */
-  fun busy(context: Context, label: String?) {
+  private fun hold(context: Context, label: String?) {
     try {
       if (label != null) {
         ContextCompat.startForegroundService(

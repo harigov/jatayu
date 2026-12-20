@@ -34,10 +34,19 @@ pub(crate) fn open_at_start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move { open(&app).await });
 }
 
+/// Held while the vault is opened and unlocked. Setup, the page's
+/// `bootstrap` and a background pass may all arrive at once as the app
+/// starts; two opens of one folder in one process would leave the second
+/// read-only (the first holds the write claim) and might be the one kept, and
+/// two unlocks would start the vault's tasks twice. One at a time, the later
+/// ones find the work done.
+static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Open the vault this phone keeps and unlock it with the kept key. Does
 /// nothing while the app looks at a computer's vault, when there is no vault
-/// here, or when it is open already; safe to call again.
+/// here, or when it is open already; safe to call again, and at once.
 pub(crate) async fn open(app: &AppHandle) {
+    let _opening = OPENING.lock().await;
     let state = app.state::<AppState>();
     let Some(service) = state.local_service() else { return };
     if service.get().is_none() {
@@ -63,12 +72,19 @@ pub(crate) async fn open(app: &AppHandle) {
             }
         }
     }
-    unlock_with_kept_key(app, &service).await;
+    unlock_held(app, &service).await;
 }
 
 /// Unlock the open vault with the key this phone kept for it, if it kept one
-/// and the vault is locked; then start what an unlocked vault runs.
+/// and the vault is locked; then start what an unlocked vault runs. Waits
+/// for an open going on meanwhile (see [`OPENING`]).
 pub(crate) async fn unlock_with_kept_key(app: &AppHandle, service: &Arc<Service>) {
+    let _opening = OPENING.lock().await;
+    unlock_held(app, service).await;
+}
+
+/// [`unlock_with_kept_key`], by a caller that holds [`OPENING`].
+async fn unlock_held(app: &AppHandle, service: &Arc<Service>) {
     let (Some(vault), Some(path)) = (service.get(), service.last_path()) else { return };
     let was_locked = !vault.is_unlocked();
     if was_locked {

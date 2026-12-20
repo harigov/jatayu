@@ -12,7 +12,9 @@
 //   online): the heavy work.
 // - Time to finish what the person just started, when they leave the app
 //   (`backgroundBusy`): a plain background task on every iOS, and from iOS 26
-//   a continued processing task, which iOS shows as a progress card.
+//   a continued processing task, which iOS shows as a progress card. iOS
+//   takes that request only while the app is in front, so Rust says what is
+//   running while it is, and the request is made as the app resigns.
 //
 // Everything that happens is told to Rust through the channel of
 // `watchBackground`, as `{kind: "pass", id, seconds}` (time was given: answer
@@ -106,6 +108,9 @@ final class BackgroundWork {
   private var tasks: [String: BGTask] = [:]
 
   // Main thread only, from here to the end of the list.
+  /// What is running that would need to keep going were the app to leave
+  /// the front now, as Rust last said; nil when nothing is.
+  private var pending: String?
   private var busyTask: UIBackgroundTaskIdentifier = .invalid
   private var keepGoingCount = 0
   /// The identifier of the continued task asked for, while one is wanted.
@@ -139,9 +144,22 @@ final class BackgroundWork {
   private func observeApp() {
     let center = NotificationCenter.default
     center.addObserver(
-      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
     ) { [weak self] _ in
+      // Nothing needs keeping going while the person is looking.
+      self?.hold(label: nil)
       self?.send(BackgroundOut(kind: "foreground"), keep: false)
+    }
+    // The last moment the app still counts as in front, which is when iOS
+    // takes a continued processing request: what is running is asked for
+    // here, from what Rust said while in front (`pending`), not after a
+    // round trip to Rust once the app is already behind. A glance at the
+    // Control Center resigns too; coming back lets it go again.
+    center.addObserver(
+      forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      guard let self, let label = self.pending else { return }
+      self.hold(label: label)
     }
     center.addObserver(
       forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
@@ -219,9 +237,17 @@ final class BackgroundWork {
 
   // ---- a job begun in front --------------------------------------------------------------------
 
+  /// What is running (`label`), or that nothing is. In front, it is only
+  /// remembered, for the moment the app resigns; behind, time is asked for
+  /// at once or given back. Main thread only.
+  func busy(label: String?) {
+    pending = label
+    if UIApplication.shared.applicationState != .active { hold(label: label) }
+  }
+
   /// With a label, ask iOS for time to finish what the person began; without
   /// one, give it back. Main thread only.
-  func busy(label: String?) {
+  private func hold(label: String?) {
     // Whatever was held before is let go first: a new label replaces it.
     if busyTask != .invalid {
       UIApplication.shared.endBackgroundTask(busyTask)

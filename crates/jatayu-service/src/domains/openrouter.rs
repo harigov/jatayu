@@ -283,9 +283,12 @@ fn is_empty(settings: &ModelSettings, tier: Tier) -> bool {
     }
 }
 
-/// A card that points at OpenRouter, to file its key under.
+/// A card that points at OpenRouter, to file its key under. Keys are filed
+/// by the address written on the card, so one at exactly [`BASE`] -- the
+/// address a connection fills cards with and the key is read back from -- is
+/// taken before one at another of OpenRouter's (a regional host, say).
 fn card_at_openrouter(settings: &ModelSettings) -> Option<ModelSlot> {
-    [
+    const SLOTS: [ModelSlot; 8] = [
         ModelSlot::Large,
         ModelSlot::Medium,
         ModelSlot::Small,
@@ -294,9 +297,11 @@ fn card_at_openrouter(settings: &ModelSettings) -> Option<ModelSlot> {
         ModelSlot::Decision,
         ModelSlot::Speech,
         ModelSlot::Voice,
-    ]
-    .into_iter()
-    .find(|slot| settings.endpoint_of(*slot).is_some_and(openrouter::is_openrouter))
+    ];
+    let at = |wanted: &dyn Fn(&str) -> bool| {
+        SLOTS.into_iter().find(|slot| settings.endpoint_of(*slot).is_some_and(|e| wanted(e)))
+    };
+    at(&|e| e.trim_end_matches('/') == BASE).or_else(|| at(&openrouter::is_openrouter))
 }
 
 /// Fill cards from `offered`: the empty ones, or all of them when `all`.
@@ -321,12 +326,19 @@ fn fill(settings: &mut ModelSettings, offered: &Offered, all: bool) -> Vec<Tier>
 /// as they were and the key goes where a card already points. With every
 /// card chosen and none at OpenRouter, the key would have nowhere to be kept
 /// and the sign-in, spent by then, would be lost: Large moves, since
-/// connecting was asked for, and the answer says so.
+/// connecting was asked for, and the answer says so -- to Large's preset, or
+/// failing that the first of the other tiers' presets OpenRouter lists, or
+/// failing that the first model it lists at all.
 fn fill_on_connect(settings: &mut ModelSettings, offered: &Offered) -> Vec<Tier> {
     let mut filled = fill(settings, offered, false);
-    if card_at_openrouter(settings).is_none()
-        && let Some(model) = offered.pick(Tier::Large)
-    {
+    if card_at_openrouter(settings).is_some() {
+        return filled;
+    }
+    let model = [Tier::Large, Tier::Medium, Tier::Small]
+        .into_iter()
+        .find_map(|tier| offered.pick(tier))
+        .or_else(|| offered.chat.iter().find(|id| openrouter::offered(id)).cloned());
+    if let Some(model) = model {
         set_tier(settings, Tier::Large, model);
         filled.push(Tier::Large);
     }
@@ -584,6 +596,43 @@ mod tests {
         assert_eq!(filled, [Tier::Large]);
         assert_eq!(card_at_openrouter(&settings), Some(ModelSlot::Large));
         assert_eq!(settings.small, Some(LLMConfig::small()), "the others are left");
+    }
+
+    #[test]
+    fn connecting_with_no_preset_listed_still_gives_the_key_a_card() {
+        let offered = listed(&["mistralai/mistral-large", "anthropic/claude-haiku-5.5"], &[]);
+        let mut medium = LLMConfig::medium();
+        medium.model.model = "somebody-else/medium".into();
+        let mut settings = ModelSettings {
+            large: Some(LLMConfig::small()),
+            medium,
+            small: Some(LLMConfig::small()),
+            ..ModelSettings::default()
+        };
+        assert_eq!(fill_on_connect(&mut settings, &offered), [Tier::Large]);
+        let large = settings.large.as_ref().unwrap();
+        assert_eq!(large.model.model, "anthropic/claude-haiku-5.5", "Small's preset, listed");
+        assert_eq!(card_at_openrouter(&settings), Some(ModelSlot::Large));
+
+        let mut settings = ModelSettings { large: Some(LLMConfig::small()), ..settings };
+        let offered = listed(&["mistralai/mistral-large"], &[]);
+        assert_eq!(fill_on_connect(&mut settings, &offered), [Tier::Large]);
+        assert_eq!(settings.large.unwrap().model.model, "mistralai/mistral-large");
+    }
+
+    #[test]
+    fn the_key_goes_under_a_card_at_openrouter_s_own_address_first() {
+        let regional = LLMConfig {
+            connection: LLMProviderConfig {
+                provider: Provider::OpenAi,
+                base_url: Some("https://eu.openrouter.ai/api/v1".into()),
+            },
+            model: LLMModelConfig::large(),
+        };
+        let mut settings = ModelSettings { large: Some(regional), ..ModelSettings::default() };
+        assert_eq!(card_at_openrouter(&settings), Some(ModelSlot::Large), "any of OpenRouter's");
+        set_tier(&mut settings, Tier::Small, "anthropic/claude-haiku-5.5".into());
+        assert_eq!(card_at_openrouter(&settings), Some(ModelSlot::Small), "the exact address");
     }
 
     #[test]

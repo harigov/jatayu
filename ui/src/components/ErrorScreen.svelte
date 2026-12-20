@@ -4,8 +4,11 @@
   import Icon from './Icon.svelte'
 
   let retrying = $state(false)
-  /** The vault is on a computer this phone reaches, not on the phone itself. */
-  const reachesComputer = $derived(mobileShell && !app.boot?.local)
+  /** The vault is on a computer this phone reaches, not on the phone itself.
+   *  A phone always answers `bootstrap` about itself first (`local`), with or
+   *  without a vault of its own, so what says the vault is here is a vault
+   *  existing here as well. */
+  const reachesComputer = $derived(mobileShell && !(app.boot?.local && app.boot?.vaultExists))
 
   async function retry() {
     retrying = true

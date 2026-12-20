@@ -2,11 +2,13 @@ package app.jatayu.phone
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -48,23 +50,44 @@ object VaultKey {
   }
 
   /**
-   * The key kept under `name`; null when there is none, or when it can no
-   * longer be read (the Keystore key is gone, as after a restore onto
-   * another phone), in which case the unreadable file is removed.
+   * The key kept under `name`; null when there is none, or when it can never
+   * be read again -- the Keystore key is gone or was replaced (as after a
+   * restore onto another phone), or the file is not a kept key -- in which
+   * case the file is removed. Anything else (the Keystore not ready yet just
+   * after a reboot, a passing provider error) is thrown and the file kept,
+   * so the next try can read it.
    */
   @Synchronized
   fun recall(context: Context, name: String): String? {
     val file = fileFor(context, name)
     if (!file.isFile) return null
+    val text = file.readText(Charsets.UTF_8).trim()
+    val parts = text.split(":")
+    val iv: ByteArray
+    val sealed: ByteArray
+    try {
+      if (parts.size != 2) throw IllegalArgumentException("not a kept key")
+      iv = Base64.decode(parts[0], Base64.NO_WRAP)
+      sealed = Base64.decode(parts[1], Base64.NO_WRAP)
+    } catch (e: IllegalArgumentException) {
+      file.delete()
+      return null
+    }
+    val key = existingKey()
+    if (key == null) {
+      // The wrapping key is gone, so nothing can open this file again.
+      file.delete()
+      return null
+    }
     return try {
-      val parts = file.readText(Charsets.UTF_8).trim().split(":")
-      if (parts.size != 2) throw IllegalStateException("not a kept key")
-      val iv = Base64.decode(parts[0], Base64.NO_WRAP)
-      val sealed = Base64.decode(parts[1], Base64.NO_WRAP)
       val cipher = Cipher.getInstance(TRANSFORM)
-      cipher.init(Cipher.DECRYPT_MODE, wrappingKey(), GCMParameterSpec(TAG_BITS, iv))
+      cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
       String(cipher.doFinal(sealed), Charsets.UTF_8)
-    } catch (e: Exception) {
+    } catch (e: KeyPermanentlyInvalidatedException) {
+      file.delete()
+      null
+    } catch (e: AEADBadTagException) {
+      // Sealed with a wrapping key that is no longer the one kept.
       file.delete()
       null
     }
@@ -83,10 +106,15 @@ object VaultKey {
     MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
       .joinToString("") { "%02x".format(it) }
 
+  /** The Keystore's wrapping key, if one was made. */
+  private fun existingKey(): SecretKey? {
+    val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    return store.getKey(ALIAS, null) as? SecretKey
+  }
+
   /** The Keystore's wrapping key, made on first use. */
   private fun wrappingKey(): SecretKey {
-    val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-    (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+    existingKey()?.let { return it }
     val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
     generator.init(
       KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)

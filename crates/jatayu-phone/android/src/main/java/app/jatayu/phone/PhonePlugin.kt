@@ -120,13 +120,13 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   override fun onResume() {
     super.onResume()
     if (!GuardService.running && GuardService.shouldRun(context)) GuardService.start(context)
-    Background.moved(true)
+    Background.moved(context, true)
   }
 
   /** The app left the front. */
   override fun onPause() {
     super.onPause()
-    Background.moved(false)
+    Background.moved(context, false)
   }
 
   /** A tap on a notification while the app runs. */

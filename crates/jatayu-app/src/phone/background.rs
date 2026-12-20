@@ -5,10 +5,11 @@
 //! tasks, Android's WorkManager. The native side says so through the
 //! background channel; this runs a pass of the service
 //! ([`jatayu_service::background::pass`]) in the time given, answers, and asks
-//! for the next turn at the service's [`next_wake`]. When the app goes behind
-//! with a job or a routine running, the native side is told to keep it going
-//! (iOS's grace period and continued processing, Android's foreground
-//! service) until it ends. A vault on a computer needs none of this: the
+//! for the next turn at the service's [`next_wake`]. While the app is in
+//! front the native side hears what job or routine is running, so that when
+//! the app goes behind it can have the system keep it going at once (iOS's
+//! grace period and continued processing, Android's foreground service);
+//! behind, it hears the moment that ends. A vault on a computer needs none of this: the
 //! computer's own loops run all the time.
 //!
 //! [`next_wake`]: jatayu_service::background::next_wake
@@ -32,9 +33,19 @@ static IN_FRONT: AtomicBool = AtomicBool::new(true);
 /// Whether a watch on work that keeps going behind the app is running.
 static KEEPING: AtomicBool = AtomicBool::new(false);
 
+/// Whether the watch that tells the native side what is running, while the
+/// app is in front, is running.
+static TELLING: AtomicBool = AtomicBool::new(false);
+
 /// How often work kept going behind the app is looked at, to let the system
 /// know the moment it has ended.
 const KEEP_LOOK: Duration = Duration::from_secs(10);
+
+/// How often what is running is looked at while the app is in front. iOS
+/// takes a request to keep work going only while the app is in front, so the
+/// native side has to know before the person leaves (see [`tell_in_front`]);
+/// work begun less than this before they do is asked for late, as it leaves.
+const FRONT_LOOK: Duration = Duration::from_secs(5);
 
 /// Whether the app is in front now.
 pub(crate) fn in_front() -> bool {
@@ -43,6 +54,7 @@ pub(crate) fn in_front() -> bool {
 
 /// Listen to the background channel, for the life of the process.
 pub(crate) fn start(app: &AppHandle) {
+    tell_in_front(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let heard = app.clone();
@@ -90,7 +102,10 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
                 service.wake_scheduler();
                 service.wake_jobs();
             }
-            busy(app, None).await;
+            // The native side let go of any work it was keeping going as the
+            // app came back; from now on it hears what is running for the
+            // moment the app next leaves.
+            tell_in_front(app);
         }
         BackgroundEvent::Background => {
             IN_FRONT.store(false, Ordering::Relaxed);
@@ -150,6 +165,33 @@ async fn busy(app: &AppHandle, label: Option<String>) {
     if let Err(e) = told {
         tracing::debug!(error = %e, "phone: the system was not told about work in progress");
     }
+}
+
+/// While the app is in front, tell the native side what is running each time
+/// that changes, so the moment the person leaves it can ask the system to
+/// keep it going without waiting on Rust: iOS takes that request only from
+/// an app still in front, and Android starts a foreground service most
+/// readily then. In front, the native side only remembers what it is told.
+fn tell_in_front(app: &AppHandle) {
+    if TELLING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Unknown to begin with, so the first look is always said.
+        let mut said: Option<Option<String>> = None;
+        while in_front() {
+            if local(&app).is_some() {
+                let now = running(&app).await;
+                if said.as_ref() != Some(&now) {
+                    busy(&app, now.clone()).await;
+                    said = Some(now);
+                }
+            }
+            tokio::time::sleep(FRONT_LOOK).await;
+        }
+        TELLING.store(false, Ordering::SeqCst);
+    });
 }
 
 /// The app went behind: if a job or a routine is running, have the system

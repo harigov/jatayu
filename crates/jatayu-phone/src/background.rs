@@ -81,6 +81,10 @@ impl<R: Runtime> Phone<R> {
 
     /// Work that should keep going behind the app is under way (`label`
     /// says what, for the system's own progress), or has ended (`None`).
+    /// Said while the app is in front, it is only remembered, and the system
+    /// asked the moment the app leaves (iOS takes the request only from an
+    /// app still in front); said behind, the system is asked or let go at
+    /// once. Coming back to the front lets go of whatever was kept going.
     pub async fn background_busy(&self, label: Option<&str>) -> Result<()> {
         let _: Value = self.run("backgroundBusy", json!({ "label": label })).await?;
         Ok(())
