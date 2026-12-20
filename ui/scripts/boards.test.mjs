@@ -41,13 +41,14 @@ stubBrowser({
 })
 
 const {
-  modules: [boardsModule, apiModule, dashboard],
+  modules: [boardsModule, apiModule, dashboard, types],
   close,
 } = await load(
   [
     '/src/lib/boards.svelte.ts',
     '/src/lib/api.ts',
     '/src/lib/dashboard.ts',
+    '/src/lib/types.ts',
     // Not used below, but loaded so the Overview listens for the pages.
     '/src/lib/overview.svelte.ts',
   ],
@@ -56,6 +57,7 @@ const {
 const { boards, carryOver, oldPage, PageCards } = boardsModule
 const { api } = apiModule
 const { defaultBoard, defaultLayout, INTRODUCED, widget } = dashboard
+const { VaultError } = types
 
 const LAYOUT = 'jatayu.overview.layout'
 const SEEN = 'jatayu.overview.introduced'
@@ -350,6 +352,211 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
   boards.save('overview', [widget('karma')], [...INTRODUCED])
   await tick()
   check('its first save carries the introduced list', sent[0]?.introduced, INTRODUCED)
+}
+
+// ── nothing before the read, and what a read may not undo ────────────
+
+{
+  // A change made to the empty list drawn before the pages are read would put
+  // that over the real page.
+  fresh({
+    overview: {
+      cards: [widget('todayTasks'), widget('karma')],
+      introduced: [...INTRODUCED],
+      updatedAt: 'a',
+    },
+  })
+  boards.save('overview', [widget('brief')])
+  boards.reset('mail')
+  await tick()
+  check('nothing is saved before the pages are read', sent, [])
+  await boards.ensure()
+  check(
+    'and the page is the vault one',
+    boards.page('overview')?.cards.map((c) => c.type),
+    ['todayTasks', 'karma'],
+  )
+}
+
+{
+  // Two builds open at once: the list of cards shown only grows, so neither
+  // saves the other's away in turn.
+  fresh({
+    overview: {
+      cards: [widget('todayTasks')],
+      introduced: [...INTRODUCED, 'aCardFromLater'],
+      updatedAt: 'a',
+    },
+  })
+  await boards.ensure()
+  await tick()
+  check('a newer build list of shown cards is not cut back', sent, [])
+}
+
+{
+  // A card this build does not know stays on the page, where it was.
+  const later = { id: 'fromLater:1', type: 'fromLater', size: 'medium', subject: null, days: null }
+  fresh({
+    mail: {
+      cards: [widget('mailNoisy'), later, widget('mailCounts')],
+      introduced: [],
+      updatedAt: 'a',
+    },
+  })
+  await boards.ensure()
+  const cards = new PageCards('mail', () => defaultBoard('mail'))
+  check(
+    'a card this build does not know is not drawn',
+    cards.get().map((w) => w.type),
+    ['mailNoisy', 'mailCounts'],
+  )
+  cards.save(cards.get().filter((w) => w.type !== 'mailCounts'))
+  await tick()
+  check(
+    'and is saved back where it was',
+    vault.mail.cards.map((c) => c.type),
+    ['mailNoisy', 'fromLater'],
+  )
+}
+
+{
+  // A server older than the pages of cards: each window keeps its own, as before.
+  fresh()
+  const real = api.boards
+  api.boards = async () => {
+    throw new VaultError('unknown_command', 'there is no command called boards')
+  }
+  memory.set('jatayu.board.mail', JSON.stringify([widget('mailCounts')]))
+  await boards.ensure()
+  ok('a server that keeps no pages still opens the window', boards.ready)
+  check('on the page the window kept', boards.page('mail')?.cards[0]?.type, 'mailCounts')
+  boards.save('mail', [widget('mailNoisy')])
+  check(
+    'a change is kept in the window',
+    JSON.parse(memory.get('jatayu.board.mail')).map((c) => c.type),
+    ['mailNoisy'],
+  )
+  check('and not sent', sent, [])
+  api.boards = real
+}
+
+{
+  // A read that set out before a save is not drawn over it.
+  fresh({ mail: { cards: [widget('mailCounts')], introduced: [], updatedAt: 'a' } })
+  await boards.ensure()
+  const real = api.boards
+  const reading = deferred()
+  const before = structuredClone(vault)
+  api.boards = async () => {
+    await reading.promise
+    return before
+  }
+  const reloaded = boards.reload()
+  boards.save('mail', [widget('mailNoisy')])
+  await tick()
+  await tick()
+  reading.release()
+  await reloaded
+  check(
+    'a save made while a read was out stands',
+    boards.page('mail')?.cards.map((c) => c.type),
+    ['mailNoisy'],
+  )
+  api.boards = real
+}
+
+{
+  // A first read that fails is tried again, as live does when the stream
+  // comes back.
+  fresh({ mail: { cards: [widget('mailNoisy')], introduced: [], updatedAt: 'a' } })
+  const real = api.boards
+  let calls = 0
+  api.boards = async () => {
+    calls += 1
+    if (calls === 1) throw new Error('offline')
+    return structuredClone(vault)
+  }
+  await boards.ensure()
+  ok('a failed first read is not ready', !boards.ready)
+  await boards.reload()
+  await tick()
+  await tick()
+  ok('a reload reads again', boards.ready)
+  check('and draws the page', boards.page('mail')?.cards[0]?.type, 'mailNoisy')
+  api.boards = real
+}
+
+{
+  // A change heard while the first read is on its way is read once it is in.
+  fresh({ mail: { cards: [widget('mailNoisy')], introduced: [], updatedAt: 'a' } })
+  const real = api.boards
+  const reading = deferred()
+  const first = structuredClone(vault)
+  api.boards = async () => {
+    await reading.promise
+    return first
+  }
+  const loading = boards.ensure()
+  await boards.reload()
+  api.boards = real
+  vault = { mail: { cards: [widget('mailArrivals')], introduced: [], updatedAt: 'b' } }
+  reading.release()
+  await loading
+  await tick()
+  await tick()
+  check(
+    'a change heard during the first read is read after it',
+    boards.page('mail')?.cards[0]?.type,
+    'mailArrivals',
+  )
+}
+
+{
+  // A save from before a lock sends nothing queued after the unlock.
+  fresh({ mail: { cards: [widget('mailCounts')], introduced: [], updatedAt: 'a' } })
+  await boards.ensure()
+  const before = deferred()
+  hold = before
+  boards.save('mail', [widget('mailNoisy')])
+  boards.clear()
+  const after = deferred()
+  hold = after
+  await boards.ensure()
+  boards.save('mail', [widget('mailArrivals')])
+  boards.save('mail', [widget('mailCounts')])
+  before.release()
+  await tick()
+  await tick()
+  const saves = () => sent.filter((s) => s.call === 'save').map((s) => s.types[0])
+  check('the save from before the lock stops there', saves(), ['mailNoisy', 'mailArrivals'])
+  hold = null
+  after.release()
+  await tick()
+  await tick()
+  await tick()
+  check('and the change after the unlock goes once the one before it is in', saves(), [
+    'mailNoisy',
+    'mailArrivals',
+    'mailCounts',
+  ])
+}
+
+{
+  // A page carried from before that the vault never took gives way once the
+  // vault has a page of its own.
+  fresh()
+  failSaves = true
+  memory.set('jatayu.board.feed', JSON.stringify([widget('feedGlance')]))
+  await boards.ensure()
+  failSaves = false
+  vault = { feed: { cards: [widget('feedBacklog')], introduced: [], updatedAt: 'b' } }
+  await boards.reload()
+  check(
+    'the vault page wins over a carry that failed',
+    boards.page('feed')?.cards[0]?.type,
+    'feedBacklog',
+  )
+  ok('and the old key goes', !memory.has('jatayu.board.feed'))
 }
 
 await close()

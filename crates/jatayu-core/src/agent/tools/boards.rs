@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::{Args, Hears, Keeps, Tool, ToolContext, number, one_of, schema, text};
 use crate::board::{self, BoardCard, BoardId, BoardPage, CardInfo, CardSize, Catalogue, Place};
-use crate::error::Result;
+use crate::error::{Error, Result};
 
 const ACTIONS: &[&str] = &["add", "move", "remove", "resize", "set_days", "restore_default"];
 const PLACES: &[&str] = &["top", "bottom", "before", "after"];
@@ -107,7 +107,7 @@ pub(super) static TOOLS: &[Tool] = &[
                         "subject",
                         text(
                             "For add, when the card asks for one (show_board's asks_for, e.g. \
-                             tracker): the id of the tracker it is about."
+                             tracker): the tracker it is about, by its id or its name."
                         )
                     ),
                 ],
@@ -173,6 +173,15 @@ fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let action = Action::parse(raw_action).ok_or_else(|| {
         args.bad(format!("`action` must be one of {}, got {raw_action:?}", ACTIONS.join(", ")))
     })?;
+    // Looked up before the page is, so the vault is not read for a tracker
+    // while the page is held for changing.
+    let subject = match action {
+        Action::Add => match board::catalogue().card(args.str("card")?) {
+            Some(info) => parse_subject(ctx, args, info)?,
+            None => None,
+        },
+        _ => None,
+    };
     let now = ctx.now().timestamp();
     let (_, (page, _)) = ctx.vault.update_boards(|boards| {
         if action == Action::RestoreDefault {
@@ -180,7 +189,7 @@ fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             return Ok(board::current_page(boards, board, now));
         }
         let (mut page, _) = board::current_page(boards, board, now);
-        apply_card_action(args, board, action, &mut page)?;
+        apply_card_action(args, board, action, subject.clone(), &mut page)?;
         board::check_page(&page.cards, &page.introduced)?;
         page.updated_at = now;
         boards.set_page(board, Some(page));
@@ -212,10 +221,12 @@ fn board_arg(args: &Args<'_>, default: Option<BoardId>) -> Result<BoardId> {
     })
 }
 
+/// `subject` is the one [`parse_subject`] found for an add.
 fn apply_card_action(
     args: &Args<'_>,
     board: BoardId,
     action: Action,
+    subject: Option<String>,
     page: &mut BoardPage,
 ) -> Result<()> {
     match action {
@@ -237,7 +248,6 @@ fn apply_card_action(
                     info.label
                 )));
             }
-            let subject = parse_subject(args, info)?;
             let place = parse_place(args, &page.cards, Some(Place::Bottom))?;
             board::add_card(&mut page.cards, info, subject, &place)?;
             Ok(())
@@ -270,14 +280,30 @@ fn apply_card_action(
     }
 }
 
-fn parse_subject(args: &Args<'_>, info: &CardInfo) -> Result<Option<String>> {
+/// What a new card is about, for a card that asks for something: a tracker
+/// is looked up, by id or by name, so a card is never put on the page about
+/// one that is not there -- or one this caller may not see, which is answered
+/// as not there.
+fn parse_subject(
+    ctx: &ToolContext<'_>,
+    args: &Args<'_>,
+    info: &CardInfo,
+) -> Result<Option<String>> {
     match (args.opt_str("subject"), info.subject.as_deref()) {
+        (Some(raw), Some("tracker")) => {
+            let tracker = super::trackers::lookup_tracker(ctx, args, raw)?;
+            if super::trackers::is_out_of_reach(ctx, &tracker) {
+                return Err(Error::NotFound { kind: "tracker", id: raw.trim().to_string() });
+            }
+            Ok(Some(tracker.id.to_string()))
+        }
+        // A kind of subject this build has nothing to look up in.
         (Some(subject), Some(_)) => Ok(Some(subject.trim().to_string())),
         (Some(_), None) => {
             Err(args.bad(format!("the card {:?} does not take a subject", info.key)))
         }
         (None, Some(asks)) => Err(args.bad(format!(
-            "the card {:?} asks for a subject ({}): pass `subject` with its id",
+            "the card {:?} asks for a subject ({}): pass `subject` with its id or name",
             info.key, asks
         ))),
         (None, None) => Ok(None),
@@ -597,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn a_card_that_asks_for_a_subject_needs_one_and_keeps_its_window() {
+    fn a_card_that_asks_for_a_subject_needs_one_that_is_there() {
         let (_dir, vault) = vault();
         let ctx = ctx(&vault);
         let err = refused(
@@ -606,20 +632,37 @@ mod tests {
             json!({ "board": "overview", "action": "add", "card": "trackerChart" }),
         );
         assert!(err.contains("subject"), "{err}");
-
-        let added = call(
+        // This backend keeps no trackers, so no subject names one: refused,
+        // rather than a chart about nothing. Naming a tracker that is there,
+        // by id or by name, is `jatayu-service`'s `tests/boards.rs`.
+        refused(
             &ctx,
             "arrange_board",
-            json!({
-                "board": "overview",
-                "action": "add",
-                "card": "trackerChart",
-                "subject": "tracker-1"
-            }),
+            json!({ "board": "overview", "action": "add", "card": "trackerChart", "subject": "Weight" }),
         );
+        let shown = call(&ctx, "show_board", json!({ "board": "overview" }));
         assert!(
-            added["cards"].as_array().unwrap().iter().any(|card| card["id"] == "trackerChart:1")
+            !shown["cards"].as_array().unwrap().iter().any(|card| card["card"] == "trackerChart")
         );
+    }
+
+    #[test]
+    fn a_chart_on_the_page_keeps_its_window_and_takes_a_resize() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        let now = ctx.now().timestamp();
+        vault
+            .update_boards(|boards| {
+                let (mut page, _) = board::current_page(boards, BoardId::Overview, now);
+                let info = board::catalogue().card("trackerChart").expect("in the catalogue");
+                let chart =
+                    board::new_card(info, Some("tracker-1".into()), "trackerChart:1".into());
+                page.cards.push(chart);
+                boards.set_page(BoardId::Overview, Some(page));
+                Ok(())
+            })
+            .unwrap();
+
         let shown = call(&ctx, "show_board", json!({ "board": "overview" }));
         let chart = shown["cards"]
             .as_array()

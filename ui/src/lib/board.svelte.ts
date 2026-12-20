@@ -110,7 +110,7 @@ export class AppBoard implements Board {
   }
 
   set widgets(next: Widget[]) {
-    boards.save(this.id, next)
+    this.#cards.save(next)
   }
 
   get shownWidgets(): Widget[] {

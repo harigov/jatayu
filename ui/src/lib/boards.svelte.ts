@@ -15,7 +15,9 @@
 //
 // `ready` is false until the first read has answered, so a window opened on a
 // rearranged page does not flash the default one first. The views draw
-// nothing until it is true.
+// nothing until it is true, and nothing is saved: a change made to the empty
+// list drawn meanwhile would put that over the real page. A read that fails
+// is tried again, quietly after the first, until one answers.
 //
 // # Saving
 //
@@ -28,8 +30,18 @@
 // # Reloading
 //
 // Another device (or the assistant) saving a page raises a `board` change,
-// and `live` calls `reload`. A board with a save in flight or queued is left
-// as it is: what this window is about to say is newer than what it would read.
+// and `live` calls `reload` -- as it does when the event stream comes back
+// and when the window is looked at again, since a change may have gone by
+// unheard. A board with a save in flight or queued, or sent while the read
+// was on its way, is left as it is: what this window said is newer than what
+// it read.
+//
+// # Cards this build does not know
+//
+// A page is shared by every device, and a newer build (or the assistant on a
+// newer server) may put a card there that this one cannot draw. `PageCards`
+// leaves it out of what is drawn and puts it back, where it was, in what is
+// saved -- it is not this window's to remove.
 //
 // # Pages from before
 //
@@ -38,14 +50,18 @@
 // arranged one under the old key, it saves it to the vault and forgets the
 // key -- the first device to open the vault wins. A window that finds the
 // vault already has a page drops its own old one. A save that fails keeps the
-// key and uses the old page for the session, to be carried over next time.
+// key and uses the old page for the session, to be carried over next time --
+// unless a page of the vault's own turns up first, which wins.
+//
+// A server older than all this answers `boards` with `unknown_command`. Then
+// each window keeps its own pages under the old keys, as it did before.
 
 import { api } from './api'
 import { LAYOUT_KEY, offeredOn, parseCards, parseLayout, type Widget } from './dashboard'
 import type { PrefKey } from './prefs'
 import { app, handle, quietly } from './state.svelte'
 import { latest } from './store/latest'
-import type { BoardCard, BoardId, BoardPage, Boards } from './types'
+import { VaultError, type BoardCard, type BoardId, type BoardPage, type Boards } from './types'
 
 export const BOARD_IDS: readonly BoardId[] = ['overview', 'health', 'mail', 'feed']
 
@@ -133,6 +149,39 @@ function forget(board: BoardId): void {
   }
 }
 
+/** The pages under the old keys, for a server that keeps none. */
+function localPages(): Boards {
+  const pages: Boards = {}
+  for (const board of BOARD_IDS) {
+    const old = oldPage(board, readLocal)
+    if (old) {
+      const cards = old.cards.map((w) => ({ ...w }))
+      pages[board] = { cards, introduced: old.introduced ?? [], updatedAt: '' }
+    }
+  }
+  return pages
+}
+
+/** Keep a page under its old keys, for a server that keeps none; `null` forgets it. */
+function keepLocal(board: BoardId, page: BoardPage | null): void {
+  const [cardsKey, introducedKey] = OLD_KEYS[board]
+  if (!page || !cardsKey) return forget(board)
+  try {
+    localStorage.setItem(cardsKey, JSON.stringify(page.cards))
+    if (introducedKey) localStorage.setItem(introducedKey, JSON.stringify(page.introduced))
+  } catch {
+    // Storage that refuses a write leaves the page as drawn, for this session.
+  }
+}
+
+/** What a server older than the pages of cards answers `boards` with. */
+const TOO_OLD = new Set(['unknown_command', 'unsupported'])
+
+/** The wait before reading the pages again after `failures` failed reads: doubling, to a minute. */
+function retryDelay(failures: number): number {
+  return Math.min(60_000, 2_000 * 2 ** Math.max(0, failures - 1))
+}
+
 /** Whether two answers for a page are the same page. */
 function samePage(a: BoardPage | undefined, b: BoardPage | undefined): boolean {
   if (!a || !b) return !a && !b
@@ -155,10 +204,21 @@ class BoardsState {
   /** Counts the locks, so an answer that lands after one is thrown away. */
   #epoch = 0
   #loading: Promise<void> | null = null
+  /** Somebody has asked for the pages since the last lock, so a failed read is tried again. */
+  #wanted = false
+  /** A reload was asked for while the first read was on its way. */
+  #reloadAfterLoad = false
+  /** Failed reads in a row, for the wait before the next one. */
+  #failures = 0
+  #retry: ReturnType<typeof setTimeout> | null = null
+  /** The server keeps no pages: this window keeps its own, under the old keys. */
+  #local = false
   /** A save is on its way for this board. */
   #saving = new Set<BoardId>()
   /** The latest change made while one was. */
   #pending = new Map<BoardId, Pending>()
+  /** Changes sent, per board, so a read that set out before one is not drawn over it. */
+  #writes = new Map<BoardId, number>()
   /** Boards whose page exists only in this window, because its carry-over failed. */
   #unsaved = new Set<BoardId>()
   #listeners: Array<(board: BoardId, why: BoardWhy) => void> = []
@@ -181,21 +241,19 @@ class BoardsState {
     for (const listen of this.#listeners) listen(board, why)
   }
 
-  /** Whether this window has something to say about a board that the vault has not heard. */
-  #busy(board: BoardId): boolean {
-    return this.#saving.has(board) || this.#pending.has(board) || this.#unsaved.has(board)
-  }
-
   /**
    * Read the pages once; every view that draws one calls this and shares the
-   * answer. A failed read is retried by the next call.
+   * answer. A failed read is tried again, by itself and by the next call.
    */
   ensure(): Promise<void> {
     if (this.ready) return Promise.resolve()
-    this.#loading ??= this.load().finally(() => {
-      this.#loading = null
+    this.#wanted = true
+    if (this.#loading) return this.#loading
+    const loading = this.load().finally(() => {
+      if (this.#loading === loading) this.#loading = null
     })
-    return this.#loading
+    this.#loading = loading
+    return loading
   }
 
   /**
@@ -204,14 +262,23 @@ class BoardsState {
    */
   async load(): Promise<void> {
     const token = this.#generation.next()
+    const epoch = this.#epoch
     let have: Boards
     try {
       have = await api.boards()
     } catch (e) {
-      if (this.#generation.isCurrent(token)) await handle(e)
+      if (!this.#generation.isCurrent(token)) return
+      if (e instanceof VaultError && TOO_OLD.has(e.code)) return this.#keepLocally()
+      this.#failures += 1
+      // Said once; the reads after it are tried quietly until one answers.
+      await (this.#failures === 1 ? handle(e) : quietly(e))
+      if (epoch === this.#epoch) this.#tryAgainLater()
       return
     }
     if (!this.#generation.isCurrent(token)) return
+    this.#failures = 0
+    if (this.#retry !== null) clearTimeout(this.#retry)
+    this.#retry = null
     const { carry, drop } = carryOver(have, readLocal)
     this.pages = { ...have }
     for (const board of drop) forget(board)
@@ -219,6 +286,27 @@ class BoardsState {
       await this.#carry(page, token)
       if (!this.#generation.isCurrent(token)) return
     }
+    this.ready = true
+    for (const board of BOARD_IDS) this.#notify(board, 'loaded')
+    // A change heard while this read was on its way may be newer than it.
+    if (this.#reloadAfterLoad) {
+      this.#reloadAfterLoad = false
+      void this.reload()
+    }
+  }
+
+  #tryAgainLater() {
+    if (this.#retry !== null) return
+    this.#retry = setTimeout(() => {
+      this.#retry = null
+      if (!this.ready) void this.ensure()
+    }, retryDelay(this.#failures))
+  }
+
+  /** A server older than the pages of cards: each window keeps its own, as before. */
+  #keepLocally() {
+    this.#local = true
+    this.pages = localPages()
     this.ready = true
     for (const board of BOARD_IDS) this.#notify(board, 'loaded')
   }
@@ -248,16 +336,19 @@ class BoardsState {
   /**
    * Arrange a board. What is drawn changes now; the vault hears of it as soon
    * as the board's last save is done. `introduced` is left out to keep what
-   * the page already holds.
+   * the page already holds. Nothing happens before the pages are read.
    */
-  save(board: BoardId, widgets: readonly Widget[], introduced?: string[]) {
+  save(board: BoardId, widgets: readonly (Widget | BoardCard)[], introduced?: string[]) {
+    if (!this.ready) return
     const cards = $state.snapshot(widgets).map((w) => ({ ...w })) as BoardCard[]
     const was = this.pages[board]
-    this.pages[board] = {
+    const page: BoardPage = {
       cards,
       introduced: introduced ?? (was ? [...was.introduced] : []),
       updatedAt: was?.updatedAt ?? '',
     }
+    this.pages[board] = page
+    if (this.#local) return keepLocal(board, page)
     const queued = this.#pending.get(board)
     // A later change that does not mention the introduced list must not undo
     // the one that did, which is still waiting to be sent.
@@ -268,21 +359,32 @@ class BoardsState {
 
   /** Put a board back to the catalogue's default, which the vault stores as no page at all. */
   reset(board: BoardId) {
+    if (!this.ready) return
     delete this.pages[board]
+    if (this.#local) return keepLocal(board, null)
     this.#send(board, 'reset')
   }
 
   #send(board: BoardId, change: Pending) {
+    this.#writes.set(board, (this.#writes.get(board) ?? 0) + 1)
     this.#pending.set(board, change)
     if (!this.#saving.has(board)) void this.#drain(board)
   }
 
-  /** Send a board's changes one at a time, the latest of those that piled up first. */
+  /**
+   * Send a board's changes one at a time, the latest of those that piled up
+   * first. One that outlives a lock stops: what was queued after it belongs
+   * to the drain the next unlock starts.
+   */
   async #drain(board: BoardId) {
     this.#saving.add(board)
     const epoch = this.#epoch
     try {
-      for (let next = this.#pending.get(board); next; next = this.#pending.get(board)) {
+      for (
+        let next = this.#pending.get(board);
+        next && epoch === this.#epoch;
+        next = this.#pending.get(board)
+      ) {
         this.#pending.delete(board)
         try {
           if (next === 'reset') {
@@ -292,25 +394,35 @@ class BoardsState {
             // Not over what the person has done since: that page is newer.
             if (epoch === this.#epoch && !this.#pending.has(board)) this.pages[board] = saved
           }
-          this.#unsaved.delete(board)
+          if (epoch === this.#epoch) this.#unsaved.delete(board)
         } catch (e) {
           if (epoch !== this.#epoch) return
           await handle(e)
         }
       }
     } finally {
-      this.#saving.delete(board)
+      // After a lock the set is the next drain's.
+      if (epoch === this.#epoch) this.#saving.delete(board)
     }
   }
 
   /**
    * Read the pages again, because another device or the assistant changed
-   * one. Boards this window has a change waiting or on its way for keep what
+   * one, or a change may have gone by unheard. Boards this window has a
+   * change waiting, on its way, or sent since the read set out keep what
    * they have.
    */
   async reload() {
-    if (!this.ready) return
+    if (this.#local) return
+    if (!this.ready) {
+      // The first read is on its way, and may have been answered before this
+      // change: read again once it is in. Or it failed: try it now.
+      if (this.#loading) this.#reloadAfterLoad = true
+      else if (this.#wanted) void this.ensure()
+      return
+    }
     const epoch = this.#epoch
+    const writes = new Map(this.#writes)
     let have: Boards
     try {
       have = await api.boards()
@@ -321,8 +433,22 @@ class BoardsState {
     if (epoch !== this.#epoch || !this.ready) return
     const changed: BoardId[] = []
     for (const board of BOARD_IDS) {
-      if (this.#busy(board) || samePage(this.pages[board], have[board])) continue
+      if (
+        this.#saving.has(board) ||
+        this.#pending.has(board) ||
+        this.#writes.get(board) !== writes.get(board)
+      ) {
+        continue
+      }
       const theirs = have[board]
+      if (this.#unsaved.has(board)) {
+        // A page carried from before that the vault never took stays until
+        // the vault has one of its own -- which wins, as on a first read.
+        if (!theirs) continue
+        this.#unsaved.delete(board)
+        forget(board)
+      }
+      if (samePage(this.pages[board], theirs)) continue
       if (theirs) this.pages[board] = theirs
       else delete this.pages[board]
       changed.push(board)
@@ -335,8 +461,15 @@ class BoardsState {
     this.#epoch += 1
     this.#generation.next()
     this.#loading = null
+    this.#wanted = false
+    this.#reloadAfterLoad = false
+    this.#failures = 0
+    if (this.#retry !== null) clearTimeout(this.#retry)
+    this.#retry = null
+    this.#local = false
     this.#saving.clear()
     this.#pending.clear()
+    this.#writes.clear()
     this.#unsaved.clear()
     this.pages = {}
     this.ready = false
@@ -355,6 +488,8 @@ export class PageCards {
   #seen: BoardPage | null = null
   #fresh = false
   #cards: Widget[] = []
+  /** The stored cards left out of `#cards`, and where each was on the page. */
+  #hidden: Array<{ card: BoardCard; at: number }> = []
   #board: BoardId
   #fallback: () => Widget[]
   #keep: (w: Widget) => boolean
@@ -379,12 +514,34 @@ export class PageCards {
     return this.#cards
   }
 
+  /**
+   * Arrange the page: `widgets` as drawn, with the stored cards this build
+   * leaves out put back where they were. A card from a newer build, or one a
+   * newer build offers on this page, is not this window's to remove.
+   */
+  save(widgets: readonly Widget[], introduced?: string[]) {
+    this.get()
+    const cards: Array<Widget | BoardCard> = [...widgets]
+    const taken = new Set(widgets.map((w) => w.id))
+    for (const { card, at } of this.#hidden) {
+      if (taken.has(card.id)) continue
+      cards.splice(Math.min(at, cards.length), 0, card)
+      taken.add(card.id)
+    }
+    boards.save(this.#board, cards, introduced)
+  }
+
   #read(page: BoardPage | null): Widget[] {
+    this.#hidden = []
     if (!page) return this.#fallback()
     // A page somebody emptied stays empty; one with cards, none of which
     // this build knows, is not a page worth keeping.
     if (page.cards.length === 0) return []
     const read = parseCards(page.cards)?.filter(this.#keep) ?? []
+    const drawn = new Set(read.map((w) => w.id))
+    this.#hidden = page.cards.flatMap((card, at) =>
+      drawn.has(card.id) ? [] : [{ card: $state.snapshot(card), at }],
+    )
     return read.length > 0 ? read : this.#fallback()
   }
 }

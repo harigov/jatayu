@@ -444,10 +444,13 @@ class OverviewState {
     const page = boards.page('overview')
     if (!page) return
     const stored = this.widgets
-    const { widgets, seen } = introduce(stored, page.introduced, true)
     const known = page.introduced
-    const same = seen.length === known.length && seen.every((type, i) => type === known[i])
-    if (widgets !== stored || !same) boards.save('overview', widgets, seen)
+    const { widgets, seen } = introduce(stored, known, true)
+    // Added to, never cut back to this build's own list: a newer build's
+    // newcomers stay counted as shown, or two builds open at once would each
+    // save the other's away in turn, for ever.
+    const fresh = seen.filter((type) => !known.includes(type))
+    if (widgets !== stored || fresh.length > 0) this.#cards.save(widgets, [...known, ...fresh])
   }
 
   get enabled(): boolean {
@@ -703,8 +706,11 @@ class OverviewState {
   }
 
   /** Open the Brief panel, adding the card at the top if it was taken off. */
-  openBrief() {
-    if (!this.widgets.some((w) => w.type === 'brief')) {
+  async openBrief() {
+    // The page first: the card added to the empty list drawn before it is
+    // read would be a page of nothing but the brief.
+    await boards.ensure()
+    if (boards.ready && !this.widgets.some((w) => w.type === 'brief')) {
       this.widgets = addWidget(this.widgets, 'brief', null, this.widgets[0]?.id ?? null)
     }
     this.briefOpen = true
@@ -723,7 +729,7 @@ class OverviewState {
    * without saying so would have the next read top the page with all of them.
    */
   private save(widgets: Widget[]) {
-    boards.save('overview', widgets, boards.page('overview') ? undefined : [...INTRODUCED])
+    this.#cards.save(widgets, boards.page('overview') ? undefined : [...INTRODUCED])
   }
 
   // ── lifecycle ────────────────────────────────────────────────────────

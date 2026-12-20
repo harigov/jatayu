@@ -1,6 +1,7 @@
 //! The commands for the pages of cards: reading them, saving an arranged
 //! page, keeping an omitted `introduced` list, refusing a repeated card id,
-//! resetting a page to its default, and the `board` change each write raises.
+//! resetting a page to its default, the `board` change each write raises, and
+//! the assistant naming the tracker a card is about.
 
 #[allow(dead_code)]
 mod support;
@@ -155,4 +156,48 @@ async fn save_board_raises_a_board_change() {
     assert_eq!(changes[0].kind, Kind::Board);
     assert_eq!(changes[0].op, Op::Updated);
     assert_eq!(changes[0].id.as_deref(), Some("mail"));
+}
+
+#[tokio::test]
+async fn the_assistant_puts_a_chart_about_a_tracker_it_names_and_not_one_that_is_not_there() {
+    let (svc, _dir) = service();
+    let made = call(
+        &svc,
+        "run_tool",
+        json!({ "name": "create_tracker", "arguments": { "name": "Weight", "kind": "amount" } }),
+    )
+    .await;
+    let id = made["id"].as_str().expect("the new tracker's id").to_string();
+
+    // By its name, in whatever case: stored as the tracker's id, which is
+    // what the card draws from.
+    let added = call(
+        &svc,
+        "run_tool",
+        json!({ "name": "arrange_board", "arguments": {
+            "board": "overview", "action": "add", "card": "trackerChart", "subject": "weight"
+        } }),
+    )
+    .await;
+    assert_eq!(added["ok"], true);
+    let boards = call(&svc, "boards", json!({})).await;
+    let chart = boards["overview"]["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|card| card["type"] == "trackerChart")
+        .expect("the chart was added");
+    assert_eq!(chart["subject"], id.as_str());
+
+    let e = svc
+        .call(
+            Ctx::local(),
+            "run_tool",
+            json!({ "name": "arrange_board", "arguments": {
+                "board": "overview", "action": "add", "card": "habitHeatmap", "subject": "Steps"
+            } }),
+        )
+        .await
+        .unwrap_err();
+    assert!(e.message.contains("no tracker is called"), "{}", e.message);
 }

@@ -685,6 +685,10 @@ class Live {
       if (this.#missed) {
         this.#missed = false
         for (const held of HELD) held.markStale()
+        // The pages of cards are read wherever they are drawn, on screen or
+        // not: one left as it was would have its next change saved over the
+        // newer page.
+        void boards.reload()
         this.#catchUp()
       }
       return
@@ -738,6 +742,9 @@ class Live {
     // their page mounts.
     if (proposals.loaded) void proposals.refresh(true).catch(() => {})
     if (todo.loaded) void todo.refresh().catch(() => {})
+    // The pages of cards likewise, and a first read of them that failed is
+    // tried again.
+    void boards.reload()
   }
 
   /**
