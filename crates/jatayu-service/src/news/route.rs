@@ -54,8 +54,7 @@ impl Route {
         };
         match self {
             Route::Public => {
-                if http::names_forbidden_literal(&url)
-                    || jatayu_core::chat::is_private_network_host(host)
+                if http::names_forbidden_literal(&url) || jatayu_core::is_private_network_host(host)
                 {
                     return Err(refusals.private_network.into());
                 }

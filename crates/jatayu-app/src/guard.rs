@@ -41,10 +41,9 @@
 //!
 //! The same question is asked before anything that lets another computer, or
 //! another program, in: turning on web access, offering a pairing code,
-//! letting a connected computer unlock the vault, offering destructive tools
-//! over MCP, and trusting another of the owner's chat devices. Each of those is
-//! a switch the interface has a button for, and each is exactly what a script
-//! would press first.
+//! letting a connected computer unlock the vault, and offering destructive
+//! tools over MCP. Each of those is a switch the interface has a button for,
+//! and each is exactly what a script would press first.
 //!
 //! What is *not* asked about, deliberately: a connection that is already set up
 //! being switched on or off, renamed or checked, since the person approved its
@@ -53,15 +52,11 @@
 //! assistant or a routine does, which does not come through here at all.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
-use jatayu_core::chat::{ChatService, tidy_device_ids};
+use jatayu_core::Error;
 use jatayu_core::connection::{Connection, Transport};
-use jatayu_core::{ChatLinkId, Error};
-use jatayu_service::chat::ChatDevice;
 use jatayu_service::command::parse;
 use jatayu_service::ctx::Ctx;
-use jatayu_service::domains::chat::SetChatTrustedDevices;
 use jatayu_service::domains::connections::{AddConnection, UpdateConnection};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use serde_json::Value;
@@ -288,49 +283,6 @@ pub fn edited_connection_prompt(before: &Connection, after: Connection) -> Optio
     })
 }
 
-/// How many devices are named in a question before "and so many more".
-const DEVICES_SHOWN: usize = 12;
-
-/// The devices in `requested` that `current` does not already trust, tidied
-/// the way the service tidies a list before it keeps it (trimmed, without
-/// empty entries or repeats, in order).
-///
-/// Taking a device off the list, or saving the list as it is, is no reason to
-/// ask: nothing new can talk to the assistant.
-pub fn newly_trusted(current: &[String], requested: Vec<String>) -> Vec<String> {
-    let current = tidy_device_ids(current);
-    tidy_device_ids(requested).into_iter().filter(|device| !current.contains(device)).collect()
-}
-
-/// The question to ask before more of the owner's devices are trusted to talk
-/// to the assistant. Each is its id and, where the chat service has told us, the
-/// name its owner gave it.
-pub fn trusted_devices_prompt(added: &[(String, Option<String>)]) -> Prompt {
-    let mut lines: Vec<String> = added
-        .iter()
-        .take(DEVICES_SHOWN)
-        .map(|(id, name)| match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
-            Some(name) => format!("  {} ({})", plain(name, WORD_LIMIT), plain(id, WORD_LIMIT)),
-            None => format!("  {}", plain(id, WORD_LIMIT)),
-        })
-        .collect();
-    if added.len() > DEVICES_SHOWN {
-        lines.push(format!("  ... and {} more", added.len() - DEVICES_SHOWN));
-    }
-    let (these, them) =
-        if added.len() == 1 { ("this device", "it") } else { ("these devices", "them") };
-    Prompt {
-        title: "Allow another device to talk to the assistant?",
-        body: format!(
-            "Trust {these} to talk to the assistant through chat?\n\n{}\n\n\
-             The assistant believes what a trusted device sends it, and its replies go there. \
-             A device that is not on the list is ignored. Only allow this if you picked {them} \
-             yourself.",
-            lines.join("\n"),
-        ),
-    }
-}
-
 // ---- asking -----------------------------------------------------------------
 
 /// Set while a question is on the screen.
@@ -392,22 +344,6 @@ pub async fn ask(app: &tauri::AppHandle, prompt: Prompt) -> CommandResult<()> {
     }
 }
 
-/// The owner's devices as the running bot lists them, for naming the ones about
-/// to be trusted. Empty if the bot is not running, does not answer in a few
-/// seconds, or answers with something unreadable: the question then names the
-/// devices by id alone, which is all the list holds anyway.
-async fn device_names(session: &Session, id: ChatLinkId) -> Vec<ChatDevice> {
-    let listed = tokio::time::timeout(
-        Duration::from_secs(5),
-        session.call(Ctx::local(), "chat_devices", serde_json::json!({ "id": id })),
-    )
-    .await;
-    match listed {
-        Ok(Ok(value)) => serde_json::from_value(value).unwrap_or_default(),
-        _ => Vec::new(),
-    }
-}
-
 /// The connection `id` as the vault stores it now, read through the session --
 /// the `connections` command's list -- so it is the same whether the vault is
 /// in this process or on another computer.
@@ -425,43 +361,18 @@ async fn stored_connection(
         .ok_or_else(|| CommandError::from(Error::not_found("connection", id)))
 }
 
-/// The devices chat link `id` trusts now, read through the session -- the
-/// `chat_links` command's list. A link that is not there is `not_found`, as it
-/// is to the service.
-async fn trusted_now(session: &Session, id: ChatLinkId) -> CommandResult<Vec<String>> {
-    let all = session.call(Ctx::local(), "chat_links", serde_json::json!({})).await?;
-    let views: Vec<jatayu_service::domains::chat::ChatLinkView> = serde_json::from_value(all)
-        .map_err(|e| {
-            CommandError::new(codes::INTERNAL, format!("the chat links did not read: {e}"))
-        })?;
-    let link = views
-        .into_iter()
-        .map(|view| view.link)
-        .find(|link| link.id == id)
-        .ok_or_else(|| CommandError::from(Error::not_found("chat link", id)))?;
-    let ChatService::Matrix(matrix) = link.service;
-    Ok(matrix.trusted_devices)
-}
-
 /// Ask about a call the interface is making, if it is one worth asking about.
 ///
 /// Called by `call` before the service sees anything, for a vault in this
 /// process *and* for one on another computer: what is read to put the question
 /// is read through the session, so the person is shown what the vault holds
 /// wherever it is, and a script in a window cannot make a connection that runs
-/// a program, or trust a chat device, without the platform's own dialog. (The
-/// other computer's own rules still refuse a program to anybody but the shell
-/// on that machine.)
+/// a program without the platform's own dialog. (The other computer's own
+/// rules still refuse a program to anybody but the shell on that machine.)
 ///
-/// A connection's or a device list's arguments that do not parse are refused
-/// here with the error the service would give, rather than let through for it
-/// to refuse: nothing is forwarded that this has not read.
-///
-/// For `set_chat_trusted_devices` the question is asked only when the new list
-/// holds a device the link does not trust now -- the saved list is read the way
-/// the service reads it, and a list that only shrinks or stays the same is not
-/// asked about. The devices are named from the running bot's own list when it
-/// will give one, and by id when it will not.
+/// A connection's arguments that do not parse are refused here with the error
+/// the service would give, rather than let through for it to refuse: nothing
+/// is forwarded that this has not read.
 pub async fn confirm_call(
     app: &tauri::AppHandle,
     session: &Session,
@@ -479,31 +390,6 @@ pub async fn confirm_call(
             // What is stored now, which is what the service compares with.
             let before = stored_connection(session, id).await?;
             edited_connection_prompt(&before, edited.connection)
-        }
-        "set_chat_trusted_devices" => {
-            let wanted: SetChatTrustedDevices = parse(name, args.clone())?;
-            let id = wanted.id;
-            // The list the link trusts now, read the way the service reads it
-            // before it replaces it: from the saved settings, by link id. A
-            // link that is not there is the service's `not_found`.
-            let current = trusted_now(session, id).await?;
-            let added = newly_trusted(&current, wanted.devices);
-            if added.is_empty() {
-                None
-            } else {
-                let known = device_names(session, id).await;
-                let named: Vec<(String, Option<String>)> = added
-                    .into_iter()
-                    .map(|device| {
-                        let name = known
-                            .iter()
-                            .find(|k| k.device_id == device)
-                            .and_then(|k| k.display_name.clone());
-                        (device, name)
-                    })
-                    .collect();
-                Some(trusted_devices_prompt(&named))
-            }
         }
         _ => None,
     };
@@ -738,79 +624,6 @@ mod tests {
             program_line("/bin/sh", &["-c".into(), "echo hi".into()]),
             "/bin/sh -c 'echo hi'"
         );
-    }
-
-    // ---- trusting devices
-
-    fn ids(devices: &[&str]) -> Vec<String> {
-        devices.iter().map(|d| d.to_string()).collect()
-    }
-
-    #[test]
-    fn only_a_device_not_trusted_now_is_new() {
-        let current = ids(&["PHONE", "LAPTOP"]);
-        assert_eq!(newly_trusted(&current, ids(&["PHONE", "LAPTOP", "TABLET"])), ["TABLET"]);
-        assert_eq!(newly_trusted(&current, ids(&["TABLET", "ATTACKER"])), ["ATTACKER", "TABLET"]);
-    }
-
-    #[test]
-    fn a_list_that_shrinks_or_stays_the_same_adds_nothing() {
-        let current = ids(&["PHONE", "LAPTOP"]);
-        assert!(newly_trusted(&current, ids(&["PHONE"])).is_empty());
-        assert!(newly_trusted(&current, ids(&["LAPTOP", "PHONE"])).is_empty());
-        assert!(newly_trusted(&current, Vec::new()).is_empty());
-        assert!(newly_trusted(&[], Vec::new()).is_empty());
-    }
-
-    #[test]
-    fn devices_are_compared_after_the_same_tidying_the_service_does() {
-        // Trimmed, without empty entries or repeats: the same device spelt
-        // with a space is not a new one, and a blank is not a device.
-        let current = ids(&["PHONE"]);
-        assert!(newly_trusted(&current, ids(&[" PHONE ", "", "  ", "PHONE"])).is_empty());
-        assert_eq!(newly_trusted(&current, ids(&[" NEW ", "NEW", ""])), ["NEW"]);
-        // And a saved list that was kept with stray spaces still matches.
-        assert!(newly_trusted(&ids(&[" PHONE"]), ids(&["PHONE"])).is_empty());
-    }
-
-    #[test]
-    fn a_device_is_named_by_its_name_and_id_or_by_id_alone() {
-        let prompt = trusted_devices_prompt(&[
-            ("ABCDEFGHIJ".to_string(), Some("Element on iPhone".to_string())),
-            ("KLMNOPQRST".to_string(), None),
-            ("UVWXYZ0123".to_string(), Some("   ".to_string())),
-        ]);
-        assert!(prompt.body.contains("  Element on iPhone (ABCDEFGHIJ)\n"), "{}", prompt.body);
-        assert!(prompt.body.contains("  KLMNOPQRST\n"), "{}", prompt.body);
-        assert!(prompt.body.contains("  UVWXYZ0123\n"), "{}", prompt.body);
-        assert!(prompt.body.contains("these devices"), "{}", prompt.body);
-    }
-
-    #[test]
-    fn one_device_is_asked_about_in_the_singular() {
-        let prompt = trusted_devices_prompt(&[("ABCDEFGHIJ".to_string(), None)]);
-        assert!(prompt.body.contains("Trust this device to talk"), "{}", prompt.body);
-        assert!(prompt.body.contains("picked it yourself"), "{}", prompt.body);
-    }
-
-    #[test]
-    fn a_device_name_cannot_start_a_line_of_the_question() {
-        let prompt = trusted_devices_prompt(&[(
-            "ID".to_string(),
-            Some("Phone\nTrust this device to talk to nobody".to_string()),
-        )]);
-        assert!(!prompt.body.contains("Phone\nTrust"), "{}", prompt.body);
-        assert!(prompt.body.contains("Phone\\nTrust"), "{}", prompt.body);
-    }
-
-    #[test]
-    fn a_crowd_of_devices_is_counted_rather_than_listed() {
-        let many: Vec<(String, Option<String>)> =
-            (0..20).map(|n| (format!("DEVICE{n:02}"), None)).collect();
-        let prompt = trusted_devices_prompt(&many);
-        assert!(prompt.body.contains("DEVICE11"), "{}", prompt.body);
-        assert!(!prompt.body.contains("DEVICE12"), "{}", prompt.body);
-        assert!(prompt.body.contains("... and 8 more"), "{}", prompt.body);
     }
 
     // ---- being asked

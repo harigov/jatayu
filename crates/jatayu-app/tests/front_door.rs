@@ -37,7 +37,7 @@ const ALLOWED: &[(&str, usize)] = &[
     ("commands/desktop/serving.rs", 4),
     // `ready_to_close`, which locks the vault in this process on the way out.
     ("commands/desktop/furniture.rs", 1),
-    // The scheduler, jobs, supervisor and chat links, started once for the
+    // The scheduler, jobs, supervisor and phone relay, started once for the
     // life of the process over the local service -- they run where the vault
     // is, and for a vault on another computer that is the server.
     ("desktop.rs", 1),

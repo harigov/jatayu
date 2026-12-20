@@ -30,7 +30,7 @@
   import { inTopBar } from '../lib/topbar.svelte'
   import { DREAM_SCOPE_LABELS, monthlySchedule, ordinal, PROPOSAL_KIND_LABELS } from '../lib/dream'
   import { isBriefRoutine } from '../lib/brief'
-  import { CHAT_VIA_PHONE, phoneDelivery } from '../lib/phone-notify-text'
+  import { phoneDelivery } from '../lib/phone-notify-text'
   import { PROPOSAL_KINDS } from '../lib/types'
   import type {
     BriefKind,
@@ -42,7 +42,6 @@
     RoutineRun,
     Trigger,
     Weekday,
-    ChatLinkView,
   } from '../lib/types'
   import AssistantToday from './AssistantToday.svelte'
   import ChangeLog from './ChangeLog.svelte'
@@ -123,41 +122,17 @@
   const schedule = $derived(editing?.trigger.type === 'schedule' ? editing.trigger : null)
   const editingIsDream = $derived(editing?.kind?.type === 'dream')
 
-  /** A chat link as a person would name it: the service, and who it answers. */
-  function chatName(view: ChatLinkView | undefined): string {
-    const service = view?.link.service
-    return service?.kind === 'matrix' ? `Matrix, to ${service.owner}` : 'your chat'
-  }
-
-  const chosenChat = $derived(
-    assistant.chatLinks.find((v) => v.link.id === editing?.delivery?.chat) ??
-      assistant.chatLinks[0],
-  )
-
   const sendingAccount = $derived(
     assistant.mailAccounts.find((a) => a.id === editing?.delivery?.email) ??
       assistant.mailAccounts[0],
   )
 
-  /** Send the result to a chat, or stop. Asking and calling go with it
-   *  unless the phone is still a place to do either. */
-  function setChat(on: boolean) {
-    if (!editing) return
-    const delivery = (editing.delivery ??= { ask: false, call: false })
-    const first = assistant.chatLinks.find((v) => v.link.enabled) ?? assistant.chatLinks[0] ?? null
-    delivery.chat = on ? (first?.link.id ?? null) : null
-    if (!on && !delivery.phone) {
-      delivery.ask = false
-      delivery.call = false
-    }
-  }
-
-  /** Send the result to the phone, or stop; as for the chat. */
+  /** Send the result to the phone, or stop. Asking and calling go with it. */
   function setPhone(on: boolean) {
     if (!editing) return
     const delivery = (editing.delivery ??= { ask: false, call: false })
     delivery.phone = on
-    if (!on && !delivery.chat) {
+    if (!on) {
       delivery.ask = false
       delivery.call = false
     }
@@ -217,14 +192,12 @@
     const went: string[] = []
     const failed: string[] = []
     for (const d of run.delivered ?? []) {
-      const where = d.to === 'chat' ? 'chat' : d.to === 'phone' ? 'phone' : 'email'
+      const where = d.to === 'phone' ? 'phone' : 'email'
       if (d.ok) {
         went.push(
-          d.to === 'chat'
-            ? `sent to ${d.detail}`
-            : d.to === 'phone'
-              ? `sent to your phone${d.detail ? `: ${d.detail}` : ''}`
-              : `emailed to ${d.detail}`,
+          d.to === 'phone'
+            ? `sent to your phone${d.detail ? `: ${d.detail}` : ''}`
+            : `emailed to ${d.detail}`,
         )
       } else failed.push(`Not sent by ${where}: ${d.detail}`)
     }
@@ -679,35 +652,6 @@
               <span class="hint">
                 Every run is kept here, under What it did. It can also come to you:
               </span>
-              <label class="toggle">
-                <input
-                  type="checkbox"
-                  checked={!!editing.delivery?.chat}
-                  disabled={assistant.chatLinks.length === 0 && !editing.delivery?.chat}
-                  onchange={(e) => setChat(e.currentTarget.checked)}
-                />
-                <span>
-                  <b>In your chat</b>
-                  <small>
-                    {#if assistant.chatLinks.length === 0}
-                      Set up a chat link in Settings, under Chat, to have it sent to your phone.
-                    {:else}
-                      Sent on {chatName(chosenChat)}. Reply there and it carries on from what it
-                      did.
-                    {/if}
-                  </small>
-                </span>
-              </label>
-              {#if editing.delivery?.chat && assistant.chatLinks.length > 1}
-                <select class="field sub" bind:value={editing.delivery.chat}>
-                  {#each assistant.chatLinks as view (view.link.id)}
-                    <option value={view.link.id}>{chatName(view)}</option>
-                  {/each}
-                </select>
-              {/if}
-              {#if editing.delivery?.chat && phones.reached}
-                <span class="hint sub">{CHAT_VIA_PHONE}</span>
-              {/if}
               {#if phones.offer}
                 <label class="toggle">
                   <input
@@ -724,7 +668,7 @@
                   </span>
                 </label>
               {/if}
-              {#if editing.delivery?.chat || editing.delivery?.phone}
+              {#if editing.delivery?.phone}
                 <label class="toggle sub">
                   <input type="checkbox" bind:checked={editing.delivery.ask} />
                   <span>
@@ -742,7 +686,7 @@
                     <b>Call me with it</b>
                     <small>
                       Your phone rings, the assistant tells you, and you can ask it anything about
-                      it. If you don't pick up, it's sent as a message instead.
+                      it. If you don't pick up, it's the missed call on your phone.
                     </small>
                   </span>
                 </label>
@@ -837,14 +781,11 @@
               {#if routine.model && routine.model !== 'medium'}
                 <span class="dim">· {TIER_LABELS[routine.model]}</span>
               {/if}
-              {#if routine.delivery?.chat || routine.delivery?.email || routine.delivery?.phone}
+              {#if routine.delivery?.email || routine.delivery?.phone}
                 <span class="dim">
                   · {[
-                    (routine.delivery?.chat || routine.delivery?.phone) &&
-                      [
-                        routine.delivery.call ? 'call' : routine.delivery.phone ? 'phone' : 'chat',
-                        routine.delivery.ask && 'asks',
-                      ]
+                    routine.delivery?.phone &&
+                      [routine.delivery.call ? 'call' : 'phone', routine.delivery.ask && 'asks']
                         .filter(Boolean)
                         .join(', '),
                     routine.delivery?.email && 'email',
@@ -1206,8 +1147,8 @@
     font-size: var(--text-xs);
   }
 
-  /* What belongs to the choice above it: asking goes with the chat, and which
-     link or account sits under the box that turned it on. */
+  /* What belongs to the choice above it: asking goes with the phone, and which
+     account sits under the box that turned it on. */
   .sub {
     margin-left: calc(13px + var(--sp-3));
   }

@@ -1150,7 +1150,7 @@ fn starting_a_project_queues_a_job_that_comes_back_to_the_conversation_that_aske
     let note = out["note"].as_str().unwrap();
     for wanted in [
         "same reply",
-        "ask them things in their chat",
+        "ask them things on their phone",
         "short updates",
         "come back to this conversation",
         "do not wait",

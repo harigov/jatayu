@@ -39,7 +39,6 @@
 
   import { health } from '../lib/health.svelte'
   import { connectorDescribe, connectorIcon, isPhoneApp } from '../lib/health'
-  import { sentence } from '../lib/chat'
   import { focusOnMount } from '../lib/focus'
   import { relativeTime } from '../lib/format'
   import { phoneSync } from '../lib/phonesync.svelte'
@@ -124,6 +123,15 @@
   const mine = $derived(phone?.health.sourceId ?? null)
   /** Offered while this phone could send and does not. */
   const offerPhone = $derived(!!phone && phone.health.available && !phone.health.enabled)
+  /** A reason as a sentence to show: first letter capitalised, a full stop on
+   *  the end. The phone's messages arrive in lower case without one. */
+  function sentence(message: string): string {
+    const text = message.trim()
+    if (!text) return text
+    const capital = text[0]!.toUpperCase() + text.slice(1)
+    return /[.!?]$/.test(capital) ? capital : `${capital}.`
+  }
+
   /** What the phone said about its health store, as a sentence; empty when
    *  it said nothing. Only Health's own (`health.note`): what the phone says
    *  about its guard belongs to Screen time. */

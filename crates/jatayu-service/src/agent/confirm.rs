@@ -23,11 +23,11 @@ pub enum ConfirmAnswer {
 
 /// Somebody a scheduled run can put a question to while it works.
 ///
-/// What a routine whose [`Delivery`](jatayu_core::Delivery) asks in a chat
-/// is handed: the scheduler's adapter over that link's
-/// [`ChatOutlet`](crate::chat::ChatOutlet). Both calls end in an answer
-/// whatever happens, because the turn is waiting on them -- silence comes
-/// back as what silence means, never as a hang.
+/// What a routine whose [`Delivery`](jatayu_core::Delivery) asks its person
+/// is handed: the scheduler's adapter over the phone app or the desk's
+/// panel. Both calls end in an answer whatever happens, because the turn is
+/// waiting on them -- silence comes back as what silence means, never as a
+/// hang.
 pub trait Asker: Send + Sync + 'static {
     /// A tool call that needs their say. See [`AgentEvent::ConfirmationRequired`]
     /// for what `kind`, `subject` and `can_park` mean.
@@ -49,13 +49,40 @@ pub trait Asker: Send + Sync + 'static {
         choices: Vec<String>,
     ) -> futures::future::BoxFuture<'static, Option<String>>;
 
-    /// Whether a question put through this can reach the person's chat -- a
-    /// phone -- rather than only the desk at this computer. A scheduled run
-    /// whose asker does counts as remote for `confirms_destructive`: a
-    /// destructive call then always asks, whatever the desktop's "confirm
-    /// destructive" setting says. True unless said otherwise: every asker but
-    /// the desk's ([`crate::asking::DeskOrChat`]) is a chat's.
-    fn asks_in_chat(&self) -> bool {
+    /// [`Self::confirm`], but `None` when the question was not put at all --
+    /// there was nowhere to put it -- so a race with another asker can let
+    /// the other one decide. An asker that always puts its questions (the
+    /// default) never returns `None`.
+    fn put_confirm(
+        &self,
+        kind: &str,
+        subject: &str,
+        can_park: bool,
+        site: Option<&str>,
+    ) -> futures::future::BoxFuture<'static, Option<ConfirmAnswer>> {
+        let answer = self.confirm(kind, subject, can_park, site);
+        Box::pin(async move { Some(answer.await) })
+    }
+
+    /// [`Self::ask`], but the outer `None` when the question was not put at
+    /// all, as [`Self::put_confirm`].
+    fn put_ask(
+        &self,
+        question: String,
+        choices: Vec<String>,
+    ) -> futures::future::BoxFuture<'static, Option<Option<String>>> {
+        let answer = self.ask(question, choices);
+        Box::pin(async move { Some(answer.await) })
+    }
+
+    /// Whether a question put through this can reach the person away from
+    /// this computer -- on their phone -- rather than only the desk at this
+    /// computer. A scheduled run whose asker does counts as remote for
+    /// `confirms_destructive`: a destructive call then always asks, whatever
+    /// the desktop's "confirm destructive" setting says. True unless said
+    /// otherwise: every asker but the desk's
+    /// ([`crate::asking::DeskOrPhone`]) is remote.
+    fn asks_remotely(&self) -> bool {
         true
     }
 
@@ -67,7 +94,7 @@ pub trait Asker: Send + Sync + 'static {
     }
 
     /// This asker for one question that is also put at the desk under
-    /// `desk_id` ([`crate::asking::DeskOrChat`]), so that an answer given at
+    /// `desk_id` ([`crate::asking::DeskOrPhone`]), so that an answer given at
     /// the desk can settle what this one recorded ([`Asker::desk_answered`]).
     /// `None`: it records nothing the desk could settle.
     fn beside_desk(&self, _desk_id: &str) -> Option<Arc<dyn Asker>> {
@@ -124,8 +151,8 @@ pub struct Reach {
     /// offered `ask_owner`.
     pub asker: Option<Arc<dyn Asker>>,
     /// Where the final reply is sent besides the app, in words for the
-    /// model -- "their Matrix chat", "email" -- so it writes the reply as
-    /// the message it will be.
+    /// model -- "their phone", "email" -- so it writes the reply as the
+    /// message it will be.
     pub sent_to: Vec<String>,
     /// What types on the person's desktop, for a conversation started there
     /// with the talk key -- see [`Typist`]. Only a spoken turn at this
@@ -319,7 +346,7 @@ pub(super) struct ConfirmGate {
     /// is built.
     pub(super) confirm_web: bool,
     /// Whether the person is in this conversation and asked for what it is
-    /// doing: the rail or their chat -- not a routine, a dream, a job, or the
+    /// doing: the rail or their app's chat -- not a routine, a dream, a job, or the
     /// turn that comes back with a job's answer. What lets an address the
     /// model put together itself be opened without asking; see
     /// [`must_confirm_fetch`].
@@ -401,8 +428,8 @@ pub(super) struct ConfirmGate {
     pub(super) park_unattended: bool,
     /// Who a scheduled run -- or a project's own turn -- may ask instead of
     /// refusing or parking: see [`Reach::asker`]. With one, an unattended
-    /// call that needs a person is put to them exactly as a chat turn's would
-    /// be.
+    /// call that needs a person is put to them exactly as an attended turn's
+    /// would be.
     pub(super) asker: Option<Arc<dyn Asker>>,
     /// What ran this turn, in call order, so the thread is written down with
     /// its tool calls rather than only its prose. See `run_turn`.
@@ -477,10 +504,9 @@ pub(super) struct ConfirmGate {
     /// What the person said this turn, when it may let their own words go to
     /// a helper they follow without a question -- the heard-right rule, which
     /// only `tell_helper` and `answer_notice` are held to (see
-    /// [`ConfirmGate::relay_call`]). Typed in a chat, spoken and heard clear
-    /// at this computer, or spoken on a call or in a voice note through a
-    /// chat -- by the person, in a conversation the wake word did not open.
-    /// See [`relay_request`].
+    /// [`ConfirmGate::relay_call`]). Spoken and heard clear at this computer,
+    /// or spoken on a call through the phone app -- by the person, in a
+    /// conversation the wake word did not open. See [`relay_request`].
     /// `None` for anything else: typed at the desk, where the card is a click
     /// away; a routine, a job, a follow-up.
     pub(super) relay_request: Option<String>,
@@ -491,7 +517,7 @@ pub(super) struct ConfirmGate {
     /// as a notice: the routine's name, the job's title, or "Jatayu".
     pub(super) asks_as: String,
     /// Where this turn's own confirmation card reaches the person, when it
-    /// has no [`asker`](Self::asker): the window, their chat, a voice
+    /// has no [`asker`](Self::asker): the window, their phone, a voice
     /// session. What a question recorded as a notice says it was put through.
     pub(super) card_reaches: Vec<jatayu_core::notice::Channel>,
 }
@@ -684,7 +710,7 @@ pub(super) fn rewrites_money(name: &str, arguments: &Value) -> bool {
 /// Whether a call that tells an event's guests tells them nothing but a new
 /// time: an update that invites nobody and changes no words they are sent.
 /// A cancellation is not this -- it tells them, and cannot be taken back --
-/// so a typed chat message may approve a move and never a cancellation. See
+/// so a typed message may approve a move and never a cancellation. See
 /// [`ConfirmGate::approved_by_words`].
 pub(super) fn only_moves(name: &str, arguments: &Value) -> bool {
     match name {

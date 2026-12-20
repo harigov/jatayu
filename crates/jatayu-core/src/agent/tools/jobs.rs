@@ -86,7 +86,7 @@ const UPDATE_CHARS: usize = 500;
 
 /// How much of the newest update `job_status` hands back when it carries a
 /// draft reply. "Send it" is answered from wherever the person reads the
-/// update -- their phone's chat, whose conversation holds no copy of it --
+/// update -- their phone, where the conversation holds no copy of it --
 /// so this is where the turn that sends it reads the draft, and a draft cut
 /// short is one it can only send cut or rewrite.
 const DRAFT_UPDATE_CHARS: usize = 3_000;
@@ -264,8 +264,8 @@ pub(super) static TOOLS: &[Tool] = &[
              knowing. A watch stops by itself after 8 hours unless `hours` says otherwise, up to \
              a week. `act` is something to do as well as tell. Starting one needs no \
              confirmation. Then tell them, in this same reply, what you will watch, how you will \
-             tell them (updates come to their chat and this thread, and are spoken if they are on \
-             a call) and until when, and end your turn: do not wait, and do not look yourself as \
+             tell them (updates come to them as a notification on their phone \
+             and in this thread, and are spoken if they are on a call) and until when, and end your turn: do not wait, and do not look yourself as \
              well. Change a running one with update_job, check on it with job_status, stop it \
              with cancel_job. A scheduled run or another job cannot start one.",
             run_start_watch
@@ -308,13 +308,13 @@ pub(super) static TOOLS: &[Tool] = &[
              that wants looking into (start_research), not for keeping an eye on something \
              (start_watch), and not for what a few tool calls would finish: do that yourself, \
              now. The project runs on its own once this turn ends, with the tools you have, and \
-             writes what it makes into a note. While it works it may ask them a question in \
-             their chat when it is stuck on something only they can say, and send them a short \
+             writes what it makes into a note. While it works it may ask them a question on \
+             their phone when it is stuck on something only they can say, and send them a short \
              update when it reaches a milestone. When it is done you are handed the note in this \
              conversation to answer from. Put everything it needs in `brief`: nothing else about \
              this conversation reaches it. Starting one needs no confirmation, so only start one \
              they would want. Then tell them, in this same reply, that it is under way, that it \
-             may ask them things in their chat and send short updates as it goes, and that you \
+             may ask them things on their phone and send short updates as it goes, and that you \
              will come back here when it is done, and end your turn: do not wait for it, and do \
              not do the work yourself as well. A couple of jobs run at a time, so a project may \
              wait for its turn. A scheduled run or another job cannot start one. Ask how one is \
@@ -416,7 +416,7 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Tell them how a project is going. Only for a project's own turn, and only when you \
              reach a milestone they would want to hear about \u{2014} a part is done, or you have \
-             found something that changes the plan. It reaches them in their chat within seconds, \
+             found something that changes the plan. It reaches them on their phone within seconds, \
              and at most one goes out every three minutes, so do not use it for every step, to \
              ask a question (ask_owner does that) or to hand over the result (the note and your \
              last message do that). Then carry on with the work.",
@@ -687,14 +687,14 @@ fn run_start_project(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let note = match asked_in {
         Some(_) => {
             "Started. Tell them, in this same reply, that it is under way, that it may ask \
-             them things in their chat and send them short updates as it goes, and that you \
+             them things on their phone and send them short updates as it goes, and that you \
              will come back to this conversation when it is done. Then end your turn: do \
              not wait for it, do not do the work yourself as well, and do not guess at what \
              it will make."
         }
         None => {
-            "Started. Tell them it is under way and that it may ask them things in their \
-             chat and send short updates as it goes. There is no conversation for it to come \
+            "Started. Tell them it is under way and that it may ask them things on their \
+             phone and send short updates as it goes. There is no conversation for it to come \
              back to, so what it makes will be waiting as a note, with the job listed in the \
              Assistant app. Then end your turn: do not wait for it or guess at what it will \
              make."
@@ -767,7 +767,7 @@ fn run_start_watch(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     };
     out["note"] = json!(format!(
         "Started. Tell them, in this same reply, what you will watch, how you will tell \
-         them \u{2014} an update comes to their chat and to this thread{ring}, and is \
+         them \u{2014} an update comes to their phone and to this thread{ring}, and is \
          spoken if they are on a call \u{2014} and until when ({until}).{draft} Then end your \
          turn: do not wait for it, do not look yourself as well, and do not guess at what it \
          will find. They can change it by asking (update_job) or stop it (cancel_job)."
@@ -1082,7 +1082,7 @@ fn run_report_progress(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     let mut out = done("reported", job.kind.as_str(), &short(&job.title()), job.id.to_string())?;
     out["status"] = json!(job.status.as_str());
     out["note"] = json!(
-        "Recorded. It will reach them in their chat within seconds. Carry on with the work, \
+        "Recorded. It will reach them on their phone within seconds. Carry on with the work, \
          and report again at the next milestone, not before."
     );
     Ok(out)
@@ -1648,7 +1648,7 @@ mod tests {
             "something to hand over",
             "start_research",
             "start_watch",
-            "chat",
+            "phone",
             "short update",
             "same reply",
             "do not do the work yourself",

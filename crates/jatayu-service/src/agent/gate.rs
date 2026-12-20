@@ -191,7 +191,7 @@ impl ConfirmGate {
     /// before. "Later" is not offered, because parking several calls as one
     /// proposal is not something a proposal can be. Nor for a scheduled run
     /// whose only way to ask is this computer's panel
-    /// ([`crate::agent::Asker::asks_in_chat`] false): nobody may be at it,
+    /// ([`crate::agent::Asker::asks_remotely`] false): nobody may be at it,
     /// and a grouped question that nobody answers is a no to every call in
     /// it, where one by one each call can still be parked for the morning.
     pub(super) async fn ask_together(
@@ -213,7 +213,7 @@ impl ConfirmGate {
                 asked.push((name.to_string(), arguments.clone(), self.describe(name, arguments)));
             }
         }
-        let desk_only = self.asker.as_ref().is_none_or(|asker| !asker.asks_in_chat());
+        let desk_only = self.asker.as_ref().is_none_or(|asker| !asker.asks_remotely());
         if asked.len() < ASK_TOGETHER_FROM || (self.unattended && desk_only) {
             return;
         }
@@ -339,7 +339,7 @@ impl ConfirmGate {
         let has_proposal_form =
             !matches!(kind, "search" | "fetch" | "type" | "click" | "connection" | "relay")
                 && tools::find(&name).is_some_and(tools::Tool::can_propose);
-        // With nobody to ask -- a routine that does not ask in a chat, or a
+        // With nobody to ask -- a routine that does not ask its person, or a
         // background job that was not given anybody: every kind but a
         // project -- the call is parked or refused. A routine with an asker
         // puts it to them instead, below, and so does a project's turn.
@@ -648,10 +648,9 @@ impl ConfirmGate {
     /// Neither ever runs unasked but by this rule. It runs without a question
     /// only when all of these hold:
     ///
-    /// - the turn is the person's own ([`Self::relay_request`]): typed in a
-    ///   chat, spoken and heard clear at this computer, or spoken on a call or
-    ///   in a voice note through a chat -- and not a conversation the wake
-    ///   word opened;
+    /// - the turn is the person's own ([`Self::relay_request`]): spoken and
+    ///   heard clear at this computer -- and not a conversation the wake word
+    ///   opened;
     /// - it goes to a helper on a connection Jatayu follows
     ///   ([`crate::connections::helpers::followed`]) -- for `answer_notice`,
     ///   an open notice whose answer goes back to a helper (a `Helper` or
@@ -666,8 +665,8 @@ impl ConfirmGate {
     ///   such message, or one about something else, it is read back.
     ///
     /// Otherwise it is put to the person as a `relay` question, `To <helper>:
-    /// "<words>"` with why on the next line when the check said, which a tap,
-    /// a "yes" in the chat or -- short and one line -- a spoken yes answers.
+    /// "<words>"` with why on the next line when the check said, which a tap
+    /// or -- short and one line -- a spoken yes answers.
     /// With nobody there (a routine, a job) it is refused: nobody's own words
     /// are in such a turn.
     ///
@@ -820,12 +819,12 @@ impl ConfirmGate {
     }
 
     /// Where a question this turn puts reaches the person, for the notice it
-    /// is recorded as: their chat or this computer's panel for a run's asker
+    /// is recorded as: their phone or this computer's panel for a run's asker
     /// (as it says it asks), otherwise wherever the turn's own card shows.
     pub(super) fn question_reaches(&self) -> Vec<jatayu_core::notice::Channel> {
         use jatayu_core::notice::Channel;
         match &self.asker {
-            Some(asker) if asker.asks_in_chat() => vec![Channel::Chat],
+            Some(asker) if asker.asks_remotely() => vec![Channel::Push],
             Some(_) => vec![Channel::Panel],
             None => self.card_reaches.clone(),
         }

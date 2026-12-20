@@ -442,8 +442,52 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 7);
+        assert_eq!(v, 8);
     }
+}
+
+#[test]
+fn a_version_6_database_steps_up_and_clears_the_removed_chat_links() {
+    // A vault made by a build before Matrix was removed: its chat-links table
+    // and their secrets must not survive the step, while another owner's
+    // secret is left alone.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch(
+            "CREATE TABLE chat_settings (id INTEGER PRIMARY KEY CHECK (id = 1), data BLOB NOT NULL);
+             INSERT INTO chat_settings (id, data) VALUES (1, X'00');
+             INSERT INTO record_secrets (owner_kind, owner_id, data) VALUES ('chat', 'link-1', X'01');
+             INSERT INTO record_secrets (owner_kind, owner_id, data) VALUES ('account', 'account-1', X'02');",
+        )
+        .unwrap();
+        db.pragma_update(None, "user_version", 6i64).unwrap();
+    }
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    let db = raw(dir.path());
+    let v = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let tables: i64 = db
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_settings'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(tables, 0, "the chat links' table is gone");
+    let chat: i64 = db
+        .query_row("SELECT COUNT(*) FROM record_secrets WHERE owner_kind = 'chat'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(chat, 0, "the chat secrets are cleared");
+    let account: i64 = db
+        .query_row("SELECT COUNT(*) FROM record_secrets WHERE owner_kind = 'account'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(account, 1, "another owner's secret stays");
 }
 
 #[test]
@@ -698,12 +742,12 @@ fn a_snapshot_is_a_database_that_opens_on_its_own() {
     assert!(copy.get_entry(later.id).is_err());
 }
 
-/// A chat link's store beside the vault's: a database of its own, in WAL
-/// mode, with a write still in its log -- the shape matrix-sdk leaves.
-fn chat_store(root: &Path) -> std::path::PathBuf {
-    let dir = root.join("chat").join("link");
+/// Another store beside the vault's: a database of its own, in WAL mode,
+/// with a write still in its log.
+fn other_store(root: &Path) -> std::path::PathBuf {
+    let dir = root.join("other").join("store");
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("matrix-sdk-crypto.sqlite3");
+    let path = dir.join("aux.sqlite3");
     let conn = rusqlite::Connection::open(&path).unwrap();
     conn.pragma_update(None, "journal_mode", "WAL").unwrap();
     conn.execute_batch("CREATE TABLE keys (k TEXT); INSERT INTO keys VALUES ('device key');")
@@ -714,22 +758,21 @@ fn chat_store(root: &Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn a_snapshot_copies_mail_packs_and_a_chat_store_not_only_media() {
+fn a_snapshot_copies_mail_packs_and_other_stores_not_only_media() {
     let dir = tempfile::tempdir().unwrap();
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     std::fs::create_dir_all(dir.path().join("mail-packs/acct")).unwrap();
     std::fs::write(dir.path().join("mail-packs/acct/0001.pack"), b"sealed frames").unwrap();
-    chat_store(dir.path());
+    other_store(dir.path());
 
     let dest = tempfile::tempdir().unwrap();
     let into = dest.path().join("copy");
     store.snapshot(&into).unwrap();
     assert_eq!(std::fs::read(into.join("mail-packs/acct/0001.pack")).unwrap(), b"sealed frames");
-    let copied =
-        rusqlite::Connection::open(into.join("chat/link/matrix-sdk-crypto.sqlite3")).unwrap();
+    let copied = rusqlite::Connection::open(into.join("other/store/aux.sqlite3")).unwrap();
     let k: String = copied.query_row("SELECT k FROM keys", [], |r| r.get(0)).unwrap();
     assert_eq!(k, "device key", "the write still in the log came across");
-    assert!(!into.join("chat/link/matrix-sdk-crypto.sqlite3-wal").exists());
+    assert!(!into.join("other/store/aux.sqlite3-wal").exists());
 }
 
 #[test]
@@ -741,7 +784,7 @@ fn a_backup_job_stages_each_database_and_lists_everything_else_in_place() {
     let blob = store.put_blob(b"an attachment").unwrap();
     std::fs::create_dir_all(dir.path().join("mail-packs/acct")).unwrap();
     std::fs::write(dir.path().join("mail-packs/acct/0001.pack"), b"frames").unwrap();
-    chat_store(dir.path());
+    other_store(dir.path());
 
     let staging = tempfile::tempdir().unwrap();
     let job = store.backup_job().unwrap();
@@ -762,8 +805,8 @@ fn a_backup_job_stages_each_database_and_lists_everything_else_in_place() {
     assert_eq!(journals, 1);
     assert!(!db.source.with_extension("db-wal").exists(), "one file, no log");
 
-    let chat = by_path("store/chat/link/matrix-sdk-crypto.sqlite3");
-    assert!(chat.database && chat.source.starts_with(staging.path()));
+    let other = by_path("store/other/store/aux.sqlite3");
+    assert!(other.database && other.source.starts_with(staging.path()));
     let pack = by_path("store/mail-packs/acct/0001.pack");
     assert!(!pack.database && pack.source.starts_with(dir.path()), "read in place");
     assert!(pack.modified_ns.is_some());

@@ -423,7 +423,6 @@ fn what_is_left_out_of_the_settings_folder() {
     assert!(out("last-vault"));
     assert!(out("mail-index"));
     assert!(out("mail-index/0123/meta.json"));
-    assert!(out("chat/abc/matrix-sdk-crypto.sqlite3"));
     assert!(out("vault.lock"));
     // Machine- and copy-local: a restored stamp would skip the restored
     // vault's first integrity check, and a restored search list would skip

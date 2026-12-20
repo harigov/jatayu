@@ -556,9 +556,9 @@ adversarial read) changed these, on top of what is described above:
   Deciding items holds off the expiry.
 * **Asks.** A job follow-up's desk question waits 4 min (three fit inside the
   15-minute turn). A desk-only asker does not make a run count as remote for
-  `confirms_destructive` (`Asker::asks_in_chat`). The relay closes a routine's
-  chat question the computer answered with a neutral line, and never sends a
-  question whose asker had already gone.
+  `confirms_destructive` (`Asker::asks_remotely`). A routine's phone question
+  the computer answered is taken down, and a question whose asker had already
+  gone is never sent.
 * The stack scrolls when it is taller than the window (80 % of the work
   area).
 

@@ -357,7 +357,6 @@ fn assistant(svc: &Arc<Service>, desk: &Arc<Desk>, woken: bool) -> ServiceAssist
     ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: None,
         typist: Some(desk.clone() as Arc<dyn Typist>),
         woken,
         seat: jatayu_service::voice::assistant::Seat::Here,
@@ -398,7 +397,6 @@ async fn neither_is_offered_without_a_typist_or_to_a_typed_turn_or_a_call() {
     let alone = ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: None,
         typist: None,
         woken: false,
         seat: jatayu_service::voice::assistant::Seat::Here,
@@ -423,7 +421,6 @@ async fn neither_is_offered_without_a_typist_or_to_a_typed_turn_or_a_call() {
         channel: quiet(),
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -439,19 +436,13 @@ async fn neither_is_offered_without_a_typist_or_to_a_typed_turn_or_a_call() {
     .await
     .unwrap();
 
-    // A call through a chat, which has no desktop.
-    let via = jatayu_core::chat::Via {
-        link: jatayu_core::id::ChatLinkId::new(),
-        service: "Matrix".into(),
-        chat: "!room:example.org".into(),
-    };
+    // A call on a phone, which has no desktop.
     ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: Some(via),
         typist: Some(selecting("") as Arc<dyn Typist>),
         woken: false,
-        seat: jatayu_service::voice::assistant::Seat::Here,
+        seat: jatayu_service::voice::assistant::Seat::Away,
         first_turn_done: Default::default(),
     }
     .turn("Improve this.".into(), true, None, quiet())

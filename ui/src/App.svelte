@@ -50,7 +50,6 @@
   // shown (`lib/views.svelte.ts`); their stores are constructed here all the
   // same, for the reason above.
   import './lib/backup.svelte'
-  import './lib/chat.svelte'
   import './lib/connections.svelte'
   import './lib/dictation.svelte'
   import './lib/transfer.svelte'

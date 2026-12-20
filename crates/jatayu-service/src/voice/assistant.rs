@@ -17,7 +17,6 @@ use crate::speech::detect::Tuning;
 use crate::speech::expect::Occasion;
 use crate::speech::listen::PieceStream;
 use jatayu_core::agent::onscreen::OnScreen;
-use jatayu_core::chat::Via;
 use jatayu_core::{ConversationId, MessageId, Vault};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,10 +24,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// What a session's changes are announced under, so the window that is
 /// talking can tell them from somebody else's.
 const ORIGIN: &str = "voice";
-
-/// The same, for a session on a call through a chat: no window is talking, so
-/// every window refreshes, as for a typed turn from a chat.
-const CALL_ORIGIN: &str = "chat";
 
 /// Where the person talking is, as far as the assistant is concerned: which
 /// decides whether the turn is offered a desktop, a typist and a say over
@@ -39,9 +34,8 @@ pub enum Seat {
     /// wake word: this process's desk, its typist if one was lent, and the
     /// owner's voice checked as Settings says.
     Here,
-    /// A call through a chat, or a phone or browser paired with this
-    /// computer: no desk, no typist, no voice check, and a destructive call
-    /// always asks.
+    /// A phone or browser paired with this computer: no desk, no typist, no
+    /// voice check, and a destructive call always asks.
     Away,
     /// A paired desktop the owner sits at, connected to this vault from
     /// another computer. In every way the assistant cares about it is "here",
@@ -63,10 +57,6 @@ impl Seat {
 pub struct ServiceAssistant {
     pub service: Arc<Service>,
     pub conversation: ConversationId,
-    /// The chat a call came through, when it did: the turn is then told where
-    /// the person is, as a typed turn from that chat is. `None` at this
-    /// computer.
-    pub via: Option<Via>,
     /// What types where the person was typing, for a conversation started
     /// on this computer's desktop with the talk key: each turn is offered
     /// `type_text` with it. See [`Typist`].
@@ -95,24 +85,22 @@ impl VoiceAssistant for ServiceAssistant {
     ) -> BoxFuture<'static, CommandResult<TurnOutcome>> {
         let service = self.service.clone();
         let conversation = self.conversation;
-        let via = self.via.clone();
         let typist = match &self.seat {
             Seat::Here => self.typist.clone(),
             Seat::AtDesk { typist, .. } => typist.clone(),
             Seat::Away => None,
-        }
-        .filter(|_| via.is_none());
+        };
         let woken = self.woken;
-        let origin = if via.is_some() { CALL_ORIGIN } else { ORIGIN };
-        let here = via.is_none() && self.seat.is_here();
+        let origin = ORIGIN;
+        let here = self.seat.is_here();
         // What they asked for is theirs to have done -- unless it may be an
-        // echo, or they are on a call through a chat or talking from another
-        // device, where a destructive call always asks.
+        // echo, or they are talking from another device, where a destructive
+        // call always asks.
         let voice_approves = heard_clear && here;
         // A session opened here -- the window's voice mode, the talk key, the
         // wake word -- is somebody at this computer, and one at a paired
-        // desktop is somebody at that desk; a call through a chat, or a phone
-        // paired with it, is somebody somewhere else. A desk seat is held to
+        // desktop is somebody at that desk; a phone paired with it is
+        // somebody somewhere else. A desk seat is held to
         // this computer's rule on approval, as a desktop that held its own
         // vault would be: a clearly heard request from the person at their
         // own desk is its own go-ahead, and the owner-voice check the desktop
@@ -158,8 +146,6 @@ impl VoiceAssistant for ServiceAssistant {
                 // see `confirm` for which of those a voice may answer.
                 unattended: None,
                 drafting: None,
-                // At this computer, or on a call through a chat.
-                via,
                 // What the model writes is read aloud, and it is told so.
                 spoken: true,
                 voice_approves,
@@ -199,7 +185,7 @@ impl VoiceAssistant for ServiceAssistant {
     ) -> BoxFuture<'static, CommandResult<()>> {
         let service = self.service.clone();
         let conversation = self.conversation;
-        let origin = if self.via.is_some() { CALL_ORIGIN } else { ORIGIN };
+        let origin = ORIGIN;
         Box::pin(async move {
             let vault = service.require()?;
             let changed =
@@ -354,20 +340,8 @@ impl Service {
         self: &Arc<Self>,
         conversation: ConversationId,
     ) -> CommandResult<VoiceLink> {
-        self.voice_open_via(conversation, None).await
-    }
-
-    /// [`Service::voice_open`], for a call that came through the chat `via`:
-    /// each turn is run as a turn from that chat is (the model is told where
-    /// the person is), only spoken. The conversation is the chat's, and is not
-    /// created here -- the relay picks or makes it, as it does for a message.
-    pub async fn voice_open_via(
-        self: &Arc<Self>,
-        conversation: ConversationId,
-        via: Option<Via>,
-    ) -> CommandResult<VoiceLink> {
         let here = ClientSpeech::default();
-        self.open_voice(conversation, via, None, false, Seat::Here, None, here).await
+        self.open_voice(conversation, None, false, Seat::Here, None, here).await
     }
 
     /// [`Service::voice_open`], for somebody talking from another device
@@ -388,7 +362,7 @@ impl Service {
     ) -> CommandResult<VoiceLink> {
         ctx.require(crate::ctx::Scope::Agent)?;
         let theirs = ClientSpeech::default();
-        self.open_voice(conversation, None, None, false, Seat::Away, None, theirs).await
+        self.open_voice(conversation, None, false, Seat::Away, None, theirs).await
     }
 
     /// [`Service::voice_open_remote`], for a session a device opened saying
@@ -426,16 +400,13 @@ impl Service {
         let desk = if ctx.is_present() { self.desk_for(&ctx.caller) } else { None };
         let desktop = matches!(ctx.caller, crate::ctx::Caller::Desktop(_));
         if desk.is_none() && !(ctx.is_present() && desktop) {
-            return self
-                .open_voice(conversation, None, None, false, Seat::Away, None, client)
-                .await;
+            return self.open_voice(conversation, None, false, Seat::Away, None, client).await;
         }
         // Only a talk-key or wake session types into the desktop.
         let typist =
             if open.typing { typist.or_else(|| self.typist_for(&ctx.caller)) } else { None };
         self.open_voice(
             conversation,
-            None,
             None,
             open.woken,
             Seat::AtDesk { desk, typist },
@@ -457,14 +428,13 @@ impl Service {
         woken: bool,
     ) -> CommandResult<VoiceLink> {
         let here = ClientSpeech::default();
-        self.open_voice(conversation, None, Some(typist), woken, Seat::Here, None, here).await
+        self.open_voice(conversation, Some(typist), woken, Seat::Here, None, here).await
     }
 
     #[allow(clippy::too_many_arguments)]
     async fn open_voice(
         self: &Arc<Self>,
         conversation: ConversationId,
-        via: Option<Via>,
         typist: Option<Arc<dyn Typist>>,
         woken: bool,
         seat: Seat,
@@ -477,11 +447,10 @@ impl Service {
         // opened. A voice reached over a connection is kept steady, with one
         // on this computer to take over when it hangs or fails.
         let synthesiser = self.conversation_synthesiser(&client).await?;
-        // A desk is checked as that desktop's own Settings say; a call, a phone
-        // or a browser never is; this computer's own is checked by this
-        // process's Settings.
+        // A desk is checked as that desktop's own Settings say; a phone or a
+        // browser never is; this computer's own is checked by this process's
+        // Settings.
         let from = match &seat {
-            _ if via.is_some() => HeardFrom::Call,
             Seat::Away => HeardFrom::Call,
             Seat::Here => HeardFrom::ThisComputer,
             Seat::AtDesk { .. } => HeardFrom::Client(voice_check),
@@ -492,17 +461,12 @@ impl Service {
         let link = session::spawn(VoiceParts {
             live,
             synthesiser,
-            needs_a_click: if via.is_some() {
-                super::confirm::NEEDS_A_TAP
-            } else {
-                super::confirm::NEEDS_A_CLICK
-            },
+            needs_a_click: super::confirm::NEEDS_A_CLICK,
             assistant: Arc::new(ServiceAssistant {
                 service: self.clone(),
                 conversation,
-                via: via.clone(),
-                // A call, or another device, has no desktop to type on.
-                typist: typist.filter(|_| via.is_none() && matches!(seat, Seat::Here)),
+                // Another device has no desktop to type on.
+                typist: typist.filter(|_| matches!(seat, Seat::Here)),
                 woken,
                 seat,
                 first_turn_done: AtomicBool::new(false),
@@ -510,15 +474,12 @@ impl Service {
         });
         // A call that rang their phone and was just answered there: the app
         // opened this session to pick it up, and the assistant first says
-        // what it called about, as on a call through the chat. Not for a call
-        // through the chat itself, which says its own. See `crate::push::calls`.
-        if via.is_none()
-            && let Some(words) = self.take_answer_words(conversation)
-        {
+        // what it called about. See `crate::push::calls`.
+        if let Some(words) = self.take_answer_words(conversation) {
             let _ = link.input.send(VoiceInput::Say(words));
         }
         // So background updates can be said in it. See `crate::reach`.
-        self.register_voice(conversation, via, link.input.clone());
+        self.register_voice(conversation, link.input.clone());
         Ok(link)
     }
 }

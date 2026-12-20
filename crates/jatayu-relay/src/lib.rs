@@ -1,12 +1,12 @@
 //! The push relay: the one small server of the project's own.
 //!
-//! Apple takes a notification for an app only from its developer, so a
-//! person's computer cannot push to the phone app by itself, and the
-//! developer's key cannot be shipped inside an open-source app. The relay
-//! holds that key and passes notifications on:
+//! Apple and Google take a notification for an app only from its developer,
+//! so a person's computer cannot push to the phone app by itself, and the
+//! developers' keys cannot be shipped inside an open-source app. The relay
+//! holds those keys and passes notifications on:
 //!
 //! ```text
-//! the person's computer -> relay -> Apple -> their phone
+//! the person's computer -> relay -> Apple or Google -> their phone
 //! ```
 //!
 //! # Decided here
@@ -17,8 +17,9 @@
 //! - **It keeps nothing.** A phone is given a [`pass`]: its own push address,
 //!   sealed with the relay's secret. The computer sends the pass back with
 //!   every push, so there is no database to run, back up or lose.
-//! - **A platform is one implementation of [`platform::Platform`].** Apple is
-//!   the first. Nothing outside `platform/` and `config` knows which exist.
+//! - **A platform is one implementation of [`platform::Platform`].** Apple's
+//!   alert and VoIP pushes and Google's FCM are the three. Nothing outside
+//!   `platform/` and `config` knows which exist.
 //! - **Nothing about a person is logged**: no address, pass or IP address.
 //!
 //! The protocol, and how to deploy it, are in `docs/relay.md`.

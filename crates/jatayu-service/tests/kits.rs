@@ -297,7 +297,6 @@ fn turn(svc: &Arc<Service>, conversation: ConversationId, prompt: &str) -> Turn 
         channel: quiet(),
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,

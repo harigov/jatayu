@@ -2,7 +2,7 @@
 //
 // A desktop paired as a desk of its owner is trusted for everyday work but not
 // for the few things that would let it keep its power after it is gone:
-// changing a Matrix trusted device, an account's server, a health token. The
+// changing an account's server, a health token. The
 // server answers those with `proof_needed` unless the password was proved in
 // the last few minutes. `api.ts` catches that, calls `proof.ask()` here, and
 // runs the command again if it answers true.

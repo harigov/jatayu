@@ -28,9 +28,8 @@
 //!   jobs worker's task, whose future must be `Send`.
 //! - **No delivery holds up the loop.** Each notice's deliveries run on a
 //!   task of their own ([`dispatch`]), and a pass waits for them only
-//!   [`WAIT_FOR_DELIVERIES`]: a call nobody picks up rings for minutes, a
-//!   chat post on a link that hangs waits two, and a permission request
-//!   that came in meanwhile is not to wait behind either.
+//!   [`WAIT_FOR_DELIVERIES`]: a call nobody picks up rings for minutes, and
+//!   a permission request that came in meanwhile is not to wait behind it.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -61,9 +60,8 @@ pub(crate) const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 /// How long a pass waits for the deliveries it started before it goes on
 /// without them. What is quick -- the desktop, the panel, a voice session,
-/// a chat post on a good link -- is written down before the pass saves the
-/// log; a call that rings or a post that hangs carries on by itself and
-/// writes down what came of it when it is done.
+/// email -- is written down before the pass saves the log; a call that rings
+/// carries on by itself and writes down what came of it when it is done.
 pub(crate) const WAIT_FOR_DELIVERIES: Duration = Duration::from_secs(2);
 
 /// The title of the note that says a standing request ended.
@@ -606,7 +604,7 @@ fn notice_change() -> Change {
 }
 
 /// "I've stopped keeping you informed about agents and helpers by voice:
-/// voice mode ended. They come to your chat now."
+/// voice mode ended. They come to your phone now."
 pub(crate) fn ended_line(request: &StandingRequest, why: &str, after: &str) -> String {
     let what = if !request.about.is_empty() {
         request.about.clone()
@@ -620,7 +618,6 @@ pub(crate) fn ended_line(request: &StandingRequest, why: &str, after: &str) -> S
     };
     let how = match request.channel {
         Some(Channel::Voice) => " by voice",
-        Some(Channel::Chat) => " in your chat",
         Some(Channel::Call) => " by calling you",
         Some(Channel::Desktop) => " on the desktop",
         Some(Channel::Panel) => " on the panel",
@@ -647,8 +644,8 @@ fn after_words(request: &StandingRequest, person: &PersonNow, away: bool) -> Str
     }
     let probe = Notice::new(request.source.clone(), "", "", Urgency::Normal, person.now);
     match auto_channel(&probe, person, away) {
-        Channel::Chat => "They come to your chat now.".into(),
         Channel::Push => "They come to your phone now.".into(),
+        Channel::Email => "They come to your email now.".into(),
         Channel::Voice => "I'll still say them while voice mode is on.".into(),
         Channel::Desktop | Channel::Panel => "They come to your desktop now.".into(),
         _ => String::new(),
@@ -730,8 +727,8 @@ async fn away(
 }
 
 /// "While you were out": what came in since `since`, to the desk if they
-/// are at it, else their chat. Nothing when nothing came. The task telling
-/// them.
+/// are at it, else their phone or email. Nothing when nothing came. The
+/// task telling them.
 ///
 /// What came in is what sources handed over: the router's own notes are
 /// left out of it (see [`is_own_note`]) -- a batch is its members, counted

@@ -21,7 +21,6 @@
   import { agent } from '../lib/agent.svelte'
   import { assistant, type Pane } from '../lib/assistant.svelte'
   import { jobs } from '../lib/jobs.svelte'
-  import { viaTitle } from '../lib/chat'
   import { menu } from '../lib/menu.svelte'
   import { notices } from '../lib/notices.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
@@ -192,13 +191,6 @@
         title={thread.title || 'Untitled'}
       >
         <span class="side-text">{thread.title || 'Untitled'}</span>
-        <!-- A thread somebody started from a chat app rather than in the
-             rail. The sidebar's own muted count style is the whole of the
-             marker: it says where the thread came from, not that it needs
-             anything. -->
-        {#if thread.via}
-          <span class="side-count" title={viaTitle(thread.via)}>{thread.via.service}</span>
-        {/if}
       </button>
     {/each}
   {:else}

@@ -65,10 +65,6 @@ import type {
   CategoryTabCount,
   ChangeId,
   ChangeQuery,
-  ChatDevice,
-  ChatLink,
-  ChatLinkId,
-  ChatLinkView,
   CheckinPhoto,
   ClippedLink,
   ClippedPage,
@@ -469,7 +465,6 @@ import type {
   UploadTicket,
   UsageSummary,
   VaultStatus,
-  VerificationAnswer,
   VisitBrief,
   VoiceConfig,
   VoiceLearningView,
@@ -506,14 +501,17 @@ export interface Commands {
   activeRecording: { args: Record<string, never>; result: Recording | null }
   addAppPhone: {
     args: {
+      platform?: string
       token: string
       topic: string
       sandbox?: boolean
       label?: string
       preview?: PushPreview
       pass?: string
+      voipPass?: string
       p256dh?: string
       auth?: string
+      voip?: string
     }
     result: PushPhone
   }
@@ -561,10 +559,6 @@ export interface Commands {
     result: void
   }
   answerCall: { args: { call: string }; result: AnsweredCall }
-  answerChatVerification: {
-    args: { id: ChatLinkId; flow: string; answer: VerificationAnswer }
-    result: void
-  }
   answerFiling: { args: { record: FilingRef; accept: boolean }; result: void }
   answerJob: { args: { id: JobId }; result: void }
   answerNotice: { args: { id: NoticeId; answer: string }; result: string }
@@ -650,8 +644,6 @@ export interface Commands {
   cancelVoiceModelDownload: { args: { id: string }; result: void }
   categoryCounts: { args: { mailbox: MailboxId }; result: CategoryCount[] }
   changePassword: { args: { current: string; next: string }; result: void }
-  chatDevices: { args: { id: ChatLinkId }; result: ChatDevice[] }
-  chatLinks: { args: Record<string, never>; result: ChatLinkView[] }
   checkBackupDestination: { args: { destination: Destination }; result: DestinationCheck }
   checkBankLink: { args: { session: string }; result: LinkCheck }
   checkConnection: { args: { id: ConnectionId }; result: ConnectionView }
@@ -1140,7 +1132,6 @@ export interface Commands {
     args: { subject: BlockSubject; start: string; minutes: number; kind?: BlockKind | null }
     result: TimeBlock
   }
-  newChatLink: { args: Record<string, never>; result: ChatLink }
   newConversation: { args: Record<string, never>; result: Conversation }
   newDraft: {
     args: {
@@ -1251,7 +1242,6 @@ export interface Commands {
   recordSession: { args: { id: TaskId; effort?: number | null; felt: string }; result: Task }
   refreshNews: { args: { source?: NewsSourceId | null }; result: RefreshReport[] }
   reindexDocuments: { args: Record<string, never>; result: DocIndexStatus }
-  removeChatLink: { args: { id: ChatLinkId }; result: void }
   removeConnection: { args: { id: ConnectionId }; result: ConnectionsView }
   removeEpisodeDownload: { args: { id: StoryId }; result: void }
   removeFromAlbum: { args: { id: string; files: string[] }; result: void }
@@ -1329,7 +1319,6 @@ export interface Commands {
   }
   saveBodyCheckin: { args: { checkin: BodyCheckin }; result: BodyCheckin }
   saveCalendar: { args: { calendar: Calendar }; result: void }
-  saveChatLink: { args: { link: ChatLink; password?: string | null }; result: ChatLinkView }
   saveCondition: { args: { condition: Condition }; result: Condition }
   saveDraft: { args: { draft: Draft }; result: void }
   saveEntry: { args: { entry: Entry; expect?: string | null }; result: void }
@@ -1374,7 +1363,10 @@ export interface Commands {
   saveNewsSource: { args: { source: NewsSource }; result: void }
   saveNote: { args: { note: Note; expect?: string | null }; result: void }
   saveNoteForce: { args: { note: Note }; result: void }
-  saveNoticePrefs: { args: { prefs: SourcePref[]; limitPerHour: number }; result: NoticeSettings }
+  saveNoticePrefs: {
+    args: { prefs: SourcePref[]; limitPerHour: number; emailFrom?: AccountId | null }
+    result: NoticeSettings
+  }
   saveOwnExercise: { args: { exercise: OwnExercise }; result: OwnExercise }
   savePauses: { args: { pauses: Pause[] }; result: Pause[] }
   savePlaidCredentials: {
@@ -1478,7 +1470,6 @@ export interface Commands {
     args: { kind: BriefKind; on: boolean; podcast?: PodcastBrief | null }
     result: Routine
   }
-  setChatTrustedDevices: { args: { id: ChatLinkId; devices: string[] }; result: ChatLinkView }
   setConnectionSecrets: {
     args: {
       id: ConnectionId
@@ -1540,7 +1531,6 @@ export interface Commands {
   stackFiles: { args: { top: string; others: string[] }; result: void }
   star: { args: { threads: ThreadId[] }; result: Op[] }
   startBankLink: { args: { linkId?: BankLinkId | null }; result: LinkStart }
-  startChatVerification: { args: { id: ChatLinkId }; result: void }
   startExperiment: { args: { goal: GoalId; draft: ExperimentDraft }; result: Experiment }
   startExport: { args: { parts?: string[]; media?: boolean }; result: ExportHandle }
   startImport: { args: { name?: string; bytes: number }; result: ImportUpload }
@@ -1656,7 +1646,6 @@ export const COMMAND_NAMES = {
   agentSettings: 'agent_settings',
   allowRemoteImages: 'allow_remote_images',
   answerCall: 'answer_call',
-  answerChatVerification: 'answer_chat_verification',
   answerFiling: 'answer_filing',
   answerJob: 'answer_job',
   answerNotice: 'answer_notice',
@@ -1701,8 +1690,6 @@ export const COMMAND_NAMES = {
   cancelVoiceModelDownload: 'cancel_voice_model_download',
   categoryCounts: 'category_counts',
   changePassword: 'change_password',
-  chatDevices: 'chat_devices',
-  chatLinks: 'chat_links',
   checkBackupDestination: 'check_backup_destination',
   checkBankLink: 'check_bank_link',
   checkConnection: 'check_connection',
@@ -2037,7 +2024,6 @@ export const COMMAND_NAMES = {
   needsReply: 'needs_reply',
   newArea: 'new_area',
   newBlock: 'new_block',
-  newChatLink: 'new_chat_link',
   newConversation: 'new_conversation',
   newDraft: 'new_draft',
   newEntry: 'new_entry',
@@ -2110,7 +2096,6 @@ export const COMMAND_NAMES = {
   recordSession: 'record_session',
   refreshNews: 'refresh_news',
   reindexDocuments: 'reindex_documents',
-  removeChatLink: 'remove_chat_link',
   removeConnection: 'remove_connection',
   removeEpisodeDownload: 'remove_episode_download',
   removeFromAlbum: 'remove_from_album',
@@ -2159,7 +2144,6 @@ export const COMMAND_NAMES = {
   saveBoard: 'save_board',
   saveBodyCheckin: 'save_body_checkin',
   saveCalendar: 'save_calendar',
-  saveChatLink: 'save_chat_link',
   saveCondition: 'save_condition',
   saveDraft: 'save_draft',
   saveEntry: 'save_entry',
@@ -2249,7 +2233,6 @@ export const COMMAND_NAMES = {
   setAway: 'set_away',
   setBackupKeys: 'set_backup_keys',
   setBrief: 'set_brief',
-  setChatTrustedDevices: 'set_chat_trusted_devices',
   setConnectionSecrets: 'set_connection_secrets',
   setConnectionToolPolicy: 'set_connection_tool_policy',
   setDefaultCalendar: 'set_default_calendar',
@@ -2285,7 +2268,6 @@ export const COMMAND_NAMES = {
   stackFiles: 'stack_files',
   star: 'star',
   startBankLink: 'start_bank_link',
-  startChatVerification: 'start_chat_verification',
   startExperiment: 'start_experiment',
   startExport: 'start_export',
   startImport: 'start_import',
@@ -2399,7 +2381,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'agent_settings',
   'allow_remote_images',
   'answer_call',
-  'answer_chat_verification',
   'answer_filing',
   'answer_job',
   'answer_notice',
@@ -2444,8 +2425,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'cancel_voice_model_download',
   'category_counts',
   'change_password',
-  'chat_devices',
-  'chat_links',
   'check_backup_destination',
   'check_bank_link',
   'check_connection',
@@ -2780,7 +2759,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'needs_reply',
   'new_area',
   'new_block',
-  'new_chat_link',
   'new_conversation',
   'new_draft',
   'new_entry',
@@ -2853,7 +2831,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'record_session',
   'refresh_news',
   'reindex_documents',
-  'remove_chat_link',
   'remove_connection',
   'remove_episode_download',
   'remove_from_album',
@@ -2902,7 +2879,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_board',
   'save_body_checkin',
   'save_calendar',
-  'save_chat_link',
   'save_condition',
   'save_draft',
   'save_entry',
@@ -2991,7 +2967,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_away',
   'set_backup_keys',
   'set_brief',
-  'set_chat_trusted_devices',
   'set_connection_secrets',
   'set_connection_tool_policy',
   'set_default_calendar',
@@ -3027,7 +3002,6 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'stack_files',
   'star',
   'start_bank_link',
-  'start_chat_verification',
   'start_experiment',
   'start_export',
   'start_import',
@@ -3134,7 +3108,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'add_to_queue',
   'allow_remote_images',
   'answer_call',
-  'answer_chat_verification',
   'answer_filing',
   'answer_job',
   'answer_notice',
@@ -3327,7 +3300,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'record_session',
   'refresh_news',
   'reindex_documents',
-  'remove_chat_link',
   'remove_connection',
   'remove_episode_download',
   'remove_from_album',
@@ -3371,7 +3343,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_board',
   'save_body_checkin',
   'save_calendar',
-  'save_chat_link',
   'save_condition',
   'save_draft',
   'save_entry',
@@ -3444,7 +3415,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_away',
   'set_backup_keys',
   'set_brief',
-  'set_chat_trusted_devices',
   'set_connection_secrets',
   'set_connection_tool_policy',
   'set_default_calendar',
@@ -3476,7 +3446,6 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'stack_files',
   'star',
   'start_bank_link',
-  'start_chat_verification',
   'start_experiment',
   'start_research',
   'stop_send',
@@ -3697,7 +3666,6 @@ export const CHANGE_KINDS = {
   record_screen_time: 'screenSpan',
   record_session: 'task',
   refresh_news: 'story',
-  remove_chat_link: 'settings',
   remove_connection: 'settings',
   remove_episode_download: 'story',
   remove_from_album: 'album',
@@ -3734,7 +3702,6 @@ export const CHANGE_KINDS = {
   save_board: 'board',
   save_body_checkin: 'bodyCheckin',
   save_calendar: 'calendar',
-  save_chat_link: 'settings',
   save_condition: 'condition',
   save_draft: 'draft',
   save_entry: 'entry',
@@ -3806,7 +3773,6 @@ export const CHANGE_KINDS = {
   set_away: 'notice',
   set_backup_keys: 'settings',
   set_brief: 'routine',
-  set_chat_trusted_devices: 'settings',
   set_connection_secrets: 'settings',
   set_connection_tool_policy: 'settings',
   set_default_calendar: 'calendar',

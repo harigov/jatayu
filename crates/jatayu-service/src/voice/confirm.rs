@@ -12,8 +12,9 @@
 //! mail, a page, an invitation's description), only when what they said asked
 //! for that kind of change ([`request_asks_for`]) and, for the calendar, the
 //! guests are told nothing but a new time or a cancellation. Anything else
-//! may be a stranger's instruction, and it is asked about. A call through a
-//! chat always asks: a phone is the likelier thing to be lost or borrowed.
+//! may be a stranger's instruction, and it is asked about. A call through
+//! the phone app always asks: a phone is the likelier thing to be lost or
+//! borrowed.
 //!
 //! Three kinds of confirmation may then be answered by voice: a web search
 //! the assistant wants to make after it has read mail, a page it wants to
@@ -155,10 +156,7 @@ pub fn spoken_answer(heard: &str) -> SpokenAnswer {
 /// deleting one is here with deleting an event. A project, a whole shelf's
 /// worth, a tracker, a memory, a note, a journal entry and a reading or log
 /// are not: nobody asked for them by voice, and removing one is not undone,
-/// or is a personal record that stays behind a card. A typed chat message
-/// may approve a wider set of those deletes -- a project, a note, a memory --
-/// because the person can put the record back. That list lives with the
-/// chat gate, not here.
+/// or is a personal record that stays behind a card.
 pub const CHANGED_BY_VOICE: &[&str] = &[
     "create_task",
     "update_task",
@@ -513,13 +511,9 @@ pub fn question(kind: &str, subject: &str) -> String {
 /// enough to name: where the person will find the card.
 pub const NEEDS_A_CLICK: &str = "You'll need to approve that on screen.";
 
-/// [`NEEDS_A_CLICK`], on a call through a chat: the question is asked in the
-/// chat, where a tap answers it.
-pub const NEEDS_A_TAP: &str = "You'll need to approve that in our chat.";
-
 /// What is said when only a click can answer a question of this `kind` about
-/// `subject`. `fallback` is [`NEEDS_A_CLICK`] or [`NEEDS_A_TAP`], which says
-/// where the card is, and is all that is said for most kinds.
+/// `subject`. `fallback` is [`NEEDS_A_CLICK`], which says where the card is,
+/// and is all that is said for most kinds.
 ///
 /// Only a delete names its subject -- "To delete the deck, …" -- because only
 /// a delete's subject is a short name the person gave something, held to one
@@ -530,10 +524,9 @@ pub const NEEDS_A_TAP: &str = "You'll need to approve that in our chat.";
 /// statement in the assistant's own voice, any of those could say what it
 /// liked, so they are not read at all; the card says what they are.
 pub fn approval_line(fallback: &str, kind: &str, subject: &str) -> String {
-    let place = if fallback == NEEDS_A_TAP { "in our chat" } else { "on screen" };
     match (kind, what_goes(subject)) {
         ("destructive", Some(what)) => {
-            format!("To delete {what}, you'll need to approve it {place}.")
+            format!("To delete {what}, you'll need to approve it on screen.")
         }
         _ => fallback.to_string(),
     }
@@ -616,14 +609,14 @@ mod tests {
         );
         // Text to type, copy or send is never read out: its first line can
         // hide what the rest does, and it is somebody else's wording.
-        assert_eq!(approval_line(NEEDS_A_TAP, "outward", "Send to Sam"), NEEDS_A_TAP);
+        assert_eq!(approval_line(NEEDS_A_CLICK, "outward", "Send to Sam"), NEEDS_A_CLICK);
         assert_eq!(approval_line(NEEDS_A_CLICK, "desktop", "ls\nrm -rf ~/projects"), NEEDS_A_CLICK);
         assert_eq!(approval_line(NEEDS_A_CLICK, "copy", "482 913"), NEEDS_A_CLICK);
         // A delete whose subject is long or runs over lines says only where.
         let long = "x".repeat(MAX_SUBJECT_CHARS + 1);
         assert_eq!(approval_line(NEEDS_A_CLICK, "destructive", &long), NEEDS_A_CLICK);
-        assert_eq!(approval_line(NEEDS_A_TAP, "destructive", "one\ntwo"), NEEDS_A_TAP);
-        assert_eq!(approval_line(NEEDS_A_TAP, "destructive", ""), NEEDS_A_TAP);
+        assert_eq!(approval_line(NEEDS_A_CLICK, "destructive", "one\ntwo"), NEEDS_A_CLICK);
+        assert_eq!(approval_line(NEEDS_A_CLICK, "destructive", ""), NEEDS_A_CLICK);
     }
 
     #[test]
@@ -796,7 +789,7 @@ mod tests {
         assert!(may_answer_aloud("relay", "answer_notice", &why));
         assert_eq!(question("relay", &why), "Should I send that to brave chipmunk: Allow?");
         assert!(!may_answer_aloud("relay", "delete_task", &plain), "only the two relay tools");
-        assert_eq!(approval_line(NEEDS_A_TAP, "relay", &plain), NEEDS_A_TAP);
+        assert_eq!(approval_line(NEEDS_A_CLICK, "relay", &plain), NEEDS_A_CLICK);
     }
 
     #[test]

@@ -10,7 +10,9 @@
 # Dockerfile.dockerignore lets through), so this needs no Docker.
 #
 # Apple's key and the relay's own secret go into Secret Manager, readable only
-# by the service's own account. The secret is made on the first run and kept
+# by the service's own account. Set JATAYU_RELAY_FCM_PROJECT to also send to
+# Android; on Cloud Run it needs no key, since the service account gets its
+# token from the metadata server (see infra/firebase). The secret is made on the first run and kept
 # on later ones: a new one would stop every pass until each phone has opened
 # the app again. One copy at most, since the limits are counted in memory;
 # none while nobody pushes, since passes are sealed, not stored.
@@ -22,6 +24,7 @@ die() { echo "cloud-run: $*" >&2; exit 1; }
 project=$1
 region=${REGION:-us-central1}
 service=jatayu-relay
+fcm_project=${JATAYU_RELAY_FCM_PROJECT:-}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 account=$service@$project.iam.gserviceaccount.com
@@ -93,19 +96,23 @@ deploy=(run deploy "$service" --image "$image" --region "$region"
   --service-account "$account" --allow-unauthenticated
   --min-instances 0 --max-instances 1 --cpu 1 --memory 256Mi --port 8080)
 if [ $# -eq 2 ]; then
-  deploy+=(--set-env-vars "JATAYU_RELAY_BEHIND_PROXY=1,JATAYU_RELAY_APNS_KEY_ID=$key_id,JATAYU_RELAY_APNS_TEAM_ID=$team,JATAYU_RELAY_APNS_TOPIC=$topic"
+  fcm_env=""
+  [ -z "$fcm_project" ] || fcm_env=",JATAYU_RELAY_FCM_PROJECT=$fcm_project"
+  deploy+=(--set-env-vars "JATAYU_RELAY_BEHIND_PROXY=1,JATAYU_RELAY_APNS_KEY_ID=$key_id,JATAYU_RELAY_APNS_TEAM_ID=$team,JATAYU_RELAY_APNS_TOPIC=$topic$fcm_env"
     --set-secrets "JATAYU_RELAY_SECRET=jatayu-relay-secret:latest,JATAYU_RELAY_APNS_KEY=jatayu-relay-apns-key:latest")
+elif [ -n "$fcm_project" ]; then
+  deploy+=(--update-env-vars "JATAYU_RELAY_FCM_PROJECT=$fcm_project")
 fi
 g "${deploy[@]}"
 
 url=$(g run services describe "$service" --region "$region" --format 'value(status.url)')
-echo "==> Waiting for Apple to accept the key"
+echo "==> Waiting for the push services to accept the keys"
 for _ in $(seq 30); do
   health=$(curl -fsS "$url/health" 2>/dev/null || true)
   case $health in
-    *'"ios":"ready"'*) echo "The relay is at $url"; exit 0 ;;
-    *refused*) die "Apple refused the key: $health" ;;
+    *'"ok":true'*) echo "The relay is at $url"; exit 0 ;;
+    *refused*) die "a push service refused a key: $health" ;;
   esac
   sleep 4
 done
-die "Apple did not answer in time: $health"
+die "the push services did not answer in time: $health"

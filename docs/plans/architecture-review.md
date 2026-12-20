@@ -93,7 +93,6 @@ are unchanged apart from doc comments naming moved modules.
 - `auth::bearer(headers, Leniency)`: one reader of `Authorization`, each route
   keeping its own strictness; `Registry::authenticate_for` for the
   scope-named routes.
-- `jatayu-chat`'s `relay.rs` is `relay/`; `routes.rs`' tests moved out.
 
 **Desktop and phone shell**
 - One `MAIN_WINDOW` label for both shells; Linux's notification and
@@ -152,7 +151,7 @@ the same file. The shared pieces were laid first, on the branch:
 
 | Worker | Owns |
 |---|---|
-| net | `jatayu-service`: `http.rs`, `connections/`, `webpage.rs`, `news/{mod,fetch,downloads,transcribe,extract,directory}.rs`, `browser/`, `local/files.rs`, `money/plaid.rs`, `images/local.rs`; `jatayu-chat`: `relay.rs` |
+| net | `jatayu-service`: `http.rs`, `connections/`, `webpage.rs`, `news/{mod,fetch,downloads,transcribe,extract,directory}.rs`, `browser/`, `local/files.rs`, `money/plaid.rs`, `images/local.rs` |
 | agentrs | `jatayu-service`: `agent.rs`, `agent/` |
 | mail | `jatayu-service`: `mail/`, `accountcal/`, and the trait rename's call sites |
 | corestore | `jatayu-core`: `record.rs`, `crypto.rs`, `hex.rs`, `blobstore.rs`, `store.rs`, `id.rs`, `vault/`, `tests/pinned_strings.rs`; `jatayu-store-sql`; `jatayu-vault` |

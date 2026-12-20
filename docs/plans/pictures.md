@@ -2,13 +2,12 @@
 
 > **Delivered.** This is the record of what was decided and why; the code is
 > `jatayu_service::pictures`, `Turn::pictures` and `replay` in
-> `jatayu_service::agent`, `Incoming::Showed` and the worker's picture
-> hold in `jatayu-chat`, and the composer in
+> `jatayu_service::agent`, `Incoming::Showed`, and the composer in
 > `ui/src/components/ChatThread.svelte`.
 
 Somebody can send the assistant a picture -- a receipt, a plant, a
 screenshot of an error -- from the composer (the paperclip, a paste, or a
-drop) or from their phone over a Matrix chat link, and ask about it.
+drop) or from their phone app, and ask about it.
 
 ## Decisions
 
@@ -55,20 +54,15 @@ drop) or from their phone over a Matrix chat link, and ask about it.
   that from an answer. There is no "can see" setting per tier: the refusal
   is the signal.
 
-## Matrix
+## From the phone
 
-The bot downloads a picture where it hears it, decrypting it if the room is
-encrypted, within a minute -- inside the sync, so a photo and the question
-typed after it reach the relay in the order they were sent. It is not kept
-in the SDK's media cache: the vault's copy is the only one.
-
-A picture with a caption is a turn at once. One without is held by the
-chat's worker for what is said next (`PICTURE_WAIT`, a minute): a phone more
-often sends the photo and then the question than both together. Further
-pictures sent meanwhile are gathered with it; if nothing is said, they are
-answered on their own. A command while pictures wait sends them first. A
-picture never answers a waiting question -- it is the owner moving on. A
-photo sent "as a file" (`m.file` with an image type) counts.
+A picture with a caption is a turn at once. One without is held for what is
+said next (`PICTURE_WAIT`, a minute): a phone more often sends the photo and
+then the question than both together. Further pictures sent meanwhile are
+gathered with it; if nothing is said, they are answered on their own. A
+command while pictures wait sends them first. A picture never answers a
+waiting question -- it is the owner moving on. The vault's copy is the only
+one kept.
 
 ## Testing
 
@@ -80,9 +74,6 @@ photo sent "as a file" (`m.file` with an image type) counts.
   written.
 - The conformance suite: a picture in a conversation survives garbage
   collection, and goes once the conversation does.
-- `jatayu-chat`: routing and gathering as pure functions, the relay end to
-  end with a fake connector, and `make test-matrix` sending an encrypted
-  picture with and without a caption through a real Conduit.
 
 ## Not done
 

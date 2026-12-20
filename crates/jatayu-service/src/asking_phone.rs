@@ -2,8 +2,7 @@
 //!
 //! A run, a project or a job that needs a yes or an answer while the person
 //! is away asks in the app on their phone when it can be reached
-//! ([`Service::has_phone_app`]), where it used to ask in their chat
-//! ([`crate::chat::ChatOutlet`]). The question is a notice from the
+//! ([`Service::has_phone_app`]). The question is a notice from the
 //! `questions` source with its answers on it and [`Reply::Ask`], pushed to
 //! the app; a tap opens it, and answering it ([`Service::answer_notice`])
 //! hands the answer to the run that waits.
@@ -14,16 +13,16 @@
 //!   and the recording asker raise no second notice for the same question.
 //! - **Only the phone gets it.** The question is delivered on the phone and
 //!   nowhere else ([`Service::notice_on`]), so beside a desk's panel card
-//!   ([`crate::asking::DeskOrChat`]) the same question is not shown twice on
+//!   ([`crate::asking::DeskOrPhone`]) the same question is not shown twice on
 //!   this computer. The router's own choice would put it on the panel, or say
 //!   it aloud in a voice session, where nothing could take the answer.
-//! - **Silence means what it means in the chat**: after [`DESK_WAIT`], later
-//!   where that is offered, no otherwise, and nothing for a question in
-//!   words. The notice is then withdrawn.
-//! - **A phone that did not take it is asked in the chat.** With a chat
-//!   running, the same question is put there too, and whichever is answered
-//!   first is the answer; the notice stays open meanwhile, to be answered in
-//!   the app. With no chat it is shown on this computer.
+//! - **Silence is later where that is offered**, no otherwise, and nothing
+//!   for a question in words: after [`DESK_WAIT`] the notice is withdrawn.
+//! - **A phone that did not take it leaves it to the desk.** The notice did
+//!   not reach the app, so the asker says it did not put the question
+//!   ([`Asker::put_confirm`], [`Asker::put_ask`]) and the desk card decides;
+//!   with no desk, the park rule does -- later where that is offered, no
+//!   otherwise, and nothing for a question in words.
 //! - **A question nobody waits for is withdrawn**: its run was stopped, it
 //!   went unanswered, or it was answered at the desk beside it (then it is
 //!   settled as answered there, not withdrawn). A push already on the phone
@@ -38,7 +37,7 @@ use tokio::sync::{oneshot, watch};
 
 use crate::agent::{Asker, ConfirmAnswer};
 use crate::asking::DESK_WAIT;
-use crate::chat::FromRun;
+use crate::reach::FromRun;
 use crate::service::Service;
 
 /// What an answer to a question nobody waits for says.
@@ -52,6 +51,9 @@ const STOPPED_WAITING: &str = "the run that asked stopped waiting";
 
 /// Why a question whose run went away was withdrawn.
 const DROPPED: &str = "the run that asked went away before an answer came";
+
+/// Why a question no phone took was withdrawn.
+const NOT_TAKEN: &str = "no phone took the question";
 
 const YES: &str = "yes";
 const NO: &str = "no";
@@ -105,16 +107,24 @@ pub(crate) fn resolve(service: &Service, id: &str, value: &str) -> Result<String
 pub(crate) struct PhoneAsker {
     service: Arc<Service>,
     from: FromRun,
-    /// Their chat, asked when no phone took the question.
-    chat: Option<Arc<dyn Asker>>,
     /// The id of the desk's card for the question, when it is put there too:
     /// the notice is filed under it so an answer at the desk can settle it.
     id: Option<String>,
+    /// Tests: wait as if a phone took every question, whatever the push did
+    /// (a service with no vault has no phone to take one).
+    #[cfg(test)]
+    assume_taken: bool,
 }
 
 impl PhoneAsker {
-    pub(crate) fn new(service: Arc<Service>, from: FromRun, chat: Option<Arc<dyn Asker>>) -> Self {
-        Self { service, from, chat, id: None }
+    pub(crate) fn new(service: Arc<Service>, from: FromRun) -> Self {
+        Self {
+            service,
+            from,
+            id: None,
+            #[cfg(test)]
+            assume_taken: false,
+        }
     }
 
     /// Raise the question and register its wait: the notice, pushed to the
@@ -134,12 +144,16 @@ impl PhoneAsker {
             // a mail's words, a page's address, a file's name.
             .with_domain(Some("all"));
         let taken = self.service.notice_on(notice, Channel::Push);
+        #[cfg(test)]
+        let taken = (!self.assume_taken).then_some(taken);
+        #[cfg(not(test))]
+        let taken = Some(taken);
         Put {
             service: self.service.clone(),
             id,
             key,
             waiting,
-            taken: Some(taken),
+            taken,
             stop: self.service.runs_withdrawn(),
             ended: false,
         }
@@ -147,11 +161,11 @@ impl PhoneAsker {
 }
 
 /// How a wait ended.
-enum Ended<T> {
+enum Ended {
     /// On the notice.
     Answer(String),
-    /// In the chat, which was asked because no phone took it.
-    Chat(T),
+    /// No phone took it: the question was not put.
+    NotTaken,
     Silence,
     Stopped,
 }
@@ -170,33 +184,22 @@ struct Put {
 }
 
 impl Put {
-    /// Wait for the answer. `chat` puts the question in their chat, and is
-    /// called only when no phone took it.
-    async fn wait<T>(
-        mut self,
-        chat: Option<impl FnOnce() -> BoxFuture<'static, T>>,
-        in_words: impl FnOnce(&T) -> Option<String>,
-    ) -> Ended<T> {
+    /// Wait for the answer.
+    async fn wait(mut self) -> Ended {
         let stop = self.stop.clone();
-        let in_chat = asked_in_chat(self.taken.take(), chat);
+        let not_taken = not_taken(self.taken.take());
         let ended = tokio::select! {
             answer = tokio::time::timeout(DESK_WAIT, &mut self.waiting) => match answer {
                 Ok(Ok(answer)) => Ended::Answer(answer),
                 _ => Ended::Silence,
             },
-            said = in_chat => Ended::Chat(said),
+            () = not_taken => Ended::NotTaken,
             () = told_to_stop(stop) => Ended::Stopped,
         };
         self.ended = true;
         match &ended {
             Ended::Answer(_) => {}
-            Ended::Chat(said) => match in_words(said) {
-                Some(answer) => {
-                    self.service.phone_questions.take(&self.id);
-                    self.service.settle_answered(&self.key, &answer, Channel::Chat);
-                }
-                None => self.withdraw(NOBODY_ANSWERED),
-            },
+            Ended::NotTaken => self.withdraw(NOT_TAKEN),
             Ended::Silence => self.withdraw(NOBODY_ANSWERED),
             Ended::Stopped => self.withdraw(STOPPED_WAITING),
         }
@@ -209,16 +212,12 @@ impl Put {
     }
 }
 
-/// Ask in the chat once `taken` says no phone took the question, and answer
-/// what it was told there. Never, when one did, or there is no chat to ask.
-async fn asked_in_chat<T>(
-    taken: Option<oneshot::Receiver<bool>>,
-    chat: Option<impl FnOnce() -> BoxFuture<'static, T>>,
-) -> T {
-    if let (Some(taken), Some(chat)) = (taken, chat)
-        && taken.await == Ok(false)
-    {
-        return chat().await;
+/// Resolve once `taken` says no phone took the question, and never otherwise:
+/// one that did leaves the wait to the answer or its timeout.
+async fn not_taken(taken: Option<oneshot::Receiver<bool>>) {
+    let Some(taken) = taken else { std::future::pending().await };
+    if taken.await != Ok(true) {
+        return;
     }
     std::future::pending().await
 }
@@ -239,14 +238,16 @@ impl Drop for Put {
     }
 }
 
-impl Asker for PhoneAsker {
-    fn confirm(
+impl PhoneAsker {
+    /// Build the notice for a confirmation, and wait on it. `Some(None)`:
+    /// no phone took the question, so it was not put.
+    fn confirm_put(
         &self,
         kind: &str,
         subject: &str,
         can_park: bool,
         site: Option<&str>,
-    ) -> BoxFuture<'static, ConfirmAnswer> {
+    ) -> BoxFuture<'static, Option<ConfirmAnswer>> {
         let mut answers = vec![NoticeAnswer::new("Yes", YES), NoticeAnswer::new("No", NO)];
         if can_park {
             answers.push(NoticeAnswer::new("Later", LATER));
@@ -259,44 +260,86 @@ impl Asker for PhoneAsker {
             subject => subject.to_string(),
         };
         let put = self.put(&text, answers, false);
-        let chat = self.chat.clone().map(|chat| {
-            let (kind, subject, site) =
-                (kind.to_string(), subject.to_string(), site.map(str::to_string));
-            move || chat.confirm(&kind, &subject, can_park, site.as_deref())
-        });
         Box::pin(async move {
-            match put.wait(chat, |answer| Some(answer_word(*answer).to_string())).await {
-                Ended::Answer(value) => match value.as_str() {
+            match put.wait().await {
+                Ended::Answer(value) => Some(match value.as_str() {
                     YES => ConfirmAnswer::Confirm,
                     ALWAYS => ConfirmAnswer::TrustSite,
                     LATER if can_park => ConfirmAnswer::Later,
                     _ => ConfirmAnswer::Decline,
-                },
-                Ended::Chat(answer) => answer,
-                // The chat's reading of nobody answering: later where that is
-                // offered, no otherwise.
-                Ended::Silence if can_park => ConfirmAnswer::Later,
+                }),
+                Ended::NotTaken => None,
+                // Nobody answered on a phone that took it: later where that
+                // is offered, no otherwise.
+                Ended::Silence if can_park => Some(ConfirmAnswer::Later),
                 // Not later: parking writes to a vault that may be closing.
-                Ended::Silence | Ended::Stopped => ConfirmAnswer::Decline,
+                Ended::Silence | Ended::Stopped => Some(ConfirmAnswer::Decline),
             }
         })
     }
 
-    fn ask(&self, question: String, choices: Vec<String>) -> BoxFuture<'static, Option<String>> {
+    /// Build the notice for a question in words, and wait on it. The outer
+    /// `None`: no phone took the question, so it was not put.
+    fn ask_put(
+        &self,
+        question: String,
+        choices: Vec<String>,
+    ) -> BoxFuture<'static, Option<Option<String>>> {
         let answers = choices
             .iter()
             .take(MOST_CHOICES)
             .map(|choice| NoticeAnswer::new(clip(choice, LABEL_CHARS), choice.clone()))
             .collect();
         let put = self.put(&question, answers, true);
-        let chat = self.chat.clone().map(|chat| move || chat.ask(question, choices));
         Box::pin(async move {
-            match put.wait(chat, Option::clone).await {
-                Ended::Answer(answer) => Some(answer),
-                Ended::Chat(answer) => answer,
-                Ended::Silence | Ended::Stopped => None,
+            match put.wait().await {
+                Ended::Answer(answer) => Some(Some(answer)),
+                Ended::NotTaken => None,
+                Ended::Silence | Ended::Stopped => Some(None),
             }
         })
+    }
+}
+
+impl Asker for PhoneAsker {
+    fn confirm(
+        &self,
+        kind: &str,
+        subject: &str,
+        can_park: bool,
+        site: Option<&str>,
+    ) -> BoxFuture<'static, ConfirmAnswer> {
+        let put = self.confirm_put(kind, subject, can_park, site);
+        Box::pin(async move {
+            match put.await {
+                Some(answer) => answer,
+                None if can_park => ConfirmAnswer::Later,
+                None => ConfirmAnswer::Decline,
+            }
+        })
+    }
+
+    fn ask(&self, question: String, choices: Vec<String>) -> BoxFuture<'static, Option<String>> {
+        let put = self.ask_put(question, choices);
+        Box::pin(async move { put.await.flatten() })
+    }
+
+    fn put_confirm(
+        &self,
+        kind: &str,
+        subject: &str,
+        can_park: bool,
+        site: Option<&str>,
+    ) -> BoxFuture<'static, Option<ConfirmAnswer>> {
+        self.confirm_put(kind, subject, can_park, site)
+    }
+
+    fn put_ask(
+        &self,
+        question: String,
+        choices: Vec<String>,
+    ) -> BoxFuture<'static, Option<Option<String>>> {
+        self.ask_put(question, choices)
     }
 
     fn records(&self) -> bool {
@@ -334,52 +377,33 @@ mod tests {
         FromRun { routine: "Tidy up".into(), conversation: None, job: None }
     }
 
+    /// A service with no phone, and an asker that waits on its questions as
+    /// if a phone had taken them.
     fn asker() -> (Arc<Service>, PhoneAsker) {
         let svc = Arc::new(Service::new());
-        let asker = PhoneAsker::new(svc.clone(), from_run(), None);
+        let asker = PhoneAsker { assume_taken: true, ..PhoneAsker::new(svc.clone(), from_run()) };
         (svc, asker)
     }
 
-    /// A chat that answers every question, and keeps what it was asked.
-    #[derive(Default)]
-    struct Chat(Mutex<Vec<String>>);
-
-    impl Asker for Chat {
-        fn confirm(
-            &self,
-            _kind: &str,
-            subject: &str,
-            _can_park: bool,
-            _site: Option<&str>,
-        ) -> BoxFuture<'static, ConfirmAnswer> {
-            self.0.lock().unwrap().push(subject.to_string());
-            Box::pin(async { ConfirmAnswer::Confirm })
-        }
-
-        fn ask(&self, question: String, _: Vec<String>) -> BoxFuture<'static, Option<String>> {
-            self.0.lock().unwrap().push(question);
-            Box::pin(async { Some("Tuesday".to_string()) })
-        }
-    }
-
     #[tokio::test]
-    async fn a_question_no_phone_took_is_asked_in_the_chat() {
+    async fn a_question_no_phone_took_follows_the_park_rule() {
         // No vault, so no phone takes a push.
         let svc = Arc::new(Service::new());
-        let chat = Arc::new(Chat::default());
-        let asker = PhoneAsker::new(svc.clone(), from_run(), Some(chat.clone()));
-        let answer = asker.confirm("x", "Delete Book the dentist", false, None).await;
-        assert_eq!(answer, ConfirmAnswer::Confirm);
-        let said = asker.ask("Which day?".into(), Vec::new()).await;
-        assert_eq!(said.as_deref(), Some("Tuesday"));
-        assert_eq!(*chat.0.lock().unwrap(), ["Delete Book the dentist", "Which day?"]);
-        let questions = svc.notices_now();
-        assert_eq!(questions.len(), 2);
-        for question in questions {
-            assert_eq!(question.state, NoticeState::Answered);
-            assert_eq!(question.answer.unwrap().by, Channel::Chat);
-        }
+        let asker = PhoneAsker::new(svc.clone(), from_run());
+        assert_eq!(
+            asker.confirm("x", "Delete it", true, None).await,
+            ConfirmAnswer::Later,
+            "nothing to ask: later where that is offered"
+        );
+        assert_eq!(asker.confirm("x", "Delete it now", false, None).await, ConfirmAnswer::Decline);
+        assert_eq!(asker.ask("Which day?".into(), Vec::new()).await, None);
+        assert_eq_not_put(&asker).await;
         assert_eq!(svc.phone_questions.len(), 0);
+    }
+
+    async fn assert_eq_not_put(asker: &PhoneAsker) {
+        assert_eq!(asker.put_confirm("x", "Delete it", true, None).await, None);
+        assert_eq!(asker.put_ask("Which day?".into(), Vec::new()).await, None);
     }
 
     /// The question's notice, once it is raised.

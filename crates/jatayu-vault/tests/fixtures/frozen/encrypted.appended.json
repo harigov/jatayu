@@ -344,7 +344,7 @@
         "reachOut": false,
         "remember": true,
         "reminders": {
-          "assistants": "chat",
+          "assistants": "phone",
           "yours": "desktop"
         },
         "seeScreen": true,
@@ -544,8 +544,8 @@
     "kind": "backup_status",
     "record": {
       "destination": "s3://fixture-bucket/fixtures/f4240",
-      "failingSince": "2027-01-15T08:03:34Z",
-      "lastAttempt": "2027-01-15T08:03:34Z",
+      "failingSince": "2027-01-15T08:03:32Z",
+      "lastAttempt": "2027-01-15T08:03:32Z",
       "lastError": "the fixture bucket was away",
       "lastReport": {
         "bytes": 3456,
@@ -561,8 +561,8 @@
         "uploadedBytes": 789,
         "uploadedChunks": 3
       },
-      "lastSuccess": "2027-01-15T08:03:35Z",
-      "stoppedAt": "2027-01-15T08:03:36Z",
+      "lastSuccess": "2027-01-15T08:03:33Z",
+      "stoppedAt": "2027-01-15T08:03:34Z",
       "used": [
         "s3://fixture-bucket/fixtures/f4240"
       ]
@@ -573,13 +573,6 @@
     "kind": "blob",
     "record": {
       "bytesUtf8": "fixture thumbnail f4240"
-    }
-  },
-  {
-    "id": "29e35a69baa5e37c5d492ea901a2003b8c9884f8f4f81aca1563a2c399d3640b",
-    "kind": "blob",
-    "record": {
-      "bytesUtf8": "[{\"at\":\"2027-01-15T08:02:30Z\",\"lat\":51.5,\"lon\":-0.1,\"alt\":11.0}]"
     }
   },
   {
@@ -629,6 +622,13 @@
     "kind": "blob",
     "record": {
       "bytesUtf8": "fixture attachment bytes for generation f4240"
+    }
+  },
+  {
+    "id": "6c11e5068de54e8ebed21fdda4e82f793adeb46f34c0040e93a00303df606fa5",
+    "kind": "blob",
+    "record": {
+      "bytesUtf8": "[{\"at\":\"2027-01-15T08:02:28Z\",\"lat\":51.5,\"lon\":-0.1,\"alt\":11.0}]"
     }
   },
   {
@@ -909,68 +909,6 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-000000000049",
-    "kind": "chat_secret",
-    "record": {
-      "password": "fixture-chat-password-1",
-      "recoveryKey": "fixture-recovery-key-1",
-      "session": {
-        "access_token": "fixture-session-1"
-      }
-    }
-  },
-  {
-    "id": "00000000-0000-0000-0000-0000000f4288",
-    "kind": "chat_secret",
-    "record": {
-      "password": "fixture-chat-password-f4240",
-      "recoveryKey": "fixture-recovery-key-f4240",
-      "session": {
-        "access_token": "fixture-session-f4240"
-      }
-    }
-  },
-  {
-    "id": "singleton",
-    "kind": "chat_settings",
-    "record": {
-      "links": [
-        {
-          "createdAt": "2023-11-14T22:15:40Z",
-          "enabled": true,
-          "freshAfterMinutes": 90,
-          "id": "00000000-0000-0000-0000-000000000049",
-          "service": {
-            "homeserver": "https://matrix.example",
-            "kind": "matrix",
-            "owner": "@owner-1:matrix.example",
-            "trustedDevices": [
-              "DEVICE1"
-            ],
-            "userId": "@bot-1:matrix.example"
-          },
-          "updatedAt": "2023-11-14T22:15:41Z"
-        },
-        {
-          "createdAt": "2027-01-15T08:02:20Z",
-          "enabled": true,
-          "freshAfterMinutes": 90,
-          "id": "00000000-0000-0000-0000-0000000f4288",
-          "service": {
-            "homeserver": "https://matrix.example",
-            "kind": "matrix",
-            "owner": "@owner-f4240:matrix.example",
-            "trustedDevices": [
-              "DEVICEf4240"
-            ],
-            "userId": "@bot-f4240:matrix.example"
-          },
-          "updatedAt": "2027-01-15T08:02:21Z"
-        }
-      ]
-    }
-  },
-  {
     "id": "00000000-0000-0000-0000-000000000063",
     "kind": "connection_secret",
     "record": {
@@ -996,7 +934,7 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a4",
+    "id": "00000000-0000-0000-0000-0000000f42a3",
     "kind": "connection_secret",
     "record": {
       "bearer": "fixture-bearer-f4240",
@@ -1008,7 +946,7 @@
         "accessToken": "fixture-access-f4240",
         "clientId": "fixture-client-f4240",
         "clientSecret": "fixture-grant-secret-f4240",
-        "expiresAt": "2027-01-15T08:03:33Z",
+        "expiresAt": "2027-01-15T08:03:31Z",
         "refreshToken": "fixture-refresh-f4240",
         "resource": "https://mcp-f4240.example/mcp",
         "scope": "read write",
@@ -1065,9 +1003,9 @@
             ],
             "type": "oAuth"
           },
-          "createdAt": "2027-01-15T08:03:29Z",
+          "createdAt": "2027-01-15T08:03:27Z",
           "enabled": true,
-          "id": "00000000-0000-0000-0000-0000000f42a4",
+          "id": "00000000-0000-0000-0000-0000000f42a3",
           "name": "Fixture connection f4240",
           "policies": {
             "delete_thing": "off",
@@ -1083,7 +1021,7 @@
             "url": "https://mcp-f4240.example/mcp"
           },
           "unattended": true,
-          "updatedAt": "2027-01-15T08:03:30Z"
+          "updatedAt": "2027-01-15T08:03:28Z"
         }
       ]
     }
@@ -1126,9 +1064,9 @@
           ],
           "toolsAt": "2023-11-14T22:16:45Z"
         },
-        "00000000-0000-0000-0000-0000000f42a4": {
+        "00000000-0000-0000-0000-0000000f42a3": {
           "lastError": "the fixture server was away",
-          "lastOk": "2027-01-15T08:03:32Z",
+          "lastOk": "2027-01-15T08:03:30Z",
           "needsSignIn": true,
           "server": {
             "instructions": "Use the fixture tools f4240.",
@@ -1157,7 +1095,7 @@
               "title": "Read a thing"
             }
           ],
-          "toolsAt": "2027-01-15T08:03:31Z"
+          "toolsAt": "2027-01-15T08:03:29Z"
         }
       }
     }
@@ -2047,15 +1985,15 @@
           "kind": "story"
         },
         {
-          "id": "00000000-0000-0000-0000-0000000f4290",
+          "id": "00000000-0000-0000-0000-0000000f428f",
           "kind": "healthDocument"
         },
         {
-          "id": "00000000-0000-0000-0000-0000000f4293",
+          "id": "00000000-0000-0000-0000-0000000f4292",
           "kind": "meal"
         },
         {
-          "id": "00000000-0000-0000-0000-0000000f4294",
+          "id": "00000000-0000-0000-0000-0000000f4293",
           "kind": "bodyCheckin"
         }
       ]
@@ -2177,28 +2115,28 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f428f",
+    "id": "00000000-0000-0000-0000-0000000f428e",
     "kind": "health_allergy",
     "record": {
-      "createdAt": "2027-01-15T08:02:42Z",
-      "id": "00000000-0000-0000-0000-0000000f428f",
+      "createdAt": "2027-01-15T08:02:40Z",
+      "id": "00000000-0000-0000-0000-0000000f428e",
       "kind": "environment",
       "noted": "2024-04-11",
       "notes": "since childhood",
       "reaction": "sneezing",
       "severity": "moderate",
       "substance": "Fixture dust f4240",
-      "updatedAt": "2027-01-15T08:02:43Z"
+      "updatedAt": "2027-01-15T08:02:41Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4294",
+    "id": "00000000-0000-0000-0000-0000000f4293",
     "kind": "health_body_checkin",
     "record": {
-      "at": "2027-01-15T08:02:54Z",
+      "at": "2027-01-15T08:02:52Z",
       "bodyFatPct": 18.0,
-      "createdAt": "2027-01-15T08:02:55Z",
-      "id": "00000000-0000-0000-0000-0000000f4294",
+      "createdAt": "2027-01-15T08:02:53Z",
+      "id": "00000000-0000-0000-0000-0000000f4293",
       "note": "morning",
       "offsetMin": 0,
       "photos": [
@@ -2213,7 +2151,7 @@
       },
       "source": "photos",
       "summary": "Fixture check-in f4240",
-      "updatedAt": "2027-01-15T08:02:56Z"
+      "updatedAt": "2027-01-15T08:02:54Z"
     }
   },
   {
@@ -2287,7 +2225,7 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f428c",
+    "id": "00000000-0000-0000-0000-0000000f428b",
     "kind": "health_condition",
     "record": {
       "codes": [
@@ -2297,9 +2235,9 @@
           "system": "icd10"
         }
       ],
-      "createdAt": "2027-01-15T08:02:34Z",
+      "createdAt": "2027-01-15T08:02:32Z",
       "diagnosed": "2024-04-11",
-      "id": "00000000-0000-0000-0000-0000000f428c",
+      "id": "00000000-0000-0000-0000-0000000f428b",
       "name": "Fixture condition f4240",
       "notes": "A fixture condition.",
       "plan": {
@@ -2353,7 +2291,7 @@
       },
       "status": "remission",
       "template": "hypothyroidism",
-      "updatedAt": "2027-01-15T08:02:35Z"
+      "updatedAt": "2027-01-15T08:02:33Z"
     }
   },
   {
@@ -2408,13 +2346,13 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4290",
+    "id": "00000000-0000-0000-0000-0000000f428f",
     "kind": "health_document",
     "record": {
       "conditionIds": [
-        "00000000-0000-0000-0000-0000000f428c"
+        "00000000-0000-0000-0000-0000000f428b"
       ],
-      "createdAt": "2027-01-15T08:02:47Z",
+      "createdAt": "2027-01-15T08:02:45Z",
       "date": "2024-04-11",
       "externalId": "fixture-external-document-f4240",
       "extraction": "done",
@@ -2442,7 +2380,7 @@
           "size": 10
         }
       ],
-      "id": "00000000-0000-0000-0000-0000000f4290",
+      "id": "00000000-0000-0000-0000-0000000f428f",
       "kind": "labReport",
       "notes": "Looks fine.",
       "pendingLabs": [],
@@ -2455,7 +2393,7 @@
       },
       "text": "TSH 2.1 mIU/L",
       "title": "Fixture lab report f4240",
-      "updatedAt": "2027-01-15T08:02:48Z"
+      "updatedAt": "2027-01-15T08:02:46Z"
     }
   },
   {
@@ -2477,30 +2415,30 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f428e",
+    "id": "00000000-0000-0000-0000-0000000f428d",
     "kind": "health_dose",
     "record": {
       "amount": 1.0,
-      "at": "2027-01-15T08:02:39Z",
-      "createdAt": "2027-01-15T08:02:40Z",
+      "at": "2027-01-15T08:02:37Z",
+      "createdAt": "2027-01-15T08:02:38Z",
       "hidden": false,
-      "id": "00000000-0000-0000-0000-0000000f428e",
+      "id": "00000000-0000-0000-0000-0000000f428d",
       "key": "fixture-dose-key-f4240",
-      "medicationId": "00000000-0000-0000-0000-0000000f428d",
+      "medicationId": "00000000-0000-0000-0000-0000000f428c",
       "note": "with water",
       "origin": "source",
-      "scheduledAt": "2027-01-15T08:02:38Z",
+      "scheduledAt": "2027-01-15T08:02:36Z",
       "status": "taken",
-      "updatedAt": "2027-01-15T08:02:41Z"
+      "updatedAt": "2027-01-15T08:02:39Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4295",
+    "id": "00000000-0000-0000-0000-0000000f4294",
     "kind": "health_entry",
     "record": {
-      "at": "2027-01-15T08:02:57Z",
-      "createdAt": "2027-01-15T08:02:58Z",
-      "id": "00000000-0000-0000-0000-0000000f4295",
+      "at": "2027-01-15T08:02:55Z",
+      "createdAt": "2027-01-15T08:02:56Z",
+      "id": "00000000-0000-0000-0000-0000000f4294",
       "kind": {
         "about": [
           "health"
@@ -2514,7 +2452,7 @@
       },
       "note": "Fixture mood",
       "offsetMin": 0,
-      "updatedAt": "2027-01-15T08:02:59Z"
+      "updatedAt": "2027-01-15T08:02:57Z"
     }
   },
   {
@@ -2592,15 +2530,15 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4292",
+    "id": "00000000-0000-0000-0000-0000000f4291",
     "kind": "health_food",
     "record": {
       "barcode": "0123456789012",
       "brand": "Fixture Farm",
-      "createdAt": "2027-01-15T08:02:50Z",
+      "createdAt": "2027-01-15T08:02:48Z",
       "favorite": true,
-      "id": "00000000-0000-0000-0000-0000000f4292",
-      "lastUsed": "2027-01-15T08:02:49Z",
+      "id": "00000000-0000-0000-0000-0000000f4291",
+      "lastUsed": "2027-01-15T08:02:47Z",
       "name": "Fixture apple f4240",
       "per100g": {
         "carbsG": 14.0,
@@ -2625,7 +2563,7 @@
         "fdcId": 171688,
         "type": "usda"
       },
-      "updatedAt": "2027-01-15T08:02:51Z",
+      "updatedAt": "2027-01-15T08:02:49Z",
       "useCount": 1
     }
   },
@@ -2662,16 +2600,16 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4291",
+    "id": "00000000-0000-0000-0000-0000000f4290",
     "kind": "health_lab",
     "record": {
       "code": "3016-3",
       "collected": "2024-04-11",
-      "collectedAt": "2027-01-15T08:02:44Z",
-      "createdAt": "2027-01-15T08:02:45Z",
-      "documentId": "00000000-0000-0000-0000-0000000f4290",
+      "collectedAt": "2027-01-15T08:02:42Z",
+      "createdAt": "2027-01-15T08:02:43Z",
+      "documentId": "00000000-0000-0000-0000-0000000f428f",
       "flag": "normal",
-      "id": "00000000-0000-0000-0000-0000000f4291",
+      "id": "00000000-0000-0000-0000-0000000f4290",
       "lab": "Fixture Lab",
       "name": "TSH",
       "note": "fasting",
@@ -2682,7 +2620,7 @@
       "refText": "0.4-4.0",
       "text": "",
       "unit": "mIU/L",
-      "updatedAt": "2027-01-15T08:02:46Z",
+      "updatedAt": "2027-01-15T08:02:44Z",
       "value": 2.1
     }
   },
@@ -2726,18 +2664,18 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4293",
+    "id": "00000000-0000-0000-0000-0000000f4292",
     "kind": "health_meal",
     "record": {
-      "at": "2027-01-15T08:02:49Z",
-      "createdAt": "2027-01-15T08:02:52Z",
-      "id": "00000000-0000-0000-0000-0000000f4293",
+      "at": "2027-01-15T08:02:47Z",
+      "createdAt": "2027-01-15T08:02:50Z",
+      "id": "00000000-0000-0000-0000-0000000f4292",
       "items": [
         {
           "amount": 1.0,
           "doubt": "might be a pear",
           "estimated": true,
-          "foodId": "00000000-0000-0000-0000-0000000f4292",
+          "foodId": "00000000-0000-0000-0000-0000000f4291",
           "grams": 182.0,
           "name": "Fixture apple",
           "nutrients": {
@@ -2761,7 +2699,7 @@
       "offsetMin": 0,
       "photo": "00000000-0000-0000-0000-0000000f426f",
       "slot": "breakfast",
-      "updatedAt": "2027-01-15T08:02:53Z"
+      "updatedAt": "2027-01-15T08:02:51Z"
     }
   },
   {
@@ -2836,7 +2774,7 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f428d",
+    "id": "00000000-0000-0000-0000-0000000f428c",
     "kind": "health_medication",
     "record": {
       "codes": [
@@ -2847,9 +2785,9 @@
         }
       ],
       "conditionIds": [
-        "00000000-0000-0000-0000-0000000f428c"
+        "00000000-0000-0000-0000-0000000f428b"
       ],
-      "createdAt": "2027-01-15T08:02:36Z",
+      "createdAt": "2027-01-15T08:02:34Z",
       "dose": 1.0,
       "doseUnit": "tablet",
       "form": "tablet",
@@ -2861,7 +2799,7 @@
           "strength": "50 mcg"
         }
       ],
-      "id": "00000000-0000-0000-0000-0000000f428d",
+      "id": "00000000-0000-0000-0000-0000000f428c",
       "kind": "supplement",
       "name": "Fixture medication f4240",
       "notes": "Take in the morning.",
@@ -2903,7 +2841,7 @@
       "tags": [
         "thyroid"
       ],
-      "updatedAt": "2027-01-15T08:02:37Z"
+      "updatedAt": "2027-01-15T08:02:35Z"
     }
   },
   {
@@ -2918,9 +2856,9 @@
           "value": 80.0
         },
         {
-          "end": "2027-01-15T08:02:28Z",
+          "end": "2027-01-15T08:02:26Z",
           "source": "Jatayu",
-          "start": "2027-01-15T08:02:28Z",
+          "start": "2027-01-15T08:02:26Z",
           "value": 80.0
         }
       ]
@@ -2938,9 +2876,9 @@
           "value": 120.0
         },
         {
-          "end": "2027-01-15T08:02:28Z",
+          "end": "2027-01-15T08:02:26Z",
           "source": "Jatayu",
-          "start": "2027-01-15T08:02:28Z",
+          "start": "2027-01-15T08:02:26Z",
           "value": 120.0
         }
       ]
@@ -2958,9 +2896,9 @@
           "value": 4321.0
         },
         {
-          "end": "2027-01-15T08:02:29Z",
+          "end": "2027-01-15T08:02:27Z",
           "source": "Jatayu",
-          "start": "2027-01-15T08:02:29Z",
+          "start": "2027-01-15T08:02:27Z",
           "value": 4321.0
         }
       ]
@@ -2978,9 +2916,9 @@
           "value": 70.5
         },
         {
-          "end": "2027-01-15T08:02:27Z",
+          "end": "2027-01-15T08:02:25Z",
           "source": "Jatayu",
-          "start": "2027-01-15T08:02:27Z",
+          "start": "2027-01-15T08:02:25Z",
           "value": 70.5
         }
       ]
@@ -3099,12 +3037,12 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4289",
+    "id": "00000000-0000-0000-0000-0000000f4288",
     "kind": "health_source",
     "record": {
       "connector": "manual",
-      "createdAt": "2027-01-15T08:02:22Z",
-      "id": "00000000-0000-0000-0000-0000000f4289",
+      "createdAt": "2027-01-15T08:02:20Z",
+      "id": "00000000-0000-0000-0000-0000000f4288",
       "name": "Typed in f4240",
       "paused": false,
       "status": {
@@ -3115,16 +3053,16 @@
         "samplesTotal": 0
       },
       "tokenId": "",
-      "updatedAt": "2027-01-15T08:02:22Z"
+      "updatedAt": "2027-01-15T08:02:20Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f428a",
+    "id": "00000000-0000-0000-0000-0000000f4289",
     "kind": "health_source",
     "record": {
       "connector": "appleHealth",
-      "createdAt": "2027-01-15T08:02:22Z",
-      "id": "00000000-0000-0000-0000-0000000f428a",
+      "createdAt": "2027-01-15T08:02:20Z",
+      "id": "00000000-0000-0000-0000-0000000f4289",
       "name": "Fixture iPhone f4240",
       "paused": true,
       "status": {
@@ -3132,7 +3070,7 @@
           {
             "aggregation": "minutes",
             "id": "fixture-automation-f4240",
-            "lastAt": "2027-01-15T08:02:25Z",
+            "lastAt": "2027-01-15T08:02:23Z",
             "lastCount": 7,
             "name": "Fixture export",
             "period": "daily"
@@ -3143,13 +3081,13 @@
           "Fixture Phone"
         ],
         "lastError": "the fixture phone was away",
-        "lastReceivedAt": "2027-01-15T08:02:23Z",
+        "lastReceivedAt": "2027-01-15T08:02:21Z",
         "needsSignIn": false,
-        "newestSampleAt": "2027-01-15T08:02:24Z",
+        "newestSampleAt": "2027-01-15T08:02:22Z",
         "samplesTotal": 42
       },
       "tokenId": "fixture-token-f4240",
-      "updatedAt": "2027-01-15T08:02:26Z"
+      "updatedAt": "2027-01-15T08:02:24Z"
     }
   },
   {
@@ -3182,32 +3120,32 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f428b",
+    "id": "00000000-0000-0000-0000-0000000f428a",
     "kind": "health_workout",
     "record": {
       "activeEnergyKcal": 300.0,
       "activity": "running",
       "avgHr": 150.0,
-      "createdAt": "2027-01-15T08:02:32Z",
+      "createdAt": "2027-01-15T08:02:30Z",
       "distanceM": 5000.0,
       "effort": 6.5,
       "elevationUpM": 40.0,
-      "end": "2027-01-15T08:32:31Z",
+      "end": "2027-01-15T08:32:29Z",
       "externalId": "fixture-external-f4240",
       "hidden": false,
-      "id": "00000000-0000-0000-0000-0000000f428b",
+      "id": "00000000-0000-0000-0000-0000000f428a",
       "indoor": false,
       "key": "fixture-workout-key-f4240",
       "maxHr": 175.0,
       "name": "Fixture run f4240",
       "note": "A fixture run.",
       "offsetMin": 0,
-      "route": "29e35a69baa5e37c5d492ea901a2003b8c9884f8f4f81aca1563a2c399d3640b",
+      "route": "6c11e5068de54e8ebed21fdda4e82f793adeb46f34c0040e93a00303df606fa5",
       "source": "Fixture Watch f4240",
-      "sourceId": "00000000-0000-0000-0000-0000000f428a",
-      "start": "2027-01-15T08:02:31Z",
+      "sourceId": "00000000-0000-0000-0000-0000000f4289",
+      "start": "2027-01-15T08:02:29Z",
       "totalEnergyKcal": 350.0,
-      "updatedAt": "2027-01-15T08:02:33Z"
+      "updatedAt": "2027-01-15T08:02:31Z"
     }
   },
   {
@@ -3418,7 +3356,7 @@
           "at": "2027-01-15T08:01:00Z",
           "delivered": true,
           "sentTo": [
-            "chat"
+            "phone"
           ],
           "text": "Fixture update f4240"
         }
@@ -5275,36 +5213,36 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4297",
+    "id": "00000000-0000-0000-0000-0000000f4296",
     "kind": "money_account",
     "record": {
       "available": 120000,
       "balance": 123456,
-      "balanceAt": "2027-01-15T08:03:04Z",
-      "createdAt": "2027-01-15T08:03:05Z",
+      "balanceAt": "2027-01-15T08:03:02Z",
+      "createdAt": "2027-01-15T08:03:03Z",
       "currency": "USD",
       "hidden": false,
-      "id": "00000000-0000-0000-0000-0000000f4297",
+      "id": "00000000-0000-0000-0000-0000000f4296",
       "kind": "cash",
-      "linkId": "00000000-0000-0000-0000-0000000f4296",
+      "linkId": "00000000-0000-0000-0000-0000000f4295",
       "mask": "1234",
       "name": "Fixture checking f4240",
       "officialName": "Fixture Bank Checking",
       "providerAccountId": "fixture-provider-account-f4240",
       "sortOrder": 1,
       "subtype": "checking",
-      "updatedAt": "2027-01-15T08:03:06Z"
+      "updatedAt": "2027-01-15T08:03:04Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4298",
+    "id": "00000000-0000-0000-0000-0000000f4297",
     "kind": "money_account",
     "record": {
       "balance": 25000,
-      "createdAt": "2027-01-15T08:03:07Z",
+      "createdAt": "2027-01-15T08:03:05Z",
       "currency": "EUR",
       "hidden": true,
-      "id": "00000000-0000-0000-0000-0000000f4298",
+      "id": "00000000-0000-0000-0000-0000000f4297",
       "kind": "credit",
       "limit": 500000,
       "mask": "9876",
@@ -5313,7 +5251,7 @@
       "providerAccountId": "",
       "sortOrder": 2,
       "subtype": "credit card",
-      "updatedAt": "2027-01-15T08:03:08Z"
+      "updatedAt": "2027-01-15T08:03:06Z"
     }
   },
   {
@@ -5336,20 +5274,20 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4297:2024-04-11",
+    "id": "00000000-0000-0000-0000-0000000f4296:2024-04-11",
     "kind": "money_balance",
     "record": {
-      "accountId": "00000000-0000-0000-0000-0000000f4297",
+      "accountId": "00000000-0000-0000-0000-0000000f4296",
       "available": 120000,
       "balance": 123456,
       "day": "2024-04-11"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4298:2024-04-11",
+    "id": "00000000-0000-0000-0000-0000000f4297:2024-04-11",
     "kind": "money_balance",
     "record": {
-      "accountId": "00000000-0000-0000-0000-0000000f4298",
+      "accountId": "00000000-0000-0000-0000-0000000f4297",
       "balance": 25000,
       "day": "2024-04-11"
     }
@@ -5386,34 +5324,34 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4299",
+    "id": "00000000-0000-0000-0000-0000000f4298",
     "kind": "money_category",
     "record": {
       "archived": false,
       "budget": 40000,
       "color": "green",
-      "createdAt": "2027-01-15T08:03:09Z",
+      "createdAt": "2027-01-15T08:03:07Z",
       "group": "Food",
-      "id": "00000000-0000-0000-0000-0000000f4299",
+      "id": "00000000-0000-0000-0000-0000000f4298",
       "kind": "expense",
       "name": "Fixture food f4240",
       "sortOrder": 1,
-      "updatedAt": "2027-01-15T08:03:10Z"
+      "updatedAt": "2027-01-15T08:03:08Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f429a",
+    "id": "00000000-0000-0000-0000-0000000f4299",
     "kind": "money_category",
     "record": {
       "archived": true,
       "color": "",
-      "createdAt": "2027-01-15T08:03:11Z",
+      "createdAt": "2027-01-15T08:03:09Z",
       "group": "",
-      "id": "00000000-0000-0000-0000-0000000f429a",
+      "id": "00000000-0000-0000-0000-0000000f4299",
       "kind": "income",
       "name": "Fixture pay f4240",
       "sortOrder": 2,
-      "updatedAt": "2027-01-15T08:03:12Z"
+      "updatedAt": "2027-01-15T08:03:10Z"
     }
   },
   {
@@ -5435,11 +5373,11 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4296",
+    "id": "00000000-0000-0000-0000-0000000f4295",
     "kind": "money_link",
     "record": {
-      "createdAt": "2027-01-15T08:03:00Z",
-      "id": "00000000-0000-0000-0000-0000000f4296",
+      "createdAt": "2027-01-15T08:02:58Z",
+      "id": "00000000-0000-0000-0000-0000000f4295",
       "name": "Fixture Bank f4240",
       "paused": true,
       "provider": {
@@ -5449,7 +5387,7 @@
         "type": "plaid"
       },
       "sortOrder": 2,
-      "updatedAt": "2027-01-15T08:03:01Z"
+      "updatedAt": "2027-01-15T08:02:59Z"
     }
   },
   {
@@ -5467,17 +5405,17 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4296",
+    "id": "00000000-0000-0000-0000-0000000f4295",
     "kind": "money_link_state",
     "record": {
       "cursor": "fixture-cursor-f4240",
       "failures": 3,
       "historicalDone": true,
       "lastError": "the fixture bank was away",
-      "lastOk": "2027-01-15T08:03:02Z",
-      "linkId": "00000000-0000-0000-0000-0000000f4296",
+      "lastOk": "2027-01-15T08:03:00Z",
+      "linkId": "00000000-0000-0000-0000-0000000f4295",
       "needsLogin": true,
-      "nextAt": "2027-01-15T08:03:03Z"
+      "nextAt": "2027-01-15T08:03:01Z"
     }
   },
   {
@@ -5488,7 +5426,7 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f4296",
+    "id": "00000000-0000-0000-0000-0000000f4295",
     "kind": "money_link_token",
     "record": {
       "token": "fixture-access-token-f4240"
@@ -5522,21 +5460,21 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f429b",
+    "id": "00000000-0000-0000-0000-0000000f429a",
     "kind": "money_rule",
     "record": {
-      "accountId": "00000000-0000-0000-0000-0000000f4297",
-      "category": "00000000-0000-0000-0000-0000000f4299",
-      "createdAt": "2027-01-15T08:03:13Z",
+      "accountId": "00000000-0000-0000-0000-0000000f4296",
+      "category": "00000000-0000-0000-0000-0000000f4298",
+      "createdAt": "2027-01-15T08:03:11Z",
       "exact": true,
       "exclude": false,
-      "id": "00000000-0000-0000-0000-0000000f429b",
+      "id": "00000000-0000-0000-0000-0000000f429a",
       "maxAmount": -1,
       "minAmount": -100000,
       "rename": "Fixture Grocer",
       "sortOrder": 1,
       "text": "fixture grocer f4240",
-      "updatedAt": "2027-01-15T08:03:14Z"
+      "updatedAt": "2027-01-15T08:03:12Z"
     }
   },
   {
@@ -5595,23 +5533,23 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f429c",
+    "id": "00000000-0000-0000-0000-0000000f429b",
     "kind": "money_txn",
     "record": {
-      "accountId": "00000000-0000-0000-0000-0000000f4297",
+      "accountId": "00000000-0000-0000-0000-0000000f4296",
       "amount": -4250,
       "bankCategory": "FOOD_AND_DRINK/FOOD_AND_DRINK_GROCERIES",
       "categorizedBy": {
         "by": "rule",
-        "ruleId": "00000000-0000-0000-0000-0000000f429b"
+        "ruleId": "00000000-0000-0000-0000-0000000f429a"
       },
-      "category": "00000000-0000-0000-0000-0000000f4299",
-      "createdAt": "2027-01-15T08:03:15Z",
+      "category": "00000000-0000-0000-0000-0000000f4298",
+      "createdAt": "2027-01-15T08:03:13Z",
       "currency": "USD",
       "date": "2024-04-11",
       "description": "FIXTURE GROCER #1 CARD PURCHASE",
       "excluded": false,
-      "id": "00000000-0000-0000-0000-0000000f429c",
+      "id": "00000000-0000-0000-0000-0000000f429b",
       "key": "8198a2490852333faf9974b410463f42",
       "note": "weekly shop",
       "origin": "bank",
@@ -5619,26 +5557,26 @@
       "payeeOverride": "Fixture Grocer",
       "pending": false,
       "providerId": "fixture-provider-txn-f4240",
-      "updatedAt": "2027-01-15T08:03:16Z"
+      "updatedAt": "2027-01-15T08:03:14Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f429d",
+    "id": "00000000-0000-0000-0000-0000000f429c",
     "kind": "money_txn",
     "record": {
-      "accountId": "00000000-0000-0000-0000-0000000f4298",
+      "accountId": "00000000-0000-0000-0000-0000000f4297",
       "amount": 100000,
       "bankCategory": "",
       "categorizedBy": {
         "by": "person"
       },
-      "category": "00000000-0000-0000-0000-0000000f429a",
-      "createdAt": "2027-01-15T08:03:17Z",
+      "category": "00000000-0000-0000-0000-0000000f4299",
+      "createdAt": "2027-01-15T08:03:15Z",
       "currency": "EUR",
       "date": "2024-04-11",
       "description": "SALARY",
       "excluded": true,
-      "id": "00000000-0000-0000-0000-0000000f429d",
+      "id": "00000000-0000-0000-0000-0000000f429c",
       "key": "3b459d0e1fd96dff64908263b235252c",
       "note": "",
       "origin": "manual",
@@ -5646,7 +5584,7 @@
       "payeeOverride": "",
       "pending": true,
       "providerId": "",
-      "updatedAt": "2027-01-15T08:03:18Z"
+      "updatedAt": "2027-01-15T08:03:16Z"
     }
   },
   {
@@ -6136,7 +6074,7 @@
           "about": "fixtures",
           "answer": {
             "at": "2027-01-15T08:02:17Z",
-            "by": "chat",
+            "by": "push",
             "outcome": "went on",
             "value": "carry-on"
           },
@@ -6162,8 +6100,8 @@
             },
             {
               "at": "2027-01-15T08:02:16Z",
-              "channel": "chat",
-              "detail": "the chat was away",
+              "channel": "push",
+              "detail": "the phone was away",
               "ok": false
             }
           ],
@@ -6564,34 +6502,34 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a0",
+    "id": "00000000-0000-0000-0000-0000000f429f",
     "kind": "screen_app",
     "record": {
-      "category": "00000000-0000-0000-0000-0000000f429e",
-      "createdAt": "2027-01-15T08:03:23Z",
-      "id": "00000000-0000-0000-0000-0000000f42a0",
+      "category": "00000000-0000-0000-0000-0000000f429d",
+      "createdAt": "2027-01-15T08:03:21Z",
+      "id": "00000000-0000-0000-0000-0000000f429f",
       "ignored": false,
       "key": "app:fixture-editor-f4240",
       "kind": "app",
       "name": "Fixture Editor",
       "split": false,
       "uncategorized": false,
-      "updatedAt": "2027-01-15T08:03:24Z"
+      "updatedAt": "2027-01-15T08:03:22Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a1",
+    "id": "00000000-0000-0000-0000-0000000f42a0",
     "kind": "screen_app",
     "record": {
-      "createdAt": "2027-01-15T08:03:25Z",
-      "id": "00000000-0000-0000-0000-0000000f42a1",
+      "createdAt": "2027-01-15T08:03:23Z",
+      "id": "00000000-0000-0000-0000-0000000f42a0",
       "ignored": true,
       "key": "site:fixture-f4240.example",
       "kind": "site",
       "name": "",
       "split": true,
       "uncategorized": true,
-      "updatedAt": "2027-01-15T08:03:26Z"
+      "updatedAt": "2027-01-15T08:03:24Z"
     }
   },
   {
@@ -6621,29 +6559,29 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f429e",
+    "id": "00000000-0000-0000-0000-0000000f429d",
     "kind": "screen_category",
     "record": {
       "builtin": "work",
       "color": "#2563eb",
-      "createdAt": "2027-01-15T08:03:19Z",
-      "id": "00000000-0000-0000-0000-0000000f429e",
+      "createdAt": "2027-01-15T08:03:17Z",
+      "id": "00000000-0000-0000-0000-0000000f429d",
       "name": "Fixture work f4240",
       "sortOrder": 1,
-      "updatedAt": "2027-01-15T08:03:20Z"
+      "updatedAt": "2027-01-15T08:03:18Z"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f429f",
+    "id": "00000000-0000-0000-0000-0000000f429e",
     "kind": "screen_category",
     "record": {
       "builtin": "",
       "color": "",
-      "createdAt": "2027-01-15T08:03:21Z",
-      "id": "00000000-0000-0000-0000-0000000f429f",
+      "createdAt": "2027-01-15T08:03:19Z",
+      "id": "00000000-0000-0000-0000-0000000f429e",
       "name": "Fixture play f4240",
       "sortOrder": 2,
-      "updatedAt": "2027-01-15T08:03:22Z"
+      "updatedAt": "2027-01-15T08:03:20Z"
     }
   },
   {
@@ -6715,34 +6653,34 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a2",
+    "id": "00000000-0000-0000-0000-0000000f42a1",
     "kind": "screen_span",
     "record": {
       "app": "fixture-editor-f4240",
       "collector": "focus",
       "device": "fixture-laptop-f4240",
-      "end": "2027-01-15T08:23:27Z",
+      "end": "2027-01-15T08:23:25Z",
       "host": "",
-      "id": "00000000-0000-0000-0000-0000000f42a2",
+      "id": "00000000-0000-0000-0000-0000000f42a1",
       "kind": "app",
       "name": "Fixture Editor",
-      "start": "2027-01-15T08:03:27Z",
+      "start": "2027-01-15T08:03:25Z",
       "title": "fixture.rs - Fixture f4240"
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a3",
+    "id": "00000000-0000-0000-0000-0000000f42a2",
     "kind": "screen_span",
     "record": {
       "app": "fixture-f4240.example",
       "collector": "browser",
       "device": "fixture-laptop-f4240",
-      "end": "2027-01-15T08:08:28Z",
+      "end": "2027-01-15T08:08:26Z",
       "host": "www.fixture-f4240.example",
-      "id": "00000000-0000-0000-0000-0000000f42a3",
+      "id": "00000000-0000-0000-0000-0000000f42a2",
       "kind": "site",
       "name": "",
-      "start": "2027-01-15T08:03:28Z",
+      "start": "2027-01-15T08:03:26Z",
       "title": "A fixture page"
     }
   },
@@ -7433,55 +7371,55 @@
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a7",
+    "id": "00000000-0000-0000-0000-0000000f42a6",
     "kind": "trash",
     "record": {
       "payload": {
         "template": {
           "template": {
             "body": "Deleted.",
-            "createdAt": "2027-01-15T08:03:37Z",
-            "id": "00000000-0000-0000-0000-0000000f42a5",
+            "createdAt": "2027-01-15T08:03:35Z",
+            "id": "00000000-0000-0000-0000-0000000f42a4",
             "name": "Fixture deleted template f4240",
             "tags": [],
             "title": "",
-            "updatedAt": "2027-01-15T08:03:37Z",
+            "updatedAt": "2027-01-15T08:03:35Z",
             "uses": []
           }
         }
       },
       "summary": {
-        "deletedAt": "2027-01-15T08:03:39Z",
-        "id": "00000000-0000-0000-0000-0000000f42a7",
+        "deletedAt": "2027-01-15T08:03:37Z",
+        "id": "00000000-0000-0000-0000-0000000f42a6",
         "kind": "template",
-        "recordId": "00000000-0000-0000-0000-0000000f42a5",
+        "recordId": "00000000-0000-0000-0000-0000000f42a4",
         "title": "Fixture deleted template f4240"
       }
     }
   },
   {
-    "id": "00000000-0000-0000-0000-0000000f42a8",
+    "id": "00000000-0000-0000-0000-0000000f42a7",
     "kind": "trash",
     "record": {
       "payload": {
         "skill": {
           "skill": {
-            "createdAt": "2027-01-15T08:03:38Z",
+            "createdAt": "2027-01-15T08:03:36Z",
             "description": "",
             "enabled": true,
-            "id": "00000000-0000-0000-0000-0000000f42a6",
+            "id": "00000000-0000-0000-0000-0000000f42a5",
             "instructions": "",
             "name": "Fixture deleted skill f4240",
-            "updatedAt": "2027-01-15T08:03:38Z"
+            "updatedAt": "2027-01-15T08:03:36Z"
           }
         }
       },
       "summary": {
-        "deletedAt": "2027-01-15T08:03:40Z",
+        "deletedAt": "2027-01-15T08:03:38Z",
         "detail": "with nothing else",
-        "id": "00000000-0000-0000-0000-0000000f42a8",
+        "id": "00000000-0000-0000-0000-0000000f42a7",
         "kind": "skill",
-        "recordId": "00000000-0000-0000-0000-0000000f42a6",
+        "recordId": "00000000-0000-0000-0000-0000000f42a5",
         "title": "Fixture deleted skill f4240"
       }
     }

@@ -56,10 +56,11 @@ the bodies are to be filled in.
   settings: `fn boards(&self) -> Result<Option<Boards>>` (default `Ok(None)`)
   and `fn put_boards(&self, boards: &Boards) -> Result<()>` (default
   `Err(Error::Unsupported("storing pages of cards"))`).
-- SQL: schema step **7**, `boards (id {int} PRIMARY KEY CHECK (id = 1), data
+- SQL: schema step **8**, `boards (id {int} PRIMARY KEY CHECK (id = 1), data
   {blob} NOT NULL)`, sealed under `boards_aad()`, the `mail_home` pattern.
-  `SCHEMA_VERSION` 6 → 7; the baseline gains the table too. (If `main` takes
-  7 first, renumber at merge time.)
+  `SCHEMA_VERSION` 7 → 8; the baseline gains the table too. (Written as step 7;
+  `main` took 7 for removing the Matrix chat first, so it was renumbered at
+  merge time.)
 - `Vault` (`crates/jatayu-core/src/vault/boards.rs`):
   - `pub fn boards(&self) -> Result<Boards>` -- `Boards::default()` until saved;
   - `pub fn update_boards<T>(&self, change: impl FnOnce(&mut Boards) -> Result<T>) -> Result<(Boards, T)>`

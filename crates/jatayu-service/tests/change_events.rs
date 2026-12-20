@@ -340,7 +340,6 @@ async fn run_tool_call(
 const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("answer_call", "needs a call ringing a phone, which needs a push service to take it"),
     ("test_push", "sends a real push to a phone's push service"),
-    ("answer_chat_verification", "needs a chat bot in a verification on a real Matrix server"),
     ("answer_job", "spawns the follow-up turn in the background, which needs a model"),
     ("attach_oauth_sign_in", "OAuth: attaches a real sign-in's tokens to an account"),
     ("begin_oauth_sign_in", "OAuth: a loopback redirect to a real provider"),
@@ -426,7 +425,6 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("learn_from_replies", "asks the medium model; see tests/mailvoicelearn.rs"),
     ("stop_send", "needs a send a mail server refused that is waiting to be tried again"),
     ("start_bank_link", "asks Plaid for a Hosted Link session"),
-    ("start_chat_verification", "needs a chat bot signed in to a real Matrix server"),
     ("subscribe_account_calendar", "fetches a remote account's calendar over the network"),
     ("subscribe_calendar", "fetches a remote ICS feed over the network"),
     ("sync_account", "starts a supervised sync task against a real mail server"),
@@ -2145,27 +2143,6 @@ async fn every_offline_write_announces_what_was_written_down() {
         run(&svc, &h, "empty_files_trash", json!({})).await;
         run(&svc, &h, "trash_folder", json!({ "path": "Summer" })).await;
     }
-
-    // ---- chat links ---------------------------------------------------------
-    //
-    // Switched off, and with no runner installed on this service, so saving
-    // and removing one only ever writes settings: nothing is started or
-    // stopped, and so no `backgroundTask` change races this capture the way
-    // a mail account's sync task would.
-    let mut chat_link = call(&svc, &h, "new_chat_link", json!({})).await;
-    chat_link["enabled"] = json!(false);
-    chat_link["service"]["homeserver"] = json!("http://127.0.0.1:6167");
-    chat_link["service"]["userId"] = json!("@jatayu:example.org");
-    chat_link["service"]["owner"] = json!("@owner:example.org");
-    run(&svc, &h, "save_chat_link", json!({ "link": chat_link, "password": "bot-password" })).await;
-    run(
-        &svc,
-        &h,
-        "set_chat_trusted_devices",
-        json!({ "id": chat_link["id"], "devices": ["PHONE"] }),
-    )
-    .await;
-    run(&svc, &h, "remove_chat_link", json!({ "id": chat_link["id"] })).await;
 
     run(&svc, &h, "set_quick_ask", json!({ "name": "todo.parse", "on": true })).await;
 

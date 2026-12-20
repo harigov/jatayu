@@ -28,22 +28,10 @@ fn an_ordinary_read_or_write_is_never_gated() {
     assert_eq!(must_confirm(Some(Effect::Read), true), None);
 }
 
-// ---- chat turns --------------------------------------------------------
+// ---- where a turn came from -------------------------------------------
 
 #[test]
-fn a_chat_turn_is_told_where_the_person_is_writing_from() {
-    let said = chat_context("Matrix");
-    assert!(said.starts_with("They are writing to you from Matrix on another device"));
-    assert!(said.contains("cannot see its screen"));
-    assert!(said.contains("links into the app will not open there"));
-    assert!(said.contains("Keep replies short; Markdown is fine."));
-    assert!(said.contains("is already confirmed: make the call and do not ask again"));
-    assert!(said.contains("Sending, spending, and anything they did not ask for still wait"));
-    assert!(chat_context("Signal").contains("from Signal on"), "named after the service");
-}
-
-#[test]
-fn a_chat_turn_confirms_destructive_calls_whatever_the_setting_says() {
+fn a_remote_turn_confirms_destructive_calls_whatever_the_setting_says() {
     assert!(confirms_destructive(true, false, false));
     assert!(
         !confirms_destructive(false, false, false),
@@ -95,14 +83,14 @@ impl Asker for Nobody {
 fn a_run_that_can_ask_is_told_how_and_where_its_reply_goes() {
     let reach = Reach {
         asker: Some(Arc::new(Nobody)),
-        sent_to: vec!["their Matrix chat".into(), "email".into()],
+        sent_to: vec!["their phone".into(), "email".into()],
         ..Reach::default()
     };
     let said = unattended_context(&reach);
     assert!(said.contains("Call ask_owner"));
     assert!(said.contains("put to them for approval"));
     assert!(!said.contains("do not ask one"));
-    assert!(said.contains("sent to them by their Matrix chat and email"));
+    assert!(said.contains("sent to them by their phone and email"));
     assert!(said.contains("after your last tool call"), "and which part of it that is");
     assert!(!said.contains("write it as a note"), "the reply is the message now");
 }
@@ -2258,7 +2246,7 @@ fn turn_meta(spoken: bool, typist: Option<Arc<dyn Typist>>) -> TurnMeta {
     TurnMeta {
         service: Arc::new(Service::new()),
         conversation: ConversationId::new(),
-        from_chat: false,
+        reply_only: false,
         unattended: false,
         job: false,
         withheld: Vec::new(),
@@ -2325,8 +2313,6 @@ fn typing_is_offered_and_explained_only_to_a_spoken_turn_with_a_typist() {
     let typed = turn_meta(false, Some(keyboard.clone()));
     assert!(typed.typist_here().is_none(), "typing at a keyboard has no voice to hand over");
     assert!(turn_meta(true, None).typist_here().is_none(), "nothing to type with");
-    let call = TurnMeta { from_chat: true, ..here.clone() };
-    assert!(call.typist_here().is_none(), "a call through a chat has no desktop");
     let scheduled = TurnMeta { unattended: true, ..here.clone() };
     assert!(scheduled.typist_here().is_none(), "nobody is there to type for");
     let dream = TurnMeta { drafting: Some(Drafting::default()), ..here.clone() };
@@ -2964,12 +2950,12 @@ fn a_spoken_request_is_the_go_ahead_for_what_it_asks_to_change() {
     assert_eq!(woken.confirmation("delete_task", &task), Some("destructive"));
 }
 
-/// A message typed in the chat is the confirmation for a delete it asks for,
-/// when what goes can be put back, and a plain yes is the confirmation for
-/// what was just proposed. Sending still asks. Once a stranger's words are
-/// in the turn, nothing typed approves anything, and a save always asks.
+/// A typed message that asks for a delete of what can be put back is its
+/// confirmation, and a plain yes is the confirmation for what was just
+/// proposed. Sending still asks. Once a stranger's words are in the turn,
+/// nothing typed approves anything, and a save always asks.
 #[test]
-fn a_chat_message_that_asks_is_the_confirmation_for_what_can_be_put_back() {
+fn a_typed_message_that_asks_is_the_confirmation_for_what_can_be_put_back() {
     let (vault, _dir) = test_vault();
     let task = serde_json::json!({ "task_id": jatayu_core::TaskId::new().to_string() });
     let project = serde_json::json!({ "project_id": "p" });
@@ -3123,44 +3109,26 @@ fn opening_an_app_or_a_file_asks_once_a_stranger_has_spoken() {
     assert_eq!(gate.open_subject(&file), "a file from Files", "one it cannot name");
 }
 
-/// A call's words approve nothing. A typed chat message does, and so does a
-/// request spoken at this computer. A job's prompt approves neither.
+/// A request spoken clearly at this computer approves; a call's words, typed
+/// words and a job's prompt approve nothing.
 #[test]
-fn a_call_s_words_approve_nothing_and_a_typed_chat_s_do() {
+fn a_spoken_request_approves_and_typed_or_call_words_do_not() {
     let said = "delete the dentist task";
-    let call = super::turn::words_that_approve(
-        said,
-        Some("Should I delete it?".into()),
-        true,
-        true,
-        true,
-        false,
-    );
+    let call = super::turn::words_that_approve(said, true, true, false);
     assert!(call.spoken_request.is_none());
     assert!(call.chat_request.is_none());
     assert!(call.earlier_reply.is_none());
 
-    let typed = super::turn::words_that_approve(
-        said,
-        Some("Should I delete it?".into()),
-        true,
-        true,
-        false,
-        false,
-    );
-    assert_eq!(typed.chat_request.as_deref(), Some(said));
-    assert_eq!(typed.earlier_reply.as_deref(), Some("Should I delete it?"));
+    let typed = super::turn::words_that_approve(said, true, false, false);
+    assert!(typed.chat_request.is_none());
+    assert!(typed.earlier_reply.is_none());
     assert!(typed.spoken_request.is_none());
 
-    let desk =
-        super::turn::words_that_approve("remember the train", None, true, false, false, false);
-    assert!(desk.chat_request.is_none() && desk.spoken_request.is_none());
-
-    let aloud = super::turn::words_that_approve("remind me at nine", None, true, false, true, true);
+    let aloud = super::turn::words_that_approve("remind me at nine", true, true, true);
     assert_eq!(aloud.spoken_request.as_deref(), Some("remind me at nine"));
     assert!(aloud.chat_request.is_none());
 
-    let job = super::turn::words_that_approve(said, None, false, false, false, false);
+    let job = super::turn::words_that_approve(said, false, true, false);
     assert!(job.spoken_request.is_none());
     assert!(job.chat_request.is_none());
 }
@@ -3984,8 +3952,8 @@ fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> ConfirmGate {
 }
 
 /// The desk goes to a turn somebody is taking at this computer, typed or
-/// talked, and to nothing else: not a call or a chat, a scheduled run, a
-/// job (a project included), a dream or a turn that may only read.
+/// talked, and to nothing else: not a scheduled run, a job (a project
+/// included), a dream or a turn that may only read.
 #[test]
 fn the_desk_is_offered_only_to_a_turn_at_this_computer() {
     let desk: Arc<dyn crate::desk::Desk> = Arc::new(crate::desk::testing::FakeDesk::able());
@@ -3995,7 +3963,6 @@ fn the_desk_is_offered_only_to_a_turn_at_this_computer() {
     assert!(talked.desk_here().is_some(), "voice mode, the talk key, the wake word");
     assert!(turn_meta(false, None).desk_here().is_none(), "no desk was handed over");
     for (why, turn) in [
-        ("a call or a chat", TurnMeta { from_chat: true, ..talked.clone() }),
         ("a scheduled run", TurnMeta { unattended: true, ..typed.clone() }),
         ("a job", TurnMeta { job: true, ..typed.clone() }),
         ("a project", TurnMeta { job: true, project: true, ..typed.clone() }),
@@ -4339,7 +4306,7 @@ fn project_gate(vault: Arc<Vault>, answer: ConfirmAnswer) -> (ConfirmGate, Asked
 }
 
 /// The one job with somebody to ask: what would have been refused is put
-/// to them in their chat, and runs on their yes -- never offered "later".
+/// to them on their phone, and runs on their yes -- never offered "later".
 #[tokio::test]
 async fn a_projects_turn_puts_a_destructive_call_to_the_person_and_runs_it_on_a_yes() {
     let (vault, _dir) = test_vault();
@@ -4688,7 +4655,7 @@ fn a_jobs_turn_withholds_exactly_the_domains_it_is_not_offered() {
     assert!(!ctx.withholds(tools::Domain::Notes));
 }
 
-/// A project may ask the person in their chat, which is leave to approve
+/// A project may ask the person on their phone, which is leave to approve
 /// one call, not leave to read their money for an hour: the private
 /// domains stay withheld from it as from every job, and it is offered
 /// what a watch's look is plus its one tool.
@@ -6183,8 +6150,8 @@ mod heard_right {
         serde_json::json!({ "helper": "brave chipmunk", "words": words })
     }
 
-    /// A gate for a chat turn in which the person typed `said` -- or, for
-    /// `None`, a turn whose words may not pass anything on.
+    /// A gate for a turn in which the person's words may pass something on
+    /// (`said`), or, for `None`, a turn whose words may not.
     fn relay_gate(
         vault: Arc<Vault>,
         said: Option<&str>,
@@ -6192,7 +6159,7 @@ mod heard_right {
         let (gate, rx) = gate_with_sites(vault, &[]);
         let gate = ConfirmGate {
             relay_request: said.map(str::to_string),
-            card_reaches: vec![Channel::Chat],
+            card_reaches: vec![Channel::Desktop],
             ..gate
         };
         (gate, rx)
@@ -6290,19 +6257,12 @@ mod heard_right {
     #[test]
     fn only_the_persons_own_turn_may_pass_their_words_on() {
         let said = Some("x".to_string());
-        // (person here, from a chat, spoken, voice approves, woken)
-        assert_eq!(relay_request("x", true, true, false, false, false), said, "typed in a chat");
-        assert_eq!(relay_request("x", true, false, true, true, false), said, "heard clear here");
-        assert_eq!(
-            relay_request("x", true, true, true, false, false),
-            said,
-            "a call, a voice note"
-        );
-        assert_eq!(relay_request("x", true, false, true, false, false), None, "maybe an echo");
-        assert_eq!(relay_request("x", true, false, false, false, false), None, "typed at the desk");
-        assert_eq!(relay_request("x", true, true, false, false, true), None, "the wake word");
-        assert_eq!(relay_request("x", true, false, true, true, true), None, "the wake word, aloud");
-        assert_eq!(relay_request("x", false, true, false, false, false), None, "a run, a job");
+        // (person here, spoken, voice approves, woken)
+        assert_eq!(relay_request("x", true, true, true, false), said, "heard clear here");
+        assert_eq!(relay_request("x", true, true, false, false), None, "maybe an echo");
+        assert_eq!(relay_request("x", true, false, false, false), None, "typed at the desk");
+        assert_eq!(relay_request("x", true, true, true, true), None, "the wake word, aloud");
+        assert_eq!(relay_request("x", false, true, true, false), None, "a run, a job");
     }
 
     /// A conversation the wake word opened has no words that may pass
@@ -6312,7 +6272,7 @@ mod heard_right {
     async fn a_woken_conversations_words_are_asked_about() {
         let (vault, _dir) = test_vault();
         followed_chipmunk(Ok(true));
-        let said = relay_request("tell chipmunk migrate", true, false, true, true, true);
+        let said = relay_request("tell chipmunk migrate", true, true, true, true);
         let (gate, rx) = relay_gate(vault, said.as_deref());
         let gate = ConfirmGate { woken: true, ..gate };
         let asked = answer_next(&gate, rx, ConfirmAnswer::Confirm);
@@ -6699,7 +6659,7 @@ mod heard_right {
         assert_eq!(asked.text, "Which day?");
         assert_eq!(asked.detail, "Choices: Monday; Tuesday");
         assert!(asked.key.as_deref().is_some_and(|k| k.starts_with("question:ask-")));
-        assert_eq!(asked.deliveries.first().map(|d| d.channel), Some(Channel::Chat));
+        assert_eq!(asked.deliveries.first().map(|d| d.channel), Some(Channel::Push));
         assert_eq!(asked.state, NoticeState::Answered);
 
         let silent = RecordingAsker {
@@ -6766,12 +6726,12 @@ mod heard_right {
         let timed = jatayu_core::notice::StandingRequest::new(
             "helpers",
             "",
-            Some(Channel::Chat),
+            Some(Channel::Push),
             None,
             jatayu_core::notice::Until::At {
                 at: gate.service.now() + jiff::SignedDuration::from_hours(3),
             },
-            "tell me in the chat for three hours",
+            "tell me on my phone for three hours",
             gate.service.now(),
         );
         gate.vault
@@ -6803,7 +6763,7 @@ mod heard_right {
     fn a_question_names_its_subject_or_else_the_tool() {
         assert_eq!(question_text("  Book the dentist ", "delete_task"), "Book the dentist");
         assert_eq!(question_text("", "delete_task"), "delete task");
-        assert_eq!(card_reaches(false, false), vec![Channel::Desktop]);
-        assert_eq!(card_reaches(true, true), vec![Channel::Chat, Channel::Voice]);
+        assert_eq!(card_reaches(false), vec![Channel::Desktop]);
+        assert_eq!(card_reaches(true), vec![Channel::Desktop, Channel::Voice]);
     }
 }

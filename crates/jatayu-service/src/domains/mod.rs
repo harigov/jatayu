@@ -14,7 +14,6 @@ pub mod backup;
 pub mod boards;
 pub mod briefs;
 pub mod calendars;
-pub mod chat;
 pub mod clip;
 pub mod connections;
 pub mod documents;
@@ -173,7 +172,6 @@ pub fn catalog() -> &'static [&'static Command] {
             growth::COMMANDS,
             models::COMMANDS,
             setup::COMMANDS,
-            chat::COMMANDS,
             quick::COMMANDS,
             writing::COMMANDS,
             meta::COMMANDS,

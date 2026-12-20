@@ -600,31 +600,6 @@
           }
         }
       },
-      "chat_settings": {
-        "checks": [
-          "CHECK (id = 1)"
-        ],
-        "columns": [
-          {
-            "default": null,
-            "hidden": 0,
-            "name": "id",
-            "notnull": 0,
-            "pk": 1,
-            "type": "INTEGER"
-          },
-          {
-            "default": null,
-            "hidden": 0,
-            "name": "data",
-            "notnull": 1,
-            "pk": 0,
-            "type": "BLOB"
-          }
-        ],
-        "foreign_keys": [],
-        "indexes": {}
-      },
       "connections": {
         "checks": [
           "CHECK (id = 1)"

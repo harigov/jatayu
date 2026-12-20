@@ -382,7 +382,8 @@ impl Vault {
     }
 
     /// [`Vault::with_domain`] for the per-record secrets a vault keeps beside
-    /// its records: account passwords, chat tokens, backup and bank keys.
+    /// its records: account passwords, connection and mail tokens, backup
+    /// and bank keys, push keys.
     ///
     /// One copy for every file that seals something there. It used to be
     /// written once per file under a different name each time, because item
@@ -395,7 +396,7 @@ impl Vault {
     }
 
     /// [`Vault::with_domain`] for the assistant's conversations, memories
-    /// and skills; shared by the agent and chat modules.
+    /// and skills.
     pub(super) fn with_agent<T>(&self, f: impl FnOnce(&dyn AgentStore) -> Result<T>) -> Result<T> {
         self.with_domain(Domain::Agent, |s| s.agent().map(f))
     }

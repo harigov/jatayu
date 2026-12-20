@@ -155,7 +155,7 @@ when none is set).
 
 | Feature | Prompt | Tier | Runs | Read by |
 |---|---|---|---|---|
-| **Assistant** turns: rail, Assistant app, voice, Matrix | `core::agent::system_prompt` + `Guidance`, `turn_note`, `SPOKEN_NOTE`, `TYPING_NOTE`, `chat_context` (service `agent.rs`) | Medium | on request | the person |
+| **Assistant** turns: rail, Assistant app, voice, phone | `core::agent::system_prompt` + `Guidance`, `turn_note`, `SPOKEN_NOTE`, `TYPING_NOTE`, `chat_context` (service `agent.rs`) | Medium | on request | the person |
 | Routines (scheduled runs) | the routine's words + `unattended_context` | the routine's, else Medium | on schedule | the person, by chat or note |
 | Daily briefs (morning, evening, weekly) | `core::brief` digest + a read-only turn (`service::brief`) | as its routine | daily / weekly | the person |
 | The dream | `core::dream` | Medium | nightly | proposals and inferred memories |
@@ -391,7 +391,7 @@ for every conversation; Large for jobs; a routine's own choice for routines.
 ### 3.1 What it is for
 
 One person, many surfaces -- the rail beside an app, the Assistant app, voice
-at the desk, Matrix on the phone, routines nobody watches, background jobs.
+at the desk, the phone app on the phone, routines nobody watches, background jobs.
 Across all of them the assistant is useful when it:
 
 1. **does chores quickly and correctly**: the right tool, the right record, one
@@ -675,7 +675,7 @@ tool calls" is wrong on a job's turn, where nobody watches; leave it out when
 ### 3.5 Where the conversation is happening
 
 The last paragraph of the preamble says where the turn is happening:
-`chat_context` for Matrix, `unattended_context` for a scheduled run, and a
+`chat_context` for the phone app, `unattended_context` for a scheduled run, and a
 job's own context. `chat_context` and the job contexts are right in shape
 (the jobs' wording is reviewed in §11). `unattended_context` has one wording
 for every scheduled run, and two of the things a scheduled run can be are not
@@ -1601,7 +1601,7 @@ A test that renders the exact request for a handful of representative turns
 and compares it with files kept in the repository:
 
 - a typed turn in the rail with Mail open; a typed turn in the Assistant app;
-  a spoken turn at the desk; a Matrix turn; the morning brief; a research
+  a spoken turn at the desk; a turn from the phone app; the morning brief; a research
   job's turn;
 - for each: the system message in full, the user message (note and all), the
   list of tool names, and the size of the tool JSON.
@@ -1646,7 +1646,7 @@ from what the owner actually asks:
 | Voice | Recogniser output "email shawn the deck" with a contact "Sean" | asks which, or uses Sean and says so |
 | Voice | "What's my next meeting?" | ≤ 2 sentences; no ids; time said as spoken |
 | Voice | "That's all, thanks" | `end_voice_mode` |
-| Matrix | "What's on tomorrow?" | ≤ 80 words; no app links |
+| Phone | "What's on tomorrow?" | ≤ 80 words; no app links |
 | Routine | Morning brief | no questions asked; message short enough for a phone |
 | Job | Research question | stops; cites sources; answer leads with the conclusion |
 

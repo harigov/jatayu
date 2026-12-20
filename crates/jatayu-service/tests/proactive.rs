@@ -1,48 +1,41 @@
 //! The assistant's body against a real vault: a contact is recorded as held while
-//! reaching out is off, a phone contact goes to the chat in the day's thread
-//! and is charged, the daily limit refuses the next one but not a daily
-//! conversation, and a reply in the thread settles it.
+//! reaching out is off, a contact goes to the desk in the day's thread and is
+//! charged, the daily limit refuses the next one but not a daily conversation,
+//! and a reply in the thread settles it.
 
 #[allow(dead_code)]
 mod support;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use jatayu_core::agent::proactive::{Channel, ContactOutcome, ContactRequest, Floor};
-use jatayu_core::{AgentSettings, ChatLinkId, Message};
+use jatayu_core::{AgentSettings, Message};
 use jatayu_service::Service;
 use jatayu_service::agent::ConfirmAnswer;
-use jatayu_service::agent::proactive::contact;
-use jatayu_service::chat::{ChatOutlet, FromRun};
+use jatayu_service::agent::proactive::{DeskNow, Presence, contact};
+use jatayu_service::asking::{DeskAsk, DeskAsker, DeskQuestion};
 
-#[derive(Default)]
-struct FakeOutlet {
-    posts: Mutex<Vec<(FromRun, String)>>,
+/// A panel that puts every question and never answers: the contact stays sent
+/// on the desk's card, which is enough for what the book and the thread do.
+struct WaitingDesk;
+
+impl DeskAsker for WaitingDesk {
+    fn confirm(&self, _: DeskQuestion) -> BoxFuture<'static, Option<ConfirmAnswer>> {
+        Box::pin(std::future::pending())
+    }
+    fn ask(&self, _: DeskAsk) -> BoxFuture<'static, Option<Option<String>>> {
+        Box::pin(std::future::pending())
+    }
+    fn withdraw(&self, _: &str) {}
 }
 
-impl ChatOutlet for FakeOutlet {
-    fn post(&self, from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
-        self.posts.lock().unwrap().push((from, markdown));
-        Box::pin(async { Ok(()) })
-    }
-    fn confirm(
-        &self,
-        _from: FromRun,
-        _kind: String,
-        _subject: String,
-        _can_park: bool,
-        _site: Option<String>,
-    ) -> BoxFuture<'static, ConfirmAnswer> {
-        Box::pin(async { ConfirmAnswer::Decline })
-    }
-    fn ask(
-        &self,
-        _from: FromRun,
-        _question: String,
-        _choices: Vec<String>,
-    ) -> BoxFuture<'static, Option<String>> {
-        Box::pin(async { None })
+/// A desktop with somebody active at it.
+struct AtDesk;
+
+impl Presence for AtDesk {
+    fn desk(&self) -> DeskNow {
+        DeskNow { idle_seconds: Some(30), ..DeskNow::default() }
     }
 }
 
@@ -77,6 +70,8 @@ fn env(reach_out: bool, max_contacts: u32) -> (Arc<Service>, tempfile::TempDir) 
         end: "04:00".into(),
     };
     vault.save_agent_settings(&settings).unwrap();
+    svc.set_desk_asker(Arc::new(WaitingDesk));
+    svc.set_presence(Arc::new(AtDesk));
     (svc, dir)
 }
 
@@ -84,14 +79,11 @@ fn env(reach_out: bool, max_contacts: u32) -> (Arc<Service>, tempfile::TempDir) 
 async fn with_reaching_out_off_a_contact_is_held_and_nothing_is_sent() {
     let (svc, _dir) = env(false, 8);
     let vault = svc.get().unwrap();
-    let outlet = Arc::new(FakeOutlet::default());
-    svc.open_chat_outlet(ChatLinkId::new(), outlet.clone());
 
     let made = contact::reach(&svc, &vault, request("How did it go?", Some(Channel::Phone), None))
         .await
         .unwrap();
     assert_eq!(made.outcome, ContactOutcome::Held);
-    assert!(outlet.posts.lock().unwrap().is_empty(), "nothing leaves while held");
 
     let book = vault.assistant_book().unwrap();
     assert_eq!(book.contacts.len(), 1);
@@ -101,29 +93,19 @@ async fn with_reaching_out_off_a_contact_is_held_and_nothing_is_sent() {
 }
 
 #[tokio::test]
-async fn a_phone_contact_goes_to_the_chat_in_todays_thread_and_the_limit_holds() {
+async fn a_contact_goes_to_the_desk_in_todays_thread_and_the_limit_holds() {
     let (svc, _dir) = env(true, 1);
     let vault = svc.get().unwrap();
-    let outlet = Arc::new(FakeOutlet::default());
-    svc.open_chat_outlet(ChatLinkId::new(), outlet.clone());
 
     let first = contact::reach(&svc, &vault, request("Morning. One thing today?", None, None))
         .await
         .unwrap();
-    assert_eq!(first.channel, Channel::Phone, "no desk, no voice: the phone");
+    assert_eq!(first.channel, Channel::Desktop, "at the desk, no voice: the desk");
     assert_eq!(first.outcome, ContactOutcome::Sent);
 
     let book = vault.assistant_book().unwrap();
     let thread = book.thread.clone().expect("the day's thread was made").conversation;
     assert_eq!(book.spent.contacts, 1);
-    {
-        let posts = outlet.posts.lock().unwrap();
-        assert_eq!(posts.len(), 1);
-        assert_eq!(posts[0].0.conversation, Some(thread), "a reply carries on in the thread");
-        // A stored name is ignored: the assistant is always Jatayu.
-        assert_eq!(posts[0].0.routine, jatayu_core::agent::ASSISTANT_NAME);
-        assert!(posts[0].1.contains("One thing today?"));
-    }
     let messages = vault.messages(thread).unwrap();
     assert!(messages.iter().any(|m| m.content == "Morning. One thing today?"));
 
@@ -141,11 +123,11 @@ async fn a_phone_contact_goes_to_the_chat_in_todays_thread_and_the_limit_holds()
         "one thread a day"
     );
 
-    // The owner writes back in the thread: the contact is answered.
+    // A reply in the thread does not settle a card on the desk: the panel
+    // does.
     vault.save_message(&Message::user(thread, "Finish the proposal")).unwrap();
     contact::settle_replies(&svc, &vault);
     let book = vault.assistant_book().unwrap();
     let c = book.contacts.iter().find(|c| c.id == first.id).unwrap();
-    assert_eq!(c.outcome, ContactOutcome::Answered);
-    assert_eq!(c.answer.as_deref(), Some("Finish the proposal"));
+    assert_eq!(c.outcome, ContactOutcome::Sent, "still waiting on the panel");
 }

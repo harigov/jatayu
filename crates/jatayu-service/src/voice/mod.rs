@@ -3,7 +3,7 @@
 //! One session per conversation being talked: audio in, audio and events out.
 //! Nothing here knows where the audio comes from. The desktop app's microphone
 //! and speakers are the first transport (`jatayu-app`'s `voice` module); a
-//! WebRTC peer in a browser or a Matrix or XMPP call is another caller of
+//! phone or browser paired with this computer is another caller of
 //! [`Service::voice_open`](crate::service::Service), handing over 16 kHz mono
 //! audio and playing what comes back. Echo cancellation belongs to the
 //! transport, which is the only place that knows what was really played.
@@ -294,7 +294,6 @@ pub struct VoiceParts {
     pub synthesiser: std::sync::Arc<dyn Synthesiser>,
     pub assistant: std::sync::Arc<dyn VoiceAssistant>,
     /// What is said when only a click can answer a question: where the person
-    /// will find it. [`confirm::NEEDS_A_CLICK`] at this computer,
-    /// [`confirm::NEEDS_A_TAP`] on a call.
+    /// will find it ([`confirm::NEEDS_A_CLICK`]).
     pub needs_a_click: &'static str,
 }

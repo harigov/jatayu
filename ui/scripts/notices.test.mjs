@@ -78,11 +78,11 @@ function notice(extra = {}) {
 
 assert.deepEqual(URGENCIES, ['low', 'normal', 'high', 'critical'])
 assert.ok(!CHOOSABLE_CHANNELS.includes('thread'), 'the thread is a record, not a way to be told')
-assert.ok(CHOOSABLE_CHANNELS.includes('voice') && CHOOSABLE_CHANNELS.includes('chat'))
+assert.ok(CHOOSABLE_CHANNELS.includes('voice') && CHOOSABLE_CHANNELS.includes('push'))
 assert.equal(UNTIL_CHOICES[0].type, 'voiceEnds')
 
 assert.equal(channelLabel('voice'), 'Voice')
-assert.equal(channelLabel('chat'), 'Your chat')
+assert.equal(channelLabel('push'), 'Your phone')
 assert.equal(channelLabel(null), 'Wherever you are', 'no channel is the router choosing')
 assert.equal(channelLabel(undefined), 'Wherever you are')
 
@@ -148,11 +148,11 @@ assert.equal(
 )
 assert.equal(
   requestText(
-    { source: 'helpers', about: 'brave chipmunk', channel: 'chat', until: { type: 'endOfDay' } },
+    { source: 'helpers', about: 'brave chipmunk', channel: 'push', until: { type: 'endOfDay' } },
     SOURCES,
     now,
   ),
-  'Agents and helpers (brave chipmunk), in your chat, until the end of your day',
+  'Agents and helpers (brave chipmunk), on your phone, until the end of your day',
 )
 assert.equal(
   requestText({ source: '*', until: { type: 'stop' } }, SOURCES, now),
@@ -218,12 +218,12 @@ assert.equal(
       deliveries: [
         { channel: 'desktop', at: minutesBefore(9), ok: true },
         { channel: 'thread', at: minutesBefore(1), ok: true },
-        { channel: 'chat', at: minutesBefore(4), ok: true },
+        { channel: 'push', at: minutesBefore(4), ok: true },
       ],
     }),
     now,
   ),
-  'Sent to your chat · 4 min ago',
+  'Sent to your phone · 4 min ago',
   'the newest place that counts; a thread line does not',
 )
 assert.equal(deliveryLine(notice({ held: true }), now), 'Kept for your brief')
@@ -365,7 +365,7 @@ assert.equal(
   )
   assert.equal(
     mayEscalate(
-      notice({ urgency: 'critical', answer: { value: 'allow', by: 'chat', at: minutesBefore(1) } }),
+      notice({ urgency: 'critical', answer: { value: 'allow', by: 'push', at: minutesBefore(1) } }),
       settings(),
     ),
     false,
@@ -419,7 +419,7 @@ assert.equal(
   )
   const question = answerWay(notice({ reply: { type: 'question', id: 'call-1' } }))
   assert.equal(question.way, 'none', 'a question is answered where it was asked')
-  assert.match(question.note, /on its card, or in your chat/)
+  assert.match(question.note, /on its card, or in the app/)
   assert.match(answerWay(notice({ reply: { type: 'job', job: 'j' } })).note, /about a job/)
   assert.match(
     answerWay(notice({ reply: { type: 'conversation', conversation: 'c' } })).note,

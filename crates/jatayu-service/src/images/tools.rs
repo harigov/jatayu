@@ -7,8 +7,11 @@
 //!   writes ([`crate::illustrate`]). For what has to be exact: a diagram, a
 //!   chart, a timeline, anything with words in it, which an image model
 //!   garbles.
+//! - **`draw_infographic`** writes an interactive page ([`super::infographic`])
+//!   for the app's own conversations to show live, and keeps a still of it
+//!   for everywhere only a picture can go.
 //!
-//! Either keeps what it made in Files ([`super::keep`]) and answers its id as
+//! Each keeps what it made in Files ([`super::keep`]) and answers its id as
 //! `file_id`, which the turn reads back out ([`files_of`]) and carries on the
 //! call's card and its stored result -- that is how the panel draws the
 //! picture with the reply, and how a chat sends it, without the model
@@ -35,6 +38,9 @@ use crate::service::Service;
 
 pub const GENERATE_IMAGE: &str = "generate_image";
 pub const DRAW_ILLUSTRATION: &str = "draw_illustration";
+pub const DRAW_INFOGRAPHIC: &str = "draw_infographic";
+
+pub use super::infographic::draw_infographic_tool;
 
 /// The most pictures one turn may ask the image model for.
 pub const GENERATED_PER_TURN: u32 = 4;
@@ -42,15 +48,20 @@ pub const GENERATED_PER_TURN: u32 = 4;
 /// The most drawings one turn may make.
 pub const DRAWN_PER_TURN: u32 = 8;
 
+/// The most interactive infographics one turn may make: each runs a browser
+/// twice as long as a drawing, and a conversation is not a dashboard.
+pub const INFOGRAPHICS_PER_TURN: u32 = 4;
+
 /// Whether `name` is one of these tools.
 pub fn is_tool(name: &str) -> bool {
-    matches!(name, GENERATE_IMAGE | DRAW_ILLUSTRATION)
+    matches!(name, GENERATE_IMAGE | DRAW_ILLUSTRATION | DRAW_INFOGRAPHIC)
 }
 
 /// What one turn may still make. Shared by both tools of that turn.
 pub struct Allowance {
     generated: AtomicU32,
     drawn: AtomicU32,
+    pub(super) infographics: AtomicU32,
 }
 
 impl Allowance {
@@ -58,29 +69,31 @@ impl Allowance {
         Arc::new(Self {
             generated: AtomicU32::new(GENERATED_PER_TURN),
             drawn: AtomicU32::new(DRAWN_PER_TURN),
+            infographics: AtomicU32::new(INFOGRAPHICS_PER_TURN),
         })
     }
 }
 
 /// The files a successful call of one of these tools made, read from its own
 /// result. Empty for any other tool, whatever its result says: only these
-/// two write `file_id`, and only what they made is drawn as theirs.
+/// write `file_id`, and only what they made is drawn as theirs.
+///
+/// An infographic made two: its still picture first, then its page, which is
+/// what the app shows live in its place.
 pub fn files_of(tool: &str, result: &Value) -> Vec<FileId> {
     if !is_tool(tool) {
         return Vec::new();
     }
-    result
-        .get("file_id")
-        .and_then(Value::as_str)
-        .and_then(|id| id.parse().ok())
-        .into_iter()
-        .collect()
+    let id = |key: &str| result.get(key).and_then(Value::as_str).and_then(|id| id.parse().ok());
+    let page = if tool == DRAW_INFOGRAPHIC { id("page_id") } else { None };
+    id("file_id").into_iter().chain(page).collect()
 }
 
 /// The pictures a conversation's calls of these tools made, in the order they
 /// were made, read back from its stored results: what a routine's run made,
 /// for its delivery to send with its result. A call that failed made none;
-/// a picture trashed since is still named, for whoever sends it to skip.
+/// a picture trashed since is still named, for whoever sends it to skip. An
+/// infographic's page is not a picture to send: only its still is.
 pub fn made_in(messages: &[jatayu_core::agent::Message]) -> Vec<FileId> {
     use jatayu_core::agent::Role;
     let called: std::collections::HashMap<&str, &str> = messages
@@ -91,10 +104,14 @@ pub fn made_in(messages: &[jatayu_core::agent::Message]) -> Vec<FileId> {
     messages
         .iter()
         .filter(|m| m.role == Role::Tool && !m.failed)
-        .filter(|m| {
-            m.tool_call_id.as_deref().and_then(|id| called.get(id)).is_some_and(|n| is_tool(n))
+        .filter_map(|m| {
+            let tool = m.tool_call_id.as_deref().and_then(|id| called.get(id))?;
+            is_tool(tool).then_some((*tool, m))
         })
-        .flat_map(|m| m.files.iter().copied())
+        .flat_map(|(tool, m)| {
+            let wanted = if tool == DRAW_INFOGRAPHIC { 1 } else { m.files.len() };
+            m.files.iter().copied().take(wanted)
+        })
         .collect()
 }
 
@@ -178,7 +195,7 @@ pub fn generate_image_tool(
                 let made_one = async {
                     let png = svc.generate_image(prompt, shape).await?;
                     let vault = svc.require_unlocked()?;
-                    keep(&svc, &vault, png, Encoding::Smallest, title, prompt, origin).await
+                    keep(&svc, &vault, png, Encoding::Smallest, title, prompt, origin, None).await
                 };
                 // Only a picture made counts against the turn: a busy
                 // painter or a provider's bad minute is not one.
@@ -294,9 +311,17 @@ pub fn draw_illustration_tool(
                     let drawn =
                         illustrate::render(markup, source, size("width"), size("height")).await?;
                     let vault = svc.require_unlocked()?;
-                    let entry =
-                        keep(&svc, &vault, drawn.png, Encoding::AsMade, title, caption, origin)
-                            .await?;
+                    let entry = keep(
+                        &svc,
+                        &vault,
+                        drawn.png,
+                        Encoding::AsMade,
+                        title,
+                        caption,
+                        origin,
+                        None,
+                    )
+                    .await?;
                     Ok::<_, CommandError>((entry, drawn.notes))
                 };
                 // Only a drawing made counts: markup that would not draw is
@@ -313,13 +338,13 @@ pub fn draw_illustration_tool(
 
 /// Put back what a failed call took from the turn's allowance. A model that
 /// fails for ever is stopped by the turn's own step limit, not by this.
-fn give_back(budget: &AtomicU32) {
+pub(super) fn give_back(budget: &AtomicU32) {
     budget.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// What either tool answers: the file, how big the picture is, and anything
+/// What the picture tools answer: the file, how big the picture is, and anything
 /// the drawing had to say about itself.
-fn made(entry: &FileEntry, notes: &[String]) -> Value {
+pub(super) fn made(entry: &FileEntry, notes: &[String]) -> Value {
     let mut out = json!({
         "file_id": entry.id.to_string(),
         "name": entry.name,
@@ -335,17 +360,17 @@ fn made(entry: &FileEntry, notes: &[String]) -> Value {
     out
 }
 
-fn text<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {
     arguments.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
-fn invalid(message: &str) -> ToolExecutionError {
+pub(super) fn invalid(message: &str) -> ToolExecutionError {
     ToolExecutionError::invalid_args(message.to_string())
 }
 
 /// A failure as the model is told it: something to change in what it asked
 /// for, or something that went wrong on the way.
-fn tool_error(e: CommandError) -> ToolExecutionError {
+pub(super) fn tool_error(e: CommandError) -> ToolExecutionError {
     if e.code == codes::INVALID || e.code == codes::TOO_LARGE {
         ToolExecutionError::invalid_args(e.message)
     } else {
@@ -363,6 +388,12 @@ mod tests {
         let result = json!({ "file_id": id.to_string(), "name": "Fox.jpg" });
         assert_eq!(files_of(GENERATE_IMAGE, &result), vec![id]);
         assert_eq!(files_of(DRAW_ILLUSTRATION, &result), vec![id]);
+        // An infographic made its still and its page, the still first; the
+        // others' `page_id`, if they had one, is nobody's.
+        let page = FileId::new();
+        let both = json!({ "file_id": id.to_string(), "page_id": page.to_string() });
+        assert_eq!(files_of(DRAW_INFOGRAPHIC, &both), vec![id, page]);
+        assert_eq!(files_of(DRAW_ILLUSTRATION, &both), vec![id]);
         // Another tool's result that happens to say `file_id` is not a
         // picture to draw with the reply.
         assert!(files_of("find_files", &result).is_empty());
@@ -384,6 +415,7 @@ mod tests {
                 call("a", DRAW_ILLUSTRATION),
                 call("b", GENERATE_IMAGE),
                 call("c", "find_files"),
+                call("d", DRAW_INFOGRAPHIC),
             ]);
         let result = |id: &str, ok: bool, files: Vec<FileId>| {
             let mut m = Message::tool_result(
@@ -396,14 +428,17 @@ mod tests {
             m
         };
         let (drawn, painted, found) = (FileId::new(), FileId::new(), FileId::new());
+        let (still, page) = (FileId::new(), FileId::new());
         let messages = vec![
             asked,
             result("a", true, vec![drawn]),
             result("b", false, vec![painted]),
             // Another tool's result is not a picture this run made.
             result("c", true, vec![found]),
+            // An infographic's still goes out; its page stays in the app.
+            result("d", true, vec![still, page]),
         ];
-        assert_eq!(made_in(&messages), vec![drawn]);
+        assert_eq!(made_in(&messages), vec![drawn, still]);
     }
 
     #[test]

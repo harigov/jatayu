@@ -23,17 +23,18 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
-/// every step -- and is marked [`SCHEMA_VERSION`]; one at an older version
-/// runs the steps above its own, in one transaction. Every statement here is
-/// `IF NOT EXISTS`, so a step is safe to meet twice.
+/// every step's tables -- and is marked [`SCHEMA_VERSION`]; one at an older
+/// version runs the steps above its own, in one transaction. Every creating
+/// statement here is `IF NOT EXISTS`, so a step is safe to meet twice.
 ///
-/// A step only ever adds. Changing a table an older vault already has would
-/// need a real migration, which this has never needed: records are sealed
-/// JSON, and a new field is a `#[serde(default)]` inside the payload.
+/// A step only adds tables, except where it clears data that belonged to a
+/// removed feature: records are sealed JSON, and a new field is a
+/// `#[serde(default)]` inside the payload, so changing a table an older vault
+/// already has has never needed a rebuild.
 fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
     vec![
         (2, understanding(d)),
@@ -41,7 +42,8 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (4, mind_entries(d)),
         (5, body_checkins(d)),
         (6, mail_control(d)),
-        (7, boards(d)),
+        (7, removed_chat(d)),
+        (8, boards(d)),
     ]
 }
 
@@ -138,7 +140,6 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         meeting_notes(d),
         proposals(d),
         skills(d),
-        chat(d),
         feed(d),
         jobs(d),
         models(d),
@@ -173,7 +174,9 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         body_checkins(d),
         // Version 6's step, likewise.
         mail_control(d),
-        // Version 7's step, likewise.
+        // Version 7 only takes away the removed chat links' table and
+        // secrets, which a fresh database never had.
+        // Version 8's step, part of every fresh database like 2 to 6.
         boards(d),
     ]
     .concat()
@@ -311,7 +314,18 @@ fn mail_control(d: Dialect) -> Vec<String> {
     ]
 }
 
-/// Version 7: pages of cards -- `jatayu_core::board::Boards`: the Overview,
+/// Version 7: take away what the removed Matrix chat links stored -- their
+/// singleton table and every secret filed under the `"chat"` owner kind
+/// (each link's password, session and recovery key). A fresh database never
+/// had either, so after this step both have the same tables.
+fn removed_chat(_d: Dialect) -> Vec<String> {
+    vec![
+        "DROP TABLE IF EXISTS chat_settings".into(),
+        "DELETE FROM record_secrets WHERE owner_kind = 'chat'".into(),
+    ]
+}
+
+/// Version 8: pages of cards -- `jatayu_core::board::Boards`: the Overview,
 /// Health's dashboard, the mail home and the Feed's home. One sealed row and
 /// nothing in the clear, on `mail_home`'s pattern; kept in the vault so a
 /// page arranged on one device follows the person to the others, and so the
@@ -1381,31 +1395,6 @@ fn skills(d: Dialect) -> Vec<String> {
              id          TEXT    PRIMARY KEY NOT NULL,
              created_us  {int} NOT NULL,
              updated_us  {int} NOT NULL,
-             data        {blob} NOT NULL
-         )"
-    )]
-}
-
-/// Chat -- the links through which the assistant answers a chat
-/// service, so a phone can reach it. See `docs/plans/chat.md` and
-/// `jatayu_core::chat`.
-///
-/// One table, and it is `meeting_settings` again: a singleton
-/// pinned to one row by a `CHECK`, holding every link as a single sealed
-/// record. Nothing is in the clear -- not a homeserver's address, not the
-/// account the bot signs in as, not whose messages it answers -- because the
-/// only question ever asked of it is "all of them", on unlock and when
-/// somebody opens Settings → Chat, and neither can use an index. What a link
-/// signs in with is not here at all: it is sealed per link in `record_secrets`
-/// (`mail`), under the owner kind `"chat"`. And which chat a conversation came
-/// from is no new column on `conversations` either, for the reason `run_id`
-/// is not one: it is read only after the row is open, and the history list
-/// opens every row for its title anyway.
-fn chat(d: Dialect) -> Vec<String> {
-    let (blob, int) = (d.blob(), d.int());
-    vec![format!(
-        "CREATE TABLE IF NOT EXISTS chat_settings (
-             id          {int} PRIMARY KEY CHECK (id = 1),
              data        {blob} NOT NULL
          )"
     )]

@@ -21,7 +21,7 @@
 //! [`Effect::Destructive`](super::Effect::Destructive) and
 //! [`Effect::Outward`](super::Effect::Outward) insist on a card for every
 //! other tool applies here too — a deletion or a message that is already
-//! gone must not be one plausible misreading of a chat message away. There
+//! gone must not be one plausible misreading of a message in the conversation away. There
 //! is no accept-with-edits either: a proposal that is close but not right is
 //! declined and remade correctly with the ordinary tools, rather than
 //! patched through an argument schema nobody can see the result of before it
@@ -345,17 +345,17 @@ fn run_get_proposal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 /// recoverable as any other write this catalogue already makes without
 /// asking, by another write. A `Delete` and a `SendMail` are refused in
 /// words the model can relay, because each is one plausible misreading of a
-/// chat message away from losing or sending something for good, and the
-/// card they were proposed on is already the place that asks properly, with
-/// the record on screen rather than paraphrased.
-fn refuse_if_not_acceptable_from_chat(payload: &Payload) -> Result<()> {
+/// message in the conversation away from losing or sending something for
+/// good, and the card they were proposed on is already the place that asks
+/// properly, with the record on screen rather than paraphrased.
+fn refuse_if_not_acceptable_in_conversation(payload: &Payload) -> Result<()> {
     let verb = match payload {
         Payload::Create { .. } | Payload::Replace { .. } => return Ok(()),
         Payload::Delete { .. } => "delete something",
         Payload::SendMail { .. } => "send a message",
     };
     Err(Error::Invalid(format!(
-        "a proposal that would {verb} is answered from its own card, not from chat. Tell them \
+        "a proposal that would {verb} is answered from its own card, not by the assistant in the conversation. Tell them \
          to open it there and accept or decline it directly."
     )))
 }
@@ -374,7 +374,7 @@ fn run_accept_proposal(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     }
     let id: ProposalId = args.id("proposal_id", "proposal")?;
     let proposal = ctx.vault.proposal(id)?;
-    refuse_if_not_acceptable_from_chat(&proposal.payload)?;
+    refuse_if_not_acceptable_in_conversation(&proposal.payload)?;
 
     let accepted = ctx.vault.accept_proposal(id, None, false, jiff::Timestamp::now())?;
     let saved_as = match &accepted.outcome {
@@ -514,17 +514,17 @@ mod tests {
         assert!(err.contains("not_now, wrong_time, never_this, other"), "got {err}");
     }
 
-    // ---- accepting from chat -------------------------------------------------
+    // ---- accepting in the conversation ---------------------------------
 
     #[test]
-    fn create_and_replace_payloads_may_be_accepted_from_chat() {
+    fn create_and_replace_payloads_may_be_accepted_in_the_conversation() {
         use crate::task::Task;
 
-        refuse_if_not_acceptable_from_chat(&Payload::Create {
+        refuse_if_not_acceptable_in_conversation(&Payload::Create {
             record: crate::proposal::ProposedRecord::Task(Box::new(Task::new("Book the dentist"))),
         })
         .unwrap();
-        refuse_if_not_acceptable_from_chat(&Payload::Replace {
+        refuse_if_not_acceptable_in_conversation(&Payload::Replace {
             record: crate::proposal::ProposedRecord::Task(Box::new(Task::new("Book the dentist"))),
             expected_updated_at: jiff::Timestamp::now(),
         })
@@ -532,8 +532,8 @@ mod tests {
     }
 
     #[test]
-    fn a_deletion_is_refused_from_chat() {
-        let err = refuse_if_not_acceptable_from_chat(&Payload::Delete {
+    fn a_deletion_is_refused_in_the_conversation() {
+        let err = refuse_if_not_acceptable_in_conversation(&Payload::Delete {
             kind: ProposalKind::Task,
             id: "x".into(),
         })
@@ -543,8 +543,8 @@ mod tests {
     }
 
     #[test]
-    fn a_mail_send_is_refused_from_chat() {
-        let err = refuse_if_not_acceptable_from_chat(&Payload::SendMail {
+    fn a_mail_send_is_refused_in_the_conversation() {
+        let err = refuse_if_not_acceptable_in_conversation(&Payload::SendMail {
             draft_id: crate::id::DraftId::new(),
         })
         .unwrap_err()

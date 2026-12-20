@@ -26,6 +26,7 @@
     elapsed,
     isChoices,
     isPlan,
+    madeInfographics,
     madePictures,
     planOf,
     waitingForAnswer,
@@ -39,6 +40,7 @@
   import { clipboardPicture, mayBePicture } from '../lib/clipboard-picture'
   import { lookOf } from '../lib/companion'
   import { isReadable } from '../lib/documents'
+  import InfographicFrame from './InfographicFrame.svelte'
   import { listening } from '../lib/listen.svelte'
   import { player } from '../lib/player.svelte'
   import { splitDigest } from '../lib/dream'
@@ -1161,6 +1163,9 @@
             {@const plain = steps.filter((c) => !startedJobs.has(c.callId))}
             {@const status = activity(turn)}
             {@const made = madePictures(turn)}
+            {@const infographics = madeInfographics(turn)}
+            {@const stills = new Set(infographics.map((g) => g.still))}
+            {@const plainMade = made.filter((id) => !stills.has(id))}
 
             {#if turn.thinking}
               <!-- The model's own reasoning, when its provider streams any.
@@ -1220,18 +1225,33 @@
               {/if}
             {/if}
 
-            {#if made.length}
+            {#each infographics as graphic (graphic.callId)}
+              <!-- An infographic, drawn live: the page the assistant wrote,
+                   sandboxed, with its picture one press away. -->
+              <InfographicFrame
+                page={graphic.page}
+                title={entries[graphic.page]?.caption ||
+                  entries[graphic.still]?.caption ||
+                  'Infographic'}
+                onpicture={() => openCarried(made, graphic.still)}
+                stillSrc={entries[graphic.still]
+                  ? fileUrl(graphic.still, fileVersion(entries[graphic.still]!))
+                  : ''}
+              />
+            {/each}
+
+            {#if plainMade.length}
               <!-- What the turn made -- a picture from the image model, a
                    drawing from an SVG or a page -- kept in Files and drawn
                    here whole, ahead of the words about it: where a reopened
                    thread has it too, since there the reply is a turn of its
                    own after this one. Each opens the viewer, with the
                    turn's others a key away. -->
-              <div class="made" class:single={made.length === 1}>
-                {#each made as id (id)}
+              <div class="made" class:single={plainMade.length === 1}>
+                {#each plainMade as id (id)}
                   {@const file = entries[id]}
                   {#if file}
-                    {@const size = fitted(file, made.length === 1)}
+                    {@const size = fitted(file, plainMade.length === 1)}
                     <button
                       class="picture"
                       title={file.caption || file.name}

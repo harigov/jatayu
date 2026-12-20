@@ -69,7 +69,6 @@ pub(super) static TOOLS: &[Tool] = &[
                         )
                     ),
                     ("send_to_phone", flag(SEND_TO_PHONE)),
-                    ("send_to_chat", flag(SEND_TO_CHAT)),
                     ("ask_in_chat", flag(ASK_IN_CHAT)),
                     ("call_me", flag(CALL_ME)),
                     ("email_me", flag(EMAIL_ME)),
@@ -104,7 +103,6 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("grace_minutes", number("New grace, in minutes.")),
                     ("enabled", flag("Switch it on or off without deleting it.")),
                     ("send_to_phone", flag(SEND_TO_PHONE)),
-                    ("send_to_chat", flag(SEND_TO_CHAT)),
                     ("ask_in_chat", flag(ASK_IN_CHAT)),
                     ("call_me", flag(CALL_ME)),
                     ("email_me", flag(EMAIL_ME)),
@@ -229,24 +227,18 @@ pub(super) static TOOLS: &[Tool] = &[
 
 const SEND_TO_PHONE: &str = "Also send the result to the app on their phone, as a notification \
      that opens it, as well as keeping it in the app. Use it when they ask for the result \
-     \"on my phone\". If the app on their phone cannot be reached, it goes to their chat \
-     instead when one is running. False stops sending it there.";
+     \"on my phone\". When the phone app cannot be reached, the result goes as a phone \
+     notification when possible, and by email when an account is set. False stops sending it \
+     there.";
 
-const SEND_TO_CHAT: &str = "Also send the result to them in their chat (Matrix, through the bot \
-     they reach you by), as well as keeping it in the app. Only if they have a chat link set \
-     up. With the app on their phone reachable, a notification there takes its place and \
-     the chat has it only if that fails. False stops sending it there.";
-
-const ASK_IN_CHAT: &str = "While it runs, put questions to them -- in the app on their phone \
-     when it can be reached, else in their chat: approvals for anything that deletes or sends, \
-     and a question when it needs a fact or a decision only they have. Sends the result there \
-     too. False stops asking.";
+const ASK_IN_CHAT: &str = "While it runs, put questions to them on the app on their phone: \
+     approvals for anything that deletes or sends, and a question when it needs a fact or a \
+     decision only they have. Sends the result there too. False stops asking.";
 
 const CALL_ME: &str = "Call them with the result instead of writing it -- on the app on their \
-     phone when it can be reached, else through their chat: you say it, and stay on the line \
-     for anything they ask about it. Written (or left as a missed call) only if they do not \
-     pick up. Turns sending on. For a brief they asked to hear, or to be called with. False \
-     stops calling.";
+     phone: you say it, and stay on the line for anything they ask about it. Not answered, the \
+     missed call on their phone opens the conversation. Turns sending on. For a brief they \
+     asked to hear, or to be called with. False stops calling.";
 
 const EMAIL_ME: &str = "Also email the result to them, from one of their mail accounts to its \
      own address. False stops emailing it.";
@@ -301,8 +293,7 @@ fn routine_json(r: &Routine, now: &jiff::Zoned) -> Value {
             "delivery".into(),
             json!({
                 "phone": r.delivery.phone,
-                "chat": r.delivery.chat.is_some(),
-                "asks_in_chat": r.delivery.asks(),
+                "asks": r.delivery.asks(),
                 "calls": r.delivery.calls(),
                 "email": r.delivery.email.is_some(),
             }),
@@ -390,17 +381,15 @@ fn apply_how_args(args: &Args<'_>, routine: &mut Routine) -> Result<()> {
     Ok(())
 }
 
-/// `send_to_phone`, `send_to_chat`, `ask_in_chat`, `call_me`, `email_me` and
-/// `email_account`, applied to what a routine already has. An omitted flag
-/// leaves its part alone, so the same function serves a new routine (which has
-/// nothing) and a change.
+/// `send_to_phone`, `ask_in_chat`, `call_me`, `email_me` and `email_account`,
+/// applied to what a routine already has. An omitted flag leaves its part
+/// alone, so the same function serves a new routine (which has nothing) and a
+/// change.
 ///
-/// The model names no ids: the chat is their first switched-on link, and the
-/// account is found by its address. Either missing is said plainly, so the
-/// reply can tell them what to set up rather than claiming it is done. A
-/// routine that sends to their phone needs no chat link: whether the app on it
-/// can be reached is for the run to find out, and the result goes to their
-/// chat when it cannot.
+/// The model names no ids: the account is found by its address, and one
+/// missing is said plainly so the reply can tell them what to set up rather
+/// than claiming it is done. Asking and calling happen on the phone, so
+/// asking for either turns sending to the phone on.
 fn apply_delivery_args(
     ctx: &ToolContext<'_>,
     args: &Args<'_>,
@@ -409,46 +398,21 @@ fn apply_delivery_args(
     let ask = args.opt_bool("ask_in_chat");
     let call = args.opt_bool("call_me");
     let phone = args.opt_bool("send_to_phone");
-    let chat = match (args.opt_bool("send_to_chat"), ask, call) {
-        // Asking and calling happen through the chat, so asking for either is
-        // asking for the chat.
-        (_, Some(true), _) | (_, _, Some(true)) | (Some(true), _, _) => Some(true),
-        (Some(false), _, _) => Some(false),
-        (None, _, _) => None,
-    };
     if let Some(phone) = phone {
         delivery.phone = phone;
     }
-    // Asking or calling with the phone chosen goes through the phone, which
-    // needs no chat link of its own -- unless the chat was asked for by name.
-    let by_name = args.opt_bool("send_to_chat") == Some(true);
-    if chat == Some(true) && delivery.chat.is_none() && (by_name || !delivery.phone) {
-        let link = ctx
-            .vault
-            .chat_settings()
-            .ok()
-            .and_then(|s| s.links.into_iter().find(|l| l.enabled))
-            .ok_or_else(|| {
-                Error::Invalid(
-                    "they have no chat link switched on, so there is nowhere to send it. \
-                     One is set up in Settings, under Chat."
-                        .into(),
-                )
-            })?;
-        delivery.chat = Some(link.id);
-    }
-    if chat == Some(false) {
-        delivery.chat = None;
-    }
-    if !delivery.phone && delivery.chat.is_none() {
-        delivery.ask = false;
-        delivery.call = false;
+    if phone != Some(false) && (ask == Some(true) || call == Some(true)) {
+        delivery.phone = true;
     }
     if let Some(ask) = ask {
         delivery.ask = ask;
     }
     if let Some(call) = call {
         delivery.call = call;
+    }
+    if !delivery.phone {
+        delivery.ask = false;
+        delivery.call = false;
     }
 
     let account = args.opt_str("email_account").map(str::trim).filter(|a| !a.is_empty());
@@ -575,10 +539,9 @@ fn apply_update_routine_args(
 
 /// The arguments that change what a routine does, where its results go, or
 /// what it spends doing it, rather than when it runs.
-const WHAT_AND_WHERE: [&str; 9] = [
+const WHAT_AND_WHERE: [&str; 8] = [
     "instructions",
     "send_to_phone",
-    "send_to_chat",
     "ask_in_chat",
     "call_me",
     "email_me",

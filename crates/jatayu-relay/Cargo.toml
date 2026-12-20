@@ -1,6 +1,6 @@
 [package]
 name = "jatayu-relay"
-description = "Passes sealed notifications from people's computers to the phone app, through Apple"
+description = "Passes sealed notifications from people's computers to the phone app, through Apple and Google"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

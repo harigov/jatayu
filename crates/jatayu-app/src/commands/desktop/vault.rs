@@ -140,8 +140,8 @@ static FORCE_REMOTE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// What it does, in order:
 ///
 /// 1. Lets go of the vault in the window's own service (`connect` would anyway)
-///    and opens it again in a new one with the scheduler, jobs, supervisor and
-///    chat links of a real server, whose only events are its server's stream.
+///    and opens it again in a new one with the scheduler, jobs and supervisor
+///    of a real server, whose only events are its server's stream.
 ///    Where this machine holds the vault's key it is unlocked as it was;
 ///    otherwise the lock screen is the remote one and the password unlocks it
 ///    over the wire.
@@ -189,7 +189,6 @@ async fn force_remote(
     tauri::async_runtime::spawn(jatayu_service::scheduler::run(server.clone(), listen.clone()));
     tauri::async_runtime::spawn(jatayu_service::jobs::run(server.clone(), listen));
     server.set_supervisor(Arc::new(jatayu_service::supervisor::Supervisor::new(server.events())));
-    server.set_chat_runner(Arc::new(jatayu_chat::Runner));
     let started = server.clone();
     blocking(move || {
         // The same gate as the unlock command takes, so a lock (or the idle

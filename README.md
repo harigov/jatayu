@@ -71,8 +71,9 @@ If you only want to use it, start with the project website (its source is in
 [Updating and uninstalling](#updating-and-uninstalling) ·
 [Self-hosting](#self-hosting) (with
 [a home server and laptop, step by step](#home-server-and-laptop-step-by-step)) ·
-[Configuring and operating](#configuring-and-operating) (AI models, chat, MCP,
-backups, privacy, [ports and environment variables](#ports-and-environment-variables)) ·
+[Configuring and operating](#configuring-and-operating) (AI models, phone
+notifications and email, MCP, backups, privacy,
+[ports and environment variables](#ports-and-environment-variables)) ·
 [Building](#building) · [Contributing](#contributing) ·
 [Project layout](#project-layout)
 
@@ -123,9 +124,9 @@ is trained on that name.
 - **Meeting notes** are desktop only. When a calendar call with other
   attendees starts, the app asks before recording. It transcribes locally or
   with your provider and deletes the audio once the note is written.
-- **From elsewhere:** chat and voice calls over your own Matrix homeserver
-  ([Chat and calls](#chat-and-calls-over-matrix)), and MCP connections to
-  services such as Slack, Linear or GitHub
+- **From elsewhere:** the iPhone and Android apps, with notifications and
+  voice calls ([From your phone and by email](#from-your-phone-and-by-email)),
+  and MCP connections to services such as Slack, Linear or GitHub
   ([MCP](#mcp-agents-in-and-connections-out)).
 
 Press `?` in any app for its keyboard shortcuts. All of them are defined in
@@ -208,7 +209,7 @@ time you use meeting notes or voice.
 **Locks and background work.** There are two locks. The **screen lock** hides
 the window, after 15 minutes by default (Ctrl/Cmd L locks now). The **vault
 lock** forgets the key. Its timer defaults to never, and quitting always
-forgets the key. Background work (routines, jobs, mail sync, chat) runs only
+forgets the key. Background work (routines, jobs, mail sync) runs only
 while the vault is unlocked, so a vault lock stops it until somebody unlocks
 again. Closing the window hides it while the tray icon is showing (the
 default); quit from the tray. The app does not start itself at login. Opening
@@ -225,9 +226,9 @@ AppIndicator extension).
 | **Cache:** decrypted copies of open files, upload staging, the document index (sealed) and other scratch | `$XDG_CACHE_HOME/jatayu-*` (`~/.cache/jatayu-*`) | `~/Library/Caches/jatayu-*` | `%LOCALAPPDATA%\jatayu-*` |
 
 - **The settings folder** holds `last-vault` (the path of the vault to open),
-  the mail search index, the Matrix chat store, the server's certificate and
-  key, `devices.json`, `server.json`, `mcp.json`, `web.json`, `remotes.json`
-  and per-machine settings. On Linux and Windows it is a folder of its own. On
+  the mail search index, the server's certificate and key, `devices.json`,
+  `server.json`, `mcp.json`, `web.json`, `remotes.json` and per-machine
+  settings. On Linux and Windows it is a folder of its own. On
   macOS the platform gives it the same Application Support folder as the
   default vault, so these files sit beside the vault's.
 - **The Files folder** (`~/Jatayu` unless you chose another) holds plain files
@@ -452,14 +453,14 @@ The common case: a Linux machine at home serves one vault, and your laptop
 2. **Configure the assistant before you serve.** A computer paired from
    `serve --pair` is trusted like a phone. It can use everything, but it
    cannot change where data is sent: model endpoints and keys, the backup
-   destination and its keys, the server an existing mail account or
-   connection points at, and the devices the chat bot trusts. The server
+   destination and its keys, and the server an existing mail account or
+   connection points at. The server
    refuses each, saying it can be changed only from "a computer of your
    own". So set the vault up in the desktop app on the laptop first, and
    configure these there. The backup destination travels with the vault and
    the server keeps using it, so a bucket is simplest. Then press **Back up
    now** in Settings → Backup.
-   If you want the apps but no assistant, backups or chat, skip this and make
+   If you want the apps but no assistant or backups, skip this and make
    an empty vault in step 4 with
    `jatayu --vault /srv/jatayu/vault init --name "Home"`.
 3. **Make a folder** owned by the account that will run the server (not
@@ -518,12 +519,12 @@ jatayu --vault /srv/jatayu/vault pair           # another link, from a server al
   clients require HTTPS with a publicly trusted certificate, so the proxy must
   hold a real one.
 - **What runs.** Everything a desktop would run in the background: routines,
-  jobs, mail sync, Matrix links, and calendar and feed refreshes. They wait
-  until the vault is unlocked.
+  jobs, mail sync, and calendar and feed refreshes. They wait until the vault
+  is unlocked.
 - **Local socket.** On Unix, `serve` also opens an owner-only socket at
   `$XDG_RUNTIME_DIR/jatayu-<hash>/vault.sock` (or under the temp directory)
   and prints its path as "Local socket". The CLI's own commands do not use it
-  yet; `curl` can (see [Chat and calls](#chat-and-calls-over-matrix)).
+  yet; `curl` can (see [`docs/design.md`](docs/design.md)).
 - **Stopping.** Ctrl-C and SIGTERM shut down in order: the server waits for a
   running routine (press Ctrl-C again to force), then flushes and locks.
 
@@ -779,57 +780,24 @@ to the endpoint they were saved for.
   when the model fits, otherwise on the CPU). It runs on the CPU on Windows.
   Models unload after 15 minutes idle.
 
-### Notifications on your iPhone
+### From your phone and by email
 
-Once it can be pushed to, the iPhone app is where the assistant reaches you
-away from the computer, and Matrix is only used when the phone cannot be
-reached. Today that needs a key of your own from Apple, entered in Settings →
-Notices → How you're reached; [docs/mobile.md](docs/mobile.md) says how to make
-one. A build with the address of a [push relay](docs/relay.md) needs none, and
-what it sends is encrypted to your phone. You choose there whether
-notifications show the message or only that there is one. Event reminders, and
-task reminders that go to your phone, are kept by the iPhone itself for three
-days ahead, so they come with your computer off. A closed Android app gets no
-notifications yet.
+The iPhone and Android apps are the way the assistant reaches you away from
+the computer. They ring for a call from a routine or a job, show
+notifications, and open the assistant in the conversation that answers.
+Notifications and calls go through a [push relay](docs/relay.md). A build
+without one can use a key of your own from Apple, entered in Settings →
+Notices → How you're reached; [docs/mobile.md](docs/mobile.md) says how to
+make one. What goes through the relay is encrypted to your phone. You choose
+there whether notifications show the message or only that there is one. Event
+reminders, and task reminders that go to your phone, are kept by the iPhone
+itself for three days ahead, so they come with your computer off.
 
-### Chat and calls over Matrix
-
-Settings → Chat connects the assistant to your own homeserver. You give it the
-homeserver URL (used exactly as typed, with no `.well-known` lookup), a bot
-account, and your own Matrix ID, the only one it answers. The bot connects
-out, so no port is opened. Whatever holds the vault answers: the desktop app
-or `jatayu serve`.
-
-The bot answers only encrypted messages from the owner devices you pick in
-that panel. That list can be changed from the desktop app holding the vault,
-over the server's local socket, or from a paired desktop that has just
-re-entered the vault password. Phones and browser sessions cannot change it,
-and a computer paired with `serve --pair` counts as a phone here. So on a
-headless `serve`, set it over the socket, as the account the server runs as,
-while the vault is unlocked:
-
-```sh
-S=<the "Local socket" path serve printed>         # journalctl -u jatayu, under systemd
-H='x-jatayu-protocol: 3'
-curl -s --unix-socket "$S" -H "$H" -X POST http://localhost/v1/call/chat_links   # the link's id
-curl -s --unix-socket "$S" -H "$H" -X POST http://localhost/v1/call/chat_devices \
-  -d '{"id":"<link id>"}'                                                         # your device ids
-curl -s --unix-socket "$S" -H "$H" -X POST http://localhost/v1/call/set_chat_trusted_devices \
-  -d '{"id":"<link id>","devices":["<device id>"]}'
-```
-
-**Calls** use MatrixRTC (FluffyChat 2.10 or newer):
-
-- The homeserver needs a LiveKit SFU and `lk-jwt-service`, which requires
-  federation. When the caller's app names no token service, the bot looks for
-  one at the homeserver's MSC4143 `rtc/transports` endpoint, then in
-  `org.matrix.msc4143.rtc_foci` in `/.well-known/matrix/client`.
-- There is no STUN or TURN, so the SFU should advertise a tailnet address, and
-  the phone must be on the tailnet.
-- A call needs a speech model and a voice.
-
-Details: [`docs/plans/chat.md`](docs/plans/chat.md),
-[`docs/plans/calls.md`](docs/plans/calls.md).
+When no phone app can be reached, a notice goes to the app's own conversation,
+and by email from the mail account chosen in Settings → Notices → Email when
+one is set. A call rings the phone app; if nobody answers, the result goes as
+a notification when possible, and by email when one is set. A call needs a
+speech model and a voice.
 
 ### MCP: agents in, and connections out
 
@@ -879,8 +847,8 @@ Settings → Backup makes sealed, date-stamped, deduplicated copies every 1, 6,
   credentials.
 
 A copy opens with the vault's password. It holds the database, attachments,
-mail packs, the chat store, recordings not yet written up and the Files
-folder. Unless you leave it out, it also holds the settings folder, including
+mail packs, recordings not yet written up and the Files folder. Unless you
+leave it out, it also holds the settings folder, including
 the paired devices, the server key and the MCP token. It never holds the
 models, the mail search index or the keychain key.
 
@@ -932,8 +900,8 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   (OpenStreetMap services), Hacker News search, podcast directories, food
   databases and Plaid; the assistant's web search (DuckDuckGo, or Brave
   Search or Exa with a key of your own) and the pages it reads, when switched
-  on; your Matrix homeserver and its LiveKit SFU; the push service of each
-  phone or browser you turned notifications on for (Apple's, Google's or
+  on; the push service of each phone or browser you turned notifications on
+  for (Apple's, Google's or
   Mozilla's: a browser's are encrypted to it, and so are the iPhone app's
   through a [push relay](docs/relay.md); with an Apple key of your own, Apple
   can read their title and text); and the MCP servers you connected.
@@ -1090,9 +1058,6 @@ afterwards:
 | `make test-smtp` | Mailpit |
 | `make test-mail` | Dovecot and Mailpit: the mail sync engine end to end |
 | `make test-caldav` | Radicale |
-| `make test-matrix` | Conduit: the chat bot end to end |
-| `make test-livekit` | a LiveKit server: a call's media |
-| `make test-call` | Conduit, nginx, LiveKit and lk-jwt-service, with real speech models from `MODELS_DIR` |
 
 - **Your own Postgres:** set `JATAYU_TEST_DATABASE_URL=postgresql://…/scratch`
   and run `cargo test -p jatayu-store-postgres`. **The named database is
@@ -1197,8 +1162,8 @@ request.
   draft being written out of the thread beside it…"), with ` -- ` between the
   gist and the detail, and any body in prose. Don't use `feat:`-style prefixes.
 - **Tests come with the change.** Run `make lint` and `make test` before you
-  push, and the matching `make test-*` suite when you touch mail, CalDAV,
-  Postgres or chat. Regenerate snapshots on purpose (see
+  push, and the matching `make test-*` suite when you touch mail, CalDAV or
+  Postgres. Regenerate snapshots on purpose (see
   [Generated files and snapshots](#generated-files-and-snapshots)), and add a
   mock answer for every new command.
 - **Refactors preserve behaviour.** A refactor may not change any byte written
@@ -1223,9 +1188,9 @@ request.
 
 ## Project layout
 
-The workspace has 18 crates, layered from bottom to top:
+The workspace has 17 crates, layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
-`service` → `chat` / `server` → `cli` / `app`.
+`service` → `server` → `cli` / `app`.
 
 | Crate | Role |
 |---|---|
@@ -1242,7 +1207,6 @@ The workspace has 18 crates, layered from bottom to top:
 | `jatayu-connect` | MCP client (Streamable HTTP and stdio, OAuth) |
 | `jatayu-mcp` | MCP JSON-RPC translation, with no I/O |
 | `jatayu-service` | The command surface (`Service::call`, by name, JSON in and out), the assistant, scheduler, feeds and mail sync. Features `speech`, `decisions` |
-| `jatayu-chat` | The Matrix bot, relay and MatrixRTC calls |
 | `jatayu-server` | Serving a vault: TLS, local socket, pairing, MCP, web access, multi-user |
 | `jatayu-cli` | The `jatayu` binary |
 | `jatayu-focus` | Focused app, idle time and screen lock on Windows, macOS, X11, wlroots and KDE |
@@ -1256,7 +1220,7 @@ The workspace has 18 crates, layered from bottom to top:
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/), one design note per feature |
-| `vendor/` | Two patched crates, each with a CHANGELOG saying why and when it goes: `ruma-identifiers-validation` (security backports) and `sherpa-onnx` (recogniser confidence) |
+| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
 

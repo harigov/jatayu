@@ -5,7 +5,7 @@
 > - **The reminder time lives on the task**, not in a reminders list of its
 >   own. "Remind me at five to call the dentist" is a task with a reminder.
 > - **Your task reminders arrive on the desktop; the assistant's arrive in
->   your chat.** Both can be changed in Settings → Assistant → Reminders.
+>   your phone.** Both can be changed in Settings → Assistant → Reminders.
 
 ## What a reminder is
 
@@ -29,9 +29,9 @@ tasks only, and status is a clear column.
   scheduler's minute) sends the title, plus the due date if there is one, to
   wherever `ReminderSettings::yours` points. No model is involved, so a
   reminder cannot fail the way a routine can.
-  - In the chat, each reminder gets a thread of its own holding what was
-    sent, so a reply of "done" or "again at six" has context to work from.
-  - A chat that is not connected sends the reminder to the desktop instead.
+  - On the phone app, a tap opens the reminder in the app.
+  - A phone that cannot be reached gets the reminder by email when a mail
+    account is chosen, and on the desktop otherwise.
   - A reminder missed by more than a day (the app was shut) is stamped and
     not sent.
 - **The assistant's task.** When its time comes, a `JobKind::Task` is
@@ -78,7 +78,8 @@ a run nobody is watching may have written them from a stranger's mail.
 
 Unattended runs **may** still set reminders on your tasks, since a reminder
 is only a message to you. The morning brief's "want me to sort the transfer?"
-works because your "yes" in Matrix is a chat turn, not an unattended one.
+works because your "yes" in the app's conversation is a chat turn, not an
+unattended one.
 
 ## Also changed
 
@@ -86,8 +87,6 @@ works because your "yes" in Matrix is a chat turn, not an unattended one.
   line, as `for:`, `remind:` and `reminded:`.
 - `JobTurn.context` lets each kind of job supply its own turn context. It
   used to be research's for every job.
-- `escape_markdown` moved from the chat relay into `jatayu_service::chat`,
-  so reminders can use it too.
 - The calendar guidance no longer sends "a reminder at a time" to the
   calendar, because an event never pings anyone. It now points to
   `remind_time` on a task.

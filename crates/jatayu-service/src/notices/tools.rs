@@ -121,16 +121,9 @@ pub struct Here {
 }
 
 /// The channel an answer given in a turn came through: a spoken turn's is
-/// the voice (a call and a voice note through the chat included), a typed
-/// chat's is the chat, anything else is the desktop.
-pub fn channel_of(spoken: bool, from_chat: bool) -> Channel {
-    if spoken {
-        Channel::Voice
-    } else if from_chat {
-        Channel::Chat
-    } else {
-        Channel::Desktop
-    }
+/// the voice (a call included), anything typed is the desktop.
+pub fn channel_of(spoken: bool) -> Channel {
+    if spoken { Channel::Voice } else { Channel::Desktop }
 }
 
 /// Whether some connection that is switched on has helpers: what decides
@@ -334,7 +327,7 @@ fn declaration(name: &str) -> (&'static str, Value) {
                 "properties": {
                     "source": { "type": "string", "enum": source_keys(), "description": "What to hear about: helpers (agents on their connections), questions, jobs, routines, mail, calendar, reminders, ... or * for everything." },
                     "about": { "type": "string", "description": "Narrower than the source, in their words: one helper's name, a sender. Leave out for all of it." },
-                    "channel": { "type": "string", "enum": ["auto", "voice", "phone", "chat", "call", "desktop", "panel", "brief"], "description": "Where to reach them: voice (an open voice session), phone (a notification on their phone, or their chat when it has none), chat (a message in their chat), call, desktop, panel, brief (held for later). auto: wherever they are." },
+                    "channel": { "type": "string", "enum": ["auto", "voice", "phone", "call", "desktop", "panel", "brief"], "description": "Where to reach them: voice (an open voice session), phone (a notification on their phone, or email when no phone is set up), call, desktop, panel, brief (held for later). auto: wherever they are." },
                     "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"], "description": "How much it matters while this holds. Leave out to keep the source's own." },
                     "until": { "type": "string", "description": "When it ends: stop (when they say so), end_of_day, voice_ends, back_at_desk, a time as HH:MM (24-hour, the next one in their zone), or an ISO date and time." },
                     "said": { "type": "string", "description": "What they said, as they said it." },
@@ -510,8 +503,8 @@ async fn keep_me_informed(here: &Here, arguments: &Value) -> Result<Value, Strin
     let made = request.clone();
     write(&here.vault, move |settings| {
         // A newer request for the same thing replaces the older one: "by
-        // voice" said after "by chat" means voice now, and the list stays
-        // one line per thing.
+        // voice" said after "on my phone" means voice now, and the list
+        // stays one line per thing.
         let same = jatayu_core::notice::normalize_words(&request.about);
         for older in settings.standing.iter_mut().filter(|r| r.is_active()) {
             if older.source == request.source
@@ -824,7 +817,7 @@ pub(crate) fn parse_channel(named: &str) -> Result<Option<Channel>, String> {
     }
     Channel::parse(named).map(Some).ok_or_else(|| {
         format!(
-            "there is no channel called {named:?}: use auto, voice, phone, chat, call, desktop, panel \
+            "there is no channel called {named:?}: use auto, voice, phone, call, desktop, panel \
              or brief"
         )
     })
@@ -990,11 +983,11 @@ pub fn answered_elsewhere(reply: &Reply) -> Option<&'static str> {
             Some("That one carries on in its conversation: answer it there.")
         }
         Reply::Job { .. } => Some(
-            "That one is about a job: reply to its message in your chat, or say what to do about \
-             the job.",
+            "That one is about a job: reply to it in the assistant's conversation, or say what \
+             to do about the job.",
         ),
         Reply::Question { .. } => {
-            Some("That question is answered where it was asked: on its card, or in your chat.")
+            Some("That question is answered where it was asked: on its card, or in the assistant.")
         }
         Reply::Ask { .. } => Some("That one waits for their own answer, on the notice."),
         Reply::None => Some("That one takes no answer."),
@@ -1322,13 +1315,13 @@ mod tests {
         assert_eq!(parse_channel("auto"), Ok(None));
         assert_eq!(parse_channel("voice"), Ok(Some(Channel::Voice)));
         assert_eq!(parse_channel("by voice"), Ok(Some(Channel::Voice)));
-        assert_eq!(parse_channel("chat"), Ok(Some(Channel::Chat)));
+        assert_eq!(parse_channel("chat"), Ok(Some(Channel::Push)));
         assert_eq!(parse_channel("phone"), Ok(Some(Channel::Push)));
         assert_eq!(parse_channel("call"), Ok(Some(Channel::Call)));
         assert_eq!(parse_channel("desktop"), Ok(Some(Channel::Desktop)));
         assert!(parse_channel("pigeon").is_err());
         // Every channel the schema offers but auto is one the core knows.
-        for named in ["voice", "phone", "chat", "call", "desktop", "panel", "brief"] {
+        for named in ["voice", "phone", "call", "desktop", "panel", "brief"] {
             assert!(Channel::parse(named).is_some(), "{named}");
         }
         assert_eq!(parse_priority(""), Ok(None));
@@ -1354,11 +1347,8 @@ mod tests {
 
     #[test]
     fn the_channel_an_answer_came_through_is_how_the_turn_was_given() {
-        assert_eq!(channel_of(true, false), Channel::Voice);
-        // A call, or a voice note, through the chat is still spoken.
-        assert_eq!(channel_of(true, true), Channel::Voice);
-        assert_eq!(channel_of(false, true), Channel::Chat);
-        assert_eq!(channel_of(false, false), Channel::Desktop);
+        assert_eq!(channel_of(true), Channel::Voice);
+        assert_eq!(channel_of(false), Channel::Desktop);
     }
 
     #[test]
@@ -1559,11 +1549,11 @@ mod tests {
         let (_dir, here) = here(false);
         let keep = tool(here.clone(), KEEP_INFORMED);
         let first = json!({
-            "source": "jobs", "channel": "chat", "until": "stop", "said": "text me about my watches",
+            "source": "jobs", "channel": "phone", "until": "stop", "said": "text me about my watches",
         });
         let out = keep.execute(first).await.unwrap();
         let out = out.as_json().unwrap().clone();
-        assert_eq!(out["name"], "Background work, in your chat, until you tell me to stop");
+        assert_eq!(out["name"], "Background work, on your phone, until you tell me to stop");
         let first = out["id"].as_str().unwrap().to_string();
         let instead = json!({
             "source": "Background work", "channel": "voice", "until": "voice_ends",

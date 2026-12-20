@@ -103,12 +103,13 @@ export function troubleText(failures: number, trouble: string): string {
   return trouble.trim() ? `${lead}: ${trouble.trim()}` : lead
 }
 
-/** Where an update went, for the card: "Sent to your chat and the thread". */
+/** Where an update went, for the card: "Sent to your phone and the thread". */
 export function sentToText(update: Pick<JobUpdate, 'delivered' | 'sentTo'>): string {
   if (!update.delivered) return 'Not sent yet'
   const labels: Record<string, string> = {
     thread: 'the thread',
-    chat: 'your chat',
+    phone: 'your phone',
+    chat: 'your phone',
     voice: 'the voice session',
     call: 'a call',
     notification: 'a notification',

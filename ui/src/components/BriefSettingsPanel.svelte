@@ -51,7 +51,7 @@
   import type { IconName } from '../lib/icons'
   import { models } from '../lib/models.svelte'
   import { overview } from '../lib/overview.svelte'
-  import { CHAT_VIA_PHONE, phoneDelivery } from '../lib/phone-notify-text'
+  import { phoneDelivery } from '../lib/phone-notify-text'
   import { panels } from '../lib/panels.svelte'
   import { app } from '../lib/state.svelte'
   import { BRIEF_KINDS, BRIEF_LENGTHS } from '../lib/types'
@@ -60,7 +60,6 @@
     BriefKind,
     BriefSection,
     BriefSpec,
-    ChatLinkView,
     ModelTier,
     NewsSource,
     NewsSourceId,
@@ -85,19 +84,12 @@
 
   // ── Where a brief can go ─────────────────────────────────────────────
 
-  let chatLinks = $state<ChatLinkView[]>([])
   let mailAccounts = $state<Account[]>([])
   let phones = $state<PushPhone[]>([])
 
-  /** The chat links and mail accounts a brief could be sent to -- the same
-   *  two reads the routine editor makes when it opens, so a link set up a
-   *  minute ago is offered. */
+  /** The mail accounts and phones a brief could be sent to -- the same reads
+   *  the routine editor makes when it opens. */
   async function destinations() {
-    try {
-      chatLinks = await api.chatLinks()
-    } catch {
-      chatLinks = []
-    }
     try {
       mailAccounts = (await api.accounts()).filter((a) => a.services.mail)
     } catch {
@@ -263,36 +255,16 @@
 
   // ── Where it goes ────────────────────────────────────────────────────
 
-  /** A chat link as a person would name it: the service, and who it answers. */
-  function chatName(view: ChatLinkView | undefined): string {
-    const service = view?.link.service
-    return service?.kind === 'matrix' ? `Matrix, to ${service.owner}` : 'your chat'
-  }
-
-  const chosenChat = $derived(
-    chatLinks.find((v) => v.link.id === draft?.delivery?.chat) ?? chatLinks[0],
-  )
-
   const sendingAccount = $derived(
     mailAccounts.find((a) => a.id === draft?.delivery?.email) ?? mailAccounts[0],
   )
 
-  /** Send it to a chat, or stop. Calling goes with it unless the phone is
-   *  still a place to ring. */
-  function setChat(sent: boolean) {
-    if (!draft) return
-    const delivery = (draft.delivery ??= { ask: false, call: false })
-    const first = chatLinks.find((v) => v.link.enabled) ?? chatLinks[0] ?? null
-    delivery.chat = sent ? (first?.link.id ?? null) : null
-    if (!sent && !delivery.phone) delivery.call = false
-  }
-
-  /** Send it to the phone, or stop; as for the chat. */
+  /** Send it to the phone, or stop. Calling goes with it. */
   function setPhone(sent: boolean) {
     if (!draft) return
     const delivery = (draft.delivery ??= { ask: false, call: false })
     delivery.phone = sent
-    if (!sent && !delivery.chat) delivery.call = false
+    if (!sent) delivery.call = false
   }
 
   const phoneChoice = $derived(phoneDelivery(phones, !!draft?.delivery?.phone))
@@ -705,34 +677,6 @@
               </small>
             </span>
           </label>
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={!!draft.delivery?.chat}
-              disabled={chatLinks.length === 0 && !draft.delivery?.chat}
-              onchange={(e) => setChat(e.currentTarget.checked)}
-            />
-            <span>
-              <b>In your chat</b>
-              <small>
-                {#if chatLinks.length === 0}
-                  Set up a chat link in Settings, under Chat, to have it sent to your phone.
-                {:else}
-                  The written brief, sent on {chatName(chosenChat)}. Reply there to ask about it.
-                {/if}
-              </small>
-            </span>
-          </label>
-          {#if draft.delivery?.chat && chatLinks.length > 1}
-            <select class="field sub" aria-label="Chat link" bind:value={draft.delivery.chat}>
-              {#each chatLinks as view (view.link.id)}
-                <option value={view.link.id}>{chatName(view)}</option>
-              {/each}
-            </select>
-          {/if}
-          {#if draft.delivery?.chat && phoneChoice.reached}
-            <p class="hint sub">{CHAT_VIA_PHONE}</p>
-          {/if}
           {#if phoneChoice.offer}
             <label class="check-row">
               <input
@@ -749,14 +693,14 @@
               </span>
             </label>
           {/if}
-          {#if draft.delivery?.chat || draft.delivery?.phone}
+          {#if draft.delivery?.phone}
             <label class="check-row sub">
               <input type="checkbox" bind:checked={draft.delivery.call} />
               <span>
                 <b>Call me with it</b>
                 <small>
                   Your phone rings at its time, the assistant says the brief, and you can ask it
-                  anything about it. If you don't pick up, it's sent as a message instead.
+                  anything about it. If you don't pick up, it's the missed call on your phone.
                 </small>
               </span>
             </label>
@@ -903,7 +847,7 @@
     color: var(--fg-muted);
   }
 
-  /* What belongs to the choice above it: calling goes with the chat, and
+  /* What belongs to the choice above it: calling goes with the phone, and
      which link or account sits under the box that turned it on. */
   .sub {
     margin-left: calc(13px + var(--sp-3));

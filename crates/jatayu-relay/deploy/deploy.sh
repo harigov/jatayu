@@ -21,6 +21,17 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 dir=/opt/jatayu-relay
 
+# Optional, passed on to the relay when set. Credentials may be given as the
+# key's JSON text or as a local file, whose text is sent instead of its path.
+fcm_project=${JATAYU_RELAY_FCM_PROJECT:-}
+fcm_credentials=${JATAYU_RELAY_FCM_CREDENTIALS:-}
+if [ -n "$fcm_credentials" ] && [ -f "$fcm_credentials" ]; then
+  fcm_credentials=$(tr -d '\r\n' <"$fcm_credentials")
+fi
+if [ -n "$fcm_credentials" ]; then
+  fcm_credentials=$(printf '%s' "$fcm_credentials" | tr -d '\r\n')
+fi
+
 # Everything goes wrong here, before the server is touched, if it can.
 docker info >/dev/null 2>&1 || die "Docker is not running on this computer"
 if [ $# -eq 3 ]; then
@@ -75,6 +86,8 @@ JATAYU_RELAY_APNS_KEY=$key
 JATAYU_RELAY_APNS_KEY_ID=$key_id
 JATAYU_RELAY_APNS_TEAM_ID=$team
 JATAYU_RELAY_APNS_TOPIC=$topic
+JATAYU_RELAY_FCM_PROJECT=$fcm_project
+JATAYU_RELAY_FCM_CREDENTIALS='$fcm_credentials'
 ENV
 fi
 
@@ -93,10 +106,10 @@ for _ in $(seq 1 40); do
   said=$(curl -sS --max-time 5 "https://$domain/health" 2>/dev/null || true)
   case $said in
     *'"ok":true'*)
-      echo "The relay is up at https://$domain, and Apple accepts its key."
+      echo "The relay is up at https://$domain, and the push services accept its keys."
       exit 0 ;;
     *'"refused"'*)
-      echo "The relay is up, but Apple refuses its key: $said" >&2
+      echo "The relay is up, but a push service refuses its key: $said" >&2
       ssh "$server" "cd $dir && docker compose logs --tail 5 relay" >&2
       exit 1 ;;
   esac

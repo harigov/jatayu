@@ -5,8 +5,8 @@
 //! `reminders`), and done here: one unattended turn, told what the task says,
 //! with the tools a job has. What it ends by saying is the result, and goes
 //! where [`ReminderSettings::assistants`](jatayu_core::ReminderSettings::assistants)
-//! says -- the person's chat unless they chose otherwise -- since nobody asked
-//! for it in a thread that is waiting for an answer.
+//! says -- the person's phone unless they chose otherwise -- since nobody
+//! asked for it in a thread that is waiting for an answer.
 //!
 //! # The task moves with the job
 //!
@@ -21,7 +21,7 @@
 //! # The result is owed until it is sent
 //!
 //! [`Job::answered`] is the mark, as it is for research: set once the result
-//! has gone to the chat or the desktop, and offered again on the worker's
+//! has gone to the phone or the desktop, and offered again on the worker's
 //! every pass until then, so a result the app quit in the middle of sending
 //! still arrives. A job that failed because the task was closed or deleted
 //! while it waited says nothing: whoever closed it knows.
@@ -243,9 +243,8 @@ pub fn prompt(task: &Task, zone: &jiff::tz::TimeZone, now: jiff::Timestamp) -> S
 /// because the task was closed or deleted under it.
 ///
 /// For their phone, the app on it is told it is done, in the desktop's words,
-/// and a tap opens what it did; with no app it is written in their chat. A
-/// chat that is not connected, or does not take it, sends it to the desktop
-/// instead.
+/// and a tap opens what it did. With no phone to take it, it goes to the
+/// desktop instead, so a result is never lost.
 pub(crate) async fn deliver(
     service: &Arc<Service>,
     vault: &Arc<Vault>,
@@ -273,26 +272,14 @@ pub(crate) async fn deliver(
     }
     let say = job.status == JobStatus::Done || task_open;
     if say {
-        let title = job.title();
         let mut desktop = route.desktop();
-        let phoned = route.chat() && {
+        let phoned = route.phone() && {
             let quiet = service.quiet_now().await;
             service.tell_phone(&notification(&job), job.conversation_id, quiet).await
         };
-        if route.chat() && !phoned {
-            let sent = crate::reminders::to_chat(
-                service,
-                vault,
-                &title,
-                &title,
-                chat_message(&job),
-                job.conversation_id,
-            )
-            .await;
-            if let Err(why) = sent {
-                tracing::info!(job = %job.id, %why, "a task's result went to the desktop instead");
-                desktop = true;
-            }
+        if route.phone() && !phoned {
+            tracing::info!(job = %job.id, "a task's result went to the desktop instead");
+            desktop = true;
         }
         if desktop {
             service.events().notify(notification(&job));
@@ -322,17 +309,6 @@ pub(crate) fn is_task(job: &Job) -> bool {
     job.kind.task_id().is_some()
 }
 
-/// What a task's result says in the chat: its title, then what the model
-/// ended with, or why it could not finish.
-fn chat_message(job: &Job) -> String {
-    let title = crate::chat::escape_markdown(&job.title());
-    match job.status {
-        JobStatus::Failed => format!("**{title}** could not be finished: {}", job.reason.trim()),
-        _ if job.summary.trim().is_empty() => format!("**{title}**\n\nDone."),
-        _ => format!("**{title}**\n\n{}", job.summary.trim()),
-    }
-}
-
 /// The desktop's word on it. What it found stays out, for the reason
 /// `scheduler::announce` keeps a routine's findings out: a notification may
 /// be drawn over a lock screen. The title is the person's or the assistant's
@@ -356,30 +332,7 @@ fn notification(job: &Job) -> Notification {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::TaskId;
     use jatayu_core::prompt::UNTRUSTED_OPEN;
-
-    fn job_for(title: &str) -> Job {
-        Job::new(JobKind::Task { task_id: TaskId::new(), title: title.into() }, None)
-    }
-
-    #[test]
-    fn the_chat_is_sent_the_title_and_what_it_ended_with() {
-        let mut job = job_for("Find a shuttle from MCO");
-        job.finish("Two run at 6am; I'd book the Go Port one.");
-        assert_eq!(
-            chat_message(&job),
-            "**Find a shuttle from MCO**\n\nTwo run at 6am; I'd book the Go Port one."
-        );
-        job.summary.clear();
-        assert_eq!(chat_message(&job), "**Find a shuttle from MCO**\n\nDone.");
-        job.fail("it was still going after 30 minutes and was stopped");
-        assert_eq!(
-            chat_message(&job),
-            "**Find a shuttle from MCO** could not be finished: it was still going after 30 \
-             minutes and was stopped"
-        );
-    }
 
     #[test]
     fn the_prompt_carries_the_task_and_how_to_leave_it() {

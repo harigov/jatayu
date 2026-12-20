@@ -57,16 +57,22 @@ pub struct Pass {
     pub expires: i64,
 }
 
-/// Ask the relay for a pass, as the phone app does for itself. An error is a
-/// sentence for the person.
-pub async fn register(relay: &str, token: &str, sandbox: bool) -> Result<Pass, String> {
+/// Ask the relay for a pass, as the phone app does for itself. `platform` is
+/// `"ios"`, `"ios-voip"` or `"android"`; an error is a sentence for the
+/// person.
+pub async fn register(
+    relay: &str,
+    platform: &str,
+    token: &str,
+    sandbox: bool,
+) -> Result<Pass, String> {
     const FAILED: &str = "Jatayu's notification service could not be reached. It is tried again \
                           the next time the app opens";
     let response = crate::http::public_client()
         .map_err(|e| e.message)?
         .post(format!("{relay}/v1/phones"))
         .timeout(SEND_TIMEOUT)
-        .json(&json!({ "platform": "ios", "token": token, "sandbox": sandbox }))
+        .json(&json!({ "platform": platform, "token": token, "sandbox": sandbox }))
         .send()
         .await
         .map_err(|e| {
@@ -81,20 +87,32 @@ pub async fn register(relay: &str, token: &str, sandbox: bool) -> Result<Pass, S
     response.json().await.map_err(|_| FAILED.to_string())
 }
 
-/// What the phone is sealed: what it shows, and what a tap opens. Never a
-/// call's token, as with Apple: the app proves itself by being signed in.
+/// What the phone is sealed: what it shows, what a tap opens, and for a call
+/// the call it rings for. Never a call's token, as with Apple: the app proves
+/// itself by being signed in.
 pub(super) fn plain(payload: &Payload) -> Result<Vec<u8>, String> {
     let url = match (&payload.call, payload.kind) {
         (Some(call), PayloadKind::Call) => format!("/?call={call}"),
         _ => payload.url.clone(),
     };
-    serde_json::to_vec(&json!({
+    let mut words = json!({
+        "kind": super::apns::kind_name(payload.kind),
         "title": payload.title,
-        "body": payload.body,
         "thread": super::apns::kind_name(payload.kind),
+        "tag": payload.tag,
         "url": url,
-    }))
-    .map_err(|e| e.to_string())
+    });
+    // Left out rather than `null`, which Android's JSON reads as the word.
+    if let Some(body) = &payload.body {
+        words["body"] = body.clone().into();
+    }
+    if let Some(call) = &payload.call {
+        words["call"] = call.clone().into();
+    }
+    if let Some(conversation) = payload.conversation {
+        words["conversation"] = conversation.to_string().into();
+    }
+    serde_json::to_vec(&words).map_err(|e| e.to_string())
 }
 
 /// Post one sealed notification with the phone's `pass`.
