@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::{Payload, PayloadKind, SEND_TIMEOUT, Sent, Urgency, clip, crypto};
+use super::{Payload, SEND_TIMEOUT, Sent, Urgency, clip, crypto};
 
 /// The relay every build uses: the one line of `push-relay.txt`. Empty -- until
 /// the project's has an address -- means the phone app is reached with a key of
@@ -57,16 +57,22 @@ pub struct Pass {
     pub expires: i64,
 }
 
-/// Ask the relay for a pass, as the phone app does for itself. An error is a
-/// sentence for the person.
-pub async fn register(relay: &str, token: &str, sandbox: bool) -> Result<Pass, String> {
+/// Ask the relay for a pass, as the phone app does for itself. `platform` is
+/// `"ios"`, `"ios-voip"` or `"android"`; an error is a sentence for the
+/// person.
+pub async fn register(
+    relay: &str,
+    platform: &str,
+    token: &str,
+    sandbox: bool,
+) -> Result<Pass, String> {
     const FAILED: &str = "Jatayu's notification service could not be reached. It is tried again \
                           the next time the app opens";
     let response = crate::http::public_client()
         .map_err(|e| e.message)?
         .post(format!("{relay}/v1/phones"))
         .timeout(SEND_TIMEOUT)
-        .json(&json!({ "platform": "ios", "token": token, "sandbox": sandbox }))
+        .json(&json!({ "platform": platform, "token": token, "sandbox": sandbox }))
         .send()
         .await
         .map_err(|e| {
@@ -81,20 +87,9 @@ pub async fn register(relay: &str, token: &str, sandbox: bool) -> Result<Pass, S
     response.json().await.map_err(|_| FAILED.to_string())
 }
 
-/// What the phone is sealed: what it shows, and what a tap opens. Never a
-/// call's token, as with Apple: the app proves itself by being signed in.
+/// What the phone is sealed: the push payload the app opens after decrypting.
 pub(super) fn plain(payload: &Payload) -> Result<Vec<u8>, String> {
-    let url = match (&payload.call, payload.kind) {
-        (Some(call), PayloadKind::Call) => format!("/?call={call}"),
-        _ => payload.url.clone(),
-    };
-    serde_json::to_vec(&json!({
-        "title": payload.title,
-        "body": payload.body,
-        "thread": super::apns::kind_name(payload.kind),
-        "url": url,
-    }))
-    .map_err(|e| e.to_string())
+    serde_json::to_vec(payload).map_err(|e| e.to_string())
 }
 
 /// Post one sealed notification with the phone's `pass`.

@@ -24,7 +24,7 @@
 //!
 //! - **Not put at all** when the person sends the assistant's questions to
 //!   notifications (Settings → Panel, [`Route`]), or while the vault is
-//!   locked: the service then asks their chat alone, or nobody, as it did
+//!   locked: the service then asks their phone alone, or nobody, as it did
 //!   before there was a panel to ask on.
 //! - **A press answers once.** The card goes at once and nothing waits on it
 //!   any more; a press on a box left empty answers nothing.

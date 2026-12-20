@@ -14,8 +14,8 @@
 >   records, `schedule` (the next-fetch arithmetic, pure and table-tested) and
 >   the OPML *writer* the export needs; the service holds `parse`, `hn`,
 >   `canonical`, `discover` and the OPML reader, all pure and fixture-tested.
-> - **The Feed's schema step is version 14, not 13.** Chat's Matrix links
->   took 13 on main while the Feed was being built; the step itself is the one
+> - **The Feed's schema step is version 14, not 13.** Another feature took 13
+>   on main while the Feed was being built; the step itself is the one
 >   described below.
 > - **The record is `NewsSource`, not `Source`.** `websearch::Source` already
 >   owns the bare name at the core's root. Its id is `NewsSourceId`

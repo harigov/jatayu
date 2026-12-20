@@ -521,7 +521,6 @@ export const ORIGIN_LABELS: Record<FileOrigin, string> = {
   journal: 'Journal',
   notes: 'Notes',
   assistant: 'Assistant',
-  chat: 'Chat',
   mail: 'Mail',
   jobs: 'Background jobs',
   health: 'Health',

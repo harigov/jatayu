@@ -127,9 +127,9 @@ pub(crate) struct Shared {
     /// every [`run::SAVE_EVERY`] however busy the notifications are.
     pub(crate) last_saved: Mutex<Option<Instant>>,
     /// The deliveries on their way now, one entry each (see
-    /// [`Shared::sending`]): a call still ringing or a chat post still
-    /// going. Kept outside [`Loaded`], so a lock does not lose count of
-    /// what is still out there.
+    /// [`Shared::sending`]): a call still ringing or an email still being
+    /// queued. Kept outside [`Loaded`], so a lock does not lose count of what
+    /// is still out there.
     pub(crate) sending: Mutex<Vec<Going>>,
     /// The apps the person switched off, as last read from the vault: at the
     /// unlock, when its log is read, and whenever the setup record is saved
@@ -789,9 +789,8 @@ impl Service {
     }
 
     /// Tell the person `notification` on the app on their phone, when it can
-    /// be reached: where what would otherwise be a message in their chat goes
-    /// first. Whether a phone took it; with `conversation`, a tap opens that,
-    /// and `quiet` has the app show it without a sound.
+    /// be reached. Whether a phone took it; with `conversation`, a tap opens
+    /// that, and `quiet` has the app show it without a sound.
     ///
     /// Recorded as having gone there, so the same notification raised on the
     /// desktop next is one notice, and not pushed a second time.

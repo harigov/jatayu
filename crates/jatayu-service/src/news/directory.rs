@@ -340,7 +340,7 @@ fn public_address(url: &str) -> Option<reqwest::Url> {
         return None;
     }
     let host = address.host_str()?;
-    (!jatayu_core::chat::is_private_network_host(host)).then_some(address)
+    (!jatayu_core::is_private_network_host(host)).then_some(address)
 }
 
 /// `url` kept as written when it is an address on the internet, else empty.

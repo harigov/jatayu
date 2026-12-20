@@ -30,7 +30,7 @@ impl Vault {
     }
 
     /// The same, from bytes already in memory: a mail attachment saved to
-    /// Files, a file the assistant writes, a picture from a chat.
+    /// Files, or a file the assistant writes or keeps.
     pub fn import_bytes(
         &self,
         bytes: &[u8],

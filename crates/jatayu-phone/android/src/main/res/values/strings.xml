@@ -43,6 +43,8 @@
     <string name="jatayu_phone_blocked_tap">Tap for more, or to start a session.</string>
 
     <!-- Notifications the computer sends the app. -->
+    <string name="jatayu_phone_calls_channel">Calls</string>
+    <string name="jatayu_phone_calls_channel_about">When Jatayu calls you: rings until you answer or decline.</string>
     <string name="jatayu_phone_notice_channel">Notices</string>
     <string name="jatayu_phone_notice_channel_about">What Jatayu tells you: notices, questions, results and calls.</string>
     <string name="jatayu_phone_notice_quiet_channel">Quiet notices</string>

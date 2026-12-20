@@ -1,12 +1,11 @@
 //! Sending a finished run's result to where its routine says, besides the app.
 //!
 //! A routine's [`Delivery`] names up to two places: their phone -- the app on
-//! it, or a chat on one of their chat links -- and their own inbox through one
-//! of their mail accounts. The app is where the first goes whenever it can be
-//! reached, whichever of the two was named. The run is kept in the Assistant
-//! app whatever happens here; this adds copies, and writes down on the run
-//! whether each one got there, so "why did I not get my brief on my phone" has
-//! an answer in the log.
+//! it, or a notification on phones that have Jatayu's notifications on --
+//! and their own inbox through one of their mail accounts. The run is kept in
+//! the Assistant app whatever happens here; this adds copies, and writes down
+//! on the run whether each one got there, so "why did I not get my brief on
+//! my phone" has an answer in the log.
 //!
 //! What is sent is one message: the routine's name, then the model's last
 //! word -- which it was told would be sent, and wrote as that message (see
@@ -14,40 +13,28 @@
 //! for a decision. A run that failed says so, once per streak of failures,
 //! exactly as the desktop notification does.
 //!
-//! The pictures the run made -- `generate_image`, `draw_illustration` -- go
-//! with it: to the chat as pictures, after the message, and into the email
-//! as attachments. They are read back from the run's own transcript, so
-//! only what this run made goes, and they are in Files whatever happens.
+//! The pictures the run made -- `generate_image`, `draw_illustration`,
+//! `draw_infographic` -- go with it: into the email as attachments. They are
+//! read back from the run's own transcript, so only what this run made goes,
+//! and they are in Files whatever happens.
 //!
 //! The email goes from the account to its own address and nowhere else. The
 //! address is read from the account, never from anything a model wrote, so a
 //! routine set up by the assistant cannot be talked into mailing somebody
-//! else.
+//! else. Notices use the same path to reach the person by email.
 
-use crate::chat::{CallDelivered, ChatOutlet, FromRun};
+use crate::push::CallDelivered;
+use crate::reach::FromRun;
 use crate::service::{Service, blocking};
-use jatayu_core::FileId;
 use jatayu_core::files::FileKind;
 use jatayu_core::mail::{Address, Draft, DraftAttachment, Origin};
 use jatayu_core::routine::{Delivered, DeliveredTo, Outcome, Routine, RoutineRun};
-use jatayu_core::{ProposalQuery, Vault};
+use jatayu_core::{AccountId, FileId, ProposalQuery, Vault};
 use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use std::sync::Arc;
-use std::time::Duration;
 
-/// How long a message to the chat may take to go before the run stops
-/// waiting for it. Generous, because it waits behind whatever the owner's
-/// own chat is doing at the time.
-pub(crate) const POST_TIMEOUT: Duration = Duration::from_secs(120);
-
-/// How long delivering by a call may take before the run stops waiting: the
-/// wait behind the chat's own work, then the ringing, then the message that
-/// goes instead if nobody picks up.
-pub(crate) const CALL_TIMEOUT: Duration = Duration::from_secs(240);
-
-/// How a chat delivery that was a call they picked up says so, after the
-/// link's name. [`channel_of`] reads it back: the record has one place for
-/// the chat, called or written to.
+/// How a delivery that was a call they picked up says so. [`channel_of`]
+/// reads it back.
 const PICKED_UP: &str = "on a call they picked up";
 
 /// The most a run's pictures may add to its email, in bytes. Past this the
@@ -58,15 +45,11 @@ const EMAILED_PICTURE_BYTES: u64 = 15 * 1024 * 1024;
 /// Send `run`'s result to every place `routine` names. One [`Delivered`] per
 /// place, in the order the routine's [`Delivery`] lists them; empty when it
 /// names none, or the run has nothing to say.
-///
-/// `outlet` is the chat link's, looked up when the run started -- `None` when
-/// the routine names no chat, or names one that is not running here.
 pub(crate) async fn deliver(
     service: &Arc<Service>,
     vault: &Arc<Vault>,
     routine: &Routine,
     run: &RoutineRun,
-    outlet: Option<Arc<dyn ChatOutlet>>,
 ) -> Vec<Delivered> {
     let delivery = &routine.delivery;
     if routine.kind.is_dream() || delivery.is_empty() {
@@ -100,39 +83,36 @@ pub(crate) async fn deliver(
     let from =
         FromRun { routine: routine.name.clone(), conversation: run.conversation_id, job: None };
     // A result worth calling about: one that ran. A run that failed is
-    // written, not rung through.
+    // notified, not rung.
     let calling = delivery.calls() && run.outcome == Outcome::Done;
-    // The chat the routine names; for "your phone", the first one running,
-    // which is the way to it when no app can be reached.
-    let chat = match delivery.chat {
-        Some(link) => Some((link, outlet)),
-        None if delivery.phone => service.first_link().map(|(link, o)| (link, Some(o))),
-        None => None,
-    };
-    // What Settings calls that link; nothing for one that is gone.
-    let label = match &chat {
-        Some((link, _)) => blocking({
-            let (vault, link) = (vault.clone(), *link);
-            move || Ok(vault.chat_settings()?.link(link).map(|l| l.service.label().to_string()))
-        })
-        .await
-        .ok()
-        .flatten(),
-        None => None,
-    };
-    // The app on their phone is where a result ends up when it can be
-    // reached, for a routine that names "your phone" and for one that names a
-    // chat: rung or shown there, and in the chat only when that fails.
     let mut sent = None;
-    if (delivery.phone || delivery.chat.is_some()) && service.has_phone_app().await {
+    if delivery.phone {
         let mut uncalled = None;
         if calling {
-            let running = chat.as_ref().and_then(|(_, outlet)| outlet.clone());
             let said = spoken(&routine.name, run, waiting);
-            let rung = service.call_owner(running, from.clone(), message.clone(), said).await;
-            match called(rung, DeliveredTo::Phone, label.as_deref()) {
-                rung if rung.ok => sent = Some(rung),
-                rung => uncalled = Some(rung.detail),
+            match service.call_owner(from.clone(), said).await {
+                CallDelivered::PickedUp => {
+                    sent = Some(Delivered {
+                        to: DeliveredTo::Phone,
+                        ok: true,
+                        detail: PICKED_UP.to_string(),
+                    });
+                }
+                CallDelivered::LeftOnPhone { why } => {
+                    sent = Some(Delivered {
+                        to: DeliveredTo::Phone,
+                        ok: true,
+                        detail: format!("a missed call: {why}"),
+                    });
+                }
+                CallDelivered::Declined => {
+                    sent = Some(Delivered {
+                        to: DeliveredTo::Phone,
+                        ok: false,
+                        detail: "they declined the call".to_string(),
+                    });
+                }
+                CallDelivered::NotRung { why } => uncalled = Some(why),
             }
         }
         if sent.is_none() {
@@ -146,95 +126,30 @@ pub(crate) async fn deliver(
                 delivered.push(shown);
             }
         }
-    } else if delivery.phone && chat.is_none() {
-        delivered.push(Delivered {
-            to: DeliveredTo::Phone,
-            ok: false,
-            detail: "no phone app could take it, and no chat is running; it is in the app".into(),
-        });
     }
-    // Where its pictures go, when it goes to a chat.
-    let shows = chat.as_ref().and_then(|(_, outlet)| outlet.clone());
-    if let (None, Some((_, outlet))) = (&sent, chat) {
-        sent = Some(match (label, outlet) {
-            (None, _) => Delivered {
-                to: DeliveredTo::Chat,
-                ok: false,
-                detail: "the chat link it named no longer exists".into(),
-            },
-            (Some(label), None) => Delivered {
-                to: DeliveredTo::Chat,
-                ok: false,
-                detail: format!("{label} was not connected"),
-            },
-            // The app was tried already, ring and all: written, then.
-            (Some(label), Some(outlet)) if calling && delivered.is_empty() => {
-                let said = spoken(&routine.name, run, waiting);
-                // The phone's notifications ring first, when a phone has
-                // them; then the chat, bounded as a call through it always
-                // was (see `Service::call_owner`).
-                let rung =
-                    service.call_owner(Some(outlet), from.clone(), message.clone(), said).await;
-                called(rung, DeliveredTo::Chat, Some(&label))
-            }
-            (Some(label), Some(outlet)) => {
-                let post = outlet.post(from.clone(), message.clone());
-                match tokio::time::timeout(POST_TIMEOUT, post).await {
-                    Ok(Ok(())) => Delivered { to: DeliveredTo::Chat, ok: true, detail: label },
-                    Ok(Err(why)) => Delivered { to: DeliveredTo::Chat, ok: false, detail: why },
-                    Err(_) => Delivered {
-                        to: DeliveredTo::Chat,
-                        ok: false,
-                        detail: format!("{label} did not take the message in time"),
-                    },
-                }
-            }
-        });
-    }
-    if let Some(mut sent) = sent {
-        if let Some(outlet) = shows
-            && sent.to == DeliveredTo::Chat
-            && sent.ok
-            && !pictures.is_empty()
-        {
-            let shown = tokio::time::timeout(POST_TIMEOUT, outlet.show(from, pictures.clone()));
-            sent.detail.push_str(&match shown.await {
-                Ok(Ok(0)) => String::new(),
-                Ok(Ok(n)) => format!(", with {}", pictures_said(n)),
-                Ok(Err(why)) => format!("; its pictures did not go: {why}"),
-                // Queued behind the chat's own work, they still go when it
-                // gets to them; this only stopped waiting to say so.
-                Err(_) => "; its pictures were still waiting behind the chat after two minutes, \
-                           and go when it is free"
-                    .to_string(),
-            });
-        }
+    if let Some(sent) = sent {
         delivered.push(sent);
     }
     if let Some(account) = delivery.email {
-        let sent = blocking({
+        let subject = {
             let vault = vault.clone();
             let (name, run) = (routine.name.clone(), run.clone());
-            let html = html_of(&message);
-            let origin = Origin::Routine { run: run.id.to_string() };
+            blocking(move || Ok(subject(&name, &run, vault.agent_settings().ok())))
+        }
+        .await
+        .unwrap_or_else(|_| routine.name.clone());
+        let (attachments, left) = blocking({
+            let vault = vault.clone();
             let pictures = pictures.clone();
-            move || {
-                let subject = subject(&name, &run, vault.agent_settings().ok());
-                let account = vault.account(account)?;
-                if !account.services.mail {
-                    return Ok(Err(format!("mail is switched off for {}", account.address)));
-                }
-                let mut draft = Draft::new(account.id, account.address.clone(), origin.clone());
-                draft.to =
-                    vec![Address::new(account.display_name.clone(), account.address.clone())];
-                draft.subject = subject;
-                draft.body_html = html;
-                let (attached, left) = attach_pictures(&vault, &pictures);
-                draft.attachments = attached;
-                let attached = draft.attachments.len();
-                vault.save_draft(&draft)?;
-                vault.queue_draft_send(draft.id, jiff::Timestamp::now(), origin)?;
-                let mut detail = account.address;
+            move || Ok(attach_pictures(&vault, &pictures))
+        })
+        .await
+        .unwrap_or_default();
+        let attached = attachments.len();
+        let origin = Origin::Routine { run: run.id.to_string() };
+        match email_self(service, vault, account, origin, &subject, &message, attachments).await {
+            Ok(address) => {
+                let mut detail = address;
                 if attached > 0 {
                     detail.push_str(&format!(", with {}", pictures_said(attached)));
                 }
@@ -244,37 +159,73 @@ pub(crate) async fn deliver(
                         pictures_said(left)
                     ));
                 }
-                Ok(Ok((account.id, detail)))
+                delivered.push(Delivered { to: DeliveredTo::Email, ok: true, detail });
             }
-        })
-        .await;
-        delivered.push(match sent {
-            Ok(Ok((account, detail))) => {
-                service.notify_mail_write(account);
-                Delivered { to: DeliveredTo::Email, ok: true, detail }
+            Err(why) => {
+                delivered.push(Delivered { to: DeliveredTo::Email, ok: false, detail: why })
             }
-            Ok(Err(why)) => Delivered { to: DeliveredTo::Email, ok: false, detail: why },
-            Err(e) => Delivered {
-                to: DeliveredTo::Email,
-                ok: false,
-                detail: format!("the mail account could not be used: {}", e.message),
-            },
-        });
+        }
     }
     delivered
 }
 
-/// The notices router's channel for one of [`deliver`]'s records: the chat,
-/// or a call when they picked up; the email. Whether it got there is the
-/// record's own `ok`.
+/// Email `markdown` from `account` to that account's own address, with
+/// `attachments`, and queue it to send. Answers the address it went to.
+///
+/// The address is read from the account, never from anything a model wrote,
+/// so a routine or a notice cannot be talked into mailing somebody else.
+/// `origin` is what the outbox records as having sent it: the run, for a
+/// routine's result; the notices' own rule for a notice.
+pub(crate) async fn email_self(
+    service: &Arc<Service>,
+    vault: &Arc<Vault>,
+    account: AccountId,
+    origin: Origin,
+    subject: &str,
+    markdown: &str,
+    attachments: Vec<DraftAttachment>,
+) -> Result<String, String> {
+    let html = html_of(markdown);
+    let subject = subject.to_string();
+    let sent = blocking({
+        let vault = vault.clone();
+        move || {
+            let account = vault.account(account)?;
+            if !account.services.mail {
+                return Ok(Err(format!("mail is switched off for {}", account.address)));
+            }
+            let mut draft = Draft::new(account.id, account.address.clone(), origin.clone());
+            draft.to = vec![Address::new(account.display_name.clone(), account.address.clone())];
+            draft.subject = subject;
+            draft.body_html = html;
+            draft.attachments = attachments;
+            vault.save_draft(&draft)?;
+            vault.queue_draft_send(draft.id, jiff::Timestamp::now(), origin)?;
+            Ok(Ok((account.id, account.address)))
+        }
+    })
+    .await;
+    match sent {
+        Ok(Ok((account, detail))) => {
+            service.notify_mail_write(account);
+            Ok(detail)
+        }
+        Ok(Err(why)) => Err(why),
+        Err(e) => Err(format!("the mail account could not be used: {}", e.message)),
+    }
+}
+
+/// The notices router's channel for one of [`deliver`]'s records: a call
+/// when they picked up, otherwise the phone, or the email. Whether it got
+/// there is the record's own `ok`.
 pub(crate) fn channel_of(delivered: &Delivered) -> jatayu_core::notice::Channel {
     use jatayu_core::notice::Channel;
-    match delivered.to {
-        DeliveredTo::Chat if delivered.ok && delivered.detail.contains(PICKED_UP) => Channel::Call,
-        DeliveredTo::Chat => Channel::Chat,
-        DeliveredTo::Phone if delivered.ok && delivered.detail.contains(PICKED_UP) => Channel::Call,
-        DeliveredTo::Phone => Channel::Push,
-        DeliveredTo::Email => Channel::Email,
+    if delivered.to == DeliveredTo::Email {
+        Channel::Email
+    } else if delivered.ok && delivered.detail.contains(PICKED_UP) {
+        Channel::Call
+    } else {
+        Channel::Push
     }
 }
 
@@ -324,42 +275,8 @@ async fn push_result(
     Delivered { to: DeliveredTo::Phone, ok, detail }
 }
 
-/// What came of calling them with a run's result: where it ended up, and the
-/// log's words for it. `rang` is what was rung first, and `label` the chat
-/// link that took over from the phone, or was all there was to ring. A call
-/// nobody picked up is delivered where what it was about was left: a missed
-/// call on the phone app, a message in the chat. One that left nothing
-/// anywhere -- declined on the phone, no chat to write in -- is not delivered.
-fn called(
-    rung: Result<CallDelivered, String>,
-    rang: DeliveredTo,
-    label: Option<&str>,
-) -> Delivered {
-    let (to, ok, detail) = match (rung, label) {
-        (Ok(CallDelivered::PickedUp), Some(label)) if rang == DeliveredTo::Chat => {
-            (rang, true, format!("{label}, {PICKED_UP}"))
-        }
-        (Ok(CallDelivered::PickedUp), _) => (rang, true, PICKED_UP.to_string()),
-        (Ok(CallDelivered::LeftOnPhone { why }), _) => {
-            (DeliveredTo::Phone, true, format!("a missed call: {why}"))
-        }
-        (Ok(CallDelivered::Declined { written: false }), _) => {
-            (rang, false, "they declined the call".to_string())
-        }
-        (Ok(CallDelivered::Declined { written: true }), label) => {
-            let label = label.unwrap_or("the chat");
-            (DeliveredTo::Chat, true, format!("{label}, as a message: they declined the call"))
-        }
-        (Ok(CallDelivered::Messaged { why }), Some(label)) => {
-            (DeliveredTo::Chat, true, format!("{label}, as a message: {why}"))
-        }
-        (Ok(CallDelivered::Messaged { why }), None) | (Err(why), _) => (rang, false, why),
-    };
-    Delivered { to, ok, detail }
-}
-
-/// What a notification says is waiting for a decision: today's chat line,
-/// without the Markdown, and without what the run decided about.
+/// What a notification says is waiting for a decision: in plain words, and
+/// without what the run decided about.
 fn waiting_words(waiting: usize) -> String {
     match waiting {
         1 => "One thing is waiting for you to decide in the Assistant app.".to_string(),
@@ -488,7 +405,7 @@ pub(crate) fn html_of(markdown: &str) -> String {
     // Written in paragraphs, and a draft holds lines: see `line_spaced` in
     // `jatayu-mail`, which sends each `<p>` as an unspaced line.
     let body = jatayu_core::mail::compose::paragraphs_as_lines(&format!(
-        "{body}<p style=\"color: #888; font-size: 12px\">Sent by a routine in Jatayu.</p>"
+        "{body}<p style=\"color: #888; font-size: 12px\">Sent by Jatayu.</p>"
     ));
     format!(
         "<div style=\"font-family: -apple-system, 'Segoe UI', sans-serif; line-height: 1.5\">\
@@ -499,11 +416,6 @@ pub(crate) fn html_of(markdown: &str) -> String {
 /// `events` with nothing left in them that a client would fetch by itself:
 /// an image becomes its alt text and its address, and raw HTML the text it
 /// is. Everything else passes through untouched.
-///
-/// The owner's chat uses it too, re-exported as `inert_markdown`: a reply
-/// sent to Matrix is rendered by `jatayu-chat` with the same filter, so
-/// neither way out can let a self-loading picture through that the other
-/// stops.
 pub fn inert<'a>(events: impl Iterator<Item = Event<'a>>) -> impl Iterator<Item = Event<'a>> {
     // The address and title of the image being put into words, its alt text
     // so far, and how many images deep inside that alt text the parser is.
@@ -601,60 +513,20 @@ mod tests {
         run
     }
 
-    use crate::agent::ConfirmAnswer;
-    use crate::chat::{ChatOutlet, FromRun};
-    use futures::future::BoxFuture;
-    use jatayu_core::chat::{ChatLink, ChatService, ChatSettings};
+    use jatayu_core::ConversationId;
     use jatayu_core::routine::Delivery;
-    use jatayu_core::{ChatLinkId, ConversationId};
-    use std::sync::Mutex;
 
-    /// A chat link that keeps what it is sent.
-    #[derive(Default)]
-    struct Chat {
-        posts: Mutex<Vec<String>>,
-    }
-
-    impl ChatOutlet for Chat {
-        fn post(&self, _from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
-            self.posts.lock().unwrap().push(markdown);
-            Box::pin(async { Ok(()) })
-        }
-
-        fn confirm(
-            &self,
-            _from: FromRun,
-            _kind: String,
-            _subject: String,
-            _can_park: bool,
-            _site: Option<String>,
-        ) -> BoxFuture<'static, ConfirmAnswer> {
-            Box::pin(async { ConfirmAnswer::Decline })
-        }
-
-        fn ask(
-            &self,
-            _from: FromRun,
-            _question: String,
-            _choices: Vec<String>,
-        ) -> BoxFuture<'static, Option<String>> {
-            Box::pin(async { None })
-        }
-    }
-
-    /// A service with an open vault and one saved chat link, and a routine
-    /// that delivers as `delivery` says, with a run to deliver.
+    /// A service with an open vault and a routine that delivers as
+    /// `delivery` says, with a run to deliver.
     struct Setup {
         _dir: tempfile::TempDir,
         service: Arc<Service>,
         vault: Arc<Vault>,
         routine: Routine,
         run: RoutineRun,
-        chat: Arc<Chat>,
-        link: ChatLinkId,
     }
 
-    fn setup(delivery: impl Fn(ChatLinkId) -> Delivery) -> Setup {
+    fn setup(delivery: impl FnOnce() -> Delivery) -> Setup {
         let dir = tempfile::tempdir().unwrap();
         let config = jatayu_core::VaultConfig {
             password: Some("correct horse battery".into()),
@@ -663,49 +535,40 @@ mod tests {
         };
         let service = Arc::new(Service::new());
         let vault = service.set(jatayu_vault::create(dir.path(), config).unwrap());
-        let mut link = ChatLink::new_matrix();
-        let ChatService::Matrix(matrix) = &mut link.service;
-        matrix.homeserver = "https://matrix.example.org".into();
-        matrix.user_id = "@jatayu:example.org".into();
-        matrix.owner = "@owner:example.org".into();
-        vault.save_chat_settings(&ChatSettings { links: vec![link.clone()] }).unwrap();
         let mut routine = Routine::new("Morning brief", "Say what is due.", Trigger::Manual);
-        routine.delivery = delivery(link.id);
+        routine.delivery = delivery();
         let mut run = run(Outcome::Done, "Three secret things are due.", 2);
         run.conversation_id = Some(ConversationId::new());
-        let chat = Arc::new(Chat::default());
-        Setup { _dir: dir, service, vault, routine, run, chat, link: link.id }
+        Setup { _dir: dir, service, vault, routine, run }
     }
 
     impl Setup {
-        /// The chat link is running here.
-        fn open_chat(&self) {
-            self.service.open_chat_outlet(self.link, self.chat.clone());
-        }
-
         async fn deliver(&self) -> Vec<Delivered> {
-            let outlet = self.service.chat_outlet(self.link);
-            deliver(&self.service, &self.vault, &self.routine, &self.run, outlet).await
+            deliver(&self.service, &self.vault, &self.routine, &self.run).await
+        }
+
+        fn account(&self) -> jatayu_core::account::Account {
+            let mut account = jatayu_core::account::Account::new(
+                jatayu_core::account::Provider::Custom,
+                "me@example.com",
+            );
+            account.services.mail = true;
+            self.vault.save_account(&account).unwrap();
+            account
         }
     }
 
-    fn to_the_chat_link(link: ChatLinkId) -> Delivery {
-        Delivery { chat: Some(link), ..Delivery::default() }
-    }
-
-    fn to_their_phone(_: ChatLinkId) -> Delivery {
+    fn to_their_phone() -> Delivery {
         Delivery { phone: true, ..Delivery::default() }
     }
 
     #[tokio::test]
-    async fn with_the_app_reachable_a_chat_delivery_is_a_push_and_nothing_in_the_chat() {
-        let s = setup(to_the_chat_link);
-        s.open_chat();
+    async fn with_the_app_reachable_a_phone_delivery_is_a_push() {
+        let s = setup(to_their_phone);
         let apple = crate::push::testing::phone_app(&s.service, 200).await;
         let sent = s.deliver().await;
         assert_eq!(sent.len(), 1, "{sent:?}");
         assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Phone, true), "{sent:?}");
-        assert!(s.chat.posts.lock().unwrap().is_empty());
         assert_eq!(apple.titles(), ["Morning brief"]);
         let push = &apple.sent()[0];
         assert!(!push.to_string().contains("secret things"), "{push}");
@@ -714,20 +577,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn when_apple_refuses_a_chat_delivery_falls_back_to_the_chat() {
-        let s = setup(to_the_chat_link);
-        s.open_chat();
+    async fn when_apple_refuses_a_phone_delivery_is_one_failed_record() {
+        let s = setup(to_their_phone);
         crate::push::testing::phone_app(&s.service, 400).await;
         let sent = s.deliver().await;
         let went: Vec<_> = sent.iter().map(|d| (d.to, d.ok)).collect();
-        assert_eq!(went, [(DeliveredTo::Phone, false), (DeliveredTo::Chat, true)], "{sent:?}");
-        let posts = s.chat.posts.lock().unwrap();
-        assert_eq!(posts.len(), 1);
-        assert!(posts[0].contains("Three secret things are due."), "{posts:?}");
+        assert_eq!(went, [(DeliveredTo::Phone, false)], "{sent:?}");
     }
 
     #[tokio::test]
-    async fn your_phone_with_no_app_and_no_chat_is_one_failed_record() {
+    async fn your_phone_with_no_app_is_one_failed_record() {
         let s = setup(to_their_phone);
         let sent = s.deliver().await;
         assert_eq!(sent.len(), 1, "{sent:?}");
@@ -735,20 +594,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn your_phone_with_no_app_goes_to_a_running_chat() {
-        let s = setup(to_their_phone);
-        s.open_chat();
+    async fn a_phone_delivery_with_no_app_goes_by_email_when_an_account_is_set() {
+        let mut s = setup(|| Delivery { phone: true, ..Delivery::default() });
+        let account = s.account();
+        s.routine.delivery.email = Some(account.id);
         let sent = s.deliver().await;
-        assert_eq!(sent.len(), 1, "{sent:?}");
-        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Chat, true), "{sent:?}");
-        assert_eq!(s.chat.posts.lock().unwrap().len(), 1);
+        let went: Vec<_> = sent.iter().map(|d| (d.to, d.ok)).collect();
+        assert_eq!(went, [(DeliveredTo::Phone, false), (DeliveredTo::Email, true)], "{sent:?}");
+        assert_eq!(s.vault.drafts(account.id).unwrap().len(), 1);
     }
 
     #[tokio::test]
-    async fn a_call_declined_on_the_app_is_sent_to_it_as_a_notification() {
-        let s = setup(|link| Delivery { call: true, ..to_the_chat_link(link) });
-        s.open_chat();
-        let apple = crate::push::testing::phone_app(&s.service, 200).await;
+    async fn a_call_declined_on_the_phone_sends_nothing_more() {
+        let s = setup(|| Delivery { phone: true, call: true, ..Delivery::default() });
+        crate::push::testing::phone_app(&s.service, 200).await;
         let delivering = s.deliver();
         let declining = async {
             loop {
@@ -760,42 +619,8 @@ mod tests {
         };
         let (sent, ()) = tokio::join!(delivering, declining);
         assert_eq!(sent.len(), 1, "{sent:?}");
-        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Phone, true), "{sent:?}");
-        assert!(sent[0].detail.ends_with("; not as a call: they declined the call"), "{sent:?}");
-        assert!(s.chat.posts.lock().unwrap().is_empty());
-        assert!(apple.titles().contains(&"Morning brief".to_string()), "{:?}", apple.titles());
-    }
-
-    #[test]
-    fn a_call_is_recorded_where_it_ended_up() {
-        let said = |d: Delivered| (d.to, d.ok, d.detail);
-        let picked = called(Ok(CallDelivered::PickedUp), DeliveredTo::Chat, Some("Matrix"));
-        assert_eq!(said(picked), (DeliveredTo::Chat, true, format!("Matrix, {PICKED_UP}")));
-        let picked = called(Ok(CallDelivered::PickedUp), DeliveredTo::Phone, Some("Matrix"));
-        assert_eq!(said(picked), (DeliveredTo::Phone, true, PICKED_UP.to_string()));
-        let missed = CallDelivered::LeftOnPhone { why: "no answer".into() };
-        let missed = called(Ok(missed), DeliveredTo::Phone, None);
-        assert_eq!(said(missed), (DeliveredTo::Phone, true, "a missed call: no answer".into()));
-        let declined = CallDelivered::Declined { written: false };
-        let declined = called(Ok(declined), DeliveredTo::Phone, None);
-        assert_eq!(said(declined), (DeliveredTo::Phone, false, "they declined the call".into()));
-        let declined = CallDelivered::Declined { written: true };
-        let declined = called(Ok(declined), DeliveredTo::Phone, None);
-        assert_eq!(
-            said(declined),
-            (DeliveredTo::Chat, true, "the chat, as a message: they declined the call".into())
-        );
-        let messaged = CallDelivered::Messaged { why: "no answer".into() };
-        let messaged = called(Ok(messaged), DeliveredTo::Phone, Some("Matrix"));
-        assert_eq!(
-            said(messaged),
-            (DeliveredTo::Chat, true, "Matrix, as a message: no answer".into())
-        );
-        let messaged = CallDelivered::Messaged { why: "no answer".into() };
-        let unwritten = called(Ok(messaged), DeliveredTo::Phone, None);
-        assert_eq!(said(unwritten), (DeliveredTo::Phone, false, "no answer".into()));
-        let failed = called(Err("no line".into()), DeliveredTo::Chat, Some("Matrix"));
-        assert_eq!(said(failed), (DeliveredTo::Chat, false, "no line".into()));
+        assert_eq!((sent[0].to, sent[0].ok), (DeliveredTo::Phone, false), "{sent:?}");
+        assert_eq!(sent[0].detail, "they declined the call");
     }
 
     #[test]
@@ -933,15 +758,13 @@ mod tests {
     }
 
     #[test]
-    fn a_record_is_the_chat_a_call_they_picked_up_or_the_email() {
+    fn a_record_is_the_phone_a_call_they_picked_up_or_the_email() {
         use jatayu_core::notice::Channel;
-        let chat = |ok, detail: String| Delivered { to: DeliveredTo::Chat, ok, detail };
-        assert_eq!(channel_of(&chat(true, "Matrix".into())), Channel::Chat);
-        let called = format!("Matrix, {PICKED_UP}, with 2 pictures");
-        assert_eq!(channel_of(&chat(true, called)), Channel::Call);
-        let written = "Matrix, as a message: they did not pick up".to_string();
-        assert_eq!(channel_of(&chat(true, written)), Channel::Chat);
-        assert_eq!(channel_of(&chat(false, "Matrix was not connected".into())), Channel::Chat);
+        let phone = |ok, detail: String| Delivered { to: DeliveredTo::Phone, ok, detail };
+        assert_eq!(channel_of(&phone(true, "a missed call".into())), Channel::Push);
+        let called = format!("{PICKED_UP}, with 2 pictures");
+        assert_eq!(channel_of(&phone(true, called)), Channel::Call);
+        assert_eq!(channel_of(&phone(false, "no phone could take it".into())), Channel::Push);
         let email = Delivered { to: DeliveredTo::Email, ok: true, detail: "me@example.com".into() };
         assert_eq!(channel_of(&email), Channel::Email);
     }

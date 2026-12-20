@@ -33,6 +33,9 @@ pub(super) const TOKEN_KEPT_SECONDS: i64 = 40 * 60;
 /// The most a notification may be, in bytes: Apple's limit for an alert.
 pub(super) const MAX_BODY_BYTES: usize = 4096;
 
+/// How long Apple keeps trying to deliver a VoIP call push, in seconds.
+const VOIP_EXPIRATION_SECONDS: i64 = 45;
+
 /// The most a key file may be, in characters: a `.p8` is a few hundred.
 const MAX_KEY_CHARS: usize = 4096;
 
@@ -226,6 +229,28 @@ pub(super) fn kind_name(kind: PayloadKind) -> &'static str {
     }
 }
 
+/// What goes to Apple for a VoIP call push: the payload readable, with no
+/// `aps`, and never the call's token.
+pub(super) fn voip_body(payload: &Payload) -> Result<Vec<u8>, String> {
+    let url = match (&payload.call, payload.kind) {
+        (Some(call), PayloadKind::Call) => format!("/?call={call}"),
+        _ => payload.url.clone(),
+    };
+    let mut jatayu = json!({
+        "kind": kind_name(payload.kind),
+        "title": payload.title,
+        "tag": payload.tag,
+        "url": url,
+    });
+    if let Some(call) = &payload.call {
+        jatayu["call"] = call.clone().into();
+    }
+    if let Some(conversation) = payload.conversation {
+        jatayu["conversation"] = conversation.to_string().into();
+    }
+    serde_json::to_vec(&json!({ "jatayu": jatayu })).map_err(|e| e.to_string())
+}
+
 /// What one push to Apple is made of, the same for every phone.
 pub(super) struct Push<'a> {
     pub phones: &'a Phones,
@@ -261,25 +286,66 @@ const EXPIRED: &str = "Apple said the push key's sign-in had expired";
 const WRONG_KEY: &str = "Apple does not let this key send to this phone: make the key for both \
                          Sandbox and Production";
 
+/// The headers and address one Apple push is sent with.
+struct Request<'a> {
+    endpoint: &'a str,
+    topic: &'a str,
+    push_type: &'a str,
+    priority: &'a str,
+    expires: i64,
+    collapse: Option<&'a str>,
+}
+
 /// Post `push` to `phone`, trying the other environment once when this one
 /// does not know its token.
 pub(super) async fn send(push: &Push<'_>, phone: &Phone) -> Sent {
     let Some(topic) = phone.topic.as_deref() else {
         return Sent::Failed("the app did not say which app it is".into());
     };
+    let priority = if push.urgency == Urgency::Quiet { "5" } else { "10" };
+    let request = Request {
+        endpoint: &phone.endpoint,
+        topic,
+        push_type: "alert",
+        priority,
+        expires: push.now.as_second() + i64::from(push.ttl),
+        collapse: Some(&push.collapse),
+    };
+    deliver(push, phone, &request).await
+}
+
+/// Post `push` to `phone` as a VoIP push, which rings a call screen. The
+/// token is the phone's VoIP token and the topic its app's `.voip`.
+pub(super) async fn send_voip(push: &Push<'_>, phone: &Phone) -> Sent {
+    let (Some(topic), Some(endpoint)) = (phone.topic.as_deref(), phone.voip.as_deref()) else {
+        return Sent::Failed("the app did not say which app it is".into());
+    };
+    let topic = format!("{topic}.voip");
+    let request = Request {
+        endpoint,
+        topic: &topic,
+        push_type: "voip",
+        priority: "10",
+        expires: push.now.as_second() + VOIP_EXPIRATION_SECONDS,
+        collapse: None,
+    };
+    deliver(push, phone, &request).await
+}
+
+async fn deliver(push: &Push<'_>, phone: &Phone, request: &Request<'_>) -> Sent {
     let client = match crate::http::public_client() {
         Ok(client) => client,
         Err(e) => return Sent::Failed(e.message),
     };
     let mut token = push.token.clone();
-    let mut answer = attempt(client, push, phone, topic, phone.sandbox, &token).await;
+    let mut answer = attempt(client, push, request, phone.sandbox, &token).await;
     if matches!(answer, Answer::ExpiredToken) {
         push.phones.forget_provider_token(&token);
         token = match push.phones.provider_token(push.key, push.now) {
             Ok(token) => token,
             Err(why) => return Sent::Failed(why),
         };
-        answer = attempt(client, push, phone, topic, phone.sandbox, &token).await;
+        answer = attempt(client, push, request, phone.sandbox, &token).await;
     }
     match answer {
         Answer::Ok => Sent::Ok,
@@ -288,7 +354,7 @@ pub(super) async fn send(push: &Push<'_>, phone: &Phone) -> Sent {
         Answer::Down(why) => Sent::Unsent(why),
         Answer::ExpiredToken => Sent::Failed(EXPIRED.into()),
         first @ (Answer::BadDevice | Answer::WrongKey) => {
-            let other = attempt(client, push, phone, topic, !phone.sandbox, &token).await;
+            let other = attempt(client, push, request, !phone.sandbox, &token).await;
             match (first, other) {
                 (_, Answer::Ok) => Sent::OkOther,
                 (_, Answer::Unregistered) | (Answer::BadDevice, Answer::BadDevice) => Sent::Gone,
@@ -306,34 +372,34 @@ pub(super) async fn send(push: &Push<'_>, phone: &Phone) -> Sent {
 async fn attempt(
     client: &reqwest::Client,
     push: &Push<'_>,
-    phone: &Phone,
-    topic: &str,
+    request: &Request<'_>,
     sandbox: bool,
     token: &str,
 ) -> Answer {
-    let url = format!("{}/3/device/{}", push.apple.host(sandbox), phone.endpoint);
-    let headers = (
-        HeaderValue::from_str(&format!("bearer {token}")),
-        HeaderValue::from_str(topic),
-        HeaderValue::from_str(&push.collapse),
-    );
-    let (Ok(authorization), Ok(topic), Ok(collapse)) = headers else {
+    let url = format!("{}/3/device/{}", push.apple.host(sandbox), request.endpoint);
+    let Ok(authorization) = HeaderValue::from_str(&format!("bearer {token}")) else {
         return Answer::Refused("the notification could not be addressed".into());
     };
-    let priority = if push.urgency == Urgency::Quiet { "5" } else { "10" };
-    let expires = push.now.as_second() + i64::from(push.ttl);
-    let request = client
+    let Ok(topic) = HeaderValue::from_str(request.topic) else {
+        return Answer::Refused("the notification could not be addressed".into());
+    };
+    let mut builder = client
         .post(url)
         .timeout(SEND_TIMEOUT)
         .header("authorization", authorization)
         .header("apns-topic", topic)
-        .header("apns-push-type", "alert")
-        .header("apns-priority", priority)
-        .header("apns-expiration", expires.to_string())
-        .header("apns-collapse-id", collapse)
+        .header("apns-push-type", request.push_type)
+        .header("apns-priority", request.priority)
+        .header("apns-expiration", request.expires.to_string())
         .header("content-type", "application/json")
         .body(push.body.clone());
-    let response = match request.send().await {
+    if let Some(collapse) = request.collapse {
+        let Ok(collapse) = HeaderValue::from_str(collapse) else {
+            return Answer::Refused("the notification could not be addressed".into());
+        };
+        builder = builder.header("apns-collapse-id", collapse);
+    }
+    let response = match builder.send().await {
         Ok(response) => response,
         Err(e) => {
             // Without the address, which is the phone's own.
@@ -559,5 +625,31 @@ aN73U1y+qmDprjNnyWUcZy0GMQ==
         let sent: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(sent["jatayu"]["url"], "/?call=c1");
         assert_eq!(sent["jatayu"]["call"], "c1");
+    }
+
+    #[test]
+    fn a_voip_push_is_readable_with_no_aps_and_no_token() {
+        let conversation = jatayu_core::ConversationId::new();
+        let mut ring = payload(PayloadKind::Call);
+        ring.call = Some("c1".into());
+        ring.token = Some("secret-ring-token".into());
+        ring.tag = "call-c1".into();
+        ring.url = "/?call=c1&token=secret-ring-token".into();
+        ring.conversation = Some(conversation);
+        let text = String::from_utf8(voip_body(&ring).unwrap()).unwrap();
+        assert!(!text.contains("secret-ring-token"), "{text}");
+        let sent: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(sent.get("aps").is_none(), "{text}");
+        assert_eq!(
+            sent,
+            json!({ "jatayu": {
+                "kind": "call",
+                "title": "Evening review",
+                "tag": "call-c1",
+                "url": "/?call=c1",
+                "call": "c1",
+                "conversation": conversation.to_string(),
+            } })
+        );
     }
 }

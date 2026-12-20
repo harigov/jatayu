@@ -8,9 +8,10 @@
 //!
 //! One door to keep one, [`keep`]: a generated picture, or a drawing from
 //! [`crate::illustrate`], put in Files under the name and caption it was
-//! given. [`tools`] is both, as the assistant's tools.
+//! given. [`tools`] is all of them, as the assistant's tools.
 
 mod gemini;
+mod infographic;
 mod local;
 mod openai;
 pub mod tools;
@@ -255,14 +256,16 @@ pub enum Encoding {
     Smallest,
 }
 
-/// Put a picture that was made into Files: in `origin`'s own folder, named
-/// `title` (made safe to be a file's name), with `caption` as its caption.
+/// Put a picture that was made into Files: in `origin`'s own folder (or
+/// `dir`, a folder under the files folder, when given), named `title` (made
+/// safe to be a file's name), with `caption` as its caption.
 /// Answers the file as the catalog has it, size and thumbnail included: one
 /// picture is read in milliseconds, and whoever made it -- a chat sending it,
 /// a model told how big it came out -- wants them now, not after a
 /// background pass.
 ///
 /// Refuses when the vault has no files catalog.
+#[allow(clippy::too_many_arguments)]
 pub async fn keep(
     svc: &Arc<Service>,
     vault: &Arc<Vault>,
@@ -271,6 +274,53 @@ pub async fn keep(
     title: &str,
     caption: &str,
     origin: FileOrigin,
+    dir: Option<&str>,
+) -> CommandResult<FileEntry> {
+    let stem = file_stem(title);
+    let (bytes, extension) = match encoding {
+        Encoding::AsMade => {
+            let extension = match jatayu_core::media::sniff_mime(&picture) {
+                "image/jpeg" => "jpg",
+                "image/webp" => "webp",
+                _ => "png",
+            };
+            (picture, extension)
+        }
+        Encoding::Smallest => {
+            let prepared = blocking(move || crate::pictures::prepare(&picture)).await?;
+            let extension = if prepared.mime == "image/png" { "png" } else { "jpg" };
+            (prepared.bytes, extension)
+        }
+    };
+    store(svc, vault, bytes, format!("{stem}.{extension}"), caption, origin, dir).await
+}
+
+/// Put an interactive page into Files, named `title`.html in `dir`: what an
+/// infographic's still picture is kept beside, so the app can show it live
+/// and everything else the still. The same refusals as [`keep`].
+pub async fn keep_page(
+    svc: &Arc<Service>,
+    vault: &Arc<Vault>,
+    page: String,
+    title: &str,
+    caption: &str,
+    origin: FileOrigin,
+    dir: Option<&str>,
+) -> CommandResult<FileEntry> {
+    let name = format!("{}.html", file_stem(title));
+    store(svc, vault, page.into_bytes(), name, caption, origin, dir).await
+}
+
+/// Import `bytes` as `name`, caption it, read what can be read of it, and
+/// tell the apps it is there.
+async fn store(
+    svc: &Arc<Service>,
+    vault: &Arc<Vault>,
+    bytes: Vec<u8>,
+    name: String,
+    caption: &str,
+    origin: FileOrigin,
+    dir: Option<&str>,
 ) -> CommandResult<FileEntry> {
     if !vault.supports_files() {
         return Err(CommandError::new(
@@ -278,32 +328,18 @@ pub async fn keep(
             "this vault has no Files to keep a picture in",
         ));
     }
-    let (title, caption) = (title.to_string(), caption.trim().to_string());
+    let caption = caption.trim().to_string();
+    let dir = dir.map(str::to_string);
     let keeping = vault.clone();
     let entry = blocking(move || {
-        let (bytes, extension) = match encoding {
-            Encoding::AsMade => {
-                let extension = match jatayu_core::media::sniff_mime(&picture) {
-                    "image/jpeg" => "jpg",
-                    "image/webp" => "webp",
-                    _ => "png",
-                };
-                (picture, extension)
-            }
-            Encoding::Smallest => {
-                let prepared = crate::pictures::prepare(&picture)?;
-                let extension = if prepared.mime == "image/png" { "png" } else { "jpg" };
-                (prepared.bytes, extension)
-            }
-        };
-        let name = format!("{}.{extension}", file_stem(&title));
-        let entry = keeping.import_bytes(&bytes, &name, &ImportOptions::new(origin))?;
+        let options = ImportOptions { dir, ..ImportOptions::new(origin) };
+        let entry = keeping.import_bytes(&bytes, &name, &options)?;
         if !caption.is_empty() {
             let update = FileUpdate { caption: Some(caption), ..FileUpdate::default() };
             keeping.update_files(&[entry.id], &update)?;
         }
         if let Err(e) = crate::files::probe_and_store(&keeping, entry.id) {
-            tracing::debug!(id = %entry.id, error = %e, "could not read a picture that was made");
+            tracing::debug!(id = %entry.id, error = %e, "could not read a file that was made");
         }
         Ok(keeping.file(entry.id)?)
     })

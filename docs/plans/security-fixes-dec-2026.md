@@ -99,7 +99,7 @@ Owns: `agent/gate.rs`, `agent/confirm.rs`, `agent/trust.rs`, `agent/turn.rs`,
    tools not in the catalogue, if any).
 5. The desk `open` tool with an `app` or `file_id` (no address): ask once a
    stranger was heard, with an existing confirm kind (do not invent a kind --
-   the UI and the chat relay only know the existing ones).
+   the UI and the phone only know the existing ones).
 6. `jobs/watch.rs` act turn and the assistant-task turn (`jobs/task.rs`):
    start the turn as having heard a stranger when its prompt carries what was
    observed / the task's notes; wrap the observation with the same untrusted

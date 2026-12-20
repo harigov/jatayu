@@ -61,7 +61,7 @@ impl Companion {
 }
 
 /// What the assistant is called, everywhere it says so: its system prompt,
-/// "Prepared by", the Matrix greeting, the recogniser's word list. One word,
+/// "Prepared by", a spoken greeting, the recogniser's word list. One word,
 /// because the wake word is trained on it; see [`AgentSettings::name`].
 pub const ASSISTANT_NAME: &str = "Jatayu";
 
@@ -803,10 +803,6 @@ pub struct Conversation {
     /// Kept out of the rail's list for the reason `run_id` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job_id: Option<crate::id::JobId>,
-    /// The chat this thread arrived through, if somebody started it from
-    /// another device rather than in the rail. See [`crate::chat`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub via: Option<crate::chat::Via>,
     /// Started from the browser extension's side panel by a caller that may
     /// only ask (`Scope::Ask`). Such a caller may continue a thread marked
     /// so and no other: every other thread's history -- a mail read in the
@@ -826,7 +822,6 @@ impl Conversation {
             updated_at: now,
             run_id: None,
             job_id: None,
-            via: None,
             from_browser: false,
         }
     }

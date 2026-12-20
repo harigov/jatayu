@@ -986,7 +986,7 @@ fn is_inward(ip: std::net::IpAddr) -> bool {
         || ip.is_unspecified()
         || ip.is_multicast()
         // Same list the app uses for "a name that says it is home".
-        || jatayu_core::chat::is_private_network_host(&ip.to_string())
+        || jatayu_core::is_private_network_host(&ip.to_string())
 }
 
 /// Resolve `host`, and on a server holding several people refuse it if any

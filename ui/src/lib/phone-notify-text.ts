@@ -137,8 +137,7 @@ export function looksLikeKey(text: string): boolean {
 /**
  * What a routine's or a brief's "Where it goes" needs to know of the phones:
  * whether to offer "Your phone" (an app is registered, or it is already
- * chosen) and whether a result sent to the chat goes to the phone first (an
- * app can be reached).
+ * chosen) and whether an app can be reached right now.
  */
 export function phoneDelivery(
   phones: readonly Pick<PushPhone, 'kind' | 'reachable'>[],
@@ -147,7 +146,3 @@ export function phoneDelivery(
   const apps = phones.filter((p) => p.kind === 'app')
   return { offer: chosen || apps.length > 0, reached: apps.some((p) => p.reachable) }
 }
-
-/** The line under the chat choice when the phone is reached first. */
-export const CHAT_VIA_PHONE =
-  'While your phone can be reached it goes there instead; your chat gets it when it can’t.'

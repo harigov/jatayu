@@ -197,7 +197,7 @@ The gate fails closed: if the settings cannot be read, the call is refused.
 - Never to a dream.
 - To a routine or a background job only through connections switched to
   `unattended`. With nobody to ask, `ask` is refused there, as a send is.
-- From a Matrix chat, the question goes through the asker like any other
+- From the phone app, the question goes through the asker like any other
   confirmation.
 
 **Taint.** Whatever a connection returns is a stranger's writing: a

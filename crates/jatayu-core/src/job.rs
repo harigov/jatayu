@@ -143,7 +143,7 @@ pub enum JobKind {
     /// A longer piece of work the assistant gets on with in the background:
     /// planning a trip, drafting a proposal. Like research it writes into a
     /// note and comes back to the conversation that asked when it is done;
-    /// unlike research it may ask the person a question in their chat while
+    /// unlike research it may ask the person a question on their phone while
     /// it works, and send them a short update when it reaches a milestone.
     Project {
         /// What to get done, in their words where the assistant has them.
@@ -428,8 +428,9 @@ pub struct JobUpdate {
     /// are made.
     #[serde(default)]
     pub delivered: bool,
-    /// Where it went: "thread", "chat", "voice", "call", "notification",
-    /// "held" (said later, after quiet hours). For the card.
+    /// Where it went: "thread", "phone", "voice", "call", "notification",
+    /// "held" (said later, after quiet hours); "chat" in older records, which meant "phone". For
+    /// the card.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sent_to: Vec<String>,
 }
@@ -1979,7 +1980,7 @@ mod tests {
             trouble: "the server timed out".into(),
         });
         job.add_update("CI is running.", t(120), true);
-        job.updates[0].sent_to = vec!["chat".into(), "thread".into()];
+        job.updates[0].sent_to = vec!["phone".into(), "thread".into()];
         job.add_update("It failed.", t(180), false);
 
         let wire = serde_json::to_value(&job).unwrap();
@@ -2027,7 +2028,7 @@ mod tests {
                     "at": t(120).to_string(),
                     "text": "CI is running.",
                     "delivered": true,
-                    "sentTo": ["chat", "thread"],
+                    "sentTo": ["phone", "thread"],
                 },
                 { "at": t(180).to_string(), "text": "It failed.", "delivered": false },
             ])

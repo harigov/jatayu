@@ -18,7 +18,7 @@ use jatayu_core::notice::{
     Away, Channel, MAX_DETAIL_CHARS, Notice, NoticeSettings, SOURCES, SourceInfo, SourcePref,
     StandingRequest, Until, Urgency,
 };
-use jatayu_core::{ConnectionId, NoticeId, Vault};
+use jatayu_core::{AccountId, ConnectionId, NoticeId, Vault};
 use jiff::Timestamp;
 use serde::Deserialize;
 
@@ -63,6 +63,17 @@ pub struct ListNotices {
 pub struct SaveNoticePrefs {
     pub prefs: Vec<SourcePref>,
     pub limit_per_hour: u32,
+    /// The account notices are emailed from; absent leaves it as it was and
+    /// `null` clears it.
+    #[serde(default, deserialize_with = "present_account")]
+    pub email_from: Option<Option<AccountId>>,
+}
+
+fn present_account<'de, D>(deserializer: D) -> Result<Option<Option<AccountId>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<AccountId>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -227,9 +238,17 @@ async fn save_notice_prefs(
         }
     }
     blocking(move || {
+        if let Some(Some(id)) = args.email_from
+            && vault.account(id).is_err()
+        {
+            return Err(invalid("there is no mail account with that id"));
+        }
         let (settings, ()) = vault.update_notice_settings(|s| {
             s.prefs = args.prefs;
             s.limit_per_hour = args.limit_per_hour;
+            if let Some(email_from) = args.email_from {
+                s.email_from = email_from;
+            }
             Ok(())
         })?;
         Ok(settings)
@@ -469,7 +488,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_notice_prefs", scope: Agent, effect: Write,
         change: Notice / Updated,
         args: SaveNoticePrefs, returns: "NoticeSettings",
-        signature: &[("prefs", "SourcePref[]", true), ("limitPerHour", "number", true)],
+        signature: &[
+            ("prefs", "SourcePref[]", true),
+            ("limitPerHour", "number", true),
+            ("emailFrom", "AccountId | null", false),
+        ],
         run: save_notice_prefs,
     },
     command! {
@@ -535,6 +558,24 @@ pub static COMMANDS: &[crate::command::Command] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn email_from_is_left_alone_when_absent_and_cleared_when_null() {
+        let absent: SaveNoticePrefs =
+            serde_json::from_value(serde_json::json!({ "prefs": [], "limitPerHour": 8 })).unwrap();
+        assert_eq!(absent.email_from, None, "leaves the setting as it was");
+        let cleared: SaveNoticePrefs = serde_json::from_value(serde_json::json!({
+            "prefs": [], "limitPerHour": 8, "emailFrom": null
+        }))
+        .unwrap();
+        assert_eq!(cleared.email_from, Some(None), "clears it");
+        let id = AccountId::new();
+        let set: SaveNoticePrefs = serde_json::from_value(serde_json::json!({
+            "prefs": [], "limitPerHour": 8, "emailFrom": id
+        }))
+        .unwrap();
+        assert_eq!(set.email_from, Some(Some(id)));
+    }
 
     #[test]
     fn an_answer_is_recorded_as_given_where_the_person_gave_it() {

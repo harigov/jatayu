@@ -566,7 +566,7 @@ export function mockJobsInit(lend: JobsSink): void {
         trouble: '',
       },
       updates: [
-        { at: minutesAgo(130), text: OARS_UPDATE, delivered: true, sentTo: ['thread', 'chat'] },
+        { at: minutesAgo(130), text: OARS_UPDATE, delivered: true, sentTo: ['thread', 'phone'] },
       ],
     },
     {
@@ -619,13 +619,13 @@ export function mockJobsInit(lend: JobsSink): void {
             'CI failed on PR 412. The `lint` job reported 2 errors in `src/tide.rs`; the build ' +
             'and the tests passed.',
           delivered: true,
-          sentTo: ['thread', 'chat'],
+          sentTo: ['thread', 'phone'],
         },
         {
           at: minutesAgo(18),
           text: 'The re-run passed: build, lint and tests are all green on PR 412.',
           delivered: true,
-          sentTo: ['thread', 'chat', 'voice'],
+          sentTo: ['thread', 'phone', 'voice'],
         },
       ],
     },
@@ -653,7 +653,7 @@ export function mockJobsInit(lend: JobsSink): void {
             'Settled on staying in Estrela: quiet, on the tram line, and fifteen minutes on foot ' +
             'from the river. Next, a loose outline for each day.',
           delivered: true,
-          sentTo: ['thread', 'chat'],
+          sentTo: ['thread', 'phone'],
         },
       ],
     },

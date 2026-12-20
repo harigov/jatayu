@@ -21,18 +21,25 @@
 // a page start sound from somebody's tap, and voice mode is sound. The tap
 // asks `answer_call`, opens the assistant in the call's conversation, and
 // starts voice mode there; the computer then has the assistant say why it
-// called, as on a call through the chat.
+// called.
+//
+// On the phone app a call can also be answered on the phone's own ringing
+// (CallKit on an iPhone, the full-screen call notification on Android), with
+// the screen locked. The shell then asks the computer to answer and starts
+// voice mode itself, and tells this page with `phone-call`: `answered` opens
+// the assistant in the call's conversation with voice mode shown as already
+// running, `ended` puts it away. Nothing is asked or started from here.
 
 import { untrack } from 'svelte'
 import { agent } from './agent.svelte'
-import { api, isWeb, mobileShell, onRing } from './api'
+import { api, isWeb, mobileShell, onPhoneCall, onRing } from './api'
 import { APP_ORDER, type Section } from './apps'
 import { hasOpening, openedBy, withoutOpening } from './open-address'
 import { noticePart } from './notices'
 import { panels } from './panels.svelte'
 import { phone } from './phone.svelte'
 import { app, errorMessage, quietly } from './state.svelte'
-import type { ConversationId, Ring } from './types'
+import type { ConversationId, PhoneCall, Ring } from './types'
 import { voice } from './voice.svelte'
 import { warmBrowserVoiceAudio } from './web-voice'
 
@@ -66,13 +73,31 @@ class Calls {
   #decided = new Set<string>()
   /** Which catch-up is the latest; an older one's answer is dropped. */
   #asked = 0
+  /** A call the phone answered natively, to show once signed in. */
+  #answeredOnPhone: { call: string; conversation: ConversationId | null } | null = null
+  /** The call whose voice session this page is showing as running. */
+  #adopted: string | null = null
+  /** Calls the phone has said ended. */
+  #ended = new Set<string>()
 
   constructor() {
     onRing((ring) => this.#heard(ring))
+    if (mobileShell) {
+      onPhoneCall((event) => this.#phoneCall(event))
+      // One answered or ended before this page listened.
+      void api
+        .phoneTakeCall()
+        .then((event) => {
+          if (event) this.#phoneCall(event)
+        })
+        .catch(quietly)
+    }
     app.onLock(() => {
       this.ringing = null
       this.answering = false
       this.error = null
+      this.#answeredOnPhone = null
+      this.#adopted = null
     })
     // Signed in, or back from the lock screen: whatever rang meanwhile, and
     // the call this page was opened on.
@@ -138,7 +163,45 @@ class Calls {
     }
   }
 
+  /** The phone's own ringing answered or ended a call. */
+  #phoneCall(event: PhoneCall) {
+    this.#decided.add(event.call)
+    if (this.ringing?.id === event.call) {
+      this.ringing = null
+      this.answering = false
+      closeNotification(event.call)
+    }
+    if (event.action === 'answered') {
+      this.#answeredOnPhone = { call: event.call, conversation: event.conversation }
+      this.#openWhenSignedIn()
+    } else {
+      this.#ended.add(event.call)
+      if (this.#answeredOnPhone?.call === event.call) this.#answeredOnPhone = null
+      if (this.#adopted === event.call) {
+        this.#adopted = null
+        voice.release()
+      }
+    }
+  }
+
+  /** Show a call the phone answered: its conversation, with voice already running. */
+  async #showAnsweredOnPhone() {
+    const answered = this.#answeredOnPhone
+    this.#answeredOnPhone = null
+    if (!answered) return
+    if (answered.conversation) await openConversation(answered.conversation)
+    else {
+      if (!agent.open && app.section !== 'assistant') await agent.toggle()
+      if (!agent.conversationId) await agent.load()
+    }
+    // Ended while the conversation was opening.
+    if (this.#ended.has(answered.call)) return
+    this.#adopted = answered.call
+    voice.adopt(agent.conversationId)
+  }
+
   async #catchUp() {
+    void this.#showAnsweredOnPhone()
     const conversation = this.#conversation
     this.#conversation = null
     if (conversation) void openConversation(conversation)

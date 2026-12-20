@@ -54,8 +54,8 @@
 //! # What a copy holds
 //!
 //! The vault -- its database (a consistent copy, made while the app keeps
-//! writing), attachments, mail packs, a chat link's own store, recordings not
-//! yet written up -- and, unless Settings says otherwise, this computer's
+//! writing), attachments, mail packs, recordings not yet written up -- and,
+//! unless Settings says otherwise, this computer's
 //! settings folder: the paired devices, the server's certificate and key, the
 //! MCP token. Those travel sealed like everything else. Left out, because
 //! each is either made again or not this vault's: downloaded models, the mail

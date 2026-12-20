@@ -84,7 +84,7 @@ pub enum Kit {
     Time,
     /// Places nearby and the way there.
     Places,
-    /// Illustrations, generated images and picture search.
+    /// Illustrations, infographics, generated images and picture search.
     Pictures,
     /// A real browser to drive.
     Browser,
@@ -179,7 +179,9 @@ impl Kit {
             Kit::Meetings => "meeting notes, transcripts, briefs and talking points",
             Kit::Time => "time blocks, and deleting calendar events",
             Kit::Places => "places nearby and directions",
-            Kit::Pictures => "illustrations, generated images and picture search",
+            Kit::Pictures => {
+                "illustrations, interactive infographics, generated images and picture search"
+            }
             Kit::Browser => "a real browser, for a site that needs clicking and typing",
             Kit::Connections => "the tools of the other services they have connected",
             Kit::Assistant => {
@@ -548,6 +550,9 @@ impl Kit {
                 "image",
                 "picture",
                 "infographic",
+                "interactive",
+                "dashboard",
+                "explore",
                 "sketch",
                 "logo",
                 "illustrate",
@@ -748,6 +753,7 @@ const SERVICE_TOOLS: &[(&str, Kit)] = &[
     ("search_images", Kit::Pictures),
     ("generate_image", Kit::Pictures),
     ("draw_illustration", Kit::Pictures),
+    ("draw_infographic", Kit::Pictures),
     ("find_connection_tools", Kit::Connections),
     ("use_connection_tool", Kit::Connections),
     // Mail's own summary, wherever the mail tools are.

@@ -46,11 +46,11 @@
 >   back in the queue and resumed, in its note, after the next unlock.
 > - **System lines are drawn in the thread now.** They were dropped on
 >   replay before, and "Research finished" has to be seen.
-> - **An answer reaches a chat through the link's `ChatOutlet`** -- the way
->   a routine delivers its result, which landed on `main` while this was
->   being built -- rather than through an outbox of its own. The post names
->   the asking conversation, so when the owner replies on their phone the
->   relay carries on in that thread, with the research behind it. A job
+> - **An answer reaches the person through the phone app** -- the way a
+>   routine delivers its result, which landed on `main` while this was being
+>   built -- rather than through an outbox of its own. The post names the
+>   asking conversation, so when the owner replies on their phone the
+>   assistant carries on in that thread, with the research behind it. A job
 >   still asks nobody: its turn has no `Reach`.
 >
 > Not done, and worth knowing: a job's transcript is written when its turn
@@ -85,7 +85,7 @@ with.
 4. **Coming back.** When a job finishes, the conversation that asked for it
    gets a line saying so and a follow-up turn in which the assistant reads
    what the job produced and answers the original question — in the rail,
-   or in the chat on somebody's phone if that is where they asked.
+   or on somebody's phone if that is where they asked.
 
 ## Decisions already made
 
@@ -267,10 +267,8 @@ When a job ends `Done` and `asked_in` is set:
 3. If that conversation has a turn in flight, the follow-up waits for it.
 4. In the rail, the open thread refreshes from the `Kind::Conversation`
    change that ends every turn; streaming the follow-up live into an open
-   thread is a later nicety. Through a chat link, the answer goes back to
-   that chat — which needs an outbox: today a connector only ever replies
-   to a message it was handed, so the service gets a way to send one to a
-   link's running task.
+   thread is a later nicety. When the phone app can be reached, the answer
+   also goes to the phone as a notification that opens the conversation.
 5. `answered` is set. If the follow-up fails, the job is still `Done`, the
    notification still says it is ready, and the card offers "Answer now".
 
@@ -309,5 +307,5 @@ in this plan it inherits.
    the scheduler, the loop, the research executor and prompt, the step
    override, progress, the restart rule, `research.extract`.
 3. **Coming back.** The follow-up turn, the per-conversation wait, the
-   notification, and the chat outbox.
+   notification, and the phone outbox.
 4. **The interface.** The card, the Assistant app's list, the mock.

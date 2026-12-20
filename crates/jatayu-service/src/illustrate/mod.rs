@@ -19,6 +19,10 @@
 //!
 //! Neither reaches anything outside the markup: no file on this computer, no
 //! address on the web. Each engine's module says how.
+//!
+//! An interactive infographic (`draw_infographic`, see
+//! [`crate::images::tools`]) is the one page whose scripts run, and only for
+//! the still picture of it: [`html::render_page`], under the same shut door.
 
 pub mod html;
 pub mod svg;

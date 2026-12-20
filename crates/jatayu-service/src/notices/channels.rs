@@ -1,6 +1,6 @@
 //! The ways a notice reaches the person, built on the paths that already
 //! exist: the event sink for the desktop, the voice sessions `reach` keeps,
-//! the chat outlets, the panel's question cards.
+//! the panel's question cards, the phone's pushes and email.
 //!
 //! Each answers whether it took the notice, and a few words on what came of
 //! it, for the log. None of these is used for a notice its own path already
@@ -17,21 +17,23 @@
 //! - **The panel only takes a notice with answers**: a card with nothing to
 //!   press is a notification, and the desktop has those. A desk that does
 //!   not put the question (the person sends questions elsewhere) leaves it
-//!   to the app on their phone, or the chat where there is no app; no desk at all -- gone since the plan, which picks the
-//!   panel only while there is one ([`jatayu_core::notice::PersonNow::panel`])
-//!   -- leaves it to the desktop.
-//! - **What is posted carries the job**, so a reply to it in the chat is a
-//!   turn about that job, as an update's is.
+//!   to the app on their phone, or by email when an account is chosen; no
+//!   desk at all -- gone since the plan, which picks the panel only while
+//!   there is one ([`jatayu_core::notice::PersonNow::panel`]) -- leaves it to
+//!   the desktop.
+//! - **Nothing a phone does not take is lost**: a push not taken falls back
+//!   to email when a mail account is chosen, else to the desktop.
 
 use std::sync::Arc;
 
 use jatayu_core::Message;
-use jatayu_core::notice::{Channel, Notice, Reply, Urgency, app_for_key, chat_line, spoken_line};
+use jatayu_core::notice::{Channel, Notice, Reply, Urgency, app_for_key, mail_text, spoken_line};
 
 use crate::asking::DeskAsk;
-use crate::chat::{CallDelivered, FromRun};
 use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
+use crate::push::CallDelivered;
+use crate::reach::FromRun;
 use crate::service::{Service, blocking};
 
 /// What the log says of a notice put on the panel; how [`super::run::answer`]
@@ -57,12 +59,11 @@ pub(crate) async fn deliver(
     match channel {
         Channel::Desktop => desktop(service, notice),
         Channel::Panel => panel(service, notice, quiet),
-        Channel::Chat => chat(service, notice).await,
         Channel::Voice => voice(service, notice),
         Channel::Call => call(service, notice).await,
         Channel::Thread => thread(service, notice).await,
         Channel::Push => push(service, notice, quiet).await,
-        Channel::Email => (false, "email is not used for notices".into()),
+        Channel::Email => email(service, notice).await,
         Channel::Brief => {
             service.router().shared.update(notice.id, |n| n.held = true);
             (true, "kept for the brief".into())
@@ -134,12 +135,15 @@ fn panel(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, String)
             }
             // Taken down, or dismissed: answered elsewhere, or not wanted.
             Some(None) => {}
-            // Not put after all: their phone's app, then, or the chat.
+            // Not put after all: their phone's app, then, else email, else
+            // the desktop.
             None => {
                 let (channel, (ok, detail)) = if service.has_phone_app().await {
                     (Channel::Push, push(&service, &notice, quiet).await)
+                } else if email_account(&service).await.is_ok() {
+                    (Channel::Email, email(&service, &notice).await)
                 } else {
-                    (Channel::Chat, chat(&service, &notice).await)
+                    (Channel::Desktop, desktop(&service, &notice))
                 };
                 let now = service.now();
                 service
@@ -235,38 +239,84 @@ async fn push(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, St
         Err(why) => (false, why),
     };
     // What today's path put on the desktop already, carried on to the phone
-    // without a sound for the morning, is not worth a message in the chat in
-    // the middle of the night.
+    // without a sound for the morning, is not worth another word in the
+    // middle of the night.
     if ok || (hushed && notice.legacy) {
         return (ok, detail);
     }
-    // Not taken -- a push service refusing, a phone gone -- with a chat to
-    // reach the same phone: the chat, then, rather than nowhere, written
-    // down as such (as the panel falls back to the desktop). A question a run
-    // waits on is put in the chat by what asks it ([`crate::asking_phone`]),
-    // where the reply is its answer; with no chat it is shown here.
-    let chatting = service.first_outlet().is_some();
-    let instead = match (&notice.reply, chatting) {
-        (Reply::Ask { .. }, true) => None,
-        (Reply::Ask { .. }, false) => Some((Channel::Desktop, desktop(service, notice))),
-        (_, true) => Some((Channel::Chat, chat(service, notice).await)),
-        (_, false) => None,
+    // Not taken -- a push service refusing, a phone gone -- by email when a
+    // mail account is chosen, else on the desktop, written down as such (as
+    // the panel falls back to the desktop).
+    let (channel, (sent, said)) = if email_account(service).await.is_ok() {
+        (Channel::Email, email(service, notice).await)
+    } else {
+        (Channel::Desktop, desktop(service, notice))
     };
-    if let Some((channel, (sent, said))) = instead {
-        let now = service.now();
-        service.router().shared.update(notice.id, |n| n.delivered(channel, sent, said, now));
-    }
+    let now = service.now();
+    service.router().shared.update(notice.id, |n| n.delivered(channel, sent, said, now));
     (ok, detail)
 }
 
-/// Post the notice in the person's chat on the first running link.
-async fn chat(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
-    let Some(outlet) = service.first_outlet() else {
-        return (false, "no chat link running".into());
+/// The mail account notices are emailed from, or why there is none: the one
+/// chosen in the settings, still in the vault and still able to send.
+async fn email_account(service: &Arc<Service>) -> Result<jatayu_core::AccountId, String> {
+    let Some(vault) = service.get() else { return Err("no vault is open".into()) };
+    let read = blocking(move || {
+        let settings = vault.notice_settings()?;
+        let Some(id) = settings.email_from else {
+            return Err(crate::error::CommandError::new(
+                crate::error::codes::INVALID,
+                "no mail account is chosen for notices",
+            ));
+        };
+        let account = vault.account(id).map_err(|_| {
+            crate::error::CommandError::new(
+                crate::error::codes::INVALID,
+                "the mail account chosen for notices is gone",
+            )
+        })?;
+        if !account.services.mail {
+            return Err(crate::error::CommandError::new(
+                crate::error::codes::INVALID,
+                format!("mail is switched off for {}", account.address),
+            ));
+        }
+        Ok(id)
+    })
+    .await;
+    read.map_err(|e| e.message)
+}
+
+/// Email the notice from the account chosen for it to that account's own
+/// address. Private words are left out; the title and how to open Jatayu are
+/// all a lock-screen-safe mail carries.
+async fn email(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
+    let account = match email_account(service).await {
+        Ok(account) => account,
+        Err(why) => return (false, why),
     };
-    let from = FromRun { routine: notice.title.clone(), conversation: None, job: notice.job };
-    match Service::post_to_chat(outlet, from, chat_line(notice)).await {
-        Ok(()) => (true, "posted in your chat".into()),
+    let Some(vault) = service.get() else { return (false, "no vault is open".into()) };
+    let title = notice.title.trim();
+    let subject = if title.is_empty() { "Jatayu".to_string() } else { title.to_string() };
+    let body = if may_show_words(notice.domain.as_deref()) {
+        mail_text(notice)
+    } else if title.is_empty() {
+        "Open Jatayu to see it.".to_string()
+    } else {
+        format!("{title}\n\nOpen Jatayu to see it.")
+    };
+    match crate::delivery::email_self(
+        service,
+        &vault,
+        account,
+        jatayu_core::mail::Origin::Rule { rule: "notice".into() },
+        &subject,
+        &body,
+        Vec::new(),
+    )
+    .await
+    {
+        Ok(address) => (true, address),
         Err(why) => (false, why),
     }
 }
@@ -281,34 +331,22 @@ fn voice(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
     }
 }
 
-/// Ring the person: their phone through its notifications first, then the
-/// first running chat link ([`Service::call_owner`]). A call they do not
-/// pick up is written in the chat instead, and counts as not reaching them
-/// by a call: a must-reach notice tries again.
+/// Ring the person on the app on their phone ([`Service::call_owner`]). The
+/// call carries on in the notice's conversation, so what they ask on it is
+/// about what they were told.
 async fn call(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
-    let outlet = service.first_outlet();
-    // The call carries on in the notice's conversation, as an update's
-    // does, so what they ask on it is about what they were told.
     let from = FromRun {
         routine: notice.title.clone(),
         conversation: notice.conversation,
         job: notice.job,
     };
-    let chat = outlet.is_some();
-    match service.call_owner(outlet, from, chat_line(notice), spoken_line(notice)).await {
-        Ok(CallDelivered::PickedUp) => (true, "they picked up".into()),
-        Ok(CallDelivered::Messaged { why }) if chat => {
-            (false, format!("written in your chat instead: {why}"))
-        }
-        Ok(CallDelivered::Messaged { why }) => (false, why),
+    match service.call_owner(from, spoken_line(notice)).await {
+        CallDelivered::PickedUp => (true, "they picked up".into()),
         // Reached: they saw it ringing and said not now. Not rung again.
-        Ok(CallDelivered::Declined { written: true }) => {
-            (true, "they declined the call; written in your chat instead".into())
-        }
-        Ok(CallDelivered::Declined { written: false }) => (true, "they declined the call".into()),
+        CallDelivered::Declined => (true, "they declined the call".into()),
         // On their phone, where the missed call is.
-        Ok(CallDelivered::LeftOnPhone { why }) => (false, why),
-        Err(why) => (false, why),
+        CallDelivered::LeftOnPhone { why } => (false, why),
+        CallDelivered::NotRung { why } => (false, why),
     }
 }
 

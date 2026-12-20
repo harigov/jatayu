@@ -184,7 +184,7 @@ pub struct Turn {
     /// Pictures the person sent with `prompt`, already in the vault and
     /// made the size a model is shown -- see [`crate::pictures`]. Empty for
     /// every turn nobody sent a picture with, which is every turn but the
-    /// rail's and a chat's.
+    /// rail's and the app's chat's.
     ///
     /// Kept with the person's message, and shown to the model with it --
     /// and again with the next few turns, as [`replay`] decides. While any
@@ -195,9 +195,8 @@ pub struct Turn {
     /// [`ConfirmGate::mail_read_this_turn`].
     pub pictures: Vec<Attachment>,
     /// Files from the files catalog the person handed over with `prompt`:
-    /// picked in the composer, or saved from a chat. Already checked against
-    /// the catalog -- see [`crate::pictures::with_files`] and
-    /// [`Service::chat_turn_with_files`](crate::service::Service) -- and kept
+    /// picked in the composer, or saved from the app's chat. Already checked
+    /// against the catalog -- see [`crate::pictures::with_files`] -- and kept
     /// with the person's message, which is what lets the file tools work on
     /// them even when the assistant may not look through their other files.
     ///
@@ -245,11 +244,6 @@ pub struct Turn {
     /// argument (see [`tools::Tool::parameters_for`]) and `web_search` is not
     /// offered at all -- see [`build`].
     pub drafting: Option<Drafting>,
-    /// Set when this turn arrived through a chat link rather than the rail:
-    /// somebody writing from another device, who can see nothing of this
-    /// application's screen. See [`crate::chat`] and
-    /// [`Service::chat_turn`](crate::service::Service::chat_turn).
-    pub via: Option<jatayu_core::chat::Via>,
     /// Set when this turn is being talked rather than typed: what the model
     /// writes is read aloud, and it is told so. See [`crate::voice`].
     pub spoken: bool,
@@ -258,8 +252,9 @@ pub struct Turn {
     /// computer sets it, and only for words the person began while nothing
     /// of the application's own was audible: an echo of a reply, or of an
     /// article being read aloud, must never be the yes. Never on a call
-    /// through a chat, where a destructive call always asks: a phone is the
-    /// likelier thing to be lost or borrowed (see [`confirms_destructive`]).
+    /// through the phone app, where a destructive call always asks: a phone
+    /// is the likelier thing to be lost or borrowed (see
+    /// [`confirms_destructive`]).
     pub voice_approves: bool,
     /// Set for a voice conversation the wake word opened rather than a key or
     /// a click. Nothing shows the person is at the computer -- a video or a
@@ -289,15 +284,16 @@ pub struct Turn {
     ///
     /// The exception is a *project*, which was started to work for a long time
     /// on something that may need a decision, and is given a [`Reach::asker`]
-    /// over the person's chat (`Service::owner_asker`). Its destructive and
+    /// over the person's phone (`Service::owner_asker`). Its destructive and
     /// outward calls -- and the page and connection questions a routine with
     /// an asker is put -- are put to them there instead of being declined,
     /// and it is offered `ask_owner`; what it is never offered is "later",
     /// for the reason above. Every other kind of job -- a watch's look or
     /// act turn, research, a task -- has its [`Reach`] taken away here,
     /// whatever its caller passed, so it goes on declining. And private
-    /// domains stay withheld from all of them: the person's say-so in a chat
-    /// is for one call, not for a project's whole run to read their money.
+    /// domains stay withheld from all of them: the person's say-so on their
+    /// phone is for one call, not for a project's whole run to read their
+    /// money.
     ///
     /// What else differs from a routine's run:
     ///
@@ -321,11 +317,10 @@ pub struct Turn {
     /// as a note from the application: see [`application_note`].
     ///
     /// The person may well be there, so [`Turn::unattended`] stays as the
-    /// caller set it, and so does [`Turn::via`] when the conversation came
-    /// from a chat. This turn is not offered `start_research`.
+    /// caller set it. This turn is not offered `start_research`.
     pub follow_up: Option<jatayu_core::JobId>,
     /// The background job this turn is about, when the person made that
-    /// plain -- a chat message sent as a reply to one of the job's updates.
+    /// plain -- a reply sent to one of the job's updates.
     /// The turn is told which job, so "only tell me if it fails" lands on
     /// the right watch. `None` for every other turn: the assistant then
     /// works out which job they mean from the list of what it has going,
@@ -572,28 +567,6 @@ pub(super) fn written_in_turn(ran: &[Ran], site_trusted: &AtomicBool) -> Vec<(Ki
     wrote
 }
 
-/// What the model is told about a turn that arrived through a chat, in place
-/// of a description of the screen.
-///
-/// Says the three things it cannot infer and would otherwise get wrong: that
-/// there is no screen to point at, that the app's own links lead nowhere from
-/// where they are reading, and how long a reply should be -- a phone's
-/// notification shows the first line or two. `service` is the chat service's
-/// name as a person says it ("Matrix"), from [`jatayu_core::chat::Via`].
-pub(super) fn chat_context(service: &str) -> String {
-    format!(
-        "They are writing to you from {service} on another device, not in this app: they \
-         cannot see its screen, and links into the app will not open there -- a files: link to \
-         a file is one, so name a file in words instead. Only your reply \
-         after the last tool you call reaches them, not what you say on the way. Keep replies \
-         short; Markdown is fine. When a choice comes down to their taste, number two to \
-         five options in your reply and ask which they would like. A change they asked for in \
-         this message, or agreed to in so many words after you proposed it, is already \
-         confirmed: make the call and do not ask again. That agreement covers only what you \
-         just proposed. Sending, spending, and anything they did not ask for still wait for them."
-    )
-}
-
 /// Which of this turn's words may approve a call the gate would otherwise stop.
 pub(super) struct WordsThatApprove {
     pub(super) spoken_request: Option<String>,
@@ -601,25 +574,21 @@ pub(super) struct WordsThatApprove {
     pub(super) earlier_reply: Option<String>,
 }
 
-/// A typed chat message may approve what it asks for, and a plain yes agrees
-/// to `earlier_reply`. A call is spoken and comes through a chat, so none of
-/// its words approve anything. A request spoken clearly at this computer
-/// (`asked_aloud`) may approve a change to a task, an event or a note. A
-/// routine, a job, or a follow-up is not the person (`person_is_here`). No
-/// words approve a save: see [`ConfirmGate::approved_by_words`].
+/// A request spoken clearly at this computer (`asked_aloud`) may approve a
+/// change to a task, an event or a note. A routine, a job, or a follow-up is
+/// not the person (`person_is_here`). No words approve a save: see
+/// [`ConfirmGate::approved_by_words`]. Typed words are not here: in the app's
+/// own conversation the card is a click away.
 pub(super) fn words_that_approve(
     prompt: &str,
-    earlier_reply: Option<String>,
-    person_is_here: bool,
-    from_chat: bool,
-    spoken: bool,
+    _person_is_here: bool,
+    _spoken: bool,
     asked_aloud: bool,
 ) -> WordsThatApprove {
-    let typed_chat = person_is_here && from_chat && !spoken;
     WordsThatApprove {
         spoken_request: asked_aloud.then(|| prompt.to_string()),
-        chat_request: typed_chat.then(|| prompt.to_string()),
-        earlier_reply: typed_chat.then_some(earlier_reply).flatten(),
+        chat_request: None,
+        earlier_reply: None,
     }
 }
 
@@ -628,42 +597,34 @@ pub(super) fn words_that_approve(
 /// [`ConfirmGate::relay_call`], the one place it is read. The person's own
 /// turn (`person_is_here`: not a routine, a job or a follow-up) and not a
 /// conversation the wake word opened (`woken`: whatever said the name may
-/// not be them); and then typed in a chat, or spoken and heard clear
-/// (`spoken && voice_approves`, at this computer) -- or spoken through a chat
-/// (`from_chat`), on a call or in a voice note.
+/// not be them); and then spoken and heard clear (`spoken && voice_approves`,
+/// at this computer).
 ///
-/// That last is wider than [`words_that_approve`], where a call's words
-/// approve nothing, and is for this rule only: what it lets through is the
-/// person's own words to a helper they already follow, and only once the
-/// check has found them in what was said, heard surely enough and making
-/// sense. Typed at the desk is not here: the card is a click away there, as
-/// for every other question.
+/// Typed words are not here: the card is a click away. What it lets through
+/// is the person's own words to a helper they already follow, and only once
+/// the check has found them in what was said, heard surely enough and making
+/// sense.
 pub(super) fn relay_request(
     prompt: &str,
     person_is_here: bool,
-    from_chat: bool,
     spoken: bool,
     voice_approves: bool,
     woken: bool,
 ) -> Option<String> {
     let theirs = person_is_here && !woken;
-    let heard_or_typed = from_chat || (spoken && voice_approves);
-    (theirs && heard_or_typed).then(|| prompt.to_string())
+    (theirs && spoken && voice_approves).then(|| prompt.to_string())
 }
 
 /// What a plain "yes" this turn agrees to, as the gate holds it
 /// ([`ConfirmGate::earlier_reply`]): the assistant's last message with words
-/// in it (`reply_before`), for a typed chat message that may approve a call
-/// by agreeing (`typed_chat`, [`WordsThatApprove::earlier_reply`]) or a turn
-/// whose words may go on to a helper (`relays`, [`relay_request`]) -- where a
-/// plain yes answers a helper's notice only if that message put the notice
-/// and its recommended answer to them
-/// ([`crate::notices::relay::reply_put`]). `None` for any other turn.
+/// in it (`reply_before`), for a turn whose words may go on to a helper
+/// (`relays`, [`relay_request`]) -- where a plain yes answers a helper's
+/// notice only if that message put the notice and its recommended answer to
+/// them ([`crate::notices::relay::reply_put`]). `None` for any other turn.
 ///
-/// Wider than [`words_that_approve`] for the relay alone: a call, a voice
-/// note and a spoken turn have no `chat_request`, beside which alone
-/// [`ConfirmGate::approved_by_words`] reads this, so it approves nothing else
-/// for them.
+/// [`words_that_approve`] has no typed words beside it: a spoken turn has no
+/// `chat_request`, beside which alone [`ConfirmGate::approved_by_words`]
+/// reads this, so it approves nothing else.
 pub(super) fn yes_agrees_to(
     typed_chat: Option<String>,
     relays: bool,
@@ -673,12 +634,12 @@ pub(super) fn yes_agrees_to(
 }
 
 /// Where a turn's own confirmation card reaches the person, for the notice a
-/// question is recorded as ([`ConfirmGate::card_reaches`]): their chat for a
-/// turn through one, the window otherwise, and a voice session besides when
-/// the turn is talked -- the session asks aloud what it may.
-pub(super) fn card_reaches(from_chat: bool, spoken: bool) -> Vec<jatayu_core::notice::Channel> {
+/// question is recorded as ([`ConfirmGate::card_reaches`]): the window, and a
+/// voice session besides when the turn is talked -- the session asks aloud
+/// what it may.
+pub(super) fn card_reaches(spoken: bool) -> Vec<jatayu_core::notice::Channel> {
     use jatayu_core::notice::Channel;
-    let mut out = vec![if from_chat { Channel::Chat } else { Channel::Desktop }];
+    let mut out = vec![Channel::Desktop];
     if spoken {
         out.push(Channel::Voice);
     }
@@ -707,8 +668,8 @@ pub(super) fn asks_as(vault: &Vault, job: Option<&JobTurn>, run: Option<RoutineR
 }
 
 /// The assistant's last message with words in it, before `current`. A plain
-/// "yes" in the chat agrees to that, and to nothing else. An empty turn that
-/// only called tools is not a reply, and nor is a tool result.
+/// spoken "yes" agrees to that, and to nothing else. An empty turn that only
+/// called tools is not a reply, and nor is a tool result.
 fn earlier_reply(thread: &[VaultMessage], current: MessageId) -> Option<String> {
     thread.iter().rev().find_map(|message| {
         if message.id == current || message.role != Role::Assistant {
@@ -722,25 +683,25 @@ fn earlier_reply(thread: &[VaultMessage], current: MessageId) -> Option<String> 
 /// Whether a destructive call stops to ask, given what the person's settings
 /// say and where the turn came from.
 ///
-/// A turn from a chat arms the gate, whatever `confirm_destructive` says on
-/// the desktop. That setting is a decision about a desk -- somebody who has
-/// turned it off has said they would rather the assistant just got on with
-/// it while they are watching -- and a phone is a likelier thing to lose, to
-/// leave unlocked or to have borrowed. The answer is a message in the same
-/// chat, so it costs a tap.
+/// A turn whose questions reach the person on their phone arms the gate,
+/// whatever `confirm_destructive` says on the desktop. That setting is a
+/// decision about a desk -- somebody who has turned it off has said they
+/// would rather the assistant just got on with it while they are watching --
+/// and a phone is a likelier thing to lose, to leave unlocked or to have
+/// borrowed.
 ///
-/// Arming the gate is not the same as asking. A message that already asks
-/// for the change, or a plain yes to what the assistant just proposed, is
+/// Arming the gate is not the same as asking. A request that already asks for
+/// the change, or a plain spoken yes to what the assistant just proposed, is
 /// that confirmation: [`ConfirmGate::approved_by_words`] runs the call and
-/// does not post a question. Sending, spending, and anything the message
-/// does not cover still ask.
+/// does not ask a question. Sending, spending, and anything the message does
+/// not cover still ask.
 ///
-/// `remote` is that: a turn from a chat, or a scheduled run that asks its
-/// person in one -- the same phone, the same tap. See [`asks_remotely`]. A
-/// run that can ask only at the desk, on this computer's panel, is not
-/// remote: the person there has already said in the setting whether they
-/// want to be asked, and a card nobody answers would hold the run up for half
-/// an hour to refuse what they said could just be done.
+/// `remote` is that: a turn whose asker puts questions on the person's phone
+/// -- the same phone, the same tap. See [`asks_remotely`]. A run that can ask
+/// only at the desk, on this computer's panel, is not remote: the person
+/// there has already said in the setting whether they want to be asked, and a
+/// card nobody answers would hold the run up for half an hour to refuse what
+/// they said could just be done.
 ///
 /// A background job's turn always "asks" too, which for a turn with nobody
 /// there means a destructive call is always refused. The setting is the
@@ -749,19 +710,19 @@ fn earlier_reply(thread: &[VaultMessage], current: MessageId) -> Option<String> 
 /// that talked it into something, and a job -- which reads and writes a note
 /// -- has no call to delete anything. A project's turn is the one job with
 /// somebody to ask (its [`Reach::asker`]), so there the question is put to
-/// them -- in their chat, at the desk or both -- and they decide, as they do
+/// them -- on their phone, at the desk or both -- and they decide, as they do
 /// for a routine that asks; the job flag keeps it from deleting unasked
 /// whichever way it asks.
 pub(super) fn confirms_destructive(setting: bool, remote: bool, job: bool) -> bool {
     setting || remote || job
 }
 
-/// Whether a turn counts as remote for [`confirms_destructive`]: it came
-/// through a chat (`via_chat`), or its run's `asker` puts questions in the
-/// person's chat ([`Asker::asks_in_chat`]) -- not merely that it has an
-/// asker, which since the desk may be the panel alone.
-pub(super) fn asks_remotely(via_chat: bool, asker: Option<&Arc<dyn Asker>>) -> bool {
-    via_chat || asker.is_some_and(|asker| asker.asks_in_chat())
+/// Whether a turn counts as remote for [`confirms_destructive`]: its run's
+/// `asker` puts questions on the person's phone ([`Asker::asks_remotely`]) --
+/// not merely that it has an asker, which since the desk may be the panel
+/// alone.
+pub(super) fn asks_remotely(asker: Option<&Arc<dyn Asker>>) -> bool {
+    asker.is_some_and(|asker| asker.asks_remotely())
 }
 
 /// Whether a successful call to `name` leaves something for the background
@@ -835,7 +796,6 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         channel,
         unattended,
         drafting,
-        via,
         spoken,
         voice_approves,
         woken,
@@ -865,7 +825,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let project = job.as_ref().is_some_and(|job| is_project(&vault, job.id));
     // Only a scheduled run reaches anybody -- and a project, which was started
     // to work for a long time on something that may want a decision, and is
-    // handed the person's chat to ask in; a turn somebody is watching has
+    // handed the person's phone to ask on; a turn somebody is watching has
     // them right there, and every other job has nobody, whatever its caller
     // passed: a watch's look and research decline what would stop to ask.
     //
@@ -948,15 +908,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // nothing, which would end the turn before it began.
     let max_steps = max_steps.unwrap_or(settings.max_steps).max(1) as usize;
 
-    // The thread exists before the first message goes into it -- marked with
-    // the chat it arrived through, if it did, so the history can say where it
-    // came from and the chat can find it again.
+    // The thread exists before the first message goes into it.
     if vault.conversation(conversation).is_err() {
-        vault.save_conversation(&Conversation {
-            id: conversation,
-            via: via.clone(),
-            ..Conversation::new()
-        })?;
+        vault.save_conversation(&Conversation { id: conversation, ..Conversation::new() })?;
     }
 
     // What the thread keeps of this turn's prompt. The follow-up to a job is
@@ -1025,7 +979,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         // The person's own words: the follow-up to a job is the application's,
         // and carries what a job read.
         let own = if follow_up.is_some() { "" } else { own_words(&prompt) };
-        let screen = on_screen.as_ref().filter(|_| via.is_none());
+        let screen = on_screen.as_ref();
         offered = kits::from_screen(screen).union(kits::from_words(own));
         // A project reports to the person through `report_progress`.
         if project {
@@ -1106,7 +1060,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         None => {
             // A routine's run or a job keeps its transcript as a thread that
             // began with the application's prompt rather than with anything
-            // the person typed, and a reply from the chat carries on in it.
+            // the person typed.
             // A routine's prompt is its instructions -- theirs, or vouched
             // for when it was saved (the `routine` question) -- so its
             // addresses stand, exactly and never as whole sites. A job's is
@@ -1136,8 +1090,8 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             }
         }
     }
-    // What a plain "yes" in the chat is agreeing to: the assistant's last
-    // message with words in it. Computed while the thread is still here.
+    // What a plain "yes" is agreeing to: the assistant's last message with
+    // words in it. Computed while the thread is still here.
     let reply_before = earlier_reply(&thread, asked.id);
     drop(thread);
 
@@ -1168,13 +1122,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // Read by the tools' context, the gate's, and the catalogue.
     let withheld: Vec<jatayu_core::agent::tools::Domain> =
         withheld_for(job.is_some()).iter().copied().chain(caller_withheld).collect();
-    // Or, for somebody writing from a chat, where they are -- which is not
-    // here. Nothing is "open" for them to be looking at, so whatever a caller
-    // said was on screen is not described either: telling the model about a
-    // screen its reader cannot see would only invite it to point at things.
-    let from_chat = via.as_ref().map(|v| chat_context(&v.service));
-    let on_screen = if via.is_some() { None } else { on_screen };
-    // Otherwise, what they have open -- described here rather than by the
+    // What they have open -- described here rather than by the
     // interface, against the vault and through the same mail gate the tools
     // use, under the very caller and provider those tools will run as.
     //
@@ -1224,7 +1172,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // there to go by is likewise settled once.
     let provenance = Arc::new(Mutex::new(provenance));
     let mail_read = Arc::new(AtomicBool::new(screen_quotes_mail || sees_pictures || earlier_words));
-    let asked_aloud = spoken && voice_approves && via.is_none();
+    let asked_aloud = spoken && voice_approves;
     // A routine, a job and the turn that comes back with a job's answer are
     // not the person talking. Their words must not approve a save or a delete.
     let person_is_here = follow_up.is_none() && !nobody_watching;
@@ -1234,7 +1182,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let meta = TurnMeta {
         service: service.clone(),
         conversation,
-        from_chat: via.is_some(),
+        reply_only: reach.reply_is_the_view,
         unattended: nobody_to_ask,
         job: job.is_some(),
         withheld: withheld.clone(),
@@ -1264,12 +1212,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // same every turn of it; what is on screen changes from one turn to the
     // next, so it goes with this turn's message -- see
     // `jatayu_core::agent::turn_note` for why the difference matters.
-    let context = unattended_context.or(from_chat);
+    let context = unattended_context;
     let screen = described.as_ref().map(|d| d.text.as_str());
     // A glance at their day, for a conversation somebody is having with the
     // assistant and nothing else: not a scheduled run, a dream, a job or the
-    // follow-up to one, which are about something else. A chat has it too --
-    // "what is next" is asked from a phone most of all.
+    // follow-up to one, which are about something else. A chat in the app has
+    // it too.
     let glance = (!nobody_watching && follow_up.is_none() && meta.drafting.is_none() && !read_only)
         .then(|| today_at_a_glance(&vault, &settings.now()))
         .flatten();
@@ -1342,10 +1290,9 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         .flatten()
         .collect(),
     };
-    // A voice message through a chat is spoken, but no session is open to
-    // end: it is not offered the tool that ends one, so its note does not
-    // tell it to call that tool, and says the reply goes back as a voice
-    // message instead.
+    // Spoken in a session that can end, the note tells it to call the tool
+    // that ends one; a spoken turn outside a session says its reply is read
+    // aloud instead.
     let note = if meta.in_voice_session() {
         jatayu_core::agent::spoken_turn_note(&settings.now(), &parts)
     } else if spoken {
@@ -1378,21 +1325,13 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let ledger: Arc<Mutex<Vec<Ran>>> = Arc::default();
     let issued: Arc<Mutex<Vec<String>>> = Arc::default();
     let site_trusted: Arc<AtomicBool> = Arc::default();
-    // A typed chat message can be the yes. A call's words cannot: a phone is
-    // easier to lose, and an echo of the assistant must not approve a delete.
-    // The desk is not a chat, so it has no `chat_request`.
-    let said = words_that_approve(
-        &prompt,
-        reply_before.clone(),
-        person_is_here,
-        via.is_some(),
-        spoken,
-        asked_aloud,
-    );
+    // A spoken request heard clearly at this computer can be the yes; an
+    // echo of the assistant must not approve a delete, and typed words have
+    // the card a click away.
+    let said = words_that_approve(&prompt, person_is_here, spoken, asked_aloud);
     // The person's own words, when they may go to a helper they follow
     // without a question: the heard-right rule, `ConfirmGate::relay_call`.
-    let relay_request =
-        relay_request(&prompt, person_is_here, via.is_some(), spoken, voice_approves, woken);
+    let relay_request = relay_request(&prompt, person_is_here, spoken, voice_approves, woken);
     // What a plain yes this turn agrees to: see `yes_agrees_to`.
     let earlier_reply = yes_agrees_to(said.earlier_reply, relay_request.is_some(), reply_before);
     let gate = ConfirmGate {
@@ -1405,7 +1344,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         // stricter rules for.
         enabled: confirms_destructive(
             settings.confirm_destructive,
-            asks_remotely(via.is_some(), reach.asker.as_ref()),
+            asks_remotely(reach.asker.as_ref()),
             job.is_some() || follow_up.is_some(),
         ),
         // The switch is "don't ask me while I am here". A scheduled run and
@@ -1450,7 +1389,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         relay_request,
         spoken_confidence,
         asks_as,
-        card_reaches: card_reaches(via.is_some(), spoken),
+        card_reaches: card_reaches(spoken),
     };
 
     // What the model is sent as this turn's input. The follow-up's line is
@@ -1479,11 +1418,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // them after the words in every earlier message.
     let input = with_files_line(input, attached_as_message);
     let input = with_pictures(format!("{note}\n\n{input}"), &missing, shown);
-    // A scheduled run, a job and a chat are read from their reply alone; the
-    // rail draws every tool that ran, so a turn there that ends quietly has
-    // still shown what it did. A panel reply is read from its reply alone
-    // too: the card draws no tools.
-    let last_word = nobody_watching || via.is_some() || reach.reply_is_the_view;
+    // A scheduled run and a job are read from their reply alone; the rail
+    // draws every tool that ran, so a turn there that ends quietly has still
+    // shown what it did. A panel reply is read from its reply alone too: the
+    // card draws no tools.
+    let last_word = nobody_watching || reach.reply_is_the_view;
     // A provider that refuses any effort this turn sent is asked again with
     // less: the card's own, then none. A turn already at stage 2 never retries.
     let effort_fallback = Some(&*meta.effort_refused);

@@ -6,8 +6,8 @@ plan assumes its records, its privacy rules and its sealed storage.
 
 ## What the person asked for, and what was decided
 
-- **Meals from a photo sent to the assistant** -- in the composer, over Matrix,
-  by voice -- logged like the meal editor's photo estimate, the photo kept
+- **Meals from a photo sent to the assistant** -- in the composer, from the
+  phone app, by voice -- logged like the meal editor's photo estimate, the photo kept
   with the meal.
 - **Vitamins and minerals**, not only energy and macronutrients. Decided: a
   model looking at a plate can name foods and guess grams but cannot see
@@ -421,7 +421,7 @@ test that "lunch" with no other words selects Health.
 
 - `cargo.sh check` on `-p jatayu-core`, `jatayu-service`, `jatayu-vault`,
   `jatayu-store-sqlite`, `jatayu-transfer`, `jatayu-server`, `jatayu-cli`,
-  `jatayu-mcp`, `jatayu-chat` with `--all-targets`.
+  `jatayu-mcp` with `--all-targets`.
 - Tests:
   - `cargo.sh test -p jatayu-core --lib health::`
   - `cargo.sh test -p jatayu-core --lib agent::tools::kits`

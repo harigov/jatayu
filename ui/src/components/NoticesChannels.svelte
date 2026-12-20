@@ -15,8 +15,7 @@
   const ABOUT: Record<NoticeChannel | 'auto', string> = {
     auto: 'Jatayu chooses: aloud if a voice session is open, else at your desk, else your phone.',
     voice: 'Said aloud in a voice session that is open.',
-    push: 'A notification from Jatayu on your phone, or your chat if it can’t take one.',
-    chat: 'A message in your chat, on your phone.',
+    push: 'A notification from Jatayu on your phone.',
     call: 'A call to your phone, never at night.',
     desktop: 'A notification on this computer.',
     panel: 'A card in the corner of the screen, answers and all.',

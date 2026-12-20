@@ -52,9 +52,9 @@
 //! **What a job says while it works is sent on.** A project's own turn can
 //! write a short update onto its record (`report_progress`). The save tick
 //! reads the record, sends each update not yet sent through
-//! [`Service::deliver_update`] -- off the turn's path, since delivering waits on
-//! a chat -- and marks it delivered, once more when the job settles so that
-//! nothing said in the last seconds is lost.
+//! [`Service::deliver_update`] -- off the turn's path, since delivering may
+//! wait on a call -- and marks it delivered, once more when the job settles so
+//! that nothing said in the last seconds is lost.
 //!
 //! # What is shared and what is research
 //!
@@ -116,8 +116,8 @@ const SAVE_EVERY: Duration = Duration::from_secs(3);
 const OWED_FOR_DAYS: i64 = 7;
 
 /// Longest the words saying who an update is from -- the job's title -- may
-/// run to. A project's goal can be a paragraph; a chat's lead line and a
-/// notification's title cannot.
+/// run to. A project's goal can be a paragraph; a notification's title
+/// cannot.
 const FROM_CHARS: usize = 100;
 
 /// Why a job found `Running` with nobody carrying it out went back to the
@@ -228,16 +228,14 @@ pub(crate) trait Executor: Send + Sync {
         Vec::new()
     }
 
-    /// Who the job's turn may ask while it works, if anybody: the person, in
-    /// their chat. With one, a call that would otherwise be refused is put to
-    /// them, and the turn is offered `ask_owner`. Nobody, by default: a job
-    /// asks nobody unless its kind says it may -- research and tasks are
-    /// written to carry on without, and a question nobody could answer would
-    /// only stall them. See [`project::Project`].
-    ///
-    /// `in_chat`: the conversation that asked for the job came from a chat,
-    /// which is where its questions are asked.
-    fn asker(&self, _service: &Arc<Service>, _job: &Job, _in_chat: bool) -> Option<Arc<dyn Asker>> {
+    /// Who the job's turn may ask while it works, if anybody: the person, on
+    /// their phone or at the desk's panel. With one, a call that would
+    /// otherwise be refused is put to them, and the turn is offered
+    /// `ask_owner`. Nobody, by default: a job asks nobody unless its kind
+    /// says it may -- research and tasks are written to carry on without, and
+    /// a question nobody could answer would only stall them. See
+    /// [`project::Project`].
+    fn asker(&self, _service: &Arc<Service>, _job: &Job) -> Option<Arc<dyn Asker>> {
         None
     }
 }
@@ -763,9 +761,8 @@ async fn execute(
     };
     let pending = service.pending();
     // Warm what the asker reads of the app on their phone, here where
-    // waiting is allowed ([`Service::owner_asker_in`]).
+    // waiting is allowed ([`Service::owner_asker`]).
     service.has_phone_app().await;
-    let in_chat = service.came_from_chat(job.asked_in).await;
     let turn = Turn {
         caller_withheld: Vec::new(),
         spoken_confidence: None,
@@ -783,7 +780,6 @@ async fn execute(
         // `job` rather than with a routine run's id: it has none.
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -795,10 +791,10 @@ async fn execute(
         read_only: false,
         effort: None,
         // Most jobs ask nobody: they are refused what they would need somebody
-        // for. A project may ask the person in their chat, when one is
-        // running. What a job's final reply is sent to is not said here: its
-        // answer comes back through the follow-up, not the reply.
-        reach: Reach { asker: executor.asker(service, &job, in_chat), ..Reach::default() },
+        // for. A project may ask the person on their phone or at the desk.
+        // What a job's final reply is sent to is not said here: its answer
+        // comes back through the follow-up, not the reply.
+        reach: Reach { asker: executor.asker(service, &job), ..Reach::default() },
     };
 
     let turn = tokio::time::timeout(executor.timeout(), crate::agent::run_turn_routed(turn));
@@ -809,7 +805,7 @@ async fn execute(
     let mut save_tick = ticker(SAVE_EVERY);
     let mut closing = false;
     // Updates the job has written for the person, being sent on a task of
-    // their own: delivering waits on a chat, and the turn is not polled while
+    // their own: delivering waits on a call, and the turn is not polled while
     // this loop waits.
     let mut sending: Option<tokio::task::JoinHandle<()>> = None;
 
@@ -1038,15 +1034,15 @@ fn mark_sent(job: &mut Job, sent: &[Sent]) -> bool {
 ///
 /// A project's own turn writes an update onto its record with
 /// `report_progress`; this is what makes it reach anybody. Each goes through
-/// [`Service::deliver_update`], which decides where -- the thread, the chat, a
-/// voice session -- and is marked delivered only if somewhere took it: one
-/// nothing could take is left to be sent at the next tick, or the next time
-/// the job runs. The record is read again before it is written, for the
+/// [`Service::deliver_update`], which decides where -- the thread, a voice
+/// session, the phone -- and is marked delivered only if somewhere took it:
+/// one nothing could take is left to be sent at the next tick, or the next
+/// time the job runs. The record is read again before it is written, for the
 /// reason [`amend`] gives, so a cancellation is not undone; and the record is
 /// all that changes, so what is written meanwhile is not lost.
 ///
 /// Not for a job somebody has cancelled: whoever did that has stopped
-/// listening. Never inside the blocking pool: delivering waits on a chat.
+/// listening. Never inside the blocking pool: delivering waits on a call.
 async fn send_updates(service: &Arc<Service>, vault: &Arc<Vault>, id: JobId) {
     let read = blocking({
         let vault = vault.clone();
@@ -1340,7 +1336,7 @@ fn progress_line(name: &str, arguments: &serde_json::Value) -> String {
         "start_project" => "Starting a project".to_string(),
         "update_job" => "Changing how a job works".to_string(),
         "report_progress" => "Sending an update".to_string(),
-        "ask_owner" => "Asking you in your chat".to_string(),
+        "ask_owner" => "Asking you on your phone".to_string(),
         "find_connection_tools" => "Looking through connected services' tools".to_string(),
         "use_connection_tool" => match (text("tool"), text("connection")) {
             (Some(tool), Some(connection)) => {
@@ -1411,7 +1407,7 @@ mod tests {
         assert_eq!(progress_line("start_project", &json!({})), "Starting a project");
         assert_eq!(progress_line("update_job", &json!({})), "Changing how a job works");
         assert_eq!(progress_line("report_progress", &json!({ "text": "x" })), "Sending an update");
-        assert_eq!(progress_line("ask_owner", &json!({})), "Asking you in your chat");
+        assert_eq!(progress_line("ask_owner", &json!({})), "Asking you on your phone");
     }
 
     #[test]
@@ -1602,11 +1598,11 @@ mod tests {
     fn a_sent_update_is_marked_delivered_with_where_it_went() {
         let (mut job, times) =
             project_saying(&[("Hotels shortlisted.", false), ("Itinerary drafted.", false)]);
-        let sent = [sent_to(times[0], "Hotels shortlisted.", &["thread", "chat"])];
+        let sent = [sent_to(times[0], "Hotels shortlisted.", &["thread", "phone"])];
 
         assert!(mark_sent(&mut job, &sent));
         assert!(job.updates[0].delivered);
-        assert_eq!(job.updates[0].sent_to, ["thread", "chat"]);
+        assert_eq!(job.updates[0].sent_to, ["thread", "phone"]);
         assert!(!job.updates[1].delivered, "the one that was not sent is still to send");
         assert_eq!(unsent(&job).len(), 1);
         assert_eq!(job.last_update().map(|u| u.text.as_str()), Some("Hotels shortlisted."));
@@ -1616,7 +1612,7 @@ mod tests {
     fn an_update_written_while_another_was_being_sent_is_left_to_be_sent() {
         let (mut job, times) = project_saying(&[("Hotels shortlisted.", false)]);
         // What was read, sent, and is now being marked...
-        let sent = [sent_to(times[0], "Hotels shortlisted.", &["chat"])];
+        let sent = [sent_to(times[0], "Hotels shortlisted.", &["phone"])];
         // ...while the job, on the record, has since written another.
         let later = times[0] + jiff::SignedDuration::from_mins(5);
         job.add_update("Itinerary drafted.", later, false);
@@ -1629,14 +1625,14 @@ mod tests {
     #[test]
     fn an_update_is_marked_once_and_one_that_is_not_there_changes_nothing() {
         let (mut job, times) = project_saying(&[("Hotels shortlisted.", false)]);
-        let sent = [sent_to(times[0], "Hotels shortlisted.", &["chat"])];
+        let sent = [sent_to(times[0], "Hotels shortlisted.", &["phone"])];
         assert!(mark_sent(&mut job, &sent));
         let marked = job.clone();
 
         assert!(!mark_sent(&mut job, &sent), "already delivered: nothing to do");
         assert_eq!(job, marked);
 
-        let stranger = [sent_to(times[0], "Something else.", &["chat"])];
+        let stranger = [sent_to(times[0], "Something else.", &["phone"])];
         assert!(!mark_sent(&mut job, &stranger), "matched by what it says as well as when");
         assert_eq!(job, marked);
     }
@@ -1644,7 +1640,7 @@ mod tests {
     #[test]
     fn two_updates_with_the_same_words_at_different_times_are_two_updates() {
         let (mut job, times) = project_saying(&[("Still going.", false), ("Still going.", false)]);
-        let sent = [sent_to(times[1], "Still going.", &["chat"])];
+        let sent = [sent_to(times[1], "Still going.", &["phone"])];
         assert!(mark_sent(&mut job, &sent));
         assert!(!job.updates[0].delivered && job.updates[1].delivered);
     }

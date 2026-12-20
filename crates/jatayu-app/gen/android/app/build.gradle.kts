@@ -13,6 +13,20 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Push on Android goes through Firebase Cloud Messaging. Firebase is set up
+// here from four values (an environment variable or a Gradle property each)
+// instead of a google-services.json, which would have to be kept in the
+// repository. With all four the app gets the string resources Firebase's
+// auto-initialisation reads; with any missing it gets none, and the app
+// builds and runs with no push.
+fun firebase(name: String): String? =
+    (findProperty(name) as String? ?: System.getenv(name))?.trim()?.takeIf { it.isNotEmpty() }
+
+val firebaseAppId = firebase("JATAYU_FIREBASE_APP_ID")
+val firebaseApiKey = firebase("JATAYU_FIREBASE_API_KEY")
+val firebaseProjectId = firebase("JATAYU_FIREBASE_PROJECT_ID")
+val firebaseSenderId = firebase("JATAYU_FIREBASE_SENDER_ID")
+
 android {
     compileSdk = 36
     namespace = "app.jatayu.Jatayu"
@@ -25,6 +39,12 @@ android {
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        if (firebaseAppId != null && firebaseApiKey != null && firebaseProjectId != null && firebaseSenderId != null) {
+            resValue("string", "google_app_id", firebaseAppId)
+            resValue("string", "google_api_key", firebaseApiKey)
+            resValue("string", "project_id", firebaseProjectId)
+            resValue("string", "gcm_defaultSenderId", firebaseSenderId)
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -52,6 +72,8 @@ android {
     }
     buildFeatures {
         buildConfig = true
+        // The Firebase values above are generated string resources.
+        resValues = true
     }
 }
 

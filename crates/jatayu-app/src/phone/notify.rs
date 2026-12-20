@@ -39,6 +39,10 @@ pub(crate) struct Registered {
     /// The computer reaches it through the relay.
     #[serde(default)]
     pub relayed: bool,
+    /// The PushKit VoIP token it was last given, on an iPhone, so that a
+    /// changed token reaches the computer too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voip: Option<String>,
 }
 
 impl Registered {
@@ -52,20 +56,37 @@ impl Registered {
 /// than a phone is usually left unopened.
 const PASS_SPARE_SECONDS: i64 = 60 * 24 * 60 * 60;
 
+/// A pass written before platform names were kept was for Apple's alert
+/// pushes.
+fn apple_platform() -> String {
+    "ios".to_string()
+}
+
 /// The relay's pass for this phone, and what it was given for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct KeptPass {
     pub relay: String,
+    /// `ios`, `ios-voip` or `android`: the platform the pass was given for.
+    #[serde(default = "apple_platform")]
+    pub platform: String,
     pub token: String,
     pub sandbox: bool,
     pub pass: Pass,
 }
 
 impl KeptPass {
-    /// Whether it works for `token` at `relay`.
-    pub(crate) fn works(&self, relay: &str, token: &str, sandbox: bool, now: Timestamp) -> bool {
+    /// Whether it works for `token` on `platform` at `relay`.
+    pub(crate) fn works(
+        &self,
+        relay: &str,
+        platform: &str,
+        token: &str,
+        sandbox: bool,
+        now: Timestamp,
+    ) -> bool {
         self.relay == relay
+            && self.platform == platform
             && self.token == token
             && self.sandbox == sandbox
             && self.pass.expires > now.as_second()
@@ -95,6 +116,9 @@ pub(crate) struct NotifyConfig {
     pub preview: Preview,
     /// The relay's pass, when this build uses one.
     pub pass: Option<KeptPass>,
+    /// The relay's pass for this iPhone's VoIP pushes, when it uses one.
+    #[serde(default)]
+    pub voip_pass: Option<KeptPass>,
     /// The person wants reminders and events shown by this phone itself, with
     /// the computer off too. On until they say otherwise.
     pub reminders: bool,
@@ -111,6 +135,7 @@ impl Default for NotifyConfig {
             problem: String::new(),
             preview: Preview::default(),
             pass: None,
+            voip_pass: None,
             reminders: true,
             held: Vec::new(),
         }
@@ -181,12 +206,13 @@ pub(crate) fn holding(before: &[HeldReminder], next: &[HeldReminder], now: Times
     Holding { first: lets_go.then(|| with_shown(kept)), after: with_shown(next.to_vec()) }
 }
 
-/// Whether the computer on `server` is to be told this phone's `token`: it
-/// has not been, it was told another one or on another pairing, or it was
-/// told a day ago or more.
+/// Whether the computer on `server` is to be told this phone's `token` (and
+/// its `voip` token, on an iPhone): it has not been, it was told another one
+/// or on another pairing, or it was told a day ago or more.
 pub(crate) fn must_tell(
     kept: Option<&Registered>,
     token: &str,
+    voip: Option<&str>,
     server: &str,
     now: Timestamp,
 ) -> bool {
@@ -194,6 +220,7 @@ pub(crate) fn must_tell(
         None => true,
         Some(kept) => {
             kept.token != token
+                || kept.voip.as_deref() != voip
                 || kept.server != server
                 || now.as_second().saturating_sub(kept.at.as_second()) >= RENEW_SECONDS
         }
@@ -207,8 +234,8 @@ pub(crate) fn must_tell(
 pub(crate) struct PhoneNotify {
     /// This phone can show the system's notifications at all.
     pub supported: bool,
-    /// A closed app can be reached: Apple's push (iPhone). Android shows
-    /// notifications only while the app runs.
+    /// A closed app can be reached: Apple's push on an iPhone, Google's FCM
+    /// on Android.
     pub push: bool,
     /// `granted`, `denied`, `ask` or `unsupported`.
     pub permission: &'static str,
@@ -250,18 +277,45 @@ mod tests {
         let expires = now.as_second() + PASS_SPARE_SECONDS + 1;
         let kept = KeptPass {
             relay: "https://relay".into(),
+            platform: "ios".into(),
             token: "ab".into(),
             sandbox: false,
             pass: Pass { pass: "p".into(), expires },
         };
-        assert!(kept.works("https://relay", "ab", false, now) && !kept.ending(now));
-        assert!(!kept.works("https://other", "ab", false, now));
-        assert!(!kept.works("https://relay", "cd", false, now));
-        assert!(!kept.works("https://relay", "ab", true, now));
+        assert!(kept.works("https://relay", "ios", "ab", false, now) && !kept.ending(now));
+        assert!(!kept.works("https://other", "ios", "ab", false, now));
+        assert!(!kept.works("https://relay", "ios", "cd", false, now));
+        assert!(!kept.works("https://relay", "ios", "ab", true, now));
+        assert!(!kept.works("https://relay", "ios-voip", "ab", false, now));
         let later = Timestamp::from_second(now.as_second() + 1).unwrap();
-        assert!(kept.ending(later) && kept.works("https://relay", "ab", false, later));
+        assert!(kept.ending(later) && kept.works("https://relay", "ios", "ab", false, later));
         let over = Timestamp::from_second(expires).unwrap();
-        assert!(!kept.works("https://relay", "ab", false, over));
+        assert!(!kept.works("https://relay", "ios", "ab", false, over));
+    }
+
+    #[test]
+    fn a_voip_pass_is_kept_for_its_own_token() {
+        let now = Timestamp::from_second(1_800_000_000).unwrap();
+        let expires = now.as_second() + PASS_SPARE_SECONDS + 1;
+        let kept = KeptPass {
+            relay: "https://relay".into(),
+            platform: "ios-voip".into(),
+            token: "voip-aa".into(),
+            sandbox: false,
+            pass: Pass { pass: "p".into(), expires },
+        };
+        assert!(kept.works("https://relay", "ios-voip", "voip-aa", false, now));
+        assert!(!kept.works("https://relay", "ios-voip", "voip-bb", false, now));
+        assert!(!kept.works("https://relay", "ios", "voip-aa", false, now));
+    }
+
+    #[test]
+    fn an_older_pass_reads_as_apple_alerts() {
+        let pass: KeptPass = serde_json::from_str(
+            r#"{"relay":"https://relay","token":"ab","sandbox":false,"pass":{"pass":"p","expires":1}}"#,
+        )
+        .unwrap();
+        assert_eq!(pass.platform, "ios");
     }
 
     #[test]
@@ -297,6 +351,7 @@ mod tests {
             at: at(when),
             phone: None,
             relayed: false,
+            voip: None,
         }
     }
 
@@ -325,14 +380,26 @@ mod tests {
     fn the_computer_is_told_again_when_something_changed_or_a_day_has_gone() {
         let kept = told("aa", "dev-1", "2026-12-12T08:00:00Z");
         let soon = at("2026-12-12T20:00:00Z");
-        assert!(must_tell(None, "aa", "dev-1", soon), "never told");
-        assert!(!must_tell(Some(&kept), "aa", "dev-1", soon), "same, and recent");
-        assert!(must_tell(Some(&kept), "bb", "dev-1", soon), "Apple gave another token");
-        assert!(must_tell(Some(&kept), "aa", "dev-2", soon), "another computer");
-        assert!(!must_tell(Some(&kept), "aa", "dev-1", at("2026-12-13T07:59:59Z")));
-        assert!(must_tell(Some(&kept), "aa", "dev-1", at("2026-12-13T08:00:00Z")));
+        assert!(must_tell(None, "aa", None, "dev-1", soon), "never told");
+        assert!(!must_tell(Some(&kept), "aa", None, "dev-1", soon), "same, and recent");
+        assert!(must_tell(Some(&kept), "bb", None, "dev-1", soon), "Apple gave another token");
+        assert!(must_tell(Some(&kept), "aa", None, "dev-2", soon), "another computer");
+        assert!(!must_tell(Some(&kept), "aa", None, "dev-1", at("2026-12-13T07:59:59Z")));
+        assert!(must_tell(Some(&kept), "aa", None, "dev-1", at("2026-12-13T08:00:00Z")));
         // A clock that went back is not a day.
-        assert!(!must_tell(Some(&kept), "aa", "dev-1", at("2026-12-12T07:00:00Z")));
+        assert!(!must_tell(Some(&kept), "aa", None, "dev-1", at("2026-12-12T07:00:00Z")));
+    }
+
+    #[test]
+    fn a_changed_voip_token_tells_the_computer_again() {
+        let mut kept = told("aa", "dev-1", "2026-12-12T08:00:00Z");
+        kept.voip = Some("voip-aa".into());
+        let soon = at("2026-12-12T20:00:00Z");
+        assert!(!must_tell(Some(&kept), "aa", Some("voip-aa"), "dev-1", soon));
+        assert!(must_tell(Some(&kept), "aa", Some("voip-bb"), "dev-1", soon));
+        assert!(must_tell(Some(&kept), "aa", None, "dev-1", soon));
+        kept.voip = None;
+        assert!(must_tell(Some(&kept), "aa", Some("voip-aa"), "dev-1", soon));
     }
 
     #[test]

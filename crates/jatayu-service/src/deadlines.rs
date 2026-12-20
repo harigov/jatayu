@@ -16,11 +16,8 @@ use jiff::tz::TimeZone;
 
 use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
-use crate::reminders::{MISSED_AFTER, to_chat};
+use crate::reminders::MISSED_AFTER;
 use crate::service::{Service, blocking};
-
-/// What the chat calls these, the way it names a routine or "Reminder".
-const FROM: &str = "Deadline";
 
 /// One pass: every open time-sensitive task whose next reminder has come
 /// round. Called by the scheduler's tick, which has already checked the vault
@@ -44,10 +41,10 @@ pub(crate) async fn sweep(service: &Arc<Service>) {
         service.events().changed(Change::new(Kind::Task, Op::Updated));
     }
     for nudge in due.send {
-        // Off the tick's path, as `reminders` does it: a message to the chat
-        // can wait minutes behind whatever the chat is doing.
-        let (service, vault) = (service.clone(), vault.clone());
-        tokio::spawn(async move { send(&service, &vault, nudge, now).await });
+        // Off the tick's path, as `reminders` does it: pushing to a phone
+        // may take a moment.
+        let service = service.clone();
+        tokio::spawn(async move { send(&service, nudge, now).await });
     }
 }
 
@@ -129,15 +126,10 @@ fn detail(task: &Task, now: Timestamp, zone: &TimeZone) -> String {
     format!("{} \u{b7} Time-sensitive", describe(task, now, zone))
 }
 
-/// A reminder as the chat shows it.
-fn chat_message(title: &str, detail: &str) -> String {
-    format!("\u{23f0} **{}**\n\n{detail}", crate::chat::escape_markdown(title.trim()))
-}
-
 /// Send one reminder where it is to go: for their phone, the app on it, else
-/// their chat. A chat that is not connected, or does not take the message,
-/// sends it to the desktop instead.
-async fn send(service: &Arc<Service>, vault: &Arc<Vault>, nudge: Nudge, now: Timestamp) {
+/// the desktop. A phone that does not take it leaves the reminder on the
+/// desktop instead.
+async fn send(service: &Arc<Service>, nudge: Nudge, now: Timestamp) {
     let Nudge { task, to, zone } = nudge;
     let detail = detail(&task, now, &zone);
     // A warning, not the plain info of an ordinary reminder: this is a
@@ -146,14 +138,11 @@ async fn send(service: &Arc<Service>, vault: &Arc<Vault>, nudge: Nudge, now: Tim
         .domain(Scope::Tasks)
         .for_user()
         .key(format!("deadline:{}", task.id))
-        .body(detail.clone());
+        .body(detail);
     let mut desktop = to.desktop();
-    if to.chat() && !service.tell_phone(&notice, None, false).await {
-        let message = chat_message(&task.title, &detail);
-        if let Err(why) = to_chat(service, vault, FROM, &task.title, message, None).await {
-            tracing::info!(task = %task.id, %why, "a deadline reminder went to the desktop instead");
-            desktop = true;
-        }
+    if to.phone() && !service.tell_phone(&notice, None, false).await {
+        tracing::info!(task = %task.id, "a deadline reminder went to the desktop instead");
+        desktop = true;
     }
     if desktop {
         service.events().notify(notice);
@@ -171,14 +160,6 @@ mod tests {
         task.due_date = Some(jiff::civil::date(2026, 4, 15));
         let now = "2026-04-14T09:00:00Z".parse().unwrap();
         assert_eq!(detail(&task, now, &zone), "Due tomorrow \u{b7} Time-sensitive");
-    }
-
-    #[test]
-    fn the_chat_message_escapes_the_title() {
-        assert_eq!(
-            chat_message("Pay *rent*", "Due today \u{b7} Time-sensitive"),
-            "\u{23f0} **Pay \\*rent\\***\n\nDue today \u{b7} Time-sensitive",
-        );
     }
 
     #[test]

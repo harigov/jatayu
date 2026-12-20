@@ -22,7 +22,7 @@
 // See `docs/plans/voice.md` and `docs/plans/podcasts.md`.
 
 import { agent } from './agent.svelte'
-import { api, hasShell, isMock, isWeb, onVoiceMuted, voiceStart } from './api'
+import { api, hasShell, isMock, isWeb, onPhoneCallVoice, onVoiceMuted, voiceStart } from './api'
 import { appLock } from './applock.svelte'
 import { browserCanTalk } from './web-voice'
 import { microphoneAllowed, MIC_REFUSED } from './mic'
@@ -73,6 +73,11 @@ class VoiceSession {
    * bar has already gone -- changes nothing.
    */
   #run = 0
+  /** The run that is a session the phone shell started (`adopt`), whose
+   *  events arrive as `phone-call-voice` rather than on a channel of ours. */
+  #adopted: number | null = null
+  /** Whether `phone-call-voice` is listened to yet: once, the first adoption. */
+  #hearingCalls = false
   /** Stop has been asked for, and the session has not said it is over. */
   #stopping = false
   #grace: ReturnType<typeof setTimeout> | null = null
@@ -202,6 +207,38 @@ class VoiceSession {
       if (run === this.#run) this.#reset(isLocked(e) ? null : errorMessage(e))
       await quietly(e)
     }
+  }
+
+  /**
+   * Show a session the phone shell started by itself -- a call answered on
+   * the phone's own ringing, possibly with the screen locked -- as running in
+   * `conversation`. The shell holds the session; this only draws the bar, so
+   * Stop and Mute reach it like any other, and nothing is started here.
+   */
+  adopt(conversation: ConversationId | null): void {
+    if (this.active || !conversation) return
+    this.error = null
+    this.#conversation = conversation
+    this.#run += 1
+    this.#adopted = this.#run
+    if (!this.#hearingCalls) {
+      this.#hearingCalls = true
+      onPhoneCallVoice((event) => {
+        if (this.#adopted !== null && this.#adopted === this.#run) this.#hear(this.#run, event)
+      })
+    }
+    this.active = true
+    agent.talking = true
+    this.state = 'listening'
+    this.muted = false
+    this.#remembered = null
+    player.pauseForVoice()
+  }
+
+  /** The call that was being shown ended on the phone: put the bar away. */
+  release(): void {
+    if (!this.active) return
+    this.#reset(null)
   }
 
   /**
@@ -420,6 +457,7 @@ class VoiceSession {
    *  false for a lock, which leaves nothing to carry on. */
   #reset(error: string | null, pickUp: boolean | null = true) {
     this.#run += 1
+    this.#adopted = null
     this.#stopping = false
     if (this.#grace) clearTimeout(this.#grace)
     this.#grace = null

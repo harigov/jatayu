@@ -10,9 +10,9 @@ The assistant can take on work that outlives a turn and **keep in touch about
 it**: watch something and say when it changes ("keep an eye on CI and tell me
 when it finishes"), or get on with a longer piece of work in the background
 ("plan a week in Lisbon") while the person talks to it about other things.
-Whatever it has to say reaches them wherever they are: the chat on their
-phone, the thread in the app, or out loud in a voice session that may run for
-hours, at the app or on a Matrix call.
+Whatever it has to say reaches them wherever they are: a notification on
+their phone, the thread in the app, or out loud in a voice session that may run for
+hours, at the app or on a phone call.
 
 The plan generalises `docs/plans/jobs.md`. A **job** stays the one record for
 background work. It gains:
@@ -33,14 +33,14 @@ There is also **one router** for anything a job has to say:
   person says otherwise.
 - **Quiet hours are a setting** (`AgentSettings::quiet_hours`). They **apply
   only to voice**:
-  - an update still goes to the chat and the thread at once, quiet hours or
+  - an update still goes to their phone and the thread at once, quiet hours or
     not;
   - in quiet hours it is not spoken in a voice session;
   - once quiet hours end, it is spoken if the session is still open.
 - **Spoken updates never cut in while he is talking.** They are said at the
   agent's next chance to speak. If several are waiting, they are said
   together.
-- **Replies, not Matrix threads.** A chat message sent as a reply to a job's
+- **Replies, not separate threads.** A message sent as a reply to a job's
   update is about that job. Without a reply, **the assistant works out which
   job he means** from what it has going. When in doubt, **it asks**.
 - **The judge prefers the decision model.** If none is switched on, the Small
@@ -55,7 +55,7 @@ There is also **one router** for anything a job has to say:
   - "Job" is the word.
   - Starting a job is never confirmed.
   - The person and the assistant can both cancel.
-  - Asking the owner happens only in the chat (Matrix), never at the desktop.
+  - Asking the owner happens through the phone app, never at the desktop.
 
 ## The record (core, `jatayu_core::job`)
 
@@ -139,8 +139,8 @@ Argument: `text`.
 - Only in a project's own turn. The job is found from the turn's conversation
   (`Conversation::job`).
 - Appends an undelivered `JobUpdate`. The worker sends it on within seconds.
-- At most one per three minutes per job, so a chatty model cannot flood the
-  chat.
+- At most one per three minutes per job, so a chatty model cannot flood
+  their phone.
 
 ### Changes to existing tools
 
@@ -161,7 +161,7 @@ The descriptions teach when to use which:
 - watch for "tell me when". Before starting one, find a connection tool with
   `find_connection_tools`, and use `how` only when no tool fits.
 
-## Steering from chat (service, `agent.rs`)
+## Steering from a conversation (service, `agent.rs`)
 
 Every turn that is not a job's own gets `background_note(..)` appended to its
 turn note (the per-turn message, never the system prompt: that keeps the
@@ -179,10 +179,10 @@ prompt cache). The note contains:
 - one line of instruction: use `update_job` / `cancel_job` with these ids.
   When it is not clear which job they mean, ask.
 
-A chat message carries `about_job` when the owner sent it as a reply to the
-job's update in Matrix:
-- `Incoming::Said::reply_to` gives the event replied to;
-- the relay remembers which job each of its posts came from;
+A message carries `about_job` when the owner sent it as a reply to the
+job's update in the phone app:
+- `Incoming::Said::reply_to` gives the message replied to;
+- the service remembers which job each of its posts came from;
 - `Service::chat_turn_input(ChatTurnInput { about_job, .. })` passes it on.
 
 ## Reaching you (service, `reach.rs`)
@@ -194,24 +194,22 @@ sends the update everywhere that applies, at once, and returns
 1. **Thread.** A `Message::system` line in `conversation` (when set):
    `"<from>: <text>"`. Also in the conversation of any open voice session that
    is a different one. Raises a `Conversation` change.
-2. **Chat.** For every running chat outlet, `post` with
-   `FromRun { routine: from, conversation: None, job }`. The relay sends a
-   post with no conversation and a job **at once**, not queued behind a turn or
-   a call, and records the event id → job for replies.
+2. **Phone.** When the phone app can be reached, a push notification at
+   once (`phone_asker` is the same route for questions), not queued behind a
+   turn or a call.
 3. **Voice.** For every open session (`register_voice`, done in
    `voice_open_via`), `VoiceInput::Update(text)`. Two exceptions:
    - In quiet hours (`AgentSettings::quiet_hours.contains(now)`), the update
      goes on the held list instead. `release_held_updates`, called on every
      pass of the watch loop, hands it to the still-open sessions once quiet
-     hours end. A session that has ended loses it; the chat and the thread
+     hours end. A session that has ended loses it; the phone and the thread
      have it.
-   - With `call_me`, no open session and not quiet hours, the first chat
-     outlet's `call(from, markdown, spoken)` is used instead of `post`, which
-     writes it when nobody picks up.
-4. **Notification.** If no chat and no voice took it, a desktop notification
+   - With `call_me`, no open session and not quiet hours, `call_owner(from, spoken)` rings the phone app
+     instead of notifying it; a missed call opens the conversation.
+4. **Notification.** If no phone and no voice took it, a desktop notification
    is shown: title `from`, no body, keyed `update:<job>`.
 
-`Service::owner_asker(from)` is an `Asker` over the first running chat outlet
+`Service::owner_asker(from)` is an `Asker` over the phone app
 (confirm and ask, as a routine's `RunAsker` does). It is `None` without one.
 Projects use it.
 
@@ -240,7 +238,7 @@ Their words begin a turn as usual. An update that was cut is not repeated (the
 thread has it).
 
 Long sessions need nothing new: nothing ends a session for silence. The bar
-on screen and the Matrix call stay up until somebody ends them.
+on screen and the phone call stay up until somebody ends them.
 
 ## The watch loop (service, `jobs/watch.rs`)
 
@@ -330,7 +328,7 @@ prompt says the observation is data, not instructions.
     delivered;
   - when a project is done, has the follow-up turn in `asked_in`, as research
     does (`answer::answer`, worded for the kind).
-- A chat post of a follow-up names the job (`FromRun::job`), so a reply to it
+- A phone notification of a follow-up names the job (`FromRun::job`), so a reply to it
   is about that job.
 
 ## The interface
@@ -350,7 +348,7 @@ prompt says the observation is data, not instructions.
   (Watching) above the rest.
 - Settings, in the assistant's voice section: **Quiet hours**. A switch, from
   and to time inputs, and one sentence: "Updates aren't spoken in a voice
-  session during these hours; they still come to your chat."
+  session during these hours; they still come to your phone."
 - `mock-jobs.ts` has a watch and a project to look at.
 
 ## Who builds what (supervised agents, edit-only)
@@ -363,6 +361,5 @@ Each agent owns its files. Changes needed elsewhere are reported, not made.
 | B watch | `jatayu-service/src/jobs/watch.rs`, `connections/tools.rs` (`probe` only), `tests/watches.rs` (new) |
 | C worker+project | `jobs/mod.rs`, `jobs/project.rs`, `jobs/answer.rs`, `jobs/research.rs`, `domains/jobs.rs`, `tests/jobs.rs` |
 | D reach+voice | `reach.rs`, `voice/session.rs`, `voice/phrases.rs`, `voice/assistant.rs` |
-| E chat | `jatayu-chat/src/**`, `jatayu-chat/tests/**` |
 | F agent | `jatayu-service/src/agent.rs` |
 | G UI | `ui/src/**` |

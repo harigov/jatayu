@@ -66,11 +66,6 @@ pub(crate) fn bring_up(
     let supervisor =
         std::sync::Arc::new(jatayu_service::supervisor::Supervisor::new(service.events()));
     service.set_supervisor(supervisor.clone());
-    // Chat links, on the supervisor just installed: a machine under a desk is
-    // exactly where a phone's questions should be answered from. If the vault
-    // is already open and unlocked (`--keychain`), this starts every
-    // switched-on link straight away; otherwise unlocking does.
-    service.set_chat_runner(std::sync::Arc::new(jatayu_chat::Runner));
     // The refreshers likewise: unlocking starts them on a vault that needs it,
     // and nothing else will on one that is already open.
     service.start_refreshers();
@@ -196,8 +191,8 @@ pub(crate) fn serve(
             }
         }
 
-        // The assistant's routines, jobs, mail sync tasks, chat links and
-        // refreshers, on this runtime rather than one of their own. The
+        // The assistant's routines, jobs, mail sync tasks and refreshers, on
+        // this runtime rather than one of their own. The
         // sinks above are all in place, so the supervisor built inside
         // announces to whichever this run ended up with. See `bring_up`.
         let Brought { supervisor, stop: stop_scheduler, scheduling, working } =

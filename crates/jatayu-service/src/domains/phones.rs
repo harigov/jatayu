@@ -5,9 +5,9 @@
 //! assistant reach the person. Settings → Notices lists the phones; the web
 //! app on a phone adds itself when its person turns notifications on, and
 //! takes itself off when they turn them off there. The phone app does the
-//! same with its address at Apple ([`add_app_phone`]), which the computer can
-//! push to through the relay, or once the person has saved their own Apple key
-//! ([`save_apple_push_key`]).
+//! same with its address at Apple or Google ([`add_app_phone`]), which the
+//! computer can push to through the relay, or -- for an iPhone -- once the
+//! person has saved their own Apple key ([`save_apple_push_key`]).
 
 use std::sync::Arc;
 
@@ -17,9 +17,11 @@ use serde::{Deserialize, Serialize};
 use super::Nothing;
 use crate::command;
 use crate::ctx::Ctx;
-use crate::error::CommandResult;
+use crate::error::{CommandError, CommandResult, codes};
 use crate::events::Ring;
-use crate::push::{AppPhone, ApplePushKey, HeldReminder, Preview, PushPhone, RelayKeys};
+use crate::push::{
+    AppPhone, AppPlatform, ApplePushKey, HeldReminder, Preview, PushPhone, RelayKeys,
+};
 use crate::reminders::PhoneReminder;
 use crate::service::{Service, blocking};
 
@@ -52,9 +54,12 @@ pub struct AddPushPhone {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddAppPhone {
-    /// The address Apple gave the app on this phone, in hex.
+    /// `"ios"` (the default) or `"android"`.
+    #[serde(default)]
+    pub platform: Option<String>,
+    /// The address Apple gave the app in hex, or the FCM registration token.
     pub token: String,
-    /// The app's bundle id.
+    /// The app's bundle id, or its Android package name.
     pub topic: String,
     /// Whether it is Apple's development environment that knows the address.
     #[serde(default)]
@@ -65,13 +70,18 @@ pub struct AddAppPhone {
     #[serde(default)]
     pub preview: Preview,
     /// The relay's pass, and the phone's key and secret to seal for it with:
-    /// all three, or none.
+    /// all three, or none. An Android phone requires them.
     #[serde(default)]
     pub pass: Option<String>,
+    #[serde(default)]
+    pub voip_pass: Option<String>,
     #[serde(default)]
     pub p256dh: Option<String>,
     #[serde(default)]
     pub auth: Option<String>,
+    /// The APNs VoIP token, hex, iOS only.
+    #[serde(default)]
+    pub voip: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -151,19 +161,38 @@ async fn add_push_phone(
 /// The phone app registering itself. The device is the caller's, when the
 /// caller is a paired device: unpaired, the phone is pushed to no more.
 async fn add_app_phone(svc: Arc<Service>, ctx: Ctx, args: AddAppPhone) -> CommandResult<PushPhone> {
+    let AddAppPhone {
+        platform,
+        token,
+        topic,
+        sandbox,
+        label,
+        preview,
+        pass,
+        voip_pass,
+        p256dh,
+        auth,
+        voip,
+    } = args;
+    let platform = match platform {
+        None => AppPlatform::Apple,
+        Some(name) => match name.trim().to_ascii_lowercase().as_str() {
+            "ios" => AppPlatform::Apple,
+            "android" => AppPlatform::Google,
+            other => {
+                return Err(CommandError::new(
+                    codes::INVALID,
+                    format!("Unknown phone platform: {other}."),
+                ));
+            }
+        },
+    };
     let device = ctx.caller.device_id().map(str::to_string);
-    let relay = match (args.pass, args.p256dh, args.auth) {
-        (Some(pass), Some(p256dh), Some(auth)) => Some(RelayKeys { pass, p256dh, auth }),
+    let relay = match (pass, p256dh, auth) {
+        (Some(pass), Some(p256dh), Some(auth)) => Some(RelayKeys { pass, voip_pass, p256dh, auth }),
         _ => None,
     };
-    let app = AppPhone {
-        token: args.token,
-        topic: args.topic,
-        sandbox: args.sandbox,
-        label: args.label,
-        preview: args.preview,
-        relay,
-    };
+    let app = AppPhone { platform, token, topic, sandbox, label, preview, relay, voip };
     svc.add_app_phone(device, app).await
 }
 
@@ -279,14 +308,17 @@ pub static COMMANDS: &[crate::command::Command] = &[
         change: Notice / Updated,
         args: AddAppPhone, returns: "PushPhone",
         signature: &[
+            ("platform", "string", false),
             ("token", "string", true),
             ("topic", "string", true),
             ("sandbox", "boolean", false),
             ("label", "string", false),
             ("preview", "PushPreview", false),
             ("pass", "string", false),
+            ("voipPass", "string", false),
             ("p256dh", "string", false),
             ("auth", "string", false),
+            ("voip", "string", false),
         ],
         run: add_app_phone,
     },

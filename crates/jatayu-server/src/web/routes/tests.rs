@@ -347,6 +347,16 @@ async fn the_media_token_reaches_a_files_bytes_and_not_its_upload() {
     let refusal = json_of(admitted).await;
     assert_ne!(refusal["message"], "Nothing is here.", "{refusal}");
 
+    // An infographic's page, which the app frames, is reached the same way.
+    let page = send(
+        &rig,
+        get(&format!("/m/{media}/v1/files/page/{file}?v=abc")).body(Body::empty()).unwrap(),
+        PEER,
+    )
+    .await;
+    let refusal = json_of(page).await;
+    assert_ne!(refusal["message"], "Nothing is here.", "{refusal}");
+
     let wrong = send(
         &rig,
         get(&format!("/m/not-it/v1/files/file/{file}")).body(Body::empty()).unwrap(),
@@ -354,6 +364,13 @@ async fn the_media_token_reaches_a_files_bytes_and_not_its_upload() {
     )
     .await;
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    let wrong_page = send(
+        &rig,
+        get(&format!("/m/not-it/v1/files/page/{file}")).body(Body::empty()).unwrap(),
+        PEER,
+    )
+    .await;
+    assert_eq!(wrong_page.status(), StatusCode::UNAUTHORIZED);
 
     // An upload is a write: not through the media token, whatever it is
     // posted to...

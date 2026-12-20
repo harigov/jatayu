@@ -22,9 +22,14 @@
 //!   iOS, read incrementally and sent to the computer's Health app.
 //! - `badge`: the number on the app's icon (iOS).
 //! - `notify`: **notifications.** The system's own, in front or behind: asking
-//!   to show them, showing one, hearing that one was tapped, and on an iPhone
-//!   registering with Apple for pushes. The computer's pushes arrive through
-//!   Apple and the system shows them without this plugin.
+//!   to show them, showing one, hearing that one was tapped, and registering
+//!   with Apple or Google for pushes. The computer's pushes arrive through
+//!   Apple on an iPhone and Google's FCM on Android, and the system shows
+//!   them without this plugin (calls as a full-screen ring, the rest as
+//!   ordinary notifications).
+//! - `calls`: **ringing calls.** The PushKit VoIP token an iPhone registers
+//!   with Apple, and the answer or end the person pressed on the system's
+//!   call screen.
 //! - `speech`: **speech** (Android only). The phone's own recogniser and
 //!   voices, so that what is said and heard stays on the phone. iPhones do
 //!   the same through the `jatayu-apple-speech` crate, not this one.
@@ -57,6 +62,7 @@
 mod audio;
 mod auth;
 mod badge;
+mod calls;
 mod guard;
 mod health;
 mod keyboard;
@@ -69,6 +75,7 @@ mod speech;
 mod status;
 mod usage;
 
+pub use calls::{CallAction, VoipToken};
 pub use guard::GuardConfig;
 pub use health::HealthRead;
 pub use keyboard::KeyboardConfig;

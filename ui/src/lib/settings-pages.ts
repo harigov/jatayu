@@ -15,7 +15,6 @@ import AgentPanel from '../components/AgentPanel.svelte'
 import AiFeaturesPanel from '../components/AiFeaturesPanel.svelte'
 import BackupPanel from '../components/BackupPanel.svelte'
 import BriefSettingsPanel from '../components/BriefSettingsPanel.svelte'
-import ChatLinksPanel from '../components/ChatLinksPanel.svelte'
 import ConnectionsPanel from '../components/ConnectionsPanel.svelte'
 import DataPanel from '../components/DataPanel.svelte'
 import FeedSettingsPanel from '../components/FeedSettingsPanel.svelte'
@@ -41,7 +40,6 @@ export const SETTINGS_PAGES: { id: SettingsTab; component: Component }[] = [
   { id: 'ai', component: AiFeaturesPanel },
   { id: 'briefs', component: BriefSettingsPanel },
   { id: 'skills', component: SkillsPanel },
-  { id: 'chat', component: ChatLinksPanel },
   { id: 'money', component: MoneySettingsPanel },
   { id: 'screentime', component: ScreenTimeSettingsPanel },
   { id: 'files', component: FilesSettingsPanel },

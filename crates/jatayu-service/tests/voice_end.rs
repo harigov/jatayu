@@ -194,7 +194,6 @@ async fn a_spoken_turn_that_says_goodbye_ends_the_conversation_out_loud() {
     let assistant = ServiceAssistant {
         service: svc.clone(),
         conversation,
-        via: None,
         typist: None,
         woken: false,
         seat: jatayu_service::voice::assistant::Seat::Here,
@@ -220,7 +219,6 @@ async fn a_spoken_turn_that_carries_on_does_not() {
     let assistant = ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: None,
         typist: None,
         woken: false,
         seat: jatayu_service::voice::assistant::Seat::Here,
@@ -251,7 +249,6 @@ async fn a_typed_turn_is_not_offered_it() {
         channel: quiet(),
         unattended: None,
         drafting: None,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -286,7 +283,6 @@ async fn a_spoken_turn_uses_the_voice_mode_model_and_its_effort() {
     let assistant = ServiceAssistant {
         service: svc.clone(),
         conversation: ConversationId::new(),
-        via: None,
         typist: None,
         woken: false,
         seat: jatayu_service::voice::assistant::Seat::Here,

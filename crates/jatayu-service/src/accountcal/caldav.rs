@@ -220,11 +220,10 @@ fn https_connector() -> CommandResult<Connector> {
 /// person runs: a loopback, private, link-local or tailnet address, or a
 /// `.local`, `.ts.net` or single-label name, is fine; any other host is not.
 /// `https://` is never refused here. See
-/// [`jatayu_core::chat::is_private_network_host`] for what counts, which
-/// the Matrix homeserver check shares.
+/// [`jatayu_core::is_private_network_host`] for what counts.
 fn plain_http_refused(server: &Uri) -> bool {
     server.scheme_str().is_some_and(|s| s.eq_ignore_ascii_case("http"))
-        && !server.host().is_some_and(jatayu_core::chat::is_private_network_host)
+        && !server.host().is_some_and(jatayu_core::is_private_network_host)
 }
 
 /// A transport that signs requests to `server` -- the account's own, its

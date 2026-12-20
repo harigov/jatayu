@@ -19,7 +19,7 @@
 //! as long as it exists, the assistant can add one on the word of whatever it
 //! last read, and a redirect from a public site to `http://169.254.169.254/`
 //! is the oldest trick there is. The assistant's tool refuses the first kind
-//! of address outright (see `jatayu_core::chat::is_private_network_host`,
+//! of address outright (see `jatayu_core::is_private_network_host`,
 //! which both sides share), so only a person typing one into the interface
 //! ends up on the plain client. A site's icon is named by a page, and the
 //! page by a stranger, so it too goes over the public client.
@@ -435,7 +435,7 @@ async fn get_page(address: Url, reach: Reach) -> Result<Page, FetchError> {
 fn on_own_network(address: &str) -> bool {
     Url::parse(address)
         .ok()
-        .and_then(|url| url.host_str().map(jatayu_core::chat::is_private_network_host))
+        .and_then(|url| url.host_str().map(jatayu_core::is_private_network_host))
         .unwrap_or(false)
 }
 
@@ -463,7 +463,7 @@ fn get(address: Url, reach: Reach) -> Result<reqwest::RequestBuilder, FetchError
         let client = http::client().map_err(|e| fail(e.message))?;
         return Ok(client.get(address));
     }
-    if address.host_str().is_some_and(jatayu_core::chat::is_private_network_host) {
+    if address.host_str().is_some_and(jatayu_core::is_private_network_host) {
         if !inward_ok {
             return Err(fail("this server is shared, so it cannot fetch from its own network."));
         }

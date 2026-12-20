@@ -1,15 +1,14 @@
-//! Asking the person at this computer.
+//! Asking the person at this computer, or on their phone.
 //!
 //! The assistant working on its own -- a routine, a project, a job's
-//! follow-up -- sometimes needs a yes, a no or an answer. Until now it could
-//! only ask in the owner's chat (Matrix, [`crate::chat::ChatOutlet`]), and
-//! with no chat link running nobody was asked at all: the call was declined
-//! or parked as a proposal. The desktop app hands the service a [`DeskAsker`]
-//! as it starts, and a question is then put to the person on the panel too
-//! (`jatayu-app/src/askcard.rs`): the first answer, from the panel or from
-//! the chat, is the one taken.
+//! follow-up -- sometimes needs a yes, a no or an answer. The desktop app
+//! hands the service a [`DeskAsker`] as it starts, and a question is then put
+//! to the person on the panel (`jatayu-app/src/askcard.rs`); when the app on
+//! their phone can be reached it is also put there
+//! ([`crate::asking_phone::PhoneAsker`]): the first answer, from the panel or
+//! from the phone, is the one taken.
 //!
-//! The race is [`DeskOrChat`], an [`Asker`] like any other, so nothing that
+//! The race is [`DeskOrPhone`], an [`Asker`] like any other, so nothing that
 //! asks -- the confirmation gate, `ask_owner` -- knows there are two places:
 //! a project's asker (`Service::owner_asker`), a routine's
 //! (`scheduler::reach_for`) and a job's follow-up (`jobs::answer`) are each
@@ -18,30 +17,28 @@
 //!
 //! # Things decided here
 //!
-//! - **The first answer wins**, from either place. When the chat's comes
+//! - **The first answer wins**, from either place. When the phone's comes
 //!   first the panel's card is taken down ([`DeskAsker::withdraw`]). When the
-//!   desk's comes first the chat's question is dropped -- a [`ChatOutlet`]
-//!   has no way to take back a question it has sent -- and the relay finds
-//!   nobody waiting for its answer, and closes the question in the chat.
-//! - **A desk that does not put the question** (the person sends questions
-//!   to notifications, the vault is locked) is no desk: the chat alone is
-//!   asked, and with no chat nobody is, and the answer is what nobody being
-//!   there has always meant -- see [`DeskOrChat::park_unasked`].
-//! - **The desk waits as long as a chat does**, half an hour
-//!   ([`DESK_WAIT`]); silence then means what it means in a chat: later
-//!   where that is offered, no otherwise. A job's follow-up waits less
-//!   ([`DeskOrChat::waiting`]): its turn is cut off at fifteen minutes, and
-//!   a wait longer than that would end in a failed turn, not an answer.
-//! - **A desk alone is not a chat**: a run that can ask only at the desk
-//!   does not count as asking remotely ([`Asker::asks_in_chat`]), so the
-//!   person's own "confirm destructive" setting still decides whether a
-//!   delete stops to ask.
-//! - **A question nobody wants any more is taken down**: one answered in the
-//!   chat, one whose turn was dropped (cancelled, timed out, the vault
+//!   desk's comes first the phone's notice is settled as answered at the
+//!   desk, and opening it on the phone finds it settled.
+//! - **A place that does not put the question** (the person sends questions
+//!   to notifications, the vault is locked; or no phone took the push) is no
+//!   place: the other alone is asked, and with neither nobody is, and the
+//!   answer is what nobody being there has always meant -- see
+//!   [`DeskOrPhone::park_unasked`].
+//! - **The desk waits as long as a phone does**, half an hour ([`DESK_WAIT`]);
+//!   silence then means later where that is offered, no otherwise. A job's
+//!   follow-up waits less ([`DeskOrPhone::waiting`]): its turn is cut off at
+//!   fifteen minutes, and a wait longer than that would end in a failed turn,
+//!   not an answer.
+//! - **A desk alone is not remote**: a run that can ask only at the desk does
+//!   not count as asking remotely ([`Asker::asks_remotely`]), so the person's
+//!   own "confirm destructive" setting still decides whether a delete stops
+//!   to ask.
+//! - **A question nobody wants any more is taken down**: one answered at the
+//!   desk, one whose turn was dropped (cancelled, timed out, the vault
 //!   closing), and one outstanding when the run is told to stop waiting
-//!   ([`DeskOrChat::until`]).
-//!
-//! [`ChatOutlet`]: crate::chat::ChatOutlet
+//!   ([`DeskOrPhone::until`]).
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -126,7 +123,7 @@ pub trait DeskAsker: Send + Sync {
     /// Whether the person wants the assistant's questions here at all. When
     /// they send them elsewhere (to the desktop's notifications, which
     /// carry no answer), the service behaves as if there were no desk:
-    /// nobody is asked unless a chat is, `ask_owner` is not offered, and a
+    /// nobody is asked unless a phone is, `ask_owner` is not offered, and a
     /// call that needed a yes is parked or declined as it was before the
     /// desk existed. [`crate::service::Service::desk_asker`] reads it.
     fn wanted(&self) -> bool {
@@ -247,10 +244,9 @@ impl DeskAsker for FanOutAsker {
 }
 
 /// How long a question put at the desk waits for an answer before it is
-/// taken down: half an hour, as long as the chat waits for one
-/// (`jatayu_chat::relay::CONFIRM_TIMEOUT`), and what the run's own prompt
-/// promises -- "a question nobody answers within half an hour comes back
-/// empty".
+/// taken down: half an hour, as long as the phone waits for one, and what
+/// the run's own prompt promises -- "a question nobody answers within half
+/// an hour comes back empty".
 pub const DESK_WAIT: Duration = Duration::from_secs(30 * 60);
 
 /// How long the desk may keep one routine run waiting, all its questions
@@ -267,13 +263,12 @@ pub(crate) const RUN_DESK_BUDGET: Duration = DESK_WAIT;
 /// finishes, with what it could not ask declined.
 pub(crate) const PROJECT_DESK_BUDGET: Duration = Duration::from_secs(20 * 60);
 
-/// The person at this computer and their chat, asked at once: the first
+/// The person at this computer and on their phone, asked at once: the first
 /// answer is the one taken. See the module docs for the rules.
-pub struct DeskOrChat {
+pub struct DeskOrPhone {
     desk: Arc<dyn DeskAsker>,
-    /// The chat's asker, when one is running and the asking run may ask in
-    /// it.
-    chat: Option<Arc<dyn Asker>>,
+    /// The phone's asker, when the app on their phone can be reached.
+    phone: Option<Arc<dyn Asker>>,
     /// Who is asking, as the desk's card says it.
     from: String,
     /// With nobody to ask at all, park what can be parked rather than
@@ -284,25 +279,25 @@ pub struct DeskOrChat {
     /// How long the desk waits before its question goes.
     wait: Duration,
     /// How long the desk may keep this asker's run waiting, all its
-    /// questions together ([`DeskOrChat::budget`]); `None` is no limit beyond
+    /// questions together ([`DeskOrPhone::budget`]); `None` is no limit beyond
     /// each question's own `wait`.
     budget: Option<Arc<Mutex<Duration>>>,
 }
 
-impl DeskOrChat {
-    /// Ask at `desk`, and in `chat` when there is one, as `from`.
+impl DeskOrPhone {
+    /// Ask at `desk`, and on `phone` when there is one, as `from`.
     ///
     /// With nobody to ask at all a call that can be parked is parked, until
-    /// [`DeskOrChat::park_unasked`] says otherwise; nothing stops it waiting
-    /// until [`DeskOrChat::until`] gives it something that does.
+    /// [`DeskOrPhone::park_unasked`] says otherwise; nothing stops it waiting
+    /// until [`DeskOrPhone::until`] gives it something that does.
     pub fn new(
         desk: Arc<dyn DeskAsker>,
-        chat: Option<Arc<dyn Asker>>,
+        phone: Option<Arc<dyn Asker>>,
         from: impl Into<String>,
-    ) -> DeskOrChat {
-        DeskOrChat {
+    ) -> DeskOrPhone {
+        DeskOrPhone {
             desk,
-            chat,
+            phone,
             from: from.into(),
             park_unasked: true,
             stop: None,
@@ -311,15 +306,15 @@ impl DeskOrChat {
         }
     }
 
-    /// What a call is answered with when the desk did not put the question
-    /// and there is no chat: [`ConfirmAnswer::Later`] for one that can be
-    /// parked when `park` is true, [`ConfirmAnswer::Decline`] otherwise.
+    /// What a call is answered with when neither place put the question:
+    /// [`ConfirmAnswer::Later`] for one that can be parked when `park` is
+    /// true, [`ConfirmAnswer::Decline`] otherwise.
     ///
     /// A routine passes the person's `park_unattended`, so that with their
     /// questions sent to notifications it parks or refuses exactly as it did
     /// before there was a desk; a job's follow-up passes false, because it
     /// always declined with nobody to ask.
-    pub fn park_unasked(mut self, park: bool) -> DeskOrChat {
+    pub fn park_unasked(mut self, park: bool) -> DeskOrPhone {
         self.park_unasked = park;
         self
     }
@@ -328,7 +323,7 @@ impl DeskOrChat {
     /// vault closing -- with a no (or no answer), and take the desk's
     /// question down. No, not later: parking writes to a vault that may be
     /// closing.
-    pub fn until(mut self, stop: watch::Receiver<bool>) -> DeskOrChat {
+    pub fn until(mut self, stop: watch::Receiver<bool>) -> DeskOrPhone {
         self.stop = Some(stop);
         self
     }
@@ -337,7 +332,7 @@ impl DeskOrChat {
     /// asked inside a turn that is itself cut off sooner -- a job's
     /// follow-up, `jobs::answer` -- whose silence must come back as an answer
     /// before the turn is stopped for taking too long.
-    pub(crate) fn waiting(mut self, wait: Duration) -> DeskOrChat {
+    pub(crate) fn waiting(mut self, wait: Duration) -> DeskOrPhone {
         self.wait = wait;
         self
     }
@@ -347,18 +342,18 @@ impl DeskOrChat {
     /// at three in the morning nobody is -- and without a limit three
     /// unanswered questions would hold it an hour and a half, past the time a
     /// job or a turn is given. Once the budget is spent the desk is not asked
-    /// again: the question goes to the chat alone, or is answered as nobody
+    /// again: the question goes to the phone alone, or is answered as nobody
     /// being there to ask (parked or declined, as before there was a desk).
-    pub(crate) fn budget(mut self, total: Duration) -> DeskOrChat {
+    pub(crate) fn budget(mut self, total: Duration) -> DeskOrPhone {
         self.budget = Some(Arc::new(Mutex::new(total)));
         self
     }
 
-    /// The chat half for one question put at the desk under `id`: itself, or
+    /// The phone half for one question put at the desk under `id`: itself, or
     /// a copy that settles what it recorded when the desk answers first.
     fn beside(&self, id: &str) -> Option<Arc<dyn Asker>> {
-        let chat = self.chat.as_ref()?;
-        Some(chat.beside_desk(id).unwrap_or_else(|| chat.clone()))
+        let phone = self.phone.as_ref()?;
+        Some(phone.beside_desk(id).unwrap_or_else(|| phone.clone()))
     }
 
     /// How long the next question may wait at the desk: its own `wait`, or
@@ -394,7 +389,7 @@ fn not_put<T: Send + 'static>() -> BoxFuture<'static, Option<T>> {
     Box::pin(async { None })
 }
 
-impl Asker for DeskOrChat {
+impl Asker for DeskOrPhone {
     fn confirm(
         &self,
         kind: &str,
@@ -418,21 +413,21 @@ impl Asker for DeskOrChat {
         };
         let beside = self.beside(&id);
         let desk = match &beside {
-            Some(chat) => {
-                let chat = chat.clone();
+            Some(phone) => {
+                let phone = phone.clone();
                 Box::pin(futures::FutureExt::inspect(desk, move |answer| {
                     if let Some(answer) = answer {
-                        chat.desk_answered(crate::asking_phone::answer_word(*answer));
+                        phone.desk_answered(crate::asking_phone::answer_word(*answer));
                     }
                 })) as BoxFuture<'static, Option<ConfirmAnswer>>
             }
             None => desk,
         };
-        let chat = beside.map(|chat| chat.confirm(kind, subject, can_park, site));
+        let phone = beside.map(|phone| phone.put_confirm(kind, subject, can_park, site));
         let take_down = TakeDown { desk: self.desk.clone(), id, armed: !wait.is_zero() };
         let ends =
             Ends { nobody: unasked(can_park && self.park_unasked), silence: unasked(can_park) };
-        let asked = self.spending(first_answer(desk, chat, take_down, wait, ends));
+        let asked = self.spending(first_answer(desk, phone, take_down, wait, ends));
         Box::pin(until(self.stop.clone(), ConfirmAnswer::Decline, asked))
     }
 
@@ -453,33 +448,33 @@ impl Asker for DeskOrChat {
         };
         let beside = self.beside(&id);
         let desk = match &beside {
-            Some(chat) => {
-                let chat = chat.clone();
+            Some(phone) => {
+                let phone = phone.clone();
                 Box::pin(futures::FutureExt::inspect(desk, move |answer| {
                     if let Some(Some(words)) = answer {
-                        chat.desk_answered(words);
+                        phone.desk_answered(words);
                     }
                 })) as BoxFuture<'static, Option<Option<String>>>
             }
             None => desk,
         };
-        let chat = beside.map(|chat| chat.ask(question, choices));
+        let phone = beside.map(|phone| phone.put_ask(question, choices));
         let take_down = TakeDown { desk: self.desk.clone(), id, armed: !wait.is_zero() };
-        let asked = self.spending(first_answer(desk, chat, take_down, wait, Ends::default()));
+        let asked = self.spending(first_answer(desk, phone, take_down, wait, Ends::default()));
         Box::pin(until(self.stop.clone(), None, asked))
     }
 
-    /// Only as far as its chat does: the desk alone is the person at this
+    /// Only as far as its phone does: the desk alone is the person at this
     /// computer, whose own setting says whether a delete asks first.
-    fn asks_in_chat(&self) -> bool {
-        self.chat.as_ref().is_some_and(|chat| chat.asks_in_chat())
+    fn asks_remotely(&self) -> bool {
+        self.phone.as_ref().is_some_and(|phone| phone.asks_remotely())
     }
 
-    /// Whether the chat half keeps the record of the question itself: the
+    /// Whether the phone half keeps the record of the question itself: the
     /// desk's card is no record, and the question is settled there when the
     /// desk answers first ([`Asker::desk_answered`]).
     fn records(&self) -> bool {
-        self.chat.as_ref().is_some_and(|chat| chat.records())
+        self.phone.as_ref().is_some_and(|phone| phone.records())
     }
 }
 
@@ -531,22 +526,23 @@ impl Drop for TakeDown {
     }
 }
 
-/// The first answer from the desk or the chat.
+/// The first answer from the desk or the phone.
 ///
-/// The desk's `None` is a question it did not put: the chat alone is then
-/// waited for, or with no chat `ends.nobody` is the answer. A desk that says
-/// nothing for `wait` has its question taken down and is out of it the same
-/// way, with `ends.silence` for the answer when there is no chat. The chat
-/// keeps its own time and always comes back with something.
+/// `None` from either is a place that did not put the question: the other
+/// alone is then waited for, or with neither `ends.nobody` is the answer --
+/// or `ends.silence` when the desk was asked and said nothing for `wait`.
+/// The phone keeps its own time; when it was put and nobody answered it
+/// always comes back with something, and when no phone took it the desk
+/// decides.
 async fn first_answer<T: Send>(
     desk: BoxFuture<'static, Option<T>>,
-    chat: Option<BoxFuture<'static, T>>,
+    phone: Option<BoxFuture<'static, Option<T>>>,
     mut take_down: TakeDown,
     wait: Duration,
     ends: Ends<T>,
 ) -> T {
-    let desk = tokio::time::timeout(wait, desk);
-    let Some(mut chat) = chat else {
+    let mut desk = std::pin::pin!(tokio::time::timeout(wait, desk));
+    let Some(phone) = phone else {
         return match desk.await {
             Ok(Some(answer)) => {
                 take_down.disarm();
@@ -562,28 +558,40 @@ async fn first_answer<T: Send>(
             }
         };
     };
-    let mut desk = std::pin::pin!(desk);
-    tokio::select! {
-        // Two answers ready at once: the desk's, the person in front of it
-        // having just pressed it.
-        biased;
-        put = &mut desk => match put {
-            Ok(Some(answer)) => {
-                take_down.disarm();
-                answer
+    let mut phone = std::pin::pin!(phone);
+    let mut desk_live = true;
+    let mut phone_live = true;
+    let mut desk_silent = false;
+    loop {
+        if !desk_live && !phone_live {
+            return if desk_silent { ends.silence } else { ends.nobody };
+        }
+        tokio::select! {
+            // Two answers ready at once: the desk's, the person in front of
+            // it having just pressed it.
+            biased;
+            put = &mut desk, if desk_live => {
+                desk_live = false;
+                match put {
+                    Ok(Some(answer)) => {
+                        take_down.disarm();
+                        return answer;
+                    }
+                    Ok(None) => take_down.disarm(),
+                    Err(_) => {
+                        take_down.now();
+                        desk_silent = true;
+                    }
+                }
             }
-            Ok(None) => {
-                take_down.disarm();
-                chat.await
+            put = &mut phone, if phone_live => {
+                phone_live = false;
+                // No phone took it (`None`): the desk decides.
+                if let Some(answer) = put {
+                    take_down.now();
+                    return answer;
+                }
             }
-            Err(_) => {
-                take_down.now();
-                chat.await
-            }
-        },
-        answer = &mut chat => {
-            take_down.now();
-            answer
         }
     }
 }
@@ -702,16 +710,16 @@ mod tests {
         }
     }
 
-    /// The chat's asker: answers at once, or never.
+    /// The phone's asker: answers at once, or never.
     #[derive(Default)]
-    struct FakeChat {
+    struct FakePhone {
         answers: Option<ConfirmAnswer>,
         says: Option<&'static str>,
         confirms: Mutex<Vec<(String, String, bool)>>,
         asks: Mutex<Vec<(String, Vec<String>)>>,
     }
 
-    impl Asker for FakeChat {
+    impl Asker for FakePhone {
         fn confirm(
             &self,
             kind: &str,
@@ -739,25 +747,25 @@ mod tests {
         }
     }
 
-    fn both(desk: &Arc<FakeDesk>, chat: Option<&Arc<FakeChat>>) -> DeskOrChat {
-        let chat = chat.map(|c| c.clone() as Arc<dyn Asker>);
-        DeskOrChat::new(desk.clone(), chat, "Morning brief")
+    fn both(desk: &Arc<FakeDesk>, phone: Option<&Arc<FakePhone>>) -> DeskOrPhone {
+        let phone = phone.map(|p| p.clone() as Arc<dyn Asker>);
+        DeskOrPhone::new(desk.clone(), phone, "Morning brief")
     }
 
     #[test]
-    fn only_a_chat_beside_the_desk_asks_remotely() {
+    fn only_a_phone_beside_the_desk_asks_remotely() {
         let desk = FakeDesk::new(Desk::Waits);
-        assert!(!both(&desk, None).asks_in_chat(), "the desk alone is this computer");
-        let chat = Arc::new(FakeChat::default());
-        assert!(both(&desk, Some(&chat)).asks_in_chat());
-        assert!(chat.asks_in_chat(), "any other asker is a chat's");
+        assert!(!both(&desk, None).asks_remotely(), "the desk alone is this computer");
+        let phone = Arc::new(FakePhone::default());
+        assert!(both(&desk, Some(&phone)).asks_remotely());
+        assert!(phone.asks_remotely(), "any other asker is remote");
     }
 
     #[tokio::test]
     async fn the_desk_answering_first_is_the_answer() {
         let desk = FakeDesk::new(Desk::Answers(ConfirmAnswer::Confirm));
-        let chat = Arc::new(FakeChat::default());
-        let asker = both(&desk, Some(&chat));
+        let phone = Arc::new(FakePhone::default());
+        let asker = both(&desk, Some(&phone));
 
         let answer = asker.confirm("destructive", "the old itinerary", true, None).await;
         assert_eq!(answer, ConfirmAnswer::Confirm);
@@ -768,16 +776,16 @@ mod tests {
         assert_eq!(put[0].subject, "the old itinerary");
         assert!(put[0].can_park);
         assert_eq!(put[0].site, None);
-        assert_eq!(chat.confirms.lock().unwrap().len(), 1, "the chat was asked as well");
+        assert_eq!(phone.confirms.lock().unwrap().len(), 1, "the phone was asked as well");
         assert!(desk.withdrawn().is_empty(), "the desk answered: nothing to take down");
     }
 
     #[tokio::test]
-    async fn the_chat_answering_first_takes_the_desks_question_down() {
+    async fn the_phone_answering_first_takes_the_desks_question_down() {
         let desk = FakeDesk::new(Desk::Waits);
-        let chat =
-            Arc::new(FakeChat { answers: Some(ConfirmAnswer::Decline), ..Default::default() });
-        let asker = both(&desk, Some(&chat));
+        let phone =
+            Arc::new(FakePhone { answers: Some(ConfirmAnswer::Decline), ..Default::default() });
+        let asker = both(&desk, Some(&phone));
 
         let answer = asker.confirm("outward", "to alice@example.com", false, None).await;
         assert_eq!(answer, ConfirmAnswer::Decline);
@@ -785,14 +793,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_desk_that_does_not_put_it_leaves_it_to_the_chat() {
+    async fn a_desk_that_does_not_put_it_leaves_it_to_the_phone() {
         let desk = FakeDesk::new(Desk::NotPut);
-        let chat = Arc::new(FakeChat {
+        let phone = Arc::new(FakePhone {
             answers: Some(ConfirmAnswer::TrustSite),
             says: Some("the red one"),
             ..Default::default()
         });
-        let asker = both(&desk, Some(&chat));
+        let asker = both(&desk, Some(&phone));
 
         let answer = asker.confirm("fetch", "https://example.org/a", false, Some("example.org"));
         assert_eq!(answer.await, ConfirmAnswer::TrustSite);
@@ -831,8 +839,8 @@ mod tests {
             says: Some("The red one"),
             ..Default::default()
         });
-        let chat = Arc::new(FakeChat::default());
-        let asker = both(&desk, Some(&chat));
+        let phone = Arc::new(FakePhone::default());
+        let asker = both(&desk, Some(&phone));
         let choices = vec!["The red one".to_string(), "The blue one".to_string()];
 
         let answer = asker.ask("Which hotel?".into(), choices.clone()).await;
@@ -842,15 +850,15 @@ mod tests {
         assert_eq!(asked[0].from, "Morning brief");
         assert_eq!(asked[0].question, "Which hotel?");
         assert_eq!(asked[0].choices, choices);
-        assert_eq!(*chat.asks.lock().unwrap(), [("Which hotel?".to_string(), choices)]);
+        assert_eq!(*phone.asks.lock().unwrap(), [("Which hotel?".to_string(), choices)]);
         assert!(desk.withdrawn().is_empty());
     }
 
     #[tokio::test]
-    async fn a_question_in_words_answered_in_the_chat_is_taken_down_at_the_desk() {
+    async fn a_question_in_words_answered_on_the_phone_is_taken_down_at_the_desk() {
         let desk = FakeDesk::new(Desk::Waits);
-        let chat = Arc::new(FakeChat { says: Some("Friday"), ..Default::default() });
-        let asker = both(&desk, Some(&chat));
+        let phone = Arc::new(FakePhone { says: Some("Friday"), ..Default::default() });
+        let asker = both(&desk, Some(&phone));
 
         assert_eq!(asker.ask("Which day?".into(), vec![]).await.as_deref(), Some("Friday"));
         let asked: Vec<String> = desk.asked.lock().unwrap().iter().map(|a| a.id.clone()).collect();
@@ -898,7 +906,7 @@ mod tests {
         let asker = both(&desk, None);
         let started = tokio::time::Instant::now();
 
-        // Silence is later where later is offered, as it is in a chat.
+        // Silence is later where later is offered, as it is on the phone.
         assert_eq!(
             asker.confirm("destructive", "the deck", true, None).await,
             ConfirmAnswer::Later
@@ -916,13 +924,13 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_desk_that_says_nothing_still_leaves_the_chat_to_answer() {
+    async fn a_desk_that_says_nothing_still_leaves_the_phone_to_answer() {
         let desk = FakeDesk::new(Desk::Waits);
-        let chat =
-            Arc::new(FakeChat { answers: Some(ConfirmAnswer::Confirm), ..Default::default() });
-        // A chat slower than the desk's wait: the desk's question goes, and
-        // the chat's answer is still the one taken.
-        struct Slow(Arc<FakeChat>);
+        let phone =
+            Arc::new(FakePhone { answers: Some(ConfirmAnswer::Confirm), ..Default::default() });
+        // A phone slower than the desk's wait: the desk's question goes, and
+        // the phone's answer is still the one taken.
+        struct Slow(Arc<FakePhone>);
         impl Asker for Slow {
             fn confirm(
                 &self,
@@ -941,7 +949,7 @@ mod tests {
                 self.0.ask(q, c)
             }
         }
-        let asker = DeskOrChat::new(desk.clone(), Some(Arc::new(Slow(chat))), "Project")
+        let asker = DeskOrPhone::new(desk.clone(), Some(Arc::new(Slow(phone))), "Project")
             .waiting(Duration::from_secs(5));
         assert_eq!(asker.confirm("outward", "to bob", false, None).await, ConfirmAnswer::Confirm);
         assert_eq!(desk.withdrawn(), desk.put_ids());

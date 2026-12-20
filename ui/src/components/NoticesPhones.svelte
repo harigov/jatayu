@@ -246,8 +246,8 @@
     </ul>
     {#if reached}
       <p class="hint">
-        Notices, questions and results go to your phone first. Your Matrix chat is used when the
-        phone can’t be reached.
+        Notices, questions and results go to your phone first. When it can’t be reached they wait in
+        the app, and go by email if an account is chosen below.
       </p>
     {/if}
   {:else if !isWeb && !phoneNotify.here}

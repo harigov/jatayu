@@ -785,16 +785,15 @@ pub fn modified_ns(meta: &std::fs::Metadata) -> Option<i64> {
     i64::try_from(since.as_nanos()).ok()
 }
 
-/// Whether a file named `path` could be a database at all: one in a chat
-/// link's store, or with a database's extension. Only those are opened to
-/// look for SQLite's magic -- a vault's hundreds of thousands of sealed
-/// attachments and mail packs never can be one, and opening each to check
-/// would cost a seek apiece on every backup.
+/// Whether a file named `path` could be a database at all: one with a
+/// database's extension. Only those are opened to look for SQLite's magic --
+/// a vault's hundreds of thousands of sealed attachments and mail packs
+/// never can be one, and opening each to check would cost a seek apiece on
+/// every backup.
 pub fn might_be_database(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     let extension = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    path.split('/').any(|part| part == "chat")
-        || matches!(extension.as_deref(), Some("sqlite" | "sqlite3" | "db" | "db3"))
+    matches!(extension.as_deref(), Some("sqlite" | "sqlite3" | "db" | "db3"))
 }
 
 /// Whether the file at `path` is a SQLite database: its first sixteen bytes
@@ -919,12 +918,11 @@ mod tests {
 
     #[test]
     fn only_plausible_databases_are_sniffed() {
-        assert!(might_be_database("store/chat/link/matrix-sdk-crypto.sqlite3"));
-        assert!(might_be_database("store/chat/link/anything"));
-        assert!(might_be_database("other.db"));
+        assert!(might_be_database("store/whatever/jatayu.db"));
+        assert!(might_be_database("other.sqlite3"));
         assert!(!might_be_database("store/media/ab/abcdef.blob"));
         assert!(!might_be_database("store/mail-packs/acct/0001.pack"));
-        assert!(!might_be_database("chatty.json"));
+        assert!(!might_be_database("notes.json"));
     }
 
     #[test]

@@ -37,10 +37,10 @@
 //! timeouts. The whole turn is wrapped in one here instead.
 
 use crate::agent::{AgentEvent, Asker, ConfirmAnswer, Reach, Turn, fenced_as_untrusted};
-use crate::asking::{DeskAsker, DeskOrChat};
-use crate::chat::{ChatOutlet, FromRun};
+use crate::asking::{DeskAsker, DeskOrPhone};
 use crate::ctx::Scope;
 use crate::events::{Change, Kind, Notification, Op};
+use crate::reach::FromRun;
 use crate::service::{Service, blocking};
 use jatayu_core::agent::proactive::Pass;
 use jatayu_core::agent::tools::Drafting;
@@ -1878,11 +1878,9 @@ async fn resume(
 
     // Who it can ask, and where its result goes -- only for a person's own
     // routine: a dream's work is proposals, decided in the app.
-    let outlet = if drafting.is_none() { outlet_for(service, routine) } else { None };
     let desk = if drafting.is_none() { desk_for(service, routine) } else { None };
     let clock = Arc::new(WaitClock::default());
-    let reach =
-        reach_for(service, vault, routine, run.conversation_id, outlet.clone(), desk, &clock).await;
+    let reach = reach_for(service, vault, routine, run.conversation_id, desk, &clock).await;
 
     tracing::info!(routine = %routine.name, "running a routine");
     // What the tray says while this is going on. Cleared below whatever
@@ -1906,7 +1904,6 @@ async fn resume(
         channel: Arc::new(|_: AgentEvent| {}),
         unattended: Some(run.id),
         drafting,
-        via: None,
         spoken: false,
         voice_approves: false,
         woken: false,
@@ -1929,7 +1926,7 @@ async fn resume(
             wrote = turned.wrote;
             match mode {
                 // Taken apart and kept before anything is delivered, so the
-                // chat and the email get the written brief without its
+                // phone and the email get the written brief without its
                 // section marks, and a call gets the spoken one.
                 Mode::Brief(digest) => {
                     match crate::brief::keep(*digest, &turned.text, service.now()) {
@@ -1983,7 +1980,7 @@ async fn resume(
         run.seen = true;
     }
     if news {
-        run.delivered = crate::delivery::deliver(service, vault, routine, &run, outlet).await;
+        run.delivered = crate::delivery::deliver(service, vault, routine, &run).await;
     }
     save_run(vault, &run).await;
     if let Some(slot) = run.slot {
@@ -2144,23 +2141,6 @@ async fn render_podcast(
     service.events().changed(run_change(id));
 }
 
-/// The running chat link `routine` sends its result to, if it names one and
-/// that link's relay is up in this process. A routine that names "your
-/// phone" and no chat has the first running chat when no app can take what
-/// it sends.
-fn outlet_for(service: &Arc<Service>, routine: &Routine) -> Option<Arc<dyn ChatOutlet>> {
-    if routine.kind.is_dream() {
-        return None;
-    }
-    match routine.delivery.chat {
-        Some(link) => service.chat_outlet(link),
-        None if routine.delivery.phone && !service.app_reachable() => {
-            service.first_link().map(|(_, outlet)| outlet)
-        }
-        None => None,
-    }
-}
-
 /// The person at this computer, for a run of `routine` to ask on the panel
 /// ([`crate::asking`]): whenever the app has handed a desk over, for every
 /// routine but a dream, whose work is proposals decided in the app.
@@ -2172,94 +2152,70 @@ fn desk_for(service: &Arc<Service>, routine: &Routine) -> Option<Arc<dyn DeskAsk
 }
 
 /// Whether a run of `routine` may wait on somebody -- their answer to a
-/// question, or their picking up a call with its result -- and so must run
-/// beside the tick rather than in it, for the reason `RoutineRuntime::detach`
-/// gives in `runtime::routine`. A run with a desk to ask may wait on the
-/// person at this computer for as long as one with a chat may wait on them
-/// there.
+/// question on their phone, or their picking up a call with its result -- and
+/// so must run beside the tick rather than in it, for the reason
+/// `RoutineRuntime::detach` gives in `runtime::routine`. A run with a desk to
+/// ask may wait on the person at this computer for as long as one with a
+/// phone may wait on them there.
 fn may_wait(service: &Arc<Service>, routine: &Routine) -> bool {
-    let chat = (routine.delivery.asks() || routine.delivery.calls())
-        && (outlet_for(service, routine).is_some() || service.app_reachable());
-    chat || desk_for(service, routine).is_some()
+    let phone = !routine.kind.is_dream()
+        && (routine.delivery.asks() || routine.delivery.calls())
+        && service.app_reachable();
+    phone || desk_for(service, routine).is_some()
 }
 
 /// How a run of `routine` reaches its person: who it may ask, and the places
 /// its result will be sent, in words for the model.
 ///
-/// Who it may ask is the person in its chat on `outlet` when the routine
+/// Who it may ask is the person on the app on their phone when the routine
 /// asks there, and the person at this computer when there is a `desk`: both
-/// at once, the first answer taken ([`DeskOrChat`]), every question pausing
-/// the run's clock. With no desk it is the chat alone, exactly as before
-/// there was one.
+/// at once, the first answer taken ([`DeskOrPhone`]), every question pausing
+/// the run's clock. With no desk it is the phone alone.
 ///
-/// Only the places it will actually reach: a chat whose link is not running
-/// here is left out, so the model is not told its reply is going somewhere
-/// it is not.
+/// Only the places it will actually reach: a phone app that cannot be reached
+/// is left out, so the model is not told its reply is going somewhere it is
+/// not.
 async fn reach_for(
     service: &Arc<Service>,
-    vault: &Arc<Vault>,
+    _vault: &Arc<Vault>,
     routine: &Routine,
     conversation: Option<ConversationId>,
-    outlet: Option<Arc<dyn ChatOutlet>>,
     desk: Option<Arc<dyn DeskAsker>>,
     clock: &Arc<WaitClock>,
 ) -> Reach {
     let mut sent_to = Vec::new();
     let reachable = service.has_phone_app().await;
-    if reachable && (routine.delivery.phone || routine.delivery.chat.is_some()) {
+    if reachable && routine.delivery.phone {
         sent_to.push("a notification on their phone that opens this conversation".to_string());
-    } else if let (Some(link), Some(_)) = (routine.delivery.chat, &outlet) {
-        let label = blocking({
-            let vault = vault.clone();
-            move || Ok(vault.chat_settings()?.link(link).map(|l| l.service.label().to_string()))
-        })
-        .await
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| "chat".into());
-        sent_to.push(format!("their {label} chat"));
-    } else if routine.delivery.phone && routine.delivery.chat.is_none() && outlet.is_some() {
-        sent_to.push("their chat".to_string());
     }
     if routine.delivery.email.is_some() {
         sent_to.push("email".to_string());
     }
-    let chat = match outlet {
-        // The app on their phone, when it can be reached, takes the chat's
-        // place; the run's clock pauses while it waits, as for a chat.
-        outlet if routine.delivery.asks() && reachable => {
-            let from = FromRun { routine: routine.name.clone(), conversation, job: None };
-            Some(Arc::new(Paused {
-                asker: service.phone_asker(from, outlet.or_else(|| service.first_outlet())),
-                clock: clock.clone(),
-            }) as Arc<dyn Asker>)
-        }
-        Some(outlet) if routine.delivery.asks() => Some(Arc::new(RunAsker {
-            outlet,
-            from: FromRun { routine: routine.name.clone(), conversation, job: None },
-            clock: clock.clone(),
-            withdrawn: service.runs_withdrawn(),
-        }) as Arc<dyn Asker>),
-        _ => None,
+    let phone = if !routine.kind.is_dream() && routine.delivery.asks() && reachable {
+        let from = FromRun { routine: routine.name.clone(), conversation, job: None };
+        Some(Arc::new(Paused { asker: service.phone_asker(from), clock: clock.clone() })
+            as Arc<dyn Asker>)
+    } else {
+        None
     };
     let asker = match desk {
         Some(desk) => {
-            // With the person's questions sent to notifications and no chat,
+            // With the person's questions sent to notifications and no phone,
             // nobody is asked, and the run parks or refuses as it did before
             // there was a desk: as `park_unattended` says.
             let park = blocking({
-                let vault = vault.clone();
+                let vault = _vault.clone();
                 move || Ok(vault.agent_settings()?.park_unattended)
             })
             .await
             .unwrap_or(false);
-            let both = DeskOrChat::new(desk, chat, routine.name.clone())
+            let both = DeskOrPhone::new(desk, phone, routine.name.clone())
                 .park_unasked(park)
                 .until(service.runs_withdrawn())
                 .budget(crate::asking::RUN_DESK_BUDGET);
             Some(Arc::new(Paused { asker: Arc::new(both), clock: clock.clone() }) as Arc<dyn Asker>)
         }
-        None => chat,
+        None => phone,
     };
     Reach { asker, sent_to, ..Reach::default() }
 }
@@ -2300,8 +2256,8 @@ where
 /// How long a run has spent waiting on its person's answers.
 ///
 /// Counts questions that overlap once: a model can ask for two deletions in
-/// one breath, and the chat puts them one after the other, but the run is
-/// waiting either way and only the wall clock matters.
+/// one breath, and they are put one after the other, but the run is waiting
+/// either way and only the wall clock matters.
 #[derive(Default)]
 struct WaitClock {
     state: std::sync::Mutex<WaitState>,
@@ -2351,76 +2307,9 @@ impl Drop for Waiting {
     }
 }
 
-/// A scheduled run's way to its person: the chat link's outlet, with the run
-/// it is asking for, the clock that pauses its budget while it waits, and the
-/// signal that tells it to stop waiting -- the scheduler stopping, the vault
-/// closing.
-struct RunAsker {
-    outlet: Arc<dyn ChatOutlet>,
-    from: FromRun,
-    clock: Arc<WaitClock>,
-    withdrawn: tokio::sync::watch::Receiver<bool>,
-}
-
-/// Resolve once `withdrawn` turns true, and never otherwise -- including
-/// when its sender is gone without turning it, which only happens once a new
-/// one has replaced it and this run started before.
-async fn withdrawn(mut withdrawn: tokio::sync::watch::Receiver<bool>) {
-    if withdrawn.wait_for(|w| *w).await.is_err() {
-        std::future::pending::<()>().await;
-    }
-}
-
-impl Asker for RunAsker {
-    fn confirm(
-        &self,
-        kind: &str,
-        subject: &str,
-        can_park: bool,
-        site: Option<&str>,
-    ) -> futures::future::BoxFuture<'static, ConfirmAnswer> {
-        let asked = self.outlet.confirm(
-            self.from.clone(),
-            kind.to_string(),
-            subject.to_string(),
-            can_park,
-            site.map(str::to_string),
-        );
-        let clock = self.clock.clone();
-        let stop = self.withdrawn.clone();
-        Box::pin(async move {
-            let _waiting = clock.wait();
-            tokio::select! {
-                answer = asked => answer,
-                // Nobody will answer now. No, not later: parking writes to a
-                // vault that may be closing.
-                () = withdrawn(stop) => ConfirmAnswer::Decline,
-            }
-        })
-    }
-
-    fn ask(
-        &self,
-        question: String,
-        choices: Vec<String>,
-    ) -> futures::future::BoxFuture<'static, Option<String>> {
-        let asked = self.outlet.ask(self.from.clone(), question, choices);
-        let clock = self.clock.clone();
-        let stop = self.withdrawn.clone();
-        Box::pin(async move {
-            let _waiting = clock.wait();
-            tokio::select! {
-                answer = asked => answer,
-                () = withdrawn(stop) => None,
-            }
-        })
-    }
-}
-
-/// An asker whose questions pause a run's clock while they wait, as
-/// [`RunAsker`]'s do: the desk's, which knows nothing of the run. Its chat
-/// half is a [`RunAsker`], which pauses the clock too; the two waits overlap,
-/// and overlapping waits are counted once.
+/// An asker whose questions pause a run's clock while they wait: the desk's
+/// and the phone's, which know nothing of the run. The two waits overlap, and
+/// overlapping waits are counted once.
 struct Paused {
     asker: Arc<dyn Asker>,
     clock: Arc<WaitClock>,
@@ -2455,8 +2344,39 @@ impl Asker for Paused {
         })
     }
 
-    fn asks_in_chat(&self) -> bool {
-        self.asker.asks_in_chat()
+    // Forwarded rather than left to the defaults, which would say every
+    // question was put: a phone that did not take one must still be able to
+    // say so, or the desk beside it could never decide.
+    fn put_confirm(
+        &self,
+        kind: &str,
+        subject: &str,
+        can_park: bool,
+        site: Option<&str>,
+    ) -> futures::future::BoxFuture<'static, Option<ConfirmAnswer>> {
+        let asked = self.asker.put_confirm(kind, subject, can_park, site);
+        let clock = self.clock.clone();
+        Box::pin(async move {
+            let _waiting = clock.wait();
+            asked.await
+        })
+    }
+
+    fn put_ask(
+        &self,
+        question: String,
+        choices: Vec<String>,
+    ) -> futures::future::BoxFuture<'static, Option<Option<String>>> {
+        let asked = self.asker.put_ask(question, choices);
+        let clock = self.clock.clone();
+        Box::pin(async move {
+            let _waiting = clock.wait();
+            asked.await
+        })
+    }
+
+    fn asks_remotely(&self) -> bool {
+        self.asker.asks_remotely()
     }
 
     fn records(&self) -> bool {
@@ -2557,7 +2477,7 @@ fn announce_key(routine: &Routine, run: &RoutineRun) -> String {
 
 /// Record a result [`announce`] has just told of with the notices router:
 /// source `routines`, about the routine, under the notification's own key,
-/// with every place it went -- the chat, a call or the email as
+/// with every place it went -- the phone, a call or the email as
 /// [`crate::delivery::deliver`] wrote them down, and the desktop for the
 /// notification. Only a record: each of those has already happened, exactly
 /// as before notices existed. A place it did not get to is written down
@@ -3281,7 +3201,7 @@ mod tests {
         let service = Arc::new(Service::new());
         let routine = every_day_at_seven("Morning look");
         let dream = Routine::dream(DreamScope::Day);
-        // No desk, no chat: nobody to wait on, as before.
+        // No desk, no phone: nobody to wait on, as before.
         assert!(desk_for(&service, &routine).is_none());
         assert!(!may_wait(&service, &routine));
 
@@ -3372,7 +3292,7 @@ mod tests {
         run.steps = 3;
         run.finish(Outcome::Done, "# A light day\n\nTwo meetings, both after lunch.");
         run.delivered = vec![
-            Delivered { to: DeliveredTo::Chat, ok: true, detail: "Matrix".into() },
+            Delivered { to: DeliveredTo::Phone, ok: true, detail: "your phone".into() },
             Delivered { to: DeliveredTo::Email, ok: false, detail: "mail is switched off".into() },
         ];
         announce(&service, &routine, &run);
@@ -3397,7 +3317,7 @@ mod tests {
         let went: Vec<_> = notice.deliveries.iter().map(|d| (d.channel, d.ok)).collect();
         assert_eq!(
             went,
-            [(Channel::Email, false), (Channel::Chat, true), (Channel::Desktop, true)]
+            [(Channel::Email, false), (Channel::Push, true), (Channel::Desktop, true)]
         );
         assert_eq!(notice.deliveries[0].detail, "mail is switched off");
 

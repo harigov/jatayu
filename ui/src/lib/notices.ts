@@ -62,7 +62,6 @@ export const URGENCIES: readonly NoticeUrgency[] = ['low', 'normal', 'high', 'cr
 export const CHOOSABLE_CHANNELS: readonly NoticeChannel[] = [
   'voice',
   'push',
-  'chat',
   'call',
   'desktop',
   'panel',
@@ -81,7 +80,6 @@ const CHANNEL_LABELS: Record<NoticeChannel, string> = {
   thread: 'The thread',
   desktop: 'Desktop',
   panel: 'Panel',
-  chat: 'Your chat',
   voice: 'Voice',
   call: 'A call',
   email: 'Email',
@@ -90,17 +88,16 @@ const CHANNEL_LABELS: Record<NoticeChannel, string> = {
 }
 
 /**
- * A channel's name, for a picker or a column: "Voice", "Your chat". No
+ * A channel's name, for a picker or a column: "Voice", "Your phone". No
  * channel is the router choosing, as `StandingRequest::in_words` says it.
  */
 export function channelLabel(channel: NoticeChannel | null | undefined): string {
   return channel ? CHANNEL_LABELS[channel] : 'Wherever you are'
 }
 
-/** "by voice", "in your chat": the middle of `requestText`, word for word the core's. */
+/** "by voice", "on your phone": the middle of `requestText`, word for word the core's. */
 const CHANNEL_HOW: Record<NoticeChannel, string> = {
   voice: 'by voice',
-  chat: 'in your chat',
   call: 'by calling you',
   desktop: 'on the desktop',
   panel: 'on the panel',
@@ -117,7 +114,6 @@ function channelHow(channel: NoticeChannel | null | undefined): string {
 /** What reaching the person on a channel is called once it has happened. */
 const TOLD: Record<NoticeChannel, string> = {
   voice: 'Told by voice',
-  chat: 'Sent to your chat',
   call: 'Told on a call',
   desktop: 'Shown on the desktop',
   panel: 'Shown on the panel',
@@ -143,7 +139,7 @@ const URGENCY_HINTS: Record<NoticeUrgency, string> = {
   low: 'Never interrupts. Kept for your brief or for when you are back.',
   normal: 'Told when you asked to hear about it; otherwise gathered up.',
   high: 'A question, a decision or something stuck.',
-  critical: 'Goes from the desktop to your phone and your chat, then a call, until you answer.',
+  critical: 'Goes from the desktop to your phone, then a call, until you answer.',
 }
 
 /** What choosing an urgency does, in one line, for under a picker. */
@@ -330,7 +326,7 @@ export function needsYou(
 
 /**
  * Whether a notice may be one the router keeps carrying from the desktop to
- * the chat to a call (`escalates` in the service): open, unanswered, and
+ * the phone to a call (`escalates` in the service): open, unanswered, and
  * critical by its own urgency, the person's choice for its source, or a
  * standing request for it that held when it came.
  *
@@ -389,16 +385,16 @@ export function answerWay(n: Pick<Notice, 'answers' | 'reply'>): AnswerWay {
         ? { way: 'words' }
         : {
             way: 'none',
-            note: 'Answer it where it was asked: on its notification, or in your chat.',
+            note: 'Answer it where it was asked: on its notification, or in the app.',
           }
     case 'question':
-      return { way: 'none', note: 'Answer it where it was asked: on its card, or in your chat.' }
+      return { way: 'none', note: 'Answer it where it was asked: on its card, or in the app.' }
     case 'conversation':
       return { way: 'none', note: 'It carries on in its conversation: answer it there.' }
     case 'job':
       return {
         way: 'none',
-        note: 'It is about a job: reply to its message in your chat, or say what to do about it.',
+        note: 'It is about a job: reply to its message in the app, or say what to do about it.',
       }
     default:
       return { way: 'none', note: 'Nothing to answer: it clears by itself once it is over.' }
