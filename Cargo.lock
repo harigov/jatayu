@@ -4015,6 +4015,7 @@ dependencies = [
  "ashpd 0.13.13",
  "axum",
  "base64 0.22.1",
+ "bytes",
  "cpal",
  "enigo",
  "futures-util",

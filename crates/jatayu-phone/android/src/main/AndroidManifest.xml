@@ -141,6 +141,14 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Work kept going after the app leaves the screen (BusyService):
+             a quiet "Jatayu is working on ..." notification, three hours at
+             most. -->
+        <service
+            android:name="app.jatayu.phone.BusyService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- The Jatayu keyboard. Its own process so opening the keyboard
              does not start the Tauri app's runtime; app-private config is a
              file both processes read. -->
@@ -162,6 +170,12 @@
              Only its own pending intents reach it. -->
         <receiver
             android:name="app.jatayu.phone.LiveVoiceReceiver"
+            android:exported="false" />
+
+        <!-- Shows a notification set for a time (Alarms), with the app's
+             process dead. Only its own pending intents reach it. -->
+        <receiver
+            android:name="app.jatayu.phone.AlarmReceiver"
             android:exported="false" />
 
         <!-- Decline on the ringing call notification. Only its own pending

@@ -2023,6 +2023,53 @@ export interface Bootstrap {
    * never a vault of its own. Absent from a browser on web access.
    */
   mobile?: boolean
+  /**
+   * What the program hosting the service can do at all. Absent from an old
+   * shell, which is read as "everything" (a desktop's answer).
+   */
+  capabilities?: HostCapabilities
+  /**
+   * This shell holds the vault itself (a phone that keeps its own vault, or
+   * the desktop). Absent from an old shell: read as "not on a phone".
+   */
+  local?: boolean
+}
+
+/**
+ * What the host running the service can do at all
+ * (`jatayu_service::host::Capabilities`). Not a backend's `Capabilities`.
+ */
+export interface HostCapabilities {
+  runPrograms: boolean
+  driveBrowser: boolean
+  localModels: boolean
+  recordMeetings: boolean
+  serveOthers: boolean
+}
+
+/** A folder the person chose through the system's picker; empty when they backed out. */
+export interface PickedFolder {
+  uri?: string | null
+  label?: string | null
+}
+
+export interface OpenRouterBegun {
+  url: string
+  state: string
+}
+
+export interface OpenRouterConnected {
+  filled: string[]
+}
+
+export interface OpenRouterAccount {
+  label?: string | null
+  limit?: number | null
+  limitRemaining?: number | null
+  usage: number
+  isFreeTier: boolean
+  totalCredits?: number | null
+  totalUsage?: number | null
 }
 
 /**
@@ -5154,6 +5201,8 @@ export type S3Credentials =
 /** Where backups go. */
 export type Destination =
   | { type: 'folder'; path: string }
+  /** A folder the person picked on this phone (Android's document tree). */
+  | { type: 'phoneFolder'; uri: string; label: string }
   | {
       type: 's3'
       bucket: string

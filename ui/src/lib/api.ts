@@ -289,6 +289,7 @@ import type {
   NoticeUrgency,
   NoticeUntil,
   NoticeId,
+  PickedFolder,
 } from './types'
 import { VaultError } from './types'
 import type { AdminOp, AdminStatus, AdminWhoami } from './admin'
@@ -900,6 +901,10 @@ const PHONE_SHELL_COMMANDS = new Set([
   'oauth_catch_wait',
   'oauth_catch_cancel',
   'call',
+  // The phone keeps its own vault, and picks a folder for backups.
+  'create_vault',
+  'open_vault',
+  'phone_pick_folder',
   'device_speech',
   'set_device_speech',
   'say_on_device',
@@ -1210,6 +1215,15 @@ export const api = {
   }) => invoke<VaultStatus>('create_vault', opts),
 
   openVault: (path: string) => invoke<VaultStatus>('open_vault', { path }),
+
+  // ── OpenRouter, and the phone's folder picker ──────────────────────
+  openrouterConnectBegin: (callback: string) => call('openrouterConnectBegin', { callback }),
+  openrouterConnectFinish: (state: string, code: string) =>
+    call('openrouterConnectFinish', { state, code }),
+  openrouterUseEverywhere: () => call('openrouterUseEverywhere', {}),
+  openrouterAccount: () => call('openrouterAccount', {}),
+  /** Android: the system's folder picker. Answers no uri when the person backed out. */
+  pickPhoneFolder: () => invoke<PickedFolder>('phone_pick_folder'),
 
   // ── Another computer's vault ───────────────────────────────────────
   //

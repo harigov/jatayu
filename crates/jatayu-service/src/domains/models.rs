@@ -20,7 +20,10 @@ use crate::local::decide;
 use crate::local::files::{self, ModelKind};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
+use jatayu_core::imagegen::ImageGeneratorConfig;
+use jatayu_core::llm::openrouter;
 use jatayu_core::llm::{LocalDecisionModel, ModelSettings, ModelSlot};
+use jatayu_core::speech::{SynthesiserConfig, TranscriberConfig};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -139,11 +142,63 @@ async fn usage_this_month(
     svc.on_vault(|vault| Ok(vault.usage_summary())).await
 }
 
+/// Refuse a card that asks OpenRouter for a `:free` or `:batch` model.
+///
+/// Those variants are how a provider is paid for with what it is sent, or
+/// how a request is held where nothing says what is kept, and Jatayu tells
+/// everyone that nothing it sends to OpenRouter goes to a provider that
+/// keeps or trains on it. So they are not offered in the lists, and a name
+/// typed in by hand is not saved either. Only cards at OpenRouter's address
+/// are asked: the same name elsewhere is somebody else's model.
+fn refuse_unoffered(settings: &ModelSettings) -> CommandResult<()> {
+    // (where it goes, which model there)
+    let mut chosen: Vec<(&str, &str)> = Vec::new();
+    for card in [Some(&settings.medium), settings.large.as_ref(), settings.small.as_ref()]
+        .into_iter()
+        .chain([settings.voice_mode.as_ref()])
+        .flatten()
+    {
+        chosen.push((card.endpoint(), card.model.model.as_str()));
+    }
+    if let Some(ImageGeneratorConfig::Compatible { base_url, model }) =
+        settings.image.as_ref().map(|image| &image.generator)
+    {
+        chosen.push((base_url.as_str(), model.as_str()));
+    }
+    if let Some(decision) = &settings.decision
+        && let Some(endpoint) = decision.endpoint()
+    {
+        chosen.push((endpoint, decision.model.as_str()));
+    }
+    if let Some(TranscriberConfig::Compatible { base_url, model }) =
+        settings.speech.as_ref().map(|speech| &speech.transcriber)
+    {
+        chosen.push((base_url.as_str(), model.as_str()));
+    }
+    if let Some(SynthesiserConfig::Compatible { base_url, model, .. }) =
+        settings.voice.as_ref().map(|voice| &voice.synthesiser)
+    {
+        chosen.push((base_url.as_str(), model.as_str()));
+    }
+    if chosen
+        .iter()
+        .any(|(endpoint, model)| openrouter::is_openrouter(endpoint) && !openrouter::offered(model))
+    {
+        return Err(CommandError::new(
+            codes::INVALID,
+            "Jatayu doesn't use OpenRouter's free or batch models: their providers may keep \
+             what you send.",
+        ));
+    }
+    Ok(())
+}
+
 async fn save_model_settings(
     svc: Arc<Service>,
     ctx: Ctx,
     args: SaveModels,
 ) -> CommandResult<ModelSettingsView> {
+    refuse_unoffered(&args.settings)?;
     let vault = svc.require()?;
     let owner = ctx.require_owner_for_destination(svc.now());
     let saved = blocking(move || {

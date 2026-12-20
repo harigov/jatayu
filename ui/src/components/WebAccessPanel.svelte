@@ -66,12 +66,17 @@
   const encrypted = $derived(app.status?.encrypted !== false)
 </script>
 
-{#if app.remote}
+{#if app.remote || !app.can('serveOthers')}
   <!-- A phone or a browser is a window onto the vault; the switch is on the
-       computer that holds it, and saying so beats a section that is simply gone. -->
+       computer that holds it, and saying so beats a section that is simply gone.
+       A phone that keeps its own vault serves no web page. -->
   <section>
     <span class="eyebrow">Open in a browser</span>
-    <RemoteNote what="Web access" />
+    {#if app.remote}
+      <RemoteNote what="Web access" />
+    {:else}
+      <p class="hint">A phone does not serve its vault to a browser.</p>
+    {/if}
   </section>
 {:else if web}
   <section>

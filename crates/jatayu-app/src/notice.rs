@@ -96,6 +96,25 @@ async fn deliver(
     platform::deliver(app, key, summary, body, url, private).await
 }
 
+/// A notice raised while the app is behind, on a vault this phone keeps:
+/// posted by the shell, since the page's script may not be running to do it
+/// (`docs/plans/phone-own-vault.md`). The same identity as the page would
+/// give it, so a page that does post it too replaces this one.
+#[cfg(mobile)]
+pub(crate) async fn post_from_shell(
+    app: &AppHandle,
+    key: Option<&str>,
+    title: &str,
+    body: &str,
+    private: bool,
+) -> bool {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let key = key
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("shell:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+    deliver(app, &key, title, body, None, private).await
+}
+
 #[cfg(desktop)]
 /// Show (or replace) the notification for offer `key`. `actions` are
 /// `(action key, label)` pairs; a press comes back through

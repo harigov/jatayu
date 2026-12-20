@@ -63,6 +63,8 @@ pub fn paint_in(
     (width, height): (u32, u32),
     scratch_base: Option<&Path>,
 ) -> CommandResult<Vec<u8>> {
+    // A model on this device: not on a phone.
+    crate::host::refuse_unless(crate::host::capabilities().local_models, "A model on this device")?;
     let base = scratch_base.map(Path::to_path_buf).unwrap_or_else(std::env::temp_dir);
     let scratch = base.join(format!("jatayu-image-{}", unique()));
     create_private_dir(&scratch).map_err(|e| {

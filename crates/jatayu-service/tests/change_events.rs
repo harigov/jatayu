@@ -343,6 +343,8 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("answer_job", "spawns the follow-up turn in the background, which needs a model"),
     ("attach_oauth_sign_in", "OAuth: attaches a real sign-in's tokens to an account"),
     ("begin_oauth_sign_in", "OAuth: a loopback redirect to a real provider"),
+    ("openrouter_connect_finish", "OAuth: exchanges a code with openrouter.ai"),
+    ("openrouter_use_everywhere", "reads openrouter.ai's list of models"),
     ("begin_recording", "refuses unless the transcriber's speech kit is genuinely on disk"),
     ("cancel_oauth_sign_in", "OAuth: cancels the sign-in begin_oauth_sign_in above needs"),
     ("check_bank_link", "asks Plaid how a Hosted Link session stands"),

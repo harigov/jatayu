@@ -140,11 +140,13 @@ class MeetingsState {
     return app.status?.capabilities?.notes === true
   }
 
-  /** Can a call be recorded from here? Not on a phone: the recording is made
-   *  by the computer's own microphone and audio (`meeting_start`), which the
-   *  phone shell has none of. What was recorded is still listed. */
+  /** Can a call be recorded from here? Not on a phone, whether the vault is
+   *  its own (its capabilities say it cannot) or a computer's: the recording
+   *  is made by the vault's machine's microphone and audio (`meeting_start`),
+   *  and a computer's would be recording a room the phone is not in. What
+   *  was recorded is still listed. */
   get canRecord(): boolean {
-    return this.supported && !mobileShell
+    return this.supported && !mobileShell && app.can('recordMeetings')
   }
 
   /**

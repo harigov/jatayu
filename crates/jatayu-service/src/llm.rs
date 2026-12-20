@@ -13,6 +13,7 @@
 
 use bytes::Bytes;
 use futures::StreamExt;
+use jatayu_core::llm::openrouter;
 use jatayu_core::llm::{LLMModelConfig, LLMProviderConfig, ModelAccess, Provider, ReasoningEffort};
 use jatayu_core::usage::{Counts, Meter, QuotaReached};
 use rig_agent::AgentBuilder;
@@ -246,25 +247,33 @@ impl CacheMarks {
     fn marked<T: Into<Bytes>>(&self, req: Request<T>) -> Request<Bytes> {
         let (mut parts, body) = req.into_parts();
         let body: Bytes = body.into();
+        let chat = parts.uri.path().ends_with("/chat/completions");
+        // Every JSON body to OpenRouter, a chat request or not, is asked to
+        // go only to providers that keep nothing: see `keep_private`.
+        let private = openrouter::is_openrouter(&parts.uri.to_string());
         let pictured = crate::sights::may_mark(&body);
-        if !(self.on || self.anthropic || pictured)
-            || !parts.uri.path().ends_with("/chat/completions")
-        {
+        if !(private || (chat && (self.on || self.anthropic || pictured))) {
             return Request::from_parts(parts, body);
         }
         let Ok(mut json) = serde_json::from_slice::<Value>(&body) else {
             return Request::from_parts(parts, body);
         };
         let mut changed = false;
-        if self.anthropic {
-            changed |= speak_to_anthropic(&mut json);
+        if chat {
+            if self.anthropic {
+                changed |= speak_to_anthropic(&mut json);
+            }
+            if self.on {
+                changed |= mark_cache_breakpoints(&mut json);
+            }
+            // After the marks, which go by where the turn's own message is.
+            if pictured {
+                changed |= crate::sights::show(&mut json);
+            }
         }
-        if self.on {
-            changed |= mark_cache_breakpoints(&mut json);
-        }
-        // After the marks, which go by where the turn's own message is.
-        if pictured {
-            changed |= crate::sights::show(&mut json);
+        if private && json.is_object() {
+            openrouter::keep_private(&mut json);
+            changed = true;
         }
         if !changed {
             return Request::from_parts(parts, body);
@@ -897,6 +906,10 @@ pub fn configure<T>(mut builder: AgentBuilder<T>, model: &LLMModelConfig) -> Age
     builder
 }
 
+/// What a `402` from OpenRouter means to the person it is for.
+pub const OPENROUTER_OUT_OF_CREDIT: &str = "Your OpenRouter credit has run out. \
+     Add credit at openrouter.ai/settings/credits.";
+
 /// Turn a provider's error into something worth showing a person.
 ///
 /// The raw text is a transport error or a JSON body, and the three failures
@@ -916,6 +929,11 @@ pub fn friendly(raw: &str) -> String {
     if lower.contains("401") || lower.contains("unauthorized") || lower.contains("invalid_api_key")
     {
         return "The API key was refused. Check it in Settings.".into();
+    }
+    // OpenRouter's own words for a 402 carry its address, which is how it is
+    // told from another provider's.
+    if lower.contains("402") && lower.contains("openrouter") {
+        return OPENROUTER_OUT_OF_CREDIT.into();
     }
     if lower.contains("404") || lower.contains("model_not_found") {
         return "That endpoint does not know the model you have configured. \
@@ -1485,6 +1503,48 @@ mod tests {
             assert_eq!(OURS.renew(first).1, second, "already replaced");
         }
         assert_eq!(OURS.get().1, second);
+    }
+
+    #[test]
+    fn everything_sent_to_openrouter_keeps_to_providers_that_keep_nothing() {
+        let body = chat("anthropic/claude-sonnet-5.5", serde_json::json!([]));
+        let send = |marks: &CacheMarks, uri: &str, body: &Value| -> Value {
+            let req = Request::builder()
+                .method("POST")
+                .uri(uri)
+                .body(serde_json::to_vec(body).unwrap())
+                .unwrap();
+            serde_json::from_slice(marks.marked(req).body()).unwrap()
+        };
+        let url = "https://openrouter.ai/api/v1/chat/completions";
+        for marks in [
+            CacheMarks::default(),
+            CacheMarks::unmarked(url),
+            CacheMarks::for_conversation(url, "anthropic/claude-sonnet-5.5"),
+        ] {
+            let out = send(&marks, url, &body);
+            assert_eq!(out["provider"]["data_collection"], "deny");
+        }
+        // One that said "allow" is overridden, and its other settings kept.
+        let mut allowed = body.clone();
+        allowed["provider"] = serde_json::json!({ "data_collection": "allow", "sort": "price" });
+        let out = send(&CacheMarks::default(), url, &allowed);
+        assert_eq!(out["provider"]["data_collection"], "deny");
+        assert_eq!(out["provider"]["sort"], "price");
+        // Not a chat request, and still private.
+        let out = send(&CacheMarks::default(), "https://openrouter.ai/api/v1/images", &body);
+        assert_eq!(out["provider"]["data_collection"], "deny");
+        // Nobody else is sent a field they do not know.
+        let out = send(&CacheMarks::default(), "https://api.openai.com/v1/chat/completions", &body);
+        assert!(out.get("provider").is_none());
+    }
+
+    #[test]
+    fn a_402_from_openrouter_says_the_credit_has_run_out() {
+        let raw = "Invalid status code 402 Payment Required: Insufficient credits. \
+                   Add more using https://openrouter.ai/settings/credits";
+        assert_eq!(friendly(raw), OPENROUTER_OUT_OF_CREDIT);
+        assert!(friendly("status 402 from api.example.com").contains("402"));
     }
 
     #[test]

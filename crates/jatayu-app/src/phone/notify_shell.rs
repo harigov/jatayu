@@ -181,23 +181,7 @@ async fn schedule(app: &AppHandle) {
     }
     let next: Vec<HeldReminder> =
         coming.iter().map(|c| HeldReminder { key: c.key.clone(), at: c.at }).collect();
-    let items = coming
-        .into_iter()
-        .map(|c| {
-            let body = c.body.unwrap_or_default();
-            let (title, body) = shown(app, &c.title, &body, c.private);
-            let post = Post {
-                // An event can have several, each its own. Cleared by what is
-                // before the dash.
-                id: format!("{}-{}", collapse_id(&c.key), c.at.as_second()),
-                title,
-                body: Some(body).filter(|b| !b.is_empty()),
-                url: clean_url(&c.url),
-                quiet: c.quiet,
-            };
-            Later { post, at: c.at.as_second(), private: c.private }
-        })
-        .collect();
+    let items = later(app, coming);
     let tell = async |held: &[HeldReminder]| {
         let args = json!({ "endpoint": registered.token, "held": held });
         let told = call(Session::Remote(remote.clone()), "hold_phone_reminders", args).await;
@@ -220,6 +204,59 @@ async fn schedule(app: &AppHandle) {
     }
 }
 
+/// What is coming up, as the system's scheduled notifications.
+fn later(app: &AppHandle, coming: Vec<Coming>) -> Vec<Later> {
+    coming
+        .into_iter()
+        .map(|c| {
+            let body = c.body.unwrap_or_default();
+            let (title, body) = shown(app, &c.title, &body, c.private);
+            let post = Post {
+                // An event can have several, each its own. Cleared by what is
+                // before the dash.
+                id: format!("{}-{}", collapse_id(&c.key), c.at.as_second()),
+                title,
+                body: Some(body).filter(|b| !b.is_empty()),
+                url: clean_url(&c.url),
+                quiet: c.quiet,
+            };
+            Later { post, at: c.at.as_second(), private: c.private }
+        })
+        .collect()
+}
+
+/// [`schedule`] for a vault this phone keeps itself
+/// (`docs/plans/phone-own-vault.md`): its own service says what is coming up,
+/// on iPhones and Android alike, and there is no computer to tell. What is
+/// scheduled is still kept as held, so that the service's own notice of the
+/// same reminder, raised when the app next runs, is not shown a second time
+/// ([`holds`]). Called on the timer, when the app goes behind, and after a
+/// background pass.
+pub(crate) async fn schedule_here(app: &AppHandle) {
+    let config = app.state::<Shell>().snapshot().notify;
+    let Some(service) = app.state::<AppState>().local_service() else { return };
+    if service.get().is_none_or(|vault| !vault.is_unlocked()) {
+        return;
+    }
+    let mut coming: Vec<Coming> = Vec::new();
+    if config.reminders {
+        let answer = call(Session::Local(service), "phone_reminders", json!({})).await;
+        let listed = answer
+            .map_err(|e| e.message)
+            .and_then(|a| serde_json::from_value(a).map_err(|e| e.to_string()));
+        match listed {
+            Ok(listed) => coming = listed,
+            Err(error) => {
+                tracing::debug!(%error, "phone: this vault did not say what is coming up");
+                return;
+            }
+        }
+    }
+    let held: Vec<HeldReminder> =
+        coming.iter().map(|c| HeldReminder { key: c.key.clone(), at: c.at }).collect();
+    put_up(app, later(app, coming), held).await;
+}
+
 /// Have the system show `items` in place of what was scheduled before, and
 /// keep that they are `held`. Whether it did.
 async fn put_up(app: &AppHandle, items: Vec<Later>, held: Vec<HeldReminder>) -> bool {
@@ -240,9 +277,11 @@ async fn put_up(app: &AppHandle, items: Vec<Later>, held: Vec<HeldReminder>) -> 
 }
 
 /// Show nothing by itself any more: the switch is off, or the computer these
-/// came from has been left.
+/// came from has been left. Whatever system put them up -- an iPhone for a
+/// computer's vault, either for the phone's own ([`schedule_here`]) -- is
+/// what holds some.
 async fn unschedule(app: &AppHandle) {
-    if schedules() && !app.state::<Shell>().snapshot().notify.held.is_empty() {
+    if !app.state::<Shell>().snapshot().notify.held.is_empty() {
         put_up(app, Vec::new(), Vec::new()).await;
     }
 }
@@ -599,7 +638,12 @@ async fn settle(app: &AppHandle, tell: bool) {
         tracing::info!(%problem, "phone: notifications are not working");
     }
     app.state::<Shell>().change_quietly(|c| c.notify.problem = problem.unwrap_or_default());
-    if schedules() {
+    // A vault on this phone schedules its own reminders, on either system;
+    // one on a computer has them scheduled here on an iPhone, which keeps
+    // them while the app is closed (an Android posts them while it runs).
+    if remote(app).is_none() {
+        schedule_here(app).await;
+    } else if schedules() {
         schedule(app).await;
     }
 }

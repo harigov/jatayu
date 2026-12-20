@@ -22,7 +22,8 @@ use super::tools::{
 };
 use super::{Encoding, keep, keep_page};
 use crate::error::{CommandError, CommandResult, codes};
-use crate::illustrate::{self, MAX_SIDE, MAX_SOURCE_BYTES, MAX_WIDTH, MIN_WIDTH, PAGE_WIDTH, html};
+use crate::host::pages;
+use crate::illustrate::{self, MAX_SIDE, MAX_SOURCE_BYTES, MAX_WIDTH, MIN_WIDTH, PAGE_WIDTH};
 use crate::service::Service;
 
 /// Where an infographic and its still are kept, under the files folder.
@@ -53,8 +54,8 @@ const SIZE_REPORTER: &str = "<script>(function(){var last=0;\
 /// its `</body>`. Its own `http-equiv` tags are dropped first -- a refresh
 /// would send the frame elsewhere -- so the only policy in the page is ours.
 pub fn page_document(title: &str, markup: &str) -> CommandResult<String> {
-    let html = html::without_refresh(markup)?;
-    let policy = html::SCRIPT_POLICY;
+    let html = pages::without_refresh(markup)?;
+    let policy = pages::SCRIPT_POLICY;
     let title_tag = format!("<title>{}</title>", escape(title));
     let head = format!(
         "<meta charset=\"utf-8\">\
@@ -205,12 +206,13 @@ pub fn draw_infographic_tool(
                     if !illustrate::can_draw_html() {
                         return Err(CommandError::new(
                             codes::UNSUPPORTED,
-                            "an infographic cannot be made on this computer: it needs Chrome \
-                             or Chromium installed. Use draw_illustration with an SVG instead.",
+                            "an infographic cannot be made here: it needs Chrome or Chromium \
+                             installed on a computer, or a phone's own web view. Use \
+                             draw_illustration with an SVG instead.",
                         ));
                     }
                     let page = page_document(title, source)?;
-                    let drawn = html::render_page(&page, width, height).await?;
+                    let drawn = pages::draw_page(&page, width, height).await?;
                     let vault = svc.require_unlocked()?;
                     let still = keep(
                         &svc,
@@ -252,7 +254,7 @@ mod tests {
             page_document("Sales <2026>", "<div id=\"a\">hi</div><script>1</script>").unwrap();
         assert!(page.starts_with("<!doctype html>"));
         assert!(page.contains("<title>Sales &lt;2026&gt;</title>"));
-        assert!(page.contains(html::SCRIPT_POLICY));
+        assert!(page.contains(pages::SCRIPT_POLICY));
         assert!(page.contains("name=\"viewport\""));
         assert!(page.contains("color-scheme:light dark"));
         // The policy comes before anything the model wrote.

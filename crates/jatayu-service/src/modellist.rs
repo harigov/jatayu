@@ -13,6 +13,7 @@
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
 use crate::service::Service;
+use jatayu_core::llm::openrouter;
 use jatayu_core::llm::{LLMProviderConfig, Provider};
 use jatayu_core::speech::GOOGLE_ENDPOINT;
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,14 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 const ANTHROPIC_MODELS: &str = "https://api.anthropic.com/v1/models?limit=1000";
 const OPENROUTER_MODELS: &str = "https://openrouter.ai/api/v1/models";
+
+/// What is added to every OpenRouter list: only models with at least one
+/// zero-retention endpoint, so the promise Jatayu makes about where requests
+/// go always leaves somewhere to send them. A transcription upload is
+/// multipart and cannot carry `provider.data_collection` the way a JSON body
+/// does (see `jatayu_core::llm::openrouter::keep_private`), so for those this
+/// filter, and `offered`, are the whole of the protection.
+const OPENROUTER_ZERO_RETENTION: &str = "zdr=true";
 
 /// Which kind of model a list is wanted for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,7 +149,7 @@ pub async fn list_models(
         }
         ProviderKind::OpenRouter => {
             let mut r = http::client()?.get(format!(
-                "{OPENROUTER_MODELS}?output_modalities={}",
+                "{OPENROUTER_MODELS}?output_modalities={}&{OPENROUTER_ZERO_RETENTION}",
                 openrouter_modality(kind)
             ));
             if let Some(key) = &key {
@@ -290,6 +299,11 @@ fn choices_from(provider: ProviderKind, kind: ModelKind, json: &Value) -> Vec<Mo
         ProviderKind::OpenRouter => {
             for row in rows("data") {
                 let Some(id) = text(&row, "id") else { continue };
+                // Never a `:free` or `:batch` variant: see
+                // `jatayu_core::llm::openrouter::offered`.
+                if !openrouter::offered(id) {
+                    continue;
+                }
                 let voices = row
                     .get("supported_voices")
                     .and_then(Value::as_array)
@@ -499,6 +513,18 @@ mod tests {
         let list = choices_from(ProviderKind::OpenRouter, ModelKind::Speech, &router);
         assert_eq!(list[0].voices, ["alloy", "nova"]);
         assert_eq!(list[1].name, "x/plain");
+    }
+
+    #[test]
+    fn openrouter_free_and_batch_models_are_not_listed() {
+        let router = json!({ "data": [
+            {"id": "anthropic/claude-sonnet-5.5"},
+            {"id": "meta-llama/llama-4:free"},
+            {"id": "openai/gpt-6.1-terra:batch"},
+            {"id": "some/free-model"},
+        ]});
+        let list = choices_from(ProviderKind::OpenRouter, ModelKind::Chat, &router);
+        assert_eq!(ids(&list), ["anthropic/claude-sonnet-5.5", "some/free-model"]);
     }
 
     #[test]

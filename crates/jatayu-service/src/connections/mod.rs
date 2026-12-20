@@ -976,6 +976,13 @@ pub fn endpoint_for(
             Ok(Endpoint::Http { url: url.clone(), headers, bearer })
         }
         Transport::Stdio { command, args, env, cwd } => {
+            // A tool server run as a program: not on a phone, which cannot
+            // start one.
+            crate::host::refuse_unless(
+                crate::host::capabilities().run_programs,
+                "Starting a tool server as a program",
+            )
+            .map_err(|e| HubError::coded(codes::UNSUPPORTED, e.message))?;
             let env = env
                 .iter()
                 .map(|e| value_of(&secret.env, e).map(|v| (e.clone(), v)))

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte'
   import { mobileShell } from '../lib/api'
+  import { appLock } from '../lib/applock.svelte'
   import Logo from './Logo.svelte'
   import Connect from './Connect.svelte'
   import type { Audience } from '../lib/types'
@@ -15,11 +16,10 @@
    * paired with something, because a machine that has done it once is usually
    * doing it again.
    */
-  // A phone keeps no vault of its own -- it is always the client of one on a
-  // computer (`mobile.rs`) -- so it is never offered the other half.
-  let mode = $state<'create' | 'connect'>(
-    mobileShell || app.remotes.length > 0 ? 'connect' : 'create',
-  )
+  // A phone offers both halves too: "keep everything on this phone" makes a
+  // vault in the app's data folder, "connect to a computer" pairs with one
+  // that already exists (`docs/plans/phone-own-vault.md`).
+  let mode = $state<'create' | 'connect'>(app.remotes.length > 0 ? 'connect' : 'create')
 
   let name = $state('My Vault')
   let backend = $state('sqlite')
@@ -78,8 +78,13 @@
       : null,
   )
 
+  /** A phone always encrypts: the password is what opens the backup on a new
+   *  phone, so it cannot be skipped there (and its advanced options are not
+   *  offered). */
+  const encrypted = $derived(mobileShell || encrypt)
+
   const problem = $derived.by(() => {
-    if (!encrypt) return acknowledged ? null : 'Confirm you understand the risk below.'
+    if (!encrypted) return acknowledged ? null : 'Confirm you understand the risk below.'
     if (password.length < 8) return password ? 'Use at least 8 characters.' : null
     if (confirm && password !== confirm) return 'The passwords do not match.'
     return null
@@ -89,7 +94,7 @@
     !busy &&
       !problem &&
       !missingField &&
-      (!encrypt || (password.length >= 8 && password === confirm)),
+      (!encrypted || (password.length >= 8 && password === confirm)),
   )
 
   async function submit(e: Event) {
@@ -105,14 +110,20 @@
         const v = value(f.key).trim()
         if (v) chosen[f.key] = v
       }
-      app.pendingSetup = { audience, devices }
+      // A phone serves nobody and has one person: nothing to ask.
+      app.pendingSetup = mobileShell
+        ? { audience: 'justMe', devices: false }
+        : { audience, devices }
       await app.createVault({
         path,
         name: name.trim() || 'My Vault',
         backend,
         settings: chosen,
-        password: encrypt ? password : null,
+        password: encrypted ? password : null,
       })
+      // The key is kept on the phone from here on, so the phone's own lock
+      // is what stands in front of the vault (`docs/plans/phone-own-vault.md`).
+      if (mobileShell) void appLock.turnOnForNewVault()
       // Only on the way out. The credentials have been sealed into the
       // vault, so there is no reason for a copy to stay in the webview's
       // memory -- but clearing them in a `finally` would also clear them
@@ -139,144 +150,145 @@
   <form class="card frost" onsubmit={submit}>
     <div class="mark"><Logo size={46} tile /></div>
     <h1>Jatayu</h1>
-    <p class="sub">
-      {mobileShell
-        ? 'Your vault, from your computer.'
-        : 'Your private space for notes, tasks, mail and more. Let’s set it up.'}
-    </p>
+    <p class="sub">Your private space for notes, tasks, mail and more. Let’s set it up.</p>
 
-    {#if !mobileShell}
-      <div class="modes" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'create'}
-          class:on={mode === 'create'}
-          onclick={() => (mode = 'create')}
-          ><span class="full">Set up a new Jatayu</span><span class="short">New</span></button
-        >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'connect'}
-          class:on={mode === 'connect'}
-          onclick={() => (mode = 'connect')}
-          ><span class="full">Connect to an existing one</span><span class="short">Connect</span
-          ></button
-        >
-      </div>
-    {/if}
+    <div class="modes" class:wraps={mobileShell} role="tablist">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'create'}
+        class:on={mode === 'create'}
+        onclick={() => (mode = 'create')}
+        >{#if mobileShell}Keep everything on this phone{:else}<span class="full"
+            >Set up a new Jatayu</span
+          ><span class="short">New</span>{/if}</button
+      >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === 'connect'}
+        class:on={mode === 'connect'}
+        onclick={() => (mode = 'connect')}
+        >{#if mobileShell}Connect to a computer{:else}<span class="full"
+            >Connect to an existing one</span
+          ><span class="short">Connect</span>{/if}</button
+      >
+    </div>
 
     {#if mode === 'connect'}
       <Connect />
     {:else}
-      <span class="field-label" id="who-label">Who will use it?</span>
-      <div class="seg-group" role="radiogroup" aria-labelledby="who-label">
-        <button
-          type="button"
-          class="seg-opt"
-          class:on={audience === 'justMe'}
-          role="radio"
-          aria-checked={audience === 'justMe'}
-          onclick={() => (audience = 'justMe')}>Just me</button
-        >
-        <button
-          type="button"
-          class="seg-opt"
-          class:on={audience === 'household'}
-          role="radio"
-          aria-checked={audience === 'household'}
-          onclick={() => (audience = 'household')}>Me and others</button
-        >
-      </div>
-      <p class="hint">
-        {audience === 'household'
-          ? 'A household server: each person has their own private vault, sealed under their own password.'
-          : 'One vault, yours alone.'}
-      </p>
-
-      <label class="check-row devices">
-        <input type="checkbox" bind:checked={devices} />
-        <span>
-          <b>Use it from your phone and other computers</b>
-          <small
-            >Each phone or computer is paired once with a one-time code, over an encrypted
-            connection.</small
+      {#if !mobileShell}
+        <span class="field-label" id="who-label">Who will use it?</span>
+        <div class="seg-group" role="radiogroup" aria-labelledby="who-label">
+          <button
+            type="button"
+            class="seg-opt"
+            class:on={audience === 'justMe'}
+            role="radio"
+            aria-checked={audience === 'justMe'}
+            onclick={() => (audience = 'justMe')}>Just me</button
           >
-        </span>
-      </label>
+          <button
+            type="button"
+            class="seg-opt"
+            class:on={audience === 'household'}
+            role="radio"
+            aria-checked={audience === 'household'}
+            onclick={() => (audience = 'household')}>Me and others</button
+          >
+        </div>
+        <p class="hint">
+          {audience === 'household'
+            ? 'A household server: each person has their own private vault, sealed under their own password.'
+            : 'One vault, yours alone.'}
+        </p>
+
+        <label class="check-row devices">
+          <input type="checkbox" bind:checked={devices} />
+          <span>
+            <b>Use it from your phone and other computers</b>
+            <small
+              >Each phone or computer is paired once with a one-time code, over an encrypted
+              connection.</small
+            >
+          </span>
+        </label>
+      {/if}
 
       <label class="field-label" for="name">What should we call it?</label>
       <input id="name" class="field" bind:value={name} placeholder="My Vault" />
 
-      <details class="advanced" bind:open={advanced}>
-        <summary>Advanced</summary>
-        <div class="group">
-          <span class="field-label">How should it be stored?</span>
-          {#each backends as b (b.id)}
-            <label class="option" class:on={backend === b.id}>
-              <input type="radio" name="backend" value={b.id} bind:group={backend} />
-              <span class="opt-body">
-                <span class="opt-name">{b.name}</span>
-                <span class="opt-desc">{b.description}</span>
-              </span>
-            </label>
-          {/each}
-        </div>
+      {#if !mobileShell}
+        <details class="advanced" bind:open={advanced}>
+          <summary>Advanced</summary>
+          <div class="group">
+            <span class="field-label">How should it be stored?</span>
+            {#each backends as b (b.id)}
+              <label class="option" class:on={backend === b.id}>
+                <input type="radio" name="backend" value={b.id} bind:group={backend} />
+                <span class="opt-body">
+                  <span class="opt-name">{b.name}</span>
+                  <span class="opt-desc">{b.description}</span>
+                </span>
+              </label>
+            {/each}
+          </div>
 
-        <!-- Whatever the chosen backend asked for. Nothing at all for a vault
+          <!-- Whatever the chosen backend asked for. Nothing at all for a vault
            that lives in a folder on this computer, which is why this is driven
            by the backend's own declaration rather than by a branch on its id. -->
-        {#each fields as f (backend + f.key)}
-          <label class="field-label" for="set-{f.key}">
-            {f.label}{#if !f.required}<span class="opt-desc"> — optional</span>{/if}
-          </label>
-          <input
-            id="set-{f.key}"
-            class="field"
-            type={f.secret ? 'password' : 'text'}
-            placeholder={f.placeholder}
-            autocomplete="off"
-            spellcheck="false"
-            value={value(f.key)}
-            oninput={(e) => setValue(f.key, e.currentTarget.value)}
-          />
-          <div class="gap"></div>
-        {/each}
+          {#each fields as f (backend + f.key)}
+            <label class="field-label" for="set-{f.key}">
+              {f.label}{#if !f.required}<span class="opt-desc"> — optional</span>{/if}
+            </label>
+            <input
+              id="set-{f.key}"
+              class="field"
+              type={f.secret ? 'password' : 'text'}
+              placeholder={f.placeholder}
+              autocomplete="off"
+              spellcheck="false"
+              value={value(f.key)}
+              oninput={(e) => setValue(f.key, e.currentTarget.value)}
+            />
+            <div class="gap"></div>
+          {/each}
 
-        {#if fields.length}
-          <p class="hint">
-            Entries are sealed on this computer before they are sent, so the server holds ciphertext
-            and never your password. What it can see is the shape of your vault: how many entries
-            there are and which days you wrote on.
-          </p>
-        {/if}
-        <div class="group">
-          <label class="option" class:on={encrypt}>
-            <input type="checkbox" bind:checked={encrypt} />
-            <span class="opt-body">
-              <span class="opt-name">Encrypt this vault</span>
-              <span class="opt-desc">
-                Everything is sealed with a key derived from your password.
+          {#if fields.length}
+            <p class="hint">
+              Entries are sealed on this computer before they are sent, so the server holds
+              ciphertext and never your password. What it can see is the shape of your vault: how
+              many entries there are and which days you wrote on.
+            </p>
+          {/if}
+          <div class="group">
+            <label class="option" class:on={encrypt}>
+              <input type="checkbox" bind:checked={encrypt} />
+              <span class="opt-body">
+                <span class="opt-name">Encrypt this vault</span>
+                <span class="opt-desc">
+                  Everything is sealed with a key derived from your password.
+                </span>
               </span>
-            </span>
-          </label>
-        </div>
-        {#if !encrypt}
-          <label class="option danger" class:on={acknowledged}>
-            <input type="checkbox" bind:checked={acknowledged} />
-            <span class="opt-body">
-              <span class="opt-name">I understand this vault will not be encrypted</span>
-              <span class="opt-desc">
-                Anything written to it is stored in the clear, readable by any program on this
-                computer and by anything that backs it up.
+            </label>
+          </div>
+          {#if !encrypt}
+            <label class="option danger" class:on={acknowledged}>
+              <input type="checkbox" bind:checked={acknowledged} />
+              <span class="opt-body">
+                <span class="opt-name">I understand this vault will not be encrypted</span>
+                <span class="opt-desc">
+                  Anything written to it is stored in the clear, readable by any program on this
+                  computer and by anything that backs it up.
+                </span>
               </span>
-            </span>
-          </label>
-        {/if}
-      </details>
+            </label>
+          {/if}
+        </details>
+      {/if}
 
-      {#if encrypt}
+      {#if encrypted}
         <label class="field-label" for="pw">Password</label>
         <input
           id="pw"
@@ -294,6 +306,11 @@
           placeholder="Repeat it"
           autocomplete="new-password"
         />
+        {#if mobileShell}
+          <p class="hint">
+            The password opens a backup of this vault on a new phone, so it is needed here.
+          </p>
+        {/if}
 
         <p class="hint warn">
           There is no way to recover this vault without the password. It is not stored anywhere and
@@ -309,7 +326,7 @@
         {busy ? 'Creating…' : 'Create vault'}
       </button>
 
-      {#if path}<p class="hint where">It will live in <code>{path}</code></p>{/if}
+      {#if path && !mobileShell}<p class="hint where">It will live in <code>{path}</code></p>{/if}
     {/if}
   </form>
 </div>
@@ -334,6 +351,11 @@
     font: inherit;
     font-size: var(--text-sm);
     cursor: pointer;
+  }
+
+  .modes.wraps button {
+    min-height: 44px;
+    line-height: 1.25;
   }
 
   .modes button.on {

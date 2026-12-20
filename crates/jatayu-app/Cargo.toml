@@ -154,6 +154,9 @@ ndk-context = "0.1"
 # alone. See `src/phone` and `crates/jatayu-phone`.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 jatayu-phone = { path = "../jatayu-phone" }
+# A file in the folder the person picked for backups (`phone::folders`), as
+# the service's `FolderAccess` hands it over.
+bytes = "1"
 
 # What wry and tao do not do on Apple's platforms: an iPhone's WKWebView
 # laid out edge to edge (`mobile::edge_to_edge`), its audio session

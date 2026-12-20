@@ -57,9 +57,12 @@ use jatayu_server::client::{Connection, RemoteClient};
 //   that asked is out of sight, which sees each event of a turn;
 // * `close_app_windows`, closing the windows of apps before this shell looks
 //   at a different vault;
-// * `leaving`, what must be held until a connection is gone.
+// * `leaving`, what must be held until a connection is gone;
+// * `vault_created` and `vault_opened`, what the shell does once a vault in
+//   this process is made or opened: a phone keeps its key (`phone::local`).
 //
-// The commands only the desktop registers are in its own file.
+// The commands only the desktop registers are in its own file; creating and
+// opening a vault in this process, which both shells do, in `vault`.
 #[cfg(desktop)]
 pub(crate) mod desktop;
 #[cfg(desktop)]
@@ -68,6 +71,7 @@ use desktop as shell;
 pub(crate) mod mobile;
 #[cfg(mobile)]
 use mobile as shell;
+pub(crate) mod vault;
 
 /// What the interface needs before any vault is open.
 #[derive(Debug, Serialize)]
@@ -105,6 +109,13 @@ pub struct Bootstrap {
     /// and to leave alone what the shell does not have -- the tray, the
     /// OS-wide keys, the microphone. See `mobile`.
     pub mobile: bool,
+    /// This shell holds the vault itself, in this process: a computer's own
+    /// vault, or one the phone keeps (`docs/plans/phone-own-vault.md`).
+    /// False while looking at a vault on another computer.
+    pub local: bool,
+    /// What the host running the vault's service can do at all, so the
+    /// interface hides what it cannot. See `jatayu_service::host`.
+    pub capabilities: jatayu_service::host::Capabilities,
 }
 
 #[tauri::command]
@@ -145,6 +156,9 @@ async fn remote_bootstrap(state: &AppState) -> Bootstrap {
         trusts_login: !shell::MOBILE
             && session.connection().is_some_and(|c| remotes::trusts_login(&c.id)),
         mobile: shell::MOBILE,
+        local: false,
+        // A computer serving the vault: everything a computer can.
+        capabilities: jatayu_service::host::Capabilities::FULL,
     }
 }
 
@@ -197,7 +211,18 @@ pub async fn call(
     let session = state.session().as_session();
     crate::guard::confirm_call(webview.app_handle(), &session, &name, &args).await?;
     let ctx = shell::ctx_for(webview.label()).with_request_id(request_id);
-    session.call(ctx, &name, args).await
+    // A vault this phone keeps, unlocked with its password: the phone keeps
+    // the key again, so it opens by itself next time. See `phone::local`.
+    #[cfg(mobile)]
+    let password = (name == "unlock")
+        .then(|| args.get("password").and_then(Value::as_str).map(str::to_owned))
+        .flatten();
+    let answer = session.call(ctx, &name, args).await;
+    #[cfg(mobile)]
+    if answer.is_ok() && password.is_some() && !state.is_remote() {
+        crate::phone::local::unlocked_with(webview.app_handle(), password).await;
+    }
+    answer
 }
 
 // ---- looking at another computer's vault --------------------------------

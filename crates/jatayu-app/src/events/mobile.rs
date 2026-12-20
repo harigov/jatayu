@@ -1,12 +1,36 @@
 //! A phone's windows: no panel, no tray, and its own badge.
 
 use jatayu_core::meeting::brief::MeetingBrief;
-use jatayu_service::events::{Kind, MeetingOffer, Notification};
+use jatayu_service::events::{Kind, MeetingOffer, Notification, Reach};
+use tauri::Manager;
 
 use super::{WindowSink, badge_counts};
 
 impl WindowSink {
-    pub(super) fn offer_to_panel(&self, _notification: &Notification) -> bool {
+    /// A phone has no panel. But a notice for the person, raised while the
+    /// app is behind on a vault this phone keeps, is posted here: the page
+    /// that would post it may not be running (a background pass). It is
+    /// still sent to the page, which shows it in its own list.
+    pub(super) fn offer_to_panel(&self, notification: &Notification) -> bool {
+        let local = self.app.state::<crate::state::AppState>().local_service().is_some();
+        if local
+            && matches!(notification.reach, Reach::User)
+            && !crate::phone::background::in_front()
+        {
+            let app = self.app.clone();
+            let notice = notification.clone();
+            tauri::async_runtime::spawn(async move {
+                let body = notice.body.clone().unwrap_or_default();
+                crate::notice::post_from_shell(
+                    &app,
+                    notice.key.as_deref(),
+                    &notice.title,
+                    &body,
+                    notice.private,
+                )
+                .await;
+            });
+        }
         false
     }
 

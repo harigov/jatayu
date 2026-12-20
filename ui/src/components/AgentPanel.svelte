@@ -726,23 +726,25 @@
           </span>
         </label>
         {#if draft.web}
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={draft.browser ?? false}
-              onchange={(e) => draft && (draft.browser = e.currentTarget.checked)}
-            />
-            <span>
-              <b>Let it use a browser</b>
-              <small>
-                For sites a page read is not enough for — a site's own search box, a form, buttons.
-                It opens them in a private copy of the Chrome or Chromium on this computer, signed
-                in to nothing and thrown away afterwards, that cannot reach this computer or your
-                network. It always asks before typing anything into a page, and never types
-                passwords, codes or card details.
-              </small>
-            </span>
-          </label>
+          {#if app.can('driveBrowser')}
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={draft.browser ?? false}
+                onchange={(e) => draft && (draft.browser = e.currentTarget.checked)}
+              />
+              <span>
+                <b>Let it use a browser</b>
+                <small>
+                  For sites a page read is not enough for — a site's own search box, a form,
+                  buttons. It opens them in a private copy of the Chrome or Chromium on this
+                  computer, signed in to nothing and thrown away afterwards, that cannot reach this
+                  computer or your network. It always asks before typing anything into a page, and
+                  never types passwords, codes or card details.
+                </small>
+              </span>
+            </label>
+          {/if}
           <label class="check-row">
             <input
               type="checkbox"
@@ -824,122 +826,124 @@
            volume, are not the assistant reaching out to anywhere. It is on
            until switched off, and it is only ever for somebody at this
            computer -- which is the sentence that has to be beside it. -->
-      <section>
-        <span class="eyebrow">This computer</span>
-        <label class="check-row">
-          <input
-            type="checkbox"
-            checked={desktopOn}
-            onchange={(e) => draft && (draft.desktop = e.currentTarget.checked)}
-          />
-          <span>
-            <b>Let it act on this computer</b>
-            <small>
-              Opens links, apps and files, searches websites in your browser, controls music and
-              volume, Do Not Disturb, dark mode and Night Light, locks the screen, copies, and sets
-              timers. Only when you are at this computer, talking or typing to it here — never from
-              a chat, a routine or a job.
-            </small>
-          </span>
-        </label>
-
-        {#if desktopOn}
+      {#if app.can('runPrograms')}
+        <section>
+          <span class="eyebrow">This computer</span>
           <label class="check-row">
             <input
               type="checkbox"
-              checked={seeScreenOn}
-              onchange={(e) => draft && (draft.seeScreen = e.currentTarget.checked)}
+              checked={desktopOn}
+              onchange={(e) => draft && (draft.desktop = e.currentTarget.checked)}
             />
             <span>
-              <b>Let it see your screen</b>
+              <b>Let it act on this computer</b>
               <small>
-                When you ask about what you are looking at, it takes a picture of your screen and
-                sends it to your model. The picture is not kept.
+                Opens links, apps and files, searches websites in your browser, controls music and
+                volume, Do Not Disturb, dark mode and Night Light, locks the screen, copies, and
+                sets timers. Only when you are at this computer, talking or typing to it here —
+                never from a chat, a routine or a job.
               </small>
             </span>
           </label>
-          <label class="check-row">
-            <input
-              type="checkbox"
-              checked={useComputerOn && seeScreenOn}
-              disabled={!seeScreenOn}
-              onchange={(e) => draft && (draft.useComputer = e.currentTarget.checked)}
-            />
-            <span>
-              <b>Let it use your mouse and keyboard</b>
-              <small>
-                Clicks, types and scrolls in your apps. It asks before it starts in an app, and
-                every time before it sends, buys or deletes something. Touch the mouse or press a
-                key to stop it.
-              </small>
-            </span>
-          </label>
-        {/if}
 
-        <!-- Shown while a row is wrong too, switched off or not: a save
+          {#if desktopOn}
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={seeScreenOn}
+                onchange={(e) => draft && (draft.seeScreen = e.currentTarget.checked)}
+              />
+              <span>
+                <b>Let it see your screen</b>
+                <small>
+                  When you ask about what you are looking at, it takes a picture of your screen and
+                  sends it to your model. The picture is not kept.
+                </small>
+              </span>
+            </label>
+            <label class="check-row">
+              <input
+                type="checkbox"
+                checked={useComputerOn && seeScreenOn}
+                disabled={!seeScreenOn}
+                onchange={(e) => draft && (draft.useComputer = e.currentTarget.checked)}
+              />
+              <span>
+                <b>Let it use your mouse and keyboard</b>
+                <small>
+                  Clicks, types and scrolls in your apps. It asks before it starts in an app, and
+                  every time before it sends, buys or deletes something. Touch the mouse or press a
+                  key to stop it.
+                </small>
+              </span>
+            </label>
+          {/if}
+
+          <!-- Shown while a row is wrong too, switched off or not: a save
              refused over something that cannot be seen is worse than the
              editor staying open. -->
-        {#if desktopOn || siteProblems.some((p) => p !== null)}
-          <div class="group">
-            <span class="group-name">Search sites</span>
-            <p class="hint">
-              “Search Amazon for headphones” opens Amazon's results in your browser. It already
-              knows {BUILT_IN_SITES}. Add your own below, or one with the same name as one of those
-              to replace it — an Amazon for amazon.in, say. Put <code>{SEARCH_QUERY}</code> in the address
-              where the words of a search go.
-            </p>
-            {#if ownSites.length > 0}
-              <ul class="own-sites">
-                {#each ownSites as site, at (at)}
-                  <li>
-                    <div class="own-site">
-                      <input
-                        class="own-name"
-                        value={site.name}
-                        placeholder="Amazon"
-                        aria-label="Name of search site {at + 1}"
-                        autocomplete="off"
-                        spellcheck="false"
-                        oninput={(e) => editSearchSite(at, 'name', e.currentTarget.value)}
-                      />
-                      <input
-                        class="own-address"
-                        value={site.url}
-                        placeholder={EXAMPLE_ADDRESS}
-                        aria-label="Address of search site {at + 1}"
-                        inputmode="url"
-                        autocapitalize="off"
-                        autocomplete="off"
-                        spellcheck="false"
-                        oninput={(e) => editSearchSite(at, 'url', e.currentTarget.value)}
-                      />
-                      <button
-                        class="btn btn-sm btn-ghost-danger"
-                        aria-label="Remove search site {at + 1}"
-                        onclick={() => removeSearchSite(at)}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                    {#if siteProblems[at]}<p class="error">{siteProblems[at]}</p>{/if}
-                  </li>
-                {/each}
-              </ul>
-            {:else}
-              <p class="hint">None of your own yet.</p>
-            {/if}
-            <div class="add">
-              <button
-                class="btn btn-sm btn-outline"
-                disabled={ownSites.length >= MAX_SEARCH_SITES}
-                onclick={addSearchSite}
-              >
-                Add a site
-              </button>
+          {#if desktopOn || siteProblems.some((p) => p !== null)}
+            <div class="group">
+              <span class="group-name">Search sites</span>
+              <p class="hint">
+                “Search Amazon for headphones” opens Amazon's results in your browser. It already
+                knows {BUILT_IN_SITES}. Add your own below, or one with the same name as one of
+                those to replace it — an Amazon for amazon.in, say. Put <code>{SEARCH_QUERY}</code> in
+                the address where the words of a search go.
+              </p>
+              {#if ownSites.length > 0}
+                <ul class="own-sites">
+                  {#each ownSites as site, at (at)}
+                    <li>
+                      <div class="own-site">
+                        <input
+                          class="own-name"
+                          value={site.name}
+                          placeholder="Amazon"
+                          aria-label="Name of search site {at + 1}"
+                          autocomplete="off"
+                          spellcheck="false"
+                          oninput={(e) => editSearchSite(at, 'name', e.currentTarget.value)}
+                        />
+                        <input
+                          class="own-address"
+                          value={site.url}
+                          placeholder={EXAMPLE_ADDRESS}
+                          aria-label="Address of search site {at + 1}"
+                          inputmode="url"
+                          autocapitalize="off"
+                          autocomplete="off"
+                          spellcheck="false"
+                          oninput={(e) => editSearchSite(at, 'url', e.currentTarget.value)}
+                        />
+                        <button
+                          class="btn btn-sm btn-ghost-danger"
+                          aria-label="Remove search site {at + 1}"
+                          onclick={() => removeSearchSite(at)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                      {#if siteProblems[at]}<p class="error">{siteProblems[at]}</p>{/if}
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="hint">None of your own yet.</p>
+              {/if}
+              <div class="add">
+                <button
+                  class="btn btn-sm btn-outline"
+                  disabled={ownSites.length >= MAX_SEARCH_SITES}
+                  onclick={addSearchSite}
+                >
+                  Add a site
+                </button>
+              </div>
             </div>
-          </div>
-        {/if}
-      </section>
+          {/if}
+        </section>
+      {/if}
     {/if}
 
     {#if sub === 'day'}

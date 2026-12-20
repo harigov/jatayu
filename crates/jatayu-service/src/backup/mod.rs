@@ -87,6 +87,7 @@ pub mod gcs;
 pub mod keyless;
 mod manifest;
 pub mod pgdump;
+pub mod phonefolder;
 mod repo;
 pub mod restore;
 mod run;
@@ -450,6 +451,11 @@ pub fn under_prefix(destination: &Destination, prefix: &str) -> Result<Destinati
             prefix: joined(base),
             credentials_file: credentials_file.clone(),
         },
+        // A phone's folder is one tree the person picked, not a place that
+        // can be divided, so two people cannot have their own in it.
+        Destination::PhoneFolder { .. } => {
+            return Err("a folder on the phone cannot hold several people's backups".to_string());
+        }
     };
     Ok(inside.normalized())
 }
@@ -866,6 +872,15 @@ mod server_tests {
         for bad in ["", "/", "..", "a/../b", "a//b", "./a", "a\\b", "a\0b", "a\nb"] {
             assert!(under_prefix(&folder("/srv"), bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_phone_folder_holds_one_person_at_most() {
+        let phone = Destination::PhoneFolder {
+            uri: "content://tree/backups".into(),
+            label: "Backups".into(),
+        };
+        assert!(under_prefix(&phone, "u-123").is_err());
     }
 
     #[test]

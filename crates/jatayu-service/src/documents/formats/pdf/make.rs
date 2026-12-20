@@ -1,10 +1,10 @@
 //! Making a PDF, and changing one this app made.
 //!
-//! # Printed by the browser
+//! # Printed by the host's page renderer
 //!
-//! A PDF is the one format nothing here lays out itself: the warm, locked-down
-//! headless Chrome that draws illustrations prints it
-//! ([`crate::illustrate::html::print_pdf`]). A Markdown document goes through
+//! A PDF is the one format nothing here lays out itself: the locked-down page
+//! renderer that draws illustrations prints it ([`crate::host::pages::print`])
+//! -- a headless Chrome on a computer, the web view on a phone. A Markdown document goes through
 //! the same web page [`html::make`](crate::documents::formats::html::make)
 //! writes for a `.html` file, on its paper with page numbers; a page the model
 //! designed is made safe first and printed as its own CSS says; a deck is
@@ -38,7 +38,7 @@ use serde_json::{Value, json};
 use crate::documents::formats::html::make as html_make;
 use crate::documents::formats::markdown;
 use crate::documents::formats::{ParseError, WriteError};
-use crate::illustrate::html::{Print, print_pdf};
+use crate::host::pages::Print;
 
 /// The most a kept source may be once unpacked.
 const MAX_SOURCE_BYTES: u64 = 16 * 1024 * 1024;
@@ -96,7 +96,8 @@ pub async fn write(source: &Source, pictures: &Pictures) -> Result<Vec<u8>, Writ
             return Err(WriteError("a spreadsheet cannot be written as a PDF".into()));
         }
     };
-    let printed = print_pdf(&page, &print).await.map_err(|e| WriteError(e.message))?;
+    let printed =
+        crate::host::pages::print(&page, &print).await.map_err(|e| WriteError(e.message))?;
     keep_source(&printed, source, title)
 }
 
@@ -349,7 +350,7 @@ mod tests {
     /// back out. Headless only; no window opens.
     #[tokio::test]
     async fn a_deck_is_printed_a_page_a_slide_and_can_be_loaded_again() {
-        if !crate::illustrate::html::available() {
+        if !crate::host::pages::available() {
             eprintln!("no Chrome or Chromium here; skipping");
             return;
         }
@@ -380,7 +381,7 @@ mod tests {
     /// The same for a Markdown document: its words are in the PDF.
     #[tokio::test]
     async fn a_markdown_document_is_printed_with_its_words() {
-        if !crate::illustrate::html::available() {
+        if !crate::host::pages::available() {
             eprintln!("no Chrome or Chromium here; skipping");
             return;
         }

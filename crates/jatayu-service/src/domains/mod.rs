@@ -51,6 +51,7 @@ pub mod newsclean;
 pub mod newsmail;
 pub mod notes;
 pub mod notices;
+pub mod openrouter;
 pub mod phones;
 pub mod podcasts;
 pub mod proactive;
@@ -171,6 +172,7 @@ pub fn catalog() -> &'static [&'static Command] {
             proactive::COMMANDS,
             growth::COMMANDS,
             models::COMMANDS,
+            openrouter::COMMANDS,
             setup::COMMANDS,
             quick::COMMANDS,
             writing::COMMANDS,

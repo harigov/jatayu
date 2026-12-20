@@ -535,6 +535,8 @@ pub fn speech_kit() -> CommandResult<Arc<SpeechKit>> {
             .get_or_init(|| Arc::new(SpeechKit { engine: KitEngine::Remote(pool) }))
             .clone());
     }
+    // A model on this device: not on a phone.
+    crate::host::refuse_unless(crate::host::capabilities().local_models, "A model on this device")?;
     KIT.get((), SpeechKit::load)
 }
 
@@ -1090,6 +1092,8 @@ pub fn recogniser(model: LocalModel) -> CommandResult<Arc<Recogniser>> {
         }
         return Ok(Arc::new(Recogniser::remote(pool, model)?));
     }
+    // A model on this device: not on a phone.
+    crate::host::refuse_unless(crate::host::capabilities().local_models, "A model on this device")?;
     RECOGNISERS.get(model, || Recogniser::load(model))
 }
 

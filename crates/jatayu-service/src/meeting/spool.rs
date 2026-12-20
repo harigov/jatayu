@@ -454,6 +454,8 @@ pub(crate) fn mutate_recording(
 /// already does for a template that is later asked for by id.
 pub fn begin(svc: &Arc<Service>, args: BeginArgs) -> CommandResult<Recording> {
     let vault = svc.require()?;
+    // Recording a meeting: not on a phone.
+    crate::host::refuse_unless(crate::host::capabilities().record_meetings, "Recording a meeting")?;
 
     if !reclaim_stale(svc, &vault)?.is_empty() {
         return Err(CommandError::new(codes::CONFLICT, "a recording is already in progress"));
