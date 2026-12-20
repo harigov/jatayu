@@ -11,7 +11,7 @@
 //! - **An SVG** is drawn in this process by resvg ([`svg`]): milliseconds,
 //!   on every platform, with no browser at all. It is what to reach for
 //!   first, and the cheaper of the two for a model to write.
-//! - **An HTML page** is drawn by a headless Chrome ([`html`]), kept warm for
+//! - **An HTML page** is drawn by a headless Chrome ([`crate::host::pages`]), kept warm for
 //!   a couple of minutes so a reply with several drawings starts it once. So
 //!   is an SVG that holds HTML in a `<foreignObject>`, which resvg leaves
 //!   blank. Not on a computer without Chrome or Chromium -- [`can_draw_html`]
@@ -20,7 +20,6 @@
 //! Neither reaches anything outside the markup: no file on this computer, no
 //! address on the web. Each engine's module says how.
 
-pub mod html;
 pub mod svg;
 
 use serde::{Deserialize, Serialize};
@@ -80,7 +79,7 @@ pub struct Rendered {
 
 /// Whether an HTML page can be drawn on this computer.
 pub fn can_draw_html() -> bool {
-    html::available()
+    crate::host::pages::available()
 }
 
 /// Draw `source`.
@@ -114,8 +113,9 @@ pub async fn render(
             let measured = source.to_string();
             let (own, _) = within(SVG_TIME, blocking(move || svg::size(&measured))).await?;
             let pixels = width.map_or(own, |w| w as f32);
-            let page = (pixels / html::SHARP as f32).ceil() as u32;
-            html::render(&bare_svg_page(source), page.clamp(MIN_WIDTH, MAX_WIDTH), None).await
+            let page = (pixels / crate::host::pages::SHARP as f32).ceil() as u32;
+            crate::host::pages::draw(&bare_svg_page(source), page.clamp(MIN_WIDTH, MAX_WIDTH), None)
+                .await
         }
         Markup::Svg => {
             let blank = svg::needs_browser(source);
@@ -127,7 +127,7 @@ pub async fn render(
             Ok(drawn)
         }
         Markup::Html if can_draw_html() => {
-            html::render(source, width.unwrap_or(PAGE_WIDTH), height).await
+            crate::host::pages::draw(source, width.unwrap_or(PAGE_WIDTH), height).await
         }
         Markup::Html => Err(CommandError::new(
             codes::UNSUPPORTED,

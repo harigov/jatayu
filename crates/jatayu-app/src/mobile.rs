@@ -1,13 +1,18 @@
 //! The phone shell.
 //!
-//! Always a remote client. The vault, its search index, the models and every
-//! background task -- mail sync, the routines, the briefs -- stay on the
-//! computer this phone has paired with; this process holds a connection to it
-//! and one full-screen window. So the setup screen offers the vaults it has
-//! paired with and a box for a pairing link, never a vault of its own, and
-//! every command the interface runs goes to the other computer through
-//! [`crate::remote`], exactly as it does for a desktop window looking at a
-//! vault elsewhere.
+//! Either of two things, as the person chose at setup. A **remote client**:
+//! the vault, its search index, the models and every background task -- mail
+//! sync, the routines, the briefs -- stay on the computer this phone has
+//! paired with; this process holds a connection to it and one full-screen
+//! window, and every command the interface runs goes to the other computer
+//! through [`crate::remote`], exactly as it does for a desktop window looking
+//! at a vault elsewhere. Or the **keeper of its own vault**: the service runs
+//! in this process, as it does on a computer, with what a phone cannot do
+//! said once (`jatayu_service::host::Capabilities::PHONE`), pages drawn and
+//! printed by the phone's own web view (`phone::pages`), backups written to a
+//! folder the person picked (`phone::folders`, Android), and the work done
+//! while the app is closed in the time the system hands out
+//! (`phone::background`). See `docs/plans/phone-own-vault.md`.
 //!
 //! What the desktop shell has and this does not: the tray, the OS-wide keys,
 //! the small windows that work over other applications, a second instance to
@@ -89,10 +94,34 @@ pub fn run() {
                 .build()?;
             platform::window_built(&window);
 
+            // What this host is, told to the service once before anything
+            // runs in it: what a phone cannot do, and how it draws, prints
+            // and keeps backups. See `jatayu_service::host`.
+            jatayu_service::host::set_capabilities(jatayu_service::host::Capabilities::PHONE);
+            jatayu_service::host::pages::set_renderer(Arc::new(phone::pages::PhoneRenderer::new(
+                app.handle().clone(),
+            )));
+            #[cfg(target_os = "android")]
+            jatayu_service::host::folders::set_folder_access(Arc::new(
+                phone::folders::PhoneFolders::new(app.handle().clone()),
+            ));
+
             // The connection's events task re-raises the server's remarks
-            // through this, as the desktop's does. See `remote`.
-            app.state::<AppState>()
-                .set_sink(Arc::new(events::WindowSink::new(app.handle().clone())));
+            // through this, as the desktop's does; a vault this phone keeps
+            // raises its own through it. See `remote`.
+            let state = app.state::<AppState>();
+            state.set_sink(Arc::new(events::WindowSink::new(app.handle().clone())));
+            // The scheduler, the jobs loop and the mail supervisor, for a
+            // vault this phone keeps; idle while there is none or the app
+            // looks at a computer's. See `loops`.
+            crate::loops::start(&state.service());
+            // That vault, opened and unlocked with the key the phone kept,
+            // before the page asks: a background launch may never run the
+            // page's script. See `phone::local`.
+            phone::local::open_at_start(app.handle());
+            // The time the system hands out while the app is closed. See
+            // `phone::background`.
+            phone::background::start(app.handle());
             // Whether the app starts locked, before the page can ask. See
             // `applock`.
             applock::start(app.handle());
@@ -125,6 +154,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
+            // A vault this phone keeps itself. See `phone::local`.
+            commands::vault::create_vault,
+            commands::vault::open_vault,
             commands::call,
             commands::list_remotes,
             commands::connect_remote,
@@ -190,6 +222,8 @@ pub fn run() {
             phone::commands::phone_set_device,
             // The camera, for the code another computer shows to pair with.
             phone::commands::phone_scan_code,
+            // A folder on this phone for backups. See `phone::folders`.
+            phone::commands::phone_pick_folder,
             // This phone's notifications, shown by the system, and how the
             // computer reaches it. See `phone::notify_shell`.
             phone::notify_shell::phone_notify,

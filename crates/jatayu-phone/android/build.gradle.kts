@@ -7,9 +7,9 @@
 // Versions follow the app module (`crates/jatayu-app/gen/android`): AGP
 // 8.11 and the Kotlin Gradle plugin 1.9.25, compileSdk 36, minSdk 26.
 // Health Connect stays at 1.1.0 -- 1.2 needs compileSdk 37 and AGP 9.1.
-// Nothing here uses WorkManager: the phone does its work while the app's
-// process lives (the guard's foreground service keeps it alive), and only
-// Rust talks to the computer.
+// WorkManager wakes the app's process for the short passes behind the app
+// (`Background.kt`); the work itself, and all talk with the computer, is
+// Rust's.
 
 plugins {
     id("com.android.library")
@@ -63,6 +63,8 @@ dependencies {
     // permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    // The passes behind the app (`BackgroundWorker`).
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     // The keyboard's pinned HTTPS and dictation WebSocket client.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")

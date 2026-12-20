@@ -35,9 +35,10 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
+use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
-use super::{MAX_PIXELS, MAX_SIDE, Rendered};
+use super::{Drawn, MAX_PRINTED_BYTES, MM_PER_INCH, PageRenderer, SHARP, Sheet, fit};
 use crate::browser::cdp::Cdp;
 use crate::browser::launch;
 use crate::error::{CommandError, CommandResult, codes};
@@ -45,19 +46,9 @@ use crate::error::{CommandError, CommandResult, codes};
 /// How long a browser nobody has drawn with stays open.
 const IDLE_CLOSE: Duration = Duration::from_secs(2 * 60);
 
-/// How many device pixels to a CSS pixel, when the page is small enough to
-/// draw that sharply. Text drawn at one to one looks soft on any screen made
-/// this decade.
-pub(crate) const SHARP: u32 = 2;
-
 /// How tall the page is laid out before it is measured, when no height was
 /// asked for. Something a `100vh` can mean.
 const FIRST_HEIGHT: u32 = 600;
-
-/// What the page may load: only what is written into it. See the module doc.
-const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; \
-                      font-src data:; media-src data:; script-src 'none'; frame-src 'none'; \
-                      form-action 'none'; base-uri 'none'";
 
 /// Asked of the page once it has been written: wait for its fonts and
 /// pictures, then say how big it came out. Run by the browser for us, which
@@ -82,7 +73,7 @@ const MEASURE: &str = r"(async () => {
 })()";
 
 /// Whether there is a browser to draw HTML with.
-pub fn available() -> bool {
+fn browser_available() -> bool {
     crate::browser::available()
 }
 
@@ -106,9 +97,41 @@ impl Warm {
 
 static WARM: LazyLock<tokio::sync::Mutex<Option<Warm>>> = LazyLock::new(Default::default);
 
-/// Draw `markup` `width` CSS pixels wide, and `height` tall or as tall as it
-/// comes out.
-pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandResult<Rendered> {
+/// A computer's renderer: the headless Chrome or Chromium already on it,
+/// kept warm between drawings. See the module doc.
+pub struct ChromiumRenderer;
+
+impl PageRenderer for ChromiumRenderer {
+    fn name(&self) -> &'static str {
+        "chromium"
+    }
+
+    fn available(&self) -> bool {
+        browser_available()
+    }
+
+    /// Chrome writes the "3 / 12" itself, in its own footer.
+    fn numbers_pages(&self) -> bool {
+        true
+    }
+
+    fn draw(
+        &self,
+        page: String,
+        width: u32,
+        height: Option<u32>,
+    ) -> BoxFuture<'static, CommandResult<Drawn>> {
+        Box::pin(async move { render(&page, width, height).await })
+    }
+
+    fn print(&self, page: String, sheet: Sheet) -> BoxFuture<'static, CommandResult<Vec<u8>>> {
+        Box::pin(async move { print_pdf(&page, &sheet).await })
+    }
+}
+
+/// Draw `page`, a whole document already under the policy, `width` CSS
+/// pixels wide, and `height` tall or as tall as it comes out.
+async fn render(page: &str, width: u32, height: Option<u32>) -> CommandResult<Drawn> {
     let mut warm = WARM.lock().await;
     if warm.as_ref().is_none_or(|w| w.cdp.is_closed()) {
         if let Some(gone) = warm.take() {
@@ -117,9 +140,8 @@ pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandRes
         *warm = Some(start().await?);
         reap_when_idle();
     }
-    let markup = without_refresh(markup)?;
     let browser = warm.as_mut().expect("started above");
-    let drawn = draw(&browser.cdp, &markup, width, height).await;
+    let drawn = draw(&browser.cdp, page, width, height).await;
     browser.last_used = Instant::now();
     if drawn.is_err()
         && browser.cdp.is_closed()
@@ -134,29 +156,12 @@ pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandRes
     })
 }
 
-/// How a page is printed as a PDF.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Print {
-    /// The sheet's width and height in millimetres, as it is printed (a
-    /// slide is wider than it is tall).
-    pub paper_mm: (f64, f64),
-    /// The margin on every side, in millimetres. A page's own CSS `@page`
-    /// rule wins over this and over `paper_mm`.
-    pub margin_mm: f64,
-    /// Number the pages at the foot of each: "3 / 12".
-    pub page_numbers: bool,
-}
-
-/// `page`, a whole HTML document, printed as a PDF by the warm browser,
-/// under the same locks as a drawing (see the module doc): nothing fetched,
-/// nothing run.
-///
-/// The page is put in the same wrapper `render` uses -- the policy first,
-/// the refresh stripped -- in a tab of its own that is closed afterwards.
-/// Its `@page` rule, if it has one, decides the size and margins (a slide
-/// deck is one page a slide that way); `print` is what a page that has none
-/// is printed on. Headings become the PDF's bookmarks.
-pub async fn print_pdf(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
+/// `page`, a whole document already under the policy, printed as a PDF by
+/// the warm browser, in a tab of its own that is closed afterwards. Its
+/// `@page` rule, if it has one, still decides the size and margins inside
+/// Chrome (`preferCSSPageSize`), as `sheet` already says it does. Headings
+/// become the PDF's bookmarks.
+async fn print_pdf(page: &str, sheet: &Sheet) -> CommandResult<Vec<u8>> {
     let mut warm = WARM.lock().await;
     if warm.as_ref().is_none_or(|w| w.cdp.is_closed()) {
         if let Some(gone) = warm.take() {
@@ -165,9 +170,8 @@ pub async fn print_pdf(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
         *warm = Some(start().await?);
         reap_when_idle();
     }
-    let markup = without_refresh(page)?;
     let browser = warm.as_mut().expect("started above");
-    let printed = print_in_tab(&browser.cdp, &markup, print).await;
+    let printed = print_in_tab(&browser.cdp, page, sheet).await;
     browser.last_used = Instant::now();
     if printed.is_err()
         && browser.cdp.is_closed()
@@ -180,12 +184,8 @@ pub async fn print_pdf(page: &str, print: &Print) -> CommandResult<Vec<u8>> {
     })
 }
 
-/// The most a printed PDF may be, as the browser hands it over.
-const MAX_PRINTED_BYTES: usize = 48 * 1024 * 1024;
 /// The longest a browser is given to print one document.
 const PRINT_TIMEOUT: Duration = Duration::from_secs(180);
-
-const MM_PER_INCH: f64 = 25.4;
 
 /// The small centred "3 / 12" at the foot of a numbered page.
 const FOOTER: &str = "<div style=\"font-size:8px;width:100%;text-align:center;color:#666;\
@@ -193,7 +193,7 @@ const FOOTER: &str = "<div style=\"font-size:8px;width:100%;text-align:center;co
                       <span class=\"totalPages\"></span></div>";
 
 /// Print one page in a tab of its own, and close the tab whatever happened.
-async fn print_in_tab(cdp: &Cdp, markup: &str, print: &Print) -> Result<Vec<u8>, String> {
+async fn print_in_tab(cdp: &Cdp, page: &str, sheet: &Sheet) -> Result<Vec<u8>, String> {
     let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?;
     let target_id = target.get("targetId").and_then(Value::as_str).ok_or("no tab")?.to_string();
     let printed = async {
@@ -201,25 +201,19 @@ async fn print_in_tab(cdp: &Cdp, markup: &str, print: &Print) -> Result<Vec<u8>,
             .call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))
             .await?;
         let tab = attached.get("sessionId").and_then(Value::as_str).ok_or("no tab")?;
-        print_loaded(cdp, tab, markup, print).await
+        print_loaded(cdp, tab, page, sheet).await
     }
     .await;
     let _ = cdp.call(None, "Target.closeTarget", json!({ "targetId": target_id })).await;
     printed
 }
 
-async fn print_loaded(
-    cdp: &Cdp,
-    tab: &str,
-    markup: &str,
-    print: &Print,
-) -> Result<Vec<u8>, String> {
+async fn print_loaded(cdp: &Cdp, tab: &str, page: &str, sheet: &Sheet) -> Result<Vec<u8>, String> {
     let tab = Some(tab);
     cdp.call(tab, "Page.enable", json!({})).await?;
     let tree = cdp.call(tab, "Page.getFrameTree", json!({})).await?;
     let frame = tree.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("no frame")?;
-    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": document(markup) }))
-        .await?;
+    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": page })).await?;
     // Wait for fonts and pictures, as a drawing does; the size it answers
     // with is not wanted.
     cdp.call(
@@ -229,8 +223,8 @@ async fn print_loaded(
     )
     .await?;
     let inches = |mm: f64| (mm.max(0.0) / MM_PER_INCH * 1000.0).round() / 1000.0;
-    let (width, height) = print.paper_mm;
-    let margin = inches(print.margin_mm);
+    let (width, height) = sheet.paper_mm;
+    let margin = inches(sheet.margin_mm);
     // A long document or a deck of many slides takes a browser more than
     // the usual half minute to lay out and print.
     let result = cdp
@@ -246,7 +240,7 @@ async fn print_loaded(
                 "marginBottom": margin,
                 "marginLeft": margin,
                 "marginRight": margin,
-                "displayHeaderFooter": print.page_numbers,
+                "displayHeaderFooter": sheet.page_numbers,
                 "headerTemplate": "<span></span>",
                 "footerTemplate": FOOTER,
                 "generateDocumentOutline": true,
@@ -326,12 +320,7 @@ fn reap_when_idle() {
 }
 
 /// Draw one page in a tab of its own, and close the tab whatever happened.
-async fn draw(
-    cdp: &Cdp,
-    markup: &str,
-    width: u32,
-    height: Option<u32>,
-) -> Result<Rendered, String> {
+async fn draw(cdp: &Cdp, page: &str, width: u32, height: Option<u32>) -> Result<Drawn, String> {
     let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?;
     let target_id = target.get("targetId").and_then(Value::as_str).ok_or("no tab")?.to_string();
     let drawn = async {
@@ -339,7 +328,7 @@ async fn draw(
             .call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))
             .await?;
         let tab = attached.get("sessionId").and_then(Value::as_str).ok_or("no tab")?;
-        draw_in(cdp, tab, markup, width, height).await
+        draw_in(cdp, tab, page, width, height).await
     }
     .await;
     let _ = cdp.call(None, "Target.closeTarget", json!({ "targetId": target_id })).await;
@@ -349,10 +338,10 @@ async fn draw(
 async fn draw_in(
     cdp: &Cdp,
     tab: &str,
-    markup: &str,
+    page: &str,
     width: u32,
     height: Option<u32>,
-) -> Result<Rendered, String> {
+) -> Result<Drawn, String> {
     let tab = Some(tab);
     let viewport = |w: u32, h: u32, scale: u32| json!({ "width": w, "height": h, "deviceScaleFactor": scale, "mobile": false });
     cdp.call(tab, "Page.enable", json!({})).await?;
@@ -364,8 +353,7 @@ async fn draw_in(
     .await?;
     let tree = cdp.call(tab, "Page.getFrameTree", json!({})).await?;
     let frame = tree.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("no frame")?;
-    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": document(markup) }))
-        .await?;
+    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": page })).await?;
     let measured = cdp
         .call(
             tab,
@@ -383,19 +371,7 @@ async fn draw_in(
         return Err("the page could not be measured".into());
     };
 
-    let mut notes = Vec::new();
-    if content_w > width + 1 {
-        notes.push(format!(
-            "The page's content is {content_w}px wide, wider than the {width}px it was drawn at; \
-             what is past the right edge is cut off."
-        ));
-    }
     let (w, h, scale) = fit(width, height.unwrap_or(content_h).max(1));
-    if height.is_none() && h < content_h {
-        notes.push(format!(
-            "The page came out {content_h}px tall; only the first {h}px were drawn."
-        ));
-    }
     cdp.call(tab, "Emulation.setDeviceMetricsOverride", viewport(w, h, scale)).await?;
     let shot = cdp
         .call(
@@ -406,51 +382,14 @@ async fn draw_in(
         .await?;
     let data = shot.get("data").and_then(Value::as_str).ok_or("no picture")?;
     let png = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
-    Ok(Rendered { png, width: w * scale, height: h * scale, notes })
-}
-
-/// The CSS size to draw at and the scale to draw it at: sharp when that
-/// fits within [`MAX_SIDE`] and [`MAX_PIXELS`], one to one when only that
-/// does, and cut at the bottom when even that does not.
-fn fit(width: u32, height: u32) -> (u32, u32, u32) {
-    let fits = |w: u32, h: u32, s: u32| {
-        w * s <= MAX_SIDE && h * s <= MAX_SIDE && u64::from(w * s) * u64::from(h * s) <= MAX_PIXELS
-    };
-    if fits(width, height, SHARP) {
-        return (width, height, SHARP);
-    }
-    let by_area = (MAX_PIXELS / u64::from(width.max(1))).min(u64::from(MAX_SIDE)) as u32;
-    (width, height.min(by_area).max(1), 1)
-}
-
-/// `markup` as a whole page, under the policy. A whole document the model
-/// wrote itself is fine inside this one: a second `<html>` or `<body>` only
-/// adds its attributes to the first, and its `<style>`s apply wherever they
-/// are.
-fn document(markup: &str) -> String {
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\">\
-         <meta http-equiv=\"Content-Security-Policy\" content=\"{POLICY}\">\
-         </head><body>{markup}</body></html>"
-    )
-}
-
-/// `markup` with `http-equiv` taken off every `<meta>`, read by an HTML
-/// parser as the browser reads it -- so `&#114;efresh`, odd case and odd
-/// quoting are all found. A refresh is the one way a page with no scripts
-/// can leave itself: no policy stops it, and a page that has gone somewhere
-/// else -- even nowhere, through the closed door -- cannot be drawn. Every
-/// other `http-equiv` the model could write would only narrow the policy
-/// that comes before its markup, so losing them loses nothing.
-fn without_refresh(markup: &str) -> CommandResult<String> {
-    use lol_html::{RewriteStrSettings, element, rewrite_str};
-    let settings =
-        RewriteStrSettings::new().append_element_content_handler(element!("meta", |el| {
-            el.remove_attribute("http-equiv");
-            Ok(())
-        }));
-    rewrite_str(markup, settings)
-        .map_err(|e| CommandError::new(codes::INVALID, format!("that page could not be read: {e}")))
+    Ok(Drawn {
+        png,
+        width: w * scale,
+        height: h * scale,
+        scale,
+        content_width: content_w,
+        content_height: content_h,
+    })
 }
 
 /// A proxy address that goes nowhere: a listener on this machine's loopback
@@ -479,44 +418,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_page_is_drawn_sharp_until_that_would_be_too_big() {
-        assert_eq!(fit(800, 600), (800, 600, 2));
-        assert_eq!(fit(800, 2048), (800, 2048, 2));
-        // Past the side at two to one: drawn one to one instead.
-        assert_eq!(fit(800, 3000), (800, 3000, 1));
-        // Past even that: cut at the bottom.
-        assert_eq!(fit(800, 9000), (800, MAX_SIDE, 1));
-    }
-
-    #[test]
-    fn the_policy_comes_before_anything_the_model_wrote() {
-        let page = document("<img src=\"https://example.com/x.png\">");
-        let policy = page.find("Content-Security-Policy").unwrap();
-        let theirs = page.find("<img").unwrap();
-        assert!(policy < theirs);
-        assert!(POLICY.contains("script-src 'none'"));
-        assert!(POLICY.contains("img-src data:"));
-    }
-
-    #[test]
-    fn a_page_cannot_send_itself_elsewhere() {
-        for written in [
-            "<META HTTP-EQUIV = 'Refresh' content=\"0;url=x\"><p>",
-            "<meta http-equiv=refresh content=0>",
-            // A character reference is the same word to the browser.
-            "<meta http-equiv=\"&#114;efresh\" content=\"0;url=x\">",
-            "<meta http-equiv=\"&#x72;efresh\" content=\"0\">",
-        ] {
-            let out = without_refresh(written).unwrap();
-            assert!(!out.to_ascii_lowercase().contains("http-equiv"), "{out}");
-        }
-        assert_eq!(
-            without_refresh("<p>plain http-equiv words</p>").unwrap(),
-            "<p>plain http-equiv words</p>"
-        );
-    }
-
-    #[test]
     fn the_door_closes_every_connection() {
         use std::io::Read;
         let door = closed_door().unwrap();
@@ -532,14 +433,14 @@ mod tests {
     /// web left undrawn.
     #[tokio::test]
     async fn a_page_comes_out_as_written_and_reaches_nothing() {
-        if !available() {
+        if !super::super::available() {
             eprintln!("no Chrome or Chromium here; skipping");
             return;
         }
         let page = "<style>body{margin:0;background:#00ff00}</style>\
                     <div style=\"height:150px\"></div>\
                     <img src=\"https://example.com/never.png\" width=\"10\" height=\"10\">";
-        let out = render(page, 300, None).await.unwrap();
+        let out = super::super::draw(page, 300, None).await.unwrap();
         let img = image::load_from_memory(&out.png).unwrap().to_rgba8();
         assert_eq!((out.width, out.height), (img.width(), img.height()));
         assert_eq!(img.width(), 600);
@@ -551,7 +452,7 @@ mod tests {
     /// until the protocol gives up.
     #[tokio::test]
     async fn a_lazy_picture_below_the_fold_does_not_stall_the_drawing() {
-        if !available() {
+        if !super::super::available() {
             eprintln!("no Chrome or Chromium here; skipping");
             return;
         }
@@ -561,7 +462,7 @@ mod tests {
              <img loading=\"lazy\" src=\"data:image/png;base64,{dot}\" width=\"40\" height=\"40\">"
         );
         let started = std::time::Instant::now();
-        let out = render(&page, 300, None).await.unwrap();
+        let out = super::super::draw(&page, 300, None).await.unwrap();
         assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
         assert!(out.height >= 1500, "{}", out.height);
     }
@@ -571,7 +472,7 @@ mod tests {
     /// machine, which must hear nothing.
     #[tokio::test]
     async fn a_page_cannot_reach_a_server_on_this_computer() {
-        if !available() {
+        if !super::super::available() {
             eprintln!("no Chrome or Chromium here; skipping");
             return;
         }
@@ -588,7 +489,7 @@ mod tests {
              <meta http-equiv=\"&#114;efresh\" content=\"0;url={at}/sly\">\
              <p>hello</p>"
         );
-        render(&page, 400, Some(300)).await.unwrap();
+        super::super::draw(&page, 400, Some(300)).await.unwrap();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(
             matches!(listener.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),

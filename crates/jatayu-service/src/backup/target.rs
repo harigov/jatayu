@@ -30,6 +30,7 @@ use std::time::Duration;
 
 use super::folder::FolderTarget;
 use super::gcs::{GcsConfig, GcsTarget};
+use super::phonefolder::PhoneFolderTarget;
 use super::s3::{S3Config, S3Target};
 
 /// The most a sealed chunk can be. A backup cuts a file every
@@ -111,6 +112,7 @@ pub enum Target {
     Folder(FolderTarget),
     S3(S3Target),
     Gcs(GcsTarget),
+    PhoneFolder(PhoneFolderTarget),
 }
 
 impl Target {
@@ -157,6 +159,9 @@ impl Target {
                     credentials_file: credentials_file.clone(),
                 },
             ))),
+            Destination::PhoneFolder { uri, .. } => {
+                Ok(Self::PhoneFolder(PhoneFolderTarget::new(uri.clone())))
+            }
         }
     }
 
@@ -171,6 +176,7 @@ impl Target {
             Self::Folder(t) => t.put(name, body).await,
             Self::S3(t) => t.put(name, body).await,
             Self::Gcs(t) => t.put(name, body).await,
+            Self::PhoneFolder(t) => t.put(name, body).await,
         }
     }
 
@@ -180,6 +186,7 @@ impl Target {
             Self::Folder(t) => t.get(name).await,
             Self::S3(t) => t.get(name).await,
             Self::Gcs(t) => t.get(name).await,
+            Self::PhoneFolder(t) => t.get(name).await,
         }
     }
 
@@ -190,6 +197,7 @@ impl Target {
             Self::Folder(t) => t.list(prefix).await,
             Self::S3(t) => t.list(prefix).await,
             Self::Gcs(t) => t.list(prefix).await,
+            Self::PhoneFolder(t) => t.list(prefix).await,
         }
     }
 
@@ -199,6 +207,7 @@ impl Target {
             Self::Folder(t) => t.delete(name).await,
             Self::S3(t) => t.delete(name).await,
             Self::Gcs(t) => t.delete(name).await,
+            Self::PhoneFolder(t) => t.delete(name).await,
         }
     }
 
@@ -207,7 +216,7 @@ impl Target {
     pub async fn create_root(&self) -> TargetResult<()> {
         match self {
             Self::Folder(t) => t.create_root().await,
-            Self::S3(_) | Self::Gcs(_) => Ok(()),
+            Self::S3(_) | Self::Gcs(_) | Self::PhoneFolder(_) => Ok(()),
         }
     }
 
@@ -217,6 +226,9 @@ impl Target {
     pub fn parallelism(&self) -> usize {
         match self {
             Self::Folder(_) => 8,
+            // A phone's folder is reached through the system's document
+            // provider, one request at a time.
+            Self::PhoneFolder(_) => 1,
             Self::S3(_) | Self::Gcs(_) => 24,
         }
     }

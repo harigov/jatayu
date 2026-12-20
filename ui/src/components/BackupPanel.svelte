@@ -46,6 +46,7 @@
     type DestinationKind,
   } from '../lib/backup'
   import { errorMessage } from '../lib/errors'
+  import { userAgentAndroid } from '../lib/platform'
   import { plural, pluralWord, relativeTime } from '../lib/format'
   import { app } from '../lib/state.svelte'
   import type { BackupSettings, Destination, SnapshotInfo } from '../lib/types'
@@ -77,6 +78,8 @@
     draft = structuredClone($state.snapshot(from))
     endpointOpen = from.destination?.type === 's3' && !!from.destination.endpoint
     stash = {}
+    // No AWS profile on a phone: only a stored key can sign in.
+    if (phoneVault && draft.destination?.type === 's3') draft.destination.credentials = 'stored'
   }
 
   // Fresh every time the tab opens, and the draft seeded from that read: a
@@ -133,6 +136,22 @@
   // this computer's folders for a backup that runs on that one. Both get the
   // text field alone, with a line saying whose paths it takes. The mock answers with a made-up disk.
   const canPick = $derived(!isWeb && !app.remote)
+  /** The phone holds this vault itself: the destinations that mean "this
+   *  computer" (a path on it, its Google sign-in, its AWS profile) are not
+   *  on offer, because there is no such computer. */
+  const phoneVault = $derived(mobileShell && !!app.boot?.local)
+  /** Android's document tree is the one way to a folder on a phone. */
+  const canPickPhoneFolder = $derived(phoneVault && userAgentAndroid)
+  /** The choice under "Where", for this machine. The phone's own folder is
+   *  not in `DESTINATION_KINDS` (it is not a kind every machine has). */
+  const kinds = $derived.by((): { value: DestinationKind; label: string }[] => {
+    const all = phoneVault
+      ? DESTINATION_KINDS.filter((k) => k.value === 's3')
+      : [...DESTINATION_KINDS]
+    return canPickPhoneFolder
+      ? [{ value: 'phoneFolder', label: 'A folder on this phone' }, ...all]
+      : all
+  })
   /** Restoring is a command typed where the vault is: not on a phone, nor in
    *  a browser, nor on a computer looking at another's vault. */
   const canRestoreHere = $derived(!isWeb && !app.remote && !mobileShell)
@@ -143,7 +162,38 @@
     if (current?.type === next) return
     if (current) stash[current.type] = current
     const kept = stash[next]
-    draft.destination = kept ? structuredClone(kept) : blankDestination(next, current)
+    if (kept) {
+      draft.destination = structuredClone(kept)
+    } else if (next === 'phoneFolder') {
+      draft.destination = { type: 'phoneFolder', uri: '', label: '' }
+    } else {
+      const blank = blankDestination(next, current?.type === 'phoneFolder' ? null : current)
+      // A phone has no AWS profile of its own to sign in with: the key
+      // pasted into Settings is the only way.
+      if (phoneVault && blank.type === 's3') blank.credentials = 'stored'
+      draft.destination = blank
+    }
+  }
+
+  /** Where a destination is, as a person would say it. */
+  function placeName(d: Destination): string {
+    return d.type === 'phoneFolder' ? d.label || 'A folder on this phone' : destinationUrl(d)
+  }
+
+  async function choosePhoneFolder() {
+    pickProblem = null
+    picking = true
+    try {
+      const picked = await api.pickPhoneFolder()
+      if (picked.uri && draft?.destination?.type === 'phoneFolder') {
+        draft.destination.uri = picked.uri
+        draft.destination.label = picked.label || 'A folder on this phone'
+      }
+    } catch (e) {
+      pickProblem = sentence(errorMessage(e))
+    } finally {
+      picking = false
+    }
   }
 
   let picking = $state(false)
@@ -300,7 +350,9 @@
   // picked at the destination saved before is not at this one.
   const chosenCopy = $derived(shownList?.copies ? chosen : null)
   const command = $derived(
-    savedDestination ? restoreCommand(savedDestination, { snapshot: chosenCopy }) : '',
+    savedDestination && savedDestination.type !== 'phoneFolder'
+      ? restoreCommand(savedDestination, { snapshot: chosenCopy })
+      : '',
   )
   let copied = $state(false)
 
@@ -374,7 +426,7 @@
         <section aria-labelledby="backup-where">
           <h3 class="eyebrow" id="backup-where">Where</h3>
           <div class="seg-group" role="radiogroup" aria-labelledby="backup-where">
-            {#each DESTINATION_KINDS as k (k.value)}
+            {#each kinds as k (k.value)}
               <button
                 class="seg-opt"
                 class:on={kind === k.value}
@@ -389,8 +441,35 @@
 
           {#if !d}
             <p class="hint">
-              Nowhere yet. A folder can be another disk, a network share or a folder that syncs; a
-              bucket can be at Amazon, at Google, or at any service that speaks S3.
+              {#if phoneVault}
+                Nowhere yet. A bucket can be at Amazon or at any service that speaks S3{canPickPhoneFolder
+                  ? ', and a folder on this phone can be on Google Drive, a USB stick or the phone’s own storage'
+                  : ''}.
+              {:else}
+                Nowhere yet. A folder can be another disk, a network share or a folder that syncs; a
+                bucket can be at Amazon, at Google, or at any service that speaks S3.
+              {/if}
+            </p>
+          {:else if d.type === 'phoneFolder'}
+            <div class="setting">
+              <span class="caption">Folder</span>
+              <div class="with-button">
+                <b class="mono">{d.uri ? d.label || 'A folder on this phone' : 'None chosen yet'}</b
+                >
+                <button
+                  class="btn btn-outline"
+                  disabled={picking}
+                  onclick={() => void choosePhoneFolder()}
+                >
+                  {d.uri ? 'Choose another folder' : 'Choose a folder'}
+                </button>
+              </div>
+            </div>
+            {#if pickProblem}<p class="problem">{pickProblem}</p>{/if}
+            <p class="hint">
+              Sealed copies are written into the folder you choose: Google Drive, a USB stick or the
+              phone’s own storage. If Android takes the folder’s permission back, choose it again
+              here.
             </p>
           {:else if d.type === 'folder'}
             <div class="setting">
@@ -484,33 +563,35 @@
              sit between the two choices they belong to. -->
             <div class="setting" role="group" aria-labelledby="backup-s3-credentials">
               <span class="caption" id="backup-s3-credentials">Signed in with</span>
-              <label class="choice">
-                <input
-                  type="radio"
-                  name="backup-s3-credentials"
-                  checked={d.credentials === 'thisComputer'}
-                  onchange={() => (d.credentials = 'thisComputer')}
-                />
-                <span>
-                  <b>From this computer</b>
-                  <small>
-                    The <code>AWS_*</code> variables, a profile in <code>~/.aws</code>, or whatever
-                    the AWS CLI can export for it — SSO and assumed roles included. Nothing is
-                    stored in the vault.
-                  </small>
-                </span>
-              </label>
-              {#if d.credentials === 'thisComputer'}
-                <label class="setting nested">
-                  <span class="caption">Profile</span>
+              {#if !phoneVault}
+                <label class="choice">
                   <input
-                    value={d.profile ?? ''}
-                    oninput={(e) => (d.profile = e.currentTarget.value)}
-                    placeholder="default"
-                    spellcheck="false"
-                    autocomplete="off"
+                    type="radio"
+                    name="backup-s3-credentials"
+                    checked={d.credentials === 'thisComputer'}
+                    onchange={() => (d.credentials = 'thisComputer')}
                   />
+                  <span>
+                    <b>From this computer</b>
+                    <small>
+                      The <code>AWS_*</code> variables, a profile in <code>~/.aws</code>, or
+                      whatever the AWS CLI can export for it — SSO and assumed roles included.
+                      Nothing is stored in the vault.
+                    </small>
+                  </span>
                 </label>
+                {#if d.credentials === 'thisComputer'}
+                  <label class="setting nested">
+                    <span class="caption">Profile</span>
+                    <input
+                      value={d.profile ?? ''}
+                      oninput={(e) => (d.profile = e.currentTarget.value)}
+                      placeholder="default"
+                      spellcheck="false"
+                      autocomplete="off"
+                    />
+                  </label>
+                {/if}
               {/if}
               <label class="choice">
                 <input
@@ -697,7 +778,7 @@
           <div class="facts">
             <div>
               <span>To</span>
-              <b class="mono">{status.destination ?? destinationUrl(savedDestination)}</b>
+              <b class="mono">{status.destination ?? placeName(savedDestination)}</b>
             </div>
             <div>
               <span>Made</span>
@@ -814,7 +895,15 @@
           {/if}
           {#if shownList?.error}<p class="problem">{sentence(shownList.error)}</p>{/if}
 
-          {#if !canRestoreHere}
+          {#if phoneVault}
+            <!-- The vault is on this phone, so there is no other computer
+                 holding it; but restoring is a command, and a phone has no
+                 terminal to type it in. -->
+            <p class="hint">
+              Restoring a copy is done on a computer. Open Jatayu there, point Settings → Backups at
+              the same place, and it shows the command that lays the copy down as a vault.
+            </p>
+          {:else if !canRestoreHere}
             <!-- The command has to be typed on the computer that holds the
                  vault, which a phone or a browser is not. -->
             <RemoteNote what="Restoring a copy" />

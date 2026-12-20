@@ -73,6 +73,17 @@ import java.lang.reflect.InvocationTargetException
  * | `takeOpened` | the address of the last notification tapped, once | `{url}` |
  * | `watchOpened` | sends the address of each tap through a channel | `{}` |
  * | `registerPush`, `unregisterPush` | (iOS only) | rejected `unsupported` |
+ * | `drawPage` | draws a page as a PNG in a locked-down web view ([Pages]) | `{png, width, height, contentWidth, contentHeight}` |
+ * | `printPage` | prints a page as a PDF the same way | `{pdf}` |
+ * | `vaultKeyStore`, `vaultKeyRecall`, `vaultKeyForget` | keep the vault's key under the Keystore ([VaultKey]) | `{}`, `{key}` (null if none), `{}` |
+ * | `folderPick` | the system's folder picker, keeping the permission ([Folders]) | `{uri?, label?}`, empty if backed out |
+ * | `folderPut`, `folderGet`, `folderList`, `folderDelete` | files in that folder | `{}`, `{data}` (null if none), `{names}`, `{}` |
+ * | `watchBackground` | sends what the background says (a pass, the app moving) through a channel ([Background]) | `{}` |
+ * | `backgroundDone` | a background pass is over | `{}` |
+ * | `backgroundSchedule` | asks for the next pass ([Background]) | `{}` |
+ * | `backgroundBusy` | work to keep going behind the app, or ended | `{}` |
+ * | `appForeground` | whether the app is in front | `{foreground}` |
+ * | `scheduleNotifications` | the notifications to show at their times ([Alarms]) | `{}` |
  *
  * No JavaScript calls it; the app shell does, from Rust. Commands arrive on
  * the main thread; anything slow (reading events, every Health Connect
@@ -94,6 +105,8 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val appLock = AppLock(activity)
   private val authSession = AuthSession(activity)
   private val codeScanner = CodeScanner(activity)
+  private val pages = Pages(activity)
+  private val folders = Folders(context)
   private val notifications = Notifications(context).also {
     // A tap on a notification that started the app.
     it.heard(activity.intent)
@@ -107,6 +120,13 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   override fun onResume() {
     super.onResume()
     if (!GuardService.running && GuardService.shouldRun(context)) GuardService.start(context)
+    Background.moved(true)
+  }
+
+  /** The app left the front. */
+  override fun onPause() {
+    super.onPause()
+    Background.moved(false)
   }
 
   /** A tap on a notification while the app runs. */
@@ -809,6 +829,245 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(JSObject())
   }
 
+  // ----- Pages -----------------------------------------------------------------
+
+  /** Answers when the page has been drawn, from [Pages]; this returns at once. */
+  @Command
+  fun drawPage(invoke: Invoke) {
+    pages.draw(args(invoke)) { answer, error -> answerPage(invoke, answer, error) }
+  }
+
+  @Command
+  fun printPage(invoke: Invoke) {
+    pages.print(args(invoke)) { answer, error -> answerPage(invoke, answer, error) }
+  }
+
+  private fun answerPage(invoke: Invoke, answer: JSObject?, error: String?) {
+    if (answer != null) invoke.resolve(answer) else invoke.reject(error ?: "The page could not be made")
+  }
+
+  // ----- The vault's key ---------------------------------------------------------
+
+  @Command
+  fun vaultKeyStore(invoke: Invoke) {
+    val args = args(invoke)
+    val name = text(args, "name")
+    val key = args.optString("key", "")
+    if (name == null || key.isEmpty()) {
+      invoke.reject("A vault key needs a name and a key")
+      return
+    }
+    try {
+      VaultKey.store(context, name, key)
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("The vault key could not be kept: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun vaultKeyRecall(invoke: Invoke) {
+    val name = text(args(invoke), "name")
+    if (name == null) {
+      invoke.reject("A vault key needs a name")
+      return
+    }
+    try {
+      invoke.resolve(JSObject().put("key", VaultKey.recall(context, name) ?: JSONObject.NULL))
+    } catch (e: Exception) {
+      invoke.reject("The vault key could not be read: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun vaultKeyForget(invoke: Invoke) {
+    val name = text(args(invoke), "name")
+    if (name == null) {
+      invoke.reject("A vault key needs a name")
+      return
+    }
+    scope.launch {
+      try {
+        VaultKey.forget(context, name)
+        invoke.resolve(JSObject())
+      } catch (e: Exception) {
+        invoke.reject("The vault key could not be forgotten: ${describe(e)}")
+      }
+    }
+  }
+
+  // ----- A folder to back up to ----------------------------------------------------
+
+  /** Answers when the person has chosen or backed out, from [folderPicked]; this returns at once. */
+  @Command
+  fun folderPick(invoke: Invoke) {
+    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+      Intent.FLAG_GRANT_READ_URI_PERMISSION or
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+    )
+    activity.runOnUiThread {
+      try {
+        startActivityForResult(invoke, intent, "folderPicked")
+      } catch (e: ActivityNotFoundException) {
+        invoke.reject("This phone has no folder picker")
+      }
+    }
+  }
+
+  @ActivityCallback
+  fun folderPicked(invoke: Invoke, result: ActivityResult) {
+    val uri = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK || uri == null) {
+      invoke.resolve(JSObject())
+      return
+    }
+    scope.launch {
+      try {
+        folders.keep(uri)
+        invoke.resolve(JSObject().put("uri", uri.toString()).put("label", folders.label(uri)))
+      } catch (e: Exception) {
+        invoke.reject("That folder could not be kept: ${describe(e)}")
+      }
+    }
+  }
+
+  @Command
+  fun folderPut(invoke: Invoke) {
+    val args = args(invoke)
+    val uri = text(args, "uri")
+    val name = text(args, "name")
+    val data = args.optString("data", "")
+    if (uri == null || name == null) {
+      invoke.reject("A folder file needs a folder and a name")
+      return
+    }
+    folderWork(invoke) {
+      val bytes = try {
+        android.util.Base64.decode(data, android.util.Base64.NO_WRAP)
+      } catch (e: IllegalArgumentException) {
+        throw FolderException("The data to keep was not base64")
+      }
+      folders.put(uri, name, bytes)
+      JSObject()
+    }
+  }
+
+  @Command
+  fun folderGet(invoke: Invoke) {
+    val args = args(invoke)
+    val uri = text(args, "uri")
+    val name = text(args, "name")
+    if (uri == null || name == null) {
+      invoke.reject("A folder file needs a folder and a name")
+      return
+    }
+    folderWork(invoke) {
+      val bytes = folders.get(uri, name)
+      JSObject().put(
+        "data",
+        if (bytes == null) JSONObject.NULL else android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
+      )
+    }
+  }
+
+  @Command
+  fun folderList(invoke: Invoke) {
+    val args = args(invoke)
+    val uri = text(args, "uri")
+    if (uri == null) {
+      invoke.reject("Listing a folder needs the folder")
+      return
+    }
+    val prefix = args.optString("prefix", "")
+    folderWork(invoke) {
+      val names = JSONArray()
+      for (name in folders.list(uri, prefix)) names.put(name)
+      JSObject().put("names", names)
+    }
+  }
+
+  @Command
+  fun folderDelete(invoke: Invoke) {
+    val args = args(invoke)
+    val uri = text(args, "uri")
+    val name = text(args, "name")
+    if (uri == null || name == null) {
+      invoke.reject("A folder file needs a folder and a name")
+      return
+    }
+    folderWork(invoke) {
+      folders.delete(uri, name)
+      JSObject()
+    }
+  }
+
+  /** Run `work` on the IO scope and answer with what it returns, or why [Folders] could not reach the folder. */
+  private fun folderWork(invoke: Invoke, work: () -> JSObject) {
+    scope.launch {
+      try {
+        invoke.resolve(work())
+      } catch (e: FolderException) {
+        invoke.reject(e.message)
+      } catch (e: Exception) {
+        invoke.reject("Reaching the folder failed: ${describe(e)}")
+      }
+    }
+  }
+
+  // ----- Work behind the app ---------------------------------------------------------
+
+  @Command
+  fun watchBackground(invoke: Invoke) {
+    try {
+      Background.watch(invoke.parseArgs(WatchArgs::class.java).handler)
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("What the background says could not be watched: ${describe(e)}")
+    }
+  }
+
+  @Command
+  fun backgroundDone(invoke: Invoke) {
+    val args = args(invoke)
+    val id = text(args, "id")
+    if (id == null) {
+      invoke.reject("A background pass needs its id")
+      return
+    }
+    Background.done(context, id, args.optBoolean("ok", false))
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun backgroundSchedule(invoke: Invoke) {
+    val args = args(invoke)
+    val at = if (args.isNull("at")) null else args.optLong("at")
+    Background.schedule(context, at, args.optBoolean("overnight", false))
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun backgroundBusy(invoke: Invoke) {
+    Background.busy(context, text(args(invoke), "label"))
+    invoke.resolve(JSObject())
+  }
+
+  @Command
+  fun appForeground(invoke: Invoke) {
+    invoke.resolve(JSObject().put("foreground", Background.foreground))
+  }
+
+  @Command
+  fun scheduleNotifications(invoke: Invoke) {
+    try {
+      Alarms.schedule(context, args(invoke).optJSONArray("items") ?: JSONArray())
+      invoke.resolve(JSObject())
+    } catch (e: Exception) {
+      invoke.reject("The notifications could not be scheduled: ${describe(e)}")
+    }
+  }
+
   // ----- The custom keyboard -----------------------------------------------------
 
   @Command
@@ -896,7 +1155,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 }
 
-/** `watchOpened`'s and `watchLive`'s arguments: the Rust channel every tap or press is sent through. */
+/** `watchOpened`'s, `watchLive`'s and `watchBackground`'s arguments: the Rust channel every tap or press is sent through. */
 class WatchArgs {
   lateinit var handler: Channel
 }

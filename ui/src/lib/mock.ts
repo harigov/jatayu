@@ -6419,6 +6419,28 @@ export const mockInvoke = async <T>(
         // screen timer.
         opensItself: new URLSearchParams(location.search).has('keychain') || mockRemoteUnlock,
         trustsLogin: mockTrustsLogin,
+        // The mock holds its vault itself. In the phone's mode (`?mobile`) it
+        // answers as a phone that keeps its own vault: nothing a phone cannot
+        // do is allowed. Otherwise it answers as a desktop, which can do
+        // everything.
+        local: true,
+        capabilities: new URLSearchParams(location.search).has('mobile')
+          ? {
+              runPrograms: false,
+              driveBrowser: false,
+              localModels: false,
+              recordMeetings: false,
+              serveOthers: false,
+              chatBot: false,
+            }
+          : {
+              runPrograms: true,
+              driveBrowser: true,
+              localModels: true,
+              recordMeetings: true,
+              serveOthers: true,
+              chatBot: true,
+            },
       } satisfies Bootstrap as T
 
     case 'unlock':

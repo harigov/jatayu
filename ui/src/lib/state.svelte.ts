@@ -40,6 +40,7 @@ import type {
   Audience,
   SetupProgress,
   Bootstrap,
+  HostCapabilities,
   Connected,
   Connection,
   Entry,
@@ -163,6 +164,16 @@ const sectionPref = pref<Section | null>('jatayu.section', parseSection, null)
 class AppState {
   screen = $state<Screen>('loading')
   boot = $state<Bootstrap | null>(null)
+
+  /**
+   * Whether the program hosting the service can do `what` at all (run other
+   * programs, drive a browser, run local models, record meetings, serve
+   * other devices, run the chat bot). A shell that does not say -- an old
+   * desktop one -- can do everything, so only an explicit `false` is no.
+   */
+  can(what: keyof HostCapabilities): boolean {
+    return this.boot?.capabilities?.[what] !== false
+  }
   status = $state<VaultStatus | null>(null)
   error = $state<string | null>(null)
 
@@ -480,7 +491,14 @@ class AppState {
       // screen, which offers to try again or to pair with another.
       const lastId = localStorage.getItem(LAST_REMOTE)
       const last = boot.remotes.find((r) => r.id === lastId) ?? boot.remotes.at(-1)
-      if (mobileShell && !boot.remote && last && !this.stayAway) {
+      // A phone that holds a vault itself opens that, not a computer's.
+      if (
+        mobileShell &&
+        !boot.remote &&
+        !(boot.local && boot.vaultExists) &&
+        last &&
+        !this.stayAway
+      ) {
         await this.reconnectRemote(last.id)
         return
       }

@@ -605,7 +605,7 @@
 
   /** A window onto somebody else's vault serves none itself: a phone, a
    *  browser over web access, a computer using another's vault. */
-  const servesNothing = $derived(isWeb || app.remote || mobileShell)
+  const servesNothing = $derived(isWeb || app.remote || !app.can('serveOthers'))
   let vaultPicked = $state<VaultSub>('security')
   // Opened at a part of the tab -- "Use a vault on another computer" in the
   // palette lands on Sharing.
@@ -1497,7 +1497,13 @@
               <!-- The tab stays, and says why it is empty: it used to vanish,
                  and somebody looking for web access on a phone found no
                  trace of it. -->
-              <RemoteNote what="Sharing" />
+              {#if app.boot?.local && !app.can('serveOthers')}
+                <p class="hint">
+                  This phone keeps your vault itself and does not share it with other devices.
+                </p>
+              {:else}
+                <RemoteNote what="Sharing" />
+              {/if}
               {#if app.onSharedServer && !isWeb && !mobileShell}
                 <!-- Where somebody who runs this server pastes the
                      administrator's token, which makes the Server tab appear. -->

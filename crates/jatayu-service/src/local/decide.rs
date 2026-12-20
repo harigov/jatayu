@@ -339,6 +339,8 @@ pub async fn choose(
     if let Some(pool) = crate::infer::pool() {
         return remote::choose(pool, model, content, instructions, options).await;
     }
+    // A model on this device: not on a phone.
+    crate::host::refuse_unless(crate::host::capabilities().local_models, "A model on this device")?;
     #[cfg(feature = "decisions")]
     {
         let (state, instructions, options) =
@@ -360,6 +362,10 @@ pub async fn choose(
 pub async fn warm(model: LocalDecisionModel) {
     if let Some(pool) = crate::infer::pool() {
         remote::warm(pool, model).await;
+        return;
+    }
+    // Nothing to load on a device that cannot run a model.
+    if !crate::host::capabilities().local_models {
         return;
     }
     #[cfg(feature = "decisions")]

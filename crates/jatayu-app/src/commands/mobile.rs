@@ -1,10 +1,11 @@
-//! What only the phone shell does in the shared commands. A phone registers no
-//! command of its own here: its vault is always on another computer.
+//! What only the phone shell does in the shared commands: a vault the phone
+//! keeps itself is opened by `phone::local`, which keeps its key with the
+//! phone so it opens in the background too. See
+//! `docs/plans/phone-own-vault.md`.
 
 use jatayu_service::agent::AgentEvent;
 use jatayu_service::error::CommandResult;
-use std::path::PathBuf;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::commands::Bootstrap;
 use crate::remotes;
@@ -45,21 +46,51 @@ pub(super) async fn leaving<'a>(
 }
 
 pub(super) async fn bootstrap_local(
-    _app: tauri::AppHandle,
-    _state: State<'_, AppState>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
-    // A phone holds no vault of its own -- see `mobile` -- so there is
-    // nothing to look for on disk, open or resume serving.
+    // Opened in `setup` already (`phone::local::open_at_start`), unless that
+    // is still under way or there was nothing yet; asking again is safe.
+    crate::phone::local::open(&app).await;
+    let service = state.service();
+    let path = service
+        .last_path()
+        .filter(|p| jatayu_vault::exists(p))
+        .unwrap_or_else(jatayu_vault::default_vault_dir);
     Ok(Bootstrap {
-        vault_exists: false,
-        default_path: PathBuf::new(),
-        backends: Vec::new(),
-        status: None,
+        vault_exists: jatayu_vault::exists(&path),
+        default_path: path,
+        backends: jatayu_vault::available_backends(),
+        status: service.get().map(|v| v.status()),
         protocol: jatayu_service::PROTOCOL,
         remotes: remotes::list(),
         remote: None,
+        // The phone keeps the key whenever it can (`phone::local`); there is
+        // no switch for it, and the app lock guards the screen instead.
         opens_itself: false,
         trusts_login: false,
         mobile: true,
+        local: true,
+        capabilities: jatayu_service::host::capabilities(),
     })
+}
+
+/// A vault just made on this phone: keep its key, so it opens by itself, in
+/// the background too.
+pub(super) async fn vault_created(
+    app: &tauri::AppHandle,
+    vault: &std::sync::Arc<jatayu_core::Vault>,
+    password: Option<&str>,
+) {
+    crate::phone::local::keep_key(app, vault, password).await;
+}
+
+/// A vault just opened on this phone: unlock it with the key kept for it, if
+/// one is.
+pub(super) async fn vault_opened(
+    app: &tauri::AppHandle,
+    _vault: &std::sync::Arc<jatayu_core::Vault>,
+) {
+    let service = app.state::<AppState>().service();
+    crate::phone::local::unlock_with_kept_key(app, &service).await;
 }

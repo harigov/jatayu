@@ -634,8 +634,8 @@
       <TopBar />
       <Notices />
       {#if mobileShell}<PhoneNotifyOffer />{/if}
-      <!-- A phone records nothing, so is offered nothing to record. -->
-      {#if !pinned && !mobileShell && app.canShow('notes')}
+      <!-- A host that cannot record (a phone) is offered nothing to record. -->
+      {#if !pinned && app.can('recordMeetings') && app.canShow('notes')}
         <MeetingOfferBanner />
       {/if}
       <div

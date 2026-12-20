@@ -92,7 +92,11 @@ pub async fn choose(
     if let Some(meter) = &access.meter {
         meter.admit(false).map_err(crate::error::quota_reached)?;
     }
-    let body = request_body(access, content, instructions, options);
+    let mut body = request_body(access, content, instructions, options);
+    // Through OpenRouter, only to providers that keep nothing of the message.
+    if jatayu_core::llm::openrouter::is_openrouter(&endpoint) {
+        jatayu_core::llm::openrouter::keep_private(&mut body);
+    }
     let mut request =
         crate::http::model_client(&endpoint)?.post(endpoint).timeout(DECISION_TIMEOUT).json(&body);
     if let Some(key) = &access.key {
@@ -399,6 +403,7 @@ fn refused(status: u16, body: &[u8]) -> CommandError {
     let (code, what) = match status {
         _ if key_trouble => (codes::PROVIDER, "the decision model's key was refused".to_string()),
         401 | 403 => (codes::PROVIDER, "the decision model's key was refused".to_string()),
+        402 => (codes::PROVIDER, "the decision model's account has no credit left".to_string()),
         404 => (codes::PROVIDER, "nothing answers at the decision model's address".to_string()),
         429 | 529 => (codes::RATE_LIMITED, "the decision model is busy".to_string()),
         // The request itself -- something about this one message's content

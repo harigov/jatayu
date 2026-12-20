@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Brings the focus guard back after the phone restarts or the app is
+ * Brings the focus guard and the scheduled notifications back after the phone restarts or the app is
  * updated, when it was on: nothing else would, since the app itself may not
  * be opened for days. Both broadcasts are among the few moments Android
  * lets an app in the background start a foreground service, and `specialUse`
@@ -14,8 +14,12 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     when (intent.action) {
-      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
+      Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
         if (GuardService.shouldRun(context)) GuardService.start(context)
+        // A restart clears every alarm, so the notifications set for later
+        // are set again.
+        Alarms.rearm(context)
+      }
     }
   }
 }

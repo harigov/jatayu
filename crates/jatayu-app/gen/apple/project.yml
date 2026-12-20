@@ -68,6 +68,14 @@ targets:
         CFBundleShortVersionString: 1.0.0
         CFBundleVersion: "1"
         JatayuKeychainAccessGroup: $(AppIdentifierPrefix)app.jatayu.Jatayu.shared
+        # Background time (crates/jatayu-phone/ios/Sources/Background.swift):
+        # the refresh and overnight tasks, and the continued task a job begun
+        # in front asks for. `audio` stays for conversations.
+        BGTaskSchedulerPermittedIdentifiers:
+          - app.jatayu.Jatayu.refresh
+          - app.jatayu.Jatayu.overnight
+          - app.jatayu.Jatayu.keepgoing.*
+        UIBackgroundModes: [audio, fetch, processing]
         # The privacy texts (local network, microphone, camera, Health) are
         # merged in from crates/jatayu-app/Info.ios.plist on every build.
     # Kept by hand, with no `properties:` here, so XcodeGen leaves the file

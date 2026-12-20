@@ -26,7 +26,9 @@
   let busy = $state(false)
 
   /** This window is not on the computer that holds the vault. */
-  const elsewhere = $derived(isWeb || mobileShell || app.remote !== null)
+  const elsewhere = $derived(isWeb || (mobileShell && !app.boot?.local) || app.remote !== null)
+  /** This host cannot serve other devices (a phone that keeps its own vault). */
+  const cannotServe = $derived(!app.can('serveOthers'))
   const vaultPath = $derived(app.status?.path ?? '')
 
   async function next() {
@@ -47,6 +49,10 @@
       <p class="hint">
         Pairing your phone and other computers is done on the computer that holds your vault: open
         Settings → Vault → Share on the network there.
+      </p>
+    {:else if cannotServe}
+      <p class="hint">
+        This phone keeps your vault itself and does not share it with other devices.
       </p>
     {:else}
       <label class="check-row">

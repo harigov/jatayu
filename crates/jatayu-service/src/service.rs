@@ -1588,6 +1588,13 @@ impl Service {
         self.routines.finished_running(name);
     }
 
+    /// Whether anything carried out beside the scheduler's tick -- the
+    /// model's passes over mail, a routine run waiting on an answer -- is
+    /// still going.
+    pub fn detached_runs_going(&self) -> bool {
+        self.routines.detached_going()
+    }
+
     /// Carry a run out beside the scheduler's tick. See
     /// `RoutineRuntime::detach`.
     pub(crate) fn detach_run(

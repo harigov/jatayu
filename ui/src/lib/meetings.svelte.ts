@@ -21,7 +21,6 @@ import {
   api,
   callCommand,
   isMock,
-  mobileShell,
   onMeetingCountdown,
   onMeetingOffer,
   onMeetingOfferFailed,
@@ -142,9 +141,10 @@ class MeetingsState {
 
   /** Can a call be recorded from here? Not on a phone: the recording is made
    *  by the computer's own microphone and audio (`meeting_start`), which the
-   *  phone shell has none of. What was recorded is still listed. */
+   *  phone shell has none of (its capabilities say so). What was recorded is
+   *  still listed. */
   get canRecord(): boolean {
-    return this.supported && !mobileShell
+    return this.supported && app.can('recordMeetings')
   }
 
   /**

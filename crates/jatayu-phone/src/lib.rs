@@ -43,6 +43,13 @@
 //!   system's own prompt, and noting how long the app was out of sight.
 //! - `scan`: **scanning a code** with the camera: the QR code another
 //!   computer shows for pairing.
+//! - `pages`: **pages drawn and printed** by the phone's own web view, under
+//!   locks: no page scripts, no network.
+//! - `vault_key`: **the key of a vault kept on the phone**, in the Keychain
+//!   or wrapped by the AndroidKeyStore, so it opens by itself.
+//! - `background`: **time in the background** the system hands out, and
+//!   asking for more.
+//! - `folders`: **a folder the person picked** (Android), a backup target.
 //!
 //! The native code is in `android/` (Kotlin) and `ios/` (Swift). Nothing here
 //! talks to the computer: the shell (`jatayu-app/src/phone`) does that over
@@ -56,7 +63,9 @@
 
 mod audio;
 mod auth;
+mod background;
 mod badge;
+mod folders;
 mod guard;
 mod health;
 mod keyboard;
@@ -64,17 +73,22 @@ mod live;
 mod lock;
 mod native;
 mod notify;
+mod pages;
 mod scan;
 mod speech;
 mod status;
 mod usage;
+mod vault_key;
 
+pub use background::{BackgroundEvent, Wake};
+pub use folders::PickedFolder;
 pub use guard::GuardConfig;
 pub use health::HealthRead;
 pub use keyboard::KeyboardConfig;
 pub use live::{LivePhase, LivePress, LiveVoice};
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
 pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};
+pub use pages::{DrawPage, DrawnPage, PrintPage};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};

@@ -55,6 +55,9 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Pages are drawn whole by `Pages.kt`, and Android allows that only if
+    // this is called before any web view exists.
+    WebView.enableSlowWholeDocumentDraw()
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
   }

@@ -201,11 +201,16 @@
       pairs.
     </p>
   </section>
-{:else if app.remote}
-  <!-- A window onto a server's vault: serving is the server's own. -->
+{:else if app.remote || !app.can('serveOthers')}
+  <!-- A window onto a server's vault: serving is the server's own. A phone
+       that keeps its own vault serves nobody. -->
   <section>
     <span class="eyebrow">Share on the network</span>
-    <RemoteNote what="Sharing this vault" />
+    {#if app.remote}
+      <RemoteNote what="Sharing this vault" />
+    {:else}
+      <p class="hint">A phone does not share its vault on the network.</p>
+    {/if}
   </section>
 {/if}
 

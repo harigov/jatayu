@@ -81,6 +81,9 @@ mod listen;
 #[cfg(desktop)]
 mod listener;
 mod logging;
+// The scheduler, the jobs loop and the mail supervisor, which both shells
+// start for a vault of their own. See `loops`.
+mod loops;
 mod machine_config;
 // New mail and invitations on the panel. See `mailcard`.
 #[cfg(desktop)]

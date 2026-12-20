@@ -20,6 +20,7 @@ import { MOCK_ADMIN_SHELL_COMMANDS, mockAdmin } from './mock-admin'
 import { MOCK_BACKUP_COMMANDS, MOCK_BACKUP_SHELL_COMMANDS, mockBackup } from './mock-backup'
 import { MOCK_ASSISTANT_DAY_COMMANDS, mockAssistantDay } from './mock-assistant-day'
 import { MOCK_CONNECTION_COMMANDS, mockConnections } from './mock-connections'
+import { MOCK_OPENROUTER_COMMANDS, mockOpenRouter } from './mock-openrouter'
 import { MOCK_PLANS_COMMANDS, mockPlanCommands } from './mock-plans'
 import { MOCK_GROWTH_COMMANDS, mockGrowth } from './mock-growth'
 import { MOCK_HEALTH_COMMANDS, MOCK_HEALTH_SHELL_COMMANDS, mockHealth } from './mock-health'
@@ -81,6 +82,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_PUSH_COMMANDS, MOCK_PUSH_SHELL_COMMANDS, mockPush),
   domain(NONE, MOCK_APP_LOCK_SHELL_COMMANDS, mockAppLock),
   domain(MOCK_SERVER_COMMANDS, MOCK_SERVER_SHELL_COMMANDS, mockServer),
+  domain(MOCK_OPENROUTER_COMMANDS, NONE, mockOpenRouter),
 ]
 
 /** The domain that answers `cmd`, if one does. */

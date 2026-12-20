@@ -82,16 +82,6 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     screentime::spawn(&handle);
     // Whether there is a newer version than this one. See `updates`.
     updates::spawn(&handle);
-    // The assistant's routines. On Tauri's own runtime, never a second
-    // one: two runtimes would double the blocking pool and, worse,
-    // would mean the vault's single-writer rule was being kept by two
-    // sets of threads that know nothing about each other.
-    //
-    // Spawned once for the life of the process rather than per vault.
-    // It does nothing at all while there is no vault or the vault is
-    // locked, which is most of the time and is the point: a window
-    // that has never been opened must not be what decides whether the
-    // seven o'clock brief happens.
     let service = app.state::<AppState>().service();
     // What this computer's desktop can do for the assistant -- open
     // a link, pause the music, ring a timer -- handed to the local
@@ -100,22 +90,9 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     desk::install(&handle, &service);
     // The assistant's questions on the panel. See `askcard`.
     askcard::install(&handle, &service);
-    let (_stop, listen) = tokio::sync::watch::channel(false);
-    // Held for the life of the process. The scheduler stops when the
-    // process does, and nothing else should be able to stop it.
-    std::mem::forget(_stop);
-    tauri::async_runtime::spawn(jatayu_service::scheduler::run(service.clone(), listen.clone()));
-    // Background jobs, beside the scheduler rather than inside it --
-    // see `jatayu_service::jobs` -- on the same stop signal.
-    tauri::async_runtime::spawn(jatayu_service::jobs::run(service.clone(), listen));
-    // The mail phase's per-account sync tasks, tied to this vault's
-    // lock through `Service::locked` and `Service::unlocked` -- see
-    // `jatayu_service::supervisor`'s module doc. Constructed here,
-    // after `set_sink` above, so its announcements reach the window
-    // from its very first task; nothing has registered one yet.
-    service.set_supervisor(std::sync::Arc::new(jatayu_service::supervisor::Supervisor::new(
-        service.events(),
-    )));
+    // The scheduler, the jobs loop and the mail supervisor, as the
+    // phone starts them for a vault of its own. See `loops`.
+    crate::loops::start(&service);
     // Chat links -- the assistant as a bot on the person's own Matrix
     // server -- run as supervised tasks too, so they are installed
     // after the supervisor they will be registered on. Nothing starts
@@ -387,8 +364,8 @@ pub fn run() {
             // Deciding what this session is about. Not commands, because a
             // service is handed a vault rather than going to look for one.
             commands::bootstrap,
-            commands::desktop::vault::create_vault,
-            commands::desktop::vault::open_vault,
+            commands::vault::create_vault,
+            commands::vault::open_vault,
             // Everything else a vault can be asked to do.
             commands::call,
             // Looking at a vault on another computer.

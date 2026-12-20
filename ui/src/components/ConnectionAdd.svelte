@@ -8,6 +8,7 @@
   // Save, and what Save needs is said beside the field that lacks it.
 
   import { connections } from '../lib/connections.svelte'
+  import { app } from '../lib/state.svelte'
   import { cleanPatch, formFromPreset, formProblem, type ConnectionForm } from '../lib/connections'
   import { openExternal } from '../lib/open-external'
   import type { ConnectionPreset, ConnectionView } from '../lib/types'
@@ -22,11 +23,13 @@
     oncancel: () => void
   } = $props()
 
-  /** The services first, in the catalogue's order, and the two blanks last. */
+  /** The services first, in the catalogue's order, and the two blanks last.
+   *  A host that cannot start programs (a phone) is not offered the ones
+   *  that run one. */
   const presets = $derived(
-    [...connections.presets].sort(
-      (a, b) => Number(a.key.startsWith('custom-')) - Number(b.key.startsWith('custom-')),
-    ),
+    [...connections.presets]
+      .filter((p) => p.transport.type !== 'stdio' || app.can('runPrograms'))
+      .sort((a, b) => Number(a.key.startsWith('custom-')) - Number(b.key.startsWith('custom-'))),
   )
 
   let preset = $state<ConnectionPreset | null>(null)

@@ -622,6 +622,10 @@ pub fn transport_to(host: &str, e: &reqwest::Error) -> CommandError {
 pub fn status_error(host: &str, status: reqwest::StatusCode, service: &str) -> CommandError {
     match status.as_u16() {
         401 | 403 => CommandError::new(codes::FORBIDDEN, format!("the {service} key was refused")),
+        // Out of credit, which only the person can fix, and only there.
+        402 if host == "openrouter.ai" || host.ends_with(".openrouter.ai") => {
+            CommandError::new(codes::FORBIDDEN, crate::llm::OPENROUTER_OUT_OF_CREDIT)
+        }
         429 => CommandError::new(
             codes::RATE_LIMITED,
             format!("the {service} service is rate limiting this key, or its quota is used up"),

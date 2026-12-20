@@ -4412,6 +4412,14 @@
       "reason": "needs a transcript, which only a finished recording produces"
     },
     {
+      "name": "openrouter_connect_finish",
+      "reason": "OAuth: exchanges a code with openrouter.ai"
+    },
+    {
+      "name": "openrouter_use_everywhere",
+      "reason": "reads openrouter.ai's list of models"
+    },
+    {
       "name": "remove_episode_download",
       "reason": "needs an episode already downloaded, which needs the network"
     },

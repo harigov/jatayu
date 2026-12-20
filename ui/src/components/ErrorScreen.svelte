@@ -4,6 +4,8 @@
   import Icon from './Icon.svelte'
 
   let retrying = $state(false)
+  /** The vault is on a computer this phone reaches, not on the phone itself. */
+  const reachesComputer = $derived(mobileShell && !app.boot?.local)
 
   async function retry() {
     retrying = true
@@ -18,13 +20,13 @@
 <div class="wrap">
   <div class="card frost">
     <div class="mark"><Icon name="alert" size={28} weight={1.7} /></div>
-    <h1>{mobileShell ? 'Your computer could not be reached' : 'Jatayu could not start'}</h1>
+    <h1>{reachesComputer ? 'Your computer could not be reached' : 'Jatayu could not start'}</h1>
 
     {#if app.error}<p class="detail">{app.error}</p>{/if}
 
-    {#if mobileShell}
-      <!-- A phone keeps nothing of its own (`mobile.rs`): what failed is the
-           way to the computer that holds the vault. -->
+    {#if reachesComputer}
+      <!-- A phone that keeps no vault of its own: what failed is the way to
+           the computer that holds it. -->
       <p class="reassure">
         Nothing has changed on this phone or on your computer. Check that the computer is on, that
         Jatayu is running there with Share on the network switched on, and that both are on the same

@@ -39,3 +39,19 @@ pub(super) async fn leaving<'a>(
 ) -> Option<tokio::sync::MutexGuard<'a, ()>> {
     None
 }
+
+/// Nothing: a computer's key is kept only when the person turns on "opens
+/// itself" (`vault::set_opens_itself`).
+pub(super) async fn vault_created(
+    _app: &tauri::AppHandle,
+    _vault: &std::sync::Arc<jatayu_core::Vault>,
+    _password: Option<&str>,
+) {
+}
+
+/// Nothing: see [`vault_created`].
+pub(super) async fn vault_opened(
+    _app: &tauri::AppHandle,
+    _vault: &std::sync::Arc<jatayu_core::Vault>,
+) {
+}

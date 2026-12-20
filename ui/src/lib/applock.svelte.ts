@@ -149,6 +149,22 @@ class AppLock {
     }
   }
 
+  /** A vault was just made on this phone: turn the lock on if the phone can
+   *  ask, since the vault's key is now kept on the phone and opens it
+   *  without the password. Asks the person once, as turning it on in
+   *  Settings does; saying no leaves it off. */
+  async turnOnForNewVault(): Promise<void> {
+    if (!mobileShell) return
+    try {
+      const view = await api.appLockStatus()
+      this.#apply(view)
+      if (view.on || view.method === null) return
+    } catch {
+      return
+    }
+    await this.set(true, 60)
+  }
+
   /** Try again what failed: the button under the cover's error. */
   tryAgain(): Promise<void> {
     return this.#retry()

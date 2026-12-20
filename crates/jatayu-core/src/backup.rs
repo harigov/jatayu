@@ -148,6 +148,11 @@ pub enum Destination {
         #[serde(default)]
         credentials_file: Option<String>,
     },
+    /// A folder the person picked on their phone: an Android document tree
+    /// (Google Drive, a USB stick, the phone's own storage). `uri` is the
+    /// tree's `content://` address, which the phone keeps permission to
+    /// reach; `label` is what the folder is called to the person.
+    PhoneFolder { uri: String, label: String },
 }
 
 /// Where an S3 destination's credentials come from.
@@ -202,6 +207,13 @@ impl Destination {
                 format!("{} ({})", join("s3", bucket, prefix), e.trim_end_matches('/'))
             }
             Self::Gcs { bucket, prefix, .. } => join("gs", bucket, prefix),
+            Self::PhoneFolder { uri, label } => {
+                if label.is_empty() {
+                    uri.clone()
+                } else {
+                    label.clone()
+                }
+            }
         }
     }
 
@@ -230,11 +242,23 @@ impl Destination {
                 prefix: prefix(p),
                 credentials_file: opt(credentials_file),
             },
+            // The tree's address and its name are the phone's to choose, and
+            // are kept exactly as the person picked them.
+            Self::PhoneFolder { .. } => self.clone(),
         }
     }
 
     pub fn validate(&self) -> Result<()> {
         match self {
+            Self::PhoneFolder { uri, .. } => {
+                if uri.starts_with("content://") {
+                    Ok(())
+                } else {
+                    Err(Error::Invalid(
+                        "Choose the folder again in Settings \u{2192} Backup.".into(),
+                    ))
+                }
+            }
             Self::Folder { path } => {
                 let path = path.trim();
                 if path.is_empty() {
@@ -987,6 +1011,23 @@ mod tests {
         assert!(d("http://minio.example.com").validate().is_err());
         d("http://127.0.0.1:9000").validate().unwrap();
         d("https://abc.r2.cloudflarestorage.com").validate().unwrap();
+    }
+
+    #[test]
+    fn a_phone_folder_is_a_content_tree_named_by_its_label() {
+        let picked = Destination::PhoneFolder {
+            uri: "content://com.android.externalstorage.documents/tree/primary%3ABackups".into(),
+            label: "Backups".into(),
+        };
+        picked.validate().unwrap();
+        assert_eq!(picked.normalized(), picked);
+        assert_eq!(picked.label(), "Backups");
+        let unnamed =
+            Destination::PhoneFolder { uri: "content://tree/x".into(), label: String::new() };
+        assert_eq!(unnamed.label(), "content://tree/x");
+        let from_a_computer =
+            Destination::PhoneFolder { uri: "/home/me/backups".into(), label: "Backups".into() };
+        assert!(from_a_computer.validate().is_err());
     }
 
     #[test]
