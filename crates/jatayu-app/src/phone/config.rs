@@ -352,6 +352,7 @@ mod tests {
                     "problem": "",
                     "preview": "careful",
                     "pass": null,
+                    "voipPass": null,
                     "reminders": true,
                     "held": [],
                 },

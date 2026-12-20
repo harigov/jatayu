@@ -11,8 +11,8 @@ ways:
   chart, a timeline, a table, a card.
 
 Both keep what they make in Files. The panel draws it ahead of the reply
-(where a reopened thread has it too), and a Matrix chat sends it as an
-`m.image` the moment it is made, without waiting for the rest of the turn.
+(where a reopened thread has it too), and the phone app shows it the moment
+it is made, without waiting for the rest of the turn.
 
 ## Reusable pieces
 
@@ -81,18 +81,17 @@ A routine's pictures go with its result (`delivery.rs`). They are read back
 from the run's own transcript (`images::tools::made_in`): the picture tools'
 stored results, matched to their calls, failures skipped.
 
-- **Chat:** `ChatOutlet::show` sends them after the message, or after the call
-  that said it. The relay queues them on the owner's room like a post, and a
-  picture trashed since the run is skipped. The run log says "Matrix, with 2
-  pictures", or why they did not go.
+- **Phone:** the phone app shows them after the message, or after the call
+  that said it. A picture trashed since the run is skipped. The run log says
+  "Phone, with 2 pictures", or why they did not go.
 - **Email:** the pictures are attached to the message to self, up to 15 MB in
   all. The rest stay in Files, and the log says how many did.
 - A run that failed sends no pictures.
 
 ## Not done yet
 
-- A background job's answer posted to a chat (`jobs::answer`) still sends
+- A background job's answer sent to the phone (`jobs::answer`) still sends
   words only.
-- A voice call does not send what it made into the chat.
+- A voice call does not send what it made into the conversation.
 - The model cannot see what it drew. It is told when a page came out too wide
   or was cut, and is asked to draw it again.

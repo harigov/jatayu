@@ -1,36 +1,38 @@
 # Notifications in the phone app
 
-Until now the phone app (`crates/jatayu-app` on iOS and Android) told nobody
-anything once it was closed, and while it was open it showed a toast inside
-its own page. The router (`notices`) did not know the app existed: a phone was
-either a browser with the web app on its home screen (Web Push) or the owner's
-Matrix chat. So everything that needed the person while they were out went to
-Matrix.
+The phone app (`crates/jatayu-app` on iOS and Android) is the remote way to
+talk to the assistant. While it is closed, the computer reaches it by push:
+through Apple's push service (APNs) for an iPhone, through Google's FCM for
+an Android phone, both through the project's relay (`docs/relay.md`). An
+iPhone built with its owner's own Apple key can also be pushed to directly.
 
-This plan makes the phone app the place things end up:
+This makes the phone app the place things end up:
 
-1. **The computer pushes to the iPhone app itself**, through Apple's push
-   service (APNs), with a key of the person's own.
+1. **The computer pushes to the iPhone app** through Apple's push service
+   (APNs) and to the **Android app** through Firebase Cloud Messaging (FCM).
 2. **With the app reachable, it is the last stop.** Notices, questions,
-   routine results, updates and calls go to the app. The chat is used for what
-   the person explicitly sends there, for conversations that came from there,
-   and as the fallback when the phone cannot be reached.
+   routine results, updates and calls go to the app. When no phone app can be
+   reached, they go to the app's own conversation and/or by email (the
+   account chosen in `NoticeSettings::email_from`).
 3. **The app shows its notifications with the system's own notification
-   centre**, in front or behind, never as a toast in the page.
+   centre**, in front or behind, never as a toast in the page. An iPhone rings
+   with CallKit through PushKit VoIP pushes; an Android phone rings with a
+   full-screen call notification.
 
 ## Words used here
 
 - **phone**: any push subscription -- a browser's (Web Push) or the app's.
   `PersonNow::phone`, `Service::has_phone`.
-- **app**: the iPhone app, registered with Apple, with an Apple key saved, and
-  not refusing pushes. `PersonNow::app`, `Service::has_phone_app`.
-- A phone with the app but **no Apple key** is listed in Settings as waiting
-  for the key and is *not* reachable: everything goes on as before.
+- **app**: the phone app on an iPhone or an Android phone, registered for
+  pushes, with a working relay pass (or, on an iPhone built with its owner's
+  own key, that key saved), still paired, and not refusing pushes.
+  `PersonNow::app`, `Service::has_phone_app`.
+- An iPhone with the app but **no relay pass and no Apple key** is listed in
+  Settings as waiting for the key and is *not* reachable.
 
-With `app` false nothing in this plan changes what happens (a phone with the
-web app's notifications and Matrix behaves exactly as before).
+With `app` false a browser with the web app's notifications behaves as before.
 
-## 1. Server: sending to Apple (`jatayu-service/src/push`)
+## 1. Server: sending to Apple and Google (`jatayu-service/src/push`)
 
 ### Stored (`Vault::push_secret`, one sealed JSON value; no schema step)
 
@@ -38,11 +40,15 @@ web app's notifications and Matrix behaves exactly as before).
 struct Stored { key: String, phones: Vec<Phone>, #[serde(default)] apple: Option<AppleKey> }
 struct AppleKey { key_id: String, team_id: String, key: String /* the .p8's PKCS#8, base64url */ }
 struct Phone {
-    .., // as today; for an Apple phone `endpoint` is the device token in lower-case hex and p256dh/auth are ""
-    #[serde(default)] kind: PhoneKind,          // Web (default) | Apple
-    #[serde(default)] topic: Option<String>,    // the app's bundle id
+    .., // as today; for an Apple phone `endpoint` is the device token in lower-case hex,
+        // for an Android phone its FCM registration token; p256dh/auth are "" unless it has a `pass`
+    #[serde(default)] kind: PhoneKind,          // Web (default) | Apple (app) | Google (android)
+    #[serde(default)] topic: Option<String>,    // the app's bundle id, or Android package name
     #[serde(default)] sandbox: bool,            // Apple's development environment
     #[serde(default)] device: Option<String>,   // the paired device that registered it
+    #[serde(default)] pass: Option<String>,
+    #[serde(default)] voip_pass: Option<String>, // relay pass for the APNs VoIP token
+    #[serde(default)] voip: Option<String>,      // APNs VoIP token, lower-case hex
 }
 ```
 
@@ -53,12 +59,14 @@ struct Phone {
 | `apple_push_key` | – | `ApplePushKey \| null` = `{ keyId, teamId }`, never the key |
 | `save_apple_push_key` | `{ key, keyId, teamId }` | `ApplePushKey` |
 | `clear_apple_push_key` | – | `void` |
-| `add_app_phone` | `{ token, topic, sandbox, label }` | `PushPhone` |
+| `add_app_phone` | `{ platform?, token, topic, sandbox?, label?, preview?, pass?, voipPass?, p256dh?, auth?, voip? }` | `PushPhone` |
 | `hold_call` | `{ call }` | `void` (what `RingAction::Opening` does, for a signed-in app: no token) |
 
-`PushPhone` gains `kind: 'web' | 'app'` and `reachable: boolean` (false: an app
-with no Apple key, or three refusals in a row). `remove_push_phone {endpoint}`
-and `list_push_phones {mine}` take the device token as the endpoint.
+`PushPhone` gains `kind: 'web' | 'app' | 'android'` and `reachable: boolean`
+(false: an iPhone app with no relay pass and no Apple key, or three refusals in
+a row). `platform` is `"ios"` (default) or `"android"`; an Android phone needs
+a relay pass and keys. `remove_push_phone {endpoint}` and
+`list_push_phones {mine}` take the device or FCM token as the endpoint.
 
 `save_apple_push_key` accepts the `.p8` file's PEM text (or its bare base64),
 checks it is a P-256 key (`ring`), that `keyId` and `teamId` are 10
@@ -129,57 +137,56 @@ impl Service {
     pub(crate) fn phone_app_count(&self, vault: &Arc<Vault>) -> usize;   // blocking read the first time, as phone_count
 }
 pub(crate) struct Payload { .., notice: Option<NoticeId> }
-pub enum CallDelivered { .., LeftOnPhone { why: String } }
+pub enum CallDelivered { PickedUp, Declined, LeftOnPhone { why: String }, NotRung { why: String } }
 ```
 
 ## 2. Router and deliveries
 
-- `PersonNow.app: bool` (`serde(default)`), filled beside `phone`.
-- `phone_channel`: app → always `Push`, answers or not (a tap opens the
-  question). Otherwise as today.
-- `next_escalation`: with the app, the chat is not a rung unless a push has
-  already failed; `Desktop → Push → Call`.
-- A standing request or a source's choice that names the chat is still
-  honoured.
+- `PersonNow.app: bool` (`serde(default)`), filled beside `phone` and `email`.
+- `phone_channel`: a phone app or browser phone → `Push`; else `Email` when a
+  mail account is chosen in `NoticeSettings::email_from`; else `None`.
+- `next_escalation`: the ladder is `Desktop → Push → Email → Call`; `Email` is
+  a rung only when there is no app or a push has already failed.
 - The legacy rule (`plan`, "on the desktop as before"): in quiet hours, with
   the app, what is not critical is pushed `Urgency::Quiet` instead of not at
   all. (Delivery works out Quiet from the person's quiet hours and the
   notice's urgency; `plan` only stops leaving it out.) `told_otherwise` stays.
 - `push_payload`: `notice: Some(id)`, `url: "/?notice=<id>"` when the notice
   takes an answer, `/?conversation=<id>` when it belongs to one, else the app
-  it is about (`/?app=mail`), else the notice. A private notice that takes an answer has the body "Needs
-  your answer."
+  it is about (`/?app=mail`), else the notice. A private notice that takes an
+  answer has the body "Needs your answer."
 - The panel's fallback (a card nobody could be shown) goes to the phone when
-  there is an app, the chat otherwise.
-- `reach::deliver_update`: with the app, chat outlets are skipped unless the
-  job's conversation came from a chat; it is then a notification, which the
-  router pushes.
-- `call_owner`: once an *app* phone took the ring, unanswered or declined ends
-  there -- `CallDelivered::LeftOnPhone` -- with the missed call on the phone.
-  It opens the call's conversation. No phone, or none that took it: the chat,
-  as before.
+  there is a phone app, otherwise by email when an account is chosen, else it
+  stays in the app's own conversation.
+- `reach::deliver_update`: with the app, an update is a phone notification,
+  which the router pushes; otherwise it goes by email when that is set.
+- `call_owner`: an answered call is `CallDelivered::PickedUp`; a declined one
+  is `Declined`. Once an *app* phone took the ring, an unanswered call ends
+  there -- `CallDelivered::LeftOnPhone` -- with the missed call on the phone,
+  which opens the call's conversation. When no phone could ring, or only a
+  browser rang and nobody answered, it is `NotRung` and the caller sends the
+  result its usual way (a notification, an email).
 - The assistant's own contact (`agent/proactive`): pushes when there is an
   app, and records the contact as `Push`.
 - Reminders, deadline reminders and what the assistant's own tasks came to
-  (`ReminderTo::Chat`, "Your phone"): `Service::tell_phone` pushes to the app
-  first; the chat is written to only when no phone took it.
-- Routine results: `Delivery.phone: bool` ("Your phone"), `DeliveredTo::Phone`.
-  `chat: Some(link)` with an app reachable is delivered to the phone instead;
-  when the phone does not take it, to the chat. A phone delivery with no app
-  falls back to the first running chat, else it stays in the app. The push
+  ("Your phone"): `Service::tell_phone` pushes to the app first; when no
+  phone takes it, it goes by email when an account is chosen.
+- Routine results: `Delivery.phone: bool` ("Your phone"), `Delivery.email`,
+  `DeliveredTo::Phone`. A result that is a call rings the app first. The push
   says the routine's name and nothing of the result (it is private); its url
-  opens the run's conversation. A result that is a call rings the app first.
+  opens the run's conversation. When no phone could be reached, the result
+  goes by email when an account is chosen, else it stays in the app.
 - **Questions** (`PhoneAsker`, `service/src/asking_phone.rs`): a run, a project
   or a job that needs a yes or an answer, with the app reachable, raises a
   notice from the `questions` source with the answers on it and
   `Reply::Ask { id, words }`, pushed and waited on (`DESK_WAIT`). `answer_notice`
-  resolves it. It implements `Asker` and replaces the chat's asker wherever one
-  was used (`owner_asker`, `scheduler::reach_for`, `jobs::answer`) while the
-  app is reachable, beside the desk as today; with no app nothing changes.
+  resolves it. It implements `Asker` and is used wherever one is needed
+  (`owner_asker`, `scheduler::reach_for`, `jobs::answer`) while the app is
+  reachable, beside the desk as today; with no app nothing changes.
   Dropped unanswered, its notice is withdrawn. The notice is the record:
   `Asker::records()` is true, so the gate and `RecordingAsker` raise no second
-  one. It goes to the phone alone (`Service::notice_on`), and when no phone
-  takes it, the same question is put in the chat too; the first answer wins.
+  one. It goes to the phone alone (`Service::notice_on`); when no phone takes
+  it, it goes by email when an account is chosen.
 - Notices answered from a paired device are recorded as answered on `Push`.
 
 ## 3. The app
@@ -239,28 +246,39 @@ Android, with `collapse_id(key)` as the identifier.
   toast.
 - After pairing, and once at start, `sync_phone_notify`; if permission was
   never asked for, ask once, at a natural moment.
-- Settings → Notices → Your phone: this iPhone's switch and state, the Apple
+- Settings → Notices → Your phone: this phone's switch and state, the Apple
   key form, the list with what each is and whether it is reached.
 - A tap: `/?notice=<id>` opens Notices at it, `/?call=<id>` the call card
   (`hold_call` first), `/?conversation=<id>` the conversation, `/?app=<app>`
   that app.
 - Routines and briefs offer "Your phone" for results.
 
-## What it does not do
+## Phones ringing, and Android
 
-- **Android**: no push to a closed app. Google's needs a Firebase project,
-  which is a Google account of the project's; Android shows system
-  notifications while the app runs.
-- **No ringing call screen** (CallKit and VoIP pushes): a call is a
-  notification.
+- **Android pushes through FCM via the relay.** The Android app registers its
+  FCM registration token with the relay (`platform: "google"`) and gets a
+  pass; notices and calls go through the relay sealed for the phone, as an
+  iPhone's do. The app shows notices with the system's notification centre.
+- **An iPhone rings with CallKit.** It registers its PushKit VoIP token with
+  the relay (`platform: "ios-voip"`) and gets a VoIP pass, or, without a
+  relay, sends the token with its owner's Apple key. The computer posts a VoIP
+  push (no `aps`, the payload readable) with `apns-push-type: voip`; the app
+  shows a CallKit incoming call from "Jatayu", ended as unanswered after 45 s.
+- **An Android phone rings with a full-screen call notification.** An FCM
+  data message whose payload kind is `call` shows a ringing call notification
+  (gone after 45 s); kinds `notice`, `missedCall` and `test` post an ordinary
+  notification. Answering brings the app forward; ending or declining in the
+  system UI ends the call.
 
 ## Since
 
 - **Sealed, through a relay**: docs/relay.md. A build with a relay's address
-  needs no Apple key.
+  needs no Apple key; an Android phone always uses the relay.
 - **What notifications show** is chosen on the phone: `set_phone_preview` in
   the app, `set_push_preview` for a browser (`push::Preview`).
 - **Reminders and events** for three days ahead are scheduled on the iPhone
   (`phone_reminders`, `hold_phone_reminders`), and not pushed to a phone that
   holds them (`push::HeldReminder`). The phone lets go of one only once the
-  computer knows, and goes on listing those it has just shown.
+  computer knows, and goes on listing those it has just shown. Android phones
+  do not schedule reminders themselves and are treated like phones that hold
+  none.

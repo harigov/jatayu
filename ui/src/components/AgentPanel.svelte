@@ -84,7 +84,7 @@
   let sub = $state<Sub>('who')
 
   /** What the service assumes while a vault has never said: see `ReminderSettings`. */
-  const DEFAULT_REMINDERS: ReminderSettings = { yours: 'desktop', assistants: 'chat' }
+  const DEFAULT_REMINDERS: ReminderSettings = { yours: 'desktop', assistants: 'phone' }
   /** Likewise, for calendar events: see `EventReminders`. */
   const DEFAULT_EVENT_REMINDERS: EventReminders = { own: true, minutes: 10 }
   /** `''` stands for never, which a `<select>` cannot hold as `null`. */
@@ -114,7 +114,7 @@
   }
   const REMINDER_TO: { value: ReminderTo; label: string }[] = [
     { value: 'desktop', label: 'This computer' },
-    { value: 'chat', label: 'Your phone' },
+    { value: 'phone', label: 'Your phone' },
     { value: 'both', label: 'Both' },
   ]
 
@@ -978,7 +978,7 @@
           <select
             id="remind-assistants"
             class="field"
-            value={draft.reminders?.assistants ?? 'chat'}
+            value={draft.reminders?.assistants ?? 'phone'}
             onchange={(e) =>
               draft &&
               (draft.reminders = {
@@ -1023,9 +1023,9 @@
         </label>
         <p class="hint">
           Your phone is the Jatayu app on it, once its notifications are on (Notices, in these
-          settings); without it, the chat under Chat. When neither can be reached, a reminder comes
-          to this computer instead, so none is lost. A task you hand to the assistant is done by it
-          when its time comes, with its own tools; what it did is sent to you here.
+          settings). When it can't be reached, a reminder comes to this computer instead, so none is
+          lost. A task you hand to the assistant is done by it when its time comes, with its own
+          tools; what it did is sent to you here.
         </p>
       </section>
 

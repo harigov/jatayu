@@ -8,11 +8,11 @@ pub(in crate::agent) const MAX_QUESTIONS_PER_RUN: u32 = 3;
 pub(in crate::agent) const MAX_ASK_CHOICES: usize = 6;
 
 /// Put a question to the person a scheduled run belongs to -- on their
-/// computer's panel or in their chat, whichever reaches them -- and wait for
+/// computer's panel or their phone, whichever reaches them -- and wait for
 /// what they say: [`Asker::ask`], as a tool.
 ///
 /// Offered only to a run that has somebody to ask (see [`Reach::asker`]).
-/// Every way of not getting an answer -- silence, the chat going away, the
+/// Every way of not getting an answer -- silence, no phone taking it, the
 /// run's own question budget spent -- comes back as a result rather than an
 /// error, saying what to do instead, because a run that stopped dead on a
 /// question nobody saw would be worse than one that guessed and said so.
@@ -20,7 +20,7 @@ pub(in crate::agent) fn ask_owner_tool(asker: Arc<dyn Asker>) -> PortableDynamic
     let budget = Arc::new(AtomicU32::new(MAX_QUESTIONS_PER_RUN));
     PortableDynamicTool::new(
         ASK_OWNER,
-        "Ask them a question -- it reaches them on their computer or in their chat -- and \
+        "Ask them a question -- it reaches them on their computer or their phone -- and \
          wait for the answer. Use it only for what you cannot sensibly decide yourself: a \
          choice that is theirs to make, a fact only they know. One plain question at a \
          time; offer choices whenever the answer is one of a few. They may not answer -- \
@@ -48,12 +48,11 @@ pub(in crate::agent) fn ask_owner_tool(asker: Arc<dyn Asker>) -> PortableDynamic
             let budget = budget.clone();
             Box::pin(async move {
                 // Cleaned and cut short before it goes anywhere: this text is
-                // delivered over the person's own chat, where it reads as a
-                // message they can trust, and a run that has read a stranger's
-                // mail could be asked to put a paragraph of it -- a link, an
-                // account to pay, a number to ring -- in a question. A
-                // question is a line or two; the chat shows who wrote it
-                // (see the relay's `free_question`).
+                // delivered to the person's phone or panel, where it reads as
+                // a message they can trust, and a run that has read a
+                // stranger's mail could be asked to put a paragraph of it -- a
+                // link, an account to pay, a number to ring -- in a question.
+                // A question is a line or two.
                 let question = arguments
                     .get("question")
                     .and_then(Value::as_str)
@@ -139,7 +138,7 @@ impl Asker for RecordingAsker {
             return self.inner.ask(question, choices);
         }
         let id = format!("ask-{}", uuid::Uuid::now_v7());
-        let sent = if self.inner.asks_in_chat() { Channel::Chat } else { Channel::Panel };
+        let sent = if self.inner.asks_remotely() { Channel::Push } else { Channel::Panel };
         let detail = if choices.is_empty() {
             String::new()
         } else {
@@ -158,8 +157,26 @@ impl Asker for RecordingAsker {
         })
     }
 
-    fn asks_in_chat(&self) -> bool {
-        self.inner.asks_in_chat()
+    fn put_confirm(
+        &self,
+        kind: &str,
+        subject: &str,
+        can_park: bool,
+        site: Option<&str>,
+    ) -> futures::future::BoxFuture<'static, Option<ConfirmAnswer>> {
+        self.inner.put_confirm(kind, subject, can_park, site)
+    }
+
+    fn put_ask(
+        &self,
+        question: String,
+        choices: Vec<String>,
+    ) -> futures::future::BoxFuture<'static, Option<Option<String>>> {
+        self.inner.put_ask(question, choices)
+    }
+
+    fn asks_remotely(&self) -> bool {
+        self.inner.asks_remotely()
     }
 
     fn records(&self) -> bool {
@@ -172,9 +189,9 @@ pub(in crate::agent) const MAX_QUESTION_CHARS: usize = 400;
 /// The longest one choice may be.
 pub(in crate::agent) const MAX_CHOICE_CHARS: usize = 80;
 
-/// `text` as it is put to the person in a chat: its invisible characters
-/// ([`jatayu_core::hidden`]) taken out, trimmed, and cut at `most`
-/// characters with an ellipsis -- never more than a message's worth of
+/// `text` as it is put to the person on their phone or panel: its invisible
+/// characters ([`jatayu_core::hidden`]) taken out, trimmed, and cut at `most`
+/// characters with an ellipsis -- never more than a question's worth of
 /// whatever the model was talked into saying.
 pub(in crate::agent) fn ask_text(text: &str, most: usize) -> String {
     let clean = jatayu_core::hidden::strip_hidden(text);

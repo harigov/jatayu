@@ -15,8 +15,8 @@
 //! once and `127.0.0.1` the next time (DNS rebinding) gets nowhere either.
 //!
 //! Without it, a page the assistant opened could reach this machine's own
-//! services -- the MCP endpoint, a router's admin page, a Matrix homeserver
-//! -- with the browser as its hands.
+//! services -- the MCP endpoint, a router's admin page -- with the browser as
+//! its hands.
 //!
 //! What it speaks: `CONNECT host:port`, which is how a browser asks for an
 //! `https://` or `wss://` connection through a proxy, and absolute-form

@@ -58,7 +58,7 @@ synced calendar without guests.
   screen time, feeds.
 - Housekeeping that cleans itself up: jobs, runs, proposals.
 - Secrets and biometrics, deleted for real on purpose: accounts, connections,
-  chat links, voiceprints.
+  voiceprints.
 
 ## Retention
 

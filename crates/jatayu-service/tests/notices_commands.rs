@@ -294,7 +294,7 @@ async fn choices_per_source_are_checked_before_they_are_saved() {
         &svc,
         "save_notice_prefs",
         json!({
-            "prefs": [{ "source": "feed", "muted": true }, { "source": "feed", "channel": "chat" }],
+            "prefs": [{ "source": "feed", "muted": true }, { "source": "feed", "channel": "push" }],
             "limitPerHour": 8,
         }),
     )

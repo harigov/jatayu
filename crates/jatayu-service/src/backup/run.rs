@@ -751,8 +751,6 @@ fn leave_out_of_config(path: &str) -> bool {
     const FOLDERS: &[&str] = &[
         // Made again from the mail.
         "mail-index",
-        // A Postgres vault's chat store: a database something else has open.
-        "chat",
         // The backup's own manifests are the destination's.
         "backup-cache",
         // When the vault shares the folder: its store, its recordings in

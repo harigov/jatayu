@@ -3184,8 +3184,8 @@ opens every copy and the old one opens none. Credentials inside the vault
 travel sealed as they are stored; the password and the keychain's copy of the
 key are never copied at all.
 
-**What is in a copy:** the database, attachments, mail's packs, a chat link's
-own store, recordings not yet written up, and -- unless you untick it -- this
+**What is in a copy:** the database, attachments, mail's packs, recordings
+not yet written up, and -- unless you untick it -- this
 computer's settings folder: paired devices, the server's certificate and key,
 the MCP token. **What is not:** downloaded models (downloaded again), the mail
 search index (rebuilt), and the pointer to the last vault opened.

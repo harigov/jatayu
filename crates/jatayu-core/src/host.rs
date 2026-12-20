@@ -201,6 +201,77 @@ fn in_range(ip: std::net::IpAddr, net: std::net::IpAddr, bits: u8) -> bool {
     }
 }
 
+/// Whether a host names a machine on the person's own network rather than on
+/// the open internet: this computer, a private (RFC 1918 or unique-local) or
+/// link-local address, a Tailscale address (`100.64.0.0/10`,
+/// `fd7a:115c:a1e0::/48`, `*.ts.net`), a `.local` or other home-network name,
+/// or a bare single-label name such as `nas`.
+///
+/// Two callers lean on it for opposite reasons. Anything that would send a
+/// credential over plain `http://` allows it only for a host this says yes
+/// to, because a network the person runs is not one a stranger can read.
+/// And the Feed's assistant tool refuses to *follow* such a host, because a
+/// source it adds is fetched on a schedule and a private address is the one
+/// thing a prompt-injected "follow this feed" must never reach; a person
+/// adding their own self-hosted feed does it in the interface instead.
+///
+/// Textual, with no lookup, so that it answers the same offline and cannot be
+/// moved by DNS. It is therefore about what the *name* says: a public name
+/// that happens to resolve to a private address is not one of these, which is
+/// why a fetch that must not reach the private network also filters what the
+/// name resolves to (see `jatayu_service::http::public_client`).
+///
+/// `host` is as `url::Url::host_str` gives it: an IPv6 literal may keep its
+/// brackets. Written against raw octets and segments for the reason
+/// `jatayu_service::http::is_forbidden_address` is.
+pub fn is_private_network_host(host: &str) -> bool {
+    let host = host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase();
+    if host.is_empty() {
+        return false;
+    }
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                let o = v4.octets();
+                o[0] == 127
+                    || o == [0, 0, 0, 0]
+                    || o[0] == 10
+                    || (o[0] == 172 && (16..=31).contains(&o[1]))
+                    || (o[0] == 192 && o[1] == 168)
+                    || (o[0] == 169 && o[1] == 254)
+                    || (o[0] == 100 && (64..=127).contains(&o[1]))
+            }
+            std::net::IpAddr::V6(v6) => {
+                let s = v6.segments();
+                s == [0, 0, 0, 0, 0, 0, 0, 1]
+                    || s == [0; 8]
+                    // fe80::/10 link-local, fec0::/10 (deprecated) site-local,
+                    // and fc00::/7 unique-local, which holds Tailscale's
+                    // fd7a:115c:a1e0::/48.
+                    || s[0] & 0xffc0 == 0xfe80
+                    || s[0] & 0xffc0 == 0xfec0
+                    || s[0] & 0xfe00 == 0xfc00
+            }
+        };
+    }
+    // A name that is all digits and dots but did not parse as an address is
+    // not a home-network name; treating it as one would hand a malformed
+    // address the exemption.
+    if host.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return false;
+    }
+    !host.contains('.')
+        || host.ends_with(".localhost")
+        || [".local", ".ts.net", ".lan", ".home.arpa", ".internal"]
+            .iter()
+            .any(|suffix| host.ends_with(suffix))
+}
+
 /// Say whether the database is backed up by its own service. Set by the
 /// household server from its settings, at start and when they change.
 pub fn set_database_backed_up_elsewhere(yes: bool) {
@@ -215,6 +286,28 @@ pub fn database_backed_up_elsewhere() -> bool {
 #[cfg(test)]
 mod home_network_tests {
     use super::*;
+
+    #[test]
+    fn private_network_hosts_are_told_from_public_ones() {
+        for host in [
+            "localhost",
+            "LOCALHOST.",
+            "127.1.2.3",
+            "169.254.169.254",
+            "[fe80::1]",
+            "fc00::1",
+            "fec0::1",
+            "box.local",
+            "box.home.arpa",
+            "myhost.tailnet.ts.net",
+            "router",
+        ] {
+            assert!(is_private_network_host(host), "{host} should be private");
+        }
+        for host in ["example.com", "8.8.8.8", "2606:4700::1111", "100.63.255.255", "", "1.2.3"] {
+            assert!(!is_private_network_host(host), "{host} should be public");
+        }
+    }
 
     #[test]
     fn entries_are_read_as_typed_and_wide_ranges_are_refused() {

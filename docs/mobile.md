@@ -67,6 +67,11 @@ One-time, on Ubuntu, without root:
 - A JDK (not just a JRE) -- an unpacked Temurin under `~/.local/share/jdk/`
   is found by the environment script.
 - `rustup target add aarch64-linux-android x86_64-linux-android`.
+- Firebase, for push notifications (FCM): `terraform output` in
+  `infra/firebase/` prints the settings, and the build reads
+  `JATAYU_FIREBASE_APP_ID`, `JATAYU_FIREBASE_API_KEY`,
+  `JATAYU_FIREBASE_PROJECT_ID` and `JATAYU_FIREBASE_SENDER_ID` from the
+  environment. Without them the app builds but cannot register for pushes.
 
 Then, every time:
 
@@ -473,11 +478,12 @@ Not yet known, or not done:
   the microphone), real performance, the gesture bar and notches. Android 8.0
   is the minimum: a Nexus 5X or 6P (8.1) qualifies, a Nexus 5 (6.0) does not.
 - **iOS** on hardware, and a spoken turn there -- see below.
-- **Android has no push to a closed app.** Google's needs a Firebase
-  project, which is a Google account of the project's. Android shows the
-  system's notifications while the app runs (see "Notifications" below); a
-  closed Android app is told nothing, so what is meant for the person goes to
-  the chat there. iPhones are pushed to through Apple.
+- **Android pushes through FCM via the relay.** A closed Android app is told
+  through Firebase Cloud Messaging, sealed for the phone and passed on by the
+  project's relay (see "Notifications" below). An iPhone is pushed to through
+  Apple (APNs) the same way; an iPhone built with its owner's own key can be
+  pushed to directly. Calls ring an iPhone with CallKit (VoIP pushes) and an
+  Android phone with a full-screen call notification.
 - **Adding files from the phone** (Files' Add, a picture in the composer)
   uses the webview's own file chooser, which has not been tried on Android.
 - **Size.** The release library is 87 MB, the APK 89 MB: the whole service
@@ -840,9 +846,12 @@ apps, an iPhone its own choice -- each counting its own device's use.
 
 The app shows its notifications through the system -- iOS's
 `UNUserNotificationCenter`, Android's `NotificationManager` -- in front or
-behind, never as a toast in the page, and on an iPhone the computer pushes to
-it through Apple (APNs), so a closed app is told too. `docs/plans/phone-notifications.md`
-is the contract.
+behind, never as a toast in the page. A closed app is told by push: on an
+iPhone through Apple (APNs), on an Android phone through Google's Firebase
+Cloud Messaging (FCM), both through the project's relay. iPhone calls ring
+with CallKit through PushKit VoIP pushes; Android calls ring with a
+full-screen call notification. `docs/plans/phone-notifications.md` is the
+contract.
 
 - **The phone** (`crates/jatayu-phone`, `Notifications.swift` and
   `Notifications.kt`): the plugin is the notification centre's delegate
@@ -856,7 +865,7 @@ is the contract.
   `JatayuDidFailToRegisterForRemoteNotifications`.
 - **The shell** (`src/phone/notify_shell.rs`): the switch is on by default and
   kept in `phone.json`. With it on, the permission granted and a computer
-  connected, the phone registers with Apple and tells the computer
+  connected, the phone registers with Apple or Firebase and tells the computer
   (`add_app_phone`) when the token changed, a day has passed or the computer
   is another one; off, it is taken off the computer's list and nothing is
   shown. The system's question is shown only by turning the switch on.
@@ -864,13 +873,21 @@ is the contract.
   (`push-relay.txt`, docs/relay.md) registers with it and nobody sets
   anything up. What the computer sends is sealed for that phone, and the
   `NotificationService` extension opens it there: neither the relay nor Apple
-  can read it.
+  can read it. Calls use a second registration for the PushKit VoIP token
+  (`platform: "ios-voip"`), so they ring with CallKit.
+- **How a closed Android phone is reached.** The app registers its FCM token
+  with the relay (`platform: "google"`); the relay sends Google an FCM data
+  message and the app opens the sealed payload. Calls are a data message
+  whose payload kind is `call`, shown as a full-screen ringing notification.
 - **Without a relay**, the person makes a key once, for their own computer: on
   developer.apple.com, Certificates, Identifiers & Profiles, Keys, **+**,
   tick **Apple Push Notifications service (APNs)**, download the `.p8` file
   (it can be downloaded once), and enter it in Settings with its Key ID and
   the Team ID. Apple can read what is sent this way. Without either, a phone is
   listed as waiting for the key and everything goes on as before.
+- **iPhone calls need no extra Apple setup.** The app needs the `voip`
+  background mode (already in its `Info.plist`); PushKit VoIP pushes use the
+  same Apple push key as other notifications.
 - **What notifications show**, chosen on the phone: the message; the message,
   with only the title for private ones (mail, health, money, accounts; the
   default); or only "You have a new notification." Over Apple with a key of
@@ -894,9 +911,10 @@ is the contract.
   tells the computer which of Apple's two services its token is for (the
   provisioning profile's entitlement; none, as in TestFlight, is production;
   the Simulator is development, and gets no pushes).
-- **What Android does not do:** no push to a closed app, no ringing call
-  screen (a call is a notification). Android 13 and later ask for the
-  notification permission once.
+- **What Android calls do:** a call is a full-screen ringing notification
+  (gone after 45 s), not a system call screen. Answering brings the app
+  forward; ending or declining in the system UI ends the call. Android 13
+  and later ask for the notification permission once.
 
 ### Permissions, and how they are granted
 

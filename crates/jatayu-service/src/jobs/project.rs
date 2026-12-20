@@ -6,11 +6,11 @@
 //! unattended turn that writes into a note it made, and a follow-up in the
 //! conversation that asked once it is done (`answer::answer`). What differs:
 //!
-//! - **It may ask.** When a chat link is running, the person can be asked a
-//!   question in their chat while it works (`ask_owner`, through
-//!   [`Service::owner_asker`]) -- a date, a budget, a choice that is theirs --
-//!   and a call that would otherwise be refused is put to them there. With no
-//!   chat it asks nobody and takes the sensible reading. See
+//! - **It may ask.** When the app on their phone or the desk's panel can be
+//!   reached, the person can be asked a question while it works (`ask_owner`,
+//!   through [`Service::owner_asker`]) -- a date, a budget, a choice that is
+//!   theirs -- and a call that would otherwise be refused is put to them
+//!   there. With neither it asks nobody and takes the sensible reading. See
 //!   [`Executor::asker`].
 //! - **It reports progress.** `report_progress` writes a short update onto
 //!   the job, which the worker sends on ([`Service::deliver_update`]) within
@@ -29,8 +29,9 @@
 use super::research::{ask, note_title, salvage, working_note};
 use super::{Executor, Prepared};
 use crate::agent::Asker;
-use crate::chat::FromRun;
+use crate::asking::DeskOrPhone;
 use crate::events::Change;
+use crate::reach::FromRun;
 use crate::service::Service;
 use jatayu_core::{Job, NoteId, Vault};
 use std::sync::Arc;
@@ -46,7 +47,7 @@ pub const TIMEOUT: Duration = Duration::from_secs(90 * 60);
 /// have left.
 pub const TAG: &str = "project";
 
-/// Who a question or an update from a project says it is from, in the chat.
+/// Who a question or an update from a project says it is from.
 const FROM: &str = "Project";
 
 /// How many of the updates it has already sent a restarted project is shown,
@@ -118,18 +119,23 @@ impl Executor for Project {
         CONTEXT
     }
 
-    /// The owner, on the app on their phone when it can be reached and the
-    /// job did not come from a chat, else in their chat when a chat link is
-    /// running.
+    /// The owner, on the app on their phone when it can be reached, and at
+    /// this computer's desk when the app has handed one over, both at once
+    /// (the first answer taken).
     ///
     /// Named after the conversation that asked, and after the job, so that a
-    /// question lands in the chat looking like what it is and the person's
-    /// reply carries on there.
-    fn asker(&self, service: &Arc<Service>, job: &Job, in_chat: bool) -> Option<Arc<dyn Asker>> {
-        service.owner_asker_in(
-            FromRun { routine: FROM.into(), conversation: job.asked_in, job: Some(job.id) },
-            in_chat,
-        )
+    /// question says what it is and the person's reply carries on there.
+    fn asker(&self, service: &Arc<Service>, job: &Job) -> Option<Arc<dyn Asker>> {
+        let from = FromRun { routine: FROM.into(), conversation: job.asked_in, job: Some(job.id) };
+        let phone = service.owner_asker(from.clone());
+        match service.desk_asker_any() {
+            Some(desk) => Some(Arc::new(
+                DeskOrPhone::new(desk, phone, from.routine)
+                    .until(service.runs_withdrawn())
+                    .budget(crate::asking::PROJECT_DESK_BUDGET),
+            )),
+            None => phone,
+        }
     }
 
     fn prepare(&self, vault: &Vault, job: &mut Job) -> jatayu_core::Result<Prepared> {

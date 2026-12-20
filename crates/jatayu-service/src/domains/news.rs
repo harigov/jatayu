@@ -1312,12 +1312,12 @@ fn clean(text: Option<String>) -> Option<String> {
 }
 
 /// Does this address name a machine on the person's own network -- by what
-/// the address says, as [`jatayu_core::chat::is_private_network_host`]
+/// the address says, as [`jatayu_core::is_private_network_host`]
 /// reads it, so a decimal spelling of `127.0.0.1` is caught too?
 fn names_own_network(url: &str) -> bool {
     reqwest::Url::parse(url)
         .ok()
-        .and_then(|u| u.host_str().map(jatayu_core::chat::is_private_network_host))
+        .and_then(|u| u.host_str().map(jatayu_core::is_private_network_host))
         .unwrap_or(false)
 }
 

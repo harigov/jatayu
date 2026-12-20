@@ -12,7 +12,6 @@
   import { api } from '../lib/api'
   import { app } from '../lib/state.svelte'
   import { notify } from '../lib/notify.svelte'
-  import { panels } from '../lib/panels.svelte'
   import type { WebStatus } from '../lib/types'
   import RemoteNote from './RemoteNote.svelte'
 
@@ -155,11 +154,6 @@
         </p>
       {/if}
     {/if}
-
-    <p class="hint">
-      Talking to the assistant from your phone through Matrix is set up under
-      <button class="inline-link" onclick={() => panels.openSettings('chat')}>Chat</button>.
-    </p>
   </section>
 {/if}
 
@@ -254,15 +248,6 @@
   .problem {
     font-size: var(--text-sm);
     color: var(--danger);
-  }
-
-  .inline-link {
-    color: var(--accent);
-    font: inherit;
-    font-weight: 550;
-  }
-  .inline-link:hover {
-    text-decoration: underline;
   }
 
   .hint {

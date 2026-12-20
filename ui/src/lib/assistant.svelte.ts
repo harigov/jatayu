@@ -27,7 +27,6 @@ import type {
   AssistantChange,
   ChangeArea,
   ChangeId,
-  ChatLinkView,
   Memory,
   MemoryId,
   MemoryTopic,
@@ -83,10 +82,9 @@ class AssistantState {
   /** One routine's log, when a row is expanded. */
   expanded = $state<RoutineId | null>(null)
   /**
-   * Where the editor can send a result: the chat links and the mail accounts.
-   * Read when the editor opens, so a link set up a minute ago is offered.
+   * Where the editor can send a result: the mail accounts. Read when the
+   * editor opens, so an account set up a minute ago is offered.
    */
-  chatLinks = $state<ChatLinkView[]>([])
   mailAccounts = $state<Account[]>([])
   /** The phones and browsers that get notifications, for "Your phone". */
   phones = $state<PushPhone[]>([])
@@ -133,7 +131,6 @@ class AssistantState {
     this.pane = null
     this.openRun = null
     this.expanded = null
-    this.chatLinks = []
     this.mailAccounts = []
     this.phones = []
     this.loading = false
@@ -441,15 +438,10 @@ class AssistantState {
   }
 
   /**
-   * The chat links, mail accounts and phones a result could go to. A vault without
+   * The mail accounts and phones a result could go to. A vault without
    * either simply has nothing to offer, which the editor says.
    */
   async #destinations() {
-    try {
-      this.chatLinks = await api.chatLinks()
-    } catch {
-      this.chatLinks = []
-    }
     try {
       this.mailAccounts = (await api.accounts()).filter((a) => a.services.mail)
     } catch {

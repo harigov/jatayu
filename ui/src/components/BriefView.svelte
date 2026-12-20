@@ -243,12 +243,10 @@
       if (d.to === 'email') return `Emailed to ${d.detail}`
       if (d.to === 'phone')
         return d.detail ? `Sent to your phone: ${d.detail}` : 'Sent to your phone'
-      return `Sent to ${d.detail || 'your chat'}`
+      return `Sent to ${d.detail || 'your phone'}`
     }
     if (d.to === 'email') return `Not emailed: ${d.detail}`
-    return d.to === 'phone'
-      ? `Not sent to your phone: ${d.detail}`
-      : `Not sent to your chat: ${d.detail}`
+    return `Not sent to your phone: ${d.detail}`
   }
 
   const madeAt = $derived(run ? (digest?.madeAt ?? run.finishedAt ?? run.startedAt) : null)

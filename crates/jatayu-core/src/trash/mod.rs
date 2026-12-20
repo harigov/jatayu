@@ -35,7 +35,7 @@
 //!   transactions, imported health samples, screen time, feeds.
 //! - Housekeeping that cleans itself up: jobs, runs, proposals.
 //! - Secrets and biometrics, deleted for real on purpose: accounts,
-//!   connections, chat links, voiceprints.
+//!   connections, voiceprints.
 //!
 //! See `docs/plans/trash.md` and [`crate::vault::Vault::keep_deleted`].
 

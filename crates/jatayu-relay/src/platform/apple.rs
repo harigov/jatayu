@@ -143,13 +143,13 @@ impl Apple {
 
     /// One push to one environment, signing again once if Apple says the
     /// token is too old.
-    async fn ask(&self, sandbox: bool, device: &str, push: &Push) -> Answer {
+    async fn ask(&self, sandbox: bool, device: &str, push: &Push, voip: bool) -> Answer {
         for _ in 0..2 {
             let token = match self.signed(crate::now()) {
                 Ok(token) => token,
                 Err(why) => return Answer::Refused(why),
             };
-            match self.request(sandbox, device, push, &token).await {
+            match self.request(sandbox, device, push, &token, voip).await {
                 Answer::Expired => self.drop_signed(&token),
                 answer => return answer,
             }
@@ -157,19 +157,27 @@ impl Apple {
         Answer::Refused("Apple said a token just signed was too old: check the clock".into())
     }
 
-    async fn request(&self, sandbox: bool, device: &str, push: &Push, token: &str) -> Answer {
+    async fn request(
+        &self,
+        sandbox: bool,
+        device: &str,
+        push: &Push,
+        token: &str,
+        voip: bool,
+    ) -> Answer {
         let host = if sandbox { &self.hosts.sandbox } else { &self.hosts.production };
         let quiet = push.urgency == Urgency::Quiet;
+        let topic = if voip { format!("{}.voip", self.topic) } else { self.topic.clone() };
         let mut request = self
             .http
             .post(format!("{host}/3/device/{device}"))
             .bearer_auth(token)
-            .header("apns-topic", &self.topic)
-            .header("apns-push-type", "alert")
-            .header("apns-priority", if quiet { "5" } else { "10" })
+            .header("apns-topic", topic)
+            .header("apns-push-type", if voip { "voip" } else { "alert" })
+            .header("apns-priority", if voip || !quiet { "10" } else { "5" })
             .header("apns-expiration", (crate::now() + i64::from(push.ttl)).to_string())
-            .json(&body(push));
-        if let Some(collapse) = &push.collapse {
+            .json(&if voip { voip_body(push) } else { body(push) });
+        if !voip && let Some(collapse) = &push.collapse {
             request = request.header("apns-collapse-id", collapse);
         }
         let response = match request.send().await {
@@ -197,14 +205,14 @@ impl Apple {
         }
     }
 
-    async fn push(&self, to: &Address, push: &Push) -> Outcome {
+    async fn push(&self, to: &Address, push: &Push, voip: bool) -> Outcome {
         // A phone can be wrong about which environment it is in, so the other
         // is tried before it is taken to be gone.
-        let first = self.ask(to.sandbox, &to.token, push).await;
+        let first = self.ask(to.sandbox, &to.token, push, voip).await;
         if !matches!(first, Answer::BadDevice | Answer::WrongKey) {
             return outcome(first);
         }
-        match (first, self.ask(!to.sandbox, &to.token, push).await) {
+        match (first, self.ask(!to.sandbox, &to.token, push, voip).await) {
             (Answer::BadDevice, Answer::BadDevice) => Outcome::Gone,
             // One environment does not know the phone and the key is not for
             // the other: that is the key's fault, not the phone's.
@@ -243,6 +251,12 @@ fn body(push: &Push) -> serde_json::Value {
     json!({ "aps": aps, "jatayu": { "sealed": push.sealed } })
 }
 
+/// What Apple is sent for a VoIP push: no `aps`, since PushKit wakes the app
+/// and CallKit shows the call, and the app opens the sealed payload itself.
+fn voip_body(push: &Push) -> serde_json::Value {
+    json!({ "jatayu": { "sealed": push.sealed } })
+}
+
 impl Platform for Apple {
     fn name(&self) -> &'static str {
         "ios"
@@ -255,7 +269,7 @@ impl Platform for Apple {
     }
 
     fn send<'a>(&'a self, to: &'a Address, push: &'a Push) -> Later<'a, Outcome> {
-        Box::pin(self.push(to, push))
+        Box::pin(self.push(to, push, false))
     }
 
     /// Pushes to a phone that cannot exist: Apple checks who is asking before
@@ -266,13 +280,55 @@ impl Platform for Apple {
             let push =
                 Push { sealed: String::new(), urgency: Urgency::Quiet, collapse: None, ttl: 0 };
             for sandbox in [false, true] {
-                match self.ask(sandbox, &nobody, &push).await {
+                match self.ask(sandbox, &nobody, &push, false).await {
                     Answer::BadDevice | Answer::Unregistered | Answer::Ok => {}
                     answer => return outcome(answer),
                 }
             }
             Outcome::Sent
         })
+    }
+}
+
+/// Apple's VoIP push service (PushKit), for a call that rings the iPhone.
+///
+/// The same key and settings as [`Apple`], and the same signed token; only
+/// the topic, headers and body differ. The app's PushKit callback reports the
+/// call to CallKit, which is what rings when the phone is locked.
+pub struct AppleVoip {
+    inner: Apple,
+}
+
+impl AppleVoip {
+    /// `key` is the `.p8` file's text, or only the base64 inside it.
+    pub fn new(
+        http: reqwest::Client,
+        hosts: Hosts,
+        key: &str,
+        key_id: &str,
+        team_id: &str,
+        topic: &str,
+    ) -> Result<Self, String> {
+        Ok(Self { inner: Apple::new(http, hosts, key, key_id, team_id, topic)? })
+    }
+}
+
+impl Platform for AppleVoip {
+    fn name(&self) -> &'static str {
+        "ios-voip"
+    }
+
+    fn token(&self, token: &str) -> Option<String> {
+        self.inner.token(token)
+    }
+
+    fn send<'a>(&'a self, to: &'a Address, push: &'a Push) -> Later<'a, Outcome> {
+        Box::pin(self.inner.push(to, push, true))
+    }
+
+    /// Apple's key is the same one, so its check is Apple's check.
+    fn check(&self) -> Later<'_, Outcome> {
+        self.inner.check()
     }
 }
 

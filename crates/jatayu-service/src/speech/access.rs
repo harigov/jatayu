@@ -85,9 +85,9 @@ fn refuse_missing_voice(voice: &VoiceConfig) -> CommandResult<()> {
 pub enum HeardFrom {
     /// This computer's microphone: checked, when Settings says to.
     ThisComputer,
-    /// A call that came through a chat: the person's phone, whose microphone
-    /// sounds nothing like the one their voice was recorded on, from a chat
-    /// only they can call from. Never checked.
+    /// A call on a phone or browser paired with this computer: its microphone
+    /// sounds nothing like the one the person's voice was recorded on. Never
+    /// checked.
     Call,
     /// The person's own desktop, connected to this vault from another
     /// computer: its microphone is the desk's, so the voice is checked with

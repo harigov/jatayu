@@ -25,7 +25,7 @@ pub(super) const TEXT_CHARS_IN_NOTE: usize = 160;
 /// where it was started, its rules and the last thing it said; and, when
 /// `about_job` is set, that the person is replying to that job's update.
 /// `None` when there is nothing to say, and for a job's own turn (`job`).
-/// See `docs/plans/watches.md`, "Steering from chat".
+/// See `docs/plans/watches.md`, "Steering from a conversation".
 ///
 /// Appended to the turn's note by [`run_turn`] and never put in the system
 /// prompt: it changes from one turn to the next as jobs look, tell and end,
@@ -35,11 +35,12 @@ pub(super) const TEXT_CHARS_IN_NOTE: usize = 160;
 /// that, not a prefix of it, and a model asked to write an id from a
 /// shortened one writes a wrong one.
 ///
-/// It is how "only tell me if it fails", said in a chat that did not start
-/// the watch -- or in a voice session, or in the thread of another job --
-/// reaches the right job. A message sent as a reply to a job's update names
-/// the job (`about_job`), and the note says so; otherwise the model has the
-/// list to work out which they mean, and is told to ask rather than guess.
+/// It is how "only tell me if it fails", said in a conversation that did not
+/// start the watch -- or in a voice session, or in the thread of another job
+/// -- reaches the right job. A message sent as a reply to a job's update
+/// names the job (`about_job`), and the note says so; otherwise the model has
+/// the list to work out which they mean, and is told to ask rather than
+/// guess.
 ///
 /// What the note quotes -- an update, a line of progress, a trouble -- was
 /// written from pages and services, so it is in quotation marks and said to be
@@ -899,10 +900,10 @@ mod notices_note_tests {
         let until = StandingRequest::new(
             "helpers",
             "",
-            Some(Channel::Chat),
+            Some(Channel::Push),
             None,
             Until::At { at: now().timestamp() + jiff::SignedDuration::from_hours(8) },
-            "tell me in the chat until 11pm",
+            "tell me on my phone until 11pm",
             now().timestamp(),
         );
         timed.add(until.clone());

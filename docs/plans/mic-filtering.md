@@ -21,8 +21,8 @@ this computer's microphone is embedded with the speech kit's speaker model
 (eres2net, already used to tell meeting voices apart) and compared with the
 owner's voiceprint before a recogniser hears it. Wrapped round the
 transcriber in `Service::live_transcription` when the source is
-`HeardFrom::ThisComputer`; a call through Matrix (`HeardFrom::Call`) is the
-person's phone and never checked. The app tells the service the setting
+`HeardFrom::ThisComputer`; a call from the phone app (`HeardFrom::Call`) is
+the person's phone and never checked. The app tells the service the setting
 (`Service::set_voice_check`) at start-up and on change.
 
 The decision (`owner::judge`), by the whole utterance's similarity:

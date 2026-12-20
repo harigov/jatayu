@@ -10,7 +10,7 @@
 //!
 //! So every picture is made into one here, on its way into the vault,
 //! whichever way it came -- the composer's paperclip, a paste, or a photo
-//! sent from a phone over a chat link. The vault keeps that copy and nothing
+//! sent from the phone app. The vault keeps that copy and nothing
 //! else of it, for as long as the conversation it was sent in.
 //!
 //! # What is done to it

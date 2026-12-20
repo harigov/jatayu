@@ -14,7 +14,7 @@ use jatayu_core::routine::{Delivered, DeliveredTo, Delivery, Outcome, Routine, T
 use jatayu_core::store::routines::RunQuery;
 use jatayu_service::Service;
 use jatayu_service::agent::ConfirmAnswer;
-use jatayu_service::chat::{ChatOutlet, FromRun};
+use jatayu_service::asking::{DeskAsk, DeskAsker, DeskQuestion};
 use jatayu_service::events::{Change, EventSink, Notification};
 use std::sync::{Arc, Mutex};
 
@@ -903,14 +903,12 @@ async fn what_a_routine_said_on_the_way_is_not_its_result() {
     ]))
     .await;
     let (svc, _dir) = service(&model.endpoint);
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Confirm, None);
-    svc.open_chat_outlet(link, outlet.clone());
+    let account = email_account(&svc);
     let routine = due_now(&svc, "Plan tomorrow.");
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: false, call: false, phone: false, email: None },
+        Delivery { phone: false, ask: false, call: false, email: Some(account.id) },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -920,9 +918,12 @@ async fn what_a_routine_said_on_the_way_is_not_its_result() {
     let run = &vault.runs(&RunQuery::default()).unwrap()[0];
     assert_eq!(run.outcome, Outcome::Done, "failed with {:?}", run.reason);
     assert_eq!(run.summary, "Tomorrow: run at 8:15, then the IEP at 10.");
-    let posts = outlet.posts.lock().unwrap().clone();
-    assert_eq!(posts.len(), 1);
-    assert_eq!(posts[0].1, "**Morning brief**\n\nTomorrow: run at 8:15, then the IEP at 10.");
+    let draft = &vault.drafts(account.id).unwrap()[0];
+    assert!(
+        draft.body_html.contains("Tomorrow: run at 8:15, then the IEP at 10."),
+        "{}",
+        draft.body_html
+    );
 
     // The thread keeps all of it, a paragraph a step.
     let messages = vault.messages(run.conversation_id.unwrap()).unwrap();
@@ -1432,24 +1433,20 @@ async fn a_dream_with_nothing_added_can_be_switched_off_from_the_editor() {
     assert_eq!(saved.grace_minutes, 600);
 }
 
-// ── delivery: docs/plans/chat.md's "Routines in the chat" ───────────────
+// ── delivery: the phone, the desk and email ──────────────────────────────
 
-/// A chat link's outlet, as a running relay registers one: writes down what
-/// it is asked, and answers as it is told to.
-struct FakeOutlet {
-    posts: Mutex<Vec<(FromRun, String)>>,
-    shown: Mutex<Vec<jatayu_core::FileId>>,
+/// The desktop's panel, as the app hands it over: writes down what it is
+/// asked, and answers as it is told to.
+struct FakeDesk {
     confirms: Mutex<Vec<(String, String, bool)>>,
     asks: Mutex<Vec<(String, Vec<String>)>>,
     confirm_with: ConfirmAnswer,
     say: Option<String>,
 }
 
-impl FakeOutlet {
+impl FakeDesk {
     fn answering(confirm_with: ConfirmAnswer, say: Option<&str>) -> Arc<Self> {
         Arc::new(Self {
-            posts: Mutex::default(),
-            shown: Mutex::default(),
             confirms: Mutex::default(),
             asks: Mutex::default(),
             confirm_with,
@@ -1458,62 +1455,31 @@ impl FakeOutlet {
     }
 }
 
-impl ChatOutlet for FakeOutlet {
-    fn post(&self, from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
-        self.posts.lock().unwrap().push((from, markdown));
-        Box::pin(async { Ok(()) })
-    }
-
-    fn confirm(
-        &self,
-        _from: FromRun,
-        kind: String,
-        subject: String,
-        can_park: bool,
-        _site: Option<String>,
-    ) -> BoxFuture<'static, ConfirmAnswer> {
-        self.confirms.lock().unwrap().push((kind, subject, can_park));
+impl DeskAsker for FakeDesk {
+    fn confirm(&self, question: DeskQuestion) -> BoxFuture<'static, Option<ConfirmAnswer>> {
+        self.confirms.lock().unwrap().push((question.kind, question.subject, question.can_park));
         let answer = self.confirm_with;
-        Box::pin(async move { answer })
+        Box::pin(async move { Some(answer) })
     }
 
-    fn ask(
-        &self,
-        _from: FromRun,
-        question: String,
-        choices: Vec<String>,
-    ) -> BoxFuture<'static, Option<String>> {
-        self.asks.lock().unwrap().push((question, choices));
+    fn ask(&self, ask: DeskAsk) -> BoxFuture<'static, Option<Option<String>>> {
+        self.asks.lock().unwrap().push((ask.question, ask.choices));
         let said = self.say.clone();
-        Box::pin(async move { said })
+        Box::pin(async move { Some(said) })
     }
 
-    fn show(
-        &self,
-        _from: FromRun,
-        pictures: Vec<jatayu_core::FileId>,
-    ) -> BoxFuture<'static, Result<usize, String>> {
-        let n = pictures.len();
-        self.shown.lock().unwrap().extend(pictures);
-        Box::pin(async move { Ok(n) })
-    }
+    fn withdraw(&self, _id: &str) {}
 }
 
-/// A switched-on Matrix link in the vault's settings, and its id.
-fn a_chat_link(svc: &Arc<Service>) -> jatayu_core::ChatLinkId {
-    let mut link = jatayu_core::chat::ChatLink::new_matrix();
-    link.service = jatayu_core::chat::ChatService::Matrix(jatayu_core::chat::MatrixLink {
-        homeserver: "http://127.0.0.1:6167".into(),
-        user_id: "@bot:test".into(),
-        owner: "@me:test".into(),
-        trusted_devices: Vec::new(),
-    });
-    let id = link.id;
-    svc.get()
-        .unwrap()
-        .save_chat_settings(&jatayu_core::chat::ChatSettings { links: vec![link] })
-        .unwrap();
-    id
+/// An account that can send mail, and its id.
+fn email_account(svc: &Arc<Service>) -> jatayu_core::account::Account {
+    let mut account = jatayu_core::account::Account::new(
+        jatayu_core::account::Provider::Custom,
+        "me@example.com",
+    );
+    account.services.mail = true;
+    svc.get().unwrap().save_account(&account).unwrap();
+    account
 }
 
 /// Point the assistant at `model`, once the vault exists for the script to
@@ -1533,7 +1499,7 @@ fn delivered_to(svc: &Arc<Service>, routine: &Routine, delivery: Delivery) {
 }
 
 #[tokio::test]
-async fn a_routine_that_asks_in_its_chat_puts_the_delete_to_its_person_and_does_it_on_yes() {
+async fn a_routine_that_asks_at_the_desk_puts_the_delete_to_its_person_and_does_it_on_yes() {
     let (svc, _dir) = service("http://127.0.0.1:1/v1");
     let vault = svc.get().unwrap();
     let task = jatayu_core::Task::new("Book the dentist");
@@ -1545,14 +1511,14 @@ async fn a_routine_that_asks_in_its_chat_puts_the_delete_to_its_person_and_does_
     ))
     .await;
     use_model(&svc, &model);
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Confirm, None);
-    svc.open_chat_outlet(link, outlet.clone());
+    let desk = FakeDesk::answering(ConfirmAnswer::Confirm, None);
+    svc.set_desk_asker(desk.clone());
+    let account = email_account(&svc);
     let routine = due_now(&svc, "Tidy up.");
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
+        Delivery { phone: true, ask: true, call: false, email: Some(account.id) },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1560,18 +1526,27 @@ async fn a_routine_that_asks_in_its_chat_puts_the_delete_to_its_person_and_does_
 
     assert!(vault.task(task.id).is_err(), "asked, answered yes, and done");
     assert_eq!(
-        *outlet.confirms.lock().unwrap(),
+        *desk.confirms.lock().unwrap(),
         vec![("destructive".to_string(), "Book the dentist".to_string(), true)]
     );
     let run = &vault.runs(&RunQuery::for_routine(routine.id)).unwrap()[0];
     assert_eq!(run.outcome, Outcome::Done);
-    let posts = outlet.posts.lock().unwrap().clone();
-    assert_eq!(posts.len(), 1, "one message with the result");
-    assert_eq!(posts[0].1, "**Morning brief**\n\nDeleted the dentist task, as you said.");
-    assert_eq!(posts[0].0.conversation, run.conversation_id, "a reply carries on the run");
+    let draft = &vault.drafts(account.id).unwrap()[0];
+    assert!(
+        draft.body_html.contains("Deleted the dentist task, as you said."),
+        "{}",
+        draft.body_html
+    );
     assert_eq!(
         run.delivered,
-        vec![Delivered { to: DeliveredTo::Chat, ok: true, detail: "Matrix".into() }]
+        vec![
+            Delivered {
+                to: DeliveredTo::Phone,
+                ok: false,
+                detail: "no phone could take it".into()
+            },
+            Delivered { to: DeliveredTo::Email, ok: true, detail: "me@example.com".into() },
+        ]
     );
 
     // Once per slot, as ever.
@@ -1581,7 +1556,7 @@ async fn a_routine_that_asks_in_its_chat_puts_the_delete_to_its_person_and_does_
 }
 
 #[tokio::test]
-async fn later_from_the_chat_parks_it_as_this_runs_proposal_and_the_message_says_so() {
+async fn later_at_the_desk_parks_it_as_this_runs_proposal_and_the_message_says_so() {
     let (svc, _dir) = service("http://127.0.0.1:1/v1");
     let vault = svc.get().unwrap();
     let task = jatayu_core::Task::new("Book the dentist");
@@ -1593,14 +1568,14 @@ async fn later_from_the_chat_parks_it_as_this_runs_proposal_and_the_message_says
     ))
     .await;
     use_model(&svc, &model);
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Later, None);
-    svc.open_chat_outlet(link, outlet.clone());
+    let desk = FakeDesk::answering(ConfirmAnswer::Later, None);
+    svc.set_desk_asker(desk.clone());
+    let account = email_account(&svc);
     let routine = due_now(&svc, "Tidy up.");
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
+        Delivery { phone: true, ask: true, call: false, email: Some(account.id) },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1611,11 +1586,11 @@ async fn later_from_the_chat_parks_it_as_this_runs_proposal_and_the_message_says
     let pending = vault.proposals(&Default::default()).unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].made_by, Some(jatayu_core::ProposalSource::Run { run_id: run.id }));
-    let posts = outlet.posts.lock().unwrap();
+    let draft = &vault.drafts(account.id).unwrap()[0];
     assert!(
-        posts[0].1.ends_with("_One thing is waiting for you to decide in the Assistant app._"),
+        draft.body_html.contains("One thing is waiting for you to decide in the Assistant app."),
         "{}",
-        posts[0].1
+        draft.body_html
     );
 }
 
@@ -1633,21 +1608,16 @@ async fn a_routine_can_put_a_question_of_its_own_to_its_person() {
     .await;
     let (svc, _dir) = service(&model.endpoint);
     let vault = svc.get().unwrap();
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Decline, Some("Thursday 14:00"));
-    svc.open_chat_outlet(link, outlet.clone());
+    let desk = FakeDesk::answering(ConfirmAnswer::Decline, Some("Thursday 14:00"));
+    svc.set_desk_asker(desk.clone());
     let routine = due_now(&svc, "Book the dentist.");
-    delivered_to(
-        &svc,
-        &routine,
-        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
-    );
+    delivered_to(&svc, &routine, Delivery { phone: true, ask: true, call: false, email: None });
 
     jatayu_service::scheduler::tick(&svc).await;
     jatayu_service::scheduler::settle(&svc).await;
 
     assert_eq!(
-        *outlet.asks.lock().unwrap(),
+        *desk.asks.lock().unwrap(),
         vec![(
             "Which slot for the dentist?".to_string(),
             vec!["Tuesday 9:00".to_string(), "Thursday 14:00".to_string()]
@@ -1664,7 +1634,7 @@ async fn a_routine_can_put_a_question_of_its_own_to_its_person() {
 }
 
 #[tokio::test]
-async fn a_routine_whose_chat_is_not_connected_asks_nobody_and_says_where_it_could_not_go() {
+async fn a_routine_with_no_phone_and_no_desk_asks_nobody_and_says_where_it_could_not_go() {
     let (svc, _dir) = service("http://127.0.0.1:1/v1");
     let vault = svc.get().unwrap();
     let task = jatayu_core::Task::new("Book the dentist");
@@ -1676,14 +1646,8 @@ async fn a_routine_whose_chat_is_not_connected_asks_nobody_and_says_where_it_cou
     ))
     .await;
     use_model(&svc, &model);
-    let link = a_chat_link(&svc);
-    // No outlet: the link's relay is not running in this process.
     let routine = due_now(&svc, "Tidy up.");
-    delivered_to(
-        &svc,
-        &routine,
-        Delivery { chat: Some(link), ask: true, call: false, phone: false, email: None },
-    );
+    delivered_to(&svc, &routine, Delivery { phone: true, ask: true, call: false, email: None });
 
     // Not detached: with nobody to ask, there is nothing to wait for.
     jatayu_service::scheduler::tick(&svc).await;
@@ -1694,9 +1658,9 @@ async fn a_routine_whose_chat_is_not_connected_asks_nobody_and_says_where_it_cou
     assert_eq!(
         run.delivered,
         vec![Delivered {
-            to: DeliveredTo::Chat,
+            to: DeliveredTo::Phone,
             ok: false,
-            detail: "Matrix was not connected".into()
+            detail: "no phone could take it".into()
         }]
     );
 }
@@ -1716,7 +1680,7 @@ async fn an_emailed_result_goes_from_the_account_to_itself() {
     delivered_to(
         &svc,
         &routine,
-        Delivery { chat: None, ask: false, call: false, phone: false, email: Some(account.id) },
+        Delivery { ask: false, call: false, phone: false, email: Some(account.id) },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1740,11 +1704,10 @@ async fn an_emailed_result_goes_from_the_account_to_itself() {
     );
 }
 
-/// What a run drew goes with its result: to the chat after the message, and
-/// into the email as an attachment -- the same file both ways, kept in Files
-/// under the routine's own folder.
+/// What a run drew goes with its result: into the email as an attachment,
+/// kept in Files under the routine's own folder.
 #[tokio::test]
-async fn a_runs_pictures_go_with_its_result_to_the_chat_and_the_email() {
+async fn a_runs_pictures_go_with_its_result_to_the_email() {
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
         <rect width="80" height="40" fill="#f59e0b"/></svg>"##;
     let model = fake_model(calls(
@@ -1761,20 +1724,11 @@ async fn a_runs_pictures_go_with_its_result_to_the_chat_and_the_email() {
     );
     account.services.mail = true;
     vault.save_account(&account).unwrap();
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Decline, None);
-    svc.open_chat_outlet(link, outlet.clone());
     let routine = due_now(&svc, "Draw my week.");
     delivered_to(
         &svc,
         &routine,
-        Delivery {
-            chat: Some(link),
-            ask: false,
-            call: false,
-            phone: false,
-            email: Some(account.id),
-        },
+        Delivery { ask: false, call: false, phone: false, email: Some(account.id) },
     );
 
     jatayu_service::scheduler::tick(&svc).await;
@@ -1782,12 +1736,12 @@ async fn a_runs_pictures_go_with_its_result_to_the_chat_and_the_email() {
 
     let run = &vault.runs(&RunQuery::for_routine(routine.id)).unwrap()[0];
     assert_eq!(run.outcome, Outcome::Done);
-    let shown = outlet.shown.lock().unwrap().clone();
-    let [picture] = shown.as_slice() else { panic!("one picture to the chat: {shown:?}") };
-    let file = vault.file(*picture).unwrap();
-    assert!(file.name.starts_with("Week chart"), "{}", file.name);
+    let files = vault.files(&Default::default()).unwrap().files;
+    let file = files
+        .iter()
+        .find(|f| f.name.starts_with("Week chart"))
+        .unwrap_or_else(|| panic!("the picture is in Files: {files:?}"));
     assert_eq!(file.origin, jatayu_core::FileOrigin::Jobs, "a run keeps what it makes as a job's");
-    assert_eq!(outlet.posts.lock().unwrap().len(), 1, "the message, then the picture");
 
     let draft = &vault.drafts(account.id).unwrap()[0];
     assert_eq!(draft.attachments.len(), 1);
@@ -1800,14 +1754,11 @@ async fn a_runs_pictures_go_with_its_result_to_the_chat_and_the_email() {
     );
     assert_eq!(
         run.delivered,
-        vec![
-            Delivered { to: DeliveredTo::Chat, ok: true, detail: "Matrix, with a picture".into() },
-            Delivered {
-                to: DeliveredTo::Email,
-                ok: true,
-                detail: "me@example.com, with a picture".into()
-            },
-        ]
+        vec![Delivered {
+            to: DeliveredTo::Email,
+            ok: true,
+            detail: "me@example.com, with a picture".into()
+        }]
     );
 }
 
@@ -1861,44 +1812,14 @@ async fn a_reminder_of_theirs_reaches_the_desktop_once_when_it_comes_round() {
 }
 
 #[tokio::test]
-async fn a_reminder_goes_to_their_chat_when_they_say_so_with_a_thread_to_answer_in() {
+async fn a_reminder_for_the_phone_that_cannot_be_reached_goes_to_the_desktop() {
     let (svc, _dir) = service("http://127.0.0.1:1/v1");
     let events = Arc::new(Collector::default());
     svc.set_events(events.clone());
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Confirm, None);
-    svc.open_chat_outlet(link, outlet.clone());
     route_reminders(
         &svc,
         jatayu_core::ReminderSettings {
-            yours: jatayu_core::ReminderTo::Chat,
-            ..Default::default()
-        },
-    );
-    reminded(&svc, "Call the dentist", jiff::SignedDuration::from_secs(30));
-
-    jatayu_service::scheduler::tick(&svc).await;
-    until(|| !outlet.posts.lock().unwrap().is_empty()).await;
-
-    let posts = outlet.posts.lock().unwrap().clone();
-    assert_eq!(posts[0].1, "\u{23f0} **Call the dentist**");
-    let thread = posts[0].0.conversation.expect("a thread a reply carries on in");
-    let messages = svc.get().unwrap().messages(thread).unwrap();
-    assert_eq!(messages.len(), 1);
-    assert_eq!(messages[0].content, posts[0].1, "holding what was sent");
-    assert!(events.notices.lock().unwrap().is_empty(), "the chat, not the desktop");
-}
-
-#[tokio::test]
-async fn a_reminder_for_a_chat_that_is_not_connected_goes_to_the_desktop() {
-    let (svc, _dir) = service("http://127.0.0.1:1/v1");
-    let events = Arc::new(Collector::default());
-    svc.set_events(events.clone());
-    a_chat_link(&svc);
-    route_reminders(
-        &svc,
-        jatayu_core::ReminderSettings {
-            yours: jatayu_core::ReminderTo::Chat,
+            yours: jatayu_core::ReminderTo::Phone,
             ..Default::default()
         },
     );
@@ -1925,13 +1846,12 @@ async fn a_reminder_missed_by_more_than_a_day_is_not_sent() {
 }
 
 #[tokio::test]
-async fn the_assistants_own_task_is_done_when_it_comes_round_and_what_it_did_goes_to_the_chat() {
+async fn the_assistants_own_task_is_done_when_it_comes_round_and_what_it_did_is_told() {
     let model = fake_model(says("Two shuttles run at 6am; the Go Port one takes car seats.")).await;
     let (svc, _dir) = service(&model.endpoint);
+    let events = Arc::new(Collector::default());
+    svc.set_events(events.clone());
     let vault = svc.get().unwrap();
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Confirm, None);
-    svc.open_chat_outlet(link, outlet.clone());
     let mut task = jatayu_core::Task::new("Find a shuttle from MCO to Port Canaveral");
     task.notes = "Three of us and a car seat, landing 5:32am.".into();
     task.assignee = jatayu_core::Assignee::Assistant;
@@ -1951,16 +1871,13 @@ async fn the_assistants_own_task_is_done_when_it_comes_round_and_what_it_did_goe
     assert_eq!(vault.jobs(&Default::default()).unwrap().len(), 1);
 
     jatayu_service::jobs::pass(&svc).await;
-    until(|| !outlet.posts.lock().unwrap().is_empty()).await;
+    until(|| !events.notices.lock().unwrap().is_empty()).await;
 
-    let posts = outlet.posts.lock().unwrap().clone();
     assert_eq!(
-        posts[0].1,
-        "**Find a shuttle from MCO to Port Canaveral**\n\nTwo shuttles run at 6am; the Go Port \
-         one takes car seats."
+        events.notices.lock().unwrap()[0].title,
+        "Done: Find a shuttle from MCO to Port Canaveral"
     );
-    let job = vault.job(jobs[0].id).unwrap();
-    assert_eq!(posts[0].0.conversation, job.conversation_id, "a reply carries on in its thread");
+    assert!(vault.job(jobs[0].id).unwrap().answered);
     assert_eq!(vault.task(task.id).unwrap().status, jatayu_core::TaskStatus::Done);
     let asked = model.asked.lock().unwrap();
     assert!(asked[0].contains("Three of us and a car seat"), "told what the task says");
@@ -2037,9 +1954,6 @@ async fn an_assistant_task_closed_before_its_job_starts_is_not_done_and_says_not
     let events = Arc::new(Collector::default());
     svc.set_events(events.clone());
     let vault = svc.get().unwrap();
-    let link = a_chat_link(&svc);
-    let outlet = FakeOutlet::answering(ConfirmAnswer::Confirm, None);
-    svc.open_chat_outlet(link, outlet.clone());
     let mut task = jatayu_core::Task::new("Find a shuttle");
     task.assignee = jatayu_core::Assignee::Assistant;
     vault.save_task(&task).unwrap();
@@ -2053,6 +1967,5 @@ async fn an_assistant_task_closed_before_its_job_starts_is_not_done_and_says_not
 
     assert!(model.asked.lock().unwrap().is_empty(), "never started");
     assert_eq!(vault.task(task.id).unwrap().status, jatayu_core::TaskStatus::Cancelled);
-    assert!(outlet.posts.lock().unwrap().is_empty(), "whoever closed it knows");
-    assert!(events.notices.lock().unwrap().is_empty());
+    assert!(events.notices.lock().unwrap().is_empty(), "whoever closed it knows");
 }

@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use crate::pass::Passes;
 use crate::platform::Platform;
-use crate::platform::apple::{Apple, Hosts};
+use crate::platform::apple::{Apple, AppleVoip, Hosts};
+use crate::platform::google::Google;
 
 pub struct Config {
     pub listen: SocketAddr,
@@ -41,17 +42,40 @@ impl Config {
 
         let mut platforms: Vec<Arc<dyn Platform>> = Vec::new();
         if let Some(key) = get("JATAYU_RELAY_APNS_KEY") {
+            let key_id = need("JATAYU_RELAY_APNS_KEY_ID")?;
+            let team_id = need("JATAYU_RELAY_APNS_TEAM_ID")?;
+            let topic = need("JATAYU_RELAY_APNS_TOPIC")?;
+            let http = crate::http_client()?;
             platforms.push(Arc::new(Apple::new(
-                crate::http_client()?,
+                http.clone(),
                 Hosts::default(),
                 &key,
-                &need("JATAYU_RELAY_APNS_KEY_ID")?,
-                &need("JATAYU_RELAY_APNS_TEAM_ID")?,
-                &need("JATAYU_RELAY_APNS_TOPIC")?,
+                &key_id,
+                &team_id,
+                &topic,
+            )?));
+            platforms.push(Arc::new(AppleVoip::new(
+                http,
+                Hosts::default(),
+                &key,
+                &key_id,
+                &team_id,
+                &topic,
+            )?));
+        }
+        if let Some(project) = get("JATAYU_RELAY_FCM_PROJECT") {
+            let credentials = get("JATAYU_RELAY_FCM_CREDENTIALS");
+            platforms.push(Arc::new(Google::new(
+                crate::http_client()?,
+                &project,
+                credentials.as_deref(),
             )?));
         }
         if platforms.is_empty() {
-            return Err("no push service is set up: set JATAYU_RELAY_APNS_KEY".into());
+            return Err(
+                "no push service is set up: set JATAYU_RELAY_APNS_KEY or JATAYU_RELAY_FCM_PROJECT"
+                    .into(),
+            );
         }
 
         Ok(Self {
@@ -102,10 +126,20 @@ mod tests {
         let config = read(&[]).unwrap();
         assert_eq!(config.listen.port(), 8080);
         assert!(!config.behind_proxy);
-        assert_eq!(config.platforms[0].name(), "ios");
+        let names: Vec<_> = config.platforms.iter().map(|p| p.name()).collect();
+        assert_eq!(names, ["ios", "ios-voip"]);
         assert_eq!(read(&[("PORT", "9000")]).unwrap().listen.port(), 9000);
         let pem = format!("-----BEGIN PRIVATE KEY-----\r\n{KEY}\r\n-----END PRIVATE KEY-----\r\n");
         assert!(read(&[("JATAYU_RELAY_APNS_KEY", &pem)]).is_ok());
+    }
+
+    #[test]
+    fn fcm_is_on_when_its_project_is_set() {
+        let config =
+            read(&[("JATAYU_RELAY_APNS_KEY", ""), ("JATAYU_RELAY_FCM_PROJECT", "jatayu-cloud")])
+                .unwrap();
+        let names: Vec<_> = config.platforms.iter().map(|p| p.name()).collect();
+        assert_eq!(names, ["android"]);
     }
 
     #[test]

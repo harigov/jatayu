@@ -52,12 +52,15 @@
     a reading (src/audio/platform/ios.rs). When the last engine stops the
     session is deactivated, and from then on iOS may suspend the app as
     before; nothing keeps it awake that is not making or hearing sound.
-    The only mode declared: the notifications are alerts through a relay, and
-    wake the app by no background fetch or silent push.
+    `voip`, so that a call from the assistant (a PushKit VoIP push) starts the
+    app and rings it through CallKit (jatayu-phone, Calls.swift). Notifications
+    remain alerts through a relay and wake the app by no background fetch or
+    silent push.
   -->
   <key>UIBackgroundModes</key>
   <array>
     <string>audio</string>
+    <string>voip</string>
   </array>
   <!--
     Live Activities, so a conversation with the assistant shows on the

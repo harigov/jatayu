@@ -4,22 +4,16 @@
 //! What is here is what only the command layer and `jobs::answer` decide: what
 //! starting research does with a conversation, which jobs may be cancelled,
 //! deleted or answered again, which changes each write announces, and what is
-//! put in a thread -- and sent to a chat -- when a job comes back. The record's
-//! own rules have their tests in the core, and the worker that runs a job has
-//! its own.
+//! put in a thread when a job comes back. The record's own rules have their
+//! tests in the core, and the worker that runs a job has its own.
 //!
 //! The model is a `TcpListener` on loopback speaking the Chat Completions shape,
 //! as in `tests/routines.rs`: the base URL is a setting, so a scripted one is a
 //! local model that always says the same thing. No key, no network, no bill.
 
-use futures::future::BoxFuture;
-use jatayu_core::chat::Via;
 use jatayu_core::{
-    AgentSettings, ChatLinkId, Conversation, ConversationId, Job, JobId, Message, MessageRole,
-    Note, Vault,
+    AgentSettings, Conversation, ConversationId, Job, JobId, Message, MessageRole, Note, Vault,
 };
-use jatayu_service::agent::ConfirmAnswer;
-use jatayu_service::chat::{ChatOutlet, FromRun};
 use jatayu_service::ctx::Ctx;
 use jatayu_service::events::{Change, EventSink, Kind, Op};
 use jatayu_service::jobs::answer;
@@ -91,17 +85,6 @@ const QUESTION: &str = "Which heat pumps suit a 1930s semi?";
 /// A thread with the question in it, saved straight into the vault.
 fn conversation(vault: &Vault) -> Conversation {
     let conversation = Conversation::new();
-    vault.save_conversation(&conversation).unwrap();
-    vault.save_message(&Message::user(conversation.id, QUESTION)).unwrap();
-    conversation
-}
-
-/// A thread that arrived through a chat.
-fn chat_conversation(vault: &Vault, link: ChatLinkId, room: &str) -> Conversation {
-    let conversation = Conversation {
-        via: Some(Via { link, service: "Matrix".into(), chat: room.into() }),
-        ..Conversation::new()
-    };
     vault.save_conversation(&conversation).unwrap();
     vault.save_message(&Message::user(conversation.id, QUESTION)).unwrap();
     conversation
@@ -627,33 +610,9 @@ async fn a_finished_project_is_answered_in_the_conversation_that_asked_as_a_proj
 }
 
 #[tokio::test]
-async fn a_projects_answer_for_a_chat_names_the_job_so_a_reply_is_about_it() {
-    let model = fake_model("Three days are drafted.").await;
-    let (svc, vault, _events, _dir) = service_with_model(&model.endpoint);
-    let link = ChatLinkId::new();
-    let outlet = Arc::new(Posts::default());
-    svc.open_chat_outlet(link, outlet.clone());
-    let asking = chat_conversation(&vault, link, "!room:test");
-    let job = finished_project(&vault, Some(asking.id), None);
-
-    answer::answer(&svc, &vault, job.id).await.unwrap();
-
-    let sent = outlet.sent();
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0].1, "Three days are drafted.");
-    assert_eq!(
-        sent[0].0,
-        FromRun { routine: "Project".into(), conversation: Some(asking.id), job: Some(job.id) }
-    );
-}
-
-#[tokio::test]
 async fn a_failed_project_tells_the_conversation_that_asked_as_a_project() {
     let (svc, vault, _events, _dir) = service();
-    let link = ChatLinkId::new();
-    let outlet = Arc::new(Posts::default());
-    svc.open_chat_outlet(link, outlet.clone());
-    let asking = chat_conversation(&vault, link, "!room:test");
+    let asking = conversation(&vault);
     let mut job = Job::project(GOAL, "", Some(asking.id));
     job.begin();
     job.fail("it was still going after 90 minutes and was stopped");
@@ -670,94 +629,6 @@ async fn a_failed_project_tells_the_conversation_that_asked_as_a_project() {
              was stopped."
         )
     );
-    let sent = outlet.sent();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].0.job, Some(job.id), "a reply to the news is about the job");
-}
-
-/// A chat link's outlet, as a running relay registers one: writes down what
-/// it is asked to send and to confirm, and answers a confirmation as told.
-struct Posts {
-    sent: Mutex<Vec<(FromRun, String)>>,
-    confirms: Mutex<Vec<(FromRun, String, String)>>,
-    confirm_with: ConfirmAnswer,
-}
-
-impl Default for Posts {
-    fn default() -> Self {
-        Self::answering(ConfirmAnswer::Decline)
-    }
-}
-
-impl Posts {
-    fn answering(confirm_with: ConfirmAnswer) -> Self {
-        Self { sent: Mutex::default(), confirms: Mutex::default(), confirm_with }
-    }
-
-    fn sent(&self) -> Vec<(FromRun, String)> {
-        self.sent.lock().unwrap().clone()
-    }
-
-    fn confirms(&self) -> Vec<(FromRun, String, String)> {
-        self.confirms.lock().unwrap().clone()
-    }
-}
-
-impl ChatOutlet for Posts {
-    fn post(&self, from: FromRun, markdown: String) -> BoxFuture<'static, Result<(), String>> {
-        self.sent.lock().unwrap().push((from, markdown));
-        Box::pin(async { Ok(()) })
-    }
-
-    fn confirm(
-        &self,
-        from: FromRun,
-        kind: String,
-        subject: String,
-        _can_park: bool,
-        _site: Option<String>,
-    ) -> BoxFuture<'static, ConfirmAnswer> {
-        self.confirms.lock().unwrap().push((from, kind, subject));
-        let answer = self.confirm_with;
-        Box::pin(async move { answer })
-    }
-
-    fn ask(&self, _: FromRun, _: String, _: Vec<String>) -> BoxFuture<'static, Option<String>> {
-        panic!("a job's follow-up has no ask_owner to call")
-    }
-}
-
-#[tokio::test]
-async fn a_follow_up_in_a_chat_puts_a_delete_to_the_owner_there_and_does_it_on_yes() {
-    let task = jatayu_core::Task::new("Book the dentist");
-    let model = fake_model_calling(
-        "delete_task",
-        json!({ "task_id": task.id.to_string() }).to_string(),
-        "Deleted the dentist task, as you said.",
-    )
-    .await;
-    let (svc, vault, _events, _dir) = service_with_model(&model.endpoint);
-    vault.save_task(&task).unwrap();
-    let link = ChatLinkId::new();
-    let outlet = Arc::new(Posts::answering(ConfirmAnswer::Confirm));
-    svc.open_chat_outlet(link, outlet.clone());
-    let asking = chat_conversation(&vault, link, "!room:test");
-    let job = finished(&vault, Some(asking.id), None);
-
-    answer::answer(&svc, &vault, job.id).await.unwrap();
-
-    // Asked on the phone, as a turn the owner started there would have been,
-    // rather than declined for want of a card nobody would see.
-    let confirms = outlet.confirms();
-    assert_eq!(confirms.len(), 1, "{confirms:?}");
-    assert_eq!(confirms[0].1, "destructive");
-    assert_eq!(confirms[0].2, "Book the dentist");
-    assert_eq!(
-        confirms[0].0,
-        FromRun { routine: "Research".into(), conversation: Some(asking.id), job: Some(job.id) }
-    );
-    assert!(vault.task(task.id).is_err(), "asked, answered yes, and done");
-    assert_eq!(outlet.sent().len(), 1, "and the answer still goes as one message");
 }
 
 #[tokio::test]
@@ -771,7 +642,7 @@ async fn a_follow_up_with_nobody_to_ask_declines_the_delete() {
     .await;
     let (svc, vault, _events, _dir) = service_with_model(&model.endpoint);
     vault.save_task(&task).unwrap();
-    // Asked in the rail: no chat, so no outlet to put it to.
+    // Asked in the rail with no phone or desk to put it to.
     let asking = conversation(&vault);
     let job = finished(&vault, Some(asking.id), None);
 
@@ -779,44 +650,6 @@ async fn a_follow_up_with_nobody_to_ask_declines_the_delete() {
 
     assert!(vault.task(task.id).is_ok(), "nobody said yes, so nothing was deleted");
     assert!(vault.job(job.id).unwrap().answered, "the answer was still had");
-}
-
-#[tokio::test]
-async fn an_answer_for_a_chat_is_sent_to_that_chat_once() {
-    let model = fake_model("Air-to-water units suit it best.").await;
-    let (svc, vault, _events, _dir) = service_with_model(&model.endpoint);
-    let link = ChatLinkId::new();
-    let outlet = Arc::new(Posts::default());
-    svc.open_chat_outlet(link, outlet.clone());
-    let asking = chat_conversation(&vault, link, "!room:test");
-    let job = finished(&vault, Some(asking.id), None);
-
-    answer::answer(&svc, &vault, job.id).await.unwrap();
-
-    let sent = outlet.sent();
-    assert_eq!(sent.len(), 1, "one complete message, not a stream of them");
-    assert_eq!(sent[0].1, "Air-to-water units suit it best.");
-    // Naming the asking thread is what has the relay carry on in it when the
-    // owner replies, so a follow-up question has the research behind it; and
-    // naming the job is what makes that reply a turn about it.
-    assert_eq!(
-        sent[0].0,
-        FromRun { routine: "Research".into(), conversation: Some(asking.id), job: Some(job.id) }
-    );
-    assert!(vault.job(job.id).unwrap().answered);
-}
-
-#[tokio::test]
-async fn a_chat_that_is_down_does_not_stop_the_answer_being_had() {
-    let model = fake_model("Air-to-water units suit it best.").await;
-    let (svc, vault, _events, _dir) = service_with_model(&model.endpoint);
-    // No outlet registered: the link's relay is not running here.
-    let asking = chat_conversation(&vault, ChatLinkId::new(), "!room:test");
-    let job = finished(&vault, Some(asking.id), None);
-
-    answer::answer(&svc, &vault, job.id).await.unwrap();
-
-    assert!(vault.job(job.id).unwrap().answered, "it is in the thread, which is where it counts");
 }
 
 #[tokio::test]
@@ -905,29 +738,6 @@ async fn a_failed_job_tells_the_conversation_that_asked_once() {
     let thread = changes.iter().filter(|c| c.kind == Kind::Conversation).count();
     assert_eq!(thread, 1, "the open thread is told to refresh, once");
     assert_eq!(changes.iter().filter(|c| c.kind == Kind::Job).count(), 1);
-}
-
-#[tokio::test]
-async fn a_failure_is_sent_to_the_chat_that_asked() {
-    let (svc, vault, _events, _dir) = service();
-    let link = ChatLinkId::new();
-    let outlet = Arc::new(Posts::default());
-    svc.open_chat_outlet(link, outlet.clone());
-    let asking = chat_conversation(&vault, link, "!room:test");
-    let job = failed(&vault, Some(asking.id), None);
-
-    answer::report_failure(&svc, &vault, job.id).await.unwrap();
-
-    let sent = outlet.sent();
-    assert_eq!(sent.len(), 1);
-    let (from, markdown) = &sent[0];
-    assert_eq!(from.conversation, Some(asking.id));
-    assert!(markdown.contains("could not finish"), "{markdown}");
-    assert_eq!(
-        system_lines(&vault, asking.id),
-        std::slice::from_ref(markdown),
-        "the same words in both places"
-    );
 }
 
 #[tokio::test]

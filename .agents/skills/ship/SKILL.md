@@ -80,7 +80,7 @@ they needed, maintained, and pinned? Data written outside the sealed vault.
 - the web app over Tailscale, including Safari on a phone
 - the self-hosted Docker server (linux/amd64, Postgres) and local SQLite vaults
 - the browser extension (Chrome, Firefox, Safari)
-- the CLI and the Matrix chat bot
+- the CLI
 
 For each hunk, ask which of these run it. Things to check:
 - `cfg(target_os)` branches: does every branch still compile and agree with
@@ -154,11 +154,11 @@ Choose the rest by what the diff touches:
 |---|---|
 | Only one crate's internals | That crate's tests, filtered to the changed modules |
 | `jatayu-app` (desktop/phone shell) | `cargo clippy --profile checked --locked -p jatayu-app --all-targets -- -D warnings`, `cargo test --profile checked --locked -p jatayu-app` filtered |
-| Speech, voice, local models (`--features speech,decisions`) | `cargo clippy --profile checked --locked -p jatayu-service --all-targets --features speech,decisions -- -D warnings`, filtered tests with the same features; `cargo clippy --profile checked -p jatayu-chat --features speech` if chat calls into it |
+| Speech, voice, local models (`--features speech,decisions`) | `cargo clippy --profile checked --locked -p jatayu-service --all-targets --features speech,decisions -- -D warnings`, filtered tests with the same features |
 | A command, its params or result, a change kind | `cargo test --profile checked -p jatayu-service --test surface --test mcp --test change_events`; `npm --prefix ui run gen:api` and commit the regenerated client; add a new change kind to `KINDS` in `ui/scripts/live.test.mjs`; list a new `effect: Write` command with no `change:` in `INVISIBLE` in `jatayu-service/src/command.rs` |
 | A record type in `jatayu-core` (fields, serde, doc comments) | `cargo test --profile checked -p jatayu-core --features schema --test schema`, `cargo test --profile checked -p jatayu-vault --test frozen_vault`, `npm --prefix ui run check:types-drift`, plus the mirror in `ui/src/lib/types.ts` |
 | SQL, storage, schema version | `cargo test --profile checked -p jatayu-store-sqlite` and `-p jatayu-store-postgres` (`make test-postgres` gives a throwaway Postgres), the schema goldens; if `main` took the same schema number meanwhile, renumber yours |
-| Mail, calendar, chat sync | That crate's tests; `make test-mail` / `test-imap` / `test-caldav` / `test-matrix` only when the protocol code itself changed |
+| Mail, calendar sync | That crate's tests; `make test-mail` / `test-imap` / `test-caldav` only when the protocol code itself changed |
 | `ui/` | `npm --prefix ui run check` on Node 24 (`ui/.nvmrc`); for visible changes, load the page in a headless browser and look |
 | `extensions/browser/` | `node --test extensions/browser/test/*.test.mjs` and `node scripts/package-extension.mjs --check` |
 | `cfg(target_os = …)`, `jatayu-os`, `jatayu-phone`, `jatayu-apple-speech`, Swift or Kotlin | Android: `. scripts/android-env.sh`, then `cargo check --profile checked -p jatayu-app --target aarch64-linux-android --lib`, if the SDK is installed. macOS, iOS and Windows cannot be built from Linux: reason through the code, and say in your report that the Platforms workflow on `main` is the compile check |

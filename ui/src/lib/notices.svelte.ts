@@ -31,6 +31,7 @@ import { activeRequests, isAway, needsYou, noticeTags, sortNotices } from './not
 import { clearOnPhone } from './phone-clear'
 import { app, handle } from './state.svelte'
 import type {
+  AccountId,
   ConnectionId,
   HelperView,
   JobId,
@@ -368,10 +369,17 @@ class NoticesState {
     }
   }
 
-  /** Save the choices per source and the hourly limit, together, as one page does. */
-  async savePrefs(prefs: SourcePref[], limitPerHour: number): Promise<boolean> {
+  /**
+   * Save the choices per source, the hourly limit and the account notices
+   * are emailed from, together, as one page does.
+   */
+  async savePrefs(
+    prefs: SourcePref[],
+    limitPerHour: number,
+    emailFrom: AccountId | null = null,
+  ): Promise<boolean> {
     try {
-      this.#putSettings(await api.saveNoticePrefs($state.snapshot(prefs), limitPerHour))
+      this.#putSettings(await api.saveNoticePrefs($state.snapshot(prefs), limitPerHour, emailFrom))
       return true
     } catch (e) {
       await handle(e)

@@ -2236,31 +2236,6 @@
     "type": "object"
   },
   "Conversation": {
-    "$defs": {
-      "Via": {
-        "description": "The chat a conversation arrived through.",
-        "properties": {
-          "chat": {
-            "description": "The chat on that service: a Matrix room id.",
-            "type": "string"
-          },
-          "link": {
-            "format": "uuid",
-            "type": "string"
-          },
-          "service": {
-            "description": "The service's name, for \"via Matrix\" in the history list -- copied\nhere so the label outlives the link.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "link",
-          "service",
-          "chat"
-        ],
-        "type": "object"
-      }
-    },
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "A titled thread.",
     "properties": {
@@ -2300,17 +2275,6 @@
         "description": "Bumped on every message, so the history list sorts by recency of use\nrather than of creation.",
         "format": "date-time",
         "type": "string"
-      },
-      "via": {
-        "anyOf": [
-          {
-            "$ref": "#/$defs/Via"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "description": "The chat this thread arrived through, if somebody started it from\nanother device rather than in the rail. See [`crate::chat`]."
       }
     },
     "required": [
@@ -3131,12 +3095,7 @@
           },
           {
             "const": "assistant",
-            "description": "Handed to the assistant in the composer, or saved by it.",
-            "type": "string"
-          },
-          {
-            "const": "chat",
-            "description": "Sent to the assistant in a chat (Matrix).",
+            "description": "Handed to the assistant in the composer, or saved by it. Stored\nrecords that called this \"chat\" still read as this origin.",
             "type": "string"
           },
           {
@@ -3678,12 +3637,7 @@
           },
           {
             "const": "assistant",
-            "description": "Handed to the assistant in the composer, or saved by it.",
-            "type": "string"
-          },
-          {
-            "const": "chat",
-            "description": "Sent to the assistant in a chat (Matrix).",
+            "description": "Handed to the assistant in the composer, or saved by it. Stored\nrecords that called this \"chat\" still read as this origin.",
             "type": "string"
           },
           {
@@ -6648,7 +6602,7 @@
             "type": "object"
           },
           {
-            "description": "A longer piece of work the assistant gets on with in the background:\nplanning a trip, drafting a proposal. Like research it writes into a\nnote and comes back to the conversation that asked when it is done;\nunlike research it may ask the person a question in their chat while\nit works, and send them a short update when it reaches a milestone.",
+            "description": "A longer piece of work the assistant gets on with in the background:\nplanning a trip, drafting a proposal. Like research it writes into a\nnote and comes back to the conversation that asked when it is done;\nunlike research it may ask the person a question on their phone while\nit works, and send them a short update when it reaches a milestone.",
             "properties": {
               "brief": {
                 "default": "",
@@ -6801,7 +6755,7 @@
             "type": "boolean"
           },
           "sentTo": {
-            "description": "Where it went: \"thread\", \"chat\", \"voice\", \"call\", \"notification\",\n\"held\" (said later, after quiet hours). For the card.",
+            "description": "Where it went: \"thread\", \"phone\", \"voice\", \"call\", \"notification\",\n\"held\" (said later, after quiet hours); \"chat\" in older records, which meant \"phone\". For\nthe card.",
             "items": {
               "type": "string"
             },
@@ -11807,21 +11761,13 @@
         "properties": {
           "ask": {
             "default": false,
-            "description": "Put questions to the owner there while the run works: approvals\nfor what would delete or send something, and a free question when it\nneeds a fact or a decision only they have. Read only when `chat` or\n`phone` is set. Off, a run has nobody to ask and refuses or parks as\nit always has.",
+            "description": "Put questions to the owner on their phone while the run works:\napprovals for what would delete or send something, and a free question\nwhen it needs a fact or a decision only they have. Read only when\n`phone` is set. Off, a run has nobody to ask and refuses or parks as it\nalways has.",
             "type": "boolean"
           },
           "call": {
             "default": false,
-            "description": "Call the owner on that chat link with the result instead of writing\nit there: the assistant says it, and stays on the line for whatever\nthey ask about it, in the run's own conversation (which the app keeps,\nas it keeps every run). Written in the chat only if they do not pick\nup, or the call cannot be made. Read only when `chat` or `phone` is\nset; the phone rings first.",
+            "description": "Call the owner on the app on their phone with the result instead of\nnotifying them: the assistant says it, and stays on the line for\nwhatever they ask about it, in the run's own conversation (which the\napp keeps, as it keeps every run). Not answered, the missed call on\ntheir phone opens the conversation. When no phone could ring, the\nresult goes as a phone notification when possible, and by email when\n`email` is set. Read only when `phone` is set; the phone rings first.",
             "type": "boolean"
-          },
-          "chat": {
-            "description": "The chat link whose private room with its owner gets the result. A\nreply there carries on the run's own conversation. See\n`docs/plans/chat.md`'s \"Routines in the chat\".",
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "email": {
             "description": "Email the result from this account to its own address.",
@@ -11833,7 +11779,7 @@
           },
           "phone": {
             "default": false,
-            "description": "Send a notification to the app on their phone when the run is done:\nwhat it wrote opens with a tap. With no phone to take it, the chat\nhas the result instead, when one is running.",
+            "description": "Send a notification to the app on their phone when the run is done:\nwhat it wrote opens with a tap. With no phone to ring or notify, the\nresult goes by email when `email` is set.",
             "type": "boolean"
           }
         },
@@ -15244,21 +15190,13 @@
         "properties": {
           "ask": {
             "default": false,
-            "description": "Put questions to the owner there while the run works: approvals\nfor what would delete or send something, and a free question when it\nneeds a fact or a decision only they have. Read only when `chat` or\n`phone` is set. Off, a run has nobody to ask and refuses or parks as\nit always has.",
+            "description": "Put questions to the owner on their phone while the run works:\napprovals for what would delete or send something, and a free question\nwhen it needs a fact or a decision only they have. Read only when\n`phone` is set. Off, a run has nobody to ask and refuses or parks as it\nalways has.",
             "type": "boolean"
           },
           "call": {
             "default": false,
-            "description": "Call the owner on that chat link with the result instead of writing\nit there: the assistant says it, and stays on the line for whatever\nthey ask about it, in the run's own conversation (which the app keeps,\nas it keeps every run). Written in the chat only if they do not pick\nup, or the call cannot be made. Read only when `chat` or `phone` is\nset; the phone rings first.",
+            "description": "Call the owner on the app on their phone with the result instead of\nnotifying them: the assistant says it, and stays on the line for\nwhatever they ask about it, in the run's own conversation (which the\napp keeps, as it keeps every run). Not answered, the missed call on\ntheir phone opens the conversation. When no phone could ring, the\nresult goes as a phone notification when possible, and by email when\n`email` is set. Read only when `phone` is set; the phone rings first.",
             "type": "boolean"
-          },
-          "chat": {
-            "description": "The chat link whose private room with its owner gets the result. A\nreply there carries on the run's own conversation. See\n`docs/plans/chat.md`'s \"Routines in the chat\".",
-            "format": "uuid",
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "email": {
             "description": "Email the result from this account to its own address.",
@@ -15270,7 +15208,7 @@
           },
           "phone": {
             "default": false,
-            "description": "Send a notification to the app on their phone when the run is done:\nwhat it wrote opens with a tap. With no phone to take it, the chat\nhas the result instead, when one is running.",
+            "description": "Send a notification to the app on their phone when the run is done:\nwhat it wrote opens with a tap. With no phone to ring or notify, the\nresult goes by email when `email` is set.",
             "type": "boolean"
           }
         },
@@ -16863,7 +16801,7 @@
         "description": "Where a run's result was sent, or why it could not be.",
         "properties": {
           "detail": {
-            "description": "Where it went (\"Matrix\", \"me@example.com\"), or why it did not.",
+            "description": "Where it went (\"your phone\", \"me@example.com\"), or why it did not.",
             "type": "string"
           },
           "ok": {

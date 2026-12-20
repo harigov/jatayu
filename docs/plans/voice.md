@@ -8,9 +8,9 @@ goes into the same thread as what is typed.
 
 - **One session, any transport.** `jatayu_service::voice` takes 16 kHz mono
   audio and gives back audio and events. The desktop app's microphone and
-  speakers are the first transport; a Matrix call is the second (see
-  `calls.md`, through `Service::voice_open_via`). WebRTC in a browser and XMPP
-  are later callers.
+  speakers are the first transport; a call from the phone app is the second
+  (through `Service::voice_open_via`). WebRTC in a browser and XMPP are later
+  callers.
 - **A turn ends when it sounds finished, not after a fixed pause** (Dec 15
   2026). Silero alone waited 1.2 s of quiet before every answer, since people
   pause that long mid-sentence too. Now Silero ends a segment at 0.2 s and
@@ -22,9 +22,10 @@ goes into the same thread as what is typed.
   Daily's fp32 ONNX file, which is downloaded by itself the first time
   somebody talks to the assistant; its answers match ONNX Runtime's to five
   places. Conversation only: dictation keeps its pause, and the wake word,
-  which hears the room all day, is not judged. Chosen over LiveKit's turn
-  detector (licensed for LiveKit Agents only) and text models (a recogniser
-  run at every pause); see the research report of Dec 15.
+  which hears the room all day, is not judged. Chosen over a ready-made
+  commercial turn detector (licensed only for its own agent platform) and
+  text models (a recogniser run at every pause); see the research report of
+  Dec 15.
 - **Echo cancellation belongs to the transport**, which alone knows what was
   really played. The desktop uses `sonora`, a pure Rust port of WebRTC's audio
   processing. A browser brings its own.
@@ -72,12 +73,12 @@ goes into the same thread as what is typed.
     me", ... -- whole words, not in a question, not after a "don't"), and for
     the calendar only a new time or a cancellation; an invitation to somebody
     new, or a title, place or description sent to the guests, asks.
-  - **On a call through a chat.** A destructive call from a phone always asks
+  - **On a call.** A destructive call from a phone always asks
     (`confirms_destructive`), spoken or typed.
 
   What is held back is asked about: a delete aloud, by the name of what goes
   ("Should I delete Book the dentist?"), and a spoken yes does it; anything
-  else on the card, or in the chat on a call. The model is told, in the note
+  else on the card, or in the conversation on a call. The model is told, in the note
   to a spoken turn, not to ask "are you sure?" itself.
 - **Other spoken approval is narrow.** Web searches and page fetches can be
   answered by voice, when the question can say all of what would be sent: a
@@ -266,8 +267,8 @@ goes into the same thread as what is typed.
   the new way from the next sentence.
 - **Audio is not kept.** The thread holds words only.
 - **This computer only, for now.** A window connected to a remote vault, and the
-  web interface, have no voice mode. A call through a chat link is answered by
-  whatever runs the link, a server included.
+  web interface, have no voice mode. A call from the phone app is answered by
+  the computer that holds the vault, a server included.
 
 ## The layers underneath
 
@@ -448,7 +449,7 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
     more have passed for the last word to leave the speaker or the phone, the
     session stops as for `Stop`. Words said over the goodbye that are not an echo, a stop
     word or courtesy (15) start a turn, which takes the ending back. Only the talking ends: the
-    thread stays. On a call through a chat, ending the session hangs up.
+    thread stays. On a call, ending the session hangs up.
 11. **Reading aloud.** A turn whose `read_aloud` ran reports what it chose,
     each call in order (`TurnOutcome::read_aloud`, never for a stopped turn),
     and they are read one after another. The session opens its
@@ -465,7 +466,7 @@ tasks. Nothing the loop awaits may block it from hearing `Stop`.
     ("There is nothing in this email to read."), and "Sorry, I couldn't read
     that" when it is not. The reply's own end is announced
     (`VoiceEvent::ReplyHeard`) once its last sentence has played, so a call's
-    chat can write it before the reading is over.
+    conversation can write it before the reading is over.
 12. **The sound of working.** `VoiceOutput::Working(true)` while the state is
     `Understanding`, `Thinking` or `Speaking` with nothing yet handed to the
     transport to play (`Narrator::playing`), nothing held, and no turn waiting

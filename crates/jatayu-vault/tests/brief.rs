@@ -101,8 +101,8 @@ fn a_brief_is_the_applications_but_what_it_covers_is_the_persons() {
 
     // And it never asks.
     let mut asks = saved.clone();
+    asks.delivery.phone = true;
     asks.delivery.ask = true;
-    asks.delivery.chat = Some(jatayu_core::id::ChatLinkId::new());
     assert!(matches!(vault.save_routine(&asks), Err(Error::Invalid(_))));
 }
 

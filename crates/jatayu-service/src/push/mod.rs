@@ -34,12 +34,14 @@
 //!
 //! Calls ride on the same pushes: see [`calls`].
 //!
-//! The phone app is the other kind of phone. Apple takes its notifications
-//! only from the app's developer, so they go through the project's relay,
-//! sealed for the phone like a browser's ([`relay`]); or, for who builds the
-//! app themselves, signed with a key of their own ([`apns`]). The app is
-//! reachable with a pass for the relay or with that key saved, and for as long
-//! as its device is still paired ([`Service::set_device_check`]).
+//! The phone app is the other kind of phone. Apple takes an iPhone app's
+//! notifications only from its developer, so they go through the project's
+//! relay, sealed for the phone like a browser's ([`relay`]); or, for who
+//! builds the app themselves, signed with a key of their own ([`apns`]). An
+//! Android phone is reached through the relay and Google's FCM. Either app is
+//! reachable with a pass for the relay (an iPhone also with that key saved),
+//! and for as long as its device is still paired
+//! ([`Service::set_device_check`]).
 //!
 //! How much of a notification each phone shows is its person's choice:
 //! [`Preview`].
@@ -62,7 +64,7 @@ use crate::service::{Service, blocking};
 use crypto::Vapid;
 
 pub(crate) use calls::Calls;
-pub use calls::RingAction;
+pub use calls::{CallDelivered, RingAction};
 pub use relay::collapse_id;
 
 /// Who a push service may contact about these pushes: the project, which is
@@ -78,8 +80,8 @@ pub(crate) const MAX_PHONES: usize = 20;
 const MAX_LABEL_CHARS: usize = 60;
 
 /// Pushes refused in a row (not "gone") after which a phone no longer
-/// counts as a way to reach the person: the router goes to the chat
-/// instead, while pushes are still tried.
+/// counts as a way to reach the person: the router reaches them another way
+/// while pushes are still tried.
 const UNREACHABLE_AFTER: u32 = 3;
 
 /// How long one push service may take to take a push.
@@ -149,7 +151,8 @@ impl From<&AppleKey> for ApplePushKey {
     }
 }
 
-/// What a phone is: a browser with the web app, or the phone app.
+/// What a phone is: a browser with the web app, or the phone app on an
+/// iPhone or an Android phone.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum PhoneKind {
     #[default]
@@ -157,6 +160,17 @@ pub enum PhoneKind {
     Web,
     #[serde(rename = "app")]
     Apple,
+    /// An Android phone app, reached through the relay and Google's FCM.
+    #[serde(rename = "android")]
+    Google,
+}
+
+/// Which phone app a registration is from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AppPlatform {
+    #[default]
+    Apple,
+    Google,
 }
 
 /// How much of a notification a phone shows, as its person chose there.
@@ -176,9 +190,10 @@ pub enum Preview {
 /// The phone app's registration, as it sends it.
 #[derive(Debug, Clone, Default)]
 pub struct AppPhone {
-    /// The address Apple gave it, in hex.
+    pub platform: AppPlatform,
+    /// The address Apple gave it in hex, or the FCM registration token.
     pub token: String,
-    /// The app's bundle id.
+    /// The app's bundle id, or its Android package name.
     pub topic: String,
     /// Apple's development environment.
     pub sandbox: bool,
@@ -186,12 +201,16 @@ pub struct AppPhone {
     pub preview: Preview,
     /// Its way through the relay, when it has one.
     pub relay: Option<RelayKeys>,
+    /// The APNs VoIP token Apple gave it, in lower-case hex.
+    pub voip: Option<String>,
 }
 
 /// What a phone is reached through the relay with.
 #[derive(Debug, Clone)]
 pub struct RelayKeys {
     pub pass: String,
+    /// The relay's pass for the phone's APNs VoIP token, when it has one.
+    pub voip_pass: Option<String>,
     /// The phone's P-256 key and secret, base64url, as a browser's are.
     pub p256dh: String,
     pub auth: String,
@@ -215,8 +234,9 @@ struct Phone {
     /// Pushes refused in a row (not "gone": those forget it at once).
     #[serde(default)]
     failures: u32,
-    /// For the phone app, `endpoint` is its device token in lower-case hex,
-    /// and `p256dh` and `auth` are empty unless it has a `pass`.
+    /// For the phone app, `endpoint` is its device token in lower-case hex
+    /// (or, on Android, its FCM registration token), and `p256dh` and `auth`
+    /// are empty unless it has a `pass`.
     #[serde(default)]
     kind: PhoneKind,
     /// The phone app's bundle id: Apple's name for which app it is.
@@ -231,6 +251,12 @@ struct Phone {
     /// The relay's pass for the phone app.
     #[serde(default)]
     pass: Option<String>,
+    /// The relay's pass for the phone's APNs VoIP token.
+    #[serde(default)]
+    voip_pass: Option<String>,
+    /// The APNs VoIP token Apple gave the app, in lower-case hex.
+    #[serde(default)]
+    voip: Option<String>,
     /// The relay refused that pass: the phone is to get another.
     #[serde(default)]
     pass_refused: bool,
@@ -274,13 +300,24 @@ pub const MAX_TOLD: usize = 2 * MAX_HELD;
 const MAX_HELD_KEY_BYTES: usize = 1200;
 
 impl Phone {
-    /// Whether it is pushed to through the relay: it is the app the relay is
-    /// for, with a pass that works.
+    /// Whether it is pushed to through the relay: an Android phone always
+    /// is; an iPhone when it is the app the relay is for, with a pass that
+    /// works.
     fn relayed(&self) -> bool {
-        self.kind == PhoneKind::Apple
-            && self.topic.as_deref() == Some(relay::APP)
-            && self.pass.is_some()
-            && !self.pass_refused
+        match self.kind {
+            PhoneKind::Apple => {
+                self.topic.as_deref() == Some(relay::APP)
+                    && self.pass.is_some()
+                    && !self.pass_refused
+            }
+            PhoneKind::Google => self.pass.is_some() && !self.pass_refused,
+            PhoneKind::Web => false,
+        }
+    }
+
+    /// Whether it is one of the phone apps, on an iPhone or an Android phone.
+    fn is_app(&self) -> bool {
+        matches!(self.kind, PhoneKind::Apple | PhoneKind::Google)
     }
 
     /// Whether the phone app shows what is tagged `tag` by itself: every
@@ -517,7 +554,11 @@ impl Phones {
         let web = phones.iter().filter(|p| p.kind == PhoneKind::Web).filter(live).count();
         let apps = phones
             .iter()
-            .filter(|p| p.kind == PhoneKind::Apple && (key || self.relayed(p)))
+            .filter(|p| match p.kind {
+                PhoneKind::Apple => key || self.relayed(p),
+                PhoneKind::Google => self.relayed(p),
+                PhoneKind::Web => false,
+            })
             .filter(live)
             .map(|p| p.device.clone())
             .collect();
@@ -556,6 +597,7 @@ impl Phones {
             && match p.kind {
                 PhoneKind::Web => true,
                 PhoneKind::Apple => (key || self.relayed(p)) && self.paired(p.device.as_deref()),
+                PhoneKind::Google => self.relayed(p) && self.paired(p.device.as_deref()),
             }
     }
 
@@ -738,6 +780,25 @@ fn readable_keys(p256dh: &str, auth: &str) -> bool {
         && crypto::decode_b64(auth).is_some_and(|a| a.len() == 16)
 }
 
+/// An Apple token's shape: hex of 64 to 200 characters, an even number of
+/// them.
+fn valid_apple_token(token: &str) -> bool {
+    (64..=200).contains(&token.len())
+        && token.len().is_multiple_of(2)
+        && token.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// An FCM registration token's shape: 1 to 4096 of `[A-Za-z0-9_:-]`.
+fn valid_fcm_token(token: &str) -> bool {
+    (1..=4096).contains(&token.len())
+        && token.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b':' | b'-'))
+}
+
+/// A relay pass's shape.
+fn valid_pass(pass: &str) -> bool {
+    (1..=relay::MAX_PASS_CHARS).contains(&pass.len()) && pass.bytes().all(|b| b.is_ascii_graphic())
+}
+
 /// `payload` sealed for the phone app, as the relay passes it on.
 fn sealed(phone: &Phone, payload: &Payload) -> Result<Vec<u8>, String> {
     let text = fit(payload, relay::MAX_PLAIN_BYTES, relay::plain)?;
@@ -911,6 +972,8 @@ impl Service {
                         sandbox: false,
                         device: None,
                         pass: None,
+                        voip_pass: None,
+                        voip: None,
                         pass_refused: false,
                         preview: Preview::default(),
                         held: Vec::new(),
@@ -926,7 +989,8 @@ impl Service {
         .await
     }
 
-    /// Keep the phone app's address with Apple. `device` is the paired
+    /// Keep the phone app's address: Apple's for an iPhone, an FCM
+    /// registration token for an Android phone. `device` is the paired
     /// device that asks, if it is one: one device has one app entry, so a
     /// new address from it replaces the old, and the same address again
     /// replaces its entry (keeping its id and when it was added) and starts
@@ -936,17 +1000,7 @@ impl Service {
         device: Option<String>,
         app: AppPhone,
     ) -> CommandResult<PushPhone> {
-        let AppPhone { token, topic, sandbox, label, preview, relay } = app;
-        let token = token.trim().to_ascii_lowercase();
-        if !(64..=200).contains(&token.len())
-            || !token.len().is_multiple_of(2)
-            || !token.bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            return Err(CommandError::new(
-                codes::INVALID,
-                "That is not a notification address Apple gave this phone.",
-            ));
-        }
+        let AppPhone { platform, token, topic, sandbox, label, preview, relay, voip } = app;
         let topic = topic.trim().to_string();
         if topic.is_empty()
             || topic.len() > 155
@@ -954,22 +1008,61 @@ impl Service {
         {
             return Err(CommandError::new(
                 codes::INVALID,
-                "That is not a name Apple knows an app by.",
+                "That is not a name Apple or Android knows an app by.",
             ));
         }
         if let Some(keys) = &relay {
-            let pass = (1..=relay::MAX_PASS_CHARS).contains(&keys.pass.len())
-                && keys.pass.bytes().all(|b| b.is_ascii_graphic());
-            if !pass || !readable_keys(&keys.p256dh, &keys.auth) {
+            let voip_pass = keys.voip_pass.as_deref().is_none_or(valid_pass);
+            if !valid_pass(&keys.pass) || !voip_pass || !readable_keys(&keys.p256dh, &keys.auth) {
                 return Err(CommandError::new(
                     codes::INVALID,
                     "That phone's notification keys could not be read.",
                 ));
             }
         }
-        let (pass, p256dh, auth) = match relay {
-            Some(keys) => (Some(keys.pass), keys.p256dh, keys.auth),
-            None => (None, String::new(), String::new()),
+        let (kind, token, sandbox, voip) = match platform {
+            AppPlatform::Apple => {
+                let token = token.trim().to_ascii_lowercase();
+                if !valid_apple_token(&token) {
+                    return Err(CommandError::new(
+                        codes::INVALID,
+                        "That is not a notification address Apple gave this phone.",
+                    ));
+                }
+                let voip = voip.map(|v| v.trim().to_ascii_lowercase());
+                if voip.as_deref().is_some_and(|v| !valid_apple_token(v)) {
+                    return Err(CommandError::new(
+                        codes::INVALID,
+                        "That is not a call notification address Apple gave this phone.",
+                    ));
+                }
+                (PhoneKind::Apple, token, sandbox, voip)
+            }
+            AppPlatform::Google => {
+                let token = token.trim().to_string();
+                if !valid_fcm_token(&token) {
+                    return Err(CommandError::new(
+                        codes::INVALID,
+                        "That is not a notification address Google gave this phone.",
+                    ));
+                }
+                if relay.is_none() {
+                    return Err(CommandError::new(
+                        codes::INVALID,
+                        "An Android phone needs a pass for Jatayu's notification service.",
+                    ));
+                }
+                (PhoneKind::Google, token, false, None)
+            }
+        };
+        let (pass, voip_pass, p256dh, auth) = match relay {
+            Some(keys) => (
+                Some(keys.pass),
+                if kind == PhoneKind::Apple { keys.voip_pass } else { None },
+                keys.p256dh,
+                keys.auth,
+            ),
+            None => (None, None, String::new(), String::new()),
         };
         let vault = self.open_vault()?;
         let (service, now) = (self.clone(), self.now());
@@ -978,12 +1071,14 @@ impl Service {
             let mut stored = with_key(&vault)?;
             let label = label_of(&label);
             let same_device = |p: &Phone| device.is_some() && p.device == device;
-            let at = stored.phones.iter().position(|p| {
-                p.kind == PhoneKind::Apple && (p.endpoint == token || same_device(p))
-            });
+            let at = stored
+                .phones
+                .iter()
+                .position(|p| p.is_app() && (p.endpoint == token || same_device(p)));
             let phone = match at {
                 Some(i) => {
                     let phone = &mut stored.phones[i];
+                    phone.kind = kind;
                     phone.endpoint = token;
                     phone.topic = Some(topic);
                     phone.sandbox = sandbox;
@@ -992,8 +1087,11 @@ impl Service {
                     phone.failures = 0;
                     // The same refused pass again is still refused: the
                     // answer says so, and the app asks for another.
-                    phone.pass_refused = phone.pass_refused && phone.pass == pass;
+                    phone.pass_refused =
+                        phone.pass_refused && phone.pass == pass && phone.voip_pass == voip_pass;
                     phone.pass = pass;
+                    phone.voip_pass = voip_pass;
+                    phone.voip = voip;
                     phone.p256dh = p256dh;
                     phone.auth = auth;
                     phone.preview = preview;
@@ -1010,11 +1108,13 @@ impl Service {
                         added: now,
                         last_ok: None,
                         failures: 0,
-                        kind: PhoneKind::Apple,
+                        kind,
                         topic: Some(topic),
                         sandbox,
                         device: device.clone(),
                         pass,
+                        voip_pass,
+                        voip,
                         pass_refused: false,
                         preview,
                         held: Vec::new(),
@@ -1024,9 +1124,7 @@ impl Service {
                 }
             };
             // The same device's older entries, kept under another address.
-            stored
-                .phones
-                .retain(|p| p.id == phone.id || p.kind != PhoneKind::Apple || !same_device(p));
+            stored.phones.retain(|p| p.id == phone.id || !p.is_app() || !same_device(p));
             write(&vault, &stored)?;
             service.remember_stored(&vault, &stored);
             Ok(PushPhone::of(&phone, service.phones.reachable(&phone, stored.apple.is_some())))
@@ -1241,6 +1339,12 @@ impl Service {
             return Ok(Pushed::default());
         }
         if only.is_some()
+            && chosen.iter().any(|p| p.kind == PhoneKind::Google)
+            && self.phones.relay().is_none()
+        {
+            return Err("The notification service is not set up yet.".into());
+        }
+        if only.is_some()
             && stored.apple.is_none()
             && chosen.iter().any(|p| p.kind == PhoneKind::Apple && !self.phones.relayed(p))
             && self.phones.relay().is_none()
@@ -1255,7 +1359,9 @@ impl Service {
         for phone in chosen {
             let left_out = match phone.kind {
                 PhoneKind::Web if urgency == Urgency::Quiet => Some(Sent::Skipped),
-                PhoneKind::Apple if !self.phones.paired(phone.device.as_deref()) => {
+                PhoneKind::Apple | PhoneKind::Google
+                    if !self.phones.paired(phone.device.as_deref()) =>
+                {
                     Some(Sent::Unpaired)
                 }
                 PhoneKind::Apple if phone.holds(&payload.tag, &payload.stands_for, now) => {
@@ -1265,7 +1371,10 @@ impl Service {
                 PhoneKind::Apple if stored.apple.is_some() => None,
                 PhoneKind::Apple if phone.pass_refused => Some(Sent::NewPass),
                 PhoneKind::Apple => Some(Sent::Skipped),
-                _ => None,
+                PhoneKind::Google if self.phones.relayed(&phone) => None,
+                PhoneKind::Google if phone.pass_refused => Some(Sent::NewPass),
+                PhoneKind::Google => Some(Sent::Skipped),
+                PhoneKind::Web => None,
             };
             match left_out {
                 Some(sent) => results.push((phone, sent)),
@@ -1297,13 +1406,52 @@ impl Service {
                 };
             }
             if let (Some(relay), Some(pass), true) = (&relay, &phone.pass, phone.relayed()) {
+                // A call to an iPhone with a relay pass for its VoIP token
+                // goes out as a VoIP push; the relay's platform is part of
+                // the pass.
+                let relay_pass =
+                    if payload.kind == PayloadKind::Call && phone.kind == PhoneKind::Apple {
+                        phone.voip_pass.as_deref().unwrap_or(pass.as_str())
+                    } else {
+                        pass.as_str()
+                    };
                 return match sealed(phone, &payload.shown(phone.preview, true)) {
                     // Boxed: a future this size in the middle of every
                     // command that can notify is more stack than a worker has.
                     Ok(sealed) => {
-                        Box::pin(relay::send(relay, pass, &sealed, &collapse, ttl, urgency)).await
+                        Box::pin(relay::send(relay, relay_pass, &sealed, &collapse, ttl, urgency))
+                            .await
                     }
                     Err(why) => Sent::Failed(why),
+                };
+            }
+            // An iPhone with a VoIP token and its owner's key rings directly
+            // through Apple's VoIP service.
+            if payload.kind == PayloadKind::Call
+                && phone.kind == PhoneKind::Apple
+                && phone.voip.is_some()
+                && !self.phones.relayed(phone)
+            {
+                let shown = payload.shown(phone.preview, false);
+                let body = fit(&shown, apns::MAX_BODY_BYTES, apns::voip_body);
+                return match (&apple, body) {
+                    (Some(Ok((key, token))), Ok(body)) => {
+                        let push = apns::Push {
+                            phones: &self.phones,
+                            apple: &hosts,
+                            key,
+                            token: token.clone(),
+                            body,
+                            collapse: collapse.clone(),
+                            ttl,
+                            urgency,
+                            now,
+                        };
+                        apns::send_voip(&push, phone).await
+                    }
+                    (Some(Err(why)), _) => Sent::Failed(why.clone()),
+                    (_, Err(why)) => Sent::Failed(why),
+                    (None, _) => Sent::Skipped,
                 };
             }
             // Apple reads what goes this way.
@@ -1339,7 +1487,7 @@ impl Service {
             match sent {
                 Sent::Ok | Sent::OkOther | Sent::Held => {
                     pushed.took += 1;
-                    pushed.app_took |= phone.kind == PhoneKind::Apple;
+                    pushed.app_took |= phone.is_app();
                 }
                 Sent::Gone => {
                     reasons.push(format!("{} no longer takes notifications", phone.label))
@@ -1353,11 +1501,18 @@ impl Service {
                     phone.label
                 )),
                 Sent::Unpaired => {}
-                Sent::Skipped => {
-                    if phone.kind == PhoneKind::Apple {
+                Sent::Skipped => match phone.kind {
+                    PhoneKind::Apple => {
                         waiting.push(format!("{} is waiting for your Apple push key", phone.label));
                     }
-                }
+                    PhoneKind::Google => {
+                        waiting.push(format!(
+                            "{} is waiting for the notification service",
+                            phone.label
+                        ));
+                    }
+                    PhoneKind::Web => {}
+                },
             }
         }
         let outcome: Vec<(String, Sent)> =
@@ -2092,8 +2247,12 @@ mod tests {
         preview: Preview,
     ) -> (PushPhone, crypto::tests::Receiver) {
         let receiver = crypto::tests::Receiver::new();
-        let keys =
-            RelayKeys { pass: pass.into(), p256dh: receiver.p256dh(), auth: receiver.auth() };
+        let keys = RelayKeys {
+            pass: pass.into(),
+            voip_pass: None,
+            p256dh: receiver.p256dh(),
+            auth: receiver.auth(),
+        };
         let phone =
             AppPhone { preview, topic: relay::APP.into(), relay: Some(keys), ..app(TOKEN_A) };
         (svc.add_app_phone(Some("dev-1".into()), phone).await.unwrap(), receiver)
@@ -2139,8 +2298,8 @@ mod tests {
         assert_eq!(
             opened,
             serde_json::json!({
-                "title": "Dr. Rao", "body": "Your results are in.",
-                "thread": "notice", "url": "/?notice=n1",
+                "kind": "notice", "title": "Dr. Rao", "body": "Your results are in.",
+                "thread": "notice", "tag": "mail:secret-subject", "url": "/?notice=n1",
             })
         );
     }
@@ -2188,7 +2347,7 @@ mod tests {
         svc.set_relay(url);
         relayed_app(&svc, "old", Preview::Careful).await;
         assert!(push_app(&svc).await.unwrap_err().contains("opened there"));
-        assert_eq!(counts(&svc), (0, 0), "the chat is the way now");
+        assert_eq!(counts(&svc), (0, 0), "not reachable meanwhile");
         assert!(push_app(&svc).await.is_err());
         assert_eq!(seen.lock().unwrap().len(), 1, "not asked with it again");
         let (phone, _) = relayed_app(&svc, "old", Preview::Careful).await;
@@ -2233,7 +2392,12 @@ mod tests {
             ("ok", "short", &auth),
             ("ok", &p256dh, "short"),
         ] {
-            let relay = RelayKeys { pass: pass.into(), p256dh: p256dh.into(), auth: auth.into() };
+            let relay = RelayKeys {
+                pass: pass.into(),
+                voip_pass: None,
+                p256dh: p256dh.into(),
+                auth: auth.into(),
+            };
             let phone = AppPhone { relay: Some(relay), ..app(TOKEN_A) };
             assert_eq!(svc.add_app_phone(None, phone).await.unwrap_err().code, codes::INVALID);
         }
@@ -2311,7 +2475,7 @@ mod tests {
         svc.set_relay(relay);
         svc.set_apple_hosts(host.clone(), host);
         let (p256dh, auth) = web_keys();
-        let keys = RelayKeys { pass: "p".into(), p256dh, auth };
+        let keys = RelayKeys { pass: "p".into(), voip_pass: None, p256dh, auth };
         let theirs = AppPhone { relay: Some(keys), ..app(TOKEN_A) };
         let phone = svc.add_app_phone(None, theirs).await.unwrap();
         assert!(!phone.reachable && !phone.relayed, "the relay pushes to the project's app");
@@ -2335,5 +2499,72 @@ mod tests {
         let phone = add_app(&svc, None, TOKEN_A).await;
         assert!(svc.set_push_preview(phone.id, Preview::Full).await.is_err());
         assert!(svc.set_push_preview("nobody".into(), Preview::Full).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_android_phone_needs_a_pass_and_a_google_token() {
+        let (_dir, svc) = test_service();
+        let receiver = crypto::tests::Receiver::new();
+        let (p256dh, auth) = (receiver.p256dh(), receiver.auth());
+        let keys = || RelayKeys {
+            pass: "pass-1".into(),
+            voip_pass: None,
+            p256dh: p256dh.clone(),
+            auth: auth.clone(),
+        };
+        let google = |token: &str, relay: Option<RelayKeys>| AppPhone {
+            platform: AppPlatform::Google,
+            token: token.into(),
+            topic: "app.jatayu.Jatayu".into(),
+            sandbox: true,
+            label: "Pixel".into(),
+            relay,
+            ..AppPhone::default()
+        };
+        for bad in ["", "has space", "bad/slash", &"a".repeat(4097)] {
+            let e = svc.add_app_phone(None, google(bad, Some(keys()))).await.expect_err(bad);
+            assert_eq!(e.code, codes::INVALID);
+        }
+        let e = svc.add_app_phone(None, google("fcm-token", None)).await.unwrap_err();
+        assert_eq!(e.code, codes::INVALID);
+        assert!(e.message.contains("pass"), "{}", e.message);
+
+        let (url, seen) = fake_apple(vec![(200, "{}")]).await;
+        svc.set_relay(url);
+        let token = "fcm_token:abc-123_X";
+        let phone = svc.add_app_phone(None, google(token, Some(keys()))).await.unwrap();
+        assert_eq!(phone.kind, PhoneKind::Google);
+        assert_eq!(serde_json::to_string(&phone.kind).unwrap(), "\"android\"");
+        assert!(phone.reachable && phone.relayed);
+        assert_eq!(counts(&svc), (1, 1));
+        let kept = stored(&svc).await.phones;
+        assert_eq!(kept[0].endpoint, token);
+        assert_eq!(kept[0].topic.as_deref(), Some("app.jatayu.Jatayu"));
+        assert!(!kept[0].sandbox);
+
+        assert_eq!(push_app(&svc).await, Ok(1));
+        let request = seen.lock().unwrap()[0].clone();
+        assert_eq!(request.path, "/v1/push");
+        assert_eq!(request.header("authorization").as_deref(), Some("Bearer pass-1"));
+        let body = sent_to_relay(&seen, 0);
+        let opened: serde_json::Value =
+            serde_json::from_slice(&receiver.open(body["sealed"].as_str().unwrap())).unwrap();
+        assert_eq!(opened["kind"], "notice");
+    }
+
+    #[tokio::test]
+    async fn a_voip_token_must_be_hex() {
+        let (_dir, svc) = test_service();
+        for bad in ["".to_string(), "abc".to_string(), "z".repeat(64)] {
+            let e = svc
+                .add_app_phone(None, AppPhone { voip: Some(bad.clone()), ..app(TOKEN_A) })
+                .await
+                .expect_err(&bad);
+            assert_eq!(e.code, codes::INVALID);
+        }
+        svc.add_app_phone(None, AppPhone { voip: Some(TOKEN_A.to_uppercase()), ..app(TOKEN_A) })
+            .await
+            .unwrap();
+        assert_eq!(stored(&svc).await.phones[0].voip.as_deref(), Some(TOKEN_A));
     }
 }

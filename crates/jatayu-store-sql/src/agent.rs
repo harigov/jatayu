@@ -11,11 +11,12 @@
 //! learns from this domain is that a conversation happened, when, and how
 //! many turns it took.
 //!
-//! The three singleton tables -- the settings, the API key, and the chat
-//! links -- are the other thing worth knowing about. Each holds exactly one
-//! row, pinned by a `CHECK` in the schema rather than by convention here, so
-//! a bug that tried to write a second configuration fails at the database
-//! instead of leaving two and reading whichever came back first.
+//! The two singleton tables -- the settings and the API key -- are the other
+//! thing worth knowing about. Each holds exactly one row, pinned by a `CHECK`
+//! in the schema rather than by convention here, so a bug that tried to write
+//! a second configuration fails at the database instead of leaving two and
+//! reading whichever came back first. (A third, the removed chat-links
+//! record, is cleared by schema step 7 and never touched here.)
 //!
 //! # Three tables that keep their own `INSERT`
 //!
@@ -30,14 +31,13 @@
 use jatayu_core::agent::changes::{Change, ChangeQuery, MAX_CHANGES_LISTED};
 use jatayu_core::agent::topics::MemoryTopic;
 use jatayu_core::agent::{AgentSettings, Conversation, Memory, Message, Skill};
-use jatayu_core::chat::ChatSettings;
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{
     BlobId, ChangeId, ConversationId, MemoryId, MemoryTopicId, MessageId, SkillId,
 };
 use jatayu_core::store::agent::{
-    AgentStore, ConversationQuery, change_aad, chat_settings_aad, conversation_aad, memory_aad,
-    memory_topic_aad, message_aad, secret_aad, settings_aad, skill_aad,
+    AgentStore, ConversationQuery, change_aad, conversation_aad, memory_aad, memory_topic_aad,
+    message_aad, secret_aad, settings_aad, skill_aad,
 };
 
 use crate::conn::{SqlExt, ToValue, Value};
@@ -133,24 +133,6 @@ impl AgentStore for SqlStore {
     fn put_settings(&self, settings: &AgentSettings) -> Result<()> {
         settings.validate()?;
         self.put_singleton("agent_settings", &settings_aad(), settings)
-    }
-
-    // ---- chat links -----------------------------------------------------
-
-    fn chat_settings(&self) -> Result<ChatSettings> {
-        // Never configured. No links is a real answer -- the assistant
-        // answers nobody -- the same argument `settings` makes for returning
-        // the default rather than an `Option`.
-        Ok(self.get_singleton("chat_settings", &chat_settings_aad())?.unwrap_or_default())
-    }
-
-    fn put_chat_settings(&self, settings: &ChatSettings) -> Result<()> {
-        // Validated here as well as in `Vault::save_chat_settings`, as
-        // `put_settings` does: a link that gets this far unchecked is stored
-        // for the next unlock to trip over, in a row nothing else can read
-        // around.
-        settings.validate()?;
-        self.put_singleton("chat_settings", &chat_settings_aad(), settings)
     }
 
     // ---- the credential -------------------------------------------------

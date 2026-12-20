@@ -6,11 +6,12 @@ use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use jatayu_relay::config::Config;
 use jatayu_relay::pass::{Address, Passes};
-use jatayu_relay::platform::apple::{Apple, Hosts};
+use jatayu_relay::platform::apple::{Apple, AppleVoip, Hosts};
+use jatayu_relay::platform::google::{Endpoints, Google};
 use jatayu_relay::platform::{Later, Outcome, Platform, Push};
 use jatayu_relay::{http_client, routes};
 use serde_json::{Value, json};
@@ -68,6 +69,12 @@ fn apple(production: String, sandbox: String) -> Arc<dyn Platform> {
     let hosts = Hosts { production, sandbox };
     let http = http_client().unwrap();
     Arc::new(Apple::new(http, hosts, KEY, "ABC123DEFG", "TEAM123456", "app.example").unwrap())
+}
+
+fn apple_voip(production: String, sandbox: String) -> Arc<dyn Platform> {
+    let hosts = Hosts { production, sandbox };
+    let http = http_client().unwrap();
+    Arc::new(AppleVoip::new(http, hosts, KEY, "ABC123DEFG", "TEAM123456", "app.example").unwrap())
 }
 
 async fn relay(platforms: Vec<Arc<dyn Platform>>) -> String {
@@ -283,6 +290,136 @@ async fn health_says_whether_apple_accepts_the_key() {
     let bad = relay(vec![apple(refusing.clone(), refusing)]).await;
     let (status, body) = settled(&bad).await;
     assert_eq!((status, &body["platforms"]["ios"]), (503, &json!("refused")));
+}
+
+#[tokio::test]
+async fn a_voip_push_goes_to_the_voip_topic_with_no_aps_and_urgent_priority() {
+    let (production, url) = Pretend::start(|_, _| (200, "")).await;
+    let (_, sandbox_url) = Pretend::start(|_, _| (200, "")).await;
+    let relay = relay(vec![apple_voip(url, sandbox_url)]).await;
+    let (status, answer) =
+        register(&relay, json!({ "platform": "ios-voip", "token": "CD".repeat(32) })).await;
+    assert_eq!(status, 200, "{answer}");
+    let pass = answer["pass"].as_str().unwrap();
+    let body = json!({ "sealed": "c2VhbGVk", "urgency": "quiet", "collapse": "n-1", "ttl": 45 });
+    assert_eq!(push(&relay, pass, body).await, (200, json!({ "sent": true })));
+
+    assert_eq!(production.count(), 1);
+    let (token, headers, body) = production.seen.lock().unwrap()[0].clone();
+    assert_eq!(token, "cd".repeat(32));
+    assert_eq!(headers["apns-topic"], "app.example.voip");
+    assert_eq!(headers["apns-push-type"], "voip");
+    assert_eq!(headers["apns-priority"], "10");
+    assert!(headers.get("apns-collapse-id").is_none());
+    assert_eq!(body, json!({ "jatayu": { "sealed": "c2VhbGVk" } }));
+}
+
+#[derive(Clone)]
+struct FcmPretend {
+    status: u16,
+    answer: Value,
+    token_headers: Arc<Mutex<Vec<HeaderMap>>>,
+    seen: Arc<Mutex<Vec<(HeaderMap, Value)>>>,
+}
+
+impl FcmPretend {
+    async fn start(status: u16, answer: Value) -> (Self, String) {
+        let me = Self { status, answer, token_headers: Arc::default(), seen: Arc::default() };
+        let app = Router::new()
+            .route("/token", get(Self::token))
+            .route("/v1/projects/{project}/messages:send", post(Self::send))
+            .with_state(me.clone());
+        (me, serve(app).await)
+    }
+
+    async fn token(State(me): State<Self>, headers: HeaderMap) -> Json<Value> {
+        me.token_headers.lock().unwrap().push(headers);
+        Json(json!({ "access_token": "ya29.test", "expires_in": 3600 }))
+    }
+
+    async fn send(
+        State(me): State<Self>,
+        Path(project): Path<String>,
+        headers: HeaderMap,
+        Json(body): Json<Value>,
+    ) -> (StatusCode, Json<Value>) {
+        assert_eq!(project, "jatayu-cloud");
+        me.seen.lock().unwrap().push((headers, body));
+        (StatusCode::from_u16(me.status).unwrap(), Json(me.answer.clone()))
+    }
+
+    fn google(&self, base: &str) -> Arc<dyn Platform> {
+        let endpoints = Endpoints { fcm: base.to_string(), metadata: format!("{base}/token") };
+        Arc::new(
+            Google::with_endpoints(http_client().unwrap(), "jatayu-cloud", None, endpoints)
+                .unwrap(),
+        )
+    }
+}
+
+#[tokio::test]
+async fn a_google_phone_gets_an_fcm_data_message() {
+    let (fcm, url) =
+        FcmPretend::start(200, json!({ "name": "projects/jatayu-cloud/messages/1" })).await;
+    let relay = relay(vec![fcm.google(&url)]).await;
+    let (status, answer) =
+        register(&relay, json!({ "platform": "android", "token": "fcmToken_1:2-3" })).await;
+    assert_eq!(status, 200, "{answer}");
+    let pass = answer["pass"].as_str().unwrap();
+    let body = json!({ "sealed": "c2VhbGVk", "urgency": "urgent", "collapse": "n-1", "ttl": 60 });
+    assert_eq!(push(&relay, pass, body).await, (200, json!({ "sent": true })));
+
+    let metadata = fcm.token_headers.lock().unwrap().clone();
+    assert_eq!(metadata[0]["metadata-flavor"], "Google");
+    let seen = fcm.seen.lock().unwrap().clone();
+    let (headers, sent) = &seen[0];
+    assert_eq!(headers["authorization"], "Bearer ya29.test");
+    assert_eq!(sent["message"]["token"], "fcmToken_1:2-3");
+    assert_eq!(sent["message"]["data"]["sealed"], "c2VhbGVk");
+    assert_eq!(sent["message"]["android"]["priority"], "HIGH");
+    assert_eq!(sent["message"]["android"]["ttl"], "60s");
+    assert_eq!(sent["message"]["android"]["collapse_key"], "n-1");
+}
+
+#[tokio::test]
+async fn what_fcm_refuses_is_told_apart() {
+    let unregistered = json!({ "error": {
+        "code": 404,
+        "status": "NOT_FOUND",
+        "details": [{ "errorCode": "UNREGISTERED" }],
+    }});
+    let invalid = json!({ "error": {
+        "code": 400,
+        "status": "INVALID_ARGUMENT",
+        "details": [{ "errorCode": "INVALID_ARGUMENT" }],
+    }});
+    for (status, answer, want_status, want_code) in [
+        (404, unregistered, 410, "gone"),
+        (400, invalid, 502, "platform_refused"),
+        (401, json!({}), 502, "platform_refused"),
+        (429, json!({}), 503, "platform_down"),
+        (503, json!({}), 503, "platform_down"),
+    ] {
+        let (fcm, url) = FcmPretend::start(status, answer).await;
+        let relay = relay(vec![fcm.google(&url)]).await;
+        let (got, body) =
+            register(&relay, json!({ "platform": "android", "token": "tok_1-2:3" })).await;
+        assert_eq!(got, 200, "{body}");
+        let pass = body["pass"].as_str().unwrap();
+        let (got, body) = push(&relay, pass, json!({ "sealed": "x" })).await;
+        assert_eq!((got, body["error"].as_str()), (want_status, Some(want_code)), "{body}");
+    }
+}
+
+#[tokio::test]
+async fn an_android_token_is_checked_at_registration() {
+    let (fcm, url) = FcmPretend::start(200, json!({})).await;
+    let relay = relay(vec![fcm.google(&url)]).await;
+    for token in ["", &"a".repeat(4097), "has space", "has/slash", "has.dot"] {
+        let (status, answer) =
+            register(&relay, json!({ "platform": "android", "token": token })).await;
+        assert_eq!((status, answer["error"].as_str()), (400, Some("invalid")));
+    }
 }
 
 /// `cargo test -p jatayu-relay apple_itself -- --ignored`: Apple's own

@@ -72,7 +72,6 @@ use jatayu_core::agent::proactive::{
     Floor, LastSeen, NextWake, Pause, Spent, Stated, StatedPriorities,
 };
 use jatayu_core::backup::{BackupReport, BackupSettings, BackupStatus, Destination, S3Keys};
-use jatayu_core::chat::{ChatLink, ChatSecret, ChatService, MatrixLink};
 use jatayu_core::connection::{
     AuthMethod as ConnectionAuth, Connection, ConnectionSecret, ConnectionState, OAuthGrant,
     RemoteTool, ServerInfo, TokenAuth, ToolHints, ToolPolicy, Transport,
@@ -91,11 +90,10 @@ use jatayu_core::health::{
     Severity, SizeGroup, SourceStatus, Stat, Supply, TemplateKey, Workout,
 };
 use jatayu_core::id::{
-    AlbumId, AllergyId, BankAccountId, BankLinkId, BodyCheckinId, ChatLinkId, ConditionId,
-    ConnectionId, ConsumptionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
-    HealthSourceId, LabResultId, MealId, MedicationId, MoneyCategoryId, MoneyRuleId, NoticeId,
-    QueueEntryId, ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, TrashId, TxnId, WorkoutId,
-    WritingId,
+    AlbumId, AllergyId, BankAccountId, BankLinkId, BodyCheckinId, ConditionId, ConnectionId,
+    ConsumptionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId, HealthSourceId,
+    LabResultId, MealId, MedicationId, MoneyCategoryId, MoneyRuleId, NoticeId, QueueEntryId,
+    ScreenAppId, ScreenCategoryId, ScreenSpanId, SkillId, TrashId, TxnId, WorkoutId, WritingId,
 };
 use jatayu_core::job::JobUpdate;
 use jatayu_core::karma::{
@@ -1071,7 +1069,7 @@ impl More<'_> {
             at: self.clock.next(),
             text: format!("Fixture update {tag}"),
             delivered: true,
-            sent_to: vec!["chat".into()],
+            sent_to: vec!["phone".into()],
         }];
         vault.save_job(&project_job).unwrap();
 
@@ -1757,8 +1755,8 @@ impl More<'_> {
 
 impl More<'_> {
     /// What the assistant keeps about itself and the person: its book, the
-    /// Karma book, keeping in touch, the notices, the setup wizard's progress
-    /// and the chat link -- the singletons nothing else points at.
+    /// Karma book, keeping in touch, the notices and the setup wizard's
+    /// progress -- the singletons nothing else points at.
     fn assistant_state(&mut self) {
         let (vault, tag, date) = (self.vault, self.tag, self.m.date);
 
@@ -1950,10 +1948,10 @@ impl More<'_> {
         notice.expires_at = Some(self.clock.next());
         notice.state = NoticeState::Answered;
         notice.delivered(NoticeChannel::Desktop, true, "shown", self.clock.next());
-        notice.delivered(NoticeChannel::Chat, false, "the chat was away", self.clock.next());
+        notice.delivered(NoticeChannel::Push, false, "the phone was away", self.clock.next());
         notice.answer = Some(NoticeAnswered {
             value: "carry-on".into(),
-            by: NoticeChannel::Chat,
+            by: NoticeChannel::Push,
             at: self.clock.next(),
             outcome: "went on".into(),
         });
@@ -1988,35 +1986,6 @@ impl More<'_> {
             updated_at: Some(self.clock.next()),
         };
         vault.with_store(|s| s.put_setup_progress(&progress)).unwrap();
-
-        // ---- a chat link and what signs it in --------------------------------
-        let link_id: ChatLinkId = self.ids.next();
-        let link = ChatLink {
-            id: link_id,
-            enabled: true,
-            service: ChatService::Matrix(MatrixLink {
-                homeserver: "https://matrix.example".into(),
-                user_id: format!("@bot-{tag}:matrix.example"),
-                owner: format!("@owner-{tag}:matrix.example"),
-                trusted_devices: vec![format!("DEVICE{tag}")],
-            }),
-            fresh_after_minutes: 90,
-            created_at: self.clock.next(),
-            updated_at: self.clock.next(),
-        };
-        let mut chat = vault.chat_settings().unwrap();
-        chat.links.push(link);
-        vault.save_chat_settings(&chat).unwrap();
-        vault
-            .save_chat_secret(
-                link_id,
-                &ChatSecret {
-                    password: Some(format!("fixture-chat-password-{tag}")),
-                    session: Some(json!({"access_token": format!("fixture-session-{tag}")})),
-                    recovery_key: Some(format!("fixture-recovery-key-{tag}")),
-                },
-            )
-            .unwrap();
     }
 }
 

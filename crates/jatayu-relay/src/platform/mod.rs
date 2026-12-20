@@ -1,10 +1,13 @@
 //! The push services the relay passes notifications on to.
 //!
-//! To add one (Google's for Android, say): implement [`Platform`] in a file
-//! of its own here, and make it in [`crate::config`] when its settings are
-//! there. Passes, limits, routes and the protocol stay as they are.
+//! Apple's is in `apple`: platform `ios` for alert pushes and `ios-voip` for
+//! calls through PushKit. Google's FCM for Android is platform `android`, in `google`. To add
+//! another: implement [`Platform`] in a file of its own here, and make it in
+//! [`crate::config`] when its settings are there. Passes, limits, routes and
+//! the protocol stay as they are.
 
 pub mod apple;
+pub mod google;
 
 use std::future::Future;
 use std::pin::Pin;

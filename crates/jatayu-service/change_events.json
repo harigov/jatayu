@@ -3250,42 +3250,6 @@
       ]
     },
     {
-      "command": "save_chat_link",
-      "events": [
-        {
-          "idPresent": false,
-          "idsLen": 0,
-          "kind": "settings",
-          "op": "updated",
-          "origin": "local"
-        }
-      ]
-    },
-    {
-      "command": "set_chat_trusted_devices",
-      "events": [
-        {
-          "idPresent": false,
-          "idsLen": 0,
-          "kind": "settings",
-          "op": "updated",
-          "origin": "local"
-        }
-      ]
-    },
-    {
-      "command": "remove_chat_link",
-      "events": [
-        {
-          "idPresent": false,
-          "idsLen": 0,
-          "kind": "settings",
-          "op": "updated",
-          "origin": "local"
-        }
-      ]
-    },
-    {
       "command": "set_quick_ask",
       "events": [
         {
@@ -4272,10 +4236,6 @@
       "reason": "needs a call ringing a phone, which needs a push service to take it"
     },
     {
-      "name": "answer_chat_verification",
-      "reason": "needs a chat bot in a verification on a real Matrix server"
-    },
-    {
       "name": "answer_job",
       "reason": "spawns the follow-up turn in the background, which needs a model"
     },
@@ -4458,10 +4418,6 @@
     {
       "name": "start_bank_link",
       "reason": "asks Plaid for a Hosted Link session"
-    },
-    {
-      "name": "start_chat_verification",
-      "reason": "needs a chat bot signed in to a real Matrix server"
     },
     {
       "name": "stop_send",

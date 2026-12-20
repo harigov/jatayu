@@ -20,10 +20,11 @@ pub(super) fn zone_name(settings: &AgentSettings) -> String {
 pub(super) struct TurnMeta {
     pub(super) service: Arc<Service>,
     pub(super) conversation: ConversationId,
-    /// Set when this turn arrived through a chat -- see [`Turn::via`] --
-    /// where nothing the panel draws is seen. Read by [`build`], which offers
-    /// `offer_choices` only where its buttons can be pressed (not out loud).
-    pub(super) from_chat: bool,
+    /// Set when the reply is the only thing drawn of this turn
+    /// ([`Reach::reply_is_the_view`]): the writing popup's, or the card an
+    /// answer on the panel goes to. A page a tool makes would be seen by
+    /// nobody there, so [`build`] does not offer `draw_infographic`.
+    pub(super) reply_only: bool,
     /// Set when nobody is watching this turn: a scheduled run -- see
     /// [`Turn::unattended`] -- or a background job's -- see [`Turn::job`].
     /// Carried through to every [`ToolContext`] this turn builds, which is
@@ -161,13 +162,12 @@ impl TurnMeta {
     }
 
     /// Whether this turn is talked in a voice session that can end: at this
-    /// computer, or on a call through a chat. A voice message sent in a chat
-    /// is spoken too, but no session is open -- the reply goes back as a
-    /// voice message -- so what only a session does is not offered there
-    /// ([`build`]), and its turn note says nothing of ending one
-    /// ([`run_turn`]): one question, so the two cannot disagree.
+    /// computer, or on a call with the phone app. What only a session does is
+    /// offered by this alone ([`build`]), and its turn note tells of ending
+    /// one by it too ([`run_turn`]): one question, so the two cannot
+    /// disagree.
     pub(super) fn in_voice_session(&self) -> bool {
-        self.spoken && (!self.from_chat || self.service.voice_open_in(self.conversation))
+        self.spoken
     }
 
     /// What types for the person when this turn is one that somebody is
@@ -179,14 +179,10 @@ impl TurnMeta {
     /// Only a conversation talked here with the talk key or the wake word
     /// hands over a typist: in the window, the field with the keyboard is the
     /// window's own, and on a call there is no desktop. A dream, a scheduled
-    /// run, a job, a turn that may only read and a chat have nobody at a
-    /// keyboard to type for.
+    /// run, a job and a turn that may only read have nobody at a keyboard to
+    /// type for.
     pub(super) fn typist_here(&self) -> Option<&Arc<dyn Typist>> {
-        let here = self.spoken
-            && self.drafting.is_none()
-            && !self.unattended
-            && !self.from_chat
-            && !self.read_only;
+        let here = self.spoken && self.drafting.is_none() && !self.unattended && !self.read_only;
         if here { self.typist.as_ref() } else { None }
     }
 
@@ -194,15 +190,11 @@ impl TurnMeta {
     /// it, typed or talked, or `None`: the one question that decides whether
     /// it is offered the desk's tools and told what they are for. A dream, a
     /// scheduled run, a job (a project included, which keeps the rest of its
-    /// reach), a turn that may only read and a chat have nobody at the desk;
+    /// reach) and a turn that may only read have nobody at the desk;
     /// [`Reach::desk`] is handed only to a turn from this computer in the
     /// first place, and this holds it to that whatever a caller passed.
     pub(super) fn desk_here(&self) -> Option<&Arc<dyn crate::desk::Desk>> {
-        let here = self.drafting.is_none()
-            && !self.unattended
-            && !self.job
-            && !self.from_chat
-            && !self.read_only;
+        let here = self.drafting.is_none() && !self.unattended && !self.job && !self.read_only;
         if here { self.desk.as_ref() } else { None }
     }
 }
@@ -223,7 +215,7 @@ pub(super) fn files_offered(tool: &tools::Tool, may_look: bool) -> bool {
 /// Whether a turn is offered the notices tools -- what waits on the person,
 /// standing requests, being away, the helpers they follow (see
 /// [`crate::notices::tools`]): a turn somebody is having with the assistant,
-/// typed or talked, at the desk, in a chat or on a call.
+/// typed or talked, at the desk or on a call.
 ///
 /// Not a dream, a routine or a job, which nobody is watching: there is
 /// nobody to be informed, to be away, or to answer for, and a helper's
@@ -286,7 +278,7 @@ pub(super) fn with_bullet(first: String, then: String) -> String {
 /// - **`job_status`, `cancel_job` and `update_job` are offered everywhere a
 ///   job is not.** Asking after a job, stopping one and telling it to behave
 ///   differently are things a person asks for in whichever conversation they
-///   are in -- the chat on their phone, a routine's reply they answer, a
+///   are in -- the phone app, a routine's reply they answer, a
 ///   voice session -- and the background note (see [`background_note`]) lists
 ///   the ids to use.
 #[derive(Debug, Clone, Copy)]
@@ -644,12 +636,21 @@ pub(super) fn build(
                     local,
                 ));
             }
+            let html = crate::illustrate::can_draw_html();
             made.push(tools::draw_illustration_tool(
                 meta.service.clone(),
                 origin,
-                allowance,
-                crate::illustrate::can_draw_html(),
+                allowance.clone(),
+                html,
             ));
+            // An interactive page is shown live in the app's own
+            // conversations -- the panel, the phone, a voice session, and
+            // what a routine's or a job's run left there -- and drawn into
+            // a still by the browser. Not where the reply is all that is
+            // drawn, as the writing popup's is, and not without a browser.
+            if html && !meta.reply_only {
+                made.push(tools::draw_infographic_tool(meta.service.clone(), origin, allowance));
+            }
             made
         }));
         Pictures { generate: painter.is_some() }
@@ -685,7 +686,7 @@ pub(super) fn build(
             service: meta.service.clone(),
             vault: vault.clone(),
             conversation: meta.conversation,
-            channel: crate::notices::tools::channel_of(meta.spoken, meta.from_chat),
+            channel: crate::notices::tools::channel_of(meta.spoken),
             unattended: meta.unattended,
             withheld: meta.withheld.clone(),
             zone: zone.clone(),
@@ -711,10 +712,9 @@ pub(super) fn build(
         offered.push(update_plan_tool());
     }
     // Options to pick from, drawn as buttons -- so only where somebody is at
-    // the panel to press one. A chat gets a numbered list in the reply
-    // instead (see `chat_context`); a routine has `ask_owner`'s choices; a
-    // spoken turn asks its question in a sentence (the spoken note).
-    let choosing = !is_dream && may_write && !meta.unattended && !meta.from_chat && !meta.spoken;
+    // the app to press one. A routine has `ask_owner`'s choices; a spoken
+    // turn asks its question in a sentence (the spoken note).
+    let choosing = !is_dream && may_write && !meta.unattended && !meta.spoken;
     if choosing {
         offered.push(offer_choices_tool());
     }
@@ -918,7 +918,7 @@ pub(super) fn build(
     }
 
     // Where this conversation is happening -- on a scheduled run, that
-    // nobody is watching; from a chat, which one. Last, after the guidance,
+    // nobody is watching. Last, after the guidance,
     // because it is the part most likely to differ from one conversation to
     // the next, and a provider's cache shares everything above it between
     // them all. (The guidance changes too, once, the turn a long thread
@@ -1089,7 +1089,8 @@ pub(super) struct Guidance {
 }
 
 /// What [`Guidance`] says of making pictures. `draw_illustration` is always
-/// offered with it; `generate_image` only with an image model to run.
+/// offered with it; `generate_image` only with an image model to run, and
+/// `draw_infographic` only with a browser to draw its still.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Pictures {
     pub(super) generate: bool,
@@ -1237,7 +1238,10 @@ impl std::fmt::Display for Guidance {
                 "Pictures: make a picture when they ask for one, or for a diagram, a chart or \
                  an illustration, or to be shown something. What you make is shown with your \
                  reply and kept in their Files: say in a sentence what it shows, and do not \
-                 link it.",
+                 link it. A drawn picture is for what is only to be looked at; when you can \
+                 make an interactive infographic, use it instead for data they will want to \
+                 explore -- to filter, hover over, sort or switch between views -- with every \
+                 number taken from this conversation or your tools.",
             );
             if !pictures.generate {
                 said.push_str(
@@ -1416,7 +1420,7 @@ pub(super) fn prompt_context_withholding(
 }
 
 /// The tree memories are filed under, whose summaries the prompt reads. A
-/// vault that cannot be read for it says none: a chat does not fail for want
+/// vault that cannot be read for it says none: a turn does not fail for want
 /// of them, and the memories are then read as one list, as before topics.
 fn memory_topics(vault: &Vault) -> Vec<jatayu_core::agent::topics::MemoryTopic> {
     vault.memory_topics().unwrap_or_default()
@@ -1723,10 +1727,10 @@ pub(super) fn calendar_guidance(vault: &Vault) -> Option<String> {
 pub(super) fn unattended_context(reach: &Reach) -> String {
     let mut text = String::from("This is a scheduled run of one of their routines. ");
     if let Some(asker) = &reach.asker {
-        // Where a question goes decides how likely an answer is: the phone,
-        // in the app or the chat; the panel alone reaches only somebody at this
-        // computer, which overnight is nobody.
-        text.push_str(if asker.asks_in_chat() {
+        // Where a question goes decides how likely an answer is: the phone
+        // app; the panel alone reaches only somebody at this computer, which
+        // overnight is nobody.
+        text.push_str(if asker.asks_remotely() {
             "They are not at the screen, but you can reach them on their phone. "
         } else {
             "A question shows on their computer, though they may well not be at it. "
@@ -1857,7 +1861,7 @@ mod notices_offer_tests {
         TurnMeta {
             service: Arc::new(Service::new()),
             conversation: ConversationId::new(),
-            from_chat: false,
+            reply_only: false,
             unattended: false,
             job: false,
             withheld: Vec::new(),
@@ -1880,7 +1884,7 @@ mod notices_offer_tests {
         }
     }
 
-    /// Typed, talked, in a chat or on a call: somebody is there to be told
+    /// Typed, talked or on a call: somebody is there to be told
     /// and to answer. A dream, a routine, a job, a job's follow-up and a
     /// turn that may only read have nobody, and a caller kept from the
     /// assistant's own domain may not change how its owner is told.
@@ -1889,11 +1893,6 @@ mod notices_offer_tests {
         let here = attended();
         assert!(notices_offered(&here));
         assert!(notices_offered(&TurnMeta { spoken: true, ..here.clone() }), "voice");
-        assert!(notices_offered(&TurnMeta { from_chat: true, ..here.clone() }), "chat");
-        assert!(
-            notices_offered(&TurnMeta { spoken: true, from_chat: true, ..here.clone() }),
-            "a call"
-        );
         for (why, turn) in [
             ("a dream", TurnMeta { drafting: Some(Drafting::default()), ..here.clone() }),
             ("a routine", TurnMeta { unattended: true, ..here.clone() }),
@@ -1926,7 +1925,7 @@ mod notices_offer_tests {
             service: Arc::new(Service::new()),
             vault: vault.clone(),
             conversation: ConversationId::new(),
-            channel: crate::notices::tools::channel_of(false, false),
+            channel: crate::notices::tools::channel_of(false),
             unattended,
             withheld: Vec::new(),
             zone: "UTC".into(),

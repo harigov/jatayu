@@ -27,7 +27,6 @@ jatayu-vault.workspace = true
 jatayu-service.workspace = true
 jatayu-transfer.workspace = true
 jatayu-server.workspace = true
-jatayu-chat.workspace = true
 # The restart notice's mail channel: `jatayu_mail::smtp` connects to the
 # administrator's relay and sends one plain message. The library the mail app
 # already uses, not a second one.

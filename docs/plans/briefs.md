@@ -47,7 +47,7 @@ handful of things, and the prompt asks for each of them:
   evening, weekly), made by `Vault::set_brief` the first time it is switched on, never
   deleted by hand. Its schedule, delivery, model, steps and the person's own
   paragraph (`instructions`, added to the app's prompt) are ordinary routine
-  fields, so delivery to the chat, a call, or an email all work the way they
+  fields, so delivery to the phone, a call, or an email all work the way they
   do for every routine.
 - **The weekly brief is Sunday morning's,** at eight by default. It looks
   at today and the seven days after it: last week in review, the week
@@ -73,7 +73,7 @@ handful of things, and the prompt asks for each of them:
 - **Two texts, one answer.** The model writes the brief as Markdown -- a `#`
   headline, then `## Title {section}` per section -- then a line
   `--- spoken ---` and the same brief written to be heard. The written part
-  goes to the chat and the email; the spoken part is what a call says and what
+  goes to the phone app and the email; the spoken part is what a call says and what
   Listen plays. A model that forgets the spoken part gets one made from the
   written part (`brief::speakable_from`).
 - **The pictures are drawn, not written.** The Overview's Brief panel draws

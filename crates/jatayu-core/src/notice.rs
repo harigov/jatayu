@@ -6,8 +6,8 @@
 //! has something to say. What it says is a [`Notice`]: one translated line,
 //! who it is from, how urgent it is, the answers it takes and where an
 //! answer goes. The **router** (`jatayu_service::notices`) decides when and
-//! where it reaches the person -- the desktop, the panel, their phone's chat,
-//! a voice session, a call -- from where they are ([`PersonNow`]), their
+//! where it reaches the person -- the desktop, the panel, their phone, a
+//! voice session, a call, email -- from where they are ([`PersonNow`]), their
 //! **standing requests** ("keep me informed about Paseo agents by voice until
 //! voice mode ends"), whether they are **away**, and an interruption limit.
 //!
@@ -29,7 +29,7 @@
 //! Everything here is plain data and pure rules, so it can be tested without
 //! a vault, and read the same way by the service and the interface.
 
-use crate::id::{ConversationId, JobId, NoticeId};
+use crate::id::{AccountId, ConversationId, JobId, NoticeId};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -42,8 +42,8 @@ pub const MAX_NOTICES_KEPT: usize = 500;
 pub const MAX_STANDING: usize = 50;
 
 /// How many times an hour the router may interrupt the person on its own
-/// account -- a voice line, a phone message, a call -- before it batches what
-/// is not urgent. Today's legacy deliveries never count against it.
+/// account -- a voice line, a phone notification, a call -- before it batches
+/// what is not urgent. Today's legacy deliveries never count against it.
 pub const DEFAULT_LIMIT_PER_HOUR: u32 = 8;
 
 /// How long a must-reach notice waits on one channel before the next is
@@ -51,9 +51,9 @@ pub const DEFAULT_LIMIT_PER_HOUR: u32 = 8;
 pub const ESCALATE_AFTER: SignedDuration = SignedDuration::from_mins(10);
 
 /// How many times a must-reach notice is tried on one channel that did not
-/// take it -- a call nobody picked up, a chat link that was down -- before
-/// [`next_escalation`] moves on past it. Without a limit an unanswered call
-/// would ring again every [`ESCALATE_AFTER`] until somebody looked.
+/// take it -- a call nobody picked up, a push that did not reach the phone --
+/// before [`next_escalation`] moves on past it. Without a limit an unanswered
+/// call would ring again every [`ESCALATE_AFTER`] until somebody looked.
 pub const ESCALATION_TRIES: usize = 2;
 
 /// How long a batch of held notices waits before it is sent as one.
@@ -136,8 +136,6 @@ pub enum Channel {
     Desktop,
     /// A card on the desktop's panel, with the answers as buttons.
     Panel,
-    /// A message in the person's own chat on their phone.
-    Chat,
     /// Said aloud in a voice session that is open, at its next pause.
     Voice,
     /// A call to the person's phone.
@@ -147,19 +145,20 @@ pub enum Channel {
     /// Kept for the brief, a batch, or "while you were out".
     Brief,
     /// A notification on a phone (or a browser) that has the web app on
-    /// its home screen and asked for Jatayu's notifications: a Web Push,
-    /// through Apple's or Google's push service, end-to-end encrypted.
+    /// its home screen and asked for Jatayu's notifications: an encrypted
+    /// push through Apple's or Google's push service, or a phone app push.
     /// Last in the list so the order the rest are stored and shown in is
-    /// unchanged.
+    /// unchanged. Stored records that called this channel "chat" still read
+    /// as this.
+    #[serde(alias = "chat")]
     Push,
 }
 
 impl Channel {
-    pub const ALL: [Channel; 9] = [
+    pub const ALL: [Channel; 8] = [
         Channel::Thread,
         Channel::Desktop,
         Channel::Panel,
-        Channel::Chat,
         Channel::Voice,
         Channel::Call,
         Channel::Email,
@@ -172,7 +171,6 @@ impl Channel {
             Channel::Thread => "thread",
             Channel::Desktop => "desktop",
             Channel::Panel => "panel",
-            Channel::Chat => "chat",
             Channel::Voice => "voice",
             Channel::Call => "call",
             Channel::Email => "email",
@@ -204,12 +202,17 @@ impl Channel {
             "desktop" | "computer" | "notification" | "notifications" | "screen" | "popup"
             | "pop up" | "banner" | "toast" => Some(Channel::Desktop),
             "panel" | "card" => Some(Channel::Panel),
-            "chat" | "matrix" | "element" | "message" | "messages" | "text" | "texts"
-            | "text message" | "dm" => Some(Channel::Chat),
             // "On my phone" is whichever way their phone is reached: a
-            // request naming it lands on the chat when no phone has the
-            // app's notifications (see `phone_stand_in`).
-            "phone"
+            // request naming it lands by email when no phone has the app's
+            // notifications but a mail account is set (see `phone_stand_in`).
+            "chat"
+            | "message"
+            | "messages"
+            | "text"
+            | "texts"
+            | "text message"
+            | "dm"
+            | "phone"
             | "push"
             | "push notification"
             | "push notifications"
@@ -226,20 +229,27 @@ impl Channel {
     }
 
     /// Whether reaching the person here interrupts them, and so counts
-    /// against [`NoticeSettings::limit_per_hour`].
+    /// against [`NoticeSettings::limit_per_hour`]. An email does: it lands on
+    /// their phone like any notification.
     pub fn interrupts(self) -> bool {
         matches!(
             self,
-            Channel::Voice | Channel::Call | Channel::Chat | Channel::Panel | Channel::Push
+            Channel::Voice | Channel::Call | Channel::Panel | Channel::Push | Channel::Email
         )
     }
 
     /// Whether this channel can carry `notice` at all, wherever the person
     /// is: the panel takes only a notice with answers to press -- a card
-    /// with nothing on it is a notification, and the desktop has those.
+    /// with nothing on it is a notification, and the desktop has those. Email
+    /// does not take word of a mail that could not be sent (`mail-send:`): it
+    /// would go out through the account that is failing, and its own failure
+    /// would raise another such notice.
     pub fn carries(self, notice: &Notice) -> bool {
         match self {
             Channel::Panel => !notice.answers.is_empty(),
+            Channel::Email => {
+                !notice.key.as_deref().is_some_and(|key| key.starts_with("mail-send:"))
+            }
             _ => true,
         }
     }
@@ -321,7 +331,7 @@ pub enum Reply {
     /// A turn about a job: an answer is a message about it.
     Job { job: JobId },
     /// A question a running turn is waiting on. Answered through its own
-    /// path (the confirmation card, the chat's question); recorded here.
+    /// path (the confirmation card, the phone app's question); recorded here.
     Question { id: String },
     /// A question a running turn is waiting on, put to the person as this
     /// notice: answering the notice is the answer. `words` says one of their
@@ -344,7 +354,7 @@ pub struct NoticeDelivery {
     pub channel: Channel,
     pub at: Timestamp,
     pub ok: bool,
-    /// What came of it, in a few words: "held for quiet hours", "no chat".
+    /// What came of it, in a few words: "held for quiet hours", "no phone".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub detail: String,
 }
@@ -416,7 +426,7 @@ pub struct Notice {
     pub deliveries: Vec<NoticeDelivery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answer: Option<NoticeAnswered>,
-    /// The job it is about, if any: a chat message about the notice then
+    /// The job it is about, if any: a message about the notice then
     /// carries on as a turn about the job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<JobId>,
@@ -836,7 +846,6 @@ impl StandingRequest {
         };
         let how = match self.channel {
             Some(Channel::Voice) => "by voice".to_string(),
-            Some(Channel::Chat) => "in your chat".to_string(),
             Some(Channel::Call) => "by calling you".to_string(),
             Some(Channel::Desktop) => "on the desktop".to_string(),
             Some(Channel::Panel) => "on the panel".to_string(),
@@ -894,6 +903,10 @@ pub struct NoticeSettings {
     /// it batches what is not urgent. Zero: no limit.
     #[serde(default = "default_limit")]
     pub limit_per_hour: u32,
+    /// The mail account a notice is emailed from, to that account's own
+    /// address, when it is to go by email. `None`: notices are never emailed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email_from: Option<AccountId>,
 }
 
 fn default_limit() -> u32 {
@@ -907,6 +920,7 @@ impl Default for NoticeSettings {
             prefs: Vec::new(),
             away: None,
             limit_per_hour: DEFAULT_LIMIT_PER_HOUR,
+            email_from: None,
         }
     }
 }
@@ -1059,7 +1073,7 @@ pub const SOURCES: &[SourceInfo] = &[
         key: "sync",
         name: "Sync and connections",
         urgency: Urgency::Low,
-        about: "Mail, calendars, chat links, the server and your phone's health data when they stop or come back.",
+        about: "Mail, calendars, the server and your phone's health data when they stop or come back.",
         own_action: false,
     },
     SourceInfo {
@@ -1117,7 +1131,6 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
 /// | `health-stale:{source}:{when}` | the phone stopped sending health data (`health::reminders`) | sync |
 /// | `account:{id}:sign-in`, `account:{id}:mail` | sign in again, mail not syncing / syncing again (`trouble`) | sync |
 /// | `feed:{calendar}`, `calendars:{account}` | calendars not refreshing (`domains::calendars`; a calendar *feed*, not the Feed app) | sync |
-/// | `chat-untrusted:{link}:{device}` | an untrusted Matrix device (`chat`) | sync |
 /// | `remote:unreachable`, `remote:restarted` | the server out of reach / restarted (the desktop's `remote`) | sync |
 /// | `job:{job}` | research or a project ready, the assistant's task done or failed (`jobs`, `jobs::task`) | jobs |
 /// | `update:{job or from}` | a job's or a watch's update nobody heard (`reach`) | jobs |
@@ -1145,9 +1158,7 @@ pub fn source_for_key(key: Option<&str>, domain: Option<&str>) -> &'static str {
         "mail-deadline" | "reminder" | "deadline" | "timer" => Some("reminders"),
         "event-new" | "calendar-new" | "event-soon" => Some("calendar"),
         "dose" => Some("health"),
-        "health-stale" | "account" | "feed" | "calendars" | "chat-untrusted" | "remote" => {
-            Some("sync")
-        }
+        "health-stale" | "account" | "feed" | "calendars" | "remote" => Some("sync"),
         "job" | "update" => Some("jobs"),
         "routine" => Some("routines"),
         "meeting" | "meeting-expiry" => Some("meetings"),
@@ -1197,9 +1208,9 @@ pub fn app_for_key(key: Option<&str>, domain: Option<&str>) -> Option<&'static s
         // sync, a job, a routine, a backup, a question, the router's own --
         // and a message already sent that did not go, which the outbox still
         // sends with Mail switched off, so the person must still hear of it.
-        "mail-send" | "timer" | "account" | "calendars" | "chat-untrusted" | "remote" | "job"
-        | "update" | "routine" | "backup" | "helpers" | "question" | "questions" | "ask"
-        | "confirm" | "contact" | "notice" => return None,
+        "mail-send" | "timer" | "account" | "calendars" | "remote" | "job" | "update"
+        | "routine" | "backup" | "helpers" | "question" | "questions" | "ask" | "confirm"
+        | "contact" | "notice" => return None,
         _ => None,
     };
     if by_key.is_some() {
@@ -1231,7 +1242,7 @@ pub fn urgency_for(source_key: &str, settings: &NoticeSettings) -> Urgency {
 // ── The person, now ──────────────────────────────────────────────────────
 
 /// Where the person is, as far as the router can tell. Built by the service
-/// from the desk, the voice sessions and the chat links.
+/// from the desk, the voice sessions and their phones.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -1241,17 +1252,19 @@ pub struct PersonNow {
     pub at_desk: bool,
     /// A voice session is open, at the computer or on a call.
     pub voice_open: bool,
-    /// Their chat on the phone can be reached.
-    pub chat_ready: bool,
     /// A phone (or a browser) of theirs has the web app's notifications
     /// turned on: [`Channel::Push`] reaches it, and a call can ring it.
     #[serde(default)]
     pub phone: bool,
     /// One of those phones is the Jatayu app, which a push reaches with the
-    /// app closed: the last stop for what needs them, before the chat. See
+    /// app closed: the last stop for what needs them. See
     /// `docs/plans/phone-notifications.md`.
     #[serde(default)]
     pub app: bool,
+    /// A mail account is chosen in [`NoticeSettings::email_from`], so
+    /// [`Channel::Email`] can reach them.
+    #[serde(default)]
+    pub email: bool,
     /// They are using Jatayu on a phone or in a browser right now -- it was
     /// touched in the last couple of minutes -- so what reaches the desktop
     /// is already on the screen in their hand, and is not pushed as well.
@@ -1259,7 +1272,7 @@ pub struct PersonNow {
     pub on_phone: bool,
     /// A card can be put on the panel: a desktop is there to ask its
     /// question. Without one -- a headless server, no desktop paired -- a
-    /// notice with answers goes to the desktop or the chat instead.
+    /// notice with answers goes to the desktop or the phone instead.
     #[serde(default)]
     pub panel: bool,
     /// Inside their quiet hours (or night).
@@ -1283,9 +1296,9 @@ impl PersonNow {
             now,
             at_desk: false,
             voice_open: false,
-            chat_ready: false,
             phone: false,
             app: false,
+            email: false,
             on_phone: false,
             panel: false,
             quiet: false,
@@ -1296,19 +1309,16 @@ impl PersonNow {
     }
 
     /// Whether `channel` can reach them now. The panel only when there is
-    /// one to put a card on; email never, since nothing sends a notice by
-    /// mail yet (`notices::channels` refuses it).
+    /// one to put a card on; email only when a mail account is chosen to
+    /// send it from.
     pub fn can_use(&self, channel: Channel) -> bool {
         match channel {
             Channel::Voice => self.voice_open,
-            Channel::Chat => self.chat_ready,
             Channel::Push => self.phone || self.app,
-            Channel::Call => {
-                (self.chat_ready || self.phone || self.app) && self.calls_allowed && !self.quiet
-            }
+            Channel::Call => (self.phone || self.app) && self.calls_allowed && !self.quiet,
             Channel::Panel => self.panel,
             Channel::Desktop | Channel::Thread | Channel::Brief => true,
-            Channel::Email => false,
+            Channel::Email => self.email,
         }
     }
 }
@@ -1394,7 +1404,7 @@ pub enum Hold {
     /// Kept for the brief and "while you were out".
     Brief,
     /// Said once quiet hours end. [`plan`] no longer holds anything this
-    /// way -- in quiet hours what is not critical goes to the chat or the
+    /// way -- in quiet hours what is not critical goes to the phone or the
     /// desktop at once, so a request that ends before morning loses
     /// nothing -- but the router may still use it for its own reasons.
     QuietEnds,
@@ -1519,7 +1529,7 @@ pub fn request_ends(
 /// panel to put it on ([`PersonNow::panel`]); with none, the desktop.
 ///
 /// "Their phone" is [`phone_channel`]: a notification on it when one can
-/// take them, otherwise their chat.
+/// take them, otherwise email when an account is chosen.
 pub fn auto_channel(notice: &Notice, person: &PersonNow, away: bool) -> Channel {
     if person.voice_open && !person.quiet {
         return Channel::Voice;
@@ -1536,33 +1546,29 @@ pub fn auto_channel(notice: &Notice, person: &PersonNow, away: bool) -> Channel 
 }
 
 /// The way to the person's phone for `notice`, if there is one: a push
-/// notification when the app can take it, always, answers or not (a tap opens
-/// the question there). Without the app, a push when a browser has the web
-/// app's notifications turned on, else their chat. A notice with answers
-/// prefers the chat when a browser and the chat can both reach them, since a
-/// reply there is its answer; a notification only opens the page.
+/// notification when the app can take it, else one when a browser has the
+/// web app's notifications turned on, else email when a mail account is
+/// chosen. `None` when none of those can reach them.
 pub fn phone_channel(notice: &Notice, person: &PersonNow) -> Option<Channel> {
-    if person.app {
+    if person.app || person.phone {
         return Some(Channel::Push);
     }
-    match (person.phone, person.chat_ready) {
-        (true, true) if !notice.answers.is_empty() => Some(Channel::Chat),
-        (true, _) => Some(Channel::Push),
-        (false, true) => Some(Channel::Chat),
-        (false, false) => None,
+    if person.email && Channel::Email.carries(notice) {
+        return Some(Channel::Email);
     }
+    None
 }
 
 /// The other way to the same phone, for a channel named that cannot reach
 /// them now: "on my phone" asked for a push with no phone set up for one
-/// lands in the chat, and the chat asked for with no chat running lands as a
-/// push. `None` when neither can. The chat asked for by name is kept while it
-/// runs, even with the app.
+/// lands by email when an account is chosen, and email asked for with no
+/// account chosen lands as a push when a phone can take one. `None` when
+/// neither can.
 fn phone_stand_in(channel: Channel, person: &PersonNow) -> Option<Channel> {
     let pushable = person.phone || person.app;
     match channel {
-        Channel::Push if !pushable && person.chat_ready => Some(Channel::Chat),
-        Channel::Chat if !person.chat_ready && pushable => Some(Channel::Push),
+        Channel::Push if !pushable && person.email => Some(Channel::Email),
+        Channel::Email if !person.email && pushable => Some(Channel::Push),
         _ => None,
     }
 }
@@ -1621,8 +1627,8 @@ pub fn urgency_of(notice: &Notice, settings: &NoticeSettings) -> Urgency {
 /// person's choice for its source ([`SourcePref::urgency`]), else its own.
 /// A channel "can be used" when it is open to them now, can carry this
 /// notice (the panel only one with answers, and only when there is a panel;
-/// email not at all yet) and, in quiet hours, is not aloud (voice, a call)
-/// unless the notice is critical.
+/// email only when a mail account is chosen) and, in quiet hours, is not
+/// aloud (voice, a call) unless the notice is critical.
 ///
 /// The rules, in order:
 /// 1. A source's own-action feedback gets nothing more, whatever was asked
@@ -1636,8 +1642,9 @@ pub fn urgency_of(notice: &Notice, settings: &NoticeSettings) -> Urgency {
 ///    standing request comes before being away, and the hourly limit does
 ///    not apply: the person asked for it.
 /// 3. Away: something that needs them (high or critical) is said in an
-///    open voice session, else sent to their phone's chat, else to the
-///    desktop; normal news is batched; low is kept for their return.
+///    open voice session, else sent to their phone (or by email when no
+///    phone can be reached), else to the desktop; normal news is batched;
+///    low is kept for their return.
 /// 4. A legacy notice with nothing asked for gets nothing more -- the
 ///    promise that keeps this safe. A source's chosen channel alone does
 ///    not count as asking: it says where the router reaches them when the
@@ -1645,7 +1652,7 @@ pub fn urgency_of(notice: &Notice, settings: &NoticeSettings) -> Urgency {
 /// 5. A new source's notice: low is kept for the brief; otherwise the
 ///    source's chosen channel when it can be used, else the router's own
 ///    pick ([`auto_channel`], which in quiet hours goes to the desk or the
-///    chat rather than a voice session); over the hourly limit, anything
+///    phone rather than a voice session); over the hourly limit, anything
 ///    below high that would interrupt is batched instead.
 /// 6. Critical escalates until answered or seen, wherever it went first --
 ///    except a legacy notice, which escalates only when the person made it
@@ -1734,10 +1741,10 @@ pub fn plan(
         // good to know, nor in quiet hours unless it must reach them -- or
         // the app can take it quietly, without a sound -- nor
         // when it reached them some other way already -- said in a voice
-        // session, sent to their chat, rung. (Feedback on their own action
-        // and a muted source never get this far.)
+        // session, rung, emailed. (Feedback on their own action and a muted
+        // source never get this far.)
         let told_otherwise = person.voice_open
-            || legacy.iter().any(|c| matches!(c, Channel::Chat | Channel::Call | Channel::Voice));
+            || legacy.iter().any(|c| matches!(c, Channel::Call | Channel::Voice | Channel::Email));
         if legacy.contains(&Channel::Desktop)
             && !legacy.contains(&Channel::Push)
             && (person.phone || person.app)
@@ -1786,20 +1793,21 @@ pub fn plan(
 
 /// The next channel to try for a must-reach notice that has gone
 /// [`ESCALATE_AFTER`] unanswered on the ones it already used: the desktop,
-/// then a notification on their phone, then the phone's chat, then a call
-/// when calls are allowed. With the app, the chat comes only after a
-/// notification has failed for this notice: the app is where they look. A channel
-/// that did not take it is tried again, up to [`ESCALATION_TRIES`] times in
-/// all, and then passed over: a call nobody picks up is not rung forever.
-/// `None` when there is nowhere further to go.
+/// then a notification on their phone, then email when no app is reached or a
+/// push has failed for this notice, then a call when calls are allowed. A
+/// channel that did not take it is tried again, up to [`ESCALATION_TRIES`]
+/// times in all, and then passed over: a call nobody picks up is not rung
+/// forever. `None` when there is nowhere further to go.
 pub fn next_escalation(notice: &Notice, person: &PersonNow) -> Option<Channel> {
     let took = |c: Channel| notice.deliveries.iter().any(|d| d.channel == c && d.ok);
     let failed = |c: Channel| notice.deliveries.iter().filter(|d| d.channel == c && !d.ok).count();
-    let chat_is_a_rung = !person.app || failed(Channel::Push) > 0;
-    [Channel::Desktop, Channel::Push, Channel::Chat, Channel::Call]
+    let email_is_a_rung = !person.app || failed(Channel::Push) > 0;
+    [Channel::Desktop, Channel::Push, Channel::Email, Channel::Call]
         .into_iter()
-        .filter(|c| *c != Channel::Chat || chat_is_a_rung)
-        .find(|c| !took(*c) && failed(*c) < ESCALATION_TRIES && person.can_use(*c))
+        .filter(|c| *c != Channel::Email || email_is_a_rung)
+        .find(|c| {
+            !took(*c) && failed(*c) < ESCALATION_TRIES && person.can_use(*c) && c.carries(notice)
+        })
 }
 
 // ── Words ────────────────────────────────────────────────────────────────
@@ -1833,79 +1841,33 @@ pub fn spoken_line(n: &Notice) -> String {
     out
 }
 
-/// What is posted in the person's chat: the title in bold, the line, and
-/// the answers as a short list.
-///
-/// The title, the line and the answers' labels may all be a stranger's
-/// words -- a sender's name, a subject, an agent's question -- so each is
-/// put on one line and its Markdown escaped ([`escape_markdown`]): what
-/// they wrote is shown as written, and cannot become a link, a heading or
-/// a quote that looks like Jatayu's own.
-pub fn chat_line(n: &Notice) -> String {
-    let title = escape_markdown(&one_line(&n.title));
-    let text = escape_markdown(&one_line(&n.text));
-    let mut out = match (title.is_empty(), text.is_empty()) {
-        (false, false) => format!("**{title}**: {text}"),
-        (false, true) => format!("**{title}**"),
-        (true, _) => text,
-    };
+/// What is emailed to the person's own address: plain text, with the title
+/// on its own line, a blank line, then the text; when it has answers, a
+/// blank line, one `- label` line per answer, and how to open Jatayu to
+/// answer.
+pub fn mail_text(n: &Notice) -> String {
+    let mut out = format!("{}\n\n{}", n.title, n.text);
     if !n.answers.is_empty() {
         out.push_str("\n\n");
         for (i, a) in n.answers.iter().enumerate() {
             let mark = if n.recommended == Some(i) { " (recommended)" } else { "" };
-            out.push_str(&format!("- {}{}\n", escape_markdown(&one_line(&a.label)), mark));
+            out.push_str(&format!("- {}{mark}\n", one_line(&a.label)));
         }
-        out.push_str("\nReply with your answer.");
-    }
-    out
-}
-
-/// Backslash-escape everything Markdown could act on, so a stranger's words
-/// put into a message that is otherwise markup are shown as written: `*`,
-/// `_`, `` ` ``, `~` (emphasis, code, strike), `[`, `]`, `(`, `)`, `!`
-/// (links and pictures), `#`, `+`, `-`, `>`, `|` (headings, lists, quotes,
-/// tables), `<` (raw HTML, which a chat would otherwise pass on as live
-/// markup) and the backslash itself. Every one is ASCII punctuation, which
-/// CommonMark lets a backslash escape anywhere.
-pub fn escape_markdown(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + text.len() / 8);
-    for c in text.chars() {
-        if matches!(
-            c,
-            '\\' | '*'
-                | '_'
-                | '`'
-                | '['
-                | ']'
-                | '('
-                | ')'
-                | '#'
-                | '+'
-                | '-'
-                | '!'
-                | '<'
-                | '>'
-                | '|'
-                | '~'
-        ) {
-            out.push('\\');
-        }
-        out.push(c);
+        out.push_str("\nOpen Jatayu to answer.");
     }
     out
 }
 
 /// `s` on one line: every run of whitespace, line breaks included, one
 /// space. A notice's line is one line by design; a stranger's line break
-/// must not start a list or a heading in the chat.
+/// must not start a list or a heading in a message.
 fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// "While you were out": what came in since `since`, grouped by source,
 /// with what still needs them first. `None` when nothing did. Plain text,
-/// for a channel to dress: [`chat_line`] escapes it, [`spoken_line`] reads
-/// it.
+/// for a channel to dress: [`spoken_line`] reads it.
 pub fn away_digest(log: &NoticeLog, since: Timestamp) -> Option<String> {
     let recent: Vec<&Notice> = log
         .notices
@@ -2125,7 +2087,7 @@ pub fn clip(s: &str, max: usize) -> String {
 mod tests {
     use super::*;
     use crate::agent::{AgentSettings, QuietHours};
-    use Channel::{Call, Chat, Desktop, Email, Panel, Push, Thread, Voice};
+    use Channel::{Call, Desktop, Email, Panel, Push, Thread, Voice};
     use Urgency::{Critical, High, Low, Normal};
 
     #[test]
@@ -2178,8 +2140,8 @@ mod tests {
         person
     }
 
-    fn chat_ready() -> PersonNow {
-        with(|p| p.chat_ready = true)
+    fn phone_ready() -> PersonNow {
+        with(|p| p.phone = true)
     }
 
     fn request(
@@ -2286,7 +2248,6 @@ mod tests {
             (Some("account:0193-account:mail"), Some("mail"), "sync"),
             (Some("feed:0193-calendar"), Some("calendars"), "sync"),
             (Some("calendars:0193-account"), Some("calendars"), "sync"),
-            (Some("chat-untrusted:0193-link:ABCDEFGHIJ"), None, "sync"),
             (Some("remote:unreachable"), None, "sync"),
             (Some("remote:restarted"), None, "sync"),
             (Some("job:0193-job"), Some("agent"), "jobs"),
@@ -2341,7 +2302,7 @@ mod tests {
         assert_eq!(urgency_for("nobody", &s), Normal);
         s.prefs.push(pref("money", Some(High), None));
         assert_eq!(urgency_for("money", &s), High);
-        s.prefs.push(pref("health", None, Some(Chat)));
+        s.prefs.push(pref("health", None, Some(Push)));
         assert_eq!(
             urgency_for("health", &s),
             Critical,
@@ -2368,7 +2329,10 @@ mod tests {
         assert_eq!(Channel::parse("by voice"), Some(Voice));
         assert_eq!(Channel::parse("on my phone"), Some(Push));
         assert_eq!(Channel::parse("push notifications"), Some(Push));
-        assert_eq!(Channel::parse("Text me"), Some(Chat));
+        assert_eq!(Channel::parse("Text me"), Some(Push));
+        assert_eq!(Channel::parse("chat"), Some(Push));
+        assert_eq!(Channel::parse("matrix"), None);
+        assert_eq!(Channel::parse("element"), None);
         assert_eq!(Channel::parse("call me"), Some(Call));
         assert_eq!(Channel::parse("on the desktop"), Some(Desktop));
         assert_eq!(Channel::parse("out loud"), Some(Voice));
@@ -2384,7 +2348,14 @@ mod tests {
     fn only_channels_that_reach_the_person_count_as_interruptions() {
         let interrupting: Vec<Channel> =
             Channel::ALL.into_iter().filter(|c| c.interrupts()).collect();
-        assert_eq!(interrupting, vec![Panel, Chat, Voice, Call, Push]);
+        assert_eq!(interrupting, vec![Panel, Voice, Call, Email, Push]);
+    }
+
+    #[test]
+    fn a_stored_chat_channel_reads_as_a_push() {
+        let channel: Channel = serde_json::from_str("\"chat\"").unwrap();
+        assert_eq!(channel, Push);
+        assert_eq!(serde_json::to_string(&Push).unwrap(), "\"push\"");
     }
 
     // ── A notice ──
@@ -2448,7 +2419,7 @@ mod tests {
         let mut n = notice("jobs", Normal);
         n.delivered(Thread, true, "", now());
         n.delivered(Channel::Brief, true, "held", now());
-        n.delivered(Chat, false, "no chat", now());
+        n.delivered(Push, false, "no phone", now());
         assert!(!n.reached());
         n.delivered(Desktop, true, "", now() + mins(1));
         assert!(n.reached());
@@ -2671,7 +2642,7 @@ mod tests {
         let r = StandingRequest::new(
             "helpers",
             "brave chipmunk",
-            Some(Chat),
+            Some(Push),
             None,
             Until::EndOfDay,
             "",
@@ -2679,7 +2650,7 @@ mod tests {
         );
         assert_eq!(
             r.in_words(),
-            "Agents and helpers (brave chipmunk), in your chat, until the end of your day"
+            "Agents and helpers (brave chipmunk), on your phone, until the end of your day"
         );
         let r = StandingRequest::new("*", "", None, None, Until::Stop, "", now());
         assert_eq!(r.in_words(), "everything, wherever you are, until you tell me to stop");
@@ -2740,6 +2711,18 @@ mod tests {
         let s: NoticeSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(s, NoticeSettings::default());
         assert_eq!(s.limit_per_hour, DEFAULT_LIMIT_PER_HOUR);
+        assert_eq!(s.email_from, None, "no mail account chosen: notices are never emailed");
+        let json = serde_json::to_value(&s).unwrap();
+        assert!(json.get("emailFrom").is_none(), "not written while unset");
+        let chosen = NoticeSettings {
+            email_from: Some(crate::id::AccountId::new()),
+            ..NoticeSettings::default()
+        };
+        let json = serde_json::to_value(&chosen).unwrap();
+        assert_eq!(
+            serde_json::from_value::<NoticeSettings>(json).unwrap().email_from,
+            chosen.email_from
+        );
     }
 
     // ── The person's day ──
@@ -2894,7 +2877,7 @@ mod tests {
     #[test]
     fn the_more_specific_request_wins_then_the_newest() {
         let everything = request("*", "", Some(Voice), now() + mins(3));
-        let helpers = request("helpers", "", Some(Chat), now() + mins(1));
+        let helpers = request("helpers", "", Some(Push), now() + mins(1));
         let chipmunk = request("helpers", "brave chipmunk", Some(Call), now());
         let s = settings_with(vec![everything.clone(), helpers.clone(), chipmunk.clone()]);
         let id =
@@ -2932,7 +2915,7 @@ mod tests {
     #[test]
     fn a_request_for_one_source_beats_one_for_every_source_about_the_same() {
         let everything = request("*", "Sam", Some(Voice), now() + mins(1));
-        let mail = request("mail", "Sam", Some(Chat), now());
+        let mail = request("mail", "Sam", Some(Push), now());
         let s = settings_with(vec![everything, mail.clone()]);
         assert_eq!(matching_request(&s, "mail", "Sam Jones").map(|r| r.id.clone()), Some(mail.id));
     }
@@ -2942,27 +2925,38 @@ mod tests {
     #[test]
     fn a_channel_can_be_used_only_when_it_is_there() {
         let p = nowhere();
-        assert!(!p.can_use(Voice) && !p.can_use(Chat) && !p.can_use(Call));
+        assert!(!p.can_use(Voice) && !p.can_use(Push) && !p.can_use(Call) && !p.can_use(Email));
         for c in [Desktop, Thread, Channel::Brief] {
             assert!(p.can_use(c), "{c:?}");
         }
         assert!(!p.can_use(Panel), "no panel to put a card on");
         assert!(with(|p| p.panel = true).can_use(Panel));
-        assert!(!with(|p| p.panel = true).can_use(Email), "nothing sends a notice by mail yet");
+        assert!(
+            with(|p| p.email = true).can_use(Email),
+            "a chosen mail account lets notices go by mail"
+        );
+        assert!(!with(|p| p.panel = true).can_use(Email), "no mail account chosen");
         assert!(
             with(|p| {
-                p.chat_ready = true;
+                p.phone = true;
+                p.calls_allowed = true;
+            })
+            .can_use(Call)
+        );
+        assert!(
+            with(|p| {
+                p.app = true;
                 p.calls_allowed = true;
             })
             .can_use(Call)
         );
         let quiet = with(|p| {
-            p.chat_ready = true;
+            p.phone = true;
             p.calls_allowed = true;
             p.quiet = true;
         });
         assert!(!quiet.can_use(Call), "never a call in quiet hours");
-        assert!(!with(|p| p.calls_allowed = true).can_use(Call), "a call goes through the chat");
+        assert!(!with(|p| p.calls_allowed = true).can_use(Call), "a call needs a phone to ring");
     }
 
     #[test]
@@ -2972,23 +2966,23 @@ mod tests {
         let everywhere = with(|p| {
             p.voice_open = true;
             p.at_desk = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
         assert_eq!(auto_channel(&news, &everywhere, false), Voice);
         let desk = with(|p| {
             p.at_desk = true;
             p.panel = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
         assert_eq!(auto_channel(&news, &desk, false), Desktop);
         assert_eq!(auto_channel(&ask, &desk, false), Panel);
-        assert_eq!(auto_channel(&news, &desk, true), Chat, "away: not the desk");
+        assert_eq!(auto_channel(&news, &desk, true), Push, "away: not the desk");
         let quiet = with(|p| {
             p.voice_open = true;
             p.quiet = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        assert_eq!(auto_channel(&news, &quiet, false), Chat);
+        assert_eq!(auto_channel(&news, &quiet, false), Push);
         assert_eq!(auto_channel(&news, &nowhere(), false), Desktop);
         assert_eq!(auto_channel(&ask, &with(|p| p.panel = true), false), Panel);
     }
@@ -3033,14 +3027,14 @@ mod tests {
         // specific one for every source, which is passed over.
         let mut s = settings_with(vec![
             request("*", "brave chipmunk", Some(Voice), now() + mins(1)),
-            request("helpers", "", Some(Chat), now()),
+            request("helpers", "", Some(Push), now()),
         ]);
         s.prefs.push(muted);
         let person = with(|p| {
             p.voice_open = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        assert_eq!(plan(&chipmunk, &[], &person, &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&chipmunk, &[], &person, &s, 0).channels, vec![Push]);
         // The other sources still hear the request for every source.
         assert_eq!(plan(&notice("mail", Normal), &[], &person, &s, 0).channels, vec![Voice]);
     }
@@ -3048,7 +3042,7 @@ mod tests {
     #[test]
     fn only_a_request_naming_the_source_is_matched_as_named() {
         let everything = request("*", "", Some(Voice), now() + mins(1));
-        let helpers = request("helpers", "", Some(Chat), now());
+        let helpers = request("helpers", "", Some(Push), now());
         let s = settings_with(vec![everything.clone(), helpers.clone()]);
         assert_eq!(
             matching_named_request(&s, "helpers", "").map(|r| r.id.clone()),
@@ -3060,12 +3054,12 @@ mod tests {
 
     #[test]
     fn a_standing_request_adds_nothing_its_legacy_path_already_did() {
-        let s = settings_with(vec![request("jobs", "", Some(Chat), now())]);
-        let p = plan(&notice("jobs", Normal), &[Chat], &chat_ready(), &s, 0);
+        let s = settings_with(vec![request("jobs", "", Some(Push), now())]);
+        let p = plan(&notice("jobs", Normal), &[Push], &phone_ready(), &s, 0);
         assert!(p.channels.is_empty());
         assert_eq!(p.hold, Hold::No);
-        let p = plan(&notice("jobs", Normal), &[Desktop], &chat_ready(), &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let p = plan(&notice("jobs", Normal), &[Desktop], &phone_ready(), &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert!(p.why.starts_with("you asked for"));
     }
 
@@ -3074,7 +3068,7 @@ mod tests {
         let mut s = settings_with(vec![request("helpers", "", Some(Voice), now())]);
         let n = notice("helpers", Normal);
         assert_eq!(plan(&n, &[], &with(|p| p.at_desk = true), &s, 0).channels, vec![Desktop]);
-        assert_eq!(plan(&n, &[], &chat_ready(), &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &s, 0).channels, vec![Push]);
         let p = plan(&n, &[], &nowhere(), &s, 0);
         assert_eq!(p.channels, vec![Desktop]);
         assert!(p.why.ends_with("voice can't reach you now"), "{}", p.why);
@@ -3085,35 +3079,35 @@ mod tests {
         });
         assert_eq!(plan(&ask, &[], &desk, &s, 0).channels, vec![Panel]);
         // ...or to the channel chosen for the source, when that can.
-        s.prefs.push(pref("helpers", None, Some(Chat)));
-        let desk_and_chat = with(|p| {
+        s.prefs.push(pref("helpers", None, Some(Push)));
+        let desk_and_phone = with(|p| {
             p.at_desk = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        assert_eq!(plan(&n, &[], &desk_and_chat, &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&n, &[], &desk_and_phone, &s, 0).channels, vec![Push]);
     }
 
     #[test]
     fn a_request_without_a_channel_uses_the_sources_chosen_one() {
         let mut s = settings_with(vec![request("helpers", "", None, now())]);
-        s.prefs.push(pref("helpers", None, Some(Chat)));
+        s.prefs.push(pref("helpers", None, Some(Push)));
         let person = with(|p| {
             p.at_desk = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        assert_eq!(plan(&notice("helpers", Normal), &[], &person, &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&notice("helpers", Normal), &[], &person, &s, 0).channels, vec![Push]);
         // With none chosen either, the router's own pick.
         let s = settings_with(vec![request("helpers", "", None, now())]);
         assert_eq!(plan(&notice("helpers", Normal), &[], &person, &s, 0).channels, vec![Desktop]);
     }
 
     #[test]
-    fn with_no_panel_a_notice_with_answers_goes_to_the_desktop_or_the_chat() {
+    fn with_no_panel_a_notice_with_answers_goes_to_the_desktop_or_the_phone() {
         let ask = asking("helpers", High);
         let s = NoticeSettings::default();
         assert_eq!(auto_channel(&ask, &nowhere(), false), Desktop);
         assert_eq!(plan(&ask, &[], &nowhere(), &s, 0).channels, vec![Desktop]);
-        assert_eq!(plan(&ask, &[], &chat_ready(), &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&ask, &[], &phone_ready(), &s, 0).channels, vec![Push]);
         // At a desk with no panel (the service never says so: at the desk
         // means a desk is there to ask), still not a card nobody can show.
         assert_eq!(auto_channel(&ask, &with(|p| p.at_desk = true), false), Desktop);
@@ -3138,30 +3132,33 @@ mod tests {
         let p = plan(&news, &[], &desk, &s, 0);
         assert_eq!(p.channels, vec![Desktop]);
         assert!(p.why.ends_with("panel can't carry this one"), "{}", p.why);
-        assert_eq!(plan(&news, &[], &chat_ready(), &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&news, &[], &phone_ready(), &s, 0).channels, vec![Push]);
         // ...but a question goes on it, when there is a panel.
         assert_eq!(plan(&ask, &[], &desk, &s, 0).channels, vec![Panel]);
-        let p = plan(&ask, &[], &chat_ready(), &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let p = plan(&ask, &[], &phone_ready(), &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert!(p.why.ends_with("panel can't reach you now"), "{}", p.why);
-        // Email is never sent.
+        // Email needs a chosen mail account; without one a push stands in
+        // when the phone can take it, else the desktop.
         let s = settings_with(vec![request("helpers", "", Some(Email), now())]);
-        assert_eq!(plan(&news, &[], &chat_ready(), &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&news, &[], &phone_ready(), &s, 0).channels, vec![Push]);
+        assert_eq!(plan(&news, &[], &with(|p| p.email = true), &s, 0).channels, vec![Email]);
         assert_eq!(plan(&news, &[], &nowhere(), &s, 0).channels, vec![Desktop]);
         // The same for a source's chosen channel.
         let mut s = NoticeSettings::default();
         s.prefs.push(pref("helpers", None, Some(Panel)));
-        let p = plan(&news, &[], &chat_ready(), &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let p = plan(&news, &[], &phone_ready(), &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert_eq!(p.why, "the best place to reach you now");
         assert_eq!(plan(&ask, &[], &with(|p| p.panel = true), &s, 0).channels, vec![Panel]);
         s.prefs[0].channel = Some(Email);
+        assert_eq!(plan(&news, &[], &with(|p| p.email = true), &s, 0).channels, vec![Email]);
         assert_eq!(plan(&news, &[], &nowhere(), &s, 0).channels, vec![Desktop]);
         // Away, with a request for the panel, a notice that needs them is
         // not left on a card nobody can show.
         let mut s = away_settings();
         s.add(request("helpers", "", Some(Panel), now()));
-        assert_eq!(plan(&asking("helpers", High), &[], &chat_ready(), &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&asking("helpers", High), &[], &phone_ready(), &s, 0).channels, vec![Push]);
     }
 
     #[test]
@@ -3170,11 +3167,11 @@ mod tests {
         let quiet = with(|p| {
             p.voice_open = true;
             p.quiet = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
         for urgency in [Low, Normal, High] {
             let p = plan(&notice("helpers", urgency), &[], &quiet, &s, 0);
-            assert_eq!(p.channels, vec![Chat], "{urgency:?} is not said aloud: to the chat");
+            assert_eq!(p.channels, vec![Push], "{urgency:?} is not said aloud: to the phone");
             assert_eq!(p.hold, Hold::No);
         }
         let p = plan(&notice("helpers", Critical), &[], &quiet, &s, 0);
@@ -3184,10 +3181,10 @@ mod tests {
 
     #[test]
     fn a_request_for_every_source_covers_each_one() {
-        let s = settings_with(vec![request("*", "", Some(Chat), now())]);
+        let s = settings_with(vec![request("*", "", Some(Push), now())]);
         for source in ["mail", "calendar", "helpers", "other"] {
-            let p = plan(&notice(source, Normal), &[Desktop], &chat_ready(), &s, 0);
-            assert_eq!(p.channels, vec![Chat], "{source}");
+            let p = plan(&notice(source, Normal), &[Desktop], &phone_ready(), &s, 0);
+            assert_eq!(p.channels, vec![Push], "{source}");
         }
     }
 
@@ -3195,40 +3192,40 @@ mod tests {
     fn the_most_specific_request_decides_the_channel() {
         let s = settings_with(vec![
             request("*", "", Some(Desktop), now() + mins(2)),
-            request("helpers", "", Some(Chat), now() + mins(1)),
+            request("helpers", "", Some(Push), now() + mins(1)),
             request("helpers", "brave chipmunk", Some(Voice), now()),
         ]);
         let person = with(|p| {
             p.voice_open = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
         let chipmunk = notice("helpers", Normal).with_about("brave chipmunk");
         assert_eq!(plan(&chipmunk, &[], &person, &s, 0).channels, vec![Voice]);
         let pony = notice("helpers", Normal).with_about("sordid pony");
-        assert_eq!(plan(&pony, &[], &person, &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&pony, &[], &person, &s, 0).channels, vec![Push]);
         assert_eq!(plan(&notice("mail", Normal), &[], &person, &s, 0).channels, vec![Desktop]);
     }
 
     #[test]
     fn a_requests_urgency_beats_the_sources_and_the_notices_own() {
-        let mut r = request("helpers", "", Some(Chat), now());
+        let mut r = request("helpers", "", Some(Push), now());
         r.urgency = Some(Critical);
         let mut s = settings_with(vec![r]);
         s.prefs.push(pref("helpers", Some(Low), None));
-        assert!(plan(&notice("helpers", Normal), &[], &chat_ready(), &s, 0).escalate);
+        assert!(plan(&notice("helpers", Normal), &[], &phone_ready(), &s, 0).escalate);
     }
 
     #[test]
-    fn away_sends_what_needs_them_to_voice_then_chat_then_desktop() {
+    fn away_sends_what_needs_them_to_voice_then_phone_then_desktop() {
         let s = away_settings();
-        let voice_and_chat = with(|p| {
+        let voice_and_phone = with(|p| {
             p.voice_open = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
         for urgency in [High, Critical] {
             let n = notice("calendar", urgency);
-            assert_eq!(plan(&n, &[Desktop], &voice_and_chat, &s, 0).channels, vec![Voice]);
-            assert_eq!(plan(&n, &[Desktop], &chat_ready(), &s, 0).channels, vec![Chat]);
+            assert_eq!(plan(&n, &[Desktop], &voice_and_phone, &s, 0).channels, vec![Voice]);
+            assert_eq!(plan(&n, &[Desktop], &phone_ready(), &s, 0).channels, vec![Push]);
             assert_eq!(plan(&n, &[], &nowhere(), &s, 0).channels, vec![Desktop]);
             assert!(
                 plan(&n, &[Desktop], &nowhere(), &s, 0).channels.is_empty(),
@@ -3239,32 +3236,35 @@ mod tests {
         // In quiet hours only what is critical is said aloud.
         let quiet = with(|p| {
             p.voice_open = true;
-            p.chat_ready = true;
+            p.phone = true;
             p.quiet = true;
         });
-        assert_eq!(plan(&notice("calendar", High), &[], &quiet, &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&notice("calendar", High), &[], &quiet, &s, 0).channels, vec![Push]);
         assert_eq!(plan(&notice("health", Critical), &[], &quiet, &s, 0).channels, vec![Voice]);
     }
 
     #[test]
     fn away_batches_news_and_keeps_the_rest_for_their_return() {
         let mut s = away_settings();
-        let p = plan(&notice("mail", Normal), &[Desktop], &chat_ready(), &s, 0);
+        let p = plan(&notice("mail", Normal), &[Desktop], &phone_ready(), &s, 0);
         assert_eq!((p.channels.is_empty(), p.hold), (true, Hold::Batch));
-        let p = plan(&notice("feed", Low), &[Desktop], &chat_ready(), &s, 0);
+        let p = plan(&notice("feed", Low), &[Desktop], &phone_ready(), &s, 0);
         assert_eq!((p.channels.is_empty(), p.hold), (true, Hold::Brief));
-        // Away that has run out is not away.
+        // Away that has run out is not away: the plan is the one without it
+        // (here the desktop's notice mirrored to the phone).
         s.away.as_mut().unwrap().until = Some(now());
-        let p = plan(&notice("mail", Normal), &[Desktop], &chat_ready(), &s, 0);
-        assert_eq!(p, Plan { why: "delivered as before".into(), ..Plan::default() });
+        let n = notice("mail", Normal);
+        let p = plan(&n, &[Desktop], &phone_ready(), &s, 0);
+        assert_eq!(p, plan(&n, &[Desktop], &phone_ready(), &NoticeSettings::default(), 0));
+        assert_eq!((p.channels, p.hold), (vec![Push], Hold::No));
     }
 
     #[test]
     fn a_standing_request_beats_being_away() {
         let mut s = away_settings();
-        s.add(request("mail", "", Some(Chat), now()));
-        let p = plan(&notice("mail", Normal), &[Desktop], &chat_ready(), &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        s.add(request("mail", "", Some(Push), now()));
+        let p = plan(&notice("mail", Normal), &[Desktop], &phone_ready(), &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert_eq!(p.hold, Hold::No);
     }
 
@@ -3273,12 +3273,12 @@ mod tests {
         let mut s = away_settings();
         s.prefs.push(pref("mail", Some(High), None));
         assert_eq!(
-            plan(&notice("mail", Normal), &[Desktop], &chat_ready(), &s, 0).channels,
-            vec![Chat]
+            plan(&notice("mail", Normal), &[Desktop], &phone_ready(), &s, 0).channels,
+            vec![Push]
         );
         s.prefs[0].urgency = Some(Low);
         assert_eq!(
-            plan(&notice("mail", Normal), &[Desktop], &chat_ready(), &s, 0).hold,
+            plan(&notice("mail", Normal), &[Desktop], &phone_ready(), &s, 0).hold,
             Hold::Brief
         );
     }
@@ -3289,7 +3289,7 @@ mod tests {
         s.prefs.push(pref("mail", Some(Critical), Some(Voice)));
         let everywhere = with(|p| {
             p.voice_open = true;
-            p.chat_ready = true;
+            p.phone = true;
             p.at_desk = true;
         });
         let p = plan(&notice("mail", Normal), &[Desktop], &everywhere, &s, 0);
@@ -3312,32 +3312,32 @@ mod tests {
         // Away: sent to the phone as something that needs them, but not
         // escalated to a call on the source's default alone.
         let s = away_settings();
-        let p = plan(&dose(), &[Desktop], &chat_ready(), &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let p = plan(&dose(), &[Desktop], &phone_ready(), &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert!(!p.escalate, "{p:?}");
         // Nor under a standing request that leaves its urgency alone.
-        let asked = settings_with(vec![request("health", "", Some(Chat), now())]);
-        let p = plan(&dose(), &[Desktop], &chat_ready(), &asked, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let asked = settings_with(vec![request("health", "", Some(Push), now())]);
+        let p = plan(&dose(), &[Desktop], &phone_ready(), &asked, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert!(!p.escalate, "{p:?}");
         // The person's own choice of critical does.
         let mut s = away_settings();
         s.prefs.push(pref("health", Some(Critical), None));
-        assert!(plan(&dose(), &[Desktop], &chat_ready(), &s, 0).escalate);
-        let mut r = request("health", "", Some(Chat), now());
+        assert!(plan(&dose(), &[Desktop], &phone_ready(), &s, 0).escalate);
+        let mut r = request("health", "", Some(Push), now());
         r.urgency = Some(Critical);
-        assert!(plan(&dose(), &[Desktop], &chat_ready(), &settings_with(vec![r]), 0).escalate);
+        assert!(plan(&dose(), &[Desktop], &phone_ready(), &settings_with(vec![r]), 0).escalate);
         // A request that lowers it beats the source's choice.
-        let mut r = request("health", "", Some(Chat), now());
+        let mut r = request("health", "", Some(Push), now());
         r.urgency = Some(High);
         let mut s = settings_with(vec![r]);
         s.prefs.push(pref("health", Some(Critical), None));
-        assert!(!plan(&dose(), &[Desktop], &chat_ready(), &s, 0).escalate);
+        assert!(!plan(&dose(), &[Desktop], &phone_ready(), &s, 0).escalate);
         // Delivered by today's path with only the channels said is the same.
         let fresh = notice("health", Critical);
-        assert!(!plan(&fresh, &[Desktop], &chat_ready(), &away_settings(), 0).escalate);
+        assert!(!plan(&fresh, &[Desktop], &phone_ready(), &away_settings(), 0).escalate);
         // A new source's own critical notice still escalates.
-        assert!(plan(&fresh, &[], &chat_ready(), &away_settings(), 0).escalate);
+        assert!(plan(&fresh, &[], &phone_ready(), &away_settings(), 0).escalate);
     }
 
     #[test]
@@ -3362,7 +3362,7 @@ mod tests {
         });
         assert_eq!(plan(&n, &[], &voice_at_desk, &s, 0).channels, vec![Voice]);
         assert_eq!(plan(&n, &[], &with(|p| p.at_desk = true), &s, 0).channels, vec![Desktop]);
-        assert_eq!(plan(&n, &[], &chat_ready(), &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &s, 0).channels, vec![Push]);
         let p = plan(&n, &[], &nowhere(), &s, 0);
         assert_eq!(p.channels, vec![Desktop]);
         assert!(!p.escalate);
@@ -3370,16 +3370,16 @@ mod tests {
     }
 
     #[test]
-    fn a_new_sources_notice_goes_to_the_chat_or_the_desk_in_quiet_hours() {
+    fn a_new_sources_notice_goes_to_the_phone_or_the_desk_in_quiet_hours() {
         let s = NoticeSettings::default();
         let n = notice("helpers", High);
-        let quiet_chat = with(|p| {
+        let quiet_phone = with(|p| {
             p.voice_open = true;
             p.quiet = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        let p = plan(&n, &[], &quiet_chat, &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let p = plan(&n, &[], &quiet_phone, &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert_eq!(p.why, "quiet hours: not said aloud");
         let quiet_alone = with(|p| {
             p.voice_open = true;
@@ -3390,7 +3390,7 @@ mod tests {
             p.voice_open = true;
             p.quiet = true;
             p.at_desk = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
         assert_eq!(
             plan(&n, &[], &quiet_at_desk, &s, 0).channels,
@@ -3407,9 +3407,9 @@ mod tests {
         let s = NoticeSettings::default();
         let limit = s.limit_per_hour;
         let n = notice("helpers", Normal);
-        let p = plan(&n, &[], &chat_ready(), &s, limit);
+        let p = plan(&n, &[], &phone_ready(), &s, limit);
         assert_eq!((p.channels.is_empty(), p.hold), (true, Hold::Batch));
-        assert_eq!(plan(&n, &[], &chat_ready(), &s, limit - 1).channels, vec![Chat]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &s, limit - 1).channels, vec![Push]);
         // The desktop does not interrupt, so it is not held back.
         assert_eq!(plan(&n, &[], &nowhere(), &s, limit).channels, vec![Desktop]);
         // The panel does.
@@ -3421,27 +3421,27 @@ mod tests {
         assert_eq!(plan(&ask, &[], &desk, &s, limit).hold, Hold::Batch);
         // What needs them is never held back.
         assert_eq!(
-            plan(&notice("helpers", High), &[], &chat_ready(), &s, limit).channels,
-            vec![Chat]
+            plan(&notice("helpers", High), &[], &phone_ready(), &s, limit).channels,
+            vec![Push]
         );
         // A limit of zero is none.
         let unlimited = NoticeSettings { limit_per_hour: 0, ..NoticeSettings::default() };
-        assert_eq!(plan(&n, &[], &chat_ready(), &unlimited, 1000).channels, vec![Chat]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &unlimited, 1000).channels, vec![Push]);
         // Nor does it apply to what the person asked for.
-        let asked = settings_with(vec![request("helpers", "", Some(Chat), now())]);
-        assert_eq!(plan(&n, &[], &chat_ready(), &asked, 1000).channels, vec![Chat]);
+        let asked = settings_with(vec![request("helpers", "", Some(Push), now())]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &asked, 1000).channels, vec![Push]);
     }
 
     #[test]
     fn a_new_source_uses_the_channel_chosen_for_it_when_it_can() {
         let mut s = NoticeSettings::default();
-        s.prefs.push(pref("helpers", None, Some(Chat)));
-        let desk_and_chat = with(|p| {
+        s.prefs.push(pref("helpers", None, Some(Push)));
+        let desk_and_phone = with(|p| {
             p.at_desk = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        let p = plan(&notice("helpers", Normal), &[], &desk_and_chat, &s, 0);
-        assert_eq!(p.channels, vec![Chat]);
+        let p = plan(&notice("helpers", Normal), &[], &desk_and_phone, &s, 0);
+        assert_eq!(p.channels, vec![Push]);
         assert_eq!(p.why, "where you chose for this source");
         // Not when it cannot reach them.
         assert_eq!(
@@ -3453,9 +3453,9 @@ mod tests {
         let quiet = with(|p| {
             p.voice_open = true;
             p.quiet = true;
-            p.chat_ready = true;
+            p.phone = true;
         });
-        assert_eq!(plan(&notice("helpers", Normal), &[], &quiet, &s, 0).channels, vec![Chat]);
+        assert_eq!(plan(&notice("helpers", Normal), &[], &quiet, &s, 0).channels, vec![Push]);
     }
 
     #[test]
@@ -3463,45 +3463,48 @@ mod tests {
         let s = NoticeSettings::default();
         assert!(plan(&notice("helpers", Critical), &[], &nowhere(), &s, 0).escalate);
         assert!(!plan(&notice("helpers", High), &[], &nowhere(), &s, 0).escalate);
-        let asked = settings_with(vec![request("helpers", "", Some(Chat), now())]);
-        assert!(plan(&notice("helpers", Critical), &[], &chat_ready(), &asked, 0).escalate);
+        let asked = settings_with(vec![request("helpers", "", Some(Push), now())]);
+        assert!(plan(&notice("helpers", Critical), &[], &phone_ready(), &asked, 0).escalate);
         assert!(plan(&notice("helpers", Critical), &[], &nowhere(), &away_settings(), 0).escalate);
     }
 
     #[test]
-    fn a_must_reach_notice_escalates_desktop_then_chat_then_call() {
+    fn a_must_reach_notice_escalates_desktop_then_push_then_email_then_call() {
         let mut n = notice("health", Critical);
         let person = with(|p| {
-            p.chat_ready = true;
+            p.phone = true;
+            p.email = true;
             p.calls_allowed = true;
         });
         assert_eq!(next_escalation(&n, &person), Some(Desktop));
         n.delivered(Desktop, true, "", now());
-        assert_eq!(next_escalation(&n, &person), Some(Chat));
-        n.delivered(Chat, false, "no chat", now());
-        assert_eq!(next_escalation(&n, &person), Some(Chat), "a failed try is tried again");
-        n.delivered(Chat, true, "", now());
+        assert_eq!(next_escalation(&n, &person), Some(Push));
+        n.delivered(Push, false, "no phone", now());
+        assert_eq!(next_escalation(&n, &person), Some(Push), "a failed try is tried again");
+        n.delivered(Push, true, "", now());
+        assert_eq!(next_escalation(&n, &person), Some(Email));
+        n.delivered(Email, true, "", now());
         assert_eq!(next_escalation(&n, &person), Some(Call));
         n.delivered(Call, true, "", now());
         assert_eq!(next_escalation(&n, &person), None);
-        // Without a chat there is nowhere past the desktop.
+        // Without a phone or a mail account there is nowhere past the desktop.
         let mut n = notice("health", Critical);
         n.delivered(Desktop, true, "", now());
         assert_eq!(next_escalation(&n, &nowhere()), None);
     }
 
     #[test]
-    fn a_phone_with_notifications_comes_after_the_desktop_and_before_the_chat() {
+    fn a_phone_with_notifications_comes_after_the_desktop_and_before_email() {
         let mut n = notice("health", Critical);
         let person = with(|p| {
             p.phone = true;
-            p.chat_ready = true;
+            p.email = true;
             p.calls_allowed = true;
         });
         n.delivered(Desktop, true, "", now());
         assert_eq!(next_escalation(&n, &person), Some(Push));
         n.delivered(Push, true, "", now());
-        assert_eq!(next_escalation(&n, &person), Some(Chat));
+        assert_eq!(next_escalation(&n, &person), Some(Email));
         // A phone alone can still be rung.
         let phone_only = with(|p| {
             p.phone = true;
@@ -3520,12 +3523,10 @@ mod tests {
         let phone = with(|p| p.phone = true);
         assert_eq!(auto_channel(&news, &phone, false), Push);
         assert_eq!(auto_channel(&ask, &phone, false), Push, "the app opens on the question");
-        let both = with(|p| {
-            p.phone = true;
-            p.chat_ready = true;
-        });
-        assert_eq!(auto_channel(&news, &both, false), Push);
-        assert_eq!(auto_channel(&ask, &both, false), Chat, "a reply in the chat answers it");
+        let email_only = with(|p| p.email = true);
+        assert_eq!(auto_channel(&news, &email_only, false), Email);
+        assert_eq!(phone_channel(&news, &email_only), Some(Email));
+        assert_eq!(phone_channel(&ask, &email_only), Some(Email));
         let at_desk = with(|p| {
             p.phone = true;
             p.at_desk = true;
@@ -3569,13 +3570,13 @@ mod tests {
         });
         assert!(plan(&n, &[Desktop], &night, &s, 0).channels.is_empty());
         assert_eq!(plan(&notice("mail", Critical), &[Desktop], &night, &s, 0).channels, vec![Push]);
-        // Said in a voice session, or sent to their chat already: enough.
+        // Said in a voice session, or pushed already: enough.
         let talking = with(|p| {
             p.phone = true;
             p.voice_open = true;
         });
         assert!(plan(&n, &[Desktop], &talking, &s, 0).channels.is_empty());
-        assert!(plan(&n, &[Desktop, Chat], &phone, &s, 0).channels.is_empty());
+        assert!(plan(&n, &[Desktop, Push], &phone, &s, 0).channels.is_empty());
         // A muted source is not pushed either.
         let mut muted = NoticeSettings::default();
         muted.prefs.push(SourcePref {
@@ -3591,62 +3592,73 @@ mod tests {
     fn asking_for_the_phone_lands_wherever_the_phone_is_reached() {
         let n = notice("helpers", Normal);
         let push = settings_with(vec![request("helpers", "", Some(Push), now())]);
-        assert_eq!(plan(&n, &[], &chat_ready(), &push, 0).channels, vec![Chat]);
-        assert_eq!(plan(&n, &[], &with(|p| p.phone = true), &push, 0).channels, vec![Push]);
-        let chat = settings_with(vec![request("helpers", "", Some(Chat), now())]);
-        assert_eq!(plan(&n, &[], &with(|p| p.phone = true), &chat, 0).channels, vec![Push]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &push, 0).channels, vec![Push]);
+        assert_eq!(plan(&n, &[], &with(|p| p.app = true), &push, 0).channels, vec![Push]);
+        assert_eq!(plan(&n, &[], &with(|p| p.email = true), &push, 0).channels, vec![Email]);
+        let email = settings_with(vec![request("helpers", "", Some(Email), now())]);
+        assert_eq!(plan(&n, &[], &phone_ready(), &email, 0).channels, vec![Push]);
+        assert_eq!(plan(&n, &[], &with(|p| p.email = true), &email, 0).channels, vec![Email]);
     }
 
     #[test]
-    fn the_app_is_the_phone_even_with_a_chat_and_an_answer_to_give() {
+    fn the_app_is_the_phone_and_a_push_opens_its_question() {
         let news = notice("helpers", Normal);
         let ask = asking("helpers", Normal);
         let app = with(|p| {
             p.phone = true;
             p.app = true;
-            p.chat_ready = true;
         });
         assert_eq!(auto_channel(&news, &app, false), Push);
         assert_eq!(auto_channel(&ask, &app, false), Push, "a tap opens the question");
         assert_eq!(phone_channel(&ask, &app), Some(Push));
         // With a web phone but no app, as before.
-        let web = with(|p| {
-            p.phone = true;
-            p.chat_ready = true;
+        let web = with(|p| p.phone = true);
+        assert_eq!(phone_channel(&ask, &web), Some(Push));
+        // The app is reached by push even when a mail account is chosen.
+        let email = with(|p| {
+            p.app = true;
+            p.email = true;
         });
-        assert_eq!(phone_channel(&ask, &web), Some(Chat));
-        // The chat named in a request is still the chat.
-        let chat = settings_with(vec![request("helpers", "", Some(Chat), now())]);
-        assert_eq!(plan(&news, &[], &app, &chat, 0).channels, vec![Chat]);
-        // A push asked for with the chat gone, or the chat asked for with the
-        // chat gone, lands on the phone.
-        let gone = with(|p| p.app = true);
-        assert_eq!(plan(&news, &[], &gone, &chat, 0).channels, vec![Push]);
+        assert_eq!(phone_channel(&ask, &email), Some(Push));
         let push = settings_with(vec![request("helpers", "", Some(Push), now())]);
-        assert_eq!(plan(&news, &[], &chat_ready(), &push, 0).channels, vec![Chat]);
+        assert_eq!(plan(&news, &[], &email, &push, 0).channels, vec![Push]);
     }
 
     #[test]
-    fn with_the_app_the_chat_is_a_rung_only_after_a_push_failed() {
+    fn with_the_app_the_email_rung_waits_for_a_failed_push() {
         let person = with(|p| {
             p.phone = true;
             p.app = true;
-            p.chat_ready = true;
+            p.email = true;
             p.calls_allowed = true;
         });
         let mut n = notice("health", Critical);
         n.delivered(Desktop, true, "", now());
         assert_eq!(next_escalation(&n, &person), Some(Push));
         n.delivered(Push, true, "", now());
-        assert_eq!(next_escalation(&n, &person), Some(Call), "not the chat");
-        // A push that failed (all its tries) opens the chat.
+        assert_eq!(next_escalation(&n, &person), Some(Call), "not email");
+        // A push that failed (all its tries) opens email.
         let mut n = notice("health", Critical);
         n.delivered(Desktop, true, "", now());
         n.delivered(Push, false, "refused", now());
         assert_eq!(next_escalation(&n, &person), Some(Push), "tried again first");
         n.delivered(Push, false, "refused", now());
         n.delivered(Push, false, "refused", now());
-        assert_eq!(next_escalation(&n, &person), Some(Chat));
+        assert_eq!(next_escalation(&n, &person), Some(Email));
+    }
+
+    #[test]
+    fn a_mail_that_could_not_be_sent_is_never_told_by_email() {
+        let email_only = with(|p| p.email = true);
+        let failed = notice("mail", High).with_key("mail-send:0193-draft");
+        assert!(!Email.carries(&failed));
+        assert_eq!(phone_channel(&failed, &email_only), None);
+        let mut failed = failed;
+        failed.delivered(Desktop, true, "", now());
+        assert_eq!(next_escalation(&failed, &email_only), None, "nowhere but the desktop");
+        // Anything else still goes by email.
+        let other = notice("calendar", High);
+        assert_eq!(phone_channel(&other, &email_only), Some(Email));
     }
 
     #[test]
@@ -3670,21 +3682,21 @@ mod tests {
     #[test]
     fn a_call_nobody_picks_up_is_not_rung_forever() {
         let person = with(|p| {
-            p.chat_ready = true;
+            p.phone = true;
             p.calls_allowed = true;
         });
         let mut n = notice("helpers", Critical);
         n.delivered(Desktop, true, "", now());
-        n.delivered(Chat, true, "", now());
-        n.delivered(Call, false, "written in your chat instead: no answer", now());
+        n.delivered(Push, true, "", now());
+        n.delivered(Call, false, "left on your phone: no answer", now());
         assert_eq!(next_escalation(&n, &person), Some(Call), "rung once more");
-        n.delivered(Call, false, "written in your chat instead: no answer", now() + mins(10));
+        n.delivered(Call, false, "left on your phone: no answer", now() + mins(10));
         assert_eq!(next_escalation(&n, &person), None, "then left alone");
-        // A chat that would not take it is passed over for a call.
+        // A push that would not take it is passed over for a call.
         let mut n = notice("helpers", Critical);
         n.delivered(Desktop, true, "", now());
         for _ in 0..ESCALATION_TRIES {
-            n.delivered(Chat, false, "the link is down", now());
+            n.delivered(Push, false, "the push failed", now());
         }
         assert_eq!(next_escalation(&n, &person), Some(Call));
     }
@@ -3715,7 +3727,7 @@ mod tests {
     }
 
     #[test]
-    fn the_chat_line_keeps_a_plain_title_bold() {
+    fn the_mail_text_is_plain_with_the_title_a_line_and_the_answers() {
         let n = Notice::new(
             "helpers",
             "Paseo · brave chipmunk",
@@ -3723,15 +3735,7 @@ mod tests {
             Normal,
             now(),
         );
-        assert_eq!(chat_line(&n), "**Paseo · brave chipmunk**: Finished saved filters.");
-        let untitled = Notice::new("helpers", "", "Finished.", Normal, now());
-        assert_eq!(chat_line(&untitled), "Finished.");
-        let wordless = Notice::new("jobs", "Research is ready", "", Normal, now());
-        assert_eq!(chat_line(&wordless), "**Research is ready**");
-    }
-
-    #[test]
-    fn the_chat_line_shows_a_strangers_markdown_as_written() {
+        assert_eq!(mail_text(&n), "Paseo · brave chipmunk\n\nFinished saved filters.");
         let n = Notice::new(
             "mail",
             "*Sam* [boss](https://evil.example)",
@@ -3744,18 +3748,10 @@ mod tests {
             Some(0),
         );
         assert_eq!(
-            chat_line(&n),
-            "**\\*Sam\\* \\[boss\\]\\(https://evil.example\\)**: Click \\<a href=\"x\"\\>here\\</a\\> \\# now\n\n\
-             - \\- Yes (recommended)\n- No\\_thanks \\> quoted\n\nReply with your answer."
+            mail_text(&n),
+            "*Sam* [boss](https://evil.example)\n\nClick <a href=\"x\">here</a>\n# now\n\n\
+             - - Yes (recommended)\n- No_thanks > quoted\n\nOpen Jatayu to answer."
         );
-    }
-
-    #[test]
-    fn every_markdown_character_is_escaped_and_nothing_else() {
-        assert_eq!(escape_markdown(r"\*_`[]()#+-!<>|~"), r"\\\*\_\`\[\]\(\)\#\+\-\!\<\>\|\~");
-        let plain_words = "Café · 3.5 km, 50% off: «ok» & done";
-        assert_eq!(escape_markdown(plain_words), plain_words);
-        assert_eq!(escape_markdown(""), "");
     }
 
     #[test]

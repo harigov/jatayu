@@ -67,7 +67,6 @@ const SETTINGS_PAGES: Record<SettingsTab, string> = {
   memory: 'what the assistant remembers about them, and its picture of their life',
   proposals: 'the proposals waiting for them to accept or decline',
   skills: "the assistant's skills",
-  chat: 'the Chat tab, where the assistant is reached from a chat app',
   money: 'the Money tab, where the keys for linking banks through Plaid are kept',
   screentime:
     'the Screen time tab, whether this computer records which app or site is in use, and how',

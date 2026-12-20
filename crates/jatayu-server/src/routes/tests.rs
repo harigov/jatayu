@@ -885,20 +885,23 @@ mod file_route_tests {
             true,
         );
         let (narrow, _) = server.registry.issue("Phone", vec![Scope::Mail], false).unwrap();
-        let uri = format!("/v1/files/file/{}?v=abc", FileId::new());
-        for (token, want) in
-            [(Some(narrow), StatusCode::FORBIDDEN), (None, StatusCode::UNAUTHORIZED)]
-        {
-            let mut request =
-                Request::builder().uri(&uri).header("x-jatayu-protocol", PROTOCOL.to_string());
-            if let Some(token) = token {
-                request = request.header("authorization", format!("Bearer {token}"));
+        // The file's bytes, and an infographic's page, are the folder's alike.
+        for route in ["file", "page"] {
+            let uri = format!("/v1/files/{route}/{}?v=abc", FileId::new());
+            for (token, want) in
+                [(Some(narrow.clone()), StatusCode::FORBIDDEN), (None, StatusCode::UNAUTHORIZED)]
+            {
+                let mut request =
+                    Request::builder().uri(&uri).header("x-jatayu-protocol", PROTOCOL.to_string());
+                if let Some(token) = token {
+                    request = request.header("authorization", format!("Bearer {token}"));
+                }
+                let response = router(server.clone(), Transport::Network)
+                    .oneshot(request.body(axum::body::Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), want, "{route}");
             }
-            let response = router(server.clone(), Transport::Network)
-                .oneshot(request.body(axum::body::Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(response.status(), want);
         }
     }
 }
@@ -1419,4 +1422,22 @@ mod personal_stays_personal_tests {
         assert!(!is_a_guess("reset_password_with_recovery", codes::INVALID));
         assert!(is_a_guess("reset_password_with_recovery", codes::BAD_PASSWORD));
     }
+}
+
+/// What an infographic's page is served under: its own scripts and nothing
+/// that reaches out, in an opaque origin, framed only by the app.
+#[test]
+fn a_page_is_served_sandboxed_with_scripts_and_no_way_out() {
+    use crate::routes::FILE_PAGE_POLICY;
+    assert!(FILE_PAGE_POLICY.starts_with("sandbox allow-scripts;"));
+    // Never the app's own origin, and never able to leave its frame.
+    assert!(!FILE_PAGE_POLICY.contains("allow-same-origin"));
+    assert!(!FILE_PAGE_POLICY.contains("allow-top-navigation"));
+    for shut in
+        ["connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "form-action 'none'"]
+    {
+        assert!(FILE_PAGE_POLICY.contains(shut), "{shut}");
+    }
+    assert!(FILE_PAGE_POLICY.contains("frame-ancestors 'self'"));
+    assert!(!FILE_PAGE_POLICY.contains("http"));
 }

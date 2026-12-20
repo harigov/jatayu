@@ -250,10 +250,6 @@ typed_id!(ThreadId, "thread");
 typed_id!(DraftId, "draft");
 typed_id!(OpId, "op");
 
-// A `ChatLinkId` names one bot account on a chat service through which its
-// owner reaches the assistant from another device. See `crate::chat`.
-typed_id!(ChatLinkId, "chat_link");
-
 // A `ConnectionId` names one MCP server the assistant may use, signed in as
 // one account. See `crate::connection`.
 typed_id!(ConnectionId, "connection");

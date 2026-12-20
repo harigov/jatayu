@@ -150,7 +150,7 @@ pub(super) fn summarise(tool: &str, output: &ToolOutput) -> String {
                 format!("updated: {what}")
             };
         }
-        // What a project told them, as it reads in their chat.
+        // What a project told them, as it reads in their conversation.
         REPORT_PROGRESS => {
             let said = str_of("text").trim();
             return if said.is_empty() {

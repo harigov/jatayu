@@ -1,5 +1,5 @@
 //! The system's own notifications: asking to show them, showing one, hearing
-//! that one was tapped, and (iOS) registering with Apple for pushes.
+//! that one was tapped, and registering with Apple or Google for pushes.
 //!
 //! The shell decides what to show and when (`jatayu-app/src/phone/notify.rs`,
 //! `docs/plans/phone-notifications.md`); this is only how the phone's system
@@ -13,7 +13,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 
-use crate::{Error, NO_ARGS, Phone, Platform, Result, native};
+use crate::{Error, NO_ARGS, Phone, Result};
 
 /// Whether the app may show notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,19 +35,19 @@ pub struct NotifyStatus {
     pub permission: NotifyPermission,
 }
 
-/// What Apple gave this iPhone to be reached by.
+/// What Apple or Google gave this phone to be reached by.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PushToken {
-    /// The device token, in lower-case hex.
+    /// The device token, in lower-case hex (the FCM token on Android).
     pub token: String,
-    /// The app's bundle id, which Apple wants named with every push.
+    /// The app's bundle id (Apple) or package name (Android).
     pub topic: String,
     /// The token is for Apple's development environment, not the real one.
     pub sandbox: bool,
 }
 
-/// What the computer seals this iPhone's notifications with, base64url as a
+/// What the computer seals this phone's notifications with, base64url as a
 /// browser's are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -58,11 +58,23 @@ pub struct PushKeys {
     pub auth: String,
 }
 
-/// Android is never asked for them: see [`Phone::push_keys`].
-#[cfg(any(not(target_os = "android"), test))]
+/// The wrapped shape iOS answers: `{ "keys": { "p256dh": .., "auth": .. } }`,
+/// with `keys` null in a build that cannot open what is sealed.
 #[derive(Deserialize)]
 struct MaybeKeys {
+    #[serde(default)]
     keys: Option<PushKeys>,
+}
+
+/// What the native side answered for `pushKeys`: either the keys themselves,
+/// as Android answers, or the wrapped shape with none.
+fn keys_in(value: Value) -> Result<Option<PushKeys>> {
+    if let Ok(keys) = serde_json::from_value::<PushKeys>(value.clone()) {
+        return Ok(Some(keys));
+    }
+    let wrapped: MaybeKeys =
+        serde_json::from_value(value).map_err(|e| Error::Native(e.to_string()))?;
+    Ok(wrapped.keys)
 }
 
 /// A notification to show now.
@@ -123,30 +135,19 @@ impl<R: Runtime> Phone<R> {
         self.run("notifyAsk", NO_ARGS).await
     }
 
-    /// iOS: register with Apple for pushes and answer with what the computer
-    /// needs to reach this iPhone. Answers an error after fifteen seconds
-    /// without Apple. Android answers [`Error::Unsupported`]: Google's pushes
-    /// need a Firebase project this app does not have.
+    /// Register with Apple (iPhone) or Google's FCM (Android) for pushes and
+    /// answer with what the computer needs to reach this phone. On an iPhone
+    /// it waits for Apple, answering an error after fifteen seconds without
+    /// it; Android answers `unsupported` when Firebase is not configured.
     pub async fn register_push(&self) -> Result<PushToken> {
-        if native::THIS == Some(Platform::Android) {
-            return Err(Error::Unsupported("Android has no push for a closed app".into()));
-        }
         self.run("registerPush", NO_ARGS).await
     }
 
-    /// iOS: the keys to seal this iPhone's pushes with, made the first time
-    /// they are asked for. `None` in a build without the extension that opens
-    /// what is sealed, and on Android.
+    /// The keys to seal this phone's pushes with, made the first time they
+    /// are asked for. `None` in a build that cannot open what is sealed.
     pub async fn push_keys(&self) -> Result<Option<PushKeys>> {
-        #[cfg(target_os = "android")]
-        {
-            Ok(None)
-        }
-        #[cfg(not(target_os = "android"))]
-        {
-            let answer: MaybeKeys = self.run("pushKeys", NO_ARGS).await?;
-            Ok(answer.keys)
-        }
+        let value: Value = self.run("pushKeys", NO_ARGS).await?;
+        keys_in(value)
     }
 
     /// iOS: how much this phone shows from now on, in a sealed push and in
@@ -170,11 +171,9 @@ impl<R: Runtime> Phone<R> {
         }
     }
 
-    /// iOS: tell Apple this iPhone no longer wants pushes. Nothing on Android.
+    /// Tell Apple this iPhone, or Google this Android, that it no longer
+    /// wants pushes.
     pub async fn unregister_push(&self) -> Result<()> {
-        if native::THIS == Some(Platform::Android) {
-            return Ok(());
-        }
         let _: Value = self.run("unregisterPush", NO_ARGS).await?;
         Ok(())
     }
@@ -266,11 +265,12 @@ mod tests {
 
     #[test]
     fn a_build_that_cannot_open_sealed_pushes_has_no_keys() {
-        let none: MaybeKeys = serde_json::from_str(r#"{"keys":null}"#).unwrap();
-        assert_eq!(none.keys, None);
-        let some: MaybeKeys =
-            serde_json::from_str(r#"{"keys":{"p256dh":"BC","auth":"AA"}}"#).unwrap();
-        assert_eq!(some.keys.unwrap().p256dh, "BC");
+        let none: Value = serde_json::from_str(r#"{"keys":null}"#).unwrap();
+        assert_eq!(keys_in(none).unwrap(), None);
+        let some: Value = serde_json::from_str(r#"{"keys":{"p256dh":"BC","auth":"AA"}}"#).unwrap();
+        assert_eq!(keys_in(some).unwrap().unwrap().p256dh, "BC");
+        let bare: Value = serde_json::from_str(r#"{"p256dh":"BC","auth":"AA"}"#).unwrap();
+        assert_eq!(keys_in(bare).unwrap().unwrap().p256dh, "BC");
     }
 
     #[test]

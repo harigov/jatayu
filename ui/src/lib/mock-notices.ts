@@ -147,7 +147,7 @@ const SOURCES: readonly NoticeSource[] = [
     key: 'sync',
     name: 'Sync and connections',
     urgency: 'low',
-    about: 'Mail, calendars and chat links that stopped or came back.',
+    about: 'Mail, calendars and accounts that stopped or came back.',
     ownAction: false,
   },
   {
@@ -307,7 +307,7 @@ function seed(): MockNotices {
       updatedAt: ago(18),
       deliveries: [
         { channel: 'thread', at: ago(18), ok: true },
-        { channel: 'chat', at: ago(18), ok: true },
+        { channel: 'push', at: ago(18), ok: true },
         { channel: 'voice', at: ago(18), ok: true },
       ],
       job: 'job-4',
@@ -570,8 +570,11 @@ export function mockNotices(cmd: string, args: Record<string, unknown>): unknown
         }
         seen.add(pref.source)
       }
+      const emailFrom = args.emailFrom == null ? null : str(args.emailFrom)
       m.settings.prefs = prefs
       m.settings.limitPerHour = limit
+      if (emailFrom) m.settings.emailFrom = emailFrom
+      else delete m.settings.emailFrom
       return structuredClone(m.settings)
     }
 

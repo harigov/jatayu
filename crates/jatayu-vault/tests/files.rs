@@ -177,12 +177,12 @@ fn settings_are_checked_and_found_files_are_never_sealed() {
 
     let settings = FilesSettings {
         folder: Some(w.folder.display().to_string()),
-        encrypted: vec![FileOrigin::Chat, FileOrigin::Found, FileOrigin::Chat],
+        encrypted: vec![FileOrigin::Assistant, FileOrigin::Found, FileOrigin::Assistant],
         trash_days: 7,
         ..Default::default()
     };
     let saved = w.vault.save_files_settings(&settings).unwrap();
-    assert_eq!(saved.encrypted, vec![FileOrigin::Chat], "sorted, once each, no found files");
+    assert_eq!(saved.encrypted, vec![FileOrigin::Assistant], "sorted, once each, no found files");
     assert_eq!(saved.trash_days, 7);
 }
 
@@ -246,16 +246,16 @@ fn the_settings_decide_which_apps_seal_their_files() {
     let w = world();
     let settings = FilesSettings {
         folder: Some(w.folder.display().to_string()),
-        encrypted: vec![FileOrigin::Chat],
+        encrypted: vec![FileOrigin::Assistant],
         ..Default::default()
     };
     w.vault.save_files_settings(&settings).unwrap();
-    let chat = w.vault.import_bytes(b"a", "a.txt", &opts(FileOrigin::Chat)).unwrap();
+    let chat = w.vault.import_bytes(b"a", "a.txt", &opts(FileOrigin::Assistant)).unwrap();
     let mail = w.vault.import_bytes(b"b", "b.txt", &opts(FileOrigin::Mail)).unwrap();
     assert!(chat.is_sealed());
     assert!(!mail.is_sealed());
     // The caller can still say otherwise either way.
-    let plain_chat = ImportOptions { encrypted: Some(false), ..opts(FileOrigin::Chat) };
+    let plain_chat = ImportOptions { encrypted: Some(false), ..opts(FileOrigin::Assistant) };
     assert!(!w.vault.import_bytes(b"c", "c.txt", &plain_chat).unwrap().is_sealed());
 }
 
@@ -747,7 +747,7 @@ fn a_cancelled_upload_leaves_nothing_behind() {
 #[test]
 fn a_sealed_upload_is_sealed_from_its_staging_file() {
     let w = world();
-    let ticket = w.vault.begin_upload("v.bin", 6, &sealed(FileOrigin::Chat)).unwrap();
+    let ticket = w.vault.begin_upload("v.bin", 6, &sealed(FileOrigin::Assistant)).unwrap();
     w.vault.upload_chunk(&ticket.upload, 0, b"abc").unwrap();
     w.vault.upload_chunk(&ticket.upload, 3, b"def").unwrap();
     // While it arrives it is the plaintext of a sealed file, so it is not in
@@ -801,9 +801,9 @@ fn whether_an_upload_is_sealed_is_settled_when_it_begins() {
         encrypted,
         ..Default::default()
     };
-    w.vault.save_files_settings(&settings(vec![FileOrigin::Chat])).unwrap();
-    // Begun while Chat's files are sealed, with no say of its own...
-    let ticket = w.vault.begin_upload("a.bin", 3, &opts(FileOrigin::Chat)).unwrap();
+    w.vault.save_files_settings(&settings(vec![FileOrigin::Assistant])).unwrap();
+    // Begun while the assistant's files are sealed, with no say of its own...
+    let ticket = w.vault.begin_upload("a.bin", 3, &opts(FileOrigin::Assistant)).unwrap();
     w.vault.upload_chunk(&ticket.upload, 0, b"abc").unwrap();
     assert!(staging(&w).upload_path(&ticket.upload).is_ok());
     // ...and the setting turned off before it is finished: the bytes were
@@ -815,11 +815,11 @@ fn whether_an_upload_is_sealed_is_settled_when_it_begins() {
     assert!(w.listing().is_empty());
 
     // The other way round: begun plain, staged in the folder, placed there.
-    let ticket = w.vault.begin_upload("b.bin", 3, &opts(FileOrigin::Chat)).unwrap();
+    let ticket = w.vault.begin_upload("b.bin", 3, &opts(FileOrigin::Assistant)).unwrap();
     assert!(staging(&w).upload_path(&ticket.upload).is_err());
     assert!(w.at(".jatayu/uploads").join(&ticket.upload).exists());
     w.vault.upload_chunk(&ticket.upload, 0, b"xyz").unwrap();
-    w.vault.save_files_settings(&settings(vec![FileOrigin::Chat])).unwrap();
+    w.vault.save_files_settings(&settings(vec![FileOrigin::Assistant])).unwrap();
     let f = w.vault.finish_upload(&ticket.upload).unwrap();
     assert!(!f.is_sealed());
     assert_eq!(std::fs::read(w.at(path_of(&f))).unwrap(), b"xyz");
@@ -1640,7 +1640,7 @@ fn a_file_can_be_sealed_into_the_vault_and_written_back_out_where_it_was() {
 #[test]
 fn a_file_that_was_always_sealed_is_written_out_into_encrypted() {
     let w = world();
-    let f = w.vault.import_bytes(b"x", "s.txt", &sealed(FileOrigin::Chat)).unwrap();
+    let f = w.vault.import_bytes(b"x", "s.txt", &sealed(FileOrigin::Assistant)).unwrap();
     let plain = w.vault.set_file_encrypted(f.id, false).unwrap();
     assert_eq!(path_of(&plain), "Encrypted/s.txt");
     assert_eq!(std::fs::read(w.at("Encrypted/s.txt")).unwrap(), b"x");

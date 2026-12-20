@@ -20,7 +20,11 @@
 //!   model's: styles and pictures only from inside the page (`data:`), no
 //!   scripts, no frames, no forms.
 //! - **No scripts** at all, by the same policy: a drawing is what the markup
-//!   and its styles say, and nothing runs to change it.
+//!   and its styles say, and nothing runs to change it. The one exception is
+//!   [`render_page`], for an interactive infographic's still picture: its own
+//!   inline scripts run, under a policy that still forbids every fetch, a
+//!   frame, a worker and a form ([`SCRIPT_POLICY`]), behind the same shut
+//!   door.
 //!
 //! # Warm, briefly
 //!
@@ -54,10 +58,57 @@ pub(crate) const SHARP: u32 = 2;
 /// asked for. Something a `100vh` can mean.
 const FIRST_HEIGHT: u32 = 600;
 
-/// What the page may load: only what is written into it. See the module doc.
+/// What a still page may load: only what is written into it. See the module
+/// doc.
 const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline' data:; img-src data:; \
                       font-src data:; media-src data:; script-src 'none'; frame-src 'none'; \
                       form-action 'none'; base-uri 'none'";
+
+/// What an interactive page may do: run the scripts written into it, and
+/// nothing that reaches out (`connect-src`, frames, workers and forms are
+/// shut). The same policy the app serves such a page under, so what is drawn
+/// here is what is shown there.
+pub(crate) const SCRIPT_POLICY: &str = "default-src 'none'; script-src 'unsafe-inline'; \
+                      style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; \
+                      media-src data: blob:; connect-src 'none'; frame-src 'none'; \
+                      worker-src 'none'; form-action 'none'; base-uri 'none'";
+
+/// Which of the two policies a page is drawn under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scripts {
+    /// A drawing: nothing runs.
+    Off,
+    /// An interactive page: its inline scripts run, and are given a moment
+    /// to settle before it is measured and captured.
+    On,
+}
+
+impl Scripts {
+    fn policy(self) -> &'static str {
+        match self {
+            Scripts::Off => POLICY,
+            Scripts::On => SCRIPT_POLICY,
+        }
+    }
+}
+
+/// Asked of a page whose scripts run, before it is measured: wait for the
+/// load, two animation frames and a moment more, so a chart that draws
+/// itself or counts up has done so. Capped, so a page that never settles is
+/// drawn as it stands.
+const SETTLE: &str = r"(async () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await Promise.race([
+    (async () => {
+      if (document.readyState !== 'complete') {
+        await new Promise((done) => addEventListener('load', done, { once: true }));
+      }
+      await frame();
+      await new Promise((done) => setTimeout(done, 300));
+    })(),
+    new Promise((done) => setTimeout(done, 1500)),
+  ]);
+})()";
 
 /// Asked of the page once it has been written: wait for its fonts and
 /// pictures, then say how big it came out. Run by the browser for us, which
@@ -107,8 +158,25 @@ impl Warm {
 static WARM: LazyLock<tokio::sync::Mutex<Option<Warm>>> = LazyLock::new(Default::default);
 
 /// Draw `markup` `width` CSS pixels wide, and `height` tall or as tall as it
-/// comes out.
+/// comes out. Nothing in it runs.
 pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandResult<Rendered> {
+    render_with(markup, width, height, Scripts::Off).await
+}
+
+/// Draw an interactive page the same way, with its inline scripts allowed to
+/// run (see [`SCRIPT_POLICY`]) and given a moment to settle first: the still
+/// picture of an infographic, for where only a picture can go. The door is
+/// as shut as for a drawing, so what runs can reach nothing.
+pub async fn render_page(page: &str, width: u32, height: Option<u32>) -> CommandResult<Rendered> {
+    render_with(page, width, height, Scripts::On).await
+}
+
+async fn render_with(
+    markup: &str,
+    width: u32,
+    height: Option<u32>,
+    scripts: Scripts,
+) -> CommandResult<Rendered> {
     let mut warm = WARM.lock().await;
     if warm.as_ref().is_none_or(|w| w.cdp.is_closed()) {
         if let Some(gone) = warm.take() {
@@ -119,7 +187,7 @@ pub async fn render(markup: &str, width: u32, height: Option<u32>) -> CommandRes
     }
     let markup = without_refresh(markup)?;
     let browser = warm.as_mut().expect("started above");
-    let drawn = draw(&browser.cdp, &markup, width, height).await;
+    let drawn = draw(&browser.cdp, &markup, width, height, scripts).await;
     browser.last_used = Instant::now();
     if drawn.is_err()
         && browser.cdp.is_closed()
@@ -218,8 +286,8 @@ async fn print_loaded(
     cdp.call(tab, "Page.enable", json!({})).await?;
     let tree = cdp.call(tab, "Page.getFrameTree", json!({})).await?;
     let frame = tree.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("no frame")?;
-    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": document(markup) }))
-        .await?;
+    let html = document(markup, POLICY);
+    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": html })).await?;
     // Wait for fonts and pictures, as a drawing does; the size it answers
     // with is not wanted.
     cdp.call(
@@ -331,6 +399,7 @@ async fn draw(
     markup: &str,
     width: u32,
     height: Option<u32>,
+    scripts: Scripts,
 ) -> Result<Rendered, String> {
     let target = cdp.call(None, "Target.createTarget", json!({ "url": "about:blank" })).await?;
     let target_id = target.get("targetId").and_then(Value::as_str).ok_or("no tab")?.to_string();
@@ -339,7 +408,7 @@ async fn draw(
             .call(None, "Target.attachToTarget", json!({ "targetId": target_id, "flatten": true }))
             .await?;
         let tab = attached.get("sessionId").and_then(Value::as_str).ok_or("no tab")?;
-        draw_in(cdp, tab, markup, width, height).await
+        draw_in(cdp, tab, markup, width, height, scripts).await
     }
     .await;
     let _ = cdp.call(None, "Target.closeTarget", json!({ "targetId": target_id })).await;
@@ -352,6 +421,7 @@ async fn draw_in(
     markup: &str,
     width: u32,
     height: Option<u32>,
+    scripts: Scripts,
 ) -> Result<Rendered, String> {
     let tab = Some(tab);
     let viewport = |w: u32, h: u32, scale: u32| json!({ "width": w, "height": h, "deviceScaleFactor": scale, "mobile": false });
@@ -364,8 +434,16 @@ async fn draw_in(
     .await?;
     let tree = cdp.call(tab, "Page.getFrameTree", json!({})).await?;
     let frame = tree.pointer("/frameTree/frame/id").and_then(Value::as_str).ok_or("no frame")?;
-    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": document(markup) }))
+    let html = document(markup, scripts.policy());
+    cdp.call(tab, "Page.setDocumentContent", json!({ "frameId": frame, "html": html })).await?;
+    if scripts == Scripts::On {
+        cdp.call(
+            tab,
+            "Runtime.evaluate",
+            json!({ "expression": SETTLE, "awaitPromise": true, "returnByValue": true }),
+        )
         .await?;
+    }
     let measured = cdp
         .call(
             tab,
@@ -427,10 +505,10 @@ fn fit(width: u32, height: u32) -> (u32, u32, u32) {
 /// wrote itself is fine inside this one: a second `<html>` or `<body>` only
 /// adds its attributes to the first, and its `<style>`s apply wherever they
 /// are.
-fn document(markup: &str) -> String {
+fn document(markup: &str, policy: &str) -> String {
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\">\
-         <meta http-equiv=\"Content-Security-Policy\" content=\"{POLICY}\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">\
          </head><body>{markup}</body></html>"
     )
 }
@@ -442,7 +520,7 @@ fn document(markup: &str) -> String {
 /// else -- even nowhere, through the closed door -- cannot be drawn. Every
 /// other `http-equiv` the model could write would only narrow the policy
 /// that comes before its markup, so losing them loses nothing.
-fn without_refresh(markup: &str) -> CommandResult<String> {
+pub(crate) fn without_refresh(markup: &str) -> CommandResult<String> {
     use lol_html::{RewriteStrSettings, element, rewrite_str};
     let settings =
         RewriteStrSettings::new().append_element_content_handler(element!("meta", |el| {
@@ -490,12 +568,25 @@ mod tests {
 
     #[test]
     fn the_policy_comes_before_anything_the_model_wrote() {
-        let page = document("<img src=\"https://example.com/x.png\">");
+        let page = document("<img src=\"https://example.com/x.png\">", POLICY);
         let policy = page.find("Content-Security-Policy").unwrap();
         let theirs = page.find("<img").unwrap();
         assert!(policy < theirs);
         assert!(POLICY.contains("script-src 'none'"));
         assert!(POLICY.contains("img-src data:"));
+    }
+
+    #[test]
+    fn an_interactive_page_may_run_its_own_scripts_and_nothing_more() {
+        let page = document("<script>1</script>", SCRIPT_POLICY);
+        assert!(page.find(SCRIPT_POLICY).unwrap() < page.find("<script>").unwrap());
+        assert!(SCRIPT_POLICY.contains("script-src 'unsafe-inline'"));
+        for shut in
+            ["connect-src 'none'", "frame-src 'none'", "worker-src 'none'", "form-action 'none'"]
+        {
+            assert!(SCRIPT_POLICY.contains(shut), "{shut}");
+        }
+        assert!(!SCRIPT_POLICY.contains("http"));
     }
 
     #[test]
@@ -545,6 +636,25 @@ mod tests {
         assert_eq!(img.width(), 600);
         assert!(img.height() >= 300, "{}", img.height());
         assert_eq!(img.get_pixel(10, 10).0, [0, 255, 0, 255]);
+    }
+
+    /// An interactive page's script runs before it is drawn, and a fetch it
+    /// tries reaches nothing.
+    #[tokio::test]
+    async fn a_page_with_a_script_is_drawn_after_it_has_run() {
+        if !available() {
+            eprintln!("no Chrome or Chromium here; skipping");
+            return;
+        }
+        let page = "<style>body{margin:0}div{height:100px}</style><div id=\"d\"></div>\
+                    <script>document.getElementById('d').style.background='#00ff00';</script>";
+        let out = render_page(page, 200, Some(100)).await.unwrap();
+        let img = image::load_from_memory(&out.png).unwrap().to_rgba8();
+        assert_eq!(img.get_pixel(10, 10).0, [0, 255, 0, 255]);
+        // The same page drawn as a still has no script run.
+        let still = render(page, 200, Some(100)).await.unwrap();
+        let img = image::load_from_memory(&still.png).unwrap().to_rgba8();
+        assert_ne!(img.get_pixel(10, 10).0, [0, 255, 0, 255]);
     }
 
     /// A lazy picture far below the first screen is loaded, not waited on

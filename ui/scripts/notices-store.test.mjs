@@ -184,9 +184,9 @@ assert.equal(notices.byId('notice-2').legacy, true, 'the mail was delivered by t
 {
   const made = await notices.addRequest({
     source: 'jobs',
-    channel: 'chat',
+    channel: 'push',
     until: { type: 'endOfDay' },
-    said: 'Tell me about the background work in my chat today',
+    said: 'Tell me about the background work on my phone today',
   })
   assert.ok(made?.id, 'the request as kept')
   assert.deepEqual(
@@ -196,7 +196,7 @@ assert.equal(notices.byId('notice-2').legacy, true, 'the mail was delivered by t
   )
   assert.equal(
     requestText(notices.standing[0], notices.sources),
-    'Background work, in your chat, until the end of your day',
+    'Background work, on your phone, until the end of your day',
   )
 
   assert.equal(await notices.endRequest(made.id), true)

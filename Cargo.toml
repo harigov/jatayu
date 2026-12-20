@@ -17,7 +17,6 @@ members = [
     "crates/jatayu-mail",
     "crates/jatayu-mailindex",
     "crates/jatayu-docindex",
-    "crates/jatayu-chat",
     "crates/jatayu-focus",
     "crates/jatayu-connect",
     "crates/jatayu-apple-speech",
@@ -48,7 +47,6 @@ default-members = [
     "crates/jatayu-mail",
     "crates/jatayu-mailindex",
     "crates/jatayu-docindex",
-    "crates/jatayu-chat",
     "crates/jatayu-focus",
     "crates/jatayu-connect",
     "crates/jatayu-apple-speech",
@@ -86,7 +84,6 @@ jatayu-server = { path = "crates/jatayu-server" }
 jatayu-mail = { path = "crates/jatayu-mail" }
 jatayu-mailindex = { path = "crates/jatayu-mailindex" }
 jatayu-docindex = { path = "crates/jatayu-docindex" }
-jatayu-chat = { path = "crates/jatayu-chat" }
 jatayu-focus = { path = "crates/jatayu-focus" }
 jatayu-connect = { path = "crates/jatayu-connect" }
 
@@ -109,13 +106,6 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc", "zero
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 tracing = "0.1"
 
-# matrix-sdk 0.19.1, the newest, pins ruma 0.17 and with it
-# ruma-identifiers-validation 0.12, where a stranger's mxc:// URI or key ID
-# could panic the Matrix sync (RUSTSEC-2026-0588, RUSTSEC-2026-0589). The fixes
-# came in 0.13 and 0.14, which changed the signatures ruma 0.17 calls, so
-# `vendor/` holds 0.12.1 with them backported (its CHANGELOG says how). Goes
-# when matrix-sdk moves to ruma-identifiers-validation 0.14 or later.
-#
 # sherpa-onnx 2.0.1's Rust wrapper drops the per-token log-probabilities its
 # native library writes for Parakeet (`ys_log_probs`), which are how sure the
 # recogniser was of a spoken turn, and loses a whole result over one `nan` in
@@ -143,7 +133,6 @@ tracing = "0.1"
 # is told, as two NSNotifications `jatayu-phone` listens for. Goes when
 # upstream does all three.
 [patch.crates-io]
-ruma-identifiers-validation = { path = "vendor/ruma-identifiers-validation" }
 sherpa-onnx = { path = "vendor/sherpa-onnx" }
 tao = { path = "vendor/tao" }
 wry = { path = "vendor/wry" }

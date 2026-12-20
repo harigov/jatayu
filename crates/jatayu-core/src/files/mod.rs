@@ -192,10 +192,10 @@ pub enum FileOrigin {
     Journal,
     /// A picture or a file in a note.
     Notes,
-    /// Handed to the assistant in the composer, or saved by it.
+    /// Handed to the assistant in the composer, or saved by it. Stored
+    /// records that called this "chat" still read as this origin.
+    #[serde(alias = "chat")]
     Assistant,
-    /// Sent to the assistant in a chat (Matrix).
-    Chat,
     /// Saved from a mail attachment.
     Mail,
     /// Written by a routine or a background job.
@@ -230,7 +230,7 @@ impl FileOrigin {
             FileOrigin::Files | FileOrigin::Found => None,
             FileOrigin::Journal => Some(Domain::Journals),
             FileOrigin::Notes => Some(Domain::Notes),
-            FileOrigin::Assistant | FileOrigin::Chat => Some(Domain::Agent),
+            FileOrigin::Assistant => Some(Domain::Agent),
             FileOrigin::Mail => Some(Domain::Mail),
             FileOrigin::Jobs => Some(Domain::Jobs),
             FileOrigin::Health => Some(Domain::Health),
@@ -238,13 +238,12 @@ impl FileOrigin {
         }
     }
 
-    pub const ALL: [FileOrigin; 10] = [
+    pub const ALL: [FileOrigin; 9] = [
         FileOrigin::Files,
         FileOrigin::Found,
         FileOrigin::Journal,
         FileOrigin::Notes,
         FileOrigin::Assistant,
-        FileOrigin::Chat,
         FileOrigin::Mail,
         FileOrigin::Jobs,
         FileOrigin::Health,
@@ -266,7 +265,6 @@ impl FileOrigin {
             FileOrigin::Journal => "journal",
             FileOrigin::Notes => "notes",
             FileOrigin::Assistant => "assistant",
-            FileOrigin::Chat => "chat",
             FileOrigin::Mail => "mail",
             FileOrigin::Jobs => "jobs",
             FileOrigin::Health => "health",
@@ -275,6 +273,9 @@ impl FileOrigin {
     }
 
     pub fn parse(s: &str) -> Option<Self> {
+        if s == "chat" {
+            return Some(FileOrigin::Assistant);
+        }
         FileOrigin::ALL.into_iter().find(|o| o.as_str() == s)
     }
 
@@ -289,7 +290,7 @@ impl FileOrigin {
             FileOrigin::Files | FileOrigin::Found => String::new(),
             FileOrigin::Journal => format!("Journal/{y:04}/{m:02}"),
             FileOrigin::Notes => "Notes".to_string(),
-            FileOrigin::Assistant | FileOrigin::Chat => format!("Assistant/{y:04}-{m:02}"),
+            FileOrigin::Assistant => format!("Assistant/{y:04}-{m:02}"),
             FileOrigin::Mail => "Mail".to_string(),
             FileOrigin::Jobs => "Assistant/Jobs".to_string(),
             // Only where one is written out of the vault: Health seals what
@@ -1257,6 +1258,8 @@ mod tests {
         for o in FileOrigin::ALL {
             assert_eq!(FileOrigin::parse(o.as_str()), Some(o));
         }
+        assert_eq!(FileOrigin::parse("chat"), Some(FileOrigin::Assistant));
+        assert_eq!(serde_json::from_str::<FileOrigin>("\"chat\"").unwrap(), FileOrigin::Assistant);
     }
 
     #[test]

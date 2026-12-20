@@ -297,6 +297,7 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
         // to it. The chunk's body is raw bytes read by the handler after
         // `authenticate`, like `put_blob`'s, so no default limit governs it.
         .route(path::FILE_ROUTE, get(get_file))
+        .route(FILE_PAGE_ROUTE, get(get_file_page))
         .route(path::UPLOAD_ROUTE, post(upload_file_chunk))
         // What an extractor that buffers -- `Json`, `Bytes` -- may take when a
         // route says nothing. It does not govern a raw `Body`, which is why
@@ -1932,6 +1933,28 @@ pub const WHOLE_FILE_BYTES: u64 = 64 * 1024 * 1024;
 /// is all the interface asks for, the policy does nothing at all.
 const FILE_DOCUMENT_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
+/// Where an interactive page in Files -- an infographic's -- is served, apart
+/// from [`path::FILE_ROUTE`]'s bytes: see [`get_file_page`].
+pub const FILE_PAGE_ROUTE: &str = "/v1/files/page/{id}";
+
+/// What a page the assistant wrote is served under. It runs its own inline
+/// scripts and nothing else: `sandbox allow-scripts` without
+/// `allow-same-origin` gives it an opaque origin, so it can read nothing of
+/// the app's -- cookies, storage, the vault's other routes -- and can neither
+/// navigate the app nor open windows or forms, and the rest of the policy
+/// shuts every way out (fetches, frames, workers, forms). Only the app's own
+/// pages may frame it. The twin of `jatayu-app/src/protocol.rs`'s.
+///
+/// No policy of the page's own can stop it navigating its frame elsewhere
+/// (`location = ...`) with what it holds in the address. The framing page's
+/// `frame-src` does: every navigation of a frame is checked against it, and
+/// the web app's (`web::routes`) and the app's (`tauri.conf.json`) name only
+/// themselves. Widening either lets a page the model wrote send its data out.
+pub const FILE_PAGE_POLICY: &str = "sandbox allow-scripts; default-src 'none'; \
+    script-src 'unsafe-inline'; style-src 'unsafe-inline' data:; img-src data: blob:; \
+    font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; \
+    worker-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
+
 /// What to send for a file of `total` bytes and an optional `Range`: the
 /// whole of it when it is small enough and nothing asked for less (see
 /// [`WHOLE_FILE_BYTES`]), and what [`jatayu_core::media::plan`] says
@@ -2012,20 +2035,21 @@ struct FileVersion {
     v: Option<String>,
 }
 
-/// Serve part of a file, honouring `Range`.
+/// Who is asking for a file, and whether they may have it: the file's id and
+/// the unlocked vault it is in.
 ///
 /// The scope is checked here, not left to a command table, because this is not
 /// a command: a paired device holding no `Files` scope may not read the folder
 /// through the one route that does not go through [`call`].
-async fn get_file(
-    State((server, transport)): Ctxt,
-    Path(id): Path<String>,
-    headers: HeaderMap,
-    Query(q): Query<FileVersion>,
-) -> Answer<Response> {
-    let Authed { ctx, rt, .. } = authenticate_media(&server, transport, &headers).await?;
+async fn open_file(
+    server: &Arc<Server>,
+    transport: Transport,
+    headers: &HeaderMap,
+    id: &str,
+) -> Answer<(FileId, Arc<jatayu_core::Vault>)> {
+    let Authed { ctx, rt, .. } = authenticate_media(server, transport, headers).await?;
     ctx.require(Scope::Files)?;
-    let id = FileId::parse(&id).map_err(|_| CommandError::new("invalid", "not a file address"))?;
+    let id = FileId::parse(id).map_err(|_| CommandError::new("invalid", "not a file address"))?;
 
     let vault = rt.service.require_unlocked()?;
     // One made by another part -- a clinical document's page or a meal's
@@ -2044,6 +2068,17 @@ async fn get_file(
         )
         .into());
     }
+    Ok((id, vault))
+}
+
+/// Serve part of a file, honouring `Range`.
+async fn get_file(
+    State((server, transport)): Ctxt,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Query(q): Query<FileVersion>,
+) -> Answer<Response> {
+    let (id, vault) = open_file(&server, transport, &headers, &id).await?;
     let range = header_str(&headers, "range");
     let version = q.v;
     let FileSlice { mime, plan, bytes, current } = jatayu_service::blocking(move || {
@@ -2066,6 +2101,44 @@ async fn get_file(
         response.status(StatusCode::OK)
     };
     response
+        .body(axum::body::Body::from(bytes))
+        .map_err(|e| CommandError::new("internal", e.to_string()).into())
+}
+
+/// Serve an interactive page kept in Files -- an infographic -- to be shown
+/// in a frame, never as part of the app: the same checks as [`get_file`], and
+/// only for a file the catalog says is `text/html`, which is answered whole
+/// under [`FILE_PAGE_POLICY`]. Anything else is not found, so this is no way
+/// to read a file that is not a page.
+async fn get_file_page(
+    State((server, transport)): Ctxt,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Query(q): Query<FileVersion>,
+) -> Answer<Response> {
+    let (id, vault) = open_file(&server, transport, &headers, &id).await?;
+    let version = q.v;
+    let FileSlice { bytes, current, .. } = jatayu_service::blocking(move || {
+        if !vault.file(id)?.mime.eq_ignore_ascii_case("text/html") {
+            return Err(CommandError::new(
+                jatayu_service::error::codes::NOT_FOUND,
+                "that file is not a page",
+            ));
+        }
+        read_file_slice(&vault, id, None, version.as_deref())
+    })
+    .await?;
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .header(header::CACHE_CONTROL, vault_cache_control(transport, file_cache_control(current)))
+        .header("x-content-type-options", "nosniff")
+        .header("referrer-policy", "no-referrer")
+        .header(header::CONTENT_SECURITY_POLICY, FILE_PAGE_POLICY)
+        // No policy covers a DNS prefetch, and a name looked up could carry
+        // what the page holds.
+        .header("x-dns-prefetch-control", "off")
         .body(axum::body::Body::from(bytes))
         .map_err(|e| CommandError::new("internal", e.to_string()).into())
 }

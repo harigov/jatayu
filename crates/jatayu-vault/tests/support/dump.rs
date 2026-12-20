@@ -462,15 +462,6 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     if let Some(progress) = vault.setup_progress().unwrap() {
         rows.push(("setup_progress", "singleton".into(), value(&progress)));
     }
-    let chat = vault.chat_settings().unwrap();
-    rows.push(("chat_settings", "singleton".into(), value(&chat)));
-    for link in &chat.links {
-        rows.push((
-            "chat_secret",
-            link.id.to_string(),
-            value(&vault.chat_secret(link.id).unwrap()),
-        ));
-    }
     for t in vault.proposal_traces().unwrap() {
         rows.push(("proposal_trace", format!("{}-{}", t.made_at, t.kind.as_str()), value(&t)));
     }

@@ -12,8 +12,8 @@ everything, somewhere else, that opens with the same password. It is not an
 export -- an export takes the encryption off so other programs can read your
 writing (see the README's "Leaving with your writing") -- and it is not
 `jatayu backup <dir>`, which makes one plain copy of the vault folder,
-once, by hand. That verb stays, and now copies mail's packs and a chat link's
-store too, which it used to leave behind.
+once, by hand. That verb stays, and now copies mail's packs too, which it
+used to leave behind.
 
 ## Why a repository and not a zip a day
 
