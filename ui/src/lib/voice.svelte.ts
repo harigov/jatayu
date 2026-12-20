@@ -214,9 +214,11 @@ class VoiceSession {
    * the phone's own ringing, possibly with the screen locked -- as running in
    * `conversation`. The shell holds the session; this only draws the bar, so
    * Stop and Mute reach it like any other, and nothing is started here.
+   * Whether it was taken: not while another session is running, nor with no
+   * conversation to show it in.
    */
-  adopt(conversation: ConversationId | null): void {
-    if (this.active || !conversation) return
+  adopt(conversation: ConversationId | null): boolean {
+    if (this.active || !conversation) return false
     this.error = null
     this.#conversation = conversation
     this.#run += 1
@@ -233,11 +235,15 @@ class VoiceSession {
     this.muted = false
     this.#remembered = null
     player.pauseForVoice()
+    return true
   }
 
-  /** The call that was being shown ended on the phone: put the bar away. */
+  /**
+   * The call that was being shown ended on the phone: put the bar away. Only
+   * a session that was adopted: one the person started here is theirs.
+   */
   release(): void {
-    if (!this.active) return
+    if (!this.active || this.#adopted === null || this.#adopted !== this.#run) return
     this.#reset(null)
   }
 

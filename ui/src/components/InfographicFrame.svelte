@@ -33,17 +33,30 @@
 
   const src = $derived(pageUrl(page))
 
+  let figure = $state<HTMLElement | null>(null)
   let frame = $state<HTMLIFrameElement | null>(null)
   let height = $state(360)
   let loaded = $state(false)
   let failed = $state(false)
   let expanded = $state(false)
 
-  // No load event within eight seconds: show the picture instead.
-  const timer = setTimeout(() => {
-    if (!loaded) failed = true
-  }, 8000)
+  // No load event within eight seconds of coming into view: show the
+  // picture instead. Counted from when it is seen, because the frame loads
+  // lazily -- one far up a long thread has not been asked for yet.
+  let timer: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(timer))
+  $effect(() => {
+    if (!figure) return
+    const watch = new IntersectionObserver((seen) => {
+      if (!seen.some((entry) => entry.isIntersecting)) return
+      watch.disconnect()
+      timer = setTimeout(() => {
+        if (!loaded) failed = true
+      }, 8000)
+    })
+    watch.observe(figure)
+    return () => watch.disconnect()
+  })
 
   $effect(() => {
     if (!src) failed = true
@@ -62,7 +75,7 @@
   })
 </script>
 
-<figure class="infographic">
+<figure class="infographic" bind:this={figure}>
   {#if failed && stillSrc}
     <button class="still" onclick={onpicture} {title}>
       <img src={stillSrc} alt={title} loading="lazy" />

@@ -61,7 +61,8 @@ impl<R: Runtime> Phone<R> {
             }
             Ok(())
         });
-        let _: Value = self.run("watchCalls", serde_json::json!({ "channel": channel })).await?;
+        // `handler`, as every other watcher's channel is called on both sides.
+        let _: Value = self.run("watchCalls", serde_json::json!({ "handler": channel })).await?;
         Ok(())
     }
 

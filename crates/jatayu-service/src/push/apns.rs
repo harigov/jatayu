@@ -628,6 +628,22 @@ aN73U1y+qmDprjNnyWUcZy0GMQ==
     }
 
     #[test]
+    fn what_the_relay_seals_names_the_call_but_never_its_token() {
+        let mut ring = payload(PayloadKind::Call);
+        ring.call = Some("c1".into());
+        ring.token = Some("secret-ring-token".into());
+        ring.url = "/?call=c1&token=secret-ring-token".into();
+        let text = String::from_utf8(super::super::relay::plain(&ring).unwrap()).unwrap();
+        assert!(!text.contains("secret-ring-token"), "{text}");
+        let sealed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(sealed["kind"], "call");
+        assert_eq!(sealed["call"], "c1");
+        assert_eq!(sealed["url"], "/?call=c1");
+        // The iPhone's extension groups by `thread`.
+        assert_eq!(sealed["thread"], "call");
+    }
+
+    #[test]
     fn a_voip_push_is_readable_with_no_aps_and_no_token() {
         let conversation = jatayu_core::ConversationId::new();
         let mut ring = payload(PayloadKind::Call);

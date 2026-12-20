@@ -196,8 +196,7 @@ class Calls {
     }
     // Ended while the conversation was opening.
     if (this.#ended.has(answered.call)) return
-    this.#adopted = answered.call
-    voice.adopt(agent.conversationId)
+    if (voice.adopt(agent.conversationId)) this.#adopted = answered.call
   }
 
   async #catchUp() {

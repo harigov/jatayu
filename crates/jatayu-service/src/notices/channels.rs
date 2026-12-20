@@ -140,7 +140,7 @@ fn panel(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, String)
             None => {
                 let (channel, (ok, detail)) = if service.has_phone_app().await {
                     (Channel::Push, push(&service, &notice, quiet).await)
-                } else if email_account(&service).await.is_ok() {
+                } else if Channel::Email.carries(&notice) && email_account(&service).await.is_ok() {
                     (Channel::Email, email(&service, &notice).await)
                 } else {
                     (Channel::Desktop, desktop(&service, &notice))
@@ -247,11 +247,12 @@ async fn push(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, St
     // Not taken -- a push service refusing, a phone gone -- by email when a
     // mail account is chosen, else on the desktop, written down as such (as
     // the panel falls back to the desktop).
-    let (channel, (sent, said)) = if email_account(service).await.is_ok() {
-        (Channel::Email, email(service, notice).await)
-    } else {
-        (Channel::Desktop, desktop(service, notice))
-    };
+    let (channel, (sent, said)) =
+        if Channel::Email.carries(notice) && email_account(service).await.is_ok() {
+            (Channel::Email, email(service, notice).await)
+        } else {
+            (Channel::Desktop, desktop(service, notice))
+        };
     let now = service.now();
     service.router().shared.update(notice.id, |n| n.delivered(channel, sent, said, now));
     (ok, detail)
@@ -291,6 +292,9 @@ async fn email_account(service: &Arc<Service>) -> Result<jatayu_core::AccountId,
 /// address. Private words are left out; the title and how to open Jatayu are
 /// all a lock-screen-safe mail carries.
 async fn email(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
+    if !Channel::Email.carries(notice) {
+        return (false, "a mail that could not be sent is not told by mail".into());
+    }
     let account = match email_account(service).await {
         Ok(account) => account,
         Err(why) => return (false, why),

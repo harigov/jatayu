@@ -1944,6 +1944,12 @@ pub const FILE_PAGE_ROUTE: &str = "/v1/files/page/{id}";
 /// navigate the app nor open windows or forms, and the rest of the policy
 /// shuts every way out (fetches, frames, workers, forms). Only the app's own
 /// pages may frame it. The twin of `jatayu-app/src/protocol.rs`'s.
+///
+/// No policy of the page's own can stop it navigating its frame elsewhere
+/// (`location = ...`) with what it holds in the address. The framing page's
+/// `frame-src` does: every navigation of a frame is checked against it, and
+/// the web app's (`web::routes`) and the app's (`tauri.conf.json`) name only
+/// themselves. Widening either lets a page the model wrote send its data out.
 pub const FILE_PAGE_POLICY: &str = "sandbox allow-scripts; default-src 'none'; \
     script-src 'unsafe-inline'; style-src 'unsafe-inline' data:; img-src data: blob:; \
     font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; \

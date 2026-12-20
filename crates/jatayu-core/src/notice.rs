@@ -229,17 +229,27 @@ impl Channel {
     }
 
     /// Whether reaching the person here interrupts them, and so counts
-    /// against [`NoticeSettings::limit_per_hour`].
+    /// against [`NoticeSettings::limit_per_hour`]. An email does: it lands on
+    /// their phone like any notification.
     pub fn interrupts(self) -> bool {
-        matches!(self, Channel::Voice | Channel::Call | Channel::Panel | Channel::Push)
+        matches!(
+            self,
+            Channel::Voice | Channel::Call | Channel::Panel | Channel::Push | Channel::Email
+        )
     }
 
     /// Whether this channel can carry `notice` at all, wherever the person
     /// is: the panel takes only a notice with answers to press -- a card
-    /// with nothing on it is a notification, and the desktop has those.
+    /// with nothing on it is a notification, and the desktop has those. Email
+    /// does not take word of a mail that could not be sent (`mail-send:`): it
+    /// would go out through the account that is failing, and its own failure
+    /// would raise another such notice.
     pub fn carries(self, notice: &Notice) -> bool {
         match self {
             Channel::Panel => !notice.answers.is_empty(),
+            Channel::Email => {
+                !notice.key.as_deref().is_some_and(|key| key.starts_with("mail-send:"))
+            }
             _ => true,
         }
     }
@@ -1539,11 +1549,11 @@ pub fn auto_channel(notice: &Notice, person: &PersonNow, away: bool) -> Channel 
 /// notification when the app can take it, else one when a browser has the
 /// web app's notifications turned on, else email when a mail account is
 /// chosen. `None` when none of those can reach them.
-pub fn phone_channel(_notice: &Notice, person: &PersonNow) -> Option<Channel> {
+pub fn phone_channel(notice: &Notice, person: &PersonNow) -> Option<Channel> {
     if person.app || person.phone {
         return Some(Channel::Push);
     }
-    if person.email {
+    if person.email && Channel::Email.carries(notice) {
         return Some(Channel::Email);
     }
     None
@@ -1795,7 +1805,9 @@ pub fn next_escalation(notice: &Notice, person: &PersonNow) -> Option<Channel> {
     [Channel::Desktop, Channel::Push, Channel::Email, Channel::Call]
         .into_iter()
         .filter(|c| *c != Channel::Email || email_is_a_rung)
-        .find(|c| !took(*c) && failed(*c) < ESCALATION_TRIES && person.can_use(*c))
+        .find(|c| {
+            !took(*c) && failed(*c) < ESCALATION_TRIES && person.can_use(*c) && c.carries(notice)
+        })
 }
 
 // ── Words ────────────────────────────────────────────────────────────────
@@ -2336,7 +2348,7 @@ mod tests {
     fn only_channels_that_reach_the_person_count_as_interruptions() {
         let interrupting: Vec<Channel> =
             Channel::ALL.into_iter().filter(|c| c.interrupts()).collect();
-        assert_eq!(interrupting, vec![Panel, Voice, Call, Push]);
+        assert_eq!(interrupting, vec![Panel, Voice, Call, Email, Push]);
     }
 
     #[test]
@@ -3633,6 +3645,20 @@ mod tests {
         n.delivered(Push, false, "refused", now());
         n.delivered(Push, false, "refused", now());
         assert_eq!(next_escalation(&n, &person), Some(Email));
+    }
+
+    #[test]
+    fn a_mail_that_could_not_be_sent_is_never_told_by_email() {
+        let email_only = with(|p| p.email = true);
+        let failed = notice("mail", High).with_key("mail-send:0193-draft");
+        assert!(!Email.carries(&failed));
+        assert_eq!(phone_channel(&failed, &email_only), None);
+        let mut failed = failed;
+        failed.delivered(Desktop, true, "", now());
+        assert_eq!(next_escalation(&failed, &email_only), None, "nowhere but the desktop");
+        // Anything else still goes by email.
+        let other = notice("calendar", High);
+        assert_eq!(phone_channel(&other, &email_only), Some(Email));
     }
 
     #[test]

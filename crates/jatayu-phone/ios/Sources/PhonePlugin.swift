@@ -139,7 +139,7 @@ struct LiveArgs: Decodable {
 
 struct CallWatchArgs: Decodable {
   /// A Rust `Channel`: every answer or end of a call is sent through it.
-  let channel: Channel
+  let handler: Channel
 }
 
 struct CallEndArgs: Decodable {
@@ -701,7 +701,7 @@ class PhonePlugin: Plugin {
   /// before anything watched is sent at once.
   @objc public func watchCalls(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(CallWatchArgs.self)
-    Calls.shared.watch(args.channel)
+    Calls.shared.watch(args.handler)
     invoke.resolve(Self.emptyAnswer)
   }
 

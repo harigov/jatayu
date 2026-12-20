@@ -331,7 +331,9 @@ async fn end(app: AppHandle, call: String) {
         }
     };
     match ending {
-        Ending::Hangup => voice::stop_shell(&app),
+        Ending::Hangup => {
+            voice::stop_shell(&app);
+        }
         Ending::Abort => return,
         Ending::Decline => decline(&app, &call).await,
     }

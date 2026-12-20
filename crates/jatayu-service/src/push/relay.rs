@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::{Payload, SEND_TIMEOUT, Sent, Urgency, clip, crypto};
+use super::{Payload, PayloadKind, SEND_TIMEOUT, Sent, Urgency, clip, crypto};
 
 /// The relay every build uses: the one line of `push-relay.txt`. Empty -- until
 /// the project's has an address -- means the phone app is reached with a key of
@@ -87,9 +87,32 @@ pub async fn register(
     response.json().await.map_err(|_| FAILED.to_string())
 }
 
-/// What the phone is sealed: the push payload the app opens after decrypting.
+/// What the phone is sealed: what it shows, what a tap opens, and for a call
+/// the call it rings for. Never a call's token, as with Apple: the app proves
+/// itself by being signed in.
 pub(super) fn plain(payload: &Payload) -> Result<Vec<u8>, String> {
-    serde_json::to_vec(payload).map_err(|e| e.to_string())
+    let url = match (&payload.call, payload.kind) {
+        (Some(call), PayloadKind::Call) => format!("/?call={call}"),
+        _ => payload.url.clone(),
+    };
+    let mut words = json!({
+        "kind": super::apns::kind_name(payload.kind),
+        "title": payload.title,
+        "thread": super::apns::kind_name(payload.kind),
+        "tag": payload.tag,
+        "url": url,
+    });
+    // Left out rather than `null`, which Android's JSON reads as the word.
+    if let Some(body) = &payload.body {
+        words["body"] = body.clone().into();
+    }
+    if let Some(call) = &payload.call {
+        words["call"] = call.clone().into();
+    }
+    if let Some(conversation) = payload.conversation {
+        words["conversation"] = conversation.to_string().into();
+    }
+    serde_json::to_vec(&words).map_err(|e| e.to_string())
 }
 
 /// Post one sealed notification with the phone's `pass`.

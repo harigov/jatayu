@@ -402,7 +402,11 @@ impl DreamScope {
 /// The email goes to the sending account's own address, always. It is the
 /// person's own report reaching them, not a message to anybody else, and a
 /// routine the assistant set up must not be able to point it anywhere else.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+///
+/// A routine saved while the Matrix chat existed may name a chat link
+/// (`chat`): it reads as delivering to the phone, which took the chat's place,
+/// so the routine keeps reaching its person ([`Delivery`]'s `Deserialize`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", default)]
 pub struct Delivery {
@@ -427,6 +431,25 @@ pub struct Delivery {
     /// Email the result from this account to its own address.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email: Option<AccountId>,
+}
+
+impl<'de> Deserialize<'de> for Delivery {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        /// [`Delivery`] as stored, with the chat link older records name.
+        #[derive(Default, Deserialize)]
+        #[serde(rename_all = "camelCase", default)]
+        struct Stored {
+            chat: Option<serde::de::IgnoredAny>,
+            phone: bool,
+            ask: bool,
+            call: bool,
+            email: Option<AccountId>,
+        }
+        let Stored { chat, phone, ask, call, email } = Stored::deserialize(deserializer)?;
+        Ok(Self { phone: phone || chat.is_some(), ask, call, email })
+    }
 }
 
 impl Delivery {
@@ -1412,6 +1435,22 @@ mod tests {
         assert_eq!(r.delivery, Delivery::default());
         assert!(r.delivery.is_empty());
         assert!(!r.delivery.asks());
+    }
+
+    #[test]
+    fn a_routine_that_went_to_the_chat_goes_to_the_phone() {
+        let old: Delivery = serde_json::from_str(
+            r#"{"chat":"0190f3c1-7a2b-7c3d-8e4f-5a6b7c8d9e0f","ask":true,"call":true}"#,
+        )
+        .unwrap();
+        assert_eq!(old, Delivery { phone: true, ask: true, call: true, email: None });
+        assert!(old.asks() && old.calls());
+        let none: Delivery = serde_json::from_str(r#"{"chat":null}"#).unwrap();
+        assert!(none.is_empty());
+        let today = Delivery { phone: true, ..Default::default() };
+        let json = serde_json::to_string(&today).unwrap();
+        assert!(!json.contains("chat"), "{json}");
+        assert_eq!(serde_json::from_str::<Delivery>(&json).unwrap(), today);
     }
 
     #[test]

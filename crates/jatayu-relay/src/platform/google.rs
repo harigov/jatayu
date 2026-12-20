@@ -278,7 +278,10 @@ fn outcome(status: u16, body: &Value) -> Outcome {
     let error_status = body.pointer("/error/status").and_then(Value::as_str).unwrap_or_default();
     let reason = if detail.is_empty() { error_status } else { detail };
     match (status, reason) {
-        (404, _) | (_, "UNREGISTERED") => Outcome::Gone,
+        // Only FCM's own word for a token that is no more: a bare 404 is
+        // also a wrong project id or the API switched off, which must not
+        // make every computer forget its phones.
+        (_, "UNREGISTERED") => Outcome::Gone,
         (400, "INVALID_ARGUMENT") | (401 | 403, _) => {
             Outcome::Refused(format!("Google answered {status} {reason}"))
         }
@@ -350,6 +353,12 @@ mod tests {
             "details": [{ "errorCode": "UNREGISTERED" }],
         }});
         assert_eq!(outcome(404, &unregistered), Outcome::Gone);
+        let wrong_project = json!({ "error": { "code": 404, "status": "NOT_FOUND" } });
+        assert_eq!(
+            outcome(404, &wrong_project),
+            Outcome::Refused("Google answered 404 NOT_FOUND".into()),
+            "not a phone gone"
+        );
         assert_eq!(
             outcome(
                 400,

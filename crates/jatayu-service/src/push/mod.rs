@@ -2299,7 +2299,7 @@ mod tests {
             opened,
             serde_json::json!({
                 "kind": "notice", "title": "Dr. Rao", "body": "Your results are in.",
-                "tag": "mail:secret-subject", "url": "/?notice=n1",
+                "thread": "notice", "tag": "mail:secret-subject", "url": "/?notice=n1",
             })
         );
     }
