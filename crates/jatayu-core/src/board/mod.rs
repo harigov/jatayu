@@ -420,6 +420,23 @@ pub enum Place {
     After(String),
 }
 
+/// Where `place` puts a card in `cards`: the index to insert it at.
+/// [`Error::NotFound`] when it names a card not on the page.
+fn index_of(cards: &[BoardCard], place: &Place) -> Result<usize> {
+    let position = |target: &str| {
+        cards
+            .iter()
+            .position(|card| card.id == target)
+            .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })
+    };
+    match place {
+        Place::Top => Ok(0),
+        Place::Bottom => Ok(cards.len()),
+        Place::Before(target) => position(target),
+        Place::After(target) => Ok(position(target)? + 1),
+    }
+}
+
 /// Put a new card of `info`'s type on the page at `place`, and answer its id.
 /// [`Error::NotFound`] when `place` names a card not on the page.
 pub fn add_card(
@@ -428,21 +445,7 @@ pub fn add_card(
     subject: Option<String>,
     place: &Place,
 ) -> Result<String> {
-    let at = match place {
-        Place::Top => 0,
-        Place::Bottom => cards.len(),
-        Place::Before(target) => cards
-            .iter()
-            .position(|card| card.id.as_str() == target.as_str())
-            .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?,
-        Place::After(target) => {
-            cards
-                .iter()
-                .position(|card| card.id.as_str() == target.as_str())
-                .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?
-                + 1
-        }
-    };
+    let at = index_of(cards, place)?;
     let id = next_id(cards, &info.key);
     let card = new_card(info, subject, id.clone());
     cards.insert(at, card);
@@ -468,21 +471,7 @@ pub fn move_card(cards: &mut Vec<BoardCard>, id: &str, place: &Place) -> Result<
         }
     }
     let moved = cards.remove(from);
-    let at = match place {
-        Place::Top => 0,
-        Place::Bottom => cards.len(),
-        Place::Before(target) => cards
-            .iter()
-            .position(|card| card.id.as_str() == target.as_str())
-            .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?,
-        Place::After(target) => {
-            cards
-                .iter()
-                .position(|card| card.id.as_str() == target.as_str())
-                .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?
-                + 1
-        }
-    };
+    let at = index_of(cards, place)?;
     cards.insert(at, moved);
     Ok(())
 }

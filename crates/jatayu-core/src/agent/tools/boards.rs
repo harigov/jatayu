@@ -360,7 +360,6 @@ fn show_board_json(board: BoardId, page: &BoardPage, arranged: bool) -> Value {
 
 fn card_json(cat: &Catalogue, card: &BoardCard) -> Value {
     let info = cat.card(&card.kind);
-    let label = info.map(|info| info.label.clone()).unwrap_or_else(|| card.kind.clone());
     let sizes: Vec<&str> = match info {
         Some(info) => info.sizes.iter().map(|size| size.as_str()).collect(),
         None => vec![card.size.as_str()],
@@ -369,7 +368,7 @@ fn card_json(cat: &Catalogue, card: &BoardCard) -> Value {
     json!({
         "id": card.id,
         "card": card.kind,
-        "label": label,
+        "label": label_of(cat, card),
         "size": card.size.as_str(),
         "sizes": sizes,
         "days": card.days,
@@ -382,14 +381,14 @@ fn arrange_cards_json(cards: &[BoardCard]) -> Vec<Value> {
     let cat = board::catalogue();
     cards
         .iter()
-        .map(|card| {
-            let label = cat
-                .card(&card.kind)
-                .map(|info| info.label.clone())
-                .unwrap_or_else(|| card.kind.clone());
-            json!({ "id": card.id, "label": label, "size": card.size.as_str() })
-        })
+        .map(|card| json!({ "id": card.id, "label": label_of(cat, card), "size": card.size.as_str() }))
         .collect()
+}
+
+/// A card's heading, or its type for a card this build's catalogue does not
+/// have (a newer interface may have put it there).
+fn label_of(cat: &Catalogue, card: &BoardCard) -> String {
+    cat.card(&card.kind).map_or_else(|| card.kind.clone(), |info| info.label.clone())
 }
 
 #[cfg(test)]

@@ -7,9 +7,10 @@ use jatayu_core::board::{BoardCard, BoardId, BoardPage, Boards};
 use serde::Deserialize;
 
 use super::Nothing;
+use super::writing::said_as_it_is;
 use crate::command;
 use crate::ctx::Ctx;
-use crate::error::{CommandError, CommandResult, codes};
+use crate::error::CommandResult;
 use crate::service::{Service, blocking};
 
 #[derive(Deserialize)]
@@ -27,15 +28,6 @@ pub struct SaveBoardArgs {
 #[serde(rename_all = "camelCase")]
 pub struct BoardRef {
     pub board: BoardId,
-}
-
-/// A refusal from the arranging rules as the command layer's own, without
-/// the core error's "invalid data" prefix.
-fn refused(e: jatayu_core::Error) -> CommandError {
-    match e {
-        jatayu_core::Error::Invalid(why) => CommandError::new(codes::INVALID, why),
-        other => other.into(),
-    }
 }
 
 async fn boards(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<Boards> {
@@ -60,7 +52,7 @@ async fn save_board(svc: Arc<Service>, _ctx: Ctx, args: SaveBoardArgs) -> Comman
                 boards.set_page(board, Some(page.clone()));
                 Ok(page)
             })
-            .map_err(refused)?;
+            .map_err(said_as_it_is)?;
         Ok(page)
     })
     .await
