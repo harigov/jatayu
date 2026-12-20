@@ -199,6 +199,75 @@
       "title": "Archive thread"
     },
     {
+      "domain": "agent",
+      "effect": "write",
+      "name": "arrange_board",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "What to do: add a card, move one, remove one, resize one, set its day window, or put the page back to its default.",
+            "enum": [
+              "add",
+              "move",
+              "remove",
+              "resize",
+              "set_days",
+              "restore_default"
+            ],
+            "type": "string"
+          },
+          "board": {
+            "description": "Which page: overview, health, mail or feed. Also home and dashboard for the Overview, email and inbox for the mail home, and news for the Feed.",
+            "type": "string"
+          },
+          "card": {
+            "description": "For add: a card type from show_board's can_add. Otherwise: a card id from show_board, or a card type when exactly one card of that type is on the page.",
+            "type": "string"
+          },
+          "days": {
+            "description": "The day window, from show_board's windows for the card. Required for set_days.",
+            "type": "integer"
+          },
+          "place": {
+            "description": "Where the card goes. top puts it above every other card, bottom below every other. add defaults to bottom; move requires it; before and after need relative_to.",
+            "enum": [
+              "top",
+              "bottom",
+              "before",
+              "after"
+            ],
+            "type": "string"
+          },
+          "relative_to": {
+            "description": "For before or after: the card to place it next to, as a card id from show_board or a card type with exactly one card of that type on the page.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The width on the page's grid. Required for resize.",
+            "enum": [
+              "small",
+              "medium",
+              "large"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "For add, when the card asks for one (show_board's asks_for, e.g. tracker): the id of the tracker it is about.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "board",
+          "action"
+        ],
+        "type": "object"
+      },
+      "scope": "agent",
+      "sensitivity": "ordinary",
+      "title": "Arrange board"
+    },
+    {
       "domain": "health",
       "effect": "read",
       "name": "body_checkins",
@@ -6848,6 +6917,25 @@
       "scope": "library",
       "sensitivity": "ordinary",
       "title": "Shelve file"
+    },
+    {
+      "domain": "agent",
+      "effect": "read",
+      "name": "show_board",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "board": {
+            "description": "Which page: overview (the default), health, mail or feed. Also home and dashboard for the Overview, email and inbox for the mail home, and news for the Feed.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "agent",
+      "sensitivity": "ordinary",
+      "title": "Show board"
     },
     {
       "domain": "health",

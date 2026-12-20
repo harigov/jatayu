@@ -495,6 +495,8 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             // category list -- one shared record Settings → Mail sorting
             // draws from.
             "update_profile" | "save_mail_category" | "delete_mail_category" => Kind::Settings,
+            // A page of cards the assistant arranged.
+            "arrange_board" => Kind::Board,
             // Filing a sender's mail into a category moves threads too, as
             // does deciding about a screened sender.
             "file_mail_from" | "screen_sender" => Kind::Thread,

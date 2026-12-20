@@ -1190,6 +1190,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "boards",
+      "orScope": null,
+      "returns": "Boards",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "kind",
@@ -9616,6 +9627,26 @@
     {
       "args": [
         {
+          "name": "board",
+          "required": true,
+          "type": "BoardId"
+        }
+      ],
+      "changes": {
+        "kind": "board",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "reset_board",
+      "orScope": null,
+      "returns": "void",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "code",
           "required": true,
           "type": "string"
@@ -10247,6 +10278,36 @@
       "orScope": null,
       "returns": "TimeBlock[]",
       "scope": "tasks",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "board",
+          "required": true,
+          "type": "BoardId"
+        },
+        {
+          "name": "cards",
+          "required": true,
+          "type": "BoardCard[]"
+        },
+        {
+          "name": "introduced",
+          "required": false,
+          "type": "string[] | null"
+        }
+      ],
+      "changes": {
+        "kind": "board",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_board",
+      "orScope": null,
+      "returns": "BoardPage",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },

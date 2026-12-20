@@ -30,7 +30,7 @@
 //! assistant's own changes go through the arranging rules below, which only
 //! ever place cards the catalogue offers on that page.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use jiff::Timestamp;
@@ -63,7 +63,8 @@ pub enum BoardId {
 
 impl BoardId {
     /// Every page, in the order the catalogue and the tools list them.
-    pub const ALL: [BoardId; 4] = [BoardId::Overview, BoardId::Health, BoardId::Mail, BoardId::Feed];
+    pub const ALL: [BoardId; 4] =
+        [BoardId::Overview, BoardId::Health, BoardId::Mail, BoardId::Feed];
 
     /// The wire name: `overview`, `health`, `mail`, `feed`.
     pub fn as_str(self) -> &'static str {
@@ -80,8 +81,18 @@ impl BoardId {
     /// `news` the Feed. Case and spaces do not matter. `None` for anything
     /// else.
     pub fn parse(value: &str) -> Option<BoardId> {
-        let _ = value;
-        None
+        let key: String = value
+            .chars()
+            .filter(|c| c.is_ascii_alphabetic())
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        match key.as_str() {
+            "overview" | "home" | "dashboard" | "homepage" => Some(BoardId::Overview),
+            "health" | "healthdashboard" => Some(BoardId::Health),
+            "mail" | "email" | "inbox" | "mailhome" => Some(BoardId::Mail),
+            "feed" | "news" | "feedhome" => Some(BoardId::Feed),
+            _ => None,
+        }
     }
 
     /// The page as a sentence names it: "the Overview", "Health's
@@ -119,8 +130,12 @@ impl CardSize {
 
     /// A size by its wire name, case-insensitively; `None` for anything else.
     pub fn parse(value: &str) -> Option<CardSize> {
-        let _ = value;
-        None
+        match value.trim().to_ascii_lowercase().as_str() {
+            "small" => Some(CardSize::Small),
+            "medium" => Some(CardSize::Medium),
+            "large" => Some(CardSize::Large),
+            _ => None,
+        }
     }
 }
 
@@ -182,13 +197,22 @@ pub struct Boards {
 impl Boards {
     /// The page as arranged, or `None` when it follows its default.
     pub fn page(&self, id: BoardId) -> Option<&BoardPage> {
-        let _ = id;
-        None
+        match id {
+            BoardId::Overview => self.overview.as_ref(),
+            BoardId::Health => self.health.as_ref(),
+            BoardId::Mail => self.mail.as_ref(),
+            BoardId::Feed => self.feed.as_ref(),
+        }
     }
 
     /// Put a page in (`Some`) or let it follow its default again (`None`).
     pub fn set_page(&mut self, id: BoardId, page: Option<BoardPage>) {
-        let _ = (id, page);
+        match id {
+            BoardId::Overview => self.overview = page,
+            BoardId::Health => self.health = page,
+            BoardId::Mail => self.mail = page,
+            BoardId::Feed => self.feed = page,
+        }
     }
 }
 
@@ -204,7 +228,73 @@ pub fn boards_aad() -> Vec<u8> {
 /// with one id. [`Error::Invalid`] naming the first thing wrong otherwise.
 /// Card types the catalogue does not know are allowed -- see the module doc.
 pub fn check_page(cards: &[BoardCard], introduced: &[String]) -> Result<()> {
-    let _ = (cards, introduced);
+    if cards.len() > MAX_CARDS {
+        return Err(Error::Invalid(format!(
+            "a page holds at most {MAX_CARDS} cards; this one has {}",
+            cards.len()
+        )));
+    }
+    if introduced.len() > MAX_CARDS {
+        return Err(Error::Invalid(format!(
+            "a page remembers at most {MAX_CARDS} introduced cards; this one has {}",
+            introduced.len()
+        )));
+    }
+    let mut seen = BTreeSet::new();
+    for card in cards {
+        if card.id.is_empty() {
+            return Err(Error::Invalid("a card has an empty id".into()));
+        }
+        if card.id.len() > MAX_ID_LEN {
+            return Err(Error::Invalid(format!(
+                "card id \"{}\" is longer than {MAX_ID_LEN} bytes",
+                card.id
+            )));
+        }
+        if !seen.insert(card.id.as_str()) {
+            return Err(Error::Invalid(format!("card id \"{}\" appears more than once", card.id)));
+        }
+        if card.kind.is_empty() {
+            return Err(Error::Invalid(format!("card \"{}\" has an empty type", card.id)));
+        }
+        if card.kind.len() > MAX_ID_LEN {
+            return Err(Error::Invalid(format!(
+                "card \"{}\" has a type longer than {MAX_ID_LEN} bytes",
+                card.id
+            )));
+        }
+        if let Some(subject) = &card.subject
+            && subject.is_empty()
+        {
+            return Err(Error::Invalid(format!("card \"{}\" has an empty subject", card.id)));
+        }
+        if let Some(subject) = &card.subject
+            && subject.len() > MAX_ID_LEN
+        {
+            return Err(Error::Invalid(format!(
+                "card \"{}\" has a subject longer than {MAX_ID_LEN} bytes",
+                card.id
+            )));
+        }
+        if let Some(days) = card.days
+            && (days == 0 || days > MAX_DAYS)
+        {
+            return Err(Error::Invalid(format!(
+                "card \"{}\" has a day window of {days}, outside 1..={MAX_DAYS}",
+                card.id
+            )));
+        }
+    }
+    for kind in introduced {
+        if kind.is_empty() {
+            return Err(Error::Invalid("an introduced card has an empty type".into()));
+        }
+        if kind.len() > MAX_ID_LEN {
+            return Err(Error::Invalid(format!(
+                "introduced type \"{kind}\" is longer than {MAX_ID_LEN} bytes"
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -263,20 +353,17 @@ pub fn catalogue() -> &'static Catalogue {
 impl Catalogue {
     /// The card with this key, if there is one.
     pub fn card(&self, key: &str) -> Option<&CardInfo> {
-        let _ = key;
-        None
+        self.cards.iter().find(|card| card.key == key)
     }
 
     /// The cards `board` offers, in catalogue order.
     pub fn offered_on(&self, board: BoardId) -> Vec<&CardInfo> {
-        let _ = board;
-        Vec::new()
+        self.cards.iter().filter(|card| card.boards.contains(&board)).collect()
     }
 
     /// The page `board` starts as: a fresh copy of its default.
     pub fn default_page(&self, board: BoardId) -> Vec<BoardCard> {
-        let _ = board;
-        Vec::new()
+        self.defaults.get(&board).cloned().unwrap_or_default()
     }
 }
 
@@ -285,8 +372,12 @@ impl Catalogue {
 /// does for a page nobody arranged) when it was never arranged. The second
 /// value says which: `true` when it was arranged.
 pub fn current_page(boards: &Boards, board: BoardId, now: Timestamp) -> (BoardPage, bool) {
-    let _ = (boards, board);
-    (BoardPage { cards: Vec::new(), introduced: Vec::new(), updated_at: now }, false)
+    if let Some(page) = boards.page(board) {
+        return (page.clone(), true);
+    }
+    let cat = catalogue();
+    let introduced = if board == BoardId::Overview { cat.introduced.clone() } else { Vec::new() };
+    (BoardPage { cards: cat.default_page(board), introduced, updated_at: now }, false)
 }
 
 // ---- arranging: the rules `dashboard.ts` applies, for the assistant ------
@@ -297,15 +388,23 @@ pub fn current_page(boards: &Boards, board: BoardId, now: Timestamp) -> (BoardPa
 /// The first free id for a card of type `kind` on this page: `<kind>:<n>`,
 /// counting from 1. `nextId` in `dashboard.ts`.
 pub fn next_id(cards: &[BoardCard], kind: &str) -> String {
-    let _ = (cards, kind);
-    String::new()
+    let taken: BTreeSet<&str> = cards.iter().map(|card| card.id.as_str()).collect();
+    let mut n = 1u64;
+    loop {
+        let id = format!("{kind}:{n}");
+        if !taken.contains(id.as_str()) {
+            return id;
+        }
+        n += 1;
+    }
 }
 
 /// A new card of `info`'s type with this id, at the size it arrives at and
 /// its default window -- `window` when set, else the longest of `windows`,
 /// else `None`. `widget` in `dashboard.ts`.
 pub fn new_card(info: &CardInfo, subject: Option<String>, id: String) -> BoardCard {
-    BoardCard { id, kind: info.key.clone(), size: info.size, subject, days: None }
+    let days = info.window.or_else(|| info.windows.last().copied());
+    BoardCard { id, kind: info.key.clone(), size: info.size, subject, days }
 }
 
 /// Where a card goes on a page.
@@ -329,30 +428,94 @@ pub fn add_card(
     subject: Option<String>,
     place: &Place,
 ) -> Result<String> {
-    let _ = (cards, info, subject, place);
-    Err(Error::Invalid(String::new()))
+    let at = match place {
+        Place::Top => 0,
+        Place::Bottom => cards.len(),
+        Place::Before(target) => cards
+            .iter()
+            .position(|card| card.id.as_str() == target.as_str())
+            .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?,
+        Place::After(target) => {
+            cards
+                .iter()
+                .position(|card| card.id.as_str() == target.as_str())
+                .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?
+                + 1
+        }
+    };
+    let id = next_id(cards, &info.key);
+    let card = new_card(info, subject, id.clone());
+    cards.insert(at, card);
+    Ok(id)
 }
 
 /// Move the card `id` to `place`. [`Error::NotFound`] when either card is not
 /// on the page; moving a card before or after itself is
 /// [`Error::Invalid`].
 pub fn move_card(cards: &mut Vec<BoardCard>, id: &str, place: &Place) -> Result<()> {
-    let _ = (cards, id, place);
+    let from = cards
+        .iter()
+        .position(|card| card.id == id)
+        .ok_or_else(|| Error::NotFound { kind: CARD, id: id.to_string() })?;
+    if let Place::Before(target) | Place::After(target) = place {
+        if target.as_str() == id {
+            return Err(Error::Invalid(format!(
+                "card \"{id}\" cannot be moved before or after itself"
+            )));
+        }
+        if !cards.iter().any(|card| card.id.as_str() == target.as_str()) {
+            return Err(Error::NotFound { kind: CARD, id: target.to_string() });
+        }
+    }
+    let moved = cards.remove(from);
+    let at = match place {
+        Place::Top => 0,
+        Place::Bottom => cards.len(),
+        Place::Before(target) => cards
+            .iter()
+            .position(|card| card.id.as_str() == target.as_str())
+            .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?,
+        Place::After(target) => {
+            cards
+                .iter()
+                .position(|card| card.id.as_str() == target.as_str())
+                .ok_or_else(|| Error::NotFound { kind: CARD, id: target.to_string() })?
+                + 1
+        }
+    };
+    cards.insert(at, moved);
     Ok(())
 }
 
 /// Take the card `id` off the page and answer it. [`Error::NotFound`] when it
 /// is not there.
 pub fn remove_card(cards: &mut Vec<BoardCard>, id: &str) -> Result<BoardCard> {
-    let _ = (cards, id);
-    Err(Error::Invalid(String::new()))
+    let at = cards
+        .iter()
+        .position(|card| card.id == id)
+        .ok_or_else(|| Error::NotFound { kind: CARD, id: id.to_string() })?;
+    Ok(cards.remove(at))
 }
 
 /// Set the card `id`'s size. [`Error::Invalid`] naming the sizes it may be
 /// when its catalogue entry does not list `size` (a card the catalogue no
 /// longer has takes any size); [`Error::NotFound`] when it is not on the page.
 pub fn resize_card(cards: &mut [BoardCard], id: &str, size: CardSize) -> Result<()> {
-    let _ = (cards, id, size);
+    let at = cards
+        .iter()
+        .position(|card| card.id == id)
+        .ok_or_else(|| Error::NotFound { kind: CARD, id: id.to_string() })?;
+    let kind = cards[at].kind.clone();
+    if let Some(info) = catalogue().card(&kind)
+        && !info.sizes.contains(&size)
+    {
+        let allowed = info.sizes.iter().map(|size| size.as_str()).collect::<Vec<_>>().join(", ");
+        return Err(Error::Invalid(format!(
+            "card \"{id}\" ({kind}) may be sized {allowed}; not {}",
+            size.as_str()
+        )));
+    }
+    cards[at].size = size;
     Ok(())
 }
 
@@ -360,9 +523,310 @@ pub fn resize_card(cards: &mut [BoardCard], id: &str, size: CardSize) -> Result<
 /// may take when it has none or `days` is not one of them;
 /// [`Error::NotFound`] when it is not on the page.
 pub fn set_card_days(cards: &mut [BoardCard], id: &str, days: u32) -> Result<()> {
-    let _ = (cards, id, days);
+    let at = cards
+        .iter()
+        .position(|card| card.id == id)
+        .ok_or_else(|| Error::NotFound { kind: CARD, id: id.to_string() })?;
+    let kind = cards[at].kind.clone();
+    let Some(info) = catalogue().card(&kind) else {
+        return Err(Error::Invalid(format!("card \"{id}\" has no window")));
+    };
+    if info.windows.is_empty() {
+        return Err(Error::Invalid(format!("card \"{id}\" has no window")));
+    }
+    if days == 0 || days > MAX_DAYS || !info.windows.contains(&days) {
+        let allowed =
+            info.windows.iter().map(|days| days.to_string()).collect::<Vec<_>>().join(", ");
+        return Err(Error::Invalid(format!(
+            "card \"{id}\" may be set to one of {allowed} days; not {days}"
+        )));
+    }
+    cards[at].days = Some(days);
     Ok(())
 }
 
 /// The kind of record [`Error::NotFound`] names for a card.
 pub const CARD: &str = "card";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_card(id: &str, kind: &str) -> BoardCard {
+        BoardCard {
+            id: id.to_string(),
+            kind: kind.to_string(),
+            size: CardSize::Medium,
+            subject: None,
+            days: None,
+        }
+    }
+
+    fn ids(cards: &[BoardCard]) -> Vec<&str> {
+        cards.iter().map(|card| card.id.as_str()).collect()
+    }
+
+    #[test]
+    fn parses_the_boards_and_sizes_by_their_names_and_aliases() {
+        assert_eq!(BoardId::parse("overview"), Some(BoardId::Overview));
+        assert_eq!(BoardId::parse("Overview"), Some(BoardId::Overview));
+        assert_eq!(BoardId::parse("home"), Some(BoardId::Overview));
+        assert_eq!(BoardId::parse("Home page"), Some(BoardId::Overview));
+        assert_eq!(BoardId::parse("dashboard"), Some(BoardId::Overview));
+        assert_eq!(BoardId::parse("homepage"), Some(BoardId::Overview));
+        assert_eq!(BoardId::parse("health"), Some(BoardId::Health));
+        assert_eq!(BoardId::parse("Health dashboard"), Some(BoardId::Health));
+        assert_eq!(BoardId::parse("mail"), Some(BoardId::Mail));
+        assert_eq!(BoardId::parse("email"), Some(BoardId::Mail));
+        assert_eq!(BoardId::parse("Inbox"), Some(BoardId::Mail));
+        assert_eq!(BoardId::parse("mail home"), Some(BoardId::Mail));
+        assert_eq!(BoardId::parse("feed"), Some(BoardId::Feed));
+        assert_eq!(BoardId::parse("news"), Some(BoardId::Feed));
+        assert_eq!(BoardId::parse("feed home"), Some(BoardId::Feed));
+        assert_eq!(BoardId::parse("something else"), None);
+        assert_eq!(BoardId::parse(""), None);
+
+        assert_eq!(CardSize::parse("small"), Some(CardSize::Small));
+        assert_eq!(CardSize::parse("MEDIUM"), Some(CardSize::Medium));
+        assert_eq!(CardSize::parse(" Large "), Some(CardSize::Large));
+        assert_eq!(CardSize::parse("wide"), None);
+    }
+
+    #[test]
+    fn check_page_refuses_what_may_not_be_stored() {
+        let valid = make_card("brief:1", "brief");
+        assert!(check_page(std::slice::from_ref(&valid), &["brief".to_string()]).is_ok());
+
+        let duplicate = [valid.clone(), valid.clone()];
+        assert!(matches!(check_page(&duplicate, &[]), Err(Error::Invalid(_))));
+
+        let too_many: Vec<BoardCard> =
+            (0..=MAX_CARDS).map(|i| make_card(&format!("brief:{i}"), "brief")).collect();
+        assert!(matches!(check_page(&too_many, &[]), Err(Error::Invalid(_))));
+
+        let too_many_introduced: Vec<String> =
+            (0..=MAX_CARDS).map(|i| format!("kind{i}")).collect();
+        assert!(matches!(check_page(&[], &too_many_introduced), Err(Error::Invalid(_))));
+
+        let empty_type = [make_card("brief:1", "")];
+        match check_page(&empty_type, &[]) {
+            Err(Error::Invalid(message)) => {
+                assert!(message.contains("brief:1"), "names the card: {message}");
+                assert!(message.contains("empty type"), "says what is wrong: {message}");
+            }
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+
+        let zero_days = [BoardCard { days: Some(0), ..make_card("brief:1", "brief") }];
+        assert!(matches!(check_page(&zero_days, &[]), Err(Error::Invalid(_))));
+
+        let too_long = [make_card("brief:1", &"x".repeat(MAX_ID_LEN + 1))];
+        assert!(matches!(check_page(&too_long, &[]), Err(Error::Invalid(_))));
+
+        let empty_subject =
+            [BoardCard { subject: Some(String::new()), ..make_card("brief:1", "brief") }];
+        assert!(matches!(check_page(&empty_subject, &[]), Err(Error::Invalid(_))));
+
+        assert!(matches!(check_page(&[], &[String::new()]), Err(Error::Invalid(_))));
+    }
+
+    #[test]
+    fn ids_are_counted_from_one_and_reuse_a_gap() {
+        let cards = [make_card("brief:1", "brief")];
+        assert_eq!(next_id(&cards, "brief"), "brief:2");
+        let gapped = [make_card("brief:1", "brief"), make_card("brief:3", "brief")];
+        assert_eq!(next_id(&gapped, "brief"), "brief:2");
+        assert_eq!(next_id(&gapped, "karma"), "karma:1");
+    }
+
+    #[test]
+    fn a_new_card_takes_its_default_size_and_window() {
+        let cat = catalogue();
+        let plain = cat.card("brief").expect("brief");
+        let card = new_card(plain, None, "brief:1".to_string());
+        assert_eq!(card.size, plain.size);
+        assert_eq!(card.days, None);
+
+        let windowed = cat.card("topSenders").expect("topSenders");
+        let card = new_card(windowed, None, "topSenders:1".to_string());
+        assert_eq!(card.days, windowed.window);
+        assert_eq!(card.days, Some(30));
+
+        let longest = cat.card("trackerChart").expect("trackerChart");
+        let card = new_card(longest, Some("t1".to_string()), "trackerChart:1".to_string());
+        assert_eq!(card.days, Some(90));
+        assert_eq!(card.subject.as_deref(), Some("t1"));
+    }
+
+    #[test]
+    fn add_card_places_a_card_at_every_place() {
+        let info = catalogue().card("brief").expect("brief");
+
+        let mut cards = vec![make_card("x:1", "brief"), make_card("brief:1", "brief")];
+        let id = add_card(&mut cards, info, None, &Place::Top).unwrap();
+        assert_eq!(id, "brief:2");
+        assert_eq!(ids(&cards), ["brief:2", "x:1", "brief:1"]);
+
+        let id = add_card(&mut cards, info, None, &Place::Bottom).unwrap();
+        assert_eq!(id, "brief:3");
+        assert_eq!(ids(&cards), ["brief:2", "x:1", "brief:1", "brief:3"]);
+
+        let id = add_card(&mut cards, info, None, &Place::Before("x:1".to_string())).unwrap();
+        assert_eq!(id, "brief:4");
+        assert_eq!(ids(&cards), ["brief:2", "brief:4", "x:1", "brief:1", "brief:3"]);
+
+        let id = add_card(&mut cards, info, None, &Place::After("brief:1".to_string())).unwrap();
+        assert_eq!(id, "brief:5");
+        assert_eq!(ids(&cards), ["brief:2", "brief:4", "x:1", "brief:1", "brief:5", "brief:3"]);
+
+        let before = cards.clone();
+        let err = add_card(&mut cards, info, None, &Place::Before("missing:1".to_string()))
+            .expect_err("names a card not on the page");
+        assert!(matches!(err, Error::NotFound { kind: CARD, id } if id == "missing:1"));
+        assert_eq!(cards, before, "a refused add leaves the page as it was");
+    }
+
+    #[test]
+    fn move_card_moves_at_every_place_and_refuses_itself() {
+        let mut cards = vec![
+            make_card("a:1", "a"),
+            make_card("b:1", "b"),
+            make_card("c:1", "c"),
+            make_card("d:1", "d"),
+        ];
+
+        move_card(&mut cards, "d:1", &Place::Top).unwrap();
+        assert_eq!(ids(&cards), ["d:1", "a:1", "b:1", "c:1"]);
+
+        move_card(&mut cards, "d:1", &Place::Bottom).unwrap();
+        assert_eq!(ids(&cards), ["a:1", "b:1", "c:1", "d:1"]);
+
+        move_card(&mut cards, "d:1", &Place::Before("b:1".to_string())).unwrap();
+        assert_eq!(ids(&cards), ["a:1", "d:1", "b:1", "c:1"]);
+
+        move_card(&mut cards, "a:1", &Place::After("c:1".to_string())).unwrap();
+        assert_eq!(ids(&cards), ["d:1", "b:1", "c:1", "a:1"]);
+
+        move_card(&mut cards, "b:1", &Place::Before("c:1".to_string())).unwrap();
+        assert_eq!(
+            ids(&cards),
+            ["d:1", "b:1", "c:1", "a:1"],
+            "a move that changes nothing is fine"
+        );
+
+        let err = move_card(&mut cards, "b:1", &Place::Before("b:1".to_string()))
+            .expect_err("before itself");
+        assert!(matches!(err, Error::Invalid(_)));
+        let err = move_card(&mut cards, "b:1", &Place::After("b:1".to_string()))
+            .expect_err("after itself");
+        assert!(matches!(err, Error::Invalid(_)));
+
+        let err = move_card(&mut cards, "missing:1", &Place::Top)
+            .expect_err("moves a card not on the page");
+        assert!(matches!(err, Error::NotFound { kind: CARD, .. }));
+        let err = move_card(&mut cards, "b:1", &Place::Before("missing:1".to_string()))
+            .expect_err("places before a card not on the page");
+        assert!(matches!(err, Error::NotFound { kind: CARD, .. }));
+    }
+
+    #[test]
+    fn resize_card_refuses_a_size_the_catalogue_does_not_list() {
+        let mut cards = [make_card("brief:1", "brief"), make_card("old:1", "goneCard")];
+        resize_card(&mut cards, "brief:1", CardSize::Medium).unwrap();
+        assert_eq!(cards[0].size, CardSize::Medium);
+        let err =
+            resize_card(&mut cards, "brief:1", CardSize::Small).expect_err("brief is never small");
+        match err {
+            Error::Invalid(message) => {
+                assert!(message.contains("medium"), "names the sizes: {message}");
+                assert!(message.contains("large"), "names the sizes: {message}");
+            }
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        resize_card(&mut cards, "old:1", CardSize::Small).unwrap();
+        assert_eq!(
+            cards[1].size,
+            CardSize::Small,
+            "a card the catalogue no longer has takes any size"
+        );
+        let err =
+            resize_card(&mut cards, "missing:1", CardSize::Small).expect_err("not on the page");
+        assert!(matches!(err, Error::NotFound { kind: CARD, .. }));
+    }
+
+    #[test]
+    fn set_card_days_takes_only_the_catalogues_windows() {
+        let mut cards = [make_card("topSenders:1", "topSenders"), make_card("brief:1", "brief")];
+        set_card_days(&mut cards, "topSenders:1", 30).unwrap();
+        assert_eq!(cards[0].days, Some(30));
+        let err = set_card_days(&mut cards, "topSenders:1", 10).expect_err("not offered");
+        match err {
+            Error::Invalid(message) => {
+                assert!(message.contains("7"), "names the windows: {message}");
+                assert!(message.contains("90"), "names the windows: {message}");
+            }
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        let err = set_card_days(&mut cards, "brief:1", 30).expect_err("has no window");
+        match err {
+            Error::Invalid(message) => assert!(message.contains("no window"), "{message}"),
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+        let mut unknown = [make_card("gone:1", "goneCard")];
+        assert!(matches!(set_card_days(&mut unknown, "gone:1", 30), Err(Error::Invalid(_))));
+        assert!(matches!(
+            set_card_days(&mut cards, "missing:1", 30),
+            Err(Error::NotFound { kind: CARD, .. })
+        ));
+    }
+
+    #[test]
+    fn current_page_answers_the_default_until_a_page_is_arranged() {
+        let now = Timestamp::from_second(1_790_000_000).unwrap();
+        let (page, arranged) = current_page(&Boards::default(), BoardId::Overview, now);
+        let cat = catalogue();
+        assert!(!arranged);
+        assert_eq!(page.cards, cat.default_page(BoardId::Overview));
+        assert_eq!(page.introduced, cat.introduced);
+        for kind in &cat.introduced {
+            assert!(page.introduced.contains(kind), "{kind} is counted as seen");
+        }
+        assert_eq!(page.updated_at, now);
+
+        let (health, arranged) = current_page(&Boards::default(), BoardId::Health, now);
+        assert!(!arranged);
+        assert_eq!(health.cards, cat.default_page(BoardId::Health));
+        assert!(health.introduced.is_empty());
+
+        let stored = BoardPage {
+            cards: vec![make_card("brief:1", "brief")],
+            introduced: vec!["brief".to_string()],
+            updated_at: now,
+        };
+        let mut boards = Boards::default();
+        boards.set_page(BoardId::Overview, Some(stored.clone()));
+        assert_eq!(boards.page(BoardId::Overview), Some(&stored));
+        let (page, arranged) = current_page(&boards, BoardId::Overview, now);
+        assert!(arranged);
+        assert_eq!(page, stored);
+    }
+
+    #[test]
+    fn the_catalogue_parses_and_every_default_card_is_offered_on_its_board() {
+        let cat = catalogue();
+        assert!(!cat.cards.is_empty());
+        assert!(!cat.introduced.is_empty());
+        for board in BoardId::ALL {
+            let defaults = cat.default_page(board);
+            assert!(!defaults.is_empty(), "{board:?} has a default page");
+            let offered = cat.offered_on(board);
+            for card in &defaults {
+                assert!(
+                    offered.iter().any(|info| info.key == card.kind),
+                    "default card {} is not offered on {board:?}",
+                    card.kind
+                );
+            }
+        }
+    }
+}

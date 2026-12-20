@@ -180,6 +180,10 @@ import type {
   SortCategory,
   TidyRunView,
   MailHome,
+  BoardCard,
+  BoardId,
+  BoardPage,
+  Boards,
   ScreenerView,
   SetScreenerArgs,
   ScreenSenderArgs,
@@ -2956,6 +2960,15 @@ export const api = {
     call('mailHome', { accounts: accounts ?? null }),
   dismissMailRecommendation: (id: string): Promise<void> =>
     call('dismissMailRecommendation', { id }),
+
+  // ── Pages of cards: the Overview and the apps' own pages ─────────────
+  boards: (): Promise<Boards> => call('boards', {}),
+  saveBoard: (
+    board: BoardId,
+    cards: BoardCard[],
+    introduced?: string[] | null,
+  ): Promise<BoardPage> => call('saveBoard', { board, cards, introduced: introduced ?? null }),
+  resetBoard: (board: BoardId): Promise<void> => call('resetBoard', { board }),
 
   // ── The Screener: new senders waiting for a decision ─────────────────
   screener: (): Promise<ScreenerView> => call('screener', {}),

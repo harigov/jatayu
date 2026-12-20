@@ -50,6 +50,7 @@ import { meetings } from './meetings.svelte'
 import { money } from './money.svelte'
 import { applierFor, registerApply, type ChangeWithIds } from './live-apply'
 import { notes } from './notes.svelte'
+import { boards } from './boards.svelte'
 import { notices } from './notices.svelte'
 import { overview } from './overview.svelte'
 import { proposals } from './proposals.svelte'
@@ -324,6 +325,12 @@ export const RELOAD = {
   // its log. `notices.svelte.ts` registered an `apply` that does just this,
   // so this only runs if that is ever taken away.
   notices: () => notices.liveRefresh(),
+  // A page of cards (the Overview, Health's dashboard, the mail home, the
+  // Feed's home) arranged on another device or by the assistant. Read again
+  // once the pages have been read; a window that has not drawn one yet reads
+  // them when it first does. A board with a save of this window's own on its
+  // way keeps what it has -- see `boards.reload`.
+  boards: () => boards.reload(),
 } satisfies Record<string, () => Promise<unknown> | void>
 
 /**
@@ -558,6 +565,7 @@ export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
   // A standing request made or ended, a choice changed, being away. The
   // notices store keeps the list current by polling for the router's own log.
   notice: 'notices',
+  board: 'boards',
 }
 
 /**

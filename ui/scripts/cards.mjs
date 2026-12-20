@@ -22,7 +22,9 @@ export function catalogue(dashboard) {
   const { WIDGETS, BOARD_APPS, INTRODUCED, offeredOn, defaultLayout, defaultBoard } = dashboard
   const apps = [...BOARD_APPS]
   if (JSON.stringify(['overview', ...apps]) !== JSON.stringify(BOARDS)) {
-    throw new Error(`BOARD_APPS changed (${apps.join(', ')}): update BOARDS here and BoardId in Rust`)
+    throw new Error(
+      `BOARD_APPS changed (${apps.join(', ')}): update BOARDS here and BoardId in Rust`,
+    )
   }
   const cards = Object.entries(WIDGETS).map(([key, spec]) => ({
     key,

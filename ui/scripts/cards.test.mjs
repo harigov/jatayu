@@ -22,7 +22,10 @@ const { module: dashboard, close } = await load('/src/lib/dashboard.ts')
 const { check, ok, finish } = makeCheck()
 
 const committed = readFileSync(file, 'utf8')
-ok('cards.json matches dashboard.ts (run `npm --prefix ui run gen:cards`)', committed === render(dashboard))
+ok(
+  'cards.json matches dashboard.ts (run `npm --prefix ui run gen:cards`)',
+  committed === render(dashboard),
+)
 
 const cat = catalogue(dashboard)
 const keys = new Set(cat.cards.map((c) => c.key))

@@ -880,6 +880,30 @@
       ]
     },
     {
+      "command": "save_board",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "board",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "reset_board",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "board",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_mail_writing",
       "events": [
         {

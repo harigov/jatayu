@@ -99,11 +99,14 @@ pub enum Kit {
     /// their words to a helper are core: a person on a walk says "what does
     /// chipmunk want?" with no word that names a kit.
     Notices,
+    /// The Overview and the apps' own pages of cards: what is on them, and
+    /// adding, moving, removing and resizing cards.
+    Pages,
 }
 
 impl Kit {
     /// Every kit, in the order a turn offers them.
-    pub const ALL: [Kit; 18] = [
+    pub const ALL: [Kit; 19] = [
         Kit::Mail,
         Kit::Health,
         Kit::Money,
@@ -122,6 +125,7 @@ impl Kit {
         Kit::Connections,
         Kit::Assistant,
         Kit::Notices,
+        Kit::Pages,
     ];
 
     /// The name the model uses for it in `load_tools`, and the index.
@@ -145,6 +149,7 @@ impl Kit {
             Kit::Connections => "connections",
             Kit::Assistant => "assistant",
             Kit::Notices => "notices",
+            Kit::Pages => "pages",
         }
     }
 
@@ -189,6 +194,11 @@ impl Kit {
             Kit::Notices => {
                 "standing requests (keep me informed), being away, and following the helpers \
                  (coding agents) on their connections"
+            }
+            Kit::Pages => {
+                "the Overview and the apps' own pages of cards (Health's dashboard, the mail \
+                 home, the Feed's home): what is on them, and adding, moving, removing and \
+                 resizing cards"
             }
         }
     }
@@ -596,6 +606,17 @@ impl Kit {
                 "helper",
                 "paseo",
             ],
+            Kit::Pages => &[
+                "overview",
+                "dashboard",
+                "panel",
+                "card",
+                "widget",
+                "layout",
+                "rearrange",
+                "home page",
+                "board",
+            ],
         }
     }
 
@@ -833,6 +854,9 @@ fn catalogue_kit(name: &str, domain: Domain) -> Option<Kit> {
         // housekeeping, in the assistant kit by their domain.
         "set_priority" | "add_pause" | "set_growth_focus" => return None,
         "read_karma" => return Some(Kit::Goals),
+        // The pages of cards live in the assistant's own domain, but they
+        // are not the assistant's housekeeping.
+        "show_board" | "arrange_board" => return Some(Kit::Pages),
         _ => {}
     }
     match domain {
@@ -868,6 +892,11 @@ pub fn from_screen(screen: &OnScreen) -> KitSet {
     let mut kits = KitSet::core();
     if let Some(kit) = Kit::of_app(screen.app) {
         kits = kits.with(kit);
+    }
+    // The Overview is the page of cards itself, as well as where areas and
+    // goals are drawn.
+    if screen.app == App::Overview {
+        kits = kits.with(Kit::Pages);
     }
     for shown in screen.open.iter().chain(&screen.within) {
         if let Some(kit) = Kit::of_shown(*shown) {
@@ -1062,6 +1091,8 @@ mod tests {
             "set_growth_focus",
             "set_week_theme",
             "write_month_review",
+            "show_board",
+            "arrange_board",
         ] {
             assert!(find(name).is_some(), "{name} is not a tool: a rename left the table behind");
         }
@@ -1118,6 +1149,29 @@ mod tests {
         assert_eq!(kits("I'm out until 3"), vec![Kit::Notices]);
         assert_eq!(kits("did you notice the rain"), vec![]);
         assert_eq!(kits("throw it away"), vec![]);
+    }
+
+    #[test]
+    fn the_pages_tools_are_in_the_pages_kit_and_the_overview_screen_points_at_it() {
+        for name in ["show_board", "arrange_board"] {
+            assert_eq!(kit_of(name), Some(Kit::Pages), "{name}");
+            assert!(KitSet::core().with(Kit::Pages).offers_name(name), "{name}");
+            assert!(!KitSet::core().offers_name(name), "{name}");
+        }
+        let overview = OnScreen {
+            app: App::Overview,
+            view: None,
+            within: Vec::new(),
+            open: Vec::new(),
+            query: None,
+            reader: None,
+            playing: None,
+        };
+        let kits = from_screen(&overview);
+        assert!(kits.has(Kit::Pages), "the Overview is the page of cards itself");
+        assert!(kits.has(Kit::Goals), "areas and goals are drawn there too");
+        let notes = OnScreen { app: App::Notes, ..overview };
+        assert!(!from_screen(&notes).has(Kit::Pages));
     }
 
     #[test]
@@ -1216,6 +1270,11 @@ mod tests {
         assert_eq!(kits("cancel my three o'clock"), vec![Kit::Time]);
         assert_eq!(kits("let them know I'm running late"), vec![Kit::Mail]);
         assert_eq!(kits("What did we decide in the meeting?"), vec![Kit::Meetings]);
+        assert_eq!(kits("Rearrange the Overview"), vec![Kit::Pages]);
+        assert_eq!(kits("move that card to the top"), vec![Kit::Pages]);
+        assert_eq!(kits("add a panel to the dashboard"), vec![Kit::Pages]);
+        assert_eq!(kits("change the layout of my home page"), vec![Kit::Pages]);
+        assert_eq!(kits("put that widget at the bottom"), vec![Kit::Pages]);
         // Common words that mean something else as often as not.
         assert_eq!(kits("don't forget to call Mom"), vec![]);
         assert_eq!(kits("Listen, can you help me with something?"), vec![]);

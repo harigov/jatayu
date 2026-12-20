@@ -417,12 +417,17 @@ fn assert_declared_matches_touched(
     if touched.is_empty() {
         return;
     }
-    // Not a record at all -- the vault's own settings, or a supervisor
-    // task's status -- so there is nothing in `touched` that could ever
+    // Not a record at all -- the vault's own settings, a supervisor task's
+    // status, the pages of cards -- so there is nothing in `touched` that could ever
     // name one. See `Kind`'s own `TryFrom<Kind> for RecordKind`.
     if matches!(
         kind,
-        Kind::Settings | Kind::BackgroundTask | Kind::AssistantBook | Kind::Trash | Kind::Notice
+        Kind::Settings
+            | Kind::BackgroundTask
+            | Kind::AssistantBook
+            | Kind::Trash
+            | Kind::Notice
+            | Kind::Board
     ) {
         return;
     }

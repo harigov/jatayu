@@ -1,0 +1,673 @@
+//! The pages of cards, for the assistant: seeing what is on the Overview,
+//! Health's dashboard, the mail home and the Feed's home, and arranging them.
+//!
+//! `arrange_board` changes only the page the person sees, never a record:
+//! the cards themselves are the interface's own, and the catalogue decides
+//! which card a page offers, its sizes and its day windows. Both tools stay
+//! out of MCP: the pages are the person's own screen, and an outside client
+//! has no business reading or rearranging them. See
+//! [`crate::board`] and `docs/plans/layouts-in-vault.md`.
+
+use serde_json::{Value, json};
+
+use super::{Args, Hears, Keeps, Tool, ToolContext, number, one_of, schema, text};
+use crate::board::{self, BoardCard, BoardId, BoardPage, CardInfo, CardSize, Catalogue, Place};
+use crate::error::Result;
+
+const ACTIONS: &[&str] = &["add", "move", "remove", "resize", "set_days", "restore_default"];
+const PLACES: &[&str] = &["top", "bottom", "before", "after"];
+const SIZES: &[&str] = &["small", "medium", "large"];
+
+pub(super) static TOOLS: &[Tool] = &[
+    Tool {
+        hears: Some(Hears::Own),
+        // A page can hold cards for every app, and each card's id names its
+        // type; a caller kept from one of those apps is not offered it.
+        draws_from: super::memory::EVERY_DOMAIN,
+        ..tool!(
+            "show_board",
+            Read,
+            Agent,
+            schema(
+                vec![(
+                    "board",
+                    text(
+                        "Which page: overview (the default), health, mail or feed. Also home and \
+                         dashboard for the Overview, email and inbox for the mail home, and news \
+                         for the Feed."
+                    )
+                )],
+                &[]
+            ),
+            "What is on one of the app's pages of cards and what can be added to it: the \
+             Overview (default), Health's dashboard, the mail home or the Feed's home. Answers \
+             the page's cards in drawn order, each with the id arrange_board needs, its type, \
+             label, size, the sizes and day windows it may take, and any subject it is about; \
+             and can_add, every card the page offers with its label, note and what it asks for. \
+             Call this before arrange_board for card ids, card types and the sizes and windows \
+             each card may take.",
+            run_show_board
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "arrange_board",
+            Write,
+            Agent,
+            schema(
+                vec![
+                    (
+                        "board",
+                        text(
+                            "Which page: overview, health, mail or feed. Also home and dashboard \
+                             for the Overview, email and inbox for the mail home, and news for the Feed."
+                        )
+                    ),
+                    (
+                        "action",
+                        one_of(
+                            "What to do: add a card, move one, remove one, resize one, set its \
+                             day window, or put the page back to its default.",
+                            ACTIONS
+                        )
+                    ),
+                    (
+                        "card",
+                        text(
+                            "For add: a card type from show_board's can_add. Otherwise: a card id \
+                             from show_board, or a card type when exactly one card of that type is \
+                             on the page."
+                        )
+                    ),
+                    (
+                        "place",
+                        one_of(
+                            "Where the card goes. top puts it above every other card, bottom \
+                             below every other. add defaults to bottom; move requires it; \
+                             before and after need relative_to.",
+                            PLACES
+                        )
+                    ),
+                    (
+                        "relative_to",
+                        text(
+                            "For before or after: the card to place it next to, as a card id from \
+                             show_board or a card type with exactly one card of that type on the page."
+                        )
+                    ),
+                    ("size", one_of("The width on the page's grid. Required for resize.", SIZES)),
+                    (
+                        "days",
+                        number(
+                            "The day window, from show_board's windows for the card. Required for set_days."
+                        )
+                    ),
+                    (
+                        "subject",
+                        text(
+                            "For add, when the card asks for one (show_board's asks_for, e.g. \
+                             tracker): the id of the tracker it is about."
+                        )
+                    ),
+                ],
+                &["board", "action"]
+            ),
+            "Change one of the app's pages of cards: add a card, move one, remove one, resize \
+             one, set a card's day window, or put the page back to its default. Call show_board \
+             first for the page's card ids, its can_add card types, and the sizes and windows \
+             each card may take. In move, place \"top\" puts the card above every other card, \
+             \"bottom\" below every other, and \"before\"/\"after\" need relative_to. This \
+             rearranges the page the person sees, not their records.",
+            run_arrange_board
+        )
+    },
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Add,
+    Move,
+    Remove,
+    Resize,
+    SetDays,
+    RestoreDefault,
+}
+
+impl Action {
+    fn parse(raw: &str) -> Option<Action> {
+        match raw.trim().to_lowercase().as_str() {
+            "add" => Some(Action::Add),
+            "move" => Some(Action::Move),
+            "remove" => Some(Action::Remove),
+            "resize" => Some(Action::Resize),
+            "set_days" => Some(Action::SetDays),
+            "restore_default" => Some(Action::RestoreDefault),
+            _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Action::Add => "add",
+            Action::Move => "move",
+            Action::Remove => "remove",
+            Action::Resize => "resize",
+            Action::SetDays => "set_days",
+            Action::RestoreDefault => "restore_default",
+        }
+    }
+}
+
+fn run_show_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let board = board_arg(args, Some(BoardId::Overview))?;
+    let now = ctx.now().timestamp();
+    let boards = ctx.vault.boards()?;
+    let (page, arranged) = board::current_page(&boards, board, now);
+    Ok(show_board_json(board, &page, arranged))
+}
+
+fn run_arrange_board(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let board = board_arg(args, None)?;
+    let raw_action = args.str("action")?;
+    let action = Action::parse(raw_action).ok_or_else(|| {
+        args.bad(format!("`action` must be one of {}, got {raw_action:?}", ACTIONS.join(", ")))
+    })?;
+    let now = ctx.now().timestamp();
+    let (_, (page, _)) = ctx.vault.update_boards(|boards| {
+        if action == Action::RestoreDefault {
+            boards.set_page(board, None);
+            return Ok(board::current_page(boards, board, now));
+        }
+        let (mut page, _) = board::current_page(boards, board, now);
+        apply_card_action(args, board, action, &mut page)?;
+        board::check_page(&page.cards, &page.introduced)?;
+        page.updated_at = now;
+        boards.set_page(board, Some(page));
+        Ok(board::current_page(boards, board, now))
+    })?;
+    Ok(json!({
+        "ok": true,
+        "action": action.as_str(),
+        "board": board.as_str(),
+        "cards": arrange_cards_json(&page.cards),
+    }))
+}
+
+fn board_arg(args: &Args<'_>, default: Option<BoardId>) -> Result<BoardId> {
+    let raw = match args.opt_str("board") {
+        Some(raw) => raw,
+        None => match default {
+            Some(board) => return Ok(board),
+            None => return Err(args.bad("`board` is required")),
+        },
+    };
+    BoardId::parse(raw).ok_or_else(|| {
+        let pages = BoardId::ALL
+            .iter()
+            .map(|board| format!("{} ({})", board.label(), board.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        args.bad(format!("there is no page called {raw:?}. The pages are {pages}."))
+    })
+}
+
+fn apply_card_action(
+    args: &Args<'_>,
+    board: BoardId,
+    action: Action,
+    page: &mut BoardPage,
+) -> Result<()> {
+    match action {
+        // Handled before this by the caller, which clears the page.
+        Action::RestoreDefault => Ok(()),
+        Action::Add => {
+            let kind = args.str("card")?;
+            let info = board::catalogue().card(kind).ok_or_else(|| {
+                args.bad(format!(
+                    "there is no card called {kind:?}. Call show_board for the cards this page \
+                     can add (its can_add)."
+                ))
+            })?;
+            if !info.boards.contains(&board) {
+                return Err(args.bad(format!(
+                    "{} does not offer the card {kind:?} ({}). Call show_board for this page's \
+                     can_add.",
+                    board.label(),
+                    info.label
+                )));
+            }
+            let subject = parse_subject(args, info)?;
+            let place = parse_place(args, &page.cards, Some(Place::Bottom))?;
+            board::add_card(&mut page.cards, info, subject, &place)?;
+            Ok(())
+        }
+        Action::Move => {
+            let id = resolve_card(&page.cards, args.str("card")?, args)?;
+            let place = parse_place(args, &page.cards, None)?;
+            board::move_card(&mut page.cards, &id, &place)
+        }
+        Action::Remove => {
+            let id = resolve_card(&page.cards, args.str("card")?, args)?;
+            board::remove_card(&mut page.cards, &id)?;
+            Ok(())
+        }
+        Action::Resize => {
+            let id = resolve_card(&page.cards, args.str("card")?, args)?;
+            let raw = args.str("size")?;
+            let size = CardSize::parse(raw).ok_or_else(|| {
+                args.bad(format!("`size` must be one of {}, got {raw:?}", SIZES.join(", ")))
+            })?;
+            board::resize_card(&mut page.cards, &id, size)
+        }
+        Action::SetDays => {
+            let id = resolve_card(&page.cards, args.str("card")?, args)?;
+            let days = args.opt_u32("days").ok_or_else(|| {
+                args.bad("`days` is required for set_days: the day window to set")
+            })?;
+            board::set_card_days(&mut page.cards, &id, days)
+        }
+    }
+}
+
+fn parse_subject(args: &Args<'_>, info: &CardInfo) -> Result<Option<String>> {
+    match (args.opt_str("subject"), info.subject.as_deref()) {
+        (Some(subject), Some(_)) => Ok(Some(subject.trim().to_string())),
+        (Some(_), None) => {
+            Err(args.bad(format!("the card {:?} does not take a subject", info.key)))
+        }
+        (None, Some(asks)) => Err(args.bad(format!(
+            "the card {:?} asks for a subject ({}): pass `subject` with its id",
+            info.key, asks
+        ))),
+        (None, None) => Ok(None),
+    }
+}
+
+fn parse_place(args: &Args<'_>, cards: &[BoardCard], default: Option<Place>) -> Result<Place> {
+    let Some(raw) = args.opt_str("place") else {
+        return default
+            .ok_or_else(|| args.bad("`place` is required: top, bottom, before or after"));
+    };
+    let name = raw.trim().to_lowercase();
+    match name.as_str() {
+        "top" | "bottom" => {
+            if args.opt_str("relative_to").is_some() {
+                return Err(args.bad("`relative_to` is only for before or after"));
+            }
+            Ok(if name == "top" { Place::Top } else { Place::Bottom })
+        }
+        "before" | "after" => {
+            let relative = args.opt_str("relative_to").ok_or_else(|| {
+                args.bad(
+                    "`relative_to` is required for before and after: a card id from show_board \
+                     or a card type with one card of that type on the page",
+                )
+            })?;
+            let target = resolve_card(cards, relative, args)?;
+            Ok(if name == "before" { Place::Before(target) } else { Place::After(target) })
+        }
+        _ => Err(args.bad(format!("`place` must be one of {}, got {raw:?}", PLACES.join(", ")))),
+    }
+}
+
+fn resolve_card(cards: &[BoardCard], raw: &str, args: &Args<'_>) -> Result<String> {
+    let raw = raw.trim();
+    if cards.iter().any(|card| card.id.as_str() == raw) {
+        return Ok(raw.to_string());
+    }
+    let matching: Vec<&BoardCard> = cards.iter().filter(|card| card.kind.as_str() == raw).collect();
+    match matching.len() {
+        1 => Ok(matching[0].id.clone()),
+        0 => Err(args.bad(format!(
+            "there is no card {raw:?} on this page. Call show_board to see the page's cards and \
+             their ids."
+        ))),
+        _ => {
+            let ids = matching.iter().map(|card| card.id.as_str()).collect::<Vec<_>>().join(", ");
+            Err(args.bad(format!(
+                "{raw:?} matches {} cards on this page ({ids}); call show_board for their ids \
+                 and pass the id you mean.",
+                matching.len()
+            )))
+        }
+    }
+}
+
+fn show_board_json(board: BoardId, page: &BoardPage, arranged: bool) -> Value {
+    let cat = board::catalogue();
+    let cards: Vec<Value> = page.cards.iter().map(|card| card_json(cat, card)).collect();
+    let can_add: Vec<Value> = cat
+        .offered_on(board)
+        .into_iter()
+        .map(|info| {
+            json!({
+                "card": info.key,
+                "label": info.label,
+                "note": info.note,
+                "asks_for": info.subject,
+            })
+        })
+        .collect();
+    json!({
+        "board": board.as_str(),
+        "name": board.label(),
+        "arranged": arranged,
+        "cards": cards,
+        "can_add": can_add,
+    })
+}
+
+fn card_json(cat: &Catalogue, card: &BoardCard) -> Value {
+    let info = cat.card(&card.kind);
+    let label = info.map(|info| info.label.clone()).unwrap_or_else(|| card.kind.clone());
+    let sizes: Vec<&str> = match info {
+        Some(info) => info.sizes.iter().map(|size| size.as_str()).collect(),
+        None => vec![card.size.as_str()],
+    };
+    let windows: Vec<u32> = info.map(|info| info.windows.clone()).unwrap_or_default();
+    json!({
+        "id": card.id,
+        "card": card.kind,
+        "label": label,
+        "size": card.size.as_str(),
+        "sizes": sizes,
+        "days": card.days,
+        "windows": windows,
+        "subject": card.subject,
+    })
+}
+
+fn arrange_cards_json(cards: &[BoardCard]) -> Vec<Value> {
+    let cat = board::catalogue();
+    cards
+        .iter()
+        .map(|card| {
+            let label = cat
+                .card(&card.kind)
+                .map(|info| info.label.clone())
+                .unwrap_or_else(|| card.kind.clone());
+            json!({ "id": card.id, "label": label, "size": card.size.as_str() })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::civil::Date;
+
+    fn vault() -> (tempfile::TempDir, crate::vault::Vault) {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = crate::vault::Vault::create(
+            dir.path(),
+            crate::vault::VaultConfig {
+                name: "Test".into(),
+                backend: "memory".into(),
+                password: None,
+                ..Default::default()
+            },
+            crate::testing::registry(),
+        )
+        .unwrap();
+        (dir, vault)
+    }
+
+    fn ctx(vault: &crate::vault::Vault) -> ToolContext<'_> {
+        ToolContext::new(vault, Date::constant(2026, 12, 20), "UTC")
+    }
+
+    /// Runs the tool itself rather than through `dispatch`, which offers no
+    /// `Domain::Agent` tool on the in-memory backend these tests use -- as
+    /// `memory.rs`'s tests do.
+    fn run(ctx: &ToolContext<'_>, tool: &'static str, args: &Value) -> Result<Value> {
+        let found = TOOLS.iter().find(|t| t.name == tool).expect("a tool of this module");
+        (found.run)(ctx, &Args::new(tool, args))
+    }
+
+    fn call(ctx: &ToolContext<'_>, tool: &'static str, args: Value) -> Value {
+        run(ctx, tool, &args).unwrap_or_else(|e| panic!("{tool} failed: {e}"))
+    }
+
+    fn refused(ctx: &ToolContext<'_>, tool: &'static str, args: Value) -> String {
+        run(ctx, tool, &args)
+            .map(|v| panic!("{tool} unexpectedly succeeded: {v}"))
+            .unwrap_err()
+            .to_string()
+    }
+
+    #[test]
+    fn a_new_vault_shows_the_default_overview_unarranged() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        let shown = call(&ctx, "show_board", json!({}));
+        assert_eq!(shown["board"], "overview");
+        assert_eq!(shown["name"], "the Overview");
+        assert_eq!(shown["arranged"], false);
+        let cards = shown["cards"].as_array().unwrap();
+        assert_eq!(cards[0]["id"], "brief:1");
+        assert_eq!(cards[0]["card"], "brief");
+        assert_eq!(cards[0]["label"], "Brief");
+        assert_eq!(cards[0]["size"], "large");
+        assert_eq!(cards[0]["sizes"], json!(["medium", "large"]));
+        assert_eq!(cards[0]["windows"], json!([]));
+        assert!(cards[0]["days"].is_null());
+        assert!(cards[0]["subject"].is_null());
+        assert_eq!(cards.len(), board::catalogue().default_page(BoardId::Overview).len());
+
+        let can_add = shown["can_add"].as_array().unwrap();
+        assert_eq!(can_add[0]["card"], "brief");
+        assert_eq!(can_add[0]["label"], "Brief");
+        assert!(can_add[0]["note"].is_string());
+        assert!(can_add[0]["asks_for"].is_null());
+        let chart = can_add
+            .iter()
+            .find(|card| card["card"] == "trackerChart")
+            .expect("the tracker chart can be added to the Overview");
+        assert_eq!(chart["asks_for"], "tracker");
+
+        // An alias for the same page.
+        let alias = call(&ctx, "show_board", json!({ "board": "home" }));
+        assert_eq!(alias["board"], "overview");
+    }
+
+    #[test]
+    fn moving_the_brief_to_the_bottom_then_top_arranges_the_page() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+
+        let moved = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "move", "card": "brief", "place": "bottom" }),
+        );
+        assert_eq!(moved["ok"], true);
+        assert_eq!(moved["action"], "move");
+        assert_eq!(moved["board"], "overview");
+        let cards = moved["cards"].as_array().unwrap();
+        assert_eq!(cards.last().unwrap()["id"], "brief:1");
+        assert_eq!(cards.last().unwrap()["label"], "Brief");
+        assert_eq!(cards.last().unwrap()["size"], "large");
+        let shown = call(&ctx, "show_board", json!({ "board": "overview" }));
+        assert_eq!(shown["arranged"], true);
+        assert_eq!(shown["cards"].as_array().unwrap().last().unwrap()["id"], "brief:1");
+
+        let top = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "move", "card": "brief:1", "place": "top" }),
+        );
+        assert_eq!(top["cards"][0]["id"], "brief:1");
+        assert_eq!(top["cards"][0]["label"], "Brief");
+    }
+
+    #[test]
+    fn an_app_card_can_be_added_to_its_apps_page() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        let added = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "feed", "action": "add", "card": "reading" }),
+        );
+        assert_eq!(added["ok"], true);
+        assert_eq!(added["action"], "add");
+        assert_eq!(added["board"], "feed");
+        let cards = added["cards"].as_array().unwrap();
+        let new = cards
+            .iter()
+            .find(|card| card["id"] == "reading:1")
+            .expect("reading was added to the Feed's home");
+        assert_eq!(new["label"], "Reading");
+        assert_eq!(new["size"], "medium");
+
+        let shown = call(&ctx, "show_board", json!({ "board": "feed" }));
+        assert_eq!(shown["arranged"], true);
+        assert!(
+            shown["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|card| card["id"] == "reading:1" && card["card"] == "reading")
+        );
+    }
+
+    #[test]
+    fn a_card_the_page_does_not_offer_is_refused() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        let err = refused(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "mail", "action": "add", "card": "healthSleep" }),
+        );
+        assert!(err.contains("show_board"), "should point at show_board's can_add: {err}");
+        assert!(err.contains("can_add"), "{err}");
+        assert!(vault.boards().unwrap().page(BoardId::Mail).is_none());
+    }
+
+    #[test]
+    fn restoring_the_default_makes_the_page_unarranged_again() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "move", "card": "brief", "place": "bottom" }),
+        );
+        assert!(vault.boards().unwrap().page(BoardId::Overview).is_some());
+
+        let restored = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "restore_default" }),
+        );
+        assert_eq!(restored["ok"], true);
+        assert_eq!(restored["action"], "restore_default");
+        assert_eq!(restored["cards"][0]["id"], "brief:1");
+        assert!(vault.boards().unwrap().page(BoardId::Overview).is_none());
+        let shown = call(&ctx, "show_board", json!({ "board": "overview" }));
+        assert_eq!(shown["arranged"], false);
+        assert_eq!(shown["cards"][0]["id"], "brief:1");
+    }
+
+    #[test]
+    fn a_card_type_with_two_cards_on_the_page_is_ambiguous() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "add", "card": "brief" }),
+        );
+        let err = refused(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "move", "card": "brief", "place": "top" }),
+        );
+        assert!(err.contains("show_board"), "{err}");
+        assert!(err.contains("brief:1") && err.contains("brief:2"), "{err}");
+
+        // The id resolves the one meant.
+        let moved = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "move", "card": "brief:2", "place": "top" }),
+        );
+        assert_eq!(moved["cards"][0]["id"], "brief:2");
+    }
+
+    #[test]
+    fn a_card_that_asks_for_a_subject_needs_one_and_keeps_its_window() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        let err = refused(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "add", "card": "trackerChart" }),
+        );
+        assert!(err.contains("subject"), "{err}");
+
+        let added = call(
+            &ctx,
+            "arrange_board",
+            json!({
+                "board": "overview",
+                "action": "add",
+                "card": "trackerChart",
+                "subject": "tracker-1"
+            }),
+        );
+        assert!(
+            added["cards"].as_array().unwrap().iter().any(|card| card["id"] == "trackerChart:1")
+        );
+        let shown = call(&ctx, "show_board", json!({ "board": "overview" }));
+        let chart = shown["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|card| card["id"] == "trackerChart:1")
+            .expect("the chart was added");
+        assert_eq!(chart["subject"], "tracker-1");
+        assert_eq!(chart["days"], 90);
+        assert_eq!(chart["windows"], json!([14, 30, 90]));
+
+        let resized = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "resize", "card": "trackerChart", "size": "large" }),
+        );
+        assert!(
+            resized["cards"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|card| card["id"] == "trackerChart:1" && card["size"] == "large")
+        );
+        let days = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "set_days", "card": "trackerChart", "days": 14 }),
+        );
+        assert!(days["ok"].as_bool().unwrap());
+
+        let removed = call(
+            &ctx,
+            "arrange_board",
+            json!({ "board": "overview", "action": "remove", "card": "trackerChart" }),
+        );
+        assert!(
+            !removed["cards"].as_array().unwrap().iter().any(|card| card["id"] == "trackerChart:1")
+        );
+    }
+
+    #[test]
+    fn an_unknown_board_names_the_four_pages() {
+        let (_dir, vault) = vault();
+        let ctx = ctx(&vault);
+        let err = refused(&ctx, "show_board", json!({ "board": "kitchen" }));
+        for page in ["overview", "health", "mail", "feed"] {
+            assert!(err.contains(page), "should list {page}: {err}");
+        }
+    }
+}

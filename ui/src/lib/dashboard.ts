@@ -11,16 +11,22 @@
 //
 // # Where a layout lives
 //
-// In `localStorage`, beside the other things this interface remembers about
-// how it is being looked at -- which app was open, covers or list, whether
-// the month is showing above the entry list. That is the same class of thing:
-// it decides what is drawn, not what is true, and none of it is in the vault.
+// In the vault, as one record holding every page that has been arranged (the
+// Overview, Health's dashboard, the mail home, the Feed's home). A page
+// follows the person to every device, and the assistant can rearrange it
+// ("move the brief above everything else"). A page nobody arranged is not
+// stored at all and follows the default below, so a newer catalogue improves
+// it for free.
 //
-// The cost is honest and worth saying: a page arranged on the laptop is not
-// the page you get on the machine under the desk. Making it follow you means
-// a record in the vault -- a table, a migration, two commands, a conformance
-// test -- and that is a change to the storage layer rather than to this app.
-// Until somebody wants it, the layout is chrome.
+// Everything in this file is the pure half: what a page is made of, which
+// cards a page offers and how a card moves. Reading and writing the pages is
+// `boards.svelte.ts`. `npm run gen:cards` writes this catalogue to
+// `crates/jatayu-core/src/board/cards.json`, which is how the Rust side
+// (and so the assistant) knows which cards a page may hold.
+//
+// Before pages were in the vault each window kept its own in `localStorage`;
+// `LAYOUT_KEY` and the other old keys are still read once, to carry such a
+// page over (see `boards.svelte.ts`).
 //
 // # Why the widget list is a closed set
 //
@@ -1744,6 +1750,7 @@ export function aqiTier(scale: 'us' | 'european', category: string | null): AqiT
 
 // ── Storage ──────────────────────────────────────────────────────────────
 
+/** Where a window kept the Overview's page before it moved to the vault. */
 export const LAYOUT_KEY = 'jatayu.overview.layout'
 
 /**
@@ -1766,6 +1773,16 @@ export function parseLayout(raw: string | null): Widget[] | null {
   } catch {
     return null
   }
+  return parseCards(parsed)
+}
+
+/**
+ * The same forgiving read for cards that are already parsed: a page from the
+ * vault, which the assistant or a newer build may have written, goes through
+ * the rules a stored layout always has. `null` for anything that is not a
+ * list or leaves no card standing.
+ */
+export function parseCards(parsed: unknown): Widget[] | null {
   if (!Array.isArray(parsed)) return null
 
   const out: Widget[] = []

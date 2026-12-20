@@ -37,6 +37,8 @@ pub struct MemStore {
     /// for the same reason the file stores keep an mtime: GC has to be
     /// able to tell a settled orphan from a blob written a moment ago.
     blobs: Mutex<BTreeMap<BlobId, (Vec<u8>, std::time::Instant)>>,
+    /// The arranged pages of cards, or `None` before one was saved.
+    boards: Mutex<Option<crate::board::Boards>>,
 }
 
 impl MemStore {
@@ -137,6 +139,13 @@ impl JournalStore for MemStore {
     }
     fn list_blobs(&self) -> Result<Vec<BlobId>> {
         Ok(self.blobs.lock().unwrap().keys().copied().collect())
+    }
+    fn boards(&self) -> Result<Option<crate::board::Boards>> {
+        Ok(self.boards.lock().unwrap().clone())
+    }
+    fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
+        *self.boards.lock().unwrap() = Some(boards.clone());
+        Ok(())
     }
     fn stats(&self) -> Result<StoreStats> {
         // Take each lock into its own binding: temporaries inside a
@@ -261,6 +270,12 @@ impl JournalStore for Handle {
     fn list_blobs(&self) -> Result<Vec<BlobId>> {
         self.0.list_blobs()
     }
+    fn boards(&self) -> Result<Option<crate::board::Boards>> {
+        self.0.boards()
+    }
+    fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
+        self.0.put_boards(boards)
+    }
     fn stats(&self) -> Result<StoreStats> {
         self.0.stats()
     }
@@ -290,6 +305,7 @@ impl StoreFactory for Arc<MemFactory> {
             journals: Mutex::new(store.journals.lock().unwrap().clone()),
             entries: Mutex::new(store.entries.lock().unwrap().clone()),
             blobs: Mutex::new(store.blobs.lock().unwrap().clone()),
+            boards: Mutex::new(store.boards.lock().unwrap().clone()),
         });
         g.insert(ctx.root, rebound.clone());
         Ok(Box::new(Handle(rebound, self.probe.clone())))

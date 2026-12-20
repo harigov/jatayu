@@ -17,6 +17,7 @@
 // its `*_SHELL_COMMANDS`.
 
 import { MOCK_ADMIN_SHELL_COMMANDS, mockAdmin } from './mock-admin'
+import { MOCK_BOARD_COMMANDS, mockBoards } from './mock-boards'
 import { MOCK_BACKUP_COMMANDS, MOCK_BACKUP_SHELL_COMMANDS, mockBackup } from './mock-backup'
 import { MOCK_ASSISTANT_DAY_COMMANDS, mockAssistantDay } from './mock-assistant-day'
 import { MOCK_CONNECTION_COMMANDS, mockConnections } from './mock-connections'
@@ -69,6 +70,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_ASSISTANT_DAY_COMMANDS, NONE, mockAssistantDay),
   domain(MOCK_GROWTH_COMMANDS, NONE, mockGrowth),
   domain(MOCK_TRASH_COMMANDS, NONE, mockTrash),
+  domain(MOCK_BOARD_COMMANDS, NONE, mockBoards),
   domain(MOCK_MEMORY_TOPIC_COMMANDS, NONE, mockMemoryTopicCommands),
   domain(MOCK_PLANS_COMMANDS, NONE, mockPlanCommands),
   domain(MOCK_NOTICE_COMMANDS, NONE, mockNotices),
