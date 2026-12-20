@@ -1,8 +1,8 @@
 //! **Pages, drawn and printed by the phone's own web view**: WebKit on an
 //! iPhone, Android's WebView. The service's `PhoneRenderer` (in the app
 //! shell) hands the page here whole, already under its content policy; the
-//! native side adds its own locks -- no page scripts, no network -- and
-//! answers with a picture or a PDF. See `docs/plans/phone-own-vault.md`,
+//! native side adds its own locks -- no network, and no page scripts unless
+//! a drawing asks for them -- and answers with a picture or a PDF. See `docs/plans/phone-own-vault.md`,
 //! "Pages, natively".
 
 use serde::{Deserialize, Serialize};
@@ -92,11 +92,13 @@ mod tests {
             scale: 2,
             max_side: 4096,
             max_pixels: 16_777_216,
+            scripts: true,
         };
         assert_eq!(
             serde_json::to_value(&page).unwrap(),
             serde_json::json!({
-                "html": "<p>", "width": 400, "scale": 2, "maxSide": 4096, "maxPixels": 16_777_216u64
+                "html": "<p>", "width": 400, "scale": 2, "maxSide": 4096,
+                "maxPixels": 16_777_216u64, "scripts": true
             })
         );
         let drawn: DrawnPage = serde_json::from_str(
