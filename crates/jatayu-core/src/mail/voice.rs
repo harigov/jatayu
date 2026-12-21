@@ -234,18 +234,47 @@ fn is_rule_line(trimmed: &str) -> bool {
     trimmed.len() >= 8 && trimmed.chars().all(|c| c == '_')
 }
 
+/// Whether `lower` is a complete reply attribution in any of the languages
+/// the mail parser knows, with spaces collapsed and a French space before
+/// the colon normalized.
+fn is_wrote_header(lower: &str) -> bool {
+    let normalized = lower.split_whitespace().collect::<Vec<_>>().join(" ").replace(" :", ":");
+    if !normalized.ends_with(':') || normalized.len() < 8 {
+        return false;
+    }
+    (normalized.starts_with("on ") && normalized.ends_with("wrote:"))
+        || (normalized.starts_with("el ") && normalized.contains("escribi"))
+        || (normalized.starts_with("le ")
+            && (normalized.contains("a écrit") || normalized.contains("a ecrit")))
+        || (normalized.starts_with("am ") && normalized.contains("schrieb"))
+        || (normalized.starts_with("il ") && normalized.contains("ha scritto"))
+        || (normalized.starts_with("em ") && normalized.contains("escreveu"))
+        || (normalized.starts_with("op ") && normalized.contains("schreef"))
+}
+
+fn ends_a_sentence(trimmed: &str) -> bool {
+    let line = trimmed.trim_end_matches(['"', '\'', ')', ']', ' ']);
+    line.ends_with('.') || line.ends_with('!') || line.ends_with('?')
+}
+
 /// "On Tue, 3 Sep 2026 at 10:02, Sam Lee <sam@x.com> wrote:" -- Gmail's and
 /// Apple Mail's attribution line, which may wrap onto a second line when
 /// the name and address are long, in which case it is that second line
-/// which ends in "wrote:".
+/// which ends in "wrote:". Prose above a complete attribution is never
+/// reached back over merely for starting with the same word.
 fn is_attribution_line(trimmed: &str, lower: &str, next: Option<&&str>) -> bool {
-    if !trimmed.starts_with("On ") {
-        return false;
-    }
-    if lower.ends_with("wrote:") {
+    if is_wrote_header(lower) {
         return true;
     }
-    next.is_some_and(|n| n.trim().to_lowercase().ends_with("wrote:"))
+    if ends_a_sentence(trimmed) {
+        return false;
+    }
+    let Some(next) = next else { return false };
+    let next_lower = next.trim().to_lowercase();
+    if is_wrote_header(&next_lower) {
+        return false;
+    }
+    is_wrote_header(&format!("{lower} {next_lower}"))
 }
 
 /// "Sent from my iPhone", "Sent from Outlook for iOS", "Get Outlook for
@@ -1237,6 +1266,25 @@ mod tests {
         let text =
             "Works for me.\n\nOn Tue, 3 Sep 2026 at 10:02,\nSam Lee <sam@x.com> wrote:\n> quoted";
         assert_eq!(own_words(text), "Works for me.");
+    }
+
+    #[test]
+    fn own_words_cuts_other_languages_attributions() {
+        let french = "D'accord.\n\nLe jeu. 29 oct. 2026 à 10:00, Sam Lee <sam@x.com> a écrit :\nMessage original.";
+        assert_eq!(own_words(french), "D'accord.");
+        let german =
+            "Klingt gut.\n\nAm 29.10.2026 um 10:00 schrieb Sam Lee <sam@x.com>:\nAlte Nachricht.";
+        assert_eq!(own_words(german), "Klingt gut.");
+        let spanish = "Perfecto.\n\nEl 29 oct. 2026 a las 10:00, Sam Lee <sam@x.com> escribió:\nMensaje original.";
+        assert_eq!(own_words(spanish), "Perfecto.");
+    }
+
+    #[test]
+    fn own_words_keeps_prose_above_a_complete_attribution() {
+        let text = "On it!\n\nOn Tue, 3 Sep 2026 at 10:02, Sam Lee <sam@x.com> wrote:\n> quoted";
+        assert_eq!(own_words(text), "On it!");
+        let text = "Thanks.\nOn my way.\nOn Tue, 3 Sep 2026 at 10:02, Sam Lee <sam@x.com> wrote:\n> quoted";
+        assert_eq!(own_words(text), "Thanks.\nOn my way.");
     }
 
     #[test]

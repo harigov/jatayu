@@ -34,7 +34,8 @@ use std::time::{Duration, Instant};
 use frizbee::{Config, Matcher};
 use jatayu_core::Vault;
 use jatayu_core::id::MailboxId;
-use jatayu_core::mail::{Address, ContactBook, MailboxRole, Message};
+use jatayu_core::mail::contacts::is_unmonitored_address;
+use jatayu_core::mail::{Address, ContactBook, MailContact, MailboxRole, Message};
 use jiff::Timestamp;
 
 /// How often a sync pass in progress writes what it has learned so far --
@@ -197,41 +198,54 @@ impl ContactIndex {
         Ok(true)
     }
 
-    /// Fuzzy-match `prefix` against every contact's name and address,
-    /// newest-typo-tolerant first (see `frizbee`'s own docs), then ranked
-    /// by how often the person has written to them, then by how often
-    /// they have heard from them -- the plan's own ordering. An empty
-    /// `prefix` skips the fuzzy match entirely and answers with the
-    /// most-written-to contacts, which is what an empty "To" field
-    /// focused for the first time should suggest.
+    /// Fuzzy-match `prefix` against every contact's name and address, with
+    /// how well the match fits first (the start of the address or a name
+    /// word, then anywhere in either, then only a fuzzy match), then ranked
+    /// by who the person communicates with: contacts they have written to
+    /// before receive-only senders, then more total mail, then more written
+    /// to, then more heard from, and finally the fuzzy score. So pressing `z`
+    /// brings up Zovak before Zebra, "alan" keeps Alan ahead of a frequent
+    /// Alina, and a sender who only writes to you cannot outrank a real
+    /// correspondent. An empty `prefix` skips matching and answers with the
+    /// most frequent contacts, which is what an empty "To" field focused for
+    /// the first time should suggest. Automated senders (`noreply@`,
+    /// notifications, bounces, and notification-only domains for contacts
+    /// never written to) are left out, including ones already in a book
+    /// written by an older build.
     pub fn suggest(&self, prefix: &str, limit: usize) -> Vec<Address> {
         let state = self.lock();
         let prefix = prefix.trim();
+        let contacts: Vec<&MailContact> = state
+            .book
+            .contacts
+            .iter()
+            .filter(|c| !is_unmonitored_address(&c.address, c.sent_to > 0))
+            .collect();
         if prefix.is_empty() {
-            let mut contacts = state.book.contacts.clone();
-            contacts.sort_by(|a, b| {
-                b.sent_to.cmp(&a.sent_to).then(b.received_from.cmp(&a.received_from))
-            });
-            return contacts.into_iter().take(limit).map(address_of).collect();
+            let mut contacts = contacts;
+            contacts.sort_by(|a, b| frequency(a, b));
+            return contacts.into_iter().take(limit).cloned().map(address_of).collect();
         }
 
+        let needle = prefix.to_lowercase();
+        let tiers: Vec<u8> = contacts.iter().map(|c| match_tier(c, &needle)).collect();
         let haystacks: Vec<String> =
-            state.book.contacts.iter().map(|c| format!("{} {}", c.name, c.address)).collect();
+            contacts.iter().map(|c| format!("{} {}", c.name, c.address)).collect();
         let haystack_refs: Vec<&str> = haystacks.iter().map(String::as_str).collect();
         let mut matcher = Matcher::new(prefix, &Config::default());
         let mut matches = matcher.match_list(&haystack_refs);
         matches.sort_by(|a, b| {
-            let ca = &state.book.contacts[a.index as usize];
-            let cb = &state.book.contacts[b.index as usize];
-            b.score
-                .cmp(&a.score)
-                .then_with(|| cb.sent_to.cmp(&ca.sent_to))
-                .then_with(|| cb.received_from.cmp(&ca.received_from))
+            let ia = a.index as usize;
+            let ib = b.index as usize;
+            tiers[ia]
+                .cmp(&tiers[ib])
+                .then_with(|| frequency(contacts[ia], contacts[ib]))
+                .then_with(|| b.score.cmp(&a.score))
         });
         matches
             .into_iter()
             .take(limit)
-            .map(|m| address_of(state.book.contacts[m.index as usize].clone()))
+            .map(|m| address_of((*contacts[m.index as usize]).clone()))
             .collect()
     }
 
@@ -298,6 +312,43 @@ fn year_windows(now: Timestamp) -> Vec<Timestamp> {
     edges
 }
 
+/// How closely `contact` matches `needle`, smaller being better: 0 when the
+/// address starts with it or a word of the name or address does, 1 when it
+/// appears anywhere in those, and 2 for a match only the fuzzy matcher found
+/// (letters in order, anywhere). Keeps "alan" from putting a frequent Alina
+/// or "mo" from putting a frequent Gmail address above the real prefix match.
+fn match_tier(contact: &MailContact, needle: &str) -> u8 {
+    let name = contact.name.to_lowercase();
+    let address = contact.address.to_lowercase();
+    let starts_word = |text: &str| {
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|word| !word.is_empty() && word.starts_with(needle))
+    };
+    if address.starts_with(needle) || starts_word(&name) || starts_word(&address) {
+        0
+    } else if name.contains(needle) || address.contains(needle) {
+        1
+    } else {
+        2
+    }
+}
+
+/// Orders `a` before `b` when `a` has been written to and `b` has not, then
+/// when more mail has been exchanged with `a` overall, then when more has
+/// been written to `a`, then heard from `a` -- the order `sort_by` asks for,
+/// where `Less` puts the first argument earlier. So a sender the person
+/// never answers cannot outrank a real correspondent merely by writing a
+/// great deal.
+fn frequency(a: &MailContact, b: &MailContact) -> std::cmp::Ordering {
+    let total = |c: &MailContact| u64::from(c.sent_to) + u64::from(c.received_from);
+    a.sent_to
+        .eq(&0)
+        .cmp(&b.sent_to.eq(&0))
+        .then_with(|| total(b).cmp(&total(a)))
+        .then_with(|| b.sent_to.cmp(&a.sent_to))
+        .then_with(|| b.received_from.cmp(&a.received_from))
+}
+
 fn address_of(c: jatayu_core::mail::MailContact) -> Address {
     Address { name: c.name, email: c.address }
 }
@@ -317,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn suggest_ranks_by_score_then_by_how_often_you_write_to_them() {
+    fn suggest_ranks_by_how_often_you_communicate_then_by_score() {
         let (vault, _dir) = env();
         let index = ContactIndex::load(&vault);
         index.record_sent_to("alice@example.com", "Alice Anderson");
@@ -330,12 +381,87 @@ mod tests {
         assert!(emails.contains(&"alice@example.com"));
         assert!(emails.contains(&"alan@example.com"));
         assert!(emails.contains(&"alina@example.com"));
-        // Alice, written to twice, must outrank Alan, written to once, once
-        // the fuzzy scores are close enough to tie-break on frequency --
-        // both start with "al" so their scores should be identical.
+        // Alice, written to twice, outranks Alan, written to once, and both
+        // outrank Alina, only heard from once.
         let alice_pos = emails.iter().position(|e| *e == "alice@example.com").unwrap();
         let alan_pos = emails.iter().position(|e| *e == "alan@example.com").unwrap();
+        let alina_pos = emails.iter().position(|e| *e == "alina@example.com").unwrap();
         assert!(alice_pos < alan_pos, "{emails:?}");
+        assert!(alan_pos < alina_pos, "{emails:?}");
+    }
+
+    #[test]
+    fn a_frequent_correspondent_comes_before_a_better_spelling() {
+        let (vault, _dir) = env();
+        let index = ContactIndex::load(&vault);
+        index.record_sent_to("zebra@example.com", "Zebra Jones");
+        for _ in 0..8 {
+            index.record_received_from("zovak@example.com", "Andrei Zovak");
+        }
+        index.record_sent_to("zovak@example.com", "Andrei Zovak");
+
+        let emails: Vec<String> = index.suggest("z", 10).into_iter().map(|a| a.email).collect();
+        assert_eq!(emails.first().map(String::as_str), Some("zovak@example.com"), "{emails:?}");
+    }
+
+    #[test]
+    fn automated_senders_are_not_suggested_but_stay_recorded() {
+        let (vault, _dir) = env();
+        let index = ContactIndex::load(&vault);
+        index.record_received_from("meetings-noreply@google.com", "Google Meetings");
+        index.record_received_from("jane@linear.app", "Jane");
+        index.record_sent_to("alice@example.com", "Alice");
+
+        let emails: Vec<String> = index.suggest("m", 10).into_iter().map(|a| a.email).collect();
+        assert!(
+            !emails.contains(&"meetings-noreply@google.com".to_string()),
+            "an automated sender is left out: {emails:?}"
+        );
+        let linear: Vec<String> = index.suggest("jane", 10).into_iter().map(|a| a.email).collect();
+        assert!(
+            !linear.contains(&"jane@linear.app".to_string()),
+            "a notification-domain address nobody wrote to is left out: {linear:?}"
+        );
+        // Writing there makes her a real correspondent, suggested like any other.
+        index.record_sent_to("jane@linear.app", "Jane");
+        assert!(
+            index.suggest("jane", 10).iter().any(|a| a.email == "jane@linear.app"),
+            "written to, it is suggested"
+        );
+        assert!(index.has_sent_to("jane@linear.app"));
+    }
+
+    #[test]
+    fn a_frequent_but_never_written_sender_does_not_outrank_a_correspondent() {
+        let (vault, _dir) = env();
+        let index = ContactIndex::load(&vault);
+        for _ in 0..20 {
+            index.record_received_from("auto-confirm@example.com", "Auto Confirm");
+        }
+        index.record_sent_to("colleague@example.com", "Colleague");
+
+        let emails: Vec<String> = index.suggest("", 10).into_iter().map(|a| a.email).collect();
+        assert_eq!(emails.first().map(String::as_str), Some("colleague@example.com"), "{emails:?}");
+    }
+
+    #[test]
+    fn a_prefix_match_ranks_above_a_frequent_fuzzy_match() {
+        let (vault, _dir) = env();
+        let index = ContactIndex::load(&vault);
+        for _ in 0..20 {
+            index.record_received_from("alina@example.com", "Alina Petrova");
+        }
+        index.record_received_from("alan@example.com", "Alan Smith");
+
+        let emails: Vec<String> = index.suggest("alan", 10).into_iter().map(|a| a.email).collect();
+        assert_eq!(emails.first().map(String::as_str), Some("alan@example.com"), "{emails:?}");
+
+        for i in 0..10 {
+            index.record_received_from(&format!("bob{i}@gmail.com"), "Bob");
+        }
+        index.record_received_from("mohan@example.com", "Mohan");
+        let emails: Vec<String> = index.suggest("mo", 10).into_iter().map(|a| a.email).collect();
+        assert_eq!(emails.first().map(String::as_str), Some("mohan@example.com"), "{emails:?}");
     }
 
     /// A message for the backfill to count: `from` to `to`, filed in
@@ -473,7 +599,9 @@ mod tests {
     fn an_empty_prefix_answers_with_the_most_written_to_contacts() {
         let (vault, _dir) = env();
         let index = ContactIndex::load(&vault);
-        index.record_received_from("quiet@example.com", "Quiet");
+        for _ in 0..50 {
+            index.record_received_from("quiet@example.com", "Quiet");
+        }
         index.record_sent_to("frequent@example.com", "Frequent");
         index.record_sent_to("frequent@example.com", "Frequent");
 

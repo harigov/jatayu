@@ -213,6 +213,17 @@ function focusIsControl(): boolean {
   )
 }
 
+/** The thread id of the focused row in the list, if focus is on one. */
+function focusedThreadRow(): string | null {
+  const el = document.activeElement as HTMLElement | null
+  const row = el?.closest<HTMLElement>('[data-thread]')
+  return row?.dataset.thread ?? null
+}
+
+function sameThread(a: string | null | undefined, b: string | null | undefined): boolean {
+  return a != null && a === b
+}
+
 function anywhere(): boolean {
   return app.screen === 'main' && !dialogOpen()
 }
@@ -790,12 +801,37 @@ export const ACTIONS: (Binding & { group: Group })[] = [
   },
   {
     keys: 'Enter',
+    label: 'Reply all',
+    group: 'Mail',
+    // A thread already open and still the one under the cursor: Enter starts
+    // an answer to everyone on it, ready to type and send. A button or field
+    // of its own still owns the key; only its own row in the list counts as
+    // the thread itself, never a different row tabbed to or stepped to.
+    when: () =>
+      anywhere() &&
+      inApp('mail')() &&
+      !!mail.openThread &&
+      sameThread(mail.selectedThread, mail.openThread.thread.id) &&
+      !mail.composing &&
+      mail.openThread.messages.length > 0 &&
+      (!focusIsControl() || focusedThreadRow() === mail.openThread.thread.id),
+    run: () => void mail.reply(mail.openThread!.messages.at(-1)!.id, true),
+  },
+  {
+    keys: 'Enter',
     label: 'Open the thread',
     group: 'Mail',
-    // Not while a button, link or tab has focus: Enter belongs to that
-    // control, and taking it here would re-open the thread instead of
-    // pressing Reply or Show images.
-    when: () => anywhere() && inApp('mail')() && !!mail.selectedThread && !focusIsControl(),
+    // Enter opens the thread under the cursor -- from the list, or from
+    // another thread when a picked selection has stepped the cursor on to a
+    // row the reading pane has not switched to yet. Not while a button,
+    // link or tab has focus: Enter belongs to that control, and taking it
+    // here would re-open the thread instead of pressing Reply or Show images.
+    when: () =>
+      anywhere() &&
+      inApp('mail')() &&
+      !!mail.selectedThread &&
+      !sameThread(mail.selectedThread, mail.openThread?.thread.id) &&
+      (!focusIsControl() || focusedThreadRow() === mail.selectedThread),
     run: () => void mail.openThreadById(mail.selectedThread!),
   },
   {

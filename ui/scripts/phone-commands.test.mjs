@@ -46,5 +46,9 @@ const missingInShell = [...ui].filter((c) => !shell.has(c))
 const missingInUi = [...shell].filter((c) => !ui.has(c))
 assert.deepEqual(missingInShell, [], 'listed for the phone but not registered in mobile.rs')
 assert.deepEqual(missingInUi, [], 'registered in mobile.rs but not in PHONE_SHELL_COMMANDS')
+// Page uploads (Health check-in photos, Files, chat pictures) send raw chunks
+// straight to this command; it missing left every one of them failing on a phone.
+assert.ok(shell.has('upload_chunk'), 'the phone shell registers upload_chunk')
+assert.ok(ui.has('upload_chunk'), 'and the interface may send it')
 
 console.log('phone-commands: all checks passed')

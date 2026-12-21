@@ -190,13 +190,22 @@ export function classesOf(source: string): string[] {
   return (attribute(source, 'class') ?? '').toLowerCase().split(/\s+/)
 }
 
+/** A class or id that reads as the quoted part by its own name, even when it
+ *  is not one of the clients in `QUOTE_CLASSES`. A hint only: without a reply
+ *  header beside it, a `pull-quote` in a newsletter is not folded. */
+function quoteLikeName(value: string): boolean {
+  return /(?:^|[-_])(?:quote|quoted|quotes|original[-_]?message)(?:[-_]|$)/i.test(value)
+}
+
+/** Elements that are a quote by what they are, not just how they look. */
 function isQuoteElement(source: string, tag: string): boolean {
   if (tag === 'details') return true
   if (tag === 'blockquote' && attribute(source, 'type')?.toLowerCase() === 'cite') return true
   const id = attribute(source, 'id')?.toLowerCase() ?? ''
   return (
-    classesOf(source).some((c) => QUOTE_CLASSES.has(c) || c.endsWith('yahoo_quoted')) ||
-    id.endsWith('yahoo_quoted')
+    id.endsWith('yahoo_quoted') ||
+    QUOTE_CLASSES.has(id) ||
+    classesOf(source).some((c) => QUOTE_CLASSES.has(c) || c.endsWith('yahoo_quoted'))
   )
 }
 
@@ -206,22 +215,39 @@ function historyFollows(source: string): boolean {
 }
 
 /** The reply-header lines `jatayu_mail::text::is_wrote_header` knows, in the
- *  same languages. */
+ *  same languages. A French client's space before the colon is normalized. */
 function isWroteLine(line: string): boolean {
-  const lower = line.toLowerCase()
+  const lower = line.toLowerCase().replace(/\s+/g, ' ').trim().replace(/\s+:/g, ':')
   if (!lower.endsWith(':') || lower.length < 8) return false
   return (
     (lower.startsWith('on ') && lower.endsWith('wrote:')) ||
-    (lower.startsWith('el ') && lower.includes('escribió')) ||
-    (lower.startsWith('le ') && lower.includes('a écrit')) ||
+    (lower.startsWith('el ') && lower.includes('escribi')) ||
+    (lower.startsWith('le ') && (lower.includes('a écrit') || lower.includes('a ecrit'))) ||
     (lower.startsWith('am ') && lower.includes('schrieb')) ||
-    (lower.startsWith('il ') && lower.includes('ha scritto'))
+    (lower.startsWith('il ') && lower.includes('ha scritto')) ||
+    (lower.startsWith('em ') && lower.includes('escreveu')) ||
+    (lower.startsWith('op ') && lower.includes('schreef'))
   )
 }
 
 /** What says a reply header is a header, where a sentence can start with "On" and
  *  end in "wrote:" as well: a year, a time, a date or an address. */
 const DATED = /\b\d{4}\b|\b\d{1,2}:\d{2}\b|\b\d{1,2}[/.]\d{1,2}\b|@/
+const SENTENCE_END = /[.!?]["')\]]?\s*$/
+
+/** How many lines an attribution at `lines[n]` spans, or 0: a long header a
+ *  client wrapped onto a second line ("On ... Tom <tom@example.com>\nwrote:")
+ *  is one attribution, not two stray lines. Never reaches back over prose
+ *  that merely starts with "On" (or "Le", "El"...) above a complete header. */
+function wroteHeaderAt(lines: Line[], n: number): number {
+  const first = lines[n]?.text ?? ''
+  if (isWroteLine(first)) return 1
+  const next = lines[n + 1]
+  if (!next) return 0
+  if (isWroteLine(next.text)) return 0
+  if (SENTENCE_END.test(first)) return 0
+  return isWroteLine(`${first} ${next.text}`) ? 2 : 0
+}
 
 const ORIGINAL_MESSAGE = /^-{2,}\s*original message\s*-{2,}$/i
 const FORWARDED = /^(-{2,}\s*forwarded message\s*-{2,}|begin forwarded message:?)$/i
@@ -310,6 +336,106 @@ function isStampedFooter(text: string): boolean {
   return found !== null && !SUBSTANCE.test(text.slice(0, found.index))
 }
 
+/** A CSS length as pixels, for recognising the indentation a client puts on
+ *  quoted content without a `blockquote` or a known class. Zero when it is
+ *  not one this can read. */
+function cssPixels(value: string): number {
+  const v = value
+    .replace(/!important/i, '')
+    .trim()
+    .toLowerCase()
+  const m = /^(-?[\d.]+)(px|pt|em|rem|ex|ch)?$/.exec(v)
+  if (!m) return 0
+  const scale = (unit: string | undefined) => {
+    switch (unit) {
+      case undefined:
+        return 0
+      case 'pt':
+        return 4 / 3
+      case 'em':
+      case 'rem':
+        return 16
+      case 'ex':
+      case 'ch':
+        return 8
+      default:
+        return 1
+    }
+  }
+  return Math.max(0, parseFloat(m[1] ?? '0') * scale(m[2]))
+}
+
+/** Left indentation and a left rule from an element's inline style: the two
+ *  ways a client visually quotes without marking it up as a quote. */
+function quoteIndent(source: string): { indent: number; rule: boolean } {
+  let indent = 0
+  let rule = false
+  for (const [property, value] of declarations(attribute(source, 'style') ?? '')) {
+    if (property === 'margin-left' || property === 'padding-left') {
+      indent += cssPixels(value)
+    } else if (property === 'margin' || property === 'padding') {
+      const parts = value.trim().split(/\s+/)
+      // Only a four-value shorthand gives the left side on its own; two- and
+      // three-value ones are layout padding that a page's sections also have.
+      if (parts.length >= 4) indent += cssPixels(parts[3] ?? '')
+    } else if (property === 'border-left' || property === 'border-left-width') {
+      const width = property === 'border-left-width' ? value : value.trim().split(/\s+/)[0]
+      const v = (width ?? '').toLowerCase()
+      if (!/^(?:0|none|thin|medium|thick)$/.test(v.replace(/!important/i, '').trim())) {
+        rule = cssPixels(v) > 0 || /\b(?:solid|dashed|dotted|double)\b/.test(value)
+      }
+    }
+  }
+  return { indent, rule }
+}
+
+/** An element that might be a quote by its looks alone: a bare
+ *  `blockquote`, a quote-ish class or id, or a `div` indented or ruled on its
+ *  left. Only folded when a reply header sits inside or right above it, so an
+ *  indented list, a callout box or a pull-quote in a newsletter stays. */
+function weakQuoteEnd(html: string, tokens: Token[], i: number): number | null {
+  const t = tokens[i]
+  if (!t || t.kind !== 'open') return null
+  const source = html.slice(t.at, t.end)
+  if (isQuoteElement(source, t.tag)) return null
+  const id = attribute(source, 'id')?.toLowerCase() ?? ''
+  const named =
+    t.tag === 'blockquote' || quoteLikeName(id) || classesOf(source).some((c) => quoteLikeName(c))
+  let indented = false
+  if (!named && (t.tag === 'div' || t.tag === 'section' || t.tag === 'article')) {
+    const { indent, rule } = quoteIndent(source)
+    indented = (rule && indent >= 8) || indent >= 16
+  }
+  return named || indented ? (t.pair < 0 ? tokens.length : t.pair + 1) : null
+}
+
+/** Is this element itself a quote opening with a reply attribution or
+ *  Outlook-style header, or does the history start right after one of the
+ *  couple of lines just above it? A wrapper that starts with the sender's
+ *  own reply and only has a header later is not a weak quote: the header
+ *  inside it is the candidate that starts the fold. */
+function hasQuoteHeaderNear(lines: Line[], fromToken: number, toToken: number): boolean {
+  const first = lines.findIndex((line) => line.token >= fromToken)
+  if (first < 0) return false
+  const isHeader = (i: number) => {
+    const line = lines[i]
+    return (
+      line !== undefined &&
+      (ORIGINAL_MESSAGE.test(line.text) || isHeaderBlock(lines, i) || wroteHeaderAt(lines, i) > 0)
+    )
+  }
+  const firstLine = lines[first]
+  if (firstLine && firstLine.token < toToken && isHeader(first)) return true
+  // Only lines above the element itself can be its attribution, never its
+  // own opening line plus a header two lines in.
+  for (let back = 1; back <= 2; back++) {
+    const i = first - back
+    const line = lines[i]
+    if (line && line.token < fromToken && isHeader(i)) return true
+  }
+  return false
+}
+
 /**
  * The token where the history in this message begins, or `null` when nothing
  * should be folded.
@@ -353,28 +479,50 @@ function historyStart(html: string, tokens: Token[], subject: string): number | 
     else if (classesOf(source).includes('moz-cite-prefix')) candidates.set(i, throughNextQuote(i))
     else if (isQuoteElement(source, t.tag)) {
       candidates.set(i, t.pair < 0 ? tokens.length : t.pair + 1)
+    } else {
+      const end = weakQuoteEnd(html, tokens, i)
+      if (end !== null && hasQuoteHeaderNear(lines, i, end)) candidates.set(i, end)
     }
   })
   lines.forEach((line, n) => {
     if (FORWARDED.test(line.text)) {
       // A forward with its subject edited: whatever follows was sent.
       candidates.set(line.token, -1)
-    } else if (isWroteLine(line.text)) {
-      const at = climb(html, tokens, line.token)
-      const own = enclosingQuote(tokens, line.token)
-      if (own >= 0) {
-        // The header is inside the quote it belongs to, as Apple Mail writes it
-        // -- or alone in a quote of its own, as an iPhone writes it, with the
-        // words it introduces in the next one along.
-        const close = tokens[own]?.pair ?? -1
-        const alone = close >= 0 && (lines[n + 1]?.token ?? tokens.length) > close
-        const end = close < 0 ? tokens.length : close + 1
-        candidates.set(at, alone && quoteIsNext(close, n) ? throughNextQuote(close) : end)
-      } else if (DATED.test(line.text) || quoteIsNext(at, n)) {
-        candidates.set(at, throughNextQuote(at))
-      }
-    } else if (ORIGINAL_MESSAGE.test(line.text) || isHeaderBlock(lines, n)) {
+    } else if (isHeaderBlock(lines, n)) {
       candidates.set(climb(html, tokens, line.token), tokens.length)
+    } else if (ORIGINAL_MESSAGE.test(line.text)) {
+      candidates.set(climb(html, tokens, line.token), tokens.length)
+    } else {
+      const consumed = wroteHeaderAt(lines, n)
+      if (consumed > 0) {
+        const last = n + consumed - 1
+        const header = lines
+          .slice(n, last + 1)
+          .map((l) => l.text)
+          .join(' ')
+        const at = climb(html, tokens, line.token)
+        const own = enclosingQuote(tokens, line.token)
+        if (own >= 0) {
+          // The header is inside the quote it belongs to, as Apple Mail writes it
+          // -- or alone in a quote of its own, as an iPhone writes it, with the
+          // words it introduces in the next one along.
+          const close = tokens[own]?.pair ?? -1
+          const alone = close >= 0 && (lines[last + 1]?.token ?? tokens.length) > close
+          const end = close < 0 ? tokens.length : close + 1
+          candidates.set(at, alone && quoteIsNext(close, last) ? throughNextQuote(close) : end)
+        } else if (DATED.test(header) || quoteIsNext(at, last)) {
+          candidates.set(at, throughNextQuote(at))
+        }
+      } else if (/^(?:>\s*)+/.test(line.text)) {
+        // Plain-text quoting in an HTML message: a run of `>`-prefixed lines
+        // at the tail. One line reading "> 50 people" is somebody's prose.
+        let last = n
+        while (last + 1 < lines.length && /^(?:>\s*)+/.test(lines[last + 1]?.text ?? '')) last++
+        if (last > n) {
+          const end = lines[last + 1]?.token ?? tokens.length
+          candidates.set(climb(html, tokens, line.token), end)
+        }
+      }
     }
   })
 
@@ -384,9 +532,10 @@ function historyStart(html: string, tokens: Token[], subject: string): number | 
     // An empty marker, which Outlook leaves on mail it did not quote anything in:
     // nothing to fold, and a control that opens nothing.
     if (!hasSubstance(html, tokens, at, end)) continue
-    const first = lines.find((line) => line.token >= at)?.text ?? ''
+    const firstIndex = lines.findIndex((line) => line.token >= at)
+    const first = lines[firstIndex]?.text ?? ''
     if (/forwarded message/i.test(first)) return null
-    if (forwardSubject && !isWroteLine(first)) return null
+    if (forwardSubject && !(firstIndex >= 0 && wroteHeaderAt(lines, firstIndex) > 0)) return null
     if (!hasSubstance(html, tokens, 0, at)) return null
     if (!hasSubstance(html, tokens, end, tokens.length)) return at
     const after = tokens.slice(end).filter((t) => t.kind === 'text')

@@ -1838,7 +1838,7 @@
             "type": "string"
           },
           "reply_all": {
-            "description": "Also copy everyone else on the original message. Off by default.",
+            "description": "Copy everyone else on the original message, not only its sender. On by default; set false only to answer the sender alone.",
             "type": "boolean"
           }
         },

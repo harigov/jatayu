@@ -818,6 +818,52 @@ fn draft_reply_addresses_the_parents_reply_to_when_it_has_one() {
     assert_eq!(draft.to[0].email, "list@example.com", "must reply to Reply-To, not From");
 }
 
+/// An assistant-written reply goes to everyone on the parent by default,
+/// matching what the interface's own "Write with AI" starts from: only the
+/// sender in `To`, the rest of the parent's To and Cc carried along, and the
+/// account's own addresses left out.
+#[test]
+fn draft_reply_addresses_everyone_on_the_parent_by_default() {
+    let (svc, _dir) = support::vault::service(None);
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account.id, MailboxRole::Inbox);
+    let parent = seed_message_with_recipients(
+        &svc,
+        account.id,
+        inbox,
+        1,
+        "sender@example.com",
+        Vec::new(),
+        vec![Address::bare("me@example.com"), Address::bare("other@example.com")],
+        vec![Address::bare("copy@example.com")],
+    );
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let out = rt.block_on(async {
+        svc.call(
+            Ctx::local(),
+            "run_tool",
+            json!({
+                "name": "draft_reply",
+                "arguments": {
+                    "message_id": parent.id.to_string(),
+                    "body_html": "<p>Sounds good.</p>",
+                },
+            }),
+        )
+        .await
+        .expect("drafting a reply is unrestricted for the vault's owner")
+    });
+
+    let draft_id: jatayu_core::id::DraftId = out["id"].as_str().unwrap().parse().unwrap();
+    let vault = svc.get().unwrap();
+    let draft = vault.draft(draft_id).unwrap();
+    assert_eq!(draft.to.len(), 1, "{:?}", draft.to);
+    assert_eq!(draft.to[0].email, "sender@example.com");
+    let cc: Vec<&str> = draft.cc.iter().map(|a| a.email.as_str()).collect();
+    assert_eq!(cc, ["other@example.com", "copy@example.com"], "reply all by default");
+}
+
 /// A parent that lists the same address in both `to` and `cc` must not
 /// produce a reply-all draft with that address twice in `cc` -- one RCPT
 /// TO for one recipient. The dedupe has to check `cc` as it fills, not

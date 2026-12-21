@@ -13,13 +13,14 @@
   // something -- `allow-popups` plus letting it escape the sandbox is what
   // lets that link become an ordinary new tab rather than dead text.
 
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { api, isMock } from '../lib/api'
   import { APPS } from '../lib/apps'
   import {
     firstName,
     formatAddresses,
     isCurrentInviteResponse,
+    messageEmails,
     inviteIsCancelled,
     isBulkCategory,
     messageDateLabel,
@@ -62,6 +63,7 @@
   import type {
     Draft,
     FileEntry,
+    MailAddress,
     MailAttachment,
     MailMessageDetail,
     RemoteImageAllowances,
@@ -291,6 +293,30 @@
     const next = new Set(set)
     if (!next.delete(id)) next.add(id)
     return next
+  }
+
+  /** The address (or whole address list) just copied, for the tick on the
+   *  button that did it. */
+  let copied = $state<string | null>(null)
+  let copyTimer: ReturnType<typeof setTimeout> | null = null
+  onDestroy(() => {
+    if (copyTimer) clearTimeout(copyTimer)
+  })
+
+  async function copyText(key: string, text: string) {
+    try {
+      // First, in the press itself: an iPhone's webview refuses a clipboard
+      // write made after the handler has returned.
+      await navigator.clipboard.writeText(text)
+      copied = key
+      if (copyTimer) clearTimeout(copyTimer)
+      copyTimer = setTimeout(() => {
+        copied = null
+        copyTimer = null
+      }, 1600)
+    } catch {
+      notify.error('The email addresses could not be copied.', { key: 'mail-copy-address' })
+    }
   }
 
   /** One-off "Show images" grants this session -- see `mail-api.ts`'s
@@ -559,7 +585,15 @@
              the way a stack of replies is skimmed; open, who wrote to whom. -->
         <button
           class="toggle"
-          onclick={() => toggle(message.id)}
+          onclick={(e) => {
+            const target = e.target instanceof Element ? e.target : null
+            if (isOpen && target?.closest('.addr')) {
+              e.preventDefault()
+              void copyText(`from:${message.id}`, message.from.email)
+              return
+            }
+            toggle(message.id)
+          }}
           oncontextmenu={(e) => {
             const target = e.target instanceof Element ? e.target : null
             if (!target?.closest('.from')) return
@@ -575,8 +609,13 @@
           <span class="from">{senderName(message, own)}</span>
           {#if isOpen}
             <!-- Where it really came from stays in view: a display name says
-                 whatever its sender likes, and a forged one could say "Me". -->
-            <span class="addr">{message.from.email}</span>
+                 whatever its sender likes, and a forged one could say "Me".
+                 A click on the address copies it instead of folding. -->
+            <span
+              class="addr copyable"
+              class:on={copied === `from:${message.id}`}
+              title={`Copy ${message.from.email}`}>{message.from.email}</span
+            >
             <span class="to">
               to {peopleLine([...message.to, ...message.cc], own) || 'undisclosed recipients'}
             </span>
@@ -595,6 +634,15 @@
                newest, and a reply to something said further up is written
                to that, quoting it. Its Listen and a menu of the answers,
                beside a pointer and on a phone alike. -->
+          <button
+            class="act"
+            class:on={copied === `all:${message.id}`}
+            title="Copy all email addresses"
+            aria-label="Copy all email addresses"
+            onclick={() => void copyText(`all:${message.id}`, messageEmails(message).join(', '))}
+          >
+            <Icon name={copied === `all:${message.id}` ? 'check' : 'copy'} size={17} />
+          </button>
           {#if listening.available}
             {@const now = reading(message)}
             <button
@@ -635,14 +683,14 @@
           {#if detailsOpen.has(message.id)}
             <dl class="details">
               <dt>From</dt>
-              <dd>{formatAddresses([message.from])}</dd>
+              <dd>{@render addressLinks(message.id, 'from', [message.from])}</dd>
               {#if message.to.length > 0}
                 <dt>To</dt>
-                <dd>{formatAddresses(message.to)}</dd>
+                <dd>{@render addressLinks(message.id, 'to', message.to)}</dd>
               {/if}
               {#if message.cc.length > 0}
                 <dt>Cc</dt>
-                <dd>{formatAddresses(message.cc)}</dd>
+                <dd>{@render addressLinks(message.id, 'cc', message.cc)}</dd>
               {/if}
               <dt>Date</dt>
               <dd>{messageDateLabel(message.date)}</dd>
@@ -892,6 +940,19 @@
   {/each}
 </div>
 
+{#snippet addressLinks(messageId: string, field: string, addresses: MailAddress[])}
+  {#each addresses as a, i (`${a.email}:${i}`)}
+    {#if i > 0}<span class="addr-comma">, </span>{/if}<button
+      class="address"
+      class:on={copied === `${messageId}:${field}:${i}`}
+      aria-label={`Copy ${a.email}`}
+      title={`Copy ${a.email}`}
+      onclick={() => void copyText(`${messageId}:${field}:${i}`, a.email)}
+      >{formatAddresses([a])}</button
+    >
+  {/each}
+{/snippet}
+
 {#snippet quickReplies(message: MailMessageDetail)}
   <!-- Quick replies and "Write with AI…": nothing is drawn when writing help
        is off for this account, the newest message is the account's own, or
@@ -1015,6 +1076,16 @@
     font-size: var(--text-sm);
     color: var(--fg-subtle);
   }
+  .addr.copyable {
+    cursor: pointer;
+  }
+  .addr.copyable:hover {
+    color: var(--fg);
+    text-decoration: underline;
+  }
+  .addr.copyable.on {
+    color: var(--journal-accent, var(--accent));
+  }
   .to {
     flex: 1 1 0;
     min-width: 0;
@@ -1101,6 +1172,29 @@
     margin: 0;
     min-width: 0;
     overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .address {
+    padding: 0;
+    border-radius: 3px;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 30%, transparent);
+    text-underline-offset: 2px;
+  }
+  .address:hover,
+  .address:focus-visible {
+    color: var(--fg);
+    text-decoration-color: currentColor;
+  }
+  .address.on {
+    color: var(--journal-accent, var(--accent));
+    text-decoration-color: currentColor;
+  }
+  .addr-comma {
+    pointer-events: none;
   }
 
   .loading {

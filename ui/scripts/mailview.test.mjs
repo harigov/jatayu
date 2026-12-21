@@ -173,6 +173,202 @@ assert.equal(
     'a date says it is a header without one',
   )
 
+  // A bare blockquote is folded only with a reply header beside it; an
+  // indented paragraph in a reply is not necessarily history.
+  {
+    const bare = read('<div>Looks good.</div><blockquote>Old words.</blockquote>')
+    assert.equal(bare.hasHistory, false, 'a bare blockquote alone is not folded')
+    assert.ok(bare.html.includes('Old words'))
+
+    const headed = read(
+      '<div>Looks good.</div><div>On Oct 29, 2026, Tom wrote:</div>' +
+        '<blockquote>Old words.</blockquote>',
+    )
+    assert.ok(headed.hasHistory, 'a bare blockquote under a header folds')
+    assert.ok(!headed.html.includes('Old words'))
+    assert.ok(headed.html.includes('Looks good'))
+  }
+
+  // The attribution itself wrapped over two lines by the client.
+  {
+    const wrapped =
+      '<div>Yes, Tuesday works.</div><div>On Oct 29, 2026, at 9:00 AM, Tom ' +
+      '&lt;tom@example.com&gt;<br>wrote:</div><div>Old words in a plain div.</div>'
+    const folded = read(wrapped)
+    assert.ok(folded.hasHistory, 'a wrapped attribution folds')
+    assert.ok(!folded.html.includes('Old words'))
+    assert.ok(folded.html.includes('Yes, Tuesday works'))
+    assert.equal(
+      shows(wrapped, { showHistory: true }).includes('Old words'),
+      true,
+      'and comes back when asked for',
+    )
+  }
+
+  // Outlook for iOS puts the earlier message in an element it names by id.
+  {
+    const mobile =
+      '<div>Thanks!</div><div id="ms-outlook-mobile-reference-message"><b>From:</b> Tom<br>' +
+      '<b>Sent:</b> Monday<br><b>To:</b> Me<br><b>Subject:</b> Hi</div><div>Old.</div>'
+    assert.equal(read(mobile).hasHistory, true, 'the mobile reference block folds')
+    assert.ok(!shows(mobile).includes('Old.'))
+  }
+
+  // Quoted content indented by its style rather than a blockquote or class,
+  // under a header the reader can tell is one. Ordinary layout stays.
+  {
+    const indented =
+      "<div>D'accord.</div><div>Le Tom a écrit :</div>" +
+      '<div style="margin-left: 1em; padding-left: 1em">' +
+      '<div>Message original un.</div><div>Message original deux.</div></div>'
+    assert.equal(read(indented).hasHistory, true, 'indented history under a header folds')
+    assert.equal(
+      read('<div>Hi</div><div style="width:100%">Not indented.</div>').hasHistory,
+      false,
+      'ordinary layout does not',
+    )
+    assert.equal(
+      read('<div>See below.</div><div style="margin-left: 24px">Old.</div><div>My answer.</div>')
+        .hasHistory,
+      false,
+      'an answer written under an indented block keeps it',
+    )
+  }
+
+  // An indented wrapper holding the sender's own reply above the header is
+  // not itself the quote: the fold starts at the header, leaving the reply.
+  {
+    const wrapped =
+      '<div style="padding-left:20px"><p>Yes, Thursday works.</p>' +
+      '<div>On Tue, 3 Sep 2026 at 10:02, Sam Lee &lt;sam@x.com&gt; wrote:</div>' +
+      '<blockquote>Does Thursday work?</blockquote></div>'
+    const folded = read(wrapped)
+    assert.ok(folded.hasHistory, 'the header inside the indented wrapper still folds')
+    assert.ok(folded.html.includes('Yes, Thursday works.'), 'the reply above the header stays')
+    assert.ok(!folded.html.includes('Does Thursday work?'))
+
+    const after =
+      '<p>Hi</p><div class="reply-quote-wrapper">Yes, Thursday works.' +
+      '<div>On Tue, 3 Sep 2026 at 10:02, Sam Lee &lt;sam@x.com&gt; wrote:</div>' +
+      '<blockquote>Does Thursday work?</blockquote></div>'
+    const kept = read(after)
+    assert.ok(kept.html.includes('Yes, Thursday works.'), 'a reply inside the wrapper stays')
+    assert.ok(!kept.html.includes('Does Thursday work?'))
+  }
+
+  // Prose that ends a sentence and merely contains a time is not the first
+  // half of a wrapped attribution.
+  {
+    const timed =
+      '<p>Thanks.</p><p>On Friday we meet at 3:00.</p><p>Here is what Sam wrote:</p>' +
+      '<blockquote>Quoted.</blockquote>'
+    const readTimed = read(timed)
+    assert.equal(readTimed.hasHistory, false, 'a timed sentence is not a header')
+    assert.ok(readTimed.html.includes('On Friday we meet at 3:00.'))
+
+    const french =
+      '<p>Merci.</p><p>Le point est à 10:00 demain.</p><p>Voici ce que Sam a écrit :</p>' +
+      '<blockquote>Cité.</blockquote>'
+    const readFrench = read(french)
+    assert.equal(readFrench.hasHistory, false, 'nor is a timed French sentence')
+    assert.ok(readFrench.html.includes('Le point est à 10:00 demain.'))
+  }
+
+  // Layouts that are not history must stay whole, even at the end.
+  for (const [name, html, keep] of [
+    [
+      'a receipt with padded totals',
+      '<div><img src="jatayu://mail/img/m/logo" width="64"></div>' +
+        '<div style="padding:20px 30px">Order summary. Total: $20</div>',
+      'Total: $20',
+    ],
+    [
+      'a newsletter with padded columns',
+      '<h1>Weekly digest</h1><div style="padding:0 32px"><p>Stories of the week.</p></div>',
+      'Stories of the week',
+    ],
+    [
+      'an indented list',
+      '<p>Items to pack:</p><ul style="margin-left:24px"><li>Passport</li><li>Charger</li></ul>',
+      'Charger',
+    ],
+    [
+      'an indented ordered list',
+      '<p>Steps:</p><ol style="padding-left:40px"><li>Book</li><li>Pack</li></ol>',
+      'Pack',
+    ],
+    [
+      "Gmail's indent button",
+      '<div>Reply text.</div><blockquote style="margin:0 0 0 40px;border:none">' +
+        '<p>Indented paragraph.</p></blockquote>',
+      'Indented paragraph',
+    ],
+    [
+      'a callout with a left rule',
+      '<div>Hello,</div><div style="border-left:2px solid #ccc">Important note here.</div>',
+      'Important note',
+    ],
+    [
+      'a pull-quote',
+      '<p>Our story.</p><blockquote class="pull-quote">A famous sentence.</blockquote>',
+      'A famous sentence',
+    ],
+    [
+      'a single greater-than line',
+      '<p>We expect</p><div>&gt; 50 people at the event.</div>',
+      '50 people',
+    ],
+  ]) {
+    const readBack = read(html)
+    assert.equal(readBack.hasHistory, false, `${name} is not folded`)
+    assert.ok(shows(html).includes(keep), `${name}: content stays`)
+  }
+
+  // A short reply that itself begins with "On" is not swallowed by the
+  // complete attribution below it.
+  {
+    const onIt = read(
+      '<div>On it!</div><div>On Oct 29, 2026, Tom &lt;tom@example.com&gt; wrote:</div>' +
+        '<blockquote>Old words.</blockquote>',
+    )
+    assert.ok(onIt.hasHistory, 'the attribution below the reply still folds')
+    assert.ok(onIt.html.includes('On it!'), 'the reply stays')
+    assert.ok(!onIt.html.includes('Old words'))
+
+    const onMyWay = read(
+      '<div>Thanks.</div><div>On my way.</div>' +
+        '<div>On Oct 29, 2026, Tom &lt;tom@example.com&gt; wrote:</div><blockquote>Old words.</blockquote>',
+    )
+    assert.ok(onMyWay.html.includes('On my way.'), 'the line above the header stays')
+    assert.ok(!onMyWay.html.includes('Old words'))
+
+    const french = read(
+      '<div>Le rapport est prêt.</div><div>Le jeu. 29 oct. 2026 à 10:00, Tom a écrit :</div>' +
+        '<blockquote>Ancien message.</blockquote>',
+    )
+    assert.ok(french.html.includes('Le rapport est prêt.'), 'French prose above a header stays')
+    assert.ok(!french.html.includes('Ancien message.'))
+  }
+
+  // `>`-prefixed lines inside HTML, with no blockquote or attribution.
+  {
+    const prefixed = read(
+      '<div>My answer.</div><div>&gt; Old line one.<br>&gt; Old line two.</div>',
+    )
+    assert.ok(prefixed.hasHistory, 'quoted lines fold')
+    assert.ok(!prefixed.html.includes('Old line'))
+    assert.ok(shows('<div>My answer.</div><div>&gt; Old.</div>').includes('My answer'))
+  }
+
+  // A wrapped French attribution with a space before the colon.
+  {
+    const french =
+      "<div>D'accord.</div><div>Le 1 janv. 2024 à 10:00,<br>Alice &lt;a@example.com&gt; a écrit :</div>" +
+      '<div>Message original.</div>'
+    assert.equal(read(french).hasHistory, true, 'French wrapped header folds')
+    assert.ok(!shows(french).includes('Message original'))
+  }
+
   // What somebody wrote is not only letters and digits.
   assert.ok(
     shows(`<div>Thanks!</div><div>🙏</div>${GMAIL}`).includes('🙏'),
