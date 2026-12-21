@@ -274,3 +274,24 @@ Only a result with a finite `value`. On the lower-cased name (and unit):
 | B | `crates/jatayu-service/src/health/extract.rs`, `crates/jatayu-service/src/health/body.rs`, `crates/jatayu-core/src/agent/tools/health.rs` | opencode DeepSeek |
 | C | `ui/src/components/HealthBody.svelte`, `HealthReadingDialog.svelte`, `HealthLabReview.svelte`, new `ui/src/lib/composition.ts`, new `ui/scripts/composition.test.mjs` | Sonnet |
 | Supervisor | everything else: contracts, snapshots, `gen:api`, docs, integration, review, ship | |
+
+## Delivered
+
+All four agents finished. Their Rust compiled at first build with no errors
+or warnings (one clippy lint, a type alias). Review and fixes after them:
+
+- `scan_reading` read "Fat-Free Mass" as a fat figure and dropped it; lean
+  mass is now asked first.
+- Restoring a deleted scan result did not bring its reading back.
+- The external code review found six ways the readings lost track of their
+  results when filed and removed one by one. Those six cases are listed
+  under the vault section above. That moved the readings to a projection
+  of the standing results, with a test for each case in
+  `crates/jatayu-vault/tests/health_composition.rs`.
+- Interface: the Last scan panel no longer repeats "from your scan" on
+  each row, and "Use these" sits beside "Suggested each day" so it stays
+  on screen in the console.
+
+Still open, left on purpose: the assistant's `body_composition` tool always
+gives resting energy in kcal, while its suggested target follows the kJ
+setting.
