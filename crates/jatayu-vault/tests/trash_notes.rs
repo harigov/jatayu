@@ -44,6 +44,7 @@ fn a_deleted_note_comes_back_with_its_transcript_and_recording() {
             end_ms: 1000,
             speaker: 0,
             text: "hello there".into(),
+            level_db: None,
         }],
         room: false,
         created_at: now,

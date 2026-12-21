@@ -25,6 +25,7 @@ pub mod filing;
 pub mod hallucination;
 pub mod identify;
 pub mod linking;
+pub mod loudness;
 pub mod merge;
 pub mod people;
 pub mod prompt;
@@ -502,6 +503,12 @@ pub struct Segment {
     pub end_ms: u64,
     pub speaker: u16,
     pub text: String,
+    /// How loud the line was while it was being said, in dBFS -- see
+    /// [`loudness::speech_level_db`]. Measured before the recording's audio
+    /// is deleted; `None` for a transcript written before levels were kept,
+    /// and for a line with nothing loud enough to measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_db: Option<f32>,
 }
 
 /// What was said, kept after the audio is gone.
@@ -654,6 +661,7 @@ impl Transcript {
                 end_ms: seg.end_ms.saturating_add(offset_ms),
                 speaker,
                 text: seg.text.clone(),
+                level_db: seg.level_db,
             });
         }
         self.updated_at = Timestamp::now();
@@ -916,7 +924,7 @@ mod tests {
     }
 
     fn said(start_ms: u64, speaker: u16, text: &str) -> Segment {
-        Segment { start_ms, end_ms: start_ms + 1_000, speaker, text: text.into() }
+        Segment { start_ms, end_ms: start_ms + 1_000, speaker, text: text.into(), level_db: None }
     }
 
     fn joined_transcript() -> Transcript {

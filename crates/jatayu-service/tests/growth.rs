@@ -7,8 +7,9 @@ mod support;
 
 use std::sync::Arc;
 
-use jatayu_core::AgentSettings;
 use jatayu_core::agent::growth::{GrowthSource, NoteDraft};
+use jatayu_core::meeting::{Attribution, Recording, Segment, Speaker, Stage, Transcript};
+use jatayu_core::{AgentSettings, NoteId, TranscriptId};
 use jatayu_service::{Ctx, Service};
 use serde_json::{Value, json};
 
@@ -116,6 +117,71 @@ async fn a_meeting_note_without_a_transcript_has_no_talk_stats() {
     let id = note["id"].clone();
     let stats = call(&svc, "talk_stats", json!({ "noteId": id })).await;
     assert!(stats.is_null(), "{stats}");
+    let voices = call(&svc, "meeting_voices", json!({ "noteId": id })).await;
+    assert_eq!(voices, json!([]));
+}
+
+/// A recorded meeting of two people, the person at `level_db`; answers with
+/// its note's id.
+async fn met(svc: &Arc<Service>, level_db: f32) -> Value {
+    let note = call(svc, "new_note", json!({})).await;
+    let note_id: NoteId = serde_json::from_value(note["id"].clone()).unwrap();
+    let vault = svc.get().unwrap();
+    let mut recording = Recording::new("Sync", None, vault.meeting_template(None).id);
+    recording.stage = Stage::Done;
+    recording.note_id = Some(note_id);
+    vault.save_recording(&recording).unwrap();
+
+    let speaker = |key: u16, how: Attribution| Speaker {
+        key,
+        label: format!("S{key}"),
+        email: None,
+        voiceprint_id: None,
+        how,
+        centroid: Vec::new(),
+        embedding_model: String::new(),
+    };
+    let line = |speaker: u16, level_db: f32| Segment {
+        start_ms: u64::from(speaker) * 10_000,
+        end_ms: u64::from(speaker) * 10_000 + 9_000,
+        speaker,
+        text: vec!["word"; 30].join(" "),
+        level_db: Some(level_db),
+    };
+    let now = jiff::Timestamp::now();
+    vault
+        .save_transcript(&Transcript {
+            id: TranscriptId::new(),
+            note_id,
+            recording_id: Some(recording.id),
+            language: None,
+            backend: "test".into(),
+            speakers: vec![speaker(0, Attribution::Owner), speaker(1, Attribution::Unknown)],
+            segments: vec![line(0, level_db), line(1, -35.0)],
+            room: false,
+            created_at: now,
+            updated_at: now,
+        })
+        .unwrap();
+    note["id"].clone()
+}
+
+#[tokio::test]
+async fn the_persons_usual_level_comes_from_their_other_meetings() {
+    let (svc, _dir) = support::vault::service(None);
+    let id = met(&svc, -10.0).await;
+    met(&svc, -20.0).await;
+    met(&svc, -30.0).await;
+    let voices = call(&svc, "meeting_voices", json!({ "noteId": id })).await;
+    assert!(voices[0]["level"]["usualDb"].is_null(), "two others are too few: {voices}");
+
+    met(&svc, -40.0).await;
+    let voices = call(&svc, "meeting_voices", json!({ "noteId": id })).await;
+    assert_eq!(voices[0]["you"], json!(true), "{voices}");
+    assert_eq!(voices[0]["share"], json!(0.5));
+    assert_eq!(voices[0]["level"]["medianDb"], json!(-10.0));
+    assert_eq!(voices[0]["level"]["usualDb"], json!(-30.0), "this one is left out: {voices}");
+    assert!(voices[1]["level"]["usualDb"].is_null(), "{voices}");
 }
 
 #[tokio::test]

@@ -12,7 +12,7 @@
 <script lang="ts">
   import { api } from '../lib/api'
   import { growth } from '../lib/growth.svelte'
-  import { talkLine } from '../lib/growth-format'
+  import { dbLabel, shareLabel, talkLine, voiceDetail } from '../lib/growth-format'
   import { plural } from '../lib/format'
   import {
     formatOffset,
@@ -23,7 +23,15 @@
   import { meetings } from '../lib/meetings.svelte'
   import { notes } from '../lib/notes.svelte'
   import { templates as templateStore } from '../lib/templates.svelte'
-  import type { EventRef, NoteId, RecordingId, Segment, Speaker, Transcript } from '../lib/types'
+  import type {
+    EventRef,
+    NoteId,
+    RecordingId,
+    Segment,
+    Speaker,
+    Transcript,
+    Voice,
+  } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import GrowthHint from './GrowthHint.svelte'
   import Icon from './Icon.svelte'
@@ -83,6 +91,24 @@
   })
   const feedback = $derived(growth.forMeeting(noteId))
 
+  // Each speaker's share of the words, and level, shown on their chip. Asked
+  // for again whenever the transcript is, since naming a speaker changes it;
+  // only the newest answer for the open note counts. Without one the chips
+  // are just names, so a failure is let go.
+  let voices = $state<Voice[]>([])
+  let voicesAsked = 0
+  const voiceByKey = $derived(new Map(voices.map((v) => [v.key, v])))
+
+  async function loadVoices(id: NoteId) {
+    const asked = ++voicesAsked
+    try {
+      const v = await api.meetingVoices(id)
+      if (id === noteId && asked === voicesAsked) voices = v
+    } catch {
+      // Keep what is on screen.
+    }
+  }
+
   // The transcript is written, rewritten and renamed by the pipeline while
   // this panel may be open on its note: a draft note has none at first. A
   // change refetches it quietly -- not `load`, which also clears a half-typed
@@ -102,6 +128,7 @@
       const first = transcript === null
       transcript = t
       if (first && t) loading = false
+      if (t) void loadVoices(id)
       if (t?.recordingId && event === undefined) {
         const r = await api.getRecording(t.recordingId)
         if (id === noteId) event = r.event ?? null
@@ -122,6 +149,7 @@
     // this panel's own review notes on why every one of these needs a line
     // here, not just `transcript`/`event`.
     transcript = null
+    voices = []
     event = undefined
     query = ''
     copiedAt = null
@@ -141,6 +169,7 @@
       // the stale-response bug this whole reset exists to close.
       if (id !== noteId) return
       transcript = t
+      if (t) void loadVoices(id)
     } catch {
       if (id !== noteId) return
       transcript = null
@@ -162,11 +191,7 @@
   /** Unnamed voices with next to nothing to say, behind one toggle. */
   const quiet = $derived(quietSpeakers(transcript?.speakers ?? [], transcript?.segments ?? []))
   let showQuiet = $state(false)
-  const quietLabel = $derived(
-    showQuiet
-      ? 'Hide quieter voices'
-      : `+${quiet.size} quieter ${quiet.size === 1 ? 'voice' : 'voices'}`,
-  )
+  const quietLabel = $derived(showQuiet ? 'Hide who said little' : `+${quiet.size} who said little`)
   const chipSpeakers = $derived(
     (transcript?.speakers ?? []).filter(
       (s) => showQuiet || !quiet.has(s.key) || namingKey === s.key,
@@ -219,6 +244,7 @@
       if (requestedFor !== noteId) return
       transcript = t
       offerRewrite = true
+      void loadVoices(requestedFor)
     } catch (e) {
       // The chip did the asking; a failed rename is quiet enough to retry.
       console.error(e)
@@ -301,6 +327,13 @@
   }
 </script>
 
+{#snippet part(voice: Voice | undefined)}
+  {#if voice}
+    <span class="share">{shareLabel(voice)}</span>
+    {#if voice.level}<span class="share">{dbLabel(voice.level.medianDb)}</span>{/if}
+  {/if}
+{/snippet}
+
 {#if loading}
   <Loading label="Loading the transcript…" />
 {:else if transcript}
@@ -323,10 +356,16 @@
         <div class="chips">
           {#each chipSpeakers as s (s.key)}
             {@const style = speakerNameStyle(s.how)}
-            <span class="chip" style="--c: {speakerColor(s.key, s.how.type === 'owner')}">
+            {@const voice = voiceByKey.get(s.key)}
+            <span
+              class="chip"
+              style="--c: {speakerColor(s.key, s.how.type === 'owner')}"
+              title={voice?.level ? voiceDetail(voice) : undefined}
+            >
               <span class="swatch" aria-hidden="true"></span>
               {#if style === 'unknown'}
                 <span class="name">{s.label}</span>
+                {@render part(voice)}
                 {#if namingKey === s.key}
                   <span class="who">
                     {#each event?.attendees ?? [] as a (a)}
@@ -345,8 +384,10 @@
                 {/if}
               {:else if style === 'guessed'}
                 <span class="name guessed">{s.label} <em>(guessed)</em></span>
+                {@render part(voice)}
               {:else}
                 <span class="name">{s.label}</span>
+                {@render part(voice)}
               {/if}
             </span>
           {/each}
@@ -514,6 +555,11 @@
     flex: none;
     border-radius: 50%;
     background: var(--c);
+  }
+  .share {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
   }
   .name.guessed em {
     font-style: italic;

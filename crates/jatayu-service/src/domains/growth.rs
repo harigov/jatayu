@@ -4,15 +4,19 @@
 //! you, the Home card and the hints draw, the person's answer to a note, what
 //! they are working on, and how often feedback comes and where the assistant
 //! may look -- a field of the assistant's settings with a save of its own. The
-//! person's part in one meeting (`talk_stats`) is scoped `Meetings`, as its
-//! transcript is.
+//! person's part in one meeting (`talk_stats`) and everybody's
+//! (`meeting_voices`) are scoped `Meetings`, as its transcript is.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use jatayu_core::AgentSettings;
 use jatayu_core::NoteId;
 use jatayu_core::agent::growth::{GrowthFocus, GrowthResponse, GrowthSettings, GrowthView};
-use jatayu_core::meeting::talk::{TalkStats, talk_stats as count_talk};
+use jatayu_core::meeting::talk::{
+    TalkStats, Voice, owner_level_db, talk_stats as count_talk, usual_level_db, voices,
+};
+use jatayu_core::store::meetings::RecordingQuery;
 use serde::Deserialize;
 
 use super::Nothing;
@@ -139,6 +143,55 @@ async fn talk_stats(
         .await
 }
 
+/// The most earlier meetings the person's usual level is taken over.
+const USUAL_MEETINGS: usize = 10;
+
+/// The most transcripts opened looking for them: somebody whose meetings are
+/// mostly in rooms, or older than levels, must not have them all read.
+const USUAL_LOOKED_AT: usize = 30;
+
+/// How loud the person usually is, from their newest recorded meetings other
+/// than the one in note `except`; `None` with too few to say, and when the
+/// vault cannot be read, as nothing that shows it should fail for it.
+/// Blocking.
+pub(crate) fn usual_level(vault: &jatayu_core::Vault, except: NoteId) -> Option<f32> {
+    let query = RecordingQuery { stages: vec!["done".into()], ..RecordingQuery::recent(100) };
+    let mut recordings = vault.recordings(&query).ok()?;
+    recordings.sort_by_key(|r| std::cmp::Reverse(r.started_at));
+    // A meeting recorded in two parts has two rows and one note.
+    let mut seen = HashSet::from([except]);
+    let levels: Vec<f32> = recordings
+        .iter()
+        .filter_map(|r| r.note_id)
+        .filter(|id| seen.insert(*id))
+        .take(USUAL_LOOKED_AT)
+        .filter_map(|id| owner_level_db(&vault.transcript_for_note(id).ok()??))
+        .take(USUAL_MEETINGS)
+        .collect();
+    usual_level_db(&levels)
+}
+
+/// Everybody's part in the meeting whose words are in note `note_id`, who
+/// said most first; empty when it has no transcript or the voices cannot be
+/// told apart.
+async fn meeting_voices(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: TalkStatsArgs,
+) -> CommandResult<Vec<Voice>> {
+    let vault = svc.require()?;
+    blocking(move || {
+        let Some(transcript) = vault.transcript_for_note(args.note_id)? else {
+            return Ok(Vec::new());
+        };
+        // Earlier meetings are only read when there is a level to set
+        // against them.
+        let usual = owner_level_db(&transcript).and_then(|_| usual_level(&vault, args.note_id));
+        Ok(voices(&transcript, usual))
+    })
+    .await
+}
+
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "growth", scope: Agent, effect: Read,
@@ -171,5 +224,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: TalkStatsArgs, returns: "TalkStats | null",
         signature: &[("noteId", "NoteId", true)],
         run: talk_stats,
+    },
+    command! {
+        name: "meeting_voices", scope: Meetings, effect: Read,
+        args: TalkStatsArgs, returns: "Voice[]",
+        signature: &[("noteId", "NoteId", true)],
+        run: meeting_voices,
     },
 ];
