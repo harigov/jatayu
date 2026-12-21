@@ -1,7 +1,7 @@
 <script lang="ts">
   // Bringing in the history an iPhone already holds: Apple's own export.
   //
-  // Health Auto Export keeps this up to date from now on; the export is how
+  // The Jatayu phone app keeps this up to date from now on; the export is how
   // years of readings, every workout and the clinical records in Apple
   // Health come across the first time. The person makes the file on the
   // phone and moves it to this computer, and this picks it -- in a dialog

@@ -50,7 +50,6 @@ pub mod discovery;
 pub mod engine;
 pub mod extension;
 pub mod frames;
-pub mod health;
 pub mod host;
 pub mod listen;
 pub mod listen_stream;

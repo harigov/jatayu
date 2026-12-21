@@ -400,8 +400,8 @@ pub enum Kind {
     File,
     /// An album of files.
     Album,
-    /// A connection health data arrives through -- the Apple export, the
-    /// phone's Health Auto Export.
+    /// A connection health data arrives through -- the Apple export, this
+    /// app on a phone, a fetched service.
     HealthSource,
     Workout,
     /// A medication or supplement.

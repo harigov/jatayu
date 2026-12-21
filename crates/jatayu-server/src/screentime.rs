@@ -301,7 +301,7 @@ pub(crate) async fn shared_caller(
             let token = bearer(headers, Leniency::Trimmed).ok_or_else(|| {
                 CommandError::new("unauthorized", "this request carried no token")
             })?;
-            crate::health::authenticate_scoped(&server.host, token, scope, refusal).await
+            crate::auth::authenticate_scoped(&server.host, token, scope, refusal).await
         }
         // Never routed: web access's router leaves these two routes out. A
         // refusal rather than an `unreachable!` all the same, so a router

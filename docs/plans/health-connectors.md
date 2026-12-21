@@ -48,9 +48,10 @@ default) and lists it in one place, `connectors::sources()`.
 - **`Connector`** is an id string (`"appleExport"`, `"libre"`, ...). The wire
   and the stored records are unchanged: the enum already serialised as these
   strings. Ids are 1-40 of `[A-Za-z0-9-]`. Consts name the ones the host
-  itself implements (`APPLE_EXPORT`, `HEALTH_AUTO_EXPORT`, `MANUAL`,
-  `APPLE_HEALTH`, `HEALTH_CONNECT`); `is_phone()` and `is_pushed()` answer
-  for those. Core knows no connector beyond them.
+  itself implements (`APPLE_EXPORT`, `HEALTH_AUTO_EXPORT` retired for old
+  stored sources, `MANUAL`, `APPLE_HEALTH`, `HEALTH_CONNECT`); `is_phone()`
+  answers the phone ones and `is_pushed()` follows it. Core knows no
+  connector beyond them.
 - **`HealthSource.fetched`** (default false): this source is fetched by a
   connector on a timer and has a sealed state beside it. Only
   `create_fetched_source` sets it; `save_health_source` never takes it.

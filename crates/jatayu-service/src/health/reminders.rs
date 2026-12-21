@@ -5,9 +5,9 @@
 //! sweep after, within five minutes -- a machine that slept through a dose
 //! does not announce it an hour late). What was announced is remembered in
 //! memory for the day; a restart within those five minutes may announce
-//! once more, which is the better failure. A Health Auto Export source
-//! quiet for longer than `HealthSettings::stale_hours` gets one notice a
-//! day. A body check-in reminder comes once a week, any daytime of the
+//! once more, which is the better failure. A phone or fetched source quiet
+//! for longer than `HealthSettings::stale_hours` gets one notice per quiet
+//! spell. A body check-in reminder comes once a week, any daytime of the
 //! week, and the notices kept in the vault stop a restart saying it again.
 //!
 //! Nothing here is a clinical alarm. A reminder says it is time for a
@@ -259,7 +259,6 @@ fn quiet_notices(
     announced: &mut HashMap<String, Timestamp>,
 ) -> Vec<Notification> {
     let after = SignedDuration::from_hours(i64::from(stale_hours));
-    let today = now.to_zoned(zone.clone()).date();
     let mut notices = Vec::new();
     for source in sources {
         if !source.arrives_unasked() || source.paused {
@@ -269,19 +268,13 @@ fn quiet_notices(
         if now.duration_since(heard) <= after {
             continue;
         }
-        // Once a day for Health Auto Export, which somebody set up to run on
-        // its own. Once per quiet spell for the phone app: a phone that went
-        // quiet because it was paired again, or Jatayu taken off it, leaves a
-        // source that will never hear from it again, and a notice every day
-        // for ever about that would be noise. Keyed by when it was last heard
-        // from, so the next spell -- after it sent something -- is told too.
-        // A fetched source whose device stopped (a sensor that ended and was
-        // not replaced) is the same: one notice for the spell, not one a day.
-        let key = if source.connector.is_phone() || source.fetched {
-            format!("health-stale:{}:{}", source.id, heard.as_second())
-        } else {
-            format!("health-stale:{}:{today}", source.id)
-        };
+        // Once per quiet spell for a phone or fetched source: one that went
+        // quiet because it was paired again, Jatayu taken off it, or a sensor
+        // that ended and was not replaced leaves a source that will never
+        // hear from it again, and a notice every day for ever would be noise.
+        // Keyed by when it was last heard from, so the next spell -- after it
+        // sent something -- is told too.
+        let key = format!("health-stale:{}:{}", source.id, heard.as_second());
         // A fetched source is fetched by this application, so its silence is
         // the device's or the sharing's, and a sign-in that stopped working
         // is said on its own (`connectors::fetcher`), not here. Left before
@@ -315,15 +308,12 @@ fn quiet_notices(
             notices.push(notice);
             continue;
         }
-        // What usually stops each: Health Auto Export runs on its own and
-        // finds the vault locked; the phone app sends only while it runs.
-        let why = if source.connector.is_phone() {
-            "The app on the phone sends only while it is open, or its access to health data \
-             may have been turned off. This is said once; Today keeps listing the source until \
-             it sends again, or is paused or deleted in Health."
-        } else {
-            "Health Auto Export may be paused, or the vault was locked when it tried."
-        };
+        // What usually stops it: the phone app sends while it runs (and in
+        // the background when iOS allows), or its access to health data may
+        // have been turned off.
+        let why = "The app on the phone sends only while it is open, or its access to health data \
+            may have been turned off. This is said once; Today keeps listing the source until \
+            it sends again, or is paused or deleted in Health.";
         notices.push(
             Notification::new(Level::Info, format!("No health data from your phone since {since}"))
                 .body(format!("{} has sent nothing since. {why}", source.name.trim()))
@@ -469,23 +459,37 @@ mod tests {
     }
 
     #[test]
-    fn a_source_quiet_past_the_limit_is_said_once_a_day() {
+    fn a_source_quiet_past_the_limit_is_said_once_per_spell() {
         let now = at("2026-11-15T12:00:00Z");
         let heard = Some(at("2026-11-14T06:00:00Z"));
-        let quiet = source(Connector::HEALTH_AUTO_EXPORT, heard, at("2026-10-01T00:00:00Z"));
+        let quiet = source(Connector::APPLE_HEALTH, heard, at("2026-10-01T00:00:00Z"));
         let list = std::slice::from_ref(&quiet);
         let mut announced = HashMap::new();
         let first = quiet_notices(list, 24, now, &TimeZone::UTC, &mut announced);
         assert_eq!(first.len(), 1);
         let title = &first[0].title;
         assert!(title.starts_with("No health data from your phone since"), "{title}");
-        assert_eq!(first[0].key, Some(format!("health-stale:{}:2026-11-15", quiet.id)));
+        let spell = at("2026-11-14T06:00:00Z").as_second();
+        assert_eq!(first[0].key, Some(format!("health-stale:{}:{spell}", quiet.id)));
         let evening = at("2026-11-15T18:00:00Z");
         let later = quiet_notices(list, 24, evening, &TimeZone::UTC, &mut announced);
-        assert!(later.is_empty(), "said again the same day");
+        assert!(later.is_empty(), "said again the same spell");
         let tomorrow = at("2026-11-16T12:00:00Z");
         let next_day = quiet_notices(list, 24, tomorrow, &TimeZone::UTC, &mut announced);
-        assert_eq!(next_day.len(), 1, "a new day is a new notice");
+        assert!(next_day.is_empty(), "still the same spell");
+        let later_heard = source(
+            Connector::APPLE_HEALTH,
+            Some(at("2026-11-16T06:00:00Z")),
+            at("2026-10-01T00:00:00Z"),
+        );
+        let new_spell = quiet_notices(
+            std::slice::from_ref(&later_heard),
+            24,
+            at("2026-11-18T12:00:00Z"),
+            &TimeZone::UTC,
+            &mut announced,
+        );
+        assert_eq!(new_spell.len(), 1, "a new spell after hearing from it is told");
     }
 
     #[test]
@@ -493,8 +497,8 @@ mod tests {
         let now = at("2026-11-15T12:00:00Z");
         let long_ago = at("2026-10-01T00:00:00Z");
         let this_morning = Some(at("2026-11-15T06:00:00Z"));
-        let recent = source(Connector::HEALTH_AUTO_EXPORT, this_morning, long_ago);
-        let mut paused = source(Connector::HEALTH_AUTO_EXPORT, Some(long_ago), long_ago);
+        let recent = source(Connector::APPLE_HEALTH, this_morning, long_ago);
+        let mut paused = source(Connector::APPLE_HEALTH, Some(long_ago), long_ago);
         paused.paused = true;
         let export = source(Connector::APPLE_EXPORT, Some(long_ago), long_ago);
         let manual = source(Connector::MANUAL, None, long_ago);
@@ -505,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn the_phones_own_sources_go_quiet_as_health_auto_export_does() {
+    fn the_phones_own_sources_go_quiet() {
         let now = at("2026-11-15T12:00:00Z");
         let long_ago = at("2026-10-01T00:00:00Z");
         let heard = Some(at("2026-11-13T06:00:00Z"));
@@ -662,9 +666,9 @@ mod tests {
     fn a_source_never_heard_from_counts_from_when_it_was_set_up() {
         let now = at("2026-11-15T12:00:00Z");
         let mut announced = HashMap::new();
-        let fresh = source(Connector::HEALTH_AUTO_EXPORT, None, at("2026-11-15T06:00:00Z"));
+        let fresh = source(Connector::APPLE_HEALTH, None, at("2026-11-15T06:00:00Z"));
         assert!(quiet_notices(&[fresh], 24, now, &TimeZone::UTC, &mut announced).is_empty());
-        let old = source(Connector::HEALTH_AUTO_EXPORT, None, at("2026-11-10T06:00:00Z"));
+        let old = source(Connector::APPLE_HEALTH, None, at("2026-11-10T06:00:00Z"));
         assert_eq!(quiet_notices(&[old], 24, now, &TimeZone::UTC, &mut announced).len(), 1);
     }
 }

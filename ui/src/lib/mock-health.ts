@@ -19,7 +19,7 @@
 //     five weeks ago (so a TSH is coming due), A1c every three months going
 //     down, a TSH that went up, an allergy, two documents (one waiting for
 //     its results to be accepted);
-//   - a Health Auto Export source heard from an hour ago, an Apple export
+//   - an iPhone-app source heard from an hour ago, an Apple export
 //     imported six weeks ago, settings and no food-database key;
 //   - on a phone (`?mobile`), the phone app's own source once the phone mock
 //     (`mock-phone.ts`) has turned Health on, as the phone shell connects
@@ -39,7 +39,6 @@ import {
   heardAt,
   isPhoneApp,
   labKey,
-  newId,
   sendsOnItsOwn,
   checkinBand,
   connectorName,
@@ -105,7 +104,6 @@ import type {
   Nutrients,
   NutritionDay,
   PhoneStatus,
-  PushSetup,
   RoutePoint,
   RuleAlert,
   SamplePoint,
@@ -3197,8 +3195,8 @@ function buildSources(): void {
   const hourAgo = iso(NOW - HOUR)
   sources = [
     {
-      id: 'src-hae',
-      connector: 'healthAutoExport',
+      id: 'src-iphone',
+      connector: 'appleHealth',
       name: "Sam's iPhone",
       paused: false,
       status: {
@@ -3207,27 +3205,10 @@ function buildSources(): void {
         lastError: '',
         needsSignIn: false,
         samplesTotal: 41_380,
-        automations: [
-          {
-            id: 'auto-metrics',
-            name: 'Health Metrics, hourly',
-            period: 'Since Last Sync',
-            aggregation: 'none',
-            lastAt: hourAgo,
-            lastCount: 312,
-          },
-          {
-            id: 'auto-workouts',
-            name: 'Workouts, hourly',
-            period: 'Since Last Sync',
-            aggregation: 'none',
-            lastAt: hourAgo,
-            lastCount: 1,
-          },
-        ],
+        automations: [],
         devices: [WATCH, PHONE, DEXCOM],
       },
-      tokenId: 'mock-token-hae',
+      tokenId: 'mock-phone-pairing',
       createdAt: iso(NOW - 70 * DAY),
       updatedAt: hourAgo,
     },
@@ -5250,7 +5231,12 @@ const CONNECTOR_INFOS: ConnectorInfo[] = [
   ...(
     [
       ['appleExport', 'Apple Health export', 'Apple Health export', 'archive'],
-      ['healthAutoExport', 'Health Auto Export', 'iPhone, through Health Auto Export', 'globe'],
+      [
+        'healthAutoExport',
+        'Health Auto Export',
+        'Retired — use the Jatayu iPhone app; delete this source and its automations',
+        'globe',
+      ],
       ['manual', 'Typed in here', 'Typed in here', 'pencil'],
       ['appleHealth', 'Apple Health', 'Apple Health (this app on an iPhone)', 'smartphone'],
       ['healthConnect', 'Health Connect', 'Health Connect (this app on Android)', 'smartphone'],
@@ -5347,7 +5333,6 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'list_health_sources',
   'save_health_source',
   'delete_health_source',
-  'record_health_push',
   'connect_phone_health',
   'record_phone_health',
   'import_apple_health',
@@ -5430,11 +5415,7 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
 ])
 
 /** The shell's `health_*` commands: this computer's, answered locked or not. */
-export const MOCK_HEALTH_SHELL_COMMANDS: ReadonlySet<string> = new Set([
-  'health_push_setup',
-  'health_push_revoke',
-  'health_import_apple',
-])
+export const MOCK_HEALTH_SHELL_COMMANDS: ReadonlySet<string> = new Set(['health_import_apple'])
 
 /**
  * Answer one Health command, or one of the shell's `health_*` calls. Throws
@@ -5578,13 +5559,6 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
     case 'delete_health_source':
       remove(sources, str(args.id), 'source')
       return undefined
-    case 'record_health_push': {
-      const source = sources.find((s) => s.id === str(args.sourceId))
-      if (!source) throw notFound('source')
-      if (source.paused) throw new VaultError('paused', 'That source is paused.')
-      source.status.lastReceivedAt = new Date().toISOString()
-      return emptyReport()
-    }
     case 'connect_phone_health': {
       const connector = str(args.connector)
       if (!isPhoneApp(connector)) {
@@ -6089,27 +6063,6 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       return wire(visitBrief(strOrNull(args.conditionId), str(args.since)))
 
     // This machine's half: the shell's own.
-    case 'health_push_setup': {
-      const source = sources.find((s) => s.id === str(args.sourceId))
-      if (!source) throw notFound('source')
-      // Minting again revokes the old one, as the shell does.
-      const token = `mock-token-${newId().slice(0, 8)}`
-      source.tokenId = token
-      const setup: PushSetup = {
-        url: `https://studio.tail1234.ts.net:7400/v1/health/hae/${source.id}`,
-        token,
-        webOn: true,
-        problem: '',
-      }
-      return setup
-    }
-    case 'health_push_revoke': {
-      const source = sources.find((s) => s.id === str(args.sourceId))
-      // Whether there was a token to revoke.
-      const had = !!source && source.tokenId !== ''
-      if (source) source.tokenId = ''
-      return had
-    }
     case 'health_import_apple':
       // The picker answers a file; the mock always picks the same one.
       return wire(startImport('export.zip'))

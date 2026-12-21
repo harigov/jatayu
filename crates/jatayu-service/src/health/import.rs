@@ -197,7 +197,7 @@ fn read(
     let file = File::open(path)?;
     let source = source_for(svc, vault, source)?;
     let mut sink = |batch: HealthBatch| -> jatayu_core::Result<()> {
-        let report = vault.ingest_health(source, batch, None)?;
+        let report = vault.ingest_health(source, batch)?;
         announce(svc, &report);
         svc.state.health_import.update(|s| s.report.absorb(report));
         Ok(())

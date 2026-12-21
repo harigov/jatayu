@@ -27,6 +27,19 @@ fn key_name(path: &Path) -> String {
     format!("vault:{}", path.display())
 }
 
+/// Whether this phone keeps a vault of its own (the same choice `open` and
+/// the UI's bootstrap make).
+pub(crate) fn has_vault(app: &AppHandle) -> bool {
+    let Some(service) = app.try_state::<AppState>().and_then(|s| s.local_service()) else {
+        return false;
+    };
+    let path = service
+        .last_path()
+        .filter(|p| jatayu_vault::exists(p))
+        .unwrap_or_else(jatayu_vault::default_vault_dir);
+    jatayu_vault::exists(&path)
+}
+
 /// Open the vault this phone keeps, if it has one, in a task of its own, and
 /// unlock it with the key the phone kept.
 pub(crate) fn open_at_start(app: &AppHandle) {

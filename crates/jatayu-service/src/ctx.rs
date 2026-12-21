@@ -166,11 +166,9 @@ pub enum Scope {
     /// and diagnoses are as private as anything in the vault, and a client
     /// that may read a calendar has no business inheriting them.
     Health,
-    /// Pushing health samples and nothing else: what the phone's Health
-    /// Auto Export automation is issued (`record_health_push`), and what
-    /// this app's own phone build sends its HealthKit or Health Connect
-    /// reading under (`record_phone_health`; a paired phone holds it as
-    /// part of `All`).
+    /// Pushing health samples and nothing else: what this app's own phone
+    /// build sends its HealthKit or Health Connect reading under
+    /// (`record_phone_health`; a paired phone holds it as part of `All`).
     ///
     /// Write-only, for [`Scope::Heartbeats`]' reason: the token sits in an
     /// app on a phone, and one that leaks can add made-up readings and read

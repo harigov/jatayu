@@ -1222,10 +1222,9 @@ async fn every_offline_write_announces_what_was_written_down() {
 
     // ---- health -----------------------------------------------------------
     //
-    // The phone's half first: a source for it to push to, and one push of one
-    // reading in Health Auto Export's own shape; then this app's own phone
-    // binding a source to itself and sending one reading in HealthKit's
-    // terms, as the phone, since only a paired device may. Then a person's: the
+    // The phone's half first: this app's own phone binding a source to itself
+    // and sending one reading in HealthKit's terms, as the phone, since only a
+    // paired device may. Then a person's: the
     // settings, the food-lookup key set and cleared, a reading typed in and
     // taken away, and one record of every kind written and deleted -- a
     // workout, a medication and a dose, an allergy, a condition from a
@@ -1239,50 +1238,21 @@ async fn every_offline_write_announces_what_was_written_down() {
     health_settings["staleHours"] = json!(12);
     run(&svc, &h, "save_health_settings", json!({ "settings": health_settings })).await;
 
-    let phone = HealthSourceId::new();
+    let snapshot_source = HealthSourceId::new();
     run(
         &svc,
         &h,
         "save_health_source",
         json!({ "source": {
-            "id": phone,
-            "connector": "healthAutoExport",
-            "name": "Phone, for the snapshot",
+            "id": snapshot_source,
+            "connector": "manual",
+            "name": "Readings, for the snapshot",
             "createdAt": health_now,
             "updatedAt": health_now,
         }}),
     )
     .await;
-    run(
-        &svc,
-        &h,
-        "set_health_source_token",
-        json!({ "sourceId": phone, "tokenId": "phone-token-for-the-snapshot" }),
-    )
-    .await;
-    let steps_at = (health_now - hour * 2)
-        .to_zoned(jiff::tz::TimeZone::UTC)
-        .strftime("%Y-%m-%d %H:%M:%S %z")
-        .to_string();
-    run(
-        &svc,
-        &h,
-        "record_health_push",
-        json!({
-            "sourceId": phone,
-            "headers": {
-                "automationId": "hourly",
-                "automationName": "Hourly",
-                "automationPeriod": "Since Last Sync",
-            },
-            "body": { "data": { "metrics": [{
-                "name": "step_count",
-                "units": "count",
-                "data": [{ "date": steps_at, "qty": 120, "source": "Watch" }],
-            }]}},
-        }),
-    )
-    .await;
+
     let the_phone = Ctx {
         caller: jatayu_service::ctx::Caller::Device("phone-for-the-snapshot".into()),
         scopes: vec![jatayu_service::ctx::Scope::All],
@@ -1612,7 +1582,7 @@ async fn every_offline_write_announces_what_was_written_down() {
     )
     .await;
     run(&svc, &h, "delete_training_routine", json!({ "id": training_routine["id"] })).await;
-    run(&svc, &h, "delete_health_source", json!({ "id": phone })).await;
+    run(&svc, &h, "delete_health_source", json!({ "id": snapshot_source })).await;
 
     // ---- meetings -----------------------------------------------------------
     let meeting_settings = MeetingSettings { enabled: false, ..Default::default() };

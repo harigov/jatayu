@@ -23,10 +23,10 @@ impl From<tauri::plugin::mobile::PluginInvokeError> for Error {
         match error {
             E::InvokeRejected(rejected) => {
                 let message = rejected.message.unwrap_or_else(|| "the phone said no".to_string());
-                if rejected.code.as_deref() == Some("unsupported") {
-                    Error::Unsupported(message)
-                } else {
-                    Error::Native(message)
+                match rejected.code.as_deref() {
+                    Some("unsupported") => Error::Unsupported(message),
+                    Some("locked") => Error::Locked(message),
+                    _ => Error::Native(message),
                 }
             }
             other => Error::Native(other.to_string()),

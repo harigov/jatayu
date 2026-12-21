@@ -122,6 +122,7 @@ pub async fn phone_enable(app: AppHandle, feature: Feature, on: bool) -> Command
             shell.change(|c| c.set_enabled(feature, false))?;
         }
     }
+    super::background::reschedule(&app).await;
     Ok(status(&app).await)
 }
 
@@ -142,6 +143,19 @@ pub async fn phone_permission(app: AppHandle, kind: Permission) -> CommandResult
 #[tauri::command]
 pub async fn phone_sync(app: AppHandle) -> CommandResult<Status> {
     app.state::<Shell>().change(|c| c.health_paused = false)?;
+    sync::sync(&app).await;
+    Ok(status(&app).await)
+}
+
+/// Send one kind of Health data again without forgetting permissions:
+/// `medications` clears the dose anchor and the unmatched-dose count, then
+/// syncs. `routes` re-reads routes from the route window.
+#[tauri::command]
+pub async fn phone_health_reset(app: AppHandle, kind: String) -> CommandResult<Status> {
+    if kind != "medications" && kind != "routes" {
+        return Err(CommandError::new(codes::INVALID, "that is not a kind of health data"));
+    }
+    sync::reset_health_kind(&app, &kind).await?;
     sync::sync(&app).await;
     Ok(status(&app).await)
 }
@@ -220,6 +234,9 @@ async fn status(app: &AppHandle) -> Status {
                 &last.health,
             ),
             source_id: config.health_source.clone(),
+            medications_available: native.health_medications_available,
+            medications_permitted: native.health_medications_permitted,
+            unmatched_doses: config.health_unmatched_doses,
             note: native.health_note,
         },
         note: native.note,

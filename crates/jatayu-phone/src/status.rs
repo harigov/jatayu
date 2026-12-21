@@ -58,6 +58,14 @@ pub struct NativeStatus {
     /// what may be read, only whether it was asked, and a type refused reads
     /// as empty.
     pub health_permitted: bool,
+    /// iOS 26+: Apple Health medications/dose events can be read on this
+    /// phone when the person chooses them (per-object authorization).
+    #[serde(default)]
+    pub health_medications_available: bool,
+    /// The person has been asked to share Apple Health medications (HealthKit
+    /// does not reveal whether any were chosen).
+    #[serde(default)]
+    pub health_medications_permitted: bool,
     /// Something about this phone the settings page should say, in a
     /// sentence, when the native side knows: why something above is false,
     /// for usage and the guard ("Run xcodegen generate"). Health's own
@@ -92,6 +100,8 @@ pub enum Permission {
     FamilyControls,
     /// Health Connect's read permissions / HealthKit's read authorisation.
     Health,
+    /// iOS 26+: Apple Health medications (per-object: choose which to share).
+    HealthMedications,
 }
 
 impl<R: Runtime> Phone<R> {

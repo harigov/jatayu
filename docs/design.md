@@ -1415,7 +1415,7 @@ Today, Activity, Sleep, Vitals, Nutrition, Medications, Conditions and
 Records are its panes.
 
 **Getting data in.** An Apple Watch's data lives in Apple Health on the
-iPhone, which only an iPhone app can read, so it arrives three ways:
+iPhone, which only an iPhone app can read, so it arrives two ways:
 
 - **History**, from Apple Health's own export (Health → your picture →
   Export All Health Data). Settings → Health → **Choose export.zip** reads
@@ -1424,19 +1424,19 @@ iPhone, which only an iPhone app can read, so it arrives three ways:
   that Syncthing brought into your files folder is imported from its menu in
   Files (**Import into Health**), and a browser on another machine uploads
   one in pieces.
-- **Every hour after that**, from the **Health Auto Export** iOS app, whose
-  REST API automations post to this computer over web access (the phone has
-  to be on your tailnet). **Connect your iPhone** in Settings → Health makes
-  a token that can add readings to that one source and do nothing else, and
-  says exactly how to set up the automations. Summarize Data must be off.
 - **From Jatayu's own phone app**, which reads Apple Health on an iPhone and
-  Health Connect on Android and sends what is new each time it syncs, into a
-  source of the phone's own (Health → Sources → Connect Apple Health /
-  Connect Health Connect, on the phone). See `docs/mobile.md`.
+  Health Connect on Android -- including Apple Health medications/dose
+  events and workout routes/elevation on iOS -- and sends what is new each
+  time it syncs, into a source of the phone's own (Health → Sources → Connect
+  Apple Health / Connect Health Connect, on the phone). On iOS it uploads in
+  the background when the system allows (usually hourly, when the phone is
+  unlocked), with catch-up on the next foreground sync. See `docs/mobile.md`.
+  The retired Health Auto Export push endpoint answers 410 and old tokens are
+  revoked at startup.
 
-All three are connectors behind one door, so the same reading arriving
-from the export and from the phone is stored once, a re-import changes
-nothing, and Oura, Withings, Dexcom or FIT files would be a module each.
+Both are connectors behind one door, so the same reading arriving from the
+export and from the phone is stored once, a re-import changes nothing, and
+Oura, Withings, Dexcom or FIT files would be a module each.
 When two devices count the same steps, only the one first on your list
 counts in each quarter hour (the Watch, unless you say otherwise). A reading
 you delete stays deleted when the phone sends the week again.

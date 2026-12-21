@@ -507,7 +507,6 @@ const KNOWN_MISMATCHES: &[&str] = &[
     // sees only the records a write touched beside them -- the source whose
     // status moved, a workout, a dose. A push of nothing new touches only
     // its source. See `Vault::ingest_health`.
-    "record_health_push",
     "record_phone_health",
     "add_health_reading",
     "delete_health_samples",

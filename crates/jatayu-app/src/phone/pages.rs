@@ -35,10 +35,12 @@ impl PhoneRenderer {
 fn failed(what: &str, error: jatayu_phone::Error) -> CommandError {
     match error {
         jatayu_phone::Error::Unsupported(message) => CommandError::new(codes::UNSUPPORTED, message),
-        jatayu_phone::Error::Native(message) => CommandError::new(
-            codes::INTERNAL,
-            format!("the phone could not {what} that page: {message}"),
-        ),
+        jatayu_phone::Error::Native(message) | jatayu_phone::Error::Locked(message) => {
+            CommandError::new(
+                codes::INTERNAL,
+                format!("the phone could not {what} that page: {message}"),
+            )
+        }
     }
 }
 

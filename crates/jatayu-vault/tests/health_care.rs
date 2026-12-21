@@ -97,6 +97,7 @@ fn dose(medication: &Medication, at: Timestamp, status: DoseStatus, amount: Opti
 fn raw_dose(name: &str, codes: Vec<Code>, at: Timestamp) -> RawDose {
     RawDose {
         name: name.into(),
+        aliases: Vec::new(),
         codes,
         at,
         scheduled_at: None,
@@ -432,7 +433,7 @@ fn a_sources_dose_events_are_matched_by_code_then_name_and_filed_once() {
         raw_dose("Mystery pill", vec![], at(day, 10, 0)),
     ];
     let batch = || HealthBatch { doses: events.clone(), ..Default::default() };
-    let report = vault.ingest_health(source.id, batch(), None).unwrap();
+    let report = vault.ingest_health(source.id, batch()).unwrap();
     assert_eq!((report.doses_added, report.doses_unmatched), (3, 1), "{report:?}");
 
     let from = at(day, 0, 0);
@@ -452,7 +453,7 @@ fn a_sources_dose_events_are_matched_by_code_then_name_and_filed_once() {
     assert!(vault.get_medication(metformin.id).unwrap().source_names.is_empty());
 
     // The same push again files nothing, and the stranger is counted again.
-    let again = vault.ingest_health(source.id, batch(), None).unwrap();
+    let again = vault.ingest_health(source.id, batch()).unwrap();
     assert_eq!((again.doses_added, again.doses_unmatched), (0, 1), "{again:?}");
     assert_eq!(vault.list_doses(from, to, None).unwrap().len(), 3);
 
@@ -460,8 +461,36 @@ fn a_sources_dose_events_are_matched_by_code_then_name_and_filed_once() {
     let mut skipped = raw_dose("Synthroid", vec![], at(day, 8, 0));
     skipped.status = DoseStatus::Skipped;
     let batch = HealthBatch { doses: vec![skipped], ..Default::default() };
-    assert_eq!(vault.ingest_health(source.id, batch, None).unwrap().doses_added, 1);
+    assert_eq!(vault.ingest_health(source.id, batch).unwrap().doses_added, 1);
     assert_eq!(vault.list_doses(from, to, None).unwrap().len(), 4);
+}
+
+#[test]
+fn a_dose_alias_matches_a_medication_without_changing_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let thyroid = medication("Thyroid pill");
+    vault.save_medication(&thyroid).unwrap();
+    let source = a_source(&vault);
+    let day = Date::constant(2026, 11, 10);
+
+    let mut dose = raw_dose("Levothyroxine", vec![], at(day, 8, 0));
+    dose.aliases = vec!["Thyroid pill".into()];
+    let batch = || HealthBatch { doses: vec![dose.clone()], ..Default::default() };
+    let report = vault.ingest_health(source.id, batch()).unwrap();
+    assert_eq!((report.doses_added, report.doses_unmatched), (1, 0), "{report:?}");
+    // Same name and time is the same dose even when the nickname differs;
+    // the alias never becomes the identity.
+    let mut renamed = dose;
+    renamed.aliases = vec!["Something else".into()];
+    renamed.name = "levothyroxine".into();
+    let again = vault
+        .ingest_health(source.id, HealthBatch { doses: vec![renamed], ..Default::default() })
+        .unwrap();
+    assert_eq!(again.doses_added, 0, "{again:?}");
+    let from = at(day, 0, 0);
+    let to = at(day.tomorrow().unwrap(), 0, 0);
+    assert_eq!(vault.list_doses(from, to, None).unwrap().len(), 1);
 }
 
 // ---- conditions ------------------------------------------------------------

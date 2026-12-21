@@ -14,5 +14,5 @@
 
 pub mod apple;
 pub mod fhir;
-pub mod hae;
 pub mod phone;
+pub(crate) mod shared;

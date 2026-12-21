@@ -25,6 +25,7 @@
 // fails with `errorDatabaseInaccessible`; the read fails with it, commits
 // nothing, and the next sync with the phone unlocked carries on.
 
+import CoreLocation
 import Foundation
 import HealthKit
 
@@ -38,6 +39,8 @@ struct HealthKind {
     case category
     /// Workouts, sent as workouts.
     case workout
+    /// Apple Health medication dose events (iOS 26), sent as doses.
+    case medication
   }
 
   let type: HKSampleType
@@ -75,6 +78,13 @@ enum HealthTypes {
       HealthKind(type: HKObjectType.workoutType(), shape: .workout),
       category(.sleepAnalysis),
       category(.mindfulSession),
+    ]
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        kinds.append(HealthKind(type: HKObjectType.medicationDoseEventType(), shape: .medication))
+      }
+    #endif
+    kinds += [
       quantity(.bodyMass, kilogram, "kg"),
       quantity(.bodyFatPercentage, HKUnit.percent(), "%"),
       quantity(.leanBodyMass, kilogram, "kg"),
@@ -125,9 +135,21 @@ enum HealthTypes {
     return kinds
   }()
 
-  /// What is asked to be read. Blood pressure is asked for as its two
-  /// quantity types: asking for the correlation type fails.
-  static let readSet: Set<HKObjectType> = Set(all.map { $0.type as HKObjectType })
+  /// What is asked to be read through the standard Health authorization
+  /// sheet. Blood pressure is asked for as its two quantity types: asking for
+  /// the correlation type fails. Medication types are deliberately left out:
+  /// they use per-object authorization separately, and putting them in this
+  /// set would fail the whole request. Workout routes are included so people
+  /// upgrading are prompted for the new kind.
+  static let readSet: Set<HKObjectType> = {
+    var set = Set<HKObjectType>()
+    for kind in all {
+      if case .medication = kind.shape { continue }
+      set.insert(kind.type as HKObjectType)
+    }
+    set.insert(HKSeriesType.workoutRoute())
+    return set
+  }()
 }
 
 /// `jatayu_phone::HealthRead`'s cursor, decoded: where the first read
@@ -135,6 +157,10 @@ enum HealthTypes {
 struct HealthCursor: Codable {
   var firstMs: Int64
   var anchors: [String: String]
+  /// Routes are read with their own anchored query and window, because they
+  /// can arrive after the workout that owns them.
+  var routeFirstMs: Int64? = nil
+  var routeAnchor: String? = nil
 
   /// How far back the first read goes, as Health Connect does on Android.
   static let firstWindow: TimeInterval = 30 * 24 * 60 * 60
@@ -149,20 +175,102 @@ struct HealthCursor: Codable {
       return cursor
     }
     let first = Date().addingTimeInterval(-firstWindow)
-    return HealthCursor(firstMs: PhonePlugin.millis(first), anchors: [:])
+    return HealthCursor(
+      firstMs: PhonePlugin.millis(first), anchors: [:], routeFirstMs: nil, routeAnchor: nil)
+  }
+
+  private static let pendingKey = "app.jatayu.phone.health.pendingClears"
+
+  private static func pendingClears() -> Set<String> {
+    Set(UserDefaults.standard.stringArray(forKey: pendingKey) ?? [])
+  }
+
+  private static func markPending(_ kind: String) {
+    var pending = pendingClears()
+    pending.insert(kind)
+    UserDefaults.standard.set(Array(pending), forKey: pendingKey)
+  }
+
+  private static func applyPending(_ cursor: inout HealthCursor) -> Bool {
+    let pending = pendingClears()
+    guard !pending.isEmpty else { return false }
+    if pending.contains("medications") {
+      #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+          cursor.anchors.removeValue(forKey: HKObjectType.medicationDoseEventType().identifier)
+        }
+      #endif
+    }
+    if pending.contains("routes") {
+      cursor.routeAnchor = nil
+    }
+    UserDefaults.standard.removeObject(forKey: pendingKey)
+    return true
   }
 
   /// Keep `text` (a cursor a read answered) as where the next read starts.
+  /// A permission grant or reset that happened while this read was in flight
+  /// still wins over the anchors in `text`.
   static func commit(_ text: String) throws {
     guard let data = text.data(using: .utf8),
-      (try? JSONDecoder().decode(HealthCursor.self, from: data)) != nil
+      let decoded = try? JSONDecoder().decode(HealthCursor.self, from: data)
     else { throw HealthReadError.badCursor }
-    UserDefaults.standard.set(data, forKey: defaultsKey)
+    var cursor = decoded
+    if applyPending(&cursor) {
+      save(cursor)
+    } else {
+      UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
   }
 
   /// Start over: the next read goes back 30 days again.
   static func reset() {
     UserDefaults.standard.removeObject(forKey: defaultsKey)
+  }
+
+  /// Save the cursor to defaults.
+  private static func save(_ cursor: HealthCursor) {
+    if let data = try? JSONEncoder().encode(cursor) {
+      UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+  }
+
+  /// Clear one kind's anchor so it is read again, keeping every other kind
+  /// and window. Used after a permission grant, when samples that were not
+  /// readable before sit behind a committed anchor.
+  static func clearAnchor(_ id: String) {
+    var cursor = current()
+    if cursor.anchors.removeValue(forKey: id) != nil {
+      save(cursor)
+    }
+    markPending("medications")
+  }
+
+  /// Clear the route anchor so routes are read again from the route window.
+  static func clearRouteAnchor() {
+    var cursor = current()
+    cursor.routeAnchor = nil
+    save(cursor)
+    markPending("routes")
+  }
+
+  /// Clear only "medications" or "routes" (the phone's "send again" actions).
+  static func reset(kind: String) {
+    var cursor = current()
+    switch kind {
+    case "medications":
+      #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+          cursor.anchors.removeValue(forKey: HKObjectType.medicationDoseEventType().identifier)
+        }
+      #endif
+    case "routes":
+      cursor.routeAnchor = nil
+    default:
+      return
+    }
+    save(cursor)
+    markPending(kind)
   }
 
   /// The anchor kept for a type. One that does not read is taken as none,
@@ -218,6 +326,34 @@ struct PhoneRecordOut: Encodable {
   let meta: Int64?
 }
 
+/// One medication coding on the wire (`Code` in core).
+struct PhoneCodeOut: Encodable {
+  let system: String
+  let code: String
+  let display: String
+}
+
+/// `PhoneDose`.
+struct PhoneDoseOut: Encodable {
+  let name: String
+  let nickname: String
+  let codes: [PhoneCodeOut]
+  let at: String
+  let scheduledAt: String?
+  let status: String
+  let amount: Double?
+  let unit: String
+  let source: String
+}
+
+/// One GPS point of a workout route.
+struct RoutePointOut: Encodable {
+  let at: String
+  let lat: Double
+  let lon: Double
+  let alt: Double?
+}
+
 /// `PhoneWorkout`.
 struct PhoneWorkoutOut: Encodable {
   let activity: String
@@ -228,6 +364,8 @@ struct PhoneWorkoutOut: Encodable {
   let activeEnergyKcal: Double?
   let totalEnergyKcal: Double?
   let distanceM: Double?
+  let elevationUpM: Double?
+  let route: [RoutePointOut]
   let avgHr: Double?
   let maxHr: Double?
   let indoor: Bool?
@@ -240,6 +378,7 @@ struct PhoneHealthBatchOut: Encodable {
   var platform = "ios"
   var records: [PhoneRecordOut] = []
   var workouts: [PhoneWorkoutOut] = []
+  var doses: [PhoneDoseOut] = []
 }
 
 /// `jatayu_phone::HealthRead`.
@@ -252,6 +391,8 @@ struct HealthReadOut: Encodable {
 extension PhonePlugin {
   /// About the most a read sends, records and workouts together.
   static let healthBudget = 5000
+  /// The most route points one workout is sent with.
+  static let maxPhoneRoutePoints = 5000
 
   /// RFC 3339 in UTC, to the second. ISO8601DateFormatter is safe to share
   /// between threads.
@@ -261,31 +402,40 @@ extension PhonePlugin {
     return formatter
   }()
 
+  private struct MedicationInfo {
+    let name: String
+    let nickname: String
+    let codes: [PhoneCodeOut]
+  }
+
   /// The next batch since the committed cursor, and the cursor to commit
-  /// once the computer has taken it.
-  func readHealth() async throws -> HealthReadOut {
+  /// once the computer has taken it. `limit` bounds weighted entries read;
+  /// `includeRoutes` is false in background passes.
+  func readHealth(limit: Int, includeRoutes: Bool) async throws -> HealthReadOut {
     var cursor = HealthCursor.current()
     let first = Date(timeIntervalSince1970: TimeInterval(cursor.firstMs) / 1000)
     let predicate = HKQuery.predicateForSamples(withStart: first, end: nil, options: .strictStartDate)
 
     var batch = PhoneHealthBatchOut()
-    var budget = Self.healthBudget
+    var budget = max(limit, 1)
     var more = false
     var failures: [String] = []
     var answered = 0
+    let medicationsAsked = HealthMedicationsAsked.known
 
     for kind in HealthTypes.all {
       if budget <= 0 {
         more = true
         break
       }
+      if case .medication = kind.shape, !medicationsAsked { continue }
       let id = kind.type.identifier
-      let limit = budget
+      let readLimit = budget
       let found: (samples: [HKSample], anchor: HKQueryAnchor?)
       do {
         found = try await anchoredRead(
           kind.type, predicate: predicate, anchor: HealthCursor.anchor(from: cursor.anchors[id]),
-          limit: limit)
+          limit: readLimit)
       } catch {
         if let hk = error as? HKError, hk.code == .errorDatabaseInaccessible {
           throw HealthReadError.locked
@@ -295,27 +445,65 @@ extension PhonePlugin {
         failures.append(error.localizedDescription)
         continue
       }
-      answered += 1
-      budget -= found.samples.count
-      if found.samples.count >= limit { more = true }
-      for sample in found.samples {
-        switch kind.shape {
-        case .quantity(let unit, let unitName):
+      var failed = false
+      switch kind.shape {
+      case .quantity(let unit, let unitName):
+        for sample in found.samples {
           if let record = Self.record(quantity: sample, id: id, unit: unit, unitName: unitName) {
             batch.records.append(record)
           }
-        case .category:
+        }
+      case .category:
+        for sample in found.samples {
           if let record = Self.record(category: sample, id: id) {
             batch.records.append(record)
           }
-        case .workout:
+        }
+      case .workout:
+        for sample in found.samples {
           if let workout = sample as? HKWorkout {
             batch.workouts.append(Self.workout(workout))
           }
         }
+      case .medication:
+        #if compiler(>=6.2)
+          if #available(iOS 26.0, *) {
+            do {
+              batch.doses.append(contentsOf: try await self.medicationDoses(from: found.samples))
+            } catch HealthReadError.locked {
+              throw HealthReadError.locked
+            } catch {
+              if let hk = error as? HKError, hk.code == .errorDatabaseInaccessible {
+                throw HealthReadError.locked
+              }
+              failures.append(error.localizedDescription)
+              failed = true
+            }
+          }
+        #else
+          break
+        #endif
       }
+      if failed { continue }
+      answered += 1
+      budget -= found.samples.count
+      if found.samples.count >= readLimit { more = true }
       if let anchor = found.anchor, let text = HealthCursor.encode(anchor) {
         cursor.anchors[id] = text
+      }
+    }
+
+    if includeRoutes {
+      do {
+        try await readRoutes(
+          cursor: &cursor, batch: &batch, budget: &budget, more: &more, limit: limit)
+      } catch HealthReadError.locked {
+        throw HealthReadError.locked
+      } catch {
+        if let hk = error as? HKError, hk.code == .errorDatabaseInaccessible {
+          throw HealthReadError.locked
+        }
+        failures.append(error.localizedDescription)
       }
     }
 
@@ -325,6 +513,244 @@ extension PhonePlugin {
     let text = try cursor.text()
     return HealthReadOut(batch: batch, cursor: text, more: more)
   }
+
+  /// Routes, read with their own anchored query so one arriving after its
+  /// workout is still picked up. The workout is re-sent by its external id
+  /// and the vault fills its missing route.
+  private func readRoutes(
+    cursor: inout HealthCursor, batch: inout PhoneHealthBatchOut, budget: inout Int,
+    more: inout Bool, limit: Int
+  ) async throws {
+    if budget <= 0 {
+      more = true
+      return
+    }
+    let routeFirst = cursor.routeFirstMs.map {
+      Date(timeIntervalSince1970: TimeInterval($0) / 1000)
+    } ?? Date().addingTimeInterval(-HealthCursor.firstWindow)
+    cursor.routeFirstMs = PhonePlugin.millis(routeFirst)
+    let predicate = HKQuery.predicateForSamples(
+      withStart: routeFirst, end: nil, options: .strictStartDate)
+    let routeLimit = min(max(budget, 1), 100)
+    let found = try await anchoredRead(
+      HKSeriesType.workoutRoute(), predicate: predicate,
+      anchor: HealthCursor.anchor(from: cursor.routeAnchor), limit: routeLimit)
+    if found.samples.count >= routeLimit { more = true }
+    var allProcessed = true
+    for sample in found.samples {
+      guard let route = sample as? HKWorkoutRoute else { continue }
+      guard let workout = try await owningWorkout(of: route) else { continue }
+      let rawPoints = try await routePoints(route)
+      let points = Self.thin(rawPoints)
+      guard !points.isEmpty else { continue }
+      let w = Self.workout(workout, route: points)
+      if let index = batch.workouts.firstIndex(where: {
+        $0.externalId == w.externalId && $0.start == w.start && $0.end == w.end
+      }) {
+        batch.workouts[index] = w
+      } else {
+        batch.workouts.append(w)
+      }
+      budget -= max(1, points.count)
+      if budget <= 0 {
+        more = true
+        allProcessed = false
+        break
+      }
+    }
+    if allProcessed, let anchor = found.anchor, let text = HealthCursor.encode(anchor) {
+      cursor.routeAnchor = text
+    }
+  }
+
+  /// The workout a route belongs to: a candidate overlapping its time and
+  /// from the same source, confirmed by `predicateForObjects(from:)`.
+  private func owningWorkout(of route: HKWorkoutRoute) async throws -> HKWorkout? {
+    let predicate = HKQuery.predicateForSamples(
+      withStart: route.startDate.addingTimeInterval(-300),
+      end: route.endDate.addingTimeInterval(300), options: [])
+    let candidates = try await samples(
+      of: HKObjectType.workoutType(), predicate: predicate, limit: 10)
+    let source = route.sourceRevision.source.name
+    for case let workout as HKWorkout in candidates {
+      guard workout.sourceRevision.source.name == source else { continue }
+      let owned = try await samples(
+        of: HKSeriesType.workoutRoute(),
+        predicate: HKQuery.predicateForObjects(from: workout), limit: HKObjectQueryNoLimit)
+      if owned.contains(where: { $0.uuid == route.uuid }) {
+        return workout
+      }
+    }
+    return nil
+  }
+
+  /// One sample query, for matching a route to its workout.
+  private func samples(
+    of type: HKSampleType, predicate: NSPredicate, limit: Int
+  ) async throws -> [HKSample] {
+    try await withCheckedThrowingContinuation { continuation in
+      let query = HKSampleQuery(
+        sampleType: type, predicate: predicate, limit: limit, sortDescriptors: nil
+      ) { _, results, error in
+        if let error {
+          continuation.resume(throwing: error)
+        } else {
+          continuation.resume(returning: results ?? [])
+        }
+      }
+      healthStore.execute(query)
+    }
+  }
+
+  /// Accumulates a route's points across HealthKit's batches without
+  /// mutating captured state in a `@Sendable` handler.
+  private final class RouteCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var points: [RoutePointOut] = []
+    private var finished = false
+
+    func append(_ locations: [CLLocation]?) {
+      lock.lock()
+      defer { lock.unlock() }
+      guard !finished else { return }
+      for location in locations ?? [] {
+        let lat = location.coordinate.latitude
+        let lon = location.coordinate.longitude
+        guard lat.isFinite, lon.isFinite else { continue }
+        let alt = location.altitude.isFinite ? location.altitude : nil
+        points.append(
+          RoutePointOut(
+            at: PhonePlugin.rfc3339.string(from: location.timestamp),
+            lat: lat, lon: lon, alt: alt))
+      }
+    }
+
+    func finish() -> [RoutePointOut]? {
+      lock.lock()
+      defer { lock.unlock() }
+      guard !finished else { return nil }
+      finished = true
+      return points
+    }
+
+    func fail() -> Bool {
+      lock.lock()
+      defer { lock.unlock() }
+      guard !finished else { return false }
+      finished = true
+      return true
+    }
+  }
+
+  /// Every location of a route, in batches until HealthKit says done.
+  private func routePoints(_ route: HKWorkoutRoute) async throws -> [RoutePointOut] {
+    try await withCheckedThrowingContinuation { continuation in
+      let collector = RouteCollector()
+      let query = HKWorkoutRouteQuery(route: route) { _, locations, done, error in
+        if let error {
+          if collector.fail() {
+            continuation.resume(throwing: error)
+          }
+          return
+        }
+        collector.append(locations)
+        if done, let points = collector.finish() {
+          continuation.resume(returning: points)
+        }
+      }
+      healthStore.execute(query)
+    }
+  }
+
+  /// Thin points evenly, keeping both ends.
+  private static func thin(_ route: [RoutePointOut]) -> [RoutePointOut] {
+    if route.count <= maxPhoneRoutePoints { return route }
+    let last = route.count - 1
+    return (0..<maxPhoneRoutePoints).map { route[$0 * last / (maxPhoneRoutePoints - 1)] }
+  }
+
+  #if compiler(>=6.2)
+    @available(iOS 26.0, *)
+    private func medicationDoses(from samples: [HKSample]) async throws -> [PhoneDoseOut] {
+      var lookup = try await medicationLookup()
+      var doses: [PhoneDoseOut] = []
+      var unresolved: [(HKMedicationDoseEvent, String)] = []
+      for sample in samples {
+        guard let event = sample as? HKMedicationDoseEvent,
+          let status = Self.doseStatus(event)
+        else { continue }
+        if let info = lookup[event.medicationConceptIdentifier] {
+          doses.append(Self.dose(event, info: info, status: status))
+        } else {
+          unresolved.append((event, status))
+        }
+      }
+      if !unresolved.isEmpty {
+        // A dose can name a medication added since the lookup: look once more.
+        lookup = try await medicationLookup()
+        for (event, status) in unresolved {
+          guard let info = lookup[event.medicationConceptIdentifier] else {
+            // Leave the anchor unadvanced rather than lose the event.
+            throw HealthReadError.failed("a medication dose named a medication not in Health")
+          }
+          doses.append(Self.dose(event, info: info, status: status))
+        }
+      }
+      return doses
+    }
+
+    @available(iOS 26.0, *)
+    private func medicationLookup() async throws -> [HKHealthConceptIdentifier: MedicationInfo] {
+      do {
+        let medications = try await HKUserAnnotatedMedicationQueryDescriptor().result(
+          for: healthStore)
+        var lookup: [HKHealthConceptIdentifier: MedicationInfo] = [:]
+        for annotated in medications {
+          let concept = annotated.medication
+          let name = concept.displayText
+          let codes = concept.relatedCodings.map {
+            PhoneCodeOut(system: $0.system, code: $0.code, display: name)
+          }
+          lookup[concept.identifier] = MedicationInfo(
+            name: name, nickname: annotated.nickname ?? "", codes: Array(codes))
+        }
+        return lookup
+      } catch {
+        if let hk = error as? HKError, hk.code == .errorDatabaseInaccessible {
+          throw HealthReadError.locked
+        }
+        throw error
+      }
+    }
+
+    @available(iOS 26.0, *)
+    private static func doseStatus(_ event: HKMedicationDoseEvent) -> String? {
+      switch event.logStatus {
+      case .taken:
+        return "taken"
+      case .skipped:
+        return "skipped"
+      default:
+        return nil
+      }
+    }
+
+    @available(iOS 26.0, *)
+    private static func dose(
+      _ event: HKMedicationDoseEvent, info: MedicationInfo, status: String
+    ) -> PhoneDoseOut {
+      PhoneDoseOut(
+        name: info.name,
+        nickname: info.nickname,
+        codes: info.codes,
+        at: rfc3339.string(from: event.startDate),
+        scheduledAt: event.scheduledDate.map { rfc3339.string(from: $0) },
+        status: status,
+        amount: event.doseQuantity,
+        unit: event.unit.unitString,
+        source: event.sourceRevision.source.name)
+    }
+  #endif
 
   /// One anchored query: up to `limit` samples of `type` added since
   /// `anchor`, and the anchor after them.
@@ -378,7 +804,9 @@ extension PhonePlugin {
       source: sample.sourceRevision.source.name, offsetMin: offsetMinutes(sample), meta: nil)
   }
 
-  private static func workout(_ workout: HKWorkout) -> PhoneWorkoutOut {
+  private static func workout(_ workout: HKWorkout, route: [RoutePointOut] = [])
+    -> PhoneWorkoutOut
+  {
     let kilocalorie = HKUnit.kilocalorie()
     let active = sum(workout, .activeEnergyBurned, kilocalorie)
     let basal = sum(workout, .basalEnergyBurned, kilocalorie)
@@ -399,6 +827,8 @@ extension PhonePlugin {
     let bpm = HKUnit.count().unitDivided(by: HKUnit.minute())
     let heart = workout.statistics(for: HKQuantityType(.heartRate))
     let raw = workout.workoutActivityType.rawValue
+    let elevation = (workout.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)
+      .flatMap { value($0, HKUnit.meter()) }
     return PhoneWorkoutOut(
       activity: String(raw),
       name: workoutNames[raw] ?? "",
@@ -408,6 +838,8 @@ extension PhonePlugin {
       activeEnergyKcal: active,
       totalEnergyKcal: total,
       distanceM: distance,
+      elevationUpM: elevation,
+      route: route,
       avgHr: value(heart?.averageQuantity(), bpm),
       maxHr: value(heart?.maximumQuantity(), bpm),
       indoor: (workout.metadata?[HKMetadataKeyIndoorWorkout] as? NSNumber)?.boolValue,
@@ -506,6 +938,22 @@ extension PhonePlugin {
 /// answers for as long as the app is installed, and so do these defaults.
 enum HealthAsked {
   private static let defaultsKey = "app.jatayu.phone.health.asked"
+
+  static var known: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
+
+  static func remember() {
+    UserDefaults.standard.set(true, forKey: defaultsKey)
+  }
+
+  static func forget() {
+    UserDefaults.standard.removeObject(forKey: defaultsKey)
+  }
+}
+
+/// Whether medications have been asked for on this phone (per-object
+/// authorization; HealthKit does not say what was chosen).
+enum HealthMedicationsAsked {
+  private static let defaultsKey = "app.jatayu.phone.health.medicationsAsked"
 
   static var known: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
 

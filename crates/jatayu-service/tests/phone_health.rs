@@ -13,6 +13,7 @@
 //! source is found or made is the vault's, and both are tested there.
 
 use jatayu_core::agent::tools::MCP_DEVICE_ID_PREFIX;
+use jatayu_core::id::MedicationId;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::events::{Change, EventSink, Kind, Op};
 use jatayu_service::{Service, error::CommandError};
@@ -383,14 +384,11 @@ async fn a_source_of_another_connector_takes_nothing_from_a_phone() {
         });
         let saved = json!({ "source": record });
         let held = call(&svc, Ctx::local(), "save_health_source", saved).await;
-        // Bound to the phone, so it is the connector that refuses, not the
-        // binding.
-        let bind = json!({ "sourceId": id, "tokenId": "a-phone" });
-        call(&svc, Ctx::local(), "set_health_source_token", bind).await;
         let sent = push(&held, steps_batch());
+        // A phone's token is not bound to a source of another connector.
         let e = fails(&svc, phone("a-phone"), "record_phone_health", sent.clone()).await;
-        assert_eq!(e.code, "invalid", "{connector}: {e:?}");
-        // Nor from this computer's own window, which `bound` lets through.
+        assert_eq!(e.code, "forbidden", "{connector}: {e:?}");
+        // Nor does this computer's own window file phone data under it.
         let e = fails(&svc, Ctx::local(), "record_phone_health", sent).await;
         assert_eq!(e.code, "invalid", "{connector}: {e:?}");
     }
@@ -449,4 +447,37 @@ async fn a_desk_sends_only_to_its_own_source() {
     assert_eq!(e.code, "forbidden", "{e:?}");
     let report = call(&svc, desk, "record_phone_health", push(&own, steps_batch())).await;
     assert_eq!(report["samplesAdded"], json!(1), "{report}");
+}
+
+#[tokio::test]
+async fn phone_dose_events_are_filed_and_unmatched_ones_are_counted() {
+    let (svc, _dir) = support::vault::service(None);
+    let now = Timestamp::now();
+    let medication = MedicationId::new();
+    call(
+        &svc,
+        Ctx::local(),
+        "save_medication",
+        json!({ "medication": {
+            "id": medication,
+            "name": "Levothyroxine",
+            "started": "2026-01-01",
+            "createdAt": now,
+            "updatedAt": now,
+        }}),
+    )
+    .await;
+    let source = connect(&svc, phone("a-phone"), "appleHealth").await;
+    let batch = json!({
+        "platform": "ios",
+        "doses": [
+            { "name": "Levothyroxine", "at": now, "status": "taken" },
+            { "name": "Mystery pill", "at": now, "status": "skipped" },
+            { "name": "Undone", "at": now, "status": "notLogged" },
+        ],
+    });
+    let report = call(&svc, phone("a-phone"), "record_phone_health", push(&source, batch)).await;
+    assert_eq!(report["dosesAdded"], json!(1), "{report}");
+    assert_eq!(report["dosesUnmatched"], json!(1), "{report}");
+    assert_eq!(report["skipped"]["medication:notlogged"], json!(1), "{report}");
 }
