@@ -885,15 +885,8 @@ impl Vault {
             lab.created_at = held.as_ref().map_or(now, |stored| stored.created_at);
             lab.updated_at = now;
             health.put_labs(std::slice::from_ref(&lab))?;
-            if let Some(stored) = held.as_ref().filter(|stored| stored.document_id.is_some()) {
-                // An edit moves the reading this result filed. One that filed
-                // none (the second of a figure the report lists twice, or a
-                // reading deleted by hand) still files none.
-                let moved = unfile_scan_reading(health, &key, &settings, &zone, stored)?;
-                if moved || scan_reading(stored).is_none() {
-                    file_scan_reading(health, &key, &settings, &zone, &lab)?;
-                }
-            }
+            let touched = scan_days(held.iter().chain([&lab]));
+            refile_scan_readings(health, &key, &settings, &zone, &touched)?;
             Ok(lab.clone())
         })?;
         self.wrote(RecordKind::LabResult, saved.id);
@@ -917,10 +910,7 @@ impl Vault {
             let settings = health.health_settings()?;
             let held = existing(health.get_lab(id))?;
             health.delete_lab(id)?;
-            if let Some(lab) = held {
-                unfile_scan_reading(health, &key, &settings, &zone, &lab)?;
-            }
-            Ok(())
+            refile_scan_readings(health, &key, &settings, &zone, &scan_days(held.iter()))
         })?;
         self.wrote(RecordKind::LabResult, id);
         Ok(())
@@ -1123,18 +1113,8 @@ impl Vault {
             if !accepted.is_empty() {
                 health.put_labs(&accepted)?;
             }
-            // Every old reading out before any new one is filed, so one
-            // result's old reading cannot take another's new one with it.
-            for old in before.iter().flatten() {
-                unfile_scan_reading(health, &key, &settings, &zone, old)?;
-            }
-            // The first result of each metric files its reading.
-            let mut filed: HashSet<Metric> = HashSet::new();
-            for lab in &accepted {
-                if scan_reading(lab).is_some_and(|(metric, _)| filed.insert(metric)) {
-                    file_scan_reading(health, &key, &settings, &zone, lab)?;
-                }
-            }
+            let touched = scan_days(before.iter().flatten().chain(&accepted));
+            refile_scan_readings(health, &key, &settings, &zone, &touched)?;
             document.pending_labs.retain(|p| !reviewed.contains(&p.id));
             if document.pending_labs.is_empty()
                 && (document.extraction == ExtractionState::Proposed || !accepted.is_empty())
@@ -1173,12 +1153,13 @@ impl Vault {
             let now = Timestamp::now();
             let mut deleted = Vec::new();
             let mut detached = Vec::new();
+            let mut touched = HashSet::new();
             for mut lab in health.list_labs()? {
                 if lab.document_id != Some(id) {
                     continue;
                 }
                 if delete_labs {
-                    unfile_scan_reading(health, &key, &settings, &zone, &lab)?;
+                    touched.extend(scan_days([&lab]));
                     health.delete_lab(lab.id)?;
                     deleted.push(lab.id);
                 } else {
@@ -1191,6 +1172,8 @@ impl Vault {
                 health.put_labs(&detached)?;
             }
             health.delete_document(id)?;
+            // Results kept without their document still give their readings.
+            refile_scan_readings(health, &key, &settings, &zone, &touched)?;
             Ok((deleted, detached.into_iter().map(|l| l.id).collect::<Vec<_>>(), pages))
         })?;
         self.drop_file_refs(RefOwner::new(RefKind::HealthDocument, id));
@@ -1658,7 +1641,7 @@ impl Vault {
         Ok(())
     }
 
-    /// The result, and, when it was read from a document, the body-scan
+    /// The result, and, when it was read from a scan report, the body-scan
     /// reading its deletion took away.
     pub(in crate::vault) fn restore_lab(&self, kept: TrashedLab) -> Result<()> {
         self.writable()?;
@@ -1668,10 +1651,7 @@ impl Vault {
             let health = health_of(u.store.as_ref())?;
             let settings = health.health_settings()?;
             health.put_labs(std::slice::from_ref(&kept.lab))?;
-            if kept.lab.document_id.is_some() {
-                file_scan_reading(health, &key, &settings, &zone, &kept.lab)?;
-            }
-            Ok(())
+            refile_scan_readings(health, &key, &settings, &zone, &scan_days([&kept.lab]))
         })?;
         self.wrote(RecordKind::LabResult, kept.lab.id);
         Ok(())
@@ -2051,49 +2031,74 @@ fn discard_trackers(store: &dyn JournalStore, made: &[TrackerId]) {
 
 // ---- labs ----------------------------------------------------------------
 
-/// When a scan result was taken: `collected_at`, else noon on `collected` in
-/// the person's zone, and the zone's offset at that instant.
+/// When a scan result was taken: `collected_at` when it falls on
+/// `collected` in the person's zone, else noon that day, and the zone's
+/// offset at that instant. Either way the reading is filed under
+/// `collected`, which is how it is found again.
 fn scan_instant(lab: &LabResult, zone: &TimeZone) -> (Timestamp, i16) {
-    let at = lab.collected_at.unwrap_or_else(|| {
+    let at = lab.collected_at.filter(|at| at.to_zoned(zone.clone()).date() == lab.collected);
+    let at = at.unwrap_or_else(|| {
         zone.to_timestamp(lab.collected.at(12, 0, 0, 0)).unwrap_or(Timestamp::MIN)
     });
     let offset_min = i16::try_from(zone.to_offset(at).seconds() / 60).unwrap_or(0);
     (at, offset_min)
 }
 
-/// Take away the body-scan reading `lab` filed: its metric's, at its
-/// instant, of its value. Answers whether one went; a result that is no
-/// whole-body figure, or whose reading is already gone, takes nothing.
-/// Called inside the write that changes the result, so the reading and the
-/// result cannot part company.
-fn unfile_scan_reading(
-    health: &dyn HealthStore,
-    key: &SecretKey,
-    settings: &HealthSettings,
-    zone: &TimeZone,
-    lab: &LabResult,
-) -> Result<bool> {
-    let Some((metric, value)) = scan_reading(lab) else { return Ok(false) };
-    let (at, _) = scan_instant(lab, zone);
-    Ok(remove_scan_samples(health, key, settings, metric, at, value)? > 0)
+/// The (metric, day) of each whole-body figure among `labs`: the readings
+/// a change to them can touch.
+fn scan_days<'a>(labs: impl IntoIterator<Item = &'a LabResult>) -> HashSet<(Metric, Date)> {
+    labs.into_iter()
+        .filter_map(|lab| scan_reading(lab).map(|(metric, _)| (metric, lab.collected)))
+        .collect()
 }
 
-/// File `lab`'s body-scan reading under the scan's own source, when it is a
-/// whole-body figure.
-fn file_scan_reading(
+/// Whether a result's whole-body figure is filed as a body-scan reading: it
+/// was read out of a report, and stays filed if the report is deleted and
+/// the result kept. One typed in by hand is not.
+fn files_scan_reading(lab: &LabResult) -> bool {
+    lab.document_id.is_some() || lab.origin == LabOrigin::Extracted
+}
+
+/// Bring the body-scan readings of each (metric, day) in `touched` in line
+/// with the results that stand. The readings follow from those results and
+/// nothing else: a day with results of a metric gets one reading, the first
+/// result's in the order they were read (ids are time-ordered), and a day
+/// with none gets none. So a report listing a figure twice, accepted in two
+/// goes, read twice or with a history table, still gives one reading a day,
+/// and deleting either copy leaves the other's. Readings are found by the
+/// day they were filed under, not their exact instant, so one filed before
+/// the zone changed is still found. Called inside the write that changes
+/// the results, so the readings and the results cannot part company.
+fn refile_scan_readings(
     health: &dyn HealthStore,
     key: &SecretKey,
     settings: &HealthSettings,
     zone: &TimeZone,
-    lab: &LabResult,
+    touched: &HashSet<(Metric, Date)>,
 ) -> Result<()> {
-    let Some((metric, value)) = scan_reading(lab) else { return Ok(()) };
-    let (at, offset_min) = scan_instant(lab, zone);
-    file_scan_samples(
-        health,
-        key,
-        settings,
-        vec![RawSample {
+    if touched.is_empty() {
+        return Ok(());
+    }
+    for &(metric, day) in touched {
+        remove_scan_samples(health, key, settings, metric, day)?;
+    }
+    let mut labs: Vec<LabResult> = health
+        .list_labs()?
+        .into_iter()
+        .filter(|lab| {
+            files_scan_reading(lab) && scan_days([lab]).iter().any(|day| touched.contains(day))
+        })
+        .collect();
+    labs.sort_by_key(|lab| lab.id);
+    let mut filed = HashSet::new();
+    let mut samples = Vec::new();
+    for lab in &labs {
+        let Some((metric, value)) = scan_reading(lab) else { continue };
+        if !filed.insert((metric, lab.collected)) {
+            continue;
+        }
+        let (at, offset_min) = scan_instant(lab, zone);
+        samples.push(RawSample {
             metric,
             start: at,
             end: at,
@@ -2101,8 +2106,12 @@ fn file_scan_reading(
             unit: String::new(),
             source: SCAN_SOURCE.to_string(),
             offset_min,
-        }],
-    )
+        });
+    }
+    if samples.is_empty() {
+        return Ok(());
+    }
+    file_scan_samples(health, key, settings, samples)
 }
 
 /// What results are grouped by: the LOINC code, or `name:` and the name
@@ -2812,6 +2821,13 @@ mod tests {
         result.collected_at = Some(at);
         assert_eq!(scan_instant(&result, &zone), (at, -300));
         assert_eq!(scan_instant(&result, &TimeZone::UTC), (at, 0));
+        // 02:00 UTC on the 11th is the evening of the 10th in New York, but
+        // the next day in UTC: there the reading stays on the 10th, at noon.
+        let late: Timestamp = "2026-01-11T02:00:00Z".parse().unwrap();
+        result.collected_at = Some(late);
+        assert_eq!(scan_instant(&result, &zone), (late, -300));
+        let utc_noon = TimeZone::UTC.to_timestamp(day.at(12, 0, 0, 0)).unwrap();
+        assert_eq!(scan_instant(&result, &TimeZone::UTC), (utc_noon, 0));
     }
 
     #[test]

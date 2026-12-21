@@ -190,19 +190,27 @@ Only a result with a finite `value`. On the lower-cased name (and unit):
   of `on` with a body fat; `active_energy` = the mean of the non-zero days of
   `health_daily(ActiveEnergy, Sum, on - 13 days, on, "")` -- and calls
   `compose`.
-- **Scan readings follow the results they came from.** One helper syncs a
-  lab result's scan reading: given the result before and after a change,
-  it removes the old reading (same metric, the old instant, source
-  `SCAN_SOURCE`) and files the new one through `Intake::new(SCAN_SOURCE)` +
-  `file_samples`, inside the same `write_in` as the results. The instant is
-  `collected_at`, else noon on `collected` in the person's zone (offset from
-  that zone). Used by:
-  - `accept_document_labs`: each accepted result that is a scan figure; when
-    two results of one acceptance map to the same metric, the first wins;
-  - saving (editing) an accepted result: the reading moves with its value
-    or date;
-  - deleting a result, and deleting a document with its results: the
-    reading goes. A document deleted without its results keeps them.
+- **Scan readings follow the results they came from.** They are a
+  projection of the results read out of reports (a `document_id`, or
+  `origin: Extracted` for one kept after its report was deleted): each day
+  a metric has such results gets one reading, the first result's in the
+  order they were read (ids are UUIDv7), and a day with none gets none.
+  Every change to results calls `refile_scan_readings` with the (metric,
+  `collected`) pairs it touched, inside the same `write_in`: it removes
+  every `SCAN_SOURCE` reading of those pairs, found by the local day each
+  was filed under (its start moved by its own `offset_min`, so a zone
+  change since does not lose it), then files the first standing result of
+  each pair through `Intake::new(SCAN_SOURCE)` + `file_samples`. The
+  instant is `collected_at` when it falls on `collected` in the person's
+  zone, else noon that day. Called by accepting results (in one go or
+  several), editing, deleting and restoring a result, and deleting a
+  document with its results. So a report that lists a figure twice, or is
+  read twice, gives one reading a day and deleting either copy leaves the
+  other's, and a report's history table files each earlier scan on its own
+  day. (First built as incremental file/unfile on exact metric, instant
+  and value; the review found that lost or doubled readings with
+  duplicate figures, second acceptances, restores, detached results and
+  zone changes.)
 - **No tombstones for scan readings.** Tombstones stop a device's re-push
   bringing a deleted sample back; scan readings are filed here from a
   document and are never re-pushed, so deleting one leaves none -- exactly

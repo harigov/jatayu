@@ -2364,24 +2364,21 @@ pub(super) fn file_scan_samples(
     Ok(())
 }
 
-/// Remove the body-scan reading of `metric` taken at `at` with `value`,
-/// inside a write that already holds the health gate, and answer how many
-/// went. A scan reading follows the lab result it came from, so deleting or
-/// changing that result takes out the reading it filed and no other: a
-/// report listing one figure twice files it once, and deleting the copy
-/// that filed nothing must leave the reading the other filed.
+/// Remove every body-scan reading of `metric` filed under `day`, inside a
+/// write that already holds the health gate, and answer how many went. A
+/// reading is filed under the day it was taken where it was taken: its
+/// start moved by the offset it was filed with, so the zone it is looked
+/// for in now does not matter.
 pub(super) fn remove_scan_samples(
     health: &dyn HealthStore,
     key: &SecretKey,
     settings: &HealthSettings,
     metric: Metric,
-    at: Timestamp,
-    value: f64,
+    day: Date,
 ) -> Result<u64> {
-    let to = at.checked_add(SignedDuration::from_secs(1)).unwrap_or(Timestamp::MAX);
-    rewrite_days(health, key, settings, metric, at, to, |held| {
-        remove_scan_reading(held, at.as_second(), value)
-    })
+    // Any zone's day lies within the UTC day before it to the one after.
+    let (from, to) = day_bounds(minus_days(day, 1), day.tomorrow().unwrap_or(day), &TimeZone::UTC);
+    rewrite_days(health, key, settings, metric, from, to, |held| remove_scan_day(held, day))
 }
 
 /// Let `take` remove what it will from each of `metric`'s days in
@@ -2461,19 +2458,19 @@ fn remove_samples(
     removed + remove(day, from.as_second(), to.as_second(), source)
 }
 
-/// Remove the body-scan samples starting at `at` with `value`, leaving no
-/// tombstone (see [`remove_samples`]).
-fn remove_scan_reading(day: &mut SeriesDay, at: i64, value: f64) -> u64 {
-    let before = day.samples.len();
-    let sources = &day.sources;
-    day.samples.retain(|s| {
-        let same = s.start == at && (s.value - value).abs() <= 1e-9 * value.abs().max(1.0);
+/// Remove the body-scan samples filed under `day`, leaving no tombstone
+/// (see [`remove_samples`]).
+fn remove_scan_day(held: &mut SeriesDay, day: Date) -> u64 {
+    let before = held.samples.len();
+    let sources = &held.sources;
+    held.samples.retain(|s| {
+        let local = utc_day(s.start + i64::from(s.offset_min) * 60);
         let is_scan = sources
             .get(usize::from(s.source))
-            .is_some_and(|held| same_source_name(held, SCAN_SOURCE));
-        !(same && is_scan)
+            .is_some_and(|name| same_source_name(name, SCAN_SOURCE));
+        !(is_scan && local == day)
     });
-    (before - day.samples.len()) as u64
+    (before - held.samples.len()) as u64
 }
 
 /// Whether two source names are the same source: the same name, without
@@ -3325,11 +3322,33 @@ mod tests {
         assert_eq!(merge(&mut day, &filed).added, 1, "and can be filed again");
         assert_eq!(remove_samples(&mut day, at, to, None), 1);
         assert!(day.tombstones.is_empty(), "nor when deleted with every source");
+    }
 
+    #[test]
+    fn a_scan_reading_is_removed_by_the_day_it_was_taken_where_it_was_taken() {
+        // 02:00 UTC on the 11th, filed five hours behind: the evening of the 10th.
+        let at = Timestamp::from_second(1_768_096_800).unwrap();
+        assert_eq!(utc_day(at.as_second()), Date::constant(2026, 1, 11));
+        let raw = RawSample {
+            metric: Metric::BodyFat,
+            start: at,
+            end: at,
+            value: 22.5,
+            unit: String::new(),
+            source: SCAN_SOURCE.into(),
+            offset_min: -300,
+        };
+        let mut intake = Intake::new(SCAN_SOURCE);
+        assert!(intake.take(&raw));
+        let filed = intake.by_metric.remove(&Metric::BodyFat).unwrap();
+        let mut day = SeriesDay {
+            metric: Some(Metric::BodyFat),
+            day: Some(utc_day(at.as_second())),
+            ..Default::default()
+        };
         assert_eq!(merge(&mut day, &filed).added, 1);
-        assert_eq!(remove_scan_reading(&mut day, at.as_second(), 30.0), 0, "another value's");
-        assert_eq!(remove_scan_reading(&mut day, at.as_second() + 1, 22.5), 0, "another time's");
-        assert_eq!(remove_scan_reading(&mut day, at.as_second(), 22.5), 1);
+        assert_eq!(remove_scan_day(&mut day, Date::constant(2026, 1, 11)), 0, "not its UTC day");
+        assert_eq!(remove_scan_day(&mut day, Date::constant(2026, 1, 10)), 1);
         assert!(day.samples.is_empty() && day.tombstones.is_empty());
     }
 

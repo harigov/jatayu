@@ -310,7 +310,7 @@ fn deleting_a_document_removes_or_keeps_its_scan_readings_with_its_results() {
 }
 
 #[test]
-fn a_figure_the_report_lists_twice_is_filed_once_and_kept_when_the_copy_goes() {
+fn a_figure_the_report_lists_twice_is_filed_once_and_kept_when_either_copy_goes() {
     let dir = tempfile::tempdir().unwrap();
     let vault = utc_vault(dir.path());
     let day = Date::constant(2026, 6, 10);
@@ -318,27 +318,123 @@ fn a_figure_the_report_lists_twice_is_filed_once_and_kept_when_the_copy_goes() {
         &vault,
         "DEXA",
         day,
-        vec![lab("Total Lean Mass", 52.0, day, "kg"), lab("Lean + BMC", 55.0, day, "kg")],
+        vec![lab("Total Body Fat", 22.5, day, "%"), lab("Body Fat Percent", 22.5, day, "%")],
     );
     let accepted = accept_all(&vault, &doc);
-    let filed = scan_latest(&vault, Metric::LeanBodyMass, day).expect("filed once").value;
     let next = after(day, 1);
-    let readings = || vault.health_samples(Metric::LeanBodyMass, at(day, 0), at(next, 0)).unwrap();
-    assert_eq!(readings().len(), 1, "one reading for the figure");
-    let (kept, copy): (Vec<_>, Vec<_>) =
-        accepted.into_iter().partition(|lab| lab.value == Some(filed));
-    let (kept, mut copy) = (kept[0].clone(), copy[0].clone());
+    let readings = || vault.health_samples(Metric::BodyFat, at(day, 0), at(next, 0)).unwrap();
+    let values = || readings().iter().map(|s| s.value).collect::<Vec<_>>();
+    assert_eq!(values(), [22.5], "one reading for the figure");
+    let (first, mut copy) = (accepted[0].clone(), accepted[1].clone());
+    assert!(first.id < copy.id, "results keep the order they were read in");
 
-    // The copy filed nothing, so editing it files nothing either.
-    copy.value = Some(56.0);
+    // The copy is not the one filed, so editing it changes nothing.
+    copy.value = Some(30.0);
     vault.save_lab(&copy).unwrap();
-    assert_eq!(readings().len(), 1, "{:?}", readings());
-    assert_eq!(scan_latest(&vault, Metric::LeanBodyMass, day).unwrap().value, filed);
+    assert_eq!(values(), [22.5]);
 
-    // Deleting the copy leaves the reading the other result filed.
+    // Nor does deleting and restoring it.
     vault.delete_lab(copy.id).unwrap();
-    assert_eq!(scan_latest(&vault, Metric::LeanBodyMass, day).unwrap().value, filed);
+    assert_eq!(values(), [22.5], "deleting the copy leaves the first result's reading");
+    let entry = vault.trashed().unwrap().into_iter().find(|e| e.kind == TrashKind::Lab).unwrap();
+    vault.restore_trashed(entry.id).unwrap();
+    assert_eq!(values(), [22.5], "restoring the copy files no second reading");
 
+    // With the first gone, the copy's figure is the one left.
+    vault.delete_lab(first.id).unwrap();
+    assert_eq!(values(), [30.0]);
+    vault.delete_lab(copy.id).unwrap();
+    assert!(readings().is_empty());
+}
+
+#[test]
+fn a_report_with_earlier_scans_files_each_on_its_own_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = utc_vault(dir.path());
+    let earlier = Date::constant(2025, 6, 1);
+    let day = Date::constant(2026, 6, 10);
+    // The history table comes first, as DEXA reports often print it.
+    let doc = scan_document(
+        &vault,
+        "DEXA",
+        day,
+        vec![lab("Total Body Fat", 26.1, earlier, "%"), lab("Total Body Fat", 24.6, day, "%")],
+    );
+    accept_all(&vault, &doc);
+    assert_eq!(scan_latest(&vault, Metric::BodyFat, day).unwrap().value, 24.6);
+    assert_eq!(scan_latest(&vault, Metric::BodyFat, after(earlier, 1)).unwrap().value, 26.1);
+    assert_eq!(vault.body_composition(day).unwrap().last_scan, Some(at(day, 12)));
+}
+
+#[test]
+fn results_accepted_in_two_goes_still_give_one_reading_a_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = utc_vault(dir.path());
+    let day = Date::constant(2026, 6, 10);
+    let doc = scan_document(
+        &vault,
+        "DEXA",
+        day,
+        vec![lab("Total Body Fat", 22.5, day, "%"), lab("Body Fat Percent", 30.0, day, "%")],
+    );
+    let pending = vault.get_health_document(doc.id).unwrap().pending_labs;
+    vault.accept_document_labs(doc.id, &pending[..1]).unwrap();
+    vault.accept_document_labs(doc.id, &pending[1..]).unwrap();
+    let next = after(day, 1);
+    let samples = vault.health_samples(Metric::BodyFat, at(day, 0), at(next, 0)).unwrap();
+    assert_eq!(samples.iter().map(|s| s.value).collect::<Vec<_>>(), [22.5]);
+}
+
+#[test]
+fn a_reading_filed_before_the_zone_changed_still_follows_its_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = utc_vault(dir.path());
+    let zone = |name: &str| {
+        let mut settings = vault.agent_settings().unwrap();
+        settings.timezone = Some(name.into());
+        vault.save_agent_settings(&settings).unwrap();
+    };
+    zone("America/Los_Angeles");
+    let day = Date::constant(2026, 6, 10);
+    let doc = scan_document(&vault, "DEXA", day, vec![lab("Total Body Fat", 22.5, day, "%")]);
+    let accepted = accept_all(&vault, &doc);
+    let (from, to) = (at(after(day, -1), 0), at(after(day, 2), 0));
+    assert_eq!(vault.health_samples(Metric::BodyFat, from, to).unwrap().len(), 1);
+
+    zone("Asia/Kolkata");
+    let mut edited = accepted[0].clone();
+    edited.value = Some(23.0);
+    vault.save_lab(&edited).unwrap();
+    let samples = vault.health_samples(Metric::BodyFat, from, to).unwrap();
+    assert_eq!(samples.iter().map(|s| s.value).collect::<Vec<_>>(), [23.0], "moved, not doubled");
+
+    vault.delete_lab(edited.id).unwrap();
+    assert!(vault.health_samples(Metric::BodyFat, from, to).unwrap().is_empty());
+}
+
+#[test]
+fn a_result_kept_after_its_report_is_deleted_still_moves_its_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = utc_vault(dir.path());
+    let day = Date::constant(2026, 6, 10);
+    let doc = scan_document(&vault, "DEXA", day, vec![lab("Total Body Fat", 22.5, day, "%")]);
+    accept_all(&vault, &doc);
+    vault.delete_health_document(doc.id, false).unwrap();
+
+    let mut kept = vault.list_labs(None).unwrap().remove(0);
+    assert_eq!(kept.document_id, None);
+    kept.value = Some(23.0);
+    vault.save_lab(&kept).unwrap();
+    assert_eq!(scan_latest(&vault, Metric::BodyFat, day).unwrap().value, 23.0);
     vault.delete_lab(kept.id).unwrap();
-    assert!(scan_latest(&vault, Metric::LeanBodyMass, day).is_none());
+    assert!(scan_latest(&vault, Metric::BodyFat, day).is_none());
+}
+
+#[test]
+fn a_result_typed_by_hand_files_no_scan_reading() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = utc_vault(dir.path());
+    let day = Date::constant(2026, 6, 10);
+    vault.save_lab(&lab("Total Body Fat", 22.5, day, "%")).unwrap();
+    assert!(scan_latest(&vault, Metric::BodyFat, day).is_none());
 }
