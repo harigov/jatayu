@@ -61,7 +61,7 @@ pub(crate) mod badge;
 pub(crate) mod calls;
 #[cfg(mobile)]
 pub(crate) mod commands;
-#[cfg(mobile)]
+#[cfg(all(mobile, target_os = "android"))]
 pub(crate) mod folders;
 #[cfg(mobile)]
 pub(crate) mod local;
