@@ -148,7 +148,9 @@ async fn unlock_held(app: &AppHandle, service: &Arc<Service>) {
 /// opens by itself already. Failing is logged, not fatal: the lock screen
 /// asks for the password next time, and the key is kept then.
 pub(crate) async fn keep_key(app: &AppHandle, vault: &Arc<Vault>, password: Option<&str>) {
-    let Some(path) = app.state::<AppState>().service().last_path() else { return };
+    let Some(path) = app.state::<AppState>().local_service().and_then(|s| s.last_path()) else {
+        return;
+    };
     let exporting = vault.clone();
     let password = password.map(str::to_owned);
     let key = blocking(move || Ok(exporting.export_data_key(password.as_deref())?)).await;

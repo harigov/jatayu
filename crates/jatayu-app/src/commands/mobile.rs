@@ -61,16 +61,17 @@ pub(super) async fn bootstrap_local(
     // Opened in `setup` already (`phone::local::open_at_start`), unless that
     // is still under way or there was nothing yet; asking again is safe.
     crate::phone::local::open(&app).await;
-    let service = state.service();
+    let service = state.local_service();
     let path = service
-        .last_path()
+        .as_ref()
+        .and_then(|s| s.last_path())
         .filter(|p| jatayu_vault::exists(p))
         .unwrap_or_else(jatayu_vault::default_vault_dir);
     Ok(Bootstrap {
         vault_exists: jatayu_vault::exists(&path),
         default_path: path,
         backends: jatayu_vault::available_backends(),
-        status: service.get().map(|v| v.status()),
+        status: service.as_ref().and_then(|s| s.get()).map(|v| v.status()),
         protocol: jatayu_service::PROTOCOL,
         remotes: remotes::list(),
         remote: None,
@@ -100,6 +101,6 @@ pub(super) async fn vault_opened(
     app: &tauri::AppHandle,
     _vault: &std::sync::Arc<jatayu_core::Vault>,
 ) {
-    let service = app.state::<AppState>().service();
+    let Some(service) = app.state::<AppState>().local_service() else { return };
     crate::phone::local::unlock_with_kept_key(app, &service).await;
 }
