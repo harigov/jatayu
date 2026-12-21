@@ -15,6 +15,7 @@
   // the schedule and the history agree about which dose it answers.
 
   import { healthBoard } from '../lib/board.svelte'
+  import { boards } from '../lib/boards.svelte'
   import type { Widget } from '../lib/dashboard'
   import { health } from '../lib/health.svelte'
   import { heardAt, sumNutrients } from '../lib/health'
@@ -86,7 +87,7 @@
         {/snippet}
       </BoardGrid>
 
-      {#if quietDay && !healthBoard.editing}
+      {#if boards.ready && quietDay && !healthBoard.editing}
         <p class="quiet">Nothing is recorded for this day.</p>
       {/if}
     {/if}

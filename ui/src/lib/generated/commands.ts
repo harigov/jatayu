@@ -48,6 +48,10 @@ import type {
   BlockKind,
   BlockQuery,
   BlockSubject,
+  BoardCard,
+  BoardId,
+  BoardPage,
+  Boards,
   BodyCheckin,
   BodyCheckinId,
   BodyEstimate,
@@ -625,6 +629,7 @@ export interface Commands {
   }
   benchmarkDecisionModel: { args: { id: string }; result: DecisionBenchmark }
   benchmarkSpeechModel: { args: { id: string }; result: ModelBenchmark }
+  boards: { args: Record<string, never>; result: Boards }
   briefs: { args: { kind?: BriefKind | null; limit?: number | null }; result: RoutineRun[] }
   calendarProviders: { args: Record<string, never>; result: ProviderInfo[] }
   cancelAppleImport: { args: Record<string, never>; result: boolean }
@@ -1269,6 +1274,7 @@ export interface Commands {
   replaceFileContent: { args: { id: string; upload: string; baseHash: string }; result: FileEntry }
   rerank: { args: Record<string, never>; result: void }
   rescanFiles: { args: Record<string, never>; result: ScanReport }
+  resetBoard: { args: { board: BoardId }; result: void }
   resetPasswordWithRecovery: { args: { code: string; next: string }; result: RecoveryIssued }
   respondGrowthNote: { args: { id: string; response: GrowthResponse }; result: GrowthView }
   respondToInvite: {
@@ -1313,6 +1319,10 @@ export interface Commands {
   saveBlockSeries: {
     args: { block: TimeBlock; recurrence?: Recurrence | null }
     result: TimeBlock[]
+  }
+  saveBoard: {
+    args: { board: BoardId; cards: BoardCard[]; introduced?: string[] | null }
+    result: BoardPage
   }
   saveBodyCheckin: { args: { checkin: BodyCheckin }; result: BodyCheckin }
   saveCalendar: { args: { calendar: Calendar }; result: void }
@@ -1669,6 +1679,7 @@ export const COMMAND_NAMES = {
   beginUpload: 'begin_upload',
   benchmarkDecisionModel: 'benchmark_decision_model',
   benchmarkSpeechModel: 'benchmark_speech_model',
+  boards: 'boards',
   briefs: 'briefs',
   calendarProviders: 'calendar_providers',
   cancelAppleImport: 'cancel_apple_import',
@@ -2110,6 +2121,7 @@ export const COMMAND_NAMES = {
   replaceFileContent: 'replace_file_content',
   rerank: 'rerank',
   rescanFiles: 'rescan_files',
+  resetBoard: 'reset_board',
   resetPasswordWithRecovery: 'reset_password_with_recovery',
   respondGrowthNote: 'respond_growth_note',
   respondToInvite: 'respond_to_invite',
@@ -2140,6 +2152,7 @@ export const COMMAND_NAMES = {
   saveBankLink: 'save_bank_link',
   saveBlock: 'save_block',
   saveBlockSeries: 'save_block_series',
+  saveBoard: 'save_board',
   saveBodyCheckin: 'save_body_checkin',
   saveCalendar: 'save_calendar',
   saveCondition: 'save_condition',
@@ -2405,6 +2418,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'begin_upload',
   'benchmark_decision_model',
   'benchmark_speech_model',
+  'boards',
   'briefs',
   'calendar_providers',
   'cancel_apple_import',
@@ -2846,6 +2860,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'replace_file_content',
   'rerank',
   'rescan_files',
+  'reset_board',
   'reset_password_with_recovery',
   'respond_growth_note',
   'respond_to_invite',
@@ -2876,6 +2891,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_bank_link',
   'save_block',
   'save_block_series',
+  'save_board',
   'save_body_checkin',
   'save_calendar',
   'save_condition',
@@ -3313,6 +3329,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'replace_file_content',
   'rerank',
   'rescan_files',
+  'reset_board',
   'reset_password_with_recovery',
   'respond_growth_note',
   'respond_to_invite',
@@ -3340,6 +3357,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_bank_link',
   'save_block',
   'save_block_series',
+  'save_board',
   'save_body_checkin',
   'save_calendar',
   'save_condition',
@@ -3677,6 +3695,7 @@ export const CHANGE_KINDS = {
   rename_folder: 'file',
   replace_file_content: 'file',
   rescan_files: 'file',
+  reset_board: 'board',
   reset_password_with_recovery: 'settings',
   respond_growth_note: 'assistantBook',
   restore_draft: 'draft',
@@ -3699,6 +3718,7 @@ export const CHANGE_KINDS = {
   save_bank_link: 'bankLink',
   save_block: 'block',
   save_block_series: 'block',
+  save_board: 'board',
   save_body_checkin: 'bodyCheckin',
   save_calendar: 'calendar',
   save_condition: 'condition',

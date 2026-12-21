@@ -1,0 +1,1494 @@
+{
+  "cards": [
+    {
+      "key": "brief",
+      "label": "Brief",
+      "note": "The newest brief the assistant wrote: the day in a sentence, its counts and timeline, and the full brief in an expandable panel.",
+      "app": "assistant",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "karma",
+      "label": "Karma",
+      "note": "What each day came to, a square a day: earned for what you did, lost for the habits you are breaking.",
+      "app": "overview",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "priorities",
+      "label": "Priorities",
+      "note": "What matters this month, this week and today, in your own words. Click one to change it.",
+      "app": "assistant",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "growth",
+      "label": "One thing to try",
+      "note": "The one small thing the assistant suggests today, with what it noticed -- and, when it is due, how the last one went.",
+      "app": "assistant",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "todayEvents",
+      "label": "Today's events",
+      "note": "What is on the calendar today, with the one under way picked out.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "todayTasks",
+      "label": "Tasks for today",
+      "note": "Open tasks due today and the ones that have slipped, each ready to tick off.",
+      "app": "todo",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "whatsGoingOn",
+      "label": "What's going on",
+      "note": "What you are in the middle of these days: projects, what you are reading and watching, the goals you are working on.",
+      "app": "overview",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "onNow",
+      "label": "On now",
+      "note": "What is being tracked this minute, and a way to stop it.",
+      "app": "calendar",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "dueToday",
+      "label": "Due today",
+      "note": "Open tasks dated today, and whether any have already slipped.",
+      "app": "todo",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "recordedToday",
+      "label": "Time logged today",
+      "note": "Hours you have logged so far, against the hours you set aside.",
+      "app": "calendar",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "habitsToday",
+      "label": "Today's habits",
+      "note": "Every tracker as a chip, ticked or not, with its streak.",
+      "app": "overview",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "planTomorrow",
+      "label": "Plan for tomorrow",
+      "note": "Tomorrow's proposed tasks and time, so you can answer them all before bed.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "weather",
+      "label": "Weather",
+      "note": "Current conditions where you live, with air quality and the next couple of days.",
+      "app": "overview",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "screenToday",
+      "label": "Screen time today",
+      "note": "How long you have been at a screen so far today, and what took most of it.",
+      "app": "screentime",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "areaBalance",
+      "label": "Where the week went",
+      "note": "One bar per area: what you recorded, against what you planned.",
+      "app": "calendar",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "weekInWords",
+      "label": "The week, in words",
+      "note": "Two sentences about what changed, written by the quick model from the totals above.",
+      "app": "overview",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "areaShare",
+      "label": "Share of your week",
+      "note": "The same hours as a single bar, so the proportions are the point.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "neglected",
+      "label": "Gone quiet",
+      "note": "Areas with a goal still open and nothing recorded against it.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "goalProgress",
+      "label": "Goals under way",
+      "note": "How far through each open goal its tasks have got.",
+      "app": "overview",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "goalTally",
+      "label": "Goals, counted",
+      "note": "How many you are pursuing, and how many you have finished.",
+      "app": "overview",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "habitStreaks",
+      "label": "Streaks",
+      "note": "Every tracker, longest chain first, with how often it is kept.",
+      "app": "overview",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "habitHeatmap",
+      "label": "A habit, day by day",
+      "note": "Four months of one tracker, a square a day.",
+      "app": "overview",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": "tracker",
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "trackerChart",
+      "label": "A number over time",
+      "note": "Pages, minutes, glasses — one tracker plotted day by day.",
+      "app": "overview",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        14,
+        30,
+        90
+      ],
+      "window": null,
+      "subject": "tracker",
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "weekTasks",
+      "label": "This week, in tasks",
+      "note": "What was dated to this week, and how much of it is done.",
+      "app": "todo",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "taskTally",
+      "label": "Tasks, counted",
+      "note": "Open, finished, and how many hours have gone into them.",
+      "app": "todo",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "topEvents",
+      "label": "What takes your calendar time",
+      "note": "Events grouped by name, ranked by the hours they took.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "meetingLoad",
+      "label": "Time in meetings",
+      "note": "Hours under a calendar event, a day or a week at a time, overlaps counted once.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "importantMail",
+      "label": "Important mail",
+      "note": "Priority and important mail that is unread or waiting on your reply.",
+      "app": "mail",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailFollowUps",
+      "label": "Mail to follow up",
+      "note": "Who is waiting on your reply, whose reply you are waiting on, and for how long.",
+      "app": "mail",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "snoozedMail",
+      "label": "Snoozed mail",
+      "note": "What you put off, soonest back first, and when each one returns.",
+      "app": "mail",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "topSenders",
+      "label": "Who sends you the most",
+      "note": "Senders ranked by messages, with how many are still unread.",
+      "app": "mail",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailVolume",
+      "label": "Mail coming in",
+      "note": "Messages received a day or a week at a time, beside how many you sent.",
+      "app": "mail",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailKinds",
+      "label": "What kind of mail",
+      "note": "What arrived, as one bar: important, other, newsletters and notifications.",
+      "app": "mail",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailCounts",
+      "label": "Mail at a glance",
+      "note": "Waiting on you, to follow up, in the Screener and unread, each opening its list.",
+      "app": "mail",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailArrivals",
+      "label": "Mail arriving",
+      "note": "What reached the Inbox each day of the last fortnight, personal and bulk.",
+      "app": "mail",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailNoisy",
+      "label": "Noisy senders",
+      "note": "Who sent the most this week and how much of it you opened; click one to see their mail.",
+      "app": "mail",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailSuggestions",
+      "label": "Mail suggestions",
+      "note": "One-click ways to clear the Inbox out; click one to see the mail it is about.",
+      "app": "mail",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "mailWorthALook",
+      "label": "Worth a look",
+      "note": "A few threads worth opening that are not waiting on you.",
+      "app": "mail",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "inTouch",
+      "label": "Who you are most in touch with",
+      "note": "Mail and meetings together, person by person.",
+      "app": "mail",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "peopleDue",
+      "label": "Who to get in touch with",
+      "note": "Contacts past due for a catch-up, by how often you meant to.",
+      "app": "library",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "meetWith",
+      "label": "Who you meet with most",
+      "note": "Hours in meetings with each person. An all-hands is not time with anybody.",
+      "app": "calendar",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "writeTo",
+      "label": "Who you write to most",
+      "note": "People you sent mail to, and how much they sent back.",
+      "app": "mail",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [
+        7,
+        30,
+        90
+      ],
+      "window": 30,
+      "subject": null,
+      "boards": [
+        "overview",
+        "mail"
+      ]
+    },
+    {
+      "key": "healthToday",
+      "label": "Health today",
+      "note": "The doses due, the steps so far, and how long you slept last night.",
+      "app": "health",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "healthGlance",
+      "label": "Health at a glance",
+      "note": "The day in a row of figures: steps, sleep, readings, what was eaten.",
+      "app": "health",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthBody",
+      "label": "Body",
+      "note": "Your body in 3D: the muscles worked lately, and how your shape has changed.",
+      "app": "health",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthTrends",
+      "label": "Health trends",
+      "note": "How the measures you follow have moved over recent weeks.",
+      "app": "health",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthInsights",
+      "label": "Health insights",
+      "note": "What changed between the last week and the weeks before it.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthDoses",
+      "label": "Medications due",
+      "note": "Doses due today, each ready to mark taken or skipped.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthActivity",
+      "label": "Activity",
+      "note": "Move, exercise, stand and steps against your goals.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthSleep",
+      "label": "Last night",
+      "note": "How long you slept, and the night stage by stage.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthVitals",
+      "label": "Latest readings",
+      "note": "The newest heart rate, weight, blood pressure and other readings.",
+      "app": "health",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthFood",
+      "label": "Eaten today",
+      "note": "Calories and nutrients so far today, against your targets.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthGlucose",
+      "label": "Glucose today",
+      "note": "Time in range and the day split by band.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthTiming",
+      "label": "Medicine timing",
+      "note": "Notes on doses taken early, late or close together.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthLabs",
+      "label": "Tests coming due",
+      "note": "Lab tests your care plan says are due soon or overdue.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "healthWorkouts",
+      "label": "Workouts",
+      "note": "The latest workouts with their time, distance and energy.",
+      "app": "health",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "health"
+      ]
+    },
+    {
+      "key": "reading",
+      "label": "Reading",
+      "note": "What is unread in the Feed, folder by folder, and the few stories to open first.",
+      "app": "feed",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "feed"
+      ]
+    },
+    {
+      "key": "feedGlance",
+      "label": "Feed at a glance",
+      "note": "Unread, lined up, in progress, and how much you read this week.",
+      "app": "feed",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "feed"
+      ]
+    },
+    {
+      "key": "feedActivity",
+      "label": "Reading and listening",
+      "note": "Stories read and episodes heard, a day at a time over the last fortnight.",
+      "app": "feed",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "feed"
+      ]
+    },
+    {
+      "key": "feedTopSources",
+      "label": "What you read most",
+      "note": "The sources you read and listen to most, over the last month.",
+      "app": "feed",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "feed"
+      ]
+    },
+    {
+      "key": "feedBacklog",
+      "label": "Piling up",
+      "note": "The sources with the most unread, and how old their oldest unread story is.",
+      "app": "feed",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "feed"
+      ]
+    },
+    {
+      "key": "moneyMonth",
+      "label": "Money this month",
+      "note": "What came in, what went out, and what is left over so far this month.",
+      "app": "money",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "readingNow",
+      "label": "Reading now",
+      "note": "The books you have started and not finished, with how far in you are.",
+      "app": "library",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "watchingNow",
+      "label": "Watching now",
+      "note": "The shows you are part-way through.",
+      "app": "library",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "playingNow",
+      "label": "Playing now",
+      "note": "The games you are in the middle of.",
+      "app": "library",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "shelves",
+      "label": "On the shelves",
+      "note": "What you are part-way through, and what you finished this year.",
+      "app": "library",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "writing",
+      "label": "What you have written",
+      "note": "Entries and words over the last few weeks.",
+      "app": "journal",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [
+        30,
+        90,
+        365
+      ],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "recentNotes",
+      "label": "Notes you touched last",
+      "note": "The handful you were most recently in.",
+      "app": "notes",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    }
+  ],
+  "defaults": {
+    "overview": [
+      {
+        "id": "brief:1",
+        "type": "brief",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "karma:1",
+        "type": "karma",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "todayEvents:1",
+        "type": "todayEvents",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "todayTasks:1",
+        "type": "todayTasks",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "importantMail:1",
+        "type": "importantMail",
+        "size": "small",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "mailFollowUps:1",
+        "type": "mailFollowUps",
+        "size": "small",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "snoozedMail:1",
+        "type": "snoozedMail",
+        "size": "small",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "whatsGoingOn:1",
+        "type": "whatsGoingOn",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "habitsToday:1",
+        "type": "habitsToday",
+        "size": "large",
+        "subject": null,
+        "days": null
+      }
+    ],
+    "health": [
+      {
+        "id": "healthGlance:1",
+        "type": "healthGlance",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthBody:1",
+        "type": "healthBody",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthTrends:1",
+        "type": "healthTrends",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthInsights:1",
+        "type": "healthInsights",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthDoses:1",
+        "type": "healthDoses",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthActivity:1",
+        "type": "healthActivity",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthSleep:1",
+        "type": "healthSleep",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthVitals:1",
+        "type": "healthVitals",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthFood:1",
+        "type": "healthFood",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthGlucose:1",
+        "type": "healthGlucose",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthTiming:1",
+        "type": "healthTiming",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthLabs:1",
+        "type": "healthLabs",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "healthWorkouts:1",
+        "type": "healthWorkouts",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      }
+    ],
+    "mail": [
+      {
+        "id": "mailCounts:1",
+        "type": "mailCounts",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "mailArrivals:1",
+        "type": "mailArrivals",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "mailNoisy:1",
+        "type": "mailNoisy",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "mailSuggestions:1",
+        "type": "mailSuggestions",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "mailWorthALook:1",
+        "type": "mailWorthALook",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      }
+    ],
+    "feed": [
+      {
+        "id": "feedGlance:1",
+        "type": "feedGlance",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "feedActivity:1",
+        "type": "feedActivity",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "feedTopSources:1",
+        "type": "feedTopSources",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "feedBacklog:1",
+        "type": "feedBacklog",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      }
+    ]
+  },
+  "introduced": [
+    "whatsGoingOn",
+    "karma",
+    "todayEvents",
+    "todayTasks",
+    "importantMail",
+    "mailFollowUps",
+    "snoozedMail",
+    "readingNow",
+    "watchingNow",
+    "playingNow",
+    "brief",
+    "priorities",
+    "growth"
+  ]
+}

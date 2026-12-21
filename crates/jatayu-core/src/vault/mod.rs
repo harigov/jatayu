@@ -30,6 +30,7 @@
 mod accounts;
 mod agent;
 mod backup;
+mod boards;
 mod calendars;
 mod changes;
 mod connections;
@@ -328,6 +329,8 @@ struct EditLocks {
     agent_settings: Mutex<()>,
     /// The assistant's book -- see `Vault::update_assistant_book`.
     assistant_book: Mutex<()>,
+    /// The pages of cards -- see `Vault::update_boards`.
+    boards: Mutex<()>,
     /// The person's half of the notices row -- see `Vault::update_notice_settings`.
     notice_settings: Mutex<()>,
     /// What models said about websites and sender domains -- see

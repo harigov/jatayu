@@ -129,6 +129,7 @@ const KINDS = [
   'assistantBook',
   'trash',
   'notice',
+  'board',
 ]
 
 for (const kind of KINDS) {

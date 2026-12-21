@@ -19,13 +19,15 @@
 //   3. Nothing is written here that another app owns. Ticking a habit goes
 //      through `tracking`; opening a task goes to `todo`; a goal is edited
 //      in the todo app's goals pane. What this store writes is the layout,
-//      and the layout is not in the vault.
+//      and the layout is kept by `boards.svelte.ts`, which saves it to the
+//      vault.
 //   4. Loads are generation-guarded, because several requests go out at once
 //      and a lock in the middle of them must not let one land afterwards.
 
 import { accounts } from './accounts.svelte'
 import { api } from './api'
 import { byArea, neglected, type AreaTotals } from './balance'
+import { boards, PageCards } from './boards.svelte'
 import { briefs } from './brief.svelte'
 import { growth } from './growth.svelte'
 import { calendar } from './calendar.svelte'
@@ -36,11 +38,10 @@ import {
   defaultLayout,
   importantThreads,
   introduce,
-  LAYOUT_KEY,
+  INTRODUCED,
   MAIL_NEEDS,
   moveWidget,
   needsOf,
-  parseLayout,
   removeWidget,
   reorderWidget,
   SELF_LOADING,
@@ -69,7 +70,6 @@ import { promoteGmailInbox } from './mail'
 import type { Showing } from './onscreen'
 import { inShell } from './platform'
 import { purpose } from './purpose.svelte'
-import { pref } from './prefs'
 import { proposals } from './proposals.svelte'
 import { app, errorMessage, handle, isLocked } from './state.svelte'
 import { latest } from './store/latest'
@@ -188,43 +188,6 @@ function savedHidePoints(): boolean {
   }
 }
 
-const layoutPref = pref<Widget[]>(
-  'jatayu.overview.layout',
-  (raw) => parseLayout(raw) ?? defaultLayout(),
-  defaultLayout(),
-  (widgets) => JSON.stringify($state.snapshot(widgets)),
-)
-
-/**
- * The Overview is one page: the cards somebody arranged. The brief is one of
- * those cards -- the full brief opens as an expandable panel inside it, at
- * the top of the default page and wherever somebody moves it.
- */
-/** Which of `INTRODUCED` this page has already been shown -- see `introduce`. */
-const introducedPref = pref<string[]>(
-  'jatayu.overview.introduced',
-  (raw) => {
-    const parsed: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === 'string') : []
-  },
-  [],
-  (types) => JSON.stringify(types),
-)
-
-/**
- * Has a page ever been written down? Read raw, apart from `layoutPref`,
- * whose `get` answers `defaultLayout()` for "nothing stored" and so cannot
- * say which it was. A string that does not parse into a single card counts
- * as nothing, the same as `parseLayout` treats it.
- */
-function hasArrangedPage(): boolean {
-  try {
-    return parseLayout(localStorage.getItem(LAYOUT_KEY)) !== null
-  } catch {
-    return true
-  }
-}
-
 /** Every status a task is still open in. */
 const OPEN_STATUSES = TASK_STATUSES.filter(isOpen)
 
@@ -296,7 +259,9 @@ class OverviewState {
    * grid has already drawn by the time a load comes back, so reading it late
    * would show the default page for a frame and then visibly replace it.
    */
-  widgets = $state<Widget[]>([])
+  #cards = new PageCards('overview', defaultLayout)
+  /** Whether the page has been opened since the vault was. */
+  #visited = false
   /** Whether the cards are showing their handles. Off on every fresh mount. */
   editing = $state(false)
   /** Whether the Brief card's full panel is open. Shared so Settings can open it. */
@@ -436,16 +401,56 @@ class OverviewState {
     // `start` on every mount -- which happens on every switch back to this
     // app -- so a hook registered there would be added again each time.
     app.onLock(() => this.reset())
-    // A card added to the catalogue since this page was arranged arrives at
-    // its top, once -- see `introduce`.
-    const stored = layoutPref.get()
-    // Nothing under the key means nobody has arranged this page, and the
-    // default it fell back to is already the current one -- see `introduce`
-    // on why that is not a page to top with every newcomer.
-    const { widgets, seen } = introduce(stored, introducedPref.get(), hasArrangedPage())
-    this.widgets = widgets
-    if (widgets !== stored) layoutPref.set(widgets)
-    introducedPref.set(seen)
+    // The page is the vault's, read once a vault is open; what has to be
+    // done to it once it is here -- and again when another device or the
+    // assistant changes it -- is `#pageChanged`.
+    boards.onChange((board, why) => {
+      if (board === 'overview') this.#pageChanged(why)
+    })
+  }
+
+  /**
+   * The cards on the page, in the order they are drawn. Empty until the pages
+   * of the vault are read; setting it arranges the page and saves it.
+   *
+   * The Overview is one page: the cards somebody arranged. The brief is one
+   * of those cards -- the full brief opens as an expandable panel inside it,
+   * at the top of the default page and wherever somebody moves it.
+   */
+  get widgets(): Widget[] {
+    return this.#cards.get()
+  }
+
+  set widgets(next: Widget[]) {
+    this.save(next)
+  }
+
+  /**
+   * The page was read from the vault, or changed under us. A card added to
+   * the catalogue since the page was arranged arrives at its top, once --
+   * see `introduce`. A vault with no page is a page nobody arranged: its
+   * default is already the current one, and `introduce` on why that is not a
+   * page to top with every newcomer is why nothing is done to it.
+   * After a change, the cards that arrived may need reading -- if the page
+   * has been opened at all, so a change heard while another app is showing
+   * does not read a page nobody is looking at.
+   */
+  #pageChanged(why: 'loaded' | 'changed') {
+    this.#introduceNew()
+    if (why === 'changed' && this.#visited) void this.refresh()
+  }
+
+  #introduceNew() {
+    const page = boards.page('overview')
+    if (!page) return
+    const stored = this.widgets
+    const known = page.introduced
+    const { widgets, seen } = introduce(stored, known, true)
+    // Added to, never cut back to this build's own list: a newer build's
+    // newcomers stay counted as shown, or two builds open at once would each
+    // save the other's away in turn, for ever.
+    const fresh = seen.filter((type) => !known.includes(type))
+    if (widgets !== stored || fresh.length > 0) this.#cards.save(widgets, [...known, ...fresh])
   }
 
   get enabled(): boolean {
@@ -654,15 +659,14 @@ class OverviewState {
 
   // ── the layout ───────────────────────────────────────────────────────
   //
-  // Every one of these is the pure rule from `dashboard.ts` plus a write to
-  // `localStorage`, and none of them touches the vault. Kept as one-liners
+  // Every one of these is the pure rule from `dashboard.ts` plus a save of the
+  // page to the vault (`boards.svelte.ts`). Kept as one-liners
   // deliberately: the rules are tested next door, and a second opinion about
   // what "move up" means would be a second implementation of it.
 
   /** Put a widget on the page, in front of `before` or at the end. */
   add(type: WidgetType, subject: string | null = null, before: string | null = null) {
     this.widgets = addWidget(this.widgets, type, subject, before)
-    this.save()
     // A card that needs something nothing else on the page did is why this
     // is not a pure state change: without it the new widget draws its empty
     // state until something else happened to refresh.
@@ -671,7 +675,6 @@ class OverviewState {
 
   remove(id: string) {
     this.widgets = removeWidget(this.widgets, id)
-    this.save()
   }
 
   move(id: string, by: number) {
@@ -682,36 +685,33 @@ class OverviewState {
     if (moved === shown) return
     const before = moved[moved.findIndex((w) => w.id === id) + 1]?.id ?? null
     this.widgets = reorderWidget(this.widgets, id, before)
-    this.save()
   }
 
   /** Drop `id` in front of `before`, or at the end when that is null. */
   reorder(id: string, before: string | null) {
     this.widgets = reorderWidget(this.widgets, id, before)
-    this.save()
   }
 
   resize(id: string, size: WidgetSize) {
     this.widgets = setSize(this.widgets, id, size)
-    this.save()
   }
 
   retarget(id: string, subject: string | null) {
     this.widgets = setSubject(this.widgets, id, subject)
-    this.save()
   }
 
   rewindow(id: string, days: number) {
     this.widgets = setDays(this.widgets, id, days)
-    this.save()
     void this.refresh()
   }
 
   /** Open the Brief panel, adding the card at the top if it was taken off. */
-  openBrief() {
-    if (!this.widgets.some((w) => w.type === 'brief')) {
+  async openBrief() {
+    // The page first: the card added to the empty list drawn before it is
+    // read would be a page of nothing but the brief.
+    await boards.ensure()
+    if (boards.ready && !this.widgets.some((w) => w.type === 'brief')) {
       this.widgets = addWidget(this.widgets, 'brief', null, this.widgets[0]?.id ?? null)
-      this.save()
     }
     this.briefOpen = true
     void this.refresh()
@@ -719,13 +719,17 @@ class OverviewState {
 
   /** Put the page back to the one a new vault opens on. */
   restoreDefaults() {
-    this.widgets = defaultLayout()
-    this.save()
+    boards.reset('overview')
     void this.refresh()
   }
 
-  private save() {
-    layoutPref.set(this.widgets)
+  /**
+   * Write the page to the vault. A page nobody had arranged has no list of
+   * the cards it was shown, and every card it has now counts as shown: saving
+   * without saying so would have the next read top the page with all of them.
+   */
+  private save(widgets: Widget[]) {
+    this.#cards.save(widgets, boards.page('overview') ? undefined : [...INTRODUCED])
   }
 
   // ── lifecycle ────────────────────────────────────────────────────────
@@ -740,6 +744,9 @@ class OverviewState {
   async start() {
     if (!this.enabled) return
     this.editing = false
+    this.#visited = true
+    // The page itself: what `needs` unions is empty until it is read.
+    await boards.ensure()
     await this.#visit()
   }
 
@@ -865,6 +872,7 @@ class OverviewState {
   }
 
   reset() {
+    this.#visited = false
     this.#reading.clear()
     this.#fetched.clear()
     this.#dirty.clear()

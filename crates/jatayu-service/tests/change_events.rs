@@ -923,6 +923,10 @@ async fn every_offline_write_announces_what_was_written_down() {
     let sorting = call(&svc, &h, "mail_sorting", json!({})).await;
     run(&svc, &h, "save_mail_sorting", json!({ "sorting": sorting["sorting"] })).await;
     run(&svc, &h, "dismiss_mail_recommendation", json!({ "id": "turnOnScreener" })).await;
+    // The pages of cards: one arranged, then put back to its default.
+    let card = json!({ "id": "mailCounts:1", "type": "mailCounts", "size": "small", "subject": null, "days": null });
+    run(&svc, &h, "save_board", json!({ "board": "mail", "cards": [card] })).await;
+    run(&svc, &h, "reset_board", json!({ "board": "mail" })).await;
     let writing = call(&svc, &h, "mail_writing", json!({})).await;
     run(&svc, &h, "save_mail_writing", json!({ "writing": writing })).await;
     run(&svc, &h, "save_voice_learning", json!({ "notes": "- Says yes in one line." })).await;

@@ -108,6 +108,8 @@ pub fn bundle() -> Value {
         schema_of::<crate::meeting::Transcript>("Transcript"),
         schema_of::<crate::meeting::Voiceprint>("VoiceprintInfo"),
         schema_of::<crate::profile::Profile>("Profile"),
+        schema_of::<crate::board::BoardPage>("BoardPage"),
+        schema_of::<crate::board::Boards>("Boards"),
     ];
     Value::Object(types.into_iter().collect())
 }

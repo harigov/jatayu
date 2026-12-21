@@ -94,6 +94,7 @@ fn all_kinds() -> Vec<Kind> {
         Kind::BodyCheckin,
         Kind::HealthEntry,
         Kind::HealthSample,
+        Kind::Board,
         Kind::Settings,
         Kind::AssistantBook,
         Kind::BackgroundTask,
@@ -170,6 +171,7 @@ fn assert_every_kind_is_named(k: Kind) {
         | Kind::BodyCheckin
         | Kind::HealthEntry
         | Kind::HealthSample
+        | Kind::Board
         | Kind::Settings
         | Kind::AssistantBook
         | Kind::BackgroundTask

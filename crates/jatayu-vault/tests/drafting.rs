@@ -268,6 +268,9 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     // Putting back what was deleted is the person's call on a live turn; a
     // dream proposes records, it does not revive them.
     "restore_deleted",
+    // The pages of cards are the person's own screen, and a page is not a
+    // record a dream proposes.
+    "arrange_board",
     // Feedback is written for real by the dreams that give it, named in
     // `Drafting::direct`; a drafting caller that has not is refused them.
     "offer_feedback",

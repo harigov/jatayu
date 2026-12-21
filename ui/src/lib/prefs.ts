@@ -44,6 +44,9 @@ export type PrefKey =
   | 'jatayu.health.range'
   | 'jatayu.health.vitals'
   | 'jatayu.journal.calendar'
+  // The four pages of cards (and the Overview's introduced list) live in the
+  // vault now. These keys stay only so `boards.svelte.ts` can carry an old page
+  // over once and then forget it; nothing else reads them.
   | 'jatayu.overview.layout'
   | 'jatayu.overview.introduced'
   | 'jatayu.tray'
@@ -55,6 +58,7 @@ export type PrefKey =
   | 'jatayu.mail.accounts.open'
   | 'jatayu.mail.list.only'
   | 'jatayu.mail.category'
+  // Likewise the apps' pages: read once to carry over, never written.
   | 'jatayu.board.health'
   | 'jatayu.board.mail'
   | 'jatayu.board.feed'
