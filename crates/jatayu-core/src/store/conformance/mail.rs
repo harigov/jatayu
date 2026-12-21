@@ -1816,6 +1816,7 @@ fn a_follow_up_needs_the_same_newest_message_not_only_the_same_count(store: &dyn
 /// ingested into it, and `set_thread_invite` writes or clears it directly.
 fn a_thread_knows_its_newest_invite(store: &dyn JournalStore) {
     use crate::mail::{Invite, InviteMethod, ThreadInvite};
+    use crate::store::mail::THREAD_INVITE_BACKFILL;
 
     let m = mail_store(store);
     let account = AccountId::new();
@@ -1841,6 +1842,12 @@ fn a_thread_knows_its_newest_invite(store: &dyn JournalStore) {
     request.invite = Some(invite(InviteMethod::Request, "request@example.com"));
     m.ingest(account, vec![IngestMessage { message: request.clone(), mailbox: inbox.id, uid: 1 }])
         .unwrap();
+    assert!(m.thread_ids_with_invite(None).unwrap().contains(&thread_id));
+    assert!(!m.thread_ids_with_invite(Some(&[AccountId::new()])).unwrap().contains(&thread_id));
+    assert!(m.reconcile_thread_invite().is_ok());
+    m.mark_backfill_done(THREAD_INVITE_BACKFILL).unwrap();
+    assert!(m.thread_ids_with_invite(None).unwrap().contains(&thread_id));
+    assert!(!m.thread_ids_with_invite(Some(&[AccountId::new()])).unwrap().contains(&thread_id));
     let (thread, _) = m.thread(thread_id).unwrap();
     let mark = thread.invite.clone().expect("the request marks the thread");
     assert_eq!(mark.message, request.id);
@@ -1900,7 +1907,10 @@ fn a_thread_knows_its_newest_invite(store: &dyn JournalStore) {
     assert_eq!(m.thread(thread_id).unwrap().0.invite, Some(wanted));
     m.set_thread_invite(thread_id, None).unwrap();
     assert_eq!(m.thread(thread_id).unwrap().0.invite, None);
+    assert!(!m.thread_ids_with_invite(None).unwrap().contains(&thread_id));
     m.set_thread_invite(ThreadId::new(), None).unwrap();
+    assert!(m.reconcile_thread_invite().is_ok());
+    assert!(!m.thread_ids_with_invite(None).unwrap().contains(&thread_id));
 
     cleanup_account(store, account);
 }
@@ -2079,6 +2089,39 @@ fn thread_sort_counts_and_filters_follow_the_thread(store: &dyn JournalStore) {
     let fallback = by_category("notifications", Some(Category::Notification));
     assert_eq!(fallback.len(), 1);
     assert_eq!(fallback[0].id, second_thread.thread_id);
+
+    let ids = m
+        .thread_ids_in_sorts(
+            None,
+            &[
+                SortFilter { category: "receipts".into(), or_kind: None },
+                SortFilter {
+                    category: "notifications".into(),
+                    or_kind: Some(Category::Notification),
+                },
+            ],
+        )
+        .unwrap();
+    assert!(ids.contains(&thread_id) && ids.contains(&second_thread.thread_id));
+    let other_account = m
+        .thread_ids_in_sorts(
+            Some(&[AccountId::new()]),
+            &[SortFilter { category: "receipts".into(), or_kind: None }],
+        )
+        .unwrap();
+    assert!(!other_account.contains(&thread_id));
+
+    let inbox_ids = m.thread_ids_in_mailboxes(Some(&[account]), &[inbox.id]).unwrap();
+    assert!(inbox_ids.contains(&thread_id) && inbox_ids.contains(&second_thread.thread_id));
+    assert!(m.thread_ids_in_mailboxes(Some(&[AccountId::new()]), &[inbox.id]).unwrap().is_empty());
+    let memberships = m.thread_mailbox_memberships(&[thread_id]).unwrap();
+    assert_eq!(memberships, vec![(thread_id, inbox.id)]);
+    m.hide_thread_from_mailbox(thread_id, inbox.id).unwrap();
+    assert!(
+        !m.thread_ids_in_mailboxes(Some(&[account]), &[inbox.id]).unwrap().contains(&thread_id)
+    );
+    assert!(m.thread_mailbox_memberships(&[thread_id]).unwrap().is_empty());
+    m.unhide_thread_from_mailbox(thread_id, inbox.id).unwrap();
 
     // A person filing replaces the model's mark, and the clear row follows.
     assert!(

@@ -18,14 +18,14 @@
 //! `Vec<Thread>`, exactly what `ThreadPage::threads` already is, so a
 //! client's row-drawing code for one list works unchanged for the other.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
-use jatayu_core::id::{AccountId, ThreadId};
+use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::mail::{Address, MailSorting, Mailbox, MailboxRole, Thread};
 use jatayu_core::{Clause, MailQuery, QueryGroup, QueryOp, SearchCursor, Vault};
 use jiff::Timestamp;
@@ -109,14 +109,10 @@ fn decode_cursor(raw: &str) -> Option<SearchCursor> {
 /// behaviour for a name nobody recognises, just no longer wrong for one
 /// that does.
 ///
-/// A message is only ever indexed under the *one* mailbox
-/// `mail_doc` was called with when it was last (re-)indexed, never every
-/// mailbox it is actually filed under -- see that function's own docs. On
-/// Gmail, where one message commonly carries several labels, this means
-/// `in:<label>` can still miss a message truly filed there if the copy the
-/// index kept happened to be indexed under a different one of its labels.
-/// Closing that needs the indexer itself to merge rather than replace on
-/// re-index, which is `crate::mail::sync::passes`' own file, not this one's.
+/// `mail_doc` indexes every mailbox a message is filed under, so on Gmail
+/// `in:inbox` and `in:<label>` both reach a message filed under All Mail,
+/// the Inbox label and a user label at once. A membership added after the
+/// message was last indexed is not picked up until it is indexed again.
 ///
 /// `known` is every account's mailboxes, read once by the caller; an account
 /// asked for that is not among them is read here.
@@ -196,12 +192,12 @@ fn resolve_mailbox_names(
         }
         groups.extend(expansions.into_iter().map(|clauses| QueryGroup { clauses }));
     }
-    MailQuery { any_of: groups, accounts: query.accounts }
+    MailQuery { any_of: groups, accounts: query.accounts, threads: query.threads }
 }
 
-/// What `category:` and `has:invite` clauses ask of a thread, kept apart
-/// from the query because neither is in the search index: the thread is
-/// checked after the index finds it.
+/// What `category:`, `has:invite` and -- on a single-group query -- `in:`
+/// clauses ask of a thread, kept apart from the query because they are
+/// checked against the vault rather than guessed from the index's snapshot.
 ///
 /// One entry per OR'd group of the query, each a list of (check, negated)
 /// pairs that must all hold. A thread passes when any group's pairs hold.
@@ -218,14 +214,23 @@ enum Check {
     Category(HashSet<String>),
     /// Carrying a calendar invitation.
     Invite,
+    /// Currently listed in one of these mailboxes, by id.
+    Mailbox(HashSet<MailboxId>),
 }
 
 impl ThreadChecks {
     /// Take every `category:` and `has:invite` clause out of `query`,
-    /// resolving each category name (any case) or id against `sorting`. A
-    /// name nobody has matches no id, so a positive clause for it matches
+    /// resolving each category name (any case) or id against `sorting`. When
+    /// `mailboxes` is given (a single-group query), `in:` clauses are taken
+    /// out the same way and resolved to mailbox ids, so the current filing
+    /// is checked against the vault instead of the index's snapshot. A name
+    /// nobody has matches no id, so a positive clause for it matches
     /// nothing. `None` when the query has no such clause.
-    fn take_from(query: &mut MailQuery, sorting: &MailSorting) -> Option<ThreadChecks> {
+    fn take_from(
+        query: &mut MailQuery,
+        sorting: &MailSorting,
+        mailboxes: Option<&[Mailbox]>,
+    ) -> Option<ThreadChecks> {
         let mut any = false;
         let mut groups = Vec::with_capacity(query.any_of.len());
         for group in &mut query.any_of {
@@ -244,6 +249,18 @@ impl ThreadChecks {
                             .collect(),
                     ),
                     QueryOp::HasInvite => Check::Invite,
+                    QueryOp::In(name) if mailboxes.is_some() => Check::Mailbox(
+                        mailboxes
+                            .unwrap_or(&[])
+                            .iter()
+                            .filter(|m| {
+                                m.role.as_str() == name.as_str()
+                                    || m.remote_name.to_lowercase() == name.as_str()
+                                    || m.id.to_string() == name.as_str()
+                            })
+                            .map(|m| m.id)
+                            .collect(),
+                    ),
                     _ => return true,
                 };
                 wanted.push((check, clause.negate));
@@ -269,20 +286,145 @@ impl ThreadChecks {
             && !query.any_of.iter().all(checked)
     }
 
-    /// Whether no thread can pass: every group asks for a category by a name
-    /// nobody has.
+    /// Whether no thread can pass: every group asks for a category or
+    /// mailbox by a name nobody has.
     fn finds_nothing(&self) -> bool {
         self.groups.iter().all(|wanted| {
             wanted.iter().any(|(check, negate)| {
-                !*negate && matches!(check, Check::Category(ids) if ids.is_empty())
+                !*negate
+                    && (matches!(check, Check::Category(ids) if ids.is_empty())
+                        || matches!(check, Check::Mailbox(ids) if ids.is_empty()))
             })
         })
+    }
+
+    /// A superset of the threads that can pass the positive checks, as
+    /// thread-key strings, for the index query to narrow itself to. `None`
+    /// means the checks do not narrow anything (only negations, or a vault
+    /// read failed) and the index should search every thread; `Some(empty)`
+    /// means no thread can pass.
+    ///
+    /// A positive `category:` is answered by the clear `thread_sort` and
+    /// `threads.category` columns, `has:invite` by the clear `thread_invite`
+    /// table, and `in:` by the thread's current `thread_mailboxes` rows.
+    /// Negative checks are
+    /// left to [`ThreadChecks::keeps`] below: they only remove threads from
+    /// an otherwise unrestricted result, so they need no prefilter -- whereas
+    /// a positive one can leave a category or invite sparse enough that
+    /// scanning index pages after the fact never reaches its mail.
+    fn candidate_threads(
+        &self,
+        vault: &Vault,
+        accounts: Option<&[AccountId]>,
+        sorting: &MailSorting,
+    ) -> Option<HashSet<String>> {
+        let mut invited: Option<HashSet<String>> = None;
+        let mut by_category: HashMap<Vec<String>, HashSet<String>> = HashMap::new();
+        let mut overall: Option<HashSet<String>> = None;
+        for group in &self.groups {
+            let mut group_set: Option<HashSet<String>> = None;
+            let mut impossible = false;
+            for (check, negate) in group {
+                if *negate {
+                    continue;
+                }
+                let found: HashSet<String> = match check {
+                    Check::Category(ids) => {
+                        let mut key: Vec<String> = ids.iter().cloned().collect();
+                        key.sort_unstable();
+                        if let Some(cached) = by_category.get(&key) {
+                            cached.clone()
+                        } else {
+                            let sorts: Vec<_> = sorting
+                                .categories
+                                .iter()
+                                .filter(|c| ids.contains(&c.id))
+                                .map(|c| crate::mail::tidy::sort_filter_for(sorting, c))
+                                .collect();
+                            let found = if sorts.is_empty() {
+                                HashSet::new()
+                            } else {
+                                match vault.mail_thread_ids_in_sorts(accounts, &sorts) {
+                                    Ok(ids) => ids.into_iter().map(|id| id.to_string()).collect(),
+                                    Err(e) => {
+                                        tracing::warn!(error = %e, "could not list threads by category for a search");
+                                        return None;
+                                    }
+                                }
+                            };
+                            by_category.insert(key, found.clone());
+                            found
+                        }
+                    }
+                    Check::Invite => match &invited {
+                        Some(cached) => cached.clone(),
+                        None => match vault.mail_thread_ids_with_invite(accounts) {
+                            Ok(ids) => {
+                                let found: HashSet<String> =
+                                    ids.into_iter().map(|id| id.to_string()).collect();
+                                invited = Some(found.clone());
+                                found
+                            }
+                            Err(e) => {
+                                tracing::warn!(error = %e, "could not list threads with invitations for a search");
+                                return None;
+                            }
+                        },
+                    },
+                    Check::Mailbox(ids) => {
+                        let ids: Vec<MailboxId> = ids.iter().copied().collect();
+                        match vault.mail_thread_ids_in_mailboxes(accounts, &ids) {
+                            Ok(ids) => ids.into_iter().map(|id| id.to_string()).collect(),
+                            Err(e) => {
+                                tracing::warn!(error = %e, "could not list threads by mailbox for a search");
+                                return None;
+                            }
+                        }
+                    }
+                };
+                if found.is_empty() {
+                    impossible = true;
+                    break;
+                }
+                group_set = Some(match group_set {
+                    None => found,
+                    Some(existing) => existing.intersection(&found).cloned().collect(),
+                });
+                if group_set.as_ref().is_some_and(HashSet::is_empty) {
+                    impossible = true;
+                    break;
+                }
+            }
+            if impossible {
+                continue;
+            }
+            // This OR'd group has only negated checks (or none): the union
+            // is every thread, so no prefilter is possible.
+            let set = group_set?;
+            match &mut overall {
+                None => overall = Some(set),
+                Some(all) => all.extend(set),
+            }
+        }
+        Some(overall.unwrap_or_default())
+    }
+
+    /// Whether any group has a mailbox check whose answer needs the page's
+    /// current filings read.
+    fn needs_mailboxes(&self) -> bool {
+        self.groups.iter().flatten().any(|(check, _)| matches!(check, Check::Mailbox(_)))
     }
 
     /// Whether `thread` holds to the clauses taken out. Its category is the
     /// one it was sorted into, else the one its kind falls back to -- as the
     /// mail list's own category tabs file it.
-    fn keeps(&self, thread: &Thread, sorting: &MailSorting) -> bool {
+    fn keeps(
+        &self,
+        thread: &Thread,
+        sorting: &MailSorting,
+        thread_mailboxes: &HashSet<MailboxId>,
+        hit_mailboxes: &HashSet<MailboxId>,
+    ) -> bool {
         let category = thread.sorted_as.as_ref().map(|s| s.category.as_str()).or_else(|| {
             let kind = thread.category?;
             sorting.fallback_for(kind).map(|c| c.id.as_str())
@@ -292,6 +434,9 @@ impl ThreadChecks {
                 let holds = match check {
                     Check::Category(ids) => category.is_some_and(|id| ids.contains(id)),
                     Check::Invite => thread.invite.is_some(),
+                    Check::Mailbox(ids) => ids
+                        .iter()
+                        .any(|id| thread_mailboxes.contains(id) && hit_mailboxes.contains(id)),
                 };
                 holds != *negate
             })
@@ -346,22 +491,61 @@ async fn search_mail(
             .iter()
             .map(|a| (a.id, vault.mailboxes(a.id).unwrap_or_default()))
             .collect();
-        // `category:` and `has:invite` are settled here rather than in the
-        // index, which holds neither: the clauses come out of the query, and
-        // the threads it finds are checked against them below.
+        // `category:`, `has:invite` and (on a single-group query) `in:` are
+        // settled here rather than in the index: the clauses come out of the
+        // query, and the threads it finds are checked against the vault's
+        // current category, invitation mark and mailbox listings below.
         let mut query = query;
         let sorting = vault.mail_sorting().unwrap_or_default();
-        let checks = ThreadChecks::take_from(&mut query, &sorting);
+        let account_scope: Option<Vec<AccountId>> = if query.accounts.is_empty() {
+            None
+        } else {
+            Some(query.accounts.iter().filter_map(|s| s.parse().ok()).collect())
+        };
+        let single_group = query.any_of.len() <= 1;
+        let scoped_mailboxes: Vec<Mailbox> = if single_group {
+            known
+                .iter()
+                .filter(|(id, _)| {
+                    account_scope.as_ref().is_none_or(|accounts| accounts.contains(id))
+                })
+                .flat_map(|(_, mailboxes)| mailboxes.iter().cloned())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let checks = ThreadChecks::take_from(
+            &mut query,
+            &sorting,
+            single_group.then_some(scoped_mailboxes.as_slice()),
+        );
         if checks.as_ref().is_some_and(ThreadChecks::finds_nothing) {
-            // Every group asks for a category nobody has: nothing to read
-            // the index for, page after page, as a name is typed.
+            // Every group asks for a category or mailbox nobody has: nothing
+            // to read the index for, page after page, as a name is typed.
             return Ok(SearchMailResult {
                 threads: Vec::new(),
                 places: std::collections::BTreeMap::new(),
                 next: None,
             });
         }
-        let query = resolve_mailbox_names(&vault, &known, query);
+        // Narrow the index query to the threads the checks could accept
+        // before searching. That is what keeps a sparse category from being
+        // lost beyond the first few thousand hits of a broad query like
+        // `category:Notifications in:inbox older_than:7d`.
+        if let Some(candidates) = checks
+            .as_ref()
+            .and_then(|c| c.candidate_threads(&vault, account_scope.as_deref(), &sorting))
+        {
+            if candidates.is_empty() {
+                return Ok(SearchMailResult {
+                    threads: Vec::new(),
+                    places: std::collections::BTreeMap::new(),
+                    next: None,
+                });
+            }
+            query.threads = Some(candidates.into_iter().collect());
+        }
+        let query = if single_group { query } else { resolve_mailbox_names(&vault, &known, query) };
         let roles: std::collections::HashMap<jatayu_core::id::MailboxId, MailboxRole> = known
             .iter()
             .flat_map(|(_, mailboxes)| mailboxes.iter().map(|m| (m.id, m.role)))
@@ -376,18 +560,20 @@ async fn search_mail(
         // Those checks can leave most of a page behind, so it reads further.
         let top_ups = if checks.is_some() { CATEGORY_TOP_UPS } else { SEARCH_TOP_UPS };
         for _ in 0..top_ups {
-            let page = index.search(&query, limit, cursor.take())?;
+            // Ask only for what the page still needs, so a top-up cannot
+            // overshoot `limit`.
+            let want = limit.saturating_sub(threads.len()).max(1);
+            let page = index.search(&query, want, cursor.take())?;
             let mut hits = Vec::new();
             for hit in &page.hits {
-                if !seen.insert(hit.thread_key.clone()) {
-                    continue; // a later hit in an already-seen thread
-                }
                 let Ok(thread_id) = hit.thread_key.parse::<ThreadId>() else { continue };
-                hits.push((thread_id, hit.date));
+                hits.push((thread_id, hit.date, hit.message_key.clone()));
             }
+            let mut unique = HashSet::new();
+            let ids: Vec<ThreadId> =
+                hits.iter().filter_map(|(id, _, _)| unique.insert(*id).then_some(*id)).collect();
             // The page's threads in one read, their messages left unread. A
             // thread that is gone, or cannot be read, is left out as before.
-            let ids: Vec<ThreadId> = hits.iter().map(|(id, _)| *id).collect();
             let rows: std::collections::HashMap<ThreadId, Thread> = match vault.mail_threads(&ids) {
                 Ok(rows) => rows.into_iter().map(|t| (t.id, t)).collect(),
                 Err(_) => ids
@@ -395,16 +581,17 @@ async fn search_mail(
                     .filter_map(|&id| vault.thread(id).ok().map(|(t, _)| (id, t)))
                     .collect(),
             };
-            let found: Vec<(Thread, _)> = hits
-                .into_iter()
-                .filter_map(|(id, date)| rows.get(&id).map(|t| (t.clone(), date)))
-                .collect();
-            // Where the page's threads are filed, in one read. Unreadable,
-            // a thread is shown without its place rather than failing the page.
-            let ids: Vec<ThreadId> = found.iter().map(|(t, _)| t.id).collect();
+            // Where the page's threads and each hit message are filed, in one
+            // read. Unreadable, a thread is shown without its place rather
+            // than failing the page.
             let mut filed: std::collections::HashMap<ThreadId, Vec<MailboxRole>> =
                 std::collections::HashMap::new();
-            for (thread, _, mailbox, _) in vault.mail_thread_filings(&ids).unwrap_or_default() {
+            let mut thread_filings: HashMap<ThreadId, HashSet<MailboxId>> = HashMap::new();
+            let mut hit_filings: HashMap<String, HashSet<MailboxId>> = HashMap::new();
+            for (thread, message, mailbox, _) in vault.mail_thread_filings(&ids).unwrap_or_default()
+            {
+                thread_filings.entry(thread).or_default().insert(mailbox);
+                hit_filings.entry(message.to_string()).or_default().insert(mailbox);
                 if let Some(&role) = roles.get(&mailbox) {
                     let roles = filed.entry(thread).or_default();
                     if !roles.contains(&role) {
@@ -412,22 +599,57 @@ async fn search_mail(
                     }
                 }
             }
-            for (mut thread, date) in found {
-                if checks.as_ref().is_some_and(|c| !c.keeps(&thread, &sorting)) {
+            let memberships: HashMap<ThreadId, HashSet<MailboxId>> =
+                if checks.as_ref().is_some_and(ThreadChecks::needs_mailboxes) {
+                    match vault.mail_thread_mailbox_memberships(&ids) {
+                        Ok(rows) => {
+                            let mut map: HashMap<ThreadId, HashSet<MailboxId>> = HashMap::new();
+                            for (thread, mailbox) in rows {
+                                map.entry(thread).or_default().insert(mailbox);
+                            }
+                            map
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                error = %e,
+                                "could not read current thread mailboxes for a search"
+                            );
+                            thread_filings
+                        }
+                    }
+                } else {
+                    HashMap::new()
+                };
+            let no_mailboxes = HashSet::new();
+            for (thread_id, date, message_key) in hits {
+                if seen.contains(&thread_id) {
+                    continue; // a later hit in an already-resulted thread
+                }
+                let Some(thread) = rows.get(&thread_id) else { continue };
+                if checks.as_ref().is_some_and(|c| {
+                    !c.keeps(
+                        thread,
+                        &sorting,
+                        memberships.get(&thread_id).unwrap_or(&no_mailboxes),
+                        hit_filings.get(&message_key).unwrap_or(&no_mailboxes),
+                    )
+                }) {
                     continue;
                 }
-                let filed = filed.remove(&thread.id).unwrap_or_default();
+                let filed = filed.remove(&thread_id).unwrap_or_default();
                 if !asks_where && !filed.is_empty() && filed.iter().all(|r| r.empties()) {
                     continue;
                 }
+                seen.insert(thread_id);
                 // The results run by the date of what matched, so that is what
                 // the row says, as a mailbox's list says the date it runs by.
+                let mut thread = thread.clone();
                 thread.last_date = date;
                 places.insert(thread.id, filed);
                 threads.push(thread);
             }
             next = page.next;
-            if threads.len() >= limit / 2 || next.is_none() {
+            if threads.len() >= limit || next.is_none() {
                 break;
             }
             cursor = next.clone();

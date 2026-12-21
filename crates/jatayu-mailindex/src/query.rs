@@ -46,7 +46,7 @@ use jiff::{Span, Timestamp};
 use tantivy::Index;
 use tantivy::query::{
     AllQuery, BooleanQuery, EmptyQuery, FuzzyTermQuery, Occur, PhraseQuery, Query, RangeQuery,
-    TermQuery,
+    TermQuery, TermSetQuery,
 };
 use tantivy::schema::{Field, IndexRecordOption, Term};
 
@@ -56,11 +56,16 @@ use crate::tokenizer::address_tokens;
 /// Translate `query`, resolving any relative date against `now`.
 pub fn build(index: &Index, fields: &Fields, query: &MailQuery, now: Timestamp) -> Box<dyn Query> {
     let base = build_any_of(index, fields, &query.any_of, now);
-    if query.accounts.is_empty() {
-        base
-    } else {
-        let accounts = accounts_filter(fields, &query.accounts);
-        Box::new(BooleanQuery::new(vec![(Occur::Must, base), (Occur::Must, accounts)]))
+    let mut musts: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, base)];
+    if !query.accounts.is_empty() {
+        musts.push((Occur::Must, accounts_filter(fields, &query.accounts)));
+    }
+    if let Some(threads) = &query.threads {
+        musts.push((Occur::Must, threads_filter(fields, threads)));
+    }
+    match musts.len() {
+        1 => musts.pop().expect("len checked above").1,
+        _ => Box::new(BooleanQuery::new(musts)),
     }
 }
 
@@ -103,6 +108,19 @@ fn accounts_filter(fields: &Fields, accounts: &[String]) -> Box<dyn Query> {
     }
     let subs = accounts.iter().map(|a| (Occur::Should, raw_term(fields.account, a))).collect();
     Box::new(BooleanQuery::new(subs))
+}
+
+/// Restrict matching documents to the named thread keys. `thread_key` is a
+/// STRING field, so each key is one exact term; `TermSetQuery` matches the
+/// set through a dictionary automaton rather than one boolean clause per
+/// thread, which is what lets a category's whole set of threads narrow a
+/// query without exploding into tens of thousands of sub-queries.
+fn threads_filter(fields: &Fields, threads: &[String]) -> Box<dyn Query> {
+    if threads.is_empty() {
+        return Box::new(EmptyQuery);
+    }
+    let terms = threads.iter().map(|t| Term::from_field_text(fields.thread_key, t));
+    Box::new(TermSetQuery::new(terms))
 }
 
 fn build_any_of(

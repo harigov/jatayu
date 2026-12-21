@@ -167,6 +167,7 @@ pub(crate) fn open(svc: &Arc<Service>, vault: &Arc<Vault>) -> Option<tokio::task
         backfill_contacts(vault, contacts);
         backfill_thread_invites(vault);
         backfill_thread_sort(vault);
+        backfill_thread_invite_index(vault);
     }
     opened
 }
@@ -332,7 +333,7 @@ impl Opening {
             mark_filled(&vault, true);
             return None;
         }
-        if filled_stamp(&vault).exists() {
+        if filled_stamp_is_current(&vault) {
             return None;
         }
         Some(Arc::downgrade(&index))
@@ -568,12 +569,28 @@ fn filled_stamp(vault: &Vault) -> PathBuf {
     dir.with_file_name(name)
 }
 
+/// What a stamped index says it holds. Bump it whenever the fields a
+/// document is built from change in a way older documents cannot answer --
+/// e.g. `mail_doc` now recording every mailbox a message is filed in, not
+/// only the one whose fetch stored its body. An older or empty stamp then
+/// reads as unfilled and the next writable open refills the index once,
+/// without hiding anything while it runs.
+const FILLED_STAMP_VERSION: &str = "2";
+
+/// Whether [`filled_stamp`] exists and was written by an index build whose
+/// documents mean the same thing this one does.
+fn filled_stamp_is_current(vault: &Vault) -> bool {
+    std::fs::read(filled_stamp(vault))
+        .ok()
+        .is_some_and(|contents| contents == FILLED_STAMP_VERSION.as_bytes())
+}
+
 /// Write or drop [`filled_stamp`]. A stamp that cannot be written costs a
 /// walk at the next unlock; one that cannot be dropped is worse, and says so.
 pub(crate) fn mark_filled(vault: &Vault, filled: bool) {
     let stamp = filled_stamp(vault);
     let done = if filled {
-        std::fs::write(&stamp, b"")
+        std::fs::write(&stamp, FILLED_STAMP_VERSION.as_bytes())
     } else {
         match std::fs::remove_file(&stamp) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -664,6 +681,24 @@ fn backfill_thread_sort(vault: &Arc<Vault>) {
             Ok(false) => {}
             Err(e) => {
                 tracing::warn!(error = %e, "could not backfill the thread-sort index")
+            }
+        }
+    });
+}
+
+/// Fill the clear `thread_invite` index from every thread's sealed
+/// invitation mark once per vault, off the calling thread.
+fn backfill_thread_invite_index(vault: &Arc<Vault>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+    let vault = vault.clone();
+    runtime.spawn(async move {
+        let result =
+            crate::service::blocking(move || Ok(vault.mail_backfill_thread_invite()?)).await;
+        match result {
+            Ok(true) => tracing::info!("filled the clear thread-invite index from stored threads"),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::warn!(error = %e, "could not backfill the thread-invite index")
             }
         }
     });
@@ -1224,6 +1259,13 @@ pub(crate) mod tests {
         close(&svc);
         open(&svc, &vault).expect("a runtime is running").await.unwrap();
         assert_eq!(found(&svc), 0, "a stamped index is not walked again");
+
+        // A stamp left by an older build (empty, before it carried a
+        // version) means its documents predate a field change: refill once.
+        std::fs::write(filled_stamp(&vault), b"").unwrap();
+        close(&svc);
+        open(&svc, &vault).expect("a runtime is running").await.unwrap();
+        assert_eq!(found(&svc), 1, "a stamp from an older build is refilled once");
     }
 
     /// A refill stops once the state that queued it is gone, and leaves the

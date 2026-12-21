@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -44,6 +44,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (6, mail_control(d)),
         (7, removed_chat(d)),
         (8, boards(d)),
+        (9, thread_invite_index(d)),
     ]
 }
 
@@ -178,6 +179,8 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         // secrets, which a fresh database never had.
         // Version 8's step, part of every fresh database like 2 to 6.
         boards(d),
+        // Version 9's step, likewise.
+        thread_invite_index(d),
     ]
     .concat()
 }
@@ -322,6 +325,22 @@ fn removed_chat(_d: Dialect) -> Vec<String> {
     vec![
         "DROP TABLE IF EXISTS chat_settings".into(),
         "DELETE FROM record_secrets WHERE owner_kind = 'chat'".into(),
+    ]
+}
+
+/// Version 9: which threads carry an invitation mark, in the clear, so a
+/// `has:invite` search can narrow to them without decrypting every thread
+/// row. Mirrors `Thread::invite` on every thread write, like `thread_sort`
+/// mirrors its sorted category; existing threads are filled by a one-off
+/// backfill (`Vault::mail_backfill_thread_invite`).
+fn thread_invite_index(_d: Dialect) -> Vec<String> {
+    vec![
+        "CREATE TABLE IF NOT EXISTS thread_invite (
+             thread_id   TEXT PRIMARY KEY NOT NULL,
+             account_id  TEXT NOT NULL
+         )"
+        .into(),
+        "CREATE INDEX IF NOT EXISTS thread_invite_account ON thread_invite (account_id)".into(),
     ]
 }
 

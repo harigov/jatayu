@@ -57,10 +57,11 @@ const INGEST_BATCH_ROWS: usize = 500;
 /// would need.
 pub(super) const IN_CHUNK: usize = 500;
 
-/// Mirror `thread`'s sorted category into the clear `thread_sort` table, or
-/// delete the row when it has none. Called wherever a thread's sealed row is
-/// written, in the same transaction.
-fn write_thread_sort(tx: &mut dyn Sql, thread: &Thread) -> Result<()> {
+/// Mirror `thread`'s sorted category and invitation mark into the clear
+/// `thread_sort` and `thread_invite` tables, deleting a row when the thread
+/// has none. Called wherever a thread's sealed row is written, in the same
+/// transaction.
+fn write_thread_indexes(tx: &mut dyn Sql, thread: &Thread) -> Result<()> {
     if let Some(sorted) = &thread.sorted_as {
         tx.execute(
             "INSERT INTO thread_sort (thread_id, account_id, category_id) VALUES (?1, ?2, ?3)
@@ -70,12 +71,47 @@ fn write_thread_sort(tx: &mut dyn Sql, thread: &Thread) -> Result<()> {
     } else {
         tx.execute("DELETE FROM thread_sort WHERE thread_id = ?1", &vals![thread.id.to_string()])?;
     }
+    write_thread_invite(tx, thread)?;
     Ok(())
 }
 
-/// Drop a deleted thread's clear sort row.
-fn delete_thread_sort(tx: &mut dyn Sql, thread: ThreadId) -> Result<()> {
+/// The clear mirror of one thread's [`Thread::invite`] mark: a row in
+/// `thread_invite` while an invitation is on the thread, none otherwise.
+fn write_thread_invite(tx: &mut dyn Sql, thread: &Thread) -> Result<()> {
+    if thread.invite.is_some() {
+        tx.execute(
+            "INSERT INTO thread_invite (thread_id, account_id) VALUES (?1, ?2)
+             ON CONFLICT (thread_id) DO UPDATE SET account_id = ?2",
+            &vals![thread.id.to_string(), thread.account_id.to_string()],
+        )?;
+    } else {
+        tx.execute(
+            "DELETE FROM thread_invite WHERE thread_id = ?1",
+            &vals![thread.id.to_string()],
+        )?;
+    }
+    Ok(())
+}
+
+/// The backfill's half of [`write_thread_invite`]: only ever adds a row.
+/// The table started empty and live writes keep it current, so a thread
+/// with no invitation needs nothing deleted -- and skipping the delete
+/// avoids erasing a row a concurrent write added since this page was read.
+fn backfill_thread_invite(tx: &mut dyn Sql, thread: &Thread) -> Result<()> {
+    if thread.invite.is_some() {
+        tx.execute(
+            "INSERT INTO thread_invite (thread_id, account_id) VALUES (?1, ?2)
+             ON CONFLICT (thread_id) DO NOTHING",
+            &vals![thread.id.to_string(), thread.account_id.to_string()],
+        )?;
+    }
+    Ok(())
+}
+
+/// Drop a deleted thread's clear rows.
+fn delete_thread_indexes(tx: &mut dyn Sql, thread: ThreadId) -> Result<()> {
     tx.execute("DELETE FROM thread_sort WHERE thread_id = ?1", &vals![thread.to_string()])?;
+    tx.execute("DELETE FROM thread_invite WHERE thread_id = ?1", &vals![thread.to_string()])?;
     Ok(())
 }
 
@@ -467,7 +503,7 @@ pub(super) fn sort_message(
         let sealed = store.seal(&thread_aad(thread_id), &thread)?;
         let (sql, args) = upsert_stmt(&thread, sealed);
         tx.execute(&sql, &args)?;
-        write_thread_sort(tx.as_mut(), &thread)?;
+        write_thread_indexes(tx.as_mut(), &thread)?;
     }
     tx.commit()?;
     Ok(true)
@@ -720,7 +756,7 @@ fn mark_thread_invite(store: &SqlStore, tx: &mut dyn Sql, message: &Message) -> 
     let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
     let (sql, args) = upsert_stmt(&thread, sealed);
     tx.execute(&sql, &args)?;
-    write_thread_sort(tx, &thread)?;
+    write_thread_indexes(tx, &thread)?;
     Ok(())
 }
 
@@ -766,7 +802,7 @@ fn mark_invite_reply(
     let sealed = store.seal(&thread_aad(message.thread_id), &thread)?;
     let (sql, args) = upsert_stmt(&thread, sealed);
     tx.execute(&sql, &args)?;
-    write_thread_sort(tx, &thread)?;
+    write_thread_indexes(tx, &thread)?;
     Ok(())
 }
 
@@ -809,7 +845,7 @@ fn snooze_in(
     let sealed = store.seal(&thread_aad(thread), &t)?;
     let (sql, args) = upsert_stmt(&t, sealed);
     tx.execute(&sql, &args)?;
-    write_thread_sort(tx, &t)?;
+    write_thread_indexes(tx, &t)?;
     Ok(())
 }
 
@@ -854,7 +890,7 @@ fn patch_thread_when(
     let sealed = store.seal(&thread_aad(thread), &t)?;
     let (sql, args) = upsert_stmt(&t, sealed);
     tx.execute(&sql, &args)?;
-    write_thread_sort(tx.as_mut(), &t)?;
+    write_thread_indexes(tx.as_mut(), &t)?;
     tx.commit()?;
     Ok(true)
 }
@@ -1470,7 +1506,7 @@ pub(super) fn recompute_thread(
             "DELETE FROM thread_mailboxes WHERE thread_id = ?1",
             &vals![thread_id.to_string()],
         )?;
-        delete_thread_sort(tx, thread_id)?;
+        delete_thread_indexes(tx, thread_id)?;
         // Nor is a Screener hold left for an id that comes back: a Gmail
         // thread id is deterministic, and a stale hold would hide the
         // conversation again with no card left to release it. A thread
@@ -1544,7 +1580,7 @@ pub(super) fn recompute_thread(
     let sealed = store.seal(&thread_aad(thread_id), &thread)?;
     let (sql, args) = upsert_stmt(&thread, sealed);
     tx.execute(&sql, &args)?;
-    write_thread_sort(tx, &thread)?;
+    write_thread_indexes(tx, &thread)?;
 
     recompute_thread_mailboxes(tx, thread_id)?;
     Ok(())
@@ -1963,7 +1999,51 @@ pub(super) fn reconcile_thread_sort(store: &SqlStore) -> Result<u32> {
             if thread.sorted_as.is_some() {
                 written += 1;
             }
-            write_thread_sort(tx.as_mut(), &thread)?;
+            write_thread_indexes(tx.as_mut(), &thread)?;
+        }
+        tx.commit()?;
+        if rows.len() < 500 {
+            break;
+        }
+    }
+    Ok(written)
+}
+
+/// Bring `thread_invite` in line with every stored thread's sealed
+/// `Thread::invite`, once per vault.
+pub(super) fn reconcile_thread_invite(store: &SqlStore) -> Result<u32> {
+    let mut after = String::new();
+    let mut written = 0u32;
+    loop {
+        let rows = store.read().records(
+            "SELECT id, data FROM threads WHERE id > ?1 ORDER BY id LIMIT 500",
+            &vals![after.clone()],
+        )?;
+        if rows.is_empty() {
+            break;
+        }
+        let mut conn = store.write();
+        let mut tx = conn.begin()?;
+        for (id, data) in &rows {
+            after = id.clone();
+            let thread_id: ThreadId = match id.parse() {
+                Ok(id) => id,
+                Err(e) => {
+                    tracing::warn!(error = %e, thread = id, "skipping an unreadable thread in the invite index backfill");
+                    continue;
+                }
+            };
+            let thread: Thread = match store.unseal(&thread_aad(thread_id), data) {
+                Ok(thread) => thread,
+                Err(e) => {
+                    tracing::warn!(error = %e, thread = %thread_id, "skipping an unreadable thread in the invite index backfill");
+                    continue;
+                }
+            };
+            if thread.invite.is_some() {
+                written += 1;
+            }
+            backfill_thread_invite(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
         if rows.len() < 500 {
@@ -2011,7 +2091,7 @@ pub(super) fn put_mail_sorting(
         let sealed = store.seal(&thread_aad(thread_id), &thread)?;
         let (sql, args) = upsert_stmt(&thread, sealed);
         tx.execute(&sql, &args)?;
-        write_thread_sort(tx.as_mut(), &thread)?;
+        write_thread_indexes(tx.as_mut(), &thread)?;
     }
     tx.commit()?;
     Ok(())
@@ -2217,7 +2297,7 @@ fn sweep_ids(
             let sealed = store.seal(&thread_aad(thread_id), &thread)?;
             let (sql, args) = upsert_stmt(&thread, sealed);
             tx.execute(&sql, &args)?;
-            write_thread_sort(tx.as_mut(), &thread)?;
+            write_thread_indexes(tx.as_mut(), &thread)?;
         }
         tx.commit()?;
     }
