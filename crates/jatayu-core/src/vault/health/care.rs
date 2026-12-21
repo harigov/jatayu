@@ -24,17 +24,20 @@
 //!   and control characters are stripped and lengths capped, and a lab that
 //!   fails the checks is left out rather than failing the whole import.
 
+use super::data::{file_scan_samples, remove_scan_samples};
 use crate::crypto::SecretKey;
 use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
+use crate::health::composition::scan_reading;
 use crate::health::{
     Adherence, Allergy, BodyCheckin, CarePlan, CareTarget, CheckinPhoto, Code, Condition,
     ConditionReport, ConditionStatus, DocFile, DocKind, DocSource, Dose, DoseChange, DoseOrigin,
-    DoseStatus, DueDose, EntryKind, ExtractionState, Food, HealthDocument, HealthEntry, LabOrigin,
-    LabResult, LabTrend, MAX_RANGE_DAYS, Meal, MealItem, MealResponse, Measure, MedRule,
-    MedSchedule, MedStatus, Medication, Metric, Nutrients, NutritionDay, RawDocument, RawDose,
-    RuleAlert, Stat, TargetStanding, TemplateChoice, TemplateInfo, TemplateKey, VisitFacts,
-    glucose, nutrition, rules, schedule, templates,
+    DoseStatus, DueDose, EntryKind, ExtractionState, Food, HEALTH_KEY_LABEL, HealthDocument,
+    HealthEntry, HealthSettings, LabOrigin, LabResult, LabTrend, MAX_RANGE_DAYS, Meal, MealItem,
+    MealResponse, Measure, MedRule, MedSchedule, MedStatus, Medication, Metric, Nutrients,
+    NutritionDay, RawDocument, RawDose, RawSample, RuleAlert, SCAN_SOURCE, Stat, TargetStanding,
+    TemplateChoice, TemplateInfo, TemplateKey, VisitFacts, glucose, nutrition, rules, schedule,
+    templates,
 };
 use crate::id::{
     AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
@@ -865,8 +868,11 @@ impl Vault {
         self.writable()?;
         let mut lab = lab.clone();
         clean_lab(&mut lab)?;
+        let zone = self.zone();
         let saved = self.write_in(&self.gates.health, |u| {
+            let key = u.subkey(HEALTH_KEY_LABEL);
             let health = health_of(u.store.as_ref())?;
+            let settings = health.health_settings()?;
             if let Some(document) = lab.document_id
                 && existing(health.get_document(document))?.is_none()
             {
@@ -875,10 +881,13 @@ impl Vault {
                 ));
             }
             let now = Timestamp::now();
-            lab.created_at =
-                existing(health.get_lab(lab.id))?.map_or(now, |stored| stored.created_at);
+            let held = existing(health.get_lab(lab.id))?;
+            lab.created_at = held.as_ref().map_or(now, |stored| stored.created_at);
             lab.updated_at = now;
             health.put_labs(std::slice::from_ref(&lab))?;
+            if held.as_ref().is_some_and(|stored| stored.document_id.is_some()) {
+                sync_scan_reading(health, &key, &settings, &zone, held.as_ref(), Some(&lab))?;
+            }
             Ok(lab.clone())
         })?;
         self.wrote(RecordKind::LabResult, saved.id);
@@ -895,7 +904,18 @@ impl Vault {
                 Trashed::Lab(TrashedLab { lab }),
             )?;
         }
-        self.write_in(&self.gates.health, |u| health_of(u.store.as_ref())?.delete_lab(id))?;
+        let zone = self.zone();
+        self.write_in(&self.gates.health, |u| {
+            let key = u.subkey(HEALTH_KEY_LABEL);
+            let health = health_of(u.store.as_ref())?;
+            let settings = health.health_settings()?;
+            let held = existing(health.get_lab(id))?;
+            health.delete_lab(id)?;
+            if let Some(lab) = held {
+                sync_scan_reading(health, &key, &settings, &zone, Some(&lab), None)?;
+            }
+            Ok(())
+        })?;
         self.wrote(RecordKind::LabResult, id);
         Ok(())
     }
@@ -1060,23 +1080,31 @@ impl Vault {
         for lab in &mut accepted {
             clean_lab(lab)?;
         }
+        let zone = self.zone();
         let saved = self.write_in(&self.gates.health, |u| {
+            let key = u.subkey(HEALTH_KEY_LABEL);
             let health = health_of(u.store.as_ref())?;
+            let settings = health.health_settings()?;
             let mut document = health.get_document(id)?;
             let now = Timestamp::now();
             let reviewed: HashSet<LabResultId> = accepted.iter().map(|l| l.id).collect();
             let mut taken: HashSet<LabResultId> = HashSet::new();
+            let mut before: Vec<Option<LabResult>> = Vec::with_capacity(accepted.len());
             for lab in &mut accepted {
                 lab.created_at = now;
+                let mut held = existing(health.get_lab(lab.id))?;
+                let stored = held.as_ref().map(|stored| (stored.document_id, stored.created_at));
                 if !taken.insert(lab.id) {
                     lab.id = LabResultId::new();
                     taken.insert(lab.id);
-                } else if let Some(stored) = existing(health.get_lab(lab.id))? {
-                    if stored.document_id == Some(id) {
-                        lab.created_at = stored.created_at;
+                    held = None;
+                } else if let Some((document_id, created_at)) = stored {
+                    if document_id == Some(id) {
+                        lab.created_at = created_at;
                     } else {
                         lab.id = LabResultId::new();
                         taken.insert(lab.id);
+                        held = None;
                     }
                 }
                 lab.document_id = Some(id);
@@ -1084,9 +1112,18 @@ impl Vault {
                     lab.origin = LabOrigin::Extracted;
                 }
                 lab.updated_at = now;
+                before.push(held);
             }
             if !accepted.is_empty() {
                 health.put_labs(&accepted)?;
+            }
+            let mut filed: HashSet<Metric> = HashSet::new();
+            for (lab, old) in accepted.iter().zip(before.iter()) {
+                let fresh = match scan_reading(lab) {
+                    Some((metric, _)) if !filed.insert(metric) => None,
+                    _ => Some(lab),
+                };
+                sync_scan_reading(health, &key, &settings, &zone, old.as_ref(), fresh)?;
             }
             document.pending_labs.retain(|p| !reviewed.contains(&p.id));
             if document.pending_labs.is_empty()
@@ -1116,8 +1153,11 @@ impl Vault {
     /// pointing at one that is not.
     pub fn delete_health_document(&self, id: HealthDocumentId, delete_labs: bool) -> Result<()> {
         self.writable()?;
+        let zone = self.zone();
         let (deleted, detached, pages) = self.write_in(&self.gates.health, |u| {
+            let key = u.subkey(HEALTH_KEY_LABEL);
             let health = health_of(u.store.as_ref())?;
+            let settings = health.health_settings()?;
             let pages: Vec<FileId> =
                 health.get_document(id)?.files.iter().map(|f| f.file).collect();
             let now = Timestamp::now();
@@ -1128,6 +1168,7 @@ impl Vault {
                     continue;
                 }
                 if delete_labs {
+                    sync_scan_reading(health, &key, &settings, &zone, Some(&lab), None)?;
                     health.delete_lab(lab.id)?;
                     deleted.push(lab.id);
                 } else {
@@ -1990,6 +2031,57 @@ fn discard_trackers(store: &dyn JournalStore, made: &[TrackerId]) {
 
 // ---- labs ----------------------------------------------------------------
 
+/// When a scan result was taken: `collected_at`, else noon on `collected` in
+/// the person's zone, and the zone's offset at that instant.
+fn scan_instant(lab: &LabResult, zone: &TimeZone) -> (Timestamp, i16) {
+    let at = lab.collected_at.unwrap_or_else(|| {
+        zone.to_timestamp(lab.collected.at(12, 0, 0, 0)).unwrap_or(Timestamp::MIN)
+    });
+    let offset_min = i16::try_from(zone.to_offset(at).seconds() / 60).unwrap_or(0);
+    (at, offset_min)
+}
+
+/// Bring a lab result's body-scan reading in line with the result: remove
+/// what the result before described, and file what it describes now, through
+/// the scan's own source. Called inside the write that changes the result so
+/// the reading and the result cannot part company.
+fn sync_scan_reading(
+    health: &dyn HealthStore,
+    key: &SecretKey,
+    settings: &HealthSettings,
+    zone: &TimeZone,
+    before: Option<&LabResult>,
+    after: Option<&LabResult>,
+) -> Result<()> {
+    if let Some(old) = before
+        && let Some((metric, _)) = scan_reading(old)
+    {
+        let (at, _) = scan_instant(old, zone);
+        let to = at.checked_add(SignedDuration::from_secs(1)).unwrap_or(at);
+        remove_scan_samples(health, key, settings, metric, at, to)?;
+    }
+    if let Some(new) = after
+        && let Some((metric, value)) = scan_reading(new)
+    {
+        let (at, offset_min) = scan_instant(new, zone);
+        file_scan_samples(
+            health,
+            key,
+            settings,
+            vec![RawSample {
+                metric,
+                start: at,
+                end: at,
+                value,
+                unit: String::new(),
+                source: SCAN_SOURCE.to_string(),
+                offset_min,
+            }],
+        )?;
+    }
+    Ok(())
+}
+
 /// What results are grouped by: the LOINC code, or `name:` and the name
 /// lower-cased for one without.
 fn lab_key(lab: &LabResult) -> String {
@@ -2684,6 +2776,19 @@ mod tests {
         assert_eq!(dates, [day(3, 1), day(5, 1)]);
         assert_eq!((a1c.name.as_str(), a1c.unit.as_str()), ("Hemoglobin A1c", "% of Hb"));
         assert_eq!(trends[0].unit, "ug/L");
+    }
+
+    #[test]
+    fn a_scan_result_is_taken_at_its_collected_time_or_noon_in_the_persons_zone() {
+        let day = Date::constant(2026, 1, 10);
+        let zone = TimeZone::get("America/New_York").unwrap();
+        let mut result = lab("", "Total Body Fat", 20.0, day, "%");
+        let noon = zone.to_timestamp(day.at(12, 0, 0, 0)).unwrap();
+        assert_eq!(scan_instant(&result, &zone), (noon, -300));
+        let at: Timestamp = "2026-01-10T08:30:00Z".parse().unwrap();
+        result.collected_at = Some(at);
+        assert_eq!(scan_instant(&result, &zone), (at, -300));
+        assert_eq!(scan_instant(&result, &TimeZone::UTC), (at, 0));
     }
 
     #[test]

@@ -20,6 +20,7 @@
 
   import { untrack } from 'svelte'
   import { health } from '../lib/health.svelte'
+  import { isScanFigure } from '../lib/composition'
   import { labOutOfRange } from '../lib/health'
   import { plural } from '../lib/format'
   import type { HealthDocument, LabFlag, LabResult } from '../lib/types'
@@ -173,6 +174,12 @@
 
   const invalid = $derived(rows.filter((r) => problemWith(r) !== null).length)
 
+  // A body scan's whole-body figures are also filed as body readings when
+  // saved, which the person should not find out only afterwards.
+  const hasScanFigures = $derived(
+    rows.some((r) => isScanFigure({ name: r.name, unit: r.unit, value: parseNumber(r.result) })),
+  )
+
   let saving = $state(false)
   let discarding = $state(false)
 
@@ -215,6 +222,13 @@
     These were read from the page by the model, which can misread a number, a unit or a range. Check
     each one against the page. Nothing is saved until you press Save results.
   </p>
+
+  {#if hasScanFigures}
+    <p class="lead">
+      Body fat, lean mass, visceral fat and bone density from this report also go to your body
+      readings.
+    </p>
+  {/if}
 
   {#if rows.length === 0}
     <p class="hint">

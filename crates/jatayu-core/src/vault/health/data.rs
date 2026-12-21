@@ -43,10 +43,10 @@ use crate::health::{
     MAX_BATCH_SAMPLES, MAX_CONNECTOR_STATE, MAX_RANGE_DAYS, MAX_SAMPLE_SECS, ManualReading,
     Medication, Metric, MindSummary, MindfulDay, MoodDay, Nutrients, NutritionCoverage,
     NutritionDay, OwnExercise, PushHeaders, RawSample, RawWorkout, Readiness, ReadinessDay,
-    ReadinessInputs, RoutePoint, RoutineItem, SamplePoint, SeriesPoint, SeriesQuery, SeriesResult,
-    SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine, TrainingSummary, TrendPoint,
-    TrendReference, TrendSeries, WorkSet, Workout, WorkoutDetail, WorkoutZones, glucose, insights,
-    mind, readiness, sleep, templates, training, units,
+    ReadinessInputs, RoutePoint, RoutineItem, SCAN_SOURCE, SamplePoint, SeriesDay, SeriesPoint,
+    SeriesQuery, SeriesResult, SeriesSummary, SleepNight, SourceStatus, Stat, TrainingRoutine,
+    TrainingSummary, TrendPoint, TrendReference, TrendSeries, WorkSet, Workout, WorkoutDetail,
+    WorkoutZones, glucose, insights, mind, readiness, sleep, templates, training, units,
 };
 use crate::id::{BlobId, HealthSourceId, WorkoutId};
 use crate::record::RecordKind;
@@ -861,7 +861,8 @@ impl Vault {
     /// again (a "Previous 7 Days" push overlaps) is not filed again; a day is
     /// therefore kept while it has any, and is deleted only when it has
     /// neither samples nor tombstones. Every day kept has its summary
-    /// rebuilt.
+    /// rebuilt. A body scan's readings leave no tombstones, as samples typed
+    /// in here do, since nothing will send them again.
     pub fn delete_health_samples(
         &self,
         metric: Metric,
@@ -879,36 +880,7 @@ impl Vault {
             let key = u.subkey(HEALTH_KEY_LABEL);
             let health = u.health()?;
             let settings = health.health_settings()?;
-            let rank = ranker(&settings, metric);
-            let series = series_hash(&key, metric);
-            let first = utc_day(from.as_second());
-            let last = utc_day(to.as_second() - 1);
-            let mut rows = Vec::new();
-            let mut emptied = Vec::new();
-            let mut removed = 0u64;
-            for mut held in health.series_days(&series, first, last)? {
-                let Some(day) = held.day else { continue };
-                let gone = remove(&mut held, from.as_second(), to.as_second(), source);
-                if gone == 0 {
-                    continue;
-                }
-                removed += gone;
-                // A day with no samples left but tombstones keeps its row: the
-                // tombstones are what stop the next push bringing them back.
-                if held.samples.is_empty() && held.tombstones.is_empty() {
-                    emptied.push(day);
-                } else {
-                    let summary = summarize(&held, metric, &*rank);
-                    rows.push(SeriesRow { series: series.clone(), day, data: held, summary });
-                }
-            }
-            if !rows.is_empty() {
-                health.put_series(&rows)?;
-            }
-            for day in emptied {
-                health.delete_series(&series, day, day)?;
-            }
-            Ok(removed)
+            delete_range(health, &key, &settings, metric, from, to, source)
         })
     }
 
@@ -2020,6 +1992,46 @@ fn latest_before(vault: &Vault, metrics: &[Metric], end: Timestamp) -> Result<Ve
     })
 }
 
+/// The latest sample of each metric filed under `source` starting in
+/// `floor..end`, with that source's value a month before it. Like
+/// [`latest_before`], but only one source's and bounded so a series with
+/// years of another source's readings is not walked to the beginning.
+pub(super) fn latest_before_from(
+    vault: &Vault,
+    metrics: &[Metric],
+    end: Timestamp,
+    floor: Timestamp,
+    source: &str,
+) -> Result<Vec<Latest>> {
+    in_series(vault, |health, key| {
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for &metric in metrics {
+            if !seen.insert(metric) {
+                continue;
+            }
+            let series = series_hash(key, metric);
+            let Some(point) = latest_sample_from(health, &series, end, floor, source)? else {
+                continue;
+            };
+            let back = point
+                .start
+                .checked_sub(SignedDuration::from_hours(TREND_DAYS * 24))
+                .unwrap_or(Timestamp::MIN);
+            let previous =
+                latest_sample_from(health, &series, back, floor, source)?.map(|p| p.value);
+            out.push(Latest {
+                metric,
+                value: point.value,
+                at: point.start,
+                source: point.source,
+                previous,
+            });
+        }
+        Ok(out)
+    })
+}
+
 /// Every sample of a series in `from..to`, looking back as far as a sample
 /// may last before `from` for one that began earlier and was still going.
 fn samples_between(
@@ -2050,6 +2062,44 @@ fn latest_sample(
     loop {
         let Some(held) = health.latest_series_day(series, on)? else { return Ok(None) };
         if let Some(found) = points(&held).into_iter().rev().find(|p| p.start < end) {
+            return Ok(Some(found));
+        }
+        let Some(before) = held.day.map(|d| minus_days(d, 1)) else { return Ok(None) };
+        on = before;
+    }
+}
+
+/// The last sample of a series filed under `source` that starts in
+/// `floor..end`. Stops walking back once a day before `floor` is reached, so
+/// a scan source does not walk through years of another source's readings.
+fn latest_sample_from(
+    health: &dyn HealthStore,
+    series: &str,
+    end: Timestamp,
+    floor: Timestamp,
+    source: &str,
+) -> Result<Option<SamplePoint>> {
+    if end <= floor {
+        return Ok(None);
+    }
+    let first_day = utc_day(floor.as_second());
+    let mut on = utc_day(end.as_second().saturating_sub(1));
+    // The day `end` falls in can hold samples that start after it, and a day
+    // can be left with only tombstones, so the answer may be earlier. Each
+    // step goes back at least a day, and the floor ends the walk.
+    loop {
+        if on < first_day {
+            return Ok(None);
+        }
+        let Some(held) = health.latest_series_day(series, on)? else { return Ok(None) };
+        if held.day.is_some_and(|day| day < first_day) {
+            return Ok(None);
+        }
+        if let Some(found) = points(&held)
+            .into_iter()
+            .rev()
+            .find(|p| p.start < end && p.start >= floor && same_source_name(&p.source, source))
+        {
             return Ok(Some(found));
         }
         let Some(before) = held.day.map(|d| minus_days(d, 1)) else { return Ok(None) };
@@ -2163,7 +2213,7 @@ fn check_instants(from: Timestamp, to: Timestamp, max_days: i64) -> Result<()> {
 ///
 /// A day begins at its first instant, which is midnight except in the few
 /// zones whose clocks spring forward at midnight, where it is one o'clock.
-fn day_bounds(from: Date, to: Date, tz: &TimeZone) -> (Timestamp, Timestamp) {
+pub(super) fn day_bounds(from: Date, to: Date, tz: &TimeZone) -> (Timestamp, Timestamp) {
     let start = day_start(from, tz).unwrap_or(Timestamp::MIN);
     let end = to.tomorrow().ok().and_then(|d| day_start(d, tz)).unwrap_or(Timestamp::MAX);
     (start, end)
@@ -2173,7 +2223,7 @@ fn day_start(date: Date, tz: &TimeZone) -> Option<Timestamp> {
     tz.to_timestamp(date.at(0, 0, 0, 0)).ok()
 }
 
-fn minus_days(date: Date, days: i64) -> Date {
+pub(super) fn minus_days(date: Date, days: i64) -> Date {
     date.checked_sub(Span::new().days(days)).unwrap_or(date)
 }
 
@@ -2289,6 +2339,124 @@ fn canonical(raw: &RawSample) -> Option<(f64, u32)> {
         return None;
     }
     Some((value, u32::try_from(secs).ok()?))
+}
+
+/// File a body scan's readings through [`Intake`] and [`file_samples`],
+/// under [`SCAN_SOURCE`]. Called inside the write that saves or accepts the
+/// lab results they follow, so the two land together.
+pub(super) fn file_scan_samples(
+    health: &dyn HealthStore,
+    key: &SecretKey,
+    settings: &HealthSettings,
+    samples: Vec<RawSample>,
+) -> Result<()> {
+    let mut intake = Intake::new(SCAN_SOURCE);
+    for sample in &samples {
+        if !intake.take(sample) {
+            return Err(Error::Invalid(
+                "that body scan reading is outside what can be measured".into(),
+            ));
+        }
+    }
+    file_samples(health, key, settings, intake.by_metric, BTreeMap::new())?;
+    Ok(())
+}
+
+/// Remove `metric`'s samples starting in `from..to` under [`SCAN_SOURCE`],
+/// inside a write that already holds the health gate. A scan reading follows
+/// the lab result it came from; deleting or changing that result takes the
+/// old reading out the same way [`Vault::delete_health_samples`] does.
+pub(super) fn remove_scan_samples(
+    health: &dyn HealthStore,
+    key: &SecretKey,
+    settings: &HealthSettings,
+    metric: Metric,
+    from: Timestamp,
+    to: Timestamp,
+) -> Result<u64> {
+    if to <= from {
+        return Ok(0);
+    }
+    delete_range(health, key, settings, metric, from, to, Some(SCAN_SOURCE))
+}
+
+/// Delete `metric`'s samples in `from..to` (only `source`'s when given) and
+/// rebuild the summary of every day touched, deleting a day left with
+/// neither samples nor tombstones.
+fn delete_range(
+    health: &dyn HealthStore,
+    key: &SecretKey,
+    settings: &HealthSettings,
+    metric: Metric,
+    from: Timestamp,
+    to: Timestamp,
+    source: Option<&str>,
+) -> Result<u64> {
+    let rank = ranker(settings, metric);
+    let series = series_hash(key, metric);
+    let first = utc_day(from.as_second());
+    let last = utc_day(to.as_second() - 1);
+    let mut rows = Vec::new();
+    let mut emptied = Vec::new();
+    let mut removed = 0u64;
+    for mut held in health.series_days(&series, first, last)? {
+        let Some(day) = held.day else { continue };
+        let gone = remove_samples(&mut held, from, to, source);
+        if gone == 0 {
+            continue;
+        }
+        removed += gone;
+        // A day with no samples left but tombstones keeps its row: the
+        // tombstones are what stop the next push bringing them back.
+        if held.samples.is_empty() && held.tombstones.is_empty() {
+            emptied.push(day);
+        } else {
+            let summary = summarize(&held, metric, &*rank);
+            rows.push(SeriesRow { series: series.clone(), day, data: held, summary });
+        }
+    }
+    if !rows.is_empty() {
+        health.put_series(&rows)?;
+    }
+    for day in emptied {
+        health.delete_series(&series, day, day)?;
+    }
+    Ok(removed)
+}
+
+/// Remove samples starting in `from..to` (only `source`'s when given),
+/// leaving no tombstone for a body scan's readings. Scan readings are filed
+/// here from a document and are never pushed again by a device, so a value
+/// corrected and then corrected back must be able to be filed again; without
+/// this a tombstone would bury it. Everything else goes through [`remove`],
+/// which leaves none for samples typed in here and one for a device's.
+fn remove_samples(
+    day: &mut SeriesDay,
+    from: Timestamp,
+    to: Timestamp,
+    source: Option<&str>,
+) -> u64 {
+    let range = from.as_second()..to.as_second();
+    let mut removed = 0u64;
+    if source.is_none_or(|name| same_source_name(name, SCAN_SOURCE)) {
+        let before = day.samples.len();
+        let sources = &day.sources;
+        day.samples.retain(|s| {
+            let in_range = range.contains(&s.start);
+            let is_scan = sources
+                .get(usize::from(s.source))
+                .is_some_and(|held| same_source_name(held, SCAN_SOURCE));
+            !(in_range && is_scan)
+        });
+        removed += (before - day.samples.len()) as u64;
+    }
+    removed + remove(day, from.as_second(), to.as_second(), source)
+}
+
+/// Whether two source names are the same source: the same name, without
+/// regard to case or surrounding space.
+fn same_source_name(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
 }
 
 /// What [`file_samples`] did, in samples.
@@ -2861,7 +3029,7 @@ fn samples_in(
     in_series(vault, |health, key| samples_between(health, &series_hash(key, metric), from, to))
 }
 
-fn mean_of(values: impl Iterator<Item = f64>) -> Option<f64> {
+pub(super) fn mean_of(values: impl Iterator<Item = f64>) -> Option<f64> {
     let values: Vec<f64> = values.filter(|v| v.is_finite()).collect();
     (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
@@ -3104,6 +3272,36 @@ mod tests {
         assert_eq!(held.len(), 1);
         assert_eq!((held[0].source.as_str(), held[0].offset_min, held[0].secs), ("Phone", -420, 0));
         assert_eq!((intake.first, intake.last), (Some(at), Some(at)));
+    }
+
+    #[test]
+    fn removing_a_scan_reading_leaves_no_tombstone() {
+        let at = Timestamp::from_second(1_700_000_000).unwrap();
+        let raw = RawSample {
+            metric: Metric::BodyFat,
+            start: at,
+            end: at,
+            value: 22.5,
+            unit: String::new(),
+            source: SCAN_SOURCE.into(),
+            offset_min: 0,
+        };
+        let mut intake = Intake::new(SCAN_SOURCE);
+        assert!(intake.take(&raw));
+        let filed = intake.by_metric.remove(&Metric::BodyFat).unwrap();
+        let mut day = SeriesDay {
+            metric: Some(Metric::BodyFat),
+            day: Some(utc_day(at.as_second())),
+            ..Default::default()
+        };
+        assert_eq!(merge(&mut day, &filed).added, 1);
+        let to = at + SignedDuration::from_secs(1);
+        assert_eq!(remove_samples(&mut day, at, to, Some(SCAN_SOURCE)), 1);
+        assert!(day.samples.is_empty());
+        assert!(day.tombstones.is_empty(), "a scan reading is never pushed again");
+        assert_eq!(merge(&mut day, &filed).added, 1, "and can be filed again");
+        assert_eq!(remove_samples(&mut day, at, to, None), 1);
+        assert!(day.tombstones.is_empty(), "nor when deleted with every source");
     }
 
     #[test]

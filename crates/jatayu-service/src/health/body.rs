@@ -11,8 +11,10 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::pictures;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
-use jatayu_core::health::{BodyEstimate, Metric, PhotoView, SizeGroup, units};
-use jatayu_core::health::{CheckinPhoto, MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT, carry_forward};
+use jatayu_core::health::{
+    BodyEstimate, CheckinPhoto, Latest, MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT, Metric, PhotoView,
+    SCAN_SOURCE, SizeGroup, carry_forward, units,
+};
 use jatayu_core::llm::ModelTier;
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -158,12 +160,17 @@ pub async fn estimate(
                 .checked_sub(jiff::SignedDuration::from_hours(24 * 14))
                 .unwrap_or(Timestamp::MIN);
             latest.retain(|l| l.at >= since && l.at <= now);
-            Ok((prepared, earlier, (prior, settings, zone, today, latest)))
+            let scan = vault
+                .health_latest_from(&[Metric::BodyFat], today, SCAN_SOURCE)?
+                .into_iter()
+                .find(|l| l.metric == Metric::BodyFat);
+            Ok((prepared, earlier, (prior, settings, zone, today, latest, scan)))
         })
         .await?
     };
 
-    let (prior, settings, zone, today, latest) = prior;
+    let (prior, settings, zone, today, latest, scan) = prior;
+    let anchor = scan_anchor(prior.as_ref().map(|c| c.at), scan.as_ref());
     let mut pictures = today_prepared;
     let mut text = String::new();
 
@@ -208,6 +215,15 @@ pub async fn estimate(
             }
         }
     }
+    if let Some(scan) = anchor {
+        let date = scan.at.to_zoned(zone.clone()).date();
+        text.push_str(&format!(
+            "\nA body scan (DEXA) on {date} measured body fat {:.1} %. That is a measurement: \
+             start from it rather than the last check-in, and move it only as far as the photos \
+             show a change since that date.\n",
+            scan.value
+        ));
+    }
 
     text.push('\n');
     text.push_str(&scale_text());
@@ -243,6 +259,13 @@ pub async fn estimate(
     if !latest.is_empty() {
         context.push_str("Recent readings (last 14 days):\n");
         for reading in &latest {
+            if let Some(anchor) = anchor
+                && reading.metric == Metric::BodyFat
+                && reading.at == anchor.at
+                && same_source(&reading.source, &anchor.source)
+            {
+                continue;
+            }
             let shown_unit = units::display_unit(reading.metric, &settings.units);
             let value = units::from_canonical(reading.metric, reading.value, &shown_unit);
             context.push_str(&format!(
@@ -262,11 +285,38 @@ pub async fn estimate(
     let access = model(&vault, ModelTier::Medium).await?;
     let answer = ask_with_pictures(&access, SYSTEM, &text, &pictures, schema(), TIMEOUT).await?;
     let mut estimate = estimate_from(&answer)?;
+    let model_gave_body_fat = estimate.body_fat_pct.is_some();
     if let Some(prior) = &prior {
         carry_forward(&mut estimate.sizes, &mut estimate.body_fat_pct, prior);
     }
+    apply_scan_body_fat(&mut estimate.body_fat_pct, model_gave_body_fat, anchor);
     estimate.compared_with = prior.map(|c| c.id);
     Ok(estimate)
+}
+
+/// Whether two source names are the same source: the same name, without
+/// regard to case or surrounding space.
+fn same_source(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
+/// The body scan a check-in starts from: the scan when it is newer than the
+/// last check-in, or when there is no earlier check-in.
+fn scan_anchor(prior_at: Option<Timestamp>, scan: Option<&Latest>) -> Option<&Latest> {
+    let scan = scan?;
+    prior_at.is_none_or(|prior| scan.at > prior).then_some(scan)
+}
+
+/// When the model gave no body fat, the estimate takes the scan's: it is a
+/// measurement and the anchor the photos were asked to move from.
+fn apply_scan_body_fat(
+    body_fat_pct: &mut Option<f64>,
+    model_gave_body_fat: bool,
+    scan: Option<&Latest>,
+) {
+    if !model_gave_body_fat && let Some(scan) = scan {
+        *body_fat_pct = Some(scan.value);
+    }
 }
 
 /// The estimate in the model's answer, read tolerantly and clamped. An answer
@@ -365,5 +415,42 @@ mod tests {
         assert_eq!(low.body_fat_pct, None, "and one below 2");
         let good = estimate_from(&json!({ "bodyFatPct": "22.5", "sizes": {} })).unwrap();
         assert_eq!(good.body_fat_pct, Some(22.5));
+    }
+
+    fn scan_body_fat(at: &str, value: f64) -> Latest {
+        Latest {
+            metric: Metric::BodyFat,
+            value,
+            at: at.parse().unwrap(),
+            source: SCAN_SOURCE.to_string(),
+            previous: None,
+        }
+    }
+
+    #[test]
+    fn a_scan_is_the_anchor_only_when_it_is_newer_than_the_last_check_in() {
+        let scan = scan_body_fat("2026-12-06T12:00:00Z", 24.6);
+        let prior: Timestamp = "2026-12-01T12:00:00Z".parse().unwrap();
+        let newer: Timestamp = "2026-12-10T12:00:00Z".parse().unwrap();
+        assert!(scan_anchor(None, None).is_none(), "no scan, no anchor");
+        assert_eq!(scan_anchor(None, Some(&scan)), Some(&scan), "no check-in: the scan anchors");
+        assert_eq!(scan_anchor(Some(prior), Some(&scan)), Some(&scan), "newer than the check-in");
+        assert_eq!(scan_anchor(Some(newer), Some(&scan)), None, "older than the check-in");
+        let same: Timestamp = "2026-12-06T12:00:00Z".parse().unwrap();
+        assert_eq!(scan_anchor(Some(same), Some(&scan)), None, "not newer when they are equal");
+    }
+
+    #[test]
+    fn a_body_fat_the_model_gave_wins_and_the_scans_fills_one_it_left_out() {
+        let scan = scan_body_fat("2026-12-06T12:00:00Z", 24.6);
+        let mut fat = Some(18.0);
+        apply_scan_body_fat(&mut fat, true, Some(&scan));
+        assert_eq!(fat, Some(18.0), "the model's body fat is kept");
+        let mut fat = Some(20.0);
+        apply_scan_body_fat(&mut fat, false, Some(&scan));
+        assert_eq!(fat, Some(24.6), "the scan wins over what the last check-in carried forward");
+        let mut fat = Some(20.0);
+        apply_scan_body_fat(&mut fat, false, None);
+        assert_eq!(fat, Some(20.0), "with no anchor the carried value stands");
     }
 }

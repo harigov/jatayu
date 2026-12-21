@@ -2,7 +2,8 @@
   // The 3D body: a MakeHuman mesh whose shape follows the profile, tinted by
   // the lens selected -- muscles by freshness or weekly sets, recovery by
   // readiness, pain by active injuries and markers, growth by what changed
-  // between check-ins. The canvas is lazily loaded with three.js; the
+  // between check-ins, composition by waist-to-height on the abdominals (the
+  // figures themselves are in its panels). The canvas is lazily loaded with three.js; the
   // collapsible list of every region is always present and is the accessible
   // and no-WebGL way to use the body.
 
@@ -23,7 +24,23 @@
   } from '../lib/body'
   import type { BodyScene } from '../lib/body-scene'
   import {
+    dayLabel,
+    formatEnergy,
+    formatFigure,
+    formatGrams,
+    gapsLine,
+    meterOf,
+    sourceLine,
+    standingTone,
+    standingWord,
+    targetsPatch,
+    trendOf,
+    type RangedKey,
+    type Tone,
+  } from '../lib/composition'
+  import {
     BODY_REGIONS,
+    DEFAULT_UNITS,
     MUSCLES,
     SIZE_GROUP_REGIONS,
     SIZE_GROUPS,
@@ -41,6 +58,7 @@
   import Icon from './Icon.svelte'
   import type {
     BodyCheckin,
+    BodyComposition,
     BodyRegion,
     Freshness,
     HealthEntry,
@@ -50,10 +68,11 @@
     Readiness,
     Side,
     SizeGroup,
+    Standing,
     TrainingSummary,
   } from '../lib/types'
 
-  type Lens = 'muscles' | 'recovery' | 'pain' | 'growth'
+  type Lens = 'muscles' | 'recovery' | 'pain' | 'growth' | 'composition'
   type View = 'front' | 'back' | 'left' | 'right'
   type TintState = Freshness | 'untrained'
 
@@ -68,6 +87,7 @@
     { value: 'recovery', label: 'Recovery' },
     { value: 'pain', label: 'Pain' },
     { value: 'growth', label: 'Growth' },
+    { value: 'composition', label: 'Composition' },
   ]
   const GROWTH_GIRTHS: { metric: Metric; label: string }[] = [
     { metric: 'upper_arm_circumference', label: 'Arm' },
@@ -364,6 +384,185 @@
     void loadPain()
   })
 
+  // ── composition ────────────────────────────────────────────────────────
+
+  type Fig = NonNullable<BodyComposition['bodyFat']>
+
+  let composition = $state<BodyComposition | null>(null)
+  let compositionFailed = $state(false)
+
+  $effect(() => {
+    if (!health.loaded || lens !== 'composition') return
+    const now = today
+    // Readings typed or filed, results accepted, a check-in and the profile
+    // all move these figures; the store replaces each of these when one does.
+    void health.latest
+    void health.labs
+    void health.dashboard
+    void health.bodyCheckins
+    void health.settings?.profile
+    let gone = false
+    void api
+      .healthComposition(now)
+      .then((made) => {
+        if (gone) return
+        composition = made
+        compositionFailed = false
+      })
+      .catch(() => {
+        if (!gone) compositionFailed = true
+      })
+    return () => {
+      gone = true
+    }
+  })
+
+  const units = $derived(health.settings?.units ?? DEFAULT_UNITS)
+
+  const TONE_COLORS: Record<Tone, string> = {
+    good: 'var(--success)',
+    caution: 'var(--warning)',
+    warn: 'var(--danger)',
+  }
+
+  /** The abdominals' tint by waist-to-height; the recovery lens's colours,
+   *  so green, amber and red mean here what they mean there. */
+  const WAIST_TINTS: Record<Standing, RegionTint> = {
+    below: { color: 'var(--success)', strength: 0.32 },
+    within: { color: 'var(--success)', strength: 0.32 },
+    above: { color: 'var(--warning)', strength: 0.38 },
+    wellAbove: { color: 'var(--danger)', strength: 0.46 },
+  }
+
+  /** The three figures that have a range: each with its words, colour and
+   *  meter, ready to draw. */
+  const compRows = $derived.by(() => {
+    const c = composition
+    if (!c) return []
+    const defs: { key: RangedKey; label: string; figure: Fig | null | undefined }[] = [
+      { key: 'bodyFat', label: 'Body fat', figure: c.bodyFat },
+      { key: 'leanMassIndex', label: 'Lean mass index', figure: c.leanMassIndex },
+      { key: 'waistToHeight', label: 'Waist-to-height', figure: c.waistToHeight },
+    ]
+    return defs.flatMap(({ key, label, figure }) => {
+      if (!figure) return []
+      const word = standingWord(key, figure.standing)
+      return [
+        {
+          key,
+          label,
+          value: formatFigure(key, figure.value, units),
+          word,
+          color: TONE_COLORS[standingTone(key, figure.standing)],
+          meter: meterOf(figure.bands, figure.value),
+          source: sourceLine(key, figure, today),
+          trend: trendOf(key, figure.value, figure.previous, units),
+          basis: figure.bands?.basis ?? '',
+        },
+      ]
+    })
+  })
+
+  const waistRow = $derived(compRows.find((row) => row.key === 'waistToHeight'))
+
+  /** Who the ranges are for, from the first figure that names them: "Ranges
+   *  for men 40–59". */
+  const rangesBasis = $derived.by(() => {
+    const basis = compRows.find((row) => row.basis !== '')?.basis ?? ''
+    return basis ? `Ranges for ${basis.charAt(0).toLowerCase()}${basis.slice(1)}` : ''
+  })
+
+  const compositionGaps = $derived(composition ? gapsLine(composition) : null)
+
+  /** The last scan's figures, each with its value, trend and source. */
+  const scanRows = $derived.by(() => {
+    const c = composition
+    if (!c) return []
+    const defs: {
+      key: 'leanMass' | 'visceralFat' | 'boneDensity'
+      label: string
+      figure: Fig | null | undefined
+    }[] = [
+      { key: 'leanMass', label: 'Lean mass', figure: c.leanMass },
+      { key: 'visceralFat', label: 'Visceral fat', figure: c.visceralFat },
+      { key: 'boneDensity', label: 'Bone density', figure: c.boneDensity },
+    ]
+    return defs.flatMap(({ key, label, figure }) => {
+      if (!figure) return []
+      return [
+        {
+          key,
+          label,
+          value: formatFigure(key, figure.value, units),
+          source: sourceLine(key, figure, today),
+          trend: trendOf(key, figure.value, figure.previous, units),
+        },
+      ]
+    })
+  })
+
+  const lastScanLabel = $derived(dayLabel(composition?.lastScan, today))
+
+  /** Resting and active energy and the suggested daily targets, beside the
+   *  person's own; `null` when there is nothing to say about energy. */
+  const energy = $derived.by(() => {
+    const c = composition
+    if (!c) return null
+    const resting = c.restingEnergy
+    const active = c.activeEnergy
+    const { kcal, proteinG } = c.suggested
+    if (!resting && active == null && kcal == null && proteinG == null) return null
+    const current = health.settings?.nutrition ?? null
+    return {
+      resting: resting ? formatEnergy(resting.value, units) : '',
+      restingSource: resting ? sourceLine('restingEnergy', resting, today, c.restingMethod) : '',
+      active: active != null && active > 0 ? formatEnergy(active, units) : '',
+      kcal: kcal != null ? formatEnergy(kcal, units) : '',
+      protein: proteinG != null ? formatGrams(proteinG) : '',
+      nowKcal: current?.kcal != null ? formatEnergy(current.kcal, units) : 'not set',
+      nowProtein: current?.proteinG != null ? formatGrams(current.proteinG) : 'not set',
+      patch: current ? targetsPatch(current, c.suggested) : null,
+    }
+  })
+
+  function useSuggested() {
+    const patch = energy?.patch
+    if (patch?.changes) health.patchSettings({ nutrition: patch.targets })
+  }
+
+  let scanPicker = $state<HTMLInputElement | null>(null)
+  let scanBusy = $state(false)
+  let scanProblem = $state<string | null>(null)
+
+  /** Add a scan report as a Health document, read it, and open it where its
+   *  results are checked -- the same steps as adding one in Records. */
+  async function addScanReport(files: File[]) {
+    if (scanBusy || files.length === 0) return
+    scanBusy = true
+    scanProblem = null
+    try {
+      const made = await health.addDocument(files, 'Body scan', 'imaging')
+      if (!made) {
+        scanProblem = 'The report could not be added.'
+        return
+      }
+      await health.extractDocument(made.id)
+      health.openDocument(made.id)
+    } catch {
+      scanProblem = 'The report could not be added.'
+    } finally {
+      scanBusy = false
+    }
+  }
+
+  function onScanPicked(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    const files = Array.from(input.files ?? [])
+    // Cleared so choosing the same file again still fires a change.
+    input.value = ''
+    void addScanReport(files)
+  }
+
   // Loading the exercise details of the week's sessions gives "top
   // exercises" for the picked muscle without another backend call.
   $effect(() => {
@@ -468,6 +667,11 @@
       for (const region of BODY_REGIONS) out[region] = { ...tint }
       return out
     }
+    if (lens === 'composition') {
+      const standing = composition?.waistToHeight?.standing
+      if (standing) out.abdominals = { ...WAIST_TINTS[standing] }
+      return out
+    }
     if (lens === 'growth') {
       if (!growth.then || !growth.now) return out
       for (const group of growthGroups) {
@@ -515,6 +719,10 @@
     if (lens === 'recovery') {
       return readiness?.score != null ? `Readiness ${readiness.score}` : 'No readiness score yet'
     }
+    if (lens === 'composition') {
+      if (region !== 'abdominals' || !waistRow) return '—'
+      return `Waist-to-height ${waistRow.value}`
+    }
     if (lens === 'growth') {
       const group = growthGroupForRegion(region)
       if (!group) return '—'
@@ -544,6 +752,7 @@
     }
     if (lens === 'recovery') return readinessWord
     if (lens === 'growth') return growthGroupForRegion(region) ? 'Growth' : ''
+    if (lens === 'composition') return region === 'abdominals' ? (waistRow?.word ?? '') : ''
     const injured = entries.some(
       (entry) => entry.kind.type === 'injury' && !entry.kind.healed && entry.kind.region === region,
     )
@@ -1316,6 +1525,71 @@
               </ul>
             {/if}
           </section>
+        {:else if lens === 'composition'}
+          <section class="panel" aria-labelledby="body-composition">
+            <h3 class="panel-title" id="body-composition">Composition</h3>
+            {#if compRows.length > 0}
+              <ul class="comp-rows">
+                {#each compRows as row (row.key)}
+                  <li class="comp-row">
+                    <div class="comp-line">
+                      <span class="comp-label">{row.label}</span>
+                      {#if row.word}
+                        <span class="comp-word" style="color: {row.color}">{row.word}</span>
+                      {/if}
+                    </div>
+                    <div class="comp-line">
+                      <span class="comp-value">{row.value}</span>
+                      {#if row.trend}
+                        <span
+                          class="comp-trend"
+                          class:good={row.trend.good === true}
+                          class:bad={row.trend.good === false}>{row.trend.text}</span
+                        >
+                      {/if}
+                    </div>
+                    {#if row.meter}
+                      <span
+                        class="band-meter"
+                        role="img"
+                        aria-label={`${row.label} ${row.value}${row.word ? `, ${row.word}` : ''}`}
+                      >
+                        <span
+                          class="band-healthy"
+                          style="left: {row.meter.healthyLeft}%; width: {row.meter.healthyWidth}%"
+                        ></span>
+                        {#if row.meter.raisedLeft !== null}
+                          <span
+                            class="band-raised"
+                            style="left: {row.meter.raisedLeft}%; width: {row.meter.raisedWidth}%"
+                          ></span>
+                        {/if}
+                        <span
+                          class="band-marker"
+                          style="left: {row.meter.markerLeft}%; background: {row.color}"
+                        ></span>
+                      </span>
+                    {/if}
+                    <small class="comp-source">{row.source}</small>
+                  </li>
+                {/each}
+              </ul>
+              {#if rangesBasis}
+                <p class="panel-note">{rangesBasis}.</p>
+              {/if}
+            {:else if composition}
+              <p class="panel-note">
+                No body figures yet. A scan report or a check-in fills this in.
+              </p>
+            {:else if compositionFailed}
+              <p class="panel-note">Body composition could not be read.</p>
+            {:else}
+              <p class="panel-note">Reading your body figures…</p>
+            {/if}
+            {#if compositionGaps}
+              <p class="panel-note">{compositionGaps}</p>
+            {/if}
+          </section>
         {:else}
           <section class="panel" aria-labelledby="body-pain">
             <h3 class="panel-title" id="body-pain">Last 30 days</h3>
@@ -1431,6 +1705,22 @@
                 <p class="panel-note">
                   Growth compares the whole body by check-in; the numbers are in “By group”.
                 </p>
+              {:else if lens === 'composition'}
+                {#if picked.region === 'abdominals' && waistRow}
+                  <p class="detail-figure">
+                    <b>{waistRow.value}</b> waist-to-height
+                    {#if waistRow.word}<span class="muted">· {waistRow.word}</span>{/if}
+                  </p>
+                  <p class="panel-note">
+                    The abdominals are tinted by waist-to-height, the everyday sign of visceral fat
+                    between scans.
+                  </p>
+                {:else}
+                  <p class="panel-note">
+                    Composition is for the whole body; only the abdominals are tinted, by
+                    waist-to-height.
+                  </p>
+                {/if}
               {:else}
                 {#if pickedEntries.length > 0}
                   <ul class="history">
@@ -1597,6 +1887,119 @@
               </div>
             </section>
           {/each}
+        {:else if lens === 'composition'}
+          <section class="panel" aria-labelledby="body-scan">
+            <div class="panel-head">
+              <h3 class="panel-title" id="body-scan">Last scan</h3>
+              <span class="muted scan-date">{lastScanLabel || 'No scan yet'}</span>
+            </div>
+            {#if scanRows.length > 0}
+              <div class="vital-rows">
+                {#each scanRows as row (row.key)}
+                  <div class="vital-row">
+                    <span class="vital-label">
+                      {row.label}
+                      <small>{row.source}</small>
+                      {#if row.trend}
+                        <small
+                          class="comp-trend"
+                          class:good={row.trend.good === true}
+                          class:bad={row.trend.good === false}>{row.trend.text}</small
+                        >
+                      {/if}
+                    </span>
+                    <span class="vital-value"><Figure text={row.value} /></span>
+                  </div>
+                {/each}
+              </div>
+            {:else}
+              <p class="panel-note">
+                A body scan report (DEXA, for instance) adds lean mass, visceral fat and bone
+                density.
+              </p>
+            {/if}
+            <input
+              bind:this={scanPicker}
+              type="file"
+              multiple
+              accept="application/pdf,image/*"
+              hidden
+              onchange={onScanPicked}
+            />
+            <button
+              type="button"
+              class="btn btn-outline btn-sm scan-action"
+              disabled={scanBusy}
+              onclick={() => scanPicker?.click()}
+            >
+              <Icon name="upload" size={13} />
+              {scanBusy ? 'Reading the report…' : 'Add a scan report'}
+            </button>
+            {#if scanProblem}
+              <p class="scan-problem" role="alert">{scanProblem}</p>
+            {/if}
+          </section>
+
+          {#if energy}
+            <section class="panel" aria-labelledby="body-energy">
+              <h3 class="panel-title" id="body-energy">Energy</h3>
+              {#if energy.resting || energy.active}
+                <div class="vital-rows">
+                  {#if energy.resting}
+                    <div class="vital-row">
+                      <span class="vital-label">
+                        Resting
+                        <small>{energy.restingSource}</small>
+                      </span>
+                      <span class="vital-value"><Figure text={energy.resting} /></span>
+                    </div>
+                  {/if}
+                  {#if energy.active}
+                    <div class="vital-row">
+                      <span class="vital-label">
+                        Active
+                        <small>14-day average</small>
+                      </span>
+                      <span class="vital-value"><Figure text={energy.active} /></span>
+                    </div>
+                  {/if}
+                </div>
+              {/if}
+              {#if energy.kcal || energy.protein}
+                <div class="suggest">
+                  <span class="suggest-title">Suggested each day</span>
+                  {#if energy.kcal}
+                    <div class="suggest-row">
+                      <span class="suggest-label">Calories</span>
+                      <span class="suggest-value">
+                        {energy.kcal}
+                        <small>now {energy.nowKcal}</small>
+                      </span>
+                    </div>
+                  {/if}
+                  {#if energy.protein}
+                    <div class="suggest-row">
+                      <span class="suggest-label">Protein</span>
+                      <span class="suggest-value">
+                        {energy.protein}
+                        <small>now {energy.nowProtein}</small>
+                      </span>
+                    </div>
+                  {/if}
+                  <p class="panel-note">For keeping your weight steady</p>
+                  {#if energy.patch?.changes}
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm scan-action"
+                      onclick={useSuggested}
+                    >
+                      Use these
+                    </button>
+                  {/if}
+                </div>
+              {/if}
+            </section>
+          {/if}
         {:else}
           <section class="panel" aria-labelledby="body-injuries">
             <h3 class="panel-title" id="body-injuries">Active injuries</h3>
@@ -2209,6 +2612,138 @@
     line-height: 1.2;
     text-align: right;
     --unit-size: 0.6em;
+  }
+
+  /* ── Composition ──────────────────────────────────────────────────── */
+  .comp-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .comp-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .comp-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+  .comp-label {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .comp-word {
+    font-size: var(--text-xs);
+    font-weight: 650;
+  }
+  .comp-value {
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .comp-trend {
+    color: var(--fg-subtle);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .comp-trend.good {
+    color: var(--success);
+  }
+  .comp-trend.bad {
+    color: var(--warning);
+  }
+  .comp-source {
+    color: var(--fg-subtle);
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  /* A thin track with the healthy band drawn taller across it, the raised
+     stretch after it in amber, and the value as a marker. Not clipped, so
+     the band and marker stand proud of the track. */
+  .band-meter {
+    position: relative;
+    display: block;
+    height: 5px;
+    margin: 5px 0 3px;
+    border-radius: 3px;
+    background: var(--hud-track);
+  }
+  .band-healthy {
+    position: absolute;
+    top: -2px;
+    bottom: -2px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--success) 38%, transparent);
+    border-inline: 1px solid rgb(255 255 255 / 0.3);
+  }
+  .band-raised {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in oklab, var(--warning) 34%, transparent);
+  }
+  .band-marker {
+    position: absolute;
+    top: -3px;
+    width: 3px;
+    height: 11px;
+    margin-left: -1.5px;
+    border-radius: 2px;
+    box-shadow: 0 0 0 1.5px #0d1726;
+  }
+  .scan-date {
+    font-size: var(--text-xs);
+  }
+  .scan-action {
+    align-self: flex-start;
+  }
+  .scan-problem {
+    margin: 0;
+    color: var(--danger);
+    font-size: var(--text-xs);
+  }
+  .suggest {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .suggest-title {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+  .suggest-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .suggest-label {
+    color: var(--fg-muted);
+    font-size: var(--text-xs);
+  }
+  .suggest-value {
+    font-size: 17px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .suggest-value small {
+    display: block;
+    color: var(--fg-subtle);
+    font-size: 11px;
+    font-weight: 500;
   }
 
   /* ── Growth ───────────────────────────────────────────────────────── */

@@ -21,7 +21,7 @@
 //! against (hip and spine T-scores, a scanner's own reference data) is not
 //! here.
 
-use super::{LabResult, Latest, Metric, Sex};
+use super::{LabResult, Latest, Metric, Sex, units};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -215,46 +215,322 @@ pub struct CompositionInputs {
 /// figure wins; every figure that cannot be had is `None`, and what would
 /// fill it is in `gaps`.
 pub fn compose(on: Date, inputs: &CompositionInputs) -> BodyComposition {
-    let _ = inputs;
+    let height = inputs.height_m.filter(|height| usable(*height));
+    let weight = latest_of(&inputs.latest, Metric::Weight);
+    let waist = latest_of(&inputs.latest, Metric::WaistCircumference);
+
+    let mut body_fat = body_fat_figure(inputs);
+    if let Some(figure) = body_fat.as_mut()
+        && let Some(bands) = body_fat_bands(inputs.sex, inputs.age)
+    {
+        figure.standing = Some(standing(figure.value, &bands));
+        figure.bands = Some(bands);
+    }
+
+    let lean_mass = lean_mass_figure(inputs, body_fat.as_ref());
+
+    let lean_mass_index = match (lean_mass.as_ref(), height) {
+        (Some(lean), Some(height)) => {
+            let value = lean.value / (height * height);
+            let bands = lean_mass_index_bands(inputs.sex);
+            let standing_word = bands.as_ref().map(|bands| standing(value, bands));
+            Some(Figure {
+                value,
+                at: lean.at,
+                source: FigureSource::Worked,
+                device: String::new(),
+                previous: None,
+                bands,
+                standing: standing_word,
+            })
+        }
+        _ => None,
+    };
+
+    let waist_to_height = match (waist, height) {
+        (Some(waist), Some(height)) => {
+            let value = waist.value / height;
+            let bands = waist_to_height_bands();
+            let standing_word = standing(value, &bands);
+            Some(Figure {
+                value,
+                at: Some(waist.at),
+                source: FigureSource::Worked,
+                device: String::new(),
+                previous: None,
+                bands: Some(bands),
+                standing: Some(standing_word),
+            })
+        }
+        _ => None,
+    };
+
+    let visceral_fat = latest_of(&inputs.latest, Metric::VisceralFat).map(figure_from);
+    let bone_density = latest_of(&inputs.latest, Metric::BoneDensity).map(figure_from);
+
+    let resting = resting_energy(
+        lean_mass.as_ref().map(|figure| figure.value),
+        weight.map(|weight| weight.value),
+        height,
+        inputs.age,
+        inputs.sex,
+    );
+    let resting_method = resting.map(|(_, method)| method);
+    let resting_figure = resting.map(|(value, method)| {
+        let at = match method {
+            RestingMethod::LeanMass => lean_mass.as_ref().and_then(|figure| figure.at),
+            RestingMethod::Profile => weight.map(|weight| weight.at),
+        };
+        Figure {
+            value,
+            at,
+            source: FigureSource::Worked,
+            device: String::new(),
+            previous: None,
+            bands: None,
+            standing: None,
+        }
+    });
+
+    let active_energy = inputs.active_energy.filter(|value| usable(*value));
+    let suggested_kcal = resting.map(|(resting, _)| {
+        let raw = match active_energy {
+            Some(active) => (resting + active) * 1.1,
+            None => resting * 1.375,
+        };
+        round_to(raw, 50.0)
+    });
+    let protein_g = match &lean_mass {
+        Some(figure) => Some(round_to(2.0 * figure.value, 5.0)),
+        None => weight.map(|weight| round_to(1.6 * weight.value, 5.0)),
+    };
+
+    let last_scan = inputs.scans.iter().map(|latest| latest.at).max();
+
+    let mut gaps = Vec::new();
+    if inputs.sex.is_none() {
+        gaps.push(CompositionGap::Sex);
+    }
+    if inputs.age.is_none() {
+        gaps.push(CompositionGap::BirthDate);
+    }
+    if height.is_none() {
+        gaps.push(CompositionGap::Height);
+    }
+    if weight.is_none() {
+        gaps.push(CompositionGap::Weight);
+    }
+    if body_fat.is_none() {
+        gaps.push(CompositionGap::BodyFat);
+    }
+    if waist.is_none() {
+        gaps.push(CompositionGap::Waist);
+    }
+
     BodyComposition {
         on,
-        body_fat: None,
-        lean_mass: None,
-        lean_mass_index: None,
-        waist_to_height: None,
-        visceral_fat: None,
-        bone_density: None,
-        resting_energy: None,
-        resting_method: None,
-        active_energy: None,
-        suggested: SuggestedTargets::default(),
-        last_scan: None,
-        gaps: Vec::new(),
+        body_fat,
+        lean_mass,
+        lean_mass_index,
+        waist_to_height,
+        visceral_fat,
+        bone_density,
+        resting_energy: resting_figure,
+        resting_method,
+        active_energy,
+        suggested: SuggestedTargets { kcal: suggested_kcal, protein_g },
+        last_scan,
+        gaps,
     }
+}
+
+/// The newest body fat figure: a scan within a day beats a reading or a
+/// check-in, and otherwise the newest wins.
+fn body_fat_figure(inputs: &CompositionInputs) -> Option<Figure> {
+    let mut candidates: Vec<(Figure, bool)> = Vec::new();
+    if let Some(latest) = latest_of(&inputs.latest, Metric::BodyFat) {
+        let figure = figure_from(latest);
+        let scan = figure.source == FigureSource::Scan;
+        candidates.push((figure, scan));
+    }
+    if let Some(latest) = latest_of(&inputs.scans, Metric::BodyFat) {
+        let figure = figure_from(latest);
+        let scan = figure.source == FigureSource::Scan;
+        candidates.push((figure, scan));
+    }
+    if let Some((at, value)) = inputs.checkin
+        && usable(value)
+    {
+        candidates.push((
+            Figure {
+                value,
+                at: Some(at),
+                source: FigureSource::Checkin,
+                device: String::new(),
+                previous: None,
+                bands: None,
+                standing: None,
+            },
+            false,
+        ));
+    }
+
+    let best = candidates.iter().max_by(|a, b| a.0.at.cmp(&b.0.at).then(a.1.cmp(&b.1)))?;
+    if best.1 {
+        return Some(best.0.clone());
+    }
+    let scan = candidates.iter().filter(|candidate| candidate.1).max_by(|a, b| a.0.at.cmp(&b.0.at));
+    if let Some((scan_figure, _)) = scan
+        && let (Some(winner_at), Some(scan_at)) = (best.0.at, scan_figure.at)
+        && (winner_at.as_second() - scan_at.as_second()).abs() <= SAME_DAY_SECS
+    {
+        return Some(scan_figure.clone());
+    }
+    Some(best.0.clone())
+}
+
+/// Lean mass: a scan's within a day of a scan body fat, else the latest
+/// reading when not older than the body fat, else worked from weight and
+/// body fat, else whatever lean reading there is.
+fn lean_mass_figure(inputs: &CompositionInputs, body_fat: Option<&Figure>) -> Option<Figure> {
+    if let Some(fat) = body_fat
+        && fat.source == FigureSource::Scan
+        && let Some(at) = fat.at
+        && let Some(scan) = scan_lean_mass_within(inputs, at)
+    {
+        return Some(figure_from(scan));
+    }
+    if let Some(latest) = latest_of(&inputs.latest, Metric::LeanBodyMass) {
+        let usable_now = match body_fat {
+            None => true,
+            Some(fat) => fat.at.is_none_or(|at| latest.at.as_second() >= at.as_second()),
+        };
+        if usable_now {
+            return Some(figure_from(latest));
+        }
+    }
+    if let Some(fat) = body_fat
+        && let Some(weight) = latest_of(&inputs.latest, Metric::Weight)
+    {
+        let at = fat.at.map_or(Some(weight.at), |fat_at| Some(weight.at.max(fat_at)));
+        return Some(Figure {
+            value: weight.value * (1.0 - fat.value / 100.0),
+            at,
+            source: FigureSource::Worked,
+            device: String::new(),
+            previous: None,
+            bands: None,
+            standing: None,
+        });
+    }
+    latest_of(&inputs.latest, Metric::LeanBodyMass).map(figure_from)
+}
+
+/// The newest scan lean mass reading within [`SAME_DAY_SECS`] of `at`.
+fn scan_lean_mass_within(inputs: &CompositionInputs, at: Timestamp) -> Option<&Latest> {
+    inputs
+        .scans
+        .iter()
+        .chain(inputs.latest.iter())
+        .filter(|latest| {
+            latest.metric == Metric::LeanBodyMass
+                && usable(latest.value)
+                && same_source(&latest.source, SCAN_SOURCE)
+                && (latest.at.as_second() - at.as_second()).abs() <= SAME_DAY_SECS
+        })
+        .max_by_key(|latest| latest.at)
+}
+
+fn latest_of(latest: &[Latest], metric: Metric) -> Option<&Latest> {
+    latest
+        .iter()
+        .filter(|entry| entry.metric == metric && usable(entry.value))
+        .max_by_key(|entry| entry.at)
+}
+
+fn figure_from(latest: &Latest) -> Figure {
+    let scan = same_source(&latest.source, SCAN_SOURCE);
+    Figure {
+        value: latest.value,
+        at: Some(latest.at),
+        source: if scan { FigureSource::Scan } else { FigureSource::Reading },
+        device: if scan { String::new() } else { latest.source.clone() },
+        previous: latest.previous,
+        bands: None,
+        standing: None,
+    }
+}
+
+fn same_source(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
+fn usable(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}
+
+fn round_to(value: f64, step: f64) -> f64 {
+    (value / step).round() * step
 }
 
 /// Body-fat ranges for an adult of `sex` and `age` (Gallagher et al.,
 /// 2000); `None` without both.
 pub fn body_fat_bands(sex: Option<Sex>, age: Option<u32>) -> Option<Bands> {
-    let _ = (sex, age);
-    None
+    let sex = sex?;
+    let age = age?;
+    if age < 18 {
+        return None;
+    }
+    let row = if age < 40 {
+        0
+    } else if age < 60 {
+        1
+    } else {
+        2
+    };
+    let (label, low, high, very_high, min, max) = match (sex, row) {
+        (Sex::Male, 0) => ("Men 20–39", 8.0, 19.0, 25.0, 3.0, 40.0),
+        (Sex::Male, 1) => ("Men 40–59", 11.0, 21.0, 28.0, 3.0, 40.0),
+        (Sex::Male, _) => ("Men 60–79", 13.0, 24.0, 30.0, 3.0, 40.0),
+        (Sex::Female, 0) => ("Women 20–39", 21.0, 32.0, 39.0, 10.0, 50.0),
+        (Sex::Female, 1) => ("Women 40–59", 23.0, 33.0, 40.0, 10.0, 50.0),
+        (Sex::Female, _) => ("Women 60–79", 24.0, 35.0, 42.0, 10.0, 50.0),
+    };
+    Some(Bands { min, max, low, high, very_high: Some(very_high), basis: label.to_string() })
 }
 
 /// Lean-mass-index ranges for an adult of `sex`; `None` without it.
 pub fn lean_mass_index_bands(sex: Option<Sex>) -> Option<Bands> {
-    let _ = sex;
-    None
+    let (min, max, low, high, basis) = match sex? {
+        Sex::Male => (13.0, 27.0, 17.0, 22.0, "Men"),
+        Sex::Female => (11.0, 23.0, 15.0, 19.0, "Women"),
+    };
+    Some(Bands { min, max, low, high, very_high: None, basis: basis.to_string() })
 }
 
 /// Waist-to-height ranges, the same for every adult.
 pub fn waist_to_height_bands() -> Bands {
-    Bands { min: 0.0, max: 0.0, low: 0.0, high: 0.0, very_high: None, basis: String::new() }
+    Bands {
+        min: 0.35,
+        max: 0.75,
+        low: 0.4,
+        high: 0.5,
+        very_high: Some(0.6),
+        basis: "Adults".to_string(),
+    }
 }
 
 /// Where `value` stands against `bands`.
 pub fn standing(value: f64, bands: &Bands) -> Standing {
-    let _ = (value, bands);
-    Standing::Within
+    if value < bands.low {
+        Standing::Below
+    } else if value <= bands.high {
+        Standing::Within
+    } else if bands.very_high.is_some_and(|very_high| value >= very_high) {
+        Standing::WellAbove
+    } else {
+        Standing::Above
+    }
 }
 
 /// Resting energy, kcal a day: Katch-McArdle from `lean_kg` when known,
@@ -266,8 +542,20 @@ pub fn resting_energy(
     age: Option<u32>,
     sex: Option<Sex>,
 ) -> Option<(f64, RestingMethod)> {
-    let _ = (lean_kg, weight_kg, height_m, age, sex);
-    None
+    if let Some(lean) = lean_kg.filter(|value| usable(*value)) {
+        let kcal = 370.0 + 21.6 * lean;
+        return (kcal.is_finite() && kcal > 0.0).then_some((kcal, RestingMethod::LeanMass));
+    }
+    let weight = weight_kg.filter(|value| usable(*value))?;
+    let height = height_m.filter(|value| usable(*value))?;
+    let age = age?;
+    let sex = sex?;
+    let sex_term = match sex {
+        Sex::Male => 5.0,
+        Sex::Female => -161.0,
+    };
+    let kcal = 10.0 * weight + 6.25 * (height * 100.0) - 5.0 * f64::from(age) + sex_term;
+    (kcal.is_finite() && kcal > 0.0).then_some((kcal, RestingMethod::Profile))
 }
 
 /// The whole-body figure a reviewed lab result is, when it is one a body
@@ -276,6 +564,600 @@ pub fn resting_energy(
 /// bone mineral density. Regional rows (arms, legs, trunk, android, gynoid,
 /// left, right) and everything else are `None`.
 pub fn scan_reading(lab: &LabResult) -> Option<(Metric, f64)> {
-    let _ = lab;
-    None
+    let value = lab.value.filter(|value| usable(*value))?;
+    let name = lab.name.to_lowercase();
+    let words = name_words(&name);
+    if refused_name(&name, &words) {
+        return None;
+    }
+    let unit = lab.unit.trim();
+    let fat = has_word(&words, "fat");
+    let visceral = has_word(&words, "visceral") || has_word(&words, "vat");
+    let converted = if fat && !visceral {
+        let percent = unit == "%" || name.contains('%') || name.contains("percent");
+        if !percent {
+            return None;
+        }
+        let value = units::to_canonical(Metric::BodyFat, value, "%")?;
+        (Metric::BodyFat, value)
+    } else if visceral {
+        if unit.is_empty() {
+            return None;
+        }
+        let value = units::to_canonical(Metric::VisceralFat, value, &lab.unit)?;
+        (Metric::VisceralFat, value)
+    } else if has_word(&words, "lean")
+        || has_phrase(&words, &["fat", "free"])
+        || has_word(&words, "ffm")
+    {
+        if unit.is_empty() {
+            return None;
+        }
+        let value = units::to_canonical(Metric::LeanBodyMass, value, &lab.unit)?;
+        (Metric::LeanBodyMass, value)
+    } else if has_word(&words, "bmd")
+        || has_phrase(&words, &["bone", "mineral", "density"])
+        || has_phrase(&words, &["bone", "density"])
+    {
+        if unit.is_empty() {
+            return None;
+        }
+        let value = units::to_canonical(Metric::BoneDensity, value, &lab.unit)?;
+        (Metric::BoneDensity, value)
+    } else {
+        return None;
+    };
+    let info = converted.0.info();
+    if !(info.min..=info.max).contains(&converted.1) {
+        return None;
+    }
+    Some(converted)
+}
+
+/// Lower-cased words of a result's name: runs of letters and digits.
+fn name_words(name: &str) -> Vec<&str> {
+    name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).collect()
+}
+
+/// Whether `words` has `word`, also allowing its plain plural.
+fn has_word(words: &[&str], word: &str) -> bool {
+    words.iter().any(|candidate| {
+        *candidate == word
+            || (candidate.len() == word.len() + 1
+                && candidate.starts_with(word)
+                && candidate.ends_with('s'))
+    })
+}
+
+/// Whether `words` contains `phrase` as consecutive words.
+fn has_phrase(words: &[&str], phrase: &[&str]) -> bool {
+    words.len() >= phrase.len() && words.windows(phrase.len()).any(|window| window == phrase)
+}
+
+/// Whether a result's name names a regional or non-total figure, which is
+/// never filed as a whole-body scan reading.
+fn refused_name(name: &str, words: &[&str]) -> bool {
+    const REGIONAL: &[&str] = &[
+        "arm",
+        "forearm",
+        "leg",
+        "trunk",
+        "android",
+        "gynoid",
+        "left",
+        "right",
+        "head",
+        "rib",
+        "pelvis",
+        "spine",
+        "hip",
+        "femur",
+        "femoral",
+        "neck",
+        "l1",
+        "l2",
+        "l3",
+        "l4",
+        "appendicular",
+        "limb",
+        "index",
+        "ratio",
+        "percentile",
+        "rank",
+        "area",
+        "volume",
+        "change",
+        "bmc",
+    ];
+    if name.contains('+') || REGIONAL.iter().any(|word| has_word(words, word)) {
+        return true;
+    }
+    let has_score = |letter: &str| {
+        words
+            .windows(2)
+            .any(|pair| pair[0] == letter && (pair[1] == "score" || pair[1] == "scores"))
+    };
+    has_score("z") || has_score("t")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::health::{LabFlag, LabOrigin};
+    use crate::id::LabResultId;
+    use jiff::civil::date;
+
+    fn ts(s: &str) -> Timestamp {
+        s.parse().unwrap()
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+    }
+
+    fn reading(metric: Metric, value: f64, at: Timestamp, source: &str) -> Latest {
+        Latest { metric, value, at, source: source.to_string(), previous: None }
+    }
+
+    fn lab(name: &str, value: Option<f64>, unit: &str) -> LabResult {
+        LabResult {
+            id: LabResultId::new(),
+            code: String::new(),
+            name: name.to_string(),
+            value,
+            text: String::new(),
+            unit: unit.to_string(),
+            ref_low: None,
+            ref_high: None,
+            ref_text: String::new(),
+            flag: LabFlag::None,
+            collected: date(2026, 12, 1),
+            collected_at: None,
+            lab: String::new(),
+            panel: String::new(),
+            document_id: None,
+            origin: LabOrigin::Manual,
+            note: String::new(),
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+        }
+    }
+
+    fn expect_bands(
+        min: f64,
+        max: f64,
+        low: f64,
+        high: f64,
+        very_high: Option<f64>,
+        basis: &str,
+    ) -> Bands {
+        Bands { min, max, low, high, very_high, basis: basis.to_string() }
+    }
+
+    fn expect_resting(got: Option<(f64, RestingMethod)>, kcal: f64, method: RestingMethod) {
+        let (value, got_method) = got.expect("resting energy");
+        assert!(close(value, kcal), "{value} vs {kcal}");
+        assert_eq!(got_method, method);
+    }
+
+    #[test]
+    fn body_fat_bands_follow_the_table_and_age_edges() {
+        assert_eq!(body_fat_bands(None, Some(30)), None);
+        assert_eq!(body_fat_bands(Some(Sex::Male), None), None);
+        assert_eq!(body_fat_bands(Some(Sex::Male), Some(17)), None);
+
+        let rows = [
+            (Sex::Male, 30u32, 3.0, 40.0, 8.0, 19.0, 25.0, "Men 20–39"),
+            (Sex::Male, 50, 3.0, 40.0, 11.0, 21.0, 28.0, "Men 40–59"),
+            (Sex::Male, 70, 3.0, 40.0, 13.0, 24.0, 30.0, "Men 60–79"),
+            (Sex::Female, 30, 10.0, 50.0, 21.0, 32.0, 39.0, "Women 20–39"),
+            (Sex::Female, 50, 10.0, 50.0, 23.0, 33.0, 40.0, "Women 40–59"),
+            (Sex::Female, 70, 10.0, 50.0, 24.0, 35.0, 42.0, "Women 60–79"),
+        ];
+        for (sex, age, min, max, low, high, very_high, basis) in rows {
+            assert_eq!(
+                body_fat_bands(Some(sex), Some(age)),
+                Some(expect_bands(min, max, low, high, Some(very_high), basis)),
+                "{sex:?} {age}"
+            );
+        }
+
+        assert_eq!(
+            body_fat_bands(Some(Sex::Male), Some(18)),
+            Some(expect_bands(3.0, 40.0, 8.0, 19.0, Some(25.0), "Men 20–39"))
+        );
+        assert_eq!(
+            body_fat_bands(Some(Sex::Male), Some(40)),
+            Some(expect_bands(3.0, 40.0, 11.0, 21.0, Some(28.0), "Men 40–59"))
+        );
+        assert_eq!(
+            body_fat_bands(Some(Sex::Male), Some(60)),
+            Some(expect_bands(3.0, 40.0, 13.0, 24.0, Some(30.0), "Men 60–79"))
+        );
+        assert_eq!(
+            body_fat_bands(Some(Sex::Male), Some(85)),
+            Some(expect_bands(3.0, 40.0, 13.0, 24.0, Some(30.0), "Men 60–79"))
+        );
+    }
+
+    #[test]
+    fn lean_mass_index_and_waist_to_height_bands_are_as_planned() {
+        assert_eq!(
+            lean_mass_index_bands(Some(Sex::Male)),
+            Some(expect_bands(13.0, 27.0, 17.0, 22.0, None, "Men"))
+        );
+        assert_eq!(
+            lean_mass_index_bands(Some(Sex::Female)),
+            Some(expect_bands(11.0, 23.0, 15.0, 19.0, None, "Women"))
+        );
+        assert_eq!(lean_mass_index_bands(None), None);
+        assert_eq!(
+            waist_to_height_bands(),
+            expect_bands(0.35, 0.75, 0.4, 0.5, Some(0.6), "Adults")
+        );
+    }
+
+    #[test]
+    fn standing_reads_each_edge() {
+        let bands = expect_bands(0.0, 100.0, 10.0, 20.0, Some(30.0), "Test");
+        assert_eq!(standing(9.9, &bands), Standing::Below);
+        assert_eq!(standing(10.0, &bands), Standing::Within);
+        assert_eq!(standing(20.0, &bands), Standing::Within);
+        assert_eq!(standing(20.1, &bands), Standing::Above);
+        assert_eq!(standing(29.9, &bands), Standing::Above);
+        assert_eq!(standing(30.0, &bands), Standing::WellAbove);
+        let no_very_high = expect_bands(0.0, 100.0, 10.0, 20.0, None, "Test");
+        assert_eq!(standing(25.0, &no_very_high), Standing::Above);
+    }
+
+    #[test]
+    fn a_scan_beats_an_estimate_within_a_day_and_otherwise_the_newest_wins() {
+        let on = date(2026, 12, 20);
+        let scan_at = ts("2026-12-10T12:00:00Z");
+        let scan = reading(Metric::BodyFat, 22.0, scan_at, SCAN_SOURCE);
+        let bands = body_fat_bands(Some(Sex::Male), Some(30));
+
+        let mut later_scale =
+            reading(Metric::BodyFat, 23.0, ts("2026-12-10T15:00:00Z"), "Withings Body+");
+        later_scale.previous = Some(24.0);
+        let inputs = CompositionInputs {
+            sex: Some(Sex::Male),
+            age: Some(30),
+            latest: vec![later_scale],
+            scans: vec![scan.clone()],
+            ..Default::default()
+        };
+        let fat = compose(on, &inputs).body_fat.expect("a scan body fat");
+        assert_eq!(fat.value, 22.0);
+        assert_eq!(fat.source, FigureSource::Scan);
+        assert_eq!(fat.at, Some(scan_at));
+        assert_eq!(fat.device, "");
+        assert_eq!(fat.previous, None);
+        assert_eq!(fat.bands, bands);
+        assert_eq!(fat.standing, Some(Standing::Above));
+
+        let mut days_later_scale =
+            reading(Metric::BodyFat, 25.0, ts("2026-12-13T12:00:00Z"), "Withings Body+");
+        days_later_scale.previous = Some(24.0);
+        let inputs = CompositionInputs {
+            sex: Some(Sex::Male),
+            age: Some(30),
+            latest: vec![days_later_scale],
+            scans: vec![scan.clone()],
+            ..Default::default()
+        };
+        let fat = compose(on, &inputs).body_fat.expect("the scale body fat");
+        assert_eq!(fat.value, 25.0);
+        assert_eq!(fat.source, FigureSource::Reading);
+        assert_eq!(fat.device, "Withings Body+");
+        assert_eq!(fat.at, Some(ts("2026-12-13T12:00:00Z")));
+        assert_eq!(fat.previous, Some(24.0));
+
+        let inputs = CompositionInputs {
+            sex: Some(Sex::Male),
+            age: Some(30),
+            latest: vec![reading(
+                Metric::BodyFat,
+                25.0,
+                ts("2026-12-11T12:00:00Z"),
+                "Withings Body+",
+            )],
+            scans: vec![scan],
+            checkin: Some((ts("2026-12-13T12:00:00Z"), 19.5)),
+            ..Default::default()
+        };
+        let fat = compose(on, &inputs).body_fat.expect("the check-in body fat");
+        assert_eq!(fat.value, 19.5);
+        assert_eq!(fat.source, FigureSource::Checkin);
+        assert_eq!(fat.at, Some(ts("2026-12-13T12:00:00Z")));
+        assert_eq!(fat.previous, None);
+        assert_eq!(fat.device, "");
+    }
+
+    #[test]
+    fn lean_mass_comes_from_the_scan_with_the_scan_body_fat() {
+        let on = date(2026, 12, 20);
+        let scan_at = ts("2026-12-10T12:00:00Z");
+        let lean_at = ts("2026-12-10T13:00:00Z");
+        let inputs = CompositionInputs {
+            sex: Some(Sex::Male),
+            age: Some(30),
+            latest: vec![
+                reading(Metric::BodyFat, 22.0, scan_at, SCAN_SOURCE),
+                reading(Metric::LeanBodyMass, 72.0, ts("2026-12-15T12:00:00Z"), "Withings Body+"),
+            ],
+            scans: vec![
+                reading(Metric::BodyFat, 22.0, scan_at, SCAN_SOURCE),
+                reading(Metric::LeanBodyMass, 60.0, lean_at, SCAN_SOURCE),
+            ],
+            ..Default::default()
+        };
+        let got = compose(on, &inputs);
+        assert_eq!(got.body_fat.as_ref().map(|f| f.source), Some(FigureSource::Scan));
+        let lean = got.lean_mass.expect("lean mass from the scan");
+        assert_eq!(lean.value, 60.0);
+        assert_eq!(lean.source, FigureSource::Scan);
+        assert_eq!(lean.at, Some(lean_at));
+        assert_eq!(lean.device, "");
+        assert_eq!(lean.previous, None);
+    }
+
+    #[test]
+    fn lean_mass_is_worked_from_weight_and_body_fat_with_the_later_time() {
+        let on = date(2026, 12, 20);
+        let weight_at = ts("2026-12-10T08:00:00Z");
+        let fat_at = ts("2026-12-12T08:00:00Z");
+        let inputs = CompositionInputs {
+            latest: vec![
+                reading(Metric::Weight, 80.0, weight_at, "Withings Body+"),
+                reading(Metric::BodyFat, 20.0, fat_at, "Withings Body+"),
+            ],
+            ..Default::default()
+        };
+        let lean = compose(on, &inputs).lean_mass.expect("worked lean mass");
+        assert!(close(lean.value, 64.0));
+        assert_eq!(lean.source, FigureSource::Worked);
+        assert_eq!(lean.at, Some(fat_at));
+        assert_eq!(lean.device, "");
+        assert_eq!(lean.previous, None);
+
+        let later_weight_at = ts("2026-12-14T08:00:00Z");
+        let inputs = CompositionInputs {
+            latest: vec![
+                reading(Metric::Weight, 80.0, later_weight_at, "Withings Body+"),
+                reading(Metric::BodyFat, 20.0, weight_at, "Withings Body+"),
+            ],
+            ..Default::default()
+        };
+        let lean = compose(on, &inputs).lean_mass.expect("worked lean mass");
+        assert_eq!(lean.at, Some(later_weight_at));
+    }
+
+    #[test]
+    fn an_older_lean_reading_gives_way_to_weight_and_body_fat() {
+        let on = date(2026, 12, 20);
+        let old_lean =
+            reading(Metric::LeanBodyMass, 58.0, ts("2026-12-01T08:00:00Z"), "Withings Body+");
+        let weight = reading(Metric::Weight, 80.0, ts("2026-12-10T08:00:00Z"), "Withings Body+");
+        let fat = reading(Metric::BodyFat, 25.0, ts("2026-12-12T08:00:00Z"), "Withings Body+");
+
+        let inputs = CompositionInputs {
+            latest: vec![old_lean.clone(), weight, fat.clone()],
+            ..Default::default()
+        };
+        let lean = compose(on, &inputs).lean_mass.expect("worked lean mass");
+        assert!(close(lean.value, 60.0));
+        assert_eq!(lean.source, FigureSource::Worked);
+        assert_eq!(lean.at, Some(ts("2026-12-12T08:00:00Z")));
+
+        let inputs = CompositionInputs { latest: vec![old_lean, fat], ..Default::default() };
+        let lean = compose(on, &inputs).lean_mass.expect("the old lean reading");
+        assert_eq!(lean.value, 58.0);
+        assert_eq!(lean.source, FigureSource::Reading);
+        assert_eq!(lean.device, "Withings Body+");
+    }
+
+    #[test]
+    fn lean_mass_index_and_waist_to_height_are_worked_out() {
+        let on = date(2026, 12, 20);
+        let lean_at = ts("2026-12-10T08:00:00Z");
+        let waist_at = ts("2026-12-11T08:00:00Z");
+        let inputs = CompositionInputs {
+            sex: Some(Sex::Male),
+            age: Some(30),
+            height_m: Some(1.75),
+            latest: vec![
+                reading(Metric::LeanBodyMass, 70.0, lean_at, "Withings Body+"),
+                reading(Metric::WaistCircumference, 0.9, waist_at, "Tape"),
+            ],
+            ..Default::default()
+        };
+        let got = compose(on, &inputs);
+        let lmi = got.lean_mass_index.expect("lean mass index");
+        assert!(close(lmi.value, 70.0 / (1.75 * 1.75)));
+        assert_eq!(lmi.source, FigureSource::Worked);
+        assert_eq!(lmi.at, Some(lean_at));
+        assert_eq!(lmi.bands, lean_mass_index_bands(Some(Sex::Male)));
+        assert_eq!(lmi.standing, Some(Standing::Above));
+
+        let ratio = got.waist_to_height.expect("waist to height");
+        assert!(close(ratio.value, 0.9 / 1.75));
+        assert_eq!(ratio.source, FigureSource::Worked);
+        assert_eq!(ratio.at, Some(waist_at));
+        assert_eq!(ratio.bands, Some(waist_to_height_bands()));
+        assert_eq!(ratio.standing, Some(Standing::Above));
+    }
+
+    #[test]
+    fn resting_energy_uses_katch_mcardle_then_mifflin_st_jeor() {
+        expect_resting(
+            resting_energy(Some(60.0), Some(80.0), Some(1.8), Some(40), Some(Sex::Male)),
+            1666.0,
+            RestingMethod::LeanMass,
+        );
+        expect_resting(
+            resting_energy(None, Some(80.0), Some(1.8), Some(40), Some(Sex::Male)),
+            1730.0,
+            RestingMethod::Profile,
+        );
+        expect_resting(
+            resting_energy(None, Some(80.0), Some(1.8), Some(40), Some(Sex::Female)),
+            1564.0,
+            RestingMethod::Profile,
+        );
+        assert_eq!(resting_energy(None, None, None, None, None), None);
+        assert_eq!(resting_energy(None, Some(80.0), None, Some(40), Some(Sex::Male)), None);
+        assert_eq!(resting_energy(None, Some(80.0), Some(1.8), Some(40), None), None);
+        assert_eq!(resting_energy(Some(0.0), None, None, None, None), None);
+    }
+
+    #[test]
+    fn suggested_targets_round_energy_to_50_and_protein_to_5() {
+        let on = date(2026, 12, 20);
+        let lean = reading(Metric::LeanBodyMass, 60.0, ts("2026-12-10T08:00:00Z"), SCAN_SOURCE);
+        let inputs = CompositionInputs {
+            latest: vec![lean.clone()],
+            active_energy: Some(400.0),
+            ..Default::default()
+        };
+        let got = compose(on, &inputs);
+        assert_eq!(got.resting_method, Some(RestingMethod::LeanMass));
+        assert_eq!(got.active_energy, Some(400.0));
+        let resting = got.resting_energy.as_ref().expect("resting energy");
+        assert!(close(resting.value, 1666.0));
+        assert_eq!(resting.source, FigureSource::Worked);
+        assert_eq!(got.suggested.kcal, Some(2250.0));
+        assert_eq!(got.suggested.protein_g, Some(120.0));
+
+        let inputs = CompositionInputs { latest: vec![lean.clone()], ..Default::default() };
+        let got = compose(on, &inputs);
+        assert_eq!(got.active_energy, None);
+        assert_eq!(got.suggested.kcal, Some(2300.0));
+        assert_eq!(got.suggested.protein_g, Some(120.0));
+
+        let inputs = CompositionInputs {
+            latest: vec![lean],
+            active_energy: Some(500.0),
+            ..Default::default()
+        };
+        assert_eq!(compose(on, &inputs).suggested.kcal, Some(2400.0));
+
+        let inputs = CompositionInputs {
+            latest: vec![reading(
+                Metric::Weight,
+                80.0,
+                ts("2026-12-10T08:00:00Z"),
+                "Withings Body+",
+            )],
+            ..Default::default()
+        };
+        let got = compose(on, &inputs);
+        assert_eq!(got.lean_mass, None);
+        assert_eq!(got.suggested.protein_g, Some(130.0));
+        assert_eq!(got.suggested.kcal, None);
+    }
+
+    #[test]
+    fn visceral_fat_and_bone_density_keep_source_and_previous() {
+        let on = date(2026, 12, 20);
+        let mut visceral =
+            reading(Metric::VisceralFat, 1.2, ts("2026-12-10T12:00:00Z"), SCAN_SOURCE);
+        visceral.previous = Some(1.3);
+        let bone = reading(Metric::BoneDensity, 1.1, ts("2026-12-10T12:00:00Z"), "Withings Body+");
+        let inputs = CompositionInputs { latest: vec![visceral, bone], ..Default::default() };
+        let got = compose(on, &inputs);
+
+        let visceral = got.visceral_fat.expect("visceral fat");
+        assert_eq!(visceral.value, 1.2);
+        assert_eq!(visceral.source, FigureSource::Scan);
+        assert_eq!(visceral.device, "");
+        assert_eq!(visceral.previous, Some(1.3));
+        assert_eq!(visceral.bands, None);
+        assert_eq!(visceral.standing, None);
+
+        let bone = got.bone_density.expect("bone density");
+        assert_eq!(bone.value, 1.1);
+        assert_eq!(bone.source, FigureSource::Reading);
+        assert_eq!(bone.device, "Withings Body+");
+        assert_eq!(bone.previous, None);
+        assert_eq!(bone.bands, None);
+        assert_eq!(bone.standing, None);
+    }
+
+    #[test]
+    fn last_scan_is_the_newest_scan_and_gaps_follow_enum_order() {
+        let on = date(2026, 12, 20);
+        let empty = compose(on, &CompositionInputs::default());
+        assert_eq!(
+            empty.gaps,
+            vec![
+                CompositionGap::Sex,
+                CompositionGap::BirthDate,
+                CompositionGap::Height,
+                CompositionGap::Weight,
+                CompositionGap::BodyFat,
+                CompositionGap::Waist,
+            ]
+        );
+        assert_eq!(empty.body_fat, None);
+        assert_eq!(empty.lean_mass, None);
+        assert_eq!(empty.lean_mass_index, None);
+        assert_eq!(empty.waist_to_height, None);
+        assert_eq!(empty.visceral_fat, None);
+        assert_eq!(empty.bone_density, None);
+        assert_eq!(empty.resting_energy, None);
+        assert_eq!(empty.resting_method, None);
+        assert_eq!(empty.active_energy, None);
+        assert_eq!(empty.suggested, SuggestedTargets::default());
+        assert_eq!(empty.last_scan, None);
+
+        let older = ts("2026-12-01T12:00:00Z");
+        let newer = ts("2026-12-12T12:00:00Z");
+        let inputs = CompositionInputs {
+            scans: vec![
+                reading(Metric::BodyFat, 22.0, older, SCAN_SOURCE),
+                reading(Metric::BoneDensity, 1.1, newer, SCAN_SOURCE),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(compose(on, &inputs).last_scan, Some(newer));
+    }
+
+    /// A report row (name, value, unit) and the scan figure it should be.
+    type ScanCase<'a> = (&'a str, f64, &'a str, Option<(Metric, f64)>);
+
+    #[test]
+    fn scan_reading_reads_whole_body_rows_from_a_dexa_report() {
+        let cases: [ScanCase; 15] = [
+            ("Total Body Fat %", 34.1, "%", Some((Metric::BodyFat, 34.1))),
+            ("Body Fat", 0.341, "%", Some((Metric::BodyFat, 34.1))),
+            ("Visceral Fat", 2.61, "lbs", Some((Metric::VisceralFat, 1.183_876_085_7))),
+            ("VAT Mass", 640.0, "g", Some((Metric::VisceralFat, 0.64))),
+            ("Total Lean Mass", 47.2, "kg", Some((Metric::LeanBodyMass, 47.2))),
+            ("Lean Mass", 104.0, "lb", Some((Metric::LeanBodyMass, 47.173_606_48))),
+            ("Total BMD", 1.10, "g/cm²", Some((Metric::BoneDensity, 1.10))),
+            ("Arms Fat %", 20.0, "%", None),
+            ("Lean + BMC", 47.0, "kg", None),
+            ("ALMI", 7.5, "kg/m²", None),
+            ("Visceral fat", 2.61, "", None),
+            ("TSH", 2.1, "mIU/L", None),
+            ("Spine BMD", 1.1, "g/cm²", None),
+            ("Total Body Fat %", 95.0, "%", None),
+            ("Elevated Fat %", 25.0, "%", Some((Metric::BodyFat, 25.0))),
+        ];
+        for (name, value, unit, expected) in cases {
+            let got = scan_reading(&lab(name, Some(value), unit));
+            match expected {
+                Some((metric, want)) => {
+                    let (got_metric, got_value) =
+                        got.unwrap_or_else(|| panic!("{name} was refused"));
+                    assert_eq!(got_metric, metric, "{name}");
+                    assert!(close(got_value, want), "{name}: {got_value} vs {want}");
+                }
+                None => assert_eq!(got, None, "{name} should be refused"),
+            }
+        }
+        assert_eq!(scan_reading(&lab("Total Lean Mass", None, "kg")), None);
+        assert_eq!(scan_reading(&lab("Total Lean Mass", Some(f64::NAN), "kg")), None);
+    }
 }

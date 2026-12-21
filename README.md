@@ -96,7 +96,7 @@ for a vault.
 | Money | Accounts linked through Plaid with keys you bring, or kept by hand from OFX/QFX/CSV. It has budgets, cash flow and net worth. *Not yet tried against a real Plaid account* |
 | Screen time | Which app or site had your attention, from this computer, a GNOME Shell extension, the browser extension and the phone |
 | Files | A folder of ordinary files (`~/Jatayu` by default) with a sealed catalogue, and a reader for PDF, EPUB, Markdown, text and office files |
-| Health | Activity, sleep, vitals, medications, meals and records, from phone automations, an Apple export, or a FreeStyle Libre sensor through LibreLinkUp and LibreView. *Not yet tried against a real phone, export or sensor* |
+| Health | Activity, sleep, vitals, medications, meals, records and body composition (photo check-ins, body scan reports, healthy ranges and suggested targets), from phone automations, an Apple export, or a FreeStyle Libre sensor through LibreLinkUp and LibreView. *Not yet tried against a real phone, export or sensor* |
 | Journal | Rich-text entries with photos and video, in several journals, with tracker chips for habits, doses and mood |
 | Assistant | One long conversation. In every other app it opens as a rail beside the app and sees what is on screen |
 
