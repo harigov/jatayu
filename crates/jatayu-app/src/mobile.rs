@@ -186,6 +186,9 @@ pub fn run() {
             oauth_catch::oauth_catch_wait,
             oauth_catch::oauth_catch_cancel,
             commands::put_blob,
+            // One chunk of a file upload from the page -- raw bytes, as
+            // `put_blob` is. Both a phone's own vault and the computer's use it.
+            commands::upload_chunk,
             commands::send_message,
             notice::post_notification,
             // Talking to the assistant: this phone's microphone and speaker,

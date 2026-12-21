@@ -440,7 +440,8 @@ async fn draft_for_thread(
     let mut draft = Draft::new(account.id, account.address.clone(), origin.clone());
     draft.in_reply_to = Some(eligible.id);
     draft.subject = compose::reply_subject(&thread.subject);
-    draft.to = vec![eligible.from.clone()];
+    (draft.to, draft.cc) =
+        compose::reply_recipients(eligible, &crate::mail::address::own_addresses(account), true);
     let own_part = compose::with_signature(&body_html, account.signature_for(&account.address));
     draft.body_html = compose::quote_reply(&own_part, &eligible.from, eligible.date, &quoted_html);
 

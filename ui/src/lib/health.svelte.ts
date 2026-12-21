@@ -2003,7 +2003,8 @@ class HealthState {
         }
         // Only a read the model made nothing of is about the photos; no
         // model set up, a key refused or a timeout is said as it is.
-        const unreadable = e instanceof VaultError && e.code === 'unreadable'
+        const unreadable =
+          e instanceof VaultError && (e.code === 'unreadable' || e.code === 'not_an_image')
         return {
           estimate: null,
           photos: uploaded,

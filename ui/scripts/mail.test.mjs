@@ -10,6 +10,8 @@ stubBrowser({ window: globalThis, location: new URL('http://localhost/'), naviga
 const { module: mailLib, close } = await load('/src/lib/mail.ts')
 const {
   formatSenders,
+  messageEmails,
+  isUnmonitoredAddress,
   threadListDate,
   threadPeople,
   threadRowDate,
@@ -2000,6 +2002,53 @@ assert.deepEqual(
   ['<ordinary@example.com>'],
 )
 assert.equal(messagesShownInThread(messages, undefined).length, 2)
+
+// ── Copying addresses and filtering automated senders ────────────────────
+
+{
+  const from = { name: 'Alice', email: 'alice@example.com' }
+  const to = [
+    { name: 'Bob', email: 'bob@example.com' },
+    { name: 'Alice again', email: 'alice@example.com' },
+  ]
+  const cc = [
+    { name: 'Carol', email: 'carol@example.com' },
+    { name: 'Bob again', email: 'BOB@example.com' },
+  ]
+  assert.deepEqual(
+    messageEmails({ from: { name: '', email: 'sender@example.com' }, to, cc }),
+    ['sender@example.com', 'bob@example.com', 'alice@example.com', 'carol@example.com'],
+    'sender, To and Cc once each in the order written',
+  )
+  assert.deepEqual(messageEmails({ from: { name: '', email: '  ' }, to: [], cc: [] }), [])
+  assert.deepEqual(messageEmails({ from, to: [], cc: [] }), ['alice@example.com'])
+
+  for (const bad of [
+    'meetings-noreply@google.com',
+    'no-reply@example.com',
+    'notifications@github.com',
+    'notify@example.com',
+    'mailer-daemon@example.com',
+    'not-an-email',
+    '',
+  ]) {
+    assert.equal(isUnmonitoredAddress(bad), true, bad)
+  }
+  for (const good of ['zovak@example.com', 'alice@example.com', 'meet@example.com']) {
+    assert.equal(isUnmonitoredAddress(good), false, good)
+  }
+  assert.equal(
+    isUnmonitoredAddress('jane@linear.app'),
+    false,
+    'a colleague suggested by the backend',
+  )
+  assert.equal(
+    isUnmonitoredAddress('jane@linear.app', false),
+    true,
+    'a notification-only domain never written to',
+  )
+  assert.equal(isUnmonitoredAddress('jane@linear.app', true), false, 'written to, it is real')
+}
 
 await close()
 console.log('mail: all checks passed')

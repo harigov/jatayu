@@ -12,7 +12,7 @@
 
   import { api } from '../lib/api'
   import { looksLikeEmail } from '../lib/guests'
-  import { parseTypedAddress } from '../lib/mail'
+  import { isUnmonitoredAddress, parseTypedAddress } from '../lib/mail'
   import { app } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
   import type { Attendee, MailAddress } from '../lib/types'
@@ -127,7 +127,9 @@
       const found = await api.suggestAddresses(prefix, 6)
       if (mine !== asked) return
       // Never offer somebody already on the list.
-      suggestions = found.filter((s) => !guests.some((g) => key(g.email) === key(s.email)))
+      suggestions = found.filter(
+        (s) => !guests.some((g) => key(g.email) === key(s.email)) && !isUnmonitoredAddress(s.email),
+      )
       active = 0
     } catch {
       // A suggestion is a convenience; failing to fetch one is not an error.

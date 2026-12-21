@@ -727,10 +727,11 @@ What is the iPhone's own:
 
 - **Privacy texts**, in `crates/jatayu-app/Info.ios.plist`, which the iOS
   build merges in last: the local network (iOS refuses it quietly without a
-  text), the microphone, and the camera that a file picker's "Take Photo"
-  opens (an app with no text for it is killed). The build merges the Mac's
-  `Info.plist` too, first, so the iPhone's microphone text wins over its
-  "never leaves this Mac".
+  text), the microphone, the camera that a file picker's "Take Photo" opens
+  (an app with no text for it is killed), and the photo library a file
+  picker's "Photo Library" reads. The build merges the Mac's `Info.plist`
+  too, first, so the iPhone's microphone text wins over its "never leaves
+  this Mac".
 - **Edge to edge** (`mobile::edge_to_edge`): WKWebView insets its content by
   the safe area by itself, and the page pads itself with `env()` as well, so
   the page was 96 points short with a band of nothing under the bar of apps.

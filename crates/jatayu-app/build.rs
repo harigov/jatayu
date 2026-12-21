@@ -153,7 +153,8 @@ const APP_COMMANDS: &[&str] = &[
     "open_import",
     "pick_folder",
     "save_mail_part",
-    // The files catalog's desktop half.
+    // The files catalog's pickers and copies, and page upload chunks (the
+    // last shared with the phone shell).
     "pick_and_import_files",
     "import_paths",
     "pick_files_folder",
