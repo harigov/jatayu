@@ -487,14 +487,18 @@
       { key: 'visceralFat', label: 'Visceral fat', figure: c.visceralFat },
       { key: 'boneDensity', label: 'Bone density', figure: c.boneDensity },
     ]
+    const scanDay = dayLabel(c.lastScan, today)
     return defs.flatMap(({ key, label, figure }) => {
       if (!figure) return []
+      // The heading already gives the scan's date; a row says where it came
+      // from only when that is somewhere else (a scale's lean mass since).
+      const fromThatScan = figure.source === 'scan' && dayLabel(figure.at, today) === scanDay
       return [
         {
           key,
           label,
           value: formatFigure(key, figure.value, units),
-          source: sourceLine(key, figure, today),
+          source: fromThatScan ? '' : sourceLine(key, figure, today),
           trend: trendOf(key, figure.value, figure.previous, units),
         },
       ]
@@ -1899,7 +1903,7 @@
                   <div class="vital-row">
                     <span class="vital-label">
                       {row.label}
-                      <small>{row.source}</small>
+                      {#if row.source}<small>{row.source}</small>{/if}
                       {#if row.trend}
                         <small
                           class="comp-trend"
@@ -1967,7 +1971,17 @@
               {/if}
               {#if energy.kcal || energy.protein}
                 <div class="suggest">
-                  <span class="suggest-title">Suggested each day</span>
+                  <div class="suggest-head">
+                    <span class="suggest-title">
+                      Suggested each day
+                      <small>For keeping your weight steady</small>
+                    </span>
+                    {#if energy.patch?.changes}
+                      <button type="button" class="btn btn-primary btn-sm" onclick={useSuggested}>
+                        Use these
+                      </button>
+                    {/if}
+                  </div>
                   {#if energy.kcal}
                     <div class="suggest-row">
                       <span class="suggest-label">Calories</span>
@@ -1985,16 +1999,6 @@
                         <small>now {energy.nowProtein}</small>
                       </span>
                     </div>
-                  {/if}
-                  <p class="panel-note">For keeping your weight steady</p>
-                  {#if energy.patch?.changes}
-                    <button
-                      type="button"
-                      class="btn btn-primary btn-sm scan-action"
-                      onclick={useSuggested}
-                    >
-                      Use these
-                    </button>
                   {/if}
                 </div>
               {/if}
@@ -2718,10 +2722,23 @@
     padding-top: 10px;
     border-top: 1px solid var(--border);
   }
+  .suggest-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
   .suggest-title {
+    display: flex;
+    flex-direction: column;
     color: var(--fg-muted);
     font-size: var(--text-xs);
     font-weight: 600;
+  }
+  .suggest-title small {
+    color: var(--fg-subtle);
+    font-size: 11px;
+    font-weight: 400;
   }
   .suggest-row {
     display: grid;

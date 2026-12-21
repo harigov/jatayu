@@ -571,9 +571,18 @@ pub fn scan_reading(lab: &LabResult) -> Option<(Metric, f64)> {
         return None;
     }
     let unit = lab.unit.trim();
+    // "Fat-free mass" has the word "fat" in it, so lean mass is asked first.
+    let lean =
+        has_word(&words, "lean") || has_phrase(&words, &["fat", "free"]) || has_word(&words, "ffm");
     let fat = has_word(&words, "fat");
     let visceral = has_word(&words, "visceral") || has_word(&words, "vat");
-    let converted = if fat && !visceral {
+    let converted = if lean {
+        if unit.is_empty() {
+            return None;
+        }
+        let value = units::to_canonical(Metric::LeanBodyMass, value, &lab.unit)?;
+        (Metric::LeanBodyMass, value)
+    } else if fat && !visceral {
         let percent = unit == "%" || name.contains('%') || name.contains("percent");
         if !percent {
             return None;
@@ -586,15 +595,6 @@ pub fn scan_reading(lab: &LabResult) -> Option<(Metric, f64)> {
         }
         let value = units::to_canonical(Metric::VisceralFat, value, &lab.unit)?;
         (Metric::VisceralFat, value)
-    } else if has_word(&words, "lean")
-        || has_phrase(&words, &["fat", "free"])
-        || has_word(&words, "ffm")
-    {
-        if unit.is_empty() {
-            return None;
-        }
-        let value = units::to_canonical(Metric::LeanBodyMass, value, &lab.unit)?;
-        (Metric::LeanBodyMass, value)
     } else if has_word(&words, "bmd")
         || has_phrase(&words, &["bone", "mineral", "density"])
         || has_phrase(&words, &["bone", "density"])
@@ -1128,8 +1128,11 @@ mod tests {
 
     #[test]
     fn scan_reading_reads_whole_body_rows_from_a_dexa_report() {
-        let cases: [ScanCase; 15] = [
+        let cases: [ScanCase; 18] = [
             ("Total Body Fat %", 34.1, "%", Some((Metric::BodyFat, 34.1))),
+            ("Fat-Free Mass", 52.0, "kg", Some((Metric::LeanBodyMass, 52.0))),
+            ("Fat Free Mass", 52.0, "kg", Some((Metric::LeanBodyMass, 52.0))),
+            ("Total Fat Mass", 25.0, "kg", None),
             ("Body Fat", 0.341, "%", Some((Metric::BodyFat, 34.1))),
             ("Visceral Fat", 2.61, "lbs", Some((Metric::VisceralFat, 1.183_876_085_7))),
             ("VAT Mass", 640.0, "g", Some((Metric::VisceralFat, 0.64))),

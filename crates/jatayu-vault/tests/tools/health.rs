@@ -1967,10 +1967,7 @@ fn body_composition_works_out_lean_mass_ranges_and_targets_from_readings() {
     assert_eq!(answer["suggested"]["protein_g"], 120.0, "{answer}");
     assert!(answer.get("visceralFat").is_none(), "only a scan measures it: {answer}");
     assert!(answer.get("lastScan").is_none(), "{answer}");
-    assert!(
-        answer["note"].as_str().is_some_and(|n| n.contains("not a diagnosis")),
-        "{answer}"
-    );
+    assert!(answer["note"].as_str().is_some_and(|n| n.contains("not a diagnosis")), "{answer}");
     no_field_names_a_handle(&answer);
 }
 

@@ -11,6 +11,7 @@ use jatayu_core::health::{
     BodyCheckin, CheckinSource, DocKind, ExtractionState, FigureSource, HealthDocument, LabFlag,
     LabOrigin, LabResult, ManualReading, Metric, SCAN_SOURCE,
 };
+use jatayu_core::trash::TrashKind;
 use jatayu_core::{BodyCheckinId, FileId, LabResultId, Vault};
 use jiff::Span;
 use jiff::Timestamp;
@@ -262,7 +263,7 @@ fn a_scan_value_corrected_and_corrected_back_is_filed_again() {
 }
 
 #[test]
-fn deleting_a_scan_result_removes_its_reading() {
+fn deleting_a_scan_result_removes_its_reading_and_restoring_it_brings_it_back() {
     let dir = tempfile::tempdir().unwrap();
     let vault = utc_vault(dir.path());
     let day = Date::constant(2026, 6, 10);
@@ -272,6 +273,17 @@ fn deleting_a_scan_result_removes_its_reading() {
 
     vault.delete_lab(accepted[0].id).unwrap();
     assert!(scan_latest(&vault, Metric::BoneDensity, day).is_none());
+
+    // Restored from Recently deleted, the result brings its reading back.
+    let entry = vault
+        .trashed()
+        .unwrap()
+        .into_iter()
+        .find(|e| e.kind == TrashKind::Lab)
+        .expect("the result is in the trash");
+    vault.restore_trashed(entry.id).unwrap();
+    let back = scan_latest(&vault, Metric::BoneDensity, day).expect("the reading is back");
+    assert!((back.value - 1.10).abs() < 1e-9, "{back:?}");
 }
 
 #[test]

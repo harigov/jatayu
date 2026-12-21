@@ -1648,10 +1648,20 @@ impl Vault {
         Ok(())
     }
 
+    /// The result, and, when it was read from a document, the body-scan
+    /// reading its deletion took away.
     pub(in crate::vault) fn restore_lab(&self, kept: TrashedLab) -> Result<()> {
         self.writable()?;
+        let zone = self.zone();
         self.write_in(&self.gates.health, |u| {
-            health_of(u.store.as_ref())?.put_labs(std::slice::from_ref(&kept.lab))
+            let key = u.subkey(HEALTH_KEY_LABEL);
+            let health = health_of(u.store.as_ref())?;
+            let settings = health.health_settings()?;
+            health.put_labs(std::slice::from_ref(&kept.lab))?;
+            if kept.lab.document_id.is_some() {
+                sync_scan_reading(health, &key, &settings, &zone, None, Some(&kept.lab))?;
+            }
+            Ok(())
         })?;
         self.wrote(RecordKind::LabResult, kept.lab.id);
         Ok(())
