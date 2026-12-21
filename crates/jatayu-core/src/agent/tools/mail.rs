@@ -294,7 +294,10 @@ pub(super) static TOOLS: &[Tool] = &[
                     ),
                     (
                         "reply_all",
-                        flag("Also copy everyone else on the original message. Off by default.")
+                        flag(
+                            "Copy everyone else on the original message, not only its sender. \
+                             On by default; set false only to answer the sender alone."
+                        )
                     ),
                 ],
                 &["message_id", "body_html"]
@@ -1806,11 +1809,20 @@ fn suggest_contacts(book: &crate::mail::ContactBook, query: &str, limit: usize) 
     let mut matches: Vec<_> = book
         .contacts
         .iter()
-        .filter(|c| c.name.to_lowercase().contains(&needle) || c.address.contains(&needle))
+        .filter(|c| {
+            !crate::mail::contacts::is_unmonitored_address(&c.address, c.sent_to > 0)
+                && (c.name.to_lowercase().contains(&needle) || c.address.contains(&needle))
+        })
         .collect();
     matches.sort_by(|a, b| {
-        b.sent_to
-            .cmp(&a.sent_to)
+        let total =
+            |c: &crate::mail::MailContact| u64::from(c.sent_to) + u64::from(c.received_from);
+        // Contacts written to come first, then the most mail exchanged.
+        a.sent_to
+            .eq(&0)
+            .cmp(&b.sent_to.eq(&0))
+            .then_with(|| total(b).cmp(&total(a)))
+            .then(b.sent_to.cmp(&a.sent_to))
             .then(b.received_from.cmp(&a.received_from))
             .then(a.address.cmp(&b.address))
     });
@@ -1826,7 +1838,7 @@ fn suggest_contacts(book: &crate::mail::ContactBook, query: &str, limit: usize) 
 fn run_draft_reply(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let message_id: MailMessageId = args.id("message_id", "mail message")?;
     let body_html = args.str("body_html")?;
-    let reply_all = args.bool_or("reply_all", false);
+    let reply_all = args.bool_or("reply_all", true);
 
     let parent = ctx.vault.mail_message(message_id)?;
     let account = ctx.vault.account(parent.account_id)?;

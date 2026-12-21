@@ -200,6 +200,48 @@ export function threadPeople(
   return `${names.slice(0, max).join(', ')} +${names.length - max}`
 }
 
+/**
+ * An address autocomplete should leave out: not a single mailbox (`@` missing
+ * or empty on either side, whitespace), or an automated sender -- a
+ * `noreply@`, a service's notifications address, a bounce. A service domain
+ * is left out only when `writtenTo` is false; the backend already makes that
+ * distinction per contact, so callers with no counts pass the default true.
+ * Mirrors the Rust side's `jatayu_core::mail::contacts::is_unmonitored_address`.
+ */
+const UNMONITORED_LOCAL = [
+  'noreply',
+  'no-reply',
+  'donotreply',
+  'do-not-reply',
+  'notifications',
+  'notification',
+  'notify',
+  'mailer-daemon',
+  'postmaster',
+]
+const UNMONITORED_DOMAINS = [
+  'github.com',
+  'atlassian.net',
+  'atlassian.com',
+  'slack.com',
+  'trello.com',
+  'asana.com',
+  'notion.so',
+  'linear.app',
+  'calendar-notification.google.com',
+]
+
+export function isUnmonitoredAddress(email: string, writtenTo = true): boolean {
+  const address = email.trim().toLowerCase()
+  const at = address.indexOf('@')
+  if (at <= 0 || at === address.length - 1 || /\s/.test(address)) return true
+  const local = address.slice(0, at)
+  const domain = address.slice(at + 1)
+  if (UNMONITORED_LOCAL.some((p) => local.includes(p))) return true
+  if (writtenTo) return false
+  return UNMONITORED_DOMAINS.some((d) => domain === d || domain.endsWith(`.${d}`))
+}
+
 /** Everybody on a list with the address each one really goes to -- for where
  *  a name alone could say anything: `formatSenders` is what a line shows, and a
  *  Reply-To can call itself whatever it likes. */
@@ -207,6 +249,26 @@ export function formatAddresses(addresses: readonly MailAddress[]): string {
   return addresses
     .map((a) => (a.name.trim() ? `${a.name.trim()} <${a.email}>` : a.email))
     .join(', ')
+}
+
+/** Every distinct address on a message -- sender, To and Cc -- in the order a
+ *  reader sees them, lower-cased for dedupe and kept with the first casing
+ *  written. What the message's copy-all button puts on the clipboard. */
+export function messageEmails(message: {
+  from: MailAddress
+  to: readonly MailAddress[]
+  cc: readonly MailAddress[]
+}): string[] {
+  const seen = new Set<string>()
+  const emails: string[] = []
+  for (const a of [message.from, ...message.to, ...message.cc]) {
+    const email = a.email.trim()
+    const key = email.toLowerCase()
+    if (!email || seen.has(key)) continue
+    seen.add(key)
+    emails.push(email)
+  }
+  return emails
 }
 
 // ── Date formatting for the list ───────────────────────────────────────

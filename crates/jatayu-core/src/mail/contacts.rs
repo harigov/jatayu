@@ -55,6 +55,23 @@ pub struct ContactBook {
     pub backfilled: bool,
 }
 
+/// Whether `address` is one nobody should be offered in autocomplete: not a
+/// single mailbox a person reads (no `@`, empty side, or whitespace), a
+/// `noreply@`-style local part or bounce, or -- only when `written_to` is
+/// false, never for somebody the person has written to -- a service domain
+/// whose mail is all notifications. Only suggestions ask this; recording and
+/// [`ContactBook::has_sent_to`] keep every address, so a real colleague at
+/// one of those domains still counts as a correspondent everywhere else.
+pub fn is_unmonitored_address(address: &str, written_to: bool) -> bool {
+    let email = address.trim();
+    let Some((local, domain)) = email.split_once('@') else { return true };
+    if local.is_empty() || domain.is_empty() || email.chars().any(char::is_whitespace) {
+        return true;
+    }
+    crate::mail::categorize::looks_like_noreply_address(email)
+        || (!written_to && crate::mail::categorize::is_notification_domain(email))
+}
+
 impl ContactBook {
     /// Note that the account itself sent a message naming `address` (in
     /// `To` or `Cc`). A blank address is ignored -- header parsing hands
@@ -164,5 +181,36 @@ mod tests {
         let mut book = ContactBook::default();
         book.record_sent_to("  ", "Nobody");
         assert!(book.contacts.is_empty());
+    }
+
+    #[test]
+    fn unmonitored_addresses_are_never_suggested() {
+        for address in [
+            "meetings-noreply@google.com",
+            "no-reply@example.com",
+            "notifications@github.com",
+            "mailer-daemon@example.com",
+            "not-an-address",
+            "  ",
+        ] {
+            assert!(is_unmonitored_address(address, true), "{address}");
+            assert!(is_unmonitored_address(address, false), "{address}");
+        }
+        // A service domain is left out until the person has written there,
+        // and then it is a real correspondent like any other.
+        assert!(is_unmonitored_address("jane@linear.app", false));
+        assert!(!is_unmonitored_address("jane@linear.app", true));
+        assert!(!is_unmonitored_address("zovak@example.com", false));
+    }
+
+    #[test]
+    fn automated_senders_are_still_recorded_and_known_to_other_passes() {
+        let mut book = ContactBook::default();
+        book.record_received_from("meetings-noreply@google.com", "Google Meetings");
+        book.record_received_from("Zovak@Example.com", "Zovak");
+        assert_eq!(book.contacts.len(), 2, "recording does not filter; suggestions do");
+        book.record_sent_to("zovak@example.com", "Zovak");
+        assert!(book.has_sent_to("zovak@example.com"));
+        assert!(!book.has_sent_to("meetings-noreply@google.com"));
     }
 }

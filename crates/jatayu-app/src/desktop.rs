@@ -472,16 +472,16 @@ pub fn run() {
             transfer::pick_folder,
             transfer::save_mail_part,
             // The files catalog's desktop half: pickers, opening a file in
-            // another program, saving copies, and the chunks of an upload --
-            // raw bytes, so a command of its own like `put_blob`. See
-            // `files.rs`.
+            // another program, and saving copies. See `files.rs`.
             files::pick_and_import_files,
             files::import_paths,
             files::pick_files_folder,
             files::open_file_externally,
             files::reveal_file,
             files::export_files,
-            files::upload_chunk,
+            // One chunk of a page-picked file upload: raw bytes, shared with
+            // the phone shell. See `commands::upload_chunk`.
+            commands::upload_chunk,
             // A plain copy of the connected server's files on this computer,
             // kept in step. Off until switched on. See `mirror`.
             mirror::commands::mirror_status,

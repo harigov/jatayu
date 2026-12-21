@@ -408,17 +408,11 @@ fn from_a_publishing_platform(email: &str) -> bool {
     PLATFORMS.iter().any(|d| domain == *d || domain.ends_with(&format!(".{d}")))
 }
 
-/// A local part that reads as "do not reply to this", or a domain this
-/// module knows sends nothing but automated notifications — GitHub, Jira's
-/// own host, and a handful of other services whose mail is, by its nature,
-/// never a person writing to you. Small and named, not because the list is
-/// complete, but because a wrong guess here only costs a message sitting in
-/// `Other` instead of `Notification` until a correction or the model puts it
-/// right — never the other way round.
-pub fn looks_like_notification_sender(email: &str) -> bool {
+/// A local part that reads as "do not reply to this" — `noreply@`, a
+/// `notifications@`, a bounce — whatever its domain.
+pub fn looks_like_noreply_address(email: &str) -> bool {
     let email = email.trim().to_ascii_lowercase();
-    let Some((local, domain)) = email.split_once('@') else { return false };
-
+    let Some((local, _)) = email.split_once('@') else { return false };
     const LOCAL_PATTERNS: &[&str] = &[
         "noreply",
         "no-reply",
@@ -430,10 +424,18 @@ pub fn looks_like_notification_sender(email: &str) -> bool {
         "mailer-daemon",
         "postmaster",
     ];
-    if LOCAL_PATTERNS.iter().any(|p| local.contains(p)) {
-        return true;
-    }
+    LOCAL_PATTERNS.iter().any(|p| local.contains(p))
+}
 
+/// A domain this module knows sends nothing but automated notifications —
+/// GitHub, Jira's own host, and a handful of other services whose mail is,
+/// by its nature, never a person writing to you. Small and named, not
+/// because the list is complete, but because a wrong guess here only costs a
+/// message sitting in `Other` instead of `Notification` until a correction
+/// or the model puts it right — never the other way round.
+pub fn is_notification_domain(email: &str) -> bool {
+    let email = email.trim().to_ascii_lowercase();
+    let Some((_, domain)) = email.split_once('@') else { return false };
     const KNOWN_NOTIFICATION_DOMAINS: &[&str] = &[
         "github.com",
         "atlassian.net",
@@ -446,6 +448,13 @@ pub fn looks_like_notification_sender(email: &str) -> bool {
         "calendar-notification.google.com",
     ];
     KNOWN_NOTIFICATION_DOMAINS.iter().any(|d| domain == *d || domain.ends_with(&format!(".{d}")))
+}
+
+/// A local part that reads as "do not reply to this", or a domain this
+/// module knows sends nothing but automated notifications. See
+/// [`looks_like_noreply_address`] and [`is_notification_domain`].
+pub fn looks_like_notification_sender(email: &str) -> bool {
+    looks_like_noreply_address(email) || is_notification_domain(email)
 }
 
 // ---- corrections ----------------------------------------------------------

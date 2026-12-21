@@ -352,10 +352,7 @@ fn plain_text_of(parsed: &ParsedMessage) -> String {
 pub fn quoted_ranges(text: &str) -> Vec<Range<usize>> {
     let lines = lines_with_offsets(text);
 
-    let marker = lines
-        .iter()
-        .find_map(|(start, line)| is_wrote_header(line).then_some(*start))
-        .or_else(|| find_outlook_block(&lines));
+    let marker = find_wrote_header(&lines).or_else(|| find_outlook_block(&lines));
 
     let scan_until = marker.unwrap_or(text.len());
 
@@ -418,24 +415,64 @@ const MOBILE_SIGNOFFS: &[&str] = &[
     "get outlook for",
 ];
 
-/// A line as the reply-header checks read it: trimmed, lower case, and without
-/// the `**` [`render_text`] writes around bold text. Outlook sets its header's
-/// labels in bold, so what comes out of a real reply is `**From: **Tom`, and a
-/// check for `from:` at the start of a line never saw one.
+/// A line as the reply-header checks read it: trimmed, lower case, without
+/// the `**` [`render_text`] writes around bold text, with runs of whitespace
+/// collapsed and a space before the colon taken out (French clients write
+/// `a écrit :`). Outlook sets its header's labels in bold, so what comes out
+/// of a real reply is `**From: **Tom`, and a check for `from:` at the start of
+/// a line never saw one.
 fn header_line(line: &str) -> String {
-    line.replace("**", "").trim().to_ascii_lowercase()
+    line.replace("**", "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .replace(" :", ":")
 }
 
-fn is_wrote_header(line: &str) -> bool {
-    let lower = header_line(line);
+fn is_wrote_lower(lower: &str) -> bool {
     if !lower.ends_with(':') || lower.len() < 8 {
         return false;
     }
     (lower.starts_with("on ") && lower.ends_with("wrote:"))
-        || (lower.starts_with("el ") && lower.contains("escribió"))
-        || (lower.starts_with("le ") && lower.contains("a écrit"))
+        || (lower.starts_with("el ") && lower.contains("escribi"))
+        || (lower.starts_with("le ") && (lower.contains("a écrit") || lower.contains("a ecrit")))
         || (lower.starts_with("am ") && lower.contains("schrieb"))
         || (lower.starts_with("il ") && lower.contains("ha scritto"))
+        || (lower.starts_with("em ") && lower.contains("escreveu"))
+        || (lower.starts_with("op ") && lower.contains("schreef"))
+}
+
+/// Whether a lowered line ends a sentence, so the next line is its own text
+/// rather than the rest of a wrapped reply attribution.
+fn ends_sentence(line: &str) -> bool {
+    let line = line.trim_end_matches(['"', '\'', ')', ']', ' ']);
+    line.ends_with('.') || line.ends_with('!') || line.ends_with('?')
+}
+
+/// The offset of the first "On ... wrote:"-shaped line, or `None`. A long
+/// attribution a client wrapped onto a second line ("On ... Tom
+/// <tom@example.com>\nwrote:") counts as one, and the block starts at its
+/// first line. A line of prose above a complete attribution is never reached
+/// back over just because it starts with the same word.
+fn find_wrote_header(lines: &[(usize, &str)]) -> Option<usize> {
+    for (index, (start, line)) in lines.iter().enumerate() {
+        let first = header_line(line);
+        if is_wrote_lower(&first) {
+            return Some(*start);
+        }
+        if let Some((_, next)) = lines.get(index + 1) {
+            let second = header_line(next);
+            if is_wrote_lower(&second) || ends_sentence(&first) {
+                continue;
+            }
+            let joined = format!("{first} {second}");
+            if is_wrote_lower(&joined) {
+                return Some(*start);
+            }
+        }
+    }
+    None
 }
 
 /// Outlook's plain-text quoting: either the literal `-----Original
@@ -970,6 +1007,46 @@ mod tests {
         let ranges = quoted_ranges(text);
         assert_eq!(ranges.len(), 1);
         assert!(text[ranges[0].clone()].to_lowercase().contains("a écrit"));
+    }
+
+    #[test]
+    fn an_attribution_wrapped_onto_a_second_line_is_recognised() {
+        let text = "Works for me.\n\nOn Tue, 13 Jan 2026 at 10:30, Alice Adams\n<alice@example.com> wrote:\n> Are we free?\n";
+        let ranges = quoted_ranges(text);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!(text[ranges[0].clone()].starts_with("On Tue"), "{:?}", &text[ranges[0].clone()]);
+        assert!(text[..ranges[0].start].contains("Works for me"));
+    }
+
+    #[test]
+    fn prose_above_a_complete_attribution_is_not_swallowed() {
+        let text = "On it!\n\nOn Tue, 13 Jan 2026 at 10:30, Alice <alice@example.com> wrote:\n> Are we free?\n";
+        let ranges = quoted_ranges(text);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!(text[..ranges[0].start].contains("On it!"), "{:?}", &text[..ranges[0].start]);
+
+        let text = "Thanks.\nOn my way.\nOn Tue, 13 Jan 2026 at 10:30, Alice <alice@example.com> wrote:\n> Are we free?\n";
+        let ranges = quoted_ranges(text);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!(text[..ranges[0].start].contains("On my way."), "{:?}", &text[..ranges[0].start]);
+
+        let text = "Le rapport est prêt.\nLe jeu. 29 oct. 2026 à 10:00, Alice <alice@example.com> a écrit :\nMessage original.\n";
+        let ranges = quoted_ranges(text);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!(
+            text[..ranges[0].start].contains("Le rapport est prêt"),
+            "{:?}",
+            &text[..ranges[0].start]
+        );
+    }
+
+    #[test]
+    fn a_wrapped_french_header_with_a_space_before_the_colon_is_recognised() {
+        let text = "D'accord.\n\nLe 1 janv. 2024 à 10:00,\nAlice <a@example.com> a écrit :\nMessage original.\n";
+        let ranges = quoted_ranges(text);
+        assert_eq!(ranges.len(), 1, "{ranges:?}");
+        assert!(text[..ranges[0].start].contains("D'accord"));
+        assert!(text[ranges[0].clone()].contains("Message original"));
     }
 
     #[test]

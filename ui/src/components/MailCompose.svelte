@@ -39,6 +39,7 @@
     formatAddresses,
     formatSenders,
     isBlankDraft,
+    isUnmonitoredAddress,
     parseTypedAddress,
     weekdayAndTime,
   } from '../lib/mail'
@@ -551,7 +552,9 @@
     // Never offer an address already a chip in this field -- accepting it
     // would add a second `{a.email}`-keyed row, which is Bug 7's crash.
     const already = new Set(working[field].map((a) => a.email.trim().toLowerCase()))
-    suggestions = results.filter((s) => !already.has(s.email.trim().toLowerCase()))
+    suggestions = results.filter(
+      (s) => !already.has(s.email.trim().toLowerCase()) && !isUnmonitoredAddress(s.email),
+    )
     activeSuggestion = 0
   }
 

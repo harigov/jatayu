@@ -920,6 +920,9 @@ const PHONE_SHELL_COMMANDS = new Set([
   'rotate_wake_topic',
   'test_wake_contact',
   'put_blob',
+  // Upload chunks for a page-picked file (camera photo, document): raw bytes,
+  // as `put_blob`'s are.
+  'upload_chunk',
   'send_message',
   'post_notification',
   'voice_start',

@@ -1,8 +1,8 @@
 // The one bit of writing-help state shared between two components that
 // otherwise know nothing about each other.
 //
-// `MailQuickReplies`' quiet "Write with AI…" chip opens an ordinary reply --
-// `mail.reply(id, false)` -- and wants the compose sheet that opens for it
+// `MailQuickReplies`' quiet "Write with AI…" chip opens a reply to everyone --
+// `mail.reply(id, true)` -- and wants the compose sheet that opens for it
 // to come up with its AI prompt row already open, the same one the sparkle
 // button in `MailCompose.svelte`'s footer toggles. There is no draft to key
 // that want on: `mail.reply` has not minted one yet when the chip is

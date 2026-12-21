@@ -81,7 +81,7 @@ import type {
   UnsubscribeVia,
 } from './types'
 import { VaultError } from './types'
-import { senderMatches } from './mail'
+import { isUnmonitoredAddress, senderMatches } from './mail'
 import { mockRaiseChange } from './mock-jobs'
 
 const GOOGLE: AccountId = 'acct-google'
@@ -2554,18 +2554,24 @@ export function mockSearchMail(
 export function mockSuggestAddresses(prefix: string): MailAddress[] {
   const needle = prefix.trim().toLowerCase()
   if (!needle) return []
-  const counts = new Map<string, { addr: MailAddress; count: number }>()
+  const counts = new Map<string, { addr: MailAddress; count: number; written: boolean }>()
   for (const m of seed.messages.values()) {
     for (const a of [m.from, ...m.to, ...m.cc]) {
       if (!a.name.toLowerCase().startsWith(needle) && !a.email.toLowerCase().startsWith(needle))
         continue
       const entry = counts.get(a.email)
-      if (entry) entry.count += 1
-      else counts.set(a.email, { addr: a, count: 1 })
+      if (entry) {
+        entry.count += 1
+        if (m.from.email === ME.email) entry.written = true
+      } else {
+        counts.set(a.email, { addr: a, count: 1, written: m.from.email === ME.email })
+      }
     }
   }
-  return [...counts.values()]
-    .sort((a, b) => b.count - a.count)
+  return [...counts.entries()]
+    .filter(([email, entry]) => !isUnmonitoredAddress(email, entry.written))
+    .map(([, entry]) => entry)
+    .sort((a, b) => Number(b.written) - Number(a.written) || b.count - a.count)
     .slice(0, 8)
     .map((e) => e.addr)
 }

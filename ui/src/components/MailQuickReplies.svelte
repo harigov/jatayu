@@ -170,7 +170,11 @@
     checkFresh()
     if (mail.composing || stale) return
     try {
-      const draft = await mailApi.newDraft({ account: message.accountId, inReplyTo: message.id })
+      const draft = await mailApi.newDraft({
+        account: message.accountId,
+        inReplyTo: message.id,
+        replyAll: true,
+      })
       // The suggestion's own text above the signature and the quote the fresh
       // draft already carries.
       const { own, quoted } = splitQuoted(draft.bodyHtml)
@@ -182,14 +186,14 @@
     }
   }
 
-  /** The quiet last button: an ordinary reply, opened with the sparkle
+  /** The quiet last button: a reply to everyone, opened with the sparkle
    *  prompt already up -- see `mailwrite.svelte.ts`'s own doc for why a
    *  one-shot flag is what connects the two sheets. `mail.reply` is what
    *  opens it inline; nothing here decides that. */
   function writeWithAi() {
     if (mail.composing) return
     mailwrite.openPromptOnNextCompose = true
-    void mail.reply(message.id, false)
+    void mail.reply(message.id, true)
   }
 
   // `1`/`2`/`3` are rows in `shortcuts.svelte.ts`, not a listener here:

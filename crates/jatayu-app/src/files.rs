@@ -1,5 +1,5 @@
 //! The files catalog's desktop half: the pickers, opening a file in another
-//! program, saving copies of files, and the chunks of an upload.
+//! program, and saving copies of files.
 //!
 //! What the vault does with files -- the catalog, the folder, the reconciler --
 //! is [`jatayu_service`]'s, reached through the same `call` every other
@@ -17,8 +17,8 @@
 //! vault on another machine has no such shortcut -- its paths mean nothing
 //! there -- so each picked file is uploaded to that machine in [`CHUNK`]-sized
 //! pieces, read off the disk one at a time. The same chunks arrive from the
-//! interface itself for a paste or a browser's drop, which has bytes and no path
-//! ([`upload_chunk`]).
+//! interface itself for a paste or a browser's drop, which has bytes and no
+//! path (`commands::upload_chunk`, shared by both shells).
 //!
 //! # A vault on another machine
 //!
@@ -311,46 +311,6 @@ async fn read_chunk(
         Ok((file, buffer))
     })
     .await
-}
-
-/// One chunk of an upload, from the interface: raw bytes, with the upload and
-/// where in it this goes in the headers `api.uploadChunk` sets. A paste, a
-/// browser's drop, or any file that came as bytes and not as a path.
-///
-/// Raw for the reason `put_blob` is: a `Uint8Array` inside a JSON argument
-/// becomes an array of numbers, and a chunk of four million of them is the
-/// window stopped for as long as that takes. Answers the bytes the vault has
-/// received so far.
-#[tauri::command]
-pub async fn upload_chunk(
-    webview: tauri::Webview,
-    state: State<'_, AppState>,
-    request: tauri::ipc::Request<'_>,
-) -> CommandResult<u64> {
-    let bytes = match request.body() {
-        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
-        // The slow path, as `put_blob` keeps it: Tauri falls back to
-        // `postMessage` when a webview blocks its custom protocol, and there a
-        // buffer arrives as an array of numbers.
-        tauri::ipc::InvokeBody::Json(value) => serde_json::from_value::<Vec<u8>>(value.clone())
-            .map_err(|_| CommandError::new(codes::INVALID, "upload payload was not a buffer"))?,
-    };
-    let upload = header(&request, "x-jatayu-upload")?;
-    let offset = offset_from(&header(&request, "x-jatayu-offset")?)?;
-    let ctx = crate::windows::ctx_for(webview.label());
-    state.session().as_session().upload_chunk(ctx, &upload, offset, bytes).await
-}
-
-fn header(request: &tauri::ipc::Request<'_>, name: &str) -> CommandResult<String> {
-    request.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or_else(|| {
-        CommandError::new(codes::INVALID, format!("an upload chunk needs a {name} header"))
-    })
-}
-
-fn offset_from(text: &str) -> CommandResult<u64> {
-    text.trim()
-        .parse()
-        .map_err(|_| CommandError::new(codes::INVALID, "an upload chunk's offset was not a number"))
 }
 
 // ---- the folder ---------------------------------------------------------------
@@ -1078,15 +1038,6 @@ mod tests {
         std::fs::write(&real, b"\xff\xd8\xff\xe0 jpeg data").unwrap();
         assert!(!runs_by_content("real.jpg", &real));
         assert!(!runs_by_content("gone.jpg", &dir.path().join("gone.jpg")));
-    }
-
-    #[test]
-    fn an_upload_chunks_offset_is_a_number() {
-        assert_eq!(offset_from("0").unwrap(), 0);
-        assert_eq!(offset_from(" 4194304 ").unwrap(), 4_194_304);
-        for bad in ["", "-1", "soon", "1.5"] {
-            assert_eq!(offset_from(bad).unwrap_err().code, codes::INVALID, "{bad:?}");
-        }
     }
 
     /// A file is read in whole chunks and then nothing -- never a short chunk

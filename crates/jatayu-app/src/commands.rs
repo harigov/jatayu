@@ -28,7 +28,7 @@
 use jatayu_core::VaultStatus;
 use jatayu_service::Ctx;
 use jatayu_service::agent::AgentEvent;
-use jatayu_service::error::{CommandError, CommandResult};
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::service::blocking;
 use serde::Serialize;
 use serde_json::Value;
@@ -709,6 +709,46 @@ pub async fn put_blob(
     state.session().as_session().put_blob(&ctx, bytes).await
 }
 
+/// One chunk of an upload, from the interface: raw bytes, with the upload and
+/// where in it this goes in the headers `api.uploadChunk` sets. A paste, a
+/// browser's drop, or any file that came as bytes and not as a path.
+///
+/// Raw for the reason `put_blob` is: a `Uint8Array` inside a JSON argument
+/// becomes an array of numbers, and a chunk of four million of them is the
+/// window stopped for as long as that takes. Answers the bytes the vault has
+/// received so far.
+#[tauri::command]
+pub async fn upload_chunk(
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> CommandResult<u64> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        // The slow path, as `put_blob` keeps it: Tauri falls back to
+        // `postMessage` when a webview blocks its custom protocol, and there a
+        // buffer arrives as an array of numbers.
+        tauri::ipc::InvokeBody::Json(value) => serde_json::from_value::<Vec<u8>>(value.clone())
+            .map_err(|_| CommandError::new(codes::INVALID, "upload payload was not a buffer"))?,
+    };
+    let upload = header(&request, "x-jatayu-upload")?;
+    let offset = offset_from(&header(&request, "x-jatayu-offset")?)?;
+    let ctx = shell::ctx_for(webview.label());
+    state.session().as_session().upload_chunk(ctx, &upload, offset, bytes).await
+}
+
+fn header(request: &tauri::ipc::Request<'_>, name: &str) -> CommandResult<String> {
+    request.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string).ok_or_else(|| {
+        CommandError::new(codes::INVALID, format!("an upload chunk needs a {name} header"))
+    })
+}
+
+fn offset_from(text: &str) -> CommandResult<u64> {
+    text.trim()
+        .parse()
+        .map_err(|_| CommandError::new(codes::INVALID, "an upload chunk's offset was not a number"))
+}
+
 /// Say something to the assistant, and stream what it says back.
 ///
 /// The reply arrives on `channel` rather than as this command's return value: a
@@ -768,4 +808,18 @@ pub async fn send_message(
             sink,
         )
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_upload_chunks_offset_is_a_number() {
+        assert_eq!(offset_from("0").unwrap(), 0);
+        assert_eq!(offset_from(" 4194304 ").unwrap(), 4_194_304);
+        for bad in ["", "-1", "soon", "1.5"] {
+            assert_eq!(offset_from(bad).unwrap_err().code, codes::INVALID, "{bad:?}");
+        }
+    }
 }

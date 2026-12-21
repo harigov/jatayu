@@ -1865,8 +1865,15 @@ assert.equal(health.date, today)
   const unread = await health.estimateCheckin([
     { file: new File(['front'], 'unread-front.jpg', { type: 'image/jpeg' }), view: 'front' },
   ])
+  api.estimateBodyCheckin = async () => {
+    throw new typesModule.VaultError('not_an_image', 'That picture could not be read.')
+  }
+  const notImage = await health.estimateCheckin([
+    { file: new File(['front'], 'heic-front.heic', { type: 'image/heic' }), view: 'front' },
+  ])
   api.estimateBodyCheckin = answer
   assert.match(unread.error, /Set the sizes by hand/)
+  assert.match(notImage.error, /Set the sizes by hand/, 'an unreadable picture is the same')
   await health.cancelCheckin()
   const now = new Date().toISOString()
   const hand = await health.saveCheckin({
