@@ -514,6 +514,7 @@ fn index_threads(index: &dyn MailSearch, account: AccountId, email: &str) -> Opt
             }],
         }],
         accounts: vec![account.to_string()],
+        threads: None,
     };
     let mut seen = HashSet::new();
     let mut found = Vec::new();

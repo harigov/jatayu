@@ -3,7 +3,7 @@ use std::sync::Arc;
 use jatayu_core::account::{Account, AccountSecret, AccountStatus, AuthMethod, Provider};
 use jatayu_core::mail::MailboxRole;
 use jatayu_core::store::mail::ThreadFilter;
-use jatayu_core::{MailQuery, VaultConfig};
+use jatayu_core::{Clause, MailQuery, QueryOp, VaultConfig};
 use jatayu_mail::session::{Credential, GmailMeta, MailSession, Result as SessionResult};
 
 use crate::mail::sync::discovery::{self, LabelMailboxes};
@@ -101,6 +101,47 @@ async fn a_first_sync_lands_everything_with_correct_threads_and_a_searchable_ind
     // The index is searchable.
     let hits = env.index.search(&MailQuery::parse("marmalade2"), 20, None).unwrap();
     assert!(!hits.hits.is_empty(), "a word from the body should be findable");
+}
+
+/// On Gmail a message physically lives in All Mail and reaches the Inbox
+/// and any user label through `X-GM-LABELS`; the index must record all of
+/// them, or `in:inbox` and `in:<label>` miss mail the vault plainly files
+/// there.
+#[tokio::test]
+async fn a_gmail_message_is_indexed_under_every_mailbox_it_is_filed_in() {
+    let env = TestEnv::new();
+    let server = gmail_server();
+    server.lock().unwrap().append(
+        "All Mail",
+        raw_message(
+            "labelled@example.com",
+            None,
+            "ada@example.com",
+            "Labelled",
+            "01 Jan 2024 10:00:00 +0000",
+            "it mentions marmalade",
+        ),
+        flags_seen(),
+        Some(GmailMeta { thrid: 1, msgid: 1, labels: vec!["\\Inbox".into(), "Work".into()] }),
+    );
+    let mut session = FakeMailSession::new(server);
+    env.sync(&mut session).await;
+
+    let mailboxes = env.vault.mailboxes(env.account_id).unwrap();
+    let inbox = mailboxes
+        .iter()
+        .find(|m| m.role == MailboxRole::Inbox)
+        .expect("the Inbox label was minted");
+    let work =
+        mailboxes.iter().find(|m| m.remote_name == "Work").expect("the Work label was minted");
+    for mailbox in [inbox, work] {
+        let mut query = MailQuery::parse("marmalade");
+        query.any_of[0]
+            .clauses
+            .push(Clause { op: QueryOp::In(mailbox.id.to_string()), negate: false });
+        let hits = env.index.search(&query, 20, None).unwrap();
+        assert_eq!(hits.hits.len(), 1, "in:{}: {hits:?}", mailbox.remote_name);
+    }
 }
 
 #[tokio::test]

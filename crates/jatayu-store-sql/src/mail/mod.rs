@@ -282,6 +282,33 @@ impl MailStore for SqlStore {
         threads::threads_in_category(self, account, category, cursor, limit)
     }
 
+    fn thread_ids_in_sorts(
+        &self,
+        accounts: Option<&[AccountId]>,
+        sorts: &[jatayu_core::store::mail::SortFilter],
+    ) -> Result<Vec<ThreadId>> {
+        threads::thread_ids_in_sorts(self, accounts, sorts)
+    }
+
+    fn thread_ids_with_invite(&self, accounts: Option<&[AccountId]>) -> Result<Vec<ThreadId>> {
+        threads::thread_ids_with_invite(self, accounts)
+    }
+
+    fn thread_ids_in_mailboxes(
+        &self,
+        accounts: Option<&[AccountId]>,
+        mailboxes: &[MailboxId],
+    ) -> Result<Vec<ThreadId>> {
+        threads::thread_ids_in_mailboxes(self, accounts, mailboxes)
+    }
+
+    fn thread_mailbox_memberships(
+        &self,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, MailboxId)>> {
+        threads::thread_mailbox_memberships(self, threads)
+    }
+
     // ---- thread detail ------------------------------------------------------
 
     fn thread(&self, id: ThreadId) -> Result<(Thread, Vec<Message>)> {
@@ -1326,6 +1353,10 @@ impl MailStore for SqlStore {
 
     fn reconcile_thread_sort(&self) -> Result<u32> {
         write::reconcile_thread_sort(self)
+    }
+
+    fn reconcile_thread_invite(&self) -> Result<u32> {
+        write::reconcile_thread_invite(self)
     }
 
     fn put_tidy_run(&self, run: &TidyRun) -> Result<()> {

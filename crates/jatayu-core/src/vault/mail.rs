@@ -29,7 +29,8 @@ use crate::packstore::{PackRef, PackStore};
 use crate::record::RecordKind;
 use crate::store::mail::{
     CategoryCorrection, CategoryCount, IngestMessage, LocalChange, MailStore, SortCount,
-    ThreadFilter, ThreadPage, UnreadBadge, UnreadTarget,
+    SortFilter, THREAD_INVITE_BACKFILL, THREAD_SORT_BACKFILL, ThreadFilter, ThreadPage,
+    UnreadBadge, UnreadTarget,
 };
 use crate::timestamped::Timestamped;
 use jiff::Timestamp;
@@ -339,6 +340,44 @@ impl Vault {
         limit: u32,
     ) -> Result<ThreadPage> {
         self.with_mail(|m| m.threads_in_category(account, category, cursor, limit))
+    }
+
+    /// The ids of every thread placed in any of `sorts` -- see
+    /// [`MailStore::thread_ids_in_sorts`].
+    pub fn mail_thread_ids_in_sorts(
+        &self,
+        accounts: Option<&[AccountId]>,
+        sorts: &[SortFilter],
+    ) -> Result<Vec<ThreadId>> {
+        self.with_mail(|m| m.thread_ids_in_sorts(accounts, sorts))
+    }
+
+    /// The ids of every thread carrying an invitation -- see
+    /// [`MailStore::thread_ids_with_invite`].
+    pub fn mail_thread_ids_with_invite(
+        &self,
+        accounts: Option<&[AccountId]>,
+    ) -> Result<Vec<ThreadId>> {
+        self.with_mail(|m| m.thread_ids_with_invite(accounts))
+    }
+
+    /// The ids of every thread currently listed in any of `mailboxes` --
+    /// see [`MailStore::thread_ids_in_mailboxes`].
+    pub fn mail_thread_ids_in_mailboxes(
+        &self,
+        accounts: Option<&[AccountId]>,
+        mailboxes: &[MailboxId],
+    ) -> Result<Vec<ThreadId>> {
+        self.with_mail(|m| m.thread_ids_in_mailboxes(accounts, mailboxes))
+    }
+
+    /// Which mailboxes each of `threads` is currently listed in -- see
+    /// [`MailStore::thread_mailbox_memberships`].
+    pub fn mail_thread_mailbox_memberships(
+        &self,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, MailboxId)>> {
+        self.with_mail(|m| m.thread_mailbox_memberships(threads))
     }
 
     // ---- thread detail ------------------------------------------------------
@@ -856,12 +895,25 @@ impl Vault {
     /// Bring the clear `thread_sort` index in line with every thread's
     /// sealed sorted category once per vault. Answers whether it ran.
     pub fn mail_backfill_thread_sort(&self) -> Result<bool> {
-        const NAME: &str = "thread_sort";
+        const NAME: &str = THREAD_SORT_BACKFILL;
         if self.mail_backfill_done(NAME)? {
             return Ok(false);
         }
         self.writable()?;
         self.with_mail(|m| m.reconcile_thread_sort())?;
+        self.mark_mail_backfill_done(NAME)?;
+        Ok(true)
+    }
+
+    /// Bring the clear `thread_invite` index in line with every thread's
+    /// sealed invitation mark once per vault. Answers whether it ran.
+    pub fn mail_backfill_thread_invite(&self) -> Result<bool> {
+        const NAME: &str = THREAD_INVITE_BACKFILL;
+        if self.mail_backfill_done(NAME)? {
+            return Ok(false);
+        }
+        self.writable()?;
+        self.with_mail(|m| m.reconcile_thread_invite())?;
         self.mark_mail_backfill_done(NAME)?;
         Ok(true)
     }

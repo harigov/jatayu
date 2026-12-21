@@ -7,6 +7,7 @@
 //! syncs anything directly, these three commands only reach into what
 //! `crate::mail::sync::wiring` already keeps running.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::command;
@@ -14,7 +15,7 @@ use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::mail::sync::status::Progress;
 use crate::service::{Service, blocking};
-use jatayu_core::id::{AccountId, MailboxId, ThreadId};
+use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::Category;
 use jatayu_core::store::mail::ThreadFilter;
 use jatayu_core::{MailDoc, MailSearch, Vault};
@@ -170,9 +171,7 @@ pub(crate) fn rebuild_account(
     let mut seen: std::collections::HashSet<ThreadId> = std::collections::HashSet::new();
 
     // Pass 1: every thread still visible in some mailbox's own list -- the
-    // ordinary, fast path, one page per mailbox, and every message in a
-    // visited thread is attributed to the mailbox its own list page came
-    // from (matching what a live sync would have indexed it under).
+    // ordinary, fast path, one page per mailbox.
     for mailbox in vault.mailboxes(account_id)? {
         let mut cursor: Option<String> = None;
         loop {
@@ -183,7 +182,7 @@ pub(crate) fn rebuild_account(
                 vault.list_threads(mailbox.id, &ThreadFilter::default(), cursor.as_deref(), 200)?;
             for summary in &page.threads {
                 if seen.insert(summary.id) {
-                    let found = index_thread(vault, account_id, summary.id, Some(mailbox.id));
+                    let found = index_thread(vault, account_id, summary.id);
                     take(found, summary.id, index, &mut batch)?;
                 }
             }
@@ -207,7 +206,7 @@ pub(crate) fn rebuild_account(
             let page = vault.threads_in_category(account_id, category, cursor.as_deref(), 200)?;
             for summary in &page.threads {
                 if seen.insert(summary.id) {
-                    let found = index_thread(vault, account_id, summary.id, None);
+                    let found = index_thread(vault, account_id, summary.id);
                     take(found, summary.id, index, &mut batch)?;
                 }
             }
@@ -259,35 +258,31 @@ fn take(
     Ok(())
 }
 
-/// A [`MailDoc`] for every message of `thread_id` that has a body stored.
-///
-/// `mailbox_hint` is the mailbox every message in this thread should be
-/// attributed to when the caller already knows it -- pass 1 of
-/// [`rebuild_account`], cheap, and matching what a live sync indexed it
-/// under. `None` asks this function to look each message's own mailbox up
-/// instead (pass 2, where there is no single mailbox this walk arrived
-/// through); a message with no mailbox membership left at all is skipped,
-/// since there is nothing left for a search result to open back up to
-/// anyway.
+/// A [`MailDoc`] for every message of `thread_id` that has a body stored,
+/// filed under every mailbox that message is a member of. A message with no
+/// mailbox membership left at all is skipped, since there is nothing left
+/// for a search result to open back up to anyway.
 fn index_thread(
     vault: &Vault,
     account_id: AccountId,
     thread_id: ThreadId,
-    mailbox_hint: Option<MailboxId>,
 ) -> jatayu_core::Result<Vec<MailDoc>> {
     let (_thread, messages) = vault.thread(thread_id)?;
+    let mut locations: HashMap<MailMessageId, Vec<MailboxId>> = HashMap::new();
+    for (_, message, mailbox, _) in vault.mail_thread_filings(&[thread_id])? {
+        let mailboxes = locations.entry(message).or_default();
+        if !mailboxes.contains(&mailbox) {
+            mailboxes.push(mailbox);
+        }
+    }
     let mut docs = Vec::with_capacity(messages.len());
     for message in &messages {
-        let mailbox_id = match mailbox_hint {
-            Some(id) => id,
-            None => match vault.mail_message_locations(message.id)?.first() {
-                Some((id, _)) => *id,
-                None => continue,
-            },
+        let Some(mailboxes) = locations.get(&message.id).filter(|m| !m.is_empty()) else {
+            continue;
         };
         if let Ok(body) = vault.body(message.id) {
             docs.push(crate::mail::sync::passes::mail_doc_from_body(
-                account_id, mailbox_id, message, &body,
+                account_id, mailboxes, message, &body,
             ));
         }
     }

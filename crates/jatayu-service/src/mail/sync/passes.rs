@@ -2003,6 +2003,20 @@ async fn store_bodies<S: MailSession>(
             // regression test. `unsubscribe` is the headers pass's, not
             // this one's, and is kept by the same re-read -- along with an
             // `asked_at` an unsubscribe may have stamped on it meanwhile.
+            let mut thread_ids = HashSet::new();
+            let mut locations: HashMap<MailMessageId, Vec<MailboxId>> = HashMap::new();
+            for (message, _, _) in &processed {
+                thread_ids.insert(message.thread_id);
+            }
+            let thread_ids: Vec<ThreadId> = thread_ids.into_iter().collect();
+            for (_, message, mailbox, _) in
+                vault.mail_thread_filings(&thread_ids).unwrap_or_default()
+            {
+                let mailboxes = locations.entry(message).or_default();
+                if !mailboxes.contains(&mailbox) {
+                    mailboxes.push(mailbox);
+                }
+            }
             let refreshed: Vec<(IngestMessage, MailDoc)> = processed
                 .iter()
                 .map(|(message, uid, body)| {
@@ -2012,7 +2026,11 @@ async fn store_bodies<S: MailSession>(
                     fresh.snippet = message.snippet.clone();
                     fresh.has_attachments = message.has_attachments;
                     fresh.invite = message.invite.clone();
-                    let doc = mail_doc_from_body(account_id, mailbox_id, &fresh, body);
+                    let mut mailboxes = locations.get(&fresh.id).cloned().unwrap_or_default();
+                    if !mailboxes.contains(&mailbox_id) {
+                        mailboxes.push(mailbox_id);
+                    }
+                    let doc = mail_doc_from_body(account_id, &mailboxes, &fresh, body);
                     (IngestMessage { message: fresh, mailbox: mailbox_id, uid: *uid }, doc)
                 })
                 .collect();
@@ -2359,13 +2377,14 @@ fn is_body_text(part: &jatayu_mail::mime::Part) -> bool {
         )
 }
 
-/// A [`MailDoc`] for `message`, filed under `mailbox_id`. Shared by
-/// [`process_body`] (which has just computed `body_text` itself) and
-/// `crate::domains::mailsync::rebuild_mail_index` (which reads it back out
-/// of an already-sealed [`Body`] via [`Body::model_text`]).
+/// A [`MailDoc`] for `message`, filed under `mailboxes` -- every mailbox it
+/// is a member of, never only the one whose fetch happened to store its
+/// body. Shared by [`process_body`] (which has just computed `body_text`
+/// itself) and `crate::domains::mailsync::rebuild_mail_index` (which reads
+/// it back out of an already-sealed [`Body`] via [`Body::model_text`]).
 pub(crate) fn mail_doc(
     account_id: AccountId,
-    mailbox_id: MailboxId,
+    mailboxes: &[MailboxId],
     message: &Message,
     body_text: &str,
 ) -> MailDoc {
@@ -2392,7 +2411,7 @@ pub(crate) fn mail_doc(
         message_key: message.id.to_string(),
         thread_key: message.thread_id.to_string(),
         account: account_id.to_string(),
-        mailboxes: vec![mailbox_id.to_string()],
+        mailboxes: mailboxes.iter().map(ToString::to_string).collect(),
         from: display_address(&message.from),
         to: message.to.iter().map(display_address).collect::<Vec<_>>().join(", "),
         cc: message.cc.iter().map(display_address).collect::<Vec<_>>().join(", "),
@@ -2411,11 +2430,11 @@ pub(crate) fn mail_doc(
 /// the message itself.
 pub(crate) fn mail_doc_from_body(
     account_id: AccountId,
-    mailbox_id: MailboxId,
+    mailboxes: &[MailboxId],
     message: &Message,
     body: &Body,
 ) -> MailDoc {
-    let mut doc = mail_doc(account_id, mailbox_id, message, &body.model_text());
+    let mut doc = mail_doc(account_id, mailboxes, message, &body.model_text());
     for part in &body.parts {
         let Some(name) = part.filename.as_deref().map(str::trim).filter(|n| !n.is_empty()) else {
             continue;

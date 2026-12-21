@@ -8,7 +8,8 @@ use jatayu_core::MailDoc;
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, CategorySource, Invite, InviteMethod, Mailbox, MailboxRole, Message, MessageFlags,
+    Address, Body, CategorySource, Invite, InviteMethod, Mailbox, MailboxRole, Message,
+    MessageFlags, OpKind, Origin,
 };
 use jatayu_core::packstore::PackRef;
 use jatayu_core::store::mail::IngestMessage;
@@ -580,4 +581,435 @@ async fn search_mail_meets_the_150ms_budget() {
     let elapsed = started.elapsed();
     eprintln!("search_mail over {N} docs took {elapsed:?}");
     assert!(elapsed.as_millis() < 150, "search_mail took {elapsed:?}, over the 150ms budget");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn seed_dated_thread(
+    svc: &Arc<Service>,
+    account: AccountId,
+    subject: &str,
+    date: Timestamp,
+    category: Option<jatayu_core::mail::Category>,
+    sorted_as: Option<&str>,
+    mailbox: &Mailbox,
+    invite: Option<Invite>,
+) -> ThreadId {
+    let vault = svc.get().unwrap();
+    let thread_id = ThreadId::new();
+    let message_id = MailMessageId::new();
+    let message = Message {
+        id: message_id,
+        account_id: account,
+        thread_id,
+        message_id_header: format!("<{message_id}@example.com>"),
+        date,
+        from: Address::bare("sender@example.com"),
+        to: vec![Address::bare("me@example.com")],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
+        subject: subject.into(),
+        snippet: String::new(),
+        flags: MessageFlags::default(),
+        labels: Vec::new(),
+        has_attachments: false,
+        size: 128,
+        category,
+        category_source: CategorySource::Rules,
+        pack: PackRef { account: account.to_string(), pack: PackId::new(), offset: 0, len: 0 },
+        gmail: None,
+        invite,
+        unsubscribe: None,
+        authenticated: None,
+    };
+    vault
+        .ingest_mail(
+            account,
+            vec![IngestMessage { message: message.clone(), mailbox: mailbox.id, uid: 1 }],
+        )
+        .unwrap();
+    if let Some(id) = sorted_as {
+        let kind = category.unwrap_or(jatayu_core::mail::Category::Other);
+        vault.sort_mail_message(message_id, kind, id).unwrap();
+    }
+    let index = svc.mail_index().unwrap();
+    index
+        .index(&[MailDoc {
+            message_key: message_id.to_string(),
+            thread_key: thread_id.to_string(),
+            account: account.to_string(),
+            mailboxes: vec![mailbox.id.to_string()],
+            from: "sender@example.com".into(),
+            to: "me@example.com".into(),
+            cc: String::new(),
+            subject: subject.to_string(),
+            body_text: "marmalade".into(),
+            labels: Vec::new(),
+            date,
+            has_attachment: false,
+            unread: true,
+            starred: false,
+        }])
+        .unwrap();
+    thread_id
+}
+
+#[tokio::test]
+async fn category_search_finds_old_mail_beyond_the_index_scan_cap() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let mailbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    vault.save_mailbox(&mailbox).unwrap();
+    let now = Timestamp::now();
+    let old = now - jiff::SignedDuration::from_hours(24 * 10);
+    let mut wanted = Vec::new();
+    for i in 0..20u32 {
+        let t = seed_dated_thread(
+            &svc,
+            account,
+            &format!("notice {i}"),
+            old - jiff::SignedDuration::from_mins(i64::from(i) + 5000),
+            Some(jatayu_core::mail::Category::Notification),
+            None,
+            &mailbox,
+            None,
+        );
+        wanted.push(t.to_string());
+    }
+    // More than CATEGORY_TOP_UPS (40) pages of 50 index hits of newer,
+    // non-matching old mail before the first notification: a post-filter on
+    // the index's date-ordered pages never reaches these at all.
+    for i in 0..2020u32 {
+        seed_dated_thread(
+            &svc,
+            account,
+            &format!("other {i}"),
+            old - jiff::SignedDuration::from_mins(i64::from(i)),
+            Some(jatayu_core::mail::Category::Other),
+            Some("other"),
+            &mailbox,
+            None,
+        );
+    }
+    svc.mail_index().unwrap().commit().unwrap();
+    let result = call(
+        &svc,
+        "search_mail",
+        json!({ "query": "category:Notifications in:inbox older_than:7d" }),
+    )
+    .await;
+    let ids: Vec<String> = result["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids.len(), wanted.len(), "{result}");
+    assert!(wanted.iter().all(|id| ids.contains(id)), "{result}");
+}
+
+#[tokio::test]
+async fn invite_search_finds_an_old_invitation_beyond_the_index_scan_cap() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let mailbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    vault.save_mailbox(&mailbox).unwrap();
+    let now = Timestamp::now();
+    let old = now - jiff::SignedDuration::from_hours(24 * 10);
+    let invite = Invite {
+        uid: "tea@example.com".into(),
+        method: InviteMethod::Request,
+        summary: "Tea".into(),
+        start: now,
+        end: now + jiff::SignedDuration::from_mins(30),
+        all_day: false,
+        location: None,
+        organizer: Address::bare("sender@example.com"),
+        attendees: Vec::new(),
+        my_response: None,
+        recurrence: None,
+    };
+    let invited = seed_dated_thread(
+        &svc,
+        account,
+        "Tea",
+        old - jiff::SignedDuration::from_mins(5000),
+        Some(jatayu_core::mail::Category::Other),
+        Some("other"),
+        &mailbox,
+        Some(invite),
+    );
+    for i in 0..2020u32 {
+        seed_dated_thread(
+            &svc,
+            account,
+            &format!("other {i}"),
+            old - jiff::SignedDuration::from_mins(i64::from(i)),
+            Some(jatayu_core::mail::Category::Other),
+            Some("other"),
+            &mailbox,
+            None,
+        );
+    }
+    svc.mail_index().unwrap().commit().unwrap();
+    let result = call(&svc, "search_mail", json!({ "query": "has:invite in:inbox" })).await;
+    let ids: Vec<String> = result["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(ids, [invited.to_string()], "{result}");
+}
+
+#[tokio::test]
+async fn rebuild_index_files_a_gmail_message_under_every_mailbox_it_is_in() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let all = Mailbox::new(account, "[Gmail]/All Mail", MailboxRole::All);
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    vault.save_mailbox(&all).unwrap();
+    vault.save_mailbox(&inbox).unwrap();
+    let thread_id = ThreadId::new();
+    let message_id = MailMessageId::new();
+    let message = Message {
+        id: message_id,
+        account_id: account,
+        thread_id,
+        message_id_header: format!("<{message_id}@example.com>"),
+        date: Timestamp::now(),
+        from: Address::bare("sender@example.com"),
+        to: vec![Address::bare("me@example.com")],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
+        subject: "In every mailbox".into(),
+        snippet: String::new(),
+        flags: MessageFlags::default(),
+        labels: Vec::new(),
+        has_attachments: false,
+        size: 128,
+        category: None,
+        category_source: CategorySource::Rules,
+        pack: PackRef { account: account.to_string(), pack: PackId::new(), offset: 0, len: 0 },
+        gmail: None,
+        invite: None,
+        unsubscribe: None,
+        authenticated: None,
+    };
+    vault
+        .ingest_mail(
+            account,
+            vec![
+                IngestMessage { message: message.clone(), mailbox: all.id, uid: 1 },
+                IngestMessage { message: message.clone(), mailbox: inbox.id, uid: 2 },
+            ],
+        )
+        .unwrap();
+    vault
+        .save_body(&Body {
+            message_id,
+            html_sanitised: String::new(),
+            text: "the marmalade is in every mailbox".into(),
+            quoted_ranges: Vec::new(),
+            signature_range: None,
+            parts: Vec::new(),
+            remote_images: Vec::new(),
+        })
+        .unwrap();
+    call(&svc, "rebuild_mail_index", json!({ "id": account })).await;
+
+    for query in ["marmalade in:inbox", "marmalade in:all"] {
+        let result = call(&svc, "search_mail", json!({ "query": query })).await;
+        let found: Vec<String> = result["threads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["id"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(found, [thread_id.to_string()], "query {query:?}: {result}");
+    }
+}
+
+#[tokio::test]
+async fn search_mail_in_uses_current_filings_not_stale_index_mailboxes() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    vault.save_mailbox(&inbox).unwrap();
+    let thread = seed_dated_thread(
+        &svc,
+        account,
+        "Archived later",
+        Timestamp::now(),
+        Some(jatayu_core::mail::Category::Other),
+        Some("other"),
+        &inbox,
+        None,
+    );
+    vault.apply_thread_ops(&[thread], OpKind::Archive, Origin::Person).unwrap();
+    svc.mail_index().unwrap().commit().unwrap();
+
+    // The indexed document still names the inbox; the thread's current
+    // listings no longer do.
+    let in_inbox = call(&svc, "search_mail", json!({ "query": "in:inbox marmalade" })).await;
+    assert!(in_inbox["threads"].as_array().unwrap().is_empty(), "{in_inbox}");
+    let not_in_inbox = call(&svc, "search_mail", json!({ "query": "-in:inbox marmalade" })).await;
+    let found: Vec<String> = not_in_inbox["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(found, [thread.to_string()], "{not_in_inbox}");
+}
+
+#[tokio::test]
+async fn search_mail_in_a_label_added_after_indexing_finds_its_threads() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    let work = Mailbox::new(account, "Work", MailboxRole::Other);
+    vault.save_mailbox(&inbox).unwrap();
+    vault.save_mailbox(&work).unwrap();
+    let thread = seed_dated_thread(
+        &svc,
+        account,
+        "Labelled later",
+        Timestamp::now(),
+        Some(jatayu_core::mail::Category::Other),
+        Some("other"),
+        &inbox,
+        None,
+    );
+    let message = vault.thread(thread).unwrap().1[0].clone();
+    vault.ingest_mail(account, vec![IngestMessage { message, mailbox: work.id, uid: 2 }]).unwrap();
+    svc.mail_index().unwrap().commit().unwrap();
+
+    let result = call(&svc, "search_mail", json!({ "query": "in:work marmalade" })).await;
+    let found: Vec<String> = result["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(found, [thread.to_string()], "{result}");
+}
+
+#[tokio::test]
+async fn search_mail_in_inbox_matches_the_hit_message_not_only_its_thread() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let all = Mailbox::new(account, "[Gmail]/All Mail", MailboxRole::All);
+    let inbox = Mailbox::new(account, "INBOX", MailboxRole::Inbox);
+    vault.save_mailbox(&all).unwrap();
+    vault.save_mailbox(&inbox).unwrap();
+    let thread = ThreadId::new();
+    let now = Timestamp::now();
+    let old_date = now - jiff::SignedDuration::from_hours(24 * 10);
+    let message = |id: MailMessageId, date: Timestamp, subject: &str| Message {
+        id,
+        account_id: account,
+        thread_id: thread,
+        message_id_header: format!("<{id}@example.com>"),
+        date,
+        from: Address::bare("sender@example.com"),
+        to: vec![Address::bare("me@example.com")],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        reply_to: Vec::new(),
+        subject: subject.into(),
+        snippet: String::new(),
+        flags: MessageFlags::default(),
+        labels: Vec::new(),
+        has_attachments: false,
+        size: 128,
+        category: Some(jatayu_core::mail::Category::Notification),
+        category_source: CategorySource::Rules,
+        pack: PackRef { account: account.to_string(), pack: PackId::new(), offset: 0, len: 0 },
+        gmail: None,
+        invite: None,
+        unsubscribe: None,
+        authenticated: None,
+    };
+    let old_id = MailMessageId::new();
+    let new_id = MailMessageId::new();
+    let old = message(old_id, old_date, "Old notice");
+    let fresh = message(new_id, now, "Fresh notice");
+    vault
+        .ingest_mail(
+            account,
+            vec![
+                IngestMessage { message: old.clone(), mailbox: all.id, uid: 1 },
+                IngestMessage { message: fresh.clone(), mailbox: all.id, uid: 2 },
+                IngestMessage { message: fresh.clone(), mailbox: inbox.id, uid: 1 },
+            ],
+        )
+        .unwrap();
+    vault
+        .sort_mail_message(new_id, jatayu_core::mail::Category::Notification, "notifications")
+        .unwrap();
+    let index = svc.mail_index().unwrap();
+    let doc = |id: MailMessageId, date: Timestamp, subject: &str, mailboxes: Vec<String>| MailDoc {
+        message_key: id.to_string(),
+        thread_key: thread.to_string(),
+        account: account.to_string(),
+        mailboxes,
+        from: "sender@example.com".into(),
+        to: "me@example.com".into(),
+        cc: String::new(),
+        subject: subject.into(),
+        body_text: "marmalade".into(),
+        labels: Vec::new(),
+        date,
+        has_attachment: false,
+        unread: true,
+        starred: false,
+    };
+    index
+        .index(&[
+            doc(old_id, old_date, "Old notice", vec![all.id.to_string()]),
+            doc(new_id, now, "Fresh notice", vec![all.id.to_string(), inbox.id.to_string()]),
+        ])
+        .unwrap();
+    index.commit().unwrap();
+
+    let older = call(
+        &svc,
+        "search_mail",
+        json!({ "query": "category:Notifications in:inbox older_than:7d" }),
+    )
+    .await;
+    assert!(
+        older["threads"].as_array().unwrap().is_empty(),
+        "the old message is only in All Mail, not the Inbox: {older}"
+    );
+    let older_all = call(
+        &svc,
+        "search_mail",
+        json!({ "query": "category:Notifications in:all older_than:7d" }),
+    )
+    .await;
+    let found: Vec<String> = older_all["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(found, [thread.to_string()], "{older_all}");
+
+    let inbox = call(&svc, "search_mail", json!({ "query": "in:inbox marmalade" })).await;
+    let found: Vec<String> = inbox["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(found, [thread.to_string()], "{inbox}");
 }
