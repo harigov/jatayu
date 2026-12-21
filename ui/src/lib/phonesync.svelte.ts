@@ -107,6 +107,11 @@ class PhoneSync {
     return this.run(() => api.phoneSetDevice(device))
   }
 
+  /** Send one kind of Health data again (clears the dose anchor and count). */
+  resetHealth(kind: 'medications' | 'routes'): Promise<void> {
+    return this.run(() => api.phoneHealthReset(kind))
+  }
+
   private async run(call: () => Promise<PhoneStatus>): Promise<void> {
     if (!mobileShell) return
     this.calls++

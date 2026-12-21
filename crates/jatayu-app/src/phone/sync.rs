@@ -37,11 +37,13 @@
 //! request is about (`phone_enable` turning usage on, then asking for a sync).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use jatayu_phone::{GuardConfig, NativeStatus, PhoneExt};
+use jatayu_phone::{Error as PhoneError, GuardConfig, NativeStatus, PhoneExt};
+use jatayu_server::client::RemoteClient;
 use jatayu_service::Ctx;
 use jatayu_service::domains::health::PAUSED_PHONE_SOURCE;
 use jatayu_service::error::{CommandError, CommandResult, codes};
@@ -54,7 +56,7 @@ use super::config::{FILE, Feature, PhoneConfig, UsageSent};
 use super::native::{NATIVE_LIMIT, ask, native_error};
 use super::platform;
 use super::status::said;
-use crate::remote::{Remote, Session};
+use crate::remote::Session;
 use crate::state::{AppState, SessionHandle};
 
 /// How long after start the first sync waits: past the reconnection to the
@@ -75,6 +77,11 @@ const SYNC_EVERY: Duration = Duration::from_secs(10 * 60);
 /// watch's heart rate -- after which the rest waits for the next sync rather
 /// than holding this one for minutes.
 const MAX_HEALTH_ROUNDS: usize = 20;
+
+/// Weighted entries one background health read asks for. Small enough to fit
+/// an iOS background wake with the connection and upload; the cursor carries
+/// the rest to the next wake.
+pub(super) const BACKGROUND_HEALTH_LIMIT: u32 = 500;
 
 /// The longest turning Health off waits for the computer to pause the
 /// phone's source there. It is a courtesy (see [`pause_source`]), and
@@ -213,8 +220,12 @@ pub(crate) fn start(app: &AppHandle) {
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             every.tick().await;
+            // On iOS a background wake belongs to the pass: the overdue
+            // timer must not take the wake's lock with an unbounded sync.
+            if platform::NAME == "ios" && !app.phone().app_foreground().await.unwrap_or(true) {
+                continue;
+            }
             sync(&app).await;
-            super::notify_shell::keep(&app).await;
         }
     });
 }
@@ -223,21 +234,27 @@ pub(crate) fn start(app: &AppHandle) {
 /// the module's doc.
 pub(super) async fn sync(app: &AppHandle) {
     let shell = app.state::<Shell>();
-    let asked = shell.started.load(Ordering::SeqCst);
-    let mut finished = shell.finished.lock().await;
-    if *finished > asked {
-        return;
+    {
+        let asked = shell.started.load(Ordering::SeqCst);
+        let mut finished = shell.finished.lock().await;
+        if *finished > asked {
+            return;
+        }
+        let this = shell.started.fetch_add(1, Ordering::SeqCst) + 1;
+        run(app, &shell).await;
+        *finished = this;
     }
-    let this = shell.started.fetch_add(1, Ordering::SeqCst) + 1;
-    run(app, &shell).await;
-    *finished = this;
+    super::background::reschedule(app).await;
+    super::notify_shell::keep(app).await;
 }
 
 async fn run(app: &AppHandle, shell: &Shell) {
     // On the setup screen, paired with nothing: there is nowhere to send
     // anything, and the guard keeps whatever it was last given.
     let SessionHandle::Remote(remote) = app.state::<AppState>().session() else { return };
-    adopt(app, shell, &remote).await;
+    let server = remote.client.connection().id.clone();
+    adopt(app, shell, &server).await;
+    let client = remote.client.clone();
     let session = Session::Remote(remote);
     let config = shell.snapshot();
     // Asked once for the whole sync, to say "not allowed" in a sentence of
@@ -281,7 +298,7 @@ async fn run(app: &AppHandle, shell: &Shell) {
         }
     }
     if config.health {
-        let result = health(app, shell, &session, native.as_ref()).await;
+        let result = health(app, shell, &client, native.as_ref(), None, false).await;
         // Turned off by hand while this ran -- which paused the source on the
         // computer and cleared the last error -- how it ended is nothing to
         // show any more, least of all a batch refused because the source had
@@ -289,7 +306,11 @@ async fn run(app: &AppHandle, shell: &Shell) {
         // it is what to show; that leaves no source kept.
         let now = shell.snapshot();
         if now.health || now.health_source.is_none() {
-            note(shell, Feature::Health, result);
+            match result {
+                Ok(()) => note(shell, Feature::Health, Ok(())),
+                Err(HealthError::Sentence(error)) => note_err(shell, Feature::Health, error),
+                Err(HealthError::Quiet) => {}
+            }
         }
     }
 }
@@ -304,13 +325,43 @@ fn note(shell: &Shell, feature: Feature, result: Result<(), String>) {
     shell.change_quietly(|c| c.record(feature, result, Timestamp::now()));
 }
 
+/// Record a failed sync step already reduced to its sentence.
+fn note_err(shell: &Shell, feature: Feature, error: String) {
+    note(shell, feature, Err(error));
+}
+
+/// Record a background Health failure on the settings page, when there is a
+/// Shell to hold it.
+pub(super) fn note_health_failure(app: &AppHandle, error: String) {
+    if let Some(shell) = app.try_state::<Shell>() {
+        note_err(shell.inner(), Feature::Health, error);
+    }
+}
+
+/// Remember that the person disconnected on purpose (or reconnected).
+pub(crate) fn set_disconnected(app: &AppHandle, on: bool) {
+    if let Some(shell) = app.try_state::<Shell>() {
+        shell.change_quietly(|c| c.disconnected = on);
+    }
+}
+
+/// The pairing `id` was forgotten: do not let a background pass resume it.
+pub(crate) fn note_forgotten(app: &AppHandle, id: &str) {
+    if let Some(shell) = app.try_state::<Shell>() {
+        shell.change_quietly(|c| {
+            if c.server == id {
+                c.disconnected = true;
+            }
+        });
+    }
+}
+
 /// Make the settings' cursors belong to the computer this phone is connected
 /// to now, starting them over when they belonged to another pairing -- the
 /// native side's health reading too, since the source it will send to has
 /// none of what was read for the old one.
-async fn adopt(app: &AppHandle, shell: &Shell, remote: &Remote) {
-    let server = remote.client.connection().id.clone();
-    if shell.change_quietly(|c| c.adopt_server(&server)) {
+async fn adopt(app: &AppHandle, shell: &Shell, server: &str) {
+    if shell.change_quietly(|c| c.adopt_server(server)) {
         tracing::info!("phone: a new pairing; usage and health start over");
         if let Err(e) = reset_health(app).await {
             tracing::warn!(error = %e, "phone: health reading could not be started over");
@@ -394,23 +445,44 @@ async fn guard(app: &AppHandle, shell: &Shell, session: &Session) -> Result<(), 
     Ok(())
 }
 
+/// Why a health step stopped: `Quiet` is a background wake finding the phone
+/// or computer locked (nothing to show, retry later); `Sentence` is a line for
+/// the settings page.
+enum HealthError {
+    Quiet,
+    Sentence(String),
+}
+
+fn phone_err(error: PhoneError, background: bool) -> HealthError {
+    match error {
+        PhoneError::Locked(message) if background => {
+            tracing::debug!(%message, "phone: background health read skipped while locked");
+            HealthError::Quiet
+        }
+        PhoneError::Locked(message) => HealthError::Sentence(message),
+        other => HealthError::Sentence(other.to_string()),
+    }
+}
+
 /// Step 3: the health data read since the last commit, to the Health source
-/// bound to this phone.
+/// bound to this phone. `background` bounds the read/route work and treats a
+/// locked phone quietly; `deadline` stops between rounds.
 async fn health(
     app: &AppHandle,
     shell: &Shell,
-    session: &Session,
+    client: &RemoteClient,
     native: Option<&NativeStatus>,
-) -> Result<(), String> {
+    deadline: Option<tokio::time::Instant>,
+    background: bool,
+) -> Result<(), HealthError> {
     if let Some(native) = native {
         if !native.health_available {
-            return Err(native
-                .health_note
-                .clone()
-                .unwrap_or_else(|| platform::HEALTH_UNAVAILABLE.into()));
+            return Err(HealthError::Sentence(
+                native.health_note.clone().unwrap_or_else(|| platform::HEALTH_UNAVAILABLE.into()),
+            ));
         }
         if !native.health_permitted {
-            return Err(platform::HEALTH_NOT_ALLOWED.to_string());
+            return Err(HealthError::Sentence(platform::HEALTH_NOT_ALLOWED.to_string()));
         }
     }
     let config = shell.snapshot();
@@ -420,25 +492,31 @@ async fn health(
     // itself counts as somebody at the vault there, and a phone asking every
     // ten minutes would keep the vault from ever locking itself.
     if config.health_paused {
-        return Err(platform::HEALTH_PAUSED.to_string());
+        return Err(HealthError::Sentence(platform::HEALTH_PAUSED.to_string()));
     }
     let source = match config.health_source {
         Some(source) => source,
+        None if background => return Err(HealthError::Quiet),
         // A new pairing, or a source bound whose reading could not be
         // started over: bind one on this computer now, and keep it once the
         // reading has started over for it.
         None => {
-            let bound = connect(shell, session).await.map_err(|e| said(&e))?;
-            reset_health(app).await.map_err(|e| e.to_string())?;
+            let bound =
+                connect(shell, client).await.map_err(|e| HealthError::Sentence(said(&e)))?;
+            reset_health(app).await.map_err(|e| phone_err(e, background))?;
             keep_source(shell, &config.server, &bound.id);
             if bound.paused {
-                return Err(paused(shell));
+                return Err(HealthError::Sentence(paused(shell)));
             }
             bound.id
         }
     };
     let mut sent = false;
+    let mut unmatched = 0u64;
     for _ in 0..MAX_HEALTH_ROUNDS {
+        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            break;
+        }
         // Turned off, or the source no longer this one's, while this sync
         // ran: stopped before a read, which leaves nothing half done -- never
         // between a send and its commit.
@@ -446,12 +524,21 @@ async fn health(
         if !now.health || now.health_source.as_deref() != Some(source.as_str()) {
             return Ok(());
         }
-        let read =
-            ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().health_read().await })
-                .await
-                .map_err(|e| e.to_string())?;
+        let limit = background.then_some(BACKGROUND_HEALTH_LIMIT);
+        let include_routes = !background;
+        let read = ask(app, Some(NATIVE_LIMIT), move |app| async move {
+            app.phone().health_read(limit, include_routes).await
+        })
+        .await
+        .map_err(|e| phone_err(e, background))?;
         for call in super::health::chunks(read.batch, super::health::CHUNK) {
-            send(app, shell, session, &source, call).await?;
+            let has_doses =
+                call.get("doses").and_then(Value::as_array).is_some_and(|d| !d.is_empty());
+            let n = send(app, shell, client, &source, call, background).await?;
+            if has_doses {
+                unmatched += n;
+                shell.change_quietly(|c| c.health_unmatched_doses = unmatched);
+            }
             sent = true;
         }
         // Committed even when there was nothing to send: the cursor may have
@@ -463,7 +550,7 @@ async fn health(
             move |app| async move { app.phone().health_commit(&cursor).await },
         )
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| phone_err(e, background))?;
         if !read.more {
             break;
         }
@@ -473,34 +560,39 @@ async fn health(
     // it also hides access to Health turned off in the phone's settings --
     // HealthKit reads a refused type as empty, so the phone cannot tell
     // that from nothing recorded, and neither could the computer's notice.
-    if !sent && super::health::heartbeat_due(config.health_heard_at, Timestamp::now()) {
-        send(app, shell, session, &source, super::health::empty(platform::NAME)).await?;
+    if !sent
+        && !deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline)
+        && super::health::heartbeat_due(shell.snapshot().health_heard_at, Timestamp::now())
+    {
+        send(app, shell, client, &source, super::health::empty(platform::NAME), background).await?;
     }
     Ok(())
 }
 
-/// One `record_phone_health` call into `source`, answering what the
-/// settings page says when it was not taken.
+/// One `record_phone_health` call into `source`, answering the unmatched dose
+/// count in its report and what the settings page says when it was refused.
 async fn send(
     app: &AppHandle,
     shell: &Shell,
-    session: &Session,
+    client: &RemoteClient,
     source: &str,
     batch: Value,
-) -> Result<(), String> {
+    background: bool,
+) -> Result<u64, HealthError> {
     let args = json!({ "sourceId": source, "batch": batch });
-    match session.call(ctx(), "record_phone_health", args).await {
-        Ok(_) => {
+    match client.call(&ctx(), "record_phone_health", args).await {
+        Ok(report) => {
             shell.change_quietly(|c| c.health_heard_at = Some(Timestamp::now()));
-            Ok(())
+            Ok(report.get("dosesUnmatched").and_then(Value::as_u64).unwrap_or(0))
         }
         Err(e) if e.code == codes::NOT_FOUND || e.code == codes::FORBIDDEN => {
-            Err(gone(app, shell, source).await)
+            Err(HealthError::Sentence(gone(app, shell, source).await))
         }
         Err(e) if e.code == codes::INVALID && e.message == PAUSED_PHONE_SOURCE => {
-            Err(paused(shell))
+            Err(HealthError::Sentence(paused(shell)))
         }
-        Err(e) => Err(said(&e)),
+        Err(e) if e.code == codes::LOCKED && background => Err(HealthError::Quiet),
+        Err(e) => Err(HealthError::Sentence(said(&e))),
     }
 }
 
@@ -537,8 +629,8 @@ async fn gone(app: &AppHandle, shell: &Shell, source: &str) -> String {
 
 /// The source `id` as the computer holds it now (a `HealthSource`, as JSON),
 /// or none when it holds no such source.
-async fn held_source(session: &Session, id: &str) -> CommandResult<Option<Value>> {
-    let sources = session.call(ctx(), "list_health_sources", json!({})).await?;
+async fn held_source(client: &RemoteClient, id: &str) -> CommandResult<Option<Value>> {
+    let sources = client.call(&ctx(), "list_health_sources", json!({})).await?;
     let held = sources
         .as_array()
         .into_iter()
@@ -560,10 +652,10 @@ struct Bound {
 /// Bind a Health source to this phone on the computer it is connected to --
 /// the one already bound to it, or a new one. Not kept here: see
 /// [`keep_source`].
-async fn connect(shell: &Shell, session: &Session) -> CommandResult<Bound> {
+async fn connect(shell: &Shell, client: &RemoteClient) -> CommandResult<Bound> {
     let name = shell.device(&shell.snapshot());
     let args = json!({ "connector": platform::CONNECTOR, "name": name });
-    let answer = session.call(ctx(), "connect_phone_health", args).await?;
+    let answer = client.call(&ctx(), "connect_phone_health", args).await?;
     let id = answer
         .get("id")
         .and_then(Value::as_str)
@@ -596,6 +688,24 @@ async fn reset_health(app: &AppHandle) -> jatayu_phone::Result<()> {
     ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().health_reset().await }).await
 }
 
+/// Clear one kind's native anchor under the sync lock, so an in-flight read
+/// cannot commit its old anchor over the clear. Zeroes the unmatched-dose
+/// count for medications.
+pub(super) async fn reset_health_kind(app: &AppHandle, kind: &str) -> CommandResult<()> {
+    let shell = app.state::<Shell>();
+    let _not_beside_a_sync = shell.finished.lock().await;
+    if kind == "medications" {
+        shell.change_quietly(|c| c.health_unmatched_doses = 0);
+    }
+    ask(app, Some(NATIVE_LIMIT), move |app| {
+        let kind = kind.to_string();
+        async move { app.phone().health_reset_kind(&kind).await }
+    })
+    .await
+    .map_err(native_error)?;
+    Ok(())
+}
+
 /// Turning Health on: bind a source on the computer this phone is connected
 /// to, now, so the person learns at once that it cannot be done (the vault
 /// locked, nothing paired) rather than from the sync's last error later.
@@ -614,9 +724,10 @@ pub(super) async fn connect_now(app: &AppHandle) -> CommandResult<()> {
     };
     let shell = app.state::<Shell>();
     let _not_beside_a_sync = shell.finished.lock().await;
-    adopt(app, &shell, &remote).await;
+    let server = remote.client.connection().id.clone();
+    adopt(app, &shell, &server).await;
     let config = shell.snapshot();
-    let bound = connect(&shell, &Session::Remote(remote)).await?;
+    let bound = connect(&shell, &remote.client).await?;
     if config.health_source.as_deref() != Some(bound.id.as_str()) {
         reset_health(app).await.map_err(native_error)?;
         keep_source(&shell, &config.server, &bound.id);
@@ -632,8 +743,7 @@ pub(super) async fn connect_now(app: &AppHandle) -> CommandResult<()> {
 /// the person a notice, not their data.
 pub(super) async fn pause_source(app: &AppHandle, id: &str) {
     let SessionHandle::Remote(remote) = app.state::<AppState>().session() else { return };
-    let session = Session::Remote(remote);
-    match tokio::time::timeout(PAUSE_LIMIT, pause(&session, id)).await {
+    match tokio::time::timeout(PAUSE_LIMIT, pause(&remote.client, id)).await {
         Ok(Ok(())) => {}
         Ok(Err(e)) => tracing::info!(code = %e.code, "phone: the health source was not paused"),
         Err(_) => tracing::info!("phone: the computer did not pause the health source in time"),
@@ -642,14 +752,83 @@ pub(super) async fn pause_source(app: &AppHandle, id: &str) {
 
 /// `id` paused on the computer, as its card there pauses it. A source the
 /// computer no longer holds has nothing to pause.
-async fn pause(session: &Session, id: &str) -> CommandResult<()> {
-    let Some(mut held) = held_source(session, id).await? else { return Ok(()) };
+async fn pause(client: &RemoteClient, id: &str) -> CommandResult<()> {
+    let Some(mut held) = held_source(client, id).await? else { return Ok(()) };
     if is_paused(&held) {
         return Ok(());
     }
     if let Some(fields) = held.as_object_mut() {
         fields.insert("paused".to_string(), Value::Bool(true));
     }
-    session.call(ctx(), "save_health_source", json!({ "source": held })).await?;
+    client.call(&ctx(), "save_health_source", json!({ "source": held })).await?;
     Ok(())
+}
+
+/// Sync Health only, headlessly, for one background wake: uses a `RemoteClient`
+/// resumed for this pass, never `state.connect` or a device-key unlock. Holds
+/// the sync lock with `try_lock` only so it never interleaves a foreground
+/// sync's cursor, and leaves the foreground counters alone.
+pub(super) async fn sync_health_headless(
+    app: &AppHandle,
+    client: Arc<RemoteClient>,
+    deadline: tokio::time::Instant,
+) -> bool {
+    let Some(shell) = app.try_state::<Shell>() else { return false };
+    let shell = shell.inner();
+    let Ok(_not_beside_a_sync) = shell.finished.try_lock() else {
+        tracing::debug!("phone: background health pass skipped beside a sync");
+        return true;
+    };
+    let config = shell.snapshot();
+    if !config.health
+        || config.health_paused
+        || config.disconnected
+        || config.health_source.is_none()
+    {
+        return true;
+    }
+    // `status` is idle-exempt and tells us whether the computer's vault is
+    // open before reading Health (or resetting the idle lock timer).
+    match client.call(&ctx(), "status", json!({})).await {
+        Ok(status) => {
+            if status.get("unlocked").and_then(Value::as_bool) != Some(true) {
+                tracing::debug!("phone: background health pass skipped while the vault is locked");
+                return true;
+            }
+        }
+        Err(e) if crate::phone::plan::quiet_error(&e.code) => return true,
+        Err(e) => {
+            note_err(shell, Feature::Health, said(&e));
+            return false;
+        }
+    }
+    let server = client.connection().id.clone();
+    adopt(app, shell, &server).await;
+    let status =
+        ask(app, Some(NATIVE_LIMIT), |app| async move { app.phone().status().await }).await;
+    let native = match status {
+        Ok(native) => Some(native),
+        Err(PhoneError::Locked(_)) => return true,
+        Err(e) => {
+            note_err(shell, Feature::Health, e.to_string());
+            return false;
+        }
+    };
+    match health(app, shell, &client, native.as_ref(), Some(deadline), true).await {
+        Ok(()) => {
+            let now = shell.snapshot();
+            if now.health || now.health_source.is_none() {
+                note(shell, Feature::Health, Ok(()));
+            }
+            true
+        }
+        Err(HealthError::Quiet) => true,
+        Err(HealthError::Sentence(error)) => {
+            let now = shell.snapshot();
+            if now.health || now.health_source.is_none() {
+                note_err(shell, Feature::Health, error);
+            }
+            false
+        }
+    }
 }

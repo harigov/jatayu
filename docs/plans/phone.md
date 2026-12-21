@@ -127,7 +127,7 @@ Phone browsers are browsers.
 
 `Connector` gains `AppleHealth` and `HealthConnect`. The stale checks
 (`vault/health/data.rs` `stale_sources`, `service/health/reminders.rs`
-`quiet_notices`) treat them as they treat Health Auto Export.
+`quiet_notices`) treat them as they treat other phone/fetched sources.
 
 `jatayu_core::health::connect::phone`:
 
@@ -273,8 +273,8 @@ them.
 
 | command | scope | what |
 |---|---|---|
-| `connect_phone_health {connector, name}` | Health | The phone binds a source to itself: only a `Caller::Device` that is not an MCP token; finds the source with this connector whose `token_id` is the caller's id -- resuming it if it was paused, as turning Health off on the phone leaves it -- or creates one and binds it. Answers the `HealthSource`. A phone can bind only itself, so the reason `set_health_source_token` is operator-only does not apply. |
-| `record_phone_health {sourceId, batch}` | HealthIngest | `bound()` as `record_health_push`, the source must be `AppleHealth` or `HealthConnect`, then `phone::parse`, `retract` removed, and `ingest_health(source, batch, None)`. At most 50,000 entries a call (`TOO_LARGE` beyond). A paused source answers `invalid`, "This phone's Health source is paused on the computer". Answers `HealthIngestReport`; an empty batch is taken too, and tells the computer the phone is still sending. In `IDLE`: health arriving from a watch overnight is not somebody at the vault. |
+| `connect_phone_health {connector, name}` | Health | The phone binds a source to itself: only a `Caller::Device` that is not an MCP token; finds the source with this connector whose `token_id` is the caller's id -- resuming it if it was paused, as turning Health off on the phone leaves it -- or creates one and binds it. Answers the `HealthSource`. A phone can bind only itself. |
+| `record_phone_health {sourceId, batch}` | HealthIngest | `bound()`, the source must be `AppleHealth` or `HealthConnect`, then `phone::parse`, `retract` removed, and `ingest_health(source, batch)`. `batch` may carry `records`, `workouts` (with route/elevation, weighted in the chunk limit), `doses` (HealthKit medications, status as a validated string; unknown statuses counted) and `retract`. At most 50,000 weighted entries a call (`TOO_LARGE` beyond). A paused source answers `invalid`, "This phone's Health source is paused on the computer". Answers `HealthIngestReport` (including unmatched doses); an empty batch is taken too, and tells the computer the phone is still sending. In `IDLE`: health arriving from a watch overnight is not somebody at the vault. |
 
 `screen_time_collector` joins `IDLE` too: it is a collector's poll. And
 `record_screen_time` from a paired device (`IDLE_FROM_DEVICES`) does not
@@ -287,11 +287,18 @@ another kind) under the same external id: the vault finds the source's
 workout of that id, from two days either side, and updates it under its new
 key rather than filing a second one -- unless a person deleted it here.
 
-The computer's "No health data from your phone" notice is said once a day
-for Health Auto Export, but once per quiet spell for the phone app: a phone
-paired again, or with Jatayu taken off it, leaves a source that will never
-hear from it again, and Today keeps listing it until it sends, or is paused
-or deleted.
+The computer's "No health data from your phone" notice is said once per quiet
+spell for the phone app and fetched sources: a phone paired again, or with
+Jatayu taken off it, leaves a source that will never hear from it again, and
+Today keeps listing it until it sends, or is paused or deleted. On iOS a
+paired phone asks for a background health pass about hourly (bounded,
+headless -- no session attach or vault unlock), observes a few HealthKit
+types for background delivery, and cancels its wakes when Health is off,
+paused or disconnected. `healthBackground` native command gates observers;
+`backgroundCancel` clears scheduled wakes. Medications are asked for with
+per-object authorization (`healthMedications`) and dose anchors are cleared
+on grant or "send medications again"; routes have their own anchor and 30-day
+window.
 
 ## The phone's side
 
@@ -620,7 +627,7 @@ type PhonePermission = 'usageAccess' | 'overlay' | 'notifications' | 'battery'
   (the only other way, a ladder of threshold events, gives estimates for
   chosen apps only).
 - **Deleting what the phone deleted.** The vault keeps no per-sample ids;
-  as with Health Auto Export, a reading deleted on the phone stays until
+  as with Apple Health export, a reading deleted on the phone stays until
   deleted here. (A record *changed* on Android is taken back and sent
   again, see `retract`; a deletion is not.)
 - **Heart-rate variability from Android**: RMSSD, not the SDNN the metric

@@ -377,12 +377,10 @@ pub struct HealthSource {
     pub paused: bool,
     #[serde(default)]
     pub status: SourceStatus,
-    /// The registry id of the token minted for this source's phone push
-    /// (`health_push_setup`), or, for [`Connector::APPLE_HEALTH`] and
-    /// [`Connector::HEALTH_CONNECT`], of the paired phone that bound it to
-    /// itself; empty when none. A push is accepted only from that token, so
-    /// one phone's token cannot write into another source. Written only by
-    /// `Vault::set_health_source_token` and, when it makes a phone's source,
+    /// For [`Connector::APPLE_HEALTH`] and [`Connector::HEALTH_CONNECT`], the
+    /// registry id of the paired phone that bound this source to itself;
+    /// empty when none. A push is accepted only from that device, so one
+    /// phone's token cannot write into another source. Written only by
     /// `Vault::connect_phone_health_source`.
     #[serde(default)]
     pub token_id: String,
@@ -408,7 +406,8 @@ pub struct SourceStatus {
     pub last_error: String,
     #[serde(default)]
     pub samples_total: u64,
-    /// Health Auto Export automations heard from, by `automation-id`.
+    /// Legacy field: Health Auto Export automations heard from, by
+    /// `automation-id`. No longer written; kept so old vaults read.
     #[serde(default)]
     pub automations: Vec<AutomationSeen>,
     /// Device and app names this source has brought, for the priority list.
@@ -439,24 +438,6 @@ pub struct AutomationSeen {
     pub last_at: Option<Timestamp>,
     #[serde(default)]
     pub last_count: u64,
-}
-
-/// The headers Health Auto Export sends beside a push, as the server route
-/// read them. Every field is optional: a hand-made `curl` sends none.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct PushHeaders {
-    #[serde(default)]
-    pub automation_id: String,
-    #[serde(default)]
-    pub automation_name: String,
-    #[serde(default)]
-    pub automation_period: String,
-    #[serde(default)]
-    pub automation_aggregation: String,
-    #[serde(default)]
-    pub session_id: String,
 }
 
 /// What a connector hands the vault: everything it read, in the source's
@@ -571,6 +552,10 @@ pub struct RoutePoint {
 pub struct RawDose {
     /// The medication's name as the source shows it.
     pub name: String,
+    /// Other names the source knows the medication by (a HealthKit nickname,
+    /// say), for matching only -- never the key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     #[serde(default)]
     pub codes: Vec<Code>,
     pub at: Timestamp,
@@ -873,7 +858,7 @@ pub struct HealthSettings {
     #[serde(default = "yes")]
     pub dose_reminders: bool,
     /// Warn when nothing has arrived for this many hours from a source that
-    /// sends by itself -- Health Auto Export, this app's own phone build, or a
+    /// sends by itself -- this app's own phone build, or a
     /// connector fetching on a timer ([`HealthSource::arrives_unasked`],
     /// silence measured from [`HealthSource::heard_at`]). A paused source is
     /// never warned of. 0 never warns.

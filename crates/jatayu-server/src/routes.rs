@@ -262,10 +262,10 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
         router = router.route(path::OAUTH_CALLBACK, get(oauth_callback));
     }
     let router = router
-        // The phone's Health Auto Export pushes, on every transport -- web
-        // access is the one a phone can reach. Bearer-token authenticated
-        // even there; see `crate::health`.
-        .route(path::HEALTH_PUSH_ROUTE, post(crate::health::push))
+        // Health Auto Export push was retired in favour of the Jatayu iPhone
+        // app. Keep the path answering 410 so an old automation gets a useful
+        // answer instead of a 404.
+        .route(path::HEALTH_PUSH_ROUTE, post(health_push_retired))
         .route(path::CALL_ROUTE, over_the_wire(post(call), transport))
         .route(path::STREAM_ROUTE, post(stream))
         // Talking to the assistant from another device: see `crate::voice`.
@@ -2427,3 +2427,16 @@ fn web_session(server: &Arc<Server>, headers: &HeaderMap, media: bool) -> Result
 
 #[cfg(test)]
 mod tests;
+
+/// The retired Health Auto Export push endpoint: answer 410 instead of 404
+/// so an old automation's log says what to do.
+async fn health_push_retired() -> Response {
+    (
+        StatusCode::GONE,
+        Json(json!({
+            "code": "gone",
+            "message": "Health Auto Export support was removed. Connect Apple Health from the Jatayu iPhone app in Health → Sources."
+        })),
+    )
+        .into_response()
+}

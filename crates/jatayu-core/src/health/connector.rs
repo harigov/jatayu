@@ -2,10 +2,10 @@
 //! itself.
 //!
 //! A connector is one way health data reaches the vault. A few are the
-//! application's own -- the Apple export, Health Auto Export's push, this
-//! app on a phone, typing -- and core names those, because the vault treats
-//! them specially (a phone binds its source to itself; a push arrives
-//! unasked). Every other connector is somebody else's code behind
+//! application's own -- the Apple export, this app on a phone, typing -- and
+//! core names those, because the vault treats them specially (a phone binds
+//! its source to itself; a push arrives unasked). `healthAutoExport` remains
+//! only so old sources stay intelligible; it no longer receives pushes. Every other connector is somebody else's code behind
 //! `jatayu-service`'s `health::connectors` contract, and core knows it only
 //! by its id, the [`ConnectorInfo`] it describes itself with, and -- when it
 //! is fetched on a timer -- [`HealthSource::fetched`](super::HealthSource)
@@ -49,8 +49,8 @@ pub struct Connector(#[cfg_attr(feature = "schema", schemars(with = "String"))] 
 impl Connector {
     /// Apple Health's `export.zip`, imported from a file.
     pub const APPLE_EXPORT: Connector = Connector(Cow::Borrowed("appleExport"));
-    /// The Health Auto Export iOS app's REST API automations, pushed to
-    /// `/v1/health/hae/<source id>` over web access.
+    /// Retired: the Health Auto Export iOS app's REST API automations. Kept
+    /// so old sources show a readable card; nothing pushes to it now.
     pub const HEALTH_AUTO_EXPORT: Connector = Connector(Cow::Borrowed("healthAutoExport"));
     /// What a person types in here.
     pub const MANUAL: Connector = Connector(Cow::Borrowed("manual"));
@@ -87,12 +87,13 @@ impl Connector {
         *self == Connector::APPLE_HEALTH || *self == Connector::HEALTH_CONNECT
     }
 
-    /// A connector that pushes to the application by itself -- Health Auto
-    /// Export, or this app on a phone -- so a long silence means something
-    /// stopped. A fetched source arrives unasked too, but that is the
-    /// source's ([`HealthSource::arrives_unasked`]), not the connector's.
+    /// A connector that pushes to the application by itself -- this app on a
+    /// phone -- so a long silence means something stopped. A fetched source
+    /// arrives unasked too, but that is the source's
+    /// ([`HealthSource::arrives_unasked`]), not the connector's. Retired
+    /// `healthAutoExport` sources are not watched as if they still sent.
     pub fn is_pushed(&self) -> bool {
-        *self == Connector::HEALTH_AUTO_EXPORT || self.is_phone()
+        self.is_phone()
     }
 
     /// One of the connectors the application itself implements.

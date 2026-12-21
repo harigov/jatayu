@@ -63,5 +63,6 @@ pub(crate) fn native_error(error: NativeError) -> CommandError {
     match error {
         NativeError::Unsupported(message) => CommandError::new(codes::UNSUPPORTED, message),
         NativeError::Native(message) => CommandError::new(codes::IO, message),
+        NativeError::Locked(message) => CommandError::new(codes::LOCKED, message),
     }
 }

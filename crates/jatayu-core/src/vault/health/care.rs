@@ -1958,14 +1958,22 @@ fn match_medication(medications: &[Medication], raw: &RawDose) -> Option<usize> 
             return found;
         }
     }
-    let name = raw.name.trim().to_lowercase();
-    if name.is_empty() {
-        return None;
+    let names = std::iter::once(raw.name.as_str())
+        .chain(raw.aliases.iter().map(String::as_str))
+        .map(|n| n.trim().to_lowercase())
+        .filter(|n| !n.is_empty());
+    for name in names {
+        if let Some(found) = medications
+            .iter()
+            .position(|m| m.source_names.iter().any(|n| n.trim().to_lowercase() == name))
+        {
+            return Some(found);
+        }
+        if let Some(found) = medications.iter().position(|m| is_own_name(m, &name)) {
+            return Some(found);
+        }
     }
-    medications
-        .iter()
-        .position(|m| m.source_names.iter().any(|n| n.trim().to_lowercase() == name))
-        .or_else(|| medications.iter().position(|m| is_own_name(m, &name)))
+    None
 }
 
 /// Whether `name` is what the medication is called itself: its name, or its
@@ -2716,6 +2724,7 @@ mod tests {
     fn raw(name: &str, codes: Vec<Code>) -> RawDose {
         RawDose {
             name: name.into(),
+            aliases: Vec::new(),
             codes,
             at: "2026-11-10T08:00:00Z".parse().unwrap(),
             scheduled_at: None,

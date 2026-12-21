@@ -216,9 +216,7 @@ const APP_COMMANDS: &[&str] = &[
     "screentime_set_device",
     "screentime_install_gnome_extension",
     "screentime_connect_browser",
-    // Health: the phone's push, and an Apple export.
-    "health_push_setup",
-    "health_push_revoke",
+    // Health: an Apple export.
     "health_import_apple",
 ];
 
@@ -231,6 +229,7 @@ const PHONE_COMMANDS: &[&str] = &[
     "phone_enable",
     "phone_permission",
     "phone_sync",
+    "phone_health_reset",
     "phone_pick_apps",
     "phone_set_device",
     // The camera, reading the code another computer shows to pair with.

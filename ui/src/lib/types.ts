@@ -8912,7 +8912,7 @@ export interface SeriesResult {
 
 /**
  * Which connector a health source is, by id. The application's own are
- * `appleExport`, `healthAutoExport`, `manual`, `appleHealth` (this app on an
+ * `appleExport`, `healthAutoExport` (retired, for old sources), `manual`, `appleHealth` (this app on an
  * iPhone) and `healthConnect` (this app on Android); every other id is one
  * `health_connectors` describes (`libre`, `libreView`, one day a plugin's).
  * Draw a source from its connector's `ConnectorInfo`, never from its id.
@@ -9035,26 +9035,13 @@ export interface HealthSource {
   name: string
   paused: boolean
   status: SourceStatus
-  /** The registry id of the token minted for this source's phone push, empty
-   *  when there is none. Written only by the vault. */
+  /** For a phone-app source, the pairing device id it is bound to; empty
+   *  when none. Written only by the vault. */
   tokenId: string
   /** Fetched by a connector on a timer, with a sealed sign-in beside it. */
   fetched?: boolean
   createdAt: string
   updatedAt: string
-}
-
-/**
- * The headers Health Auto Export sends beside a push, as the server route
- * read them. Every one is optional: a hand-made `curl` sends none. Only the
- * route sends this -- no window does -- but it is on the wire, so it is here.
- */
-export interface PushHeaders {
-  automationId?: string
-  automationName?: string
-  automationPeriod?: string
-  automationAggregation?: string
-  sessionId?: string
 }
 
 export interface HealthIngestReport {
@@ -9082,15 +9069,6 @@ export interface ImportStatus {
   error: string
   startedAt?: string | null
   finishedAt?: string | null
-}
-
-/** What `health_push_setup` (a shell call) answers. */
-export interface PushSetup {
-  url: string
-  /** Shown once. */
-  token: string
-  webOn: boolean
-  problem: string
 }
 
 export interface HealthUnits {
@@ -11004,6 +10982,8 @@ export interface PhoneHealthBatch {
   platform: 'ios' | 'android'
   records: PhoneRecord[]
   workouts: PhoneWorkout[]
+  /** Dose events read on the phone (Apple Health medications). */
+  doses?: PhoneDose[]
   /** Readings the phone sent before and takes back, each exactly as it was
    *  sent, because the record they came from changed there. Only Android
    *  sends any; a HealthKit sample never changes once written. */
@@ -11038,11 +11018,27 @@ export interface PhoneWorkout {
   activeEnergyKcal?: number | null
   totalEnergyKcal?: number | null
   distanceM?: number | null
+  elevationUpM?: number | null
+  route?: RoutePoint[]
   avgHr?: number | null
   maxHr?: number | null
   indoor?: boolean | null
   source: string
   externalId: string
+}
+
+/** One dose event the phone read; `status` is a plain word validated on the
+ *  computer (`taken`/`skipped`), so an unknown one never fails the batch. */
+export interface PhoneDose {
+  name: string
+  nickname?: string
+  codes?: Code[]
+  at: string
+  scheduledAt?: string | null
+  status: string
+  amount?: number | null
+  unit?: string
+  source?: string
 }
 
 // ── The phone's own half ─────────────────────────────────────────────
@@ -11055,7 +11051,13 @@ export interface PhoneWorkout {
 /** Something the phone's system has to be asked for, or a page of its
  *  settings the person has to be sent to. */
 export type PhonePermission =
-  'usageAccess' | 'overlay' | 'notifications' | 'battery' | 'familyControls' | 'health'
+  | 'usageAccess'
+  | 'overlay'
+  | 'notifications'
+  | 'battery'
+  | 'familyControls'
+  | 'health'
+  | 'healthMedications'
 
 /** What the phone asks with to open the app: its own face, finger or
  *  passcode. `biometrics` is Android, which does not say which. */
@@ -11111,6 +11113,12 @@ export interface PhoneStatus {
   health: PhoneFeature & {
     /** The Health source this phone sends to, once connected. */
     sourceId?: string
+    /** iPhone 26+: Apple Health medications can be chosen (per-object). */
+    medicationsAvailable: boolean
+    /** The person has been asked to share Apple Health medications. */
+    medicationsPermitted: boolean
+    /** Dose events the computer could not match in the last sync. */
+    unmatchedDoses: number
     /** What the phone said about its health store alone: Health Connect
      *  missing or needing an update, Apple Health with new kinds of data to
      *  choose from. Shown with Health's sources, never in Screen time. */

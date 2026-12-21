@@ -33,7 +33,9 @@ fn failed(error: jatayu_phone::Error) -> FolderError {
         jatayu_phone::Error::Native(message) if message.contains("Choose the folder again") => {
             FolderError::Denied(message)
         }
-        jatayu_phone::Error::Native(message) => FolderError::Other(message),
+        jatayu_phone::Error::Native(message) | jatayu_phone::Error::Locked(message) => {
+            FolderError::Other(message)
+        }
     }
 }
 

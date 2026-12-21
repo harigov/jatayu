@@ -34,6 +34,8 @@ use jatayu_service::events::EventSink;
 use jatayu_service::{Ctx, Service};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
+#[cfg(mobile)]
+use tauri::Manager;
 
 // What differs between the desktop shell and the phone's, picked once.
 //
@@ -84,6 +86,9 @@ pub struct Remote {
     unlocked: std::sync::atomic::AtomicBool,
     /// What only this shell keeps for a connection. See `shell`.
     shell: shell::Held,
+    /// A reconnect happened while the app was behind and a device-key
+    /// unlock was deferred; the foreground event settles it.
+    settle_pending: std::sync::atomic::AtomicBool,
 }
 
 impl Drop for Remote {
@@ -187,7 +192,9 @@ impl Remote {
             stop,
             unlocked: std::sync::atomic::AtomicBool::new(false),
             shell: Default::default(),
+            settle_pending: std::sync::atomic::AtomicBool::new(false),
         });
+        let loop_app = app.clone();
         // The device's id is what the server prefixes this shell's windows'
         // origins with.
         let me = client.connection().id.clone();
@@ -222,6 +229,11 @@ impl Remote {
                     ServerEvent::LockState { locked } => {
                         if let Some(remote) = lock_owner.upgrade() {
                             remote.set_unlocked(!locked);
+                            // A lock heard over a live stream is a real Lock
+                            // (or the idle timer), never a restart to undo.
+                            remote
+                                .settle_pending
+                                .store(false, std::sync::atomic::Ordering::Release);
                         }
                         // A mirror waiting on the lock can go now.
                         if !locked {
@@ -303,7 +315,26 @@ impl Remote {
                     let had_open = weak.upgrade().is_some_and(|remote| remote.unlocked());
                     // It may have locked, or been unlocked, while nobody could
                     // hear: the stream said nothing about an outage.
-                    settle_lock_after_outage(&weak, &client, &sink, had_open).await;
+                    if app_in_front(&loop_app).await {
+                        settle_lock_after_outage(&weak, &client, &sink, had_open).await;
+                        if let Some(remote) = weak.upgrade() {
+                            remote
+                                .settle_pending
+                                .store(false, std::sync::atomic::Ordering::Release);
+                        }
+                    } else {
+                        // Never undo a Lock by sending the device key from
+                        // behind; remember to settle when the app is in front
+                        // only if the vault actually reads locked now.
+                        seed_unlocked(&weak, &client).await;
+                        let locked = weak.upgrade().is_some_and(|remote| !remote.unlocked());
+                        if had_open
+                            && locked
+                            && let Some(remote) = weak.upgrade()
+                        {
+                            remote.settle_pending.store(true, std::sync::atomic::Ordering::Release);
+                        }
+                    }
                     if told {
                         told = false;
                         sink.notify(
@@ -493,6 +524,31 @@ fn restarted_title(name: &str) -> String {
     } else {
         format!("Jatayu restarted on {name}")
     }
+}
+
+/// Whether this shell is in front: the phone checks its native state; a
+/// desktop is always the person sitting at it.
+async fn app_in_front(app: &tauri::AppHandle) -> bool {
+    #[cfg(mobile)]
+    {
+        crate::phone::background::foreground_now(app).await
+    }
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        true
+    }
+}
+
+/// If a reconnect behind the app deferred a device-key unlock, settle it now
+/// that the app is in front.
+#[cfg(mobile)]
+pub(crate) async fn settle_pending(app: &tauri::AppHandle, remote: &Arc<Remote>) {
+    if !remote.settle_pending.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        return;
+    }
+    let Some(sink) = app.state::<crate::state::AppState>().sink() else { return };
+    settle_lock_after_outage(&Arc::downgrade(remote), &remote.client, &sink, true).await;
 }
 
 impl Remote {

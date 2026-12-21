@@ -826,18 +826,23 @@ computer then has like everything else:
 - **The focus guard** -- Screen time's limits enforced on the phone: an app
   out of time is covered by a screen that says why, as the browser extension
   does for websites.
-- **Health data** -- Health Connect's on Android, HealthKit's on an iPhone --
-  sent to Health as a source of the phone's own (Health → Sources → Connect
-  Health Connect / Connect Apple Health).
+- **Health data** -- Health Connect's on Android, HealthKit's on an iPhone
+  (including medications/dose events and workout routes/elevation) -- sent to
+  Health as a source of the phone's own (Health → Sources → Connect Health
+  Connect / Connect Apple Health).
 
 `docs/plans/phone.md` is the contract. The plugin `crates/jatayu-phone`
 (Kotlin in `android/`, Swift in `ios/`) reads and applies, and never talks to
 the computer; the shell (`crates/jatayu-app/src/phone`) syncs over the
 connection the app already holds -- 20 seconds after it starts, every ten
-minutes while it runs, and whenever it comes back to the front. A closed app
-sends nothing and loses nothing: Android keeps about ten days of usage
-events, Health Connect's change tokens last 30 days, and HealthKit's anchors
-and an iPhone's activity data stay on the phone. What was turned on, and
+minutes while it runs, and whenever it comes back to the front. On iOS, a
+phone paired with a computer also requests background passes about hourly
+(and wakes on HealthKit changes), uploading Health while the app is closed
+when the system allows and the phone is unlocked; the pass is bounded and
+resumes a headless connection without unlocking the computer's vault or
+attaching a session. Android keeps about ten days of usage events, Health
+Connect's change tokens last 30 days, and HealthKit's anchors and an
+iPhone's activity data stay on the phone, so a missed wake loses nothing. What was turned on, and
 where usage and health reading had got to, is `phone.json` in the app's
 private settings. Pairing with another computer starts both over for that
 computer (a week of usage, 30 days of health data) -- once they are turned
@@ -859,7 +864,7 @@ the old one, and an empty name is the phone's own again.
 |---|---|---|
 | **App usage** | Rebuilt from `UsageStatsManager`'s events into runs of each app in front (never the launcher, System UI, the keyboard or the installer), under the label the launcher shows. An app in front for hours is sent whole: each read hands the next the start of whatever was still open. | iOS 26.4's `DeviceActivityData`, which says how long each app was used in an hour, not when: only hours that are over are sent, each hour's apps laid end to end from the top of the hour in bundle-id order, so the hour's total is the sum of its apps. Only with the data-access entitlement and grant -- see below. |
 | **The guard** | A foreground service ("Focus guard is on") looks at the app in front once a second while the screen is on, counts this phone's use of each limit's **Apps**, and covers an app out of time with a screen saying what is limited and why, with "Start a 15-minute session" when the limit allows one. Starts again after a reboot, and after the app is swiped from Recents. Keeps the app's process from being frozen while the app is in the background (Home), so syncing goes on there; once the app is swiped away, the guard goes on but nothing syncs until the app is opened again. | Screen Time does it: each limit gets "Choose on this iPhone…" (Apple's picker; what is chosen is known to that iPhone only), and the system shields the choice at the limit's daily minutes, days and hours, through the `JatayuMonitor` extension, whether the app runs or not. Sessions are not enforced; at most 20 limits with a choice. |
-| **Health** | Health Connect (part of Android from 14; the Play app on 9-13), read with a change token per record type, the last 30 days the first time. A record changed on the phone takes back what was sent for it and is sent again; a ride's or swim's distance is filed as cycling or swimming, not walking. | HealthKit, with an anchored query per type, the last 30 days the first time. |
+| **Health** | Health Connect (part of Android from 14; the Play app on 9-13), read with a change token per record type, the last 30 days the first time. A record changed on the phone takes back what was sent for it and is sent again; a ride's or swim's distance is filed as cycling or swimming, not walking. | HealthKit, with an anchored query per type, the last 30 days the first time. Medications/dose events use per-object authorization on iOS 26 (chosen separately); workout routes and elevation are read with their own anchored query. Background delivery observes a few low-volume types and wakes a bounded pass; routes are skipped in background. |
 
 A limit's **Apps** are package names on Android (`com.instagram.android`)
 and bundle ids on an iPhone; the limits editor offers the ones Screen time
@@ -977,8 +982,12 @@ iPhone:
   question asks for access to the data as well -- all or nothing, as far as
   anyone has reported -- and only one app on a phone can hold that at a
   time: granting it to another takes it from this one.
-- **Health**: HealthKit's own sheet. iOS never tells an app what it was
-  allowed to read, only that it asked; types refused simply read as empty.
+- **Health**: HealthKit's own sheet for the standard types (including workout
+  routes); Apple Health medications use their own per-object authorization
+  ("Choose medications…"), because putting that type in the standard request
+  can fail it. iOS never tells an app what it was allowed to read, only that
+  it asked; types refused simply read as empty. The screen is locked or
+  protected data unavailable: background passes skip quietly and retry.
   When a later version reads a kind of data the sheet has not offered yet,
   syncing goes on with the rest, and Health → Sources says there is more to
   choose.
@@ -989,15 +998,18 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 
 - **Entitlements**, kept by hand in
   `jatayu-app_iOS/jatayu-app_iOS.entitlements`: HealthKit with an empty
-  `com.apple.developer.healthkit.access` (reading only), push, time-sensitive
-  notifications, and the App Group `group.app.jatayu.Jatayu`, where the key to
+  `com.apple.developer.healthkit.access` (reading only) and
+  `com.apple.developer.healthkit.background-delivery` for observer wakes, push,
+  time-sensitive notifications, and the App Group `group.app.jatayu.Jatayu`, where the key to
   sealed notifications is kept for the extension below. Screen Time's --
   `com.apple.developer.family-controls` and
   `com.apple.developer.family-controls.app-and-website-usage` -- are **left out** until Apple grants
   "Family Controls (Distribution)" for `app.jatayu.Jatayu` and its three
   extensions (`.Monitor`, `.Shield`, `.ShieldAction`): without that grant no
   TestFlight or App Store build can carry them. Each extension still has
-  them in its own folder's `.entitlements`.
+  them in its own folder's `.entitlements`. The App ID for each build must
+  also have the HealthKit background-delivery capability enabled and its
+  provisioning profile regenerated before an archive can be signed.
 - **`NotificationService`** in `project.yml`, embedded in the app: opens a
   sealed notification before iOS shows it. Its App ID,
   `app.jatayu.Jatayu.NotificationService`, needs the App Group. Its bundle id
