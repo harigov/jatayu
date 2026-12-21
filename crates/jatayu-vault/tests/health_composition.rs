@@ -308,3 +308,37 @@ fn deleting_a_document_removes_or_keeps_its_scan_readings_with_its_results() {
     let kept = scan_latest(&vault, Metric::BodyFat, day2).unwrap();
     assert_eq!(kept.value, 23.5);
 }
+
+#[test]
+fn a_figure_the_report_lists_twice_is_filed_once_and_kept_when_the_copy_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = utc_vault(dir.path());
+    let day = Date::constant(2026, 6, 10);
+    let doc = scan_document(
+        &vault,
+        "DEXA",
+        day,
+        vec![lab("Total Lean Mass", 52.0, day, "kg"), lab("Lean + BMC", 55.0, day, "kg")],
+    );
+    let accepted = accept_all(&vault, &doc);
+    let filed = scan_latest(&vault, Metric::LeanBodyMass, day).expect("filed once").value;
+    let next = after(day, 1);
+    let readings = || vault.health_samples(Metric::LeanBodyMass, at(day, 0), at(next, 0)).unwrap();
+    assert_eq!(readings().len(), 1, "one reading for the figure");
+    let (kept, copy): (Vec<_>, Vec<_>) =
+        accepted.into_iter().partition(|lab| lab.value == Some(filed));
+    let (kept, mut copy) = (kept[0].clone(), copy[0].clone());
+
+    // The copy filed nothing, so editing it files nothing either.
+    copy.value = Some(56.0);
+    vault.save_lab(&copy).unwrap();
+    assert_eq!(readings().len(), 1, "{:?}", readings());
+    assert_eq!(scan_latest(&vault, Metric::LeanBodyMass, day).unwrap().value, filed);
+
+    // Deleting the copy leaves the reading the other result filed.
+    vault.delete_lab(copy.id).unwrap();
+    assert_eq!(scan_latest(&vault, Metric::LeanBodyMass, day).unwrap().value, filed);
+
+    vault.delete_lab(kept.id).unwrap();
+    assert!(scan_latest(&vault, Metric::LeanBodyMass, day).is_none());
+}

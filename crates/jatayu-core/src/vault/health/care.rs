@@ -885,8 +885,14 @@ impl Vault {
             lab.created_at = held.as_ref().map_or(now, |stored| stored.created_at);
             lab.updated_at = now;
             health.put_labs(std::slice::from_ref(&lab))?;
-            if held.as_ref().is_some_and(|stored| stored.document_id.is_some()) {
-                sync_scan_reading(health, &key, &settings, &zone, held.as_ref(), Some(&lab))?;
+            if let Some(stored) = held.as_ref().filter(|stored| stored.document_id.is_some()) {
+                // An edit moves the reading this result filed. One that filed
+                // none (the second of a figure the report lists twice, or a
+                // reading deleted by hand) still files none.
+                let moved = unfile_scan_reading(health, &key, &settings, &zone, stored)?;
+                if moved || scan_reading(stored).is_none() {
+                    file_scan_reading(health, &key, &settings, &zone, &lab)?;
+                }
             }
             Ok(lab.clone())
         })?;
@@ -912,7 +918,7 @@ impl Vault {
             let held = existing(health.get_lab(id))?;
             health.delete_lab(id)?;
             if let Some(lab) = held {
-                sync_scan_reading(health, &key, &settings, &zone, Some(&lab), None)?;
+                unfile_scan_reading(health, &key, &settings, &zone, &lab)?;
             }
             Ok(())
         })?;
@@ -1117,13 +1123,17 @@ impl Vault {
             if !accepted.is_empty() {
                 health.put_labs(&accepted)?;
             }
+            // Every old reading out before any new one is filed, so one
+            // result's old reading cannot take another's new one with it.
+            for old in before.iter().flatten() {
+                unfile_scan_reading(health, &key, &settings, &zone, old)?;
+            }
+            // The first result of each metric files its reading.
             let mut filed: HashSet<Metric> = HashSet::new();
-            for (lab, old) in accepted.iter().zip(before.iter()) {
-                let fresh = match scan_reading(lab) {
-                    Some((metric, _)) if !filed.insert(metric) => None,
-                    _ => Some(lab),
-                };
-                sync_scan_reading(health, &key, &settings, &zone, old.as_ref(), fresh)?;
+            for lab in &accepted {
+                if scan_reading(lab).is_some_and(|(metric, _)| filed.insert(metric)) {
+                    file_scan_reading(health, &key, &settings, &zone, lab)?;
+                }
             }
             document.pending_labs.retain(|p| !reviewed.contains(&p.id));
             if document.pending_labs.is_empty()
@@ -1168,7 +1178,7 @@ impl Vault {
                     continue;
                 }
                 if delete_labs {
-                    sync_scan_reading(health, &key, &settings, &zone, Some(&lab), None)?;
+                    unfile_scan_reading(health, &key, &settings, &zone, &lab)?;
                     health.delete_lab(lab.id)?;
                     deleted.push(lab.id);
                 } else {
@@ -1659,7 +1669,7 @@ impl Vault {
             let settings = health.health_settings()?;
             health.put_labs(std::slice::from_ref(&kept.lab))?;
             if kept.lab.document_id.is_some() {
-                sync_scan_reading(health, &key, &settings, &zone, None, Some(&kept.lab))?;
+                file_scan_reading(health, &key, &settings, &zone, &kept.lab)?;
             }
             Ok(())
         })?;
@@ -2051,45 +2061,48 @@ fn scan_instant(lab: &LabResult, zone: &TimeZone) -> (Timestamp, i16) {
     (at, offset_min)
 }
 
-/// Bring a lab result's body-scan reading in line with the result: remove
-/// what the result before described, and file what it describes now, through
-/// the scan's own source. Called inside the write that changes the result so
-/// the reading and the result cannot part company.
-fn sync_scan_reading(
+/// Take away the body-scan reading `lab` filed: its metric's, at its
+/// instant, of its value. Answers whether one went; a result that is no
+/// whole-body figure, or whose reading is already gone, takes nothing.
+/// Called inside the write that changes the result, so the reading and the
+/// result cannot part company.
+fn unfile_scan_reading(
     health: &dyn HealthStore,
     key: &SecretKey,
     settings: &HealthSettings,
     zone: &TimeZone,
-    before: Option<&LabResult>,
-    after: Option<&LabResult>,
+    lab: &LabResult,
+) -> Result<bool> {
+    let Some((metric, value)) = scan_reading(lab) else { return Ok(false) };
+    let (at, _) = scan_instant(lab, zone);
+    Ok(remove_scan_samples(health, key, settings, metric, at, value)? > 0)
+}
+
+/// File `lab`'s body-scan reading under the scan's own source, when it is a
+/// whole-body figure.
+fn file_scan_reading(
+    health: &dyn HealthStore,
+    key: &SecretKey,
+    settings: &HealthSettings,
+    zone: &TimeZone,
+    lab: &LabResult,
 ) -> Result<()> {
-    if let Some(old) = before
-        && let Some((metric, _)) = scan_reading(old)
-    {
-        let (at, _) = scan_instant(old, zone);
-        let to = at.checked_add(SignedDuration::from_secs(1)).unwrap_or(at);
-        remove_scan_samples(health, key, settings, metric, at, to)?;
-    }
-    if let Some(new) = after
-        && let Some((metric, value)) = scan_reading(new)
-    {
-        let (at, offset_min) = scan_instant(new, zone);
-        file_scan_samples(
-            health,
-            key,
-            settings,
-            vec![RawSample {
-                metric,
-                start: at,
-                end: at,
-                value,
-                unit: String::new(),
-                source: SCAN_SOURCE.to_string(),
-                offset_min,
-            }],
-        )?;
-    }
-    Ok(())
+    let Some((metric, value)) = scan_reading(lab) else { return Ok(()) };
+    let (at, offset_min) = scan_instant(lab, zone);
+    file_scan_samples(
+        health,
+        key,
+        settings,
+        vec![RawSample {
+            metric,
+            start: at,
+            end: at,
+            value,
+            unit: String::new(),
+            source: SCAN_SOURCE.to_string(),
+            offset_min,
+        }],
+    )
 }
 
 /// What results are grouped by: the LOINC code, or `name:` and the name

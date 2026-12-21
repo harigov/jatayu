@@ -880,7 +880,9 @@ impl Vault {
             let key = u.subkey(HEALTH_KEY_LABEL);
             let health = u.health()?;
             let settings = health.health_settings()?;
-            delete_range(health, &key, &settings, metric, from, to, source)
+            rewrite_days(health, &key, &settings, metric, from, to, |held| {
+                remove_samples(held, from, to, source)
+            })
         })
     }
 
@@ -2362,36 +2364,42 @@ pub(super) fn file_scan_samples(
     Ok(())
 }
 
-/// Remove `metric`'s samples starting in `from..to` under [`SCAN_SOURCE`],
-/// inside a write that already holds the health gate. A scan reading follows
-/// the lab result it came from; deleting or changing that result takes the
-/// old reading out the same way [`Vault::delete_health_samples`] does.
+/// Remove the body-scan reading of `metric` taken at `at` with `value`,
+/// inside a write that already holds the health gate, and answer how many
+/// went. A scan reading follows the lab result it came from, so deleting or
+/// changing that result takes out the reading it filed and no other: a
+/// report listing one figure twice files it once, and deleting the copy
+/// that filed nothing must leave the reading the other filed.
 pub(super) fn remove_scan_samples(
     health: &dyn HealthStore,
     key: &SecretKey,
     settings: &HealthSettings,
     metric: Metric,
-    from: Timestamp,
-    to: Timestamp,
+    at: Timestamp,
+    value: f64,
 ) -> Result<u64> {
-    if to <= from {
-        return Ok(0);
-    }
-    delete_range(health, key, settings, metric, from, to, Some(SCAN_SOURCE))
+    let to = at.checked_add(SignedDuration::from_secs(1)).unwrap_or(Timestamp::MAX);
+    rewrite_days(health, key, settings, metric, at, to, |held| {
+        remove_scan_reading(held, at.as_second(), value)
+    })
 }
 
-/// Delete `metric`'s samples in `from..to` (only `source`'s when given) and
-/// rebuild the summary of every day touched, deleting a day left with
-/// neither samples nor tombstones.
-fn delete_range(
+/// Let `take` remove what it will from each of `metric`'s days in
+/// `from..to`, and rebuild the summary of every day it took from, deleting
+/// a day left with neither samples nor tombstones. Answers how many samples
+/// went.
+fn rewrite_days(
     health: &dyn HealthStore,
     key: &SecretKey,
     settings: &HealthSettings,
     metric: Metric,
     from: Timestamp,
     to: Timestamp,
-    source: Option<&str>,
+    mut take: impl FnMut(&mut SeriesDay) -> u64,
 ) -> Result<u64> {
+    if to <= from {
+        return Ok(0);
+    }
     let rank = ranker(settings, metric);
     let series = series_hash(key, metric);
     let first = utc_day(from.as_second());
@@ -2401,7 +2409,7 @@ fn delete_range(
     let mut removed = 0u64;
     for mut held in health.series_days(&series, first, last)? {
         let Some(day) = held.day else { continue };
-        let gone = remove_samples(&mut held, from, to, source);
+        let gone = take(&mut held);
         if gone == 0 {
             continue;
         }
@@ -2451,6 +2459,21 @@ fn remove_samples(
         removed += (before - day.samples.len()) as u64;
     }
     removed + remove(day, from.as_second(), to.as_second(), source)
+}
+
+/// Remove the body-scan samples starting at `at` with `value`, leaving no
+/// tombstone (see [`remove_samples`]).
+fn remove_scan_reading(day: &mut SeriesDay, at: i64, value: f64) -> u64 {
+    let before = day.samples.len();
+    let sources = &day.sources;
+    day.samples.retain(|s| {
+        let same = s.start == at && (s.value - value).abs() <= 1e-9 * value.abs().max(1.0);
+        let is_scan = sources
+            .get(usize::from(s.source))
+            .is_some_and(|held| same_source_name(held, SCAN_SOURCE));
+        !(same && is_scan)
+    });
+    (before - day.samples.len()) as u64
 }
 
 /// Whether two source names are the same source: the same name, without
@@ -3302,6 +3325,12 @@ mod tests {
         assert_eq!(merge(&mut day, &filed).added, 1, "and can be filed again");
         assert_eq!(remove_samples(&mut day, at, to, None), 1);
         assert!(day.tombstones.is_empty(), "nor when deleted with every source");
+
+        assert_eq!(merge(&mut day, &filed).added, 1);
+        assert_eq!(remove_scan_reading(&mut day, at.as_second(), 30.0), 0, "another value's");
+        assert_eq!(remove_scan_reading(&mut day, at.as_second() + 1, 22.5), 0, "another time's");
+        assert_eq!(remove_scan_reading(&mut day, at.as_second(), 22.5), 1);
+        assert!(day.samples.is_empty() && day.tombstones.is_empty());
     }
 
     #[test]
