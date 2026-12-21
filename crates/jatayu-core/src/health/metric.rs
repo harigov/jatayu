@@ -42,6 +42,11 @@ pub enum Metric {
     Weight,
     BodyFat,
     LeanBodyMass,
+    /// Fat inside the abdomen, around the organs, in kg. Only a body scan
+    /// (DEXA) measures it.
+    VisceralFat,
+    /// Whole-body bone mineral density, g/cm², from a body scan.
+    BoneDensity,
     Bmi,
     Height,
     WaistCircumference,
@@ -177,6 +182,8 @@ impl Metric {
         Metric::Weight,
         Metric::BodyFat,
         Metric::LeanBodyMass,
+        Metric::VisceralFat,
+        Metric::BoneDensity,
         Metric::Bmi,
         Metric::Height,
         Metric::WaistCircumference,
@@ -491,6 +498,30 @@ impl Metric {
                 max: 400.0,
                 apple: &["HKQuantityTypeIdentifierLeanBodyMass"],
                 hae: &["lean_body_mass"],
+            },
+            Metric::VisceralFat => MetricInfo {
+                metric: self,
+                name: "Visceral fat",
+                unit: "kg",
+                kind: MetricKind::Discrete,
+                group: MetricGroup::Body,
+                stat: Stat::Last,
+                min: 0.0,
+                max: 15.0,
+                apple: &[],
+                hae: &[],
+            },
+            Metric::BoneDensity => MetricInfo {
+                metric: self,
+                name: "Bone density",
+                unit: "g/cm2",
+                kind: MetricKind::Discrete,
+                group: MetricGroup::Body,
+                stat: Stat::Last,
+                min: 0.2,
+                max: 3.0,
+                apple: &[],
+                hae: &[],
             },
             Metric::Bmi => MetricInfo {
                 metric: self,
@@ -858,6 +889,8 @@ impl Metric {
             Metric::Weight => "weight",
             Metric::BodyFat => "body_fat",
             Metric::LeanBodyMass => "lean_body_mass",
+            Metric::VisceralFat => "visceral_fat",
+            Metric::BoneDensity => "bone_density",
             Metric::Bmi => "bmi",
             Metric::Height => "height",
             Metric::WaistCircumference => "waist_circumference",
@@ -954,34 +987,36 @@ mod tests {
             Metric::Weight => 19,
             Metric::BodyFat => 20,
             Metric::LeanBodyMass => 21,
-            Metric::Bmi => 22,
-            Metric::Height => 23,
-            Metric::WaistCircumference => 24,
-            Metric::NeckCircumference => 25,
-            Metric::ChestCircumference => 26,
-            Metric::HipCircumference => 27,
-            Metric::UpperArmCircumference => 28,
-            Metric::ForearmCircumference => 29,
-            Metric::ThighCircumference => 30,
-            Metric::CalfCircumference => 31,
-            Metric::BodyTemperature => 32,
-            Metric::WristTemperature => 33,
-            Metric::BloodPressureSystolic => 34,
-            Metric::BloodPressureDiastolic => 35,
-            Metric::BloodGlucose => 36,
-            Metric::InsulinBasal => 37,
-            Metric::InsulinBolus => 38,
-            Metric::DietaryEnergy => 39,
-            Metric::DietaryCarbs => 40,
-            Metric::DietaryProtein => 41,
-            Metric::DietaryFat => 42,
-            Metric::DietaryFiber => 43,
-            Metric::DietarySugar => 44,
-            Metric::DietarySodium => 45,
-            Metric::DietaryCaffeine => 46,
-            Metric::Water => 47,
-            Metric::SleepStage => 48,
-            Metric::MindfulMinutes => 49,
+            Metric::VisceralFat => 22,
+            Metric::BoneDensity => 23,
+            Metric::Bmi => 24,
+            Metric::Height => 25,
+            Metric::WaistCircumference => 26,
+            Metric::NeckCircumference => 27,
+            Metric::ChestCircumference => 28,
+            Metric::HipCircumference => 29,
+            Metric::UpperArmCircumference => 30,
+            Metric::ForearmCircumference => 31,
+            Metric::ThighCircumference => 32,
+            Metric::CalfCircumference => 33,
+            Metric::BodyTemperature => 34,
+            Metric::WristTemperature => 35,
+            Metric::BloodPressureSystolic => 36,
+            Metric::BloodPressureDiastolic => 37,
+            Metric::BloodGlucose => 38,
+            Metric::InsulinBasal => 39,
+            Metric::InsulinBolus => 40,
+            Metric::DietaryEnergy => 41,
+            Metric::DietaryCarbs => 42,
+            Metric::DietaryProtein => 43,
+            Metric::DietaryFat => 44,
+            Metric::DietaryFiber => 45,
+            Metric::DietarySugar => 46,
+            Metric::DietarySodium => 47,
+            Metric::DietaryCaffeine => 48,
+            Metric::Water => 49,
+            Metric::SleepStage => 50,
+            Metric::MindfulMinutes => 51,
         }
     }
 
@@ -996,12 +1031,12 @@ mod tests {
 
     #[test]
     fn all_lists_every_variant_exactly_once_in_catalogue_order() {
-        // Each variant has its own ordinal, 0..50, so ordinals that match the
-        // positions and a list of 50 can only be every variant once.
+        // Each variant has its own ordinal, 0..52, so ordinals that match the
+        // positions and a list of 52 can only be every variant once.
         for (position, m) in Metric::ALL.iter().enumerate() {
             assert_eq!(ordinal(*m), position, "{m:?} is out of place in ALL");
         }
-        assert_eq!(Metric::ALL.len(), 50);
+        assert_eq!(Metric::ALL.len(), 52);
     }
 
     #[test]

@@ -10,6 +10,8 @@
 //! - [`care`]: medications and doses, allergies, conditions and their
 //!   templates, lab results, documents, foods and meals, and the facts a
 //!   visit brief is written from.
+//! - [`composition`]: the body's composition, put together from the
+//!   readings, the newest body scan and check-in, and the profile.
 //!
 //! # Read-modify-write
 //!
@@ -28,6 +30,7 @@ use crate::store::health::HealthStore;
 
 mod attached;
 mod care;
+mod composition;
 mod data;
 
 pub(crate) use care::{file_documents, file_source_doses};

@@ -282,6 +282,25 @@
       "title": "Body checkins"
     },
     {
+      "domain": "health",
+      "effect": "read",
+      "name": "body_composition",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "The day to judge it on. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "health",
+      "sensitivity": "ordinary",
+      "title": "Body composition"
+    },
+    {
       "domain": "purpose",
       "effect": "read",
       "name": "calculate",
@@ -2610,6 +2629,8 @@
               "weight",
               "body_fat",
               "lean_body_mass",
+              "visceral_fat",
+              "bone_density",
               "bmi",
               "height",
               "waist_circumference",
@@ -2708,6 +2729,8 @@
               "weight",
               "body_fat",
               "lean_body_mass",
+              "visceral_fat",
+              "bone_density",
               "bmi",
               "height",
               "waist_circumference",
@@ -3958,6 +3981,8 @@
               "weight",
               "body_fat",
               "lean_body_mass",
+              "visceral_fat",
+              "bone_density",
               "bmi",
               "height",
               "waist_circumference",

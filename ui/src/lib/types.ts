@@ -8801,6 +8801,8 @@ export type Metric =
   | 'weight'
   | 'body_fat'
   | 'lean_body_mass'
+  | 'visceral_fat'
+  | 'bone_density'
   | 'bmi'
   | 'height'
   | 'waist_circumference'
@@ -10084,6 +10086,79 @@ export interface Latest {
   at: string
   source: string
   previous?: number | null
+}
+
+/** The source a body scan's readings are filed under (`SCAN_SOURCE`). */
+export const SCAN_SOURCE = 'Body scan'
+
+/** Where one body figure came from. */
+export type FigureSource = 'scan' | 'reading' | 'checkin' | 'worked'
+
+/** Where a value lies against its ranges; each figure words it its own way. */
+export type Standing = 'below' | 'within' | 'above' | 'wellAbove'
+
+/** The ranges a meter is drawn against, in the figure's own unit. */
+export interface Bands {
+  min: number
+  max: number
+  /** The healthy (or typical) range. */
+  low: number
+  high: number
+  /** Where "above" becomes "well above", when the figure has such a line. */
+  veryHigh?: number | null
+  /** Who the ranges are for: "Men 40–59". */
+  basis: string
+}
+
+/** One body figure, in its metric's canonical unit (a ratio or kcal for the
+ *  worked-out ones). */
+export interface Figure {
+  value: number
+  at?: string | null
+  source: FigureSource
+  /** A reading's device or app; empty otherwise. */
+  device: string
+  /** About a month earlier, for a trend. */
+  previous?: number | null
+  bands?: Bands | null
+  standing?: Standing | null
+}
+
+export type RestingMethod = 'leanMass' | 'profile'
+
+/** Something that would fill a blank in the composition. */
+export type CompositionGap = 'sex' | 'birthDate' | 'height' | 'weight' | 'bodyFat' | 'waist'
+
+/** Daily targets for keeping weight steady -- only ever offered. */
+export interface SuggestedTargets {
+  kcal?: number | null
+  proteinG?: number | null
+}
+
+/** `health_composition`: the body's composition as of the end of a day. */
+export interface BodyComposition {
+  on: string
+  /** Percent. */
+  bodyFat?: Figure | null
+  /** kg. */
+  leanMass?: Figure | null
+  /** kg/m². */
+  leanMassIndex?: Figure | null
+  /** A ratio. */
+  waistToHeight?: Figure | null
+  /** kg, from a scan only. */
+  visceralFat?: Figure | null
+  /** g/cm², from a scan only. */
+  boneDensity?: Figure | null
+  /** kcal a day. */
+  restingEnergy?: Figure | null
+  restingMethod?: RestingMethod | null
+  /** Mean daily active energy over the last 14 days with any, kcal. */
+  activeEnergy?: number | null
+  suggested: SuggestedTargets
+  /** When the newest body scan was taken. */
+  lastScan?: string | null
+  gaps: CompositionGap[]
 }
 
 export interface HealthDay {

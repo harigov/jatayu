@@ -2243,6 +2243,16 @@
             "type": "string"
           },
           {
+            "const": "visceral_fat",
+            "description": "Fat inside the abdomen, around the organs, in kg. Only a body scan\n(DEXA) measures it.",
+            "type": "string"
+          },
+          {
+            "const": "bone_density",
+            "description": "Whole-body bone mineral density, g/cm², from a body scan.",
+            "type": "string"
+          },
+          {
             "const": "wrist_temperature",
             "description": "The wrist's temperature while asleep, °C, as Apple Watch records it.",
             "type": "string"
@@ -11969,7 +11979,7 @@
         ]
       },
       "Delivery": {
-        "description": "Where a run's result goes besides the Assistant app, and whether the run\nmay reach its person while it works.\n\nEvery run is kept in the app whatever this says; this adds places. The\ndefault is none, which is every routine saved before this existed.\n\nThe email goes to the sending account's own address, always. It is the\nperson's own report reaching them, not a message to anybody else, and a\nroutine the assistant set up must not be able to point it anywhere else.",
+        "description": "Where a run's result goes besides the Assistant app, and whether the run\nmay reach its person while it works.\n\nEvery run is kept in the app whatever this says; this adds places. The\ndefault is none, which is every routine saved before this existed.\n\nThe email goes to the sending account's own address, always. It is the\nperson's own report reaching them, not a message to anybody else, and a\nroutine the assistant set up must not be able to point it anywhere else.\n\nA routine saved while the Matrix chat existed may name a chat link\n(`chat`): it reads as delivering to the phone, which took the chat's place,\nso the routine keeps reaching its person ([`Delivery`]'s `Deserialize`).",
         "properties": {
           "ask": {
             "default": false,
@@ -15398,7 +15408,7 @@
         "type": "object"
       },
       "Delivery": {
-        "description": "Where a run's result goes besides the Assistant app, and whether the run\nmay reach its person while it works.\n\nEvery run is kept in the app whatever this says; this adds places. The\ndefault is none, which is every routine saved before this existed.\n\nThe email goes to the sending account's own address, always. It is the\nperson's own report reaching them, not a message to anybody else, and a\nroutine the assistant set up must not be able to point it anywhere else.",
+        "description": "Where a run's result goes besides the Assistant app, and whether the run\nmay reach its person while it works.\n\nEvery run is kept in the app whatever this says; this adds places. The\ndefault is none, which is every routine saved before this existed.\n\nThe email goes to the sending account's own address, always. It is the\nperson's own report reaching them, not a message to anybody else, and a\nroutine the assistant set up must not be able to point it anywhere else.\n\nA routine saved while the Matrix chat existed may name a chat link\n(`chat`): it reads as delivering to the phone, which took the chat's place,\nso the routine keeps reaching its person ([`Delivery`]'s `Deserialize`).",
         "properties": {
           "ask": {
             "default": false,
@@ -19941,6 +19951,16 @@
           {
             "const": "heart_rate_variability",
             "description": "SDNN, milliseconds -- what Apple Watch measures.",
+            "type": "string"
+          },
+          {
+            "const": "visceral_fat",
+            "description": "Fat inside the abdomen, around the organs, in kg. Only a body scan\n(DEXA) measures it.",
+            "type": "string"
+          },
+          {
+            "const": "bone_density",
+            "description": "Whole-body bone mineral density, g/cm², from a body scan.",
             "type": "string"
           },
           {

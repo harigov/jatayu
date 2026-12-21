@@ -47,6 +47,7 @@
 
 pub mod body;
 pub mod chunk;
+pub mod composition;
 pub mod connect;
 pub mod connector;
 pub mod estimate;
@@ -69,6 +70,10 @@ pub mod units;
 pub use body::{
     BodyCheckin, BodyEstimate, CheckinPhoto, CheckinSource, MAX_BODY_FAT_PCT, MAX_PHOTOS,
     MIN_BODY_FAT_PCT, PhotoView, SizeGroup, carry_forward,
+};
+pub use composition::{
+    Bands, BodyComposition, CompositionGap, CompositionInputs, Figure, FigureSource, RestingMethod,
+    SCAN_SOURCE, Standing, SuggestedTargets,
 };
 pub use connector::{
     CONNECTOR_STATE_OWNER_KIND, ConnectChoice, Connector, ConnectorInfo, ConnectorWay, FieldKind,

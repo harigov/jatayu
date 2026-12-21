@@ -33,6 +33,10 @@
     { id: 'pulse', metric: 'heart_rate', name: 'Heart rate' },
     { id: 'oxygen', metric: 'oxygen_saturation', name: 'Blood oxygen (SpO2)' },
     { id: 'fat', metric: 'body_fat', name: 'Body fat' },
+    // From a body scan report. Visceral fat is typed in the weight unit the
+    // person reads, bone density in g/cm² (`displayUnit` says which).
+    { id: 'visceral', metric: 'visceral_fat', name: 'Visceral fat' },
+    { id: 'bone', metric: 'bone_density', name: 'Bone density' },
     { id: 'waist', metric: 'waist_circumference', name: 'Waist' },
     { id: 'neck', metric: 'neck_circumference', name: 'Neck' },
     { id: 'chest', metric: 'chest_circumference', name: 'Chest' },

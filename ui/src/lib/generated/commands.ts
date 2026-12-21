@@ -54,6 +54,7 @@ import type {
   Boards,
   BodyCheckin,
   BodyCheckinId,
+  BodyComposition,
   BodyEstimate,
   BriefKind,
   Calendar,
@@ -877,6 +878,7 @@ export interface Commands {
   growth: { args: Record<string, never>; result: GrowthView }
   healthActivity: { args: { from: string; to: string; tz: string }; result: ActivityDay[] }
   healthCatalog: { args: Record<string, never>; result: MetricEntry[] }
+  healthComposition: { args: { date: string }; result: BodyComposition }
   healthConnectors: { args: Record<string, never>; result: ConnectorInfo[] }
   healthDashboard: { args: { date: string; days: number; tz?: string }; result: HealthDashboard }
   healthDayTimeline: { args: { date: string; tz: string }; result: DayTimeline }
@@ -1869,6 +1871,7 @@ export const COMMAND_NAMES = {
   growth: 'growth',
   healthActivity: 'health_activity',
   healthCatalog: 'health_catalog',
+  healthComposition: 'health_composition',
   healthConnectors: 'health_connectors',
   healthDashboard: 'health_dashboard',
   healthDayTimeline: 'health_day_timeline',
@@ -2608,6 +2611,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'growth',
   'health_activity',
   'health_catalog',
+  'health_composition',
   'health_connectors',
   'health_dashboard',
   'health_day_timeline',

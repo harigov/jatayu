@@ -58,6 +58,7 @@ import type {
   AgpSlot,
   Allergy,
   BodyCheckin,
+  BodyComposition,
   BodyEstimate,
   CarePlan,
   CheckinPhoto,
@@ -278,6 +279,8 @@ const CATALOG: MetricEntry[] = [
   entry('weight', 'Weight', 'kg', 'discrete', 'body', LAST),
   entry('body_fat', 'Body fat', '%', 'discrete', 'body', LAST),
   entry('lean_body_mass', 'Lean body mass', 'kg', 'discrete', 'body', LAST),
+  entry('visceral_fat', 'Visceral fat', 'kg', 'discrete', 'body', LAST),
+  entry('bone_density', 'Bone density', 'g/cm2', 'discrete', 'body', LAST),
   entry('bmi', 'Body mass index', 'kg/m2', 'discrete', 'body', LAST),
   entry('height', 'Height', 'm', 'discrete', 'body', LAST),
   entry('waist_circumference', 'Waist circumference', 'm', 'discrete', 'body', LAST),
@@ -322,6 +325,8 @@ const ENTRY = new Map<Metric, MetricEntry>(CATALOG.map((e) => [e.metric, e]))
 const PLAUSIBLE: Partial<Record<Metric, [number, number]>> = {
   weight: [20, 400],
   body_fat: [2, 70],
+  visceral_fat: [0, 15],
+  bone_density: [0.2, 3],
   height: [0.5, 2.6],
   waist_circumference: [0.3, 2.5],
   neck_circumference: [0.2, 0.8],
@@ -1980,6 +1985,51 @@ function trainingSummary(from: string, to: string): TrainingSummary {
       byDay,
     },
     sessions,
+  }
+}
+
+/** A body with a DEXA scan twelve days back, a scale since, and a profile:
+ *  every figure filled, so the Composition lens shows everything. */
+function composition(date: string): BodyComposition {
+  const at = (daysBack: number) =>
+    new Date(Date.parse(`${date}T09:00:00Z`) - daysBack * DAY).toISOString()
+  const scanDay = at(12)
+  return {
+    on: date,
+    bodyFat: {
+      value: 24.6,
+      at: scanDay,
+      source: 'scan',
+      device: '',
+      previous: 26.1,
+      bands: { min: 3, max: 40, low: 11, high: 21, veryHigh: 28, basis: 'Men 40–59' },
+      standing: 'above',
+    },
+    leanMass: { value: 58.4, at: scanDay, source: 'scan', device: '', previous: 57.6 },
+    leanMassIndex: {
+      value: 18.6,
+      at: scanDay,
+      source: 'worked',
+      device: '',
+      bands: { min: 13, max: 27, low: 17, high: 22, basis: 'Men' },
+      standing: 'within',
+    },
+    waistToHeight: {
+      value: 0.53,
+      at: at(3),
+      source: 'worked',
+      device: '',
+      bands: { min: 0.35, max: 0.75, low: 0.4, high: 0.5, veryHigh: 0.6, basis: 'Adults' },
+      standing: 'above',
+    },
+    visceralFat: { value: 1.18, at: scanDay, source: 'scan', device: '', previous: 1.31 },
+    boneDensity: { value: 1.21, at: scanDay, source: 'scan', device: '' },
+    restingEnergy: { value: 1631, at: scanDay, source: 'worked', device: '' },
+    restingMethod: 'leanMass',
+    activeEnergy: 540,
+    suggested: { kcal: 2400, proteinG: 115 },
+    lastScan: scanDay,
+    gaps: [],
   }
 }
 
@@ -5288,6 +5338,7 @@ export const MOCK_HEALTH_COMMANDS: ReadonlySet<string> = new Set([
   'training_summary',
   'exercise_history',
   'health_readiness',
+  'health_composition',
   'workout_zones',
   'save_own_exercise',
   'delete_own_exercise',
@@ -5442,6 +5493,8 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       )
     case 'health_readiness':
       return wire(readiness(str(args.date)))
+    case 'health_composition':
+      return wire(composition(str(args.date)))
     case 'workout_zones':
       return wire(workoutZones(str(args.id)))
     case 'save_own_exercise': {

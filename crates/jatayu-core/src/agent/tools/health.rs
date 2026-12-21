@@ -1,16 +1,16 @@
 //! Health: what a watch measured, what they take, eat and live with, and the
 //! papers their clinicians gave them.
 //!
-//! Thirty-three tools over the vault's health records -- see
-//! `docs/plans/health.md` for the records themselves. Twenty-three read
+//! Thirty-four tools over the vault's health records -- see
+//! `docs/plans/health.md` for the records themselves. Twenty-four read
 //! (a day, a series, raw readings, workouts, training, readiness, mind, sleep,
 //! glucose, medications and their doses, conditions and where they stand,
-//! labs, documents, meals, body check-ins, nutrition, a meal's glucose
-//! response, the numbers for a visit, comparisons over the last ninety days);
-//! ten write something the person tells the assistant happened (a meal eaten,
-//! a body check-in, a dose taken, a measurement, a lab result, sets logged, a
-//! mood, a meditation, a pain, an injury). Mind check-ins are never filled in
-//! or saved here: they are answered on the Mind page.
+//! labs, documents, meals, body check-ins, body composition, nutrition, a
+//! meal's glucose response, the numbers for a visit, comparisons over the last
+//! ninety days); ten write something the person tells the assistant happened
+//! (a meal eaten, a body check-in, a dose taken, a measurement, a lab result,
+//! sets logged, a mood, a meditation, a pain, an injury). Mind check-ins are
+//! never filled in or saved here: they are answered on the Mind page.
 //! Every rule below is a decision about what a model may be handed or may do.
 //!
 //! # Not a medical device
@@ -18,7 +18,7 @@
 //! No tool starts, stops or changes a medication or a dose, edits a care plan
 //! or a condition, accepts what was read out of a document, or deletes
 //! anything. A dose is a clinician's call and the plan is the person's; the
-//! assistant reads the numbers out and records what it is told. The nine
+//! assistant reads the numbers out and records what it is told. The ten
 //! writes are ordinary writes -- recoverable by hand on the Health screens --
 //! so none asks first.
 //!
@@ -78,12 +78,12 @@ use crate::health::micros::MICROS;
 use crate::health::{
     Activity, ActivityDay, Adherence, Allergy, BodyCheckin, BodyRegion, BucketSize, CheckinPhoto,
     CheckinSource, Condition, ConditionReport, Dose, DoseOrigin, DoseStatus, DueDose, EntryKind,
-    ExerciseLog, FoodSource, GlucoseReport, HealthDocument, HealthEntry, HealthSettings,
+    ExerciseLog, Figure, FoodSource, GlucoseReport, HealthDocument, HealthEntry, HealthSettings,
     HealthSource, LabDue, LabFlag, LabOrigin, LabResult, Latest, MAX_BODY_FAT_PCT,
     MIN_BODY_FAT_PCT, ManualReading, Meal, MealItem, MealSlot, Measure, MedSchedule, Medication,
     Metric, MindSummary, Nutrients, NutritionDay, OwnExercise, PhotoView, RuleAlert, SetKind, Side,
-    SizeGroup, SleepNight, Stat, TargetStanding, WorkSet, Workout, carry_forward, estimate, micros,
-    mind, nutrition, report, rules, schedule, training, units,
+    SizeGroup, SleepNight, Standing, Stat, TargetStanding, WorkSet, Workout, carry_forward,
+    estimate, micros, mind, nutrition, report, rules, schedule, training, units,
 };
 use crate::id::{
     BodyCheckinId, DoseId, FileId, FoodId, HealthEntryId, LabResultId, MealId, MedicationId,
@@ -132,9 +132,11 @@ const DOUBT_CAP: usize = 300;
 /// The metrics a person types in by hand: the ones a home device or a
 /// notebook gives. The rest come from a watch and a typed one would only
 /// disagree with it.
-const LOGGABLE: [Metric; 21] = [
+const LOGGABLE: [Metric; 23] = [
     Metric::Weight,
     Metric::BodyFat,
+    Metric::VisceralFat,
+    Metric::BoneDensity,
     Metric::WaistCircumference,
     Metric::NeckCircumference,
     Metric::ChestCircumference,
@@ -589,6 +591,25 @@ pub(super) static TOOLS: &[Tool] = &[
         )
     },
     Tool {
+        hears: Some(Hears::Own),
+        ..tool!(
+            "body_composition",
+            Read,
+            Health,
+            schema(vec![("date", day("The day to judge it on. Defaults to today."))], &[]),
+            "Body composition: body fat, lean mass, lean mass index, waist-to-height, visceral \
+             fat, bone density, resting energy and how it was worked out, average active energy, \
+             suggested daily calories and protein beside their current targets, the last body \
+             scan's date, and what is missing. Use it for questions about body fat, lean mass, \
+             visceral fat, bone density, resting metabolism, or what calorie and protein target \
+             fits. Values come in their own units, each with a standing word and range where it \
+             has one; a body scan is a measurement and anything else is an estimate. Ranges are \
+             adult population ranges, not a diagnosis. It changes nothing: it only reads what is \
+             already recorded.",
+            run_body_composition
+        )
+    },
+    Tool {
         hears: Some(Hears::Strangers),
         ..tool!(
             "list_meals",
@@ -821,8 +842,9 @@ pub(super) static TOOLS: &[Tool] = &[
                 &["metric", "value"]
             ),
             "Record one measurement they took by hand and told you: a weight, a fingerstick \
-             glucose, a blood pressure, a temperature, an oxygen reading. Their watch fills in \
-             the rest by itself. It is stored beside the watch's own readings and shows in \
+             glucose, a blood pressure, a temperature, an oxygen reading, or a body scan's \
+             visceral fat or bone density. Their watch fills in the rest by itself. It is stored \
+             beside the watch's own readings and shows in \
              health_series. The vault refuses a value that cannot be real (a weight of 1800 \
              kilograms), and the reason comes back to you. To record against one of their \
              trackers instead, log_reading. Not for a meal (log_meal) or a dose (log_dose).",
@@ -2913,6 +2935,155 @@ fn run_list_body_checkins(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Val
     Ok(json!({ "total": total, "count": rows.len(), "checkins": rows }))
 }
 
+fn run_body_composition(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    let date = args.opt_date("date")?.unwrap_or(ctx.today);
+    let frame = Frame::read(ctx)?;
+    let composition = ctx.vault.body_composition(date)?;
+
+    let mut out = Map::new();
+    out.insert("date".into(), json!(composition.on.to_string()));
+    if let Some(figure) = &composition.body_fat {
+        let unit = frame.unit(Metric::BodyFat);
+        let value = frame.convert(Metric::BodyFat, figure.value);
+        let standing = figure.standing.map(body_standing_word);
+        out.insert(
+            "bodyFat".into(),
+            composition_figure(&frame, figure, value, &unit, standing, Some("healthy")),
+        );
+    }
+    if let Some(figure) = &composition.lean_mass {
+        let unit = frame.unit(Metric::LeanBodyMass);
+        let value = frame.convert(Metric::LeanBodyMass, figure.value);
+        out.insert("leanMass".into(), composition_figure(&frame, figure, value, &unit, None, None));
+    }
+    if let Some(figure) = &composition.lean_mass_index {
+        let value = round(figure.value, 1);
+        let standing = figure.standing.map(lean_mass_index_standing_word);
+        out.insert(
+            "leanMassIndex".into(),
+            composition_figure(&frame, figure, value, "kg/m²", standing, Some("typical")),
+        );
+    }
+    if let Some(figure) = &composition.waist_to_height {
+        let value = round(figure.value, 2);
+        let standing = figure.standing.map(body_standing_word);
+        out.insert(
+            "waistToHeight".into(),
+            composition_figure(&frame, figure, value, "ratio", standing, Some("healthy")),
+        );
+    }
+    if let Some(figure) = &composition.visceral_fat {
+        let unit = frame.unit(Metric::VisceralFat);
+        let value = frame.convert(Metric::VisceralFat, figure.value);
+        out.insert(
+            "visceralFat".into(),
+            composition_figure(&frame, figure, value, &unit, None, None),
+        );
+    }
+    if let Some(figure) = &composition.bone_density {
+        let unit = frame.unit(Metric::BoneDensity);
+        let value = frame.convert(Metric::BoneDensity, figure.value);
+        out.insert(
+            "boneDensity".into(),
+            composition_figure(&frame, figure, value, &unit, None, None),
+        );
+    }
+    if let Some(figure) = &composition.resting_energy {
+        let value = round(figure.value, 0);
+        out.insert(
+            "restingEnergy".into(),
+            composition_figure(&frame, figure, value, "kcal", None, None),
+        );
+    }
+    if let Some(method) = composition.resting_method {
+        out.insert("restingMethod".into(), json!(method));
+    }
+    if let Some(active) = composition.active_energy {
+        out.insert("activeEnergy".into(), json!(round(active, 0)));
+    }
+    let mut suggested = Map::new();
+    let energy_unit = frame.unit(Metric::DietaryEnergy);
+    put(
+        &mut suggested,
+        energy_key(&energy_unit),
+        composition
+            .suggested
+            .kcal
+            .map(|v| round(units::from_canonical(Metric::DietaryEnergy, v, &energy_unit), 0)),
+    );
+    put(&mut suggested, "protein_g", composition.suggested.protein_g);
+    out.insert("suggested".into(), Value::Object(suggested));
+    out.insert("targets".into(), frame.targets());
+    put(&mut out, "lastScan", composition.last_scan.map(|at| frame.date_of(at).to_string()));
+    out.insert("gaps".into(), json!(composition.gaps));
+    out.insert(
+        "note".into(),
+        json!(
+            "Ranges are adult population ranges, not a diagnosis; bone density and visceral fat \
+             are judged by a doctor against the scanner's own references."
+        ),
+    );
+    Ok(Value::Object(out))
+}
+
+fn body_standing_word(standing: Standing) -> &'static str {
+    match standing {
+        Standing::Below => "low",
+        Standing::Within => "healthy",
+        Standing::Above => "raised",
+        Standing::WellAbove => "high",
+    }
+}
+
+fn lean_mass_index_standing_word(standing: Standing) -> &'static str {
+    match standing {
+        Standing::Below => "low",
+        Standing::Within => "typical",
+        Standing::Above | Standing::WellAbove => "above typical",
+    }
+}
+
+fn composition_figure(
+    frame: &Frame,
+    figure: &Figure,
+    value: f64,
+    unit: &str,
+    standing: Option<&str>,
+    range_word: Option<&str>,
+) -> Value {
+    let mut row = Map::new();
+    row.insert("value".into(), json!(value));
+    row.insert("unit".into(), json!(unit));
+    put(&mut row, "standing", standing);
+    if let (Some(word), Some(bands)) = (range_word, &figure.bands) {
+        row.insert(
+            "range".into(),
+            json!(composition_range(word, bands.low, bands.high, unit, &bands.basis)),
+        );
+    }
+    row.insert("source".into(), json!(figure.source));
+    put(&mut row, "at", figure.at.map(|at| frame.at(at)));
+    Value::Object(row)
+}
+
+fn composition_range(word: &str, low: f64, high: f64, unit: &str, basis: &str) -> String {
+    format!(
+        "{word} {}–{} {unit} ({})",
+        composition_bound(low),
+        composition_bound(high),
+        basis.to_lowercase()
+    )
+}
+
+fn composition_bound(value: f64) -> String {
+    if value.fract().abs() < 1e-9 {
+        format!("{value:.0}")
+    } else {
+        let text = format!("{value:.2}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
 fn run_list_meals(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let (from, to) = bounded(ctx, args, 2, MAX_REPORT_DAYS)?;
     let frame = Frame::read(ctx)?;
@@ -4753,6 +4924,28 @@ mod tests {
     }
 
     #[test]
+    fn composition_standing_words_and_ranges_are_plain() {
+        assert_eq!(body_standing_word(Standing::Below), "low");
+        assert_eq!(body_standing_word(Standing::Within), "healthy");
+        assert_eq!(body_standing_word(Standing::Above), "raised");
+        assert_eq!(body_standing_word(Standing::WellAbove), "high");
+        assert_eq!(lean_mass_index_standing_word(Standing::Within), "typical");
+        assert_eq!(lean_mass_index_standing_word(Standing::Above), "above typical");
+        assert_eq!(
+            composition_range("healthy", 11.0, 21.0, "%", "Men 40–59"),
+            "healthy 11–21 % (men 40–59)"
+        );
+        assert_eq!(
+            composition_range("healthy", 0.4, 0.5, "ratio", "Adults"),
+            "healthy 0.4–0.5 ratio (adults)"
+        );
+        assert_eq!(
+            composition_range("typical", 17.0, 22.0, "kg/m²", "Men"),
+            "typical 17–22 kg/m² (men)"
+        );
+    }
+
+    #[test]
     fn a_meal_item_takes_numbers_as_numbers_or_strings_and_refuses_the_rest() {
         let entry = json!({ "name": "rice", "grams": 150, "kcal": "195", "fat_g": -1, "x": true });
         let entry = entry.as_object().unwrap();
@@ -4767,7 +4960,7 @@ mod tests {
         }
     }
 
-    /// The module docs' promises, held against the catalogue: twenty-three
+    /// The module docs' promises, held against the catalogue: twenty-four
     /// reads and ten writes, nothing deletes, and none of them can be
     /// proposed by a dream, which has no business drafting somebody's doses.
     #[test]
@@ -4790,7 +4983,7 @@ mod tests {
                 "set_injury",
             ]
         );
-        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 23);
+        assert_eq!(health.iter().filter(|t| t.effect == Effect::Read).count(), 24);
         for tool in &health {
             assert!(
                 matches!(tool.effect, Effect::Read | Effect::Write),
