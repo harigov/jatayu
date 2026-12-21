@@ -10,8 +10,8 @@
 use jiff::Timestamp;
 use serde_json::{Map, Value, json};
 
-/// Entries -- readings taken back, records and workouts, together -- in one
-/// `record_phone_health` call.
+/// Weighted entries -- readings taken back, records, doses and workouts, with
+/// each route point counting too -- in one `record_phone_health` call.
 ///
 /// A read stops at about 5,000 records, but Health Connect's records come a
 /// page at a time and a page is never cut, and one heart-rate record is a
@@ -27,7 +27,7 @@ pub(crate) const CHUNK: usize = 20_000;
 const _: () = assert!(CHUNK <= jatayu_service::domains::health::MAX_PHONE_BATCH);
 
 /// A batch's lists of entries, in the order they are sent.
-const LISTS: [&str; 3] = ["retract", "records", "workouts"];
+const LISTS: [&str; 4] = ["retract", "records", "doses", "workouts"];
 
 /// How long a phone that has nothing new lets go by before it sends an
 /// empty batch anyway. Every call the computer takes tells it the phone is
@@ -56,27 +56,48 @@ pub(crate) fn chunks(batch: Value, most: usize) -> Vec<Value> {
     let mut entries = Vec::new();
     for key in LISTS {
         if let Some(Value::Array(items)) = rest.remove(key) {
-            entries.extend(items.into_iter().map(|item| (key, item)));
+            entries.extend(items.into_iter().map(|item| {
+                let w = weight(key, &item);
+                (key, item, w)
+            }));
         }
     }
+    let most = most.max(1);
     let mut calls = Vec::new();
     let mut entries = entries.into_iter().peekable();
     while entries.peek().is_some() {
         let mut call: Map<String, Value> = rest.clone();
-        for (key, item) in entries.by_ref().take(most.max(1)) {
+        let mut used = 0usize;
+        let mut any = false;
+        while let Some((_, _, w)) = entries.peek() {
+            if any && used.saturating_add(*w) > most {
+                break;
+            }
+            let (key, item, w) = entries.next().expect("peeked");
             let list = call.entry(key).or_insert_with(|| Value::Array(Vec::new()));
             if let Value::Array(list) = list {
                 list.push(item);
             }
+            used = used.saturating_add(w);
+            any = true;
         }
         calls.push(Value::Object(call));
     }
     calls
 }
 
+/// How many entries one item costs: a workout is one plus its route points.
+fn weight(key: &str, item: &Value) -> usize {
+    if key == "workouts" {
+        1 + item.get("route").and_then(Value::as_array).map_or(0, Vec::len)
+    } else {
+        1
+    }
+}
+
 /// The batch that says only "still here": nothing in it, from `platform`.
 pub(crate) fn empty(platform: &str) -> Value {
-    json!({ "platform": platform, "records": [], "workouts": [] })
+    json!({ "platform": platform, "records": [], "workouts": [], "doses": [] })
 }
 
 /// Whether a sync that found nothing new should send [`empty`] anyway: the
@@ -178,7 +199,36 @@ mod tests {
         assert!(heartbeat_due(Some(heard), at("2026-12-02T05:00:00Z")), "a clock put back");
         assert_eq!(
             empty("android"),
-            json!({ "platform": "android", "records": [], "workouts": [] })
+            json!({ "platform": "android", "records": [], "workouts": [], "doses": [] })
         );
+    }
+
+    #[test]
+    fn doses_are_chunked_and_route_points_count_toward_the_weight() {
+        let route = |n: usize| -> Vec<Value> { (0..n).map(|i| json!({ "lat": i })).collect() };
+        let batch = json!({
+            "platform": "ios",
+            "retract": records(0, 1),
+            "records": records(1, 1),
+            "doses": [{ "name": "Levothyroxine", "status": "taken" }],
+            "workouts": [
+                { "activity": "37", "route": route(5) },
+                { "activity": "52", "route": route(2) },
+            ],
+        });
+        // Weight: retract 1, record 1, dose 1, workout 6, workout 3 = 12.
+        let calls = chunks(batch, 6);
+        assert_eq!(calls.len(), 3, "{calls:?}");
+        assert_eq!(list(&calls[0], "retract").len(), 1);
+        assert_eq!(list(&calls[0], "records").len(), 1);
+        assert_eq!(list(&calls[0], "doses").len(), 1);
+        assert!(list(&calls[0], "workouts").is_empty());
+        // A workout heavier than the limit still travels whole.
+        let only = chunks(
+            json!({ "platform": "ios", "workouts": [{ "activity": "37", "route": route(9) }] }),
+            6,
+        );
+        assert_eq!(only.len(), 1);
+        assert_eq!(list(&only[0], "workouts").len(), 1);
     }
 }

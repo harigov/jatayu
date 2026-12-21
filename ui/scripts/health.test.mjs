@@ -702,8 +702,8 @@ assert.equal(
 
 // ── sources ──────────────────────────────────────────────────────────
 
-// The phone app's two connectors are told from Health Auto Export by what
-// their token is: the phone's own pairing, which a delete must never revoke.
+// The phone app's two connectors are told from other sources by what their
+// token is: the phone's own pairing, which a delete must never revoke.
 const CONNECTORS = [
   'appleExport',
   'healthAutoExport',
@@ -720,8 +720,8 @@ assert.deepEqual(
 )
 assert.deepEqual(
   CONNECTORS.filter((connector) => sendsOnItsOwn({ connector })),
-  ['healthAutoExport', 'appleHealth', 'healthConnect'],
-  'what sends unasked can go quiet; an export, a typed reading or a bare connector id cannot',
+  ['appleHealth', 'healthConnect'],
+  'what sends unasked can go quiet; an export, a typed reading or a retired connector cannot',
 )
 assert.equal(
   sendsOnItsOwn({ connector: 'libre', fetched: true }),

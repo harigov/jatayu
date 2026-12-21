@@ -119,6 +119,12 @@ pub fn run() {
             // before the page asks: a background launch may never run the
             // page's script. See `phone::local`.
             phone::local::open_at_start(app.handle());
+            // The phone's own half: its settings, and the sync that sends
+            // what it saw to the computer and hands the guard its limits --
+            // the first shortly, then every ten minutes. Started before the
+            // background channel so a queued pass always finds its `Shell`.
+            // See `phone`.
+            phone::start(app.handle());
             // The time the system hands out while the app is closed. See
             // `phone::background`.
             phone::background::start(app.handle());
@@ -136,10 +142,6 @@ pub fn run() {
             // Island, Android's status bar -- and its Mute and End. See
             // `voice::live`.
             voice::install_live(app.handle());
-            // The phone's own half: its settings, and the sync that sends
-            // what it saw to the computer and hands the guard its limits --
-            // the first shortly, then every ten minutes. See `phone`.
-            phone::start(app.handle());
             // The number on the app's icon, as the desktop's Dock has it.
             // See `phone::badge`.
             phone::badge::start(app.handle());
@@ -221,6 +223,7 @@ pub fn run() {
             phone::commands::phone_enable,
             phone::commands::phone_permission,
             phone::commands::phone_sync,
+            phone::commands::phone_health_reset,
             phone::commands::phone_pick_apps,
             phone::commands::phone_set_device,
             // The camera, for the code another computer shows to pair with.

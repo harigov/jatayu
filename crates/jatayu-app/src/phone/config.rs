@@ -108,6 +108,12 @@ pub(crate) struct PhoneConfig {
     /// app, turning Health on) tries again, which is how a source resumed on
     /// the computer is noticed.
     pub health_paused: bool,
+    /// Dose events the computer could not match to a medication on its list,
+    /// totalled over one sync; cleared when medications are sent again.
+    pub health_unmatched_doses: u64,
+    /// The person disconnected from the remote on purpose; a background
+    /// launch must not silently reconnect it.
+    pub disconnected: bool,
     /// Which pairing the cursors above belong to: the connection's id,
     /// which is the device id the computer gave this phone when it paired.
     /// Not the computer's address or name, both of which can change under a
@@ -219,6 +225,8 @@ impl PhoneConfig {
         self.health_source = None;
         self.health_heard_at = None;
         self.health_paused = false;
+        self.health_unmatched_doses = 0;
+        self.disconnected = false;
         if elsewhere {
             for (on, last) in
                 [(&mut self.usage, &mut self.last.usage), (&mut self.health, &mut self.last.health)]
@@ -343,6 +351,8 @@ mod tests {
                 "healthSource": null,
                 "healthHeardAt": null,
                 "healthPaused": false,
+                "healthUnmatchedDoses": 0,
+                "disconnected": false,
                 "server": "",
                 "last": { "usage": outcome, "guard": outcome, "health": outcome },
                 "notify": {

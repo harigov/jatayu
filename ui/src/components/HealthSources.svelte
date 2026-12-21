@@ -2,13 +2,12 @@
   // Where health data comes from: each way in, how it is doing, and which
   // device to believe when two of them saw the same thing.
   //
-  // A source is one connection -- the iPhone sending on its own through
-  // Health Auto Export, this app on a phone reading Apple Health or Health
-  // Connect there, an Apple Health export file, readings typed here.
+  // A source is one connection -- this app on a phone reading Apple Health or
+  // Health Connect there, a service fetched on a timer, an Apple Health export
+  // file, readings typed here.
   // Its card says when it was last heard from, how much it has brought,
-  // which devices that was (a Watch, a phone, a scale) and, for the phone,
-  // each automation that has pushed: its name, the window it asked for, and
-  // when. A source can be renamed, paused (what it sends is refused until
+  // which devices that was (a Watch, a phone, a scale). A source can be
+  // renamed, paused (what it sends is refused until
   // it is resumed) or deleted -- which asks, and never takes back what it
   // already brought.
   //
@@ -33,9 +32,7 @@
   // what the connector says of itself. The card has "Sync now", and when the
   // service says the sign-in no longer works, the error and a way to sign in
   // again for that same source.
-  // Health Auto Export stays offered, second: it sends from an iPhone with
-  // this app closed, which this app cannot. Anywhere else a phone's source
-  // is a card that says which phone sends to it.
+  // A retired Health Auto Export source stays as a card so it can be deleted.
 
   import { health } from '../lib/health.svelte'
   import { connectorDescribe, connectorIcon, isPhoneApp } from '../lib/health'
@@ -43,9 +40,7 @@
   import { relativeTime } from '../lib/format'
   import { phoneSync } from '../lib/phonesync.svelte'
   import type { HealthSource, HealthSourceId, PhoneStatus } from '../lib/types'
-  import ConfirmDialog from './ConfirmDialog.svelte'
   import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
-  import HealthPushSetup from './HealthPushSetup.svelte'
   import Icon from './Icon.svelte'
 
   /** Where Health Connect comes from, for a phone that cannot read it: said
@@ -54,30 +49,6 @@
     'It comes with Android 14 and later, and from the Play Store on Android 9 to 13.'
 
   const settings = $derived(health.settings)
-
-  // ── connecting and setting up ────────────────────────────────────────
-
-  let connecting = $state(false)
-  /** The source whose phone setup is open. */
-  let settingUp = $state<HealthSourceId | null>(null)
-  /** A source asked to show its setup again, waiting to be told that this
-   *  retires the old key. */
-  let renewing = $state<{ id: HealthSourceId; name: string } | null>(null)
-
-  async function connect() {
-    connecting = true
-    try {
-      // The first is "iPhone"; a second phone is told apart from it.
-      const phones = health.sources.filter((s) => s.connector === 'healthAutoExport').length
-      const made = await health.createSource(
-        'healthAutoExport',
-        phones === 0 ? 'iPhone' : `iPhone ${phones + 1}`,
-      )
-      if (made) settingUp = made.id
-    } finally {
-      connecting = false
-    }
-  }
 
   // ── fetched sources ──────────────────────────────────────────────────
 
@@ -111,7 +82,9 @@
    *  here, not read from `phoneSync.error`, which Screen time's calls set too. */
   let phoneProblem = $state('')
   /** Which of this phone's buttons is waiting for the shell. */
-  let phoneWorking = $state<'connect' | 'allow' | 'sync' | 'stop' | null>(null)
+  let phoneWorking = $state<'connect' | 'allow' | 'medications' | 'reset' | 'sync' | 'stop' | null>(
+    null,
+  )
 
   if (phoneSync.here) void phoneSync.load().then(() => (phoneProblem = phoneSync.error))
 
@@ -182,6 +155,11 @@
   const connectPhone = () => onPhone('connect', () => phoneSync.enable('health', true))
   /** The system's sheet of what this app may read, again. */
   const allowPhone = () => onPhone('allow', () => phoneSync.permission('health'))
+  /** iPhone 26+: choose which medications to share (per-object). */
+  const allowMedications = () =>
+    onPhone('medications', () => phoneSync.permission('healthMedications'))
+  /** Clear the dose anchor and send medications again. */
+  const resetMedications = () => onPhone('reset', () => phoneSync.resetHealth('medications'))
   const syncPhone = () => onPhone('sync', () => phoneSync.sync())
   /** The source and what it brought stay; the phone stops reading and sending. */
   const stopPhone = () => onPhone('stop', () => phoneSync.enable('health', false))
@@ -294,8 +272,10 @@
       <p class="hint">This phone no longer sends to it.</p>
     {:else}
       <p class="hint">
-        This phone sends when the app opens, when you come back to it, and every ten minutes while
-        it is open. {h.lastAt ? `Last sync ${relativeTime(h.lastAt)}.` : 'It has not synced yet.'}
+        This phone sends when the app opens, when you come back to it, every ten minutes while it is
+        open, and in the background when iOS allows (usually hourly, when the phone is unlocked). {h.lastAt
+          ? `Last sync ${relativeTime(h.lastAt)}.`
+          : 'It has not synced yet.'}
       </p>
       {#if !h.permitted}
         <p class="hint">
@@ -311,6 +291,18 @@
       {/if}
       {#if storeNote && h.available}
         <p class="hint">{storeNote}</p>
+      {/if}
+      {#if h.medicationsAvailable && !h.medicationsPermitted}
+        <p class="hint">
+          Apple Health medications are not shared yet. Choose which ones Jatayu may read to sync
+          dose events.
+        </p>
+      {/if}
+      {#if h.unmatchedDoses > 0}
+        <p class="hint">
+          {h.unmatchedDoses} dose event{h.unmatchedDoses === 1 ? '' : 's'} did not match a medication
+          on the computer.
+        </p>
       {/if}
       {#if paused}
         <p class="hint">
@@ -328,6 +320,28 @@
             onclick={() => void allowPhone()}
           >
             {phoneWorking === 'allow' ? 'Asking…' : 'Choose what it may read…'}
+          </button>
+        {/if}
+        {#if h.medicationsAvailable}
+          <button
+            class="btn btn-outline btn-sm"
+            disabled={phoneSync.busy}
+            onclick={() => void allowMedications()}
+          >
+            {phoneWorking === 'medications'
+              ? 'Asking…'
+              : h.medicationsPermitted
+                ? 'Change shared medications…'
+                : 'Choose medications…'}
+          </button>
+        {/if}
+        {#if h.unmatchedDoses > 0}
+          <button
+            class="btn btn-outline btn-sm"
+            disabled={phoneSync.busy || paused}
+            onclick={() => void resetMedications()}
+          >
+            {phoneWorking === 'reset' ? 'Sending…' : 'Send medications again'}
           </button>
         {/if}
         <button
@@ -360,17 +374,6 @@
           {phoneWorking === 'connect' ? 'Connecting…' : `Connect ${store}`}
         </button>
       {/if}
-      <!-- Health Auto Export, through which an iPhone sends with this app
-           closed. On a phone it is the second way, after the phone's own. -->
-      <button
-        class="btn btn-sm"
-        class:btn-outline={!phoneSync.here}
-        disabled={connecting}
-        onclick={() => void connect()}
-      >
-        <Icon name="plus" size={13} />
-        {connecting ? 'Connecting…' : 'Connect your iPhone'}
-      </button>
       {#each health.fetchedConnectors as c (c.id)}
         <button
           class="btn btn-outline btn-sm"
@@ -385,9 +388,9 @@
   </div>
 
   <p class="hint">
-    Each source is one way health data gets here: the iPhone sending on its own, a service Jatayu
-    fetches from once you sign in, an Apple Health export you import, or readings you type. Pausing
-    one refuses what it sends. Deleting one never deletes what it already brought.
+    Each source is one way health data gets here: this phone, a service Jatayu fetches from once you
+    sign in, an Apple Health export you import, or readings you type. Pausing one refuses what it
+    sends. Deleting one never deletes what it already brought.
   </p>
 
   {#if unavailable}
@@ -425,8 +428,8 @@
         Nothing is connected yet. Connect {store} to send this phone’s readings here, connect a fetched
         service, or import an Apple Health export below.
       {:else}
-        Nothing is connected yet. Connect your iPhone to have your Apple Watch’s readings sent here
-        every hour, connect a fetched service, or import an Apple Health export below.
+        Nothing is connected yet. Import an Apple Health export below, or connect this app on your
+        phone to send its readings.
       {/if}
     </p>
   {/if}
@@ -517,32 +520,6 @@
           </div>
         {/if}
 
-        {#if s.status.automations.length > 0}
-          <div class="table-wrap">
-            <table>
-              <caption class="sub-label">Automations heard from</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Asked for</th>
-                  <th scope="col">Last push</th>
-                  <th scope="col">In it</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each s.status.automations as a (a.id)}
-                  <tr>
-                    <td>{a.name || a.id}</td>
-                    <td>{a.period || '—'}</td>
-                    <td>{a.lastAt ? relativeTime(a.lastAt) : '—'}</td>
-                    <td>{a.lastCount.toLocaleString()}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-
         {#if s.status.lastError}
           <p class="error" role="status">Last problem: {s.status.lastError}</p>
         {/if}
@@ -587,21 +564,6 @@
                   Sign in again…
                 </button>
               {/if}
-            </div>
-          {/if}
-        {/if}
-
-        {#if s.connector === 'healthAutoExport'}
-          {#if settingUp === s.id}
-            <HealthPushSetup source={s} onclose={() => (settingUp = null)} />
-          {:else}
-            <div>
-              <button
-                class="btn btn-outline btn-sm"
-                onclick={() => (renewing = { id: s.id, name: s.name })}
-              >
-                Phone setup…
-              </button>
             </div>
           {/if}
         {/if}
@@ -668,20 +630,6 @@
     {/if}
   </div>
 </section>
-
-{#if renewing}
-  <ConfirmDialog
-    title="Make a new key for {renewing.name}?"
-    detail="Showing the setup makes a new key and retires the old one, so the phone’s automations need the new key before they can send again. What the phone already sent stays."
-    confirmLabel="Make a new key"
-    danger={false}
-    onconfirm={() => {
-      if (renewing) settingUp = renewing.id
-      renewing = null
-    }}
-    oncancel={() => (renewing = null)}
-  />
-{/if}
 
 <style>
   .source-list {
@@ -832,33 +780,6 @@
     font-size: var(--text-sm);
     font-weight: 550;
     color: var(--fg-muted);
-  }
-
-  .table-wrap {
-    overflow-x: auto;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: var(--text-sm);
-  }
-  caption {
-    padding-bottom: var(--sp-1);
-    text-align: left;
-  }
-  th {
-    padding: var(--sp-1) var(--sp-3) var(--sp-1) 0;
-    text-align: left;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--fg-faint);
-    border-bottom: 1px solid var(--border);
-  }
-  td {
-    padding: var(--sp-1) var(--sp-3) var(--sp-1) 0;
-    color: var(--fg-muted);
-    font-variant-numeric: tabular-nums;
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
   }
   .error {
     margin: 0;

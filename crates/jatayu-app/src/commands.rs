@@ -593,6 +593,11 @@ pub async fn disconnect_remote(
     };
     shell::close_app_windows(&app).await;
     state.disconnect();
+    #[cfg(mobile)]
+    {
+        crate::phone::sync::set_disconnected(&app, true);
+        crate::phone::background::reschedule(&app).await;
+    }
     Ok(())
 }
 
@@ -616,7 +621,12 @@ pub async fn forget_remote(
         shell::close_app_windows(&app).await;
         state.disconnect();
     }
-    remotes::forget(&id)
+    #[cfg(mobile)]
+    crate::phone::sync::note_forgotten(&app, &id);
+    let forgot = remotes::forget(&id);
+    #[cfg(mobile)]
+    crate::phone::background::reschedule(&app).await;
+    forgot
 }
 
 /// Forget the keyboard's stored connection and best effort revoke its child
@@ -662,11 +672,24 @@ pub(crate) async fn attach(
     // A server that restarted while this device was away is locked, and a
     // device that was told to open it does so now, before anything looks.
     // Only here, on a connection being made: never on a lock heard over one
-    // that is live, which would undo somebody's own Lock. See
-    // `remote::settle_lock_after_outage`. The outcome is not needed -- the
-    // status read below is the truth -- and a key the server refuses is
-    // forgotten by the attempt itself.
-    let _ = remote::open_with_device_key(&client).await;
+    // that is live, which would undo somebody's own Lock. On a phone a
+    // background launch can build the window too; do not send the key or
+    // clear a deliberate Disconnect unless the app is actually in front.
+    #[cfg(mobile)]
+    let unlock = {
+        let foreground = app.phone().app_foreground().await.unwrap_or(false);
+        crate::phone::plan::attach_unlocks(true, foreground)
+    };
+    #[cfg(desktop)]
+    let unlock = {
+        let _ = app;
+        true
+    };
+    if unlock {
+        let _ = remote::open_with_device_key(&client).await;
+        #[cfg(mobile)]
+        crate::phone::sync::set_disconnected(app, false);
+    }
     let remote = Remote::start(client, sink, app);
     state.connect(remote).await;
     let status =

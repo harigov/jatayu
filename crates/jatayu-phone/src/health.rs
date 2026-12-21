@@ -25,8 +25,15 @@ pub struct HealthRead {
 
 impl<R: Runtime> Phone<R> {
     /// The next batch of health data since the last committed cursor.
-    pub async fn health_read(&self) -> Result<HealthRead> {
-        self.run("healthRead", NO_ARGS).await
+    /// `limit` bounds the weighted entries read; `include_routes` false skips
+    /// the workout route query (background passes do not have the time).
+    pub async fn health_read(
+        &self,
+        limit: Option<u32>,
+        include_routes: bool,
+    ) -> Result<HealthRead> {
+        let args = serde_json::json!({ "limit": limit, "includeRoutes": include_routes });
+        self.run("healthRead", args).await
     }
 
     /// The computer has taken the batch `cursor` came with: read on from it.
@@ -41,6 +48,20 @@ impl<R: Runtime> Phone<R> {
     /// (a new source on the computer, which has none of it).
     pub async fn health_reset(&self) -> Result<()> {
         let _: Value = self.run("healthReset", NO_ARGS).await?;
+        Ok(())
+    }
+
+    /// Forget one kind's anchor only ("medications" or "routes"), so it is
+    /// read again without forgetting the person's permissions.
+    pub async fn health_reset_kind(&self, kind: &str) -> Result<()> {
+        let _: Value = self.run("healthResetKind", serde_json::json!({ "kind": kind })).await?;
+        Ok(())
+    }
+
+    /// Turn HealthKit background delivery on or off (iOS; Android ignores it).
+    pub async fn set_health_background(&self, enabled: bool) -> Result<()> {
+        let _: Value =
+            self.run("healthBackground", serde_json::json!({ "enabled": enabled })).await?;
         Ok(())
     }
 }

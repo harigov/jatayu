@@ -35,7 +35,6 @@ import {
   METRICS,
   MUSCLES,
   blankSet,
-  connectorName,
   copySet,
   VITALS_METRICS,
   bucketFor,
@@ -78,7 +77,6 @@ import type {
   Condition,
   ConditionId,
   ConditionReport,
-  Connector,
   DayTimeline,
   DocKind,
   Dose,
@@ -127,7 +125,6 @@ import type {
   MicroInfo,
   NutritionDay,
   PhotoView,
-  PushSetup,
   RuleAlert,
   SeriesQuery,
   SeriesResult,
@@ -2186,22 +2183,6 @@ class HealthState {
     if (!done) await this.#loadBasics(true)
   }
 
-  async createSource(connector: Connector, name: string): Promise<HealthSource | null> {
-    if (!app.supportsHealth) return null
-    const now = new Date().toISOString()
-    const source: HealthSource = {
-      id: newId(),
-      connector,
-      name: name.trim() || connectorName(this.connectors, connector),
-      paused: false,
-      status: { lastError: '', needsSignIn: false, samplesTotal: 0, automations: [], devices: [] },
-      tokenId: '',
-      createdAt: now,
-      updatedAt: now,
-    }
-    return this.#save('The source could not be added', () => api.saveHealthSource(source), 'basics')
-  }
-
   /** A source renamed or paused. Answers whether the vault took it: the
    *  phone's own source, resumed, is synced at once, and only then. */
   async saveSource(source: HealthSource): Promise<boolean> {
@@ -2214,8 +2195,6 @@ class HealthState {
   /**
    * Asks first. What it brought stays.
    *
-   * A token minted for the source -- Health Auto Export's -- is revoked before
-   * the source goes, so deleting one never leaves that phone able to write.
    * A source the phone app connected itself is only deleted: the vault bound
    * it to the phone's own pairing, so its `tokenId` is the id of the token
    * the whole app on that phone uses, and revoking it would unpair the phone
@@ -2228,27 +2207,13 @@ class HealthState {
   deleteSource(source: HealthSource, afterwards?: () => Promise<void>): void {
     const id = source.id
     const fromPhoneApp = isPhoneApp(source.connector)
-    const minted =
-      !fromPhoneApp && (source.connector === 'healthAutoExport' || source.tokenId !== '')
     this.#confirm(
       `Delete “${source.name}”?`,
       fromPhoneApp
         ? 'Readings from that phone stop arriving here until Health is connected again in its app. The phone stays paired, and what it already brought stays.'
-        : 'Nothing else is sent through it, and its token stops working. What it already brought stays.',
+        : 'Nothing else is sent through it. What it already brought stays.',
       'Delete',
       async () => {
-        // If the token cannot be revoked the source stays, with the reason said:
-        // a deleted source whose token still works is the one outcome to avoid.
-        if (
-          minted &&
-          !(await this.#drop(
-            'The phone’s token could not be revoked, so the source was not deleted',
-            () => api.healthPushRevoke(id),
-            'none',
-          ))
-        ) {
-          return
-        }
         const gone = await this.#drop(
           'The source could not be deleted',
           () => api.deleteHealthSource(id),
@@ -2267,29 +2232,6 @@ class HealthState {
   async reloadSources(): Promise<void> {
     if (!app.supportsHealth || app.screen !== 'main') return
     await this.#loadBasics(true)
-  }
-
-  /** Mint the phone's token for a source (a shell call). The token is
-   *  shown once and kept nowhere here. */
-  async pushSetup(sourceId: HealthSourceId): Promise<PushSetup | null> {
-    if (!app.supportsHealth) return null
-    return this.#save(
-      'The phone’s address could not be made',
-      () => api.healthPushSetup(sourceId),
-      'none',
-    )
-  }
-
-  /** Revoke the phone's token for a source. The vault answers whether there
-   *  was one; only then is the phone told it can no longer send. */
-  async revokePush(sourceId: HealthSourceId): Promise<void> {
-    if (!app.supportsHealth) return
-    const had = await this.#save(
-      'The token could not be revoked',
-      () => api.healthPushRevoke(sourceId),
-      'basics',
-    )
-    if (had) notify.success('The phone can no longer send readings.', { key: 'health-revoked' })
   }
 
   /** Pick an `export.zip` and import it (a shell call); polls until done. */

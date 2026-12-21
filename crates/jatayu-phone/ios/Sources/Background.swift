@@ -100,12 +100,20 @@ final class BackgroundWork {
     _ = registered
   }
 
+  private enum Running {
+    case bg(BGTask)
+    case assertion(UIBackgroundTaskIdentifier)
+  }
+
   private let lock = NSLock()
   private var channel: Channel?
   /// Told before Rust was listening: handed over when it is.
   private var queued: [BackgroundOut] = []
-  /// The tasks iOS has launched and not yet been told are done, by id.
-  private var tasks: [String: BGTask] = [:]
+  /// The tasks iOS has launched (or background assertions started for
+  /// HealthKit deliveries) and not yet been told are done, by id.
+  private var tasks: [String: Running] = [:]
+  /// HealthKit observer completions waiting for the running pass to end.
+  private var waitingCompletions: [() -> Void] = []
 
   // Main thread only, from here to the end of the list.
   /// What is running that would need to keep going were the app to leave
@@ -177,7 +185,7 @@ final class BackgroundWork {
     if refresh { Self.submitRefresh(at: Date().addingTimeInterval(30 * 60)) }
     let id = UUID().uuidString
     lock.lock()
-    tasks[id] = task
+    tasks[id] = .bg(task)
     lock.unlock()
     task.expirationHandler = { [weak self] in
       self?.send(BackgroundOut(kind: "expired", id: id), keep: true)
@@ -191,12 +199,70 @@ final class BackgroundWork {
     }
   }
 
+  /// A HealthKit observer saw new data while the app is behind: start a
+  /// short background assertion and the same pass flow. When the app has a
+  /// pass already running, hold the HealthKit completion until it ends.
+  func requestHealthPass(completion: @escaping () -> Void) {
+    DispatchQueue.main.async {
+      guard UIApplication.shared.applicationState == .background,
+        HealthBackground.isEnabled
+      else {
+        completion()
+        return
+      }
+      self.lock.lock()
+      let busy = !self.tasks.isEmpty
+      if busy { self.waitingCompletions.append(completion) }
+      self.lock.unlock()
+      if busy { return }
+
+      let remaining = UIApplication.shared.backgroundTimeRemaining
+      // Never convert a huge/infinite value to Int (it traps); and only run
+      // a short pass even if iOS reports more.
+      let usable = remaining.isFinite ? min(max(remaining - 2, 5), 25) : 20
+      let seconds = Int(usable)
+      let id = UUID().uuidString
+      let assertion = UIApplication.shared.beginBackgroundTask(withName: "jatayu.health") {
+        [weak self] in
+        self?.send(BackgroundOut(kind: "expired", id: id), keep: true)
+        self?.complete(id, ok: false)
+      }
+      guard assertion != .invalid else {
+        completion()
+        return
+      }
+      self.lock.lock()
+      self.tasks[id] = .assertion(assertion)
+      self.waitingCompletions.append(completion)
+      self.lock.unlock()
+      self.send(BackgroundOut(kind: "pass", id: id, seconds: seconds), keep: true)
+      DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(seconds + 5)) { [weak self] in
+        self?.complete(id, ok: false)
+      }
+    }
+  }
+
   /// Tell iOS the task is done, once; a second call finds nothing to do.
   func complete(_ id: String, ok: Bool) {
     lock.lock()
     let task = tasks.removeValue(forKey: id)
+    let empty = tasks.isEmpty
+    let waiting = empty ? waitingCompletions : []
+    if empty { waitingCompletions = [] }
     lock.unlock()
-    task?.setTaskCompleted(success: ok)
+    switch task {
+    case .bg(let bg):
+      bg.setTaskCompleted(success: ok)
+    case .assertion(let assertion):
+      let end = { UIApplication.shared.endBackgroundTask(assertion) }
+      if Thread.isMainThread { end() } else { DispatchQueue.main.async(execute: end) }
+    case nil:
+      break
+    }
+    if !waiting.isEmpty {
+      let deliver = { for completion in waiting { completion() } }
+      if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+    }
   }
 
   // ---- asking for time -----------------------------------------------------------------------
@@ -223,6 +289,7 @@ final class BackgroundWork {
       date = Date().addingTimeInterval(30 * 60)
     }
     Self.submitRefresh(at: date)
+    BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.overnightId)
     if overnight {
       let request = BGProcessingTaskRequest(identifier: Self.overnightId)
       request.requiresExternalPower = true
@@ -233,6 +300,12 @@ final class BackgroundWork {
         NSLog("Jatayu: an overnight run could not be asked for: \(error.localizedDescription)")
       }
     }
+  }
+
+  /// Stop asking iOS for refresh/overnight passes.
+  func cancel() {
+    BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshId)
+    BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.overnightId)
   }
 
   // ---- a job begun in front --------------------------------------------------------------------
@@ -360,10 +433,18 @@ extension PhonePlugin {
     }
   }
 
+  @objc public func backgroundCancel(_ invoke: Invoke) throws {
+    BackgroundWork.shared.cancel()
+    invoke.resolve(Self.emptyAnswer)
+  }
+
   @objc public func appForeground(_ invoke: Invoke) throws {
     DispatchQueue.main.async {
       let foreground = UIApplication.shared.applicationState == .active
-      invoke.resolve(["foreground": foreground])
+      invoke.resolve([
+        "foreground": foreground,
+        "protectedDataAvailable": UIApplication.shared.isProtectedDataAvailable,
+      ])
     }
   }
 }

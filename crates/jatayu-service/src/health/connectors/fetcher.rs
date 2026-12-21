@@ -297,7 +297,7 @@ async fn fetch(
     let batch = intake(info, batch?)?;
     let report = blocking({
         let vault = vault.clone();
-        move || Ok(vault.ingest_health(id, batch, None)?)
+        move || Ok(vault.ingest_health(id, batch)?)
     })
     .await?;
     Ok(report)

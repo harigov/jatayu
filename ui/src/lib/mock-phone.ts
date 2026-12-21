@@ -38,6 +38,7 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_enable',
   'phone_permission',
   'phone_sync',
+  'phone_health_reset',
   'phone_pick_apps',
   'phone_set_device',
   'phone_scan_code',
@@ -111,6 +112,7 @@ const errors: Record<PhoneFeatureName, string | undefined> = {
 }
 const picked: Record<string, string> = {}
 let healthSource: string | undefined
+let unmatchedDoses = 0
 
 /** What the guard needs on this kind of phone. */
 function guardNeeds(): PhonePermission[] {
@@ -198,6 +200,9 @@ function status(): PhoneStatus {
     health: {
       ...feature('health'),
       ...(healthSource ? { sourceId: healthSource } : {}),
+      medicationsAvailable: ios(),
+      medicationsPermitted: granted.has('healthMedications'),
+      unmatchedDoses,
       ...(note ? { note } : {}),
     },
   }
@@ -243,6 +248,9 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
       return status()
     case 'phone_sync':
       for (const k of ['usage', 'guard', 'health'] as const) synced(k)
+      return status()
+    case 'phone_health_reset':
+      if (str(args.kind) === 'medications') unmatchedDoses = 0
       return status()
     case 'phone_pick_apps': {
       if (!ios()) throw new VaultError('unsupported', 'On Android a limit names its apps itself.')

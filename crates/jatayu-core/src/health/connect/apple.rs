@@ -32,7 +32,7 @@ use super::super::{
     Activity, BodyLook, DocKind, HealthBatch, HealthProfile, IMPORT_BATCH, Metric, RawDocument,
     RawSample, RawWorkout, RoutePoint, Sex, SleepStage,
 };
-use super::{fhir, hae};
+use super::{fhir, shared};
 use crate::error::{Error, Result};
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
@@ -368,7 +368,7 @@ impl State {
             },
         };
         let (Some((start, offset_min)), Some((end, _))) =
-            (hae::parse_date(&r.start), hae::parse_date(&r.end))
+            (shared::parse_date(&r.start), shared::parse_date(&r.end))
         else {
             return self.reject();
         };
@@ -538,18 +538,18 @@ impl OpenWorkout {
         let w = &mut self.pending.workout;
         match kind.strip_prefix("HKQuantityTypeIdentifier").unwrap_or(&kind) {
             "ActiveEnergyBurned" => {
-                if let Some(kcal) = figure(b"sum").and_then(|v| hae::energy_kcal(v, &unit)) {
+                if let Some(kcal) = figure(b"sum").and_then(|v| shared::energy_kcal(v, &unit)) {
                     w.active_energy_kcal = Some(kcal);
                 }
             }
             "BasalEnergyBurned" => {
-                self.basal_kcal = figure(b"sum").and_then(|v| hae::energy_kcal(v, &unit));
+                self.basal_kcal = figure(b"sum").and_then(|v| shared::energy_kcal(v, &unit));
             }
             "DistanceWalkingRunning"
             | "DistanceCycling"
             | "DistanceSwimming"
             | "DistanceWheelchair" => {
-                if let Some(m) = figure(b"sum").and_then(|v| hae::length_m(v, &unit)) {
+                if let Some(m) = figure(b"sum").and_then(|v| shared::length_m(v, &unit)) {
                     w.distance_m = Some(m);
                 }
             }
@@ -570,7 +570,7 @@ impl OpenWorkout {
             "HKElevationAscended" => {
                 let value = value.trim();
                 let (amount, unit) = value.split_once(' ').unwrap_or((value, ""));
-                w.elevation_up_m = number(amount).and_then(|n| hae::length_m(n, unit.trim()));
+                w.elevation_up_m = number(amount).and_then(|n| shared::length_m(n, unit.trim()));
             }
             _ => {}
         }
@@ -597,8 +597,8 @@ fn read_workout(e: &BytesStart<'_>, decoder: Decoder) -> Option<PendingWorkout> 
             b"totalEnergyBurned" => energy = number(&value),
             b"totalEnergyBurnedUnit" => energy_unit = value,
             b"sourceName" => source = value,
-            b"startDate" => start = hae::parse_date(&value),
-            b"endDate" => end = hae::parse_date(&value),
+            b"startDate" => start = shared::parse_date(&value),
+            b"endDate" => end = shared::parse_date(&value),
             _ => {}
         }
     }
@@ -631,9 +631,9 @@ fn read_workout(e: &BytesStart<'_>, decoder: Decoder) -> Option<PendingWorkout> 
             start,
             end,
             offset_min,
-            active_energy_kcal: energy.and_then(|v| hae::energy_kcal(v, &energy_unit)),
+            active_energy_kcal: energy.and_then(|v| shared::energy_kcal(v, &energy_unit)),
             total_energy_kcal: None,
-            distance_m: distance.and_then(|v| hae::length_m(v, &distance_unit)),
+            distance_m: distance.and_then(|v| shared::length_m(v, &distance_unit)),
             elevation_up_m: None,
             avg_hr: None,
             max_hr: None,

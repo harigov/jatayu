@@ -4,7 +4,7 @@
 //! A closed enum rather than free strings, so every match over it is
 //! checked: adding a metric is a variant here, a row in [`Metric::info`],
 //! and nothing else -- the connectors find it through
-//! [`Metric::from_apple`] and [`Metric::from_hae`], the interface through
+//! [`Metric::from_apple`], the interface through
 //! the `health_catalog` command.
 
 use super::Stat;
@@ -140,8 +140,6 @@ pub struct MetricInfo {
     /// Apple HealthKit identifiers, as `export.xml` spells them
     /// (`HKQuantityTypeIdentifierHeartRate`).
     pub apple: &'static [&'static str],
-    /// Health Auto Export metric names (`heart_rate`, `step_count`).
-    pub hae: &'static [&'static str],
 }
 
 /// What the `health_catalog` command answers for one metric.
@@ -225,14 +223,11 @@ impl Metric {
     /// wrist temperature itself (around 35 degC), and both must pass.
     ///
     /// Blood pressure, sleep and insulin each arrive under one name that
-    /// carries several things, and the connectors split them. HAE's
-    /// `blood_pressure` is therefore listed on neither pressure variant.
+    /// carries several things, and the connectors split them.
     /// Insulin is one HealthKit type (`HKQuantityTypeIdentifierInsulinDelivery`)
-    /// and one HAE metric (`insulin_delivery`) with the reason, basal or
-    /// bolus, as metadata: it is listed on neither [`Metric::InsulinBasal`]
-    /// nor [`Metric::InsulinBolus`], and each connector files a delivery under
-    /// the one its reason names. `sleep_analysis` is the stage metric's own;
-    /// the connector turns each segment into a stage code.
+    /// with the reason, basal or bolus, as metadata: it is listed on neither
+    /// [`Metric::InsulinBasal`] nor [`Metric::InsulinBolus`], and the reader
+    /// files a delivery under the one its reason names.
     pub fn info(self) -> MetricInfo {
         match self {
             Metric::Steps => MetricInfo {
@@ -245,7 +240,6 @@ impl Metric {
                 min: 0.0,
                 max: 200_000.0,
                 apple: &["HKQuantityTypeIdentifierStepCount"],
-                hae: &["step_count"],
             },
             Metric::WalkingRunningDistance => MetricInfo {
                 metric: self,
@@ -257,7 +251,6 @@ impl Metric {
                 min: 0.0,
                 max: 250_000.0,
                 apple: &["HKQuantityTypeIdentifierDistanceWalkingRunning"],
-                hae: &["walking_running_distance"],
             },
             Metric::CyclingDistance => MetricInfo {
                 metric: self,
@@ -269,7 +262,6 @@ impl Metric {
                 min: 0.0,
                 max: 500_000.0,
                 apple: &["HKQuantityTypeIdentifierDistanceCycling"],
-                hae: &["cycling_distance"],
             },
             Metric::SwimmingDistance => MetricInfo {
                 metric: self,
@@ -281,7 +273,6 @@ impl Metric {
                 min: 0.0,
                 max: 50_000.0,
                 apple: &["HKQuantityTypeIdentifierDistanceSwimming"],
-                hae: &["swimming_distance"],
             },
             Metric::ActiveEnergy => MetricInfo {
                 metric: self,
@@ -293,7 +284,6 @@ impl Metric {
                 min: 0.0,
                 max: 20_000.0,
                 apple: &["HKQuantityTypeIdentifierActiveEnergyBurned"],
-                hae: &["active_energy"],
             },
             Metric::BasalEnergy => MetricInfo {
                 metric: self,
@@ -305,7 +295,6 @@ impl Metric {
                 min: 0.0,
                 max: 20_000.0,
                 apple: &["HKQuantityTypeIdentifierBasalEnergyBurned"],
-                hae: &["basal_energy_burned"],
             },
             Metric::ExerciseTime => MetricInfo {
                 metric: self,
@@ -317,7 +306,6 @@ impl Metric {
                 min: 0.0,
                 max: 2_160.0,
                 apple: &["HKQuantityTypeIdentifierAppleExerciseTime"],
-                hae: &["apple_exercise_time"],
             },
             Metric::StandTime => MetricInfo {
                 metric: self,
@@ -329,7 +317,6 @@ impl Metric {
                 min: 0.0,
                 max: 2_160.0,
                 apple: &["HKQuantityTypeIdentifierAppleStandTime"],
-                hae: &["apple_stand_time"],
             },
             Metric::StandHour => MetricInfo {
                 metric: self,
@@ -341,7 +328,6 @@ impl Metric {
                 min: 0.0,
                 max: 1.0,
                 apple: &["HKCategoryTypeIdentifierAppleStandHour"],
-                hae: &["apple_stand_hour"],
             },
             Metric::FlightsClimbed => MetricInfo {
                 metric: self,
@@ -353,7 +339,6 @@ impl Metric {
                 min: 0.0,
                 max: 2_000.0,
                 apple: &["HKQuantityTypeIdentifierFlightsClimbed"],
-                hae: &["flights_climbed"],
             },
             Metric::TimeInDaylight => MetricInfo {
                 metric: self,
@@ -365,7 +350,6 @@ impl Metric {
                 min: 0.0,
                 max: 1_440.0,
                 apple: &["HKQuantityTypeIdentifierTimeInDaylight"],
-                hae: &["time_in_daylight"],
             },
             Metric::HeartRate => MetricInfo {
                 metric: self,
@@ -377,7 +361,6 @@ impl Metric {
                 min: 20.0,
                 max: 300.0,
                 apple: &["HKQuantityTypeIdentifierHeartRate"],
-                hae: &["heart_rate"],
             },
             Metric::RestingHeartRate => MetricInfo {
                 metric: self,
@@ -389,7 +372,6 @@ impl Metric {
                 min: 20.0,
                 max: 200.0,
                 apple: &["HKQuantityTypeIdentifierRestingHeartRate"],
-                hae: &["resting_heart_rate"],
             },
             Metric::WalkingHeartRate => MetricInfo {
                 metric: self,
@@ -401,7 +383,6 @@ impl Metric {
                 min: 30.0,
                 max: 250.0,
                 apple: &["HKQuantityTypeIdentifierWalkingHeartRateAverage"],
-                hae: &["walking_heart_rate_average"],
             },
             Metric::HeartRateVariability => MetricInfo {
                 metric: self,
@@ -413,7 +394,6 @@ impl Metric {
                 min: 1.0,
                 max: 1_000.0,
                 apple: &["HKQuantityTypeIdentifierHeartRateVariabilitySDNN"],
-                hae: &["heart_rate_variability"],
             },
             Metric::HeartRateRecovery => MetricInfo {
                 metric: self,
@@ -425,7 +405,6 @@ impl Metric {
                 min: 0.0,
                 max: 200.0,
                 apple: &["HKQuantityTypeIdentifierHeartRateRecoveryOneMinute"],
-                hae: &["cardio_recovery"],
             },
             Metric::Vo2Max => MetricInfo {
                 metric: self,
@@ -437,7 +416,6 @@ impl Metric {
                 min: 5.0,
                 max: 100.0,
                 apple: &["HKQuantityTypeIdentifierVO2Max"],
-                hae: &["vo2_max"],
             },
             Metric::RespiratoryRate => MetricInfo {
                 metric: self,
@@ -449,7 +427,6 @@ impl Metric {
                 min: 1.0,
                 max: 100.0,
                 apple: &["HKQuantityTypeIdentifierRespiratoryRate"],
-                hae: &["respiratory_rate"],
             },
             Metric::OxygenSaturation => MetricInfo {
                 metric: self,
@@ -461,7 +438,6 @@ impl Metric {
                 min: 50.0,
                 max: 100.0,
                 apple: &["HKQuantityTypeIdentifierOxygenSaturation"],
-                hae: &["blood_oxygen_saturation"],
             },
             Metric::Weight => MetricInfo {
                 metric: self,
@@ -473,7 +449,6 @@ impl Metric {
                 min: 0.5,
                 max: 700.0,
                 apple: &["HKQuantityTypeIdentifierBodyMass"],
-                hae: &["weight_body_mass"],
             },
             Metric::BodyFat => MetricInfo {
                 metric: self,
@@ -485,7 +460,6 @@ impl Metric {
                 min: 1.0,
                 max: 80.0,
                 apple: &["HKQuantityTypeIdentifierBodyFatPercentage"],
-                hae: &["body_fat_percentage"],
             },
             Metric::LeanBodyMass => MetricInfo {
                 metric: self,
@@ -497,7 +471,6 @@ impl Metric {
                 min: 1.0,
                 max: 400.0,
                 apple: &["HKQuantityTypeIdentifierLeanBodyMass"],
-                hae: &["lean_body_mass"],
             },
             Metric::VisceralFat => MetricInfo {
                 metric: self,
@@ -509,7 +482,6 @@ impl Metric {
                 min: 0.0,
                 max: 15.0,
                 apple: &[],
-                hae: &[],
             },
             Metric::BoneDensity => MetricInfo {
                 metric: self,
@@ -521,7 +493,6 @@ impl Metric {
                 min: 0.2,
                 max: 3.0,
                 apple: &[],
-                hae: &[],
             },
             Metric::Bmi => MetricInfo {
                 metric: self,
@@ -533,7 +504,6 @@ impl Metric {
                 min: 5.0,
                 max: 100.0,
                 apple: &["HKQuantityTypeIdentifierBodyMassIndex"],
-                hae: &["body_mass_index"],
             },
             Metric::Height => MetricInfo {
                 metric: self,
@@ -545,7 +515,6 @@ impl Metric {
                 min: 0.3,
                 max: 2.8,
                 apple: &["HKQuantityTypeIdentifierHeight"],
-                hae: &["height"],
             },
             Metric::WaistCircumference => MetricInfo {
                 metric: self,
@@ -557,7 +526,6 @@ impl Metric {
                 min: 0.2,
                 max: 3.0,
                 apple: &["HKQuantityTypeIdentifierWaistCircumference"],
-                hae: &["waist_circumference"],
             },
             Metric::NeckCircumference => MetricInfo {
                 metric: self,
@@ -569,7 +537,6 @@ impl Metric {
                 min: 0.2,
                 max: 0.8,
                 apple: &[],
-                hae: &[],
             },
             Metric::ChestCircumference => MetricInfo {
                 metric: self,
@@ -581,7 +548,6 @@ impl Metric {
                 min: 0.5,
                 max: 2.0,
                 apple: &[],
-                hae: &[],
             },
             Metric::HipCircumference => MetricInfo {
                 metric: self,
@@ -593,7 +559,6 @@ impl Metric {
                 min: 0.5,
                 max: 2.2,
                 apple: &[],
-                hae: &[],
             },
             Metric::UpperArmCircumference => MetricInfo {
                 metric: self,
@@ -605,7 +570,6 @@ impl Metric {
                 min: 0.15,
                 max: 0.7,
                 apple: &[],
-                hae: &[],
             },
             Metric::ForearmCircumference => MetricInfo {
                 metric: self,
@@ -617,7 +581,6 @@ impl Metric {
                 min: 0.12,
                 max: 0.6,
                 apple: &[],
-                hae: &[],
             },
             Metric::ThighCircumference => MetricInfo {
                 metric: self,
@@ -629,7 +592,6 @@ impl Metric {
                 min: 0.3,
                 max: 1.2,
                 apple: &[],
-                hae: &[],
             },
             Metric::CalfCircumference => MetricInfo {
                 metric: self,
@@ -641,7 +603,6 @@ impl Metric {
                 min: 0.2,
                 max: 0.8,
                 apple: &[],
-                hae: &[],
             },
             Metric::BodyTemperature => MetricInfo {
                 metric: self,
@@ -653,7 +614,6 @@ impl Metric {
                 min: 25.0,
                 max: 45.0,
                 apple: &["HKQuantityTypeIdentifierBodyTemperature"],
-                hae: &["body_temperature"],
             },
             Metric::WristTemperature => MetricInfo {
                 metric: self,
@@ -665,7 +625,6 @@ impl Metric {
                 min: -15.0,
                 max: 45.0,
                 apple: &["HKQuantityTypeIdentifierAppleSleepingWristTemperature"],
-                hae: &["apple_sleeping_wrist_temperature"],
             },
             Metric::BloodPressureSystolic => MetricInfo {
                 metric: self,
@@ -677,7 +636,6 @@ impl Metric {
                 min: 40.0,
                 max: 300.0,
                 apple: &["HKQuantityTypeIdentifierBloodPressureSystolic"],
-                hae: &[],
             },
             Metric::BloodPressureDiastolic => MetricInfo {
                 metric: self,
@@ -689,7 +647,6 @@ impl Metric {
                 min: 20.0,
                 max: 200.0,
                 apple: &["HKQuantityTypeIdentifierBloodPressureDiastolic"],
-                hae: &[],
             },
             Metric::BloodGlucose => MetricInfo {
                 metric: self,
@@ -701,7 +658,6 @@ impl Metric {
                 min: 20.0,
                 max: 1_500.0,
                 apple: &["HKQuantityTypeIdentifierBloodGlucose"],
-                hae: &["blood_glucose"],
             },
             Metric::InsulinBasal => MetricInfo {
                 metric: self,
@@ -713,7 +669,6 @@ impl Metric {
                 min: 0.0,
                 max: 300.0,
                 apple: &[],
-                hae: &[],
             },
             Metric::InsulinBolus => MetricInfo {
                 metric: self,
@@ -725,7 +680,6 @@ impl Metric {
                 min: 0.0,
                 max: 300.0,
                 apple: &[],
-                hae: &[],
             },
             Metric::DietaryEnergy => MetricInfo {
                 metric: self,
@@ -737,7 +691,6 @@ impl Metric {
                 min: 0.0,
                 max: 20_000.0,
                 apple: &["HKQuantityTypeIdentifierDietaryEnergyConsumed"],
-                hae: &["dietary_energy"],
             },
             Metric::DietaryCarbs => MetricInfo {
                 metric: self,
@@ -749,7 +702,6 @@ impl Metric {
                 min: 0.0,
                 max: 2_000.0,
                 apple: &["HKQuantityTypeIdentifierDietaryCarbohydrates"],
-                hae: &["carbohydrates"],
             },
             Metric::DietaryProtein => MetricInfo {
                 metric: self,
@@ -761,7 +713,6 @@ impl Metric {
                 min: 0.0,
                 max: 1_000.0,
                 apple: &["HKQuantityTypeIdentifierDietaryProtein"],
-                hae: &["protein"],
             },
             Metric::DietaryFat => MetricInfo {
                 metric: self,
@@ -773,7 +724,6 @@ impl Metric {
                 min: 0.0,
                 max: 1_000.0,
                 apple: &["HKQuantityTypeIdentifierDietaryFatTotal"],
-                hae: &["total_fat"],
             },
             Metric::DietaryFiber => MetricInfo {
                 metric: self,
@@ -785,7 +735,6 @@ impl Metric {
                 min: 0.0,
                 max: 500.0,
                 apple: &["HKQuantityTypeIdentifierDietaryFiber"],
-                hae: &["fiber"],
             },
             Metric::DietarySugar => MetricInfo {
                 metric: self,
@@ -797,7 +746,6 @@ impl Metric {
                 min: 0.0,
                 max: 1_500.0,
                 apple: &["HKQuantityTypeIdentifierDietarySugar"],
-                hae: &["dietary_sugar"],
             },
             Metric::DietarySodium => MetricInfo {
                 metric: self,
@@ -809,7 +757,6 @@ impl Metric {
                 min: 0.0,
                 max: 100_000.0,
                 apple: &["HKQuantityTypeIdentifierDietarySodium"],
-                hae: &["sodium"],
             },
             Metric::DietaryCaffeine => MetricInfo {
                 metric: self,
@@ -821,7 +768,6 @@ impl Metric {
                 min: 0.0,
                 max: 5_000.0,
                 apple: &["HKQuantityTypeIdentifierDietaryCaffeine"],
-                hae: &["caffeine"],
             },
             Metric::Water => MetricInfo {
                 metric: self,
@@ -833,7 +779,6 @@ impl Metric {
                 min: 0.0,
                 max: 20_000.0,
                 apple: &["HKQuantityTypeIdentifierDietaryWater"],
-                hae: &["dietary_water"],
             },
             Metric::SleepStage => MetricInfo {
                 metric: self,
@@ -845,7 +790,6 @@ impl Metric {
                 min: 0.0,
                 max: 5.0,
                 apple: &["HKCategoryTypeIdentifierSleepAnalysis"],
-                hae: &["sleep_analysis"],
             },
             Metric::MindfulMinutes => MetricInfo {
                 metric: self,
@@ -857,7 +801,6 @@ impl Metric {
                 min: 0.0,
                 max: 2_160.0,
                 apple: &["HKCategoryTypeIdentifierMindfulSession"],
-                hae: &["mindful_minutes"],
             },
         }
     }
@@ -929,13 +872,6 @@ impl Metric {
     /// The metric an `export.xml` record type is, if any.
     pub fn from_apple(identifier: &str) -> Option<Metric> {
         Metric::ALL.iter().copied().find(|m| m.info().apple.contains(&identifier))
-    }
-
-    /// The metric a Health Auto Export metric name is, if any. Blood
-    /// pressure, sleep and insulin arrive as one name carrying several
-    /// values; the connector splits those itself.
-    pub fn from_hae(name: &str) -> Option<Metric> {
-        Metric::ALL.iter().copied().find(|m| m.info().hae.contains(&name))
     }
 
     pub fn entry(self) -> MetricEntry {
@@ -1073,9 +1009,8 @@ mod tests {
     }
 
     #[test]
-    fn no_apple_or_hae_name_belongs_to_two_metrics() {
+    fn no_apple_name_belongs_to_two_metrics() {
         let mut apple = HashSet::new();
-        let mut hae = HashSet::new();
         for m in Metric::ALL {
             let info = m.info();
             for name in info.apple {
@@ -1083,25 +1018,14 @@ mod tests {
                 assert!(apple.insert(*name), "{name} is listed twice");
                 assert_eq!(Metric::from_apple(name), Some(*m));
             }
-            for name in info.hae {
-                assert!(
-                    name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'),
-                    "{name} is not snake_case"
-                );
-                assert!(hae.insert(*name), "{name} is listed twice");
-                assert_eq!(Metric::from_hae(name), Some(*m));
-            }
         }
     }
 
     #[test]
     fn the_names_that_connectors_split_are_listed_where_they_belong() {
-        // One HealthKit type and one HAE metric each for these, split by the
-        // connectors, so no single variant may claim them.
-        assert_eq!(Metric::from_hae("blood_pressure"), None);
-        assert_eq!(Metric::from_hae("insulin_delivery"), None);
+        // One HealthKit type each for these, split by the reader, so no
+        // single variant may claim them.
         assert_eq!(Metric::from_apple("HKQuantityTypeIdentifierInsulinDelivery"), None);
-        assert_eq!(Metric::from_hae("sleep_analysis"), Some(Metric::SleepStage));
         assert_eq!(
             Metric::from_apple("HKCategoryTypeIdentifierSleepAnalysis"),
             Some(Metric::SleepStage)
@@ -1118,9 +1042,7 @@ mod tests {
             Metric::from_apple("HKQuantityTypeIdentifierBloodPressureDiastolic"),
             Some(Metric::BloodPressureDiastolic)
         );
-        assert_eq!(Metric::from_hae("step_count"), Some(Metric::Steps));
-        assert_eq!(Metric::from_hae("weight_body_mass"), Some(Metric::Weight));
-        assert_eq!(Metric::from_hae("dietary_water"), Some(Metric::Water));
+        assert_eq!(Metric::from_apple("HKQuantityTypeIdentifierStepCount"), Some(Metric::Steps));
         assert_eq!(Metric::from_apple("HKQuantityTypeIdentifierNoSuchThing"), None);
     }
 

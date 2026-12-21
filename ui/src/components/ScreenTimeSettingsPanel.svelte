@@ -177,6 +177,11 @@
       why: 'Lets Jatayu read what it sends to the Health app.',
       go: 'Allow',
     },
+    healthMedications: {
+      name: 'Apple Health medications',
+      why: 'Lets Jatayu read the medications you choose to share with it.',
+      go: 'Allow',
+    },
   }
 
   /** What app usage needs from the system on this kind of phone. */

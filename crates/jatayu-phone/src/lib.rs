@@ -118,6 +118,10 @@ pub enum Error {
     /// The native side said no: a permission missing, a read that failed.
     #[error("{0}")]
     Native(String),
+    /// The phone is locked, so its Health store (or keychain) cannot be read
+    /// now: a background wake skips quietly and retries later.
+    #[error("{0}")]
+    Locked(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

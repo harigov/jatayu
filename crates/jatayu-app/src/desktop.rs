@@ -55,6 +55,9 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // but it cannot emit anywhere until there is an app to emit
     // through. This is the earliest moment that handle exists.
     app.state::<AppState>().set_sink(std::sync::Arc::new(events::WindowSink::new(handle.clone())));
+    // Revoke any tokens minted for the retired Health Auto Export push. See
+    // `health.rs`.
+    health::cleanup_legacy_tokens(&handle);
     #[cfg(feature = "drive")]
     crate::drive::start(&handle);
     // The OS-wide key to the palette. A desktop that refuses it is the
@@ -539,9 +542,7 @@ pub fn run() {
             screentime::screentime_set_device,
             screentime::screentime_install_gnome_extension,
             screentime::screentime_connect_browser,
-            // Health: the phone's push, and an Apple export. See `health.rs`.
-            health::health_push_setup,
-            health::health_push_revoke,
+            // Health: an Apple export. See `health.rs`.
             health::health_import_apple,
         ])
         .on_window_event(desktop_window_event)

@@ -53,7 +53,6 @@ const UNMOCKED = new Set([
   'run_tool',
   'collect_garbage',
   'flush',
-  'set_health_source_token',
   // The browser extension's: it calls them through the loopback listener,
   // never the interface.
   'clip_link',
@@ -105,8 +104,6 @@ for (const cmd of [
   'screentime_set_device',
   'screentime_install_gnome_extension',
   'screentime_connect_browser',
-  'health_push_setup',
-  'health_push_revoke',
   'health_import_apple',
 ]) {
   const domain = mockDomainFor(cmd)

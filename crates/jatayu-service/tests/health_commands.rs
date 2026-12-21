@@ -9,7 +9,7 @@
 //! the writes announce. How a push is read, how samples are filed and what a
 //! day's numbers add up to are the core's, and tested there.
 
-use jatayu_core::id::{ConditionId, DoseId, HealthSourceId, MedicationId};
+use jatayu_core::id::{ConditionId, DoseId, MedicationId};
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::events::{Change, EventSink, Kind, Op};
 use jatayu_service::{Service, error::CommandError};
@@ -69,47 +69,6 @@ fn holding(scopes: Vec<Scope>) -> Ctx {
     }
 }
 
-/// A source of `connector`, as the interface would save a new one.
-fn source(connector: &str) -> (HealthSourceId, Value) {
-    let id = HealthSourceId::new();
-    let now = Timestamp::now();
-    let source = json!({
-        "id": id,
-        "connector": connector,
-        "name": "Sam's iPhone",
-        "createdAt": now,
-        "updatedAt": now,
-    });
-    (id, source)
-}
-
-/// What Health Auto Export posts for one automation, with `body` as its JSON.
-fn push_args(source: HealthSourceId, body: Value) -> Value {
-    json!({
-        "sourceId": source,
-        "headers": {
-            "automationId": "hourly-metrics",
-            "automationName": "Hourly metrics",
-            "automationPeriod": "Since Last Sync",
-        },
-        "body": body,
-    })
-}
-
-/// One reading of steps from two hours ago, in Health Auto Export's own
-/// shape and date format.
-fn steps_push() -> Value {
-    let when = (Timestamp::now() - SignedDuration::from_secs(2 * 3600))
-        .to_zoned(TimeZone::UTC)
-        .strftime("%Y-%m-%d %H:%M:%S %z")
-        .to_string();
-    json!({ "data": { "metrics": [{
-        "name": "step_count",
-        "units": "count",
-        "data": [{ "date": when, "qty": 120, "source": "Sam's Apple Watch" }],
-    }]}})
-}
-
 fn today() -> String {
     Timestamp::now().to_zoned(TimeZone::UTC).date().to_string()
 }
@@ -117,21 +76,9 @@ fn today() -> String {
 // ---- scopes ----------------------------------------------------------------
 
 #[tokio::test]
-async fn a_push_token_pushes_and_reads_nothing() {
+async fn a_health_ingest_token_reads_nothing() {
     let (svc, _dir) = support::vault::service(None);
-    let (phone, record) = source("healthAutoExport");
-    call(&svc, "save_health_source", json!({ "source": record })).await;
-    // The phone's token is bound to its source, as `health_push_setup` binds it.
-    call(&svc, "set_health_source_token", json!({ "sourceId": phone, "tokenId": "a-phone" })).await;
     let pusher = holding(vec![Scope::HealthIngest]);
-
-    // What the push does with its body is the connector's to test. Here it
-    // only has to be let in.
-    let pushed = svc.call(pusher.clone(), "record_health_push", push_args(phone, steps_push()));
-    if let Err(e) = pushed.await {
-        assert_ne!(e.code, "forbidden", "{e:?}");
-    }
-
     for (name, args) in [
         ("health_catalog", json!({})),
         ("health_settings", json!({})),
@@ -164,11 +111,25 @@ async fn the_health_scope_cannot_pose_as_the_phone() {
         "the catalogue lists the metrics: {catalog}"
     );
 
-    let (phone, _) = source("healthAutoExport");
-    let e = svc
-        .call(reader, "record_health_push", push_args(phone, steps_push()))
+    // A device allowed only to read Health can bind its own phone source
+    // (`connect_phone_health` is Health scope) but cannot feed it: recording
+    // needs HealthIngest.
+    let source = svc
+        .call(
+            reader.clone(),
+            "connect_phone_health",
+            json!({ "connector": "appleHealth", "name": "iPhone" }),
+        )
         .await
-        .expect_err("record_health_push");
+        .unwrap();
+    let e = svc
+        .call(
+            reader,
+            "record_phone_health",
+            json!({ "sourceId": source["id"], "batch": { "platform": "ios" } }),
+        )
+        .await
+        .expect_err("record_phone_health");
     assert_eq!(e.code, "forbidden", "{e:?}");
 }
 
@@ -204,104 +165,6 @@ async fn a_key_that_is_blank_or_longer_than_any_is_refused() {
         let e = fails(&svc, "save_health_keys", json!({ "fdcKey": key })).await;
         assert_eq!(e.code, "invalid", "{key:?}");
     }
-}
-
-// ---- the push --------------------------------------------------------------
-
-#[tokio::test]
-async fn a_locked_vault_tells_the_phone_it_is_locked() {
-    let (svc, _dir) = support::vault::service(Some("correct horse"));
-    let (phone, _) = source("healthAutoExport");
-    svc.get().unwrap().lock();
-    let e = svc
-        .call(
-            holding(vec![Scope::HealthIngest]),
-            "record_health_push",
-            push_args(phone, steps_push()),
-        )
-        .await
-        .expect_err("a push to a locked vault");
-    assert_eq!(e.code, "locked", "{e:?}");
-}
-
-#[tokio::test]
-async fn a_push_that_is_not_a_push_is_refused_and_noted_on_its_source() {
-    let (svc, _dir) = support::vault::service(None);
-    let (phone, record) = source("healthAutoExport");
-    call(&svc, "save_health_source", json!({ "source": record })).await;
-    // The phone's token is bound to its source, as `health_push_setup` binds it.
-    call(&svc, "set_health_source_token", json!({ "sourceId": phone, "tokenId": "a-phone" })).await;
-    let events = Arc::new(Collector::default());
-    svc.set_events(events.clone());
-
-    let e = svc
-        .call(
-            holding(vec![Scope::HealthIngest]),
-            "record_health_push",
-            push_args(phone, json!("this is not what Health Auto Export sends")),
-        )
-        .await
-        .expect_err("a body that is not a push");
-    assert_eq!(e.code, "invalid", "{e:?}");
-    assert!(events.take().is_empty(), "a refused push announces nothing");
-
-    let sources = call(&svc, "list_health_sources", json!({})).await;
-    let noted = sources
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|s| s["id"] == json!(phone))
-        .unwrap_or_else(|| panic!("the source is gone: {sources}"));
-    assert!(
-        !noted["status"]["lastError"].as_str().unwrap_or_default().is_empty(),
-        "the source says nothing about the push it could not read: {noted}"
-    );
-}
-
-#[tokio::test]
-async fn a_push_lands_and_is_announced_without_an_id() {
-    let (svc, _dir) = support::vault::service(None);
-    let (phone, record) = source("healthAutoExport");
-    call(&svc, "save_health_source", json!({ "source": record })).await;
-    // The phone's token is bound to its source, as `health_push_setup` binds it.
-    call(&svc, "set_health_source_token", json!({ "sourceId": phone, "tokenId": "a-phone" })).await;
-    let events = Arc::new(Collector::default());
-    svc.set_events(events.clone());
-
-    let report = svc
-        .call(
-            holding(vec![Scope::HealthIngest]),
-            "record_health_push",
-            push_args(phone, steps_push()),
-        )
-        .await
-        .unwrap();
-    assert_eq!(report["samplesAdded"], json!(1), "{report}");
-
-    let changes = events.take();
-    assert_eq!(changes.len(), 1, "{changes:?}");
-    assert_eq!((changes[0].kind, changes[0].op), (Kind::HealthSample, Op::Updated));
-    assert_eq!(changes[0].id, None, "samples are never announced one by one");
-    assert!(changes[0].ids.is_empty());
-
-    let now = Timestamp::now();
-    let points = call(
-        &svc,
-        "health_samples",
-        json!({
-            "metric": "steps",
-            "from": now - SignedDuration::from_hours(24),
-            "to": now + SignedDuration::from_hours(1),
-        }),
-    )
-    .await;
-    let points = points.as_array().unwrap();
-    assert_eq!(points.len(), 1, "{points:?}");
-    assert_eq!(points[0]["value"].as_f64(), Some(120.0));
-
-    let sources = call(&svc, "list_health_sources", json!({})).await;
-    let heard = sources.as_array().unwrap().iter().find(|s| s["id"] == json!(phone)).unwrap();
-    assert!(heard["status"]["lastReceivedAt"].is_string(), "the source never heard: {heard}");
 }
 
 // ---- what the edge refuses -------------------------------------------------

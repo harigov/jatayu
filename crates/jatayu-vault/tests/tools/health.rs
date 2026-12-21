@@ -167,7 +167,7 @@ fn seed(vault: &Vault) -> Life {
         }],
     }))
     .unwrap();
-    let report = vault.ingest_health(source.id, batch, None).unwrap();
+    let report = vault.ingest_health(source.id, batch).unwrap();
     assert_eq!(report.samples_added, 14, "the premise of these tests: {report:?}");
     assert_eq!(report.workouts_added, 1, "{report:?}");
     assert_eq!(report.doses_added, 1, "{report:?}");

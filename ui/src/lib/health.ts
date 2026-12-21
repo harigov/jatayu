@@ -1012,13 +1012,11 @@ export function newMedication(sortOrder = 0): Medication {
 // ── sources ──────────────────────────────────────────────────────────────
 //
 // Added for the phone app (docs/plans/phone.md): two connectors that are this
-// app itself, on a phone, reading the phone's own health store. What sets
-// them apart from Health Auto Export is the token a source is bound to. A
-// Health Auto Export source holds a token minted for it alone, which can add
-// readings and nothing else, and deleting the source revokes that token. The
-// phone app binds its source to the phone's own pairing -- the token it reads
-// mail and writes notes with -- so such a source's `tokenId` is the pairing's
-// id, and revoking it would unpair the phone from the vault altogether.
+// app itself, on a phone, reading the phone's own health store. The phone app
+// binds its source to the phone's own pairing -- the token it reads mail and
+// writes notes with -- so such a source's `tokenId` is the pairing's id, and
+// revoking it would unpair the phone from the vault altogether. Deleting a
+// phone source therefore never revokes that token.
 
 /** Whether a source of this connector is the phone app: HealthKit read on an
  *  iPhone, Health Connect on Android. */
@@ -1026,17 +1024,14 @@ export function isPhoneApp(connector: Connector): boolean {
   return connector === 'appleHealth' || connector === 'healthConnect'
 }
 
-/** Whether a source sends by itself, unasked, and so can go quiet: Health
- *  Auto Export, the phone app, and any source a connector fetches on a timer.
- *  An export is imported when somebody imports it and readings are typed when
- *  somebody types them, so neither is ever late. The vault's stale check says
- *  the same (`stale_sources`, `quiet_notices`). */
+/** Whether a source sends by itself, unasked, and so can go quiet: the phone
+ *  app, and any source a connector fetches on a timer. An export is imported
+ *  when somebody imports it and readings are typed when somebody types them,
+ *  so neither is ever late. A retired Health Auto Export source does not send
+ *  any more. The vault's stale check says the same (`stale_sources`,
+ *  `quiet_notices`). */
 export function sendsOnItsOwn(source: { connector: Connector; fetched?: boolean }): boolean {
-  return (
-    source.connector === 'healthAutoExport' ||
-    source.fetched === true ||
-    isPhoneApp(source.connector)
-  )
+  return source.fetched === true || isPhoneApp(source.connector)
 }
 
 /** When a source was last heard from, for saying it went quiet. A fetched
