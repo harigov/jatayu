@@ -83,6 +83,7 @@ import type {
   Muscle,
   OwnExercise,
   Readiness,
+  BodyComposition,
   TrainingRoutine,
   TrainingSummary,
   WorkoutZones,
@@ -3611,6 +3612,10 @@ export const api = {
   exerciseHistory: (exercise: string, limit: number | null = null): Promise<ExerciseSession[]> =>
     call('exerciseHistory', { exercise, limit: limit ?? undefined }),
   healthReadiness: (date: string): Promise<Readiness> => call('healthReadiness', { date }),
+  /** The body's composition as of the end of `date`: scans, readings and
+   *  check-ins put together, with ranges and suggested daily targets. */
+  healthComposition: (date: string): Promise<BodyComposition> =>
+    call('healthComposition', { date }),
   workoutZones: (id: WorkoutId): Promise<WorkoutZones> => call('workoutZones', { id }),
   saveOwnExercise: (exercise: OwnExercise) => call('saveOwnExercise', { exercise }),
   deleteOwnExercise: (id: string) => call('deleteOwnExercise', { id }),

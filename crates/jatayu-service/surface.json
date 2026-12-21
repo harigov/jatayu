@@ -4948,6 +4948,23 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "date",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "health_composition",
+      "orScope": null,
+      "returns": "BodyComposition",
+      "scope": "health",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",

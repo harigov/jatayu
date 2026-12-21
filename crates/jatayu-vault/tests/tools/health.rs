@@ -20,7 +20,7 @@ use jatayu_core::agent::onscreen::{App, OnScreen, Shown, describe};
 use jatayu_core::agent::tools::{self, Domain, Effect};
 use jatayu_core::health::{
     Condition, DocKind, DoseOrigin, DoseStatus, ExtractionState, Food, HealthBatch, HealthSource,
-    LabResult, Medication, Metric,
+    LabResult, ManualReading, Medication, Metric, Sex,
 };
 use jatayu_core::{
     Area, ConditionId, FoodId, Goal, HealthDocumentId, HealthSourceId, LabResultId, MealId,
@@ -340,7 +340,7 @@ fn number(value: &Value) -> f64 {
 // ---- the catalogue --------------------------------------------------------
 
 #[test]
-fn health_is_twenty_three_reads_and_ten_ordinary_writes_and_none_changes_a_medication() {
+fn health_is_twenty_four_reads_and_ten_ordinary_writes_and_none_changes_a_medication() {
     let health: Vec<(&str, Effect)> = tools::catalog()
         .iter()
         .filter(|t| t.domain == Domain::Health)
@@ -366,6 +366,7 @@ fn health_is_twenty_three_reads_and_ten_ordinary_writes_and_none_changes_a_medic
         "list_health_documents",
         "read_health_document",
         "body_checkins",
+        "body_composition",
         "list_meals",
         "nutrition_report",
         "meal_response",
@@ -391,7 +392,7 @@ fn health_is_twenty_three_reads_and_ten_ordinary_writes_and_none_changes_a_medic
             "set_injury",
         ]
     );
-    assert_eq!(health.len(), 33, "{health:?}");
+    assert_eq!(health.len(), 34, "{health:?}");
     // Nothing deletes, and nothing is a way to change what they take.
     assert!(health.iter().all(|(_, e)| matches!(e, Effect::Read | Effect::Write)));
     for (name, _) in &health {
@@ -1917,6 +1918,57 @@ fn mind_writes_are_recorded_as_told_and_a_checkin_is_never_saved_for_them() {
         lines.iter().map(|l| l.as_str().unwrap()).collect::<Vec<_>>(),
         jatayu_core::health::SUPPORT_LINES
     );
+}
+
+#[test]
+fn body_composition_works_out_lean_mass_ranges_and_targets_from_readings() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mut settings = vault.health_settings().unwrap();
+    settings.profile.sex = Some(Sex::Male);
+    settings.profile.birth_date = Some(Date::constant(1980, 1, 1));
+    settings.profile.height_cm = Some(175.0);
+    vault.save_health_settings(&settings).unwrap();
+    for (metric, value, unit) in [
+        (Metric::Weight, 80.0, "kg"),
+        (Metric::BodyFat, 25.0, "%"),
+        (Metric::WaistCircumference, 90.0, "cm"),
+    ] {
+        vault
+            .add_health_reading(&ManualReading {
+                metric,
+                at: "2026-09-01T08:00:00Z".parse().unwrap(),
+                value,
+                unit: unit.into(),
+                second: None,
+                tz: "UTC".into(),
+            })
+            .unwrap();
+    }
+
+    let answer = call(&vault, "body_composition", json!({ "date": "2026-09-08" }));
+    // 46 years old: the 40-59 row, healthy 11-21 %, so 25 % is raised.
+    assert_eq!(answer["bodyFat"]["value"], 25.0, "{answer}");
+    assert_eq!(answer["bodyFat"]["standing"], "raised", "{answer}");
+    assert_eq!(answer["bodyFat"]["range"], "healthy 11–21 % (men 40–59)", "{answer}");
+    assert_eq!(answer["bodyFat"]["source"], "reading", "{answer}");
+    // 80 kg at 25 % fat is 60 kg lean; 60 / 1.75^2 = 19.6, typical for a man.
+    assert_eq!(answer["leanMass"]["value"], 60.0, "{answer}");
+    assert_eq!(answer["leanMass"]["source"], "worked", "{answer}");
+    assert_eq!(answer["leanMassIndex"]["value"], 19.6, "{answer}");
+    assert_eq!(answer["leanMassIndex"]["standing"], "typical", "{answer}");
+    // 0.90 / 1.75 = 0.51, just over the 0.5 line.
+    assert_eq!(answer["waistToHeight"]["value"], 0.51, "{answer}");
+    assert_eq!(answer["waistToHeight"]["standing"], "raised", "{answer}");
+    // Katch-McArdle: 370 + 21.6 x 60 = 1666; no active energy, so x 1.375 = 2291, to 2300.
+    assert_eq!(answer["restingEnergy"]["value"], 1666.0, "{answer}");
+    assert_eq!(answer["restingMethod"], "leanMass", "{answer}");
+    assert_eq!(answer["suggested"]["kcal"], 2300.0, "{answer}");
+    assert_eq!(answer["suggested"]["protein_g"], 120.0, "{answer}");
+    assert!(answer.get("visceralFat").is_none(), "only a scan measures it: {answer}");
+    assert!(answer.get("lastScan").is_none(), "{answer}");
+    assert!(answer["note"].as_str().is_some_and(|n| n.contains("not a diagnosis")), "{answer}");
+    no_field_names_a_handle(&answer);
 }
 
 #[test]

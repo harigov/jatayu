@@ -86,16 +86,16 @@ use jatayu_core::health::micros::{self, MicroInfo};
 use jatayu_core::health::reference::{self, FoodMatch};
 use jatayu_core::health::training::{self, ExerciseInfo};
 use jatayu_core::health::{
-    ActivityDay, Adherence, Allergy, BodyCheckin, BodyEstimate, CheckinPhoto, Condition,
-    ConditionReport, Connector, ConnectorInfo, ConnectorWay, DayTimeline, DocKind, Dose, DueDose,
-    ExerciseSession, Food, FoodHit, GlucoseReport, HealthBatch, HealthConnect, HealthDashboard,
-    HealthDay, HealthDocument, HealthEntry, HealthIngestReport, HealthKeys, HealthKeysInfo,
-    HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest, MAX_BATCH_SAMPLES,
-    MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication, Metric, MindSummary,
-    NutritionDay, OwnExercise, PushHeaders, Readiness, RuleAlert, SamplePoint, SeriesQuery,
-    SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice, TemplateInfo,
-    TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout, WorkoutDetail,
-    WorkoutZones,
+    ActivityDay, Adherence, Allergy, BodyCheckin, BodyComposition, BodyEstimate, CheckinPhoto,
+    Condition, ConditionReport, Connector, ConnectorInfo, ConnectorWay, DayTimeline, DocKind, Dose,
+    DueDose, ExerciseSession, Food, FoodHit, GlucoseReport, HealthBatch, HealthConnect,
+    HealthDashboard, HealthDay, HealthDocument, HealthEntry, HealthIngestReport, HealthKeys,
+    HealthKeysInfo, HealthSettings, HealthSource, ImportStatus, LabResult, LabTrend, Latest,
+    MAX_BATCH_SAMPLES, MAX_RANGE_DAYS, ManualReading, Meal, MealItem, MealResponse, Medication,
+    Metric, MindSummary, NutritionDay, OwnExercise, PushHeaders, Readiness, RuleAlert, SamplePoint,
+    SeriesQuery, SeriesResult, SleepNight, SourceStatus, SupplementLabel, TemplateChoice,
+    TemplateInfo, TemplateKey, TrainingRoutine, TrainingSummary, VisitBrief, Workout,
+    WorkoutDetail, WorkoutZones,
 };
 use jatayu_core::id::{
     AllergyId, BodyCheckinId, ConditionId, DoseId, FileId, FoodId, HealthDocumentId, HealthEntryId,
@@ -752,6 +752,16 @@ async fn health_readiness(
     args: ReadinessQuery,
 ) -> CommandResult<Readiness> {
     svc.on_vault(move |vault| vault.health_readiness(args.date, "")).await
+}
+
+/// The body's composition as of the end of `date`: scans, readings and
+/// check-ins put together, with ranges and the targets that follow.
+async fn health_composition(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ReadinessQuery,
+) -> CommandResult<BodyComposition> {
+    svc.on_vault(move |vault| vault.body_composition(args.date)).await
 }
 
 async fn workout_zones(
@@ -2114,6 +2124,12 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: ReadinessQuery, returns: "Readiness",
         signature: &[("date", "string", true)],
         run: health_readiness,
+    },
+    command! {
+        name: "health_composition", scope: Health, effect: Read,
+        args: ReadinessQuery, returns: "BodyComposition",
+        signature: &[("date", "string", true)],
+        run: health_composition,
     },
     command! {
         name: "workout_zones", scope: Health, effect: Read,

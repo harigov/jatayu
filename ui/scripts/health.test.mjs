@@ -646,7 +646,7 @@ assert.notEqual(newId(), newId())
 
 // ── lists ────────────────────────────────────────────────────────────
 
-assert.equal(METRICS.length, 50, 'the whole catalogue')
+assert.equal(METRICS.length, 52, 'the whole catalogue')
 assert.equal(new Set(METRICS).size, METRICS.length, 'each once')
 for (const metric of VITALS_METRICS) assert.ok(METRICS.includes(metric), `${metric} is a metric`)
 assert.equal(new Set(VITALS_METRICS).size, VITALS_METRICS.length)

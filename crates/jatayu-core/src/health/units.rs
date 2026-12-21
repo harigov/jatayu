@@ -82,7 +82,11 @@ pub fn display_unit(metric: Metric, units: &HealthUnits) -> String {
         key(setting).is_some_and(|k| spellings.contains(&k.as_str()))
     };
     let shown = match metric {
-        Metric::Weight | Metric::LeanBodyMass if chose(&units.weight, &["lb", "lbs"]) => "lb",
+        Metric::Weight | Metric::LeanBodyMass | Metric::VisceralFat
+            if chose(&units.weight, &["lb", "lbs"]) =>
+        {
+            "lb"
+        }
         Metric::WalkingRunningDistance | Metric::CyclingDistance | Metric::SwimmingDistance => {
             if chose(&units.distance, &["mi"]) {
                 "mi"
@@ -218,6 +222,12 @@ fn scale(metric: Metric, canonical: &str, unit: &str) -> Option<f64> {
             "stage" => Some(1.0),
             _ => None,
         },
+        // Bone mineral density, as a scan report prints it.
+        "g/cm2" => match unit {
+            "g/cm2" | "g/cm\u{b2}" | "g/cm^2" | "g/sqcm" => Some(1.0),
+            "mg/cm2" | "mg/cm\u{b2}" | "mg/cm^2" => Some(0.001),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -320,8 +330,19 @@ mod tests {
         assert_converts(Metric::Weight, 16.0, "oz", 0.453_592_37);
         assert_converts(Metric::Weight, 12.0, "st", 76.203_518_16);
         assert_converts(Metric::LeanBodyMass, 150.0, "lbs", 68.038_855_5);
+        assert_converts(Metric::VisceralFat, 2.61, "lbs", 1.183_876_085_7);
+        assert_converts(Metric::VisceralFat, 640.0, "g", 0.64);
         assert_eq!(to_canonical(Metric::Weight, 80.0, "mmol/L"), None);
         assert_eq!(to_canonical(Metric::Weight, 80.0, "m"), None);
+    }
+
+    #[test]
+    fn bone_density_as_a_scan_report_prints_it() {
+        assert_converts(Metric::BoneDensity, 1.10, "g/cm\u{b2}", 1.10);
+        assert_converts(Metric::BoneDensity, 1.10, "g/cm2", 1.10);
+        assert_converts(Metric::BoneDensity, 1100.0, "mg/cm²", 1.10);
+        assert_eq!(to_canonical(Metric::BoneDensity, 1.1, "kg"), None);
+        assert!((from_canonical(Metric::BoneDensity, 1.1, "g/cm2") - 1.1).abs() < 1e-12);
     }
 
     #[test]
@@ -502,6 +523,8 @@ mod tests {
         let shown = |m| display_unit(m, &units);
         assert_eq!(shown(Metric::Weight), "lb");
         assert_eq!(shown(Metric::LeanBodyMass), "lb");
+        assert_eq!(shown(Metric::VisceralFat), "lb");
+        assert_eq!(shown(Metric::BoneDensity), "g/cm2");
         assert_eq!(shown(Metric::WalkingRunningDistance), "mi");
         assert_eq!(shown(Metric::CyclingDistance), "mi");
         assert_eq!(shown(Metric::ActiveEnergy), "kJ");
