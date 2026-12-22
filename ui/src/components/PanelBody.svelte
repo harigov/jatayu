@@ -9,6 +9,7 @@
   import FeedPanel from './FeedPanel.svelte'
   import HealthPanel from './HealthPanel.svelte'
   import MailPanel from './MailPanel.svelte'
+  import MoneyPanel from './MoneyPanel.svelte'
   import OverviewWidget from './OverviewWidget.svelte'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
@@ -22,6 +23,8 @@
   <MailPanel {widget} {board} />
 {:else if host === 'feed'}
   <FeedPanel {widget} {board} />
+{:else if host === 'money'}
+  <MoneyPanel {widget} {board} />
 {:else}
   <OverviewWidget {widget} />
 {/if}

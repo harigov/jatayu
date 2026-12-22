@@ -391,6 +391,13 @@ pub enum Kind {
     MoneyCategory,
     /// A rule that sorts transactions as they arrive.
     MoneyRule,
+    /// A stock, or the prices of any. New prices raise one with no id. No
+    /// `RecordKind`: all the stocks are one sealed record. See
+    /// `jatayu_core::money::stocks`.
+    Stock,
+    /// What was said about a subscription. No id and no `RecordKind`, for
+    /// the same reason.
+    Subscription,
     /// A person's label for an app or a site in Screen time.
     ScreenApp,
     /// A category screen time is filed under.
@@ -505,7 +512,9 @@ impl Kind {
             | Kind::BankAccount
             | Kind::Txn
             | Kind::MoneyCategory
-            | Kind::MoneyRule => Some(Scope::Money),
+            | Kind::MoneyRule
+            | Kind::Stock
+            | Kind::Subscription => Some(Scope::Money),
             Kind::ScreenApp | Kind::ScreenCategory | Kind::ScreenSpan => Some(Scope::ScreenTime),
             Kind::File | Kind::Album => Some(Scope::Files),
             Kind::HealthSource
@@ -614,7 +623,7 @@ impl TryFrom<Kind> for RecordKind {
             // Not a record: the notices row is one sealed singleton.
             Kind::Notice => Err(()),
             // Not a record: the pages of cards are one sealed singleton.
-            Kind::Board => Err(()),
+            Kind::Board | Kind::Stock | Kind::Subscription => Err(()),
         }
     }
 }

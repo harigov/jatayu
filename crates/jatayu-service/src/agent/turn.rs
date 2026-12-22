@@ -504,6 +504,8 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             // interface reloads its transaction list on a rule's change too.
             "set_budget" => Kind::MoneyCategory,
             "create_money_rule" => Kind::MoneyRule,
+            "mark_subscription" => Kind::Subscription,
+            "save_stock" | "remove_stock" => Kind::Stock,
             // Health's writes that are not a meal -- see `Domain::Health` below.
             "log_dose" => Kind::Dose,
             "log_health_reading" => Kind::HealthSample,
@@ -725,6 +727,21 @@ pub(super) fn confirms_destructive(setting: bool, remote: bool, job: bool) -> bo
 /// alone.
 pub(super) fn asks_remotely(asker: Option<&Arc<dyn Asker>>) -> bool {
     asker.is_some_and(|asker| asker.asks_remotely())
+}
+
+/// Whether `name` changes which stocks are followed or owned.
+pub(crate) fn writes_stocks(name: &str) -> bool {
+    matches!(name, "save_stock" | "remove_stock")
+}
+
+/// What follows a tool's change to the stocks, wherever it ran: the core can
+/// only write the vault, so ask for the price and bring the Feed's company
+/// results into line, as the interface's own save does.
+pub(crate) async fn after_stock_write(service: &Arc<Service>) {
+    crate::money::stocks::wake(service);
+    if let Err(e) = crate::news::earnings::sync_source(service).await {
+        tracing::warn!(error = %e.message, "could not bring company results up to date");
+    }
 }
 
 /// Whether a successful call to `name` leaves something for the background
@@ -1505,6 +1522,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
                 tracing::warn!(error = %e.message, "could not ask for Up Next's episodes");
             }
         });
+    }
+    // A stock added, changed or removed -- see `after_stock_write`.
+    if ran.iter().any(|r| writes_stocks(&r.call.name) && matches!(r.outcome, Some(Ok(_)))) {
+        let service = service.clone();
+        tokio::spawn(async move { after_stock_write(&service).await });
     }
     // A run the assistant queued ("make one now") starts at once, as the
     // interface's Run now does, rather than at the scheduler's next tick.

@@ -1,5 +1,6 @@
 //! Money: the accounts, every transaction, the categories with their
-//! budgets, and the rules.
+//! budgets, the rules, the stocks followed and what was said about
+//! subscriptions.
 //!
 //! ```text
 //!   money/
@@ -7,11 +8,13 @@
 //!     transactions.csv   one row per transaction, amounts as plain decimals
 //!     categories.csv     one row per category, with its monthly budget
 //!     rules.json         the rules, whole
+//!     stocks.csv         one row per stock watched or owned
+//!     subscriptions.csv  one row per thing said about a subscription
 //! ```
 //!
 //! # What is not here, ever
 //!
-//! The Plaid keys, a bank's access token, a sync cursor, and every id a
+//! The price provider's key, the Plaid keys, a bank's access token, a sync cursor, and every id a
 //! provider gave -- Plaid's item, account and transaction ids, a file's
 //! `FITID`, the keyed hash a transaction is deduplicated by. The keys and
 //! tokens are not records and nothing here could reach them if it tried:
@@ -50,6 +53,8 @@ use crate::text::Csv;
 use crate::{Files, Options, Portable, Spec};
 use jatayu_core::Result;
 use jatayu_core::money::report::main_currency;
+use jatayu_core::money::stocks::{SHARES_SCALE, Stock};
+use jatayu_core::money::subscriptions::SubscriptionMark;
 use jatayu_core::money::{
     BankAccount, BankLink, CategorizedBy, MoneyCategory, MoneyRule, Txn, TxnOrigin, format_minor,
 };
@@ -64,7 +69,8 @@ static SPEC: Spec = Spec {
     id: "money",
     label: "Money",
     summary: "Your accounts, every transaction with its category and note, your categories \
-              and budgets, and your rules. Never your Plaid keys or a bank's sign-in.",
+              and budgets, your rules, your stocks and what you said about subscriptions. \
+              Never your Plaid or price keys, or a bank's sign-in.",
     format: "CSV, with the rules as JSON",
     media: false,
     imports: false,
@@ -74,6 +80,8 @@ const ACCOUNTS: &str = "accounts.csv";
 const TRANSACTIONS: &str = "transactions.csv";
 const CATEGORIES: &str = "categories.csv";
 const RULES: &str = "rules.json";
+const STOCKS: &str = "stocks.csv";
+const SUBSCRIPTIONS: &str = "subscriptions.csv";
 
 const ACCOUNT_COLUMNS: &[&str] = &[
     "name",
@@ -114,6 +122,10 @@ const TRANSACTION_COLUMNS: &[&str] = &[
 const CATEGORY_COLUMNS: &[&str] =
     &["name", "group", "kind", "budget", "currency", "color", "archived", "order", "id"];
 
+const STOCK_COLUMNS: &[&str] =
+    &["symbol", "exchange", "name", "currency", "shares", "cost", "held_since", "follows_results"];
+const SUBSCRIPTION_COLUMNS: &[&str] = &["payee", "currency", "verdict", "day"];
+
 /// What `rules.json` holds.
 #[derive(serde::Serialize)]
 struct Sidecar<'a> {
@@ -125,7 +137,8 @@ impl Portable for MoneyPart {
         &SPEC
     }
 
-    /// Accounts, transactions and rules: what a person made or brought.
+    /// Accounts, transactions, rules, stocks and verdicts on subscriptions:
+    /// what a person made or brought.
     /// Not categories, which every vault starts with whether or not Money
     /// was ever opened, and which would make an untouched app look full.
     /// Transactions are counted by their keys, which decrypts none of them.
@@ -133,6 +146,8 @@ impl Portable for MoneyPart {
         let Some(money) = store.money() else { return Ok(None) };
         let accounts = money.list_accounts()?;
         let mut count = accounts.len() + money.list_rules()?.len();
+        count += money.stock_book()?.map_or(0, |book| book.stocks.len());
+        count += money.subscription_book()?.map_or(0, |book| book.marks.len());
         for account in &accounts {
             count += money.txn_keys(account.id)?.len();
         }
@@ -144,9 +159,15 @@ impl Portable for MoneyPart {
         let mut accounts = money.list_accounts()?;
         let mut categories = money.list_categories()?;
         let mut rules = money.list_rules()?;
+        let stocks = money.stock_book()?.unwrap_or_default().stocks;
+        let marks = money.subscription_book()?.unwrap_or_default().marks;
         // The starter categories alone are not something anybody made. A
         // budget set before any account is, so it still counts.
-        if accounts.is_empty() && rules.is_empty() && categories.iter().all(|c| c.budget.is_none())
+        if accounts.is_empty()
+            && rules.is_empty()
+            && stocks.is_empty()
+            && marks.is_empty()
+            && categories.iter().all(|c| c.budget.is_none())
         {
             return Ok(());
         }
@@ -199,6 +220,22 @@ impl Portable for MoneyPart {
         if !rules.is_empty() {
             let json = serde_json::to_string_pretty(&Sidecar { rules: &rules })?;
             out.records(RULES, format!("{json}\n"), rules.len() as u64)?;
+        }
+
+        if !stocks.is_empty() {
+            let mut csv = Csv::new(STOCK_COLUMNS);
+            for stock in &stocks {
+                csv.row(&stock_row(stock));
+            }
+            out.records(STOCKS, csv.finish(), stocks.len() as u64)?;
+        }
+
+        if !marks.is_empty() {
+            let mut csv = Csv::new(SUBSCRIPTION_COLUMNS);
+            for mark in &marks {
+                csv.row(&subscription_row(mark));
+            }
+            out.records(SUBSCRIPTIONS, csv.finish(), marks.len() as u64)?;
         }
         Ok(())
     }
@@ -281,6 +318,34 @@ fn category_row(category: &MoneyCategory, currency: &str) -> Vec<String> {
     ]
 }
 
+fn stock_row(stock: &Stock) -> Vec<String> {
+    vec![
+        text(&stock.symbol),
+        text(&stock.exchange),
+        text(&stock.name),
+        text(&stock.currency),
+        stock.shares.map(share_count).unwrap_or_default(),
+        stock.cost.map(|c| format_minor(c, &stock.currency)).unwrap_or_default(),
+        stock.held_since.map(|d| d.to_string()).unwrap_or_default(),
+        stock.follow_earnings.to_string(),
+    ]
+}
+
+/// A share count, kept in millionths, as the plain number: `1.5`, `10`.
+fn share_count(millionths: i64) -> String {
+    let (whole, part) = (millionths / SHARES_SCALE, millionths % SHARES_SCALE);
+    if part == 0 {
+        return whole.to_string();
+    }
+    format!("{whole}.{part:06}").trim_end_matches('0').to_string()
+}
+
+fn subscription_row(mark: &SubscriptionMark) -> Vec<String> {
+    // The key is the payee, lower-cased, then `|` and the currency.
+    let (payee, currency) = mark.key.rsplit_once('|').unwrap_or((&mark.key, ""));
+    vec![text(payee), text(currency), word(&mark.verdict), mark.on.to_string()]
+}
+
 /// A cell of somebody's text. Written as it is: `Csv::row` puts the
 /// apostrophe in front of any cell a spreadsheet would run, for every kind
 /// of export alike, and `Row::get` takes it off again.
@@ -305,5 +370,12 @@ mod tests {
     fn enums_are_written_in_the_words_the_app_uses() {
         assert_eq!(word(&jatayu_core::money::AccountKind::Credit), "credit");
         assert_eq!(word(&jatayu_core::money::CategoryKind::Transfer), "transfer");
+    }
+
+    #[test]
+    fn share_counts_are_written_as_plain_numbers() {
+        assert_eq!(share_count(10_000_000), "10");
+        assert_eq!(share_count(1_500_000), "1.5");
+        assert_eq!(share_count(1), "0.000001");
     }
 }

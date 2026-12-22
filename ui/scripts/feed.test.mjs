@@ -205,6 +205,13 @@ assert.match(
   'a newsletter was never copied out of Mail',
 )
 
+// Company results: made by Money, with no address of its own.
+const results = source('r', { kind: { type: 'earnings' }, title: '' })
+assert.equal(sourceLabel(results), 'Company results')
+assert.equal(siteOf(results), '', 'many companies, no one site')
+assert.equal(kindOf(results), 'feed', 'listed with the feeds')
+assert.match(unfollowDetail(results), /every stock in Money/, 'unfollowing turns results off')
+
 // ── addresses ────────────────────────────────────────────────────────────
 
 assert.equal(hostOf('https://www.example.com/a?b=1'), 'example.com', 'www is dropped')

@@ -506,9 +506,18 @@ async fn save_news_source(svc: Arc<Service>, _ctx: Ctx, args: SaveSource) -> Com
 /// back with the next issue.
 async fn delete_news_source(svc: Arc<Service>, _ctx: Ctx, args: SourceRef) -> CommandResult<()> {
     let id = args.id;
-    svc.on_vault(move |vault| unfollow(vault, id).map(|_| ())).await?;
+    let results = svc
+        .on_vault(move |vault| {
+            let results = vault.is_company_results(id)?;
+            unfollow(vault, id)?;
+            Ok(results)
+        })
+        .await?;
     // Forgotten, so that following it again and watching it fail is news again.
     svc.news_recovered(id);
+    if results {
+        svc.events().changed(Change::new(Kind::Stock, Op::Updated));
+    }
     Ok(())
 }
 
@@ -902,16 +911,21 @@ async fn remove_sources(
     refused: Vec<NewsletterRef>,
 ) -> CommandResult<()> {
     let listed = !refused.is_empty();
-    {
+    let results = {
         let (vault, gone) = (vault.clone(), gone.clone());
         blocking(move || {
             turn_down(&vault, &refused)?;
+            let mut results = false;
             for id in gone {
+                results |= vault.is_company_results(id)?;
                 vault.delete_news_source(id)?;
             }
-            Ok(())
+            Ok(results)
         })
-        .await?;
+        .await?
+    };
+    if results {
+        svc.events().changed(Change::new(Kind::Stock, Op::Updated));
     }
     for id in gone {
         svc.news_recovered(id);
@@ -1397,7 +1411,8 @@ fn refuse_duplicate(existing: &[NewsSource], kind: &SourceKind) -> CommandResult
             a.eq_ignore_ascii_case(b)
                 && a_name.trim().to_lowercase() == b_name.trim().to_lowercase()
         }
-        (SourceKind::Newsletters, SourceKind::Newsletters) => true,
+        (SourceKind::Newsletters, SourceKind::Newsletters)
+        | (SourceKind::Earnings, SourceKind::Earnings) => true,
         _ => false,
     });
     if followed {
@@ -1406,6 +1421,7 @@ fn refuse_duplicate(existing: &[NewsSource], kind: &SourceKind) -> CommandResult
             SourceKind::HackerNews { .. } => "that Hacker News list",
             SourceKind::Mail { .. } => "that sender's newsletter",
             SourceKind::Newsletters => "your newsletters",
+            SourceKind::Earnings => "company results",
         };
         return Err(CommandError::new(codes::INVALID, format!("you already follow {what}")));
     }

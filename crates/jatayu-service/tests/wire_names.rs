@@ -76,6 +76,8 @@ fn all_kinds() -> Vec<Kind> {
         Kind::Txn,
         Kind::MoneyCategory,
         Kind::MoneyRule,
+        Kind::Stock,
+        Kind::Subscription,
         Kind::ScreenApp,
         Kind::ScreenCategory,
         Kind::ScreenSpan,
@@ -153,6 +155,8 @@ fn assert_every_kind_is_named(k: Kind) {
         | Kind::Txn
         | Kind::MoneyCategory
         | Kind::MoneyRule
+        | Kind::Stock
+        | Kind::Subscription
         | Kind::ScreenApp
         | Kind::ScreenCategory
         | Kind::ScreenSpan

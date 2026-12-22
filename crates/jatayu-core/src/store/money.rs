@@ -34,7 +34,9 @@
 //!   descending, so a page is stable.
 
 use crate::error::Result;
-use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
+use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, StockId, TxnId};
+use crate::money::stocks::{StockBook, StockPrices};
+use crate::money::subscriptions::SubscriptionBook;
 use crate::money::{
     BalanceSnapshot, BankAccount, BankLink, LinkState, MoneyCategory, MoneyRule, Txn,
 };
@@ -125,6 +127,21 @@ pub trait MoneyStore: Send + Sync {
     fn get_rule(&self, id: MoneyRuleId) -> Result<MoneyRule>;
     fn put_rule(&self, rule: &MoneyRule) -> Result<()>;
     fn delete_rule(&self, id: MoneyRuleId) -> Result<()>;
+
+    // ---- stocks and subscriptions ---------------------------------------
+
+    /// Every stock, one sealed record; `None` until one is saved.
+    fn stock_book(&self) -> Result<Option<StockBook>>;
+    fn put_stock_book(&self, book: &StockBook) -> Result<()>;
+    /// `None` for a stock nobody has priced.
+    fn stock_prices(&self, id: StockId) -> Result<Option<StockPrices>>;
+    /// Insert or replace.
+    fn put_stock_prices(&self, prices: &StockPrices) -> Result<()>;
+    /// Unknown ids are ignored.
+    fn delete_stock_prices(&self, id: StockId) -> Result<()>;
+    /// What was said about subscriptions; `None` until something is.
+    fn subscription_book(&self) -> Result<Option<SubscriptionBook>>;
+    fn put_subscription_book(&self, book: &SubscriptionBook) -> Result<()>;
 }
 
 /// Associated data bound into a record's ciphertext. See
@@ -161,6 +178,20 @@ pub fn money_rule_aad(id: MoneyRuleId) -> Vec<u8> {
     format!("jatayu.money_rule.v1:{id}").into_bytes()
 }
 
+pub fn stock_book_aad() -> Vec<u8> {
+    b"jatayu.stock_book.v1".to_vec()
+}
+
+/// A stock's prices are bound to the stock, so one company's line cannot be
+/// passed off as another's.
+pub fn stock_prices_aad(id: StockId) -> Vec<u8> {
+    format!("jatayu.stock_prices.v1:{id}").into_bytes()
+}
+
+pub fn subscription_book_aad() -> Vec<u8> {
+    b"jatayu.subscription_book.v1".to_vec()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +207,9 @@ mod tests {
             txn_aad(TxnId(id)),
             money_category_aad(MoneyCategoryId(id)),
             money_rule_aad(MoneyRuleId(id)),
+            stock_book_aad(),
+            stock_prices_aad(StockId(id)),
+            subscription_book_aad(),
         ];
         for (i, a) in labels.iter().enumerate() {
             for b in &labels[i + 1..] {

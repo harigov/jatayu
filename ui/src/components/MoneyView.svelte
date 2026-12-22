@@ -1,22 +1,24 @@
 <script lang="ts">
   // The Money app's main pane: a heading, the month it is looking at, and
-  // whichever of the six panes the sidebar has chosen -- with a
+  // whichever of the eight panes the sidebar has chosen -- with a
   // transaction's detail as a rail on the right when one is open.
   //
   // The heading is drawn here once for every pane, so moving between them
-  // never moves the title or the month: the Overview, the list, the Budget
-  // and the Reports all look at one month, and the arrows beside the title
-  // step it for all four. Accounts and Rules are not about a month and show
-  // no arrows.
+  // never moves the title or the month: the list, the Budget and the Reports
+  // look at one month, and the arrows beside the title step it for all three.
+  // The Overview's cards say their own stretch of time, and Subscriptions,
+  // Stocks, Accounts and Rules are not about a month: they show no arrows.
   //
   // Until there is anything at all -- no bank, no account -- the panes that
   // would only be empty say how to start instead. Budget, Accounts and Rules
   // stay reachable: categories and budgets can be set before the first
-  // transaction arrives.
+  // transaction arrives. So do Stocks, which need no bank at all.
 
   import { untrack } from 'svelte'
   import { money, type MoneyView as Pane } from '../lib/money.svelte'
   import { formatMoney, monthLabel, thisMonth } from '../lib/money'
+  import { moneyBoard } from '../lib/board.svelte'
+  import { stocks } from '../lib/stocks.svelte'
   import { plural } from '../lib/format'
   import { SEP, type MenuItem } from '../lib/menu'
   import { details, phone } from '../lib/phone.svelte'
@@ -32,6 +34,8 @@
   import MoneyOverview from './MoneyOverview.svelte'
   import MoneyReports from './MoneyReports.svelte'
   import MoneyRules from './MoneyRules.svelte'
+  import MoneyStocks from './MoneyStocks.svelte'
+  import MoneySubscriptions from './MoneySubscriptions.svelte'
   import MoneyTransactions from './MoneyTransactions.svelte'
   import MoneyTxnDetail from './MoneyTxnDetail.svelte'
 
@@ -44,15 +48,23 @@
   void money.start().finally(() => (ready = true))
 
   let importing = $state(false)
+  /** The catalogue of cards is open, asked for from the bar and drawn by the
+   *  Overview's grid. */
+  let adding = $state(false)
 
   const nothing = $derived(ready && money.links.length === 0 && money.accounts.length === 0)
   const view = $derived(money.view)
   const blank = $derived(
-    nothing && (view === 'overview' || view === 'transactions' || view === 'reports'),
+    nothing &&
+      (view === 'overview' ||
+        view === 'transactions' ||
+        view === 'subscriptions' ||
+        view === 'reports'),
   )
-  const monthly = $derived(view !== 'accounts' && view !== 'rules')
+  const monthly = $derived(view === 'transactions' || view === 'budget' || view === 'reports')
   const month = $derived(money.month || thisMonth())
-  const atNow = $derived(month >= thisMonth())
+  const everyMonth = $derived(view === 'transactions' && money.everyMonth)
+  const atNow = $derived(!everyMonth && month >= thisMonth())
   const openTxn = $derived(view === 'transactions' ? money.txn : null)
   const keysMissing = $derived(money.plaid !== null && !money.plaid.configured)
 
@@ -82,6 +94,8 @@
     overview: 'Overview',
     transactions: 'Transactions',
     budget: 'Budget',
+    subscriptions: 'Subscriptions',
+    stocks: 'Stocks',
     reports: 'Reports',
     accounts: 'Accounts',
     rules: 'Rules',
@@ -115,6 +129,10 @@
       case 'overview': {
         const n = money.accounts.length
         return n > 0 ? `Across ${plural(n, 'account')}` : ''
+      }
+      case 'stocks': {
+        const n = stocks.portfolio?.stocks.length ?? 0
+        return n > 0 ? plural(n, 'stock') : ''
       }
       case 'rules':
         return money.rules.length > 0 ? plural(money.rules.length, 'rule') : ''
@@ -248,9 +266,68 @@
     const sums = (page?.sums ?? [])
       .filter((s) => s.amount !== 0)
       .map((s) => formatMoney(s.amount, s.currency, { sign: true }))
-    return [shortMonth, ...narrowing, page ? String(page.total) : '', ...sums]
+    return [
+      everyMonth ? 'Every month' : shortMonth,
+      ...narrowing,
+      page ? String(page.total) : '',
+      ...sums,
+    ]
       .filter(Boolean)
       .join(' · ')
+  })
+
+  /** Every bank, now: what a sync brings is on the Overview and the panes
+   *  about transactions. Stocks have their prices instead. */
+  const syncAction = $derived(
+    money.links.length > 0
+      ? {
+          id: 'sync',
+          label: money.syncing ? 'Syncing…' : 'Sync every bank now',
+          icon: 'refresh' as const,
+          busy: money.syncing,
+          disabled: money.syncing,
+          run: () => void money.syncNow(),
+        }
+      : undefined,
+  )
+
+  const actions = $derived.by((): ListBarSpec['actions'] => {
+    if (view === 'stocks') {
+      return [
+        {
+          id: 'prices',
+          label: stocks.refreshing ? 'Updating…' : 'Update prices',
+          icon: 'refresh',
+          busy: stocks.refreshing,
+          disabled: stocks.refreshing,
+          run: () => void stocks.updatePrices(),
+        },
+      ]
+    }
+    const out: NonNullable<ListBarSpec['actions']> = []
+    if (view === 'overview') {
+      out.push(
+        { id: 'add-card', label: 'Add a card', icon: 'plus', run: () => (adding = true) },
+        {
+          id: 'arrange',
+          label: moneyBoard.editing ? 'Done arranging' : 'Arrange this page',
+          icon: 'grip',
+          on: moneyBoard.editing || undefined,
+          run: () => (moneyBoard.editing = !moneyBoard.editing),
+        },
+      )
+    }
+    if (syncAction) out.push(syncAction)
+    return out.length > 0 ? out : undefined
+  })
+
+  const main = $derived.by((): ListBarSpec['main'] => {
+    if (view === 'stocks') {
+      return { id: 'add-stock', label: 'Add a stock', icon: 'plus', run: () => money.addStock() }
+    }
+    return view === 'transactions' && money.visibleAccounts.some((a) => !a.linkId)
+      ? { id: 'add', label: 'Add transaction', icon: 'plus', run: () => money.openAdd() }
+      : undefined
   })
 
   const listSpec = $derived<ListBarSpec>(
@@ -265,41 +342,21 @@
                 next: {
                   label: 'The month after',
                   run: () => void money.shiftMonth(1),
-                  disabled: atNow,
+                  disabled: month >= thisMonth(),
                 },
                 today: {
                   label: 'This month',
                   run: () => void money.setMonth(thisMonth()),
                   disabled: atNow,
                 },
-                label: monthLabel(month),
+                label: everyMonth ? 'Every month' : monthLabel(month),
               }
             : undefined,
           filter: view === 'transactions' ? filterMenu : undefined,
           active: view === 'transactions' ? activeFilters : undefined,
           clear: clearFilters,
-          main:
-            view === 'transactions' && money.visibleAccounts.some((a) => !a.linkId)
-              ? {
-                  id: 'add',
-                  label: 'Add transaction',
-                  icon: 'plus',
-                  run: () => money.openAdd(),
-                }
-              : undefined,
-          actions:
-            money.links.length > 0
-              ? [
-                  {
-                    id: 'sync',
-                    label: money.syncing ? 'Syncing…' : 'Sync every bank now',
-                    icon: 'refresh',
-                    busy: money.syncing,
-                    disabled: money.syncing,
-                    run: () => void money.syncNow(),
-                  },
-                ]
-              : undefined,
+          main,
+          actions,
         },
   )
 
@@ -320,7 +377,7 @@
 <main
   class="money"
   class:covered
-  class:card-page={view === 'overview' || view === 'reports' || view === 'accounts'}
+  class:card-page={view !== 'transactions' && view !== 'budget' && view !== 'rules'}
   style:--tint={money.accent}
 >
   <div class="pane">
@@ -353,11 +410,15 @@
         {/snippet}
       </EmptyState>
     {:else if view === 'overview'}
-      <MoneyOverview />
+      <MoneyOverview bind:adding />
     {:else if view === 'transactions'}
       <MoneyTransactions spec={listSpec} />
     {:else if view === 'budget'}
       <MoneyBudget />
+    {:else if view === 'subscriptions'}
+      <MoneySubscriptions />
+    {:else if view === 'stocks'}
+      <MoneyStocks />
     {:else if view === 'reports'}
       <MoneyReports />
     {:else if view === 'accounts'}

@@ -1269,6 +1269,7 @@ fn source_noun(kind: &crate::news::SourceKind) -> &'static str {
         crate::news::SourceKind::HackerNews { .. } => "Hacker News",
         crate::news::SourceKind::Mail { .. } => "newsletter",
         crate::news::SourceKind::Newsletters => "newsletters",
+        crate::news::SourceKind::Earnings => "company results",
     }
 }
 

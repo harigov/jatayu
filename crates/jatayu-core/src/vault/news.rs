@@ -97,11 +97,43 @@ impl Vault {
     /// Unfollow: the source, every story it brought (saved ones too), their
     /// bodies and its fetch state. Only the source is recorded as touched;
     /// the cascade has no ids in hand here to name.
+    ///
+    /// Unfollowing company results is saying so for every company, so each
+    /// stock's "follow results" goes off with it: left on, the next change to
+    /// a stock would bring the source straight back.
     pub fn delete_news_source(&self, id: NewsSourceId) -> Result<()> {
         self.writable()?;
+        if self.is_company_results(id)? {
+            self.stop_following_results()?;
+        }
         self.with_news(|n| n.delete_source(id))?;
         self.wrote(RecordKind::NewsSource, id);
         Ok(())
+    }
+
+    /// Is this the source that company results arrive in? False for one that
+    /// is not there.
+    pub fn is_company_results(&self, id: NewsSourceId) -> Result<bool> {
+        match self.news_source(id) {
+            Ok(source) => Ok(source.kind == SourceKind::Earnings),
+            Err(Error::NotFound { .. }) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn stop_following_results(&self) -> Result<()> {
+        let off = self.update_stock_book(|book| {
+            for stock in book.stocks.iter_mut().filter(|s| s.follow_earnings) {
+                stock.follow_earnings = false;
+                stock.updated_at = Timestamp::now();
+            }
+            Ok(())
+        });
+        match off {
+            // A vault that keeps a feed and no money has nothing to turn off.
+            Err(Error::Unsupported(_)) => Ok(()),
+            other => other,
+        }
     }
 
     // ---- what the refresher learned -------------------------------------
@@ -428,7 +460,7 @@ fn validate_source(source: &NewsSource) -> Result<()> {
                 ));
             }
         }
-        SourceKind::HackerNews { .. } | SourceKind::Newsletters => {}
+        SourceKind::HackerNews { .. } | SourceKind::Newsletters | SourceKind::Earnings => {}
         SourceKind::Mail { sender, .. } => {
             if !sender.contains('@') {
                 return Err(Error::Invalid(

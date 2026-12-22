@@ -326,6 +326,12 @@ pub enum SourceKind {
     /// [`SourceKind::Mail`] source of their own, whose issues are that
     /// source's. Fetches nothing, as `Mail` does not.
     Newsletters,
+    /// The quarterly results of every stock in Money marked to be followed,
+    /// from the SEC: a company's earnings releases and its quarterly and
+    /// annual reports. One source for all of them, made when the first is
+    /// followed; which companies is [`crate::money::stocks::Stock`]'s to
+    /// say, never this record's. See `jatayu-service::news::earnings`.
+    Earnings,
 }
 
 impl SourceKind {
@@ -341,6 +347,7 @@ impl SourceKind {
             SourceKind::HackerNews { .. } => "hackerNews",
             SourceKind::Mail { .. } => "mail",
             SourceKind::Newsletters => "newsletters",
+            SourceKind::Earnings => "earnings",
         }
     }
 }

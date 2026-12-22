@@ -3,19 +3,24 @@
 //
 // Two banks linked through a pretend Plaid -- one with a checking and a
 // savings account, one with a credit card that wants its owner to sign in
-// again -- and a wallet of cash kept by hand. About four months of
-// transactions across them, written so that every state the app has to draw
+// again -- and a wallet of cash kept by hand. Two years of transactions
+// across them, written so that every state the app has to draw
 // can be seen without a bank: a paycheck every other Friday, rent on the
 // first, subscriptions, a card payment that leaves one account and arrives in
 // another, groceries and coffee and dinners out, a refund, a pending ride, a
 // couple of payments nobody has sorted yet, and one left out of the reports
 // on purpose. The starter categories carry a few budgets, some of which the
 // spending runs over; four rules sort the coffee, Netflix, transfers and the
-// card payment.
+// card payment. Among the subscriptions one is new, one has gone up in price,
+// one has stopped, one was cancelled and charged since, and one was said not
+// to be a subscription. Everything a chart draws is worked out from these
+// transactions, so the totals, the payees and the days agree with each other.
 //
-// The banks and shops are made up. A mock that named a real one would be
+// The banks and most shops are made up. A mock that named a real one would be
 // putting words in its mouth, and the only thing these need to be is
-// plausible.
+// plausible; a subscription has to be recognisable, so those are real names.
+//
+// The stocks' commands are answered by `mock-stocks.ts`, through here.
 //
 // Dates are counted back from today, so the current month always has
 // something in it; amounts come from a hash of the day and the payee rather
@@ -41,6 +46,7 @@ import {
   shiftMonth,
   shownPayee,
 } from './money'
+import { MOCK_STOCK_COMMANDS, mockStocks, mockStockWorth } from './mock-stocks'
 import { addDays, addMonths, daysApart, todayIso } from './time'
 import type {
   AccountKind,
@@ -51,16 +57,19 @@ import type {
   Cadence,
   CashFlowMonth,
   CategorizedBy,
+  CategoryMonth,
   CategorySpend,
   CsvMapping,
   CurrencySum,
   DateOrder,
+  DaySpend,
   ImportedTxn,
   ImportFormat,
   ImportPreview,
   LinkCheck,
   LinkStart,
   LinkSummary,
+  MerchantSpend,
   MoneyCategory,
   MoneyCategoryId,
   MoneyImportReport,
@@ -73,6 +82,10 @@ import type {
   PlaidEnvironment,
   PlaidSetup,
   Recurring,
+  Subscription,
+  SubscriptionReport,
+  SubscriptionState,
+  SubscriptionVerdict,
   Txn,
   TxnId,
   TxnPage,
@@ -175,7 +188,7 @@ const STARTER: [group: string, kind: MoneyCategory['kind'], name: string, budget
   ['Health', 'expense', 'Pharmacy'],
   ['Health', 'expense', 'Fitness'],
   ['Personal', 'expense', 'Personal care'],
-  ['Personal', 'expense', 'Subscriptions', 3_000],
+  ['Personal', 'expense', 'Subscriptions', 7_000],
   ['Personal', 'expense', 'Entertainment'],
   ['Personal', 'expense', 'Education'],
   ['Personal', 'expense', 'Gifts & donations'],
@@ -185,7 +198,7 @@ const STARTER: [group: string, kind: MoneyCategory['kind'], name: string, budget
   ['', 'expense', 'Other'],
 ]
 
-const SEEDED_AT = new Date(Date.now() - 200 * 24 * HOUR).toISOString()
+const SEEDED_AT = new Date(Date.now() - 750 * 24 * HOUR).toISOString()
 
 const categories: MoneyCategory[] = STARTER.map(([group, kind, name, budget], i) => {
   const category: MoneyCategory = {
@@ -556,10 +569,16 @@ function weekday(iso: string): number {
 }
 
 function seedTransactions(): void {
-  const first = `${shiftMonth(TODAY.slice(0, 7), -4)}-01`
+  const first = `${shiftMonth(TODAY.slice(0, 7), -23)}-01`
   const lastMonth = shiftMonth(TODAY.slice(0, 7), -1)
   const twoAgo = shiftMonth(TODAY.slice(0, 7), -2)
   const threeAgo = shiftMonth(TODAY.slice(0, 7), -3)
+  const fiveAgo = shiftMonth(TODAY.slice(0, 7), -5)
+  // A streaming service that ran for half a year and was let go.
+  const huluFrom = shiftMonth(TODAY.slice(0, 7), -14)
+  const huluTo = shiftMonth(TODAY.slice(0, 7), -8)
+  // Netflix's price went up with the charge in the last forty-five days.
+  const dearer = addDays(TODAY, -44)
   for (let day = first; day <= TODAY; day = addDays(day, 1)) {
     const dom = Number(day.slice(8, 10))
     const month = day.slice(0, 7)
@@ -646,7 +665,7 @@ function seedTransactions(): void {
       addTxn({
         accountId: CARD,
         date: day,
-        amount: -1_549,
+        amount: day >= dearer ? -1_799 : -1_549,
         payee: 'NETFLIX.COM',
         description: 'NETFLIX.COM 866-579-7172 CA',
         bank: 'ENTERTAINMENT/ENTERTAINMENT_TV_AND_MOVIES',
@@ -655,10 +674,39 @@ function seedTransactions(): void {
         payeeOverride: 'Netflix',
       })
     }
+    if (dom === 4) {
+      addTxn({
+        accountId: CARD,
+        date: day,
+        amount: -299,
+        payee: 'APPLE ICLOUD',
+        description: 'APPLE.COM/BILL ICLOUD',
+        category: cat('Subscriptions'),
+      })
+    }
+    if (dom === 15) {
+      addTxn({
+        accountId: CARD,
+        date: day,
+        amount: -1_495,
+        payee: 'AUDIBLE',
+        description: 'AUDIBLE*MEMBERSHIP',
+        category: cat('Subscriptions'),
+      })
+    }
+    if (dom === 21 && month >= huluFrom && month <= huluTo) {
+      addTxn({
+        accountId: CARD,
+        date: day,
+        amount: -1_799,
+        payee: 'HULU',
+        category: cat('Subscriptions'),
+      })
+    }
     if (dom === 11) {
       // Nobody has said what these were: the "needs sorting" pile. One of
       // them, long enough ago, the person did sort -- and named.
-      const sorted = month === threeAgo
+      const sorted = month <= threeAgo
       addTxn({
         accountId: CHECKING,
         date: day,
@@ -668,7 +716,7 @@ function seedTransactions(): void {
         bank: 'TRANSFER_OUT/TRANSFER_OUT_ACCOUNT_TRANSFER',
         category: sorted ? cat('Gifts & donations') : null,
         by: byPerson,
-        payeeOverride: sorted ? 'Jamie Rivera' : '',
+        payeeOverride: month === threeAgo ? 'Jamie Rivera' : '',
       })
     }
     if (dom === 12) {
@@ -820,14 +868,14 @@ function seedTransactions(): void {
       addTxn({
         accountId: WALLET,
         date: day,
-        amount: -2_200,
+        amount: -between(`market${day}`, 1_600, 2_800),
         payee: 'Farmers market',
         origin: 'manual',
         category: cat('Groceries'),
         by: byPerson,
       })
     }
-    if (month >= twoAgo && dom === 16) {
+    if (month >= fiveAgo && dom === 16) {
       addTxn({
         accountId: WALLET,
         date: day,
@@ -852,14 +900,35 @@ function seedTransactions(): void {
     pending: true,
   })
 
+  // A new one, twice so far, and a yearly one.
+  for (const ago of [40, 10]) {
+    addTxn({
+      accountId: CARD,
+      date: addDays(TODAY, -ago),
+      amount: -999,
+      payee: 'DISNEY PLUS',
+      category: cat('Subscriptions'),
+    })
+  }
+  for (const ago of [430, 65]) {
+    addTxn({
+      accountId: CARD,
+      date: addDays(TODAY, -ago),
+      amount: -13_900,
+      payee: 'AMAZON PRIME',
+      description: 'AMAZON PRIME*MEMBERSHIP AMZN.COM/BILL WA',
+      category: cat('Subscriptions'),
+    })
+  }
+
   // A note the person left on a dinner last month.
   const dinner = txns.find((t) => t.payee === "LUCIA'S TRATTORIA" && t.date.startsWith(lastMonth))
   if (dinner) dinner.note = 'Anniversary dinner'
 }
 
-/** A week's balances for the linked accounts, back six months, for the net worth line. */
+/** A week's balances for the linked accounts, back two years, for the net worth line. */
 function seedSnapshots(): void {
-  let day = addDays(TODAY, -182)
+  let day = addDays(TODAY, -728)
   while (weekday(day) !== 1) day = addDays(day, 1)
   for (; day < TODAY; day = addDays(day, 7)) {
     const weeksAgo = Math.round(daysApart(day, TODAY) / 7)
@@ -869,7 +938,7 @@ function seedSnapshots(): void {
         day,
         balance: 421_837 + between(`chk${day}`, -90_000, 90_000),
       },
-      { accountId: SAVINGS, day, balance: 1_264_012 - weeksAgo * 12_100 },
+      { accountId: SAVINGS, day, balance: 1_264_012 - weeksAgo * 7_900 },
       { accountId: CARD, day, balance: between(`card${day}`, 30_000, 110_000) },
       { accountId: WALLET, day, balance: 8_500 + between(`cash${day}`, -2_000, 4_000) },
     )
@@ -1894,9 +1963,9 @@ function netWorth(from: string, to: string): NetWorthPoint[] {
       if (isLiability(a.kind)) liabilities += known.balance
       else assets += known.balance
     }
-    points.push({ day, assets, liabilities })
+    points.push({ day, assets: assets + mockStockWorth(day, currency), liabilities })
   }
-  let assets = 0
+  let assets = mockStockWorth(to, currency)
   let liabilities = 0
   for (const a of counted) {
     if (a.balance === null || a.balance === undefined) continue
@@ -1959,6 +2028,208 @@ function recurring(): Recurring[] {
   return found.sort((a, b) => a.next.localeCompare(b.next) || a.payee.localeCompare(b.payee))
 }
 
+// ── Charts ───────────────────────────────────────────────────────────────
+
+/** One transaction as a report counts it: the same rules `summarise` keeps. */
+type Counted = { income: number } | { spending: number; category: MoneyCategoryId | null } | null
+
+function counter(): (t: Txn) => Counted {
+  const currency = mainCurrencyOf(accounts)
+  const visible = new Set(accounts.filter((a) => !a.hidden).map((a) => a.id))
+  const kinds = new Map(categories.map((c) => [c.id, c]))
+  return (t) => {
+    if (t.excluded || !visible.has(t.accountId) || t.currency !== currency) return null
+    const category = t.category ? kinds.get(t.category) : undefined
+    if (category?.kind === 'transfer') return null
+    if (category?.kind === 'income' || (!category && t.amount > 0)) return { income: t.amount }
+    return { spending: -t.amount, category: category?.id ?? null }
+  }
+}
+
+/** Every day of `from..=to`, the quiet ones included. */
+function daily(from: string, to: string): DaySpend[] {
+  const days = new Map<string, DaySpend>()
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    days.set(day, { day, spending: 0, income: 0 })
+  }
+  const count = counter()
+  for (const t of txns) {
+    const row = days.get(t.date)
+    const counted = row ? count(t) : null
+    if (!row || !counted) continue
+    if ('income' in counted) row.income += counted.income
+    else row.spending += counted.spending
+  }
+  return [...days.values()]
+}
+
+function merchants(from: string, to: string, limit: number): MerchantSpend[] {
+  const count = counter()
+  const found = new Map<
+    string,
+    { spent: number; count: number; by: Map<MoneyCategoryId | null, number> }
+  >()
+  for (const t of txns) {
+    if (t.date < from || t.date > to) continue
+    const counted = count(t)
+    if (!counted || !('spending' in counted)) continue
+    const payee = shownPayee(t)
+    const entry = found.get(payee) ?? { spent: 0, count: 0, by: new Map() }
+    entry.spent += counted.spending
+    entry.count += 1
+    entry.by.set(counted.category, (entry.by.get(counted.category) ?? 0) + counted.spending)
+    found.set(payee, entry)
+  }
+  return [...found]
+    .filter(([, e]) => e.spent > 0)
+    .map(([payee, e]) => ({
+      payee,
+      spent: e.spent,
+      count: e.count,
+      categoryId: [...e.by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    }))
+    .sort((a, b) => b.spent - a.spent || a.payee.localeCompare(b.payee))
+    .slice(0, Math.min(100, Math.max(1, limit)))
+}
+
+function categoryMonths(end: string, months: number): CategoryMonth[] {
+  const length = Math.min(36, Math.max(1, Math.floor(months)))
+  const count = counter()
+  const out: CategoryMonth[] = []
+  for (let i = length - 1; i >= 0; i--) {
+    const month = shiftMonth(end.slice(0, 7), -i)
+    const spent = new Map<MoneyCategoryId | null, number>()
+    for (const t of txns) {
+      if (!t.date.startsWith(month)) continue
+      const counted = count(t)
+      if (!counted || !('spending' in counted)) continue
+      spent.set(counted.category, (spent.get(counted.category) ?? 0) + counted.spending)
+    }
+    out.push({
+      month,
+      categories: [...spent]
+        .map(([categoryId, n]) => ({ categoryId, spent: n }))
+        .sort((a, b) => b.spent - a.spent),
+    })
+  }
+  return out
+}
+
+// ── Subscriptions ────────────────────────────────────────────────────────
+
+/** What the person has said, by `subscriptionKey`. */
+const marks = new Map<string, { verdict: SubscriptionVerdict; on: string }>([
+  ['netflix|USD', { verdict: 'confirmed', on: addDays(TODAY, -200) }],
+  ['spotify usa|USD', { verdict: 'confirmed', on: addDays(TODAY, -200) }],
+  ['audible|USD', { verdict: 'cancelled', on: addDays(TODAY, -50) }],
+  ['haircut|USD', { verdict: 'dismissed', on: addDays(TODAY, -20) }],
+])
+
+/** Charges nobody can simply cancel, however steady they are. */
+const NOT_CANCELLABLE = new Set(['Rent & mortgage', 'Utilities', 'Taxes'])
+
+function subscriptionKey(payee: string, currency: string): string {
+  return `${payee.split(/\s+/).filter(Boolean).join(' ').toLowerCase()}|${currency.toUpperCase()}`
+}
+
+/** How often a cadence comes round in a year. */
+const PER_YEAR: Record<Cadence, number> = {
+  weekly: 52,
+  biweekly: 26,
+  monthly: 12,
+  quarterly: 4,
+  yearly: 1,
+}
+
+function subscriptionReport(): SubscriptionReport {
+  const currency = mainCurrencyOf(accounts)
+  const count = counter()
+  const visible = new Set(accounts.filter((a) => !a.hidden).map((a) => a.id))
+  const kinds = new Map(categories.map((c) => [c.id, c]))
+  const runs = new Map<string, Txn[]>()
+  for (const t of txns) {
+    if (t.amount >= 0 || t.excluded || !visible.has(t.accountId)) continue
+    if (t.currency === currency && !count(t)) continue
+    const key = subscriptionKey(shownPayee(t), t.currency)
+    const run = runs.get(key)
+    if (run) run.push(t)
+    else runs.set(key, [t])
+  }
+  const found: Subscription[] = []
+  for (const [key, run] of runs) {
+    if (run.length < 2) continue
+    run.sort((a, b) => a.date.localeCompare(b.date))
+    const gaps = run.slice(1).map((t, i) => daysApart(run[i]!.date, t.date))
+    const fit = CADENCES.find((c) => Math.abs(median(gaps) - c.days) <= c.slack)
+    if (!fit || gaps.some((g) => Math.abs(g - fit.days) > fit.slack * 2)) continue
+    const last = run.at(-1)!
+    const mark = marks.get(key)
+    const category = last.category ? kinds.get(last.category) : undefined
+    const steady =
+      run.length >= 3 &&
+      fit.months > 0 &&
+      run.every((t) => t.amount === last.amount) &&
+      !NOT_CANCELLABLE.has(category?.name ?? '')
+    if (!steady && category?.name !== 'Subscriptions' && mark?.verdict !== 'confirmed') continue
+
+    // Where the run at today's price began, and what came before it.
+    let since = run.length - 1
+    while (since > 0 && run[since - 1]!.amount === last.amount) since -= 1
+    const next = fit.months ? addMonths(last.date, fit.months) : addDays(last.date, fit.days)
+    const amount = -last.amount
+    const yearly = amount * PER_YEAR[fit.cadence]
+    const state: SubscriptionState = mark?.verdict ?? 'found'
+    found.push({
+      key,
+      payee: shownPayee(last),
+      accountId: last.accountId,
+      amount,
+      currency: last.currency,
+      cadence: fit.cadence,
+      monthly: Math.round(yearly / 12),
+      yearly,
+      count: run.length,
+      first: run[0]!.date,
+      last: last.date,
+      next: daysApart(next, TODAY) > fit.days / 2 ? null : next,
+      category: last.category ?? null,
+      state,
+      isNew: daysApart(run[0]!.date, TODAY) <= 45,
+      previousAmount: since > 0 ? -run[since - 1]!.amount : null,
+      changedOn: since > 0 ? run[since]!.date : null,
+      chargedAfterCancel:
+        mark?.verdict === 'cancelled' ? (run.find((t) => t.date > mark.on)?.date ?? null) : null,
+      latestTxn: last.id,
+    })
+  }
+  const going = (s: Subscription) =>
+    s.next !== null && (s.state === 'found' || s.state === 'confirmed')
+  found.sort(
+    (a, b) =>
+      Number(going(b)) - Number(going(a)) ||
+      b.monthly - a.monthly ||
+      a.payee.localeCompare(b.payee),
+  )
+  const totalled = found.filter((s) => going(s) && s.currency === currency)
+  return {
+    currency,
+    monthly: totalled.reduce((n, s) => n + s.monthly, 0),
+    yearly: totalled.reduce((n, s) => n + s.yearly, 0),
+    subscriptions: found,
+  }
+}
+
+function markSubscription(args: Record<string, unknown>): void {
+  const key = str(args.key)
+  if (!key) throw new VaultError('invalid', 'That names no subscription.')
+  const verdict = args.verdict
+  if (verdict === 'confirmed' || verdict === 'dismissed' || verdict === 'cancelled') {
+    marks.set(key, { verdict, on: TODAY })
+  } else {
+    marks.delete(key)
+  }
+}
+
 // ── The commands ─────────────────────────────────────────────────────────
 
 /**
@@ -1998,7 +2269,13 @@ export const MOCK_MONEY_COMMANDS: ReadonlySet<string> = new Set([
   'money_cash_flow',
   'money_net_worth',
   'money_recurring',
+  'money_daily',
+  'money_merchants',
+  'money_category_months',
+  'money_subscriptions',
+  'mark_subscription',
   'mock_money_link_outcome',
+  ...MOCK_STOCK_COMMANDS,
 ])
 
 /**
@@ -2010,6 +2287,7 @@ export const MOCK_MONEY_COMMANDS: ReadonlySet<string> = new Set([
  * seen as well as "done". Nothing like it exists in a real build.
  */
 export function mockMoney(cmd: string, args: Record<string, unknown>): unknown {
+  if (MOCK_STOCK_COMMANDS.has(cmd)) return mockStocks(cmd, args)
   switch (cmd) {
     case 'plaid_setup':
       return setup()
@@ -2108,6 +2386,19 @@ export function mockMoney(cmd: string, args: Record<string, unknown>): unknown {
       return wire(netWorth(str(args.from), str(args.to)))
     case 'money_recurring':
       return wire(recurring())
+    case 'money_daily':
+      return wire(daily(str(args.from), str(args.to)))
+    case 'money_merchants':
+      return wire(
+        merchants(str(args.from), str(args.to), typeof args.limit === 'number' ? args.limit : 10),
+      )
+    case 'money_category_months':
+      return wire(categoryMonths(str(args.end), typeof args.months === 'number' ? args.months : 6))
+    case 'money_subscriptions':
+      return wire(subscriptionReport())
+    case 'mark_subscription':
+      markSubscription(args)
+      return undefined
 
     case 'mock_money_link_outcome': {
       const outcome = args.outcome
