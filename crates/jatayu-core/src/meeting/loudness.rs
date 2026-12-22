@@ -9,9 +9,14 @@ const WINDOW: usize = 1_600;
 /// Quieter than this, in dBFS, is no speech at all.
 const SILENCE_DB: f64 = -60.0;
 
-/// How far under the average a window may be and still be speech, as a ratio
-/// of powers: 10 dB, the relative gate of ITU-R BS.1770.
-const BELOW_MEAN: f64 = 10.0;
+/// How far under the talking a window may be and still be speech, as a ratio
+/// of powers: 10 dB, as the relative gate of ITU-R BS.1770 has it.
+const BELOW_TALK: f64 = 10.0;
+
+/// Which window stands for the talking: three quarters of the way up from the
+/// quietest. Not the mean that BS.1770 takes, which one knock on the desk
+/// lifts over every word of a short line, leaving only the knock.
+const TALK_PERCENTILE: usize = 75;
 
 /// The level of the speech in `samples` (16 kHz mono), in dBFS to one
 /// decimal place: the median over the 100 ms windows somebody is talking in,
@@ -29,10 +34,10 @@ pub fn speech_level_db(samples: &[i16]) -> Option<f32> {
     if powers.is_empty() {
         return None;
     }
-    // The loudest window is never under the mean, so some always survive.
-    let gate = powers.iter().sum::<f64>() / powers.len() as f64 / BELOW_MEAN;
-    powers.retain(|p| *p >= gate);
     powers.sort_by(f64::total_cmp);
+    // The window the gate is taken from is over it, so some always survive.
+    let gate = powers[(powers.len() - 1) * TALK_PERCENTILE / 100] / BELOW_TALK;
+    powers.retain(|p| *p >= gate);
     let middle = powers.len() / 2;
     let db = |p: f64| 10.0 * p.log10();
     let median = if powers.len().is_multiple_of(2) {
@@ -91,6 +96,21 @@ mod tests {
         let mut burst = talk.clone();
         burst.extend(sine(32_767.0, 1));
         assert_eq!(speech_level_db(&burst), speech_level_db(&talk));
+    }
+
+    #[test]
+    fn a_knock_far_louder_than_quiet_speech_does_not_stand_for_it() {
+        // Speech at -33 dB, two seconds of it and then a third of one, and a
+        // window of nearly full scale in the middle.
+        for windows in [10, 2] {
+            let talk = sine(1_038.0, windows);
+            let mut knocked = talk.clone();
+            knocked.extend(sine(32_767.0, 1));
+            knocked.extend(&talk);
+            let quiet = speech_level_db(&talk).unwrap();
+            assert!((quiet + 33.0).abs() < 0.2, "{quiet}");
+            assert_eq!(speech_level_db(&knocked), Some(quiet), "{windows} windows a side");
+        }
     }
 
     #[test]

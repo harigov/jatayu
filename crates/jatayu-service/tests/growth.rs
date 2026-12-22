@@ -142,8 +142,8 @@ async fn met(svc: &Arc<Service>, level_db: f32) -> Value {
         embedding_model: String::new(),
     };
     let line = |speaker: u16, level_db: f32| Segment {
-        start_ms: u64::from(speaker) * 10_000,
-        end_ms: u64::from(speaker) * 10_000 + 9_000,
+        start_ms: u64::from(speaker) * 30_000,
+        end_ms: u64::from(speaker) * 30_000 + 25_000,
         speaker,
         text: vec!["word"; 30].join(" "),
         level_db: Some(level_db),
