@@ -1118,7 +1118,10 @@ export interface Commands {
   markRead: { args: { threads: ThreadId[] }; result: Op[] }
   markRunsSeen: { args: { ids?: RoutineRunId[] }; result: void }
   markStoriesRead: { args: { ids: StoryId[]; read: boolean }; result: void }
-  markSubscription: { args: { key: string; verdict?: SubscriptionVerdict | null }; result: void }
+  markSubscription: {
+    args: { key: string; verdict?: SubscriptionVerdict | null; on?: string | null }
+    result: void
+  }
   markUnread: { args: { threads: ThreadId[] }; result: Op[] }
   mealResponse: { args: { id: MealId }; result: MealResponse }
   medicationAdherence: {
@@ -1307,6 +1310,7 @@ export interface Commands {
   restoreFileFromBackup: { args: { id: string }; result: FileEntry }
   restoreFiles: { args: { ids: string[] }; result: FileEntry[] }
   restoreTrash: { args: { id: TrashId }; result: TrashSummary }
+  resultsContact: { args: Record<string, never>; result: string }
   retryRecording: { args: { id: RecordingId }; result: Recording }
   revokeRemoteImageAllowance: {
     args: { sender?: string | null; domain?: string | null }
@@ -1407,6 +1411,7 @@ export interface Commands {
   saveProject: { args: { project: Project }; result: void }
   saveReaderPosition: { args: { id: FileId; page: number; block?: number }; result: void }
   saveReading: { args: { reading: Reading }; result: void }
+  saveResultsContact: { args: { contact: string }; result: string }
   saveRoutine: { args: { routine: Routine }; result: Routine }
   saveScreenApp: { args: { app: ScreenApp }; result: void }
   saveScreenCategory: { args: { category: ScreenCategory }; result: void }
@@ -2166,6 +2171,7 @@ export const COMMAND_NAMES = {
   restoreFileFromBackup: 'restore_file_from_backup',
   restoreFiles: 'restore_files',
   restoreTrash: 'restore_trash',
+  resultsContact: 'results_contact',
   retryRecording: 'retry_recording',
   revokeRemoteImageAllowance: 'revoke_remote_image_allowance',
   rewriteMeetingNote: 'rewrite_meeting_note',
@@ -2239,6 +2245,7 @@ export const COMMAND_NAMES = {
   saveProject: 'save_project',
   saveReaderPosition: 'save_reader_position',
   saveReading: 'save_reading',
+  saveResultsContact: 'save_results_contact',
   saveRoutine: 'save_routine',
   saveScreenApp: 'save_screen_app',
   saveScreenCategory: 'save_screen_category',
@@ -2920,6 +2927,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'restore_file_from_backup',
   'restore_files',
   'restore_trash',
+  'results_contact',
   'retry_recording',
   'revoke_remote_image_allowance',
   'rewrite_meeting_note',
@@ -2993,6 +3001,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_project',
   'save_reader_position',
   'save_reading',
+  'save_results_contact',
   'save_routine',
   'save_screen_app',
   'save_screen_category',
@@ -3466,6 +3475,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_project',
   'save_reader_position',
   'save_reading',
+  'save_results_contact',
   'save_routine',
   'save_screen_app',
   'save_screen_category',
@@ -3830,6 +3840,7 @@ export const CHANGE_KINDS = {
   save_profile: 'settings',
   save_project: 'project',
   save_reading: 'reading',
+  save_results_contact: 'stock',
   save_routine: 'routine',
   save_screen_app: 'screenApp',
   save_screen_category: 'screenCategory',

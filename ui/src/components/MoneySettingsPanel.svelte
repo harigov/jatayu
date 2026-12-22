@@ -331,7 +331,8 @@
       </label>
       <div class="save-row">
         {#if contactNotice}
-          <span class="notice" class:bad={contactNotice.bad} role="status">{contactNotice.text}</span
+          <span class="notice" class:bad={contactNotice.bad} role="status"
+            >{contactNotice.text}</span
           >
         {/if}
         <button

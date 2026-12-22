@@ -152,7 +152,10 @@ await moneyHome.ensure('basics', 'daily', 'categoryMonths', 'cashFlow', 'subscri
   const { key, markedOn } = by('AUDIBLE')
   const audible = () => moneyHome.subscriptions.subscriptions.find((s) => s.key === key)
   await moneyHome.mark(key, null)
-  assert.deepEqual([audible()?.markedOn ?? null, audible()?.chargedAfterCancel ?? null], [null, null])
+  assert.deepEqual(
+    [audible()?.markedOn ?? null, audible()?.chargedAfterCancel ?? null],
+    [null, null],
+  )
   await moneyHome.mark(key, 'cancelled', markedOn)
   assert.equal(audible().markedOn, markedOn)
   assert.ok(audible().chargedAfterCancel)

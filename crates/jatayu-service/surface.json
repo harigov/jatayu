@@ -7468,6 +7468,11 @@
           "name": "verdict",
           "required": false,
           "type": "SubscriptionVerdict | null"
+        },
+        {
+          "name": "on",
+          "required": false,
+          "type": "string | null"
         }
       ],
       "changes": {
@@ -9990,6 +9995,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "results_contact",
+      "orScope": null,
+      "returns": "string",
+      "scope": "money",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "id",
@@ -11539,6 +11555,26 @@
       "returns": "void",
       "scope": "trackers",
       "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "contact",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "stock",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_results_contact",
+      "orScope": null,
+      "returns": "string",
+      "scope": "all",
+      "sensitive": true,
       "streams": false
     },
     {

@@ -660,9 +660,15 @@
   .tiles {
     --tile-label-case: none;
     --tile-label-track: 0;
+    container-type: inline-size;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    /* Two across at the narrowest, and a figure's own width beyond that. */
+    grid-template-columns: repeat(auto-fit, minmax(min(160px, 50% - var(--sp-2)), 1fr));
     gap: var(--sp-3) var(--sp-4);
+  }
+  /* On a phone an amount in the tens of thousands is wider than half a card. */
+  .tiles :global(.value) {
+    font-size: clamp(var(--text-md), 8cqi, var(--text-2xl));
   }
   .head {
     display: flex;
