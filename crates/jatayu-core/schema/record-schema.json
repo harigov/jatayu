@@ -14088,7 +14088,7 @@
             "type": "boolean"
           },
           "fromLibrary": {
-            "description": "The ready-made skill this was added from -- its slug in\n[`skill_library`](super::skill_library) -- so Settings can tell a copy\nof a shipped skill from one the person wrote under the same name, and\nstill find the copy after a release renames the shipped one. `None`\nfor every skill written by hand or by the assistant.",
+            "description": "The ready-made skill this is -- its slug in\n[`skill_library`](super::skill_library) -- so Settings can tell a\nshipped skill from one the person wrote under the same name, and\nstill find it after a release renames it. `None` for every skill\nwritten by hand or by the assistant.",
             "type": [
               "string",
               "null"
@@ -14105,6 +14105,13 @@
           "name": {
             "description": "What to call it — \"Plan a trip\", \"Weekly review\". Shown in Settings\nand in the prompt's index, and what `read_skill` is given to find it\nby.",
             "type": "string"
+          },
+          "shippedText": {
+            "description": "Which shipped text a ready-made skill was last saved against, as a\nfingerprint. While its own words still match that, nobody has edited\nit, and it follows the text of each release. Set each time one is\nsaved, never taken from the caller. `None` for a skill that is not a\nready-made one, and for a copy saved before this was kept.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "updatedAt": {
             "format": "date-time",
@@ -17819,7 +17826,7 @@
         "type": "boolean"
       },
       "fromLibrary": {
-        "description": "The ready-made skill this was added from -- its slug in\n[`skill_library`](super::skill_library) -- so Settings can tell a copy\nof a shipped skill from one the person wrote under the same name, and\nstill find the copy after a release renames the shipped one. `None`\nfor every skill written by hand or by the assistant.",
+        "description": "The ready-made skill this is -- its slug in\n[`skill_library`](super::skill_library) -- so Settings can tell a\nshipped skill from one the person wrote under the same name, and\nstill find it after a release renames it. `None` for every skill\nwritten by hand or by the assistant.",
         "type": [
           "string",
           "null"
@@ -17836,6 +17843,13 @@
       "name": {
         "description": "What to call it — \"Plan a trip\", \"Weekly review\". Shown in Settings\nand in the prompt's index, and what `read_skill` is given to find it\nby.",
         "type": "string"
+      },
+      "shippedText": {
+        "description": "Which shipped text a ready-made skill was last saved against, as a\nfingerprint. While its own words still match that, nobody has edited\nit, and it follows the text of each release. Set each time one is\nsaved, never taken from the caller. `None` for a skill that is not a\nready-made one, and for a copy saved before this was kept.",
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "updatedAt": {
         "format": "date-time",

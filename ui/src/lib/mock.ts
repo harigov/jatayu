@@ -4923,25 +4923,8 @@ const memories: Memory[] = [
 ]
 attachMockMemories(memories)
 
-// One example, so the panel demonstrates what a skill is rather than opening
-// on an empty list the first time anybody looks.
-const skills: Skill[] = [
-  {
-    id: 'skill-1',
-    name: 'Plan a trip',
-    description: 'Use when asked to plan a trip or a multi-day journey.',
-    instructions:
-      'Check the calendar for the travel dates and flag any conflicts. Check the weather for ' +
-      'the destination over those dates. Propose blocks of time for packing and for travel ' +
-      'itself. Draft a task with a packing list suited to the weather and the length of the trip.',
-    enabled: true,
-    createdAt: iso(14),
-    updatedAt: iso(14),
-  },
-]
-
-// Skills that ship with the app; adding one copies it into `skills`.
-const skillLibrary: Omit<LibrarySkillEntry, 'added' | 'unchanged' | 'nameTaken' | 'standard'>[] = [
+// Skills that ship with the app. Each is in `skills` too, switched on.
+const skillLibrary: Omit<LibrarySkillEntry, 'added' | 'unchanged' | 'nameTaken'>[] = [
   {
     slug: 'socratic-tutor',
     name: 'Socratic tutor',
@@ -4979,6 +4962,33 @@ const skillLibrary: Omit<LibrarySkillEntry, 'added' | 'unchanged' | 'nameTaken' 
   },
 ]
 
+// One example, so the panel demonstrates what a skill is rather than opening
+// on an empty list the first time anybody looks.
+const skills: Skill[] = [
+  {
+    id: 'skill-1',
+    name: 'Plan a trip',
+    description: 'Use when asked to plan a trip or a multi-day journey.',
+    instructions:
+      'Check the calendar for the travel dates and flag any conflicts. Check the weather for ' +
+      'the destination over those dates. Propose blocks of time for packing and for travel ' +
+      'itself. Draft a task with a packing list suited to the weather and the length of the trip.',
+    enabled: true,
+    createdAt: iso(14),
+    updatedAt: iso(14),
+  },
+  ...skillLibrary.map((l) => ({
+    id: `skill-${l.slug}`,
+    name: l.name,
+    description: l.description,
+    instructions: l.instructions,
+    enabled: true,
+    fromLibrary: l.slug,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  })),
+]
+
 // Matched by name the way the service does: case and surrounding spaces aside.
 const sameSkillName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
@@ -4989,10 +4999,12 @@ function libraryEntries(): LibrarySkillEntry[] {
       ...l,
       added: mine ? mine.id : null,
       unchanged:
-        !!mine && mine.description === l.description && mine.instructions === l.instructions,
+        !!mine &&
+        mine.name === l.name &&
+        mine.description === l.description &&
+        mine.instructions === l.instructions,
       nameTaken:
         !mine && skills.some((s) => s.fromLibrary !== l.slug && sameSkillName(s.name, l.name)),
-      standard: l.slug === 'planning',
     }
   })
 }
@@ -9148,37 +9160,23 @@ export const mockInvoke = async <T>(
       const shipped = skillLibrary.find((l) => l.slug === args.slug)
       if (!shipped) throw new Error('No such skill')
       const i = skills.findIndex((s) => s.fromLibrary === shipped.slug)
-      if (i < 0 && skills.some((s) => sameSkillName(s.name, shipped.name)))
-        throw new Error(`You already have a skill called "${shipped.name}"`)
-      const now = new Date().toISOString()
-      const base: Skill =
-        i >= 0
-          ? skills[i]!
-          : {
-              id: `skill-${nextId++}`,
-              name: '',
-              description: '',
-              instructions: '',
-              enabled: true,
-              fromLibrary: shipped.slug,
-              createdAt: now,
-              updatedAt: now,
-            }
+      if (i < 0) throw new Error(`You already have a skill called "${shipped.name}"`)
       const next: Skill = {
-        ...base,
+        ...skills[i]!,
         name: shipped.name,
         description: shipped.description,
         instructions: shipped.instructions,
-        updatedAt: now,
+        updatedAt: new Date().toISOString(),
       }
-      if (i >= 0) skills[i] = next
-      else skills.push(next)
+      skills[i] = next
       return next as T
     }
 
     case 'delete_skill': {
       requireUnlocked()
       const i = skills.findIndex((s) => s.id === args.id)
+      if (skills[i]?.fromLibrary)
+        throw new Error('This skill comes with Jatayu; switch it off instead')
       if (i >= 0) skills.splice(i, 1)
       return undefined as T
     }

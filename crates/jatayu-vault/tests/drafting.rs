@@ -208,7 +208,7 @@ fn counts(v: &Vault) -> Counts {
         memories: v.memories().unwrap().len(),
         routines: v.routines().unwrap().len(),
         notes: v.notes(&jatayu_core::store::notes::NoteQuery::default()).unwrap().len(),
-        skills: v.skills().unwrap().len(),
+        skills: v.saved_skills().unwrap().len(),
         entries: v.entries(&jatayu_core::store::EntryQuery::default()).unwrap().len(),
         items: v.items(&jatayu_core::store::library::ItemQuery::default()).unwrap().len(),
         goals: v.goals(&jatayu_core::store::purpose::GoalQuery::default()).unwrap().len(),

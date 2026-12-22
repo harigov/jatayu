@@ -96,7 +96,7 @@ use jiff::{Span, Zoned};
 
 use crate::Result;
 use crate::agent::topics::{self, MemoryTopic};
-use crate::agent::{Conversation, Memory, MemoryKind, MemoryOrigin, Message, Role};
+use crate::agent::{Conversation, Memory, MemoryKind, MemoryOrigin, Message, Role, skill_library};
 use crate::id::{AccountId, MemoryId, MemoryTopicId};
 use crate::model::{Entry, truncate_on_char_boundary};
 use crate::proposal::{
@@ -2079,8 +2079,8 @@ fn waiting_section(vault: &Vault, now: &Zoned) -> Vec<String> {
     })
 }
 
-/// Every skill in the vault, enabled or switched off, with its id, name,
-/// state, a truncated description and the day it last changed -- ambient
+/// Every skill, enabled or switched off, the ready-made ones last, with its
+/// id, name, state, a truncated description and the day it last changed -- ambient
 /// state rather than a finding in the window, which is why [`digest`] fills
 /// this in for every scope and [`Digest::is_empty`] ignores it. The id is
 /// what a proposal to `update_skill` or `delete_skill` would need, and
@@ -2093,8 +2093,12 @@ fn skills_section(vault: &Vault, now: &Zoned) -> Vec<String> {
         let state = if s.enabled { "on" } else { "off" };
         let description =
             truncate_on_char_boundary(s.description.trim(), MAX_SKILL_DESCRIPTION_IN_DIGEST);
-        let changed = local_date(s.updated_at, now);
-        format!("({}) {} -- {state} -- {description} -- changed {changed}", s.id, s.name)
+        let changed = if skill_library::never_saved(s) {
+            "comes with the app".to_string()
+        } else {
+            format!("changed {}", local_date(s.updated_at, now))
+        };
+        format!("({}) {} -- {state} -- {description} -- {changed}", s.id, s.name)
     })
 }
 

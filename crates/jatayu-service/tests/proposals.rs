@@ -194,7 +194,7 @@ async fn accepting_a_skill_proposal_saves_it_and_raises_a_skill_change() {
     );
     drop(changes);
 
-    let saved = vault.skills().unwrap();
+    let saved = vault.saved_skills().unwrap();
     assert!(saved.iter().any(|s| s.name == "Plan a trip"));
 }
 

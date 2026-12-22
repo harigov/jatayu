@@ -199,34 +199,22 @@ fn the_journal_tools_know_a_plan_is_not_their_diary() {
 }
 
 #[test]
-fn the_planning_skill_is_there_with_none_added_and_gone_when_theirs_is_switched_off() {
+fn the_planning_skill_is_there_from_the_start_and_gone_when_switched_off() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
     let shipped = skill_library::find("planning").unwrap();
 
     let read = call(&vault, "read_skill", json!({ "name": shipped.name }));
     assert_eq!(read["instructions"], shipped.instructions.as_str());
-    let listed = call(&vault, "list_skills", json!({}));
-    assert_eq!(listed["count"], 1, "{listed}");
-    let row = &listed["skills"][0];
-    assert_eq!(row["standard"], true);
-    assert!(row.get("id").is_none() && row.get("updated").is_none(), "{row}");
 
     // One of the assistant's own making does not take its place.
-    let err = call_err(
-        &vault,
-        "create_skill",
-        json!({ "name": "planning", "description": "Plan.", "instructions": "Plan it." }),
-    );
-    assert!(err.contains("ships with the app"), "{err}");
+    let again = json!({ "name": "planning", "description": "Plan.", "instructions": "Plan it." });
+    let err = call_err(&vault, "create_skill", again);
+    assert!(err.contains("already a skill"), "{err}");
 
-    let mut copy = shipped.to_skill();
-    copy.enabled = false;
-    vault.save_skill(&copy).unwrap();
+    let mut skill = shipped.to_skill();
+    skill.enabled = false;
+    vault.save_skill(&skill).unwrap();
     let err = call_err(&vault, "read_skill", json!({ "name": shipped.name }));
     assert!(err.contains("no skill called"), "{err}");
-    let listed = call(&vault, "list_skills", json!({}));
-    assert_eq!(listed["count"], 1, "theirs only: {listed}");
-    assert_eq!(listed["skills"][0]["enabled"], false);
-    assert!(listed["skills"][0].get("standard").is_none(), "{listed}");
 }

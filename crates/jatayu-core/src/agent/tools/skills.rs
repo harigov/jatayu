@@ -33,8 +33,7 @@ use super::{
     Args, Built, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, done, empty_schema, schema,
     text,
 };
-use crate::agent::Skill;
-use crate::agent::skill_library::with_standard;
+use crate::agent::{Skill, skill_library};
 use crate::error::{Error, Result};
 use crate::id::SkillId;
 use crate::proposal::{Payload, ProposalKind, ProposedRecord};
@@ -74,9 +73,7 @@ pub(super) static TOOLS: &[Tool] = &[
             "Every skill that exists in this vault, switched off ones included, with id, name, \
              description and when each last changed \u{2014} but not its instructions; call \
              read_skill for those. Use this before writing a new skill, to check there is no close \
-             match already, and to find the id an update or a delete needs. One marked standard \
-             ships with the app and has no id: it cannot be changed, only replaced by a skill \
-             they add in Settings.",
+             match already, and to find the id an update or a delete needs.",
             run_list_skills
         )
     },
@@ -149,8 +146,9 @@ pub(super) static TOOLS: &[Tool] = &[
             Destructive,
             Agent,
             schema(vec![("skill_id", text("Id of the skill to delete."))], &["skill_id"]),
-            "Delete a skill. It goes to Recently deleted, where the person can put it back \
-            . Only do this when explicitly asked to remove that specific process.",
+            "Delete a skill. It goes to Recently deleted, where the person can put it back. Only \
+             do this when explicitly asked to remove that specific process. One that comes with \
+             the app cannot be deleted: the person can switch it off in Settings \u{2192} Skills.",
             run_delete_skill,
             Some(describe_delete_skill),
             Some(build_delete_skill)
@@ -160,7 +158,7 @@ pub(super) static TOOLS: &[Tool] = &[
 
 fn run_read_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let name = args.str("name")?;
-    let skills = with_standard(ctx.vault.skills()?);
+    let skills = ctx.vault.skills()?;
     let skill = find_skill(&skills, name)?;
     Ok(json!({
         "name": skill.name,
@@ -220,22 +218,6 @@ fn refuse_duplicate_name(skills: &[Skill], name: &str, except: Option<SkillId>) 
     Ok(())
 }
 
-/// [`refuse_duplicate_name`], and the name of a standard skill refused too:
-/// `with_standard` leaves the shipped one out for anything of theirs by its
-/// name, so this would replace it for good without anybody having said so.
-fn refuse_taken_name(skills: &[Skill], name: &str, except: Option<SkillId>) -> Result<()> {
-    refuse_duplicate_name(skills, name, except)?;
-    let wanted = name.trim().to_lowercase();
-    let standard = with_standard(skills.to_vec());
-    if standard[skills.len()..].iter().any(|s| s.name.trim().to_lowercase() == wanted) {
-        return Err(Error::Invalid(format!(
-            "{name:?} is a skill that ships with the app. Give this one a different name, or tell \
-             them they can make their own copy of it in Settings and change that."
-        )));
-    }
-    Ok(())
-}
-
 /// Find a skill by id, in plain words when there is no such skill -- the
 /// same shape `agent::tools::memory`'s `run_forget` reads a memory with,
 /// since a skill has no single-record getter of its own either, only
@@ -259,25 +241,17 @@ fn skill_summary_json(s: &Skill) -> Value {
         "name": s.name,
         "description": s.description,
         "enabled": s.enabled,
-        "updated": s.updated_at.to_string(),
+        "comes_with_app": skill_library::shipped_as(s).is_some(),
+        "updated": (!skill_library::never_saved(s)).then(|| s.updated_at.to_string()),
     })
 }
 
 fn run_list_skills(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
-    let theirs = ctx.vault.skills()?;
-    let stored = theirs.len();
-    let mut rows: Vec<Value> = theirs.iter().map(skill_summary_json).collect();
-    // The standard ones they have no copy of, which `read_skill` finds too.
-    // They are stored nowhere, so there is no id to give or date to say.
-    rows.extend(with_standard(theirs).iter().skip(stored).map(|s| {
-        json!({
-            "name": s.name,
-            "description": s.description,
-            "enabled": s.enabled,
-            "standard": true,
-        })
-    }));
-    Ok(json!({ "count": rows.len(), "skills": rows }))
+    let skills = ctx.vault.skills()?;
+    Ok(json!({
+        "count": skills.len(),
+        "skills": skills.iter().map(skill_summary_json).collect::<Vec<_>>(),
+    }))
 }
 
 /// Everything `create_skill` does to build the record, without saving it or
@@ -287,7 +261,7 @@ fn run_list_skills(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
 /// doc gives: drafting exists precisely to bypass it.
 fn skill_from_create_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Skill> {
     let name = args.str("name")?;
-    refuse_taken_name(&ctx.vault.skills()?, name, None)?;
+    refuse_duplicate_name(&ctx.vault.skills()?, name, None)?;
     let mut skill = Skill::new(name);
     skill.description = args.str("description")?.to_string();
     skill.instructions = args.str("instructions")?.to_string();
@@ -377,7 +351,7 @@ fn run_update_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         .ok_or_else(|| Error::Invalid(format!("no skill with id {id}")))?;
     refuse_if_disabled(&original)?;
     if let Some(name) = args.opt_str("name") {
-        refuse_taken_name(&existing, name, Some(id))?;
+        refuse_duplicate_name(&existing, name, Some(id))?;
     }
     let skill = apply_update_skill_args(args, original)?;
     ctx.vault.save_skill(&skill)?;
@@ -394,7 +368,7 @@ fn build_update_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Built> {
         .ok_or_else(|| Error::Invalid(format!("no skill with id {id}")))?;
     refuse_if_disabled(&original)?;
     if let Some(name) = args.opt_str("name") {
-        refuse_taken_name(&existing, name, Some(id))?;
+        refuse_duplicate_name(&existing, name, Some(id))?;
     }
     let expected_updated_at = original.updated_at;
     let skill = apply_update_skill_args(args, original)?;
@@ -424,6 +398,7 @@ fn run_delete_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 fn build_delete_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Built> {
     let id: SkillId = args.id("skill_id", "skill")?;
     let skill = load_skill(ctx, id)?;
+    skill_library::refuse_deleting(&skill)?;
     Ok(Built {
         payload: Payload::Delete { kind: ProposalKind::Skill, id: id.to_string() },
         caption: format!("Delete skill: {}", skill.name),

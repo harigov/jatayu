@@ -179,8 +179,8 @@ pub struct SkillRef {
     pub id: SkillId,
 }
 
-/// One ready-made skill from [`jatayu_core::agent::skill_library`], and
-/// whether the person already has it.
+/// One ready-made skill from [`jatayu_core::agent::skill_library`] as it
+/// ships, and how the person's copy of it stands.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySkillEntry {
@@ -188,17 +188,14 @@ pub struct LibrarySkillEntry {
     pub name: String,
     pub description: String,
     pub instructions: String,
-    /// The person's skill that was added from this one, if they have it.
+    /// The one of `list_skills` that is this one. Null only when
+    /// `name_taken`.
     pub added: Option<SkillId>,
     /// Whether that skill still says exactly what this one ships with.
-    /// False when it is not added at all.
     pub unchanged: bool,
-    /// Not added, and a skill the person wrote already has this name -- so
-    /// it cannot be added beside it.
+    /// Another of the person's skills has this name, so this one stands
+    /// aside for it.
     pub name_taken: bool,
-    /// The assistant has this one without adding it; adding it gives the
-    /// person a copy to change or switch off.
-    pub standard: bool,
 }
 
 #[derive(Deserialize)]
@@ -716,8 +713,9 @@ async fn delete_skill(svc: Arc<Service>, _ctx: Ctx, args: SkillRef) -> CommandRe
     svc.on_vault(move |vault| vault.delete_skill(args.id)).await
 }
 
-/// The ready-made skills that ship with the app, each marked with whether
-/// the person has it already and whether theirs has changed since.
+/// The ready-made skills as they ship, each marked with whether the person
+/// has changed theirs. They are all in `list_skills` too, switched on until
+/// the person says otherwise; this is what theirs is compared with.
 async fn skill_library(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -736,8 +734,7 @@ async fn skill_library(
                     instructions: shipped.instructions.clone(),
                     added: added.map(|s| s.id),
                     unchanged: added.is_some_and(|s| shipped.unchanged(s)),
-                    name_taken: added.is_none() && shipped.name_taken_by(&skills).is_some(),
-                    standard: skill_library::is_standard(shipped.slug),
+                    name_taken: added.is_none(),
                 }
             })
             .collect())
@@ -745,15 +742,12 @@ async fn skill_library(
     .await
 }
 
-/// Serialises [`add_library_skill`]'s look-then-save, so two quick clicks
-/// cannot both find nothing and add two copies.
-static ADDING_LIBRARY_SKILL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Add a ready-made skill to the person's own. When they already have the
-/// copy added from it, its text is put back to the shipped one -- keeping
-/// its id and whether it is switched on -- which is how Settings offers
-/// "use the original" for one they changed. A skill they wrote themselves
-/// under the same name is never written over: that is a conflict.
+/// Put a ready-made skill the person changed back to the shipped text,
+/// keeping its id and whether it is switched on. A skill they wrote
+/// themselves under the same name is never written over: that is a conflict.
+///
+/// Called `add` from when a ready-made skill had to be added before it did
+/// anything, and still called that by apps that have not been updated.
 async fn add_library_skill(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -765,22 +759,18 @@ async fn add_library_skill(
     let vault = svc.require()?;
     let now = svc.now();
     blocking(move || {
-        let _one_at_a_time =
-            ADDING_LIBRARY_SKILL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let skills = vault.skills()?;
-        let mut skill = match shipped.added(&skills) {
-            Some(existing) => existing.clone(),
-            None => shipped.to_skill(),
-        };
-        if let Some(theirs) = shipped.name_taken_by(&skills).filter(|s| s.id != skill.id) {
+        // One that is not there has stepped aside for a skill of its name.
+        let existing = shipped.added(&skills).filter(|_| shipped.name_taken_by(&skills).is_none());
+        let Some(mut skill) = existing.cloned() else {
             return Err(CommandError::new(
                 codes::CONFLICT,
                 format!(
-                    "you already have a skill called \"{}\"; rename it to add this one",
-                    theirs.name
+                    "you already have a skill called \"{}\"; rename it to use this one",
+                    shipped.name
                 ),
             ));
-        }
+        };
         shipped.apply_to(&mut skill);
         skill.updated_at = now;
         vault.save_skill(&skill)?;

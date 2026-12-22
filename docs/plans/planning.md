@@ -27,8 +27,8 @@ plan, and looks back on one.
   conversation, never open over MCP.
 - **Planning needs the person.** Unattended runs may read plans, not write them.
   The assistant does not start planning sessions by itself.
-- **The method is a skill** (`skills/planning.md`), standard: there without
-  adding it. The arithmetic is code (`period_numbers`).
+- **The method is a ready-made skill** (`skills/planning.md`), on from the start
+  like the others. The arithmetic is code (`period_numbers`).
 - Weeks start on Monday, as everywhere in the core.
 
 ## Where things are
@@ -39,7 +39,6 @@ plan, and looks back on one.
 | Vault rules | `jatayu-core/src/vault/period_plans.rs` |
 | Numbers | `jatayu-core/src/period_numbers.rs` |
 | Tools (kit `planning`) | `jatayu-core/src/agent/tools/period_plans.rs` |
-| Standard skills | `skill_library::{STANDARD, with_standard}` |
 | Plans in unattended runs | dream, brief and proactive digests |
 | Command | `mark_entry_plan` |
 | Chat links | `[title](entry:<id>)` |
