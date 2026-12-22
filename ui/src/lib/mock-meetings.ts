@@ -317,9 +317,9 @@ const speechModels: (LocalModelInfo & { installed: boolean })[] = [
     id: 'd3Nano',
     name: 'd3-nano',
     description:
-      'Recommended. As good as d3-mini in testing, in about two thirds of the time and memory.',
+      'Recommended. As good as d3-mini in testing, in about two thirds of the time and under half the memory.',
     languages: 'English, best',
-    bytes: 2_552_358_496,
+    bytes: 1_560_462_944,
     installed: false,
     progress: null,
     error: null,

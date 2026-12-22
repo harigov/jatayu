@@ -325,17 +325,21 @@ llama.cpp does not read -- the one to swap in once it does.
 - **Graphics cards** (Nov 19). On Linux, llama.cpp is built with its
   Vulkan backend, which drives NVIDIA, AMD and Intel cards alike, separate or
   built in (separate ones first, as llama.cpp picks them). A model whose
-  file fits in the card's free memory is loaded onto it, and stays if
+  file fits in the card's free memory, with 512 MB to spare for other
+  programs (`llama::LEAVE_FREE`, Dec 2026), is loaded onto it, and stays if
   llama.cpp can then set aside room to read a 1,024-token prompt beside
-  it. Otherwise it goes on the processor. The room is tried rather than
+  it and still leave those 512 MB. Otherwise it goes on the processor. The room is tried rather than
   estimated: llama.cpp's working memory for a prompt grows by about a
   megabyte a token for these models, and the file overstates the layers,
   since the vocabulary stays in main memory. Other programs use the card
   too; on the machine this was built on, the desktop, browsers and Jatayu's
   own webview held 4–5 GB of 8. So a model on the card can still
   meet a prompt with no room for it. That prompt is read on the processor,
-  from a second copy loaded the first time one is needed, and the next
-  prompt tries the card again. A processor-only load
+  from a second copy loaded the first time one is needed, and so are the
+  prompts in the two minutes after it (Dec 2026: since the card's
+  out-of-memory is caught mid-prompt, retrying a full card for every
+  message of a backlog would empty it each time); then the card is tried
+  again. A processor-only load
   hides the card from llama.cpp entirely; with the card in view it would
   still send a long prompt's multiplications there. "Check speed" in
   Settings names the card it ran on.
@@ -408,6 +412,48 @@ d3 support (Nov 4) give the same label scores for the same prompt, to about
 0.1. Not checked: a side-by-side with llama.cpp's own server for the same
 request, which would also cover the prompt -- running a downloaded server
 was not allowed in the session that built this.
+
+## d3-nano at 4 bits, and d3.1-nano (Dec 2026)
+
+Twice in a day a full graphics card aborted the app: the Vulkan backend
+threw out-of-memory in the middle of reading a prompt, and the exception
+crossed into Rust. The crash is caught now (`local::llama`'s guard, the
+prompt then read on the processor); the rest is using less of a card the
+desktop shares. d3-nano went from 8 bits to 4: a 1.6 GB file rather than
+2.6 GB, and by estimate about 1.2 GB of the card rather than 1.9 (not
+measured: the card was too full to measure that day).
+
+- **The file.** llama.cpp publishes d3-nano at 8 bits only. Quantizing its
+  BF16 conversion to Q4_K_M with the bundled llama.cpp's own
+  `llama-quantize` gave all but the same file as
+  `prithivMLmods/d3-nano-GGUF`'s (319 of 321 tensors byte for byte, the
+  other two within 1e-7), so that is the one pinned: nothing of ours to
+  host.
+- **Its answers.** On a new hand-written set (80 messages, 8 per category,
+  82 clear-cut questions with the samples; kept outside the repo like the
+  last), counted on the processor: 76 right with the pinned file, 77 at 8
+  bits, the same first choice on 83 of 86 questions. Two near-ties between
+  Notifications and Sign-in codes (about 0.50 against 0.49) went the other
+  way, and one the 8-bit copy got wrong came out right. Our own Q4 got 77:
+  the two tensors apart by 1e-7 still move probabilities by up to 0.06
+  (runs are repeatable to the bit, so it is the file), and they flipped one
+  of those near-ties. That is the noise of 4-bit arithmetic, not a worse
+  file.
+- **Copies already downloaded** at 8 bits stay installed
+  (`files::EARLIER_RELEASES`); deleting d3-nano and downloading it again
+  in Settings → Models swaps one for the other.
+
+d3.1-nano, Decision 3.1's d3-nano (same size and architecture), was
+converted and tried too. llama.cpp's converter refuses it: its attention
+both ways stops at the state (`prefix_bidir`). Its reading is exact in
+llama.cpp all the same, as two batches, the state then the question
+(`decide::Attention`), and our conversion matched the reference
+(transformers, BF16) on every question's first choice, probabilities within
+0.017. But it sorted 74 of the 82 right at full size and 75 at 4 bits,
+against d3-nano's 77 at 8 bits and 76 at 4, and it missed two that every
+d3-nano copy got right (a hotel booking and a security code, both called
+Notifications). It is not in the catalogue; the
+two-batch reading stays, for a model that names that mode in its GGUF.
 
 ## Not done
 
