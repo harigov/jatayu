@@ -279,7 +279,7 @@
           disabled={locked}
           onclick={() => onpress(mic)}
         >
-          <Glyph name={muted ? 'mic-off' : 'mic'} size={14} weight={2} />
+          <Glyph name={muted ? 'mic-off' : 'mic'} size={mini ? 11 : 14} weight={mini ? 1.6 : 2} />
         </button>
       {/if}
     </span>
@@ -314,7 +314,7 @@
         title="Show the whole card"
         onclick={onfold}
       >
-        <Glyph name="chevron" size={14} weight={2} />
+        <Glyph name="chevron" size={11} weight={1.6} />
       </button>
     </div>
   {:else}
@@ -826,34 +826,57 @@
 
   /* ── made small: a capsule at the right, as a recorder's is ───────────── */
 
+  /* 24 pixels tall, and no wider than its controls need: it stays up over a
+     whole meeting, so it covers as little of what is under it as it can. */
   .card.mini {
     width: fit-content;
     margin-left: auto;
-    padding: 4px;
+    padding: 2px;
     border-radius: var(--radius-pill);
     background-image: none;
   }
 
   .capsule {
-    height: 32px;
+    height: 20px;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding-left: 10px;
-    font-size: var(--text-xs);
+    gap: 4px;
+    padding-left: 7px;
+    font-size: 11px;
     line-height: 1;
   }
 
-  /* Inside the capsule the level needs no ground of its own. */
+  .capsule .dot {
+    width: 5px;
+    height: 5px;
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--tone) 18%, transparent);
+  }
+
+  /* Inside the capsule the level is shorter, and only its newest readings. */
   .capsule .mic {
-    height: 28px;
-    padding-left: 9px;
+    height: 18px;
+    gap: 3px;
+    padding: 0 1px 0 6px;
+  }
+
+  .capsule .mic :global(.meter) {
+    height: 10px;
+    gap: 1px;
+  }
+
+  .capsule .mic :global(.meter i:nth-last-child(n + 6)) {
+    display: none;
+  }
+
+  .capsule .mic-button {
+    width: 16px;
+    height: 16px;
   }
 
   .capsule-stop {
     flex: none;
-    width: 28px;
-    height: 28px;
+    width: 18px;
+    height: 18px;
     padding: 0;
     display: grid;
     place-items: center;
@@ -868,10 +891,16 @@
     background: var(--accent-hover);
   }
 
+  .capsule-stop .square {
+    width: 6px;
+    height: 6px;
+    border-radius: 1.5px;
+  }
+
   .capsule .fold {
-    width: 28px;
-    height: 28px;
-    margin: 0;
+    width: 18px;
+    height: 18px;
+    margin: 0 0 0 -2px;
   }
 
   /* Pointing down: there is more to see. */

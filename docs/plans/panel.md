@@ -75,7 +75,7 @@ recorders of Wispr Flow and Granola:
   14 at the sides, 12 between parts and at the ends, 8 under the strip, 10
   between the hairline and the controls.
 * **Made small** (the fold button, "Make it small"): no card at all but a
-  capsule at the right of the panel, 40 px tall -- the dot, the clock, the
+  capsule at the right of the panel, 24 px tall -- the dot, the clock, the
   level and microphone, Stop, and the chevron that brings the card back. It
   is moved by its body, as the card by its head.
 
