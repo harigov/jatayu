@@ -123,10 +123,10 @@ section and the plan disagree, this section wins:
   A call only counts as the recording's own if it began with the recording
   or within five minutes of it; one that starts later (a voice message sent
   during an in-room meeting) is something else, and its end changes nothing.
-  While an application still has the microphone, the scheduled end stops
-  nothing: a meeting that runs over is recorded to its end. Only with no call
-  on do two minutes of quiet on both tracks, counted from the scheduled end,
-  stop the recording.
+  The scheduled end by itself stops nothing: a meeting that runs over is
+  recorded to its end. Two minutes of quiet on both tracks, counted from the
+  scheduled end, stop the recording -- or thirty, while an application still
+  has the microphone.
 - **Back-to-back meetings are still offered.** An offer that arrives while
   another meeting is being recorded is held back, not dropped, and made when
   that recording ends -- as a question, even under "Always". Locking the

@@ -68,13 +68,17 @@ use crate::audio::echo::{Canceller, Cleaning, FRAME};
 use crate::audio::input::{self, f32_to_i16};
 use crate::audio::resample::StreamResampler;
 
-/// Below this RMS (of a full-scale signal, 0..1) a track counts as silent:
-/// `CaptureStatus::system_silent_ms`, the mic-only fallback's own level
-/// meter, and the auto-stop decision all use it. About -46 dB: under the
-/// quietest real sentence (about -43 dB; see `LOUD_FACTOR` in
-/// `jatayu_core::meeting::hallucination`), so somebody soft-spoken, or a call
-/// played at a low volume, is not taken for an empty room.
-const SILENCE_RMS: f32 = 0.005;
+/// Below this RMS (of a full-scale signal, 0..1) the microphone counts as
+/// silent, for the auto-stop decision. High enough that typing or a chair in
+/// a room everybody has left does not count as somebody talking.
+const MIC_SILENCE_RMS: f32 = 0.02;
+
+/// The same for the system track, which has no room in it: with nothing
+/// playing it is digital silence, so anything over about -46 dB is the call.
+/// Under the quietest real sentence (about -43 dB; see `LOUD_FACTOR` in
+/// `jatayu_core::meeting::hallucination`), so a call played at a low volume
+/// is not taken for one that is over.
+const SYSTEM_SILENCE_RMS: f32 = 0.005;
 
 /// How much recent audio a level meter averages over.
 const LEVEL_WINDOW_MS: u64 = 300;
@@ -87,7 +91,10 @@ pub const STATUS_INTERVAL: Duration = Duration::from_millis(250);
 pub const AUTO_STOP_QUIET: Duration = Duration::from_secs(120);
 
 /// How long past the event's end, still recording, before the UI is asked
-/// whether to keep going (`meeting-still-on`).
+/// whether to keep going (`meeting-still-on`), and how long until it is
+/// asked again. Also how long both tracks must stay quiet while another
+/// application still has the microphone: a call can be on and quiet, but one
+/// with no sound at all for this long is a program that never let go.
 pub const AUTO_STOP_ASK_AFTER: Duration = Duration::from_secs(30 * 60);
 
 /// How often [`run`] tries to reopen the system track once it has failed --
@@ -538,8 +545,12 @@ impl LevelMeter {
         (sum_sq / self.window.len() as f64).sqrt() as f32
     }
 
-    fn is_silent(&self) -> bool {
-        self.level() < SILENCE_RMS
+    fn is_silent(&self, track: Track) -> bool {
+        self.level()
+            < match track {
+                Track::Mic => MIC_SILENCE_RMS,
+                Track::System => SYSTEM_SILENCE_RMS,
+            }
     }
 }
 
@@ -591,8 +602,9 @@ pub enum AutoStopDecision {
 /// there is nothing to measure "past" against. Only quiet since then counts:
 /// a lull before the scheduled end says nothing about a meeting that runs
 /// over. `call_on`: another application still has the microphone, so the
-/// call is not over however quiet it is -- its end is
-/// [`crate::offers::on_mic_ended`]'s to notice. `quiet`: how long both
+/// call is most likely not over however quiet it is; its end is
+/// [`crate::offers::on_mic_ended`]'s to notice, and only
+/// [`AUTO_STOP_ASK_AFTER`] of quiet overrules it. `quiet`: how long both
 /// tracks must stay silent before acting -- [`AUTO_STOP_QUIET`] in
 /// production, threaded through explicitly rather than read from the
 /// constant so a test can shorten it without changing production's own
@@ -609,7 +621,8 @@ pub fn auto_stop_decision(
     if now < end {
         return AutoStopDecision::Continue;
     }
-    if !call_on && quiet_since_end(end, now, mic_silent_ms, system_silent_ms) >= quiet {
+    let quiet = quiet_needed(quiet, call_on);
+    if quiet_since_end(end, now, mic_silent_ms, system_silent_ms) >= quiet {
         return AutoStopDecision::Stop;
     }
     let ask_after = jiff::SignedDuration::new(AUTO_STOP_ASK_AFTER.as_secs() as i64, 0);
@@ -619,6 +632,11 @@ pub fn auto_stop_decision(
         return AutoStopDecision::AskToContinue;
     }
     AutoStopDecision::Continue
+}
+
+/// How long both tracks must stay quiet: see [`auto_stop_decision`].
+fn quiet_needed(quiet: Duration, call_on: bool) -> Duration {
+    if call_on { quiet.max(AUTO_STOP_ASK_AFTER) } else { quiet }
 }
 
 /// How long both tracks have been quiet, counted from the event's `end` at
@@ -635,8 +653,8 @@ fn quiet_since_end(
 
 /// When auto-stop *will* act, if both tracks are currently silent past the
 /// event's end -- `CaptureStatus::auto_stop_at`. `None` unless armed: past
-/// the event's end, no call on, and both tracks silent right now. `call_on`
-/// and `quiet`: see [`auto_stop_decision`].
+/// the event's end, and both tracks silent right now. `call_on` and `quiet`:
+/// see [`auto_stop_decision`].
 pub fn auto_stop_at(
     event_end: Option<Timestamp>,
     now: Timestamp,
@@ -646,11 +664,11 @@ pub fn auto_stop_at(
     quiet: Duration,
 ) -> Option<Timestamp> {
     let end = event_end?;
-    if now < end || call_on || mic_silent_ms == 0 || system_silent_ms == 0 {
+    if now < end || mic_silent_ms == 0 || system_silent_ms == 0 {
         return None;
     }
     let so_far = quiet_since_end(end, now, mic_silent_ms, system_silent_ms);
-    now.checked_sub(so_far).ok()?.checked_add(quiet).ok()
+    now.checked_sub(so_far).ok()?.checked_add(quiet_needed(quiet, call_on)).ok()
 }
 
 // ---- driving cpal ---------------------------------------------------------
@@ -1022,6 +1040,7 @@ pub fn start(
 }
 
 struct TrackState {
+    track: Track,
     resampler: Option<StreamResampler>,
     /// The microphone's: rumble, hum and steady hiss out, as every other
     /// microphone in the app has them taken out. The system track is what was
@@ -1036,6 +1055,7 @@ struct TrackState {
 impl TrackState {
     fn new(track: Track) -> Self {
         Self {
+            track,
             resampler: None,
             cleaner: (track == Track::Mic).then(|| Canceller::new(Cleaning::Noise)),
             framer: ChunkFramer::new(track),
@@ -1043,6 +1063,14 @@ impl TrackState {
             silence: SilenceTracker::default(),
             source_rate: 0,
         }
+    }
+
+    /// A new stream was opened at `elapsed_ms`, in place of a lost one: what
+    /// the old one last measured is not how loud things are now, and the gap was
+    /// not quiet but unheard. Quiet is counted afresh from here.
+    fn restart_level(&mut self, elapsed_ms: u64) {
+        self.meter = LevelMeter::new();
+        self.silence = SilenceTracker { silent_since_ms: Some(elapsed_ms) };
     }
 
     fn ingest(
@@ -1081,7 +1109,7 @@ impl TrackState {
             return Ok(());
         }
         self.meter.push(&pcm);
-        self.silence.update(self.meter.is_silent(), elapsed_ms);
+        self.silence.update(self.meter.is_silent(self.track), elapsed_ms);
         for chunk in self.framer.push(&pcm, elapsed_ms) {
             sink.append(chunk.track, chunk.seq, chunk.start_ms, chunk.samples)?;
         }
@@ -1237,8 +1265,8 @@ fn run(
     // tells the cleanup below that nobody has been told capture is over yet
     // -- see `clear_stale_slot`.
     let mut explicit_stop = false;
-    // The "still on the call?" question has been put.
-    let mut asked_still_on = false;
+    // When the "still on the call?" question was last put.
+    let mut asked_still_on: Option<Instant> = None;
     let mut last_status_emit = Instant::now() - STATUS_INTERVAL;
     let mut last_system_retry = Instant::now();
 
@@ -1282,6 +1310,7 @@ fn run(
                                     mic_stream = Some(s);
                                     mic_returns = Some(returns);
                                     mic_lost = None;
+                                    mic.restart_level(elapsed_ms());
                                 }
                                 Err(e) => {
                                     // The system track carries on; the
@@ -1301,6 +1330,7 @@ fn run(
                                 Ok((s, returns)) => {
                                     system_stream = Some(s);
                                     system_returns = Some(returns);
+                                    system.restart_level(elapsed_ms());
                                 }
                                 Err(e) => system_unavailable = Some(e.0),
                             }
@@ -1335,6 +1365,7 @@ fn run(
                     system_stream = Some(s);
                     system_returns = Some(returns);
                     system_unavailable = None;
+                    system.restart_level(elapsed_ms());
                 }
                 Err(e) => system_unavailable = Some(e.0),
             }
@@ -1351,6 +1382,7 @@ fn run(
                         mic_stream = Some(s);
                         mic_returns = Some(returns);
                         mic_lost = None;
+                        mic.restart_level(elapsed_ms());
                     }
                     Err(e) => {
                         mic_lost = Some((lost_at, Instant::now()));
@@ -1426,13 +1458,15 @@ fn run(
                         );
                         break 'outer;
                     }
-                    // Once: asked again on every tick, an answer of "keep
-                    // recording" would be undone a moment later.
-                    AutoStopDecision::AskToContinue if !asked_still_on => {
-                        asked_still_on = true;
-                        emit(&app, STILL_ON_EVENT, recording.id);
+                    // Not on every tick, or an answer of "keep recording"
+                    // would be undone a moment later; but again after a
+                    // while, since a locked or reloading window misses it.
+                    AutoStopDecision::AskToContinue => {
+                        if asked_still_on.is_none_or(|at| at.elapsed() >= AUTO_STOP_ASK_AFTER) {
+                            asked_still_on = Some(Instant::now());
+                            emit(&app, STILL_ON_EVENT, recording.id);
+                        }
                     }
-                    AutoStopDecision::AskToContinue => {}
                     AutoStopDecision::Continue => {}
                 }
             }
@@ -1717,10 +1751,10 @@ mod tests {
     fn level_meter_reports_silence_and_signal() {
         let mut meter = LevelMeter::new();
         meter.push(&samples(1000, 0));
-        assert!(meter.is_silent());
+        assert!(meter.is_silent(Track::Mic));
         meter.push(&samples(1000, i16::MAX));
-        assert!(!meter.is_silent());
-        assert!(meter.level() > SILENCE_RMS);
+        assert!(!meter.is_silent(Track::Mic));
+        assert!(meter.level() > MIC_SILENCE_RMS);
     }
 
     #[test]
@@ -1789,8 +1823,8 @@ mod tests {
         assert_eq!(armed, Some(ts(1125)), "two minutes from when both went quiet");
         assert_eq!(
             auto_stop_at(Some(end), ts(1010), 5_000, 5_000, true, AUTO_STOP_QUIET),
-            None,
-            "the call is still on"
+            Some(ts(1005 + 1800)),
+            "much later while the call is still on"
         );
     }
 
@@ -1812,22 +1846,41 @@ mod tests {
     }
 
     #[test]
-    fn a_call_still_on_is_never_stopped_however_quiet() {
+    fn a_call_still_on_outlasts_a_long_quiet() {
         let end = ts(1000);
-        let at =
-            |now| auto_stop_decision(Some(end), ts(now), 900_000, 900_000, true, AUTO_STOP_QUIET);
-        assert_eq!(at(1600), AutoStopDecision::Continue);
-        assert_eq!(at(1000 + 1800), AutoStopDecision::AskToContinue, "asked, not stopped");
+        let at = |now, silent_ms| {
+            auto_stop_decision(Some(end), ts(now), silent_ms, silent_ms, true, AUTO_STOP_QUIET)
+        };
+        assert_eq!(at(1600, 900_000), AutoStopDecision::Continue);
+        assert_eq!(at(1000 + 1800, 900_000), AutoStopDecision::AskToContinue);
+        assert_eq!(
+            at(1000 + 1800, 1_800_000),
+            AutoStopDecision::Stop,
+            "half an hour without a sound: a program that never let go of the microphone"
+        );
     }
 
     #[test]
-    fn soft_speech_is_not_silence() {
+    fn a_quiet_call_is_not_silence_but_a_quiet_room_is() {
         let mut meter = LevelMeter::new();
         // About -43 dB, the quietest real sentence measured.
         meter.push(&samples(4_800, 232));
-        assert!(!meter.is_silent());
-        meter.push(&samples(4_800, 60));
-        assert!(meter.is_silent(), "a quiet room is");
+        assert!(!meter.is_silent(Track::System));
+        assert!(meter.is_silent(Track::Mic), "in a room, that is a chair or a keyboard");
+        meter.push(&samples(4_800, 0));
+        assert!(meter.is_silent(Track::System));
+    }
+
+    #[test]
+    fn a_reopened_stream_counts_its_quiet_from_the_reopening() {
+        let mut state = TrackState::new(Track::System);
+        state.silence.update(true, 1_000);
+        state.meter.push(&samples(1_000, i16::MAX));
+        // Lost at some point, and back three minutes later.
+        state.restart_level(181_000);
+        assert_eq!(state.silence.silent_for_ms(181_000), 0);
+        assert_eq!(state.silence.silent_for_ms(186_000), 5_000);
+        assert_eq!(state.meter.level(), 0.0);
     }
 
     // ---- mic-only fallback --------------------------------------------------
@@ -2135,7 +2188,7 @@ mod tests {
 
         assert!(!heard.is_empty(), "should have heard something at all");
         assert!(
-            rms(&heard) > SILENCE_RMS,
+            rms(&heard) > SYSTEM_SILENCE_RMS,
             "system track should not be silent while a tone plays, rms={}",
             rms(&heard)
         );
