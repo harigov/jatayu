@@ -691,6 +691,71 @@ async fn a_summariser_failure_leaves_the_recording_failed_with_the_spool_kept() 
 /// Speech-shaped audio: bursts of a tone at syllable pace, each a different
 /// loudness, with gaps between -- enough like talking for the echo check's
 /// loudness envelopes to have something to follow. Deterministic.
+/// Levels are measured while the audio is still here, each line on its own
+/// track, and the notice that the notes are ready says who spoke how much.
+#[tokio::test]
+async fn a_finished_meeting_keeps_each_lines_level_and_says_who_spoke() {
+    let (_dir, vault) = test_vault();
+    let audio = Arc::new(FakeAudio::new());
+    let id = seed_identifying(&vault, &audio);
+    // A tone for a second on each track, one after the other, the call's
+    // twelve decibels under the microphone's.
+    let tone = |amplitude: f32| -> Vec<i16> {
+        (0..ms_to_samples(1_000))
+            .map(|i| {
+                let phase = 2.0 * std::f32::consts::PI * 220.0 * i as f32 / SAMPLE_RATE as f32;
+                (amplitude * phase.sin()) as i16
+            })
+            .collect()
+    };
+    let silence = vec![0i16; ms_to_samples(1_000)];
+    audio.put(id, Track::Mic, 0, [tone(8_192.0), silence.clone()].concat());
+    audio.put(id, Track::System, 0, [silence, tone(2_048.0)].concat());
+
+    let mut recording = vault.recording(id).unwrap();
+    for segment in &mut recording.partial {
+        let (start_ms, end_ms, text) = match segment.track {
+            Track::Mic => (
+                100,
+                900,
+                "shall we go through the pricing page first and then decide who writes the \
+                 announcement before Friday comes round",
+            ),
+            Track::System => (
+                1_100,
+                1_900,
+                "yes the design was signed off yesterday so only the copy is left, and I can \
+                 have a draft of that ready for you by Thursday morning if nothing else lands \
+                 on my desk in between now and then",
+            ),
+        };
+        (segment.start_ms, segment.end_ms, segment.text) = (start_ms, end_ms, text.into());
+    }
+    vault.save_recording(&recording).unwrap();
+
+    let source: Arc<dyn AudioSource> = audio.clone();
+    do_identify(&vault, &source, id).await.unwrap();
+    let notices = Notices::default();
+    do_summarise_and_write(&vault, &source, id, &FakeSummariser, &notices).await.unwrap();
+
+    let note_id = vault.recording(id).unwrap().note_id.unwrap();
+    let transcript = vault.transcript_for_note(note_id).unwrap().unwrap();
+    let levels: Vec<Option<f32>> = transcript.segments.iter().map(|s| s.level_db).collect();
+    assert_eq!(levels, [Some(-15.1), Some(-27.1)]);
+
+    let notices = notices.0.lock().unwrap();
+    let ready = notices.iter().find(|n| n.title.starts_with("Notes from")).expect("announced");
+    let Some(crate::events::NoticeCard::MeetingNotes(card)) = &ready.card else {
+        panic!("expected the notes' card, got {:?}", ready.card);
+    };
+    assert_eq!(card.voices.len(), 2);
+    assert!(!card.voices[0].you && card.voices[1].you, "who said most is first");
+    assert!((card.voices.iter().map(|v| v.share).sum::<f32>() - 1.0).abs() < 1e-5);
+    assert!(card.voices[0].share > 0.5);
+    let yours = card.voices[1].level.unwrap();
+    assert_eq!((yours.median_db, yours.usual_db), (-15.1, None), "no meetings to go by yet");
+}
+
 fn speechlike(ms: u64, seed: u32) -> Vec<i16> {
     let n = ms_to_samples(ms);
     let mut out = vec![0i16; n];

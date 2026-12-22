@@ -176,6 +176,11 @@ ok('an event is never folded', !m.isFolded({ type: 'event', title: 'x', when: 'y
 ok('a list with no items is empty', m.isEmpty(list('x', 0)))
 ok('choices with none to pick are empty', m.isEmpty({ type: 'choices', choices: [] }))
 ok('a clock is never empty', !m.isEmpty({ type: 'clock', sinceMs: 0 }))
+ok('who spoke with nobody in it is empty', m.isEmpty({ type: 'voices', voices: [] }))
+ok(
+  'who spoke with a voice in it is drawn',
+  !m.isEmpty({ type: 'voices', voices: [{ name: 'Petra', you: false, percent: 100 }] }),
+)
 
 const recording = [
   { type: 'activity', mode: 'recording' },
@@ -220,6 +225,15 @@ ok('nothing to scroll does not', !m.sticksToBottom([]))
 
 check('the window is made no taller than the shell’s most', m.MOST_OF_AREA, 0.8)
 check('one card on a tall screen: the most', m.blocksBudget(1080, 1, 150), 440)
+const spoken = { type: 'voices', voices: [{ name: 'You', you: true, percent: 100 }] }
+check('a card that says who spoke may be taller', m.mostBlocks({ blocks: [spoken] }), 580)
+check(
+  'nobody told apart: as tall as any',
+  m.mostBlocks({ blocks: [{ ...spoken, voices: [] }] }),
+  440,
+)
+check('taller, with the room', m.blocksBudget(1080, 1, 150, 580), 580)
+check('but never past the window', m.blocksBudget(736, 1, 150, 580), 406)
 check('three cards on a tall screen share most of it', m.blocksBudget(1080, 3, 150), 120)
 check('a short screen still scrolls', m.blocksBudget(720, 3, 150), 96)
 check('no cards counts as one', m.blocksBudget(1080, 0, 150), 440)

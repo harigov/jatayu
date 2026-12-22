@@ -450,8 +450,17 @@ checksummed local model does the recognising, entirely offline. Pick
 `server`, Speaches, anything else that speaks OpenAI's transcription API)
 and speech — never silence, cut out locally first — is uploaded in chunks
 as the call happens. Either way, the audio is deleted the instant the note
-is written; what stays is the transcript, with its timings and its
-speakers.
+is written; what stays is the transcript, with its timings, its speakers and
+how loud each line was.
+
+**Who spoke, and how loud.** The card that says the notes are ready shows, under
+the action items, each person's share of the words and their typical level while
+speaking, and the transcript shows the same on each name. The level is in dBFS,
+measured from the recording before it is deleted: 0 is the loudest a recording
+can hold, and it is not a sound level in a room. Yours is set against your own
+other meetings, never against the others on the call, who were recorded
+separately and at another gain. A room heard on one microphone, where the voices
+were not told apart, shows neither.
 
 **Voices are optional, biometric, and never leave the vault.** Off by
 default. Turned on, a voice heard on a call is matched against a

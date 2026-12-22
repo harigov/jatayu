@@ -9,9 +9,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Attribution, Segment, Transcript};
+use super::{Attribution, Segment, Transcript, words};
 
 /// The person's part in one meeting.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -59,7 +59,7 @@ pub fn talk_stats(transcript: &Transcript) -> Option<TalkStats> {
     let mut others = false;
 
     for seg in segments {
-        let words = seg.text.split_whitespace().count() as u32;
+        let words = words::count(&seg.text);
         let questions = questions_in(&seg.text);
         if words == 0 {
             continue;
@@ -95,6 +95,177 @@ pub fn talk_stats(transcript: &Transcript) -> Option<TalkStats> {
         their_questions,
         longest_minutes: ((longest_ms as f64 / 60_000.0) * 10.0).round() as f32 / 10.0,
     })
+}
+
+/// One person's part in a meeting: how much of it they said, and how loud
+/// they were while saying it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Voice {
+    /// The speaker's key in the transcript.
+    pub key: u16,
+    /// The speaker's label, as the transcript has it.
+    pub name: String,
+    /// The person themself.
+    #[serde(default)]
+    pub you: bool,
+    pub words: u32,
+    /// Their share of the words spoken, 0 to 1.
+    pub share: f32,
+    /// `None` when no line of theirs was measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<VoiceLevel>,
+}
+
+/// How loud somebody was, over their lines, in dBFS (see [`super::loudness`]).
+///
+/// Levels are comparable between people who came over the call, roughly, and
+/// for the person themself between meetings; never between the person and the
+/// others, whose sound was recorded separately and at another gain.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceLevel {
+    /// The middle of their lines' levels, each line counted by its length.
+    pub median_db: f32,
+    /// The tenth percentile: their quiet lines.
+    pub low_db: f32,
+    /// The ninetieth: their loud ones.
+    pub high_db: f32,
+    /// How many of their lines were measured: under [`SPREAD_LINES`], how
+    /// far apart the two above are says nothing.
+    #[serde(default)]
+    pub lines: u32,
+    /// The person's own usual level, from their other meetings: only on
+    /// their own voice, and only with enough meetings to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usual_db: Option<f32>,
+}
+
+/// Fewest measured lines before the distance between somebody's quiet and
+/// loud ones means anything: one line is always "steady".
+pub const SPREAD_LINES: u32 = 5;
+
+/// The least the person must have said, in measured lines, before their level
+/// is set against their usual one or counts towards it: one "thanks" at the
+/// end of a call says nothing of how loud they were in it.
+const USUAL_MS: u64 = 20_000;
+
+impl VoiceLevel {
+    /// How far apart their quiet and loud lines are, in dB; `None` with too
+    /// few lines to say.
+    pub fn spread_db(&self) -> Option<f32> {
+        (self.lines >= SPREAD_LINES).then_some(self.high_db - self.low_db)
+    }
+}
+
+/// Everybody's part in `transcript`, who said most first; empty when the
+/// voices cannot be told apart (a room), when only one was heard, or when
+/// under [`MIN_WORDS`] words were said in all. `usual_db` is the person's
+/// own usual level, put on their voice when that was measured.
+pub fn voices(transcript: &Transcript, usual_db: Option<f32>) -> Vec<Voice> {
+    if transcript.room {
+        return Vec::new();
+    }
+    // Words, and the level and length of each measured line, per speaker.
+    let mut heard: BTreeMap<u16, (u32, Vec<(f32, u64)>)> = BTreeMap::new();
+    for seg in &transcript.segments {
+        let words = words::count(&seg.text);
+        if words == 0 {
+            continue;
+        }
+        let (said, levels) = heard.entry(seg.speaker).or_default();
+        *said += words;
+        levels.extend(measured(seg));
+    }
+    let total: u32 = heard.values().map(|(words, _)| words).sum();
+    if heard.len() < 2 || total < MIN_WORDS {
+        return Vec::new();
+    }
+    let mut voices: Vec<Voice> = heard
+        .into_iter()
+        .map(|(key, (words, mut levels))| {
+            let speaker = transcript.speaker(key);
+            let you = speaker.is_some_and(|s| matches!(s.how, Attribution::Owner));
+            levels.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let level = percentile(&levels, 50).map(|median_db| VoiceLevel {
+                median_db,
+                low_db: percentile(&levels, 10).unwrap_or(median_db),
+                high_db: percentile(&levels, 90).unwrap_or(median_db),
+                lines: levels.len() as u32,
+                usual_db: usual_db.filter(|_| you && length_ms(&levels) >= USUAL_MS),
+            });
+            Voice {
+                key,
+                name: speaker.map_or_else(|| "Unknown".to_string(), |s| s.label.clone()),
+                you,
+                words,
+                share: words as f32 / total as f32,
+                level,
+            }
+        })
+        .collect();
+    voices.sort_by(|a, b| b.words.cmp(&a.words).then(a.key.cmp(&b.key)));
+    voices
+}
+
+/// The person's own level in `transcript`, for working out their usual one;
+/// `None` for a room, for a transcript without levels, and when they said
+/// too little to go by ([`USUAL_MS`]).
+pub fn owner_level_db(transcript: &Transcript) -> Option<f32> {
+    if transcript.room {
+        return None;
+    }
+    let mut levels: Vec<(f32, u64)> = transcript
+        .segments
+        .iter()
+        .filter(|seg| !seg.text.trim().is_empty())
+        .filter(|seg| {
+            transcript.speaker(seg.speaker).is_some_and(|s| matches!(s.how, Attribution::Owner))
+        })
+        .filter_map(measured)
+        .collect();
+    if length_ms(&levels) < USUAL_MS {
+        return None;
+    }
+    levels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    percentile(&levels, 50)
+}
+
+/// The person's usual level, from their level in each of their other
+/// meetings: the median, or `None` for fewer than three.
+pub fn usual_level_db(levels: &[f32]) -> Option<f32> {
+    if levels.len() < 3 {
+        return None;
+    }
+    let mut levels: Vec<(f32, u64)> = levels.iter().map(|&db| (db, 1)).collect();
+    levels.sort_by(|a, b| a.0.total_cmp(&b.0));
+    percentile(&levels, 50)
+}
+
+/// A line's level with its length, which is what it counts for. At least a
+/// millisecond, so a line a recogniser gave no length still counts.
+fn measured(seg: &Segment) -> Option<(f32, u64)> {
+    seg.level_db.map(|db| (db, seg.end_ms.saturating_sub(seg.start_ms).max(1)))
+}
+
+/// How long the measured lines are, together.
+fn length_ms(levels: &[(f32, u64)]) -> u64 {
+    levels.iter().map(|(_, ms)| ms).sum()
+}
+
+/// The value `percent` of the way through the weight of `sorted`, which is
+/// `(value, weight)` in order of value; `None` when it is empty. Always one
+/// of the values, never a blend of two.
+fn percentile(sorted: &[(f32, u64)], percent: u64) -> Option<f32> {
+    let total: u64 = sorted.iter().map(|(_, w)| w).sum();
+    let mut so_far = 0u64;
+    sorted
+        .iter()
+        .find(|(_, w)| {
+            so_far += w;
+            so_far * 100 >= total * percent
+        })
+        .map(|(value, _)| *value)
 }
 
 /// Sentences ending in a question mark: each run of `?` (or `?!`) counts once.
@@ -137,7 +308,7 @@ mod tests {
     fn seg(start_s: u64, end_s: u64, speaker: u16, words: usize, tail: &str) -> Segment {
         let mut text = vec!["word"; words].join(" ");
         text.push_str(tail);
-        Segment { start_ms: start_s * 1000, end_ms: end_s * 1000, speaker, text }
+        Segment { start_ms: start_s * 1000, end_ms: end_s * 1000, speaker, text, level_db: None }
     }
 
     fn transcript(speakers: Vec<Speaker>, segments: Vec<Segment>, room: bool) -> Transcript {
@@ -192,5 +363,107 @@ mod tests {
         // Under fifty words.
         let few = vec![seg(0, 10, 0, 20, ""), seg(10, 20, 1, 29, "")];
         assert!(talk_stats(&transcript(call(), few, false)).is_none());
+    }
+
+    fn at(db: f32, segment: Segment) -> Segment {
+        Segment { level_db: Some(db), ..segment }
+    }
+
+    #[test]
+    fn voices_count_words_as_talk_stats_does_most_first() {
+        let t = transcript(
+            call(),
+            vec![seg(0, 60, 0, 20, ""), seg(60, 120, 1, 60, ""), seg(120, 130, 0, 0, "")],
+            false,
+        );
+        let v = voices(&t, None);
+        assert_eq!(
+            v.iter().map(|v| (v.key, v.words, v.you)).collect::<Vec<_>>(),
+            [(1, 60, false), (0, 20, true)]
+        );
+        assert_eq!(v[1].share, talk_stats(&t).unwrap().your_share);
+        assert_eq!(v[1].name, "S0");
+        assert!(v[0].level.is_none());
+    }
+
+    #[test]
+    fn voices_need_two_people_enough_words_and_no_room() {
+        let segs = vec![seg(0, 60, 0, 50, ""), seg(60, 120, 1, 50, "")];
+        assert!(voices(&transcript(call(), segs, true), None).is_empty());
+        let alone = vec![seg(0, 60, 0, 100, "")];
+        assert!(voices(&transcript(call(), alone, false), None).is_empty());
+        let few = vec![seg(0, 10, 0, 20, ""), seg(10, 20, 1, 29, "")];
+        assert!(voices(&transcript(call(), few, false), None).is_empty());
+    }
+
+    #[test]
+    fn voices_are_heard_when_the_person_said_nothing() {
+        let speakers = vec![speaker(1, Attribution::Unknown)];
+        let t = transcript(speakers, vec![seg(0, 60, 1, 30, ""), seg(60, 90, 7, 30, "")], false);
+        let v = voices(&t, Some(-20.0));
+        assert_eq!(v.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["S1", "Unknown"]);
+        assert!(v.iter().all(|v| !v.you));
+    }
+
+    #[test]
+    fn levels_count_each_line_by_its_length() {
+        let t = transcript(
+            call(),
+            vec![
+                at(-40.0, seg(0, 3, 0, 10, "")),
+                at(-20.0, seg(3, 27, 0, 10, "")),
+                at(-10.0, seg(27, 30, 0, 10, "")),
+                seg(30, 100, 0, 10, ""),
+                at(-30.0, seg(100, 110, 1, 40, "")),
+            ],
+            false,
+        );
+        let v = voices(&t, Some(-25.0));
+        let you = v.iter().find(|v| v.you).unwrap().level.unwrap();
+        assert_eq!((you.low_db, you.median_db, you.high_db), (-40.0, -20.0, -20.0));
+        assert_eq!(you.usual_db, Some(-25.0));
+        assert_eq!((you.lines, you.spread_db()), (3, None), "too few lines to say");
+        assert_eq!(VoiceLevel { lines: 5, ..you }.spread_db(), Some(20.0));
+        let other = v.iter().find(|v| !v.you).unwrap().level.unwrap();
+        assert_eq!((other.median_db, other.usual_db), (-30.0, None));
+        assert_eq!(owner_level_db(&t), Some(-20.0));
+        assert_eq!(owner_level_db(&Transcript { room: true, ..t }), None);
+    }
+
+    #[test]
+    fn a_word_or_two_is_not_set_against_the_usual_level() {
+        let t = transcript(
+            call(),
+            vec![at(-36.0, seg(0, 2, 0, 2, "")), at(-30.0, seg(2, 90, 1, 90, ""))],
+            false,
+        );
+        assert_eq!(owner_level_db(&t), None);
+        let v = voices(&t, Some(-24.0));
+        let you = v.iter().find(|v| v.you).unwrap().level.unwrap();
+        assert_eq!((you.median_db, you.usual_db), (-36.0, None));
+    }
+
+    #[test]
+    fn text_without_spaces_counts_by_the_character() {
+        assert_eq!(words::count("Don't stop, now"), 3);
+        assert_eq!(words::count("今日は会議です。"), 7);
+        let said = |speaker, text: &str| Segment {
+            text: text.into(),
+            ..seg(u64::from(speaker), 30, speaker, 0, "")
+        };
+        let t = transcript(
+            call(),
+            vec![said(0, &"会議".repeat(45)), said(1, &"はい".repeat(5))],
+            false,
+        );
+        let v = voices(&t, None);
+        assert_eq!(v.iter().map(|v| v.words).collect::<Vec<_>>(), [90, 10]);
+        assert_eq!(talk_stats(&t).unwrap().your_share, v[0].share);
+    }
+
+    #[test]
+    fn a_usual_level_takes_three_meetings() {
+        assert_eq!(usual_level_db(&[-20.0, -30.0]), None);
+        assert_eq!(usual_level_db(&[-20.0, -40.0, -30.0]), Some(-30.0));
     }
 }

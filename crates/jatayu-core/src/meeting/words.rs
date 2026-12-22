@@ -4,6 +4,19 @@
 //! Shared by [`super::echo`] and [`super::hallucination`], so both agree
 //! on what "the same words" means.
 
+/// How many words `text` has, for how much somebody said: what is between
+/// spaces, except that text written without them counts a character at a
+/// time, or a whole Japanese sentence would be one word.
+pub fn count(text: &str) -> u32 {
+    text.split_whitespace()
+        .map(|word| {
+            let unspaced = word.chars().filter(|c| is_unspaced(*c)).count() as u32;
+            let other = word.chars().any(|c| c.is_alphanumeric() && !is_unspaced(c));
+            if unspaced == 0 { 1 } else { unspaced + u32::from(other) }
+        })
+        .sum()
+}
+
 /// The words of `text`, lower-cased, punctuation dropped. Han, Hiragana and
 /// Katakana runs are split into single characters.
 pub fn tokens(text: &str) -> Vec<String> {

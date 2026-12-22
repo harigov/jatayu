@@ -469,6 +469,7 @@ import type {
   UsageSummary,
   VaultStatus,
   VisitBrief,
+  Voice,
   VoiceConfig,
   VoiceLearningView,
   VoiceSample,
@@ -1113,6 +1114,7 @@ export interface Commands {
   meetingBrief: { args: { calendarId: CalendarId; uid: string }; result: MeetingBrief | null }
   meetingNow: { args: { app?: string | null }; result: MeetingNow }
   meetingSettings: { args: Record<string, never>; result: MeetingSettingsView }
+  meetingVoices: { args: { noteId: NoteId }; result: Voice[] }
   mergeTrackers: { args: { from: TrackerId; into: TrackerId }; result: number }
   mindSummary: { args: { from: string; to: string }; result: MindSummary }
   modelSettings: { args: Record<string, never>; result: ModelSettingsView }
@@ -2011,6 +2013,7 @@ export const COMMAND_NAMES = {
   meetingBrief: 'meeting_brief',
   meetingNow: 'meeting_now',
   meetingSettings: 'meeting_settings',
+  meetingVoices: 'meeting_voices',
   mergeTrackers: 'merge_trackers',
   mindSummary: 'mind_summary',
   modelSettings: 'model_settings',
@@ -2749,6 +2752,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'meeting_brief',
   'meeting_now',
   'meeting_settings',
+  'meeting_voices',
   'merge_trackers',
   'mind_summary',
   'model_settings',
