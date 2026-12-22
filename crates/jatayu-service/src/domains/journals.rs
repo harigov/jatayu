@@ -71,7 +71,10 @@ pub struct ForceEntry {
 #[serde(rename_all = "camelCase", tag = "is", rename_all_fields = "camelCase")]
 pub enum EntryPlanMark {
     /// The plan for the `period` that `day` falls in.
-    For { period: jatayu_core::tracker::Period, day: jiff::civil::Date },
+    For {
+        period: jatayu_core::tracker::Period,
+        day: jiff::civil::Date,
+    },
     Agreed,
     Draft,
     NotAPlan,
@@ -183,7 +186,11 @@ async fn save_entry_force(svc: Arc<Service>, _ctx: Ctx, args: ForceEntry) -> Com
 /// A command of its own because a save of the entry cannot do it: the marks
 /// are the vault's (see `jatayu_core::period_plan::EntryPlan`), so that an
 /// editor holding an old copy never takes one back.
-async fn mark_entry_plan(svc: Arc<Service>, _ctx: Ctx, args: MarkEntryPlan) -> CommandResult<Entry> {
+async fn mark_entry_plan(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: MarkEntryPlan,
+) -> CommandResult<Entry> {
     let today = local_date_in(svc.now(), &svc.zone_name());
     svc.on_vault(move |vault| {
         let mark = match args.mark {

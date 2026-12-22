@@ -16,11 +16,13 @@ use crate::error::{Error, Result};
 use crate::id::{EntryId, JournalId, NoteId};
 use crate::model::{Entry, Journal};
 use crate::note::NoteOrigin;
+use crate::period_plan::EntryPlan;
 use crate::richtext::RichDoc;
 use crate::search::{Found, SearchScope};
 use crate::store::purpose::GoalQuery;
 use crate::store::{EntryQuery, SortOrder};
 use crate::timestamped::Timestamped;
+use crate::vault::Vault;
 
 /// What [`Args::opt_str`] on `scope` may say, and what the error that names
 /// the alternatives lists. Not `SearchScope`'s own variant names, because
@@ -309,10 +311,14 @@ fn describe_delete_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<Strin
 /// loss, and is confirmed like a deletion -- see [`Tool::destructive_when`]
 /// and [`super::replaces_text`]. One that renames, re-files or tags it, or
 /// writes the first text into an empty entry, loses nothing.
+///
+/// A plan's text is refused outright, so there is nothing to ask about first.
 fn replaces_entry_text(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
     let Some(body) = args.opt_str("body") else { return false };
     let Ok(Some(id)) = args.opt_id::<EntryId>("entry_id", "entry") else { return false };
-    ctx.vault.entry(id).is_ok_and(|entry| super::replaces_text(&entry.body.to_markdown(), body))
+    ctx.vault.entry(id).is_ok_and(|entry| {
+        entry.plan.is_none() && super::replaces_text(&entry.body.to_markdown(), body)
+    })
 }
 
 fn describe_update_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
@@ -332,22 +338,82 @@ pub const READ_OWN_JOURNAL: &str = "read_own_journal";
 
 // ---- projections ----------------------------------------------------------
 
-/// Whose writing an entry in `journal` is: `"assistant"` for a page of the
-/// assistant's own journal (`own`), `"own"` for everything the person keeps.
-/// Every entry a tool hands back says so, in the same words a note's
-/// [`NoteOrigin`](crate::note::NoteOrigin) does, so a reader can tell what the
-/// assistant left itself from what the person wrote.
-fn entry_origin(journal: JournalId, own: Option<JournalId>) -> &'static str {
-    if Some(journal) == own { "assistant" } else { "own" }
+/// Whether nobody is there to say what they meant: a dream, a daytime run or
+/// a routine.
+pub(super) fn unasked(ctx: &ToolContext<'_>) -> bool {
+    ctx.unattended || ctx.drafting.is_some()
 }
 
-fn entry_summary_json(e: &crate::model::EntrySummary, own: Option<JournalId>) -> Value {
+/// The journals whose pages are not only the person's writing: the
+/// assistant's own, and the plans the two of them wrote.
+pub(super) struct Kept {
+    pub(super) own: Option<JournalId>,
+    /// More than one only if two devices each made it.
+    pub(super) plans: Vec<JournalId>,
+}
+
+impl Kept {
+    pub(super) fn of(vault: &Vault) -> Result<Self> {
+        let mut kept = Self { own: vault.assistant_journal()?.map(|j| j.id), plans: Vec::new() };
+        kept.plans = vault.journals()?.iter().filter(|j| j.plans).map(|j| j.id).collect();
+        Ok(kept)
+    }
+
+    /// Whether a page of `journal` is the assistant's writing, wholly or in
+    /// part, for what decides how far to trust its words and who may see them.
+    pub(super) fn holds(&self, journal: JournalId) -> bool {
+        Some(journal) == self.own || self.plans.contains(&journal)
+    }
+
+    /// Whether the words of a page are kept from this call because it is a
+    /// draft: a run working unasked is not steered by what they have not
+    /// agreed to. A page in Plans that is not marked for a period has not
+    /// been agreed to either.
+    pub(super) fn is_draft_to(
+        &self,
+        ctx: &ToolContext<'_>,
+        journal: JournalId,
+        plan: Option<EntryPlan>,
+    ) -> bool {
+        unasked(ctx)
+            && self.plans.contains(&journal)
+            && plan.is_none_or(|plan| plan.agreed.is_none())
+    }
+}
+
+/// Said in place of a draft plan's words. See [`Kept::is_draft_to`].
+pub(super) const DRAFT_NOTE: &str = "left out: this is a draft they have not agreed to, so it is \
+                                     not to be acted on while you are working unasked";
+
+/// Whose writing an entry in `journal` is: `"assistant"` for a page of the
+/// assistant's own journal or of the plans, `"own"` for everything else the
+/// person keeps. Every entry a tool hands back says so, in the same words a
+/// note's [`NoteOrigin`](crate::note::NoteOrigin) does, so a reader can tell
+/// what the assistant had a hand in from what the person wrote.
+fn entry_origin(journal: JournalId, kept: &Kept) -> &'static str {
+    if kept.holds(journal) { "assistant" } else { "own" }
+}
+
+/// What an entry that is a plan says besides: its period, and the link that
+/// shows it to them.
+fn add_plan(out: &mut Value, id: EntryId, plan: Option<EntryPlan>) {
+    let Some(plan) = plan else { return };
+    out["plan"] = json!({
+        "period": plan.period.as_str(),
+        "from": plan.starts.to_string(),
+        "to": plan.ends().to_string(),
+        "status": plan.status(),
+    });
+    out["link"] = json!(super::period_plans::link(id));
+}
+
+fn entry_summary_json(e: &crate::model::EntrySummary, kept: &Kept) -> Value {
     let mut v = json!({
         "id": e.id.to_string(),
         "date": e.local_date.to_string(),
         "title": e.title,
         "journal_id": e.journal_id.to_string(),
-        "origin": entry_origin(e.journal_id, own),
+        "origin": entry_origin(e.journal_id, kept),
     });
     let m = v.as_object_mut().unwrap();
     if !e.tags.is_empty() {
@@ -356,30 +422,44 @@ fn entry_summary_json(e: &crate::model::EntrySummary, own: Option<JournalId>) ->
     if e.starred {
         m.insert("starred".into(), json!(true));
     }
+    add_plan(&mut v, e.id, e.plan);
     v
 }
 
-fn entry_json(ctx: &ToolContext<'_>, e: &Entry, own: Option<JournalId>) -> Value {
+fn entry_json(ctx: &ToolContext<'_>, e: &Entry, kept: &Kept) -> Value {
+    // A page of the assistant's own journal, or a plan, is its writing, and
+    // is left out for a caller that may not see what it could have quoted
+    // there. See [`ToolContext::hides_assistants_writing`].
+    let withheld = if kept.is_draft_to(ctx, e.journal_id, e.plan) {
+        Some(DRAFT_NOTE.to_string())
+    } else if kept.holds(e.journal_id) && ctx.hides_assistants_writing() {
+        Some(ctx.withheld_note())
+    } else {
+        None
+    };
+    // An untitled page is headed by its first line, which is its words.
+    let title = match (&withheld, e.plan) {
+        (Some(_), Some(plan)) if e.title.trim().is_empty() => plan.title(),
+        (Some(_), None) if e.title.trim().is_empty() => "Untitled entry".to_string(),
+        _ => e.display_title(),
+    };
     let mut out = json!({
         "id": e.id.to_string(),
         "journal_id": e.journal_id.to_string(),
-        "origin": entry_origin(e.journal_id, own),
+        "origin": entry_origin(e.journal_id, kept),
         "date": e.local_date.to_string(),
-        "title": e.display_title(),
+        "title": title,
         "tags": e.tags,
         "starred": e.starred,
     });
-    // A page of the assistant's own journal is its writing, and is left out
-    // for a caller that may not see what it could have quoted there. See
-    // [`ToolContext::hides_assistants_writing`].
-    if Some(e.journal_id) == own && ctx.hides_assistants_writing() {
-        out["withheld"] = json!(ctx.withheld_note());
-    } else {
+    match withheld {
+        Some(note) => out["withheld"] = json!(note),
         // Markdown rather than the ProseMirror document. The model reads and
         // writes prose; handing it a node tree would spend hundreds of
         // tokens on braces and invite it to edit them.
-        out["body"] = json!(e.body.to_markdown());
+        None => out["body"] = json!(e.body.to_markdown()),
     }
+    add_plan(&mut out, e.id, e.plan);
     out
 }
 
@@ -390,7 +470,7 @@ fn entry_json(ctx: &ToolContext<'_>, e: &Entry, own: Option<JournalId>) -> Value
 /// tell them apart would have to guess.
 pub(super) fn search_hit_json(
     h: &crate::search::SearchHit,
-    own: Option<JournalId>,
+    kept: &Kept,
     note_origins: &HashMap<NoteId, NoteOrigin>,
 ) -> Value {
     let mut out = json!({
@@ -403,11 +483,14 @@ pub(super) fn search_hit_json(
             map.insert("kind".into(), json!("entry"));
             map.insert("id".into(), json!(id.to_string()));
             map.insert("date".into(), json!(local_date.to_string()));
-            map.insert("origin".into(), json!(entry_origin(journal_id, own)));
+            map.insert("origin".into(), json!(entry_origin(journal_id, kept)));
             // A page of the assistant's own journal is its own note, not
-            // their writing -- said, so it is not quoted back to them as such.
-            if Some(journal_id) == own {
+            // their writing, and a plan was written by both -- said, so
+            // neither is quoted back to them as theirs alone.
+            if Some(journal_id) == kept.own {
                 map.insert("yours".into(), json!(true));
+            } else if kept.plans.contains(&journal_id) {
+                map.insert("plan".into(), json!(true));
             }
         }
         Found::Note { id } => {
@@ -583,8 +666,10 @@ fn run_search(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 }
 
 /// The journals a run working unasked may read: those their owner has opened
-/// to the assistant, and its own. `None` in a conversation, where they are
-/// asking and everything is theirs to share -- and so no limit.
+/// to the assistant, its own, and the plans, whatever the learning switches
+/// say (a draft plan's words are still left out: [`Kept::is_draft_to`]).
+/// `None` in a conversation, where they are asking and everything is theirs to
+/// share -- and so no limit.
 ///
 /// A dream or a daytime run reads on nobody's say-so, and what it reads can
 /// end up remembered, so it reads only what was opened (see
@@ -595,7 +680,7 @@ pub(super) fn readable_journals(ctx: &ToolContext<'_>) -> Result<Option<Vec<Jour
     }
     let mut ids: Vec<JournalId> =
         ctx.vault.journals_open_to_assistant()?.into_iter().map(|j| j.id).collect();
-    ids.extend(ctx.vault.assistant_journal()?.map(|j| j.id));
+    ids.extend(ctx.vault.journals_not_theirs()?);
     Ok(Some(ids))
 }
 
@@ -631,6 +716,12 @@ fn run_list_journals(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
                     row["yours"] = json!(
                         "This is your own journal: write to it with write_own_journal, \
                          not create_entry."
+                    );
+                }
+                if j.plans {
+                    row["plans"] = json!(
+                        "These are the plans you and they wrote together: read and write them \
+                         with read_period_plans and write_period_plan."
                     );
                 }
                 row
@@ -737,13 +828,13 @@ fn run_list_entries(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     if let Some(id) = journal_id {
         check_readable(ctx, id)?;
     }
-    let own = ctx.vault.assistant_journal()?.map(|j| j.id);
+    let kept = Kept::of(ctx.vault)?;
     // Unasked, with none named: only the journals opened to it, one query
     // each, merged newest first.
     if let (None, Some(readable)) = (journal_id, readable_journals(ctx)?) {
         let (from, to) = (args.opt_date("from")?, args.opt_date("to")?);
         let mut rows = Vec::new();
-        for id in readable.into_iter().filter(|id| Some(*id) != own) {
+        for id in readable.into_iter().filter(|id| !kept.holds(*id)) {
             rows.extend(ctx.vault.entries(&EntryQuery {
                 journal_id: Some(id),
                 from,
@@ -760,14 +851,14 @@ fn run_list_entries(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         rows.truncate(args.limit() as usize);
         return Ok(json!({
             "count": rows.len(),
-            "entries": rows.iter().map(|e| entry_summary_json(e, own)).collect::<Vec<_>>(),
+            "entries": rows.iter().map(|e| entry_summary_json(e, &kept)).collect::<Vec<_>>(),
         }));
     }
     let query = EntryQuery {
         journal_id,
         // Their writing, unless a journal is named: "what did I write last
         // week" is not a question about the notes the assistant left itself,
-        // which `read_own_journal` reads.
+        // which `read_own_journal` reads, nor about the plans.
         not_journals: match journal_id {
             Some(_) => Vec::new(),
             None => ctx.vault.journals_not_theirs()?,
@@ -783,15 +874,14 @@ fn run_list_entries(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let rows = ctx.vault.entries(&query)?;
     Ok(json!({
         "count": rows.len(),
-        "entries": rows.iter().map(|e| entry_summary_json(e, own)).collect::<Vec<_>>(),
+        "entries": rows.iter().map(|e| entry_summary_json(e, &kept)).collect::<Vec<_>>(),
     }))
 }
 
 fn run_get_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let entry: Entry = load_by_id(args, "entry_id", "entry", |id| ctx.vault.entry(id))?;
     check_readable(ctx, entry.journal_id)?;
-    let own = ctx.vault.assistant_journal()?.map(|j| j.id);
-    Ok(entry_json(ctx, &entry, own))
+    Ok(entry_json(ctx, &entry, &Kept::of(ctx.vault)?))
 }
 
 fn run_create_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
@@ -804,6 +894,13 @@ fn run_create_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     if journal.assistant {
         return Err(Error::Invalid(
             "that is your own journal: use write_own_journal, which adds to the day's page.".into(),
+        ));
+    }
+    if journal.plans {
+        return Err(Error::Invalid(
+            "that journal holds the plans for a period: use write_period_plan, which makes the \
+             plan for one."
+                .into(),
         ));
     }
 
@@ -853,6 +950,24 @@ fn run_create_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 
 fn run_update_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let mut entry: Entry = load_by_id(args, "entry_id", "entry", |id| ctx.vault.entry(id))?;
+
+    if entry.plan.is_some() {
+        // Only write_period_plan checks the version that was read, so only it
+        // can rewrite a page they edit too without losing their edit.
+        if args.opt_str("body").is_some() {
+            return Err(Error::Invalid(
+                "that page is a plan: change its text with write_period_plan, after reading it \
+                 with read_period_plans."
+                    .into(),
+            ));
+        }
+        if args.opt_date("date")?.is_some() {
+            return Err(Error::Invalid(
+                "a plan is filed under the first day of its period, so its date does not change."
+                    .into(),
+            ));
+        }
+    }
 
     if let Some(body) = args.opt_str("body") {
         // A body arrives whole or not at all, so replacing one that holds

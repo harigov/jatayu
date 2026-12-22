@@ -78,7 +78,10 @@ impl Vault {
         if !self.agent_settings()?.learn_from_journals {
             return Ok(Vec::new());
         }
-        Ok(self.journals()?.into_iter().filter(|j| j.assistant_learns && !j.assistant && !j.plans)
+        Ok(self
+            .journals()?
+            .into_iter()
+            .filter(|j| j.assistant_learns && !j.assistant && !j.plans)
             .collect())
     }
 

@@ -13,6 +13,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::{Value, json};
 
+use super::journals::{DRAFT_NOTE, unasked};
 use super::{
     Args, Domain, Hears, Keeps, Tool, ToolContext, day, limit_arg, load_by_id, one_of, schema, text,
 };
@@ -20,7 +21,7 @@ use crate::error::{Error, Result};
 use crate::id::EntryId;
 use crate::model::{Entry, EntrySummary};
 use crate::period_plan::EntryPlan;
-use crate::tracker::Period;
+use crate::tracker::{Period, Tracker};
 use crate::vault::{PeriodPlanText, PlanMark};
 
 const PERIODS: [&str; 5] = ["day", "week", "month", "quarter", "year"];
@@ -37,8 +38,10 @@ pub(super) static TOOLS: &[Tool] = &[
                     ("period", one_of("Only plans for this kind of period.", &PERIODS)),
                     (
                         "date",
-                        day("Any day in the period wanted. With `period`, answers that one plan in \
-                             full.")
+                        day(
+                            "Any day in the period wanted. With `period`, answers that one plan in \
+                             full."
+                        )
                     ),
                     ("from", day("List plans for periods from this day on.")),
                     ("to", day("List plans for periods up to this day.")),
@@ -204,7 +207,7 @@ fn moved(e: Error) -> Error {
 }
 
 /// The link a reply gives them: see `parseEntryLink` in the interface.
-fn link(id: EntryId) -> String {
+pub(super) fn link(id: EntryId) -> String {
     format!("entry:{id}")
 }
 
@@ -233,15 +236,27 @@ fn plan_json(plan: &EntryPlan, today: Date, id: EntryId, title: &str, at: Timest
     out
 }
 
+/// The page's own title, or the period's name. Never the first line of a page
+/// with none, which would be its words.
+fn title_of(plan: &EntryPlan, title: &str) -> String {
+    match title.trim() {
+        "" => plan.title(),
+        title => title.to_string(),
+    }
+}
+
 fn row(ctx: &ToolContext<'_>, e: &EntrySummary) -> Option<Value> {
     let plan = e.plan.as_ref()?;
-    Some(plan_json(plan, ctx.today, e.id, &e.title, e.updated_at))
+    Some(plan_json(plan, ctx.today, e.id, &title_of(plan, &e.title), e.updated_at))
 }
 
 fn full(ctx: &ToolContext<'_>, e: &Entry) -> Option<Value> {
     let plan = e.plan.as_ref()?;
-    let mut out = plan_json(plan, ctx.today, e.id, &e.display_title(), e.updated_at);
-    if ctx.hides_assistants_writing() {
+    let mut out = plan_json(plan, ctx.today, e.id, &title_of(plan, &e.title), e.updated_at);
+    // A draft steers nothing: a run working unasked is told it is there.
+    if unasked(ctx) && plan.agreed.is_none() {
+        out["withheld"] = json!(DRAFT_NOTE);
+    } else if ctx.hides_assistants_writing() {
         out["withheld"] = json!(ctx.withheld_note());
     } else {
         out["body"] = json!(e.body.to_markdown());
@@ -287,7 +302,9 @@ fn run_numbers(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let period = needed_period(args)?;
     let day = args.opt_date("date")?.unwrap_or(ctx.today);
     let plan = EntryPlan::draft(period, day);
-    let mut out = crate::period_numbers::numbers(ctx.vault, plan.starts, plan.ends(), ctx.tz)?;
+    let shown = |t: &Tracker| !super::trackers::is_out_of_reach(ctx, t);
+    let mut out =
+        crate::period_numbers::numbers(ctx.vault, plan.starts, plan.ends(), ctx.tz, &shown)?;
     out["period"] = json!(plan.title());
     Ok(out)
 }
@@ -350,8 +367,7 @@ fn refuse_unattended(ctx: &ToolContext<'_>) -> Result<()> {
 
 fn written(ctx: &ToolContext<'_>, action: &str, entry: &Entry) -> Result<Value> {
     let plan = entry.plan.ok_or_else(|| Error::Invalid("the page is not a plan".into()))?;
-    let mut out =
-        plan_json(&plan, ctx.today, entry.id, &entry.display_title(), entry.updated_at);
+    let mut out = plan_json(&plan, ctx.today, entry.id, &entry.display_title(), entry.updated_at);
     out["ok"] = json!(true);
     out["action"] = json!(action);
     out["kind"] = json!("entry");
@@ -387,4 +403,42 @@ fn run_review(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         .review_period_plan(plan.id, args.str("review")?, ctx.today, read)
         .map_err(moved)?;
     written(ctx, "reviewed", &entry)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jiff::civil::date;
+
+    #[test]
+    fn a_period_is_read_whatever_its_case_and_nothing_else_is_taken_for_one() {
+        let v = json!({ "period": " Quarter " });
+        assert_eq!(period(&Args::new("read_period_plans", &v)).unwrap(), Some(Period::Quarter));
+        let v = json!({ "period": "fortnight" });
+        assert!(period(&Args::new("read_period_plans", &v)).is_err());
+        let v = json!({});
+        assert!(needed_period(&Args::new("period_numbers", &v)).is_err());
+    }
+
+    #[test]
+    fn a_version_comes_back_exactly_as_it_was_given() {
+        let at: Timestamp = "2026-12-21T10:11:12.123456789Z".parse().unwrap();
+        let v = json!({ "version": at.to_string() });
+        assert_eq!(version(&Args::new("write_period_plan", &v)).unwrap(), Some(at));
+        let v = json!({ "version": "yesterday" });
+        assert!(version(&Args::new("write_period_plan", &v)).is_err());
+    }
+
+    #[test]
+    fn a_conflict_is_told_as_something_to_read_again() {
+        let told = moved(Error::Conflict { kind: "entry" }).to_string();
+        assert!(told.contains("Read it again"), "{told}");
+    }
+
+    #[test]
+    fn a_page_with_no_title_is_headed_by_its_period() {
+        let plan = EntryPlan::draft(Period::Month, date(2026, 12, 21));
+        assert_eq!(title_of(&plan, "  "), "December 2026");
+        assert_eq!(title_of(&plan, "Rest"), "Rest");
+    }
 }

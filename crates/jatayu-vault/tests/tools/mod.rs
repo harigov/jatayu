@@ -22,6 +22,7 @@ mod news;
 mod notes;
 mod over_mcp;
 mod partial_patch;
+mod period_plans;
 mod plan;
 mod proactive;
 mod purpose;

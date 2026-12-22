@@ -34,6 +34,7 @@ use super::{
     text,
 };
 use crate::agent::Skill;
+use crate::agent::skill_library::with_standard;
 use crate::error::{Error, Result};
 use crate::id::SkillId;
 use crate::proposal::{Payload, ProposalKind, ProposedRecord};
@@ -73,7 +74,9 @@ pub(super) static TOOLS: &[Tool] = &[
             "Every skill that exists in this vault, switched off ones included, with id, name, \
              description and when each last changed \u{2014} but not its instructions; call \
              read_skill for those. Use this before writing a new skill, to check there is no close \
-             match already, and to find the id an update or a delete needs.",
+             match already, and to find the id an update or a delete needs. One marked standard \
+             ships with the app and has no id: it cannot be changed, only replaced by a skill \
+             they add in Settings.",
             run_list_skills
         )
     },
@@ -157,7 +160,7 @@ pub(super) static TOOLS: &[Tool] = &[
 
 fn run_read_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let name = args.str("name")?;
-    let skills = crate::agent::skill_library::with_standard(ctx.vault.skills()?);
+    let skills = with_standard(ctx.vault.skills()?);
     let skill = find_skill(&skills, name)?;
     Ok(json!({
         "name": skill.name,
@@ -245,11 +248,20 @@ fn skill_summary_json(s: &Skill) -> Value {
 }
 
 fn run_list_skills(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
-    let skills = ctx.vault.skills()?;
-    Ok(json!({
-        "count": skills.len(),
-        "skills": skills.iter().map(skill_summary_json).collect::<Vec<_>>(),
-    }))
+    let theirs = ctx.vault.skills()?;
+    let stored = theirs.len();
+    let mut rows: Vec<Value> = theirs.iter().map(skill_summary_json).collect();
+    // The standard ones they have no copy of, which `read_skill` finds too.
+    // They are stored nowhere, so there is no id to give or date to say.
+    rows.extend(with_standard(theirs).iter().skip(stored).map(|s| {
+        json!({
+            "name": s.name,
+            "description": s.description,
+            "enabled": s.enabled,
+            "standard": true,
+        })
+    }));
+    Ok(json!({ "count": rows.len(), "skills": rows }))
 }
 
 /// Everything `create_skill` does to build the record, without saving it or

@@ -37,6 +37,42 @@
       ]
     },
     {
+      "command": "save_entry",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "entry",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "mark_entry_plan",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "entry",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "mark_entry_plan",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "entry",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_note",
       "events": [
         {

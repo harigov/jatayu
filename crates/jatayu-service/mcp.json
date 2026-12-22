@@ -178,6 +178,27 @@
       "title": "Add to up next"
     },
     {
+      "domain": "journals",
+      "effect": "write",
+      "name": "agree_period_plan",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "description": "Id of the plan, from read_period_plans.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "type": "object"
+      },
+      "scope": "journals",
+      "sensitivity": "ordinary",
+      "title": "Agree period plan"
+    },
+    {
       "domain": "mail",
       "effect": "write",
       "name": "archive_thread",
@@ -5137,6 +5158,38 @@
       "title": "People due"
     },
     {
+      "domain": "calendars",
+      "effect": "read",
+      "name": "period_numbers",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "Any day in it. Defaults to today. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "period": {
+            "description": "The kind of period.",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "quarter",
+              "year"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "period"
+        ],
+        "type": "object"
+      },
+      "scope": "calendars",
+      "sensitivity": "ordinary",
+      "title": "Period numbers"
+    },
+    {
       "domain": "purpose",
       "effect": "write",
       "name": "plan_sessions",
@@ -5526,6 +5579,48 @@
       "title": "Read own journal"
     },
     {
+      "domain": "journals",
+      "effect": "read",
+      "name": "read_period_plans",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "Any day in the period wanted. With `period`, answers that one plan in full. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "from": {
+            "description": "List plans for periods from this day on. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Most rows to return. Defaults to 50, capped at 200.",
+            "type": "integer"
+          },
+          "period": {
+            "description": "Only plans for this kind of period.",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "quarter",
+              "year"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "description": "List plans for periods up to this day. Format: YYYY-MM-DD.",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "scope": "journals",
+      "sensitivity": "ordinary",
+      "title": "Read period plans"
+    },
+    {
       "domain": "agent",
       "effect": "read",
       "name": "read_skill",
@@ -5906,6 +6001,37 @@
       "scope": "purpose",
       "sensitivity": "ordinary",
       "title": "Review goal"
+    },
+    {
+      "domain": "journals",
+      "effect": "write",
+      "name": "review_period_plan",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": {
+            "description": "Id of the plan, from read_period_plans.",
+            "type": "string"
+          },
+          "review": {
+            "description": "The look back you did together, in Markdown, without a heading of its own: what held, what did not and why, and the one or two things to do differently.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The `version` from your last read of it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "version",
+          "review"
+        ],
+        "type": "object"
+      },
+      "scope": "journals",
+      "sensitivity": "ordinary",
+      "title": "Review period plan"
     },
     {
       "domain": "routines",
@@ -8693,6 +8819,52 @@
       "scope": "journals",
       "sensitivity": "ordinary",
       "title": "Write own journal"
+    },
+    {
+      "domain": "journals",
+      "effect": "write",
+      "name": "write_period_plan",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "The whole plan, in Markdown: short, in their words, readable in two minutes. Replaces the text that is there, so keep every line of theirs you were not asked to change.",
+            "type": "string"
+          },
+          "date": {
+            "description": "Any day in the period, such as next Monday for next week. Format: YYYY-MM-DD.",
+            "type": "string"
+          },
+          "period": {
+            "description": "The kind of period the plan is for.",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "quarter",
+              "year"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "Omit for the period's own name, such as \"Q1 2027\".",
+            "type": "string"
+          },
+          "version": {
+            "description": "The `version` from your last read or write of this plan. Required when the period already has one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "date",
+          "body"
+        ],
+        "type": "object"
+      },
+      "scope": "journals",
+      "sensitivity": "ordinary",
+      "title": "Write period plan"
     },
     {
       "domain": "agent",

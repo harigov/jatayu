@@ -284,6 +284,8 @@
             <span class="tag">Changed</span>
           {:else if entry.nameTaken}
             <span class="tag">Name in use</span>
+          {:else if entry.standard}
+            <span class="tag">Always on</span>
           {/if}
           <span class="spacer"></span>
         </header>
@@ -300,7 +302,7 @@
                 disabled={adding !== null}
                 onclick={() => void addFromLibrary(entry)}
               >
-                Add
+                {entry.standard ? 'Make my own copy' : 'Add'}
               </button>
             {:else}
               <button

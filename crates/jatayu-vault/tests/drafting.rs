@@ -255,6 +255,11 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     // `Drafting::direct` -- see the scheduler -- and a drafting caller that
     // has not is refused like any other write with no builder.
     "write_own_journal",
+    // A plan for a period is made with the person, in a conversation: nobody
+    // agrees to one, or looks back on one, on their behalf.
+    "write_period_plan",
+    "agree_period_plan",
+    "review_period_plan",
     // What the assistant keeps is its own, and the deep pass writes it for real by
     // naming these in `Drafting::direct`, which bypasses drafting. Priorities
     // and pauses are only ever the person's own words, so a drafting caller

@@ -20,11 +20,13 @@ use jatayu_core::packstore::PackRef;
 use jatayu_core::routine::{Outcome, Routine, RoutineKind, RoutineRun, Trigger};
 use jatayu_core::store::mail::IngestMessage;
 use jatayu_core::task::{Priority, Task};
+use jatayu_core::tracker::Period;
+use jatayu_core::vault::{PeriodPlanText, PlanMark};
 use jatayu_core::{Error, Vault, VaultConfig};
 use jatayu_vault::create;
 use jiff::SignedDuration;
 use jiff::Timestamp;
-use jiff::civil::time;
+use jiff::civil::{Date, date, time};
 
 fn vault_for_test() -> (tempfile::TempDir, jatayu_core::Vault) {
     let dir = tempfile::tempdir().unwrap();
@@ -42,6 +44,37 @@ fn vault_for_test() -> (tempfile::TempDir, jatayu_core::Vault) {
 
 fn zoned(y: i16, m: i8, d: i8, h: i8, mi: i8) -> jiff::Zoned {
     jiff::civil::date(y, m, d).at(h, mi, 0, 0).in_tz("UTC").unwrap()
+}
+
+/// A plan for the `period` that `day` falls in, agreed to when `agreed`.
+fn plan(vault: &jatayu_core::Vault, period: Period, day: Date, body: &str, agreed: bool) {
+    let text = PeriodPlanText { period, day, title: None, body, expect: None };
+    let (entry, _) = vault.write_period_plan(text, "UTC").unwrap();
+    if agreed {
+        vault.mark_period_plan(entry.id, PlanMark::Agreed(day)).unwrap();
+    }
+}
+
+#[test]
+fn a_brief_reads_the_plans_they_agreed_to() {
+    let (_dir, vault) = vault_for_test();
+    let day = date(2026, 12, 21);
+    plan(&vault, Period::Week, day, "Ship the pricing page.", true);
+    plan(&vault, Period::Day, day, "Draft words nobody agreed to.", false);
+
+    let spec = BriefSpec::new(BriefKind::Morning);
+    let now = zoned(2026, 12, 21, 7, 0);
+    let md = brief::digest(&vault, &spec, &now, Extras::default()).unwrap().to_markdown();
+    assert!(md.contains("## Plans they agreed to"), "{md}");
+    assert!(md.contains("Ship the pricing page."), "{md}");
+    assert!(md.contains("a draft they have not agreed to"), "{md}");
+    assert!(!md.contains("Draft words"), "{md}");
+
+    // Sunday's weekly brief is about the week that starts the next day.
+    let spec = BriefSpec::new(BriefKind::Weekly);
+    let now = zoned(2026, 12, 20, 7, 0);
+    let md = brief::digest(&vault, &spec, &now, Extras::default()).unwrap().to_markdown();
+    assert!(md.contains("Ship the pricing page."), "{md}");
 }
 
 #[test]

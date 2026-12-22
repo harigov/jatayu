@@ -181,7 +181,7 @@ impl Portable for TrackersPart {
         // the field is optional -- so this stays `None` rather than inventing
         // a journal nobody asked for.
         let journal: Option<JournalId> =
-            store.list_journals()?.iter().find(|j| !j.assistant).map(|j| j.id);
+            store.list_journals()?.iter().find(|j| !j.assistant && !j.plans).map(|j| j.id);
 
         for (name, text) in src.documents(".csv") {
             if name == INDEX {

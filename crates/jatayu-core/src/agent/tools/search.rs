@@ -12,7 +12,7 @@
 //! date, mail message date, file taken/modified day. A filter with no date
 //! excludes undated records of that kind.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -27,6 +27,7 @@ use crate::id::{JournalId, NoteId};
 use crate::mailsearch::{Clause, MailQuery, Op as QueryOp, QueryGroup};
 use crate::note::NoteOrigin;
 use crate::search::{Found, SearchScope};
+use crate::store::EntryQuery;
 use crate::store::library::ItemQuery;
 use crate::store::notes::NoteQuery;
 use crate::store::tasks::TaskQuery;
@@ -279,7 +280,19 @@ fn search_entries_notes(
     range: Range,
     limit: usize,
 ) -> Result<(Vec<Value>, bool)> {
-    let own = ctx.vault.assistant_journal()?.map(|j| j.id);
+    let kept = super::journals::Kept::of(ctx.vault)?;
+    // The plans a run working unasked may be shown words from: the agreed
+    // ones. The index holds no marks, so they are read once here.
+    let mut agreed = HashSet::new();
+    let unasked = super::journals::unasked(ctx);
+    if wanted.entries && unasked {
+        for &journal_id in &kept.plans {
+            let pages = ctx.vault.entries(&EntryQuery::in_journal(journal_id))?;
+            agreed.extend(
+                pages.iter().filter(|e| !kept.is_draft_to(ctx, journal_id, e.plan)).map(|e| e.id),
+            );
+        }
+    }
     let mut note_origins: HashMap<NoteId, NoteOrigin> = HashMap::new();
     let mut note_dates: HashMap<NoteId, Date> = HashMap::new();
     if wanted.notes {
@@ -296,8 +309,9 @@ fn search_entries_notes(
         (false, false) => return Ok((Vec::new(), false)),
     };
     let hits = ctx.vault.search_where(query, scope, limit, |found| match found {
-        Found::Entry { journal_id, local_date, .. } => {
+        Found::Entry { id, journal_id, local_date } => {
             wanted.entries
+                && (!unasked || !kept.plans.contains(journal_id) || agreed.contains(id))
                 && journal.is_none_or(|wanted| *journal_id == wanted)
                 && readable.as_ref().is_none_or(|ids| ids.contains(journal_id))
                 && range.accepts(*local_date)
@@ -311,7 +325,7 @@ fn search_entries_notes(
     let hits: Vec<_> = if ctx.hides_assistants_writing() {
         hits.into_iter()
             .filter(|hit| match hit.found {
-                Found::Entry { journal_id, .. } => Some(journal_id) != own,
+                Found::Entry { journal_id, .. } => !kept.holds(journal_id),
                 Found::Note { id } => {
                     note_origins.get(&id).copied().unwrap_or(NoteOrigin::Assistant)
                         != NoteOrigin::Assistant
@@ -321,8 +335,10 @@ fn search_entries_notes(
     } else {
         hits
     };
-    let rows =
-        hits.iter().map(|hit| super::journals::search_hit_json(hit, own, &note_origins)).collect();
+    let rows = hits
+        .iter()
+        .map(|hit| super::journals::search_hit_json(hit, &kept, &note_origins))
+        .collect();
     Ok((rows, hits.len() < before))
 }
 

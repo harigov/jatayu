@@ -114,6 +114,7 @@ import type {
   EditableEvent,
   Entry,
   EntryId,
+  EntryPlanMark,
   EntryQuery,
   EntrySummary,
   EventDraft,
@@ -1093,6 +1094,7 @@ export interface Commands {
   mailUnreadBadges: { args: { targets: UnreadTarget[] }; result: UnreadBadge[] }
   mailWriting: { args: Record<string, never>; result: MailWriting }
   markAllStoriesRead: { args: { sources: NewsSourceId[]; upTo: string }; result: StoryId[] }
+  markEntryPlan: { args: { id: EntryId; mark: EntryPlanMark }; result: Entry }
   markJobsSeen: { args: { ids?: JobId[] }; result: void }
   markNotNewsletters: {
     args: { ids: NewsSourceId[]; category?: MailCategory | null }
@@ -1998,6 +2000,7 @@ export const COMMAND_NAMES = {
   mailUnreadBadges: 'mail_unread_badges',
   mailWriting: 'mail_writing',
   markAllStoriesRead: 'mark_all_stories_read',
+  markEntryPlan: 'mark_entry_plan',
   markJobsSeen: 'mark_jobs_seen',
   markNotNewsletters: 'mark_not_newsletters',
   markNoticesSeen: 'mark_notices_seen',
@@ -2737,6 +2740,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mail_unread_badges',
   'mail_writing',
   'mark_all_stories_read',
+  'mark_entry_plan',
   'mark_jobs_seen',
   'mark_not_newsletters',
   'mark_notices_seen',
@@ -3285,6 +3289,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'log_meditation',
   'log_reading',
   'mark_all_stories_read',
+  'mark_entry_plan',
   'mark_jobs_seen',
   'mark_not_newsletters',
   'mark_notices_seen',
@@ -3658,6 +3663,7 @@ export const CHANGE_KINDS = {
   log_meditation: 'healthSample',
   log_reading: 'reading',
   mark_all_stories_read: 'story',
+  mark_entry_plan: 'entry',
   mark_jobs_seen: 'job',
   mark_not_newsletters: 'newsSource',
   mark_proposals_seen: 'proposal',

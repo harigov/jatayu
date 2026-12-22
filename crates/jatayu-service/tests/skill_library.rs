@@ -107,6 +107,18 @@ async fn a_renamed_copy_is_still_found_and_put_back() {
 }
 
 #[tokio::test]
+async fn planning_is_listed_as_standard_and_not_as_added() {
+    let (svc, _dir) = support::vault::service(None);
+    let entries = library(&svc).await;
+    let standard: Vec<&Value> = entries.iter().filter(|e| e["standard"] == true).collect();
+    assert_eq!(standard.len(), 1, "{standard:?}");
+    assert_eq!(standard[0]["slug"], "planning");
+    // There without being stored, so there is no copy of theirs to name.
+    assert_eq!(standard[0]["added"], Value::Null);
+    assert!(svc.get().unwrap().skills().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn an_unknown_slug_is_not_found() {
     let (svc, _dir) = support::vault::service(None);
     let err = svc

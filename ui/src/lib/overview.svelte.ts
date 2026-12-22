@@ -1099,12 +1099,12 @@ class OverviewState {
           ask('library', () => api.libraryStats(), null),
           ask(
             'entries',
-            // Their writing: not the notes the assistant leaves itself.
+            // Their writing: not the assistant's notes, nor the plans.
             () =>
               api.entries({
                 from: this.entriesFrom,
                 to: today,
-                notJournal: app.assistantJournalId,
+                notJournals: app.notTheirJournals,
                 limit: 400,
               }),
             [],

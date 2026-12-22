@@ -207,12 +207,12 @@ pub(crate) fn new_entry(
 ) -> Result<()> {
     let journal = match journal {
         Some(name) => find_journal(vault, &name)?,
-        // The first of theirs: the assistant's own journal is not where a
-        // person's entry goes unless they name it.
+        // The first of theirs: neither the assistant's own journal nor the
+        // plans is where a person's entry goes unless they name it.
         None => vault
             .journals()?
             .into_iter()
-            .find(|j| !j.assistant)
+            .find(|j| !j.assistant && !j.plans)
             .ok_or_else(|| Error::Invalid("this vault has no journals yet".into()))?,
     };
 

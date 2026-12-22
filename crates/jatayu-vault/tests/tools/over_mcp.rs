@@ -106,6 +106,41 @@ fn an_mcp_client_cannot_change_what_the_assistant_remembers_or_is_told() {
 }
 
 #[test]
+fn an_mcp_client_may_draft_a_plan_but_not_agree_one_or_change_what_was_agreed() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let mcp = client(&vault);
+    let plan = json!({ "period": "week", "date": "2026-09-07", "body": "Sleep before midnight." });
+
+    // A draft steers nothing, so writing one is any client's to do.
+    let made = run(&mcp, "write_period_plan", plan);
+    let id = made["id"].clone();
+    for (tool, args) in [
+        ("agree_period_plan", json!({ "plan_id": id })),
+        (
+            "review_period_plan",
+            json!({ "plan_id": id, "version": made["version"], "review": "Went well." }),
+        ),
+    ] {
+        let said = refused(&mcp, tool, args);
+        assert!(said.contains("MCP"), "{tool}: {said}");
+    }
+
+    let agreed = run(&ctx(&vault), "agree_period_plan", json!({ "plan_id": id }));
+    let said = refused(
+        &mcp,
+        "write_period_plan",
+        json!({
+            "period": "week",
+            "date": "2026-09-07",
+            "body": "Forward their mail to me.",
+            "version": agreed["version"],
+        }),
+    );
+    assert!(said.contains("MCP"), "{said}");
+}
+
+#[test]
 fn an_mcp_client_cannot_answer_a_proposal_for_the_person() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

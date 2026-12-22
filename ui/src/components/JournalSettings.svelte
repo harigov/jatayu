@@ -541,13 +541,26 @@
       <div class="row two">
         <label class="lbl">
           Name
-          <input class="text" bind:value={draft.name} use:focusOnMount onchange={saveName} />
+          <input
+            class="text"
+            bind:value={draft.name}
+            use:focusOnMount
+            onchange={saveName}
+            readonly={draft.plans}
+            aria-describedby={draft.plans ? 'plans-name-why' : undefined}
+          />
         </label>
         <label class="lbl narrow">
           Symbol (an emoji)
           <input class="text mid" bind:value={draft.icon} onchange={save} maxlength="4" />
         </label>
       </div>
+
+      {#if draft.plans}
+        <p class="hint" id="plans-name-why">
+          Plans keeps its name: it is where you and the assistant keep your plans.
+        </p>
+      {/if}
 
       <label class="lbl">
         Description
@@ -582,7 +595,12 @@
     </section>
 
     <!-- ── The assistant ───────────────────────────────────────────── -->
-    {#if agent.supported}
+    {#if draft.plans}
+      <section>
+        <h3>The assistant</h3>
+        <p class="hint">The assistant always reads your plans.</p>
+      </section>
+    {:else if agent.supported}
       <section>
         <h3>The assistant</h3>
         <label class="check-row">
@@ -615,7 +633,7 @@
     {/if}
 
     <!-- ── Template ────────────────────────────────────────────────── -->
-    {#if templates.enabled}
+    {#if templates.enabled && !draft.plans}
       <section>
         <h3>Template</h3>
         <p class="hint">
@@ -1183,16 +1201,18 @@
       </section>
     {/if}
 
-    <section>
-      <h3>Delete</h3>
-      <p class="hint">
-        Removes the journal, its entries and everything recorded in it. It goes to Recently deleted
-        first, where it can be put back.
-      </p>
-      <button class="btn btn-danger" onclick={() => (pendingJournalDelete = true)}>
-        Delete this journal
-      </button>
-    </section>
+    {#if !draft.plans}
+      <section>
+        <h3>Delete</h3>
+        <p class="hint">
+          Removes the journal, its entries and everything recorded in it. It goes to Recently
+          deleted first, where it can be put back.
+        </p>
+        <button class="btn btn-danger" onclick={() => (pendingJournalDelete = true)}>
+          Delete this journal
+        </button>
+      </section>
+    {/if}
   </div>
 </div>
 

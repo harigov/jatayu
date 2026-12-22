@@ -712,12 +712,12 @@ class CalendarState {
             api.tasks({ dueFrom: from, dueTo: to, limit: 500 }),
             api.tasks({ statuses: OPEN_STATUSES, sort: 'dueAsc', limit: 300 }),
             api.projects(),
-            // "You wrote something on this day" -- they did, not the
-            // assistant, whose notes are dated ahead.
+            // "You wrote something on this day" -- in their own journals,
+            // not the assistant's notes or the plans, both dated ahead.
             api.entries({
               from,
               to,
-              notJournal: app.assistantJournalId,
+              notJournals: app.notTheirJournals,
               sort: 'dateAsc',
               limit: 500,
             }),

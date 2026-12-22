@@ -9,6 +9,9 @@
   import { app } from '../lib/state.svelte'
   import { details, phone } from '../lib/phone.svelte'
   import { dayNumber, plural, weekdayShort } from '../lib/format'
+  import { agent } from '../lib/agent.svelte'
+  import { askAssistant } from '../lib/plan-actions'
+  import { PLAN_MESSAGES, PLAN_STATUS_LABELS, planStatus } from '../lib/plans'
   import { fileUrl, mediaUrl } from '../lib/api'
   import { keysLabel } from '../lib/keys'
   import { menu } from '../lib/menu.svelte'
@@ -327,8 +330,11 @@
             >{/if}
         </div>
         {#if row.excerpt}<div class="excerpt">{row.excerpt}</div>{/if}
-        {#if row.tags.length || row.place}
+        {#if row.tags.length || row.place || row.plan}
           <div class="chips">
+            {#if row.plan}
+              <span class="chip">{PLAN_STATUS_LABELS[planStatus(row.plan)]}</span>
+            {/if}
             {#if row.place}
               <span class="place"><Icon name="place" size={12} weight={1.6} /> {row.place}</span>
             {/if}
@@ -410,6 +416,30 @@
       {/if}
     {:else if !app.entriesLoaded}
       <!-- Still being read: not yet "no entries". -->
+    {:else if app.entries.length === 0 && app.journal?.plans && !app.showStarredOnly}
+      <EmptyState lead="No plans yet.">
+        {#snippet note()}
+          A plan for a week, a month, a quarter or a year, written with the assistant and kept here.
+        {/snippet}
+        {#snippet action()}
+          {#if agent.supported}
+            <div class="starts">
+              <button
+                class="btn btn-primary"
+                onclick={() => void askAssistant(PLAN_MESSAGES.week, 'new')}
+              >
+                Plan my week with the assistant
+              </button>
+              <button class="btn" onclick={() => void askAssistant(PLAN_MESSAGES.month, 'new')}>
+                Plan the month
+              </button>
+              <button class="btn" onclick={() => void askAssistant(PLAN_MESSAGES.quarter, 'new')}>
+                Plan the quarter
+              </button>
+            </div>
+          {/if}
+        {/snippet}
+      </EmptyState>
     {:else if app.entries.length === 0}
       <EmptyState lead={app.showStarredOnly ? 'Nothing starred yet.' : 'No entries yet.'}>
         {#snippet note()}
@@ -475,6 +505,13 @@
     display: flex;
     flex-direction: column;
     padding-bottom: var(--sp-4);
+  }
+
+  .starts {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
   }
 
   .grouphead {

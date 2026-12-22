@@ -12,6 +12,7 @@ use super::TrashPayload;
 use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
 use crate::id::{EntryId, JournalId, NoteId, TemplateId, TrashId, WritingId};
+use crate::model::Entry;
 use crate::record::RecordKind;
 use crate::store::EntryQuery;
 use crate::store::meetings::RecordingQuery;
@@ -200,16 +201,41 @@ impl TrashPayload for TrashedWritingAssist {
     }
 }
 
+/// Write a deleted entry back as it was. Straight to the store, not
+/// `overwrite_entry`: that one keeps the plan mark that is stored, and none is
+/// stored for a deleted entry, so a restored plan would come back an ordinary
+/// page.
+fn put_back(vault: &Vault, entry: &Entry) -> Result<()> {
+    vault.writable()?;
+    entry.body.validate()?;
+    vault.write_in(&vault.gates.text, |u| {
+        u.store.put_entry(entry)?;
+        u.index.put_entry(entry);
+        Ok(())
+    })?;
+    vault.track_file_refs(RefOwner::new(RefKind::Entry, entry.id), entry.body.file_refs());
+    vault.wrote(RecordKind::Entry, entry.id);
+    Ok(())
+}
+
 impl TrashPayload for TrashedEntry {
     fn restore(self, vault: &Vault) -> Result<()> {
+        let mut entry = self.entry.clone();
+        // A plan belongs in the journal of plans, whichever that is now.
+        if entry.plan.is_some()
+            && vault.journal(entry.journal_id).is_err()
+            && let Some(plans) = vault.plans_journal()?
+        {
+            entry.journal_id = plans.id;
+        }
         // An entry under a journal that is gone would be in no list; say
         // which step is missing, as a goal does for its area.
-        if vault.journal(self.entry.journal_id).is_err() {
+        if vault.journal(entry.journal_id).is_err() {
             return Err(Error::Invalid(
                 "this entry's journal has been deleted; put the journal back first".into(),
             ));
         }
-        vault.overwrite_entry(&self.entry)?;
+        put_back(vault, &entry)?;
         // File the detached readings under it again -- those still there and
         // not filed under something else since.
         let id = self.entry.id;
@@ -249,7 +275,7 @@ impl TrashPayload for TrashedJournal {
         vault.write(|u| u.store.put_journal(&self.journal))?;
         vault.wrote(RecordKind::Journal, id);
         for entry in &self.entries {
-            vault.overwrite_entry(entry)?;
+            put_back(vault, entry)?;
         }
         // File the detached readings under it again, as they were.
         for reading_id in &self.readings {

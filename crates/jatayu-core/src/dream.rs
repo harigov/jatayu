@@ -98,7 +98,7 @@ use crate::Result;
 use crate::agent::topics::{self, MemoryTopic};
 use crate::agent::{Conversation, Memory, MemoryKind, MemoryOrigin, Message, Role};
 use crate::id::{AccountId, MemoryId, MemoryTopicId};
-use crate::model::truncate_on_char_boundary;
+use crate::model::{Entry, truncate_on_char_boundary};
 use crate::proposal::{
     AboutKind, DeclineReason, MAX_PENDING_PROPOSALS, Outcome, Proposal, ProposalKind,
     ProposalTrace, counts_towards_stop_list,
@@ -114,6 +114,7 @@ use crate::store::purpose::PurposeWindow;
 use crate::store::tasks::{TaskQuery, TaskSort};
 use crate::store::trackers::ReadingQuery;
 use crate::task::TaskStatus;
+use crate::tracker::Period;
 use crate::vault::Vault;
 use crate::zone::zone_of;
 
@@ -442,7 +443,12 @@ think what the change does to the rest of their week and what it will make easie
 make the next week one they can actually keep. A goal whose plan has been missed for two \
 weeks running needs a conversation about whether it is still theirs: plan one. Quiet goals \
 are counted only: never write to one.\n\n\
-9. Choose the week's theme, as the week's-theme part of your instructions says: one theme for \
+9. Look back on their plan. Where the digest shows a plan they agreed to for the week being \
+looked back on, compare it with what the week shows, and leave what held, what slipped and the \
+likeliest reason as a note in your own journal (write_own_journal) dated the first day of the \
+next week, for the next planning conversation. Do not write or change plans, and do not grade \
+them. With no agreed plan, skip this.\n\n\
+10. Choose the week's theme, as the week's-theme part of your instructions says: one theme for \
 the week ahead with set_week_theme, from the week's feedback and what came of it, or none.\n\n\
 Your final message is read by them as the account of this run, and by the monthly dream as the \
 only record of this week. Use the nightly dream's shape: \"Noticed:\" (what held across the \
@@ -483,7 +489,12 @@ never press. For each goal with a plan and attention at Nudge or Push, check the
 reviews against its date or trend: a plan that has been \"at risk\" all month needs a bigger \
 change than next week's, and a conversation about it -- plan one. Quiet goals are counted \
 only: never write to one.\n\n\
-6. Propose a skill when the weekly accounts show the same process recurring; write at most one \
+6. Look back on their plans. Where the digest shows a plan they agreed to for the month, \
+quarter or year being looked back on, compare it with what the month shows, and leave what \
+held, what slipped and the likeliest reason as a note in your own journal (write_own_journal) \
+dated the first day of the next month, for the next planning conversation. Do not write or \
+change plans, and do not grade them. With no agreed plan, skip this.\n\n\
+7. Propose a skill when the weekly accounts show the same process recurring; write at most one \
 note, only for something worth saying that no proposal says; and write the month's review of \
 their feedback with write_month_review: what they worked on, what changed (in how they write, \
 plan, follow through and focus too), what is let go, and the one thread for next month.\n\n\
@@ -581,6 +592,15 @@ pub struct Digest {
     /// `Vault::goals_digest` words it. A block of Markdown lines per goal,
     /// not one line.
     pub driven: Vec<String>,
+    /// The plans for the period being looked back on, each a block as
+    /// [`plan_for_run`] words it. The week and the month only: the nightly
+    /// dream reads the plans in force with their life. Ambient: a plan is not
+    /// something that happened.
+    pub plans_back: Vec<String>,
+    /// The plans for the period after, worded the same way.
+    pub plans_ahead: Vec<String>,
+    /// The longer plans around the week, by name and status only.
+    pub plans_named: Vec<String>,
 }
 
 impl Digest {
@@ -629,6 +649,9 @@ impl Digest {
             self.to,
         );
 
+        plan_blocks(&mut out, "Looking back: the plan for that time", &self.plans_back);
+        plan_blocks(&mut out, "Looking ahead: the plan for what comes next", &self.plans_ahead);
+        section(&mut out, "Longer plans, by name", &self.plans_named);
         section(&mut out, "Tasks created", &self.tasks_created);
         section(&mut out, "Tasks completed", &self.tasks_completed);
         section(&mut out, "Tasks overdue", &self.tasks_overdue);
@@ -714,6 +737,124 @@ fn section(out: &mut String, title: &str, lines: &[String]) {
         out.push_str(&format!("- {line}\n"));
     }
     out.push('\n');
+}
+
+/// Blocks of several lines each, which [`section`]'s bullets cannot hold.
+fn plan_blocks(out: &mut String, title: &str, blocks: &[String]) {
+    if blocks.is_empty() {
+        return;
+    }
+    out.push_str(&format!("## {title}\n\n"));
+    for block in blocks {
+        out.push_str(block);
+        out.push_str("\n\n");
+    }
+}
+
+// ---- their plans ----------------------------------------------------------
+
+/// How much of one plan a run reads: enough for what was chosen and why, small
+/// enough that every plan in force fits beside the rest of a digest.
+pub const PLAN_BUDGET_CHARS: usize = 2_500;
+
+/// The most of a plan's title that is carried into a run.
+const PLAN_TITLE_CHARS: usize = 100;
+
+/// One plan as a run that works unasked reads it. An agreed one is headed with
+/// its title, status and dates, and given in full up to `budget` characters,
+/// quoted so that its own headings cannot pass for the digest's. A draft is
+/// named by its period and never by its words, its title included, because a
+/// draft steers nothing. `None` for an entry that is not a plan.
+pub fn plan_for_run(entry: &Entry, budget: usize) -> Option<String> {
+    let plan = entry.plan?;
+    if plan.agreed.is_none() {
+        return Some(format!("{}: a draft they have not agreed to", plan.title()));
+    }
+    let title = entry.title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let title = if title.is_empty() { plan.title() } else { title };
+    let body = entry.body.to_markdown();
+    let body = body.trim();
+    let (kept, cut) = match body.char_indices().nth(budget) {
+        Some((at, _)) => (body[..at].trim_end(), true),
+        None => (body, false),
+    };
+    let mut out = format!(
+        "{} ({}, {} to {})",
+        truncate_on_char_boundary(&title, PLAN_TITLE_CHARS),
+        plan.status(),
+        plan.starts.strftime("%b %-d, %Y"),
+        plan.ends().strftime("%b %-d, %Y"),
+    );
+    for line in kept.lines() {
+        out.push_str(if line.is_empty() { "\n>" } else { "\n> " });
+        out.push_str(line);
+    }
+    if cut {
+        out.push_str("\n(cut here: read_period_plans has the rest)");
+    }
+    Some(out)
+}
+
+/// The plans whose periods `day` falls in, the longest first, each as
+/// [`plan_for_run`] words it. A vault that cannot be read for them gives
+/// none: a run never fails for want of a plan.
+pub fn plans_for_run(vault: &Vault, day: Date, budget_per_plan: usize) -> Vec<String> {
+    vault
+        .period_plans_in_force(day)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| plan_for_run(entry, budget_per_plan))
+        .collect()
+}
+
+/// The plan for the `period` that `day` falls in, if there is one to read.
+fn one_plan(vault: &Vault, period: Period, day: Date) -> Option<String> {
+    let entry = vault.period_plan(period, day).ok().flatten()?;
+    plan_for_run(&entry, PLAN_BUDGET_CHARS)
+}
+
+/// What a weekly or monthly dream reads of their plans: those for the time it
+/// looks back on, and those for what comes next. The window is rolling, so the
+/// week or month under review is the one its middle falls in.
+fn plan_sections(vault: &Vault, today: Date, d: &mut Digest) {
+    let days_in = |n: i64| d.from.checked_add(Span::new().days(n)).unwrap_or(d.from);
+    match d.scope {
+        DreamScope::Day => {}
+        DreamScope::Week => {
+            let week = days_in(3);
+            let next = week.checked_add(Span::new().days(7)).unwrap_or(week);
+            d.plans_back.extend(one_plan(vault, Period::Week, week));
+            d.plans_ahead.extend(one_plan(vault, Period::Week, next));
+            for period in [Period::Quarter, Period::Month] {
+                if let Some(plan) = vault.period_plan(period, today).ok().flatten()
+                    && let Some(mark) = plan.plan
+                {
+                    d.plans_named.push(if mark.agreed.is_some() {
+                        format!("{} ({})", mark.title(), mark.status())
+                    } else {
+                        format!("{}: a draft they have not agreed to", mark.title())
+                    });
+                }
+            }
+        }
+        DreamScope::Month => {
+            let month = days_in(15);
+            let last = month.last_of_month();
+            // A quarter or a year that ended with the month is looked back on
+            // with it.
+            for period in [Period::Year, Period::Quarter, Period::Month] {
+                if period == Period::Month || period.end_from(period.start_of(month)) == last {
+                    d.plans_back.extend(one_plan(vault, period, month));
+                }
+            }
+            let next = last.tomorrow().unwrap_or(last);
+            // A quarter or year still running is not looked back on above, so
+            // it is said once, here.
+            for period in [Period::Year, Period::Quarter, Period::Month] {
+                d.plans_ahead.extend(one_plan(vault, period, next));
+            }
+        }
+    }
 }
 
 fn capped<T>(mut items: Vec<T>, cap: usize, render: impl Fn(&T) -> String) -> Vec<String> {
@@ -817,6 +958,7 @@ pub fn digest(
         d.unsaid = unsaid_section(&memories, now.date());
         d.memories = memories.into_iter().filter(|m| m.origin == MemoryOrigin::Inferred).collect();
     }
+    plan_sections(vault, now.date(), &mut d);
     d.put_back = put_back_section(vault, from, now);
     d.driven = vault.goals_digest(now.date()).unwrap_or_default();
     d.pending = vault.pending_proposals().unwrap_or(0);
@@ -2729,6 +2871,43 @@ mod tests {
     fn the_weekly_prompt_asks_for_the_stop_list_sentence() {
         let text = instructions(DreamScope::Week);
         assert!(text.contains("Do not propose <kind> unless asked."));
+    }
+
+    #[test]
+    fn the_wider_dreams_look_back_on_their_plan_and_leave_a_note() {
+        for scope in [DreamScope::Week, DreamScope::Month] {
+            let text = instructions(scope);
+            assert!(text.contains("a plan they agreed to"), "{scope:?}");
+            assert!(text.contains("write_own_journal"), "{scope:?}");
+            assert!(text.contains("Do not write or change plans"), "{scope:?}");
+        }
+    }
+
+    #[test]
+    fn an_agreed_plan_is_cut_to_its_budget_and_a_drafts_words_are_never_told() {
+        let mut entry = Entry::new(crate::id::JournalId::new(), "UTC");
+        entry.title = "Secret title".into();
+        entry.body = crate::richtext::RichDoc::from_markdown("## Focus\n\nShip the pricing page.");
+        let mut plan = crate::period_plan::EntryPlan::draft(Period::Week, date(2026, 12, 21));
+        entry.plan = Some(plan);
+        assert_eq!(
+            plan_for_run(&entry, PLAN_BUDGET_CHARS).unwrap(),
+            "Week of Dec 21, 2026: a draft they have not agreed to"
+        );
+
+        plan.agreed = Some(date(2026, 12, 21));
+        entry.plan = Some(plan);
+        let full = plan_for_run(&entry, PLAN_BUDGET_CHARS).unwrap();
+        assert!(
+            full.starts_with("Secret title (agreed, Dec 21, 2026 to Dec 27, 2026)\n> "),
+            "{full}"
+        );
+        assert!(full.contains("Ship the pricing page."), "{full}");
+        assert!(!full.contains("cut here"), "{full}");
+
+        let short = plan_for_run(&entry, 12).unwrap();
+        assert!(!short.contains("pricing page"), "{short}");
+        assert!(short.ends_with("(cut here: read_period_plans has the rest)"), "{short}");
     }
 
     // ---- what the next scope reads -----------------------------------------

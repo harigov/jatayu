@@ -142,6 +142,7 @@ import type {
   DraftId,
   Entry,
   EntryId,
+  EntryPlanMark,
   EntryQuery,
   EventDraft,
   EventId,
@@ -1840,6 +1841,9 @@ export const api = {
 
   /** Save regardless of what is stored. The "keep mine" on a conflict. */
   saveEntryForce: (entry: Entry) => call('saveEntryForce', { entry }),
+
+  /** Say which period a page in Plans is for, or how far the plan has got. */
+  markEntryPlan: (id: EntryId, mark: EntryPlanMark) => call('markEntryPlan', { id, mark }),
   deleteEntry: (id: EntryId) => call('deleteEntry', { id }),
 
   /**
