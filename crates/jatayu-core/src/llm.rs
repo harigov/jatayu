@@ -669,7 +669,8 @@ impl DecisionApi {
 /// `jatayu_service::local` for the files and the runtime.
 ///
 /// All three are vLLM Semantic Router's Decision 3.0 models (Apache-2.0,
-/// fine-tuned from Qwen3.5), as llama.cpp's own GGUF conversions. They take
+/// fine-tuned from Qwen3.5), as llama.cpp's own GGUF conversions or, for
+/// d3-nano at 4 bits, what llama.cpp's own quantizer makes of one. They take
 /// the same prompt and are read the same way; only their size differs, and
 /// with it how much they get right and how long each answer takes. d3-nano
 /// is where a model on this computer starts: on fifty clear-cut messages
@@ -680,7 +681,8 @@ impl DecisionApi {
 pub enum LocalDecisionModel {
     /// d3-lite: 0.8B parameters, a 1.1 GB download.
     D3Lite,
-    /// d3-nano: 2B parameters, a 2.6 GB download.
+    /// d3-nano: 2B parameters, a 1.6 GB download (2.6 GB at 8 bits, as
+    /// it was downloaded before December 2026).
     #[default]
     D3Nano,
     /// d3-mini: 4B parameters, a 3.7 GB download.

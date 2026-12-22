@@ -29,7 +29,7 @@ speech = [
 # built from source with CMake. On in the desktop app only -- not in the
 # server, a default workspace member, so a plain `cargo test` never builds
 # llama.cpp. See docs/plans/mail-sorting.md.
-decisions = ["dep:llama-cpp-sys-2"]
+decisions = ["dep:llama-cpp-sys-2", "dep:cc"]
 # The sources this build carries: each a `jatayu-source-*` crate written to
 # `jatayu-sources`, registered in `health::connectors::Registry::built_in`.
 # On by default; a build leaves one out by turning its feature off.
@@ -364,6 +364,13 @@ llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = fal
 # its packages depend on. It adds about 45 MB of compiled shaders.
 [target.'cfg(target_os = "linux")'.dependencies]
 llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["vulkan", "mtmd"] }
+
+# With `decisions`, `build.rs` compiles `src/local/guard.cpp`: the llama.cpp
+# calls that can throw a C++ exception -- the Vulkan backend's, when the card
+# is full -- caught before it reaches Rust, which can only abort on one. The
+# C++ compiler llama.cpp's own build needs already.
+[build-dependencies]
+cc = { version = "1", optional = true }
 
 [dev-dependencies]
 base64 = "0.22"

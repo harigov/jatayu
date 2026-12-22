@@ -20,6 +20,19 @@
 //!   `attention.causal = false`), so it cannot be split -- and the answer is
 //!   read off the logits at the last token: one score per option, the score
 //!   of its code.
+//! - **Or two, for a model that reads its state first**: Decision 3.1
+//!   (d3.1-nano), whose attention both ways stops at the state -- the state
+//!   sees only itself, and the question sees the state and itself
+//!   (`prefix_bidir`). llama.cpp has no such mask, and its converter refuses
+//!   these models, so a conversion of one has to write the mode to
+//!   `{arch}.decision.attention_mode` (a key of Jatayu's own, which no
+//!   other GGUF has -- see [`Attention`]), and the prompt is read in two
+//!   batches: everything up to the end of the state, then the rest. The
+//!   second sees what the first left in the context; the first was read
+//!   before the second was there. That is the reference's own "state once"
+//!   reading. The catalogue has no such model: d3.1-nano, converted so in
+//!   December 2026, matched its reference but sorted test mail no better
+//!   than d3-nano (see docs/plans/mail-sorting.md).
 //! - **Probabilities** are a softmax of those scores at the temperature the
 //!   GGUF carries for a choice of that many options ([`temperature_names`]),
 //!   and the confidence is one minus their normalised entropy, as vLLM
@@ -59,11 +72,13 @@
 //! # On a graphics card
 //!
 //! Where this build has a GPU backend and the computer a card it can drive
-//! (`llama::gpus`), a model whose file fits in the card's free memory is
-//! loaded onto it. It stays there if llama.cpp can then set aside room to
-//! read a 1,024-token prompt beside it, more than a message and its
-//! categories usually come to. Otherwise, or when the load fails, it goes
-//! on the processor. That room is tried for real rather than estimated:
+//! (`llama::gpus`), a model whose file fits in the card's free memory with
+//! `llama::LEAVE_FREE` (512 MB) to spare, for the desktop and every other
+//! program on the card, is loaded onto it. It stays there if llama.cpp can
+//! then set aside room to read a 1,024-token prompt beside it, more than a
+//! message and its categories usually come to. Otherwise, or when the load
+//! fails, it goes on the processor. That room is tried for real rather than
+//! estimated:
 //! for these models it grows by about a megabyte a token (d3-nano needed
 //! 1.0 GB for 1,024 tokens, 2.2 GB for 2,048), and the file overstates what
 //! goes on the card, since the vocabulary stays in main memory. On a card,
@@ -72,9 +87,20 @@
 //!
 //! Other programs use the card too, so a model there can still meet a
 //! prompt with no room left for it, or one longer than the room it was
-//! tried with. That prompt is read on the processor, from a second copy of
-//! the model loaded the first time one is needed and kept as long as the
-//! model is. The next prompt tries the card again.
+//! tried with -- found when its context is made, or only partway through
+//! reading it, when llama.cpp's Vulkan backend asks the card for more and
+//! is refused (`local::llama` turns what it throws then into an error). That
+//! prompt is read on the processor, from a second copy of the model loaded
+//! the first time one is needed and kept as long as the model is, and so
+//! are the prompts in the two minutes after it (`run::CARD_REST`): a card
+//! just out of room is likely still full, and trying it for each message
+//! of a backlog would empty it again every time. Then the card is tried
+//! again.
+//!
+//! The room left for other programs is checked twice: before loading, the
+//! file against what the card has free, and once loaded, with the room for
+//! a 1,024-token prompt set aside, what is left -- each time at least
+//! `llama::LEAVE_FREE`.
 
 use jatayu_core::llm::LocalDecisionModel;
 use serde_json::{Value, json};
@@ -277,6 +303,35 @@ pub fn render_prompt(
     }
 }
 
+/// How a decision model's attention layers see its prompt, from the GGUF's
+/// `{arch}.decision.attention_mode` -- see this module's doc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attention {
+    /// Every token sees every other: Decision 3.0's
+    /// `noncausal_full_attention`, and what a GGUF naming no mode means --
+    /// llama.cpp's own conversions name none.
+    Whole,
+    /// The state sees only itself, and the question the state and itself:
+    /// Decision 3.1's `prefix_bidir`. Read as two batches, the state first.
+    StateFirst,
+}
+
+impl Attention {
+    /// The attention `mode` names, or `None` for one this build cannot read.
+    pub fn from_mode(mode: Option<&str>) -> Option<Self> {
+        match mode.map(str::trim) {
+            None | Some("noncausal_full_attention") => Some(Self::Whole),
+            Some("prefix_bidir") => Some(Self::StateFirst),
+            Some(_) => None,
+        }
+    }
+}
+
+/// What the template prints for an empty state. A [`Attention::StateFirst`]
+/// model is given it as the state, so the state still has an end to read up
+/// to; the template would print the same words.
+pub const EMPTY_STATE: &str = "(empty)";
+
 /// The temperatures to look for, most specific first, for a choice of
 /// `options` options: the GGUF may carry one per bucket of option counts
 /// (`choice.3_5`) and one for every choice (`choice`). With neither, 1.
@@ -436,7 +491,7 @@ pub fn ms_per_message(model: LocalDecisionModel) -> Option<u64> {
 fn pace(model: LocalDecisionModel) -> &'static std::sync::atomic::AtomicU64 {
     use std::sync::atomic::AtomicU64;
     static PACE: [AtomicU64; LocalDecisionModel::ALL.len()] =
-        [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+        [const { AtomicU64::new(0) }; LocalDecisionModel::ALL.len()];
     let i = LocalDecisionModel::ALL.iter().position(|m| *m == model).unwrap_or(0);
     &PACE[i]
 }
@@ -632,8 +687,8 @@ pub(crate) mod run {
     use jatayu_core::llm::LocalDecisionModel;
 
     use super::{
-        Class, DecisionBenchmark, MAX_PROMPT_TOKENS, Turnstile, candidate_codes, choice_of,
-        probabilities, render_prompt, temperature_names,
+        Attention, Class, DecisionBenchmark, EMPTY_STATE, MAX_PROMPT_TOKENS, Turnstile,
+        candidate_codes, choice_of, probabilities, render_prompt, temperature_names,
     };
     use crate::decision::{Choice, ChoiceOption};
     use crate::error::{CommandError, CommandResult, codes};
@@ -687,18 +742,39 @@ pub(crate) mod run {
         /// the processor.
         gpu: Option<String>,
         template: String,
+        /// Whether the state is read before the question, never seeing it
+        /// -- a Decision 3.1 model ([`Attention::StateFirst`]).
+        attention: Attention,
         /// The token and the text of each option's code, in order.
         labels: Vec<(i32, String)>,
         /// `choice`, `choice.3_5`, ... as the GGUF names them.
         temperatures: Vec<(String, f32)>,
         /// Held while a question is being answered: one at a time. Inside
-        /// is the model's copy on the processor, for a model on a card once
-        /// a prompt has found no room there -- see this module's doc.
-        busy: Mutex<Option<Model>>,
+        /// is what a model on a card falls back on when a prompt finds no
+        /// room there -- see this module's doc.
+        busy: Mutex<Spare>,
         /// The order questions take `busy` in on a shared server. Unused
         /// (never entered) on a personal install.
         turn: Turnstile,
     }
+
+    /// What a model on a card falls back on when a prompt finds no room
+    /// there.
+    #[derive(Default)]
+    struct Spare {
+        /// The model's copy on the processor, loaded the first time.
+        processor: Option<Model>,
+        /// When a prompt last found no room on the card.
+        card_failed: Option<Instant>,
+    }
+
+    /// How long the card is left alone after a prompt has found no room on
+    /// it, the prompts in the meantime read on the processor. A card that
+    /// has just run out is likely still full -- another program has it --
+    /// and trying it for every message of a backlog would take it to its
+    /// last byte again each time, which is what makes other programs fail
+    /// too, and cost a failed try on top of each answer.
+    const CARD_REST: Duration = Duration::from_secs(2 * 60);
 
     static DECIDERS: Resident<LocalDecisionModel, Decider> = Resident::new("decision model");
 
@@ -819,6 +895,11 @@ pub(crate) mod run {
                     ),
                 )
             })?;
+            Self::open(which, path)
+        }
+
+        /// [`Self::load`] from a file named here, not the catalogue.
+        fn open(which: LocalDecisionModel, path: PathBuf) -> CommandResult<Self> {
             let (model, gpu) = load_placed(which, &path)?;
 
             let arch = model
@@ -834,6 +915,16 @@ pub(crate) mod run {
             let template = model
                 .meta("tokenizer.chat_template.systemone")
                 .ok_or_else(|| failed("the decision model", "it has no prompt"))?;
+            let mode = model.meta(&format!("{arch}.decision.attention_mode"));
+            let attention = Attention::from_mode(mode.as_deref()).ok_or_else(|| {
+                CommandError::new(
+                    codes::INTERNAL,
+                    format!(
+                        "{} reads its prompt in a way this build cannot ({mode:?})",
+                        which.name()
+                    ),
+                )
+            })?;
 
             let prefix = format!("{arch}.decision.temperature.");
             let temperatures = model
@@ -860,9 +951,10 @@ pub(crate) mod run {
                 model,
                 gpu,
                 template,
+                attention,
                 labels,
                 temperatures,
-                busy: Mutex::new(None),
+                busy: Mutex::new(Spare::default()),
                 turn: Turnstile::default(),
             })
         }
@@ -884,60 +976,141 @@ pub(crate) mod run {
             options: &[ChoiceOption],
             class: Class,
         ) -> CommandResult<(Choice, Duration, bool)> {
+            let (probs, took, on_gpu) = self.weigh(instructions, state, options, class)?;
+            Ok((choice_of(options, &probs)?, took, on_gpu))
+        }
+
+        /// The prompt for a question, as tokens: what is read first -- the
+        /// prompt up to the end of the state, for a model whose state never
+        /// sees its question, and nothing otherwise -- and the rest.
+        fn prompt(
+            &self,
+            instructions: &str,
+            state: &str,
+            options: &[ChoiceOption],
+        ) -> CommandResult<(Vec<i32>, Vec<i32>)> {
             let labels = &self.labels[..options.len().min(self.labels.len())];
             let codes: Vec<String> = labels.iter().map(|(_, code)| code.clone()).collect();
+            let state_first = self.attention == Attention::StateFirst;
+            let state = if state_first && state.is_empty() { EMPTY_STATE } else { state };
             let prompt = render_prompt(&self.template, instructions, state, options, &codes)?;
             // The template's text with its special tokens; the message as
             // words, whatever it spells -- see this module's doc.
             let tokenize = |text: &str, special| {
                 self.model.tokenize(text, special).map_err(|e| failed("the prompt", e))
             };
-            let mut tokens = tokenize(&prompt.before, true)?;
-            tokens.extend(tokenize(&prompt.state, false)?);
-            tokens.extend(tokenize(&prompt.after, true)?);
-            if tokens.is_empty() || tokens.len() > MAX_PROMPT_TOKENS {
+            // Up to the end of the state, and the rest: read one after the
+            // other for a model whose state never sees its question, as one
+            // batch otherwise.
+            let mut state_end = tokenize(&prompt.before, true)?;
+            state_end.extend(tokenize(&prompt.state, false)?);
+            let after = tokenize(&prompt.after, true)?;
+            let (first, tokens) = if state_first && !after.is_empty() {
+                (state_end, after)
+            } else {
+                (Vec::new(), [state_end, after].concat())
+            };
+            let total = first.len() + tokens.len();
+            if tokens.is_empty() || total > MAX_PROMPT_TOKENS {
                 return Err(CommandError::new(
                     codes::INVALID,
                     format!(
                         "this message and its categories are too long for {} ({} tokens, at most \
                          {MAX_PROMPT_TOKENS})",
                         self.which.name(),
-                        tokens.len()
+                        total
                     ),
                 ));
             }
+            Ok((first, tokens))
+        }
+
+        /// Each option's probability, how long the model took over them, and
+        /// whether they were read on a graphics card -- see [`Self::choose`].
+        fn weigh(
+            &self,
+            instructions: &str,
+            state: &str,
+            options: &[ChoiceOption],
+            class: Class,
+        ) -> CommandResult<(Vec<f64>, Duration, bool)> {
+            let (first, tokens) = self.prompt(instructions, state, options)?;
+            let total = first.len() + tokens.len();
+            let labels = &self.labels[..options.len().min(self.labels.len())];
 
             // Declared first so it is given up last: the turn is held for as
             // long as the model is.
             let _turn = self.turn.enter(jatayu_core::host::is_multi_user(), class);
-            let mut processor = self.busy.lock().unwrap_or_else(|e| e.into_inner());
+            let mut spare = self.busy.lock().unwrap_or_else(|e| e.into_inner());
             // Running now, whatever the wait for the turn and the lock was:
             // a server's worker starts its time limit here.
             crate::infer::worker::engine_entered();
             let started = Instant::now();
-            // Read both ways, the prompt must be one batch, and the batch
-            // must hold it -- llama.cpp aborts the process otherwise. A
-            // context made for each question, sized to it: 15-60 ms, against
-            // a tenth of a second (a card) to seconds (a processor) of
-            // reading the prompt.
-            let size = (tokens.len().div_ceil(BATCH_STEP) * BATCH_STEP) as u32;
+            // Read both ways, a batch must hold all of what it reads --
+            // llama.cpp aborts the process otherwise -- so the context and
+            // its batch hold the whole prompt. A context made for each
+            // question, sized to it: 15-60 ms, against a tenth of a second (a
+            // card) to seconds (a processor) of reading the prompt.
+            let size = (total.div_ceil(BATCH_STEP) * BATCH_STEP) as u32;
+            let n_vocab = self.model.n_vocab();
+            // The prompt read through `model`, in a context made for it and
+            // let go of straight after: each option's score, and how long
+            // making the context took. What failed, if it did, and why.
+            let read = |model: &Model| -> Result<(Vec<f32>, Duration), (&'static str, String)> {
+                let made = Instant::now();
+                let mut context = model
+                    .context(size, threads())
+                    .map_err(|e| ("could not make room for the decision model", e))?;
+                let ready = made.elapsed();
+                let logits = context
+                    .last_logits_after(&first, &tokens, n_vocab)
+                    .map_err(|e| ("the decision model failed", e))?;
+                let scores = labels
+                    .iter()
+                    .map(|(token, _)| {
+                        usize::try_from(*token)
+                            .ok()
+                            .and_then(|t| logits.get(t))
+                            .copied()
+                            .unwrap_or(f32::NAN)
+                    })
+                    .collect();
+                Ok((scores, ready))
+            };
             let mut loading = Duration::ZERO;
             let mut on_gpu = self.gpu.is_some();
-            let mut context = match self.model.context(size, threads()) {
-                Ok(context) => context,
-                Err(e) if on_gpu => {
-                    // No room on the card for this prompt now: read it on
-                    // the processor -- see this module's doc.
+            // A card that has just had no room for a prompt is left alone
+            // for a while -- see [`CARD_REST`].
+            let resting = on_gpu && spare.card_failed.is_some_and(|at| at.elapsed() < CARD_REST);
+            let tried = if resting {
+                Err(("", "it had no room for a prompt lately".to_string()))
+            } else {
+                read(&self.model)
+            };
+            let (scores, ready) = match tried {
+                Ok(read) => read,
+                Err((_, e)) if on_gpu => {
+                    // No room on the card for this prompt now -- to set
+                    // aside, or partway through reading it: read it on the
+                    // processor -- see this module's doc.
                     on_gpu = false;
-                    let model = match processor.take() {
+                    let card = self.gpu.as_deref().unwrap_or_default();
+                    if !resting {
+                        spare.card_failed = Some(Instant::now());
+                        tracing::info!(
+                            model = self.which.name(),
+                            tokens = total,
+                            "no room on {card} for a prompt ({e}); reading on the processor for \
+                             the next {} s",
+                            CARD_REST.as_secs()
+                        );
+                    }
+                    let model = match spare.processor.take() {
                         Some(model) => model,
                         None => {
                             tracing::info!(
                                 model = self.which.name(),
-                                tokens = tokens.len(),
-                                "no room on {} for a prompt ({e}); loading a copy on the \
-                                 processor",
-                                self.gpu.as_deref().unwrap_or_default()
+                                "loading a copy on the processor"
                             );
                             let loaded = Instant::now();
                             let model = Model::load(&self.path, false).map_err(|e| {
@@ -947,40 +1120,20 @@ pub(crate) mod run {
                             model
                         }
                     };
-                    processor
-                        .insert(model)
-                        .context(size, threads())
-                        .map_err(|e| failed("could not make room for the decision model", e))?
+                    read(spare.processor.insert(model)).map_err(|(what, e)| failed(what, e))?
                 }
-                Err(e) => return Err(failed("could not make room for the decision model", e)),
+                Err((what, e)) => return Err(failed(what, e)),
             };
-            let ready = started.elapsed() - loading;
-            let n_vocab = self.model.n_vocab();
-            let logits = context
-                .last_logits(&tokens, n_vocab)
-                .map_err(|e| failed("the decision model failed", e))?;
             let took = started.elapsed() - loading;
             tracing::debug!(
                 model = self.which.name(),
-                tokens = tokens.len(),
+                tokens = total,
                 on_gpu,
                 setup_ms = ready.as_millis() as u64,
-                decode_ms = (took - ready).as_millis() as u64,
+                decode_ms = took.saturating_sub(ready).as_millis() as u64,
                 "asked a local decision model"
             );
-            let scores: Vec<f32> = labels
-                .iter()
-                .map(|(token, _)| {
-                    usize::try_from(*token)
-                        .ok()
-                        .and_then(|t| logits.get(t))
-                        .copied()
-                        .unwrap_or(f32::NAN)
-                })
-                .collect();
-            let choice =
-                choice_of(options, &probabilities(&scores, self.temperature(options.len())))?;
-            Ok((choice, took, on_gpu))
+            Ok((probabilities(&scores, self.temperature(options.len())), took, on_gpu))
         }
     }
 
@@ -995,29 +1148,46 @@ pub(crate) mod run {
         let gpus = llama::gpus();
         if !gpus.is_empty() {
             let names = gpus.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" and ");
-            let free: u64 = gpus.iter().map(|g| g.free).sum();
             // A file that cannot be measured is taken to be too big.
             let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(u64::MAX);
-            if free < bytes {
+            if !llama::room_for(&gpus, bytes) {
                 tracing::info!(
                     model = which.name(),
-                    free_mb = free >> 20,
+                    free_mb = gpus.iter().map(|g| g.free).sum::<u64>() >> 20,
                     file_mb = bytes >> 20,
+                    leave_mb = llama::LEAVE_FREE >> 20,
                     "no room on {names}; loading on the processor"
                 );
             } else {
                 match Model::load(path, true) {
-                    Ok(model) => match model.context(ROOM_ON_GPU, threads()).map(drop) {
-                        Ok(()) => {
-                            tracing::info!(model = which.name(), "loaded on {names}");
-                            return Ok((model, Some(names)));
+                    Ok(model) => {
+                        // What the model and a prompt's room leave every
+                        // other program, measured with both in place: the
+                        // file alone says nothing of the prompt's.
+                        let left = model.context(ROOM_ON_GPU, threads()).map(|room| {
+                            let left = llama::gpus();
+                            drop(room);
+                            left
+                        });
+                        match left {
+                            Ok(left) if llama::room_for(&left, 0) => {
+                                tracing::info!(model = which.name(), "loaded on {names}");
+                                return Ok((model, Some(names)));
+                            }
+                            Ok(left) => tracing::info!(
+                                model = which.name(),
+                                free_mb = left.iter().map(|g| g.free).sum::<u64>() >> 20,
+                                leave_mb = llama::LEAVE_FREE >> 20,
+                                "with room to read a prompt it leaves too little of {names} for \
+                                 other programs; loading on the processor instead"
+                            ),
+                            Err(e) => tracing::info!(
+                                model = which.name(),
+                                "no room on {names} to read a prompt beside it ({e}); loading \
+                                 on the processor instead"
+                            ),
                         }
-                        Err(e) => tracing::info!(
-                            model = which.name(),
-                            "no room on {names} to read a prompt beside it ({e}); loading on \
-                             the processor instead"
-                        ),
-                    },
+                    }
                     Err(e) => tracing::warn!(
                         model = which.name(),
                         "{e} on {names}; loading on the processor instead"
@@ -1028,6 +1198,99 @@ pub(crate) mod run {
         let model = Model::load(path, false).map_err(would_not)?;
         tracing::info!(model = which.name(), "loaded on the processor");
         Ok((model, None))
+    }
+
+    /// Checking a decision model's GGUF -- a new conversion, or a smaller
+    /// quantization -- against its reference, through [`Decider`] exactly as
+    /// mail sorting asks it. See the test.
+    #[cfg(test)]
+    mod check {
+        use super::*;
+        use crate::local::decide::samples;
+        use std::io::Write;
+
+        /// Each option's probability for the samples, and for the JSON Lines
+        /// set `tests/decide_real.rs` reads when `JATAYU_TEST_DECISION_EVAL`
+        /// names one, from the GGUF `JATAYU_TEST_DECISION_GGUF` names. Each
+        /// question goes as a JSON line to `JATAYU_TEST_DECISION_OUT`: the
+        /// category it belongs in, the state, the options, the prompt's
+        /// tokens as read (`first`, then `rest`) and the probabilities. With
+        /// `JATAYU_TEST_DECISION_WHOLE=1`, a model that reads its state first
+        /// is asked a second time as one batch, for what that changes.
+        /// `#[ignore]`, and does nothing without the file.
+        #[test]
+        #[ignore]
+        fn probabilities_of_a_gguf_named_by_env() {
+            let Ok(path) = std::env::var("JATAYU_TEST_DECISION_GGUF") else { return };
+            let out = std::env::var("JATAYU_TEST_DECISION_OUT")
+                .expect("JATAYU_TEST_DECISION_OUT names where the answers go");
+            // The model it is named as in the log; the file is the one asked.
+            let mut decider =
+                Decider::open(LocalDecisionModel::D3Nano, path.into()).expect("the GGUF opens");
+            let mut asked: Vec<(String, bool, String)> = samples::labelled()
+                .into_iter()
+                .map(|(category, message)| (category.to_string(), false, message))
+                .collect();
+            if let Ok(eval) = std::env::var("JATAYU_TEST_DECISION_EVAL") {
+                let set = std::fs::read_to_string(eval).expect("the eval set reads");
+                for line in set.lines().filter(|l| !l.trim().is_empty()) {
+                    let v: serde_json::Value = serde_json::from_str(line).expect("a JSON line");
+                    let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+                    let known = v["known"].as_bool().unwrap_or(false);
+                    let message =
+                        samples::message(&s("from"), &s("to"), &s("subject"), &s("body"), known);
+                    let ambiguous = v["ambiguous"].as_bool().unwrap_or(false);
+                    asked.push((s("category"), ambiguous, message));
+                }
+            }
+            let options = samples::categories();
+            let names: Vec<&str> = options.iter().map(|o| o.name.as_str()).collect();
+            let best = |probs: &[f64]| {
+                let i = probs.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
+                names[i]
+            };
+            let mut file = std::fs::File::create(out).expect("the output file");
+            let (mut right, mut clear, mut ms, mut gpu) = (0, 0, 0u128, true);
+            for (category, ambiguous, state) in &asked {
+                let instructions = samples::INSTRUCTIONS;
+                let (first, rest) = decider.prompt(instructions, state, &options).unwrap();
+                let (probs, took, on_gpu) =
+                    decider.weigh(instructions, state, &options, Class::Background).unwrap();
+                let both = std::env::var("JATAYU_TEST_DECISION_WHOLE").as_deref() == Ok("1");
+                let whole = (both && decider.attention == Attention::StateFirst).then(|| {
+                    decider.attention = Attention::Whole;
+                    let whole = decider.weigh(instructions, state, &options, Class::Background);
+                    decider.attention = Attention::StateFirst;
+                    whole.unwrap().0
+                });
+                ms += took.as_millis();
+                gpu &= on_gpu;
+                if !ambiguous {
+                    clear += 1;
+                    right += usize::from(best(&probs) == category);
+                }
+                let line = serde_json::json!({
+                    "category": category,
+                    "ambiguous": ambiguous,
+                    "state": state,
+                    "instructions": instructions,
+                    "options": options.iter().map(|o| serde_json::json!({
+                        "name": o.name, "description": o.description,
+                    })).collect::<Vec<_>>(),
+                    "first": first,
+                    "rest": rest,
+                    "probs": probs,
+                    "whole": whole,
+                    "ms": took.as_millis() as u64,
+                });
+                writeln!(file, "{line}").unwrap();
+            }
+            eprintln!(
+                "{right} of {clear} clear-cut messages right, {} ms a message, on {}",
+                ms / asked.len() as u128,
+                decider.gpu.as_deref().filter(|_| gpu).unwrap_or("the processor")
+            );
+        }
     }
 }
 
@@ -1189,6 +1452,31 @@ mod tests {
         let empty = render_prompt(D3_TEMPLATE, "Which?", "", &options, &codes).unwrap();
         assert!(empty.before.contains("State:\n(empty)"), "{:?}", empty.before);
         assert!(empty.state.is_empty() && empty.after.is_empty());
+    }
+
+    #[test]
+    fn the_state_ends_where_the_question_block_begins() {
+        // What reading the state first relies on: the text before the state
+        // and the state make up Decision 3.1's state block, and the rest --
+        // from the blank line before `Question:` -- its question block, as
+        // the reference splits them (`d3_format.state_end_char`).
+        let options = [option("Bills", ""), option("Other", "")];
+        let codes = ["A".to_string(), "B".to_string()];
+        for state in ["subject: Your order", EMPTY_STATE] {
+            let prompt = render_prompt(D3_TEMPLATE, "Which?", state, &options, &codes).unwrap();
+            assert!(prompt.before.ends_with("State:\n"), "{:?}", prompt.before);
+            assert_eq!(prompt.state, state);
+            assert!(prompt.after.starts_with("\n\nQuestion:\n"), "{:?}", prompt.after);
+        }
+    }
+
+    #[test]
+    fn attention_both_ways_unless_the_model_names_its_state_first() {
+        assert_eq!(Attention::from_mode(None), Some(Attention::Whole));
+        assert_eq!(Attention::from_mode(Some("noncausal_full_attention")), Some(Attention::Whole));
+        assert_eq!(Attention::from_mode(Some("prefix_bidir")), Some(Attention::StateFirst));
+        assert_eq!(Attention::from_mode(Some("causal")), None);
+        assert_eq!(Attention::from_mode(Some("")), None);
     }
 
     #[test]

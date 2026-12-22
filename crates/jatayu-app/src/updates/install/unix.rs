@@ -22,14 +22,18 @@ pub(super) fn after_this_exits(finish: &Finish) -> Command {
 }
 
 pub(super) fn after_exit(old: u32, program: &[&OsStr]) -> Command {
+    let (out, err) = match journal().and_then(|err| Some((err.try_clone().ok()?, err))) {
+        Some((out, err)) => (Stdio::from(out), Stdio::from(err)),
+        None => (Stdio::null(), Stdio::null()),
+    };
     let mut command = Command::new("/bin/sh");
     command
         .args(["-c", AFTER, "jatayu-update"])
         .arg(old.to_string())
         .args(program)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(out)
+        .stderr(err);
     // Out of this process's group, so that what ends one spares the other.
     jatayu_os::process::in_own_group(&mut command);
     // Nothing this app had open goes with it. An AppImage's runtime leaves
@@ -40,9 +44,39 @@ pub(super) fn after_exit(old: u32, program: &[&OsStr]) -> Command {
     command
 }
 
+/// Where this process writes what it says, when that is the system journal
+/// -- as for an app the desktop started, which systemd says by naming the
+/// stream in `JOURNAL_STREAM` -- for the new copy to write to as well.
+/// Handed nothing, the new copy said nothing anywhere, even why it stopped
+/// should it stop. Anything else this process writes to -- a terminal that
+/// may be gone by then, a pipe nobody will read -- it is not handed.
+fn journal() -> Option<std::fs::File> {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::MetadataExt;
+    let named = std::env::var("JOURNAL_STREAM").ok()?;
+    let err = std::fs::File::from(std::io::stderr().as_fd().try_clone_to_owned().ok()?);
+    let found = err.metadata().ok()?;
+    names_stream(&named, found.dev(), found.ino()).then_some(err)
+}
+
+/// Whether `named`, a `JOURNAL_STREAM` value -- `device:inode` -- names the
+/// file on device `dev` at inode `ino`.
+fn names_stream(named: &str, dev: u64, ino: u64) -> bool {
+    named.split_once(':').is_some_and(|(d, i)| d.parse() == Ok(dev) && i.parse() == Ok(ino))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_stream_the_journal_is_named_by_is_handed_on() {
+        assert!(names_stream("9:5521", 9, 5521));
+        assert!(!names_stream("9:5521", 9, 5522), "another file");
+        assert!(!names_stream("9:5521", 8, 5521), "another device");
+        assert!(!names_stream("9", 9, 5521));
+        assert!(!names_stream("", 9, 5521));
+    }
 
     #[test]
     fn the_new_copy_waits_for_the_old_one_to_close() {

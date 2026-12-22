@@ -23,6 +23,25 @@
 //! both, would not start. Without `common`, real speech and real decisions
 //! were both run in one binary and gave what each gives alone.
 //!
+//! # Exceptions
+//!
+//! llama.cpp is C++, and its Vulkan backend throws when a card runs out of
+//! room in the middle of reading a prompt, or fails the work it was given.
+//! A C++ exception that reaches Rust ends the process, so the calls that
+//! can let one out -- `llama_decode`, `llama_memory_clear`,
+//! `mtmd_helper_eval_chunks`, `llama_synchronize` -- go through
+//! `guard.cpp`, which catches it, and come back as an `Err` with what it
+//! said. A decode on the card returns before the card has finished it:
+//! reading the logits waits for it (submitting what was left queued, which
+//! can throw too), and so does freeing a context, in a destructor, where a
+//! throw ends the process whatever catches it. So both are preceded by a
+//! guarded `llama_synchronize`, which leaves them nothing to wait for, and a
+//! context whose wait fails even then is not freed at all. llama.cpp
+//! promises nothing about a context a call threw out of: `local::decide`
+//! makes a context for each prompt, and `speech::qwen` lets go of a copy on
+//! the card the first time a clip fails there. Loading a model and making a
+//! context catch their own.
+//!
 //! # Safety
 //!
 //! A [`Model`] is read-only once loaded and llama.cpp shares one between
@@ -72,6 +91,58 @@ unsafe extern "C" fn log(level: sys::ggml_log_level, text: *const c_char, _: *mu
     }
 }
 
+// `guard.cpp`: the calls that can throw, caught -- see this module's doc.
+// Each answers [`THREW`] when it did, and writes what the exception said
+// into `why`, `len` bytes, ended with a NUL.
+unsafe extern "C" {
+    fn jatayu_llama_decode(
+        ctx: *mut sys::llama_context,
+        batch: sys::llama_batch,
+        why: *mut c_char,
+        len: usize,
+    ) -> i32;
+    fn jatayu_llama_synchronize(ctx: *mut sys::llama_context, why: *mut c_char, len: usize) -> i32;
+    #[cfg(feature = "speech")]
+    fn jatayu_llama_memory_clear(
+        mem: sys::llama_memory_t,
+        data: bool,
+        why: *mut c_char,
+        len: usize,
+    ) -> i32;
+    #[cfg(feature = "speech")]
+    #[allow(clippy::too_many_arguments)]
+    fn jatayu_mtmd_helper_eval_chunks(
+        ctx: *mut sys::mtmd_context,
+        lctx: *mut sys::llama_context,
+        chunks: *const sys::mtmd_input_chunks,
+        n_past: sys::llama_pos,
+        seq_id: sys::llama_seq_id,
+        n_batch: i32,
+        logits_last: bool,
+        new_n_past: *mut sys::llama_pos,
+        why: *mut c_char,
+        len: usize,
+    ) -> i32;
+}
+
+/// What a `guard.cpp` call answers in place of its own result when the call
+/// threw; none of them answers it for itself.
+const THREW: i32 = i32::MIN;
+
+/// Run `call`, one of `guard.cpp`'s, handing it room for what an exception
+/// says: its own result, or -- when it threw -- what the exception said.
+fn guarded(call: impl FnOnce(*mut c_char, usize) -> i32) -> Result<i32, String> {
+    let mut why = [0 as c_char; 256];
+    let result = call(why.as_mut_ptr(), why.len());
+    if result != THREW {
+        return Ok(result);
+    }
+    // SAFETY: `guard.cpp` ends what it writes with a NUL inside `why`, which
+    // starts out all NULs besides.
+    let said = unsafe { CStr::from_ptr(why.as_ptr()) }.to_string_lossy();
+    Err(if said.is_empty() { "it threw an exception".into() } else { said.into_owned() })
+}
+
 /// A graphics card llama.cpp can put a model on.
 #[derive(Debug, Clone)]
 pub struct Gpu {
@@ -114,6 +185,24 @@ pub fn gpus() -> Vec<Gpu> {
         }
     }
     if cards.is_empty() { built_in } else { cards }
+}
+
+/// What a model leaves free on the cards for every other program: the
+/// desktop, browsers, a video call. The card is shared, and a model that
+/// took it down to its last few megabytes left nothing for the next of
+/// them to ask for -- on Dec 21 2026 a WebKit process and a chat app both
+/// crashed inside the NVIDIA driver, quite likely for want of memory, while
+/// Jatayu held 3.4 GB of an 8 GB card. About what a browser tab or a call
+/// takes; more would send models to the processor, many times slower, on
+/// cards with room enough.
+pub const LEAVE_FREE: u64 = 512 << 20;
+
+/// Whether `bytes` of model go on `gpus`: what they have free holds them
+/// and still leaves [`LEAVE_FREE`]. Checked once, before loading; it is
+/// not a reservation, and other programs can take the room afterwards.
+pub fn room_for(gpus: &[Gpu], bytes: u64) -> bool {
+    let free: u64 = gpus.iter().map(|g| g.free).sum();
+    free >= bytes.saturating_add(LEAVE_FREE)
 }
 
 /// A loaded GGUF.
@@ -441,6 +530,16 @@ pub struct Context<'m> {
 
 impl Drop for Context<'_> {
     fn drop(&mut self) {
+        // Freeing a context first waits for the card to finish what it was
+        // given, and a card that cannot throws -- out of a destructor, which
+        // ends the process whatever catches it. So that wait goes first,
+        // here, where a throw is caught; it leaves the free nothing to do.
+        // A context whose wait still fails is left as it is, its memory not
+        // given back: better than the app ending.
+        if let Err(said) = self.synchronize() {
+            tracing::warn!("llama.cpp could not finish with a context ({said}); leaving it");
+            return;
+        }
         // SAFETY: made by `Model::context`, freed once, here.
         unsafe { sys::llama_free(self.ptr.as_ptr()) }
     }
@@ -490,9 +589,60 @@ impl Context<'_> {
     /// than the context, which llama.cpp would otherwise abort the process
     /// over.
     pub fn last_logits(&mut self, tokens: &[i32], n_vocab: usize) -> Result<&[f32], String> {
-        if tokens.is_empty() || tokens.len() > self.size {
-            return Err(format!("{} tokens do not fit a context of {}", tokens.len(), self.size));
+        self.last_logits_after(&[], tokens, n_vocab)
+    }
+
+    /// [`Self::last_logits`] for a prompt read in two batches: `first`, then
+    /// `tokens` after it. For a model that reads both ways, the second batch
+    /// sees the first and itself, and the first never sees the second -- it
+    /// was read before the second was there. That is a Decision 3.1 model's
+    /// `prefix_bidir` attention, its state then its question, which
+    /// llama.cpp has no mask of its own for. An empty `first` is one batch.
+    pub fn last_logits_after(
+        &mut self,
+        first: &[i32],
+        tokens: &[i32],
+        n_vocab: usize,
+    ) -> Result<&[f32], String> {
+        let total = first.len() + tokens.len();
+        if tokens.is_empty() || total > self.size {
+            return Err(format!("{total} tokens do not fit a context of {}", self.size));
         }
+        if !first.is_empty() {
+            self.decode(first, 0, false)?;
+        }
+        self.decode(tokens, first.len(), true)?;
+        let logits = self
+            .logits(tokens.len() as i32 - 1)
+            .map_err(|said| format!("llama.cpp could not finish the prompt ({said})"))?
+            .ok_or("llama.cpp gave no answer for the prompt")?;
+        // SAFETY: one logit per vocabulary entry, valid until the next
+        // decode or the context is freed -- both need `&mut self`.
+        Ok(unsafe { std::slice::from_raw_parts(logits.as_ptr(), n_vocab) })
+    }
+
+    /// Wait for the card to finish what it was given, a throw caught -- see
+    /// this module's doc. Nothing to wait for on the processor.
+    fn synchronize(&mut self) -> Result<(), String> {
+        // SAFETY: a live context.
+        guarded(|why, len| unsafe { jatayu_llama_synchronize(self.ptr.as_ptr(), why, len) })
+            .map(drop)
+    }
+
+    /// The logits of the `i`th token of the last batch decoded (-1, its
+    /// last), `None` when they were not asked for. Waits for the card first,
+    /// as llama.cpp's own read would, but where a throw is caught, so that
+    /// read has nothing left to wait for.
+    fn logits(&mut self, i: i32) -> Result<Option<NonNull<f32>>, String> {
+        self.synchronize()?;
+        // SAFETY: a live context, its last decode finished.
+        Ok(NonNull::new(unsafe { sys::llama_get_logits_ith(self.ptr.as_ptr(), i) }))
+    }
+
+    /// Run `tokens`, the first of them at position `from`, through the model
+    /// in one batch of sequence 0, asking for the logits of the last of them
+    /// when `logits`.
+    fn decode(&mut self, tokens: &[i32], from: usize, logits: bool) -> Result<(), String> {
         let n = tokens.len() as i32;
         // SAFETY: a batch for `n` tokens of one sequence, every field
         // written for each of them before it is decoded, freed after.
@@ -500,26 +650,24 @@ impl Context<'_> {
             let batch = sys::llama_batch_init(n, 0, 1);
             for (i, token) in tokens.iter().enumerate() {
                 *batch.token.add(i) = *token;
-                *batch.pos.add(i) = i as i32;
+                *batch.pos.add(i) = (from + i) as i32;
                 *batch.n_seq_id.add(i) = 1;
                 **batch.seq_id.add(i) = 0;
-                *batch.logits.add(i) = i8::from(i + 1 == tokens.len());
+                *batch.logits.add(i) = i8::from(logits && i + 1 == tokens.len());
             }
             let mut batch = batch;
             batch.n_tokens = n;
-            let result = sys::llama_decode(self.ptr.as_ptr(), batch);
+            // A live context and the batch just filled.
+            let result =
+                guarded(|why, len| jatayu_llama_decode(self.ptr.as_ptr(), batch, why, len));
             sys::llama_batch_free(batch);
+            let result =
+                result.map_err(|said| format!("llama.cpp could not read the prompt ({said})"))?;
             if result != 0 {
                 return Err(format!("llama.cpp could not read the prompt ({result})"));
             }
-            let logits = sys::llama_get_logits_ith(self.ptr.as_ptr(), n - 1);
-            if logits.is_null() {
-                return Err("llama.cpp gave no answer for the prompt".into());
-            }
-            // SAFETY: one logit per vocabulary entry, valid until the next
-            // decode or the context is freed -- both need `&mut self`.
-            Ok(std::slice::from_raw_parts(logits, n_vocab))
         }
+        Ok(())
     }
     /// Read `heard` -- a prompt with a clip in it -- and write what the
     /// model answers after it, the likeliest token each time, until it ends
@@ -548,13 +696,17 @@ impl Context<'_> {
                 self.size
             ));
         }
-        // SAFETY: a live context; its memory is ours to clear.
-        unsafe { sys::llama_memory_clear(sys::llama_get_memory(self.ptr.as_ptr()), true) };
+        guarded(|why, len| unsafe {
+            // SAFETY: a live context; its memory is ours to clear.
+            jatayu_llama_memory_clear(sys::llama_get_memory(self.ptr.as_ptr()), true, why, len)
+        })
+        .map_err(|said| format!("llama.cpp could not clear the context ({said})"))?;
         let mut past: sys::llama_pos = 0;
-        // SAFETY: live contexts, chunks made by `hearing` for this model,
-        // and a batch size above zero (`context_batched` clamps it).
-        let read = unsafe {
-            sys::mtmd_helper_eval_chunks(
+        let read = guarded(|why, len| unsafe {
+            // SAFETY: live contexts, chunks made by `hearing` for this
+            // model, and a batch size above zero (`context_batched` clamps
+            // it).
+            jatayu_mtmd_helper_eval_chunks(
                 hearing.0.as_ptr(),
                 self.ptr.as_ptr(),
                 heard.0.as_ptr(),
@@ -563,8 +715,11 @@ impl Context<'_> {
                 self.batch as i32,
                 true,
                 &mut past,
+                why,
+                len,
             )
-        };
+        })
+        .map_err(|said| format!("llama.cpp could not hear the audio ({said})"))?;
         if read != 0 {
             return Err(format!("llama.cpp could not hear the audio ({read})"));
         }
@@ -573,15 +728,13 @@ impl Context<'_> {
         let mut batch = OneToken::new();
         let mut ended = false;
         for n in 0..max_tokens {
+            let logits = self
+                .logits(-1)
+                .map_err(|said| format!("llama.cpp could not go on ({said})"))?
+                .ok_or("llama.cpp gave no answer")?;
             // SAFETY: the logits of the last token decoded, one per
             // vocabulary entry, read before the next decode.
-            let logits = unsafe {
-                let logits = sys::llama_get_logits_ith(self.ptr.as_ptr(), -1);
-                if logits.is_null() {
-                    return Err("llama.cpp gave no answer".into());
-                }
-                std::slice::from_raw_parts(logits, n_vocab)
-            };
+            let logits = unsafe { std::slice::from_raw_parts(logits.as_ptr(), n_vocab) };
             let mut token = argmax(logits, |_| true);
             if model.ends(token) {
                 if n >= at_least {
@@ -591,9 +744,12 @@ impl Context<'_> {
                 token = argmax(logits, |t| !model.ends(t));
             }
             written.extend(model.piece(token));
-            // SAFETY: a live context and a batch of one token at the next
-            // position.
-            let result = unsafe { sys::llama_decode(self.ptr.as_ptr(), batch.set(token, past)) };
+            let result = guarded(|why, len| unsafe {
+                // SAFETY: a live context and a batch of one token at the
+                // next position.
+                jatayu_llama_decode(self.ptr.as_ptr(), batch.set(token, past), why, len)
+            })
+            .map_err(|said| format!("llama.cpp could not go on ({said})"))?;
             if result != 0 {
                 return Err(format!("llama.cpp could not go on ({result})"));
             }
@@ -614,4 +770,50 @@ fn argmax(values: &[f32], allowed: impl Fn(i32) -> bool) -> i32 {
         }
     }
     best.unwrap_or(0) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    unsafe extern "C" {
+        /// `guard.cpp`'s stand-in for a call that throws -- see there.
+        fn jatayu_guard_check(kind: i32, why: *mut c_char, len: usize) -> i32;
+    }
+
+    fn check(kind: i32) -> Result<i32, String> {
+        // SAFETY: room of the length given, as every guarded call is handed.
+        guarded(|why, len| unsafe { jatayu_guard_check(kind, why, len) })
+    }
+
+    #[test]
+    fn what_llama_cpp_throws_comes_back_as_an_error_with_what_it_said() {
+        let said = check(1).unwrap_err();
+        assert!(said.contains("ErrorOutOfDeviceMemory"), "{said}");
+    }
+
+    #[test]
+    fn a_throw_that_is_not_an_exception_comes_back_as_an_error_too() {
+        assert!(!check(2).unwrap_err().is_empty());
+    }
+
+    #[test]
+    fn a_call_that_does_not_throw_answers_for_itself() {
+        assert_eq!(check(0), Ok(0));
+        assert_eq!(check(-3), Ok(-3));
+    }
+
+    #[test]
+    fn a_model_goes_on_the_cards_only_with_room_to_spare_for_other_programs() {
+        const GB: u64 = 1 << 30;
+        let card = |free| Gpu { name: "a card".into(), free };
+        let model = 3 * GB / 2;
+        assert!(room_for(&[card(model + LEAVE_FREE)], model));
+        assert!(!room_for(&[card(model + LEAVE_FREE - 1)], model), "it fits, with too little left");
+        assert!(!room_for(&[card(model)], model), "it fits, with nothing left");
+        // Two cards' free memory together, as llama.cpp splits a model.
+        assert!(room_for(&[card(GB), card(GB)], model));
+        assert!(!room_for(&[], model));
+        assert!(!room_for(&[card(96 * GB)], u64::MAX), "a file that cannot be measured");
+    }
 }

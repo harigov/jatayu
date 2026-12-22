@@ -328,13 +328,13 @@ const WHISPER_TURBO_SOURCES: &[Source] = &[Source::Archive {
     ],
 }];
 
-/// The decision models are one GGUF each, from llama.cpp's own conversions
-/// (`ggml-org/vllm-d3-*-GGUF` on Hugging Face) of vLLM Semantic Router's
-/// Decision 3.0 models. The revision in each URL is that repository's
+/// The decision models are one GGUF each of vLLM Semantic Router's Decision
+/// 3.0 models (Apache-2.0). The revision in each URL is that repository's
 /// commit on the day it was pinned; the SHA-256 is Hugging Face's own LFS
 /// object id for the file, checked against a download of it. d3-lite and
-/// d3-nano are 8-bit (llama.cpp publishes nothing smaller for them); d3-mini
-/// is 4-bit, its smallest, at little cost to its answers.
+/// d3-mini are llama.cpp's own conversions (`ggml-org/vllm-d3-*-GGUF`):
+/// d3-lite 8-bit, as llama.cpp publishes nothing smaller for it, d3-mini
+/// 4-bit, its smallest, at little cost to its answers.
 const D3_LITE_SOURCES: &[Source] = &[Source::File {
     url: "https://huggingface.co/ggml-org/vllm-d3-lite-GGUF/resolve/0d544132bc35075d6346013f56454ea6dc19e640/vllm-d3-lite-Q8_0.gguf",
     file: ModelFile {
@@ -344,12 +344,29 @@ const D3_LITE_SOURCES: &[Source] = &[Source::File {
     },
 }];
 
+/// d3-nano at 4 bits (Q4_K_M), 1.6 GB, where llama.cpp publishes only its
+/// 8-bit 2.6 GB copy: about 0.7 GB less of a graphics card, which the
+/// desktop shares. The file is `prithivMLmods/d3-nano-GGUF`'s, Apache-2.0
+/// as the model is, and all but the same as llama.cpp's own quantization of
+/// the official weights: quantizing ggml-org's BF16 conversion
+/// (`ggml-org/vllm-d3-nano-GGUF` at `f2256dfa`) with the `llama-quantize` of
+/// the llama.cpp this build links (`d8123504`) gave a file matching 319 of
+/// its 321 tensors byte for byte, and the other two (`blk.{1,6}.ssm_a`,
+/// sixteen floats each) within 1e-7. On 82 clear-cut test messages it got
+/// 76 right to the 8-bit copy's 77, with the same first choice on 83 of 86
+/// questions: two near-ties between Notifications and Sign-in codes went
+/// the other way, and one the 8-bit copy got wrong came out right (Dec
+/// 2026; see docs/plans/mail-sorting.md).
+///
+/// The 8-bit copy downloaded before is still installed (see
+/// [`EARLIER_RELEASES`]); deleting d3-nano and downloading it again is what
+/// trades it for this one.
 const D3_NANO_SOURCES: &[Source] = &[Source::File {
-    url: "https://huggingface.co/ggml-org/vllm-d3-nano-GGUF/resolve/f2256dfaff5b8337e8bf67ca064aeef18ee14a79/vllm-d3-nano-Q8_0.gguf",
+    url: "https://huggingface.co/prithivMLmods/d3-nano-GGUF/resolve/3f954716e41522cb56da01a31ba405b407c300d1/d3-nano.Q4_K_M.gguf",
     file: ModelFile {
         dest: DECISION_MODEL_FILE,
-        sha256: "a4d7563d9622a4c34cc7276a3381c3e27a25bbf8d4c0f5ee2f1404fc89ce2ab9",
-        bytes: 2_552_358_496,
+        sha256: "486a4e37ca49b78e1e4fc68be0f4e1f0ced860fb6eb0ab213d84e10e56c246c6",
+        bytes: 1_560_462_944,
     },
 }];
 
@@ -905,7 +922,7 @@ pub static CATALOGUE: [ModelSpec; 16] = [
         id: "d3Nano",
         kind: ModelKind::Decision,
         name: "d3-nano",
-        description: "Recommended. As good as d3-mini in testing, in about two thirds of the time and memory.",
+        description: "Recommended. As good as d3-mini in testing, in about two thirds of the time and under half the memory.",
         languages: "English, best",
         sources: D3_NANO_SOURCES,
     },
@@ -1059,6 +1076,8 @@ const EARLIER_RELEASES: &[(&str, &str, u64)] = &[
     ("speechKit", "speaker-embedding.onnx", 26_485_263),
     ("parakeetV3", "encoder.int8.onnx", 652_184_281),
     ("parakeetV3", "decoder.int8.onnx", 11_845_275),
+    // d3-nano's 8-bit copy from ggml-org, before its 4-bit one (Dec 2026).
+    ("d3Nano", DECISION_MODEL_FILE, 2_552_358_496),
 ];
 
 /// Whether a file of `bytes` is model `id`'s `file` as published now, or as

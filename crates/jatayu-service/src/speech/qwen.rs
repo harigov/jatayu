@@ -27,8 +27,9 @@
 //! # Graphics cards
 //!
 //! A recogniser goes on the graphics cards llama.cpp can see when both its
-//! files and room to hear a clip fit there, and on the processor otherwise
-//! -- the rule `local::decide` uses for a decision model; room is checked by
+//! files and room to hear a clip fit there, with `llama::LEAVE_FREE` to
+//! spare for other programs, and on the processor otherwise -- the rule
+//! `local::decide` uses for a decision model; room is checked by
 //! hearing a full window of silence there. A clip that fails on the card
 //! after all is heard on a copy loaded on the processor, which takes the
 //! card copy's place, freeing it, for the clips after it; the card is tried
@@ -451,15 +452,15 @@ mod run {
         let gpus = llama::gpus();
         if !gpus.is_empty() {
             let names = gpus.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" and ");
-            let free: u64 = gpus.iter().map(|g| g.free).sum();
             // A file that cannot be measured is taken to be too big.
             let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX);
             let bytes = size(model).saturating_add(size(mmproj));
-            if free < bytes {
+            if !llama::room_for(&gpus, bytes) {
                 tracing::info!(
                     model = name,
-                    free_mb = free >> 20,
+                    free_mb = gpus.iter().map(|g| g.free).sum::<u64>() >> 20,
                     file_mb = bytes >> 20,
+                    leave_mb = llama::LEAVE_FREE >> 20,
                     "no room on {names}; loading on the processor"
                 );
             } else {
@@ -468,7 +469,19 @@ mod run {
                     // The longest context too, so the room it needs is
                     // found here and not by the first clip told one.
                     let longest = "x ".repeat(MAX_CONTEXT_BYTES / 2);
-                    loaded.hear(&silence, None, &longest, Some(1)).map(|_| loaded)
+                    loaded.hear(&silence, None, &longest, Some(1))?;
+                    // What it leaves every other program, now that the
+                    // room to hear a clip is set aside too: the files alone
+                    // say nothing of that room.
+                    let left = llama::gpus();
+                    if llama::room_for(&left, 0) {
+                        return Ok(loaded);
+                    }
+                    Err(format!(
+                        "it would leave {} MB, short of the {} MB kept for other programs",
+                        left.iter().map(|g| g.free).sum::<u64>() >> 20,
+                        llama::LEAVE_FREE >> 20
+                    ))
                 });
                 match tried {
                     Ok(loaded) => {
