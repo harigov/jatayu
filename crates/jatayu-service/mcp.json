@@ -218,7 +218,7 @@
             "type": "string"
           },
           "board": {
-            "description": "Which page: overview, health, mail, feed or money. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
+            "description": "Which page: overview, health, mail, feed, money or screentime. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
             "type": "string"
           },
           "card": {
@@ -7096,7 +7096,7 @@
         "additionalProperties": false,
         "properties": {
           "board": {
-            "description": "Which page: overview (the default), health, mail, feed or money. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
+            "description": "Which page: overview (the default), health, mail, feed, money or screentime. Also home and dashboard for the Overview, email and inbox for the mail home, news for the Feed, and finance for Money.",
             "type": "string"
           }
         },
