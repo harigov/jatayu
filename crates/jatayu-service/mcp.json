@@ -187,10 +187,15 @@
           "plan_id": {
             "description": "Id of the plan, from read_period_plans.",
             "type": "string"
+          },
+          "version": {
+            "description": "The `version` they said yes to, from your last read or write of it.",
+            "type": "string"
           }
         },
         "required": [
-          "plan_id"
+          "plan_id",
+          "version"
         ],
         "type": "object"
       },

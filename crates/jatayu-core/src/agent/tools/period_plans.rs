@@ -22,7 +22,7 @@ use crate::id::EntryId;
 use crate::model::{Entry, EntrySummary};
 use crate::period_plan::EntryPlan;
 use crate::tracker::{Period, Tracker};
-use crate::vault::{PeriodPlanText, PlanMark};
+use crate::vault::PeriodPlanText;
 
 const PERIODS: [&str; 5] = ["day", "week", "month", "quarter", "year"];
 

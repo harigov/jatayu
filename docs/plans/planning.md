@@ -19,7 +19,8 @@ plan, and looks back on one.
   agreed, reviewed) is set by `write_period_plan`, `review_period_plan` and
   `mark_period_plan` only. Saving an entry keeps what is stored.
 - **Nobody's edit is lost.** Rewriting needs the `version` that was read, and is
-  refused when the page has changed since.
+  refused when the page has changed since. Agreeing needs it too: a yes covers
+  the words that were read, the title among them.
 - **A draft steers nothing.** Unattended runs are told a draft exists and never
   its words. An agreed plan is read in full. Agreeing and changing an agreed
   plan count as `Keeps`: asked about once a stranger's words are in the
