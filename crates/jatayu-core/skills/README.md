@@ -73,3 +73,17 @@ process of a published skill. Nothing is copied verbatim.
 - **reading-goals.md**, **family-time.md** -- written for Jatayu from general
   knowledge of reading habits and family routines. Nothing is adapted from a published source, so no
   credit is due in this file or in `THIRD-PARTY-NOTICES.md`.
+- **planning.md** -- adapted from five published skills, all MIT:
+  `personal-quarterly-planner` (https://github.com/jfblg/personal-quarterly-planner-skill,
+  © 2026 jfblg) for counting clear weeks before choosing, focus limits and
+  naming what is deferred; `premortem`, `aar` and `retro`
+  (https://github.com/neurofoo/agent-skills, © 2025) for the critique and the
+  look back; `week-plan` and `week-review` (https://github.com/davekilleen/dex,
+  © 2026 Dave Killeen) for matching work to the shape of the week and counts
+  instead of percentages; `weekly-review-planning`
+  (https://github.com/NousResearch/hermes-agent, © 2025 Nous Research) for
+  reconciling commitments and approving before changing; and
+  `personal-strategic-planning` (https://github.com/krishagel/geoffrey,
+  © 2024-2026 Kris Hagel) for the yearly questions. Methods: Gary Klein's
+  premortem, the US Army's after-action review, if-then planning (Peter
+  Gollwitzer), estimating from one's own record (Kahneman and Tversky).

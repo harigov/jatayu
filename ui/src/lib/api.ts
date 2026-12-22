@@ -142,6 +142,7 @@ import type {
   DraftId,
   Entry,
   EntryId,
+  EntryPlanMark,
   EntryQuery,
   EventDraft,
   EventId,
@@ -477,7 +478,7 @@ export interface ShowInMain {
   /**
    * One thing to open in its app -- a thread from a mail card on the panel,
    * the note its notes card is about. `kind` is the shell's word for it
-   * (`windows::open_item`): `thread`, `note`, `task`, `event`; one this
+   * (`windows::open_item`): `thread`, `note`, `task`, `event`, `entry`; one this
    * window has no way to open by id falls back to `section`.
    */
   open?: OpenItem | null
@@ -1843,6 +1844,9 @@ export const api = {
 
   /** Save regardless of what is stored. The "keep mine" on a conflict. */
   saveEntryForce: (entry: Entry) => call('saveEntryForce', { entry }),
+
+  /** Say which period a page in Plans is for, or how far the plan has got. */
+  markEntryPlan: (id: EntryId, mark: EntryPlanMark) => call('markEntryPlan', { id, mark }),
   deleteEntry: (id: EntryId) => call('deleteEntry', { id }),
 
   /**
@@ -2103,11 +2107,17 @@ export const api = {
    * From a window of one app: bring the main window forward showing another
    * app, or Settings at a tab.
    */
-  showInMain: (asked: { section?: Section; settings?: string; part?: string | null }) =>
+  showInMain: (asked: {
+    section?: Section
+    settings?: string
+    part?: string | null
+    open?: OpenItem
+  }) =>
     invoke<void>('show_in_main', {
       section: asked.section ?? null,
       settings: asked.settings ?? null,
       part: asked.part ?? null,
+      open: asked.open ?? null,
     }),
   /**
    * Choose what the number on the application's icon counts; nothing chosen

@@ -19,7 +19,9 @@ use super::index::Namer;
 use crate::text::{Csv, FrontMatter, safe_name};
 use crate::{Files, Mode, Options, Part, Portable, Report, Spec, land};
 use jatayu_core::model::{Entry, Journal, Location, Weather};
-use jatayu_core::store::JournalStore;
+use jatayu_core::period_plan::{EntryPlan, PLANS_JOURNAL_NAME};
+use jatayu_core::store::{EntryQuery, JournalStore};
+use jatayu_core::tracker::Period;
 use jatayu_core::{EntryId, JournalId, Result};
 use std::collections::BTreeMap;
 
@@ -127,8 +129,8 @@ impl Portable for JournalPart {
         // Somewhere for an entry whose folder had no `_journal.md` -- which is
         // what a folder of Markdown from another program looks like.
         let fallback = || -> Result<JournalId> {
-            // One of theirs: never the assistant's own.
-            Ok(match store.list_journals()?.iter().find(|j| !j.assistant) {
+            // One of theirs: never the assistant's own, nor the plans.
+            Ok(match store.list_journals()?.iter().find(|j| !j.assistant && !j.plans) {
                 Some(journal) => journal.id,
                 None => {
                     let journal = Journal::new("Journal");
@@ -169,6 +171,7 @@ fn render_journal(journal: &Journal) -> String {
         .set("icon", &journal.icon)
         .set_opt("order", Some(journal.sort_order))
         .flag("assistant", journal.assistant)
+        .flag("plans", journal.plans)
         .set("created", doc::stamp(journal.created_at))
         .set("updated", doc::stamp(journal.updated_at));
     // Which template each day starts from, as JSON on one line: the rules
@@ -197,6 +200,17 @@ fn read_journal(
         .unwrap_or_else(|| safe_name(name.trim_end_matches(JOURNAL_FILE)).replace('-', " "));
 
     let existing = store.get_journal(id).ok();
+    // A vault has one journal of plans. Where it has one already, the pages of
+    // another go into it rather than into a second "Plans" that nothing reads.
+    // The older is the one, as `Vault::plans_journal` has it.
+    if existing.is_none()
+        && fields.flag("plans")
+        && let Some(plans) =
+            store.list_journals()?.into_iter().filter(|j| j.plans).min_by_key(|j| j.created_at)
+    {
+        report.skipped += 1;
+        return Ok(plans.id);
+    }
     let mut landing = land(existing, || Journal::new(&title), mode);
     let Some(journal) = landing.as_mut() else {
         report.landed(&landing);
@@ -233,6 +247,13 @@ fn read_journal(
     // second exported from another vault lands as an ordinary journal.
     journal.assistant = fields.flag("assistant")
         && !store.list_journals()?.iter().any(|j| j.assistant && j.id != id);
+    // The journal of plans likewise. One that already is stays so whatever the
+    // file says, and it keeps its name.
+    journal.plans = journal.plans
+        || (fields.flag("plans") && !store.list_journals()?.iter().any(|j| j.plans && j.id != id));
+    if journal.plans {
+        journal.name = PLANS_JOURNAL_NAME.to_string();
+    }
     store.put_journal(journal)?;
     report.landed(&landing);
     Ok(id)
@@ -263,6 +284,13 @@ fn front_matter(entry: &Entry, journal: &str) -> FrontMatter {
     }
     if let Some(weather) = &entry.weather {
         front.set("weather", format!("{}, {}\u{b0}C", weather.condition, weather.temperature_c));
+    }
+    if let Some(plan) = &entry.plan {
+        front
+            .always("plan", plan.period.as_str())
+            .always("planStarts", plan.starts.to_string())
+            .set_opt("planAgreed", plan.agreed)
+            .set_opt("planReviewed", plan.reviewed);
     }
     front
 }
@@ -323,6 +351,27 @@ fn read_entry(
     }
     entry.location = location(fields);
     entry.weather = weather(fields);
+    // A file that says nothing about a plan leaves what is recorded here.
+    if let Some(mut plan) = read_plan(fields, name, report) {
+        if plan.agreed.is_some() && agreed_elsewhere(store, entry.journal_id, id, &plan)? {
+            plan.agreed = None;
+            report.problem(
+                name,
+                format!(
+                    "there is already an agreed plan for {}, so this one came back without \
+                     being agreed",
+                    plan.title()
+                ),
+            );
+        }
+        entry.plan = Some(plan);
+    }
+    // Only a page in the journal of plans is one.
+    if entry.plan.is_some()
+        && !store.list_journals()?.iter().any(|j| j.id == entry.journal_id && j.plans)
+    {
+        entry.plan = None;
+    }
     entry.created_at = fields.parse("created").unwrap_or(entry.created_at);
     entry.updated_at = fields.parse("updated").unwrap_or(now);
 
@@ -332,6 +381,39 @@ fn read_entry(
     store.put_entry(entry)?;
     report.landed(&landing);
     Ok(())
+}
+
+/// Which period the file says it is the plan for, if it says one that can be
+/// read.
+fn read_plan(fields: &crate::text::Fields, name: &str, report: &mut Report) -> Option<EntryPlan> {
+    let period = fields.get("plan")?;
+    let starts = fields.parse::<jiff::civil::Date>("planStarts");
+    let (Some(period), Some(starts)) = (Period::parse(period), starts) else {
+        report.problem(name, "which period it is the plan for could not be read");
+        return None;
+    };
+    let mut plan = EntryPlan::draft(period, starts);
+    for (key, mark) in [("planAgreed", &mut plan.agreed), ("planReviewed", &mut plan.reviewed)] {
+        match fields.get(key).map(str::parse) {
+            Some(Ok(day)) => *mark = Some(day),
+            Some(Err(e)) => report.problem(name, format!("its {key} date could not be read: {e}")),
+            None => {}
+        }
+    }
+    Some(plan)
+}
+
+/// Whether another page of `journal` is already the agreed plan for the same
+/// period.
+fn agreed_elsewhere(
+    store: &dyn JournalStore,
+    journal: JournalId,
+    id: EntryId,
+    plan: &EntryPlan,
+) -> Result<bool> {
+    Ok(store.list_entries(&EntryQuery::in_journal(journal))?.iter().any(|other| {
+        other.id != id && other.plan.is_some_and(|p| p.agreed.is_some() && p.same_period(plan))
+    }))
 }
 
 /// The date at the front of an exported file name.

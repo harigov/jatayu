@@ -3069,6 +3069,40 @@
         "description": "Content address of an attachment payload.\n\nBlobs are content-addressed with BLAKE3 so that the same photo dropped into\ntwo entries is stored once, and so that a corrupted blob is detectable.\n\nIn an encrypted vault the address is BLAKE3 *keyed* by a subkey of the\nvault's own key -- see [`BlobId::keyed`] and `blobstore::address` -- not\nthe bare hash. The address is the one thing about a blob that is never\nsealed: it is a file's name on disk and a column on a Postgres server.\nA bare hash of the plaintext would let anybody holding a copy check it\nagainst files they already have -- a site's favicon, a book's cover, a\nnewsletter's picture -- and so learn which sites are followed, which books\nare on a shelf and which stories were opened, which is exactly what the\nencryption is there to keep. Keyed, the same bytes still get the same\naddress within one vault, and a different one in every other.",
         "type": "string"
       },
+      "EntryPlan": {
+        "description": "Which period an entry is the plan for, and how far it has got.\n\nSet only by the vault ([`Vault::write_period_plan`] and\n[`Vault::mark_period_plan`]): a save of the entry keeps what is stored, so\nan editor holding an old copy cannot undo an agreement, nor a client claim\none.\n\n[`Vault::write_period_plan`]: crate::vault::Vault::write_period_plan\n[`Vault::mark_period_plan`]: crate::vault::Vault::mark_period_plan",
+        "properties": {
+          "agreed": {
+            "description": "The day the person agreed to it. `None` while it is a draft.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period": {
+            "$ref": "#/$defs/Period"
+          },
+          "reviewed": {
+            "description": "The day it was looked back on.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts": {
+            "description": "The first day of the period; weeks start on Monday.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "starts"
+        ],
+        "type": "object"
+      },
       "Location": {
         "description": "Where an entry was written. Optional everywhere.",
         "properties": {
@@ -3111,6 +3145,17 @@
           "video",
           "audio",
           "file"
+        ],
+        "type": "string"
+      },
+      "Period": {
+        "description": "The calendar span a [`Target`] is counted over.\n\nCalendar-aligned rather than rolling: \"this week\" starts on the week's\nfirst day and \"this year\" on the first of January, because that is how\npeople plan, and a rolling seven days never says when it starts over.\nWhich day a week starts on is a setting of the interface, so anything\nhere that needs it takes it as a parameter.",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "quarter",
+          "year"
         ],
         "type": "string"
       },
@@ -3218,6 +3263,17 @@
             "type": "null"
           }
         ]
+      },
+      "plan": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/EntryPlan"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Which period this is the plan for, when it is one. Set only by the\nvault: see [`EntryPlan`]."
       },
       "purpose": {
         "anyOf": [
@@ -7440,6 +7496,10 @@
       },
       "name": {
         "type": "string"
+      },
+      "plans": {
+        "description": "The journal the plans for a week, a month, a quarter or a year are\nkept in -- see [`crate::period_plan`].\n\nAt most one, made by [`crate::vault::Vault::plans_journal_or_new`]\nwith the first plan, and only the vault sets this. It keeps its name\nand cannot be deleted, so the assistant and its owner always know where\na plan is. The assistant always reads it, whatever\n[`assistant_learns`](Journal::assistant_learns) says. Written by the\ntwo of them together, so what reads a journal as the person's own\nwriting leaves it out, as it does the assistant's.",
+        "type": "boolean"
       },
       "shownTrackers": {
         "default": [],

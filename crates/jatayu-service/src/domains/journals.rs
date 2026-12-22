@@ -7,6 +7,7 @@ use crate::service::{Service, blocking};
 use jatayu_core::model::local_date_in;
 use jatayu_core::search::{SearchHit, SearchScope};
 use jatayu_core::store::EntryQuery;
+use jatayu_core::vault::PlanMark;
 use jatayu_core::{Entry, EntryId, EntrySummary, Journal, JournalId};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -63,6 +64,27 @@ pub struct SaveEntry {
 #[serde(rename_all = "camelCase")]
 pub struct ForceEntry {
     pub entry: Entry,
+}
+
+/// What a page in the journal of plans is, as the interface says it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", tag = "is", rename_all_fields = "camelCase")]
+pub enum EntryPlanMark {
+    /// The plan for the `period` that `day` falls in.
+    For {
+        period: jatayu_core::tracker::Period,
+        day: jiff::civil::Date,
+    },
+    Agreed,
+    Draft,
+    NotAPlan,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MarkEntryPlan {
+    pub id: EntryId,
+    pub mark: EntryPlanMark,
 }
 
 #[derive(Deserialize)]
@@ -156,6 +178,30 @@ async fn save_entry(svc: Arc<Service>, _ctx: Ctx, args: SaveEntry) -> CommandRes
 
 async fn save_entry_force(svc: Arc<Service>, _ctx: Ctx, args: ForceEntry) -> CommandResult<()> {
     svc.on_vault(move |vault| vault.overwrite_entry(&args.entry)).await
+}
+
+/// Say which period a page in the journal of plans is for, or that it is
+/// agreed, a draft again, or no plan at all.
+///
+/// A command of its own because a save of the entry cannot do it: the marks
+/// are the vault's (see `jatayu_core::period_plan::EntryPlan`), so that an
+/// editor holding an old copy never takes one back.
+async fn mark_entry_plan(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: MarkEntryPlan,
+) -> CommandResult<Entry> {
+    let today = local_date_in(svc.now(), &svc.zone_name());
+    svc.on_vault(move |vault| {
+        let mark = match args.mark {
+            EntryPlanMark::For { period, day } => PlanMark::For { period, day },
+            EntryPlanMark::Agreed => PlanMark::Agreed(today),
+            EntryPlanMark::Draft => PlanMark::Draft,
+            EntryPlanMark::NotAPlan => PlanMark::NotAPlan,
+        };
+        vault.mark_period_plan(args.id, mark)
+    })
+    .await
 }
 
 async fn delete_entry(svc: Arc<Service>, _ctx: Ctx, args: EntryRef) -> CommandResult<()> {
@@ -267,6 +313,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: ForceEntry, returns: "void",
         signature: &[("entry", "Entry", true)],
         run: save_entry_force,
+    },
+    command! {
+        name: "mark_entry_plan", scope: Journals, effect: Write,
+        change: Entry / Updated,
+        id: |a: &MarkEntryPlan| Some(a.id.to_string()),
+        args: MarkEntryPlan, returns: "Entry",
+        signature: &[("id", "EntryId", true), ("mark", "EntryPlanMark", true)],
+        run: mark_entry_plan,
     },
     command! {
         name: "delete_entry", scope: Journals, effect: Destructive,

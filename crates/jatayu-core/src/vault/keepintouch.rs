@@ -248,12 +248,12 @@ impl Vault {
         if open.is_empty() {
             return Ok(Vec::new());
         }
-        let not_journal = self.assistant_journal().ok().flatten().map(|j| j.id);
+        let not_journals = self.journals_not_theirs().unwrap_or_default();
         let from = today.checked_sub(Span::new().days(LOOK_BACK_DAYS)).unwrap_or(today);
         let summaries = self.entries(&EntryQuery {
             from: Some(from),
             to: Some(through),
-            not_journal,
+            not_journals,
             ..Default::default()
         })?;
         let zone = zone(tz);

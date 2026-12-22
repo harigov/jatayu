@@ -10,8 +10,11 @@ use jatayu_core::routine::{
     Trigger,
 };
 use jatayu_core::task::{Task, TaskStatus};
+use jatayu_core::tracker::Period;
+use jatayu_core::vault::{PeriodPlanText, PlanMark};
 use jatayu_core::{Error, VaultConfig};
 use jatayu_vault::create;
+use jiff::civil::{Date, date};
 
 /// A real vault over the SQLite backend, with a fixed zone so every date in
 /// these tests reads the same wherever they run.
@@ -35,6 +38,53 @@ fn zoned(y: i16, m: i8, d: i8, h: i8, mi: i8) -> jiff::Zoned {
 
 fn ts(s: &str) -> jiff::Timestamp {
     s.parse().unwrap()
+}
+
+/// A plan for the `period` that `day` falls in, agreed to when `agreed`.
+fn plan(vault: &jatayu_core::Vault, period: Period, day: Date, body: &str, agreed: bool) {
+    let text = PeriodPlanText { period, day, title: None, body, expect: None };
+    let (entry, _) = vault.write_period_plan(text, "UTC").unwrap();
+    if agreed {
+        vault.mark_period_plan(entry.id, PlanMark::Agreed(day)).unwrap();
+    }
+}
+
+// ---- their plans -----------------------------------------------------------
+
+#[test]
+fn a_run_reads_an_agreed_plan_and_only_names_a_draft() {
+    let (_dir, vault) = vault_for_test();
+    let day = date(2026, 12, 21);
+    assert!(dream::plans_for_run(&vault, day, dream::PLAN_BUDGET_CHARS).is_empty());
+    plan(&vault, Period::Quarter, day, "Rewrite the onboarding.", false);
+    plan(&vault, Period::Week, day, "Ship the pricing page.", true);
+
+    let plans = dream::plans_for_run(&vault, day, dream::PLAN_BUDGET_CHARS);
+    assert_eq!(plans.len(), 2, "{plans:?}");
+    assert_eq!(plans[0], "Q4 2026: a draft they have not agreed to");
+    assert!(plans[1].starts_with("Week of Dec 21, 2026 (agreed, "), "{plans:?}");
+    assert!(plans[1].contains("Ship the pricing page."), "{plans:?}");
+}
+
+#[test]
+fn the_week_digest_reads_the_right_weeks_plan_across_a_month_boundary() {
+    let (_dir, vault) = vault_for_test();
+    plan(&vault, Period::Week, date(2026, 11, 23), "The week before.", true);
+    plan(&vault, Period::Week, date(2026, 11, 30), "The week under review.", true);
+    plan(&vault, Period::Week, date(2026, 12, 7), "The week ahead.", true);
+    plan(&vault, Period::Month, date(2026, 12, 1), "Only named here.", true);
+
+    // Sunday's run, at the end of the week of Nov 30.
+    let now = zoned(2026, 12, 6, 4, 45);
+    let d = dream::digest(&vault, DreamScope::Week, &now, &[]).unwrap();
+    let md = d.to_markdown();
+    let back = md.find("## Looking back").expect("the plan looked back on");
+    let ahead = md.find("## Looking ahead").expect("the plan ahead");
+    assert!(md[back..ahead].contains("The week under review."), "{md}");
+    assert!(md[ahead..].contains("The week ahead."), "{md}");
+    assert!(!md.contains("The week before."), "{md}");
+    assert!(md.contains("December 2026 (agreed)"), "{md}");
+    assert!(!md.contains("Only named here."), "{md}");
 }
 
 // ---- the digest, per scope -------------------------------------------------

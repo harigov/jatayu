@@ -45,6 +45,7 @@ import type {
   Connection,
   Entry,
   EntryId,
+  EntryPlanMark,
   EntrySummary,
   Journal,
   JournalId,
@@ -287,18 +288,18 @@ class AppState {
   journals = $state<Journal[]>([])
 
   /**
-   * The assistant's own journal, if it keeps one: notes it leaves itself,
-   * filed under the day they are about. What reads the person's own writing
-   * -- "All entries", the week's word count, the calendar's "you wrote" dots
-   * -- leaves it out by this id. See `Journal.assistant`.
+   * The journals that hold nothing of the person's own writing: the notes the
+   * assistant leaves itself, and Plans. What reads their writing -- "All
+   * entries", the week's word count, the calendar's "you wrote" dots -- leaves
+   * these out. See `Journal.assistant` and `Journal.plans`.
    */
-  get assistantJournalId(): JournalId | null {
-    return this.journals.find((j) => j.assistant)?.id ?? null
+  get notTheirJournals(): JournalId[] {
+    return this.journals.filter((j) => j.assistant || j.plans).map((j) => j.id)
   }
 
-  /** Their own journals, without the assistant's. */
+  /** The journals they write in: neither the assistant's nor Plans. */
   get ownJournals(): Journal[] {
-    return this.journals.filter((j) => !j.assistant)
+    return this.journals.filter((j) => !j.assistant && !j.plans)
   }
   /** Replaced whole by every read, never changed in place. */
   entries = $state.raw<EntrySummary[]>([])
@@ -1651,8 +1652,14 @@ class AppState {
     const asked = ++this.#rowsAsked
     const rows = await api.entries({
       journalId: this.selectedJournal,
-      // "All entries" is theirs: the assistant's notes are in its journal.
-      notJournal: this.selectedJournal ? null : this.assistantJournalId,
+      // "All entries" is their writing: the assistant's notes and the plans
+      // are in their own journals. A starred plan was starred by them, so
+      // Starred keeps it.
+      notJournals: this.selectedJournal
+        ? []
+        : this.showStarredOnly
+          ? this.journals.filter((j) => j.assistant).map((j) => j.id)
+          : this.notTheirJournals,
       starred: this.showStarredOnly ? true : null,
       sort: 'dateDesc',
       limit: 500,
@@ -1784,6 +1791,33 @@ class AppState {
   }
 
   /**
+   * Show an entry something linked to: its journal chosen, the journal app
+   * on screen. `gone` when there is no such entry any more; `elsewhere` when
+   * this window shows another app alone, and the main window opened it, or
+   * when it could not be shown and something has already said why.
+   */
+  async revealEntry(id: EntryId): Promise<'shown' | 'elsewhere' | 'gone'> {
+    let journalId: JournalId
+    try {
+      journalId = (await api.entry(id)).journalId
+    } catch (e) {
+      if (e instanceof VaultError && e.code === 'not_found') return 'gone'
+      await handle(e)
+      return 'elsewhere'
+    }
+    if (pinned && pinned !== 'journal') {
+      void api.showInMain({ section: 'journal', open: { kind: 'entry', id } }).catch(() => {})
+      return 'elsewhere'
+    }
+    if (!(await this.goTo('journal'))) return 'elsewhere'
+    this.showStarredOnly = false
+    this.clearSearch()
+    if (this.selectedJournal !== journalId) await this.selectJournal(journalId)
+    await this.showEntry(id)
+    return 'shown'
+  }
+
+  /**
    * Start today's entry, or open it if it has already been started.
    *
    * **One entry per journal per day.** A journal is a record of days, and a
@@ -1823,8 +1857,12 @@ class AppState {
 
     const today = todayIso()
     let existing: EntrySummary | undefined
+    // In Plans a day holds as many pages as periods begin on it, so a plan
+    // dated today is not today's page.
+    const inPlans = this.journals.some((j) => j.id === journalId && j.plans)
     try {
-      existing = (await api.entries({ journalId, from: today, to: today, limit: 1 }))[0]
+      const rows = await api.entries({ journalId, from: today, to: today, limit: inPlans ? 20 : 1 })
+      existing = rows.find((e) => !inPlans || !e.plan)
     } catch (e) {
       return void (await handle(e))
     }
@@ -2103,6 +2141,71 @@ class AppState {
     }
   }
 
+  /** Write what is typed, and answer whether all of it is in the vault: what
+   *  has to be true before anything else reads or marks the open entry. */
+  async settle(): Promise<boolean> {
+    await this.flush()
+    return !this.conflict && this.#edits === this.#savedEdits
+  }
+
+  /**
+   * Say which period a page in Plans is for, or how far the plan has got.
+   * False when it was not done.
+   *
+   * Queued with the saves, so none is in the air while the vault changes the
+   * entry. The open page takes the new marks in place, which keeps the caret
+   * where it was.
+   */
+  markPlan(id: EntryId, mark: EntryPlanMark): Promise<boolean> {
+    void this.flush()
+    const next = this.#queue.then(() => this.#markPlan(id, mark))
+    this.#queue = next.then(
+      () => {},
+      () => {},
+    )
+    return next
+  }
+
+  async #markPlan(id: EntryId, mark: EntryPlanMark): Promise<boolean> {
+    const unsaved = () => this.conflict || this.#edits !== this.#savedEdits
+    if (this.entry?.id === id && unsaved()) return false
+    // Holds off the live re-read, which would replace the page being marked.
+    this.saving = true
+    try {
+      const before = await api.entry(id)
+      const marked = await api.markEntryPlan(id, mark)
+      const open = this.entry
+      if (open?.id === id) {
+        const known = this.#baseVersion
+        if (known !== null && Date.parse(before.updatedAt) === Date.parse(known)) {
+          open.plan = marked.plan
+          open.localDate = marked.localDate
+          open.updatedAt = marked.updatedAt
+          this.#baseVersion = marked.updatedAt
+          this.#writeStamp = null
+        } else if (!unsaved()) {
+          // Changed elsewhere since it was read: show it as it now is.
+          this.entry = null
+          await tick()
+          if (this.selectedEntry === id && this.entry === null) {
+            this.entry = marked
+            this.#baseVersion = marked.updatedAt
+            this.#pulled = null
+          }
+        }
+        // Otherwise the next save is refused, and the person chooses.
+      }
+      // A press, not typing: the list says so at once.
+      this.#armList(0)
+      return true
+    } catch (e) {
+      await handle(e)
+      return false
+    } finally {
+      this.saving = false
+    }
+  }
+
   /** The open entry was started from a template and nothing has been typed
    *  into it, so it has not been written. See `#untouched`. */
   get untouched(): boolean {
@@ -2263,7 +2366,12 @@ class AppState {
 
   /** File an entry under a different journal. */
   async moveEntry(id: EntryId, journalId: JournalId) {
-    await this.#editEntry(id, (entry) => (entry.journalId = journalId))
+    const intoPlans = this.journals.some((j) => j.id === journalId && j.plans)
+    await this.#editEntry(id, (entry) => {
+      entry.journalId = journalId
+      // The vault takes the mark off a page that leaves Plans.
+      if (!intoPlans) entry.plan = undefined
+    })
   }
 
   /**
@@ -2286,7 +2394,7 @@ class AppState {
     try {
       const rows = await api.entries({
         journalId: this.selectedJournal,
-        notJournal: this.selectedJournal ? null : this.assistantJournalId,
+        notJournals: this.selectedJournal ? [] : this.notTheirJournals,
         from,
         to,
         sort: 'dateAsc',

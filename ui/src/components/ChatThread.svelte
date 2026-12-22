@@ -49,6 +49,8 @@
   import { files as filesStore } from '../lib/files.svelte'
   import { jobs } from '../lib/jobs.svelte'
   import { askExamples } from '../lib/suggestions'
+  import { openEntryLink } from '../lib/plan-actions'
+  import { PLAN_MESSAGES } from '../lib/plans'
   import { renderMarkdown } from '../lib/markdown'
   import { notify } from '../lib/notify.svelte'
   import { openExternal } from '../lib/open-external'
@@ -470,6 +472,11 @@
   function chips(node: HTMLElement) {
     const onclick = (e: MouseEvent) => {
       const chip = e.target instanceof Element ? e.target.closest<HTMLElement>('.file-chip') : null
+      if (chip?.dataset.entry) {
+        e.preventDefault()
+        void openEntryLink(chip.dataset.entry)
+        return
+      }
       const id = chip?.dataset.file
       if (!chip || !id) return
       e.preventDefault()
@@ -971,12 +978,12 @@
       ? [
           'What is on my plate today?',
           'What is the weather looking like this weekend?',
-          'Plan my week around what is already on the calendar',
+          PLAN_MESSAGES.week,
           'Find a quick recipe for dinner tonight and add what I need to my list',
         ]
       : [
           'What is on my plate today?',
-          'Plan my week around what is already on the calendar',
+          PLAN_MESSAGES.week,
           'What have I been writing about in my journal lately?',
           'Which of my goals have I not touched this month?',
         ],

@@ -81,6 +81,9 @@ import type {
   ImageResult,
   SyncReport,
   Entry,
+  EntryPlan,
+  EntryPlanMark,
+  Period,
   Note,
   Profile,
   BriefKind,
@@ -161,7 +164,8 @@ import type {
 } from './types'
 import type { MeetingOfferAnswer } from './api'
 import { DEFAULT_COLORS } from './colors'
-import { addDays, blockKindFor, isoDate, minutesBetween } from './time'
+import { addDays, addMonths, blockKindFor, isoDate, minutesBetween } from './time'
+import { periodStart, periodText } from './plans'
 import { WEEKDAYS, expandDays, weekdayOf } from './recurrence'
 import { DIGEST_MARKER, ordinal } from './dream'
 import { sitesCover } from './agent'
@@ -1700,6 +1704,21 @@ const journals: Journal[] = [
     sortOrder: 3,
     shownTrackers: [],
     assistant: true,
+    createdAt: iso(30),
+    updatedAt: iso(1),
+  },
+  // The plans, theirs and the assistant's together -- see `Journal.plans`.
+  {
+    id: 'j-plans',
+    name: 'Plans',
+    color: '#b45309',
+    icon: '\u{1f9ed}',
+    description:
+      'Your plans for the week, the month, the quarter and the year. You and the assistant ' +
+      'write them together, and it always reads them.',
+    sortOrder: 4,
+    shownTrackers: [],
+    plans: true,
     createdAt: iso(30),
     updatedAt: iso(1),
   },
@@ -4932,6 +4951,15 @@ const skillLibrary: Omit<LibrarySkillEntry, 'added' | 'unchanged' | 'nameTaken'>
       'Check the calendar for evenings out.\n' +
       'Propose dinners for the other days and draft a shopping-list task.',
   },
+  {
+    slug: 'planning',
+    name: 'Planning',
+    description: 'Use when asked to plan a week, a month, a quarter or a year.',
+    instructions:
+      'Look at how the last period went before planning the next.\n' +
+      'Agree on what matters most, and say what is left out.\n' +
+      'Change to-dos and the calendar only once the plan is agreed.',
+  },
 ]
 
 // One example, so the panel demonstrates what a skill is rather than opening
@@ -5501,6 +5529,59 @@ function plainText(node: unknown): string {
   return [own, kids].filter(Boolean).join(' ')
 }
 
+/** A page of Plans, its id a UUID as a real one is, so a chat link to it
+ *  draws. Its date is the period's first day. */
+function mockPlan(
+  n: number,
+  period: Period,
+  starts: string,
+  marks: { agreed?: string; reviewed?: string },
+  ...lines: string[]
+): Entry {
+  const plan: EntryPlan = { period, starts, ...marks }
+  return {
+    id: `0198f000-0000-7000-8000-00000000000${n}`,
+    journalId: 'j-plans',
+    title: period === 'week' ? 'The week' : 'The month',
+    body: { type: 'doc', content: para(...lines) },
+    localDate: starts,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    createdAt: iso(10 - n),
+    updatedAt: iso(3 - n),
+    tags: [],
+    starred: false,
+    attachments: [],
+    plan,
+  }
+}
+
+const thisMonday = periodStart('week', day(0))
+const lastMonday = addDays(thisMonday, -7)
+entries.push(
+  mockPlan(
+    1,
+    'week',
+    lastMonday,
+    { agreed: lastMonday, reviewed: addDays(lastMonday, 6) },
+    'Two runs, the report finished, and one evening with nothing in it.',
+    'How it went: both runs happened; the report slipped to this week.',
+  ),
+  mockPlan(
+    2,
+    'week',
+    thisMonday,
+    { agreed: thisMonday },
+    'Finish the report first. Three runs. Friday evening stays free.',
+  ),
+  mockPlan(
+    3,
+    'month',
+    addMonths(periodStart('month', day(0)), 1),
+    {},
+    'Fewer things at once: the half marathon, and the garden before the frost.',
+  ),
+)
+
 function summarize(e: Entry): EntrySummary {
   const text = plainText(e.body)
   return {
@@ -5517,7 +5598,60 @@ function summarize(e: Entry): EntrySummary {
     attachmentCount: e.attachments.length,
     cover: e.attachments.find((a) => a.kind === 'image')?.blob,
     place: e.location?.placeName ?? e.location?.locality,
+    plan: e.plan,
   }
+}
+
+/** A save never sets or clears a plan's marks: the stored ones stay, and go
+ *  once the page leaves Plans. */
+function keepingPlan(e: Entry, stored: Entry | undefined): Entry {
+  const kept = structuredClone(e)
+  const inPlans = journals.some((j) => j.plans && j.id === e.journalId)
+  if (stored?.plan && inPlans) kept.plan = structuredClone(stored.plan)
+  else delete kept.plan
+  return kept
+}
+
+/** `mark_entry_plan`, with the vault's refusals. */
+function markEntryPlan(id: string, mark: EntryPlanMark): Entry {
+  const e = entries.find((x) => x.id === id)
+  if (!e) throw new VaultError('not_found', 'entry not found')
+  if (mark.is === 'for') {
+    if (!journals.some((j) => j.plans && j.id === e.journalId)) {
+      throw new VaultError(
+        'invalid',
+        'only a page in Plans can be the plan for a period: move it there first',
+      )
+    }
+    const starts = periodStart(mark.period, mark.day)
+    const same = (p?: EntryPlan) => p?.period === mark.period && p.starts === starts
+    if (!same(e.plan)) {
+      if (entries.some((x) => x.journalId === e.journalId && same(x.plan))) {
+        throw new VaultError(
+          'invalid',
+          `there is already a plan for ${periodText({ period: mark.period, starts })}`,
+        )
+      }
+      e.plan = { period: mark.period, starts }
+      e.localDate = starts
+    }
+  } else if (mark.is === 'notAPlan') {
+    delete e.plan
+  } else {
+    if (!e.plan) {
+      throw new VaultError(
+        'invalid',
+        'that page is not the plan for any period: say which period it is for first',
+      )
+    }
+    if (mark.is === 'agreed') e.plan.agreed = day(0)
+    else {
+      delete e.plan.agreed
+      delete e.plan.reviewed
+    }
+  }
+  e.updatedAt = new Date().toISOString()
+  return structuredClone(e)
 }
 
 // `?longjournal` (or `?longjournal=N`): sixty-four more entries -- N, if given --
@@ -5660,7 +5794,7 @@ function status(): VaultStatus {
           journals: journals.length,
           entries: entries.length,
           assistantEntries: entries.filter((e) =>
-            journals.some((j) => j.assistant && j.id === e.journalId),
+            journals.some((j) => (j.assistant || j.plans) && j.id === e.journalId),
           ).length,
           blobs: Object.keys(BLOBS).length + Object.keys(COVERS).length,
           blobBytes: 8_300_000,
@@ -6493,7 +6627,14 @@ export const mockInvoke = async <T>(
       const j = args.journal as Journal
       const i = journals.findIndex((x) => x.id === j.id)
       // Whose journal it is is the backend's to say: a save keeps it.
-      const kept = { ...j, assistant: i >= 0 ? journals[i]!.assistant : false }
+      const stored = journals[i]
+      if (stored?.plans && j.name !== stored.name) {
+        throw new VaultError(
+          'invalid',
+          `${stored.name} keeps its name: it is where your plans are kept`,
+        )
+      }
+      const kept = { ...j, assistant: stored?.assistant ?? false, plans: stored?.plans }
       if (i >= 0) journals[i] = kept
       else journals.push(kept)
       return undefined as T
@@ -6502,6 +6643,13 @@ export const mockInvoke = async <T>(
     case 'delete_journal': {
       requireUnlocked()
       const id = args.id as string
+      if (journals.some((j) => j.id === id && j.plans)) {
+        throw new VaultError(
+          'invalid',
+          'Plans cannot be deleted: it is where your plans are kept. Delete the plans you no ' +
+            'longer want instead',
+        )
+      }
       journals.splice(
         journals.findIndex((j) => j.id === id),
         1,
@@ -6914,7 +7062,9 @@ export const mockInvoke = async <T>(
       const q = (args.query ?? {}) as EntryQuery
       let rows = entries.map(summarize)
       if (q.journalId) rows = rows.filter((r) => r.journalId === q.journalId)
-      if (q.notJournal) rows = rows.filter((r) => r.journalId !== q.notJournal)
+      if (q.notJournals?.length) {
+        rows = rows.filter((r) => !q.notJournals!.includes(r.journalId))
+      }
       if (q.starred) rows = rows.filter((r) => r.starred)
       // Both bounds are inclusive, as the core's `EntryQuery` documents.
       // Dates are `YYYY-MM-DD`, so a string comparison is a date comparison.
@@ -6976,8 +7126,8 @@ export const mockInvoke = async <T>(
         throw new VaultError('conflict', 'entry was changed elsewhere since you loaded it')
       }
       const i = entries.findIndex((x) => x.id === e.id)
-      if (i >= 0) entries[i] = structuredClone(e)
-      else entries.unshift(structuredClone(e))
+      if (i >= 0) entries[i] = keepingPlan(e, stored)
+      else entries.unshift(keepingPlan(e, stored))
       return undefined as T
     }
 
@@ -6985,10 +7135,14 @@ export const mockInvoke = async <T>(
       requireUnlocked()
       const e = args.entry as Entry
       const i = entries.findIndex((x) => x.id === e.id)
-      if (i >= 0) entries[i] = structuredClone(e)
-      else entries.unshift(structuredClone(e))
+      if (i >= 0) entries[i] = keepingPlan(e, entries[i])
+      else entries.unshift(keepingPlan(e, undefined))
       return undefined as T
     }
+
+    case 'mark_entry_plan':
+      requireUnlocked()
+      return markEntryPlan(args.id as string, args.mark as EntryPlanMark) as T
 
     case 'delete_entry': {
       requireUnlocked()

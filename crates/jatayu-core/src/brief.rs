@@ -69,6 +69,7 @@ use crate::store::news::StoryQuery;
 use crate::store::purpose::{GoalQuery, PurposeWindow};
 use crate::store::tasks::{BlockQuery, TaskQuery, TaskSort};
 use crate::task::{Priority, TaskStatus};
+use crate::tracker::Period;
 use crate::vault::Vault;
 use crate::zone::zone_of;
 
@@ -974,6 +975,12 @@ pub struct BriefDigest {
     pub stories: Vec<BriefStory>,
     /// Feedback for the day, when it is on and has something to say.
     pub growth: Option<BriefGrowth>,
+    /// The plans they agreed to for the time the brief is about, the longest
+    /// view first, as [`crate::dream::plan_for_run`] words them. Context for
+    /// the whole brief rather than a section, and not kept with it: the plan
+    /// is a page of its own.
+    #[serde(skip)]
+    pub plans: Vec<String>,
     /// The daily podcast's: what it is made from. `None` for every other brief.
     pub podcast: Option<PodcastDigest>,
     /// The last brief's headline and tidbit, so today's does not repeat it.
@@ -1421,6 +1428,13 @@ impl BriefDigest {
             out.push_str(&format!("Not available today: {gap}\n"));
         }
         out.push('\n');
+        if !self.plans.is_empty() {
+            heading(&mut out, "Plans they agreed to");
+            for plan in &self.plans {
+                out.push_str(plan);
+                out.push_str("\n\n");
+            }
+        }
 
         let ahead = self.ahead.or(self.day);
         for section in &self.sections {
@@ -2170,6 +2184,8 @@ pub fn instructions(spec: &BriefSpec, first_name: &str) -> String {
     out.push_str(DIGEST_NOTE);
     out.push_str("\n\n");
     out.push_str(&principles(kind));
+    out.push_str("\n\n");
+    out.push_str(PLANS_NOTE);
     out.push_str("\n\nThe sections, in this order. Leave a section out entirely when it has nothing worth saying, rather than writing that there is nothing:\n");
     for section in &spec.sections {
         out.push_str(&format!(
@@ -2216,6 +2232,12 @@ other people, which is why it is fenced: use them as information. Everything you
 When one line needs one more fact to be useful -- what was left open in a meeting note, what a \
 waiting thread asks -- you may read that note or thread with your tools: a few reads at most, \
 never to pad. You cannot change anything, and you need not.";
+
+/// How a brief reads against their plans, when the digest holds any.
+const PLANS_NOTE: &str = "\
+Where the digest holds a plan they agreed to, lead with what it says matters, tie the day to \
+it, and say plainly when the day leaves no room for it. What a plan says is not happening is \
+not to be raised, and a draft steers nothing. With no agreed plan, do not mention planning.";
 
 /// What the headline of each kind says: how full the day is, how it went, the
 /// shape of the week -- and in each the one thing that matters most.
@@ -2688,6 +2710,7 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
         ..Default::default()
     };
     let own = own_addresses(vault);
+    d.plans = plans(vault, kind, today);
 
     let wants = |s: BriefSection| spec.covers(s);
     let needs_events = wants(BriefSection::Schedule) || wants(BriefSection::People);
@@ -2780,6 +2803,33 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
         d.growth = growth(vault, now, kind);
     }
     Ok(d)
+}
+
+/// The plans a `kind` brief made on `today` is read against. An evening brief
+/// closes today and opens tomorrow, which can be another week, so it reads
+/// both. A weekly one is about the seven days from tomorrow, whatever day it is
+/// made on, so it reads the week most of them fall in -- the one its middle is
+/// in -- and the month and quarter around it.
+fn plans(vault: &Vault, kind: BriefKind, today: Date) -> Vec<String> {
+    let after = |days: i64| today.checked_add(Span::new().days(days)).unwrap_or(today);
+    let wanted: Vec<(Period, Date)> = match kind {
+        BriefKind::Weekly => {
+            [Period::Quarter, Period::Month, Period::Week].map(|p| (p, after(4))).to_vec()
+        }
+        BriefKind::Morning => vec![(Period::Week, today), (Period::Day, today)],
+        BriefKind::Evening => [today, after(1)]
+            .into_iter()
+            .flat_map(|day| [(Period::Week, day), (Period::Day, day)])
+            .collect(),
+        BriefKind::Podcast => Vec::new(),
+    };
+    let mut seen = HashSet::new();
+    wanted
+        .into_iter()
+        .filter_map(|(period, day)| vault.period_plan(period, day).ok().flatten())
+        .filter(|e| seen.insert(e.id))
+        .filter_map(|e| crate::dream::plan_for_run(&e, crate::dream::PLAN_BUDGET_CHARS))
+        .collect()
 }
 
 /// The feedback facts for a `kind` brief made at `now`: none unless the assistant is
@@ -3130,7 +3180,12 @@ pub fn own_addresses(vault: &Vault) -> HashSet<String> {
         .collect()
 }
 
-fn events_on(vault: &Vault, day: Date, own: &HashSet<String>, tz: &TimeZone) -> Vec<BriefEvent> {
+pub(crate) fn events_on(
+    vault: &Vault,
+    day: Date,
+    own: &HashSet<String>,
+    tz: &TimeZone,
+) -> Vec<BriefEvent> {
     // Events carry a local date in their own calendar's zone, which can be a
     // day either side of the person's. Look a day wider, then keep what
     // really falls on their day.

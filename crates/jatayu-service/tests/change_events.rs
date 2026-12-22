@@ -471,6 +471,21 @@ async fn every_offline_write_announces_what_was_written_down() {
     entry2["title"] = json!("Forced through anyway");
     run(&svc, &h, "save_entry_force", json!({ "entry": entry2 })).await;
 
+    // Plan marks only go on a page in the journal of plans, which the first
+    // plan makes; no command makes it on its own.
+    let plans = svc.get().unwrap().plans_journal_or_new().unwrap();
+    let page = call(&svc, &h, "new_entry", json!({ "journalId": plans.id })).await;
+    let page_id = page["id"].clone();
+    run(&svc, &h, "save_entry", json!({ "entry": page, "expect": null })).await;
+    run(
+        &svc,
+        &h,
+        "mark_entry_plan",
+        json!({ "id": page_id, "mark": { "is": "for", "period": "week", "day": "2026-12-21" } }),
+    )
+    .await;
+    run(&svc, &h, "mark_entry_plan", json!({ "id": page_id, "mark": { "is": "agreed" } })).await;
+
     let mut note = call(&svc, &h, "new_note", json!({})).await;
     note["title"] = json!("Sailing rig notes");
     let note_id = note["id"].clone();

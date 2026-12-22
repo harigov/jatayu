@@ -115,6 +115,10 @@ fn sections(service: &Arc<Service>, vault: &Vault, with_yesterday: bool) -> Stri
     section(&mut out, "Now", &situation.to_markdown(&tz));
     section(&mut out, "How they want you to work", &how_to_work(&settings));
     section(&mut out, "Their priorities", &priorities(&book, today));
+    // `today` turns at four, so the nightly run reads the day it is planning.
+    let plans =
+        jatayu_core::dream::plans_for_run(vault, today, jatayu_core::dream::PLAN_BUDGET_CHARS);
+    section(&mut out, "Plans they agreed to", &plans.join("\n\n"));
     section(&mut out, "The picture as it stands", &picture(vault));
     section(&mut out, "Goals and projects", &goals_and_projects(vault));
     if with_yesterday {

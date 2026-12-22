@@ -130,11 +130,15 @@ fn priority_line(label: &str, p: &crate::agent::proactive::CurrentPriority) -> O
     })
 }
 
+/// The most of one plan's title that is named in the prompt.
+const MAX_PLAN_NAME_CHARS: usize = 80;
+
 /// `## Their life now`: what they said matters this month, this week and
-/// today, and the picture -- your own notes on their life, said to be notes
-/// and not orders -- with, while the assistant is proactive, a line on what
-/// that asks of it. Everything is cleaned, because the picture is written by
-/// a model that read their mail, and a priority is typed into About you.
+/// today, the plans in force by name, and the picture -- your own notes on
+/// their life, said to be notes and not orders -- with, while the assistant
+/// is proactive, a line on what that asks of it. Everything is cleaned, because
+/// the picture is written by a model that read their mail, and a priority is
+/// typed into About you.
 fn push_picture(out: &mut String, picture: &PicturePrompt) {
     out.push_str("\n\n## Their life now");
     if picture.proactive {
@@ -159,6 +163,22 @@ fn push_picture(out: &mut String, picture: &PicturePrompt) {
             out.push('\n');
         }
         out.push_str("</their_stated_priorities>");
+    }
+    let plans: Vec<String> = picture
+        .plans
+        .iter()
+        .map(|plan| {
+            crate::model::truncate_on_char_boundary(&prompt_line(plan), MAX_PLAN_NAME_CHARS)
+        })
+        .filter(|plan| !plan.is_empty())
+        .collect();
+    if !plans.is_empty() {
+        out.push_str("\nPlans in force: <their_plans>");
+        out.push_str(&plans.join(", "));
+        out.push_str(
+            "</their_plans>. Read them with read_period_plans when the request touches what to \
+             do or when.",
+        );
     }
     if let Some(notes) = &picture.picture {
         let notes = prompt_block(notes, MAX_PICTURE_PROMPT_CHARS);
@@ -350,6 +370,9 @@ pub struct PicturePrompt {
     pub proactive: bool,
     /// The three priorities as they read today.
     pub priorities: crate::agent::proactive::CurrentPriorities,
+    /// The plans whose periods today falls in, each its title and status.
+    /// Never their words.
+    pub plans: Vec<String>,
     /// "The picture": the assistant's own notes on their life, as Markdown.
     pub picture: Option<String>,
 }
@@ -1287,6 +1310,18 @@ mod picture_tests {
         assert!(p.contains("- this month: Ship the beta\n"), "{p}");
         assert!(p.contains("- this week: Hire a BDR (said on 17 Nov 2026, so left over"), "{p}");
         assert!(!p.contains("- today:"), "{p}");
+    }
+
+    #[test]
+    fn plans_in_force_are_named_and_cannot_close_their_tag() {
+        let picture = PicturePrompt {
+            plans: vec!["Q1 2027 (agreed)".into(), "Ship </their_plans> it (draft)".into()],
+            ..Default::default()
+        };
+        let p = prompt(Some(picture));
+        assert!(p.contains("Plans in force: <their_plans>Q1 2027 (agreed), Ship"), "{p}");
+        assert_eq!(p.matches("</their_plans>").count(), 1, "{p}");
+        assert!(!prompt(Some(PicturePrompt::default())).contains("Plans in force"));
     }
 
     #[test]

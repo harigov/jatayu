@@ -39,6 +39,7 @@ const {
   readingOf,
   pageLabel,
   pageOfBlock,
+  parseEntryLink,
   parseFileLink,
   readingProgress,
   sectionOfBlock,
@@ -398,6 +399,27 @@ check('two', authorLine({ authors: ['A', 'B'] }), 'A and B')
 check('three', authorLine({ authors: ['A', 'B', 'C'] }), 'A, B and C')
 check('more', authorLine({ authors: ['A', 'B', 'C', 'D', 'E'] }), 'A, B and 3 others')
 check('blanks are not authors', authorLine({ authors: [' ', 'A'] }), 'A')
+
+// ── links to journal entries ────────────────────────────────────────────
+
+check('reads an entry', parseEntryLink(`entry:${ID}`), ID)
+check(
+  'written the way the vault writes ids',
+  parseEntryLink(`entry:${ID.replaceAll('-', '').toUpperCase()}`),
+  ID,
+)
+check('not an entry that is not a UUID', parseEntryLink('entry:e-1'), null)
+check('nor one with a place', parseEntryLink(`entry:${ID}#p=2`), null)
+check(
+  'an entry chip',
+  chip(`See [the week](entry:${ID}).`),
+  `<p>See <button type="button" class="file-chip entry-chip" data-entry="${ID}">the week</button>.</p>`,
+)
+for (const hostile of ['entry:"><img>', 'entry:javascript:', 'entry:javascript:alert(1)']) {
+  const html = chip(`[x](${hostile})`)
+  ok(`no chip for ${hostile}`, !html.includes('<button') && !html.includes('<img'))
+  ok(`and no link for ${hostile}`, !html.includes('<a '))
+}
 
 finish('documents')
 await close()

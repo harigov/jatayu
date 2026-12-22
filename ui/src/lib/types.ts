@@ -96,6 +96,12 @@ export interface Journal {
    */
   assistant?: boolean
   /**
+   * The journal of plans for a week, a month, a quarter or a year -- see
+   * `EntryPlan`. At most one, made by the backend with the first plan. It
+   * keeps its name and cannot be deleted; the assistant always reads it.
+   */
+  plans?: boolean
+  /**
    * Whether the assistant may learn from this journal: read its entries while
    * it dreams, and remember and judge from what it reads. Off until opened
    * here; `AgentSettings.learnFromJournals` turns every journal off at once.
@@ -868,6 +874,28 @@ export interface Location {
   country?: string
 }
 
+/**
+ * Which period an entry in the journal of plans is the plan for, and how far
+ * it has got. Mirrors `jatayu_core::period_plan::EntryPlan`. Only the backend
+ * sets it (`mark_entry_plan`): saving the entry keeps what is stored.
+ */
+export interface EntryPlan {
+  period: Period
+  /** The period's first day, `YYYY-MM-DD`; weeks start on Monday. */
+  starts: string
+  /** The day it was agreed to. Absent while it is a draft. */
+  agreed?: string
+  /** The day it was looked back on. */
+  reviewed?: string
+}
+
+/** What `mark_entry_plan` can say of a page in the journal of plans. */
+export type EntryPlanMark =
+  | { is: 'for'; period: Period; /** Any day in the period. */ day: string }
+  | { is: 'agreed' }
+  | { is: 'draft' }
+  | { is: 'notAPlan' }
+
 export interface Entry {
   id: EntryId
   journalId: JournalId
@@ -887,6 +915,7 @@ export interface Entry {
    * never required by capture. See `Purpose`.
    */
   purpose?: Purpose | null
+  plan?: EntryPlan
 }
 
 /**
@@ -1736,14 +1765,15 @@ export interface EntrySummary {
    * change it, without opening the entry to find out.
    */
   purpose?: Purpose | null
+  plan?: EntryPlan
 }
 
 export type SortOrder = 'dateDesc' | 'dateAsc' | 'updatedDesc' | 'createdDesc' | 'titleAsc'
 
 export interface EntryQuery {
   journalId?: JournalId | null
-  /** Leave one journal out -- the assistant's own, for a view of their writing. */
-  notJournal?: JournalId | null
+  /** Leave these out -- the assistant's own and the plans, for a view of their writing. */
+  notJournals?: JournalId[]
   from?: string | null
   to?: string | null
   tags?: string[]
