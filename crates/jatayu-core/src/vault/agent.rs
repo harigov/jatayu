@@ -12,7 +12,7 @@
 use super::Vault;
 use crate::agent::{
     AgentSettings, Conversation, MAX_ALL_MEMORIES, MAX_INFERRED, MAX_MEMORIES, MAX_REJECTED,
-    Memory, MemoryOrigin, Message, Skill,
+    Memory, MemoryOrigin, Message, Skill, skill_library,
 };
 use crate::error::{Error, Result};
 use crate::files::{RefKind, RefOwner};
@@ -594,22 +594,34 @@ impl Vault {
 
     // ---- skills -----------------------------------------------------------
 
+    /// Every skill there is to use: the ones saved in this vault, and the
+    /// ready-made ones that ship with the app. See
+    /// [`skill_library`](crate::agent::skill_library).
     pub fn skills(&self) -> Result<Vec<Skill>> {
+        self.saved_skills().map(skill_library::with_ready_made)
+    }
+
+    /// Only the skills this vault holds a record of: the person's own, and
+    /// the ready-made ones they switched off or edited.
+    pub fn saved_skills(&self) -> Result<Vec<Skill>> {
         self.with_agent(|a| a.list_skills())
     }
 
     pub fn save_skill(&self, skill: &Skill) -> Result<()> {
         self.writable()?;
         skill.validate()?;
-        self.with_agent(|a| a.put_skill(skill))?;
+        let skill = skill_library::to_save(skill);
+        self.with_agent(|a| a.put_skill(&skill))?;
         self.wrote(RecordKind::Skill, skill.id);
         Ok(())
     }
 
-    /// Delete a skill, keeping it in Recently deleted first.
+    /// Delete a skill, keeping it in Recently deleted first. A ready-made one
+    /// is refused: it can only be switched off.
     pub fn delete_skill(&self, id: SkillId) -> Result<()> {
         self.writable()?;
         if let Some(skill) = self.skills()?.into_iter().find(|s| s.id == id) {
+            skill_library::refuse_deleting(&skill)?;
             let title = if skill.name.trim().is_empty() {
                 super::trash::untitled(crate::trash::TrashKind::Skill)
             } else {

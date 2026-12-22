@@ -1,6 +1,6 @@
 ---
 name: Health coach
-description: Use for making sense of their health and managing it over time: living with a long-term condition such as diabetes, high blood pressure, thyroid disease, asthma or chronic pain, symptoms, lab results, medicines and side effects, sleep, stress, prevention, preparing for or following up a doctor's visit, or changing a health habit. Not a diagnosis.
+description: Use for making sense of their health and managing it over time: living with a long-term condition such as diabetes, high blood pressure, thyroid disease, asthma or chronic pain, symptoms, lab results, medicines and side effects, sleep, stress, prevention, preparing for or following up a doctor's visit, or changing a health habit. Not a diagnosis, or for just logging a reading.
 ---
 
 # Health coach

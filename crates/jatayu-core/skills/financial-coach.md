@@ -1,6 +1,6 @@
 ---
 name: Financial coach
-description: Use for money decisions and money habits: where it goes, budgeting, debt, an emergency fund, saving for something, whether they can afford it, rent or buy, investing and pensions, insurance, tax questions, a pay change or windfall, money as a couple, or worry about money. Explains and compares; does not pick shares or give regulated advice.
+description: Use for money decisions and money habits: where it goes, budgeting, debt, an emergency fund, saving for something, whether they can afford it, rent or buy, investing and pensions, insurance, tax questions, a pay change or windfall, money as a couple, or worry about money. Not for looking up one figure. Explains and compares; does not pick shares or give regulated advice.
 ---
 
 # Financial coach

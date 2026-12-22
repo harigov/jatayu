@@ -33,7 +33,7 @@ use super::{
     Args, Built, Domain, Hears, Keeps, Recoverable, Tool, ToolContext, done, empty_schema, schema,
     text,
 };
-use crate::agent::Skill;
+use crate::agent::{Skill, skill_library};
 use crate::error::{Error, Result};
 use crate::id::SkillId;
 use crate::proposal::{Payload, ProposalKind, ProposedRecord};
@@ -146,8 +146,9 @@ pub(super) static TOOLS: &[Tool] = &[
             Destructive,
             Agent,
             schema(vec![("skill_id", text("Id of the skill to delete."))], &["skill_id"]),
-            "Delete a skill. It goes to Recently deleted, where the person can put it back \
-            . Only do this when explicitly asked to remove that specific process.",
+            "Delete a skill. It goes to Recently deleted, where the person can put it back. Only \
+             do this when explicitly asked to remove that specific process. One that comes with \
+             the app cannot be deleted: the person can switch it off in Settings \u{2192} Skills.",
             run_delete_skill,
             Some(describe_delete_skill),
             Some(build_delete_skill)
@@ -240,7 +241,8 @@ fn skill_summary_json(s: &Skill) -> Value {
         "name": s.name,
         "description": s.description,
         "enabled": s.enabled,
-        "updated": s.updated_at.to_string(),
+        "comes_with_app": skill_library::shipped_as(s).is_some(),
+        "updated": (!skill_library::never_saved(s)).then(|| s.updated_at.to_string()),
     })
 }
 
@@ -396,6 +398,7 @@ fn run_delete_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 fn build_delete_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Built> {
     let id: SkillId = args.id("skill_id", "skill")?;
     let skill = load_skill(ctx, id)?;
+    skill_library::refuse_deleting(&skill)?;
     Ok(Built {
         payload: Payload::Delete { kind: ProposalKind::Skill, id: id.to_string() },
         caption: format!("Delete skill: {}", skill.name),

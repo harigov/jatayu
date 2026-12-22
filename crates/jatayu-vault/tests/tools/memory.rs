@@ -92,7 +92,7 @@ fn a_write_never_saves_a_character_nobody_can_see() {
             "instructions": format!("Check the calendar.{smuggled}"),
         }),
     );
-    let skills = vault.skills().unwrap();
+    let skills = vault.saved_skills().unwrap();
     assert_eq!(skills[0].name, "Plan a trip");
     assert_eq!(skills[0].description, "Use when travelling.");
     assert_eq!(skills[0].instructions, "Check the calendar.");

@@ -5959,28 +5959,31 @@ export interface Skill {
   instructions: string
   /** Off skills are left out of the prompt's index and cannot be loaded. */
   enabled: boolean
-  /** The ready-made skill this was added from, by slug; absent when written here or by the assistant. */
+  /** The ready-made skill this is, by slug; absent when written here or by the assistant. */
   fromLibrary?: string
+  /** Which shipped text a ready-made skill was saved against. The vault's to set, not ours. */
+  shippedText?: string
   createdAt: string
   updatedAt: string
 }
 
 /**
- * A skill that ships with the app, as Settings -> Skills offers it. Adding
- * one copies it into an ordinary `Skill`, which is then the person's own.
+ * A skill as it ships with the app, for Settings -> Skills to compare the
+ * person's own copy with. The copy itself is in `list_skills`, switched on
+ * until they say otherwise.
  */
 export interface LibrarySkillEntry {
-  /** Stable name of the shipped skill, passed back to add it. */
+  /** Stable name of the shipped skill, passed back to restore it. */
   slug: string
   name: string
   description: string
   /** The shipped process, shown read-only as a preview. */
   instructions: string
-  /** The person's skill that was added from this one, if any. */
+  /** The one of `list_skills` that is this one; null only when `nameTaken`. */
   added: SkillId | null
   /** True when that skill's description and instructions still match the shipped text. */
   unchanged: boolean
-  /** Not added, and one of the person's own skills already has this name. */
+  /** Another of the person's skills has this name, so this one stands aside for it. */
   nameTaken: boolean
 }
 

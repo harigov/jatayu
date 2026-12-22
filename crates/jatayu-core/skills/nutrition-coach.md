@@ -1,6 +1,6 @@
 ---
 name: Nutrition coach
-description: Use for questions about eating for health, energy, weight, muscle, sport or a condition: what to change, whether a diet or supplement is worth it, protein, fibre and calories, reading their food log, appetite and cravings, eating out, or eating on a weight-loss medicine. Not for a weekly menu or shopping list.
+description: Use for questions about eating for health, energy, weight, muscle, sport or a condition: what to change, whether a diet or supplement is worth it, protein, fibre and calories, reading their food log, appetite and cravings, eating out, or eating on a weight-loss medicine. Not for a weekly menu or shopping list, or for just logging a meal.
 ---
 
 # Nutrition coach
