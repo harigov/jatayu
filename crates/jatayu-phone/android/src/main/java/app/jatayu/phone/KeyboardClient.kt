@@ -104,7 +104,7 @@ class KeyboardClient(private val config: KeyboardConnection) {
 
   /** A quick authenticated check on opening the keyboard. */
   fun ping() {
-    call("list_tools", JSONObject(), timeoutSeconds = 2)
+    call("list_tools", JSONObject(), timeoutSeconds = 5)
   }
 
   /** Start a dictation session; audio is sent as 16 kHz mono i16 frames. */

@@ -1,18 +1,58 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import Icon from './Icon.svelte'
   import { api } from '../lib/api'
+  import { isIOS } from '../lib/platform'
+  import type { KeyboardStatus } from '../lib/types'
 
-  // Settings → Vault → Security, on a phone: mint the keyboard's narrow token
-  // and store its connection where the keyboard process reads it. The token
-  // itself never comes back to this page.
+  // Settings → Vault → Security, on a phone: whether the Jatayu keyboard is
+  // turned on, connected and able to hear. Turning it on happens in the
+  // phone's settings, so this looks again each time the person comes back.
+  // The shell connects a keyboard it finds turned on (`phone/keyboard.rs`);
+  // the button is for the microphone, and for when that did not work.
+  let status = $state<KeyboardStatus | null>(null)
   let busy = $state(false)
-  let setup = $state<{ host: string; name: string; deviceId: string } | null>(null)
   let problem = $state('')
 
-  async function connect() {
+  const ios = isIOS()
+  const ready = $derived(
+    !!status && status.enabled && status.connected && status.microphone === 'granted',
+  )
+  /** What is left to do, in the order it is done. */
+  const steps = $derived(
+    status
+      ? [
+          {
+            done: status.enabled,
+            label: 'Turned on in the phone’s keyboards',
+            todo: ios
+              ? 'In Keyboard settings, open Keyboards, turn on Jatayu and Allow Full Access.'
+              : 'In Keyboard settings, turn on Jatayu.',
+          },
+          {
+            done: status.connected,
+            label: 'Connected to your computer',
+            todo: 'Set up the keyboard to connect it.',
+          },
+          {
+            done: status.microphone === 'granted',
+            label: 'Can use the microphone',
+            todo:
+              status.microphone === 'denied'
+                ? 'The phone refuses it. Allow the microphone for Jatayu in the phone’s settings.'
+                : 'Set up the keyboard, and allow the microphone when the phone asks.',
+          },
+        ]
+      : [],
+  )
+
+  async function run(work: () => Promise<unknown>) {
+    if (busy) return
     busy = true
     problem = ''
     try {
-      setup = await api.keyboardSetup()
+      await work()
+      status = await api.keyboardStatus()
     } catch (e) {
       problem = e instanceof Error ? e.message : String(e)
     } finally {
@@ -20,31 +60,33 @@
     }
   }
 
-  async function openSettings() {
-    busy = true
-    problem = ''
+  async function look() {
+    if (busy) return
     try {
-      await api.keyboardOpenSettings()
+      status = await api.keyboardStatus()
     } catch (e) {
       problem = e instanceof Error ? e.message : String(e)
-    } finally {
-      busy = false
     }
   }
 
-  async function forget() {
-    busy = true
-    problem = ''
-    try {
-      await api.keyboardClear()
-      setup = null
-    } catch (e) {
-      problem = e instanceof Error ? e.message : String(e)
-    } finally {
-      busy = false
+  let again: ReturnType<typeof setTimeout> | undefined
+  async function returned() {
+    if (document.visibilityState !== 'visible') return
+    clearTimeout(again)
+    await look()
+    // Turned on a moment ago: the shell is connecting it now.
+    if (status?.enabled && status.computer && !status.connected) {
+      again = setTimeout(() => void look(), 3000)
     }
   }
+
+  onMount(() => {
+    void returned()
+    return () => clearTimeout(again)
+  })
 </script>
+
+<svelte:document onvisibilitychange={() => void returned()} />
 
 <section>
   <h3 class="eyebrow">Jatayu keyboard</h3>
@@ -52,25 +94,60 @@
     Dictate, rewrite and ask the assistant from any text field. The keyboard gets its own narrow
     connection, good only for writing help, and is revoked with this phone.
   </p>
+  {#if status && !status.computer}
+    <p class="hint">
+      This phone keeps its vault by itself, and dictating, rewriting and Ask need a computer to do
+      them. The keys work without one.
+    </p>
+  {:else if status}
+    <ul>
+      {#each steps as step (step.label)}
+        <li class:done={step.done}>
+          <Icon name={step.done ? 'check' : 'circle'} size={16} />
+          <span>
+            <b>{step.label}</b>
+            {#if !step.done}<small>{step.todo}</small>{/if}
+          </span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <div class="row">
-    <button class="btn btn-sm" disabled={busy} onclick={() => void connect()}>
-      {setup ? 'Reconnect keyboard' : 'Set up keyboard'}
-    </button>
-    <button class="btn btn-sm" disabled={busy} onclick={() => void openSettings()}>
+    {#if status?.computer}
+      <button
+        class="btn btn-sm"
+        class:btn-primary={!ready}
+        disabled={busy}
+        onclick={() => void run(() => api.keyboardSetup())}
+      >
+        {status.connected && status.microphone !== 'ask' ? 'Reconnect keyboard' : 'Set up keyboard'}
+      </button>
+    {/if}
+    <button
+      class="btn btn-sm"
+      disabled={busy}
+      onclick={() => void run(() => api.keyboardOpenSettings())}
+    >
       Keyboard settings
     </button>
-    {#if setup}
-      <button class="btn btn-sm btn-outline" disabled={busy} onclick={() => void forget()}>
+    {#if status?.connected}
+      <button
+        class="btn btn-sm btn-outline"
+        disabled={busy}
+        onclick={() => void run(() => api.keyboardClear())}
+      >
         Forget
       </button>
     {/if}
   </div>
-  {#if setup}<p class="hint">Connected to {setup.name} ({setup.host}).</p>{/if}
   {#if problem}<p class="error" role="alert">{problem}</p>{/if}
-  <p class="hint">
-    Enable Jatayu in the phone's keyboards, and allow Full Access and the microphone in Jatayu's
-    settings. Without Full Access the keyboard still types, but Jatayu's AI is off.
-  </p>
+  {#if ready}
+    <p class="hint">
+      {ios
+        ? 'Hold the globe key in any app to switch to it. It needs Full Access to reach your computer.'
+        : 'Tap the keyboard button at the bottom of the screen in any app to switch to it.'}
+    </p>
+  {/if}
 </section>
 
 <style>
@@ -85,5 +162,34 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2);
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    color: var(--fg-subtle);
+  }
+  li.done {
+    color: var(--fg);
+  }
+  li span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  li b {
+    font-weight: 500;
+  }
+  li small {
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
   }
 </style>

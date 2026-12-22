@@ -976,6 +976,7 @@ default. To build offline, fetch the archive once with
 
 `make setup` installs the Tauri CLI that `make build` and `make dist` use: the
 npm package `@tauri-apps/cli`, pinned at 2.12.6 in `ui/package.json`.
+(The TestFlight job has a newer one of its own, in `scripts/ios-cli`.)
 `make run` (`scripts/dev.sh`) and the phone builds still call the
 **cargo-installed** CLI, so install that too:
 

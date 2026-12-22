@@ -67,7 +67,6 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 1.0.0
         CFBundleVersion: "1"
-        JatayuKeychainAccessGroup: $(AppIdentifierPrefix)app.jatayu.Jatayu.shared
         # Background time (crates/jatayu-phone/ios/Sources/Background.swift):
         # the refresh and overnight tasks, and the continued task a job begun
         # in front asks for. `audio` stays for conversations, `voip` for the
@@ -115,7 +114,7 @@ targets:
       - target: JatayuLive
         embed: true
       # The custom keyboard: voice, rewrite and read-only Ask, with its own
-      # narrow token in the shared keychain.
+      # narrow token in the App Group's keychain.
       - target: JatayuKeyboard
         embed: true
       - framework: libapp.a
@@ -200,7 +199,7 @@ targets:
   # A keyboard extension embedded in the app. Native UIKit keys and preview;
   # a hidden WKWebView only captures the microphone (the iOS 26+ getUserMedia
   # workaround) and native Swift talks to the paired vault with the keyboard
-  # token in the shared keychain. Its name must not contain "_iOS", for the
+  # token in the App Group's keychain. Its name must not contain "_iOS", for the
   # same reason NotificationService's must not.
   JatayuKeyboard:
     type: app-extension
@@ -215,10 +214,9 @@ targets:
         CFBundleShortVersionString: 1.0.0
         CFBundleVersion: "1"
         NSMicrophoneUsageDescription: Jatayu uses the microphone when you dictate from its keyboard.
-        JatayuKeychainAccessGroup: $(AppIdentifierPrefix)app.jatayu.Jatayu.shared
         NSExtension:
           NSExtensionAttributes:
-            IsASCIICapable: false
+            IsASCIICapable: true
             PrefersRightToLeft: false
             PrimaryLanguage: en-US
             RequestsOpenAccess: true
@@ -235,7 +233,6 @@ targets:
       - sdk: UIKit.framework
       - sdk: WebKit.framework
       - sdk: Security.framework
-      - sdk: AVFoundation.framework
       - sdk: CryptoKit.framework
     postBuildScripts:
       - name: Version from the app

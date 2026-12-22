@@ -1,6 +1,6 @@
 // The keyboard's own client: pinned HTTPS commands and a dictation
-// WebSocket, authenticated with the keyboard-only token kept in the shared
-// keychain. It knows nothing of Tauri or the vault's other APIs.
+// WebSocket, authenticated with the keyboard-only token kept in the App
+// Group's keychain. It knows nothing of Tauri or the vault's other APIs.
 
 import Foundation
 import CryptoKit
@@ -119,7 +119,7 @@ final class KeyboardClient: NSObject, URLSessionDelegate, URLSessionTaskDelegate
 
   /// A quick authenticated check when the keyboard appears.
   func ping() async throws {
-    _ = try await call("list_tools", args: [:], timeout: 2)
+    _ = try await call("list_tools", args: [:], timeout: 5)
   }
 
   func openDictation(listener: KeyboardDictationListener) -> KeyboardDictation? {

@@ -53,6 +53,7 @@
 // once, so that queue is never held.
 
 import ActivityKit
+import AVFoundation
 import DeviceActivity
 import FamilyControls
 import Foundation
@@ -187,6 +188,13 @@ struct KeyboardStoreArgs: Decodable {
     let connectionId: String?
   }
   let config: Config
+}
+
+/// `jatayu_phone::KeyboardState`.
+struct KeyboardStateOut: Encodable {
+  let connectionId: String
+  let enabled: Bool
+  let microphone: String
 }
 
 /// What goes through that channel: `{"action": "mute"}` or `{"action": "end"}`.
@@ -801,8 +809,8 @@ class PhonePlugin: Plugin {
 
   // ---- the custom keyboard ----------------------------------------------------
 
-  /// Save the keyboard's connection in the App Group and its token in the
-  /// shared keychain. The token in this call is the keyboard-only child token,
+  /// Save the keyboard's connection and its token in the App Group and its
+  /// keychain. The token in this call is the keyboard-only child token,
   /// never the app's own.
   @objc public func keyboardStore(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(KeyboardStoreArgs.self)
@@ -811,8 +819,7 @@ class PhonePlugin: Plugin {
       user: args.config.user, deviceId: args.config.deviceId,
       connectionId: args.config.connectionId ?? "")
     do {
-      try KeyboardShared.saveConfig(config)
-      try KeyboardShared.saveToken(args.config.token)
+      try KeyboardShared.save(config, token: args.config.token)
       invoke.resolve(Self.emptyAnswer)
     } catch {
       invoke.reject("The keyboard could not be set up: \(error.localizedDescription)")
@@ -825,7 +832,37 @@ class PhonePlugin: Plugin {
   }
 
   @objc public func keyboardConnection(_ invoke: Invoke) throws {
-    invoke.resolve(["connectionId": KeyboardShared.loadConfig()?.connectionId ?? ""])
+    // A connection whose token is gone is no connection: the app makes
+    // another. Behind a locked phone the token cannot be looked at, and is
+    // taken to be there.
+    let config = KeyboardShared.readToken() == .missing ? nil : KeyboardShared.loadConfig()
+    invoke.resolve(KeyboardStateOut(
+      connectionId: config?.connectionId ?? "", enabled: Self.keyboardEnabled(),
+      microphone: Self.microphonePermission()))
+  }
+
+  /// Whether the person has turned the keyboard on. iOS has no call for it;
+  /// the keyboards in use are in every app's own defaults, by bundle id.
+  private static func keyboardEnabled() -> Bool {
+    let ours = (Bundle.main.bundleIdentifier ?? "app.jatayu.Jatayu") + ".JatayuKeyboard"
+    let all = UserDefaults.standard.object(forKey: "AppleKeyboards") as? [String] ?? []
+    return all.contains { $0.hasPrefix(ours) }
+  }
+
+  private static func microphonePermission() -> String {
+    switch AVAudioSession.sharedInstance().recordPermission {
+    case .granted: return "granted"
+    case .denied: return "denied"
+    default: return "ask"
+    }
+  }
+
+  /// The keyboard hears under this app's permission, and an extension cannot
+  /// ask for it. Answers once the person has; at once if they did before.
+  @objc public func keyboardMicrophone(_ invoke: Invoke) throws {
+    AVAudioSession.sharedInstance().requestRecordPermission { _ in
+      invoke.resolve(Self.emptyAnswer)
+    }
   }
 
   /// This app's page in Settings, where the keyboard and Full Access are

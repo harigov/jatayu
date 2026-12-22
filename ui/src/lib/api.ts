@@ -46,6 +46,7 @@ import type {
   PhoneFeatureName,
   PhonePermission,
   AppLockView,
+  KeyboardStatus,
   PhoneCall,
   PhoneNotify,
   PushPreview,
@@ -954,6 +955,7 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_set_device',
   // The camera, reading the code another computer shows to pair with.
   'phone_scan_code',
+  'keyboard_status',
   'keyboard_setup',
   'keyboard_clear',
   'keyboard_open_settings',
@@ -3423,8 +3425,11 @@ export const api = {
   //
   // Only on the phone app (`mobileShell`). `keyboardSetup` asks the paired
   // computer for a keyboard-only child token and stores the connection where
-  // the keyboard process reads it; the token never reaches the page.
-  keyboardSetup: () => invoke<{ host: string; name: string; deviceId: string }>('keyboard_setup'),
+  // the keyboard process reads it, then asks for the microphone; the token
+  // never reaches the page. The app does the first part by itself for a
+  // keyboard it finds turned on.
+  keyboardStatus: () => invoke<KeyboardStatus>('keyboard_status'),
+  keyboardSetup: () => invoke<KeyboardStatus>('keyboard_setup'),
   keyboardClear: () => invoke<void>('keyboard_clear'),
   keyboardOpenSettings: () => invoke<void>('keyboard_open_settings'),
 

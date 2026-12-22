@@ -1,0 +1,8 @@
+{
+  "name": "jatayu-ios-cli",
+  "private": true,
+  "description": "The Tauri CLI that builds the iPhone app for TestFlight (.github/workflows/release.yml). Newer than ui/'s, which the desktop bundles are pinned to: before 2.13.0 the app's extensions were uploaded without their entitlements.",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

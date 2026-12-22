@@ -758,16 +758,24 @@ jobs:
           key: cargo-ios-${{ hashFiles('Cargo.lock') }}
           restore-keys: cargo-ios-
 
-      - name: Install interface packages
-        run: npm --prefix ui ci
+      # The CLI this job builds with is scripts/ios-cli's, not ui/'s: with an
+      # App Store Connect key, versions before 2.13.0 archive unsigned and
+      # then sign the app alone, so its extensions are exported without their
+      # entitlements. The desktop bundles stay on ui/'s, whose bundler tools
+      # are pinned to it (scripts/appimage-tools.sh).
+      - name: Install interface packages and the CLI
+        run: |
+          set -euo pipefail
+          npm --prefix ui ci
+          npm --prefix scripts/ios-cli ci
 
       # The Xcode project's "Build Rust Code" phase runs `cargo tauri ios
       # xcode-script` (gen/apple/project.yml), which talks back to the CLI
-      # that started the build. That is ui/'s pinned npm CLI here, not one
+      # that started the build. That is the pinned npm CLI here, not one
       # installed with cargo, so `cargo tauri` is a shim that runs the same
       # one: cargo calls `cargo-tauri tauri <args>`, and the shim drops the
       # first word.
-      - name: cargo tauri, as ui/'s CLI
+      - name: cargo tauri, as the same CLI
         run: |
           set -euo pipefail
           bin="$RUNNER_TEMP/cargo-tauri-shim"
@@ -775,7 +783,7 @@ jobs:
           cat > "$bin/cargo-tauri" <<SHIM
           #!/bin/sh
           shift
-          exec npm --prefix "$GITHUB_WORKSPACE/ui" exec --no -- tauri "\$@"
+          exec npm --prefix "$GITHUB_WORKSPACE/scripts/ios-cli" exec --no -- tauri "\$@"
           SHIM
           chmod +x "$bin/cargo-tauri"
           echo "$bin" >> "$GITHUB_PATH"
@@ -818,8 +826,11 @@ jobs:
             fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
           ' "$build"
           echo "Build number $build"
-          npm --prefix ../../ui exec --no -- tauri ios build --target aarch64 \
+          npm --prefix ../../scripts/ios-cli exec --no -- tauri ios build --target aarch64 \
             --export-method app-store-connect
+
+      - name: The extensions kept their App Group
+        run: scripts/check-ipa-extensions.sh crates/jatayu-app/gen/apple/build/arm64/Jatayu.ipa
 
       - name: Upload to App Store Connect
         working-directory: crates/jatayu-app

@@ -164,6 +164,7 @@
     "allow-phone-set-device",
     "allow-phone-scan-code",
     "allow-phone-pick-folder",
+    "allow-keyboard-status",
     "allow-keyboard-setup",
     "allow-keyboard-clear",
     "allow-keyboard-open-settings",

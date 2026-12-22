@@ -11090,6 +11090,20 @@ export type PhonePermission =
   | 'health'
   | 'healthMedications'
 
+/** How the phone's own keyboard stands, as the shell answers
+ *  `keyboard_status` and `keyboard_setup` alike. */
+export interface KeyboardStatus {
+  /** Turned on in the phone's settings. */
+  enabled: boolean
+  /** Has its token for the computer this app is looking at. */
+  connected: boolean
+  /** The app's microphone permission, which the keyboard borrows. */
+  microphone: 'granted' | 'denied' | 'ask'
+  /** There is a computer to listen and write: false on a phone that keeps
+   *  its own vault. */
+  computer: boolean
+}
+
 /** What the phone asks with to open the app: its own face, finger or
  *  passcode. `biometrics` is Android, which does not say which. */
 export type AppLockMethod = 'faceId' | 'touchId' | 'opticId' | 'biometrics' | 'passcode'

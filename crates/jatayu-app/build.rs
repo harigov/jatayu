@@ -248,6 +248,7 @@ const PHONE_COMMANDS: &[&str] = &[
     // The last call answered or ended on the phone's system call screen.
     "phone_take_call",
     // The custom keyboard: its narrow token, connection and settings page.
+    "keyboard_status",
     "keyboard_setup",
     "keyboard_clear",
     "keyboard_open_settings",
