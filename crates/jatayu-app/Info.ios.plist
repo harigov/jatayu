@@ -111,7 +111,5 @@
     <key>UIApplicationSupportsMultipleScenes</key>
     <false/>
   </dict>
-	<key>JatayuKeychainAccessGroup</key>
-	<string>$(AppIdentifierPrefix)app.jatayu.Jatayu.shared</string>
 </dict>
 </plist>

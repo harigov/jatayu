@@ -24,6 +24,7 @@
 
 import { mockLimits } from './mock-screentime'
 import type {
+  KeyboardStatus,
   PhoneFeature,
   PhoneFeatureName,
   PhonePermission,
@@ -42,6 +43,7 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_pick_apps',
   'phone_set_device',
   'phone_scan_code',
+  'keyboard_status',
   'keyboard_setup',
   'keyboard_clear',
   'keyboard_open_settings',
@@ -113,6 +115,12 @@ const errors: Record<PhoneFeatureName, string | undefined> = {
 const picked: Record<string, string> = {}
 let healthSource: string | undefined
 let unmatchedDoses = 0
+const keyboard: KeyboardStatus = {
+  enabled: false,
+  connected: false,
+  microphone: 'ask',
+  computer: true,
+}
 
 /** What the guard needs on this kind of phone. */
 function guardNeeds(): PhonePermission[] {
@@ -264,10 +272,17 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
     case 'phone_scan_code':
       // What the camera would read off the computer's Share pane.
       return 'jatayu://pair?host=computer%3A7397&fp=mock&code=MOCK2345&name=Vault'
+    case 'keyboard_status':
+      return { ...keyboard }
     case 'keyboard_setup':
-      return { host: 'computer:7397', name: 'Vault', deviceId: 'keyboard-mock' }
+      keyboard.connected = true
+      keyboard.microphone = denies() ? 'denied' : 'granted'
+      return { ...keyboard }
     case 'keyboard_clear':
+      keyboard.connected = false
+      return {}
     case 'keyboard_open_settings':
+      keyboard.enabled = true
       return {}
   }
   throw new VaultError('unsupported', `The mock phone has no ${cmd}.`)

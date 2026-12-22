@@ -4,28 +4,37 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,34 +42,44 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.min
+import kotlin.math.abs
+import kotlin.math.max
 
 /** Jatayu's own keyboard: voice dictation, contextual rewriting and read-only
- *  agentic text completion, in a compact QWERTY that still types when the
- *  computer is out of reach. */
-class JatayuKeyboardService : InputMethodService() {
+ *  agentic text completion, over keys that look and behave as the phone's own
+ *  do ([KeyboardPad]) and still type when the computer is out of reach.
+ *
+ *  The bar over the keys is where Gboard has its own: Ask and Rewrite at one
+ *  end and the microphone at the other. When there is something to say -- why
+ *  Jatayu cannot help here, what is being heard -- the words take the place of
+ *  the buttons. */
+class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   private val main = Handler(Looper.getMainLooper())
   private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
   private lateinit var root: LinearLayout
-  private lateinit var status: TextView
-  private lateinit var dictateButton: Button
-  private lateinit var askButton: Button
-  private lateinit var rewriteButton: Button
-  private lateinit var undoButton: Button
+  private lateinit var theme: KeyboardTheme
+  private lateinit var pad: KeyboardPad
+  private lateinit var message: TextView
+  private lateinit var micButton: ImageView
+  private lateinit var askButton: View
+  private lateinit var rewriteButton: View
+  private lateinit var undoButton: View
   private lateinit var previewBox: LinearLayout
   private lateinit var previewText: TextView
-  private lateinit var insertButton: Button
-  private lateinit var cancelButton: Button
-  private val letterKeys = mutableListOf<Pair<Button, String>>()
-  private var shift = false
+  private lateinit var insertButton: TextView
   private var uiReady = false
 
   private var config: KeyboardConnection? = null
   private var clientConfig: KeyboardConnection? = null
   private var client: KeyboardClient? = null
   private var lockedOrSensitive = false
+  /** What the bar says, or empty to show its buttons. */
   private var statusLine = ""
+  /** What touching those words does. */
+  private var statusTap: (() -> Unit)? = null
+  private val clearNotice = Runnable { setStatus("") }
+  private var lastSpaceAt = 0L
   private var actionSignature = ""
 
   private var dictation: KeyboardDictation? = null
@@ -83,140 +102,211 @@ class JatayuKeyboardService : InputMethodService() {
   private var undoSignature = ""
 
   override fun onCreateInputView(): View {
-    letterKeys.clear()
-    shift = false
-    root = LinearLayout(this).apply {
+    theme = KeyboardTheme(this)
+    root = object : LinearLayout(this) {
+      // Over the bar as well as the keys: the top row's bubbles reach it.
+      override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        canvas.save()
+        canvas.translate(pad.left.toFloat(), pad.top.toFloat())
+        pad.drawBubbles(canvas)
+        canvas.restore()
+      }
+    }.apply {
       orientation = LinearLayout.VERTICAL
-      setBackgroundColor(Color.rgb(27, 27, 31))
-      setPadding(dp(4), dp(4), dp(4), dp(4))
+      setBackgroundColor(theme.background)
     }
-    status = TextView(this).apply {
-      setTextColor(Color.rgb(180, 180, 190))
-      textSize = 12f
-      maxLines = 2
-      gravity = Gravity.CENTER
-      setPadding(dp(4), dp(2), dp(4), dp(2))
+    root.addView(makePreview())
+    root.addView(makeBar(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+    pad = KeyboardPad(this, theme, this)
+    root.addView(pad)
+    clearOfNavigation()
+    uiReady = true
+    updateBar()
+    return root
+  }
+
+  private fun makeBar(): View {
+    undoButton = chip(R.drawable.jatayu_keyboard_undo, "Undo") { undo() }
+    askButton = chip(R.drawable.jatayu_keyboard_ask, "Ask") { toggleDictation(true) }
+    rewriteButton = chip(R.drawable.jatayu_keyboard_rewrite, "Rewrite") { startRewrite() }
+    message = TextView(this).apply {
+      setTextColor(theme.quiet)
+      textSize = 14f
+      maxLines = 1
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(12), 0, dp(4), 0)
+      accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+      setOnClickListener { statusTap?.invoke() }
     }
-    root.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)))
+    micButton = ImageView(this).apply {
+      scaleType = ImageView.ScaleType.CENTER
+      setOnClickListener { toggleDictation(false) }
+    }
+    return LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(4), 0, dp(4), 0)
+      for (button in listOf(askButton, rewriteButton, undoButton)) {
+        addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+      }
+      addView(message, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+      addView(micButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(2) })
+    }
+  }
 
-    val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    dictateButton = actionButton("Dictate") { toggleDictation(false) }
-    askButton = actionButton("Ask") { toggleDictation(true) }
-    rewriteButton = actionButton("Rewrite") { startRewrite() }
-    undoButton = actionButton("Undo") { undo() }
-    actions.addView(dictateButton, rowParams())
-    actions.addView(askButton, rowParams())
-    actions.addView(rewriteButton, rowParams())
-    actions.addView(undoButton, rowParams())
-    root.addView(actions)
-
+  private fun makePreview(): View {
+    previewText = TextView(this).apply {
+      setTextColor(theme.onKey)
+      textSize = 16f
+      maxLines = 4
+      ellipsize = TextUtils.TruncateAt.END
+      setPadding(dp(14), dp(12), dp(14), dp(4))
+    }
+    insertButton = wordButton("Insert", filled = true) { insertPending() }
+    val cancel = wordButton("Cancel", filled = false) { clearPreview() }
+    val actions = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.END
+      setPadding(dp(8), 0, dp(8), dp(8))
+      val size = { LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)) }
+      addView(cancel, size())
+      addView(insertButton, size().apply { marginStart = dp(4) })
+    }
     previewBox = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
       visibility = View.GONE
-      setPadding(dp(4), dp(4), dp(4), dp(4))
-      setBackgroundColor(Color.rgb(38, 38, 44))
+      background = rounded(theme.key, 14)
+      addView(previewText)
+      addView(actions)
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+      ).apply { setMargins(dp(6), dp(6), dp(6), 0) }
     }
-    previewText = TextView(this).apply {
-      setTextColor(Color.WHITE)
-      textSize = 14f
-      maxLines = 4
-      setPadding(dp(6), dp(4), dp(6), dp(6))
-    }
-    previewBox.addView(previewText)
-    val previewActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    insertButton = actionButton("Insert") { insertPending() }
-    cancelButton = actionButton("Cancel") { previewCancel() }
-    previewActions.addView(insertButton, rowParams())
-    previewActions.addView(cancelButton, rowParams())
-    previewBox.addView(previewActions)
-    root.addView(previewBox)
+    return previewBox
+  }
 
-    addKeyRow("qwertyuiop")
-    addKeyRow("asdfghjkl")
-    addShiftRow()
-    addBottomRow()
-    uiReady = true
-    return root
+  /** Keep the keys clear of the system's own row underneath, and paint that
+   *  row as the keyboard's. */
+  private fun clearOfNavigation() {
+    ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+      val bars = insets.getInsets(
+        WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout(),
+      )
+      // Under a keyboard the row holds the buttons that put it away and change
+      // it, and is taller than the bar the insets speak of.
+      val bottom = if (bars.bottom > 0) max(bars.bottom, dp(48)) else 0
+      view.setPadding(bars.left, 0, bars.right, bottom)
+      insets
+    }
+    window?.window?.let {
+      @Suppress("DEPRECATION")
+      it.navigationBarColor = theme.background
+      WindowCompat.getInsetsController(it, root).isAppearanceLightNavigationBars = !theme.dark
+    }
   }
 
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-  private fun rowParams(): LinearLayout.LayoutParams =
-    LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-      setMargins(dp(2), dp(2), dp(2), dp(2))
-    }
+  private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = dp(radius).toFloat()
+  }
 
-  private fun actionButton(label: String, run: () -> Unit): Button = Button(this).apply {
+  private fun View.touchable() {
+    val found = TypedValue()
+    if (context.theme.resolveAttribute(
+        android.R.attr.selectableItemBackgroundBorderless, found, true)) {
+      foreground = ContextCompat.getDrawable(context, found.resourceId)
+    }
+  }
+
+  private fun chip(icon: Int, label: String, run: () -> Unit): View = TextView(this).apply {
     text = label
-    isAllCaps = false
-    textSize = 13f
-    setTextColor(Color.WHITE)
-    setBackgroundColor(Color.rgb(66, 66, 76))
-    minWidth = 0
-    minimumWidth = 0
-    setPadding(0, 0, 0, 0)
+    textSize = 14f
+    setTextColor(theme.onSpecial)
+    gravity = Gravity.CENTER_VERTICAL
+    setPadding(dp(10), 0, dp(10), 0)
+    compoundDrawablePadding = dp(6)
+    val drawable = context.getDrawable(icon)?.mutate()?.apply {
+      setTint(theme.onSpecial)
+      setBounds(0, 0, dp(20), dp(20))
+    }
+    setCompoundDrawables(drawable, null, null, null)
+    touchable()
     setOnClickListener { run() }
   }
 
-  private fun keyButton(label: String, weight: Float, run: (Button) -> Unit): Button =
-    Button(this).apply {
-      text = label
-      isAllCaps = false
-      textSize = if (label.length > 1) 12f else 18f
-      setTextColor(Color.WHITE)
-      setBackgroundColor(Color.rgb(48, 48, 56))
-      minWidth = 0
-      minimumWidth = 0
-      setPadding(0, 0, 0, 0)
-      setOnClickListener { run(this) }
-      layoutParams = LinearLayout.LayoutParams(0, dp(44), weight).apply {
-        setMargins(dp(1), dp(1), dp(1), dp(1))
-      }
-    }
-
-  private fun addKeyRow(letters: String) {
-    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    for (letter in letters) {
-      val button = keyButton(letter.toString(), 1f) { commit(it.text.toString()) }
-      letterKeys.add(button to letter.toString())
-      row.addView(button)
-    }
-    root.addView(row)
+  private fun wordButton(label: String, filled: Boolean, run: () -> Unit) = TextView(this).apply {
+    text = label
+    textSize = 14f
+    gravity = Gravity.CENTER
+    setPadding(dp(18), 0, dp(18), 0)
+    setTextColor(if (filled) theme.onAccent else theme.onSpecial)
+    if (filled) background = rounded(theme.accent, 20)
+    touchable()
+    setOnClickListener { run() }
   }
 
-  private fun addShiftRow() {
-    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    val shiftKey = keyButton("Shift", 1.5f) { toggleShift() }
-    row.addView(shiftKey)
-    for (letter in "zxcvbnm") {
-      val button = keyButton(letter.toString(), 1f) { commit(it.text.toString()) }
-      letterKeys.add(button to letter.toString())
-      row.addView(button)
-    }
-    val delete = keyButton("Del", 1.5f) { deleteOne() }
-    row.addView(delete)
-    root.addView(row)
-  }
+  // ----- what the keys do ---------------------------------------------------------
 
-  private fun addBottomRow() {
-    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-    row.addView(keyButton("Globe", 1.4f) { globe() })
-    row.addView(keyButton("Space", 4f) { commit(" ") })
-    row.addView(keyButton("Enter", 1.4f) { enter() })
-    root.addView(row)
-  }
-
-  private fun toggleShift() {
-    shift = !shift
-    for ((button, letter) in letterKeys) {
-      button.text = if (shift) letter.uppercase() else letter
-    }
-  }
-
-  private fun commit(text: String) {
+  override fun onText(text: String) {
     clearUndo()
-    currentInputConnection?.commitText(text, 1)
+    val ic = currentInputConnection ?: return
+    if (text == " " && secondSpace()) {
+      ic.beginBatchEdit()
+      ic.deleteSurroundingText(1, 0)
+      ic.commitText(". ", 1)
+      ic.endBatchEdit()
+      return
+    }
+    ic.commitText(text, 1)
   }
+
+  /** Two spaces quickly after a word are a full stop, as on the phone's own
+   *  keyboard. */
+  private fun secondSpace(): Boolean {
+    val type = editorInfo()?.inputType ?: 0
+    if (type and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+    val now = SystemClock.uptimeMillis()
+    val quick = now - lastSpaceAt < 1100
+    lastSpaceAt = now
+    if (!quick || lockedOrSensitive) return false
+    val before = beforeCursor(2)
+    if (before.length < 2 || before[1] != ' ') return false
+    lastSpaceAt = 0
+    return before[0].isLetterOrDigit() || before[0] in ")]\"'"
+  }
+
+  override fun onDelete() = deleteOne()
+
+  override fun onEnter() = enter()
+
+  override fun onGlobe() = globe()
+
+  override fun onMoveCursor(by: Int) {
+    clearUndo()
+    repeat(abs(by)) {
+      sendDownUpKeyEvents(if (by < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+    }
+  }
+
+  override fun onUpdateSelection(
+    oldStart: Int, oldEnd: Int, newStart: Int, newEnd: Int, candidatesStart: Int, candidatesEnd: Int,
+  ) {
+    super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candidatesStart, candidatesEnd)
+    capitalise()
+  }
+
+  /** A capital where the field wants one: the start of a sentence, a name. */
+  private fun capitalise() {
+    if (!uiReady) return
+    val type = editorInfo()?.inputType ?: 0
+    pad.autoShift(type != 0 && (currentInputConnection?.getCursorCapsMode(type) ?: 0) != 0)
+  }
+
+  /** The keys and the field, never a full-screen editor in between. */
+  override fun onEvaluateFullscreenMode(): Boolean = false
 
   private fun fieldSignature(): String =
     "${editorInfo()?.packageName.orEmpty()}:${editorInfo()?.inputType ?: 0}"
@@ -227,6 +317,9 @@ class JatayuKeyboardService : InputMethodService() {
     clearPreview()
     clearUndo()
     actionSignature = ""
+    lastSpaceAt = 0
+    pad.open(info?.inputType ?: 0, info?.imeOptions ?: 0, info != null && isPassword(info))
+    capitalise()
     refreshStatus(info)
   }
 
@@ -248,65 +341,110 @@ class JatayuKeyboardService : InputMethodService() {
     val locked = keyguard?.isDeviceLocked == true || keyguard?.isKeyguardLocked == true
     val sensitive = info != null && isSensitive(info)
     lockedOrSensitive = locked || sensitive
-    updateButtons()
-    if (locked) {
-      setStatus("Unlock this phone to use Jatayu")
-      return
+    when {
+      locked -> setStatus("Unlock this phone to use Jatayu")
+      sensitive -> setStatus("Jatayu is off in password and number fields")
+      config == null -> needsApp("Tap to open Jatayu and connect this keyboard")
+      else -> {
+        setStatus("")
+        check(client ?: return)
+      }
     }
-    if (sensitive) {
-      setStatus("Jatayu's AI is off in password and number fields")
-      return
-    }
-    if (config == null) {
-      setStatus("Set up the keyboard in Jatayu → Settings")
-      return
-    }
-    setStatus("Connecting…")
-    val current = client ?: return
+  }
+
+  /** Ask the computer whether it is there, and say so only if it is not. */
+  private fun check(current: KeyboardClient) {
     io.launch {
       try {
         current.ping()
-        main.post { if (config != null && !lockedOrSensitive) setStatus("Jatayu ready") }
       } catch (e: KeyboardError) {
         main.post {
-          if (config == null || lockedOrSensitive) return@post
-          setStatus(
-            when {
-              e.code == "unauthorized" -> "Reconnect the keyboard in Jatayu"
-              e.code == "locked" -> "Unlock the vault on your computer"
-              else -> "Computer unreachable — typing still works"
-            }
-          )
+          if (current !== client || lockedOrSensitive || dictation != null) return@post
+          problem(e)
         }
       }
     }
   }
 
-  private fun isSensitive(info: EditorInfo): Boolean {
-    val type = info.inputType
-    val klass = type and InputType.TYPE_MASK_CLASS
-    val variation = type and InputType.TYPE_MASK_VARIATION
-    val password = klass == InputType.TYPE_CLASS_TEXT && variation in setOf(
-      InputType.TYPE_TEXT_VARIATION_PASSWORD,
-      InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-      InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-    )
-    val noLearning = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-    return password || noLearning || klass == InputType.TYPE_CLASS_NUMBER
+  /** Say what the computer said no with. A token it no longer knows is
+   *  forgotten, so that the app makes a new one the next time it opens. */
+  private fun problem(e: KeyboardError) {
+    when (e.code) {
+      "unauthorized" -> {
+        KeyboardStore.load(this)?.let { if (it == config) KeyboardStore.clear(this) }
+        config = null
+        needsApp("Tap to open Jatayu and reconnect this keyboard")
+      }
+      "locked" -> notice("Unlock the vault on your computer")
+      "network" -> notice("Your computer can't be reached. Typing still works.")
+      else -> notice(e.message ?: "Your computer can't be reached. Typing still works.")
+    }
   }
 
-  private fun updateButtons() {
+  private fun needsApp(text: String) = setStatus(text) {
+    packageManager.getLaunchIntentForPackage(packageName)?.let {
+      startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+  }
+
+  private fun isPassword(info: EditorInfo): Boolean {
+    val klass = info.inputType and InputType.TYPE_MASK_CLASS
+    val variation = info.inputType and InputType.TYPE_MASK_VARIATION
+    return when (klass) {
+      InputType.TYPE_CLASS_TEXT -> variation in setOf(
+        InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+      )
+      InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+      else -> false
+    }
+  }
+
+  private fun isSensitive(info: EditorInfo): Boolean {
+    val noLearning = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+    return isPassword(info) || noLearning ||
+      info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER
+  }
+
+  /** Show the bar's buttons, or what it has to say in their place. */
+  private fun updateBar() {
     if (!uiReady) return
     val ready = !lockedOrSensitive && config != null
-    dictateButton.isEnabled = ready
-    askButton.isEnabled = ready
-    rewriteButton.isEnabled = ready
-    undoButton.isEnabled = undoLength > 0
+    val listening = dictation != null
+    val buttons = ready && !listening && statusLine.isEmpty()
+    fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
+    askButton.show(buttons)
+    rewriteButton.show(buttons)
+    undoButton.show(buttons && undoLength > 0)
+    message.text = statusLine
+    message.isClickable = statusTap != null
+    // What is being heard is read at its end, where the new words are.
+    message.ellipsize = if (listening) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
+    micButton.show(ready)
+    micButton.background = GradientDrawable().apply {
+      shape = GradientDrawable.OVAL
+      setColor(if (listening) theme.accent else theme.key)
+    }
+    micButton.contentDescription = if (listening) "Stop" else "Dictate"
+    micButton.setImageDrawable(
+      getDrawable(if (listening) R.drawable.jatayu_keyboard_stop else R.drawable.jatayu_phone_mic)
+        ?.mutate()?.apply { setTint(if (listening) theme.onAccent else theme.onKey) },
+    )
   }
 
-  private fun setStatus(text: String) {
+  /** Say `text` in the bar until something else is said. */
+  private fun setStatus(text: String, tap: (() -> Unit)? = null) {
+    main.removeCallbacks(clearNotice)
     statusLine = text
-    if (uiReady) status.text = text
+    statusTap = tap
+    updateBar()
+  }
+
+  /** Say `text` for a moment, then give the buttons back. */
+  private fun notice(text: String) {
+    setStatus(text)
+    main.postDelayed(clearNotice, 4000)
   }
 
   private fun editorInfo(): EditorInfo? = currentInputEditorInfo
@@ -332,7 +470,7 @@ class JatayuKeyboardService : InputMethodService() {
     undoOriginal = null
     undoText = ""
     undoSignature = ""
-    if (uiReady) updateButtons()
+    updateBar()
   }
 
   private fun toggleDictation(ask: Boolean) {
@@ -344,7 +482,12 @@ class JatayuKeyboardService : InputMethodService() {
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
       != PackageManager.PERMISSION_GRANTED
     ) {
-      setStatus("Allow the microphone in Jatayu to dictate")
+      setStatus("Tap to allow Jatayu the microphone") {
+        startActivity(
+          Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+      }
       return
     }
     val current = client ?: return
@@ -355,7 +498,6 @@ class JatayuKeyboardService : InputMethodService() {
     clearUndo()
     clearPreview()
     setStatus(if (ask) "Listening for your request…" else "Listening…")
-    propagateActive(true)
     val seq = ++dictationSeq
     val session = current.dictate(object : KeyboardDictationListener {
       override fun onHeard(text: String) {
@@ -370,15 +512,14 @@ class JatayuKeyboardService : InputMethodService() {
           if (seq != dictationSeq) return@post
           stopAudio()
           dictation = null
-          propagateActive(false)
           if (reason == "cancelled" || reason == "failed") {
             clearPreview()
-            setStatus(if (reason == "failed") "Dictation failed" else "Cancelled")
+            notice(if (reason == "failed") "Dictation failed" else "Cancelled")
             return@post
           }
           if (text.isBlank()) {
             clearPreview()
-            setStatus("Nothing heard")
+            notice("Nothing heard")
             return@post
           }
           val mode = dictationMode
@@ -399,26 +540,14 @@ class JatayuKeyboardService : InputMethodService() {
           if (seq != dictationSeq) return@post
           stopAudio()
           dictation = null
-          propagateActive(false)
           clearPreview()
-          setStatus(
-            when {
-              code == "unauthorized" -> "Reconnect the keyboard in Jatayu"
-              code == "locked" -> "Unlock the vault on your computer"
-              else -> message
-            }
-          )
+          problem(KeyboardError(code, message))
         }
       }
     })
     dictation = session
+    updateBar()
     startAudio(session)
-  }
-
-  private fun propagateActive(active: Boolean) {
-    if (!uiReady) return
-    dictateButton.text = if (active && dictationMode == "dictate") "Stop" else "Dictate"
-    askButton.text = if (active && dictationMode == "ask") "Stop" else "Ask"
   }
 
   @SuppressLint("MissingPermission")
@@ -439,8 +568,13 @@ class JatayuKeyboardService : InputMethodService() {
         minBuffer * 2,
       )
     } catch (_: Exception) {
-      recording = false
-      setStatus("The microphone could not be opened")
+      noMicrophone()
+      return
+    }
+    // Another app may hold it: the recorder is made, but never ready.
+    if (record.state != AudioRecord.STATE_INITIALIZED) {
+      record.release()
+      noMicrophone()
       return
     }
     audioRecord = record
@@ -458,6 +592,12 @@ class JatayuKeyboardService : InputMethodService() {
         try { record.release() } catch (_: Exception) {}
       }
     }.also { it.start() }
+  }
+
+  private fun noMicrophone() {
+    recording = false
+    cancelDictation()
+    notice("The microphone could not be opened")
   }
 
   private fun stopAudio() {
@@ -482,24 +622,11 @@ class JatayuKeyboardService : InputMethodService() {
     dictation = null
     session?.cancel()
     stopAudio()
-    propagateActive(false)
-    if (uiReady) clearPreview()
+    clearPreview()
+    updateBar()
   }
 
-  private fun previewCancel() {
-    if (dictation != null) finishDictation() else clearPreview()
-  }
-
-  private fun showLiveTranscript(text: String) {
-    if (dictationMode == "ask") {
-      setStatus("Listening: ${text.takeLast(80)}")
-    } else {
-      previewText.text = text
-      previewBox.visibility = View.VISIBLE
-      insertButton.visibility = View.GONE
-      cancelButton.text = "Stop"
-    }
-  }
+  private fun showLiveTranscript(text: String) = setStatus(text.takeLast(200))
 
   private fun runAsk(instruction: String, context: String, app: String) {
     val current = client ?: return
@@ -511,10 +638,10 @@ class JatayuKeyboardService : InputMethodService() {
       val result = current.call("ask_assistant", args)
       val text = result.optString("result", "")
       main.post {
-        if (text.isBlank()) setStatus("No answer came back") else showPreview(text, "ask", "", false)
+        if (text.isBlank()) notice("No answer came back") else showPreview(text, "ask", "", false)
       }
     } catch (e: KeyboardError) {
-      main.post { setStatus(errorLine(e)) }
+      main.post { problem(e) }
     }
   }
 
@@ -541,7 +668,7 @@ class JatayuKeyboardService : InputMethodService() {
     val before = beforeCursor(1000).takeLast(500)
     val target = if (selected.isNotEmpty()) selected else before
     if (target.isBlank()) {
-      setStatus("Select some text, or put the cursor after it")
+      notice("Select some text, or put the cursor after it")
       return
     }
     actionSignature = fieldSignature()
@@ -561,25 +688,18 @@ class JatayuKeyboardService : InputMethodService() {
         val result = current.call("rewrite_selection", args)
         val rewritten = result.optString("result", "")
         main.post {
-          if (rewritten.isBlank()) setStatus("Nothing came back to insert")
+          if (rewritten.isBlank()) notice("Nothing came back to insert")
           else showPreview(rewritten, "rewrite", target, selected.isNotEmpty())
         }
       } catch (e: KeyboardError) {
-        main.post { setStatus(errorLine(e)) }
+        main.post { problem(e) }
       }
     }
   }
 
-  private fun errorLine(e: KeyboardError): String = when {
-    e.code == "unauthorized" -> "Reconnect the keyboard in Jatayu"
-    e.code == "locked" -> "Unlock the vault on your computer"
-    e.code == "forbidden" -> e.message ?: "The keyboard is not allowed to do that"
-    else -> e.message ?: "The computer could not be reached"
-  }
-
   private fun showPreview(text: String, kind: String, original: String, selection: Boolean) {
     if (lockedOrSensitive || fieldSignature() != actionSignature) {
-      setStatus("The field changed — try again")
+      notice("The field changed. Try again.")
       return
     }
     pendingText = text
@@ -588,9 +708,7 @@ class JatayuKeyboardService : InputMethodService() {
     pendingSelection = selection
     previewText.text = text
     previewBox.visibility = View.VISIBLE
-    insertButton.visibility = View.VISIBLE
     insertButton.text = if (kind == "rewrite") "Replace" else "Insert"
-    cancelButton.text = "Cancel"
     setStatus("")
   }
 
@@ -609,7 +727,7 @@ class JatayuKeyboardService : InputMethodService() {
     val text = pendingText
     if (text.isBlank()) return
     if (lockedOrSensitive || fieldSignature() != actionSignature) {
-      setStatus("The field changed — try again")
+      notice("The field changed. Try again.")
       clearPreview()
       return
     }
@@ -617,7 +735,7 @@ class JatayuKeyboardService : InputMethodService() {
       if (pendingSelection) {
         val selected = ic.getSelectedText(0)?.toString().orEmpty()
         if (selected != pendingOriginal) {
-          setStatus("The selection changed — try Rewrite again")
+          notice("The selection changed. Try Rewrite again.")
           clearPreview()
           return
         }
@@ -625,7 +743,7 @@ class JatayuKeyboardService : InputMethodService() {
       } else {
         val before = ic.getTextBeforeCursor(pendingOriginal.length + 4, 0)?.toString().orEmpty()
         if (!before.endsWith(pendingOriginal)) {
-          setStatus("The text changed — try Rewrite again")
+          notice("The text changed. Try Rewrite again.")
           clearPreview()
           return
         }
@@ -646,11 +764,9 @@ class JatayuKeyboardService : InputMethodService() {
     pendingKind = ""
     pendingOriginal = ""
     pendingSelection = false
-    if (uiReady) {
-      previewText.text = ""
-      previewBox.visibility = View.GONE
-    }
-    updateButtons()
+    previewText.text = ""
+    previewBox.visibility = View.GONE
+    updateBar()
   }
 
   private fun undo() {
@@ -675,6 +791,11 @@ class JatayuKeyboardService : InputMethodService() {
   private fun deleteOne() {
     clearUndo()
     val ic = currentInputConnection ?: return
+    // A field with no type -- a terminal, a game -- takes key presses only.
+    if (editorInfo()?.inputType == 0) {
+      sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+      return
+    }
     val selected = ic.getSelectedText(0)
     if (!selected.isNullOrEmpty()) {
       ic.commitText("", 1)
@@ -704,6 +825,7 @@ class JatayuKeyboardService : InputMethodService() {
   }
 
   override fun onDestroy() {
+    main.removeCallbacks(clearNotice)
     cancelDictation()
     io.cancel()
     super.onDestroy()

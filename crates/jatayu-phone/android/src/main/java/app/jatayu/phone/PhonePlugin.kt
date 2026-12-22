@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.ActivityResult
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -104,6 +105,7 @@ import java.lang.reflect.InvocationTargetException
 @TauriPlugin(
   permissions = [
     Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+    Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
   ],
 )
 class PhonePlugin(private val activity: Activity) : Plugin(activity) {
@@ -1205,7 +1207,34 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
 
   @Command
   fun keyboardConnection(invoke: Invoke) {
-    invoke.resolve(JSObject().put("connectionId", KeyboardStore.load(context)?.connectionId ?: ""))
+    val enabled = context.getSystemService(InputMethodManager::class.java)
+      ?.enabledInputMethodList.orEmpty().any { it.packageName == context.packageName }
+    invoke.resolve(
+      JSObject()
+        .put("connectionId", KeyboardStore.load(context)?.connectionId ?: "")
+        .put("enabled", enabled)
+        .put("microphone", microphonePermission()),
+    )
+  }
+
+  private fun microphonePermission(): String = when {
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+      PackageManager.PERMISSION_GRANTED -> "granted"
+    getPermissionState(MICROPHONE) == PermissionState.DENIED -> "denied"
+    else -> "ask"
+  }
+
+  /** The keyboard records under the app's permission, and a keyboard has no
+   *  activity to ask from. */
+  @Command
+  fun keyboardMicrophone(invoke: Invoke) {
+    if (microphonePermission() == "ask") requestPermissionForAlias(MICROPHONE, invoke, "microphoneAnswered")
+    else invoke.resolve(JSObject())
+  }
+
+  @PermissionCallback
+  fun microphoneAnswered(invoke: Invoke) {
+    invoke.resolve(JSObject())
   }
 
   @Command
@@ -1241,9 +1270,10 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private const val UNSUPPORTED = "unsupported"
 
     // `Permission` names, as the shell sends and reads them. Notifications
-    // is also the alias of the one Android permission the plugin asks for
-    // through Tauri (the class's annotation).
+    // is also the alias of an Android permission the plugin asks for
+    // through Tauri (the class's annotation), as the microphone's is.
     private const val NOTIFICATIONS = "notifications"
+    private const val MICROPHONE = "microphone"
     private const val USAGE_ACCESS = "usageAccess"
     private const val OVERLAY = "overlay"
     private const val BATTERY = "battery"

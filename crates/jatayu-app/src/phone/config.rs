@@ -114,6 +114,9 @@ pub(crate) struct PhoneConfig {
     /// The person disconnected from the remote on purpose; a background
     /// launch must not silently reconnect it.
     pub disconnected: bool,
+    /// The person told the keyboard to forget the computer: it is not
+    /// connected again until they ask.
+    pub keyboard_off: bool,
     /// Which pairing the cursors above belong to: the connection's id,
     /// which is the device id the computer gave this phone when it paired.
     /// Not the computer's address or name, both of which can change under a

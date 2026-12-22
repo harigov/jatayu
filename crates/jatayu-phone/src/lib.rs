@@ -42,7 +42,7 @@
 //!   the status bar and its ongoing notification (Android). Its state, never
 //!   its words; Mute and End come back through a channel.
 //! - `keyboard`: **the custom keyboard's connection**, stored where the
-//!   keyboard process can read it -- the App Group and shared keychain on an
+//!   keyboard process can read it -- the App Group and its keychain on an
 //!   iPhone, an app-private file on Android.
 //! - `lock`: **the app lock.** Asking who is holding the phone, with the
 //!   system's own prompt, and noting how long the app was out of sight.
@@ -91,7 +91,7 @@ pub use calls::{CallAction, VoipToken};
 pub use folders::PickedFolder;
 pub use guard::GuardConfig;
 pub use health::HealthRead;
-pub use keyboard::KeyboardConfig;
+pub use keyboard::{KeyboardConfig, KeyboardState};
 pub use live::{LivePhase, LivePress, LiveVoice};
 pub use lock::{LockAnswer, LockMethod, LockOutcome, LockStatus};
 pub use notify::{Later, NotifyPermission, NotifyStatus, Post, PushKeys, PushToken};

@@ -247,6 +247,7 @@ pub fn run() {
             phone::badge::set_badge,
             // The custom keyboard: mint its narrow token and keep its
             // connection where the keyboard process reads it.
+            phone::commands::keyboard_status,
             phone::commands::keyboard_setup,
             phone::commands::keyboard_open_settings,
             phone::commands::keyboard_clear,

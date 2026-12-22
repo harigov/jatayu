@@ -135,6 +135,9 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
             }
             if let SessionHandle::Remote(remote) = app.state::<AppState>().session() {
                 crate::remote::settle_pending(app, &remote).await;
+                // The keyboard may have been turned on in the phone's
+                // settings since.
+                super::keyboard::settle(app, &remote.client).await;
             }
             tell_in_front(app);
             reschedule(app).await;

@@ -1,6 +1,6 @@
 // The keyboard's connection details, in the one place both the app and the
-// JatayuKeyboard extension can read them: the App Group for where the vault
-// is and how its certificate is pinned, the shared keychain for the
+// JatayuKeyboard extension can read them, their App Group: its defaults for
+// where the vault is and how its certificate is pinned, its keychain for the
 // keyboard-only token. It imports no Tauri, so the extension can compile it
 // too.
 
@@ -53,23 +53,12 @@ enum KeyboardShared {
     UserDefaults(suiteName: appGroup)
   }
 
-  /// The shared keychain access group, written in Info.plist by Xcode from
-  /// `$(AppIdentifierPrefix)` so a build signed for another team still works
-  /// without a string to change in Swift. The app's own default group stays
-  /// first in its entitlements; this one is explicit here so a full vault
-  /// token can never land in the group the keyboard can read.
-  static var keychainAccessGroup: String? {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "JatayuKeychainAccessGroup") as? String,
-          !group.isEmpty else { return nil }
-    return group
-  }
-
   static func loadConfig() -> Config? {
     guard let data = defaults?.data(forKey: configKey) else { return nil }
     return try? JSONDecoder().decode(Config.self, from: data)
   }
 
-  static func saveConfig(_ config: Config) throws {
+  private static func saveConfig(_ config: Config) throws {
     let data = try JSONEncoder().encode(config)
     guard let defaults else {
       throw NSError(domain: "KeyboardShared", code: 1, userInfo: [
@@ -79,46 +68,61 @@ enum KeyboardShared {
     defaults.set(data, forKey: configKey)
   }
 
+  /// The App Group is the keychain group too, as it is for Sealed.swift: it
+  /// is the same string whoever signs the build, where a keychain group of
+  /// its own needs the team's prefix, which a build archived unsigned (as the
+  /// release's is) does not know.
   private static func tokenQuery() -> [String: Any] {
-    var query: [String: Any] = [
+    [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: keychainService,
       kSecAttrAccount as String: keychainAccount,
+      kSecAttrAccessGroup as String: appGroup,
     ]
-    if let group = keychainAccessGroup {
-      query[kSecAttrAccessGroup as String] = group
-    }
-    return query
   }
 
-  /// The token, or nil when there is none or the phone is locked: it is
-  /// stored `WhenUnlockedThisDeviceOnly`, so a keyboard over the lock screen
-  /// cannot use it.
-  static func loadToken() -> String? {
+  enum Token: Equatable {
+    case found(String)
+    case missing
+    /// There may be one, but the phone is locked: it is stored
+    /// `WhenUnlockedThisDeviceOnly`, so a keyboard over the lock screen
+    /// cannot use it.
+    case locked
+  }
+
+  static func readToken() -> Token {
     var query = tokenQuery()
     query[kSecReturnData as String] = true
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     var found: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &found)
-    guard status == errSecSuccess, let data = found as? Data else { return nil }
-    return String(data: data, encoding: .utf8)
+    if status == errSecInteractionNotAllowed { return .locked }
+    guard status == errSecSuccess, let data = found as? Data,
+          let token = String(data: data, encoding: .utf8), !token.isEmpty else { return .missing }
+    return .found(token)
   }
 
-  static func saveToken(_ token: String) throws {
-    guard keychainAccessGroup != nil else {
-      throw NSError(domain: "KeyboardShared", code: 2, userInfo: [
-        NSLocalizedDescriptionKey: "This build has no shared keychain group for the keyboard."
-      ])
-    }
-    let data = Data(token.utf8)
-    var query = tokenQuery()
-    SecItemDelete(query as CFDictionary)
-    query[kSecValueData as String] = data
-    query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-    let status = SecItemAdd(query as CFDictionary, nil)
+  static func loadToken() -> String? {
+    if case .found(let token) = readToken() { return token }
+    return nil
+  }
+
+  /// Keep a connection and its token: the token first, so that a keyboard is
+  /// never told of a connection it has nothing to open with.
+  static func save(_ config: Config, token: String) throws {
+    clear()
+    try saveToken(token)
+    try saveConfig(config)
+  }
+
+  private static func saveToken(_ token: String) throws {
+    var item = tokenQuery()
+    item[kSecValueData as String] = Data(token.utf8)
+    item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    let status = SecItemAdd(item as CFDictionary, nil)
     guard status == errSecSuccess else {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
-        NSLocalizedDescriptionKey: "The keyboard token could not be put in the shared keychain."
+        NSLocalizedDescriptionKey: "The keyboard's token could not be put in the keychain (\(status))."
       ])
     }
   }

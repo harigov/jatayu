@@ -1,35 +1,48 @@
-// Jatayu's iPhone keyboard, a voice- and context-first keyboard that still
-// types when the computer is away. The keys and preview are native UIKit; a
-// hidden WKWebView only captures the microphone (the iOS 26+ getUserMedia
-// shim) and hands 16 kHz PCM to the dictation socket.
+// Jatayu's iPhone keyboard: voice, rewriting and Ask over keys that look and
+// behave as the phone's own do (KeyboardKeys.swift), and still type when the
+// computer is out of reach. The microphone is a web page's
+// (KeyboardMicrophone.swift): iOS gives a keyboard none.
+//
+// The bar over the keys is where iOS has its suggestions: Ask and Rewrite at
+// one end and the microphone at the other. When there is something to say --
+// why Jatayu cannot help here, what is being heard -- the words take the place
+// of the buttons. A keyboard cannot open its app, so what needs doing there is
+// said in full.
 
-import AVFoundation
 import UIKit
-import WebKit
 
-final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScriptMessageHandler {
-  private let statusLabel = UILabel()
-  private let dictateButton = UIButton(type: .system)
+/// The system's own backdrop, and its key clicks.
+private final class Backdrop: UIInputView, UIInputViewAudioFeedback {
+  var enableInputClicksWhenVisible: Bool { true }
+}
+
+final class KeyboardViewController: UIInputViewController {
+  private static let barHeight: CGFloat = 46
+
+  private var keys: KeyboardKeys!
+  private var microphone: KeyboardMicrophone!
+  private let bar = UIStackView()
+  private let message = UILabel()
   private let askButton = UIButton(type: .system)
   private let rewriteButton = UIButton(type: .system)
   private let undoButton = UIButton(type: .system)
-  private let previewBox = UIStackView()
+  private let micButton = UIButton(type: .system)
+  private let previewBox = UIView()
   private let previewLabel = UILabel()
   private let insertButton = UIButton(type: .system)
   private let cancelButton = UIButton(type: .system)
-  private let keysStack = UIStackView()
-  private var letterButtons: [(UIButton, String)] = []
-  private var shift = false
-  private var webView: WKWebView!
-  private let micHandler = WeakMicHandler()
+  private var height: NSLayoutConstraint!
+  private var lookSize = CGSize.zero
+  private var lookDark = false
 
   private var config: KeyboardShared.Config?
   private var token: String?
   private var client: KeyboardClient?
-  private var clientConfig: KeyboardShared.Config?
-  private var clientToken: String?
+  private var ready = false
+  /// What the bar says, or empty to show its buttons.
+  private var statusLine = ""
+  private var clearNotice: Timer?
   private var actionDocument: UUID?
-  private var lockedOrSensitive = false
   private var dictation: KeyboardDictation?
   private var dictationMode = ""
   private var dictationContext = ""
@@ -38,614 +51,472 @@ final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScrip
   private var pendingKind = ""
   private var pendingOriginal = ""
   private var pendingSelection = false
-  private var undoCount = 0
   private var undoText = ""
   private var undoOriginal: String?
   private var undoDocument: UUID?
+  private var lastSpaceAt: TimeInterval = 0
+  private var openedType: UIKeyboardType?
   private var work: Task<Void, Never>?
+
+  // ---- the view ------------------------------------------------------------------
+
+  override func loadView() {
+    let view = Backdrop(frame: .zero, inputViewStyle: .keyboard)
+    view.allowsSelfSizing = true
+    self.view = view
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = UIColor(red: 0.106, green: 0.106, blue: 0.122, alpha: 1)
-    installWebView()
-    installKeyboard()
+    // The bar has a microphone: without this iOS shows its own under the keys.
+    hasDictationKey = true
+    keys = KeyboardKeys(look: KeyboardLook(dark: false, size: UIScreen.main.bounds.size, pad: isPad))
+    keys.delegate = self
+    microphone = KeyboardMicrophone(host: view)
+    microphone.delegate = self
+    makeBar()
+    makePreview()
+    for part in [previewBox, bar, keys!] {
+      part.translatesAutoresizingMaskIntoConstraints = false
+      view.addSubview(part)
+    }
+    height = view.heightAnchor.constraint(equalToConstant: Self.barHeight + keys.wantedHeight)
+    // The system has a height of its own for a moment while it puts the
+    // keyboard up, and must be let have it.
+    height.priority = .init(999)
+    let keysHeight = keys.heightAnchor.constraint(equalToConstant: keys.wantedHeight)
+    keysHeight.identifier = "keys"
+    NSLayoutConstraint.activate([
+      height, keysHeight,
+      keys.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      keys.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      keys.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 6),
+      bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -6),
+      bar.bottomAnchor.constraint(equalTo: keys.topAnchor),
+      bar.heightAnchor.constraint(equalToConstant: Self.barHeight),
+      previewBox.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 6),
+      previewBox.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -6),
+      previewBox.bottomAnchor.constraint(equalTo: bar.topAnchor),
+    ])
+    updateBar()
   }
+
+  private var isPad: Bool { traitCollection.userInterfaceIdiom == .pad }
+
+  override func viewWillLayoutSubviews() {
+    super.viewWillLayoutSubviews()
+    keys.setGlobe(needsInputModeSwitchKey)
+    applyLook()
+    fitHeight()
+  }
+
+  override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    super.traitCollectionDidChange(previous)
+    if isViewLoaded { applyLook() }
+  }
+
+  private func applyLook() {
+    let screen = view.window?.windowScene?.screen.bounds.size ?? UIScreen.main.bounds.size
+    // A field may ask for a dark keyboard in a light app.
+    let dark = textDocumentProxy.keyboardAppearance == .dark || traitCollection.userInterfaceStyle == .dark
+    guard screen != lookSize || dark != lookDark else { return }
+    lookSize = screen
+    lookDark = dark
+    keys.use(KeyboardLook(dark: dark, size: screen, pad: isPad))
+    let look = keys.look
+    message.textColor = look.quiet
+    previewBox.backgroundColor = dark ? UIColor(white: 0.25, alpha: 1) : .white
+    previewLabel.textColor = look.ink
+    updateBar()
+  }
+
+  private func fitHeight() {
+    let wanted = keys.wantedHeight
+    keys.constraints.first { $0.identifier == "keys" }?.constant = wanted
+    var all = wanted + Self.barHeight
+    if !previewBox.isHidden, view.bounds.width > 0 {
+      let width = view.bounds.width - view.safeAreaInsets.left - view.safeAreaInsets.right - 12
+      all += 6 + previewBox.systemLayoutSizeFitting(
+        CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
+        verticalFittingPriority: .fittingSizeLevel).height
+    }
+    if height.constant != all { height.constant = all }
+  }
+
+  private func makeBar() {
+    message.font = .systemFont(ofSize: 14)
+    message.numberOfLines = 2
+    message.adjustsFontSizeToFitWidth = true
+    message.minimumScaleFactor = 0.8
+    message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    message.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    askButton.addAction(UIAction { [weak self] _ in self?.toggleDictation(ask: true) }, for: .touchUpInside)
+    rewriteButton.addAction(UIAction { [weak self] _ in self?.rewrite() }, for: .touchUpInside)
+    undoButton.addAction(UIAction { [weak self] _ in self?.undo() }, for: .touchUpInside)
+    micButton.addAction(UIAction { [weak self] _ in self?.toggleDictation(ask: false) }, for: .touchUpInside)
+    let gap = UIView()
+    gap.setContentHuggingPriority(.init(1), for: .horizontal)
+    gap.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+    for part in [askButton, rewriteButton, undoButton, message, gap, micButton] { bar.addArrangedSubview(part) }
+    bar.alignment = .center
+    bar.spacing = 2
+    micButton.widthAnchor.constraint(equalToConstant: 44).isActive = true
+    micButton.heightAnchor.constraint(equalToConstant: 36).isActive = true
+  }
+
+  private func makePreview() {
+    previewBox.layer.cornerRadius = 12
+    previewBox.layer.cornerCurve = .continuous
+    previewBox.isHidden = true
+    previewLabel.font = .systemFont(ofSize: 16)
+    previewLabel.numberOfLines = 4
+    var plain = UIButton.Configuration.plain()
+    plain.title = "Cancel"
+    cancelButton.configuration = plain
+    cancelButton.addAction(UIAction { [weak self] _ in self?.clearPreview() }, for: .touchUpInside)
+    var filled = UIButton.Configuration.filled()
+    filled.cornerStyle = .capsule
+    insertButton.configuration = filled
+    insertButton.addAction(UIAction { [weak self] _ in self?.insertPending() }, for: .touchUpInside)
+    let actions = UIStackView(arrangedSubviews: [UIView(), cancelButton, insertButton])
+    actions.spacing = 4
+    let all = UIStackView(arrangedSubviews: [previewLabel, actions])
+    all.axis = .vertical
+    all.spacing = 6
+    all.translatesAutoresizingMaskIntoConstraints = false
+    previewBox.addSubview(all)
+    NSLayoutConstraint.activate([
+      all.leadingAnchor.constraint(equalTo: previewBox.leadingAnchor, constant: 14),
+      all.trailingAnchor.constraint(equalTo: previewBox.trailingAnchor, constant: -8),
+      all.topAnchor.constraint(equalTo: previewBox.topAnchor, constant: 12),
+      all.bottomAnchor.constraint(equalTo: previewBox.bottomAnchor, constant: -8),
+    ])
+  }
+
+  private func chip(_ title: String, _ symbol: String, _ ink: UIColor) -> UIButton.Configuration {
+    var look = UIButton.Configuration.plain()
+    look.image = UIImage(
+      systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .regular))
+    look.imagePadding = 5
+    look.baseForegroundColor = ink
+    look.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+    look.attributedTitle = AttributedString(
+      title, attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15)]))
+    return look
+  }
+
+  /// Show the bar's buttons, or what it has to say in their place.
+  private func updateBar() {
+    let ink = keys.look.ink
+    let listening = dictation != nil
+    let buttons = ready && !listening && statusLine.isEmpty
+    askButton.configuration = chip("Ask", "sparkles", ink)
+    rewriteButton.configuration = chip("Rewrite", "wand.and.stars", ink)
+    undoButton.configuration = chip("Undo", "arrow.uturn.backward", ink)
+    askButton.isHidden = !buttons
+    rewriteButton.isHidden = !buttons
+    undoButton.isHidden = !(buttons && !undoText.isEmpty)
+    message.isHidden = statusLine.isEmpty
+    message.text = statusLine
+    // What is being heard is read at its end, where the new words are.
+    message.lineBreakMode = listening ? .byTruncatingHead : .byTruncatingTail
+    var mic = listening ? UIButton.Configuration.filled() : UIButton.Configuration.plain()
+    mic.image = UIImage(
+      systemName: listening ? "stop.fill" : "mic",
+      withConfiguration: UIImage.SymbolConfiguration(pointSize: listening ? 15 : 19, weight: .regular))
+    mic.cornerStyle = .capsule
+    if !listening { mic.baseForegroundColor = ink }
+    micButton.configuration = mic
+    micButton.accessibilityLabel = listening ? "Stop" : "Dictate"
+    micButton.isHidden = !ready
+  }
+
+  /// Say `text` in the bar until something else is said.
+  private func setStatus(_ text: String) {
+    clearNotice?.invalidate()
+    clearNotice = nil
+    statusLine = text
+    updateBar()
+  }
+
+  /// Say `text` for a moment, then give the buttons back.
+  private func notice(_ text: String) {
+    setStatus(text)
+    UIAccessibility.post(notification: .announcement, argument: text)
+    clearNotice = .scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.setStatus("") }
+  }
+
+  // ---- coming and going ----------------------------------------------------------
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    clearUndo()
+    openField()
     refreshStatus()
   }
 
-  override func viewWillDisappear(_ animated: Bool) {
-    super.viewWillDisappear(animated)
-    cancelWork()
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    // The window waits to see whether a touch near an edge is the system's
+    // gesture, which makes q, a and p slow to answer.
+    view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+    if ready { microphone.warm() }
   }
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     work?.cancel()
     work = nil
-    cancelDictation()
+    endDictation(cancel: true)
+    clearPreview()
     clearUndo()
+    setStatus("")
+    microphone.close()
     client?.close()
     client = nil
-    clientConfig = nil
-    clientToken = nil
+    openedType = nil
   }
 
   deinit {
-    webView?.configuration.userContentController.removeScriptMessageHandler(forName: "mic")
+    clearNotice?.invalidate()
     work?.cancel()
     dictation?.cancel()
   }
 
-  // ---- the hidden microphone WebView -----------------------------------------
-
-  private static let micHTML = """
-  <!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body>
-  <script>
-  let stream = null, ctx = null, proc = null, micRun = 0;
-  function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s); }
-  window.__stopMic = function() {
-    micRun++;
-    try { if (proc) proc.disconnect(); if (stream) stream.getTracks().forEach(t => t.stop()); if (ctx) ctx.close(); } catch (e) {}
-    stream = null; ctx = null; proc = null;
-  };
-  window.__startMic = async function() {
-    const run = ++micRun;
-    try {
-      try { if (proc) proc.disconnect(); if (stream) stream.getTracks().forEach(t => t.stop()); if (ctx) ctx.close(); } catch (e) {}
-      stream = null; ctx = null; proc = null;
-      const opening = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      if (run !== micRun) { opening.getTracks().forEach(t => t.stop()); return; }
-      stream = opening;
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const source = ctx.createMediaStreamSource(stream);
-      proc = ctx.createScriptProcessor(2048, 1, 1);
-      const ratio = ctx.sampleRate / 16000;
-      proc.onaudioprocess = function(e) {
-        if (run !== micRun) return;
-        const input = e.inputBuffer.getChannelData(0);
-        const frames = Math.max(1, Math.floor(input.length / ratio));
-        const pcm = new Int16Array(frames);
-        for (let i = 0; i < frames; i++) {
-          const at = Math.floor(i * ratio), until = Math.min(input.length, Math.floor((i + 1) * ratio));
-          let sum = 0, n = 0;
-          for (let j = at; j < until; j++) { sum += input[j]; n++; }
-          const s = Math.max(-1, Math.min(1, n ? sum / n : 0));
-          pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        }
-        window.webkit.messageHandlers.mic.postMessage({ type: "audio", data: b64(new Uint8Array(pcm.buffer)) });
-      };
-      source.connect(proc); proc.connect(ctx.destination);
-      window.webkit.messageHandlers.mic.postMessage({ type: "started" });
-    } catch (e) {
-      if (run === micRun) window.webkit.messageHandlers.mic.postMessage({ type: "error", message: String(e) });
+  /// Turn to the face a new field opens with.
+  private func openField() {
+    let type = textDocumentProxy.keyboardType ?? .default
+    if type != openedType {
+      openedType = type
+      keys.open(type: type)
+      view.setNeedsLayout()
     }
-  };
-  </script></body></html>
-  """
-
-  private func installWebView() {
-    let config = WKWebViewConfiguration()
-    config.mediaTypesRequiringUserActionForPlayback = []
-    config.allowsInlineMediaPlayback = true
-    micHandler.target = self
-    config.userContentController.add(micHandler, name: "mic")
-    webView = WKWebView(frame: .zero, configuration: config)
-    webView.uiDelegate = self
-    webView.alpha = 0.01
-    webView.isUserInteractionEnabled = false
-    view.addSubview(webView)
-    webView.translatesAutoresizingMaskIntoConstraints = false
-    NSLayoutConstraint.activate([
-      webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-      webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-      webView.topAnchor.constraint(equalTo: view.topAnchor),
-      webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-    ])
-    // A secure origin (not an opaque one) so getUserMedia is available.
-    webView.loadHTMLString(Self.micHTML, baseURL: URL(string: "https://localhost/"))
+    followField()
   }
 
-  @available(iOS 15.0, *)
-  func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-               initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-               decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-    decisionHandler(.grant)
+  /// What the field wants at the cursor: a capital, a name for Return.
+  private func followField() {
+    let proxy = textDocumentProxy
+    let empty = proxy.enablesReturnKeyAutomatically == true && !proxy.hasText
+    keys.setReturn(proxy.returnKeyType ?? .default, enabled: !empty)
+    keys.autoShift(wantsCapital())
   }
 
-  func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-    guard message.name == "mic", let body = message.body as? [String: Any],
-          let type = body["type"] as? String else { return }
-    switch type {
-    case "started":
-      guard dictation != nil else {
-        stopWebViewMic()
-        return
-      }
-      setStatus(dictationMode == "ask" ? "Listening for your request…" : "Listening…")
-    case "error":
-      let why = body["message"] as? String ?? "The microphone could not be opened"
-      failDictation("Voice is unavailable: \(why)")
-    case "audio":
-      guard dictation != nil else {
-        stopWebViewMic()
-        return
-      }
-      guard let encoded = body["data"] as? String, let data = Data(base64Encoded: encoded) else { return }
-      let count = data.count / 2
-      var samples = [Int16](repeating: 0, count: count)
-      data.withUnsafeBytes { raw in
-        for i in 0..<count {
-          let lo = UInt16(raw[i * 2])
-          let hi = UInt16(raw[i * 2 + 1]) << 8
-          samples[i] = Int16(bitPattern: lo | hi)
-        }
-      }
-      dictation?.send(samples: samples)
+  private func wantsCapital() -> Bool {
+    let proxy = textDocumentProxy
+    let addresses: [UIKeyboardType] = [.emailAddress, .URL, .webSearch]
+    if addresses.contains(proxy.keyboardType ?? .default) { return false }
+    let before = proxy.documentContextBeforeInput ?? ""
+    switch proxy.autocapitalizationType ?? .sentences {
+    case .none: return false
+    case .allCharacters: return true
+    case .words: return before.last.map { $0.isWhitespace } ?? true
     default:
-      break
+      guard let last = before.last else { return true }
+      if last.isNewline { return true }
+      guard last.isWhitespace else { return false }
+      let said = before.reversed().first { !$0.isWhitespace && !"\"'”’)]".contains($0) }
+      return said.map { ".!?…".contains($0) } ?? true
     }
   }
 
-  // ---- keyboard UI -------------------------------------------------------------
-
-  private func installKeyboard() {
-    let root = UIStackView()
-    root.axis = .vertical
-    root.spacing = 4
-    root.translatesAutoresizingMaskIntoConstraints = false
-    view.addSubview(root)
-    NSLayoutConstraint.activate([
-      root.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-      root.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-      root.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-      root.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
-    ])
-
-    statusLabel.textColor = UIColor(white: 0.72, alpha: 1)
-    statusLabel.font = .systemFont(ofSize: 12)
-    statusLabel.textAlignment = .center
-    statusLabel.numberOfLines = 2
-    statusLabel.heightAnchor.constraint(equalToConstant: 24).isActive = true
-    root.addArrangedSubview(statusLabel)
-
-    let actions = UIStackView()
-    actions.axis = .horizontal
-    actions.spacing = 4
-    actions.distribution = .fillEqually
-    for (button, title, action) in [
-      (dictateButton, "Dictate", #selector(dictateTapped)),
-      (askButton, "Ask", #selector(askTapped)),
-      (rewriteButton, "Rewrite", #selector(rewriteTapped)),
-      (undoButton, "Undo", #selector(undoTapped)),
-    ] {
-      styleAction(button, title)
-      button.addTarget(self, action: action, for: .touchUpInside)
-      button.heightAnchor.constraint(equalToConstant: 34).isActive = true
-      actions.addArrangedSubview(button)
-    }
-    root.addArrangedSubview(actions)
-
-    previewBox.axis = .vertical
-    previewBox.spacing = 2
-    previewBox.isHidden = true
-    previewBox.backgroundColor = UIColor(white: 0.17, alpha: 1)
-    previewLabel.textColor = .white
-    previewLabel.font = .systemFont(ofSize: 14)
-    previewLabel.numberOfLines = 4
-    previewBox.addArrangedSubview(previewLabel)
-    let previewActions = UIStackView()
-    previewActions.axis = .horizontal
-    previewActions.spacing = 4
-    previewActions.distribution = .fillEqually
-    styleAction(insertButton, "Insert")
-    styleAction(cancelButton, "Cancel")
-    insertButton.addTarget(self, action: #selector(insertTapped), for: .touchUpInside)
-    cancelButton.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
-    insertButton.heightAnchor.constraint(equalToConstant: 32).isActive = true
-    cancelButton.heightAnchor.constraint(equalToConstant: 32).isActive = true
-    previewActions.addArrangedSubview(insertButton)
-    previewActions.addArrangedSubview(cancelButton)
-    previewBox.addArrangedSubview(previewActions)
-    root.addArrangedSubview(previewBox)
-
-    keysStack.axis = .vertical
-    keysStack.spacing = 4
-    root.addArrangedSubview(keysStack)
-    addKeyRow("qwertyuiop")
-    addKeyRow("asdfghjkl")
-    addShiftRow()
-    addBottomRow()
+  override func textDidChange(_ textInput: UITextInput?) {
+    super.textDidChange(textInput)
+    guard isViewLoaded else { return }
+    applyLook()
+    openField()
   }
 
-  private func styleAction(_ button: UIButton, _ title: String) {
-    button.setTitle(title, for: .normal)
-    button.setTitleColor(.white, for: .normal)
-    button.setTitleColor(UIColor(white: 0.45, alpha: 1), for: .disabled)
-    button.titleLabel?.font = .systemFont(ofSize: 13)
-    button.backgroundColor = UIColor(white: 0.25, alpha: 1)
-    button.layer.cornerRadius = 6
+  override func selectionDidChange(_ textInput: UITextInput?) {
+    super.selectionDidChange(textInput)
+    if isViewLoaded { followField() }
   }
 
-  private func keyButton(_ label: String) -> UIButton {
-    let button = UIButton(type: .system)
-    button.setTitle(label, for: .normal)
-    button.setTitleColor(.white, for: .normal)
-    button.titleLabel?.font = .systemFont(ofSize: label.count > 1 ? 12 : 19)
-    button.backgroundColor = UIColor(white: 0.20, alpha: 1)
-    button.layer.cornerRadius = 5
-    button.heightAnchor.constraint(equalToConstant: 40).isActive = true
-    return button
-  }
-
-  private func addKeyRow(_ letters: String) {
-    let row = UIStackView()
-    row.axis = .horizontal
-    row.spacing = 3
-    row.distribution = .fillEqually
-    for letter in letters {
-      let button = keyButton(String(letter))
-      let text = String(letter)
-      button.addAction(UIAction { [weak self] _ in self?.commit(text) }, for: .touchUpInside)
-      letterButtons.append((button, text))
-      row.addArrangedSubview(button)
-    }
-    keysStack.addArrangedSubview(row)
-  }
-
-  // A width tied to another view is activated only once both views are in
-  // the row: activating a constraint between views with no common ancestor
-  // throws, which kills the extension before iOS can show it.
-
-  private func addShiftRow() {
-    let row = UIStackView()
-    row.axis = .horizontal
-    row.spacing = 3
-    // Not .fillEqually, which would fight the wider Shift and Del.
-    row.distribution = .fill
-    let shiftKey = keyButton("Shift")
-    shiftKey.addAction(UIAction { [weak self] _ in self?.toggleShift() }, for: .touchUpInside)
-    row.addArrangedSubview(shiftKey)
-    var letters: [UIButton] = []
-    for letter in "zxcvbnm" {
-      let button = keyButton(String(letter))
-      let text = String(letter)
-      button.addAction(UIAction { [weak self] _ in self?.commit(text) }, for: .touchUpInside)
-      letterButtons.append((button, text))
-      letters.append(button)
-      row.addArrangedSubview(button)
-    }
-    let delete = keyButton("Del")
-    delete.addAction(UIAction { [weak self] _ in
-      self?.clearUndo()
-      self?.textDocumentProxy.deleteBackward()
-    }, for: .touchUpInside)
-    row.addArrangedSubview(delete)
-    keysStack.addArrangedSubview(row)
-    guard let first = letters.first else { return }
-    var widths = letters.dropFirst().map { $0.widthAnchor.constraint(equalTo: first.widthAnchor) }
-    widths.append(shiftKey.widthAnchor.constraint(equalTo: first.widthAnchor, multiplier: 1.4))
-    widths.append(delete.widthAnchor.constraint(equalTo: shiftKey.widthAnchor))
-    NSLayoutConstraint.activate(widths)
-  }
-
-  private func addBottomRow() {
-    let row = UIStackView()
-    row.axis = .horizontal
-    row.spacing = 3
-    row.distribution = .fill
-    let globe = keyButton("Globe")
-    globe.addAction(UIAction { [weak self] _ in self?.advanceToNextInputMode() }, for: .touchUpInside)
-    row.addArrangedSubview(globe)
-    let space = keyButton("Space")
-    space.addAction(UIAction { [weak self] _ in self?.commit(" ") }, for: .touchUpInside)
-    row.addArrangedSubview(space)
-    let enter = keyButton("Return")
-    enter.addAction(UIAction { [weak self] _ in
-      self?.clearUndo()
-      self?.textDocumentProxy.insertText("\n")
-    }, for: .touchUpInside)
-    row.addArrangedSubview(enter)
-    keysStack.addArrangedSubview(row)
-    NSLayoutConstraint.activate([
-      space.widthAnchor.constraint(equalTo: row.widthAnchor, multiplier: 0.5),
-      globe.widthAnchor.constraint(equalTo: enter.widthAnchor),
-    ])
-  }
-
-  private func toggleShift() {
-    shift.toggle()
-    for (button, letter) in letterButtons {
-      button.setTitle(shift ? letter.uppercased() : letter, for: .normal)
-    }
-  }
-
-  private func commit(_ text: String) {
-    clearUndo()
-    textDocumentProxy.insertText(text)
-  }
-
-  private func clearUndo() {
-    undoCount = 0
-    undoText = ""
-    undoOriginal = nil
-    undoDocument = nil
-    updateActionButtons()
-  }
-
-  private var fieldStillActive: Bool {
-    viewIfLoaded?.window != nil
-      && textDocumentProxy.documentIdentifier == actionDocument
-      && KeyboardShared.loadToken() != nil
-  }
-
-  // ---- connection and context --------------------------------------------------
-
-  private func setStatus(_ text: String) {
-    statusLabel.text = text
-  }
+  // ---- connection and context ------------------------------------------------------
 
   private func refreshStatus() {
-    config = KeyboardShared.loadConfig()
-    token = KeyboardShared.loadToken()
-    if config != clientConfig || token != clientToken {
-      clientConfig = config
-      clientToken = token
-      client = config.flatMap { cfg in token.map { KeyboardClient(config: cfg, token: $0) } }
-    }
-    lockedOrSensitive = token == nil
-    updateActionButtons()
-    if !hasFullAccess {
-      lockedOrSensitive = true
-      updateActionButtons()
-      setStatus("Allow Full Access in Jatayu's keyboard settings to use Jatayu")
+    ready = false
+    client?.close()
+    client = nil
+    config = nil
+    token = nil
+    guard hasFullAccess else {
+      setStatus("To dictate, allow Full Access: Settings → Jatayu → Keyboards")
       return
     }
-    if config == nil {
-      setStatus("Set up the keyboard in Jatayu → Settings")
+    switch KeyboardShared.readToken() {
+    case .locked:
+      setStatus("Unlock this iPhone to use Jatayu")
+      return
+    case .missing:
+      setStatus("Open Jatayu once to connect this keyboard")
+      return
+    case .found(let found):
+      token = found
+    }
+    guard let saved = KeyboardShared.loadConfig(), let token else {
+      setStatus("Open Jatayu once to connect this keyboard")
       return
     }
-    if token == nil {
-      setStatus("Unlock this phone to use Jatayu")
-      return
-    }
-    setStatus("Connecting…")
-    let current = client
-    work = Task { [weak self] in
-      do {
-        try await current?.ping()
-        await MainActor.run { self?.setStatus("Jatayu ready") }
-      } catch let error as KeyboardError {
-        await MainActor.run { self?.setStatus(Self.errorLine(error)) }
-      } catch {
-        await MainActor.run { self?.setStatus("Computer unreachable — typing still works") }
+    config = saved
+    let current = KeyboardClient(config: saved, token: token)
+    client = current
+    ready = true
+    setStatus("")
+    // Ask the computer whether it is there, and say so only if it is not.
+    Task { [weak self] in
+      do { try await current.ping() } catch {
+        await MainActor.run {
+          guard let self, self.client === current, self.dictation == nil, self.statusLine.isEmpty else { return }
+          self.problem(error)
+        }
       }
     }
   }
 
-  private static func errorLine(_ error: KeyboardError) -> String {
-    switch error.code {
-    case "unauthorized": return "Reconnect the keyboard in Jatayu"
-    case "locked": return "Unlock the vault on your computer"
-    default: return "Computer unreachable — typing still works"
+  /// Say what the computer said no with. A token it no longer knows is
+  /// forgotten, so that the app makes a new one the next time it opens.
+  private func problem(_ error: Error) {
+    let error = error as? KeyboardError
+    switch error?.code {
+    case "unauthorized":
+      if KeyboardShared.loadToken() == token { KeyboardShared.clear() }
+      ready = false
+      setStatus("Open Jatayu once to reconnect this keyboard")
+    case "locked": notice("Unlock the vault on your computer")
+    case "network", "http", nil: notice("Your computer can’t be reached. Typing still works.")
+    default: notice(error?.message ?? "")
     }
-  }
-
-  private func updateActionButtons() {
-    let ready = !lockedOrSensitive && config != nil && token != nil
-    dictateButton.isEnabled = ready
-    askButton.isEnabled = ready
-    rewriteButton.isEnabled = ready
-    dictateButton.setTitle(dictation != nil && dictationMode == "dictate" ? "Stop" : "Dictate", for: .normal)
-    askButton.setTitle(dictation != nil && dictationMode == "ask" ? "Stop" : "Ask", for: .normal)
-    undoButton.isEnabled = undoCount > 0 && fieldStillActive
   }
 
   private func contextText() -> String {
     let proxy = textDocumentProxy
     let before = String((proxy.documentContextBeforeInput ?? "").suffix(1000))
-    let selected = proxy.selectedText ?? ""
+    let selected = String((proxy.selectedText ?? "").prefix(2000))
     let after = String((proxy.documentContextAfterInput ?? "").prefix(1000))
     return before + selected + after
   }
 
-  private func cancelWork() {
-    work?.cancel()
-    work = nil
-    cancelDictation()
-    clearUndo()
+  /// Which field this is. Read by hand: the property says it is always there,
+  /// and is nil in some apps, which stops the keyboard dead.
+  private func fieldID() -> UUID? {
+    let name = NSSelectorFromString("documentIdentifier")
+    guard let proxy = textDocumentProxy as? NSObject, proxy.responds(to: name) else { return nil }
+    return proxy.perform(name)?.takeUnretainedValue() as? UUID
   }
 
-  // ---- actions -----------------------------------------------------------------
+  private var fieldStillActive: Bool {
+    viewIfLoaded?.window != nil && fieldID() == actionDocument
+  }
 
-  @objc private func dictateTapped() { toggleDictation(ask: false) }
-  @objc private func askTapped() { toggleDictation(ask: true) }
+  // ---- dictating and asking ----------------------------------------------------------
 
   private func toggleDictation(ask: Bool) {
-    if dictation != nil {
-      finishDictation()
+    if let dictation {
+      dictation.stop()
+      microphone.stop()
+      setStatus("Finishing…")
       return
     }
-    guard !lockedOrSensitive, let current = client else { return }
+    guard ready, let client else { return }
     dictationMode = ask ? "ask" : "dictate"
     dictationContext = contextText()
-    actionDocument = textDocumentProxy.documentIdentifier
+    actionDocument = fieldID()
+    work?.cancel()
     clearUndo()
     clearPreview()
-    // Best effort: a keyboard extension may refuse the audio session; the
-    // WebKit microphone shim still has a chance to start.
-    try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
-    try? AVAudioSession.sharedInstance().setActive(true)
+    guard let session = client.openDictation(listener: self) else {
+      notice("Your computer’s address is not valid")
+      return
+    }
+    dictation = session
     setStatus(ask ? "Listening for your request…" : "Listening…")
-    let active = current.openDictation(listener: self)
-    guard let active else {
-      setStatus("The computer's address is not valid")
-      return
-    }
-    dictation = active
-    updateActionButtons()
-    webView.evaluateJavaScript("window.__startMic(); undefined") { [weak self] _, error in
-      if let error { self?.failDictation("Voice is unavailable: \(error.localizedDescription)") }
-    }
+    microphone.start()
   }
 
-  private func stopWebViewMic() {
-    webView.evaluateJavaScript("window.__stopMic(); undefined", completionHandler: nil)
-    try? AVAudioSession.sharedInstance().setActive(false)
-  }
-
-  /// The person pressed Stop: ask the server for the words heard so far.
-  private func finishDictation() {
-    guard dictation != nil else { return }
-    dictation?.stop()
-    stopWebViewMic()
-    setStatus("Finishing…")
-  }
-
-  private func cancelDictation() {
-    dictation?.cancel()
+  private func endDictation(cancel: Bool) {
+    if cancel { dictation?.cancel() }
     dictation = nil
-    stopWebViewMic()
-    clearPreview()
-    updateActionButtons()
+    microphone.stop()
   }
 
-  private func failDictation(_ message: String) {
-    dictation?.cancel()
-    dictation = nil
-    stopWebViewMic()
-    clearPreview()
-    setStatus(message)
-    updateActionButtons()
+  private func write(_ heard: String) {
+    guard let client else { return }
+    let mode = dictationMode
+    setStatus(mode == "ask" ? "Thinking…" : "Writing it up…")
+    var args: JSONMap = ["text": heard, "context": dictationContext]
+    if mode == "dictate" { args["clean"] = true }
+    ask(client, mode == "ask" ? "ask_assistant" : "dictate", args) { [weak self] answer in
+      switch answer {
+      case .success(let text) where !text.isEmpty: self?.showPreview(text, kind: mode)
+      // Keep what was heard rather than losing it when the computer refuses.
+      case _ where mode == "dictate": self?.showPreview(heard, kind: mode)
+      case .success: self?.notice("No answer came back")
+      case .failure(let error): self?.problem(error)
+      }
+    }
   }
 
-  @objc private func rewriteTapped() {
-    guard !lockedOrSensitive, let current = client else { return }
-    let proxy = textDocumentProxy
-    let selected = proxy.selectedText ?? ""
-    let before = proxy.documentContextBeforeInput ?? ""
-    let target = selected.isEmpty ? String(before.suffix(500)) : selected
+  private func rewrite() {
+    guard ready, let client else { return }
+    let selected = textDocumentProxy.selectedText ?? ""
+    let target = selected.isEmpty ? String((textDocumentProxy.documentContextBeforeInput ?? "").suffix(500)) : selected
     if target.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      setStatus("Select some text, or put the cursor after it")
+      notice("Select some text, or put the cursor after it")
       return
     }
-    let context = contextText()
-    actionDocument = textDocumentProxy.documentIdentifier
+    actionDocument = fieldID()
     clearUndo()
     clearPreview()
     setStatus("Rewriting…")
-    work = Task { [weak self] in
+    let args: JSONMap = ["text": target, "action": "improve", "context": contextText()]
+    ask(client, "rewrite_selection", args) { [weak self] answer in
+      switch answer {
+      case .success(let text) where !text.isEmpty:
+        self?.showPreview(text, kind: "rewrite", original: target, selection: !selected.isEmpty)
+      case .success: self?.notice("Nothing came back to insert")
+      case .failure(let error): self?.problem(error)
+      }
+    }
+  }
+
+  /// One command to the computer, answered here unless something else was
+  /// asked since.
+  private func ask(
+    _ client: KeyboardClient, _ name: String, _ args: JSONMap,
+    then: @escaping (Result<String, Error>) -> Void
+  ) {
+    work?.cancel()
+    work = Task {
+      let answer: Result<String, Error>
       do {
-        let result = try await current.call("rewrite_selection", args: [
-          "text": target,
-          "action": "improve",
-          "context": context,
-        ])
-        let text = result["result"] as? String ?? ""
-        await MainActor.run {
-          guard let self, !Task.isCancelled, self.fieldStillActive else { return }
-          if text.isEmpty { self.setStatus("Nothing came back to insert") }
-          else { self.showPreview(text, kind: "rewrite", original: target, selection: !selected.isEmpty) }
-        }
-      } catch let error as KeyboardError {
-        await MainActor.run {
-          guard let self, !Task.isCancelled else { return }
-          self.setStatus(Self.errorLine(error))
-        }
+        let result = try await client.call(name, args: args)
+        answer = .success((result["result"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
       } catch {
-        await MainActor.run {
-          guard let self, !Task.isCancelled else { return }
-          self.setStatus("The computer could not be reached")
-        }
+        answer = .failure(error)
+      }
+      await MainActor.run {
+        if !Task.isCancelled { then(answer) }
       }
     }
   }
 
-  @objc private func insertTapped() {
-    let proxy = textDocumentProxy
-    let text = pendingText
-    if text.isEmpty { return }
-    if !fieldStillActive || KeyboardShared.loadToken() == nil {
-      setStatus("The field changed — try again")
-      clearPreview()
+  // ---- what came back ----------------------------------------------------------------
+
+  private func showPreview(_ text: String, kind: String, original: String = "", selection: Bool = false) {
+    guard fieldStillActive else {
+      notice("The field changed. Try again.")
       return
     }
-    if pendingKind == "rewrite" {
-      if pendingSelection {
-        guard (proxy.selectedText ?? "") == pendingOriginal else {
-          setStatus("The selection changed — try Rewrite again")
-          clearPreview()
-          return
-        }
-        proxy.insertText(text)
-      } else {
-        let before = proxy.documentContextBeforeInput ?? ""
-        guard before.hasSuffix(pendingOriginal) else {
-          setStatus("The text changed — try Rewrite again")
-          clearPreview()
-          return
-        }
-        for _ in 0..<pendingOriginal.count { proxy.deleteBackward() }
-        proxy.insertText(text)
-      }
-      undoOriginal = pendingOriginal
-    } else {
-      proxy.insertText(text)
-      undoOriginal = nil
-    }
-    undoCount = text.count
-    undoText = text
-    undoDocument = actionDocument
-    pendingText = ""
-    pendingKind = ""
-    pendingOriginal = ""
-    pendingSelection = false
-    previewLabel.text = ""
-    previewBox.isHidden = true
-    updateActionButtons()
-  }
-
-  @objc private func cancelTapped() {
-    if dictation != nil {
-      finishDictation()
-    } else {
-      clearPreview()
-    }
-  }
-
-  @objc private func undoTapped() {
-    guard undoCount > 0, fieldStillActive, textDocumentProxy.documentIdentifier == undoDocument else {
-      clearUndo()
-      return
-    }
-    let before = textDocumentProxy.documentContextBeforeInput ?? ""
-    guard before.hasSuffix(undoText) else {
-      clearUndo()
-      return
-    }
-    let count = undoCount
-    let original = undoOriginal
-    clearUndo()
-    for _ in 0..<count { textDocumentProxy.deleteBackward() }
-    if let original, !original.isEmpty { textDocumentProxy.insertText(original) }
-    updateActionButtons()
-  }
-
-  private func showPreview(_ text: String, kind: String, original: String, selection: Bool) {
-    guard fieldStillActive else { return }
     pendingText = text
     pendingKind = kind
     pendingOriginal = original
     pendingSelection = selection
     previewLabel.text = text
-    insertButton.isHidden = false
-    insertButton.setTitle(kind == "rewrite" ? "Replace" : "Insert", for: .normal)
-    cancelButton.setTitle("Cancel", for: .normal)
+    insertButton.configuration?.title = kind == "rewrite" ? "Replace" : "Insert"
     previewBox.isHidden = false
     setStatus("")
+    fitHeight()
   }
 
   private func clearPreview() {
@@ -654,99 +525,154 @@ final class KeyboardViewController: UIInputViewController, WKUIDelegate, WKScrip
     pendingOriginal = ""
     pendingSelection = false
     previewLabel.text = ""
-    previewBox.isHidden = true
-    insertButton.isHidden = false
+    if !previewBox.isHidden {
+      previewBox.isHidden = true
+      fitHeight()
+    }
+  }
+
+  private func insertPending() {
+    let proxy = textDocumentProxy
+    let text = pendingText
+    if text.isEmpty { return }
+    let (kind, original, selection) = (pendingKind, pendingOriginal, pendingSelection)
+    clearPreview()
+    guard fieldStillActive else {
+      notice("The field changed. Try again.")
+      return
+    }
+    if kind == "rewrite", selection {
+      guard (proxy.selectedText ?? "") == original else {
+        notice("The selection changed. Try Rewrite again.")
+        return
+      }
+    } else if kind == "rewrite" {
+      guard (proxy.documentContextBeforeInput ?? "").hasSuffix(original) else {
+        notice("The text changed. Try Rewrite again.")
+        return
+      }
+      for _ in 0..<original.count { proxy.deleteBackward() }
+    }
+    proxy.insertText(text)
+    undoOriginal = kind == "rewrite" ? original : nil
+    undoText = text
+    undoDocument = actionDocument
+    updateBar()
+  }
+
+  private func undo() {
+    let (text, original) = (undoText, undoOriginal)
+    let same = !text.isEmpty && fieldID() == undoDocument
+    clearUndo()
+    let proxy = textDocumentProxy
+    guard same, (proxy.documentContextBeforeInput ?? "").hasSuffix(text) else { return }
+    for _ in 0..<text.count { proxy.deleteBackward() }
+    if let original, !original.isEmpty { proxy.insertText(original) }
+  }
+
+  private func clearUndo() {
+    guard !undoText.isEmpty else { return }
+    undoText = ""
+    undoOriginal = nil
+    undoDocument = nil
+    updateBar()
+  }
+}
+
+// ---- what the keys do ----------------------------------------------------------------
+
+extension KeyboardViewController: KeyboardKeysDelegate {
+  func keysTyped(_ text: String) {
+    clearUndo()
+    textDocumentProxy.insertText(text)
+    followField()
+  }
+
+  func keysSpaced() {
+    clearUndo()
+    let proxy = textDocumentProxy
+    // Two spaces quickly after a word are a full stop, as on the phone's own.
+    let now = ProcessInfo.processInfo.systemUptime
+    let quick = now - lastSpaceAt < 1.1
+    lastSpaceAt = now
+    if quick, let before = proxy.documentContextBeforeInput?.suffix(2), before.count == 2, before.last == " ",
+       let word = before.first, word.isLetter || word.isNumber || ")]\"'”’".contains(word) {
+      lastSpaceAt = 0
+      proxy.deleteBackward()
+      proxy.insertText(". ")
+    } else {
+      proxy.insertText(" ")
+    }
+    followField()
+  }
+
+  func keysDeleted(word: Bool) {
+    clearUndo()
+    let proxy = textDocumentProxy
+    var count = 1
+    if word, proxy.selectedText == nil, let before = proxy.documentContextBeforeInput {
+      let spaces = before.reversed().prefix { $0.isWhitespace }.count
+      count = max(1, spaces + before.dropLast(spaces).reversed().prefix { !$0.isWhitespace }.count)
+    }
+    for _ in 0..<count { proxy.deleteBackward() }
+    followField()
+  }
+
+  func keysEntered() {
+    clearUndo()
+    textDocumentProxy.insertText("\n")
+    followField()
+  }
+
+  func keysMovedCursor(by: Int) {
+    clearUndo()
+    textDocumentProxy.adjustTextPosition(byCharacterOffset: by)
+  }
+
+  func keysGlobe(from view: UIView, with event: UIEvent) {
+    handleInputModeList(from: view, with: event)
+  }
+
+  func keysNextKeyboard() {
+    advanceToNextInputMode()
+  }
+}
+
+// ---- what is heard -------------------------------------------------------------------
+
+extension KeyboardViewController: KeyboardMicrophoneDelegate {
+  func microphoneHeard(_ samples: [Int16]) {
+    dictation?.send(samples: samples)
+  }
+
+  func microphoneFailed(_ message: String) {
+    guard dictation != nil else { return }
+    endDictation(cancel: true)
+    notice(message)
   }
 }
 
 extension KeyboardViewController: KeyboardDictationListener {
   func dictationHeard(_ text: String) {
-    if dictationMode == "ask" {
-      setStatus("Listening: \(String(text.suffix(80)))")
-    } else {
-      previewLabel.text = text
-      previewBox.isHidden = false
-      insertButton.isHidden = true
-      cancelButton.setTitle("Stop", for: .normal)
-    }
+    guard dictation != nil, !text.isEmpty else { return }
+    setStatus(text)
   }
 
   func dictationEnded(text: String, reason: String) {
-    dictation = nil
-    stopWebViewMic()
-    updateActionButtons()
+    guard dictation != nil else { return }
+    endDictation(cancel: false)
     if reason == "cancelled" || reason == "failed" {
-      clearPreview()
-      setStatus(reason == "failed" ? "Dictation failed" : "Cancelled")
-      return
-    }
-    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      clearPreview()
-      setStatus("Nothing heard")
-      return
-    }
-    guard fieldStillActive else {
-      clearPreview()
-      setStatus("The field changed — try again")
-      return
-    }
-    let mode = dictationMode
-    let context = dictationContext
-    let document = actionDocument
-    guard let current = client else { return }
-    setStatus(mode == "ask" ? "Thinking…" : "Writing it up…")
-    work = Task { [weak self] in
-      do {
-        let args: JSONMap
-        if mode == "ask" {
-          args = ["text": text, "context": context]
-        } else {
-          args = ["text": text, "context": context, "clean": true]
-        }
-        let name = mode == "ask" ? "ask_assistant" : "dictate"
-        let result = try await current.call(name, args: args)
-        let output = result["result"] as? String ?? (mode == "ask" ? "" : text)
-        await MainActor.run {
-          guard let self, !Task.isCancelled,
-                self.fieldStillActive, self.actionDocument == document else { return }
-          if output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            self.setStatus("No answer came back")
-          } else {
-            self.showPreview(output, kind: mode, original: "", selection: false)
-          }
-        }
-      } catch let error as KeyboardError {
-        await MainActor.run {
-          guard let self, !Task.isCancelled else { return }
-          if mode == "dictate" && self.fieldStillActive {
-            self.showPreview(text, kind: mode, original: "", selection: false)
-          } else if mode == "ask" {
-            self.setStatus(Self.errorLine(error))
-          }
-        }
-      } catch {
-        await MainActor.run {
-          guard let self, !Task.isCancelled else { return }
-          if mode == "dictate" && self.fieldStillActive {
-            self.showPreview(text, kind: mode, original: "", selection: false)
-          } else if mode == "ask" {
-            self.setStatus("The computer could not be reached")
-          }
-        }
-      }
+      notice(reason == "failed" ? "Dictation failed" : "Cancelled")
+    } else if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      notice("Nothing heard")
+    } else {
+      write(text)
     }
   }
 
   func dictationFailed(message: String, code: String) {
-    failDictation(code == "unauthorized" ? "Reconnect the keyboard in Jatayu"
-                   : code == "locked" ? "Unlock the vault on your computer" : message)
-  }
-}
-
-private final class WeakMicHandler: NSObject, WKScriptMessageHandler {
-  weak var target: KeyboardViewController?
-
-  func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-    target?.userContentController(userContentController, didReceive: message)
+    guard dictation != nil else { return }
+    endDictation(cancel: false)
+    problem(KeyboardError(code: code, message: message))
   }
 }

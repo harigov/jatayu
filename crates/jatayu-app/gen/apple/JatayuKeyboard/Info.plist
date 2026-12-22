@@ -22,14 +22,12 @@
 	<string>1</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Jatayu uses the microphone when you dictate from its keyboard.</string>
-	<key>JatayuKeychainAccessGroup</key>
-	<string>$(AppIdentifierPrefix)app.jatayu.Jatayu.shared</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
 		<dict>
 			<key>IsASCIICapable</key>
-			<false/>
+			<true/>
 			<key>PrefersRightToLeft</key>
 			<false/>
 			<key>PrimaryLanguage</key>

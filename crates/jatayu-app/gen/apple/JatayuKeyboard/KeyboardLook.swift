@@ -1,0 +1,197 @@
+// Where every key is and what it looks like. The arrangement, the sizes and
+// the colours are the iPhone's own keyboard's, key for key, so hands that know
+// that one already know this one; a change here should be checked against it.
+
+import UIKit
+
+/// The faces of the keyboard.
+enum KeyFaces {
+  case letters, numbers, symbols, digits
+}
+
+/// What a key does.
+enum KeyKind: Equatable {
+  case text(String)
+  case shift, delete, space, enter, globe
+  case turn(KeyFaces, String)
+  /// Nothing: the empty corner of the digit pad.
+  case blank
+}
+
+/// One key: what it does, how many of the row's ten parts it takes, and how
+/// much of that is left empty beside it, as next to Shift and Delete.
+struct KeySpec {
+  let kind: KeyKind
+  var width: CGFloat = 1
+  var blankBefore: CGFloat = 0
+  var blankAfter: CGFloat = 0
+}
+
+enum KeyboardLayout {
+  /// What every full row adds up to.
+  static let row: CGFloat = 10
+
+  /// The face a field opens with.
+  static func first(_ type: UIKeyboardType) -> KeyFaces {
+    switch type {
+    case .numberPad, .decimalPad, .asciiCapableNumberPad, .phonePad: return .digits
+    case .numbersAndPunctuation: return .numbers
+    default: return .letters
+    }
+  }
+
+  static func rows(_ faces: KeyFaces, type: UIKeyboardType, globe: Bool) -> [[KeySpec]] {
+    switch faces {
+    case .letters:
+      return [
+        texts("qwertyuiop"), texts("asdfghjkl"),
+        [shiftSide(.shift)] + texts("zxcvbnm") + [delete],
+        bottom(.turn(.numbers, "123"), type: type, globe: globe),
+      ]
+    case .numbers:
+      return [
+        texts("1234567890"), texts("-/:;()$&@\""),
+        [shiftSide(.turn(.symbols, "#+="))] + texts(".,?!'", width: 1.4) + [delete],
+        bottom(.turn(.letters, "ABC"), type: type, globe: globe),
+      ]
+    case .symbols:
+      return [
+        texts("[]{}#%^*+="), texts("_\\|~<>€£¥•"),
+        [shiftSide(.turn(.numbers, "123"))] + texts(".,?!'", width: 1.4) + [delete],
+        bottom(.turn(.letters, "ABC"), type: type, globe: globe),
+      ]
+    case .digits:
+      let third = row / 3
+      let point = Locale.current.decimalSeparator ?? "."
+      return [
+        texts("123", width: third), texts("456", width: third), texts("789", width: third),
+        [
+          KeySpec(kind: type == .decimalPad ? .text(point) : globe ? .globe : .blank, width: third),
+          KeySpec(kind: .text("0"), width: third),
+          KeySpec(kind: .delete, width: third),
+        ],
+      ]
+    }
+  }
+
+  private static func texts(_ row: String, width: CGFloat = 1) -> [KeySpec] {
+    row.map { KeySpec(kind: .text(String($0)), width: width) }
+  }
+
+  private static func shiftSide(_ kind: KeyKind) -> KeySpec {
+    KeySpec(kind: kind, width: 1.5, blankAfter: 0.2)
+  }
+
+  private static let delete = KeySpec(kind: .delete, width: 1.5, blankBefore: 0.2)
+
+  /// The bottom row. Address fields have their own punctuation in it.
+  private static func bottom(_ turn: KeyKind, type: UIKeyboardType, globe: Bool) -> [KeySpec] {
+    let left = globe
+      ? [KeySpec(kind: turn, width: 1.25), KeySpec(kind: .globe, width: 1.25)]
+      : [KeySpec(kind: turn, width: 2.5)]
+    let middle: [KeySpec]
+    switch type {
+    case .emailAddress:
+      middle = [KeySpec(kind: .space, width: 3), KeySpec(kind: .text("@")), KeySpec(kind: .text("."))]
+    case .URL:
+      middle = [".", "/", ".com"].map { KeySpec(kind: .text($0), width: 5 / 3) }
+    case .webSearch:
+      middle = [KeySpec(kind: .space, width: 4), KeySpec(kind: .text("."))]
+    case .twitter:
+      middle = [KeySpec(kind: .space, width: 3), KeySpec(kind: .text("@")), KeySpec(kind: .text("#"))]
+    default:
+      middle = [KeySpec(kind: .space, width: 5)]
+    }
+    return left + middle + [KeySpec(kind: .enter, width: 2.5)]
+  }
+}
+
+/// The colours and measures. The system draws the keyboard's backdrop behind
+/// this one as it does behind its own, so most keys are a tint over it.
+struct KeyboardLook {
+  let dark: Bool
+  let height: CGFloat
+  let gapX: CGFloat
+  let gapY: CGFloat
+  let side: CGFloat
+
+  /// From iOS 26 the keys are rounder, flat, and all of one colour.
+  static var flat: Bool {
+    if #available(iOS 26.0, *) { return true }
+    return false
+  }
+
+  /// `size` is the screen's, in points.
+  init(dark: Bool, size: CGSize, pad: Bool) {
+    self.dark = dark
+    let wide = size.width > size.height
+    if pad {
+      height = wide ? 76 : 64
+      gapX = 12
+      gapY = 12
+      side = 6
+    } else if wide {
+      height = 40
+      gapX = 6
+      gapY = 7
+      side = 3
+    } else {
+      height = size.width > 410 ? 56 : 54
+      gapX = 6
+      gapY = 11
+      side = 3
+    }
+  }
+
+  func radius(_ unit: CGFloat) -> CGFloat {
+    Self.flat ? min(9, unit * 0.24) : 5
+  }
+
+  var key: UIColor { dark ? UIColor(white: 1, alpha: Self.flat ? 0.2 : 0.3) : .white }
+
+  var special: UIColor {
+    if Self.flat { return key }
+    return dark ? UIColor(white: 1, alpha: 0.12) : UIColor(red: 0.67, green: 0.69, blue: 0.737, alpha: 1)
+  }
+
+  /// A letter pressed shows its bubble; the other keys trade colours.
+  var pressed: UIColor {
+    if Self.flat { return dark ? UIColor(white: 1, alpha: 0.35) : UIColor(white: 0.85, alpha: 1) }
+    return special
+  }
+
+  var specialPressed: UIColor {
+    if Self.flat { return pressed }
+    return dark ? UIColor(white: 1, alpha: 0.3) : .white
+  }
+
+  var bubble: UIColor { dark ? UIColor(white: 0.42, alpha: 1) : .white }
+  var ink: UIColor { dark ? .white : .black }
+  var quiet: UIColor { dark ? UIColor(white: 1, alpha: 0.6) : UIColor(white: 0, alpha: 0.55) }
+  var shadow: UIColor { dark ? UIColor(white: 0, alpha: 0.35) : UIColor(red: 0.537, green: 0.541, blue: 0.553, alpha: 1) }
+}
+
+extension UIReturnKeyType {
+  var title: String {
+    switch self {
+    case .go: return "go"
+    case .google, .search, .yahoo: return "search"
+    case .join: return "join"
+    case .next: return "next"
+    case .route: return "route"
+    case .send: return "send"
+    case .done: return "done"
+    case .emergencyCall: return "SOS"
+    case .continue: return "continue"
+    default: return "return"
+    }
+  }
+
+  /// The ones iOS draws in blue: they finish something.
+  var finishes: Bool {
+    switch self {
+    case .default, .next, .continue, .emergencyCall: return false
+    default: return true
+    }
+  }
+}

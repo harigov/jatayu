@@ -38,7 +38,8 @@
 //! sync, `commands` the settings page's way in, `badge` the icon's number,
 //! `notify_shell` the notifications' commands and their registration with the
 //! computer, `calls` answering and ending the calls that ring the phone
-//! natively, `native` the one way every call reaches the plugin, and
+//! natively, `keyboard` the phone's keyboard kept connected to the computer,
+//! `native` the one way every call reaches the plugin, and
 //! `platform` what this phone is called and says on each system
 //! (`platform/android.rs`, `platform/ios.rs`).
 //!
@@ -64,6 +65,8 @@ pub(crate) mod calls;
 pub(crate) mod commands;
 #[cfg(all(mobile, target_os = "android"))]
 pub(crate) mod folders;
+#[cfg(mobile)]
+pub(crate) mod keyboard;
 #[cfg(mobile)]
 pub(crate) mod local;
 #[cfg(mobile)]

@@ -691,6 +691,14 @@ pub(crate) async fn attach(
         crate::phone::sync::set_disconnected(app, false);
     }
     let remote = Remote::start(client, sink, app);
+    // Behind the connection being made: the keyboard is no part of it.
+    #[cfg(mobile)]
+    {
+        let (app, remote) = (app.clone(), remote.clone());
+        tauri::async_runtime::spawn(async move {
+            crate::phone::keyboard::settle(&app, &remote.client).await;
+        });
+    }
     state.connect(remote).await;
     let status =
         state.session().as_session().status().await.ok_or_else(|| {

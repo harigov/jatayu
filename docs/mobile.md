@@ -551,26 +551,49 @@ Every icon comes from the SVGs in `crates/jatayu-app/icons/` and `make icons`
 Jatayu has its own keyboard on both phones: a Swift keyboard extension
 (`gen/apple/JatayuKeyboard`) and an Android `InputMethodService`
 (`jatayu-phone/android/.../JatayuKeyboardService.kt`, in its own `:keyboard`
-process). It is voice- and context-first, with a compact QWERTY that still
-types when the computer is out of reach.
+process). The keys are where the phone's own are and look like them, and type
+with the computer out of reach; voice, Rewrite and Ask are in the bar over
+them.
 
-- **Setup.** Settings → Vault → Security → *Jatayu keyboard* asks the paired
-  computer for a keyboard-only child token (`POST /v1/keyboard/token`). The
-  token reaches only writing help and `/v1/dictation`; the phone's full token
-  never leaves the app. On iOS the connection goes in the App Group and the
-  token in the shared Keychain; on Android both are in the app-private
-  `keyboard.json` (excluded from backup and device transfer). Revoking the
-  phone also revokes its keyboard.
+- **The keys.** Copied from the phone's own keyboard on purpose, so nobody
+  learns a new one: Gboard's arrangement, sizes and colours on Android
+  (`KeyboardLayouts.kt`, `KeyboardPad.kt`; the phone's own palette from
+  Android 12), and iOS's on an iPhone (`KeyboardLook.swift`,
+  `KeyboardKeys.swift`; the flat rounded keys from iOS 26, the shadowed ones
+  before). Both have the symbol layers, capitals at the start of a sentence,
+  caps lock, a repeating Delete, two spaces for a full stop, the cursor on the
+  space bar, and Return named for what it does. There is no autocorrect, no
+  suggestions and no swipe typing.
+- **Setup.** The person turns the keyboard on in the phone's settings; the app
+  does the rest. Each time it connects or comes to the front it looks
+  (`jatayu-app/src/phone/keyboard.rs`), and a keyboard that is on and has no
+  token for this computer gets one: a keyboard-only child token
+  (`POST /v1/keyboard/token`) that reaches only writing help and
+  `/v1/dictation`. The phone's full token never leaves the app. Settings →
+  Vault → Security → *Jatayu keyboard* shows what is done and what is left,
+  and asks for the microphone, which the keyboard uses under the app's
+  permission and cannot ask for. *Forget* there holds until the person sets it
+  up again. Revoking the phone also revokes its keyboard; a keyboard whose
+  token is refused forgets it, and the app makes another.
+- **Where it is kept.** On iOS the connection is in the App Group's defaults
+  and the token in its keychain; on Android both are in the app-private
+  `keyboard.json` (excluded from backup and device transfer). An iPhone
+  extension signed without the App Group finds nothing and says it was never
+  set up, so the release checks the signature before it uploads
+  (`scripts/check-ipa-extensions.sh`).
+- **A phone with its own vault** has no computer to listen or write, so its
+  keyboard only types.
 - **Using it.** Dictate streams 16 kHz audio over `/v1/dictation`; Rewrite
   sends the selection (or the text before the cursor) to `rewrite_selection`;
   Ask sends the spoken instruction to read-only `ask_assistant`. All three
   send bounded text around the cursor as context and show a preview before
   inserting anything, with Undo. Ask never sees Money or Health.
-- **iOS microphone.** The extension has no microphone API of its own: a
-  hidden preloaded `WKWebView` captures it with `getUserMedia` and passes
-  PCM to native Swift, which uses the keyboard token. If capture is not
-  available the keyboard says so and typing still works. Plain typing works
-  without Full Access; AI controls explain when Full Access is needed.
+- **iOS microphone.** iOS gives a keyboard extension no microphone of its
+  own. A web page inside one can have it, under the app's permission, so a
+  `WKWebView` too small to see captures it with `getUserMedia` and passes PCM
+  to Swift (`KeyboardMicrophone.swift`). Apple promises none of this: if no
+  sound comes it is tried once more with a fresh page, and then the keyboard
+  says so. It needs Full Access; plain typing does not.
 - **Privacy and locks.** Context is sent only when a button is pressed and is
   not stored by the keyboard itself. The vault keeps keyboard requests in the
   writing tools' history as it keeps other writing help: the instruction and

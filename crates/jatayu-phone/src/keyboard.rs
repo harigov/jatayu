@@ -1,5 +1,5 @@
 //! The keyboard's connection details, kept where the keyboard process can
-//! reach them: the App Group and shared keychain on an iPhone, an app-private
+//! reach them: the App Group and its keychain on an iPhone, an app-private
 //! file on Android. The keyboard never sees the phone's own vault token -- the
 //! shell asks the computer for a keyboard-only child token ([`KeyboardConfig`])
 //! and hands that to the native side here.
@@ -12,7 +12,7 @@ use crate::{NO_ARGS, Phone, Result};
 
 /// What the keyboard needs to reach the vault: where it is, the certificate
 /// pin, and the keyboard-scoped token. On an iPhone the token goes in the
-/// shared keychain rather than App Group defaults; both are written by the
+/// App Group's keychain rather than its defaults; both are written by the
 /// native side.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +34,26 @@ pub struct KeyboardConfig {
     pub connection_id: String,
 }
 
+/// How the phone's keyboard stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct KeyboardState {
+    /// The pairing the stored connection and token belong to; empty when
+    /// either is missing.
+    pub connection_id: String,
+    /// Turned on among the phone's keyboards.
+    pub enabled: bool,
+    /// The app's microphone permission: `granted`, `denied`, or `ask`.
+    pub microphone: String,
+}
+
+impl KeyboardState {
+    /// The pairing the keyboard is connected through, if it is.
+    pub fn connection(&self) -> Option<&str> {
+        Some(self.connection_id.as_str()).filter(|id| !id.is_empty())
+    }
+}
+
 #[derive(Serialize)]
 struct StoreArgs<'a> {
     config: &'a KeyboardConfig,
@@ -52,15 +72,23 @@ impl<R: Runtime> Phone<R> {
         Ok(())
     }
 
+    /// Whether the keyboard is on, whose connection it holds, and whether
+    /// the app may use the microphone.
+    pub async fn keyboard_state(&self) -> Result<KeyboardState> {
+        self.run("keyboardConnection", NO_ARGS).await
+    }
+
     /// Which paired connection the stored keyboard belongs to, if any.
     pub async fn keyboard_connection_id(&self) -> Result<Option<String>> {
-        #[derive(Deserialize)]
-        struct Answer {
-            #[serde(default)]
-            connection_id: String,
-        }
-        let answer: Answer = self.run("keyboardConnection", NO_ARGS).await?;
-        Ok((!answer.connection_id.is_empty()).then_some(answer.connection_id))
+        Ok(self.keyboard_state().await?.connection().map(str::to_string))
+    }
+
+    /// Ask for the microphone, which the keyboard uses under the app's
+    /// permission and cannot ask for itself. Answers once the person has;
+    /// says nothing when they were asked before.
+    pub async fn keyboard_microphone(&self) -> Result<()> {
+        let _: Value = self.run("keyboardMicrophone", NO_ARGS).await?;
+        Ok(())
     }
 
     /// Open this app's page in the system's settings, where the keyboard and
@@ -74,6 +102,21 @@ impl<R: Runtime> Phone<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The native sides write `connectionId`. Read as `connection_id` it was
+    /// silently absent, and a keyboard was never told apart from none.
+    #[test]
+    fn the_state_is_read_as_the_phone_writes_it() {
+        let state: KeyboardState = serde_json::from_value(serde_json::json!({
+            "connectionId": "conn", "enabled": true, "microphone": "ask",
+        }))
+        .unwrap();
+        assert_eq!(state.connection(), Some("conn"));
+        assert!(state.enabled);
+        assert_eq!(state.microphone, "ask");
+        let none: KeyboardState = serde_json::from_str(r#"{"connectionId":""}"#).unwrap();
+        assert_eq!(none.connection(), None);
+    }
 
     #[test]
     fn the_config_is_camel_case_on_the_wire() {
