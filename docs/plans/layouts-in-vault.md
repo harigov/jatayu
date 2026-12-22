@@ -38,11 +38,11 @@ hard-codes a card.
 
 ### C1. Record types (`crates/jatayu-core/src/board/mod.rs`, written)
 
-`BoardId` (`overview | health | mail | feed`), `CardSize`
+`BoardId` (`overview | health | mail | feed | money | screentime`), `CardSize`
 (`small | medium | large`), `BoardCard { id, type, size, subject, days }`
 (field for field `Widget` in `dashboard.ts`; Rust field `kind` is serde
 `type`), `BoardPage { cards, introduced, updatedAt }`, `Boards { overview?,
-health?, mail?, feed? }` (camelCase, absent = never arranged),
+health?, mail?, feed?, money?, screentime? }` (camelCase, absent = never arranged),
 `boards_aad()`, bounds `MAX_CARDS = 200`, `MAX_ID_LEN = 128`,
 `MAX_DAYS = 3660`, `check_page`, the catalogue (`CardInfo`, `Catalogue`,
 `catalogue()`), `current_page`, and the arranging rules `next_id`,

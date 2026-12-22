@@ -31,8 +31,10 @@ const {
   activityWindows,
   addWidget,
   aqiTier,
+  BOARD_APPS,
   byTimeOrLast,
   dayAgenda,
+  defaultBoard,
   defaultLayout,
   eventPhase,
   fillRows,
@@ -47,6 +49,8 @@ const {
   nextId,
   NOW_SHELVES,
   nowShelf,
+  offeredOn,
+  panelHost,
   parseLayout,
   removeWidget,
   reorderWidget,
@@ -303,10 +307,10 @@ check(
 // read of their own; twenty-eight since the assistant's priorities; twenty-nine since feedback;
 // thirty-two since Health, Mail and the Feed each brought their own panels, one
 // self-loading need per app; thirty-four since Money's page and the stocks,
-// one self-loading need each.
+// one self-loading need each; thirty-five since Screen time's.
 ok(
   'the union of every need is bounded',
-  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 34,
+  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 35,
 )
 check(
   'the three shelf cards share one read with "What\'s going on"',
@@ -840,6 +844,39 @@ check('an empty list means nobody has arranged one', parseLayout('[]'), null)
     'every widget is filed under a group that exists',
     Object.values(WIDGETS).every((spec) => GROUPS.includes(spec.group)),
   )
+}
+
+// ── one library, many pages ───────────────────────────────────────────
+
+{
+  const types = Object.keys(WIDGETS)
+  ok(
+    'the Overview offers every card there is',
+    types.every((type) => offeredOn(type, null)),
+  )
+  for (const app of BOARD_APPS) {
+    const offered = types.filter((type) => offeredOn(type, app))
+    ok(
+      `${app}'s page offers only ${app}'s cards`,
+      offered.length > 0 && offered.every((type) => WIDGETS[type].app === app),
+    )
+    ok(
+      `and leaves out only those for the Overview`,
+      types.every(
+        (type) => WIDGETS[type].app !== app || offered.includes(type) || WIDGETS[type].overviewOnly,
+      ),
+    )
+    const page = defaultBoard(app).map((w) => w.type)
+    ok(
+      `${app}'s page starts with cards it offers`,
+      page.length > 0 && page.every((type) => offered.includes(type)),
+    )
+    ok(
+      `${app} draws panels of its own, and no other app draws them`,
+      offered.some((type) => panelHost(type) === app) &&
+        types.every((type) => panelHost(type) !== app || WIDGETS[type].app === app),
+    )
+  }
 }
 
 await close()

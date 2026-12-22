@@ -63,9 +63,25 @@
   // where a row is pressed, since a story is also opened from History, from
   // Recommended and by the assistant. The list stays where it is underneath,
   // scrolled to the same row.
-  const layered = $derived(phone.on && story !== null)
+  //
+  // The Feed's home -- its page of cards -- is a page over the list too,
+  // opened by the button above it (`PhoneHomeRow`), as Mail's is. Choosing a
+  // list, in the sidebar or from one of its cards, puts that list in front.
+  let phoneHome = $state(false)
+  $effect(() => {
+    void feed.scope
+    phoneHome = false
+  })
+  const homeOver = $derived(phone.on && phoneHome && story === null)
+  const layered = $derived(phone.on && (story !== null || phoneHome))
+  // The home stays open under a story opened from one of its cards, so back
+  // goes to it and then to the list.
   closesOnBack(
-    () => layered,
+    () => phone.on && phoneHome,
+    () => (phoneHome = false),
+  )
+  closesOnBack(
+    () => phone.on && story !== null,
     () => feed.close(),
   )
 
@@ -116,17 +132,17 @@
   </main>
 {:else}
   {#if scope === 'recommended'}
-    <RecommendedView under={layered} />
+    <RecommendedView under={layered} onhome={() => (phoneHome = true)} />
   {:else}
-    <StoryList under={layered} />
+    <StoryList under={layered} onhome={() => (phoneHome = true)} />
   {/if}
-  <!-- A phone has nothing to say beside the list: no story, no pane. -->
-  {#if story || !phone.on}
+  <!-- A phone has no room beside the list: a pane only for what is open over it. -->
+  {#if story || homeOver || !phone.on}
     <main class="main" class:layered>
       {#if story}
         <StoryView {story} />
       {:else}
-        <FeedHome />
+        <FeedHome onback={phone.on ? () => (phoneHome = false) : undefined} />
       {/if}
     </main>
   {/if}
@@ -164,8 +180,8 @@
 
   /* ── On a phone ──────────────────────────────────────────────────────── */
 
-  /* A story is a page over the list, filling the open app (`.panes`, which
-     holds nothing else on a phone), not a column beside it. */
+  /* A story or the home is a page over the list, filling the open app
+     (`.panes`, which holds nothing else on a phone), not a column beside it. */
   :global([data-phone]) .main {
     min-width: 0;
   }

@@ -11,6 +11,7 @@
   import MailPanel from './MailPanel.svelte'
   import MoneyPanel from './MoneyPanel.svelte'
   import OverviewWidget from './OverviewWidget.svelte'
+  import ScreenTimePanel from './ScreenTimePanel.svelte'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -25,6 +26,8 @@
   <FeedPanel {widget} {board} />
 {:else if host === 'money'}
   <MoneyPanel {widget} {board} />
+{:else if host === 'screentime'}
+  <ScreenTimePanel {widget} {board} />
 {:else}
   <OverviewWidget {widget} />
 {/if}

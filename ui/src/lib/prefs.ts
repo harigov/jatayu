@@ -62,6 +62,7 @@ export type PrefKey =
   | 'jatayu.board.health'
   | 'jatayu.board.mail'
   | 'jatayu.board.feed'
+  | 'jatayu.board.screentime'
   | 'jatayu:assistant-open'
   | 'jatayu:assistant-width'
 

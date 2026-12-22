@@ -436,6 +436,12 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
     JSON.parse(memory.get('jatayu.board.mail')).map((c) => c.type),
     ['mailNoisy'],
   )
+  boards.save('screentime', [widget('screenTop')])
+  check(
+    "Screen time's page too, though the vault always had it",
+    oldPage('screentime', (key) => memory.get(key) ?? null)?.cards.map((c) => c.type),
+    ['screenTop'],
+  )
   check('and not sent', sent, [])
   api.boards = real
 }

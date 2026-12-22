@@ -342,10 +342,11 @@ export const RELOAD = {
   // so this only runs if that is ever taken away.
   notices: () => notices.liveRefresh(),
   // A page of cards (the Overview, Health's dashboard, the mail home, the
-  // Feed's home) arranged on another device or by the assistant. Read again
-  // once the pages have been read; a window that has not drawn one yet reads
-  // them when it first does. A board with a save of this window's own on its
-  // way keeps what it has -- see `boards.reload`.
+  // Feed's home, Money's overview, Screen time's summary) arranged on another
+  // device or by the assistant. Read again once the pages have been read; a
+  // window that has not drawn one yet reads them when it first does. A board
+  // with a save of this window's own on its way keeps what it has -- see
+  // `boards.reload`.
   boards: () => boards.reload(),
 } satisfies Record<string, () => Promise<unknown> | void>
 

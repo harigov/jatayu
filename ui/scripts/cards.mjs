@@ -12,7 +12,7 @@
 // round.
 
 /** Every page of cards, as `jatayu_core::board::BoardId` spells them. */
-export const BOARDS = ['overview', 'health', 'mail', 'feed', 'money']
+export const BOARDS = ['overview', 'health', 'mail', 'feed', 'money', 'screentime']
 
 /**
  * The catalogue, the default pages and the introduced cards, from a loaded

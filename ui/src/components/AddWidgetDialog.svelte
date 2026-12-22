@@ -83,7 +83,8 @@
     <div>
       <h2>{title}</h2>
       <p class="lead">
-        Pick a card, then choose where on the page it goes. The page is kept on this device.
+        Pick a card, then choose where on the page it goes. The page is the same on all your
+        devices.
       </p>
     </div>
     <button class="close" aria-label="Close" title="Close" use:focusOnMount onclick={onclose}>

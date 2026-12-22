@@ -65,12 +65,14 @@
   import ListBar from './ListBar.svelte'
   import Loading from './Loading.svelte'
   import PaneResizer from './PaneResizer.svelte'
+  import PhoneHomeRow from './PhoneHomeRow.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import StoryRow from './StoryRow.svelte'
   import VirtualList from './VirtualList.svelte'
 
-  /** A phone shows a story over the list, which stays as it was beneath it. */
-  let { under = false }: { under?: boolean } = $props()
+  /** A phone shows a story, or the Feed's home (`onhome`), over the list,
+   *  which stays as it was beneath it. */
+  let { under = false, onhome }: { under?: boolean; onhome: () => void } = $props()
 
   const rows = $derived(feed.visible)
   /** Newest first (and not the progress list's own order): the only order a run of date headings fits. */
@@ -422,6 +424,7 @@
 
 <section class="list" class:under style:--tint={feed.accent}>
   <ListBar spec={listSpec} />
+  <PhoneHomeRow onopen={onhome} />
 
   {#if feed.loading && feed.stories.length === 0}
     <Loading label="Loading stories" centred />

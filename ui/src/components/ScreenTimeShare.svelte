@@ -2,7 +2,8 @@
   // Where the time went, by category: one horizontal stacked bar and a keyed
   // list under it -- `ShareBar`'s form, which is the house answer to
   // part-to-whole, with one thing that one does not do: a category's row is
-  // a button that narrows the whole summary to it.
+  // a button. On the summary it narrows the page to that category; on the
+  // Overview it opens the summary narrowed to it. Which is the caller's.
   //
   // At most six segments, the tail folded into "N others". The folded row
   // and the uncategorised row are not buttons. The fold is several
@@ -13,13 +14,17 @@
 
   import { formatDuration } from '../lib/screentime'
   import { screentime } from '../lib/screentime.svelte'
-  import type { ScreenCategoryTotal } from '../lib/types'
+  import type { ScreenCategoryId, ScreenCategoryTotal } from '../lib/types'
 
   interface Props {
     totals: ScreenCategoryTotal[]
+    /** The category the page is narrowed to; `null` is none. */
+    picked: ScreenCategoryId | null
+    /** Narrow to a category, or -- pressing the one picked -- to none. */
+    onpick: (category: ScreenCategoryId | null) => void
   }
 
-  const { totals }: Props = $props()
+  const { totals, picked, onpick }: Props = $props()
 
   interface Row {
     id: string
@@ -70,12 +75,12 @@
 
   /** Picked only by a real id: `null` is "no filter", never a row. */
   function isPicked(row: Row): boolean {
-    return row.pickable && screentime.category !== null && screentime.category === row.category
+    return row.pickable && picked !== null && picked === row.category
   }
 
   function pick(row: Row) {
     if (!row.pickable) return
-    screentime.setCategory(isPicked(row) ? null : row.category)
+    onpick(isPicked(row) ? null : row.category)
   }
 </script>
 

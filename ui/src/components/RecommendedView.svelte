@@ -43,11 +43,13 @@
   import Icon from './Icon.svelte'
   import Loading from './Loading.svelte'
   import PaneResizer from './PaneResizer.svelte'
+  import PhoneHomeRow from './PhoneHomeRow.svelte'
   import SourceIcon from './SourceIcon.svelte'
   import StoryRow from './StoryRow.svelte'
 
-  /** A phone shows a story over the list, which stays as it was beneath it. */
-  let { under = false }: { under?: boolean } = $props()
+  /** A phone shows a story, or the Feed's home (`onhome`), over the list,
+   *  which stays as it was beneath it. */
+  let { under = false, onhome }: { under?: boolean; onhome: () => void } = $props()
 
   onMount(() => {
     void upnext.loadRecommended()
@@ -190,6 +192,8 @@
       </button>
     </div>
   {/if}
+
+  <PhoneHomeRow onopen={onhome} />
 
   {#if ranking}
     <p class="ranking" class:problem={ranking.kind === 'problem'} role="status">

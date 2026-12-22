@@ -26,6 +26,13 @@ Hari's asks (Dec 19 2026):
   - `BoardTools.svelte` `{ board: Board; adding?: boolean ($bindable) }` -- stub ("Add a card" + "Arrange"/"Done" for a page with no bar of its own).
 - Mail search syntax added by the search agent: `category:<name>` (quoted when it has spaces: `category:"Sign-in codes"`), matched against a mail category's name, case-insensitively, or its id. `older_than:7d`, `from:`, `in:inbox` already exist.
 
+## Since then (Dec 21 2026)
+
+- **Screen time's summary is a page of cards too**: `screentimeBoard`, cards `screenGlance`, `screenWhen`, `screenCategories`, `screenTop`, `screenDevices` (group `Screen time`, need `screentimeHome`), drawn by `ScreenTimePanel`. On its own page they follow the range, devices and category there; on the Overview they cover the day, week or month so far on every device (`screentimeHome`).
+- **To give another app a page**: add it to `BOARD_APPS`, a self-loading need to `SELF_LOADING`, a host to `panelHost` and `PanelBody`, a default to `defaultBoard`, an `AppBoard`, how its panels are read again to `REREAD` in `panelreads.ts` (the Overview's Refresh), and the page to `BoardId` and `Boards` in `jatayu_core::board`; then `npm --prefix ui run gen:cards`. "Add a card" and "Arrange" come from `boardActions` for a page with a bar, `BoardTools` for one without.
+- The grid takes six columns from **880px**, not 960: an app's page (`--page-w`, less its margins) is 912px, so at 960 a half-width card was always drawn full width there.
+- On a phone the Feed's page opens from **Home** above the list, as Mail's does (`PhoneHomeRow`).
+
 ## Rules for every agent
 
 - Edit **only** the files in your row. If you need a change elsewhere, say so in your final report under "Cross-asks" -- do not make it.

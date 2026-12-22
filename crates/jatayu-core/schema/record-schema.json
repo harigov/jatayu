@@ -1317,6 +1317,16 @@
             "type": "null"
           }
         ]
+      },
+      "screentime": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BoardPage"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "title": "Boards",
