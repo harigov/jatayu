@@ -615,8 +615,10 @@ desktop has no keychain, connecting is refused rather than writing the token
 to a file. On Android, which has no keychain the library can reach, the token
 goes in `tokens.json` in the app's private storage. There is **no offline
 mode**: a client keeps no copy, and shows only the connect screen when the
-server is unreachable. Client and server must speak the same protocol version
-(3 for 1.0), so keep them on the same release.
+server is unreachable. Client and server must speak the same protocol version,
+so keep them on the same release. When they do not, the app says which of the
+two is older, and offers the update there and then if it is the one in front of
+you.
 
 ### Browser access over Tailscale
 
@@ -737,7 +739,7 @@ sudo systemctl restart jatayu
 ```
 
 Update the desktop app and phones at the same time. A client on a different
-protocol is refused, with "update the older of the two", until both match.
+protocol is refused, and told which side to update, until both match.
 
 ## Configuring and operating
 

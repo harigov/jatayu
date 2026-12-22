@@ -1138,7 +1138,7 @@ pub fn source(key: &str) -> Option<&'static SourceInfo> {
 /// | `health-stale:{source}:{when}` | the phone stopped sending health data (`health::reminders`) | sync |
 /// | `account:{id}:sign-in`, `account:{id}:mail` | sign in again, mail not syncing / syncing again (`trouble`) | sync |
 /// | `feed:{calendar}`, `calendars:{account}` | calendars not refreshing (`domains::calendars`; a calendar *feed*, not the Feed app) | sync |
-/// | `remote:unreachable`, `remote:restarted` | the server out of reach / restarted (the desktop's `remote`) | sync |
+/// | `remote:unreachable`, `remote:restarted`, `remote:outdated` | the server out of reach / restarted / newer than this copy (the desktop's `remote`) | sync |
 /// | `job:{job}` | research or a project ready, the assistant's task done or failed (`jobs`, `jobs::task`) | jobs |
 /// | `update:{job or from}` | a job's or a watch's update nobody heard (`reach`) | jobs |
 /// | `routine:{id}`, `routine:{id}:{subject}` | a routine ready or failed (`scheduler`) | routines |
@@ -2259,6 +2259,7 @@ mod tests {
             (Some("calendars:0193-account"), Some("calendars"), "sync"),
             (Some("remote:unreachable"), None, "sync"),
             (Some("remote:restarted"), None, "sync"),
+            (Some("remote:outdated"), None, "sync"),
             (Some("job:0193-job"), Some("agent"), "jobs"),
             (Some("update:0193-job"), Some("agent"), "jobs"),
             (Some("update:Watch: CI on PR 412"), Some("agent"), "jobs"),

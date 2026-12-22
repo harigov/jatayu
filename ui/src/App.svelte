@@ -45,6 +45,7 @@
   import { hintFor, shortcuts } from './lib/shortcuts.svelte'
   import { sidebar } from './lib/sidebar.svelte'
   import { tray } from './lib/tray.svelte'
+  import { updates } from './lib/updates.svelte'
   import { badge } from './lib/badge.svelte'
   // And the stores that only a view reaches. The views are loaded when first
   // shown (`lib/views.svelte.ts`); their stores are constructed here all the
@@ -75,7 +76,10 @@
   import MailSendUndo from './components/MailSendUndo.svelte'
   import ContextMenu from './components/ContextMenu.svelte'
   import ChoiceDialog from './components/ChoiceDialog.svelte'
+  import ConfirmDialog from './components/ConfirmDialog.svelte'
   import ProofDialog from './components/ProofDialog.svelte'
+  import Sheet from './components/Sheet.svelte'
+  import VersionGap from './components/VersionGap.svelte'
   import ChatPanel from './components/ChatPanel.svelte'
   import Symbol from './components/Symbol.svelte'
   import MeetingOfferBanner from './components/MeetingOfferBanner.svelte'
@@ -98,13 +102,17 @@
   // app (`appwindow.ts`) posting every notification a second time is two of
   // it.
   if (!pinned) {
-    notify.listenToShell((key) =>
-      // A new version of the app: this is the page that installs it. Only on
-      // the computer it is a version of, not on a phone that is told too.
-      key === 'app-version' && inShell && !mobileShell
-        ? { label: 'See the update', run: () => panels.openSettings('general') }
-        : undefined,
-    )
+    notify.listenToShell((key) => {
+      // Only on the computer it is about, not on a phone that is told too.
+      if (!inShell || mobileShell) return undefined
+      // A new version of the app: this is the page that installs it.
+      if (key === 'app-version')
+        return { label: 'See the update', run: () => panels.openSettings('general') }
+      // This copy is too old for the computer it is connected to, which can
+      // be heard on the lock screen, where there are no Settings to open.
+      if (key === 'remote:outdated') return { label: 'Update…', run: () => (updates.needed = true) }
+      return undefined
+    })
   }
   // The web app on a phone: its service worker for notifications, and a
   // call or a conversation a tapped notification opened it on. The desktop
@@ -546,6 +554,29 @@
 <!-- The password, when a server asks for it again before a change that would
      outlast a paired desktop (see `lib/proof.svelte.ts`). -->
 <ProofDialog />
+<!-- This copy is too old for the computer holding the vault: the update,
+     over whatever is on screen. -->
+{#if updates.needed}
+  <Sheet label="Update Jatayu" sheetClass="small" fit onclose={() => (updates.needed = false)}>
+    <h2>Jatayu needs an update</h2>
+    <VersionGap gap="here" />
+    <div class="sheet-row">
+      <span class="spacer"></span>
+      <button class="btn" onclick={() => (updates.needed = false)}>Close</button>
+    </div>
+  </Sheet>
+{/if}
+<!-- The vault could not be copied before an update. Here because the button
+     that starts one is in Settings and on the lock and error screens. -->
+{#if updates.noBackup}
+  <ConfirmDialog
+    title="Update without a backup?"
+    detail="{updates.noBackup} If the new version changes your vault, there will be no copy from just before it."
+    confirmLabel="Update anyway"
+    onconfirm={() => void updates.install(true)}
+    oncancel={() => (updates.noBackup = null)}
+  />
+{/if}
 <!-- A calendar event dragged somewhere that has to ask first: which of a
      series it means, or whether its guests are to be told. Here rather than
      in the calendar, because the server can answer after you have gone to

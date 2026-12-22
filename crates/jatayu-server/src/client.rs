@@ -332,20 +332,19 @@ impl RemoteClient {
             .json(&request)
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         response.json().await.map_err(transport)
     }
 
     /// Revoke this connection's keyboard child tokens on the computer.
     pub async fn revoke_keyboard_token(&self) -> CommandResult<()> {
-        self.request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN)
+        let response = self
+            .request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN)
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        self.accepted(response).await?;
         Ok(())
     }
 
@@ -359,7 +358,27 @@ impl RemoteClient {
             request = request.header(wire_headers::REQUEST, id);
         }
         let response = request.json(&args).send().await.map_err(transport)?;
-        response.error_for_body().await?.json().await.map_err(transport)
+        self.accepted(response).await?.json().await.map_err(transport)
+    }
+
+    /// `response`, if the server did what it was asked. What every request a
+    /// connection makes is answered through: a refusal of this copy's protocol
+    /// comes out as which of the two is behind ([`UPDATE_HERE`],
+    /// [`UPDATE_THERE`]), and everything else as the server said it.
+    ///
+    /// The refusal itself is only words, and different ones from each version
+    /// of the server, so the server is asked what it speaks: every version
+    /// answers `hello`.
+    async fn accepted(&self, response: reqwest::Response) -> CommandResult<reqwest::Response> {
+        let e = match response.error_for_body().await {
+            Ok(response) => return Ok(response),
+            Err(e) if e.code != "protocol" => return Err(e),
+            Err(e) => e,
+        };
+        match hello_with(&self.http, &self.base).await {
+            Ok(hello) => Err(check_protocol(hello.protocol).err().unwrap_or(e)),
+            Err(_) => Err(e),
+        }
     }
 
     pub async fn put_blob(&self, bytes: Vec<u8>) -> CommandResult<String> {
@@ -369,7 +388,7 @@ impl RemoteClient {
             .send()
             .await
             .map_err(transport)?;
-        response.error_for_body().await?.json().await.map_err(transport)
+        self.accepted(response).await?.json().await.map_err(transport)
     }
 
     /// How long an attachment is.
@@ -386,9 +405,8 @@ impl RemoteClient {
             .header("range", "bytes=0-0")
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let total = response
             .headers()
@@ -410,18 +428,13 @@ impl RemoteClient {
             return Ok(bytes);
         }
         let end = offset + len.saturating_sub(1);
-        let bytes = self
+        let response = self
             .request(reqwest::Method::GET, &path::blob(id))
             .header("range", format!("bytes={offset}-{end}"))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?
-            .bytes()
-            .await
-            .map_err(transport)?
-            .to_vec();
+            .map_err(transport)?;
+        let bytes = self.accepted(response).await?.bytes().await.map_err(transport)?.to_vec();
         self.blobs.lock().unwrap().put(id, offset, bytes.clone());
         Ok(bytes)
     }
@@ -451,9 +464,8 @@ impl RemoteClient {
             .request(reqwest::Method::GET, &format!("{}?w={width}", path::blob(id)))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         if response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
             self.blobs.lock().unwrap().note_original(&key);
             let range = response
@@ -490,7 +502,8 @@ impl RemoteClient {
         if let Some(range) = range {
             request = request.header("range", range);
         }
-        let response = request.send().await.map_err(transport)?.error_for_body().await?;
+        let response = request.send().await.map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let content_type = response
             .headers()
@@ -539,7 +552,7 @@ impl RemoteClient {
         .send()
         .await
         .map_err(transport)?;
-        response.error_for_body().await?.json().await.map_err(transport)
+        self.accepted(response).await?.json().await.map_err(transport)
     }
 
     /// A rendered message body, and whether it hid remote images -- the
@@ -552,9 +565,8 @@ impl RemoteClient {
             .request(reqwest::Method::GET, &path::mail_body(id))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         // Read before the body is consumed: `x-mail-images-hidden` is a
         // header, not part of the HTML, exactly so the interface can learn
         // it without parsing the document -- see the server route's own
@@ -579,9 +591,8 @@ impl RemoteClient {
             .request(reqwest::Method::GET, &path::mail_part(message_id, identifier))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         Self::mail_bytes_from(response).await
     }
 
@@ -616,13 +627,8 @@ impl RemoteClient {
             Some(part) => format!("{}?part={part}", path::news_body(story)),
             None => path::news_body(story),
         };
-        let response = self
-            .request(reqwest::Method::GET, &path)
-            .send()
-            .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+        let response = self.request(reqwest::Method::GET, &path).send().await.map_err(transport)?;
+        let response = self.accepted(response).await?;
         let images_hidden = response
             .headers()
             .get("x-news-images-hidden")
@@ -658,13 +664,9 @@ impl RemoteClient {
         let outcome = shared
             .get_or_init(|| async {
                 let generation = self.pictures.lock().unwrap().generation;
-                let response = self
-                    .request(reqwest::Method::GET, &path)
-                    .send()
-                    .await
-                    .map_err(transport)?
-                    .error_for_body()
-                    .await?;
+                let response =
+                    self.request(reqwest::Method::GET, &path).send().await.map_err(transport)?;
+                let response = self.accepted(response).await?;
                 let picture = Self::mail_bytes_from(response).await?;
                 if !jatayu_service::mail::view::is_placeholder(&picture.bytes) {
                     self.pictures.lock().unwrap().put(key.clone(), picture.clone(), generation);
@@ -707,17 +709,18 @@ impl RemoteClient {
         self.pictures.lock().unwrap().clear();
     }
 
-    /// Is the machine holding this vault answering?
+    /// Is the machine holding this vault answering, and in the protocol this
+    /// copy speaks? One that was updated meanwhile answers, and refuses
+    /// everything else.
     ///
     /// One short request, on the connection already open, so a reconnect loop
     /// can find out whether it is worth resetting its backoff without waiting
     /// on a stream that stays open all day either way.
     pub async fn reachable(&self) -> bool {
-        self.request(reqwest::Method::GET, path::HELLO)
-            .timeout(Duration::from_secs(10))
-            .send()
+        let asked = hello_with(&self.http, &self.base);
+        tokio::time::timeout(Duration::from_secs(10), asked)
             .await
-            .is_ok_and(|response| response.status().is_success())
+            .is_ok_and(|answer| answer.is_ok_and(|hello| hello.protocol == PROTOCOL))
     }
 
     /// A turn of the assistant, read a line at a time.
@@ -735,9 +738,8 @@ impl RemoteClient {
                 .json(&args)
                 .send()
                 .await
-                .map_err(transport)?
-                .error_for_body()
-                .await?;
+                .map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let mut stream = response.bytes_stream();
         let mut buffer = Vec::new();
@@ -826,7 +828,7 @@ impl RemoteClient {
                 ));
             }
             // The server's own `{ code, message }`, when it refused.
-            response.error_for_body().await?;
+            self.accepted(response).await?;
             return Err(CommandError::new("network", refused));
         }
         let upgraded = response.upgrade().await.map_err(transport)?;
@@ -852,9 +854,8 @@ impl RemoteClient {
             .timeout(Duration::from_secs(60 * 60 * 24))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let mut stream = response.bytes_stream();
         // Bytes, not a string.
@@ -1245,18 +1246,32 @@ async fn hello_with(http: &reqwest::Client, base: &str) -> CommandResult<Hello> 
         .map_err(transport)
 }
 
+/// This copy is older than the one it is connecting to, which refuses it
+/// until it is updated. The interface puts the update beside the message
+/// (`VersionGap.svelte`).
+pub const UPDATE_HERE: &str = "update_here";
+/// The other way round: nothing on this device can help.
+pub const UPDATE_THERE: &str = "update_there";
+
 fn check_protocol(theirs: u32) -> CommandResult<()> {
     if theirs == PROTOCOL {
         return Ok(());
     }
-    let older = if theirs < PROTOCOL { "that computer" } else { "this one" };
-    Err(CommandError::new(
-        "protocol",
-        format!(
-            "that copy of Jatayu speaks protocol {theirs} and this one speaks {PROTOCOL}. \
-             Update {older}."
-        ),
-    ))
+    // The numbers mean nothing to the person, who is told what to do instead.
+    tracing::info!(theirs, ours = PROTOCOL, "the two copies speak different protocols");
+    Err(if theirs > PROTOCOL {
+        CommandError::new(
+            UPDATE_HERE,
+            "This copy of Jatayu is older than the one on the computer holding your vault. \
+             Update it here to connect.",
+        )
+    } else {
+        CommandError::new(
+            UPDATE_THERE,
+            "The computer holding your vault has an older version of Jatayu than this one. \
+             Update it there, then try again.",
+        )
+    })
 }
 
 /// Where `needle` first appears in `haystack`.
@@ -1410,12 +1425,59 @@ mod tests {
         assert_eq!(call_timeout("list_notes"), CALL_TIMEOUT);
     }
 
+    /// A server of another version, which answers `hello` and refuses the rest.
+    async fn server_speaking(protocol: u32) -> RemoteClient {
+        use axum::{Json, Router, http::StatusCode, routing::get};
+
+        let hello = serde_json::json!({
+            "name": "Home", "protocol": protocol, "fingerprint": "", "locked": true,
+        });
+        let app = Router::new()
+            .route(path::HELLO, get(move || async move { Json(hello) }))
+            .fallback(|| async {
+                let refused = CommandError::new("protocol", "that server's own words");
+                (StatusCode::UPGRADE_REQUIRED, Json(refused))
+            });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let connection = Connection {
+            id: "device".into(),
+            name: "Home".into(),
+            host: String::new(),
+            fingerprint: String::new(),
+            cert_pem: String::new(),
+            paired: jiff::Timestamp::now(),
+            user: String::new(),
+        };
+        RemoteClient::new(reqwest::Client::new(), base, "token".into(), connection)
+    }
+
+    #[tokio::test]
+    async fn a_server_updated_under_a_connection_is_a_version_apart_and_not_reachable() {
+        for (theirs, code) in [(PROTOCOL + 1, UPDATE_HERE), (PROTOCOL - 1, UPDATE_THERE)] {
+            let client = server_speaking(theirs).await;
+            let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
+            assert_eq!(called.code, code);
+            assert_eq!(client.events(|_| {}).await.unwrap_err().code, code);
+            let ctx = Ctx::local();
+            let turn = client.send_message(&ctx, Value::Null, Arc::new(|_| {})).await;
+            assert_eq!(turn.unwrap_err().code, code);
+            assert_eq!(client.put_blob(vec![1]).await.unwrap_err().code, code);
+            assert!(!client.reachable().await, "it answers, but nothing can be done with it");
+        }
+        // Refused, and the same by the time it was asked: its own words.
+        let client = server_speaking(PROTOCOL).await;
+        let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
+        assert_eq!(called.code, "protocol");
+        assert!(client.reachable().await);
+    }
+
     #[test]
     fn a_version_mismatch_says_which_side_is_behind() {
-        let older = check_protocol(PROTOCOL + 1).unwrap_err();
-        assert!(older.message.contains("this one"), "{}", older.message);
-        let newer = check_protocol(PROTOCOL - 1).unwrap_err();
-        assert!(newer.message.contains("that computer"), "{}", newer.message);
+        assert!(check_protocol(PROTOCOL).is_ok());
+        assert_eq!(check_protocol(PROTOCOL + 1).unwrap_err().code, UPDATE_HERE);
+        assert_eq!(check_protocol(PROTOCOL - 1).unwrap_err().code, UPDATE_THERE);
     }
 
     #[test]

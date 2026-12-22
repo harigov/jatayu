@@ -14,7 +14,16 @@ import { signOut } from './web'
 import { APP_ORDER, APPS, type Section } from './apps'
 import { pinned } from './appwindow'
 import { AUTOSAVE_MS } from './autosave'
-import { errorMessage, handle, isConflict, isLocked, quietly, setPolicy } from './errors'
+import {
+  errorMessage,
+  gapOf,
+  handle,
+  isConflict,
+  isLocked,
+  quietly,
+  setPolicy,
+  type VersionGap,
+} from './errors'
 import { notify } from './notify.svelte'
 import { seen, type Showing } from './onscreen'
 import { panels } from './panels.svelte'
@@ -177,6 +186,22 @@ class AppState {
   }
   status = $state<VaultStatus | null>(null)
   error = $state<string | null>(null)
+  /** The `error` that is two versions of Jatayu too far apart, and which. */
+  #gap = $state<{ said: string; gap: VersionGap } | null>(null)
+  /**
+   * Whether what `error` says is that, so that whatever shows the error can
+   * offer the way out of it. Read off `error` itself, which many places set
+   * and clear: it goes when the message it came with does.
+   */
+  get gap(): VersionGap | null {
+    return this.#gap && this.#gap.said === this.error ? this.#gap.gap : null
+  }
+  /**
+   * What the error screen is about when it is another computer that could not
+   * be connected to: its connection's id, or null for one that was not made
+   * yet (a pairing, a sign-in).
+   */
+  failedRemote = $state<{ id: string | null } | null>(null)
 
   /**
    * The setup wizard's record -- `SetupProgress` -- or null for a vault that
@@ -522,7 +547,7 @@ class AppState {
       // a backend failure invites the user to make a second vault while the
       // first one is sitting there intact but unreachable -- and it reads as
       // though their entries are gone. Say what actually happened instead.
-      this.error = errorMessage(e)
+      this.fail(e)
       this.screen = 'error'
     }
   }
@@ -542,7 +567,8 @@ class AppState {
     try {
       await this.afterConnect(await api.connectRemote(link, password))
     } catch (e) {
-      this.error = errorMessage(e)
+      this.failedRemote = { id: null }
+      this.fail(e)
       this.screen = 'error'
     }
   }
@@ -556,7 +582,8 @@ class AppState {
     try {
       await this.afterConnect(await api.connectRemoteLogin(link, user, password, desktop))
     } catch (e) {
-      this.error = errorMessage(e)
+      this.failedRemote = { id: null }
+      this.fail(e)
       this.screen = 'error'
     }
   }
@@ -576,7 +603,8 @@ class AppState {
       await this.afterConnect(connected, recoveryCode)
     } catch (e) {
       this.#joined = false
-      this.error = errorMessage(e)
+      this.failedRemote = { id: null }
+      this.fail(e)
       this.screen = 'error'
     }
   }
@@ -601,8 +629,14 @@ class AppState {
    */
   async resetWithRecovery(code: string, next: string) {
     this.error = null
-    const made = await api.resetPasswordWithRecovery(code, next)
-    this.status = await api.unlock(next)
+    let made: { code: string }
+    try {
+      made = await api.resetPasswordWithRecovery(code, next)
+      this.status = await api.unlock(next)
+    } catch (e) {
+      if (gapOf(e)) this.fail(e)
+      throw e
+    }
     this.screenOnly = false
     this.showRecovery(made.code, () => this.enterMain())
   }
@@ -613,7 +647,8 @@ class AppState {
     try {
       await this.afterConnect(await api.reconnectRemote(id))
     } catch (e) {
-      this.error = errorMessage(e)
+      this.failedRemote = { id }
+      this.fail(e)
       this.screen = 'error'
     }
   }
@@ -649,6 +684,7 @@ class AppState {
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }
+    this.failedRemote = null
     this.error = null
     const carryOn = async () => {
       if (status.unlocked) await this.enterMain()
@@ -1052,8 +1088,28 @@ class AppState {
     this.setSection(available[(at + 1) % available.length]!)
   }
 
-  /** Retry the initial handshake after a failure. */
+  /** Say that `e` went wrong. */
+  fail(e: unknown) {
+    const said = errorMessage(e)
+    const gap = gapOf(e)
+    this.error = said
+    this.#gap = gap && { said, gap }
+  }
+
+  /**
+   * Try what failed again: the connection to another computer, or else the
+   * initial handshake -- which on a phone goes back to that computer by
+   * itself, and on a desktop opens this computer's own vault (`goBack`).
+   */
   async retry() {
+    const id = this.failedRemote?.id
+    if (id && !mobileShell) await this.reconnectRemote(id)
+    else await this.goBack()
+  }
+
+  /** Leave a failure behind and start over. */
+  async goBack() {
+    this.failedRemote = null
     this.screen = 'loading'
     this.error = null
     await this.start()
@@ -1141,7 +1197,7 @@ class AppState {
       this.screenOnly = false
       await this.enterMain()
     } catch (e) {
-      this.error = errorMessage(e)
+      this.fail(e)
       throw e
     } finally {
       this.unlocking = false
@@ -2503,7 +2559,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 // `errors.ts` states the policy; this is the line that gives it the session to
 // apply it to. Here rather than in that file so it depends on nothing, which
 // is what lets `autosave.ts` be tested without a window. See its header.
-setPolicy({ lock: () => app.lock(), report: (message) => (app.error = message) })
+setPolicy({ lock: () => app.lock(), report: (_, e) => app.fail(e) })
 
 /** Whether a document is the empty page a new entry starts as: nothing, or one
  *  empty paragraph. Anything else came from a template. */

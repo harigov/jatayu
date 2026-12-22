@@ -18,6 +18,9 @@ class UpdatesState {
   error = $state<string | null>(null)
   /** The vault could not be copied first, and why: go on without? */
   noBackup = $state<string | null>(null)
+  /** This copy is too old for the computer holding the vault, and somebody
+   *  asked to see to it: `App.svelte` shows it over whatever is open. */
+  needed = $state(false)
 
   #started = false
 
@@ -54,6 +57,13 @@ class UpdatesState {
     } catch (e) {
       this.error = errorMessage(e)
     }
+  }
+
+  /** Find out now whether there is a new version, where that can be known. */
+  async look(): Promise<void> {
+    this.start()
+    await this.load()
+    if (this.status?.supported && !this.status.progress) await this.check()
   }
 
   async check(): Promise<void> {

@@ -5756,6 +5756,18 @@ let mockRemoteUnlock = false
 const MOCK_REMOTE = !MOCK_MULTI_USER && new URLSearchParams(location.search).has('remote')
 let mockTrustsLogin = false
 
+/**
+ * `?gap=here` or `?gap=there`: the computer holding the vault is a version of
+ * Jatayu too far from this one, newer or older, and refuses to unlock -- or,
+ * with `&unreached`, to be connected to at all. With `&update` there is a new
+ * version to install.
+ */
+function refuseForVersion() {
+  const gap = new URLSearchParams(location.search).get('gap')
+  if (gap === 'here') throw new VaultError('update_here', 'This copy of Jatayu is older.')
+  if (gap === 'there') throw new VaultError('update_there', 'That copy of Jatayu is older.')
+}
+
 /** The connection the mock attaches when somebody signs in. */
 function mockConnection(user: string): Connection {
   return {
@@ -6396,6 +6408,7 @@ export const mockInvoke = async <T>(
 
   switch (cmd) {
     case 'bootstrap':
+      if (new URLSearchParams(location.search).has('unreached')) refuseForVersion()
       return {
         // `?fresh`: no vault yet, so the first-run screen and then the setup
         // wizard show (`mock-setup.ts`).
@@ -6473,6 +6486,7 @@ export const mockInvoke = async <T>(
 
     case 'unlock':
       if (args.password !== PASSWORD) throw new VaultError('bad_password', 'incorrect password')
+      refuseForVersion()
       unlocked = true
       return status() as T
 
@@ -10597,7 +10611,8 @@ let mockUpdate: UpdateStatus = {
       }
     : null,
   progress: null,
-  backup: 'notSetUp',
+  // `?gap` is about a vault on another computer, with none here to copy.
+  backup: new URLSearchParams(location.search).has('gap') ? 'notHere' : 'notSetUp',
 }
 
 /** The panel's settings on this "machine", as `panel/settings.rs` starts
