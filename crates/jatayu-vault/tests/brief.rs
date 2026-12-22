@@ -70,11 +70,15 @@ fn a_brief_reads_the_plans_they_agreed_to() {
     assert!(md.contains("a draft they have not agreed to"), "{md}");
     assert!(!md.contains("Draft words"), "{md}");
 
-    // Sunday's weekly brief is about the week that starts the next day.
-    let spec = BriefSpec::new(BriefKind::Weekly);
-    let now = zoned(2026, 12, 20, 7, 0);
-    let md = brief::digest(&vault, &spec, &now, Extras::default()).unwrap().to_markdown();
-    assert!(md.contains("Ship the pricing page."), "{md}");
+    // The weekly brief is about the week ahead whichever day at the end of
+    // this one it is made on, and Sunday's evening brief opens Monday.
+    for (kind, day) in [(BriefKind::Weekly, 19), (BriefKind::Weekly, 20), (BriefKind::Evening, 20)]
+    {
+        let now = zoned(2026, 12, day, 19, 0);
+        let spec = BriefSpec::new(kind);
+        let md = brief::digest(&vault, &spec, &now, Extras::default()).unwrap().to_markdown();
+        assert!(md.contains("Ship the pricing page."), "{kind:?} on the {day}th: {md}");
+    }
 }
 
 #[test]

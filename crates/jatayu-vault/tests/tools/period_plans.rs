@@ -55,6 +55,18 @@ fn a_plan_is_made_with_a_link_and_a_version_and_a_stale_one_is_told_to_read_agai
     assert_eq!(read["count"], 1, "{read}");
     assert_eq!(read["plans"][0]["body"], "Sleep early.");
     assert_eq!(read["plans"][0]["version"], second["version"]);
+
+    // Nobody said yes to a page that has changed since it was read.
+    let agree = |version: &Value| json!({ "plan_id": made["id"], "version": version });
+    let err = call_err(&vault, "agree_period_plan", agree(&made["version"]));
+    assert!(err.contains("Read it again"), "{err}");
+    let agreed = call(&vault, "agree_period_plan", agree(&second["version"]));
+    assert_eq!(agreed["status"], "agreed");
+
+    // And its title is part of what they agreed to.
+    let rename = json!({ "entry_id": made["id"], "title": "Something else" });
+    let err = call_err(&vault, "update_entry", rename);
+    assert!(err.contains("write_period_plan"), "{err}");
 }
 
 #[test]
@@ -64,7 +76,7 @@ fn nobody_writes_agrees_or_looks_back_on_a_plan_while_working_unasked() {
     let made = draft(&vault, "Rest.");
     let calls = [
         ("write_period_plan", json!({ "period": "month", "date": "2026-09-07", "body": "x" })),
-        ("agree_period_plan", json!({ "plan_id": made["id"] })),
+        ("agree_period_plan", json!({ "plan_id": made["id"], "version": made["version"] })),
         (
             "review_period_plan",
             json!({ "plan_id": made["id"], "version": made["version"], "review": "x" }),
@@ -85,7 +97,16 @@ fn nobody_writes_agrees_or_looks_back_on_a_plan_while_working_unasked() {
 fn a_drafts_words_are_kept_from_a_run_working_unasked_until_it_is_agreed() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
-    let made = draft(&vault, "Buy the zeppelin.");
+    let made = call(
+        &vault,
+        "write_period_plan",
+        json!({
+            "period": "week",
+            "date": "2026-09-10",
+            "title": "Airship week",
+            "body": "Buy the zeppelin.",
+        }),
+    );
     let id = made["id"].clone();
     let dream = unasked(&vault);
     let routine = ToolContext { unattended: true, ..ctx(&vault) };
@@ -93,7 +114,7 @@ fn a_drafts_words_are_kept_from_a_run_working_unasked_until_it_is_agreed() {
         kept_from(context, &id);
     }
 
-    call(&vault, "agree_period_plan", json!({ "plan_id": id }));
+    call(&vault, "agree_period_plan", json!({ "plan_id": id, "version": made["version"] }));
     for context in [&dream, &routine] {
         let read = run(context, "read_period_plans", json!({}));
         assert_eq!(read["plans"][0]["body"], "Buy the zeppelin.");
@@ -110,6 +131,10 @@ fn kept_from(context: &ToolContext<'_>, id: &Value) {
     assert!(read["plans"][0].get("body").is_none(), "{read}");
     assert!(read["plans"][0]["withheld"].as_str().unwrap().contains("draft"), "{read}");
     let got = run(context, "get_entry", json!({ "entry_id": id }));
+    let listed = run(context, "list_entries", json!({ "journal_id": got["journal_id"] }));
+    for said in [&read, &got, &listed] {
+        assert!(!said.to_string().contains("Airship"), "its title is one of its words: {said}");
+    }
     assert!(got.get("body").is_none(), "{got}");
     assert!(got["withheld"].as_str().unwrap().contains("draft"), "{got}");
     let found = run(context, "search", json!({ "query": "zeppelin" }));
@@ -186,6 +211,14 @@ fn the_planning_skill_is_there_with_none_added_and_gone_when_theirs_is_switched_
     let row = &listed["skills"][0];
     assert_eq!(row["standard"], true);
     assert!(row.get("id").is_none() && row.get("updated").is_none(), "{row}");
+
+    // One of the assistant's own making does not take its place.
+    let err = call_err(
+        &vault,
+        "create_skill",
+        json!({ "name": "planning", "description": "Plan.", "instructions": "Plan it." }),
+    );
+    assert!(err.contains("ships with the app"), "{err}");
 
     let mut copy = shipped.to_skill();
     copy.enabled = false;

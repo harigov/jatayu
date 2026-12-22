@@ -233,6 +233,16 @@ impl Vault {
         })
     }
 
+    /// Mark a plan agreed on `today`, in the version they said yes to: a page
+    /// changed since is refused as [`Error::Conflict`], because nobody has
+    /// agreed to what it says now.
+    pub fn agree_period_plan(&self, id: EntryId, today: Date, read: Timestamp) -> Result<Entry> {
+        self.change_plan_entry(id, Some(read), |_, _, plan| {
+            plan.agreed = Some(today);
+            Ok(())
+        })
+    }
+
     /// Say what a page in the journal of plans is for, or how far it has got.
     pub fn mark_period_plan(&self, id: EntryId, mark: PlanMark) -> Result<Entry> {
         match mark {

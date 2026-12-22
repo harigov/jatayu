@@ -381,6 +381,12 @@ impl Kept {
     }
 }
 
+/// What a draft is called where its words are kept back: its title is one of
+/// them. See [`Kept::is_draft_to`].
+pub(super) fn draft_title(plan: Option<EntryPlan>) -> String {
+    plan.map_or_else(|| "Untitled entry".to_string(), |plan| plan.title())
+}
+
 /// Said in place of a draft plan's words. See [`Kept::is_draft_to`].
 pub(super) const DRAFT_NOTE: &str = "left out: this is a draft they have not agreed to, so it is \
                                      not to be acted on while you are working unasked";
@@ -407,11 +413,16 @@ fn add_plan(out: &mut Value, id: EntryId, plan: Option<EntryPlan>) {
     out["link"] = json!(super::period_plans::link(id));
 }
 
-fn entry_summary_json(e: &crate::model::EntrySummary, kept: &Kept) -> Value {
+fn entry_summary_json(ctx: &ToolContext<'_>, e: &crate::model::EntrySummary, kept: &Kept) -> Value {
+    let title = if kept.is_draft_to(ctx, e.journal_id, e.plan) {
+        draft_title(e.plan)
+    } else {
+        e.title.clone()
+    };
     let mut v = json!({
         "id": e.id.to_string(),
         "date": e.local_date.to_string(),
-        "title": e.title,
+        "title": title,
         "journal_id": e.journal_id.to_string(),
         "origin": entry_origin(e.journal_id, kept),
     });
@@ -437,11 +448,13 @@ fn entry_json(ctx: &ToolContext<'_>, e: &Entry, kept: &Kept) -> Value {
     } else {
         None
     };
-    // An untitled page is headed by its first line, which is its words.
-    let title = match (&withheld, e.plan) {
-        (Some(_), Some(plan)) if e.title.trim().is_empty() => plan.title(),
-        (Some(_), None) if e.title.trim().is_empty() => "Untitled entry".to_string(),
-        _ => e.display_title(),
+    let title = if kept.is_draft_to(ctx, e.journal_id, e.plan) {
+        draft_title(e.plan)
+    } else if withheld.is_some() && e.title.trim().is_empty() {
+        // An untitled page is headed by its first line, which is its words.
+        draft_title(e.plan)
+    } else {
+        e.display_title()
     };
     let mut out = json!({
         "id": e.id.to_string(),
@@ -851,7 +864,7 @@ fn run_list_entries(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         rows.truncate(args.limit() as usize);
         return Ok(json!({
             "count": rows.len(),
-            "entries": rows.iter().map(|e| entry_summary_json(e, &kept)).collect::<Vec<_>>(),
+            "entries": rows.iter().map(|e| entry_summary_json(ctx, e, &kept)).collect::<Vec<_>>(),
         }));
     }
     let query = EntryQuery {
@@ -874,7 +887,7 @@ fn run_list_entries(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let rows = ctx.vault.entries(&query)?;
     Ok(json!({
         "count": rows.len(),
-        "entries": rows.iter().map(|e| entry_summary_json(e, &kept)).collect::<Vec<_>>(),
+        "entries": rows.iter().map(|e| entry_summary_json(ctx, e, &kept)).collect::<Vec<_>>(),
     }))
 }
 
@@ -951,7 +964,16 @@ fn run_create_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 fn run_update_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let mut entry: Entry = load_by_id(args, "entry_id", "entry", |id| ctx.vault.entry(id))?;
 
-    if entry.plan.is_some() {
+    if let Some(plan) = entry.plan {
+        // An agreed plan's title is carried into every conversation and brief
+        // as something they agreed to, so changing it is changing the plan.
+        if plan.agreed.is_some() && args.opt_str("title").is_some() {
+            return Err(Error::Invalid(
+                "they agreed to that plan, its title included: change it with \
+                 write_period_plan, after reading it with read_period_plans."
+                    .into(),
+            ));
+        }
         // Only write_period_plan checks the version that was read, so only it
         // can rewrite a page they edit too without losing their edit.
         if args.opt_str("body").is_some() {

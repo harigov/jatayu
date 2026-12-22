@@ -37,9 +37,8 @@ export async function askAssistant(message: string, about: 'screen' | 'new'): Pr
 export async function openEntryLink(id: EntryId): Promise<void> {
   const beside = !phone.on
   if (phone.on && agent.open) await agent.toggle()
-  if (!(await app.revealEntry(id))) {
-    notify.warn('That page is no longer in your journal.')
-    return
-  }
+  const where = await app.revealEntry(id)
+  if (where === 'gone') notify.warn('That page is no longer in your journal.')
+  if (where !== 'shown') return
   if (beside && !agent.open && agent.supported) await agent.toggle()
 }

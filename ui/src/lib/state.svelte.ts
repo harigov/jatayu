@@ -1792,23 +1792,29 @@ class AppState {
 
   /**
    * Show an entry something linked to: its journal chosen, the journal app
-   * on screen. False when there is no such entry any more.
+   * on screen. `gone` when there is no such entry any more; `elsewhere` when
+   * this window shows another app alone, and the main window opened it, or
+   * when it could not be shown and something has already said why.
    */
-  async revealEntry(id: EntryId): Promise<boolean> {
+  async revealEntry(id: EntryId): Promise<'shown' | 'elsewhere' | 'gone'> {
     let journalId: JournalId
     try {
       journalId = (await api.entry(id)).journalId
     } catch (e) {
-      if (e instanceof VaultError && e.code === 'not_found') return false
+      if (e instanceof VaultError && e.code === 'not_found') return 'gone'
       await handle(e)
-      return true
+      return 'elsewhere'
     }
+    if (pinned && pinned !== 'journal') {
+      void api.showInMain({ section: 'journal', open: { kind: 'entry', id } }).catch(() => {})
+      return 'elsewhere'
+    }
+    if (!(await this.goTo('journal'))) return 'elsewhere'
     this.showStarredOnly = false
     this.clearSearch()
     if (this.selectedJournal !== journalId) await this.selectJournal(journalId)
     await this.showEntry(id)
-    await this.goTo('journal')
-    return true
+    return 'shown'
   }
 
   /**
@@ -2360,7 +2366,12 @@ class AppState {
 
   /** File an entry under a different journal. */
   async moveEntry(id: EntryId, journalId: JournalId) {
-    await this.#editEntry(id, (entry) => (entry.journalId = journalId))
+    const intoPlans = this.journals.some((j) => j.id === journalId && j.plans)
+    await this.#editEntry(id, (entry) => {
+      entry.journalId = journalId
+      // The vault takes the mark off a page that leaves Plans.
+      if (!intoPlans) entry.plan = undefined
+    })
   }
 
   /**

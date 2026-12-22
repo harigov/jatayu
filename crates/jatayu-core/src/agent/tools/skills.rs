@@ -220,6 +220,22 @@ fn refuse_duplicate_name(skills: &[Skill], name: &str, except: Option<SkillId>) 
     Ok(())
 }
 
+/// [`refuse_duplicate_name`], and the name of a standard skill refused too:
+/// `with_standard` leaves the shipped one out for anything of theirs by its
+/// name, so this would replace it for good without anybody having said so.
+fn refuse_taken_name(skills: &[Skill], name: &str, except: Option<SkillId>) -> Result<()> {
+    refuse_duplicate_name(skills, name, except)?;
+    let wanted = name.trim().to_lowercase();
+    let standard = with_standard(skills.to_vec());
+    if standard[skills.len()..].iter().any(|s| s.name.trim().to_lowercase() == wanted) {
+        return Err(Error::Invalid(format!(
+            "{name:?} is a skill that ships with the app. Give this one a different name, or tell \
+             them they can make their own copy of it in Settings and change that."
+        )));
+    }
+    Ok(())
+}
+
 /// Find a skill by id, in plain words when there is no such skill -- the
 /// same shape `agent::tools::memory`'s `run_forget` reads a memory with,
 /// since a skill has no single-record getter of its own either, only
@@ -271,7 +287,7 @@ fn run_list_skills(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
 /// doc gives: drafting exists precisely to bypass it.
 fn skill_from_create_args(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Skill> {
     let name = args.str("name")?;
-    refuse_duplicate_name(&ctx.vault.skills()?, name, None)?;
+    refuse_taken_name(&ctx.vault.skills()?, name, None)?;
     let mut skill = Skill::new(name);
     skill.description = args.str("description")?.to_string();
     skill.instructions = args.str("instructions")?.to_string();
@@ -361,7 +377,7 @@ fn run_update_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         .ok_or_else(|| Error::Invalid(format!("no skill with id {id}")))?;
     refuse_if_disabled(&original)?;
     if let Some(name) = args.opt_str("name") {
-        refuse_duplicate_name(&existing, name, Some(id))?;
+        refuse_taken_name(&existing, name, Some(id))?;
     }
     let skill = apply_update_skill_args(args, original)?;
     ctx.vault.save_skill(&skill)?;
@@ -378,7 +394,7 @@ fn build_update_skill(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Built> {
         .ok_or_else(|| Error::Invalid(format!("no skill with id {id}")))?;
     refuse_if_disabled(&original)?;
     if let Some(name) = args.opt_str("name") {
-        refuse_duplicate_name(&existing, name, Some(id))?;
+        refuse_taken_name(&existing, name, Some(id))?;
     }
     let expected_updated_at = original.updated_at;
     let skill = apply_update_skill_args(args, original)?;

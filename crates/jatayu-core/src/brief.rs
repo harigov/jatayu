@@ -2805,20 +2805,29 @@ pub fn digest(vault: &Vault, spec: &BriefSpec, now: &Zoned, extras: Extras) -> R
     Ok(d)
 }
 
-/// The plans a `kind` brief made on `today` is read against. The weekly brief
-/// is about the week that starts tomorrow when it is made on a Sunday, so it
-/// reads from tomorrow: the week, and the month and quarter it sits in.
+/// The plans a `kind` brief made on `today` is read against. An evening brief
+/// closes today and opens tomorrow, which can be another week, so it reads
+/// both. A weekly one is about the seven days from tomorrow, whatever day it is
+/// made on, so it reads the week most of them fall in -- the one its middle is
+/// in -- and the month and quarter around it.
 fn plans(vault: &Vault, kind: BriefKind, today: Date) -> Vec<String> {
-    let (periods, day): (&[Period], Date) = match kind {
+    let after = |days: i64| today.checked_add(Span::new().days(days)).unwrap_or(today);
+    let wanted: Vec<(Period, Date)> = match kind {
         BriefKind::Weekly => {
-            (&[Period::Quarter, Period::Month, Period::Week], today.tomorrow().unwrap_or(today))
+            [Period::Quarter, Period::Month, Period::Week].map(|p| (p, after(4))).to_vec()
         }
-        BriefKind::Morning | BriefKind::Evening => (&[Period::Week, Period::Day], today),
-        BriefKind::Podcast => (&[], today),
+        BriefKind::Morning => vec![(Period::Week, today), (Period::Day, today)],
+        BriefKind::Evening => [today, after(1)]
+            .into_iter()
+            .flat_map(|day| [(Period::Week, day), (Period::Day, day)])
+            .collect(),
+        BriefKind::Podcast => Vec::new(),
     };
-    periods
-        .iter()
-        .filter_map(|&period| vault.period_plan(period, day).ok().flatten())
+    let mut seen = HashSet::new();
+    wanted
+        .into_iter()
+        .filter_map(|(period, day)| vault.period_plan(period, day).ok().flatten())
+        .filter(|e| seen.insert(e.id))
         .filter_map(|e| crate::dream::plan_for_run(&e, crate::dream::PLAN_BUDGET_CHARS))
         .collect()
 }

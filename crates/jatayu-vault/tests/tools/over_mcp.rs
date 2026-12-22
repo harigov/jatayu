@@ -116,7 +116,7 @@ fn an_mcp_client_may_draft_a_plan_but_not_agree_one_or_change_what_was_agreed() 
     let made = run(&mcp, "write_period_plan", plan);
     let id = made["id"].clone();
     for (tool, args) in [
-        ("agree_period_plan", json!({ "plan_id": id })),
+        ("agree_period_plan", json!({ "plan_id": id, "version": made["version"] })),
         (
             "review_period_plan",
             json!({ "plan_id": id, "version": made["version"], "review": "Went well." }),
@@ -126,7 +126,11 @@ fn an_mcp_client_may_draft_a_plan_but_not_agree_one_or_change_what_was_agreed() 
         assert!(said.contains("MCP"), "{tool}: {said}");
     }
 
-    let agreed = run(&ctx(&vault), "agree_period_plan", json!({ "plan_id": id }));
+    let agreed = run(
+        &ctx(&vault),
+        "agree_period_plan",
+        json!({ "plan_id": id, "version": made["version"] }),
+    );
     let said = refused(
         &mcp,
         "write_period_plan",

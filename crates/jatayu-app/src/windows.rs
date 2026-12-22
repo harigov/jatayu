@@ -210,6 +210,7 @@ fn section_for(kind: &str) -> Option<&'static str> {
         "note" => Some("notes"),
         "task" => Some("todo"),
         "event" => Some("calendar"),
+        "entry" => Some("journal"),
         other => app_named(other).ok().map(|(section, _)| section),
     }
 }
@@ -369,10 +370,11 @@ mod tests {
         assert_eq!(section_for("note"), Some("notes"));
         assert_eq!(section_for("task"), Some("todo"));
         assert_eq!(section_for("event"), Some("calendar"));
+        assert_eq!(section_for("entry"), Some("journal"));
         assert_eq!(section_for("files"), Some("files"), "an app's own name is that app");
         assert_eq!(section_for("settings"), None);
         assert_eq!(section_for(""), None);
-        for kind in ["thread", "note", "task", "event"] {
+        for kind in ["thread", "note", "task", "event", "entry"] {
             let section = section_for(kind).unwrap();
             assert!(app_named(section).is_ok(), "{kind} opens in {section}, which is no app");
         }

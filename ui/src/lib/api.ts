@@ -475,7 +475,7 @@ export interface ShowInMain {
   /**
    * One thing to open in its app -- a thread from a mail card on the panel,
    * the note its notes card is about. `kind` is the shell's word for it
-   * (`windows::open_item`): `thread`, `note`, `task`, `event`; one this
+   * (`windows::open_item`): `thread`, `note`, `task`, `event`, `entry`; one this
    * window has no way to open by id falls back to `section`.
    */
   open?: OpenItem | null
@@ -2104,11 +2104,17 @@ export const api = {
    * From a window of one app: bring the main window forward showing another
    * app, or Settings at a tab.
    */
-  showInMain: (asked: { section?: Section; settings?: string; part?: string | null }) =>
+  showInMain: (asked: {
+    section?: Section
+    settings?: string
+    part?: string | null
+    open?: OpenItem
+  }) =>
     invoke<void>('show_in_main', {
       section: asked.section ?? null,
       settings: asked.settings ?? null,
       part: asked.part ?? null,
+      open: asked.open ?? null,
     }),
   /**
    * Choose what the number on the application's icon counts; nothing chosen

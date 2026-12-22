@@ -288,6 +288,8 @@ struct SoFar {
     targets: Option<Capped<TargetRow>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     busy_hours: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<&'static str>,
 }
 
 /// What both halves read, loaded once.
@@ -588,7 +590,9 @@ impl Reader<'_> {
             let task = block.subject.task_id();
             blocked.extend(task);
             let day = block.start.to_zoned(self.zone.clone()).date();
-            if block.all_day || day < from || day > to {
+            // Work already done is not time still ahead.
+            let finished = task.and_then(|id| tasks.get(&id)).is_some_and(|t| !t.status.is_open());
+            if block.all_day || day < from || day > to || finished {
                 continue;
             }
             let goal = match (block.purpose, task) {
@@ -607,9 +611,9 @@ impl Reader<'_> {
             .filter(|g| g.status == GoalStatus::Active && !g.attention.is_quiet())
             .map(|g| {
                 let held = spans.remove(&g.id).unwrap_or_default();
-                let mut minutes = union_minutes(held, Timestamp::MIN, Timestamp::MAX);
+                let mut minutes = union_minutes(held, self.now, Timestamp::MAX);
                 let mut planned = 0;
-                for session in records.sessions(from, to) {
+                for session in records.sessions(from, to).filter(|t| t.status.is_open()) {
                     if session.session.as_ref().is_some_and(|s| s.goal_id == g.id) {
                         planned += 1;
                         // A session with a time has a block, counted above.
@@ -694,6 +698,7 @@ impl Reader<'_> {
             hours_by_goal: None,
             targets: None,
             busy_hours: None,
+            note: None,
         };
 
         if self.vault.supports_purpose() {
@@ -734,7 +739,12 @@ impl Reader<'_> {
             out.targets = capped(rows);
         }
 
-        if self.calendars && days_between(from, to) <= MAX_EVENT_DAYS {
+        if self.calendars && days_between(from, to) > MAX_EVENT_DAYS {
+            out.note = Some(
+                "Hours in meetings are not counted for a stretch this long. Ask for a month or a \
+                 quarter for those.",
+            );
+        } else if self.calendars {
             let mut minutes = 0;
             let mut day = from;
             while day <= to {

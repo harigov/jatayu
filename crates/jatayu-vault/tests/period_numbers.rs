@@ -6,7 +6,9 @@ mod support;
 use jatayu_core::Vault;
 use jatayu_core::calendar::Calendar;
 use jatayu_core::period_numbers::numbers_at;
-use jatayu_core::task::{BlockSubject, Task, TaskStatus, TimeBlock};
+use jatayu_core::plan::Attention;
+use jatayu_core::purpose::{Area, Goal, Purpose};
+use jatayu_core::task::{BlockSubject, Session, Task, TaskStatus, TimeBlock};
 use jiff::Timestamp;
 use jiff::civil::{Date, date};
 use serde_json::Value;
@@ -169,4 +171,45 @@ fn an_empty_vault_answers() {
     assert_eq!(out["ahead"]["days"].as_array().unwrap().len(), 7);
     assert_eq!(out["ahead"]["free_hours"], 84.0, "{out}");
     assert!(out["ahead"].get("due").is_none(), "{out}");
+}
+
+#[test]
+fn what_is_done_or_past_is_not_ahead_of_a_goal() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let area = Area::new("Health");
+    v.save_area(&area).unwrap();
+    let mut goal = Goal::new(area.id, "Run a 10k");
+    goal.attention = Attention::Push;
+    v.save_goal(&goal).unwrap();
+    // Two hours this morning, a session already finished, and one to come.
+    let mut block = TimeBlock::new(BlockSubject::Adhoc, at("2026-11-26T08:00:00Z"), 120, "UTC");
+    block.purpose = Some(Purpose::Goal { id: goal.id });
+    v.save_block(&block).unwrap();
+    for (title, day, done) in [("Tempo run", 28, true), ("Long run", 29, false)] {
+        let mut session = Task::new(title);
+        session.session = Some(Session::new(goal.id));
+        session.due_date = Some(date(2026, 11, day));
+        session.estimate_minutes = Some(30);
+        if done {
+            finish(&v, session, "2026-11-25T18:00:00Z");
+        } else {
+            v.save_task(&session).unwrap();
+        }
+    }
+
+    let out = run(&v, MONDAY, date(2026, 11, 29), "2026-11-26T18:00:00Z");
+    let row = &out["ahead"]["goals"]["items"][0];
+    assert_eq!(row["title"], "Run a 10k", "{out}");
+    assert_eq!(row["sessions_planned"], 1, "{out}");
+    assert_eq!(row["set_aside_hours"], 0.5, "{out}");
+}
+
+#[test]
+fn a_year_looked_back_on_says_that_its_meetings_were_not_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let out = run(&v, date(2026, 1, 1), date(2026, 12, 31), "2026-11-24T09:00:00Z");
+    assert!(out["so_far"].get("busy_hours").is_none(), "{out}");
+    assert!(out["so_far"]["note"].as_str().unwrap().contains("not counted"), "{out}");
 }

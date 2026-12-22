@@ -132,8 +132,14 @@ pub(super) static TOOLS: &[Tool] = &[
             Write,
             Journals,
             schema(
-                vec![("plan_id", text("Id of the plan, from read_period_plans."))],
-                &["plan_id"]
+                vec![
+                    ("plan_id", text("Id of the plan, from read_period_plans.")),
+                    (
+                        "version",
+                        text("The `version` they said yes to, from your last read or write of it.")
+                    ),
+                ],
+                &["plan_id", "version"]
             ),
             "Mark a plan agreed, only when they have said yes to it in this conversation. From \
              then on it guides your briefs, your nightly planning and what you raise. Then make \
@@ -236,23 +242,26 @@ fn plan_json(plan: &EntryPlan, today: Date, id: EntryId, title: &str, at: Timest
     out
 }
 
-/// The page's own title, or the period's name. Never the first line of a page
-/// with none, which would be its words.
-fn title_of(plan: &EntryPlan, title: &str) -> String {
+/// The page's own title, or the period's name: for a page with none, whose
+/// first line would be its words, and for a draft in a run working unasked,
+/// whose title is one of the words it is not told.
+fn title_of(plan: &EntryPlan, title: &str, unasked: bool) -> String {
     match title.trim() {
         "" => plan.title(),
+        _ if unasked && plan.agreed.is_none() => plan.title(),
         title => title.to_string(),
     }
 }
 
 fn row(ctx: &ToolContext<'_>, e: &EntrySummary) -> Option<Value> {
     let plan = e.plan.as_ref()?;
-    Some(plan_json(plan, ctx.today, e.id, &title_of(plan, &e.title), e.updated_at))
+    Some(plan_json(plan, ctx.today, e.id, &title_of(plan, &e.title, unasked(ctx)), e.updated_at))
 }
 
 fn full(ctx: &ToolContext<'_>, e: &Entry) -> Option<Value> {
     let plan = e.plan.as_ref()?;
-    let mut out = plan_json(plan, ctx.today, e.id, &title_of(plan, &e.title), e.updated_at);
+    let mut out =
+        plan_json(plan, ctx.today, e.id, &title_of(plan, &e.title, unasked(ctx)), e.updated_at);
     // A draft steers nothing: a run working unasked is told it is there.
     if unasked(ctx) && plan.agreed.is_none() {
         out["withheld"] = json!(DRAFT_NOTE);
@@ -390,7 +399,8 @@ fn run_write(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
 fn run_agree(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     refuse_unattended(ctx)?;
     let plan: Entry = load_by_id(args, "plan_id", "plan", |id| ctx.vault.entry(id))?;
-    let entry = ctx.vault.mark_period_plan(plan.id, PlanMark::Agreed(ctx.today))?;
+    let read = version(args)?.ok_or_else(|| args.bad("`version` is required"))?;
+    let entry = ctx.vault.agree_period_plan(plan.id, ctx.today, read).map_err(moved)?;
     written(ctx, "agreed", &entry)
 }
 
@@ -438,7 +448,8 @@ mod tests {
     #[test]
     fn a_page_with_no_title_is_headed_by_its_period() {
         let plan = EntryPlan::draft(Period::Month, date(2026, 12, 21));
-        assert_eq!(title_of(&plan, "  "), "December 2026");
-        assert_eq!(title_of(&plan, "Rest"), "Rest");
+        assert_eq!(title_of(&plan, "  ", false), "December 2026");
+        assert_eq!(title_of(&plan, "Rest", false), "Rest");
+        assert_eq!(title_of(&plan, "Rest", true), "December 2026", "a draft, unasked");
     }
 }
