@@ -425,6 +425,20 @@ const SAMPLES: Record<string, () => Panel> = {
           { id: 'p3', title: 'Post the two design roles', detail: 'For you', state: 'pending' },
         ],
       },
+      {
+        type: 'voices',
+        voices: [
+          {
+            name: 'You',
+            you: true,
+            percent: 46,
+            level: '−23 dB',
+            note: '3 dB louder than usual',
+          },
+          { name: 'Petra Raman', you: false, percent: 38, level: '−27 dB', note: 'steady' },
+          { name: 'Jake Lin', you: false, percent: 16, level: '−31 dB' },
+        ],
+      },
     ],
     actions: [
       act('acceptAll', 'Add all', { primary: true, icon: 'check' }),

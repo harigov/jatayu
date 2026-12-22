@@ -133,6 +133,7 @@ fn sample_transcript(now: Timestamp) -> Transcript {
             end_ms: at + 4_000,
             speaker: *speaker,
             text: (*text).to_string(),
+            level_db: None,
         });
         at += 4_500;
     }
@@ -974,6 +975,7 @@ mod tests {
                 end_ms: 1_000,
                 speaker: 0,
                 text: "hello".into(),
+                level_db: None,
             }],
             room: false,
             created_at: now,

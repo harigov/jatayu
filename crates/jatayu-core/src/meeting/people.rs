@@ -793,7 +793,13 @@ mod tests {
     }
 
     fn seg(at: u64, speaker: u16, text: &str) -> Segment {
-        Segment { start_ms: at * 1000, end_ms: at * 1000 + 900, speaker, text: text.into() }
+        Segment {
+            start_ms: at * 1000,
+            end_ms: at * 1000 + 900,
+            speaker,
+            text: text.into(),
+            level_db: None,
+        }
     }
 
     #[test]

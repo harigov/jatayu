@@ -12,6 +12,7 @@ import type {
   GrowthSettings,
   GrowthView,
   TalkStats,
+  Voice,
   WritingReview,
 } from './types'
 
@@ -20,9 +21,10 @@ export const MOCK_GROWTH_COMMANDS: ReadonlySet<string> = new Set([
   'respond_growth_note',
   'save_growth_focus',
   'talk_stats',
+  'meeting_voices',
 ])
 
-/** The mock meeting note `talk_stats` answers for; any other has no transcript. */
+/** The mock meeting note `talk_stats` and `meeting_voices` answer for; any other has no transcript. */
 export const MOCK_TALK_NOTE = 'n-meeting-done'
 
 function dayIso(offset = 0): string {
@@ -255,6 +257,34 @@ const TALK: TalkStats = {
   longestMinutes: 4.2,
 }
 
+/** The same call as `TALK`, voice by voice; keys are the mock transcript's. */
+const VOICES: Voice[] = [
+  {
+    key: 0,
+    name: 'You',
+    you: true,
+    words: 3120,
+    share: 0.64,
+    level: { medianDb: -23, lowDb: -28, highDb: -19, lines: 40, usualDb: -26 },
+  },
+  {
+    key: 1,
+    name: 'Petra Iyer',
+    you: false,
+    words: 1268,
+    share: 0.26,
+    level: { medianDb: -27, lowDb: -29, highDb: -24, lines: 40 },
+  },
+  {
+    key: 2,
+    name: 'Unknown 1',
+    you: false,
+    words: 487,
+    share: 0.1,
+    level: { medianDb: -31, lowDb: -40, highDb: -26, lines: 40 },
+  },
+]
+
 export function mockGrowth(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
     case 'growth':
@@ -278,6 +308,8 @@ export function mockGrowth(cmd: string, args: Record<string, unknown>): unknown 
     }
     case 'talk_stats':
       return args.noteId === MOCK_TALK_NOTE ? TALK : null
+    case 'meeting_voices':
+      return args.noteId === MOCK_TALK_NOTE ? VOICES : []
     default:
       throw new Error(`mock-growth does not answer ${cmd}`)
   }

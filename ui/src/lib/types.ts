@@ -2920,6 +2920,8 @@ export interface MeetingNotesNotice {
   summary?: string | null
   /** The task proposals made from the note's next steps, still pending. */
   proposals: ProposalId[]
+  /** Who spoke how much, and how loud, most first. */
+  voices?: Voice[]
 }
 
 /**
@@ -6499,6 +6501,8 @@ export interface Segment {
   endMs: number
   speaker: number
   text: string
+  /** How loud the line was, in dBFS; absent when it was not measured. */
+  levelDb?: number | null
 }
 
 export interface Transcript {
@@ -10743,6 +10747,33 @@ export interface TalkStats {
   theirQuestions: number
   /** Longest stretch talking alone, in minutes. */
   longestMinutes: number
+}
+
+/** `meeting_voices`: one person's part in a meeting. */
+export interface Voice {
+  /** The speaker's key in the transcript. */
+  key: number
+  name: string
+  you: boolean
+  words: number
+  /** Of the words spoken, 0 to 1. */
+  share: number
+  level?: VoiceLevel | null
+}
+
+/**
+ * How loud somebody was, in dBFS: 0 is the loudest a recording can hold.
+ * Never comparable between the person and the others on the call.
+ */
+export interface VoiceLevel {
+  medianDb: number
+  /** Their quiet lines (10th percentile), and their loud ones (90th). */
+  lowDb: number
+  highDb: number
+  /** How many of their lines were measured: with few, the two above say nothing. */
+  lines: number
+  /** The person's own usual level; only on their own voice. */
+  usualDb?: number | null
 }
 
 /**

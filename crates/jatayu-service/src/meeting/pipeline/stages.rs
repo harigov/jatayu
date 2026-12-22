@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use jatayu_core::meeting::Stage;
 use jatayu_core::meeting::identify::{self, Candidate, Turn};
+use jatayu_core::meeting::loudness;
 use jatayu_core::meeting::people::{self, Invitee};
 use jatayu_core::meeting::template::Facts;
 use jatayu_core::meeting::{
@@ -245,6 +247,50 @@ pub(crate) fn read_range(
         }
     }
     Ok(out)
+}
+
+/// How loud each of `segments` was on `track`, in their order -- see
+/// [`loudness::speech_level_db`]. `segments` must be in order of start: a
+/// chunk is then decrypted once, kept while lines still fall in it and let go
+/// after, so neither an hour's call is in memory at once nor a chunk read for
+/// every line of it. A line over a chunk that cannot be read has no level.
+fn levels_of(
+    source: &dyn AudioSource,
+    id: RecordingId,
+    track: Track,
+    chunks: &[ChunkMeta],
+    segments: &[TrackSegment],
+) -> Vec<Option<f32>> {
+    let end_of = |meta: &ChunkMeta| meta.start_ms + ms_of(meta.samples as usize);
+    // By chunk seq; `None` for one that could not be read, not tried again.
+    let mut held: BTreeMap<u32, (u64, Option<Vec<i16>>)> = BTreeMap::new();
+    let mut heard = Vec::new();
+    segments
+        .iter()
+        .map(|seg| {
+            held.retain(|_, (end_ms, _)| *end_ms > seg.start_ms);
+            heard.clear();
+            let mut whole = true;
+            for meta in chunks.iter().filter(|c| c.track == track) {
+                if end_of(meta) <= seg.start_ms || meta.start_ms >= seg.end_ms {
+                    continue;
+                }
+                let (_, samples) = held
+                    .entry(meta.seq)
+                    .or_insert_with(|| (end_of(meta), source.read_chunk(id, track, meta.seq).ok()));
+                let Some(samples) = samples else {
+                    whole = false;
+                    continue;
+                };
+                let lo = index_of(seg.start_ms.saturating_sub(meta.start_ms)).min(samples.len());
+                let hi = index_of(seg.end_ms.saturating_sub(meta.start_ms)).min(samples.len());
+                if lo < hi {
+                    heard.extend_from_slice(&samples[lo..hi]);
+                }
+            }
+            if whole { loudness::speech_level_db(&heard) } else { None }
+        })
+        .collect()
 }
 
 // ============================================================================
@@ -600,6 +646,21 @@ pub(crate) async fn identify_stage(
         }
     }
 
+    // How loud each line was, measured on its own track while the audio is
+    // still here: the spool goes once the note is written.
+    let (mic_levels, system_levels) = {
+        let source = source.clone();
+        let chunks = chunks.clone();
+        let (mic, system) = (mic.clone(), system.clone());
+        blocking(move || {
+            Ok((
+                levels_of(source.as_ref(), id, Track::Mic, &chunks, &mic),
+                levels_of(source.as_ref(), id, Track::System, &chunks, &system),
+            ))
+        })
+        .await?
+    };
+
     let voiceprints_on = settings.voiceprints;
     let invitees = {
         let vault = vault.clone();
@@ -745,12 +806,13 @@ pub(crate) async fn identify_stage(
     if mic_clusters.is_empty() {
         if !mic.is_empty() {
             speakers.push(owner_speaker(next_key));
-            for seg in &mic {
+            for (seg, level_db) in mic.iter().zip(&mic_levels) {
                 segments.push(Segment {
                     start_ms: seg.start_ms,
                     end_ms: seg.end_ms,
                     speaker: next_key,
                     text: seg.text.clone(),
+                    level_db: *level_db,
                 });
             }
             next_key += 1;
@@ -765,6 +827,7 @@ pub(crate) async fn identify_stage(
                     end_ms: seg.end_ms,
                     speaker: next_key,
                     text: seg.text.clone(),
+                    level_db: mic_levels[turn_idx],
                 });
             }
             next_key += 1;
@@ -779,6 +842,7 @@ pub(crate) async fn identify_stage(
                 end_ms: seg.end_ms,
                 speaker: next_key,
                 text: seg.text.clone(),
+                level_db: system_levels[turn_idx],
             });
         }
         next_key += 1;

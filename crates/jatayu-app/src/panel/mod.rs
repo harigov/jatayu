@@ -360,6 +360,12 @@ pub enum Block {
         heading: Option<String>,
         items: Vec<Proposal>,
     },
+    /// Who spoke how much in a meeting, and how loud: a bar each.
+    Voices {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        heading: Option<String>,
+        voices: Vec<VoiceShare>,
+    },
     /// Answers to pick from, one press each: a question's choices.
     Choices {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -575,6 +581,24 @@ pub struct NoteCard {
     pub excerpt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+/// One person in a [`Block::Voices`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceShare {
+    pub name: String,
+    #[serde(default)]
+    pub you: bool,
+    /// Their share of the words, in whole per cent.
+    pub percent: u8,
+    /// How loud they were: "\u{2212}24 dB".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    /// What that comes to, in a word or two: "steady", "3 dB louder than
+    /// usual".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// One thing to take or leave in a [`Block::Proposals`].
@@ -1768,6 +1792,7 @@ mod tests {
                 "list",
             ),
             (Block::Proposals { heading: None, items: Vec::new() }, "proposals"),
+            (Block::Voices { heading: None, voices: Vec::new() }, "voices"),
             (Block::Choices { prompt: None, choices: Vec::new() }, "choices"),
             (Block::Clock { since_ms: 1_700_000_000_000, label: None }, "clock"),
             (

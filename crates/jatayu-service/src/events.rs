@@ -225,6 +225,10 @@ pub struct MeetingNotesNotice {
     /// The task proposals made from the note's next steps, pending.
     #[serde(default)]
     pub proposals: Vec<String>,
+    /// Who spoke how much, and how loud, most first. Empty when the voices
+    /// could not be told apart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voices: Vec<jatayu_core::meeting::talk::Voice>,
 }
 
 impl Notification {

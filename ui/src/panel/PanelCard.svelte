@@ -46,6 +46,7 @@
   import QuoteBlock from './blocks/QuoteBlock.svelte'
   import TaskBlock from './blocks/TaskBlock.svelte'
   import TextBlock from './blocks/TextBlock.svelte'
+  import VoicesBlock from './blocks/VoicesBlock.svelte'
   import {
     actionGlyph,
     closeLabel,
@@ -437,6 +438,8 @@
               <ListBlock {block} {checkOf} {oncheck} marks={live} />
             {:else if block.type === 'proposals'}
               <ProposalsBlock {block} viewOf={proposalOf} {ondecide} />
+            {:else if block.type === 'voices'}
+              <VoicesBlock {block} />
             {/if}
           {/each}
         </div>

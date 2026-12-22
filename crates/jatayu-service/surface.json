@@ -7599,6 +7599,23 @@
     {
       "args": [
         {
+          "name": "noteId",
+          "required": true,
+          "type": "NoteId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "meeting_voices",
+      "orScope": null,
+      "returns": "Voice[]",
+      "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "from",
           "required": true,
           "type": "TrackerId"

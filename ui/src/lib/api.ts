@@ -116,6 +116,7 @@ import type {
   GrowthSettings,
   GrowthView,
   TalkStats,
+  Voice,
   CurrentPriorities,
   Pause,
   PriorityHorizon,
@@ -2583,6 +2584,7 @@ export const api = {
     call('saveGrowthSettings', { settings }),
   saveGrowthFocus: (focus: string[]): Promise<GrowthFocus[]> => call('saveGrowthFocus', { focus }),
   /** The person's part in the meeting whose words are in `noteId`; null when it cannot tell. */
+  meetingVoices: (noteId: string): Promise<Voice[]> => call('meetingVoices', { noteId }),
   talkStats: (noteId: string): Promise<TalkStats | null> => call('talkStats', { noteId }),
 
   // ── The models ────────────────────────────────────────────────────────

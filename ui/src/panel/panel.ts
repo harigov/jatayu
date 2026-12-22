@@ -135,6 +135,18 @@ export interface Proposal {
   state: Decision
 }
 
+/** One person's part in a meeting. */
+export interface VoiceShare {
+  name: string
+  you: boolean
+  /** Their share of the words, in whole per cent. */
+  percent: number
+  /** How loud they were: "−24 dB". */
+  level?: string
+  /** What that comes to: "steady", "3 dB louder than usual". */
+  note?: string
+}
+
 export interface Suggestion {
   label: string
   text: string
@@ -209,6 +221,7 @@ export type PanelBlock =
   | { type: 'quote'; label?: string; text: string }
   | ({ type: 'list' } & PanelSection)
   | { type: 'proposals'; heading?: string; items: Proposal[] }
+  | { type: 'voices'; heading?: string; voices: VoiceShare[] }
   | { type: 'choices'; prompt?: string; choices: PanelAction[] }
   | ({ type: 'input' } & PanelInput)
   | { type: 'clock'; sinceMs: number; label?: string }
