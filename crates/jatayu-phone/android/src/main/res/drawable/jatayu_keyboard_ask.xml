@@ -1,12 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ask the assistant. -->
+<!-- Ask the assistant. The colours are the iPhone's `KeyboardGlint`. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M20,2L4,2c-1.1,0 -2,0.9 -2,2v18l4,-4h14c1.1,0 2,-0.9 2,-2L22,4c0,-1.1 -0.9,-2 -2,-2zM20,16L6,16l-2,2L4,4h16v12z" />
+        android:pathData="M10,4.5Q11.02,11.98 18.5,13Q11.02,14.02 10,21.5Q8.98,14.02 1.5,13Q8.98,11.98 10,4.5zM18.5,1.5Q18.98,5.02 22.5,5.5Q18.98,5.98 18.5,9.5Q18.02,5.98 14.5,5.5Q18.02,5.02 18.5,1.5zM19.5,16Q19.8,18.2 22,18.5Q19.8,18.8 19.5,21Q19.2,18.8 17,18.5Q19.2,18.2 19.5,16z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="21"
+                android:endY="21"
+                android:startX="3"
+                android:startY="3"
+                android:type="linear">
+                <item android:color="#FF2980FA" android:offset="0" />
+                <item android:color="#FF8C5CF5" android:offset="0.5" />
+                <item android:color="#FFED4D99" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

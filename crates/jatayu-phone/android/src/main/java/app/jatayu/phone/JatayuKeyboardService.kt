@@ -6,9 +6,12 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.inputmethodservice.InputMethodService
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -75,7 +78,9 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   private var config: KeyboardConnection? = null
   private var clientConfig: KeyboardConnection? = null
   private var client: KeyboardClient? = null
-  private var lockedOrSensitive = false
+  private var lockedOrPrivate = false
+  /** The field is nobody's business but the person's ([KeyboardPrivacy]). */
+  private var inPrivate = false
   /** What the bar says, or empty to show its buttons. */
   private var statusLine = ""
   /** What touching those words does. */
@@ -130,7 +135,16 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   }
 
   private fun makeBar(): View {
-    undoButton = chip(R.drawable.jatayu_keyboard_undo, "Undo") { undo() }
+    // Only its icon: beside the other two its name would push the microphone
+    // off a narrow phone.
+    undoButton = ImageView(this).apply {
+      setImageDrawable(sized(R.drawable.jatayu_keyboard_undo, 18))
+      scaleType = ImageView.ScaleType.CENTER_INSIDE
+      setPadding(dp(8), dp(8), dp(8), dp(8))
+      background = pressable(rounded(theme.key, 17))
+      contentDescription = "Undo"
+      setOnClickListener { undo() }
+    }
     askButton = chip(R.drawable.jatayu_keyboard_ask, "Ask") { toggleDictation(true) }
     rewriteButton = chip(R.drawable.jatayu_keyboard_rewrite, "Rewrite") { startRewrite() }
     message = TextView(this).apply {
@@ -138,7 +152,8 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
       textSize = 14f
       maxLines = 1
       gravity = Gravity.CENTER_VERTICAL
-      setPadding(dp(12), 0, dp(4), 0)
+      setPadding(dp(9), 0, dp(4), 0)
+      compoundDrawablePadding = dp(6)
       accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
       setOnClickListener { statusTap?.invoke() }
     }
@@ -149,12 +164,13 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     return LinearLayout(this).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
-      setPadding(dp(4), 0, dp(4), 0)
+      setPadding(dp(5), 0, dp(5), 0)
       for (button in listOf(askButton, rewriteButton, undoButton)) {
-        addView(button, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        val wide = if (button === undoButton) dp(34) else ViewGroup.LayoutParams.WRAP_CONTENT
+        addView(button, LinearLayout.LayoutParams(wide, dp(34)).apply { marginEnd = dp(8) })
       }
       addView(message, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-      addView(micButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(2) })
+      addView(micButton, LinearLayout.LayoutParams(dp(36), dp(36)))
     }
   }
 
@@ -216,6 +232,14 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     cornerRadius = dp(radius).toFloat()
   }
 
+  /** What marks Jatayu's own buttons off from the keys: the iPhone's
+   *  `KeyboardGlint`, blue through violet to pink. */
+  private val glint = intArrayOf(0xFF2980FA.toInt(), 0xFF8C5CF5.toInt(), 0xFFED4D99.toInt())
+
+  /** A shape that shows a touch inside its own edge. */
+  private fun pressable(shape: GradientDrawable) =
+    RippleDrawable(ColorStateList.valueOf(theme.keyPressed), shape, null)
+
   private fun View.touchable() {
     val found = TypedValue()
     if (context.theme.resolveAttribute(
@@ -224,21 +248,25 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     }
   }
 
+  /** A capsule of what the keys are made of. */
   private fun chip(icon: Int, label: String, run: () -> Unit): View = TextView(this).apply {
     text = label
     textSize = 14f
-    setTextColor(theme.onSpecial)
+    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    setTextColor(theme.onKey)
     gravity = Gravity.CENTER_VERTICAL
-    setPadding(dp(10), 0, dp(10), 0)
+    setPadding(dp(11), 0, dp(14), 0)
     compoundDrawablePadding = dp(6)
-    val drawable = context.getDrawable(icon)?.mutate()?.apply {
-      setTint(theme.onSpecial)
-      setBounds(0, 0, dp(20), dp(20))
-    }
-    setCompoundDrawables(drawable, null, null, null)
-    touchable()
+    setCompoundDrawables(sized(icon, 18), null, null, null)
+    background = pressable(rounded(theme.key, 17))
     setOnClickListener { run() }
   }
+
+  private fun sized(icon: Int, size: Int, tint: Int? = null): Drawable? =
+    getDrawable(icon)?.mutate()?.apply {
+      if (tint != null) setTint(tint)
+      setBounds(0, 0, dp(size), dp(size))
+    }
 
   private fun wordButton(label: String, filled: Boolean, run: () -> Unit) = TextView(this).apply {
     text = label
@@ -274,7 +302,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     val now = SystemClock.uptimeMillis()
     val quick = now - lastSpaceAt < 1100
     lastSpaceAt = now
-    if (!quick || lockedOrSensitive) return false
+    if (!quick || lockedOrPrivate) return false
     val before = beforeCursor(2)
     if (before.length < 2 || before[1] != ' ') return false
     lastSpaceAt = 0
@@ -342,7 +370,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     val type = info?.inputType ?: 0
     // Some apps begin the same field again as its words change.
     if (restarting && type == openedType) pad.again(info?.imeOptions ?: 0)
-    else pad.open(type, info?.imeOptions ?: 0, info != null && isPassword(info))
+    else pad.open(type, info?.imeOptions ?: 0, KeyboardPrivacy.isPassword(type))
     openedType = type
     capitalise()
     refreshStatus(info)
@@ -364,11 +392,11 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     config = loaded
     val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
     val locked = keyguard?.isDeviceLocked == true || keyguard?.isKeyguardLocked == true
-    val sensitive = info != null && isSensitive(info)
-    lockedOrSensitive = locked || sensitive
+    inPrivate = !locked && info != null && isPrivate(info)
+    lockedOrPrivate = locked || inPrivate
     when {
       locked -> setStatus("Unlock this phone to use Jatayu")
-      sensitive -> setStatus("Jatayu is off in password and number fields")
+      inPrivate -> setStatus("Voice and Ask are off in private fields")
       config == null -> needsApp("Tap to open Jatayu and connect this keyboard")
       else -> {
         setStatus("")
@@ -384,7 +412,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
         current.ping()
       } catch (e: KeyboardError) {
         main.post {
-          if (current !== client || lockedOrSensitive || dictation != null) return@post
+          if (current !== client || lockedOrPrivate || dictation != null) return@post
           problem(e)
         }
       }
@@ -398,11 +426,11 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
       "unauthorized" -> {
         KeyboardStore.load(this)?.let { if (it == config) KeyboardStore.clear(this) }
         config = null
-        needsApp("Tap to open Jatayu and reconnect this keyboard")
+        if (!lockedOrPrivate) needsApp("Tap to open Jatayu and reconnect this keyboard")
       }
       "locked" -> notice("Unlock the vault on your computer")
-      "network" -> notice("Your computer can't be reached. Typing still works.")
-      else -> notice(e.message ?: "Your computer can't be reached. Typing still works.")
+      "network" -> notice("Can't reach your computer")
+      else -> notice(e.message ?: "Can't reach your computer")
     }
   }
 
@@ -412,30 +440,14 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     }
   }
 
-  private fun isPassword(info: EditorInfo): Boolean {
-    val klass = info.inputType and InputType.TYPE_MASK_CLASS
-    val variation = info.inputType and InputType.TYPE_MASK_VARIATION
-    return when (klass) {
-      InputType.TYPE_CLASS_TEXT -> variation in setOf(
-        InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-        InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
-      )
-      InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-      else -> false
-    }
-  }
-
-  private fun isSensitive(info: EditorInfo): Boolean {
-    val noLearning = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-    return isPassword(info) || noLearning ||
-      info.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_NUMBER
-  }
+  private fun isPrivate(info: EditorInfo): Boolean = KeyboardPrivacy.isPrivate(
+    info.inputType, info.imeOptions, info.privateImeOptions, info.hintText, info.label, info.fieldName,
+  )
 
   /** Show the bar's buttons, or what it has to say in their place. */
   private fun updateBar() {
     if (!uiReady) return
-    val ready = !lockedOrSensitive && config != null
+    val ready = !lockedOrPrivate && config != null
     val listening = dictation != null
     val buttons = ready && !listening && statusLine.isEmpty()
     fun View.show(on: Boolean) { visibility = if (on) View.VISIBLE else View.GONE }
@@ -444,17 +456,26 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     undoButton.show(buttons && undoLength > 0)
     message.text = statusLine
     message.isClickable = statusTap != null
+    message.setCompoundDrawables(
+      if (inPrivate) sized(R.drawable.jatayu_keyboard_lock, 14, theme.quiet) else null, null, null, null,
+    )
     // What is being heard is read at its end, where the new words are.
     message.ellipsize = if (listening) TextUtils.TruncateAt.START else TextUtils.TruncateAt.END
     micButton.show(ready)
-    micButton.background = GradientDrawable().apply {
-      shape = GradientDrawable.OVAL
-      setColor(if (listening) theme.accent else theme.key)
-    }
+    micButton.background = pressable(
+      GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        if (listening) {
+          orientation = GradientDrawable.Orientation.TL_BR
+          colors = glint
+        } else {
+          setColor(theme.key)
+        }
+      },
+    )
     micButton.contentDescription = if (listening) "Stop" else "Dictate"
     micButton.setImageDrawable(
-      getDrawable(if (listening) R.drawable.jatayu_keyboard_stop else R.drawable.jatayu_phone_mic)
-        ?.mutate()?.apply { setTint(if (listening) theme.onAccent else theme.onKey) },
+      getDrawable(if (listening) R.drawable.jatayu_keyboard_stop else R.drawable.jatayu_keyboard_mic),
     )
   }
 
@@ -468,6 +489,8 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
 
   /** Say `text` for a moment, then give the buttons back. */
   private fun notice(text: String) {
+    // An answer that comes late must not cover why Jatayu is off here.
+    if (lockedOrPrivate) return
     setStatus(text)
     main.postDelayed(clearNotice, 4000)
   }
@@ -503,7 +526,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
       finishDictation()
       return
     }
-    if (lockedOrSensitive || config == null) return
+    if (lockedOrPrivate || config == null) return
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
       != PackageManager.PERMISSION_GRANTED
     ) {
@@ -688,7 +711,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   }
 
   private fun startRewrite() {
-    if (lockedOrSensitive || config == null) return
+    if (lockedOrPrivate || config == null) return
     val selected = selectedText()
     val before = beforeCursor(1000).takeLast(500)
     val target = if (selected.isNotEmpty()) selected else before
@@ -723,7 +746,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   }
 
   private fun showPreview(text: String, kind: String, original: String, selection: Boolean) {
-    if (lockedOrSensitive || fieldSignature() != actionSignature) {
+    if (lockedOrPrivate || fieldSignature() != actionSignature) {
       notice("The field changed. Try again.")
       return
     }
@@ -751,7 +774,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
     val ic = currentInputConnection ?: return
     val text = pendingText
     if (text.isBlank()) return
-    if (lockedOrSensitive || fieldSignature() != actionSignature) {
+    if (lockedOrPrivate || fieldSignature() != actionSignature) {
       notice("The field changed. Try again.")
       clearPreview()
       return
@@ -797,7 +820,7 @@ class JatayuKeyboardService : InputMethodService(), KeyboardPadListener {
   private fun undo() {
     if (undoLength <= 0) return
     val ic = currentInputConnection ?: return
-    if (lockedOrSensitive || fieldSignature() != undoSignature) {
+    if (lockedOrPrivate || fieldSignature() != undoSignature) {
       clearUndo()
       return
     }

@@ -255,7 +255,7 @@ async fn the_unified_search_tool_can_search_mail_with_a_date_range() {
         seed_searchable_thread(&svc, account, "DeepSeek release", "the new model is fast");
     let vault = svc.get().unwrap();
     let (_thread, messages) = vault.thread(thread_id).unwrap();
-    let day = messages[0].date.to_zoned(jiff::tz::TimeZone::UTC).date().to_string();
+    let day = messages[0].date.to_zoned(jiff::tz::TimeZone::system()).date().to_string();
 
     let result = call(
         &svc,
