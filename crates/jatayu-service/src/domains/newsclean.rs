@@ -196,21 +196,26 @@ async fn delete_news_sources(
     let mut seen = HashSet::new();
     let mut first_error: Option<CommandError> = None;
     let mut turned_down = false;
+    let mut results = false;
     for id in args.ids.into_iter().filter(|id| seen.insert(*id)) {
         let done = svc
             .on_vault(move |vault| match vault.news_source(id) {
                 Ok(NewsSource { kind: SourceKind::Newsletters, .. }) => Ok(None),
-                Ok(_) => super::news::unfollow(vault, id).map(Some),
+                Ok(_) => {
+                    let results = vault.is_company_results(id)?;
+                    Ok(Some((super::news::unfollow(vault, id)?, results)))
+                }
                 Err(jatayu_core::Error::NotFound { .. }) => Ok(None),
                 Err(e) => Err(e),
             })
             .await;
         match done {
-            Ok(Some(found)) => {
+            Ok(Some((found, was_results))) => {
                 // Forgotten, so that following it again and watching it fail
                 // is news again.
                 svc.news_recovered(id);
                 turned_down |= found;
+                results |= was_results;
             }
             Ok(None) => {}
             Err(e) => {
@@ -227,6 +232,10 @@ async fn delete_news_sources(
     // the settings record, which this command's own change does not name.
     if turned_down {
         svc.events().changed(Change::new(Kind::Settings, Op::Updated));
+    }
+    // Unfollowing company results turned them off on every stock.
+    if results {
+        svc.events().changed(Change::new(Kind::Stock, Op::Updated));
     }
     first_error.map_or(Ok(()), Err)
 }

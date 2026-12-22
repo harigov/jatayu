@@ -46,6 +46,7 @@ pub mod meetings;
 pub mod meta;
 pub mod models;
 pub mod money;
+pub mod moneyhome;
 pub mod news;
 pub mod newsclean;
 pub mod newsmail;
@@ -66,6 +67,7 @@ pub mod setup;
 pub mod shellview;
 pub mod signin;
 pub mod speech;
+pub mod stocks;
 pub mod summaries;
 pub mod tasks;
 pub mod templates;
@@ -140,6 +142,8 @@ pub fn catalog() -> &'static [&'static Command] {
             rendering::COMMANDS,
             summaries::COMMANDS,
             money::COMMANDS,
+            moneyhome::COMMANDS,
+            stocks::COMMANDS,
             screentime::COMMANDS,
             files::COMMANDS,
             documents::COMMANDS,

@@ -340,6 +340,7 @@ async fn run_tool_call(
 const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("answer_call", "needs a call ringing a phone, which needs a push service to take it"),
     ("test_push", "sends a real push to a phone's push service"),
+    ("refresh_stocks", "fetches prices from Twelve Data; see money::stocks's own tests"),
     ("answer_job", "spawns the follow-up turn in the background, which needs a model"),
     ("attach_oauth_sign_in", "OAuth: attaches a real sign-in's tokens to an account"),
     ("begin_oauth_sign_in", "OAuth: a loopback redirect to a real provider"),
@@ -1173,6 +1174,34 @@ async fn every_offline_write_announces_what_was_written_down() {
     run(&svc, &h, "apply_money_rules", json!({})).await;
     run(&svc, &h, "delete_money_rule", json!({ "id": rule.id })).await;
     run(&svc, &h, "delete_money_category", json!({ "id": coffee.id })).await;
+
+    // Three equal charges a month apart are a subscription to say something
+    // about.
+    let newest = Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).date();
+    for months in [2, 1, 0] {
+        let date = newest.saturating_sub(jiff::Span::new().months(months));
+        run(
+            &svc,
+            &h,
+            "add_manual_transaction",
+            json!({
+                "txn": {
+                    "accountId": wallet_id, "date": date, "amount": -1099, "payee": "Spotify",
+                },
+            }),
+        )
+        .await;
+    }
+    let subscriptions = call(&svc, &h, "money_subscriptions", json!({})).await;
+    let key = subscriptions["subscriptions"][0]["key"].clone();
+    run(&svc, &h, "mark_subscription", json!({ "key": key, "verdict": "confirmed" })).await;
+
+    // The key is gone again before there is a stock, so no price is asked for.
+    run(&svc, &h, "save_prices_key", json!({ "key": "not-a-real-prices-key" })).await;
+    run(&svc, &h, "clear_prices_key", json!({})).await;
+    run(&svc, &h, "save_results_contact", json!({ "contact": "someone@example.com" })).await;
+    let stock = run(&svc, &h, "save_stock", json!({ "stock": { "symbol": "AAPL" } })).await;
+    run(&svc, &h, "delete_stock", json!({ "id": stock["id"] })).await;
 
     // ---- recently deleted -------------------------------------------------
     //

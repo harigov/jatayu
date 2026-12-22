@@ -144,6 +144,8 @@ typed_id!(ConsumptionId, "consumption");
 // rather than `Transaction`, which the store crates already mean something
 // by. See `crate::money`.
 typed_id!(BankLinkId, "bank_link");
+// A stock somebody watches or owns. See `crate::money::stocks`.
+typed_id!(StockId, "stock");
 typed_id!(BankAccountId, "bank_account");
 typed_id!(TxnId, "txn");
 typed_id!(MoneyCategoryId, "money_category");

@@ -10,7 +10,7 @@
 // secret that must not be anywhere afterwards.
 //
 // Written against the mock's seed: two banks (the card's wanting its owner to
-// sign in again), four accounts, four rules, and about four months of
+// sign in again), four accounts, four rules, and two years of
 // transactions counted back from today. Checks that depend on a month use
 // last month, which is always whole.
 
@@ -98,7 +98,7 @@ const lastMonth = shiftMonth(thisMonth(), -1)
 await app.start()
 assert.equal(app.screen, 'main', 'the mock vault should open unlocked')
 assert.equal(app.supportsMoney, true, 'and carry the money domain')
-assert.equal(MONEY_VIEWS.length, 6)
+assert.equal(MONEY_VIEWS.length, 8)
 
 // ── start ────────────────────────────────────────────────────────────
 
@@ -281,6 +281,28 @@ assert.equal(money.view, 'transactions', 'a search is a search of the transactio
 await until('the search lands', () => money.page.txns.every((t) => shownPayee(t) === 'Netflix'))
 money.setQuery('')
 await until('the search clears', () => money.page.txns.length > 1)
+
+// One payee's charges, asked for by a card: every month's, until the search is
+// cleared or a month is stepped to.
+{
+  const was = money.month
+  const months = () => new Set(money.page.txns.map((t) => t.date.slice(0, 7))).size
+  await money.showTransactions({ query: 'netflix' })
+  assert.equal(money.everyMonth, true)
+  assert.ok(months() > 1, 'a payee is shown over every month')
+  await money.shiftMonth(-1)
+  assert.equal(money.everyMonth, false, 'stepping to a month is back to a month')
+  assert.equal(months(), 1)
+  await money.showTransactions({ query: 'netflix' })
+  money.setQuery('')
+  await until('the search clears', () => money.page.txns.some((t) => shownPayee(t) !== 'Netflix'))
+  assert.equal(months(), 1, 'and so is clearing the search')
+  await money.showTransactions({ query: 'netflix', month: was })
+  assert.equal(money.everyMonth, false, 'a month asked for is that month')
+  money.setQuery('')
+  await until('the search clears', () => money.page.txns.length > 1)
+  await money.setMonth(was)
+}
 
 // ── ticking rows ─────────────────────────────────────────────────────
 

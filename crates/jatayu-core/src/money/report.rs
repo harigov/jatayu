@@ -22,6 +22,7 @@
 use super::{BalanceSnapshot, BankAccount, CategoryKind, MoneyCategory, Txn};
 use crate::error::{Error, Result};
 use crate::id::{BankAccountId, MoneyCategoryId};
+use jiff::Span;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use serde::Serialize;
@@ -85,6 +86,44 @@ pub struct NetWorthPoint {
     pub assets: i64,
     /// What the liability accounts owed, positive.
     pub liabilities: i64,
+}
+
+/// Spending and income on one day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DaySpend {
+    pub day: Date,
+    /// Positive; below zero on a day of refunds.
+    pub spending: i64,
+    pub income: i64,
+}
+
+/// What was spent with one payee.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MerchantSpend {
+    /// As shown: the person's name for them, else the bank's.
+    pub payee: String,
+    pub spent: i64,
+    pub count: u32,
+    /// The category most of it was in.
+    pub category_id: Option<MoneyCategoryId>,
+}
+
+/// One month's spending by category, most first; `None` is "no category".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryMonth {
+    /// `YYYY-MM`.
+    pub month: String,
+    pub categories: Vec<CategoryTotal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryTotal {
+    pub category_id: Option<MoneyCategoryId>,
+    pub spent: i64,
 }
 
 /// The first day of the month a `YYYY-MM` string names.
@@ -300,6 +339,137 @@ pub fn cash_flow(
             let (income, spending) =
                 by_month.get(&(m.year(), m.month())).copied().unwrap_or((0, 0));
             CashFlowMonth { month: month_key(*m), income, spending }
+        })
+        .collect()
+}
+
+/// The most days [`daily`] lists: a little over ten years.
+const MAX_DAYS: usize = 3_700;
+
+/// Spending and income on each day of `from..=to`, every day present, by the
+/// same rules as [`month_summary`].
+pub fn daily(
+    from: Date,
+    to: Date,
+    currency: &str,
+    txns: &[Txn],
+    categories: &[MoneyCategory],
+    accounts: &[BankAccount],
+) -> Vec<DaySpend> {
+    let counter = Counter::new(currency, categories, accounts);
+    let mut days: Vec<DaySpend> = from
+        .series(Span::new().days(1))
+        .take_while(|day| *day <= to)
+        .take(MAX_DAYS)
+        .map(|day| DaySpend { day, spending: 0, income: 0 })
+        .collect();
+    for txn in txns {
+        let Ok(index) = days.binary_search_by_key(&txn.date, |d| d.day) else {
+            continue;
+        };
+        let slot = &mut days[index];
+        match counter.count(txn) {
+            Counted::Income { amount, .. } => slot.income = slot.income.saturating_add(amount),
+            Counted::Spending { amount, .. } => {
+                slot.spending = slot.spending.saturating_add(amount);
+            }
+            Counted::Out | Counted::Foreign(_) | Counted::Transfer => {}
+        }
+    }
+    days
+}
+
+/// What one payee's transactions have added up to so far.
+#[derive(Default)]
+struct PayeeTotal<'a> {
+    newest: Option<&'a Txn>,
+    spent: i64,
+    count: u32,
+    categories: HashMap<Option<MoneyCategoryId>, i64>,
+}
+
+/// Who money was spent with in `from..=to`, most first. A refund counted as
+/// spending comes off; a payee who came out even or ahead is left out.
+pub fn merchants(
+    from: Date,
+    to: Date,
+    currency: &str,
+    txns: &[Txn],
+    categories: &[MoneyCategory],
+    accounts: &[BankAccount],
+) -> Vec<MerchantSpend> {
+    let counter = Counter::new(currency, categories, accounts);
+    let mut payees: HashMap<String, PayeeTotal<'_>> = HashMap::new();
+    for txn in txns.iter().filter(|t| (from..=to).contains(&t.date)) {
+        let Counted::Spending { amount, category } = counter.count(txn) else {
+            continue;
+        };
+        let words: Vec<&str> = txn.shown_payee().split_whitespace().collect();
+        if words.is_empty() {
+            continue;
+        }
+        let total = payees.entry(words.join(" ").to_lowercase()).or_default();
+        if total.newest.is_none_or(|n| (n.date, n.id) < (txn.date, txn.id)) {
+            total.newest = Some(txn);
+        }
+        total.spent = total.spent.saturating_add(amount);
+        total.count = total.count.saturating_add(1);
+        let slot = total.categories.entry(category).or_default();
+        *slot = slot.saturating_add(amount);
+    }
+
+    let ranks = category_ranks(categories);
+    let rank = |id: Option<MoneyCategoryId>| {
+        id.and_then(|id| ranks.get(&id).copied()).unwrap_or(usize::MAX)
+    };
+    let mut found: Vec<MerchantSpend> = payees
+        .into_values()
+        .filter(|total| total.spent > 0)
+        .filter_map(|total| {
+            let category_id = total
+                .categories
+                .iter()
+                .max_by(|a, b| a.1.cmp(b.1).then_with(|| rank(*b.0).cmp(&rank(*a.0))))
+                .and_then(|(id, _)| *id);
+            Some(MerchantSpend {
+                payee: total.newest?.shown_payee().trim().to_string(),
+                spent: total.spent,
+                count: total.count,
+                category_id,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| b.spent.cmp(&a.spent).then_with(|| a.payee.cmp(&b.payee)));
+    found
+}
+
+/// Spending by category for each of `months` (any day of each), in the order
+/// given, by the same rules as [`month_summary`]. Within a month, most first.
+pub fn category_months(
+    months: &[Date],
+    currency: &str,
+    txns: &[Txn],
+    categories: &[MoneyCategory],
+    accounts: &[BankAccount],
+) -> Vec<CategoryMonth> {
+    let ranks = category_ranks(categories);
+    let rank = |id: Option<MoneyCategoryId>| {
+        id.and_then(|id| ranks.get(&id).copied()).unwrap_or(usize::MAX)
+    };
+    months
+        .iter()
+        .map(|month| {
+            let summary = month_summary(*month, currency, txns, categories, accounts);
+            let mut totals: Vec<CategoryTotal> = summary
+                .categories
+                .into_iter()
+                .filter(|c| c.count > 0)
+                .map(|c| CategoryTotal { category_id: c.category_id, spent: c.spent })
+                .collect();
+            totals.sort_by(|a, b| {
+                b.spent.cmp(&a.spent).then_with(|| rank(a.category_id).cmp(&rank(b.category_id)))
+            });
+            CategoryMonth { month: summary.month, categories: totals }
         })
         .collect()
 }
@@ -601,6 +771,76 @@ mod tests {
                 CashFlowMonth { month: "2026-09".into(), income: 0, spending: 1_000 },
                 CashFlowMonth { month: "2026-10".into(), income: 5_000, spending: 0 },
                 CashFlowMonth { month: "2026-11".into(), income: 0, spending: 0 },
+            ]
+        );
+    }
+
+    #[test]
+    fn every_day_is_listed_and_a_refund_comes_off() {
+        let account = checking();
+        let moved = category("Transfer", CategoryKind::Transfer);
+        let clothes = category("Clothing", CategoryKind::Expense);
+        let txns = [
+            spend(&account, 1, -8_000, Some(&clothes)),
+            spend(&account, 3, 3_000, Some(&clothes)),
+            spend(&account, 3, -50_000, Some(&moved)),
+            spend(&account, 4, 1_000, None),
+        ];
+        let categories = [moved, clothes];
+        let to = Date::constant(2026, 11, 4);
+        let days = daily(NOV, to, "USD", &txns, &categories, std::slice::from_ref(&account));
+        let got: Vec<(i64, i64)> = days.iter().map(|d| (d.spending, d.income)).collect();
+        assert_eq!(got, [(8_000, 0), (0, 0), (-3_000, 0), (0, 1_000)]);
+        assert!(daily(to, NOV, "USD", &txns, &categories, &[account]).is_empty());
+    }
+
+    #[test]
+    fn payees_are_listed_by_what_was_spent_with_them() {
+        let account = checking();
+        let moved = category("Transfer", CategoryKind::Transfer);
+        let food = category("Groceries", CategoryKind::Expense);
+        let named = |day, amount, category: Option<&MoneyCategory>, payee: &str| {
+            let mut t = spend(&account, day, amount, category);
+            t.payee = payee.into();
+            t
+        };
+        let txns = [
+            named(1, -5_000, Some(&food), "Grocer"),
+            named(2, -2_000, None, "GROCER"),
+            named(3, 1_000, Some(&food), "Grocer"),
+            named(4, -9_000, None, "Hardware"),
+            named(5, -90_000, Some(&moved), "Savings"),
+        ];
+        let categories = [moved, food.clone()];
+        let found = merchants(
+            NOV,
+            Date::constant(2026, 11, 30),
+            "USD",
+            &txns,
+            &categories,
+            std::slice::from_ref(&account),
+        );
+        let got: Vec<(&str, i64, u32)> =
+            found.iter().map(|m| (m.payee.as_str(), m.spent, m.count)).collect();
+        assert_eq!(got, [("Hardware", 9_000, 1), ("Grocer", 6_000, 3)]);
+        assert_eq!(found[1].category_id, Some(food.id));
+    }
+
+    #[test]
+    fn category_months_agree_with_each_month() {
+        let account = checking();
+        let food = category("Groceries", CategoryKind::Expense);
+        let mut october = spend(&account, 1, -700, None);
+        october.date = Date::constant(2026, 10, 9);
+        let txns = [october, spend(&account, 2, -500, Some(&food)), spend(&account, 3, -100, None)];
+        let months = [Date::constant(2026, 10, 1), NOV];
+        let got = category_months(&months, "USD", &txns, std::slice::from_ref(&food), &[account]);
+        assert_eq!(got[0].categories, [CategoryTotal { category_id: None, spent: 700 }]);
+        assert_eq!(
+            got[1].categories,
+            [
+                CategoryTotal { category_id: Some(food.id), spent: 500 },
+                CategoryTotal { category_id: None, spent: 100 },
             ]
         );
     }

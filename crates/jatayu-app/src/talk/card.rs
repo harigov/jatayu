@@ -927,7 +927,17 @@ fn read_tool(tool: &str) -> (String, ToolIcon) {
         ("the news", ToolIcon::News)
     } else if has(&["health", "lab", "meal", "medication", "workout", "condition"]) {
         ("your health records", ToolIcon::Health)
-    } else if has(&["money", "transaction", "budget", "bank"]) {
+    } else if has(&[
+        "money",
+        "transaction",
+        "budget",
+        "bank",
+        "stock",
+        "subscription",
+        "portfolio",
+        "spending",
+        "payee",
+    ]) {
         ("your money", ToolIcon::Money)
     } else if has(&["conversation"]) {
         ("your conversations", ToolIcon::Generic)
@@ -943,7 +953,7 @@ fn read_tool(tool: &str) -> (String, ToolIcon) {
             format!("Looking through {what}…")
         }
         "create" | "add" | "save" | "draft" | "update" | "set" | "mark" | "move" | "archive"
-        | "delete" | "remember" | "send" => format!("Updating {what}…"),
+        | "delete" | "remove" | "remember" | "send" => format!("Updating {what}…"),
         _ => format!("Checking {what}…"),
     };
     (line, icon)
@@ -1899,6 +1909,8 @@ mod tests {
             ("mark_stories_read", ToolIcon::News),
             ("list_medications", ToolIcon::Health),
             ("list_transactions", ToolIcon::Money),
+            ("mark_subscription", ToolIcon::Money),
+            ("stock_history", ToolIcon::Money),
             ("web_search", ToolIcon::Web),
             ("browser_open", ToolIcon::Web),
             ("generate_image", ToolIcon::Image),

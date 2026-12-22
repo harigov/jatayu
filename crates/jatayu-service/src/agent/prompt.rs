@@ -1300,7 +1300,9 @@ impl std::fmt::Display for Guidance {
             bullets.push(
                 "Money holds their bank accounts, transactions and budgets. \
                  list_bank_accounts and find_transactions read them, and spending_summary says \
-                 how a month went against its budgets. Amounts come as decimal strings with \
+                 how a month went against its budgets. \
+                 list_subscriptions has what they pay for regularly, and list_stocks the stocks \
+                 they follow or own. Amounts come as decimal strings with \
                  their currency, and negative is money out. You cannot move money, connect or \
                  sync a bank, or see a password, a key, or more of an account number than its \
                  last digits. Categorise, note or budget only when they ask: a category you set \

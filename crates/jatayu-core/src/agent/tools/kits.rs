@@ -61,7 +61,7 @@ pub enum Kit {
     Mail,
     /// Health: what a watch measured, medicines, labs, meals, records.
     Health,
-    /// Money: bank accounts, transactions, budgets.
+    /// Money: bank accounts, transactions, budgets, subscriptions, stocks.
     Money,
     /// The Feed: followed sites, newsletters, podcasts, Up Next, and the
     /// memory of what was read and heard.
@@ -172,7 +172,7 @@ impl Kit {
         match self {
             Kit::Mail => "search, read, draft, file and send their email",
             Kit::Health => "activity, sleep, glucose, medications, labs and meals",
-            Kit::Money => "bank accounts, transactions, budgets",
+            Kit::Money => "bank accounts, transactions, budgets, subscriptions and stocks",
             Kit::Feed => {
                 "followed sites, newsletters and podcasts, Up Next, and what they read, heard \
                  and watched"
@@ -414,13 +414,18 @@ impl Kit {
                 "paycheck",
                 "salary",
                 "net worth",
+                "stock",
+                "shares",
+                "portfolio",
+                "ticker",
+                "investment",
+                "earnings",
                 "debt",
                 "savings",
                 "loan",
                 "mortgage",
                 "emergency fund",
                 "investing",
-                "investment",
                 "retirement",
                 "pension",
             ],
@@ -1349,6 +1354,16 @@ mod tests {
         assert_eq!(kits("build me a cardio plan"), vec![Kit::Health]);
         assert_eq!(kits("is this a side effect?"), vec![Kit::Health]);
         assert_eq!(kits("How much did I spend on food last month?"), vec![Kit::Money]);
+        for asked in [
+            "how are my stocks doing",
+            "what's my portfolio worth",
+            "I bought ten shares of Apple",
+            "what's the ticker for Vodafone",
+            "when are Apple's earnings",
+            "which subscriptions am I paying for",
+        ] {
+            assert_eq!(kits(asked), vec![Kit::Money], "{asked}");
+        }
         assert_eq!(kits("which of my debts comes first"), vec![Kit::Money]);
         assert_eq!(kits("should I overpay the mortgage or save for retirement"), vec![Kit::Money]);
         // A podcast's words are searched like any recording's, which is Files'.

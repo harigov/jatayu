@@ -162,6 +162,7 @@ mod routines;
 mod screentime;
 mod search;
 mod skills;
+mod stocks;
 mod tasks;
 mod time;
 mod trackers;
@@ -246,8 +247,8 @@ pub enum Domain {
     /// The Feed: what somebody follows, and the stories it brings -- see
     /// `agent::tools::news`.
     News,
-    /// Money: accounts, transactions, categories and budgets -- see
-    /// `agent::tools::money`. Never a credential: no tool here reads the
+    /// Money: accounts, transactions, categories, budgets, subscriptions and
+    /// stocks -- see `agent::tools::money` and `agent::tools::stocks`. Never a credential: no tool here reads the
     /// Plaid keys or a link's token, and none could.
     Money,
     /// Screen time: how long went on which apps and sites -- see
@@ -1914,6 +1915,7 @@ fn all() -> &'static [Tool] {
             news::TOOLS,
             listening::TOOLS,
             money::TOOLS,
+            stocks::TOOLS,
             screentime::TOOLS,
             files::TOOLS,
             documents::TOOLS,
@@ -2833,6 +2835,8 @@ mod tests {
                 || tool.name == "retire_memory"
                 || tool.name == "remove_memory_topic"
                 || tool.name == "unfollow_source"
+                // A stock, what they own of it and its alerts.
+                || tool.name == "remove_stock"
                 // Takes a file out of the folder it was in, which a sync
                 // tool may carry to every other device before anybody
                 // thinks to look in the trash.

@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 9;
+pub const SCHEMA_VERSION: i64 = 10;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -45,6 +45,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (7, removed_chat(d)),
         (8, boards(d)),
         (9, thread_invite_index(d)),
+        (10, stocks(d)),
     ]
 }
 
@@ -181,6 +182,7 @@ pub fn baseline(d: Dialect) -> Vec<String> {
         boards(d),
         // Version 9's step, likewise.
         thread_invite_index(d),
+        stocks(d),
     ]
     .concat()
 }
@@ -341,6 +343,34 @@ fn thread_invite_index(_d: Dialect) -> Vec<String> {
          )"
         .into(),
         "CREATE INDEX IF NOT EXISTS thread_invite_account ON thread_invite (account_id)".into(),
+    ]
+}
+
+/// Version 10: stocks and subscriptions -- `jatayu_core::money::stocks` and
+/// `money::subscriptions`. Two sealed singletons on `boards`' pattern, so not
+/// even how many stocks somebody follows is in the clear, and one sealed row
+/// of prices per stock, named by the stock's id and nothing else.
+fn stocks(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS stock_book (
+                 id       {int} PRIMARY KEY CHECK (id = 1),
+                 data     {blob} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS subscription_book (
+                 id       {int} PRIMARY KEY CHECK (id = 1),
+                 data     {blob} NOT NULL
+             )"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS stock_prices (
+                 stock_id TEXT PRIMARY KEY NOT NULL,
+                 data     {blob} NOT NULL
+             )"
+        ),
     ]
 }
 

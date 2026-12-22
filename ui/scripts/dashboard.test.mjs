@@ -302,10 +302,11 @@ check(
 // twenty-seven since Money, Health and Screen time each brought one small
 // read of their own; twenty-eight since the assistant's priorities; twenty-nine since feedback;
 // thirty-two since Health, Mail and the Feed each brought their own panels, one
-// self-loading need per app.
+// self-loading need per app; thirty-four since Money's page and the stocks,
+// one self-loading need each.
 ok(
   'the union of every need is bounded',
-  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 32,
+  needsOf(WIDGET_TYPES.reduce((list, t) => addWidget(list, t), [])).size <= 34,
 )
 check(
   'the three shelf cards share one read with "What\'s going on"',

@@ -223,6 +223,14 @@ export const NEEDS = [
    * `SELF_LOADING`: a feed panel asks `feedHome` for it when it mounts.
    */
   'feedHome',
+  /**
+   * Money's own figures: the month, the trends, who was paid, the
+   * subscriptions. One of `SELF_LOADING`: a money panel asks `moneyHome`
+   * for the parts it draws when it mounts.
+   */
+  'moneyHome',
+  /** The stocks and their prices. One of `SELF_LOADING`: from `stocks`. */
+  'stocks',
 ] as const
 export type Need = (typeof NEEDS)[number]
 
@@ -236,10 +244,12 @@ export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
   'healthPanels',
   'mailHome',
   'feedHome',
+  'moneyHome',
+  'stocks',
 ])
 
 /** Which picker, if the widget is about one particular thing. */
-export type Subject = 'tracker'
+export type Subject = 'tracker' | 'stock'
 
 /** The headings the catalogue is filed under, in the order it draws them. */
 export const GROUPS = [
@@ -993,6 +1003,206 @@ export const WIDGETS = {
     size: 'small',
     sizes: ['small', 'medium'],
     needs: ['moneyMonth'],
+    overviewOnly: true,
+  },
+  moneyGlance: {
+    label: 'This month in figures',
+    note: 'Net worth, what came in, what went out and what is left over.',
+    group: 'Money',
+    app: 'money',
+    icon: 'wallet',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyNetWorth: {
+    label: 'Net worth',
+    note: 'Everything you have less everything you owe, day by day.',
+    group: 'Money',
+    app: 'money',
+    icon: 'trend',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+    windows: [30, 90, 365, 1825],
+    window: 365,
+  },
+  moneyPace: {
+    label: 'Spending pace',
+    note: 'What you have spent so far this month, against the same day last month.',
+    group: 'Money',
+    app: 'money',
+    icon: 'chart',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyCashFlow: {
+    label: 'Income and spending',
+    note: 'What came in and what went out, month by month for a year.',
+    group: 'Money',
+    app: 'money',
+    icon: 'chart',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyFlow: {
+    label: 'Where the money went',
+    note: 'This month drawn as a flow: from what came in, to each category and what was saved.',
+    group: 'Money',
+    app: 'money',
+    icon: 'chart',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyCategories: {
+    label: 'Spending by category',
+    note: 'This month, the biggest category first. Click one to see its transactions.',
+    group: 'Money',
+    app: 'money',
+    icon: 'chart',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyCategoryTrend: {
+    label: 'Categories over time',
+    note: 'The last six months, each split into its biggest categories.',
+    group: 'Money',
+    app: 'money',
+    icon: 'chart',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyMerchants: {
+    label: 'Who you paid most',
+    note: 'The shops and companies the most went to.',
+    group: 'Money',
+    app: 'money',
+    icon: 'receipt',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+    windows: [30, 90, 365],
+    window: 30,
+  },
+  moneyHeatmap: {
+    label: 'Spending by day',
+    note: 'A square a day, darker the more was spent.',
+    group: 'Money',
+    app: 'money',
+    icon: 'calendar',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneySavings: {
+    label: 'Saved each month',
+    note: 'The share of what came in that you kept, month by month.',
+    group: 'Money',
+    app: 'money',
+    icon: 'target',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyBudgets: {
+    label: 'Budgets',
+    note: 'Each budget this month: what is spent, what is left, and which are running over.',
+    group: 'Money',
+    app: 'money',
+    icon: 'target',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyAccounts: {
+    label: 'Accounts',
+    note: 'What each account holds or owes.',
+    group: 'Money',
+    app: 'money',
+    icon: 'landmark',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneyUpcoming: {
+    label: 'Coming up',
+    note: 'The bills, subscriptions and income expected in the next month.',
+    group: 'Money',
+    app: 'money',
+    icon: 'calendar',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  moneySubscriptions: {
+    label: 'Subscriptions',
+    note: 'What they come to a month, the dearest, and any that are new or went up.',
+    group: 'Money',
+    app: 'money',
+    icon: 'repeat',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['moneyHome'],
+  },
+  stockWatchlist: {
+    label: 'Stocks',
+    note: 'Every stock you follow: its price, the day’s change and its last month.',
+    group: 'Money',
+    app: 'money',
+    icon: 'trend',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['stocks'],
+  },
+  stockPortfolio: {
+    label: 'Portfolio',
+    note: 'What the shares you own are worth, day by day, and what they are up or down.',
+    group: 'Money',
+    app: 'money',
+    icon: 'trend',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['stocks'],
+    windows: [30, 90, 365, 1825],
+    window: 365,
+  },
+  stockAllocation: {
+    label: 'What you own',
+    note: 'How the portfolio divides between the stocks in it.',
+    group: 'Money',
+    app: 'money',
+    icon: 'chart',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['stocks'],
+  },
+  stockGains: {
+    label: 'Gains and losses',
+    note: 'What each holding is up or down since you bought it.',
+    group: 'Money',
+    app: 'money',
+    icon: 'trend',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['stocks'],
+  },
+  stockPrice: {
+    label: 'One stock',
+    note: 'The price of one stock over time. You choose which.',
+    group: 'Money',
+    app: 'money',
+    icon: 'trend',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['stocks'],
+    subject: 'stock',
+    windows: [30, 90, 365, 1825],
+    window: 90,
   },
 
   // ── Everything else ────────────────────────────────────────────────
@@ -1159,7 +1369,7 @@ export function defaultLayout(): Widget[] {
 // `board.svelte.ts`.
 
 /** The apps with a page of cards of their own, besides the Overview. */
-export const BOARD_APPS = ['health', 'mail', 'feed'] as const satisfies readonly Section[]
+export const BOARD_APPS = ['health', 'mail', 'feed', 'money'] as const satisfies readonly Section[]
 export type BoardApp = (typeof BOARD_APPS)[number]
 
 /**
@@ -1182,6 +1392,7 @@ export function panelHost(type: WidgetType): BoardApp | 'overview' {
   if (needs.includes('healthPanels')) return 'health'
   if (needs.includes('mailHome')) return 'mail'
   if (needs.includes('feedHome')) return 'feed'
+  if (needs.includes('moneyHome') || needs.includes('stocks')) return 'money'
   return 'overview'
 }
 
@@ -1207,6 +1418,20 @@ export function defaultBoard(app: BoardApp): Widget[] {
     ],
     mail: ['mailCounts', 'mailArrivals', 'mailNoisy', 'mailSuggestions', 'mailWorthALook'],
     feed: ['feedGlance', 'feedActivity', 'feedTopSources', 'feedBacklog'],
+    money: [
+      'moneyGlance',
+      'moneyNetWorth',
+      'moneyPace',
+      'moneyCategories',
+      'moneyFlow',
+      'moneyBudgets',
+      'moneySubscriptions',
+      'moneyCashFlow',
+      'moneyUpcoming',
+      'moneyMerchants',
+      'stockWatchlist',
+      'moneyHeatmap',
+    ],
   }
   const out: Widget[] = []
   for (const type of page[app]) out.push(widget(type, null, nextId(out, type)))
@@ -1473,6 +1698,9 @@ const STALE_AFTER: Readonly<Record<string, readonly Need[]>> = {
   txn: ['moneyMonth'],
   moneyCategory: ['moneyMonth'],
   moneyRule: ['moneyMonth'],
+  // The stocks store and Money's own cards keep themselves current.
+  stock: [],
+  subscription: [],
   // Nothing on the page draws these. The briefs and proposals stores keep
   // themselves current, and a job's progress is not its writes: what a job
   // writes announces itself under its own kind.

@@ -63,6 +63,7 @@ import type {
   CalendarInfo,
   CashFlowMonth,
   CategoryCount,
+  CategoryMonth,
   CategoryTabCount,
   ChangeId,
   ChangeQuery,
@@ -91,6 +92,8 @@ import type {
   ConversationSummary,
   CsvMapping,
   CurrentPriorities,
+  DayPrice,
+  DaySpend,
   DayTimeline,
   DecisionBenchmark,
   DeclineReason,
@@ -259,6 +262,7 @@ import type {
   MemoryOrigin,
   MemoryTopic,
   MemoryTopicId,
+  MerchantSpend,
   Metric,
   MetricEntry,
   MicroInfo,
@@ -322,7 +326,10 @@ import type {
   PodcastBrief,
   PodcastGenre,
   PodcastHit,
+  Portfolio,
+  PortfolioPoint,
   PreviewCounts,
+  PricesSetup,
   PriorityHorizon,
   Profile,
   ProgressReport,
@@ -415,13 +422,19 @@ import type {
   SourcePref,
   SourceSummary,
   StandingRequest,
+  Stock,
+  StockId,
+  StockInput,
   StoreStats,
   Story,
   StoryId,
   StoryPage,
   StoryQuery,
+  SubscriptionReport,
+  SubscriptionVerdict,
   SupplementLabel,
   Surface,
+  SymbolMatch,
   SyncReport,
   TagCount,
   TalkStats,
@@ -667,6 +680,7 @@ export interface Commands {
     result: DeletedStories
   }
   clearPlaidCredentials: { args: Record<string, never>; result: void }
+  clearPricesKey: { args: Record<string, never>; result: void }
   clearRecoveryCode: { args: { password: string }; result: void }
   clipLink: {
     args: { url: string; title?: string; author?: string; publication?: string; summary?: string }
@@ -761,6 +775,7 @@ export interface Commands {
   deleteScreenTime: { args: { from: string; to: string }; result: number }
   deleteSkill: { args: { id: SkillId }; result: void }
   deleteSpeechModel: { args: { id: string }; result: void }
+  deleteStock: { args: { id: StockId }; result: void }
   deleteStories: { args: { ids: StoryId[] }; result: DeletedStories }
   deleteTask: { args: { id: TaskId }; result: void }
   deleteTemplate: { args: { id: TemplateId }; result: void }
@@ -1105,6 +1120,10 @@ export interface Commands {
   markRead: { args: { threads: ThreadId[] }; result: Op[] }
   markRunsSeen: { args: { ids?: RoutineRunId[] }; result: void }
   markStoriesRead: { args: { ids: StoryId[]; read: boolean }; result: void }
+  markSubscription: {
+    args: { key: string; verdict?: SubscriptionVerdict | null; on?: string | null }
+    result: void
+  }
   markUnread: { args: { threads: ThreadId[] }; result: Op[] }
   mealResponse: { args: { id: MealId }; result: MealResponse }
   medicationAdherence: {
@@ -1122,9 +1141,13 @@ export interface Commands {
   modelSettings: { args: Record<string, never>; result: ModelSettingsView }
   modelSources: { args: Record<string, never>; result: ModelSources }
   moneyCashFlow: { args: { end: string; months: number }; result: CashFlowMonth[] }
+  moneyCategoryMonths: { args: { end: string; months: number }; result: CategoryMonth[] }
+  moneyDaily: { args: { from: string; to: string }; result: DaySpend[] }
+  moneyMerchants: { args: { from: string; to: string; limit: number }; result: MerchantSpend[] }
   moneyMonth: { args: { month: string }; result: MonthSummary }
   moneyNetWorth: { args: { from: string; to: string }; result: NetWorthPoint[] }
   moneyRecurring: { args: Record<string, never>; result: Recurring[] }
+  moneySubscriptions: { args: Record<string, never>; result: SubscriptionReport }
   moveDraft: { args: { draft: Draft; account: AccountId; identity: string }; result: Draft }
   moveFiles: { args: { ids: string[]; dir?: string }; result: FileEntry[] }
   moveFolder: { args: { path: string; into?: string }; result: string }
@@ -1182,6 +1205,7 @@ export interface Commands {
   plaidSetup: { args: Record<string, never>; result: PlaidSetup }
   podcastGenres: { args: Record<string, never>; result: PodcastGenre[] }
   pollAutoLock: { args: Record<string, never>; result: boolean }
+  portfolioHistory: { args: { from: string; to: string }; result: PortfolioPoint[] }
   prepareMeetingBrief: { args: { eventId: EventId }; result: MeetingBrief }
   preparePicture: { args: { blob: string; filename?: string }; result: Attachment }
   previewAttachment: {
@@ -1194,6 +1218,7 @@ export interface Commands {
     result: ImportPreview
   }
   previewMeetingTemplate: { args: { body: string }; result: string }
+  pricesSetup: { args: Record<string, never>; result: PricesSetup }
   profile: { args: Record<string, never>; result: Profile }
   pushPublicKey: { args: Record<string, never>; result: string }
   quickAsks: { args: Record<string, never>; result: QuickAskRow[] }
@@ -1249,6 +1274,7 @@ export interface Commands {
   }
   recordSession: { args: { id: TaskId; effort?: number | null; felt: string }; result: Task }
   refreshNews: { args: { source?: NewsSourceId | null }; result: RefreshReport[] }
+  refreshStocks: { args: Record<string, never>; result: void }
   reindexDocuments: { args: Record<string, never>; result: DocIndexStatus }
   removeConnection: { args: { id: ConnectionId }; result: ConnectionsView }
   removeEpisodeDownload: { args: { id: StoryId }; result: void }
@@ -1286,6 +1312,7 @@ export interface Commands {
   restoreFileFromBackup: { args: { id: string }; result: FileEntry }
   restoreFiles: { args: { ids: string[] }; result: FileEntry[] }
   restoreTrash: { args: { id: TrashId }; result: TrashSummary }
+  resultsContact: { args: Record<string, never>; result: string }
   retryRecording: { args: { id: RecordingId }; result: Recording }
   revokeRemoteImageAllowance: {
     args: { sender?: string | null; domain?: string | null }
@@ -1381,16 +1408,19 @@ export interface Commands {
     args: { clientId: string; secret: string; environment: PlaidEnvironment }
     result: PlaidSetup
   }
+  savePricesKey: { args: { key: string }; result: PricesSetup }
   saveProfile: { args: { profile: Profile }; result: Profile }
   saveProject: { args: { project: Project }; result: void }
   saveReaderPosition: { args: { id: FileId; page: number; block?: number }; result: void }
   saveReading: { args: { reading: Reading }; result: void }
+  saveResultsContact: { args: { contact: string }; result: string }
   saveRoutine: { args: { routine: Routine }; result: Routine }
   saveScreenApp: { args: { app: ScreenApp }; result: void }
   saveScreenCategory: { args: { category: ScreenCategory }; result: void }
   saveScreenTimeSettings: { args: { settings: ScreenTimeSettings }; result: void }
   saveSetupProgress: { args: { progress: SetupProgress }; result: SetupProgress }
   saveSkill: { args: { skill: Skill }; result: Skill }
+  saveStock: { args: { stock: StockInput }; result: Stock }
   saveStories: { args: { ids: StoryId[]; saved: boolean }; result: void }
   saveTask: { args: { task: Task }; result: void }
   saveTasks: { args: { tasks: Task[] }; result: void }
@@ -1447,6 +1477,7 @@ export interface Commands {
   }
   searchPodcasts: { args: { query: string; limit?: number | null }; result: PodcastHit[] }
   searchSources: { args: Record<string, never>; result: SourceInfo[] }
+  searchSymbols: { args: { query: string }; result: SymbolMatch[] }
   seedAreas: { args: Record<string, never>; result: number }
   sendDraft: {
     args: { id: DraftId; delaySeconds?: number | null; sendAt?: string | null }
@@ -1546,6 +1577,8 @@ export interface Commands {
     result: Job
   }
   status: { args: Record<string, never>; result: VaultStatus }
+  stockHistory: { args: { id: StockId; days: number }; result: DayPrice[] }
+  stocks: { args: Record<string, never>; result: Portfolio }
   stopSend: { args: { draftId: DraftId }; result: Draft }
   stopSortingOlderMail: { args: { account?: AccountId | null }; result: MailSortingView }
   storiesForMe: { args: { query: StoryQuery; limit?: number | null }; result: ForMePage }
@@ -1709,6 +1742,7 @@ export const COMMAND_NAMES = {
   clearModelKey: 'clear_model_key',
   clearNewsStories: 'clear_news_stories',
   clearPlaidCredentials: 'clear_plaid_credentials',
+  clearPricesKey: 'clear_prices_key',
   clearRecoveryCode: 'clear_recovery_code',
   clipLink: 'clip_link',
   clipPage: 'clip_page',
@@ -1779,6 +1813,7 @@ export const COMMAND_NAMES = {
   deleteScreenTime: 'delete_screen_time',
   deleteSkill: 'delete_skill',
   deleteSpeechModel: 'delete_speech_model',
+  deleteStock: 'delete_stock',
   deleteStories: 'delete_stories',
   deleteTask: 'delete_task',
   deleteTemplate: 'delete_template',
@@ -2008,6 +2043,7 @@ export const COMMAND_NAMES = {
   markRead: 'mark_read',
   markRunsSeen: 'mark_runs_seen',
   markStoriesRead: 'mark_stories_read',
+  markSubscription: 'mark_subscription',
   markUnread: 'mark_unread',
   mealResponse: 'meal_response',
   medicationAdherence: 'medication_adherence',
@@ -2022,9 +2058,13 @@ export const COMMAND_NAMES = {
   modelSettings: 'model_settings',
   modelSources: 'model_sources',
   moneyCashFlow: 'money_cash_flow',
+  moneyCategoryMonths: 'money_category_months',
+  moneyDaily: 'money_daily',
+  moneyMerchants: 'money_merchants',
   moneyMonth: 'money_month',
   moneyNetWorth: 'money_net_worth',
   moneyRecurring: 'money_recurring',
+  moneySubscriptions: 'money_subscriptions',
   moveDraft: 'move_draft',
   moveFiles: 'move_files',
   moveFolder: 'move_folder',
@@ -2065,12 +2105,14 @@ export const COMMAND_NAMES = {
   plaidSetup: 'plaid_setup',
   podcastGenres: 'podcast_genres',
   pollAutoLock: 'poll_auto_lock',
+  portfolioHistory: 'portfolio_history',
   prepareMeetingBrief: 'prepare_meeting_brief',
   preparePicture: 'prepare_picture',
   previewAttachment: 'preview_attachment',
   previewCategory: 'preview_category',
   previewImport: 'preview_import',
   previewMeetingTemplate: 'preview_meeting_template',
+  pricesSetup: 'prices_setup',
   profile: 'profile',
   pushPublicKey: 'push_public_key',
   quickAsks: 'quick_asks',
@@ -2108,6 +2150,7 @@ export const COMMAND_NAMES = {
   recordScreenTime: 'record_screen_time',
   recordSession: 'record_session',
   refreshNews: 'refresh_news',
+  refreshStocks: 'refresh_stocks',
   reindexDocuments: 'reindex_documents',
   removeConnection: 'remove_connection',
   removeEpisodeDownload: 'remove_episode_download',
@@ -2131,6 +2174,7 @@ export const COMMAND_NAMES = {
   restoreFileFromBackup: 'restore_file_from_backup',
   restoreFiles: 'restore_files',
   restoreTrash: 'restore_trash',
+  resultsContact: 'results_contact',
   retryRecording: 'retry_recording',
   revokeRemoteImageAllowance: 'revoke_remote_image_allowance',
   rewriteMeetingNote: 'rewrite_meeting_note',
@@ -2199,16 +2243,19 @@ export const COMMAND_NAMES = {
   saveOwnExercise: 'save_own_exercise',
   savePauses: 'save_pauses',
   savePlaidCredentials: 'save_plaid_credentials',
+  savePricesKey: 'save_prices_key',
   saveProfile: 'save_profile',
   saveProject: 'save_project',
   saveReaderPosition: 'save_reader_position',
   saveReading: 'save_reading',
+  saveResultsContact: 'save_results_contact',
   saveRoutine: 'save_routine',
   saveScreenApp: 'save_screen_app',
   saveScreenCategory: 'save_screen_category',
   saveScreenTimeSettings: 'save_screen_time_settings',
   saveSetupProgress: 'save_setup_progress',
   saveSkill: 'save_skill',
+  saveStock: 'save_stock',
   saveStories: 'save_stories',
   saveTask: 'save_task',
   saveTasks: 'save_tasks',
@@ -2235,6 +2282,7 @@ export const COMMAND_NAMES = {
   searchMail: 'search_mail',
   searchPodcasts: 'search_podcasts',
   searchSources: 'search_sources',
+  searchSymbols: 'search_symbols',
   seedAreas: 'seed_areas',
   sendDraft: 'send_draft',
   sendMessage: 'send_message',
@@ -2285,6 +2333,8 @@ export const COMMAND_NAMES = {
   startImport: 'start_import',
   startResearch: 'start_research',
   status: 'status',
+  stockHistory: 'stock_history',
+  stocks: 'stocks',
   stopSend: 'stop_send',
   stopSortingOlderMail: 'stop_sorting_older_mail',
   storiesForMe: 'stories_for_me',
@@ -2449,6 +2499,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'clear_model_key',
   'clear_news_stories',
   'clear_plaid_credentials',
+  'clear_prices_key',
   'clear_recovery_code',
   'clip_link',
   'clip_page',
@@ -2519,6 +2570,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_screen_time',
   'delete_skill',
   'delete_speech_model',
+  'delete_stock',
   'delete_stories',
   'delete_task',
   'delete_template',
@@ -2748,6 +2800,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'mark_read',
   'mark_runs_seen',
   'mark_stories_read',
+  'mark_subscription',
   'mark_unread',
   'meal_response',
   'medication_adherence',
@@ -2762,9 +2815,13 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'model_settings',
   'model_sources',
   'money_cash_flow',
+  'money_category_months',
+  'money_daily',
+  'money_merchants',
   'money_month',
   'money_net_worth',
   'money_recurring',
+  'money_subscriptions',
   'move_draft',
   'move_files',
   'move_folder',
@@ -2805,12 +2862,14 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'plaid_setup',
   'podcast_genres',
   'poll_auto_lock',
+  'portfolio_history',
   'prepare_meeting_brief',
   'prepare_picture',
   'preview_attachment',
   'preview_category',
   'preview_import',
   'preview_meeting_template',
+  'prices_setup',
   'profile',
   'push_public_key',
   'quick_asks',
@@ -2848,6 +2907,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'record_screen_time',
   'record_session',
   'refresh_news',
+  'refresh_stocks',
   'reindex_documents',
   'remove_connection',
   'remove_episode_download',
@@ -2871,6 +2931,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'restore_file_from_backup',
   'restore_files',
   'restore_trash',
+  'results_contact',
   'retry_recording',
   'revoke_remote_image_allowance',
   'rewrite_meeting_note',
@@ -2939,16 +3000,19 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_own_exercise',
   'save_pauses',
   'save_plaid_credentials',
+  'save_prices_key',
   'save_profile',
   'save_project',
   'save_reader_position',
   'save_reading',
+  'save_results_contact',
   'save_routine',
   'save_screen_app',
   'save_screen_category',
   'save_screen_time_settings',
   'save_setup_progress',
   'save_skill',
+  'save_stock',
   'save_stories',
   'save_task',
   'save_tasks',
@@ -2975,6 +3039,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'search_mail',
   'search_podcasts',
   'search_sources',
+  'search_symbols',
   'seed_areas',
   'send_draft',
   'sender_mail',
@@ -3024,6 +3089,8 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'start_import',
   'start_research',
   'status',
+  'stock_history',
+  'stocks',
   'stop_send',
   'stop_sorting_older_mail',
   'stories_for_me',
@@ -3164,6 +3231,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'clear_model_key',
   'clear_news_stories',
   'clear_plaid_credentials',
+  'clear_prices_key',
   'clear_recovery_code',
   'clip_link',
   'clip_page',
@@ -3229,6 +3297,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'delete_screen_time',
   'delete_skill',
   'delete_speech_model',
+  'delete_stock',
   'delete_stories',
   'delete_task',
   'delete_template',
@@ -3297,6 +3366,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'mark_read',
   'mark_runs_seen',
   'mark_stories_read',
+  'mark_subscription',
   'mark_unread',
   'merge_trackers',
   'move_draft',
@@ -3318,6 +3388,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'record_screen_time',
   'record_session',
   'refresh_news',
+  'refresh_stocks',
   'reindex_documents',
   'remove_connection',
   'remove_episode_download',
@@ -3404,16 +3475,19 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_own_exercise',
   'save_pauses',
   'save_plaid_credentials',
+  'save_prices_key',
   'save_profile',
   'save_project',
   'save_reader_position',
   'save_reading',
+  'save_results_contact',
   'save_routine',
   'save_screen_app',
   'save_screen_category',
   'save_screen_time_settings',
   'save_setup_progress',
   'save_skill',
+  'save_stock',
   'save_stories',
   'save_task',
   'save_tasks',
@@ -3551,6 +3625,7 @@ export const CHANGE_KINDS = {
   clear_model_key: 'settings',
   clear_news_stories: 'story',
   clear_plaid_credentials: 'settings',
+  clear_prices_key: 'settings',
   clear_recovery_code: 'settings',
   clip_link: 'item',
   clip_page: 'note',
@@ -3613,6 +3688,7 @@ export const CHANGE_KINDS = {
   delete_screen_time: 'screenSpan',
   delete_skill: 'skill',
   delete_speech_model: 'settings',
+  delete_stock: 'stock',
   delete_stories: 'story',
   delete_task: 'task',
   delete_template: 'template',
@@ -3670,6 +3746,7 @@ export const CHANGE_KINDS = {
   mark_read: 'thread',
   mark_runs_seen: 'routineRun',
   mark_stories_read: 'story',
+  mark_subscription: 'subscription',
   mark_unread: 'thread',
   merge_trackers: 'tracker',
   move_draft: 'draft',
@@ -3686,6 +3763,7 @@ export const CHANGE_KINDS = {
   record_screen_time: 'screenSpan',
   record_session: 'task',
   refresh_news: 'story',
+  refresh_stocks: 'stock',
   remove_connection: 'settings',
   remove_episode_download: 'story',
   remove_from_album: 'album',
@@ -3764,15 +3842,18 @@ export const CHANGE_KINDS = {
   save_own_exercise: 'settings',
   save_pauses: 'assistantBook',
   save_plaid_credentials: 'settings',
+  save_prices_key: 'settings',
   save_profile: 'settings',
   save_project: 'project',
   save_reading: 'reading',
+  save_results_contact: 'stock',
   save_routine: 'routine',
   save_screen_app: 'screenApp',
   save_screen_category: 'screenCategory',
   save_screen_time_settings: 'settings',
   save_setup_progress: 'settings',
   save_skill: 'skill',
+  save_stock: 'stock',
   save_stories: 'story',
   save_task: 'task',
   save_tasks: 'task',

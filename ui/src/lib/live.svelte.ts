@@ -48,6 +48,7 @@ import { assistantDay } from './assistant-day.svelte'
 import { growth } from './growth.svelte'
 import { meetings } from './meetings.svelte'
 import { money } from './money.svelte'
+import { moneyHome } from './moneyhome.svelte'
 import { applierFor, registerApply, type ChangeWithIds } from './live-apply'
 import { notes } from './notes.svelte'
 import { boards } from './boards.svelte'
@@ -56,6 +57,7 @@ import { overview } from './overview.svelte'
 import { proposals } from './proposals.svelte'
 import { purpose } from './purpose.svelte'
 import { screentime } from './screentime.svelte'
+import { stocks } from './stocks.svelte'
 import { isSettingsTab, panels } from './panels.svelte'
 import { app } from './state.svelte'
 import { templates } from './templates.svelte'
@@ -277,7 +279,21 @@ export const RELOAD = {
   // sync that lands while somebody is writing in the journal. It reads
   // fresh when it is opened. Nor while another app is on screen, for the
   // same reason: it is marked stale and reads in full when it comes back.
-  money: () => (money.loaded && onScreen('money') ? money.reload() : money.markStale()),
+  // Money's cards, which the Overview draws too, are read again whether or
+  // not the app is on screen; the store does nothing until a card has asked.
+  money: () => {
+    moneyHome.refreshSoon()
+    return money.loaded && onScreen('money') ? money.reload() : money.markStale()
+  },
+  // A new price, or a stock added or changed. What is owned counts in net
+  // worth, so that is read again with it, and the Money app's own line.
+  stocks: () => {
+    stocks.refreshSoon()
+    moneyHome.refreshNetWorthSoon()
+    return money.loaded && onScreen('money') ? money.reload() : money.markStale()
+  },
+  // Something said about a subscription: no bank record moved.
+  subscriptions: () => moneyHome.refreshSoon(),
   // A label or a category changed on another machine. Read again only
   // while Screen time is the app on screen, and only once it has been
   // opened since the vault did: otherwise it is marked stale and reads in
@@ -534,6 +550,8 @@ export const RELOADS: Record<ChangeKind, ReloadTarget | null> = {
   txn: 'money',
   moneyCategory: 'money',
   moneyRule: 'money',
+  stock: 'stocks',
+  subscription: 'subscriptions',
   // What somebody calls an app or a site, and the categories they sort
   // them into; and the spans heartbeats become, which never carry an id --
   // a batch from a collector is one change for the lot.
@@ -690,6 +708,8 @@ class Live {
         // not: one left as it was would have its next change saved over the
         // newer page.
         void boards.reload()
+        moneyHome.refreshSoon()
+        stocks.refreshSoon()
         this.#catchUp()
       }
       return
@@ -722,6 +742,11 @@ class Live {
     if (target === 'assistant' && briefs.loaded) void briefs.refresh()
     if (target === 'assistant' && assistantDay.loaded) void assistantDay.refresh()
     if (target === 'assistant' && growth.loaded) void growth.refresh()
+    // Money's cards and the stocks, which this window's assistant may have
+    // changed under them. Debounced, so a store's own write costs one more
+    // read at most.
+    if (target === 'money') moneyHome.refreshSoon()
+    if (target === 'stocks' || target === 'subscriptions') void RELOAD[target]()
     for (const held of HELD) {
       if (held.targets.includes(target) && !onScreen(held.section)) held.markStale()
     }
@@ -763,7 +788,11 @@ class Live {
     // or a web tab this is how the Overview learns a card it drew went stale
     // (on the desktop the change arrives on the stream too; marking twice is
     // harmless).
-    onOwnWrite((kind) => overview.noteChange(kind))
+    // Money's cards likewise, which the Overview and Money both keep drawn.
+    onOwnWrite((kind) => {
+      overview.noteChange(kind)
+      if (RELOADS[kind] === 'money') moneyHome.refreshSoon()
+    })
     // Only a browser on web access has a stream of its own to watch; the
     // desktop shell's remote client would feed `setStream` from its own.
     onWebStream((up) => this.setStream(up))

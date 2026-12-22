@@ -1,5 +1,6 @@
 //! The pages of cards, for the assistant: seeing what is on the Overview,
-//! Health's dashboard, the mail home and the Feed's home, and arranging them.
+//! Health's dashboard, the mail home, the Feed's home and Money's overview, and
+//! arranging them.
 //!
 //! `arrange_board` changes only the page the person sees, never a record:
 //! the cards themselves are the interface's own, and the catalogue decides
@@ -10,7 +11,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Args, Hears, Keeps, Tool, ToolContext, number, one_of, schema, text};
+use super::{Args, Domain, Hears, Keeps, Tool, ToolContext, number, one_of, schema, text};
 use crate::board::{self, BoardCard, BoardId, BoardPage, CardInfo, CardSize, Catalogue, Place};
 use crate::error::{Error, Result};
 
@@ -32,15 +33,16 @@ pub(super) static TOOLS: &[Tool] = &[
                 vec![(
                     "board",
                     text(
-                        "Which page: overview (the default), health, mail or feed. Also home and \
-                         dashboard for the Overview, email and inbox for the mail home, and news \
-                         for the Feed."
+                        "Which page: overview (the default), health, mail, feed or money. Also \
+                         home and dashboard for the Overview, email and inbox for the mail home, \
+                         news for the Feed, and finance for Money."
                     )
                 )],
                 &[]
             ),
             "What is on one of the app's pages of cards and what can be added to it: the \
-             Overview (default), Health's dashboard, the mail home or the Feed's home. Answers \
+             Overview (default), Health's dashboard, the mail home, the Feed's home or Money's \
+             overview. Answers \
              the page's cards in drawn order, each with the id arrange_board needs, its type, \
              label, size, the sizes and day windows it may take, and any subject it is about; \
              and can_add, every card the page offers with its label, note and what it asks for. \
@@ -60,8 +62,9 @@ pub(super) static TOOLS: &[Tool] = &[
                     (
                         "board",
                         text(
-                            "Which page: overview, health, mail or feed. Also home and dashboard \
-                             for the Overview, email and inbox for the mail home, and news for the Feed."
+                            "Which page: overview, health, mail, feed or money. Also home and \
+                             dashboard for the Overview, email and inbox for the mail home, news \
+                             for the Feed, and finance for Money."
                         )
                     ),
                     (
@@ -106,8 +109,9 @@ pub(super) static TOOLS: &[Tool] = &[
                     (
                         "subject",
                         text(
-                            "For add, when the card asks for one (show_board's asks_for, e.g. \
-                             tracker): the tracker it is about, by its id or its name."
+                            "For add, when the card asks for one (show_board's asks_for): for \
+                             tracker, the tracker's id or name; for stock, a followed stock's id \
+                             or symbol."
                         )
                     ),
                 ],
@@ -281,9 +285,9 @@ fn apply_card_action(
 }
 
 /// What a new card is about, for a card that asks for something: a tracker
-/// is looked up, by id or by name, so a card is never put on the page about
-/// one that is not there -- or one this caller may not see, which is answered
-/// as not there.
+/// is looked up by id or by name, and a stock by id or symbol, so a card is
+/// never put on the page about one that is not there -- or one this caller may
+/// not see, which is answered as not there.
 fn parse_subject(
     ctx: &ToolContext<'_>,
     args: &Args<'_>,
@@ -296,6 +300,13 @@ fn parse_subject(
                 return Err(Error::NotFound { kind: "tracker", id: raw.trim().to_string() });
             }
             Ok(Some(tracker.id.to_string()))
+        }
+        (Some(raw), Some("stock")) => {
+            // Before the lookup, whose refusal lists what they follow.
+            if ctx.withholds(Domain::Money) {
+                return Err(Error::NotFound { kind: "stock", id: raw.trim().to_string() });
+            }
+            Ok(Some(super::stocks::find_stock(ctx, args, raw)?.id.to_string()))
         }
         // A kind of subject this build has nothing to look up in.
         (Some(subject), Some(_)) => Ok(Some(subject.trim().to_string())),
@@ -704,11 +715,11 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_board_names_the_four_pages() {
+    fn an_unknown_board_names_the_pages() {
         let (_dir, vault) = vault();
         let ctx = ctx(&vault);
         let err = refused(&ctx, "show_board", json!({ "board": "kitchen" }));
-        for page in ["overview", "health", "mail", "feed"] {
+        for page in ["overview", "health", "mail", "feed", "money"] {
             assert!(err.contains(page), "should list {page}: {err}");
         }
     }

@@ -8,9 +8,9 @@
 // open story that has to stay put through a reload, the folder that has to
 // show nothing and not everything.
 //
-// Written against the mock's seed (ten sources: two of them podcasts, three
+// Written against the mock's seed (eleven sources: two of them podcasts, three
 // newsletters found among the mail, and the Newsletters source that found
-// them, with nothing left under it; thirty stories, twenty of them unread),
+// them, with nothing left under it; thirty-two stories, twenty of them unread),
 // so a change to the seed will need these numbers changing.
 
 import assert from 'node:assert/strict'
@@ -99,7 +99,7 @@ assert.equal(app.supportsNews, true, 'and carry the news domain')
 // ── start ────────────────────────────────────────────────────────────
 
 await feed.start()
-assert.equal(feed.sources.length, 10, 'the mock follows ten sources')
+assert.equal(feed.sources.length, 11, 'the mock follows eleven sources')
 assert.equal(feed.loading, false, 'loading settles back to false once the load lands')
 assert.equal(feed.filter, 'unread', 'Unread is the chip a feed opens on')
 assert.deepEqual(
@@ -175,7 +175,7 @@ assert.equal(
 // ── the chip, and remembering it ─────────────────────────────────────
 
 await feed.setFilter('all')
-assert.equal(feed.stories.length, 30, 'All is every story')
+assert.equal(feed.stories.length, 32, 'All is every story')
 assert.equal(
   globalThis.localStorage.getItem('jatayu.feed.filter'),
   'all',
@@ -200,7 +200,7 @@ await feed.select({ kind: 'folder', name: 'Nowhere' })
 assert.equal(feed.stories.length, 0, 'a folder with nothing in it shows nothing, not everything')
 
 await feed.select({ kind: 'all' })
-assert.equal(feed.stories.length, 30)
+assert.equal(feed.stories.length, 32)
 
 // A stale answer never lands: two selections in the air, the second wins.
 {
@@ -227,7 +227,7 @@ await feed.select({ kind: 'all' })
 feed.setQuery('lighthouse')
 assert.deepEqual(ids(feed.visible), ['st-1'], 'the bar narrows what is loaded')
 feed.setQuery('')
-assert.equal(feed.visible.length, 30)
+assert.equal(feed.visible.length, 32)
 
 // ── the kind chips ───────────────────────────────────────────────────
 
@@ -530,7 +530,7 @@ assert.equal((await api.story('st-2')).saved, false)
 {
   const before = feed.stories.length
   const reports = await feed.refresh()
-  assert.equal(reports.length, 10, 'one report for every source')
+  assert.equal(reports.length, 11, 'one report for every source')
   assert.ok(reports.find((r) => r.sourceId === 'src-radio').error, 'the dead feed reports why')
   assert.equal(feed.refreshing, false)
   // The five that answered brought one each, and each newsletter found
@@ -620,7 +620,7 @@ assert.equal((await api.story('st-2')).saved, false)
   await until('its stories go with it', () => !feed.stories.some((s) => s.sourceId === letter.id))
   await feed.deleteSource(added.id)
   // The first delete's reload can land after the second's optimistic removal.
-  await until('the vault agrees', () => feed.sources.length === 10)
+  await until('the vault agrees', () => feed.sources.length === 11)
 
   // A rename reaches the vault and the sidebar.
   const original = sourceNamed('Shipyard Notes').source

@@ -7,6 +7,7 @@
 //! a payee that is a spreadsheet formula -- a bank's payee is the merchant's
 //! words, and a transfer's memo the sender's -- must open as text.
 
+use jatayu_core::money::stocks::StockInput;
 use jatayu_core::money::{
     AccessToken, AccountKind, BankLink, CategoryKind, ImportedTxn, LinkProvider, LinkState,
     MoneyCategory, MoneyRule, NewTxn, PlaidCredentials, PlaidEnvironment, SyncDelta, SyncedAccount,
@@ -263,4 +264,41 @@ fn a_budget_set_before_any_account_is_still_exported() {
     let categories = text(&archive, "money/categories.csv");
     assert!(categories.contains("Rent,Home,expense,1500.00,USD,"), "{categories}");
     assert!(!archive.contains("money/transactions.csv"));
+}
+
+/// A stock needs no bank account to be exported, and the price provider's
+/// key never leaves with it.
+#[test]
+fn stocks_and_verdicts_are_exported_without_the_prices_key() {
+    const PRICES_KEY: &str = "prices-key-NEVER-EXPORTED-0123";
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    vault.set_prices_key(PRICES_KEY).unwrap();
+    vault
+        .put_stock(&StockInput {
+            symbol: "aapl".into(),
+            exchange: "XNGS".into(),
+            name: "Apple Inc.".into(),
+            currency: "USD".into(),
+            shares: Some(1_500_000),
+            cost: Some(20_050),
+            held_since: Some(Date::constant(2026, 1, 2)),
+            follow_earnings: true,
+            ..Default::default()
+        })
+        .unwrap();
+
+    let (bytes, manifest) = jatayu_transfer::export(&vault, &only_money(), Vec::new()).unwrap();
+    assert_eq!(manifest.parts.len(), 1);
+    let archive = zip::Reader::open(&bytes).unwrap();
+    let stocks = text(&archive, "money/stocks.csv");
+    assert!(stocks.starts_with("symbol,exchange,name,currency,shares,cost"), "{stocks}");
+    assert!(stocks.contains("AAPL,XNGS,Apple Inc.,USD,1.5,200.50,2026-01-02,true"), "{stocks}");
+    assert!(!archive.contains("money/subscriptions.csv"));
+    for name in archive.names() {
+        let file = String::from_utf8_lossy(archive.get(name).unwrap());
+        assert!(!file.contains(PRICES_KEY), "the key reached {name}");
+    }
+    let survey = jatayu_transfer::survey(&vault).unwrap();
+    assert_eq!(survey.iter().find(|p| p.id == "money").map(|p| p.records), Some(1));
 }

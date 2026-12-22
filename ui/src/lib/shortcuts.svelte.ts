@@ -270,7 +270,7 @@ function timeToPaint(hit: Binding) {
  * Not the account and rule lists, which have no month to step.
  */
 function monthly(): boolean {
-  return money.view !== 'accounts' && money.view !== 'rules'
+  return money.view === 'transactions' || money.view === 'budget' || money.view === 'reports'
 }
 
 /** Is Screen time on a pane that is about a stretch of time -- the summary

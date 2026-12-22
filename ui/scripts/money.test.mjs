@@ -387,7 +387,16 @@ assert.equal(redactSecret('a b c', 'a'), 'a b c', 'too short to be a secret is l
 
 // ── Words ───────────────────────────────────────────────────────────────
 
-const VIEWS = ['overview', 'transactions', 'budget', 'reports', 'accounts', 'rules']
+const VIEWS = [
+  'overview',
+  'transactions',
+  'budget',
+  'subscriptions',
+  'stocks',
+  'reports',
+  'accounts',
+  'rules',
+]
 assert.deepEqual(Object.keys(VIEW_LABELS), VIEWS, 'every pane has a label, in sidebar order')
 assert.deepEqual(Object.keys(VIEW_ICONS), VIEWS, 'and a mark')
 

@@ -292,6 +292,9 @@ import type {
   NoticeUntil,
   NoticeId,
   PickedFolder,
+  StockId,
+  StockInput,
+  SubscriptionVerdict,
 } from './types'
 import { VaultError } from './types'
 import type { AdminOp, AdminStatus, AdminWhoami } from './admin'
@@ -3347,6 +3350,34 @@ export const api = {
   moneyCashFlow: (end: string, months: number) => call('moneyCashFlow', { end, months }),
   moneyNetWorth: (from: string, to: string) => call('moneyNetWorth', { from, to }),
   moneyRecurring: () => call('moneyRecurring', {}),
+  /** Every day of the range, `YYYY-MM-DD` both. */
+  moneyDaily: (from: string, to: string) => call('moneyDaily', { from, to }),
+  moneyMerchants: (from: string, to: string, limit: number) =>
+    call('moneyMerchants', { from, to, limit }),
+  /** `end` is `YYYY-MM`; oldest month first. */
+  moneyCategoryMonths: (end: string, months: number) =>
+    call('moneyCategoryMonths', { end, months }),
+  moneySubscriptions: () => call('moneySubscriptions', {}),
+  /** `null` takes back what was said. `on` is the day it was said, today
+   *  when `null`: an undo puts the first day back. */
+  markSubscription: (key: string, verdict: SubscriptionVerdict | null, on: string | null = null) =>
+    call('markSubscription', { key, verdict, on }),
+
+  // Stocks: see `docs/plans/money-dashboard.md`.
+  stocks: () => call('stocks', {}),
+  saveStock: (stock: StockInput) => call('saveStock', { stock }),
+  deleteStock: (id: StockId) => call('deleteStock', { id }),
+  stockHistory: (id: StockId, days: number) => call('stockHistory', { id, days }),
+  portfolioHistory: (from: string, to: string) => call('portfolioHistory', { from, to }),
+  refreshStocks: () => call('refreshStocks', {}),
+  searchSymbols: (query: string) => call('searchSymbols', { query }),
+  pricesSetup: () => call('pricesSetup', {}),
+  savePricesKey: (key: string) => call('savePricesKey', { key }),
+  clearPricesKey: () => call('clearPricesKey', {}),
+  /** The email address the SEC is told is asking for results; empty when none. */
+  resultsContact: () => call('resultsContact', {}),
+  /** An empty one forgets it. Answers what is stored. */
+  saveResultsContact: (contact: string) => call('saveResultsContact', { contact }),
 
   // ── Screen time ────────────────────────────────────────────────────
   //

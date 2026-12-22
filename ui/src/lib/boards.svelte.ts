@@ -63,7 +63,7 @@ import { app, handle, quietly } from './state.svelte'
 import { latest } from './store/latest'
 import { VaultError, type BoardCard, type BoardId, type BoardPage, type Boards } from './types'
 
-export const BOARD_IDS: readonly BoardId[] = ['overview', 'health', 'mail', 'feed']
+export const BOARD_IDS: readonly BoardId[] = ['overview', 'health', 'mail', 'feed', 'money']
 
 /** Where a window kept each page before the vault did. */
 export const OLD_KEYS: Record<BoardId, PrefKey[]> = {
@@ -71,6 +71,8 @@ export const OLD_KEYS: Record<BoardId, PrefKey[]> = {
   health: ['jatayu.board.health'],
   mail: ['jatayu.board.mail'],
   feed: ['jatayu.board.feed'],
+  // Money's page was only ever kept in the vault.
+  money: [],
 }
 
 // ── carrying old pages over: the pure half ──────────────────────────────

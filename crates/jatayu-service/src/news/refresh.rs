@@ -30,6 +30,7 @@
 //! supervisor says so, and treats a locked vault as a reason to sleep rather
 //! than to fail.
 
+use super::earnings;
 use super::fetch::{self, FetchError, Fetched};
 use super::{
     Incoming, RefreshReport, directory, downloads, extract, hn, newsletters, parse, rank, sanitize,
@@ -48,7 +49,7 @@ use jatayu_core::news::{
     Also, BodyOrigin, FetchState, HnList, NewsSource, PodcastSettings, SourceKind, Story, StoryBody,
 };
 use jatayu_core::timestamped::Timestamped;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use rand::Rng;
 use std::collections::HashSet;
 use std::panic::AssertUnwindSafe;
@@ -86,6 +87,10 @@ const ARTICLES_PER_TURN: usize = 10;
 /// Where the loop is when Hacker News's stories come from: one host, however
 /// many lists are followed.
 const HN_HOST: &str = "hn.algolia.com";
+
+/// The least time between two turns of company results: filings come a few
+/// times a year, and every turn asks the SEC once for each company.
+const EARNINGS_EVERY: SignedDuration = SignedDuration::from_hours(6);
 
 /// The words a title is cut to when an item had none.
 const UNTITLED_CHARS: usize = 80;
@@ -167,8 +172,17 @@ struct Decoded {
 
 /// What a fetch handed to the blocking pool to be read and stored.
 enum Payload {
-    Feed { bytes: Vec<u8>, base: String },
-    HackerNews { json: Vec<u8>, list: HnList, min_points: u32 },
+    Feed {
+        bytes: Vec<u8>,
+        base: String,
+    },
+    HackerNews {
+        json: Vec<u8>,
+        list: HnList,
+        min_points: u32,
+    },
+    /// Items a source read for itself: company results.
+    Items(Vec<Incoming>),
 }
 
 // ── The loop ─────────────────────────────────────────────────────────────
@@ -361,6 +375,7 @@ fn host_of(kind: &SourceKind) -> String {
             .unwrap_or_default(),
         SourceKind::HackerNews { .. } => HN_HOST.to_string(),
         SourceKind::Mail { .. } | SourceKind::Newsletters => "<mail>".to_string(),
+        SourceKind::Earnings => earnings::HOST.to_string(),
     }
 }
 
@@ -521,6 +536,10 @@ async fn refresh_one(
         }
     };
 
+    if matches!(source.kind, SourceKind::Earnings) {
+        state.next_at = state.next_at.max(finished + EARNINGS_EVERY);
+    }
+
     let saved = blocking({
         let vault = vault.clone();
         let state = state.clone();
@@ -591,6 +610,12 @@ async fn attempt(
             announce_stored(svc, source, &stored);
             Ok(settle(vault, source, state, stored, Hints::default()).await)
         }
+        SourceKind::Earnings => {
+            let items = earnings::fetch(svc, vault, source).await?;
+            let stored = store(vault, source, Payload::Items(items), now).await?;
+            announce_stored(svc, source, &stored);
+            Ok(settle(vault, source, state, stored, Hints::default()).await)
+        }
         SourceKind::Mail { .. } | SourceKind::Newsletters => {
             let inserted =
                 newsletters::refresh(svc, vault, source, state).await.map_err(|message| {
@@ -620,7 +645,8 @@ async fn settle(
     stored: Stored,
     hints: Hints,
 ) -> Arrived {
-    if source.full_text {
+    // A filing's page is the whole report, which is what was cut down.
+    if source.full_text && !matches!(source.kind, SourceKind::Earnings) {
         for story in stored.wants_article.iter().take(ARTICLES_PER_TURN) {
             if let Err(e) = extract::full_article(vault, *story).await {
                 tracing::info!(%story, error = %e, "could not fetch a full article");
@@ -766,6 +792,7 @@ fn decode(payload: Payload) -> Result<Decoded, String> {
             items.retain(|item| hn::keep(list, min_points, item));
             Decoded { items, ttl_minutes: None, feed: None }
         }),
+        Payload::Items(items) => Ok(Decoded { items, ttl_minutes: None, feed: None }),
     }))
     .unwrap_or_else(|_| Err("what the site sent could not be read".to_string()))
     .map_err(|message| http::strip_url(&message))

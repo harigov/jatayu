@@ -74,6 +74,8 @@ mod server_backup;
 mod session;
 mod sessions;
 mod setup;
+mod stocks;
+mod subscriptions;
 mod tasks;
 mod templates;
 #[cfg(test)]
@@ -333,6 +335,10 @@ struct EditLocks {
     assistant_book: Mutex<()>,
     /// The pages of cards -- see `Vault::update_boards`.
     boards: Mutex<()>,
+    /// The stock book -- see `Vault::update_stock_book`.
+    stocks: Mutex<()>,
+    /// What was said about subscriptions -- see `Vault::mark_subscription`.
+    subscriptions: Mutex<()>,
     /// The person's half of the notices row -- see `Vault::update_notice_settings`.
     notice_settings: Mutex<()>,
     /// What models said about websites and sender domains -- see

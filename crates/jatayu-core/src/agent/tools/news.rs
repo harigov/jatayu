@@ -414,6 +414,7 @@ fn kind_word(kind: &SourceKind) -> &'static str {
         SourceKind::HackerNews { .. } => "hacker_news",
         SourceKind::Mail { .. } => "newsletter",
         SourceKind::Newsletters => "newsletters",
+        SourceKind::Earnings => "company_results",
     }
 }
 
@@ -446,7 +447,7 @@ fn source_json(summary: &SourceSummary) -> Value {
                 m.insert("newsletter".into(), json!(name.trim()));
             }
         }
-        SourceKind::Newsletters => {}
+        SourceKind::Newsletters | SourceKind::Earnings => {}
     }
     if source.found {
         m.insert("found".into(), json!(true));
@@ -785,6 +786,7 @@ fn default_title(kind: &SourceKind) -> String {
         SourceKind::Mail { sender, name } if name.trim().is_empty() => sender.clone(),
         SourceKind::Mail { name, .. } => name.trim().to_string(),
         SourceKind::Newsletters => "Newsletters".to_string(),
+        SourceKind::Earnings => "Company results".to_string(),
     }
 }
 

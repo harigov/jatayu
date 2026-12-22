@@ -1592,6 +1592,114 @@
       ]
     },
     {
+      "command": "add_manual_transaction",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "txn",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "add_manual_transaction",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "txn",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "add_manual_transaction",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "txn",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "mark_subscription",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "subscription",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_prices_key",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "clear_prices_key",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_results_contact",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "stock",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_stock",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "stock",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "delete_stock",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "stock",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "restore_trash",
       "events": [
         {
@@ -3808,6 +3916,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -3826,6 +3948,20 @@
     {
       "command": "lock",
       "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
         {
           "idPresent": true,
           "idsLen": 0,
@@ -4234,6 +4370,20 @@
           "kind": "backgroundTask",
           "op": "updated",
           "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
+        },
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "backgroundTask",
+          "op": "updated",
+          "origin": null
         }
       ]
     },
@@ -4414,6 +4564,10 @@
     {
       "name": "openrouter_use_everywhere",
       "reason": "reads openrouter.ai's list of models"
+    },
+    {
+      "name": "refresh_stocks",
+      "reason": "fetches prices from Twelve Data; see money::stocks's own tests"
     },
     {
       "name": "remove_episode_download",

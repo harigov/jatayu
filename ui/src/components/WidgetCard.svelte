@@ -23,6 +23,8 @@
   import { phone } from '../lib/phone.svelte'
   import { app } from '../lib/state.svelte'
   import { SIZE_LABELS, specOf, WIDGET_SIZES, type Widget } from '../lib/dashboard'
+  import { colorFor, titleOf } from '../lib/stocks'
+  import { stocks } from '../lib/stocks.svelte'
   import { tracking } from '../lib/tracking.svelte'
   import Icon from './Icon.svelte'
 
@@ -94,6 +96,28 @@
     menu.showAt(box.left, box.bottom + 4, trackerItems())
   }
 
+  /** The stock a one-stock card is about, chosen or first, as for a tracker. */
+  const stockRows = $derived(stocks.portfolio?.stocks ?? [])
+  const stock = $derived(
+    spec.subject === 'stock'
+      ? (stocks.row(widget.subject) ?? stockRows[0] ?? null)?.stock
+      : undefined,
+  )
+
+  function stockItems(): MenuItem[] {
+    return stockRows.map((r) => ({
+      label: titleOf(r.stock),
+      dot: colorFor(r.stock.id, stockRows),
+      checked: stock?.id === r.stock.id,
+      run: () => board.retarget(widget.id, r.stock.id),
+    }))
+  }
+
+  function pickStock(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    menu.showAt(box.left, box.bottom + 4, stockItems())
+  }
+
   function windowLabel(days: number): string {
     return days >= 365 ? 'A year' : `${days} days`
   }
@@ -142,6 +166,11 @@
         label: 'Which tracker',
         icon: 'refresh',
         items: trackerItems(),
+      },
+      spec.subject === 'stock' && {
+        label: 'Which stock',
+        icon: 'refresh',
+        items: stockItems(),
       },
       spec.windows && {
         label: 'Window',
@@ -212,6 +241,18 @@
       >
         <span class="swatch" style="background: {tracker.color}"></span>
         <span class="which-name">{tracker.name}</span>
+        <span class="down"><Icon name="chevron" size={10} /></span>
+      </button>
+    {/if}
+    {#if stock}
+      <button
+        class="window which"
+        title="Change the stock"
+        aria-haspopup="menu"
+        onclick={pickStock}
+      >
+        <span class="swatch" style="background: {colorFor(stock.id, stockRows)}"></span>
+        <span class="which-name">{stock.symbol}</span>
         <span class="down"><Icon name="chevron" size={10} /></span>
       </button>
     {/if}

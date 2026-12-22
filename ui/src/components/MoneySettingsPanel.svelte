@@ -15,10 +15,17 @@
   // are set, for which environment, and the client id's last four
   // characters, which is enough to tell two sets of keys apart and no use to
   // anybody else.
+  //
+  // Below them, the one other key Money takes: the price provider's, for
+  // stocks, held the same way. And the contact address the SEC asks for, which
+  // is no secret from the person who typed it, so it is shown whole.
 
   import { onDestroy } from 'svelte'
+  import { api } from '../lib/api'
   import { money } from '../lib/money.svelte'
   import { openExternal } from '../lib/open-external'
+  import { PRICES_SIGNUP } from '../lib/stocks'
+  import { stocks } from '../lib/stocks.svelte'
   import type { PlaidEnvironment } from '../lib/types'
   import ConfirmDialog from './ConfirmDialog.svelte'
   import Icon from './Icon.svelte'
@@ -45,6 +52,7 @@
   }
 
   onDestroy(() => {
+    pricesKey = ''
     if (noticeTimer) clearTimeout(noticeTimer)
     // Belt and braces: the field is component state and goes with the
     // component, but there is no reason to leave it to the collector.
@@ -87,6 +95,65 @@
     confirming = false
     await money.clearPlaid()
     say('Keys removed.')
+  }
+
+  // ── The prices key ─────────────────────────────────────────────────
+
+  let pricesKey = $state('')
+  let savingPrices = $state(false)
+  let removingPrices = $state(false)
+  let pricesNotice = $state<{ text: string; bad: boolean } | null>(null)
+
+  void stocks.ensure()
+
+  async function savePrices() {
+    const typed = pricesKey.trim()
+    if (!typed || savingPrices) return
+    savingPrices = true
+    pricesNotice = null
+    const ok = await stocks.saveKey(typed)
+    // Whatever happened, the key does not stay in the field.
+    pricesKey = ''
+    pricesNotice = ok
+      ? { text: 'Saved.', bad: false }
+      : { text: stocks.error ?? 'The key was not saved.', bad: true }
+    savingPrices = false
+  }
+
+  async function removePrices() {
+    removingPrices = false
+    const ok = await stocks.clearKey()
+    pricesNotice = ok
+      ? { text: 'Key removed.', bad: false }
+      : { text: 'The key could not be removed.', bad: true }
+  }
+
+  // ── Who the SEC is told is asking ──────────────────────────────────
+
+  /** The address that is set; empty for none, or before it is read. */
+  let contact = $state('')
+  let typedContact = $state('')
+  let savingContact = $state(false)
+  let contactNotice = $state<{ text: string; bad: boolean } | null>(null)
+
+  void api
+    .resultsContact()
+    .then((stored) => (contact = stored))
+    .catch(() => {})
+
+  async function saveContact(next: string) {
+    if (savingContact) return
+    savingContact = true
+    contactNotice = null
+    try {
+      contact = await api.saveResultsContact(next)
+      typedContact = ''
+      contactNotice = { text: contact ? 'Saved.' : 'Removed.', bad: false }
+    } catch (e) {
+      contactNotice = { text: e instanceof Error ? e.message : 'That was not saved.', bad: true }
+    } finally {
+      savingContact = false
+    }
   }
 </script>
 
@@ -178,12 +245,123 @@
     </form>
   </section>
 
+  <section class="card" aria-labelledby="prices-head">
+    <div class="head">
+      <span class="eyebrow" id="prices-head">Stock prices key</span>
+      <button class="link" onclick={() => void openExternal(PRICES_SIGNUP)}>
+        Get a free key <Icon name="link" size={13} />
+      </button>
+    </div>
+
+    <p class="hint">
+      The tickers you follow and what you search for go to Twelve Data with your key, and a followed
+      company's public number goes to the US Securities and Exchange Commission; how many shares you
+      own, what you paid and your alerts are never sent.
+    </p>
+
+    {#if stocks.setup?.configured}
+      <div class="stored">
+        <span>
+          <Icon name="lock" size={14} />
+          A key is set{stocks.setup.keyHint ? `, ending …${stocks.setup.keyHint}` : ''}.
+        </span>
+        <button class="link danger" onclick={() => (removingPrices = true)}>Remove key</button>
+      </div>
+    {/if}
+
+    <form
+      class="form"
+      onsubmit={(e) => {
+        e.preventDefault()
+        void savePrices()
+      }}
+    >
+      <label class="setting">
+        <span>Key</span>
+        <input
+          type="password"
+          bind:value={pricesKey}
+          placeholder={stocks.setup?.configured ? 'Replace the key' : 'From Twelve Data'}
+          spellcheck="false"
+          autocomplete="new-password"
+        />
+      </label>
+      <!-- Not `.save`: that row is pinned to the foot of the pane, and the
+           Plaid keys' already is. -->
+      <div class="save-row">
+        {#if pricesNotice}
+          <span class="notice" class:bad={pricesNotice.bad} role="status">{pricesNotice.text}</span>
+        {/if}
+        <button class="btn btn-primary" type="submit" disabled={savingPrices || !pricesKey.trim()}>
+          {savingPrices ? 'Saving…' : 'Save key'}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="contact-head">
+    <div class="head">
+      <span class="eyebrow" id="contact-head">Contact for company results</span>
+    </div>
+
+    <p class="hint">
+      The SEC publishes company results and asks who is fetching them. An email address here is sent
+      to the SEC with each request, and to nobody else. Optional, but without it the SEC may refuse.
+    </p>
+
+    {#if contact}
+      <div class="stored">
+        <span>{contact}</span>
+        <button class="link danger" disabled={savingContact} onclick={() => void saveContact('')}>
+          Remove
+        </button>
+      </div>
+    {/if}
+
+    <form
+      class="form"
+      onsubmit={(e) => {
+        e.preventDefault()
+        if (typedContact.trim()) void saveContact(typedContact)
+      }}
+    >
+      <label class="setting">
+        <span>Email address</span>
+        <input type="email" bind:value={typedContact} spellcheck="false" autocomplete="email" />
+      </label>
+      <div class="save-row">
+        {#if contactNotice}
+          <span class="notice" class:bad={contactNotice.bad} role="status"
+            >{contactNotice.text}</span
+          >
+        {/if}
+        <button
+          class="btn btn-primary"
+          type="submit"
+          disabled={savingContact || !typedContact.trim()}
+        >
+          {savingContact ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </form>
+  </section>
+
   <p class="hint">
     The keys are sealed in the vault with everything else, so they are unreadable while it is
-    locked, and they are only ever sent to Plaid — never to the assistant, an export, or anywhere
-    else. Each bank's own sign-in token is sealed the same way.
+    locked, and each is only ever sent to the service it belongs to — never to the assistant or an
+    export. Each bank's own sign-in token is sealed the same way.
   </p>
 </div>
+
+{#if removingPrices}
+  <ConfirmDialog
+    title="Remove the prices key?"
+    detail="Stocks stay, at the last price they had, until a key is set again."
+    confirmLabel="Remove key"
+    onconfirm={() => void removePrices()}
+    oncancel={() => (removingPrices = false)}
+  />
+{/if}
 
 {#if confirming}
   <ConfirmDialog
