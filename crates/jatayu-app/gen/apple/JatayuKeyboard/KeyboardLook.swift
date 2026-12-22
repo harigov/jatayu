@@ -156,10 +156,10 @@ struct KeyboardLook {
       digitsGapY = 12
       side = 6
     } else if wide {
-      height = 106 / 3
+      height = Self.flat ? 106 / 3 : 40
       gapX = Self.flat ? 7 : 6
-      gapY = 8
-      digitsGapY = 8
+      gapY = Self.flat ? 8 : 7
+      digitsGapY = gapY
       side = Self.flat ? 0.5 : 0
     } else {
       height = size.width > 410 ? 56 : 54
@@ -174,11 +174,13 @@ struct KeyboardLook {
     Self.flat ? min(9, unit * 0.24) : 5
   }
 
-  var key: UIColor { dark ? UIColor(white: 1, alpha: Self.flat ? 0.165 : 0.3) : .white }
+  /// Before iOS 26 a dark key's own shadow shows through it, which these make
+  /// up for.
+  var key: UIColor { dark ? UIColor(white: 1, alpha: Self.flat ? 0.165 : 0.348) : .white }
 
   var special: UIColor {
     if Self.flat { return key }
-    return dark ? UIColor(white: 1, alpha: 0.12) : UIColor(red: 0.675, green: 0.694, blue: 0.729, alpha: 1)
+    return dark ? UIColor(white: 1, alpha: 0.19) : UIColor(red: 0.675, green: 0.694, blue: 0.729, alpha: 1)
   }
 
   /// A letter pressed shows its bubble; the other keys trade colours.
@@ -189,11 +191,11 @@ struct KeyboardLook {
 
   var specialPressed: UIColor {
     if Self.flat { return pressed }
-    return dark ? UIColor(white: 1, alpha: 0.3) : .white
+    return key
   }
 
   /// Shift while it is on, before iOS 26; since then only its arrow fills.
-  var shifted: UIColor { dark ? UIColor(white: 1, alpha: 0.78) : .white }
+  var shifted: UIColor { dark ? UIColor(white: 1, alpha: 0.815) : .white }
 
   /// Return, where it finishes something.
   var finish: UIColor { UIColor(red: dark ? 0.04 : 0, green: dark ? 0.52 : 0.478, blue: 1, alpha: 1) }
