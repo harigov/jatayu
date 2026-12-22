@@ -356,6 +356,7 @@ mod tests {
                 "healthPaused": false,
                 "healthUnmatchedDoses": 0,
                 "disconnected": false,
+                "keyboardOff": false,
                 "server": "",
                 "last": { "usage": outcome, "guard": outcome, "health": outcome },
                 "notify": {
