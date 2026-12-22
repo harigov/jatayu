@@ -281,7 +281,7 @@
           {#if entry.added && entry.unchanged}
             <span class="tag">Added</span>
           {:else if entry.added}
-            <span class="tag">Changed</span>
+            <span class="tag">Yours differs</span>
           {:else if entry.nameTaken}
             <span class="tag">Name in use</span>
           {/if}
@@ -308,7 +308,7 @@
                 disabled={adding !== null}
                 onclick={() => (pendingRestore = entry)}
               >
-                Use the original
+                Use this version
               </button>
             {/if}
           </footer>
@@ -324,11 +324,11 @@
 
 {#if pendingRestore}
   <ConfirmDialog
-    title="Use the original?"
-    detail={'Your changes to “' +
+    title="Use this version?"
+    detail={'Your copy will be replaced by “' +
       pendingRestore.name +
-      '” will be replaced by the version that ships with Jatayu.'}
-    confirmLabel="Use the original"
+      '” as it ships with this version of Jatayu. Any changes you made to it will be lost.'}
+    confirmLabel="Use this version"
     danger={false}
     onconfirm={restore}
     oncancel={() => (pendingRestore = null)}

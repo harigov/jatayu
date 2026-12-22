@@ -20,7 +20,12 @@ The instructions, in Markdown, under 20,000 bytes.
 Only the name and description are in every prompt; the body is read when
 `read_skill` loads it. So keep credits out of the body -- they go here and
 in `THIRD-PARTY-NOTICES.md`. A new file also needs a line in `FILES` in
-`skill_library.rs`; a test fails until it has one.
+`skill_library.rs`; a test fails until it has one. Write a tool's name in
+backticks: another test checks that every one named exists.
+
+A coaching skill sets a stance and an order to think in, and leaves the
+textbook to the model. Facts earn their place only where a wrong one does
+harm (an emergency threshold) or where the common belief is out of date.
 
 ## Where they come from
 
@@ -43,7 +48,23 @@ process of a published skill. Nothing is copied verbatim.
   Library, calendar, Health and notes, with a disordered-eating safeguard
   added.
 
-- **exercise-coaching.md**, **reading-goals.md**, **family-time.md** --
-  written for Jatayu from general knowledge of training, reading habits and
-  family routines. Nothing is adapted from a published source, so no
+- **exercise-coaching.md** (shown as "Fitness coach"), **health-coach.md**
+  and **nutrition-coach.md** -- written for Jatayu, with ideas adapted from
+  Murph's `training`, `physical-therapy`, `chronic-illness-support`,
+  `cardiometabolic-health`, `nutrition-strategy`, `body-composition` and
+  `behavior-followthrough` (https://github.com/cobuildwithus/murph,
+  Apache-2.0). health-coach.md also draws on Cat Hicks's `informed-patient`
+  (https://github.com/DrCatHicks/informed-patient, CC BY 4.0) for weighing
+  more than one explanation and preparing for a visit. Changed from the
+  originals: rewritten around a private reasoning order, Jatayu's Health,
+  goals and notes tools, and its rule that doses and diagnoses are the
+  clinician's.
+- **financial-coach.md** -- written for Jatayu, with ideas adapted from Open
+  Accountant's `debt-payoff` and `financial-goals`
+  (https://github.com/openaccountant/skills, MIT, © 2026 Open Accountant)
+  and Erich Owens's `personal-finance-coach`
+  (https://github.com/erichowens/some_claude_skills, MIT, © 2025 Erich
+  Owens).
+- **reading-goals.md**, **family-time.md** -- written for Jatayu from general
+  knowledge of reading habits and family routines. Nothing is adapted from a published source, so no
   credit is due in this file or in `THIRD-PARTY-NOTICES.md`.

@@ -38,8 +38,11 @@ pub struct LibrarySkill {
 const FILES: &[(&str, &str)] = &[
     ("socratic-tutor", include_str!("../../skills/socratic-tutor.md")),
     ("decision-making", include_str!("../../skills/decision-making.md")),
-    ("meal-planning", include_str!("../../skills/meal-planning.md")),
     ("exercise-coaching", include_str!("../../skills/exercise-coaching.md")),
+    ("health-coach", include_str!("../../skills/health-coach.md")),
+    ("nutrition-coach", include_str!("../../skills/nutrition-coach.md")),
+    ("meal-planning", include_str!("../../skills/meal-planning.md")),
+    ("financial-coach", include_str!("../../skills/financial-coach.md")),
     ("reading-goals", include_str!("../../skills/reading-goals.md")),
     ("family-time", include_str!("../../skills/family-time.md")),
 ];
@@ -175,6 +178,35 @@ mod tests {
         let mut listed: Vec<String> = FILES.iter().map(|(s, _)| s.to_string()).collect();
         listed.sort();
         assert_eq!(on_disk, listed, "add the new file to FILES");
+    }
+
+    /// A skill that sends the model to a tool that was renamed or never
+    /// existed costs a failed step every time it is followed. Anything in
+    /// backticks written like a tool -- lower case, with an underscore -- has
+    /// to be one, or be listed here as something else.
+    #[test]
+    fn every_tool_a_skill_names_exists() {
+        // Declared by the service and in its core, so the catalogue here does
+        // not know them.
+        const SERVICE_CORE: &[&str] =
+            &["web_search", "read_web_page", "get_weather", "load_tools", "read_own_journal"];
+        // Arguments and fields of the tools, not tools.
+        const FIELDS: &[&str] = &["avoid_loading", "filled_from"];
+        for s in library() {
+            for word in s.instructions.split('`').skip(1).step_by(2) {
+                let like_a_tool =
+                    word.contains('_') && word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+                assert!(
+                    !like_a_tool
+                        || crate::agent::tools::find(word).is_some()
+                        || crate::agent::tools::kit_of(word).is_some()
+                        || SERVICE_CORE.contains(&word)
+                        || FIELDS.contains(&word),
+                    "skills/{}.md names `{word}`, which is not a tool",
+                    s.slug
+                );
+            }
+        }
     }
 
     #[test]
