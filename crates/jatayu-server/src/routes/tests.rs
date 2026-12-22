@@ -115,18 +115,18 @@ mod header_tests {
     }
 
     #[test]
-    fn the_protocol_is_read_and_a_different_one_names_both_numbers() {
+    fn the_protocol_is_read_and_a_different_one_is_told_which_side_to_update() {
         let protocol = PROTOCOL.to_string();
         assert!(check_protocol(&with("x-jatayu-protocol", &protocol)).is_ok());
-        let older = (PROTOCOL + 7).to_string();
-        let Err(Failure(refused)) = check_protocol(&with("x-jatayu-protocol", &older)) else {
-            panic!("a different protocol was accepted");
-        };
-        assert!(
-            refused.message.contains(&older) && refused.message.contains(&protocol),
-            "both numbers, so the message says which side to update: {}",
-            refused.message
-        );
+        for (theirs, update) in [(PROTOCOL - 1, "on this device"), (PROTOCOL + 7, "there")] {
+            let theirs = theirs.to_string();
+            let Err(Failure(refused)) = check_protocol(&with("x-jatayu-protocol", &theirs)) else {
+                panic!("a different protocol was accepted");
+            };
+            assert_eq!(refused.code, "protocol", "what an older client knows it by");
+            let said = format!("Update Jatayu {update}");
+            assert!(refused.message.contains(&said), "{}", refused.message);
+        }
         let Err(Failure(silent)) = check_protocol(&HeaderMap::new()) else {
             panic!("a request that said nothing was accepted");
         };

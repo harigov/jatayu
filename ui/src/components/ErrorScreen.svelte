@@ -2,6 +2,7 @@
   import { app } from '../lib/state.svelte'
   import { mobileShell } from '../lib/api'
   import Icon from './Icon.svelte'
+  import VersionGap from './VersionGap.svelte'
 
   let retrying = $state(false)
   /** The vault is on a computer this phone reaches, not on the phone itself.
@@ -9,6 +10,18 @@
    *  without a vault of its own, so what says the vault is here is a vault
    *  existing here as well. */
   const reachesComputer = $derived(mobileShell && !(app.boot?.local && app.boot?.vaultExists))
+
+  const heading = $derived(
+    app.gap === 'here'
+      ? 'Jatayu needs an update'
+      : app.gap === 'there'
+        ? 'Your other computer needs an update'
+        : app.gap === 'page'
+          ? 'This page is out of date'
+          : reachesComputer
+            ? 'Your computer could not be reached'
+            : 'Jatayu could not start',
+  )
 
   async function retry() {
     retrying = true
@@ -23,11 +36,17 @@
 <div class="wrap">
   <div class="card frost">
     <div class="mark"><Icon name="alert" size={28} weight={1.7} /></div>
-    <h1>{reachesComputer ? 'Your computer could not be reached' : 'Jatayu could not start'}</h1>
+    <h1>{heading}</h1>
 
-    {#if app.error}<p class="detail">{app.error}</p>{/if}
+    {#if app.gap}
+      <VersionGap gap={app.gap} />
+    {:else if app.error}
+      <p class="detail">{app.error}</p>
+    {/if}
 
-    {#if reachesComputer}
+    {#if app.gap}
+      <p class="reassure">Your vault has not been changed.</p>
+    {:else if reachesComputer}
       <!-- A phone that keeps no vault of its own: what failed is the way to
            the computer that holds it. -->
       <p class="reassure">
@@ -42,7 +61,12 @@
       </p>
     {/if}
 
-    <button class="btn btn-primary wide" onclick={retry} disabled={retrying}>
+    <button
+      class="btn wide"
+      class:btn-primary={app.gap !== 'here' && app.gap !== 'page'}
+      onclick={retry}
+      disabled={retrying}
+    >
       {retrying ? 'Trying again…' : 'Try again'}
     </button>
     {#if mobileShell}
@@ -51,7 +75,7 @@
       </button>
     {/if}
 
-    {#if app.boot?.defaultPath}
+    {#if app.boot?.defaultPath && !app.gap}
       <p class="hint">Your vault should be at <code>{app.boot.defaultPath}</code></p>
     {/if}
   </div>
@@ -62,14 +86,15 @@
     margin-top: var(--sp-2);
   }
   .wrap {
-    display: grid;
-    place-items: center;
+    display: flex;
     height: 100%;
+    overflow-y: auto;
     padding: var(--sp-6);
   }
 
   .card {
     width: min(400px, 100%);
+    margin: auto;
     padding: var(--sp-8) var(--sp-6) var(--sp-6);
     text-align: center;
     border: 1px solid var(--border);
@@ -131,13 +156,10 @@
   /* A phone: clear of the status bar and the gesture bar, and scrolling to
      the buttons if the explanation is taller than what is left. */
   :global([data-phone]) .wrap {
-    display: flex;
-    overflow-y: auto;
     padding: calc(var(--safe-top) + var(--sp-4)) calc(var(--safe-right) + var(--sp-4))
       calc(var(--safe-bottom) + var(--sp-4)) calc(var(--safe-left) + var(--sp-4));
   }
   :global([data-phone]) .card {
-    margin: auto;
     padding: var(--sp-6) var(--sp-5) var(--sp-5);
   }
   :global([data-phone]) .wide {

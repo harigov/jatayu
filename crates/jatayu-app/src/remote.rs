@@ -28,7 +28,7 @@
 //! [`Session::open_copy`]), since a path on this computer means nothing on
 //! that one.
 
-use jatayu_server::client::{Connection, RemoteClient, ServerEvent};
+use jatayu_server::client::{Connection, RemoteClient, ServerEvent, UPDATE_HERE, UPDATE_THERE};
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::events::EventSink;
 use jatayu_service::{Ctx, Service};
@@ -149,6 +149,24 @@ fn should_warn(failures: u32, told: bool) -> bool {
     failures >= QUIET_FAILURES && !told
 }
 
+/// What to say when the stream was refused because one of the two copies of
+/// Jatayu is older: at once and once, since no trying again helps. Under the
+/// key the window puts a way to the update on (`App.svelte`) when the older
+/// copy is this one.
+fn version_notice(e: &CommandError) -> Option<jatayu_service::Notification> {
+    let key = match e.code.as_str() {
+        UPDATE_HERE => "remote:outdated",
+        UPDATE_THERE => "remote:unreachable",
+        _ => return None,
+    };
+    Some(
+        jatayu_service::Notification::warning("Jatayu needs an update")
+            .body(e.message.clone())
+            .for_user()
+            .key(key),
+    )
+}
+
 /// What a connection's origin means in this shell's own scheme: the one the
 /// interface compares a change's `origin` with its own to decide whether to
 /// reload.
@@ -206,6 +224,8 @@ impl Remote {
         tauri::async_runtime::spawn(async move {
             let mut failures = 0u32;
             let mut told = false;
+            // Told that the two copies are of different versions.
+            let mut told_version = false;
             // What the other end says about its lock, now: the stream only
             // says when it *changes*.
             seed_unlocked(&weak, &client).await;
@@ -285,7 +305,13 @@ impl Remote {
                 }
                 failures += 1;
 
-                if should_warn(failures, told) {
+                let of_versions = outcome.as_ref().err().and_then(version_notice);
+                if let Some(notice) = of_versions {
+                    if !told_version {
+                        told_version = true;
+                        sink.notify(notice);
+                    }
+                } else if should_warn(failures, told) {
                     told = true;
                     sink.notify(
                         jatayu_service::Notification::warning("Not connected")
@@ -339,8 +365,9 @@ impl Remote {
                             remote.settle_pending.store(true, std::sync::atomic::Ordering::Release);
                         }
                     }
-                    if told {
+                    if told || told_version {
                         told = false;
+                        told_version = false;
                         sink.notify(
                             jatayu_service::Notification::new(
                                 jatayu_service::Level::Success,
@@ -830,6 +857,15 @@ mod tests {
         assert!(!key_is_dead("network"));
         assert!(!key_is_dead("locked_out"));
         assert!(!key_is_dead("unauthorized"));
+    }
+
+    #[test]
+    fn only_a_version_apart_is_told_as_one_and_the_older_side_decides_the_key() {
+        let notice = |code: &str| version_notice(&CommandError::new(code, "said"));
+        assert_eq!(notice(UPDATE_HERE).unwrap().key.as_deref(), Some("remote:outdated"));
+        assert_eq!(notice(UPDATE_THERE).unwrap().key.as_deref(), Some("remote:unreachable"));
+        assert!(notice("network").is_none());
+        assert!(notice("unauthorized").is_none());
     }
 
     #[test]

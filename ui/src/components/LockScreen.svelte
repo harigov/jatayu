@@ -3,6 +3,7 @@
   import { isMock, webAsksName } from '../lib/api'
   import { VaultError } from '../lib/types'
   import Logo from './Logo.svelte'
+  import VersionGap from './VersionGap.svelte'
 
   let password = $state('')
   // A browser on a server of several people says whose vault to open -- but
@@ -129,7 +130,9 @@
         disabled={busy}
       />
       {#if resetProblem}<p class="hint">{resetProblem}</p>{/if}
-      {#if failure}<p class="error" role="alert">{failure}</p>{/if}
+      {#if app.gap}<VersionGap gap={app.gap} />{:else if failure}<p class="error" role="alert">
+          {failure}
+        </p>{/if}
       <button class="btn btn-primary wide" type="submit" disabled={busy || !resetReady}>
         {busy ? 'Resetting…' : 'Set the new password'}
       </button>
@@ -170,10 +173,16 @@
         disabled={busy}
       />
 
-      {#if failure ?? app.error}<p class="error" role="alert">{failure ?? app.error}</p>{/if}
+      {#if app.gap}<VersionGap gap={app.gap} />{:else if failure ?? app.error}<p
+          class="error"
+          role="alert"
+        >
+          {failure ?? app.error}
+        </p>{/if}
 
       <button
-        class="btn btn-primary wide"
+        class="btn wide"
+        class:btn-primary={!app.gap}
         type="submit"
         disabled={busy || !password || (asksName && !name.trim())}
       >
@@ -207,9 +216,9 @@
   /* A glow of the accent over the window's own backdrop -- no page colour
      between them, so a glass theme's colours are the first thing seen. */
   .lock {
-    display: grid;
-    place-items: center;
+    display: flex;
     height: 100%;
+    overflow-y: auto;
     background: radial-gradient(
       1000px 520px at 50% -10%,
       color-mix(in oklab, var(--accent) 11%, transparent),
@@ -217,8 +226,11 @@
     );
   }
 
+  /* In the middle while it fits and scrolled to when it does not: an update
+     offered on it makes it taller than a small window. */
   .card {
     width: 320px;
+    margin: auto;
     padding: var(--sp-8) var(--sp-6) var(--sp-6);
     text-align: center;
     border: 1px solid var(--border);
@@ -309,14 +321,11 @@
      going off the screen. `margin: auto` centres when it fits and is
      top-aligned when it does not, which `place-items: center` is not. */
   :global([data-phone]) .lock {
-    display: flex;
-    overflow-y: auto;
     padding: calc(var(--safe-top) + var(--sp-4)) calc(var(--safe-right) + var(--sp-4))
       calc(var(--safe-bottom) + var(--sp-4)) calc(var(--safe-left) + var(--sp-4));
   }
   :global([data-phone]) .card {
     width: min(320px, 100%);
-    margin: auto;
     padding: var(--sp-6) var(--sp-5) var(--sp-5);
   }
   :global([data-phone]) .wide {

@@ -115,6 +115,14 @@ async function failure(res: Response): Promise<VaultError> {
     signedOut()
     return new VaultError('locked', 'Sign in again to keep going.')
   }
+  // The server was updated under this page, which still speaks as the old one
+  // did. Its own words are for the app on another device.
+  if (code === 'protocol') {
+    return new VaultError(
+      'page_outdated',
+      'Jatayu was updated since this page was opened. Reload the page to carry on.',
+    )
+  }
   return new VaultError(code, message)
 }
 

@@ -1,0 +1,76 @@
+// Two versions of Jatayu too far apart: the lock screen and the error screen
+// are told which side to update rather than left with a sentence, and it is
+// forgotten when something else goes wrong or everything goes right.
+
+import assert from 'node:assert/strict'
+import { load, stubBrowser } from './harness.mjs'
+
+stubBrowser({
+  window: globalThis,
+  localStorage: true,
+  matchMedia: true,
+  document: {
+    visibilityState: 'visible',
+    querySelector: () => null,
+    documentElement: {
+      style: { setProperty: () => {} },
+      classList: { toggle: () => {} },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+      toggleAttribute: () => {},
+    },
+    addEventListener: () => {},
+  },
+  navigator: { userAgent: 'node', language: 'en-US' },
+  location: new URL('http://localhost/?gap=here'),
+  createObjectURL: () => 'blob:stub',
+})
+
+const {
+  modules: [{ app }, errors, { VaultError }, web],
+  close,
+} = await load(
+  ['/src/lib/state.svelte.ts', '/src/lib/errors.ts', '/src/lib/types.ts', '/src/lib/web.ts'],
+  { svelte: true },
+)
+
+await app.start()
+assert.equal(app.screen, 'locked')
+assert.equal(app.gap, null)
+
+await assert.rejects(app.unlock('jatayu'))
+assert.equal(app.gap, 'here', 'the lock screen offers the update')
+assert.ok(app.error)
+
+await assert.rejects(app.unlock('wrong'))
+assert.equal(app.gap, null, 'a wrong password is not a version')
+
+await assert.rejects(app.resetWithRecovery('code', 'a new password'))
+await errors.handle(new VaultError('update_there', 'older'))
+assert.equal(app.gap, 'there', 'a call from any app says so as well')
+await errors.handle(new VaultError('network', 'gone'))
+assert.equal(app.gap, null)
+assert.equal(app.error, 'gone')
+
+// Unable to connect at all: the error screen, with the same way out.
+globalThis.location = new URL('http://localhost/?gap=here&unreached')
+await app.retry()
+assert.equal(app.screen, 'error')
+assert.equal(app.gap, 'here')
+globalThis.location = new URL('http://localhost/')
+await app.retry()
+assert.equal(app.screen, 'locked')
+assert.equal(app.gap, null, 'and gone once it connects')
+
+// A browser's page from before the server was updated is reloaded, not
+// updated: the server's words are for the app on another device.
+globalThis.fetch = async () =>
+  new Response(JSON.stringify({ code: 'protocol', message: 'Update Jatayu on this device' }), {
+    status: 426,
+  })
+const refused = await web.webInvoke('list_journals').catch((e) => e)
+assert.equal(errors.gapOf(refused), 'page')
+assert.doesNotMatch(refused.message, /this device/)
+
+await close()
+console.log('version-gap: ok')

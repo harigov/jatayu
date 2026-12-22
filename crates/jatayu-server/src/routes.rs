@@ -2224,8 +2224,9 @@ fn request_id(headers: &HeaderMap) -> Option<String> {
 
 /// Refuse a client built against a different command table.
 ///
-/// Named, not guessed: the message carries both numbers, because "update the
-/// app" is only useful advice if it says which side is behind.
+/// The message is read on the other device, so it is worded from there and
+/// says which side is behind. This version's own client says it itself
+/// (`client::check_protocol`); these words are for one from another version.
 fn check_protocol(headers: &HeaderMap) -> Result<(), Failure> {
     let Some(raw) = header_str(headers, wire_headers::PROTOCOL) else {
         return Err(CommandError::new(
@@ -2238,14 +2239,20 @@ fn check_protocol(headers: &HeaderMap) -> Result<(), Failure> {
     };
     match raw.parse::<u32>() {
         Ok(n) if n == PROTOCOL => Ok(()),
-        Ok(n) => Err(CommandError::new(
-            "protocol",
-            format!(
-                "that copy of Jatayu speaks protocol {n} and this one speaks {PROTOCOL}; \
-                 update the older of the two"
-            ),
-        )
-        .into()),
+        Ok(theirs) => {
+            tracing::info!(theirs, ours = PROTOCOL, "refused a client of another protocol");
+            Err(CommandError::new(
+                "protocol",
+                if theirs < PROTOCOL {
+                    "this copy of Jatayu is older than the one on the computer holding your \
+                     vault. Update Jatayu on this device, then try again."
+                } else {
+                    "the computer holding your vault has an older version of Jatayu than this \
+                     one. Update Jatayu there, then try again."
+                },
+            )
+            .into())
+        }
         Err(_) => Err(CommandError::new("protocol", "the protocol header was not a number").into()),
     }
 }

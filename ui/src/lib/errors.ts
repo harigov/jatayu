@@ -44,7 +44,7 @@ import { quotaSentence } from './usage'
  */
 export type ErrorPolicy = {
   lock: () => Promise<void>
-  report: (message: string) => void
+  report: (message: string, e: unknown) => void
 }
 
 let session: ErrorPolicy | null = null
@@ -78,6 +78,27 @@ export function isConflict(e: unknown): boolean {
 }
 
 /**
+ * Two copies of Jatayu too far apart to work together, by what puts it right:
+ * updating this one (`here`), updating the one on the computer holding the
+ * vault (`there`), or reloading a browser's page from before the server was
+ * updated (`page`). See `VersionGap.svelte`.
+ */
+export type VersionGap = 'here' | 'there' | 'page'
+
+const GAPS: Record<string, VersionGap> = {
+  // `jatayu_server::client`'s `UPDATE_HERE` and `UPDATE_THERE`.
+  update_here: 'here',
+  update_there: 'there',
+  // `web.ts`'s `failure`.
+  page_outdated: 'page',
+}
+
+/** Whether `e` is that, and which; null for every other failure. */
+export function gapOf(e: unknown): VersionGap | null {
+  return e instanceof VaultError ? (GAPS[e.code] ?? null) : null
+}
+
+/**
  * What to tell somebody about a failure. A refusal because their share of the
  * server's models is used up arrives as `quota_reached: <a sentence>`, with
  * whatever a wrapper put in front; the sentence is the message, said plainly,
@@ -106,7 +127,7 @@ export async function handle(e: unknown, revert?: () => Promise<unknown>): Promi
     await session?.lock()
     return
   }
-  session?.report(errorMessage(e))
+  session?.report(errorMessage(e), e)
   if (revert) await revert()
 }
 

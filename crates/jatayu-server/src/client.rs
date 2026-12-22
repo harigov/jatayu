@@ -359,7 +359,26 @@ impl RemoteClient {
             request = request.header(wire_headers::REQUEST, id);
         }
         let response = request.json(&args).send().await.map_err(transport)?;
-        response.error_for_body().await?.json().await.map_err(transport)
+        match response.error_for_body().await {
+            Ok(response) => response.json().await.map_err(transport),
+            Err(e) => Err(self.which_is_older(e).await),
+        }
+    }
+
+    /// `e`, or when it is the server refusing this copy's protocol, which of
+    /// the two is behind ([`UPDATE_HERE`], [`UPDATE_THERE`]).
+    ///
+    /// The refusal itself is only words, and different ones from each version
+    /// of the server, so the server is asked what it speaks: every version
+    /// answers `hello`.
+    async fn which_is_older(&self, e: CommandError) -> CommandError {
+        if e.code != "protocol" {
+            return e;
+        }
+        match hello_with(&self.http, &self.base).await {
+            Ok(hello) => check_protocol(hello.protocol).err().unwrap_or(e),
+            Err(_) => e,
+        }
     }
 
     pub async fn put_blob(&self, bytes: Vec<u8>) -> CommandResult<String> {
@@ -707,17 +726,18 @@ impl RemoteClient {
         self.pictures.lock().unwrap().clear();
     }
 
-    /// Is the machine holding this vault answering?
+    /// Is the machine holding this vault answering, and in the protocol this
+    /// copy speaks? One that was updated meanwhile answers, and refuses
+    /// everything else.
     ///
     /// One short request, on the connection already open, so a reconnect loop
     /// can find out whether it is worth resetting its backoff without waiting
     /// on a stream that stays open all day either way.
     pub async fn reachable(&self) -> bool {
-        self.request(reqwest::Method::GET, path::HELLO)
-            .timeout(Duration::from_secs(10))
-            .send()
+        let asked = hello_with(&self.http, &self.base);
+        tokio::time::timeout(Duration::from_secs(10), asked)
             .await
-            .is_ok_and(|response| response.status().is_success())
+            .is_ok_and(|answer| answer.is_ok_and(|hello| hello.protocol == PROTOCOL))
     }
 
     /// A turn of the assistant, read a line at a time.
@@ -852,9 +872,11 @@ impl RemoteClient {
             .timeout(Duration::from_secs(60 * 60 * 24))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = match response.error_for_body().await {
+            Ok(response) => response,
+            Err(e) => return Err(self.which_is_older(e).await),
+        };
 
         let mut stream = response.bytes_stream();
         // Bytes, not a string.
@@ -1245,18 +1267,32 @@ async fn hello_with(http: &reqwest::Client, base: &str) -> CommandResult<Hello> 
         .map_err(transport)
 }
 
+/// This copy is older than the one it is connecting to, which refuses it
+/// until it is updated. The interface puts the update beside the message
+/// (`VersionGap.svelte`).
+pub const UPDATE_HERE: &str = "update_here";
+/// The other way round: nothing on this device can help.
+pub const UPDATE_THERE: &str = "update_there";
+
 fn check_protocol(theirs: u32) -> CommandResult<()> {
     if theirs == PROTOCOL {
         return Ok(());
     }
-    let older = if theirs < PROTOCOL { "that computer" } else { "this one" };
-    Err(CommandError::new(
-        "protocol",
-        format!(
-            "that copy of Jatayu speaks protocol {theirs} and this one speaks {PROTOCOL}. \
-             Update {older}."
-        ),
-    ))
+    // The numbers mean nothing to the person, who is told what to do instead.
+    tracing::info!(theirs, ours = PROTOCOL, "the two copies speak different protocols");
+    Err(if theirs > PROTOCOL {
+        CommandError::new(
+            UPDATE_HERE,
+            "This copy of Jatayu is older than the one on the computer holding your vault. \
+             Update it here to connect.",
+        )
+    } else {
+        CommandError::new(
+            UPDATE_THERE,
+            "The computer holding your vault has an older version of Jatayu than this one. \
+             Update it there, then try again.",
+        )
+    })
 }
 
 /// Where `needle` first appears in `haystack`.
@@ -1410,12 +1446,55 @@ mod tests {
         assert_eq!(call_timeout("list_notes"), CALL_TIMEOUT);
     }
 
+    /// A server of another version, which answers `hello` and refuses the rest.
+    async fn server_speaking(protocol: u32) -> RemoteClient {
+        use axum::{Json, Router, http::StatusCode, routing::get};
+
+        let hello = serde_json::json!({
+            "name": "Home", "protocol": protocol, "fingerprint": "", "locked": true,
+        });
+        let app = Router::new()
+            .route(path::HELLO, get(move || async move { Json(hello) }))
+            .fallback(|| async {
+                let refused = CommandError::new("protocol", "that server's own words");
+                (StatusCode::UPGRADE_REQUIRED, Json(refused))
+            });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let connection = Connection {
+            id: "device".into(),
+            name: "Home".into(),
+            host: String::new(),
+            fingerprint: String::new(),
+            cert_pem: String::new(),
+            paired: jiff::Timestamp::now(),
+            user: String::new(),
+        };
+        RemoteClient::new(reqwest::Client::new(), base, "token".into(), connection)
+    }
+
+    #[tokio::test]
+    async fn a_server_updated_under_a_connection_is_a_version_apart_and_not_reachable() {
+        for (theirs, code) in [(PROTOCOL + 1, UPDATE_HERE), (PROTOCOL - 1, UPDATE_THERE)] {
+            let client = server_speaking(theirs).await;
+            let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
+            assert_eq!(called.code, code);
+            assert_eq!(client.events(|_| {}).await.unwrap_err().code, code);
+            assert!(!client.reachable().await, "it answers, but nothing can be done with it");
+        }
+        // Refused, and the same by the time it was asked: its own words.
+        let client = server_speaking(PROTOCOL).await;
+        let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
+        assert_eq!(called.code, "protocol");
+        assert!(client.reachable().await);
+    }
+
     #[test]
     fn a_version_mismatch_says_which_side_is_behind() {
-        let older = check_protocol(PROTOCOL + 1).unwrap_err();
-        assert!(older.message.contains("this one"), "{}", older.message);
-        let newer = check_protocol(PROTOCOL - 1).unwrap_err();
-        assert!(newer.message.contains("that computer"), "{}", newer.message);
+        assert!(check_protocol(PROTOCOL).is_ok());
+        assert_eq!(check_protocol(PROTOCOL + 1).unwrap_err().code, UPDATE_HERE);
+        assert_eq!(check_protocol(PROTOCOL - 1).unwrap_err().code, UPDATE_THERE);
     }
 
     #[test]

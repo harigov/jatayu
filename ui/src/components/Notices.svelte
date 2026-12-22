@@ -28,6 +28,8 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte'
   import { live } from '../lib/live.svelte'
+  import { mobileShell } from '../lib/api'
+  import { panels } from '../lib/panels.svelte'
 
   const readOnly = $derived(app.status?.writable === false)
   // The computer's own name for the vault where it is known; failing that, a
@@ -78,6 +80,14 @@
     <div class="text"><span>{app.error}</span></div>
     <div class="actions">
       <button class="btn" onclick={() => (app.error = null)}>Dismiss</button>
+      <!-- The way out of two versions too far apart, where it is on this side. -->
+      {#if app.gap === 'here' && !mobileShell}
+        <button class="btn btn-primary" onclick={() => panels.openSettings('general')}>
+          Update…
+        </button>
+      {:else if app.gap === 'page'}
+        <button class="btn btn-primary" onclick={() => location.reload()}>Reload</button>
+      {/if}
     </div>
   </div>
 {/if}
