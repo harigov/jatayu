@@ -332,20 +332,19 @@ impl RemoteClient {
             .json(&request)
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         response.json().await.map_err(transport)
     }
 
     /// Revoke this connection's keyboard child tokens on the computer.
     pub async fn revoke_keyboard_token(&self) -> CommandResult<()> {
-        self.request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN)
+        let response = self
+            .request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN)
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        self.accepted(response).await?;
         Ok(())
     }
 
@@ -359,25 +358,26 @@ impl RemoteClient {
             request = request.header(wire_headers::REQUEST, id);
         }
         let response = request.json(&args).send().await.map_err(transport)?;
-        match response.error_for_body().await {
-            Ok(response) => response.json().await.map_err(transport),
-            Err(e) => Err(self.which_is_older(e).await),
-        }
+        self.accepted(response).await?.json().await.map_err(transport)
     }
 
-    /// `e`, or when it is the server refusing this copy's protocol, which of
-    /// the two is behind ([`UPDATE_HERE`], [`UPDATE_THERE`]).
+    /// `response`, if the server did what it was asked. What every request a
+    /// connection makes is answered through: a refusal of this copy's protocol
+    /// comes out as which of the two is behind ([`UPDATE_HERE`],
+    /// [`UPDATE_THERE`]), and everything else as the server said it.
     ///
     /// The refusal itself is only words, and different ones from each version
     /// of the server, so the server is asked what it speaks: every version
     /// answers `hello`.
-    async fn which_is_older(&self, e: CommandError) -> CommandError {
-        if e.code != "protocol" {
-            return e;
-        }
+    async fn accepted(&self, response: reqwest::Response) -> CommandResult<reqwest::Response> {
+        let e = match response.error_for_body().await {
+            Ok(response) => return Ok(response),
+            Err(e) if e.code != "protocol" => return Err(e),
+            Err(e) => e,
+        };
         match hello_with(&self.http, &self.base).await {
-            Ok(hello) => check_protocol(hello.protocol).err().unwrap_or(e),
-            Err(_) => e,
+            Ok(hello) => Err(check_protocol(hello.protocol).err().unwrap_or(e)),
+            Err(_) => Err(e),
         }
     }
 
@@ -388,7 +388,7 @@ impl RemoteClient {
             .send()
             .await
             .map_err(transport)?;
-        response.error_for_body().await?.json().await.map_err(transport)
+        self.accepted(response).await?.json().await.map_err(transport)
     }
 
     /// How long an attachment is.
@@ -405,9 +405,8 @@ impl RemoteClient {
             .header("range", "bytes=0-0")
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let total = response
             .headers()
@@ -429,18 +428,13 @@ impl RemoteClient {
             return Ok(bytes);
         }
         let end = offset + len.saturating_sub(1);
-        let bytes = self
+        let response = self
             .request(reqwest::Method::GET, &path::blob(id))
             .header("range", format!("bytes={offset}-{end}"))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?
-            .bytes()
-            .await
-            .map_err(transport)?
-            .to_vec();
+            .map_err(transport)?;
+        let bytes = self.accepted(response).await?.bytes().await.map_err(transport)?.to_vec();
         self.blobs.lock().unwrap().put(id, offset, bytes.clone());
         Ok(bytes)
     }
@@ -470,9 +464,8 @@ impl RemoteClient {
             .request(reqwest::Method::GET, &format!("{}?w={width}", path::blob(id)))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         if response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
             self.blobs.lock().unwrap().note_original(&key);
             let range = response
@@ -509,7 +502,8 @@ impl RemoteClient {
         if let Some(range) = range {
             request = request.header("range", range);
         }
-        let response = request.send().await.map_err(transport)?.error_for_body().await?;
+        let response = request.send().await.map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let content_type = response
             .headers()
@@ -558,7 +552,7 @@ impl RemoteClient {
         .send()
         .await
         .map_err(transport)?;
-        response.error_for_body().await?.json().await.map_err(transport)
+        self.accepted(response).await?.json().await.map_err(transport)
     }
 
     /// A rendered message body, and whether it hid remote images -- the
@@ -571,9 +565,8 @@ impl RemoteClient {
             .request(reqwest::Method::GET, &path::mail_body(id))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         // Read before the body is consumed: `x-mail-images-hidden` is a
         // header, not part of the HTML, exactly so the interface can learn
         // it without parsing the document -- see the server route's own
@@ -598,9 +591,8 @@ impl RemoteClient {
             .request(reqwest::Method::GET, &path::mail_part(message_id, identifier))
             .send()
             .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+            .map_err(transport)?;
+        let response = self.accepted(response).await?;
         Self::mail_bytes_from(response).await
     }
 
@@ -635,13 +627,8 @@ impl RemoteClient {
             Some(part) => format!("{}?part={part}", path::news_body(story)),
             None => path::news_body(story),
         };
-        let response = self
-            .request(reqwest::Method::GET, &path)
-            .send()
-            .await
-            .map_err(transport)?
-            .error_for_body()
-            .await?;
+        let response = self.request(reqwest::Method::GET, &path).send().await.map_err(transport)?;
+        let response = self.accepted(response).await?;
         let images_hidden = response
             .headers()
             .get("x-news-images-hidden")
@@ -677,13 +664,9 @@ impl RemoteClient {
         let outcome = shared
             .get_or_init(|| async {
                 let generation = self.pictures.lock().unwrap().generation;
-                let response = self
-                    .request(reqwest::Method::GET, &path)
-                    .send()
-                    .await
-                    .map_err(transport)?
-                    .error_for_body()
-                    .await?;
+                let response =
+                    self.request(reqwest::Method::GET, &path).send().await.map_err(transport)?;
+                let response = self.accepted(response).await?;
                 let picture = Self::mail_bytes_from(response).await?;
                 if !jatayu_service::mail::view::is_placeholder(&picture.bytes) {
                     self.pictures.lock().unwrap().put(key.clone(), picture.clone(), generation);
@@ -755,9 +738,8 @@ impl RemoteClient {
                 .json(&args)
                 .send()
                 .await
-                .map_err(transport)?
-                .error_for_body()
-                .await?;
+                .map_err(transport)?;
+        let response = self.accepted(response).await?;
 
         let mut stream = response.bytes_stream();
         let mut buffer = Vec::new();
@@ -846,7 +828,7 @@ impl RemoteClient {
                 ));
             }
             // The server's own `{ code, message }`, when it refused.
-            response.error_for_body().await?;
+            self.accepted(response).await?;
             return Err(CommandError::new("network", refused));
         }
         let upgraded = response.upgrade().await.map_err(transport)?;
@@ -873,10 +855,7 @@ impl RemoteClient {
             .send()
             .await
             .map_err(transport)?;
-        let response = match response.error_for_body().await {
-            Ok(response) => response,
-            Err(e) => return Err(self.which_is_older(e).await),
-        };
+        let response = self.accepted(response).await?;
 
         let mut stream = response.bytes_stream();
         // Bytes, not a string.
@@ -1481,6 +1460,10 @@ mod tests {
             let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
             assert_eq!(called.code, code);
             assert_eq!(client.events(|_| {}).await.unwrap_err().code, code);
+            let ctx = Ctx::local();
+            let turn = client.send_message(&ctx, Value::Null, Arc::new(|_| {})).await;
+            assert_eq!(turn.unwrap_err().code, code);
+            assert_eq!(client.put_blob(vec![1]).await.unwrap_err().code, code);
             assert!(!client.reachable().await, "it answers, but nothing can be done with it");
         }
         // Refused, and the same by the time it was asked: its own words.

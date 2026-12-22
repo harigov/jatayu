@@ -23,10 +23,14 @@
             : 'Jatayu could not start',
   )
 
-  async function retry() {
+  /** A desktop that could not connect to another computer. What starting over
+   *  gives it is its own vault, or the setup screen: not another try. */
+  const awayFrom = $derived(mobileShell ? null : app.failedRemote)
+
+  async function retry(work = () => app.retry()) {
     retrying = true
     try {
-      await app.retry()
+      await work()
     } finally {
       retrying = false
     }
@@ -64,11 +68,20 @@
     <button
       class="btn wide"
       class:btn-primary={app.gap !== 'here' && app.gap !== 'page'}
-      onclick={retry}
+      onclick={() => retry()}
       disabled={retrying}
     >
-      {retrying ? 'Trying again…' : 'Try again'}
+      {#if awayFrom && !awayFrom.id}
+        Go back
+      {:else}
+        {retrying ? 'Trying again…' : 'Try again'}
+      {/if}
     </button>
+    {#if awayFrom?.id}
+      <button class="btn wide other" onclick={() => retry(() => app.goBack())} disabled={retrying}>
+        Go back
+      </button>
+    {/if}
     {#if mobileShell}
       <button class="btn wide other" onclick={() => app.chooseComputer()} disabled={retrying}>
         Use another computer

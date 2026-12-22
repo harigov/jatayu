@@ -186,9 +186,22 @@ class AppState {
   }
   status = $state<VaultStatus | null>(null)
   error = $state<string | null>(null)
-  /** Set beside `error` when what failed is two versions of Jatayu too far
-   *  apart, so that whatever shows the error can offer the way out of it. */
-  gap = $state<VersionGap | null>(null)
+  /** The `error` that is two versions of Jatayu too far apart, and which. */
+  #gap = $state<{ said: string; gap: VersionGap } | null>(null)
+  /**
+   * Whether what `error` says is that, so that whatever shows the error can
+   * offer the way out of it. Read off `error` itself, which many places set
+   * and clear: it goes when the message it came with does.
+   */
+  get gap(): VersionGap | null {
+    return this.#gap && this.#gap.said === this.error ? this.#gap.gap : null
+  }
+  /**
+   * What the error screen is about when it is another computer that could not
+   * be connected to: its connection's id, or null for one that was not made
+   * yet (a pairing, a sign-in).
+   */
+  failedRemote = $state<{ id: string | null } | null>(null)
 
   /**
    * The setup wizard's record -- `SetupProgress` -- or null for a vault that
@@ -496,7 +509,7 @@ class AppState {
       this.remotes = boot.remotes
       this.opensItself = boot.opensItself
       this.noteTrustsLogin(boot.trustsLogin)
-      this.error = this.gap = null
+      this.error = null
       // A phone is always looking at a computer's vault (`mobile.rs`), and
       // goes back to the one it last looked at, as a desktop window opens
       // the vault it last had open -- unless it was just told to stop, when
@@ -554,6 +567,7 @@ class AppState {
     try {
       await this.afterConnect(await api.connectRemote(link, password))
     } catch (e) {
+      this.failedRemote = { id: null }
       this.fail(e)
       this.screen = 'error'
     }
@@ -568,6 +582,7 @@ class AppState {
     try {
       await this.afterConnect(await api.connectRemoteLogin(link, user, password, desktop))
     } catch (e) {
+      this.failedRemote = { id: null }
       this.fail(e)
       this.screen = 'error'
     }
@@ -588,6 +603,7 @@ class AppState {
       await this.afterConnect(connected, recoveryCode)
     } catch (e) {
       this.#joined = false
+      this.failedRemote = { id: null }
       this.fail(e)
       this.screen = 'error'
     }
@@ -612,13 +628,13 @@ class AppState {
    * spent -- before entering the vault.
    */
   async resetWithRecovery(code: string, next: string) {
-    this.error = this.gap = null
+    this.error = null
     let made: { code: string }
     try {
       made = await api.resetPasswordWithRecovery(code, next)
       this.status = await api.unlock(next)
     } catch (e) {
-      this.gap = gapOf(e)
+      if (gapOf(e)) this.fail(e)
       throw e
     }
     this.screenOnly = false
@@ -631,6 +647,7 @@ class AppState {
     try {
       await this.afterConnect(await api.reconnectRemote(id))
     } catch (e) {
+      this.failedRemote = { id }
       this.fail(e)
       this.screen = 'error'
     }
@@ -667,7 +684,8 @@ class AppState {
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }
-    this.error = this.gap = null
+    this.failedRemote = null
+    this.error = null
     const carryOn = async () => {
       if (status.unlocked) await this.enterMain()
       else this.screen = 'locked'
@@ -1072,21 +1090,35 @@ class AppState {
 
   /** Say that `e` went wrong. */
   fail(e: unknown) {
-    this.error = errorMessage(e)
-    this.gap = gapOf(e)
+    const said = errorMessage(e)
+    const gap = gapOf(e)
+    this.error = said
+    this.#gap = gap && { said, gap }
   }
 
-  /** Retry the initial handshake after a failure. */
+  /**
+   * Try what failed again: the connection to another computer, or else the
+   * initial handshake -- which on a phone goes back to that computer by
+   * itself, and on a desktop opens this computer's own vault (`goBack`).
+   */
   async retry() {
+    const id = this.failedRemote?.id
+    if (id && !mobileShell) await this.reconnectRemote(id)
+    else await this.goBack()
+  }
+
+  /** Leave a failure behind and start over. */
+  async goBack() {
+    this.failedRemote = null
     this.screen = 'loading'
-    this.error = this.gap = null
+    this.error = null
     await this.start()
   }
 
   /** From the error screen on a phone: pair with a computer, or pick another
    *  one it already knows, rather than trying the last one again. */
   chooseComputer() {
-    this.error = this.gap = null
+    this.error = null
     this.screen = 'setup'
   }
 
@@ -1126,7 +1158,7 @@ class AppState {
     settings?: Record<string, string>
     password: string | null
   }) {
-    this.error = this.gap = null
+    this.error = null
     try {
       this.status = await api.createVault(opts)
       await this.beginSetup(this.pendingSetup ?? { audience: 'justMe', devices: true })
@@ -1150,7 +1182,7 @@ class AppState {
    * same lockout, so neither is the cheap way in.
    */
   async unlock(password: string, user?: string) {
-    this.error = this.gap = null
+    this.error = null
     // Held across the whole thing, including `enterMain`. The backend raises a
     // lock-state event for this unlock, and the live router must not answer it
     // by starting a second load of the same lists beside this one.

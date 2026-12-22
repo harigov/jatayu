@@ -17,6 +17,7 @@
   const RELEASES = 'https://github.com/harigov/jatayu/releases/latest'
   /** TestFlight, where the iPhone app comes from. */
   const TESTFLIGHT = 'itms-beta://'
+  const GET_TESTFLIGHT = 'https://apps.apple.com/app/testflight/id899247664'
 
   const status = $derived(updates.status)
   const error = $derived(updates.error ?? status?.error ?? null)
@@ -26,10 +27,7 @@
   // yesterday is often the very version that turned out to be too old.
   $effect(() => {
     if (!installsHere) return
-    untrack(() => {
-      updates.start()
-      void updates.check()
-    })
+    untrack(() => void updates.look())
   })
 </script>
 
@@ -53,7 +51,13 @@
       <button class="btn btn-primary" type="button" onclick={() => void openExternal(TESTFLIGHT)}>
         Open TestFlight
       </button>
-      <p class="hint">Update Jatayu in TestFlight, then open it again.</p>
+      <!-- The link says nothing when there is no TestFlight to open. -->
+      <p class="hint">
+        Update Jatayu there, then open it again. If nothing opened,
+        <button class="link" type="button" onclick={() => void openExternal(GET_TESTFLIGHT)}>
+          get TestFlight
+        </button> first.
+      </p>
     {:else if mobileShell}
       <p class="hint">Install the newest version on this phone, then open it again.</p>
     {:else if status?.available}
@@ -88,6 +92,11 @@
     margin-top: var(--sp-4);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
+  }
+  .link {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
   .failed {
     color: var(--danger);

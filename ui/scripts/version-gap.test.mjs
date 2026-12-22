@@ -52,6 +52,15 @@ await errors.handle(new VaultError('network', 'gone'))
 assert.equal(app.gap, null)
 assert.equal(app.error, 'gone')
 
+// It goes with the message it came with: dismissed, or replaced by an error
+// set directly, there is nothing left to offer an update for.
+await errors.handle(new VaultError('update_here', 'older'))
+assert.equal(app.gap, 'here')
+app.error = 'That picture could not be read.'
+assert.equal(app.gap, null)
+app.error = null
+assert.equal(app.gap, null)
+
 // Unable to connect at all: the error screen, with the same way out.
 globalThis.location = new URL('http://localhost/?gap=here&unreached')
 await app.retry()
@@ -61,6 +70,21 @@ globalThis.location = new URL('http://localhost/')
 await app.retry()
 assert.equal(app.screen, 'locked')
 assert.equal(app.gap, null, 'and gone once it connects')
+
+// A desktop that could not reach another computer tries that one again, not
+// its own vault, and can go back to its own instead.
+await app.reconnectRemote('home')
+assert.equal(app.screen, 'error')
+assert.deepEqual(app.failedRemote, { id: 'home' })
+await app.retry()
+assert.equal(app.screen, 'error', 'the same connection, which still fails')
+assert.deepEqual(app.failedRemote, { id: 'home' })
+await app.goBack()
+assert.equal(app.screen, 'locked')
+assert.equal(app.failedRemote, null)
+await app.connectRemote('not a link', '')
+assert.deepEqual(app.failedRemote, { id: null }, 'a pairing has no connection to go back to')
+await app.goBack()
 
 // A browser's page from before the server was updated is reloaded, not
 // updated: the server's words are for the app on another device.

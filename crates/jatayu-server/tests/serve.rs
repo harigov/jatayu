@@ -242,7 +242,7 @@ async fn a_wrong_pairing_code_does_not_pair() {
 }
 
 #[tokio::test]
-async fn a_client_speaking_another_protocol_is_told_both_numbers() {
+async fn a_client_speaking_another_protocol_is_told_which_side_to_update() {
     let h = Harness::start().await;
     let token = h.pair("Old build").await;
     let response = h
@@ -256,9 +256,9 @@ async fn a_client_speaking_another_protocol_is_told_both_numbers() {
         .unwrap();
     assert_eq!(response.status(), 426);
     let body: Value = response.json().await.unwrap();
+    assert_eq!(body["code"], "protocol");
     let message = body["message"].as_str().unwrap();
-    assert!(message.contains(&(PROTOCOL + 7).to_string()), "{message}");
-    assert!(message.contains(&PROTOCOL.to_string()), "{message}");
+    assert!(message.contains("Update Jatayu there"), "{message}");
 }
 
 #[tokio::test]

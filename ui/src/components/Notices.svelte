@@ -29,7 +29,7 @@
   import { app } from '../lib/state.svelte'
   import { live } from '../lib/live.svelte'
   import { mobileShell } from '../lib/api'
-  import { panels } from '../lib/panels.svelte'
+  import { updates } from '../lib/updates.svelte'
 
   const readOnly = $derived(app.status?.writable === false)
   // The computer's own name for the vault where it is known; failing that, a
@@ -82,9 +82,7 @@
       <button class="btn" onclick={() => (app.error = null)}>Dismiss</button>
       <!-- The way out of two versions too far apart, where it is on this side. -->
       {#if app.gap === 'here' && !mobileShell}
-        <button class="btn btn-primary" onclick={() => panels.openSettings('general')}>
-          Update…
-        </button>
+        <button class="btn btn-primary" onclick={() => (updates.needed = true)}> Update… </button>
       {:else if app.gap === 'page'}
         <button class="btn btn-primary" onclick={() => location.reload()}>Reload</button>
       {/if}
