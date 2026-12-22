@@ -1,5 +1,6 @@
 //! The pages of cards, for the assistant: seeing what is on the Overview,
-//! Health's dashboard, the mail home and the Feed's home, and arranging them.
+//! Health's dashboard, the mail home, the Feed's home and Screen time's summary,
+//! and arranging them.
 //!
 //! `arrange_board` changes only the page the person sees, never a record:
 //! the cards themselves are the interface's own, and the catalogue decides
@@ -32,15 +33,16 @@ pub(super) static TOOLS: &[Tool] = &[
                 vec![(
                     "board",
                     text(
-                        "Which page: overview (the default), health, mail or feed. Also home and \
-                         dashboard for the Overview, email and inbox for the mail home, and news \
-                         for the Feed."
+                        "Which page: overview (the default), health, mail, feed or screentime. \
+                         Also home and dashboard for the Overview, email and inbox for the mail \
+                         home, and news for the Feed."
                     )
                 )],
                 &[]
             ),
             "What is on one of the app's pages of cards and what can be added to it: the \
-             Overview (default), Health's dashboard, the mail home or the Feed's home. Answers \
+             Overview (default), Health's dashboard, the mail home, the Feed's home or Screen \
+             time's summary. Answers \
              the page's cards in drawn order, each with the id arrange_board needs, its type, \
              label, size, the sizes and day windows it may take, and any subject it is about; \
              and can_add, every card the page offers with its label, note and what it asks for. \
@@ -60,8 +62,9 @@ pub(super) static TOOLS: &[Tool] = &[
                     (
                         "board",
                         text(
-                            "Which page: overview, health, mail or feed. Also home and dashboard \
-                             for the Overview, email and inbox for the mail home, and news for the Feed."
+                            "Which page: overview, health, mail, feed or screentime. Also home \
+                             and dashboard for the Overview, email and inbox for the mail home, \
+                             and news for the Feed."
                         )
                     ),
                     (
@@ -704,11 +707,11 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_board_names_the_four_pages() {
+    fn an_unknown_board_names_the_pages() {
         let (_dir, vault) = vault();
         let ctx = ctx(&vault);
         let err = refused(&ctx, "show_board", json!({ "board": "kitchen" }));
-        for page in ["overview", "health", "mail", "feed"] {
+        for page in ["overview", "health", "mail", "feed", "screentime"] {
             assert!(err.contains(page), "should list {page}: {err}");
         }
     }

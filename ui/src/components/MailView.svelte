@@ -113,6 +113,7 @@
   import MailThread from './MailThread.svelte'
   import MailThreadDrafts from './MailThreadDrafts.svelte'
   import PaneResizer from './PaneResizer.svelte'
+  import PhoneHomeRow from './PhoneHomeRow.svelte'
   import SwipeRow from './SwipeRow.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
   import VirtualList from './VirtualList.svelte'
@@ -1844,13 +1845,7 @@
     <!-- Whether or not a thread is open: the list column is always here. -->
     <OutboxAlert inOutbox={mail.sendsView?.list === 'outbox'} />
 
-    {#if phone.on}
-      <div class="phone-home-row">
-        <button class="btn btn-sm btn-outline" onclick={() => (phoneHome = true)}>
-          <Icon name="grid" size={14} /> Home
-        </button>
-      </div>
-    {/if}
+    <PhoneHomeRow onopen={() => (phoneHome = true)} />
 
     {#if screener.open}
       <MailScreener />
@@ -2509,15 +2504,6 @@
   .list:global(.sliding) > * {
     width: var(--slide-w);
     flex-shrink: 0;
-  }
-  .phone-home-row {
-    flex: none;
-    padding: var(--sp-2) var(--sp-4) 0;
-  }
-  .phone-home-row .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
   }
 
   .hint {

@@ -28,6 +28,7 @@ const {
   base64Url,
   categoryColor,
   comparison,
+  devicesUsed,
   formatDuration,
   itemName,
   keyKind,
@@ -36,6 +37,7 @@ const {
   rangeLabel,
   rangeOf,
   rowName,
+  screenPanelHasContent,
   shortDuration,
   stepAnchor,
 } = st
@@ -258,6 +260,24 @@ const refused = [
 ]
 for (const bad of refused) {
   assert.equal(parseConnectionCode(bad), null, `not a connection code: ${bad}`)
+}
+
+// ── the summary's cards ──────────────────────────────────────────────
+
+{
+  const report = (...devices) => ({ devices: devices.map(([device, secs]) => ({ device, secs })) })
+  const two = report(['phone', 60], ['unused', 0], ['laptop', 3600])
+  assert.deepEqual(
+    devicesUsed(two).map((d) => d.device),
+    ['laptop', 'phone'],
+    'most first, and only those with time on them',
+  )
+  assert.equal(two.devices[0].device, 'phone', 'the report itself is left in its order')
+  assert.equal(screenPanelHasContent('screenDevices', two), true)
+  const one = report(['laptop', 3600], ['unused', 0])
+  assert.equal(screenPanelHasContent('screenDevices', one), false, 'one device divides nothing')
+  assert.equal(screenPanelHasContent('screenWhen', one), true, 'the others say so themselves')
+  assert.equal(screenPanelHasContent('screenDevices', null), true, 'nothing read is not nothing')
 }
 
 await close()

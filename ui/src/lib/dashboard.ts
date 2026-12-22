@@ -12,11 +12,11 @@
 // # Where a layout lives
 //
 // In the vault, as one record holding every page that has been arranged (the
-// Overview, Health's dashboard, the mail home, the Feed's home). A page
-// follows the person to every device, and the assistant can rearrange it
-// ("move the brief above everything else"). A page nobody arranged is not
-// stored at all and follows the default below, so a newer catalogue improves
-// it for free.
+// Overview, Health's dashboard, the mail home, the Feed's home, Screen time's
+// summary). A page follows the person to every device, and the assistant can
+// rearrange it ("move the brief above everything else"). A page nobody
+// arranged is not stored at all and follows the default below, so a newer
+// catalogue improves it for free.
 //
 // Everything in this file is the pure half: what a page is made of, which
 // cards a page offers and how a card moves. Reading and writing the pages is
@@ -223,6 +223,12 @@ export const NEEDS = [
    * `SELF_LOADING`: a feed panel asks `feedHome` for it when it mounts.
    */
   'feedHome',
+  /**
+   * Screen time's report: the one its summary is showing, or on the Overview
+   * the day, week or month so far. One of `SELF_LOADING`: a screen time panel
+   * asks `screentimeHome` for it when it mounts off the app's own page.
+   */
+  'screentimeHome',
 ] as const
 export type Need = (typeof NEEDS)[number]
 
@@ -236,6 +242,7 @@ export const SELF_LOADING: ReadonlySet<Need> = new Set<Need>([
   'healthPanels',
   'mailHome',
   'feedHome',
+  'screentimeHome',
 ])
 
 /** Which picker, if the widget is about one particular thing. */
@@ -252,6 +259,7 @@ export const GROUPS = [
   'Mail',
   'People',
   'Health',
+  'Screen time',
   'Feed',
   'Money',
   'Everything else',
@@ -440,16 +448,6 @@ export const WIDGETS = {
   },
 
   // ── Your time ──────────────────────────────────────────────────────
-  screenToday: {
-    label: 'Screen time today',
-    note: 'How long you have been at a screen so far today, and what took most of it.',
-    group: 'Your time',
-    app: 'screentime',
-    icon: 'hourglass',
-    size: 'small',
-    sizes: ['small', 'medium'],
-    needs: ['screenToday'],
-  },
   areaBalance: {
     label: 'Where the week went',
     note: 'One bar per area: what you recorded, against what you planned.',
@@ -923,6 +921,75 @@ export const WIDGETS = {
     needs: ['healthPanels'],
   },
 
+  // ── Screen time ────────────────────────────────────────────────────
+  //
+  // "Screen time today" is the Overview's one small read. The panels after it
+  // are the blocks of Screen time's own summary, drawn by `ScreenTimePanel`:
+  // the Summary pane is a board of these (`screentimeBoard`), where they
+  // follow the day, week or month in its bar. On the Overview they cover the
+  // current one, and say which.
+  screenToday: {
+    label: 'Screen time today',
+    note: 'How long you have been at a screen so far today, and what took most of it.',
+    group: 'Screen time',
+    app: 'screentime',
+    icon: 'hourglass',
+    size: 'small',
+    sizes: ['small', 'medium'],
+    needs: ['screenToday'],
+    overviewOnly: true,
+  },
+  screenGlance: {
+    label: 'Screen time at a glance',
+    note: 'How long you were at a screen, against the stretch before, and what a day comes to.',
+    group: 'Screen time',
+    app: 'screentime',
+    icon: 'hourglass',
+    size: 'large',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['screentimeHome'],
+  },
+  screenWhen: {
+    label: 'When you were at a screen',
+    note: 'A day hour by hour, or a week or month day by day, in the colours of what it went on.',
+    group: 'Screen time',
+    app: 'screentime',
+    icon: 'chart',
+    size: 'large',
+    sizes: ['medium', 'large'],
+    needs: ['screentimeHome'],
+  },
+  screenCategories: {
+    label: 'Screen time by category',
+    note: 'How the time divides between work, news, video and the rest. Click one to see only it.',
+    group: 'Screen time',
+    app: 'screentime',
+    icon: 'tag',
+    size: 'medium',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['screentimeHome'],
+  },
+  screenTop: {
+    label: 'Top apps and sites',
+    note: 'What you used most, each with the category it counts under.',
+    group: 'Screen time',
+    app: 'screentime',
+    icon: 'monitor',
+    size: 'medium',
+    sizes: ['medium', 'large'],
+    needs: ['screentimeHome'],
+  },
+  screenDevices: {
+    label: 'Screen time by device',
+    note: 'How the time divides between your computers and phones.',
+    group: 'Screen time',
+    app: 'screentime',
+    icon: 'layers',
+    size: 'large',
+    sizes: ['small', 'medium', 'large'],
+    needs: ['screentimeHome'],
+  },
+
   // ── Feed ───────────────────────────────────────────────────────────
   //
   // "Reading" is the Overview store's read of what is unread. The panels
@@ -1154,12 +1221,17 @@ export function defaultLayout(): Widget[] {
 //
 // Every card in `WIDGETS` is part of one library. The Overview offers all of
 // them; an app's own page -- Health's dashboard, the mail home, the Feed's
-// home -- offers the cards whose `app` is that app (bar `overviewOnly`).
-// Each page is arranged separately and kept on this device: see
-// `board.svelte.ts`.
+// home, Screen time's summary -- offers the cards whose `app` is that app
+// (bar `overviewOnly`). Each page is arranged separately and kept in the
+// vault: see `board.svelte.ts` and `boards.svelte.ts`.
 
 /** The apps with a page of cards of their own, besides the Overview. */
-export const BOARD_APPS = ['health', 'mail', 'feed'] as const satisfies readonly Section[]
+export const BOARD_APPS = [
+  'health',
+  'mail',
+  'feed',
+  'screentime',
+] as const satisfies readonly Section[]
 export type BoardApp = (typeof BOARD_APPS)[number]
 
 /**
@@ -1182,6 +1254,7 @@ export function panelHost(type: WidgetType): BoardApp | 'overview' {
   if (needs.includes('healthPanels')) return 'health'
   if (needs.includes('mailHome')) return 'mail'
   if (needs.includes('feedHome')) return 'feed'
+  if (needs.includes('screentimeHome')) return 'screentime'
   return 'overview'
 }
 
@@ -1207,6 +1280,8 @@ export function defaultBoard(app: BoardApp): Widget[] {
     ],
     mail: ['mailCounts', 'mailArrivals', 'mailNoisy', 'mailSuggestions', 'mailWorthALook'],
     feed: ['feedGlance', 'feedActivity', 'feedTopSources', 'feedBacklog'],
+    // The summary as it was drawn before it was a board, top to bottom.
+    screentime: ['screenGlance', 'screenWhen', 'screenCategories', 'screenTop', 'screenDevices'],
   }
   const out: Widget[] = []
   for (const type of page[app]) out.push(widget(type, null, nextId(out, type)))

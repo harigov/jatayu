@@ -227,23 +227,6 @@
       ]
     },
     {
-      "key": "screenToday",
-      "label": "Screen time today",
-      "note": "How long you have been at a screen so far today, and what took most of it.",
-      "app": "screentime",
-      "size": "small",
-      "sizes": [
-        "small",
-        "medium"
-      ],
-      "windows": [],
-      "window": null,
-      "subject": null,
-      "boards": [
-        "overview"
-      ]
-    },
-    {
       "key": "areaBalance",
       "label": "Where the week went",
       "note": "One bar per area: what you recorded, against what you planned.",
@@ -1032,6 +1015,116 @@
       ]
     },
     {
+      "key": "screenToday",
+      "label": "Screen time today",
+      "note": "How long you have been at a screen so far today, and what took most of it.",
+      "app": "screentime",
+      "size": "small",
+      "sizes": [
+        "small",
+        "medium"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview"
+      ]
+    },
+    {
+      "key": "screenGlance",
+      "label": "Screen time at a glance",
+      "note": "How long you were at a screen, against the stretch before, and what a day comes to.",
+      "app": "screentime",
+      "size": "large",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "screentime"
+      ]
+    },
+    {
+      "key": "screenWhen",
+      "label": "When you were at a screen",
+      "note": "A day hour by hour, or a week or month day by day, in the colours of what it went on.",
+      "app": "screentime",
+      "size": "large",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "screentime"
+      ]
+    },
+    {
+      "key": "screenCategories",
+      "label": "Screen time by category",
+      "note": "How the time divides between work, news, video and the rest. Click one to see only it.",
+      "app": "screentime",
+      "size": "medium",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "screentime"
+      ]
+    },
+    {
+      "key": "screenTop",
+      "label": "Top apps and sites",
+      "note": "What you used most, each with the category it counts under.",
+      "app": "screentime",
+      "size": "medium",
+      "sizes": [
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "screentime"
+      ]
+    },
+    {
+      "key": "screenDevices",
+      "label": "Screen time by device",
+      "note": "How the time divides between your computers and phones.",
+      "app": "screentime",
+      "size": "large",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "windows": [],
+      "window": null,
+      "subject": null,
+      "boards": [
+        "overview",
+        "screentime"
+      ]
+    },
+    {
       "key": "reading",
       "label": "Reading",
       "note": "What is unread in the Feed, folder by folder, and the few stories to open first.",
@@ -1471,6 +1564,43 @@
         "id": "feedBacklog:1",
         "type": "feedBacklog",
         "size": "medium",
+        "subject": null,
+        "days": null
+      }
+    ],
+    "screentime": [
+      {
+        "id": "screenGlance:1",
+        "type": "screenGlance",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "screenWhen:1",
+        "type": "screenWhen",
+        "size": "large",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "screenCategories:1",
+        "type": "screenCategories",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "screenTop:1",
+        "type": "screenTop",
+        "size": "medium",
+        "subject": null,
+        "days": null
+      },
+      {
+        "id": "screenDevices:1",
+        "type": "screenDevices",
+        "size": "large",
         "subject": null,
         "days": null
       }

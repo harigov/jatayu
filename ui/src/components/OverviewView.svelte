@@ -23,11 +23,13 @@
 
   import { pullToRefresh } from '../lib/pull-refresh'
   import { dismissable } from '../lib/dismiss'
+  import { boardActions } from '../lib/boardbar'
   import { specOf } from '../lib/dashboard'
   import { friendlyDate } from '../lib/format'
   import { menu } from '../lib/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../lib/menu'
   import { overview } from '../lib/overview.svelte'
+  import { rereadPanels } from '../lib/panelreads'
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
   import { inTopBar } from '../lib/topbar.svelte'
@@ -86,6 +88,12 @@
       : `${friendlyDate(overview.weekStart)} – ${friendlyDate(overview.weekEnd)}`,
   )
 
+  /** Everything on the page: the cards this store reads for, and the apps'
+   *  own panels, which read their app's store and not this one. */
+  async function refresh(): Promise<void> {
+    await Promise.all([overview.refresh(), rereadPanels(overview.shownWidgets)])
+  }
+
   /** Goals are kept in the Todo app, beside the tasks that make them happen. */
   async function openGoals() {
     if (!(await app.goTo('todo'))) return
@@ -103,7 +111,7 @@
       },
       { label: 'Log a habit…', icon: 'pencil', run: () => (logging = true) },
       SEP,
-      { label: 'Refresh', icon: 'refresh', run: () => void overview.refresh() },
+      { label: 'Refresh', icon: 'refresh', run: () => void refresh() },
       {
         label: 'Areas…',
         icon: 'compass',
@@ -127,7 +135,7 @@
   /** The rows that are only in the ⋯: what the buttons beside it do not. */
   function moreRows(): MenuItem[] {
     return tidyMenu([
-      { label: 'Refresh', icon: 'refresh', run: () => void overview.refresh() },
+      { label: 'Refresh', icon: 'refresh', run: () => void refresh() },
       {
         label: 'Areas…',
         icon: 'compass',
@@ -167,16 +175,7 @@
         logging = !logging
       },
     },
-    actions: [
-      { id: 'add', label: 'Add a card', icon: 'plus', run: () => (adding = true) },
-      {
-        id: 'arrange',
-        label: overview.editing ? 'Done arranging' : 'Arrange this page',
-        icon: 'grip',
-        on: overview.editing || undefined,
-        run: () => (overview.editing = !overview.editing),
-      },
-    ],
+    actions: boardActions(overview, () => (adding = true)),
     more: moreRows,
   })
 
@@ -238,7 +237,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="scroll body"
-    use:pullToRefresh={{ refresh: () => overview.refresh() }}
+    use:pullToRefresh={{ refresh }}
     oncontextmenu={(e) => menu.show(e, pageMenu())}
   >
     <SetupChecklist />

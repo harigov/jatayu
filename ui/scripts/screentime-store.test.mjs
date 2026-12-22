@@ -50,7 +50,7 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [storeModule, stateModule, apiModule, helpers, timeModule],
+  modules: [storeModule, stateModule, apiModule, helpers, timeModule, homeModule],
   close,
 } = await load(
   [
@@ -59,10 +59,12 @@ const {
     '/src/lib/api.ts',
     '/src/lib/screentime.ts',
     '/src/lib/time.ts',
+    '/src/lib/screentimehome.svelte.ts',
   ],
   { svelte: true },
 )
 const { screentime, SCREEN_VIEWS } = storeModule
+const { screentimeHome } = homeModule
 const { app } = stateModule
 const { api, callCommand } = apiModule
 const { parseConnectionCode, rangeOf } = helpers
@@ -517,6 +519,54 @@ answer(true)
 await until('yesterday is empty', () => screentime.report?.totalSecs === 0)
 assert.equal(screentime.report.items.length, 0)
 
+// ── the cards on the Overview ────────────────────────────────────────
+
+// The page is wherever somebody left it: a day last week, on one device,
+// narrowed to a category. The cards elsewhere are not.
+screentime.setRange('day')
+screentime.goToday()
+screentime.step(-1)
+screentime.setDevices(['desktop'])
+screentime.setCategory(work.id)
+await screentimeHome.ensureFresh()
+assert.equal(screentimeHome.error, null)
+assert.equal(screentimeHome.data.range, 'day')
+assert.equal(screentimeHome.data.report.from, today, 'the current day, not the one on the page')
+assert.ok(
+  screentimeHome.data.report.devices.some((d) => d.device !== 'desktop' && d.secs > 0),
+  'on every device, not the one the page is narrowed to',
+)
+assert.ok(screentimeHome.data.report.categories.length > 1, 'and in every category')
+
+const read = screentimeHome.data
+await screentimeHome.ensureFresh()
+assert.equal(screentimeHome.data, read, 'a second card within the minute reads nothing')
+await screentimeHome.refresh()
+assert.notEqual(screentimeHome.data, read, 'Refresh reads whatever is held')
+
+screentime.setRange('week')
+assert.equal(screentimeHome.data.range, 'day', 'a held report keeps the range it covers')
+await screentimeHome.ensureFresh()
+assert.equal(screentimeHome.data.range, 'week', 'another range is not fresh')
+assert.equal(screentimeHome.data.report.from, week.from)
+
+// What pressing a card there opens: the page over the same days, narrowed to
+// what was pressed and to nothing else.
+screentime.step(-1)
+screentime.setView('timeline')
+screentime.showSummary({ devices: ['laptop'] })
+assert.equal(screentime.view, 'summary')
+assert.equal(screentime.anchor, today, 'back on the current week')
+assert.equal(screentime.category, null, 'the old category filter is gone')
+assert.deepEqual(screentime.devices, ['laptop'])
+screentime.showSummary({ category: work.id })
+assert.deepEqual(screentime.devices, [], 'and so is the old device')
+assert.equal(screentime.category, work.id)
+await until(
+  'the week in one category',
+  () => screentime.report?.from === week.from && screentime.report.categories.length === 1,
+)
+
 // ── a lock ───────────────────────────────────────────────────────────
 
 screentime.setView('apps')
@@ -532,6 +582,18 @@ assert.equal(screentime.status, null)
 assert.equal(screentime.anchor, today, 'it comes back on today')
 assert.equal(screentime.view, 'apps', 'but on the same pane, which is chrome')
 await screentime.flush()
+
+// The categories are how a report is read: a card asks for them when the app
+// was never opened, and once is enough.
+assert.equal(screentime.categories.length, 0)
+await screentime.ensureCategories()
+assert.ok(screentime.categories.length > 0)
+const held = screentime.categories
+await screentime.ensureCategories()
+assert.equal(screentime.categories, held)
+
+await app.lock()
+assert.equal(screentimeHome.data, null, 'what was used goes with the lock')
 
 await close()
 console.log('screentime-store: all checks passed')

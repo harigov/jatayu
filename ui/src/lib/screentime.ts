@@ -13,7 +13,14 @@
 import { DEFAULT_COLORS } from './colors'
 import { dateFormat, monthYear, timeOfDay } from './format'
 import { addDays, addMonths, isoDate, startOfDay, startOfWeek } from './time'
-import type { ScreenAppRow, ScreenCategory, ScreenDevice, ScreenItem, SpanKind } from './types'
+import type {
+  ScreenAppRow,
+  ScreenCategory,
+  ScreenDevice,
+  ScreenItem,
+  ScreenReport,
+  SpanKind,
+} from './types'
 
 /** How long a summary covers. */
 export type RangeKind = 'day' | 'week' | 'month'
@@ -129,6 +136,21 @@ export function comparison(current: number, previous: number, kind: RangeKind): 
   // A real minus sign, which is as wide as the plus beside it.
   const sign = pct > 0 ? '+' : '−'
   return `${sign}${Math.abs(pct)}% on ${PREVIOUS[kind]}`
+}
+
+/** The devices a report has time on, most first. */
+export function devicesUsed(report: ScreenReport): ScreenReport['devices'] {
+  return report.devices.filter((d) => d.secs > 0).sort((a, b) => b.secs - a.secs)
+}
+
+/**
+ * Whether a card on Screen time's summary has anything to show. Only the
+ * devices' ever has not: with one device there is nothing to divide. Every
+ * other card says "nothing recorded" itself, which is an answer.
+ */
+export function screenPanelHasContent(type: string, report: ScreenReport | null): boolean {
+  if (type !== 'screenDevices' || !report) return true
+  return devicesUsed(report).length > 1
 }
 
 /** The text an item key shows when nothing better is known

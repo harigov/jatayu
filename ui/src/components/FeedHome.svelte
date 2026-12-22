@@ -2,16 +2,28 @@
   // The Feed's home: what the reading pane shows while no story is open -- a
   // page of cards (how much is unread, what was read this fortnight, where
   // the pile is) arranged the way the Overview's is. The cards are
-  // `FeedPanel`'s; this is the page they sit on.
+  // `FeedPanel`'s; this is the page they sit on. On a phone it is a page over
+  // the list instead, and `onback` is the way back to it.
 
   import { onMount } from 'svelte'
   import { feedBoard } from '../lib/board.svelte'
+  import { scopeTitle } from '../lib/feed'
   import { feed } from '../lib/feed.svelte'
   import { feedHome } from '../lib/feedhome.svelte'
   import { inProgress } from '../lib/inprogress.svelte'
+  import { inTopBar } from '../lib/topbar.svelte'
   import { upnext } from '../lib/upnext.svelte'
   import BoardGrid from './BoardGrid.svelte'
   import BoardTools from './BoardTools.svelte'
+
+  const { onback }: { onback?: () => void } = $props()
+
+  // A phone's way back to the list, in its top bar.
+  inTopBar(() =>
+    onback
+      ? { back: { label: scopeTitle(feed.scope, feed.sources, feed.kind), run: onback } }
+      : null,
+  )
 
   let adding = $state(false)
 
@@ -60,5 +72,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
+  }
+  :global([data-phone]) .page {
+    padding: var(--sp-3) var(--sp-3) var(--fab-clear);
   }
 </style>

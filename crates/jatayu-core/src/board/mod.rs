@@ -1,5 +1,6 @@
 //! Pages of cards somebody arranges: the Overview, Health's dashboard, the
-//! mail home and the Feed's home. See `docs/plans/layouts-in-vault.md`.
+//! mail home, the Feed's home and Screen time's summary. See
+//! `docs/plans/layouts-in-vault.md`.
 //!
 //! # Why this is in the vault
 //!
@@ -59,20 +60,23 @@ pub enum BoardId {
     Mail,
     /// The Feed's home: the reading pane with no story open.
     Feed,
+    /// Screen time's summary.
+    Screentime,
 }
 
 impl BoardId {
     /// Every page, in the order the catalogue and the tools list them.
-    pub const ALL: [BoardId; 4] =
-        [BoardId::Overview, BoardId::Health, BoardId::Mail, BoardId::Feed];
+    pub const ALL: [BoardId; 5] =
+        [BoardId::Overview, BoardId::Health, BoardId::Mail, BoardId::Feed, BoardId::Screentime];
 
-    /// The wire name: `overview`, `health`, `mail`, `feed`.
+    /// The wire name: `overview`, `health`, `mail`, `feed`, `screentime`.
     pub fn as_str(self) -> &'static str {
         match self {
             BoardId::Overview => "overview",
             BoardId::Health => "health",
             BoardId::Mail => "mail",
             BoardId::Feed => "feed",
+            BoardId::Screentime => "screentime",
         }
     }
 
@@ -91,18 +95,21 @@ impl BoardId {
             "health" | "healthdashboard" => Some(BoardId::Health),
             "mail" | "email" | "inbox" | "mailhome" => Some(BoardId::Mail),
             "feed" | "news" | "feedhome" => Some(BoardId::Feed),
+            "screentime" | "screen" | "screentimesummary" => Some(BoardId::Screentime),
             _ => None,
         }
     }
 
     /// The page as a sentence names it: "the Overview", "Health's
-    /// dashboard", "the mail home", "the Feed's home".
+    /// dashboard", "the mail home", "the Feed's home", "Screen time's
+    /// summary".
     pub fn label(self) -> &'static str {
         match self {
             BoardId::Overview => "the Overview",
             BoardId::Health => "Health's dashboard",
             BoardId::Mail => "the mail home",
             BoardId::Feed => "the Feed's home",
+            BoardId::Screentime => "Screen time's summary",
         }
     }
 }
@@ -192,6 +199,8 @@ pub struct Boards {
     pub mail: Option<BoardPage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<BoardPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub screentime: Option<BoardPage>,
 }
 
 impl Boards {
@@ -202,6 +211,7 @@ impl Boards {
             BoardId::Health => self.health.as_ref(),
             BoardId::Mail => self.mail.as_ref(),
             BoardId::Feed => self.feed.as_ref(),
+            BoardId::Screentime => self.screentime.as_ref(),
         }
     }
 
@@ -212,6 +222,7 @@ impl Boards {
             BoardId::Health => self.health = page,
             BoardId::Mail => self.mail = page,
             BoardId::Feed => self.feed = page,
+            BoardId::Screentime => self.screentime = page,
         }
     }
 }
@@ -572,6 +583,8 @@ mod tests {
         assert_eq!(BoardId::parse("feed"), Some(BoardId::Feed));
         assert_eq!(BoardId::parse("news"), Some(BoardId::Feed));
         assert_eq!(BoardId::parse("feed home"), Some(BoardId::Feed));
+        assert_eq!(BoardId::parse("screentime"), Some(BoardId::Screentime));
+        assert_eq!(BoardId::parse("Screen time"), Some(BoardId::Screentime));
         assert_eq!(BoardId::parse("something else"), None);
         assert_eq!(BoardId::parse(""), None);
 

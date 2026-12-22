@@ -34,7 +34,8 @@
      * -- a panel with nothing to show today. Arranging draws every card.
      */
     visible?: (w: Widget) => boolean
-    /** Drawn instead of the grid when the page has no cards. */
+    /** Drawn instead of the grid when the page has no cards. Without one, a
+     *  line saying so and the two ways to put something here. */
     empty?: Snippet
     /**
      * The page's own right-click menu, when it has a longer one than the
@@ -123,13 +124,15 @@
   // ── Columns ──────────────────────────────────────────────────────────
   //
   // Read from the grid's own width, and kept here as well as in the CSS so
-  // `fillRows` packs the rows the browser is actually laying out.
+  // `fillRows` packs the rows the browser is actually laying out. Six from
+  // 880px, which an app's own page (`--page-w`, less its margins) reaches: at
+  // three, a card set to half or to full width is drawn the same.
   let box = $state<HTMLElement | null>(null)
   let columns = $state(6)
   $effect(() => {
     if (!box) return
     const el = box
-    const read = (width: number) => (columns = width >= 960 ? 6 : width >= 560 ? 3 : 1)
+    const read = (width: number) => (columns = width >= 880 ? 6 : width >= 560 ? 3 : 1)
     read(el.clientWidth)
     const watch = new ResizeObserver((entries) => {
       const entry = entries[entries.length - 1]
@@ -229,6 +232,16 @@
 
     {#if board.shownWidgets.length === 0 && empty}
       {@render empty()}
+    {:else if board.shownWidgets.length === 0}
+      <div class="bare">
+        <p>This page has no cards.</p>
+        <div class="bare-actions">
+          <button class="btn btn-primary" onclick={() => (adding = true)}>Add a card</button>
+          <button class="btn" onclick={() => board.restoreDefaults()}>
+            Put the page back as it was
+          </button>
+        </div>
+      </div>
     {:else}
       <div
         class="grid"
@@ -343,6 +356,24 @@
   }
   .placing span {
     flex: 1;
+  }
+
+  .bare {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    padding: var(--sp-4) 0;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  .bare p {
+    margin: 0;
+  }
+  .bare-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
   }
 
   .target {

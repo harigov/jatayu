@@ -500,6 +500,25 @@ const scenarios = [
     },
   },
 
+  // The Feed's page of cards: over the list on a phone, beside it on a desktop.
+  {
+    name: 'cards',
+    run: async ({ page, settle }) => {
+      if (!desktop()) await press(page.getByRole('button', { name: 'Home', exact: true }))
+      await settle(700)
+    },
+  },
+  {
+    name: 'cards-back',
+    run: async ({ page, settle }) => {
+      if (desktop()) return
+      await press(page.getByRole('button', { name: 'Home', exact: true }))
+      await settle(700)
+      await back(page)
+      await settle()
+    },
+  },
+
   // Nothing to show.
   {
     name: 'empty-search',

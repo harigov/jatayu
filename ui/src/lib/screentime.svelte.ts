@@ -348,6 +348,16 @@ class ScreenTimeState {
   }
 
   /**
+   * Make sure the categories are here and current, for a card on the
+   * Overview: their names and colours are how a report is read. Leaves
+   * `stale` as it is, since the rest of what `start` reads is still behind.
+   */
+  async ensureCategories(): Promise<void> {
+    if (!app.supportsScreenTime || app.screen !== 'main') return
+    if (this.categories.length === 0 || this.stale) await this.#loadBasics(true)
+  }
+
+  /**
    * The apps the phones on this vault reported in the last thirty days,
    * most used first: what the limits editor offers first when a limit names
    * apps, since a phone is where those are kept to. Empty when no phone has
@@ -509,6 +519,21 @@ class ScreenTimeState {
     if (category === this.category) return
     this.category = category
     if (this.view === 'summary') void this.#loadPane(true)
+  }
+
+  /**
+   * The summary of the day, week or month holding today, narrowed as asked
+   * and in no other way: what a card on the Overview opens. One read, where
+   * setting each in turn would be four.
+   */
+  showSummary(to: { devices?: string[]; category?: ScreenCategoryId | null } = {}): void {
+    this.view = 'summary'
+    viewPref.set('summary')
+    this.anchor = todayIso()
+    this.category = to.category ?? null
+    this.devices = [...(to.devices ?? [])]
+    devicesPref.set(this.devices)
+    void this.#loadPane(true)
   }
 
   /** Show one day on the timeline pane. */

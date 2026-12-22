@@ -1,6 +1,6 @@
 // A page of cards somebody arranges themselves: the Overview, and the pages
 // of cards the apps have of their own -- Health's dashboard, the mail home,
-// the Feed's home.
+// the Feed's home, Screen time's summary.
 //
 // One library of cards (`WIDGETS` in `dashboard.ts`), many pages. The
 // Overview offers every card; an app's page offers that app's cards (see
@@ -184,3 +184,5 @@ export const healthBoard = new AppBoard('health')
 export const mailBoard = new AppBoard('mail')
 /** The Feed's home: the reading pane with no story open. */
 export const feedBoard = new AppBoard('feed')
+/** Screen time's summary: the Summary pane. */
+export const screentimeBoard = new AppBoard('screentime')

@@ -22,6 +22,7 @@
     type HealthView as Pane,
   } from '../lib/health.svelte'
   import { healthBoard } from '../lib/board.svelte'
+  import { boardActions } from '../lib/boardbar'
   import { app } from '../lib/state.svelte'
   import { panels } from '../lib/panels.svelte'
   import { closesOnBack, phone } from '../lib/phone.svelte'
@@ -135,23 +136,7 @@
           })),
       viewsLabel: 'How much time to show',
       // The dashboard is a page of cards: put one on it, or move them about.
-      actions: isDay
-        ? [
-            {
-              id: 'add-card',
-              label: 'Add a card',
-              icon: 'plus',
-              run: () => (adding = true),
-            },
-            {
-              id: 'arrange',
-              label: healthBoard.editing ? 'Done arranging' : 'Arrange this page',
-              icon: 'grip',
-              on: healthBoard.editing || undefined,
-              run: () => (healthBoard.editing = !healthBoard.editing),
-            },
-          ]
-        : undefined,
+      actions: isDay ? boardActions(healthBoard, () => (adding = true)) : undefined,
       step: {
         prev: bar.step!.prev,
         next: bar.step!.next,

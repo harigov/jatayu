@@ -1963,8 +1963,8 @@ export interface BackendInfo {
   settings: SettingSpec[]
 }
 
-/** `jatayu_core::board::BoardId`: the four pages of cards a person can arrange. */
-export type BoardId = 'overview' | 'health' | 'mail' | 'feed'
+/** `jatayu_core::board::BoardId`: the pages of cards a person can arrange. */
+export type BoardId = 'overview' | 'health' | 'mail' | 'feed' | 'screentime'
 
 /** `jatayu_core::board::BoardCard`: one card on a page, field for field `Widget`. */
 export interface BoardCard {
@@ -1992,6 +1992,7 @@ export interface Boards {
   health?: BoardPage
   mail?: BoardPage
   feed?: BoardPage
+  screentime?: BoardPage
 }
 
 /** What the app knows before any vault is opened. */

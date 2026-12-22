@@ -183,6 +183,13 @@ export default {
       },
     },
     { name: 'summary-picker', run: openSummaryPicker },
+    {
+      name: 'arrange',
+      run: async ({ page, settle }) => {
+        await barAction(page, 'arrange', 'Arrange this page')
+        await settle()
+      },
+    },
 
     // The timeline of one day, and what was in front of the person.
     { name: 'timeline', run: timeline },

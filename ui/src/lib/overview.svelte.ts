@@ -488,7 +488,7 @@ class OverviewState {
   /**
    * The Overview cards placed on an app's own page, keyed by that page's
    * board id. An app's page (Health's dashboard, the mail home, the Feed's
-   * home) can hold Overview cards of its app -- "Who sends you the most" on
+   * home, Screen time's summary) can hold Overview cards of its app -- "Who sends you the most" on
    * the mail home -- and those draw from this store, so this store has to
    * read for them, windows and all, even while the Overview is not open.
    */

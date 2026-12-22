@@ -1,0 +1,82 @@
+// `panelreads.ts`: the Overview's Refresh reaching the panels that load
+// themselves.
+//
+// Quiet when it is wrong: the Overview's own cards move, and an app's panel
+// beside them goes on showing what it read an hour ago. So what is checked is
+// which app's store is asked, and that it is asked once.
+
+import { load, makeCheck, stubBrowser } from './harness.mjs'
+
+stubBrowser({
+  window: globalThis,
+  localStorage: true,
+  matchMedia: true,
+  document: {
+    querySelector: () => null,
+    documentElement: {
+      style: { setProperty: () => {} },
+      classList: { toggle: () => {} },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+    },
+    addEventListener: () => {},
+  },
+  navigator: { userAgent: 'node', language: 'en-GB' },
+  location: new URL('http://localhost/?unlocked=1'),
+  createObjectURL: () => 'blob:stub',
+})
+
+const {
+  modules: [
+    { rereadPanels },
+    { widget },
+    { health },
+    { mailHome },
+    { feedHome },
+    { screentimeHome },
+  ],
+  close,
+} = await load(
+  [
+    '/src/lib/panelreads.ts',
+    '/src/lib/dashboard.ts',
+    '/src/lib/health.svelte.ts',
+    '/src/lib/mailhome.svelte.ts',
+    '/src/lib/feedhome.svelte.ts',
+    '/src/lib/screentimehome.svelte.ts',
+  ],
+  { svelte: true },
+)
+const { check, finish } = makeCheck()
+
+const asked = []
+health.ensureDashboard = async () => void asked.push('health')
+mailHome.refresh = async () => void asked.push('mail')
+feedHome.refresh = async () => void asked.push('feed')
+screentimeHome.refresh = async () => void asked.push('screentime')
+
+/** Which apps are read again for a page of these cards. */
+async function reread(...types) {
+  asked.length = 0
+  await rereadPanels(types.map((type) => widget(type, null, type)))
+  return [...asked].sort()
+}
+
+check('an empty page asks nobody', await reread(), [])
+check(
+  "the Overview's own cards are its store's to read",
+  await reread('screenToday', 'dueToday'),
+  [],
+)
+check(
+  'each app with a panel there is asked',
+  await reread('screenWhen', 'mailCounts', 'feedGlance', 'healthActivity', 'dueToday'),
+  ['feed', 'health', 'mail', 'screentime'],
+)
+check('once, however many panels it has', await reread('screenWhen', 'screenTop', 'screenGlance'), [
+  'screentime',
+])
+
+await close()
+finish('panelreads')
+process.exit(0)

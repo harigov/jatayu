@@ -2,8 +2,8 @@
   // Health at a glance, for one day, as a page of cards somebody arranges
   // themselves, as the Overview is: what is due, how the body moved and
   // slept, the latest readings, what was eaten, and what needs a look. The
-  // cards are `HealthPanel`'s; the page of them is `healthBoard`'s, kept on
-  // this device.
+  // cards are `HealthPanel`'s; the page of them is `healthBoard`'s, kept in
+  // the vault.
   //
   // Every card hides when it has nothing, so a day with only a night's sleep
   // is a page with only a night's sleep on it, and not a grid of empty
@@ -78,14 +78,7 @@
         </p>
       {/if}
 
-      <BoardGrid board={healthBoard} bind:adding visible={hasContent}>
-        {#snippet empty()}
-          <p class="quiet">
-            This page has no cards. Add a card to put something here, or put the page back as it was
-            from the menu.
-          </p>
-        {/snippet}
-      </BoardGrid>
+      <BoardGrid board={healthBoard} bind:adding visible={hasContent} />
 
       {#if boards.ready && quietDay && !healthBoard.editing}
         <p class="quiet">Nothing is recorded for this day.</p>

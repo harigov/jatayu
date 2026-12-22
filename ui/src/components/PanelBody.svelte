@@ -10,6 +10,7 @@
   import HealthPanel from './HealthPanel.svelte'
   import MailPanel from './MailPanel.svelte'
   import OverviewWidget from './OverviewWidget.svelte'
+  import ScreenTimePanel from './ScreenTimePanel.svelte'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -22,6 +23,8 @@
   <MailPanel {widget} {board} />
 {:else if host === 'feed'}
   <FeedPanel {widget} {board} />
+{:else if host === 'screentime'}
+  <ScreenTimePanel {widget} {board} />
 {:else}
   <OverviewWidget {widget} />
 {/if}

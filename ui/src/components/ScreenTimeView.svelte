@@ -13,6 +13,8 @@
   // extension, and websites need a browser connected. Every way in is a
   // button to Settings → Screen time, where each is done.
 
+  import { screentimeBoard } from '../lib/board.svelte'
+  import { boardActions } from '../lib/boardbar'
   import { formatDuration, type RangeKind } from '../lib/screentime'
   import { screentime, type ScreenView as Pane } from '../lib/screentime.svelte'
   import { panels } from '../lib/panels.svelte'
@@ -35,6 +37,9 @@
   // yet" for the length of one read is a flash of the wrong sentence.
   let ready = $state(false)
   void screentime.start().finally(() => (ready = true))
+
+  /** The catalogue of cards for the summary, opened from the bar. */
+  let adding = $state(false)
 
   const view = $derived(screentime.view)
   const nothing = $derived(ready && screentime.knownDevices.length === 0)
@@ -129,6 +134,15 @@
   const listSpec = $derived.by((): ListBarSpec => {
     const title = TITLES[view]
     if (blank) return { title }
+    const devices = dated &&
+      screentime.knownDevices.length > 0 && {
+        id: 'devices',
+        label: 'Devices',
+        icon: 'monitor' as const,
+        on: screentime.devices.length > 0,
+        menu: deviceItems,
+      }
+    const page = view === 'summary' ? boardActions(screentimeBoard, () => (adding = true)) : []
     return {
       title,
       detail: sub,
@@ -157,16 +171,10 @@
             label: stretch,
           }
         : undefined,
-      actions: [
-        dated &&
-          screentime.knownDevices.length > 0 && {
-            id: 'devices',
-            label: 'Devices',
-            icon: 'monitor',
-            on: screentime.devices.length > 0,
-            menu: deviceItems,
-          },
-      ],
+      // The bar has room for two. Beside the sidebar, which lists the devices
+      // too, those are the page's; on a phone, where it is a drawer, the devices'
+      // button comes first.
+      actions: phone.on ? [devices, ...page] : [...page, devices],
     }
   })
 
@@ -240,7 +248,7 @@
       {/snippet}
     </EmptyState>
   {:else if view === 'summary'}
-    <ScreenTimeSummary />
+    <ScreenTimeSummary bind:adding />
   {:else if view === 'timeline'}
     <ScreenTimeTimeline />
   {:else if view === 'apps'}
