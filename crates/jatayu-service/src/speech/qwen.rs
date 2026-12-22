@@ -469,7 +469,19 @@ mod run {
                     // The longest context too, so the room it needs is
                     // found here and not by the first clip told one.
                     let longest = "x ".repeat(MAX_CONTEXT_BYTES / 2);
-                    loaded.hear(&silence, None, &longest, Some(1)).map(|_| loaded)
+                    loaded.hear(&silence, None, &longest, Some(1))?;
+                    // What it leaves every other program, now that the
+                    // room to hear a clip is set aside too: the files alone
+                    // say nothing of that room.
+                    let left = llama::gpus();
+                    if llama::room_for(&left, 0) {
+                        return Ok(loaded);
+                    }
+                    Err(format!(
+                        "it would leave {} MB, short of the {} MB kept for other programs",
+                        left.iter().map(|g| g.free).sum::<u64>() >> 20,
+                        llama::LEAVE_FREE >> 20
+                    ))
                 });
                 match tried {
                     Ok(loaded) => {

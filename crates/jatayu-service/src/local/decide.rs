@@ -91,8 +91,16 @@
 //! reading it, when llama.cpp's Vulkan backend asks the card for more and
 //! is refused (`local::llama` turns what it throws then into an error). That
 //! prompt is read on the processor, from a second copy of the model loaded
-//! the first time one is needed and kept as long as the model is. The next
-//! prompt tries the card again.
+//! the first time one is needed and kept as long as the model is, and so
+//! are the prompts in the two minutes after it (`run::CARD_REST`): a card
+//! just out of room is likely still full, and trying it for each message
+//! of a backlog would empty it again every time. Then the card is tried
+//! again.
+//!
+//! The room left for other programs is checked twice: before loading, the
+//! file against what the card has free, and once loaded, with the room for
+//! a 1,024-token prompt set aside, what is left -- each time at least
+//! `llama::LEAVE_FREE`.
 
 use jatayu_core::llm::LocalDecisionModel;
 use serde_json::{Value, json};
@@ -742,13 +750,31 @@ pub(crate) mod run {
         /// `choice`, `choice.3_5`, ... as the GGUF names them.
         temperatures: Vec<(String, f32)>,
         /// Held while a question is being answered: one at a time. Inside
-        /// is the model's copy on the processor, for a model on a card once
-        /// a prompt has found no room there -- see this module's doc.
-        busy: Mutex<Option<Model>>,
+        /// is what a model on a card falls back on when a prompt finds no
+        /// room there -- see this module's doc.
+        busy: Mutex<Spare>,
         /// The order questions take `busy` in on a shared server. Unused
         /// (never entered) on a personal install.
         turn: Turnstile,
     }
+
+    /// What a model on a card falls back on when a prompt finds no room
+    /// there.
+    #[derive(Default)]
+    struct Spare {
+        /// The model's copy on the processor, loaded the first time.
+        processor: Option<Model>,
+        /// When a prompt last found no room on the card.
+        card_failed: Option<Instant>,
+    }
+
+    /// How long the card is left alone after a prompt has found no room on
+    /// it, the prompts in the meantime read on the processor. A card that
+    /// has just run out is likely still full -- another program has it --
+    /// and trying it for every message of a backlog would take it to its
+    /// last byte again each time, which is what makes other programs fail
+    /// too, and cost a failed try on top of each answer.
+    const CARD_REST: Duration = Duration::from_secs(2 * 60);
 
     static DECIDERS: Resident<LocalDecisionModel, Decider> = Resident::new("decision model");
 
@@ -928,7 +954,7 @@ pub(crate) mod run {
                 attention,
                 labels,
                 temperatures,
-                busy: Mutex::new(None),
+                busy: Mutex::new(Spare::default()),
                 turn: Turnstile::default(),
             })
         }
@@ -1015,7 +1041,7 @@ pub(crate) mod run {
             // Declared first so it is given up last: the turn is held for as
             // long as the model is.
             let _turn = self.turn.enter(jatayu_core::host::is_multi_user(), class);
-            let mut processor = self.busy.lock().unwrap_or_else(|e| e.into_inner());
+            let mut spare = self.busy.lock().unwrap_or_else(|e| e.into_inner());
             // Running now, whatever the wait for the turn and the lock was:
             // a server's worker starts its time limit here.
             crate::infer::worker::engine_entered();
@@ -1053,22 +1079,38 @@ pub(crate) mod run {
             };
             let mut loading = Duration::ZERO;
             let mut on_gpu = self.gpu.is_some();
-            let (scores, ready) = match read(&self.model) {
+            // A card that has just had no room for a prompt is left alone
+            // for a while -- see [`CARD_REST`].
+            let resting = on_gpu && spare.card_failed.is_some_and(|at| at.elapsed() < CARD_REST);
+            let tried = if resting {
+                Err(("", "it had no room for a prompt lately".to_string()))
+            } else {
+                read(&self.model)
+            };
+            let (scores, ready) = match tried {
                 Ok(read) => read,
                 Err((_, e)) if on_gpu => {
                     // No room on the card for this prompt now -- to set
                     // aside, or partway through reading it: read it on the
                     // processor -- see this module's doc.
                     on_gpu = false;
-                    let model = match processor.take() {
+                    let card = self.gpu.as_deref().unwrap_or_default();
+                    if !resting {
+                        spare.card_failed = Some(Instant::now());
+                        tracing::info!(
+                            model = self.which.name(),
+                            tokens = total,
+                            "no room on {card} for a prompt ({e}); reading on the processor for \
+                             the next {} s",
+                            CARD_REST.as_secs()
+                        );
+                    }
+                    let model = match spare.processor.take() {
                         Some(model) => model,
                         None => {
                             tracing::info!(
                                 model = self.which.name(),
-                                tokens = total,
-                                "no room on {} for a prompt ({e}); loading a copy on the \
-                                 processor",
-                                self.gpu.as_deref().unwrap_or_default()
+                                "loading a copy on the processor"
                             );
                             let loaded = Instant::now();
                             let model = Model::load(&self.path, false).map_err(|e| {
@@ -1078,7 +1120,7 @@ pub(crate) mod run {
                             model
                         }
                     };
-                    read(processor.insert(model)).map_err(|(what, e)| failed(what, e))?
+                    read(spare.processor.insert(model)).map_err(|(what, e)| failed(what, e))?
                 }
                 Err((what, e)) => return Err(failed(what, e)),
             };
@@ -1118,17 +1160,34 @@ pub(crate) mod run {
                 );
             } else {
                 match Model::load(path, true) {
-                    Ok(model) => match model.context(ROOM_ON_GPU, threads()).map(drop) {
-                        Ok(()) => {
-                            tracing::info!(model = which.name(), "loaded on {names}");
-                            return Ok((model, Some(names)));
+                    Ok(model) => {
+                        // What the model and a prompt's room leave every
+                        // other program, measured with both in place: the
+                        // file alone says nothing of the prompt's.
+                        let left = model.context(ROOM_ON_GPU, threads()).map(|room| {
+                            let left = llama::gpus();
+                            drop(room);
+                            left
+                        });
+                        match left {
+                            Ok(left) if llama::room_for(&left, 0) => {
+                                tracing::info!(model = which.name(), "loaded on {names}");
+                                return Ok((model, Some(names)));
+                            }
+                            Ok(left) => tracing::info!(
+                                model = which.name(),
+                                free_mb = left.iter().map(|g| g.free).sum::<u64>() >> 20,
+                                leave_mb = llama::LEAVE_FREE >> 20,
+                                "with room to read a prompt it leaves too little of {names} for \
+                                 other programs; loading on the processor instead"
+                            ),
+                            Err(e) => tracing::info!(
+                                model = which.name(),
+                                "no room on {names} to read a prompt beside it ({e}); loading \
+                                 on the processor instead"
+                            ),
                         }
-                        Err(e) => tracing::info!(
-                            model = which.name(),
-                            "no room on {names} to read a prompt beside it ({e}); loading on \
-                             the processor instead"
-                        ),
-                    },
+                    }
                     Err(e) => tracing::warn!(
                         model = which.name(),
                         "{e} on {names}; loading on the processor instead"

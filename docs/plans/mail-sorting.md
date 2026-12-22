@@ -328,15 +328,18 @@ llama.cpp does not read -- the one to swap in once it does.
   file fits in the card's free memory, with 512 MB to spare for other
   programs (`llama::LEAVE_FREE`, Dec 2026), is loaded onto it, and stays if
   llama.cpp can then set aside room to read a 1,024-token prompt beside
-  it. Otherwise it goes on the processor. The room is tried rather than
+  it and still leave those 512 MB. Otherwise it goes on the processor. The room is tried rather than
   estimated: llama.cpp's working memory for a prompt grows by about a
   megabyte a token for these models, and the file overstates the layers,
   since the vocabulary stays in main memory. Other programs use the card
   too; on the machine this was built on, the desktop, browsers and Jatayu's
   own webview held 4–5 GB of 8. So a model on the card can still
   meet a prompt with no room for it. That prompt is read on the processor,
-  from a second copy loaded the first time one is needed, and the next
-  prompt tries the card again. A processor-only load
+  from a second copy loaded the first time one is needed, and so are the
+  prompts in the two minutes after it (Dec 2026: since the card's
+  out-of-memory is caught mid-prompt, retrying a full card for every
+  message of a backlog would empty it each time); then the card is tried
+  again. A processor-only load
   hides the card from llama.cpp entirely; with the card in view it would
   still send a long prompt's multiplications there. "Check speed" in
   Settings names the card it ran on.

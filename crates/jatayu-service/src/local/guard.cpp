@@ -6,13 +6,15 @@
 // the middle of a computation, and when the card has no room left it throws
 // (`vk::OutOfDeviceMemoryError`). llama.cpp catches that while it loads a
 // model or makes a context, but not in `llama_decode` -- nor in
-// `mtmd_helper_eval_chunks`, which decodes, or in `llama_memory_clear`,
-// which writes to the card. Rust cannot catch a C++ exception: one that
-// reaches it ends the whole app ("Rust cannot catch foreign exceptions,
-// aborting") -- on a card the desktop and other programs fill, sooner or
-// later. Here it becomes `JATAYU_THREW`, with what it said, which the Rust
-// side answers as an error, and the prompt or clip is then read on the
-// processor instead.
+// `mtmd_helper_eval_chunks`, which decodes, in `llama_memory_clear`, which
+// writes to the card, or in `llama_synchronize`, which submits what a decode
+// left queued and waits for the card to finish it (and which reading the
+// logits and freeing a context both do first). Rust cannot catch a C++
+// exception: one that reaches it ends the whole app ("Rust cannot catch
+// foreign exceptions, aborting") -- on a card the desktop and other programs
+// fill, sooner or later. Here it becomes `JATAYU_THREW`, with what it said,
+// which the Rust side answers as an error, and the prompt or clip is then
+// read on the processor instead.
 
 #include <climits>
 #include <cstddef>
@@ -59,6 +61,13 @@ extern "C" {
 
 int32_t jatayu_llama_decode(llama_context * ctx, llama_batch batch, char * why, size_t len) noexcept {
     return guarded(why, len, [&] { return llama_decode(ctx, batch); });
+}
+
+int32_t jatayu_llama_synchronize(llama_context * ctx, char * why, size_t len) noexcept {
+    return guarded(why, len, [&] {
+        llama_synchronize(ctx);
+        return 0;
+    });
 }
 
 int32_t jatayu_llama_memory_clear(llama_memory_t mem, bool data, char * why, size_t len) noexcept {

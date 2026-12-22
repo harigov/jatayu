@@ -26,15 +26,21 @@
 //! # Exceptions
 //!
 //! llama.cpp is C++, and its Vulkan backend throws when a card runs out of
-//! room in the middle of reading a prompt. A C++ exception that reaches Rust
-//! ends the process, so the calls that can let one out -- `llama_decode`,
-//! `llama_memory_clear`, `mtmd_helper_eval_chunks` -- go through
+//! room in the middle of reading a prompt, or fails the work it was given.
+//! A C++ exception that reaches Rust ends the process, so the calls that
+//! can let one out -- `llama_decode`, `llama_memory_clear`,
+//! `mtmd_helper_eval_chunks`, `llama_synchronize` -- go through
 //! `guard.cpp`, which catches it, and come back as an `Err` with what it
-//! said. llama.cpp promises nothing about a context a call threw out of:
-//! `local::decide` makes a context for each prompt, and `speech::qwen` lets
-//! go of a copy on the card the first time a clip fails there. The rest are
-//! caught by llama.cpp itself (loading a model, making a context, encoding
-//! a clip) or never reach the card.
+//! said. A decode on the card returns before the card has finished it:
+//! reading the logits waits for it (submitting what was left queued, which
+//! can throw too), and so does freeing a context, in a destructor, where a
+//! throw ends the process whatever catches it. So both are preceded by a
+//! guarded `llama_synchronize`, which leaves them nothing to wait for, and a
+//! context whose wait fails even then is not freed at all. llama.cpp
+//! promises nothing about a context a call threw out of: `local::decide`
+//! makes a context for each prompt, and `speech::qwen` lets go of a copy on
+//! the card the first time a clip fails there. Loading a model and making a
+//! context catch their own.
 //!
 //! # Safety
 //!
@@ -95,6 +101,7 @@ unsafe extern "C" {
         why: *mut c_char,
         len: usize,
     ) -> i32;
+    fn jatayu_llama_synchronize(ctx: *mut sys::llama_context, why: *mut c_char, len: usize) -> i32;
     #[cfg(feature = "speech")]
     fn jatayu_llama_memory_clear(
         mem: sys::llama_memory_t,
@@ -523,6 +530,16 @@ pub struct Context<'m> {
 
 impl Drop for Context<'_> {
     fn drop(&mut self) {
+        // Freeing a context first waits for the card to finish what it was
+        // given, and a card that cannot throws -- out of a destructor, which
+        // ends the process whatever catches it. So that wait goes first,
+        // here, where a throw is caught; it leaves the free nothing to do.
+        // A context whose wait still fails is left as it is, its memory not
+        // given back: better than the app ending.
+        if let Err(said) = self.synchronize() {
+            tracing::warn!("llama.cpp could not finish with a context ({said}); leaving it");
+            return;
+        }
         // SAFETY: made by `Model::context`, freed once, here.
         unsafe { sys::llama_free(self.ptr.as_ptr()) }
     }
@@ -595,16 +612,31 @@ impl Context<'_> {
             self.decode(first, 0, false)?;
         }
         self.decode(tokens, first.len(), true)?;
-        // SAFETY: a live context, just decoded with the logits of its last
-        // token asked for.
-        let logits =
-            unsafe { sys::llama_get_logits_ith(self.ptr.as_ptr(), tokens.len() as i32 - 1) };
-        if logits.is_null() {
-            return Err("llama.cpp gave no answer for the prompt".into());
-        }
+        let logits = self
+            .logits(tokens.len() as i32 - 1)
+            .map_err(|said| format!("llama.cpp could not finish the prompt ({said})"))?
+            .ok_or("llama.cpp gave no answer for the prompt")?;
         // SAFETY: one logit per vocabulary entry, valid until the next
         // decode or the context is freed -- both need `&mut self`.
-        Ok(unsafe { std::slice::from_raw_parts(logits, n_vocab) })
+        Ok(unsafe { std::slice::from_raw_parts(logits.as_ptr(), n_vocab) })
+    }
+
+    /// Wait for the card to finish what it was given, a throw caught -- see
+    /// this module's doc. Nothing to wait for on the processor.
+    fn synchronize(&mut self) -> Result<(), String> {
+        // SAFETY: a live context.
+        guarded(|why, len| unsafe { jatayu_llama_synchronize(self.ptr.as_ptr(), why, len) })
+            .map(drop)
+    }
+
+    /// The logits of the `i`th token of the last batch decoded (-1, its
+    /// last), `None` when they were not asked for. Waits for the card first,
+    /// as llama.cpp's own read would, but where a throw is caught, so that
+    /// read has nothing left to wait for.
+    fn logits(&mut self, i: i32) -> Result<Option<NonNull<f32>>, String> {
+        self.synchronize()?;
+        // SAFETY: a live context, its last decode finished.
+        Ok(NonNull::new(unsafe { sys::llama_get_logits_ith(self.ptr.as_ptr(), i) }))
     }
 
     /// Run `tokens`, the first of them at position `from`, through the model
@@ -696,15 +728,13 @@ impl Context<'_> {
         let mut batch = OneToken::new();
         let mut ended = false;
         for n in 0..max_tokens {
+            let logits = self
+                .logits(-1)
+                .map_err(|said| format!("llama.cpp could not go on ({said})"))?
+                .ok_or("llama.cpp gave no answer")?;
             // SAFETY: the logits of the last token decoded, one per
             // vocabulary entry, read before the next decode.
-            let logits = unsafe {
-                let logits = sys::llama_get_logits_ith(self.ptr.as_ptr(), -1);
-                if logits.is_null() {
-                    return Err("llama.cpp gave no answer".into());
-                }
-                std::slice::from_raw_parts(logits, n_vocab)
-            };
+            let logits = unsafe { std::slice::from_raw_parts(logits.as_ptr(), n_vocab) };
             let mut token = argmax(logits, |_| true);
             if model.ends(token) {
                 if n >= at_least {
